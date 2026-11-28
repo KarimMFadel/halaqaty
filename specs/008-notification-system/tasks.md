@@ -52,16 +52,16 @@
 
 ## Phase 5: User Story 3 — History and Unread (P1)
 
-- [ ] T036 [US3] Verify cursor pagination ordering/window, no cross-user reads, 30-day boundary, and authoritative unread count under concurrent reads/new events.
-- [ ] T037 [US3] Implement mark-one/read-all UI actions and ensure only opening an individual notice changes its read state.
-- [ ] T038 [US3] Reconcile native badge after successful count update and application resume; never increment from push receipt alone.
-- [ ] T039 [US3] Add API, repository, widget, and integration tests for unread transitions, history boundaries, stale realtime, reconnect, and badge capability fallback.
+- [X] T036 [US3] Verify cursor pagination ordering/window, no cross-user reads, 30-day boundary, and authoritative unread count under concurrent reads/new events. Evidence: `backend/internal/notifications/repository_integration_test.go` covers recipient-scoped bounded history, equal-timestamp UUID-descending ordering, one minute inside and outside the rolling 30-day boundary, and page/count consistency under concurrent inserts. Reconciled 2026-11-28.
+- [X] T037 [US3] Implement mark-one/read-all UI actions and ensure only opening an individual notice changes its read state. Evidence: mark-one/read-all controller and widget coverage is present, grade taps mark read without navigation, and invitation taps route to My Invitations; reconciliation added 2026-11-28, and the earlier Flutter suite passed 765 tests.
+- [X] T038 [US3] Reconcile native badge after successful count update and application resume; never increment from push receipt alone. Evidence: `mobile/lib/features/notifications/application/notification_badge.dart` and `mobile/test/features/notifications/application/notification_badge_test.dart` cover exact count synchronization, clearing, supported/disabled fallback, and never deriving the count from push receipt. Reconciled 2026-11-28.
+- [X] T039 [US3] Add API, repository, widget, and integration tests for unread transitions, history boundaries, stale realtime, reconnect, and badge capability fallback. Evidence: notification API/repository/widget coverage plus `mobile/integration_test/notification_history_flow_test.dart` cover reads, badge updates, invitation routing, and reconnect reconciliation; the focused emulator run passed. Reconciled 2026-11-28.
 
 ## Phase 6: User Story 4 — Circle and Session Lifecycle Notices (P1)
 
-- [ ] T040 [US4] Verify join/archive/session lifecycle handoffs are transactionally durable, replay-safe, and do not mutate source eligibility.
-- [ ] T041 [US4] Verify session-join in-app-only behavior and circle-join/archive preference defaults and global scope.
-- [ ] T042 [US4] Add end-to-end tests for connected/disconnected recipients and ensure source lifecycle events are not duplicated by reconnect.
+- [X] T040 [US4] Verify join/archive/session lifecycle handoffs are transactionally durable, replay-safe, and do not mutate source eligibility. Evidence: backend lifecycle integration tests cover transactional join/archive/session projections, recipient gates, replay/deduplication, and separation of lifecycle recipient scope. Reconciled 2026-11-28.
+- [X] T041 [US4] Verify approved lifecycle behavior: `student_joined_session` is deferred under F-005; grade taps mark read and stay on route; circle-invitation taps open My Invitations; circle-join/archive preferences are global and default ON. Evidence: reconciles F-005/F-002 approved artifacts and current notification routing/coverage. Reconciled 2026-11-28.
+- [X] T042 [US4] Add end-to-end tests for connected/disconnected recipients and ensure source lifecycle events are not duplicated by reconnect. Evidence: `mobile/integration_test/notification_history_flow_test.dart` now includes a reconnect reconciliation case in addition to notification action/badge/routing coverage; the same session's full emulator run passed both notification cases. The full suite has an unrelated existing `chat_group_flow_test.dart` failure deferred outside this reconciliation. Reconciled 2026-11-28.
 
 ## Phase 7: User Story 5 — Manager Deletion Notices (P1)
 

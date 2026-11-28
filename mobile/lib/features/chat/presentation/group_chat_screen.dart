@@ -39,6 +39,7 @@ class GroupChatScreen extends ConsumerStatefulWidget {
 class _GroupChatScreenState extends ConsumerState<GroupChatScreen> {
   late final GroupChatController _controller;
   late final ChatDiscoveryController _discovery;
+  final _messagesScrollController = ScrollController();
 
   @override
   void initState() {
@@ -61,6 +62,7 @@ class _GroupChatScreenState extends ConsumerState<GroupChatScreen> {
 
   @override
   void dispose() {
+    _messagesScrollController.dispose();
     unawaited(_controller.close());
     super.dispose();
   }
@@ -141,8 +143,6 @@ class _GroupChatScreenState extends ConsumerState<GroupChatScreen> {
     final moderation = ref.read(chatModerationControllerProvider.notifier);
     final labels =
         _ScreenLabels(Directionality.of(context) == TextDirection.rtl);
-    // Oldest-first view of the newest-first controller projection.
-    final displayMessages = state.messages.reversed.toList();
     final presence = _controller.presence;
 
     return Scaffold(
@@ -198,9 +198,11 @@ class _GroupChatScreenState extends ConsumerState<GroupChatScreen> {
                   child: state.messages.isEmpty
                       ? Center(child: Text(labels.empty))
                       : ListView.builder(
+                          controller: _messagesScrollController,
+                          reverse: true,
                           itemCount: state.messages.length,
                           itemBuilder: (context, index) {
-                            final message = displayMessages[index];
+                            final message = state.messages[index];
                             final terminalError =
                                 state.terminalFailures[message.id];
                             return Column(
@@ -269,7 +271,18 @@ class _GroupChatScreenState extends ConsumerState<GroupChatScreen> {
                         content,
                         replyToId: discovery.replyTarget?.id,
                       );
-                      if (accepted) _discovery.clearReplyTarget();
+                      if (accepted) {
+                        _discovery.clearReplyTarget();
+                        WidgetsBinding.instance.addPostFrameCallback((_) {
+                          if (mounted && _messagesScrollController.hasClients) {
+                            unawaited(_messagesScrollController.animateTo(
+                              0,
+                              duration: const Duration(milliseconds: 200),
+                              curve: Curves.easeOut,
+                            ));
+                          }
+                        });
+                      }
                       return accepted;
                     },
                     onTyping: _controller.setTyping,

@@ -83,6 +83,14 @@ void main() {
     await tester.tap(find.bySemanticsLabel('Send'));
     await _pumpUntil(
         tester, () => chat.state.messages.any((m) => m.id == 'server-1'));
+    await _pumpUntil(
+        tester,
+        () => tester
+            .widget<EditableText>(_editableWithin('Write a message'))
+            .controller
+            .text
+            .isEmpty);
+    await _pumpUntil(tester, () => find.text('مرحبا').evaluate().isNotEmpty);
     await tester.pumpAndSettle();
 
     expect(backend.sentContents, ['مرحبا']);
@@ -103,6 +111,7 @@ void main() {
     realtime.emit(ChatMessageEvent(eventId: 'event-2', message: live));
     await _pumpUntil(
         tester, () => chat.state.messages.any((m) => m.id == 'm3'));
+    await tester.pump();
     await tester.pumpAndSettle();
 
     expect(find.text('الرسالة الحية'), findsOneWidget);
@@ -191,6 +200,9 @@ class _IntegrationAuthNotifier extends StateNotifier<AuthState>
     required String email,
     required String password,
   }) async {}
+
+  @override
+  Future<void> registerCurrentFcmToken([String? firebaseIdToken]) async {}
 
   @override
   Future<void> logout() async {

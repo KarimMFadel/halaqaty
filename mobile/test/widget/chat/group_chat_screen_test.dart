@@ -339,6 +339,42 @@ void main() {
     semantics.dispose();
   });
 
+  testWidgets('scrolls a newly sent message into view after paging history',
+      (tester) async {
+    final api = _FakeChatApi()
+      ..pages.add(_page(
+          List.generate(
+            30,
+            (index) => _message('m$index', content: 'message-$index'),
+          ),
+          hasMore: true,
+          nextBefore: 'older'))
+      ..pages.add(_page([_message('older', content: 'older-message')]))
+      ..nextSendResult = _message('sent',
+          content: 'sent-message', senderId: _meId, senderName: null);
+    await _pumpChat(tester, direction: TextDirection.ltr, api: api);
+
+    await tester.tap(find.bySemanticsLabel('Load older messages'));
+    await tester.pumpAndSettle();
+    expect(api.listCalls.last.before, 'older');
+    await tester.drag(find.byType(ListView), const Offset(0, 5000));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(_editableWithin('Write a message'), 'sent-message');
+    await tester.pump();
+    await tester.tap(find.bySemanticsLabel('Send'));
+    await tester.pumpAndSettle();
+
+    expect(api.sentContents, ['sent-message']);
+    final sentBubble = find.descendant(
+      of: find.byType(ChatMessageBubble),
+      matching: find.text('sent-message'),
+    );
+    expect(sentBubble, findsOneWidget);
+    expect(tester.getBottomLeft(sentBubble).dy,
+        lessThanOrEqualTo(tester.getTopLeft(find.byType(ChatComposer)).dy));
+  });
+
   testWidgets(
       'labels every delivery status with icon and text, never color alone '
       '(RTL + LTR)', (tester) async {

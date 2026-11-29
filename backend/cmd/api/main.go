@@ -310,6 +310,7 @@ func main() {
 	// deletion intents (ADR-027 §6). Intervals/bounds follow the same constant
 	// pattern as the queue/chat outbox dispatchers above.
 	notificationRepo := notifications.NewRepository(pool)
+	sessionRepo.SetManagerNoticeProjector(notifications.ProjectManagerDeletionNotice)
 	rbacRepo.SetNotificationRepository(notificationRepo)
 	queueProjector.SetNotificationCreator(notificationRepo)
 	chatProjector.SetNotificationProjection(notificationRepo, chatRepo.ListNotificationRecipients)

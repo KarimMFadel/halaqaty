@@ -4,6 +4,7 @@ package rbac
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -17,6 +18,131 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
+
+func TestRepository_LockUserWaitsForClosureAndRejectsDeletedTarget(t *testing.T) {
+	repo := newIntegrationRepository(t)
+	ctx := context.Background()
+	userID := seedIntegrationUser(t, repo, "closure-role-race")
+	tx, err := repo.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err := tx.Exec(ctx, `UPDATE users SET deleted_at = NOW() WHERE id = $1::uuid`, userID); err != nil {
+		t.Fatal(err)
+	}
+	result := make(chan error, 1)
+	go func() { result <- repo.LockUser(ctx, userID) }()
+	select {
+	case err := <-result:
+		t.Fatalf("role lock bypassed in-flight closure: %v", err)
+	case <-time.After(50 * time.Millisecond):
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-result; !errors.Is(err, ErrMemberNotFound) {
+		t.Fatalf("deleted role target = %v", err)
+	}
+}
+
+func TestCreateCircle_WaitsForAccountClosureAndDoesNotCreateOrphan(t *testing.T) {
+	repo := newIntegrationRepository(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	creator := seedIntegrationUser(t, repo, "create-closure-race")
+	tx, err := repo.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(context.Background()) }()
+	if _, err := tx.Exec(ctx, `UPDATE users SET deleted_at = NOW() WHERE id = $1::uuid`, creator); err != nil {
+		t.Fatal(err)
+	}
+	result := make(chan error, 1)
+	go func() {
+		_, createErr := NewService(repo, nil).CreateCircle(ctx, creator, CreateCircleRequest{Name: "Closure Race"})
+		result <- createErr
+	}()
+	select {
+	case err := <-result:
+		t.Fatalf("circle create bypassed in-flight closure: %v", err)
+	case <-time.After(50 * time.Millisecond):
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-result; !errors.Is(err, ErrMemberNotFound) {
+		t.Fatalf("create after closure = %v, want missing active creator", err)
+	}
+	var count int
+	if err := repo.pool.QueryRow(ctx, `SELECT COUNT(*) FROM circles WHERE teacher_id = $1::uuid`, creator).Scan(&count); err != nil {
+		t.Fatal(err)
+	}
+	if count != 0 {
+		t.Fatalf("created %d circles owned by closed account", count)
+	}
+}
+
+func TestAssignRole_ClosedReplacementCannotBecomePrimaryTeacher(t *testing.T) {
+	repo := newIntegrationRepository(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	primary := seedIntegrationUser(t, repo, "primary-replacement-race")
+	replacement := seedIntegrationUser(t, repo, "closed-replacement-race")
+	actor := seedIntegrationUser(t, repo, "actor-replacement-race")
+	circleID := seedIntegrationCircle(t, repo, "Replacement Race", primary, "HLQ-RPR01")
+	seedIntegrationMember(t, repo, circleID, primary, RoleTeacher)
+	seedIntegrationMember(t, repo, circleID, replacement, RoleTeacher)
+	seedIntegrationMember(t, repo, circleID, actor, RoleSupervisor)
+	tx, err := repo.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(context.Background()) }()
+	if _, err := tx.Exec(ctx, `UPDATE users SET deleted_at = NOW() WHERE id = $1::uuid`, replacement); err != nil {
+		t.Fatal(err)
+	}
+	result := make(chan error, 1)
+	go func() {
+		_, roleErr := NewService(repo, nil).AssignRole(ctx, actor, circleID, primary, RoleStudent)
+		result <- roleErr
+	}()
+	select {
+	case err := <-result:
+		t.Fatalf("primary teacher change bypassed in-flight closure: %v", err)
+	case <-time.After(50 * time.Millisecond):
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-result; !errors.Is(err, ErrFinalTeacher) {
+		t.Fatalf("role change with closed replacement = %v, want final teacher", err)
+	}
+	var owner string
+	if err := repo.pool.QueryRow(ctx, `SELECT teacher_id::text FROM circles WHERE id = $1::uuid`, circleID).Scan(&owner); err != nil {
+		t.Fatal(err)
+	}
+	if owner != primary {
+		t.Fatalf("primary teacher changed to %s after candidate closure", owner)
+	}
+}
+
+func TestAssignRole_UnauthorizedActorCannotProbeTargetAccount(t *testing.T) {
+	repo := newIntegrationRepository(t)
+	manager := seedIntegrationUser(t, repo, "role-probe-manager")
+	outsider := seedIntegrationUser(t, repo, "role-probe-outsider")
+	target := seedIntegrationUser(t, repo, "role-probe-target")
+	circleID := seedIntegrationCircle(t, repo, "Role Probe", manager, "ROLE-PROBE")
+	seedIntegrationMember(t, repo, circleID, manager, RoleTeacher)
+	service := NewService(repo, nil)
+	for _, targetID := range []string{target, uuid.NewString()} {
+		_, err := service.AssignRole(context.Background(), outsider, circleID, targetID, RoleSupervisor)
+		if !errors.Is(err, ErrForbidden) {
+			t.Fatalf("target %s disclosed account state: %v", targetID, err)
+		}
+	}
+}
 
 var rbacRepoMigrations = []string{
 	"000010_auth_roles_profile.up.sql",

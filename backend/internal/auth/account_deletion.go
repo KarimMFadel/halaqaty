@@ -29,8 +29,28 @@ type PendingFirebaseDeletion struct {
 // AccountDeletionStore persists closure and pending identity cleanup.
 type AccountDeletionStore interface {
 	CloseStudentAccount(context.Context, string) (string, error)
+	CloseManagerAccount(context.Context, string, []SupervisorHandoff) (string, error)
 	ClearDeletedAccountFirebaseUID(context.Context, string, string) error
 	ListPendingFirebaseDeletions(context.Context, *string, int) ([]PendingFirebaseDeletion, error)
+}
+
+// DeleteManager closes a manager only through the unwired reviewed handoff path.
+func (s *AccountDeletionService) DeleteManager(ctx context.Context, userID string, authTime time.Time, handoffs []SupervisorHandoff) (AccountDeletionResult, error) {
+	if s == nil || s.store == nil || s.admin == nil {
+		return "", errors.New("account deletion service is not configured")
+	}
+	now := s.nowFn().UTC()
+	if authTime.IsZero() || authTime.After(now) || now.Sub(authTime) > recentAuthenticationWindow {
+		return "", ErrRecentReauthentication
+	}
+	firebaseUID, err := s.store.CloseManagerAccount(ctx, userID, handoffs)
+	if err != nil {
+		return "", fmt.Errorf("close manager account: %w", err)
+	}
+	if firebaseUID == "" || s.removeFirebaseIdentity(ctx, userID, firebaseUID) != nil {
+		return AccountDeletionPending, nil
+	}
+	return AccountDeletionComplete, nil
 }
 
 // FirebaseIdentityAdmin removes a Firebase Authentication identity.

@@ -323,9 +323,33 @@ func (r *Repository) SearchUsers(ctx context.Context, query string, limit int) (
 func (r *Repository) LockUser(ctx context.Context, userID string) error {
 	var id string
 	if err := r.q.QueryRow(ctx, lockUserQuery, userID).Scan(&id); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrMemberNotFound
+		}
 		return fmt.Errorf("lock user: %w", err)
 	}
 	return nil
+}
+
+// TeacherCandidateIDs returns possible replacement teachers for a role change.
+func (r *Repository) TeacherCandidateIDs(ctx context.Context, circleID, excludingID string) ([]string, error) {
+	rows, err := r.q.Query(ctx, teacherCandidateIDsQuery, circleID, excludingID)
+	if err != nil {
+		return nil, fmt.Errorf("list teacher candidates: %w", err)
+	}
+	defer rows.Close()
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, fmt.Errorf("scan teacher candidate: %w", err)
+		}
+		ids = append(ids, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate teacher candidates: %w", err)
+	}
+	return ids, nil
 }
 
 // InsertCircle creates one circle owned by ownerID.

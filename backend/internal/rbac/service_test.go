@@ -66,7 +66,26 @@ func (s *stubStore) UsersExist(_ context.Context, userIDs []string) (map[string]
 	return existing, nil
 }
 
-func (s *stubStore) LockUser(context.Context, string) error { return nil }
+func (s *stubStore) LockUser(_ context.Context, userID string) error {
+	if !s.users[userID] {
+		return ErrMemberNotFound
+	}
+	return nil
+}
+
+func (s *stubStore) RoleInCircle(_ context.Context, circleID, userID string) (string, error) {
+	return s.members[circleID][userID], nil
+}
+
+func (s *stubStore) TeacherCandidateIDs(_ context.Context, circleID, excludingID string) ([]string, error) {
+	var ids []string
+	for id, role := range s.members[circleID] {
+		if id != excludingID && role == RoleTeacher {
+			ids = append(ids, id)
+		}
+	}
+	return ids, nil
+}
 
 func (s *stubStore) InsertCircle(_ context.Context, name, ownerID, inviteCode string, settings CircleSettings) (Circle, error) {
 	if len(s.insertErrors) > 0 {

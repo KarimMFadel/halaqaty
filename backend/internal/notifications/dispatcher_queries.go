@@ -62,6 +62,7 @@ SELECT EXISTS(
 const listDueDeviceTargetsQuery = `
 SELECT dt.id, dt.token, COALESCE(a.attempt_count, 0)
 FROM device_tokens dt
+JOIN users u ON u.id = dt.user_id AND u.deleted_at IS NULL
 LEFT JOIN notification_device_attempts a
        ON a.device_token_id = dt.id AND a.notification_id = $1
 WHERE dt.user_id = $2

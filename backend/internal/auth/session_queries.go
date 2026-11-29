@@ -45,6 +45,30 @@ SELECT EXISTS (
 )
 `
 
+const ownedActiveCirclesForDeletionQuery = `
+SELECT id FROM circles
+WHERE teacher_id = $1::uuid AND NOT is_archived
+ORDER BY id FOR UPDATE
+`
+
+const activeSupervisorForDeletionQuery = `
+SELECT u.id FROM circle_members cm JOIN users u ON u.id = cm.user_id
+WHERE cm.circle_id = $1::uuid AND cm.user_id = $2::uuid
+  AND cm.role = 'supervisor' AND u.deleted_at IS NULL
+FOR UPDATE OF u
+`
+
+const circleDeletionRecipientsQuery = `
+SELECT cm.user_id FROM circle_members cm JOIN users u ON u.id = cm.user_id
+WHERE cm.circle_id = $1::uuid AND cm.user_id <> $2::uuid AND u.deleted_at IS NULL
+ORDER BY cm.user_id
+`
+
+const archiveCircleForManagerDeletionQuery = `
+UPDATE circles SET is_archived = TRUE, updated_at = NOW()
+WHERE id = $1::uuid AND teacher_id = $2::uuid AND NOT is_archived
+`
+
 const hasActiveSessionParticipantQuery = `
 SELECT EXISTS (
     SELECT 1
@@ -156,11 +180,13 @@ INSERT INTO user_sessions (
 `
 
 const upsertDeviceTokenQuery = `
-WITH registered AS (
+WITH active_user AS (
+    SELECT id FROM users
+    WHERE id = $1::uuid AND deleted_at IS NULL
+    FOR UPDATE
+), registered AS (
 INSERT INTO device_tokens (user_id, token, platform, device_label)
-SELECT $1::uuid, $2, $3, $4
-FROM users
-WHERE id = $1::uuid AND deleted_at IS NULL
+SELECT id, $2, $3, $4 FROM active_user
 ON CONFLICT (user_id, token) DO UPDATE SET
     platform = EXCLUDED.platform,
     device_label = EXCLUDED.device_label,

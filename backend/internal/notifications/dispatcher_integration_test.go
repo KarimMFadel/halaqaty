@@ -66,6 +66,115 @@ func createIntent(t *testing.T, ctx context.Context, repo *notifications.Reposit
 	return id
 }
 
+func TestManagerDeletionNoticeFCMFailureDoesNotRollbackClosure(t *testing.T) {
+	pool := newDispatchIntegrationPool(t)
+	ctx := context.Background()
+	manager := createNotificationTestUser(t, ctx, pool)
+	supervisor := createNotificationTestUser(t, ctx, pool)
+	var circleID uuid.UUID
+	if err := pool.QueryRow(ctx, `INSERT INTO circles (name, teacher_id, invite_code) VALUES ('Manager Closure', $1, $2) RETURNING id`, manager, "MGR-"+uuid.NewString()[:12]).Scan(&circleID); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_, _ = pool.Exec(context.Background(), `DELETE FROM notifications WHERE source_ref_id = $1`, circleID)
+		_, _ = pool.Exec(context.Background(), `DELETE FROM circle_members WHERE circle_id = $1`, circleID)
+		_, _ = pool.Exec(context.Background(), `DELETE FROM circles WHERE id = $1`, circleID)
+		_, _ = pool.Exec(context.Background(), `DELETE FROM users WHERE id IN ($1, $2)`, manager, supervisor)
+	})
+	if _, err := pool.Exec(ctx, `INSERT INTO circle_members (circle_id, user_id, role) VALUES ($1, $2, 'supervisor')`, circleID, supervisor); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO profiles (user_id, timezone) VALUES ($1, 'UTC')`, supervisor); err != nil {
+		t.Fatal(err)
+	}
+	noticeRepo := notifications.NewRepository(pool)
+	disableQuietHours(t, ctx, noticeRepo, supervisor)
+	authRepo := auth.NewSessionRepository(pool)
+	authRepo.SetManagerNoticeProjector(notifications.ProjectManagerDeletionNotice)
+	if err := authRepo.UpsertDeviceToken(ctx, supervisor.String(), "manager-close-token", "android", nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := authRepo.CloseManagerAccount(ctx, manager.String(), []auth.SupervisorHandoff{{CircleID: circleID, SupervisorUserID: supervisor}}); err != nil {
+		t.Fatal(err)
+	}
+	sender := &fakePushSender{err: errors.New("fcm outage")}
+	dispatcher := notifications.NewDispatcher(noticeRepo, sender, authRepo, &notifications.NotificationMetrics{}, nil, nil)
+	_ = dispatcher.DispatchDue(ctx, 10)
+	if len(sender.sent) == 0 {
+		t.Fatal("FCM outage was not exercised")
+	}
+	var archived, deleted, override bool
+	if err := pool.QueryRow(ctx, `SELECT c.is_archived, u.deleted_at IS NOT NULL, n.preference_override FROM circles c JOIN users u ON u.id = c.teacher_id JOIN notifications n ON n.source_ref_id = c.id AND n.user_id = $2 WHERE c.id = $1`, circleID, supervisor).Scan(&archived, &deleted, &override); err != nil {
+		t.Fatal(err)
+	}
+	if !archived || !deleted || !override {
+		t.Fatal("post-commit FCM outage undid closure or lost mandatory notice")
+	}
+	var deliveryState string
+	if err := pool.QueryRow(ctx, `SELECT delivery_state FROM notifications WHERE source_ref_id = $1 AND user_id = $2`, circleID, supervisor).Scan(&deliveryState); err != nil {
+		t.Fatal(err)
+	}
+	if deliveryState != "pending_attempt" {
+		t.Fatalf("failed FCM send state=%q, want pending_attempt for retry", deliveryState)
+	}
+}
+
+func TestDispatcherDoesNotRetryDeletedRecipient(t *testing.T) {
+	pool := newDispatchIntegrationPool(t)
+	ctx := context.Background()
+	userID := createNotificationTestUser(t, ctx, pool)
+	t.Cleanup(func() {
+		_, _ = pool.Exec(context.Background(), `DELETE FROM users WHERE id = $1`, userID)
+	})
+	if _, err := pool.Exec(ctx, `INSERT INTO profiles (user_id, timezone) VALUES ($1, 'UTC')`, userID); err != nil {
+		t.Fatal(err)
+	}
+	repo := notifications.NewRepository(pool)
+	disableQuietHours(t, ctx, repo, userID)
+	authRepo := auth.NewSessionRepository(pool)
+	intentID := createIntent(t, ctx, repo, userID, notifications.EventGroupMessage, "delete-retry-"+uuid.NewString(), false)
+	token := "delete-retry-" + uuid.NewString()
+	if err := authRepo.UpsertDeviceToken(ctx, userID.String(), token, "android", nil); err != nil {
+		t.Fatal(err)
+	}
+	sender := &fakePushSender{err: errors.New("temporary FCM failure")}
+	dispatcher := notifications.NewDispatcher(repo, sender, authRepo, &notifications.NotificationMetrics{}, nil, nil)
+	if err := dispatcher.DispatchDue(ctx, 10); err != nil {
+		t.Fatal(err)
+	}
+	if len(sender.sent) != 1 {
+		t.Fatalf("initial sends = %d, want 1", len(sender.sent))
+	}
+	if _, err := authRepo.CloseStudentAccount(ctx, userID.String()); err != nil {
+		t.Fatal(err)
+	}
+	var tokenCount, attemptCount int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM device_tokens WHERE user_id = $1`, userID).Scan(&tokenCount); err != nil || tokenCount != 0 {
+		t.Fatalf("tokens after closure = %d, err=%v", tokenCount, err)
+	}
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM notification_device_attempts WHERE notification_id = $1`, intentID).Scan(&attemptCount); err != nil || attemptCount != 0 {
+		t.Fatalf("attempts after closure = %d, err=%v", attemptCount, err)
+	}
+	// Model a stale registration left by older code. The dispatch read must
+	// still reject a deleted recipient even when an attempt already exists.
+	var staleTokenID uuid.UUID
+	if err := pool.QueryRow(ctx, `INSERT INTO device_tokens (user_id, token, platform) VALUES ($1, $2, 'android') RETURNING id`, userID, token).Scan(&staleTokenID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO notification_device_attempts (notification_id, device_token_id, state, attempt_count, next_attempt_at) VALUES ($1, $2, 'pending', 1, NOW() - INTERVAL '1 second')`, intentID, staleTokenID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE notifications SET next_attempt_at = NOW() - INTERVAL '1 second' WHERE id = $1`, intentID); err != nil {
+		t.Fatal(err)
+	}
+	if err := dispatcher.DispatchDue(ctx, 10); err != nil {
+		t.Fatal(err)
+	}
+	if len(sender.sent) != 1 {
+		t.Fatalf("sends after recipient deletion = %d, want no retry", len(sender.sent))
+	}
+}
+
 // T011: per-device transitions, no-device hold, wake-up, invalid-token
 // deletion through the F-001 auth seam, and provider-acceptance settle.
 func TestDispatcherPerDeviceTransitionsAndInvalidTokenDeletion(t *testing.T) {

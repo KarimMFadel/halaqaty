@@ -33,6 +33,13 @@ func (s *accountDeletionStoreStub) CloseStudentAccount(_ context.Context, userID
 	return s.uid, s.closeErr
 }
 
+func (s *accountDeletionStoreStub) CloseManagerAccount(_ context.Context, userID string, _ []SupervisorHandoff) (string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.closed = append(s.closed, userID)
+	return s.uid, s.closeErr
+}
+
 func (s *accountDeletionStoreStub) ClearDeletedAccountFirebaseUID(_ context.Context, userID, firebaseUID string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -182,6 +189,16 @@ func TestAccountDeletionServiceReturnsPendingOnFirebaseFailure(t *testing.T) {
 	}
 	if len(store.closed) != 1 || len(admin.uids) != 1 || len(store.cleared) != 0 {
 		t.Fatalf("pending cleanup calls: closed=%v firebase=%v cleared=%v", store.closed, admin.uids, store.cleared)
+	}
+}
+
+func TestAccountDeletionServiceManagerFirebaseCleanupFailureAfterCommit(t *testing.T) {
+	store := &accountDeletionStoreStub{uid: "firebase-manager"}
+	admin := &accountAdminStub{err: errors.New("firebase unavailable")}
+	service := NewAccountDeletionService(store, admin)
+	result, err := service.DeleteManager(context.Background(), "manager-id", time.Now(), nil)
+	if err != nil || result != AccountDeletionPending || len(store.closed) != 1 {
+		t.Fatalf("DeleteManager = (%q, %v), closed=%v; want committed closure pending identity cleanup", result, err, store.closed)
 	}
 }
 

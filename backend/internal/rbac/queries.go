@@ -71,8 +71,17 @@ LIMIT $2
 const lockUserQuery = `
 SELECT id::text
 FROM users
-WHERE id = $1::uuid
+WHERE id = $1::uuid AND deleted_at IS NULL
 FOR UPDATE
+`
+
+// teacherCandidateIDsQuery reads potential successors before user and circle locks.
+// Role membership is rechecked after the circle lock is acquired.
+const teacherCandidateIDsQuery = `
+SELECT user_id::text
+FROM circle_members
+WHERE circle_id = $1::uuid AND user_id <> $2::uuid AND role = 'teacher'
+ORDER BY user_id
 `
 
 // circleExistsQuery reports whether the circle row exists.

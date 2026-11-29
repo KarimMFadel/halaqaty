@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"sort"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -76,6 +77,8 @@ type Store interface {
 	WithinTransaction(ctx context.Context, fn func(tx Store) error) error
 	UsersExist(ctx context.Context, userIDs []string) (map[string]bool, error)
 	LockUser(ctx context.Context, userID string) error
+	RoleInCircle(ctx context.Context, circleID, userID string) (string, error)
+	TeacherCandidateIDs(ctx context.Context, circleID, excludingID string) ([]string, error)
 	InsertCircle(ctx context.Context, name, ownerID, inviteCode string, settings CircleSettings) (Circle, error)
 	InsertMember(ctx context.Context, circleID, userID, role string) error
 	FindCircleByInviteCode(ctx context.Context, inviteCode string) (Circle, error)
@@ -165,6 +168,9 @@ func (s *Service) JoinPublicCircle(ctx context.Context, userID, circleID string)
 func (s *Service) joinCircle(ctx context.Context, userID string, find func(Store) (Circle, error)) (CircleResponse, error) {
 	var circle Circle
 	err := s.store.WithinTransaction(ctx, func(tx Store) error {
+		if err := tx.LockUser(ctx, userID); err != nil {
+			return err
+		}
 		found, err := find(tx)
 		if err != nil {
 			return err
@@ -178,9 +184,6 @@ func (s *Service) joinCircle(ctx context.Context, userID string, find func(Store
 		}
 		if _, exists := memberRole(members, userID); exists {
 			return ErrAlreadyMember
-		}
-		if err := tx.LockUser(ctx, userID); err != nil {
-			return err
 		}
 		capacity := found.MaxCapacity
 		if capacity == 0 {
@@ -324,6 +327,16 @@ func (s *Service) CreateCircle(ctx context.Context, creatorID string, req Create
 			return CircleResponse{}, generationErr
 		}
 		err = s.store.WithinTransaction(ctx, func(tx Store) error {
+			userIDs := []string{creatorID}
+			if backupSupervisorID != "" {
+				userIDs = append(userIDs, backupSupervisorID)
+			}
+			sort.Strings(userIDs)
+			for _, userID := range userIDs {
+				if err := tx.LockUser(ctx, userID); err != nil {
+					return fmt.Errorf("lock circle assignee: %w", err)
+				}
+			}
 			created, insertErr := tx.InsertCircle(ctx, name, creatorID, inviteCode, settings)
 			if insertErr != nil {
 				return insertErr
@@ -500,9 +513,25 @@ func (s *Service) AssignRole(ctx context.Context, actorID, circleID, targetUserI
 	if !isUUID(targetUserID) {
 		return RoleAssignment{}, ErrMemberNotFound
 	}
+	// Authorize before locking the target so an unauthorized caller cannot
+	// distinguish a missing account from an existing one.
+	if _, err := s.store.FindCircleByID(ctx, circleID); err != nil {
+		return RoleAssignment{}, err
+	}
+	actorRole, err := s.store.RoleInCircle(ctx, circleID, actorID)
+	if err != nil {
+		return RoleAssignment{}, fmt.Errorf("read role assignment actor: %w", err)
+	}
+	if actorRole != RoleTeacher && actorRole != RoleSupervisor {
+		return RoleAssignment{}, ErrForbidden
+	}
 
 	var oldRole string
-	err := s.store.WithinTransaction(ctx, func(tx Store) error {
+	err = s.store.WithinTransaction(ctx, func(tx Store) error {
+		eligible, err := lockTeacherCandidates(ctx, tx, circleID, targetUserID, targetUserID)
+		if err != nil {
+			return err
+		}
 		circle, err := tx.FindCircleByIDForUpdate(ctx, circleID)
 		if err != nil {
 			return err
@@ -537,7 +566,7 @@ func (s *Service) AssignRole(ctx context.Context, actorID, circleID, targetUserI
 			return ErrFinalTeacher
 		}
 		if targetRole == RoleTeacher && role != RoleTeacher && circle.TeacherID == targetUserID {
-			if err := setPrimaryTeacher(ctx, tx, circleID, members, targetUserID); err != nil {
+			if err := setPrimaryTeacher(ctx, tx, circleID, members, targetUserID, eligible); err != nil {
 				return err
 			}
 		}
@@ -672,6 +701,9 @@ func (s *Service) AcceptCircleInvitation(ctx context.Context, userID, invitation
 	}
 	var accepted CircleInvitation
 	err = s.store.WithinTransaction(ctx, func(tx Store) error {
+		if err := tx.LockUser(ctx, userID); err != nil {
+			return err
+		}
 		circle, err := tx.FindCircleByIDForUpdate(ctx, initial.CircleID)
 		if err != nil {
 			return err
@@ -757,9 +789,6 @@ func (s *Service) acceptInvitationMembership(ctx context.Context, tx Store, circ
 }
 
 func (s *Service) insertInvitedMember(ctx context.Context, tx Store, circle Circle, members []Member, invitation CircleInvitation, role string) error {
-	if err := tx.LockUser(ctx, invitation.RecipientUserID); err != nil {
-		return err
-	}
 	count, err := tx.CountActiveMemberships(ctx, invitation.RecipientUserID)
 	if err != nil {
 		return fmt.Errorf("count recipient memberships: %w", err)
@@ -839,6 +868,9 @@ func (s *Service) AddStudentMember(ctx context.Context, circleID, userID string)
 	}
 
 	err := s.store.WithinTransaction(ctx, func(tx Store) error {
+		if err := tx.LockUser(ctx, userID); err != nil {
+			return err
+		}
 		circle, err := tx.FindCircleByIDForUpdate(ctx, circleID)
 		if err != nil {
 			return err
@@ -852,9 +884,6 @@ func (s *Service) AddStudentMember(ctx context.Context, circleID, userID string)
 		}
 		if _, exists := memberRole(members, userID); exists {
 			return nil
-		}
-		if err := tx.LockUser(ctx, userID); err != nil {
-			return err
 		}
 		capacity := circle.MaxCapacity
 		if capacity == 0 {
@@ -924,6 +953,10 @@ func (s *Service) RemoveMember(ctx context.Context, actorID, circleID, targetID 
 		return ErrMemberNotFound
 	}
 	err := s.store.WithinTransaction(ctx, func(tx Store) error {
+		eligible, err := lockTeacherCandidates(ctx, tx, circleID, targetID)
+		if err != nil {
+			return err
+		}
 		circle, err := tx.FindCircleByIDForUpdate(ctx, circleID)
 		if err != nil {
 			return err
@@ -947,7 +980,7 @@ func (s *Service) RemoveMember(ctx context.Context, actorID, circleID, targetID 
 			return ErrFinalTeacher
 		}
 		if targetRole == RoleTeacher && circle.TeacherID == targetID {
-			if err := setPrimaryTeacher(ctx, tx, circleID, members, targetID); err != nil {
+			if err := setPrimaryTeacher(ctx, tx, circleID, members, targetID, eligible); err != nil {
 				return err
 			}
 		}
@@ -965,14 +998,14 @@ func memberRoleIsTeacher(members []Member, userID string) bool {
 	return ok && role == RoleTeacher
 }
 
-func setPrimaryTeacher(ctx context.Context, tx Store, circleID string, members []Member, excludingID string) error {
+func setPrimaryTeacher(ctx context.Context, tx Store, circleID string, members []Member, excludingID string, eligible map[string]bool) error {
 	store, ok := tx.(circleTeacherStore)
 	if !ok {
 		return errors.New("circle teacher store is not configured")
 	}
 	replacement := ""
 	for _, member := range members {
-		if member.Role == RoleTeacher && member.UserID != excludingID && (replacement == "" || member.UserID < replacement) {
+		if member.Role == RoleTeacher && member.UserID != excludingID && eligible[member.UserID] && (replacement == "" || member.UserID < replacement) {
 			replacement = member.UserID
 		}
 	}
@@ -983,6 +1016,29 @@ func setPrimaryTeacher(ctx context.Context, tx Store, circleID string, members [
 		return fmt.Errorf("set primary circle teacher: %w", err)
 	}
 	return nil
+}
+
+// lockTeacherCandidates serializes active replacement teachers with account closure.
+// Every user lock precedes the circle lock, including the role-change target.
+func lockTeacherCandidates(ctx context.Context, tx Store, circleID, targetID string, additionalUserIDs ...string) (map[string]bool, error) {
+	ids, err := tx.TeacherCandidateIDs(ctx, circleID, targetID)
+	if err != nil {
+		return nil, fmt.Errorf("list replacement teachers: %w", err)
+	}
+	ids = append(ids, additionalUserIDs...)
+	sort.Strings(ids)
+	eligible := make(map[string]bool, len(ids))
+	for _, id := range ids {
+		err := tx.LockUser(ctx, id)
+		if errors.Is(err, ErrMemberNotFound) && id != targetID {
+			continue
+		}
+		if err != nil {
+			return nil, fmt.Errorf("lock role assignment user: %w", err)
+		}
+		eligible[id] = true
+	}
+	return eligible, nil
 }
 
 // ArchiveCircle retires a circle without deleting its memberships or history.

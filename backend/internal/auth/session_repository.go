@@ -39,7 +39,8 @@ var (
 
 // SessionRepository persists and invalidates user sessions and identity mappings.
 type SessionRepository struct {
-	pool *pgxpool.Pool
+	pool                   *pgxpool.Pool
+	managerNoticeProjector ManagerNoticeProjector
 }
 
 // NewSessionRepository constructs a session repository.

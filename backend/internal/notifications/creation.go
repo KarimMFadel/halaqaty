@@ -5,10 +5,26 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 )
+
+// ProjectManagerDeletionNotice writes one mandatory archive notice in the caller's transaction.
+func ProjectManagerDeletionNotice(ctx context.Context, tx pgx.Tx, recipientID, circleID uuid.UUID, now time.Time) error {
+	_, _, err := CreateInTx(ctx, tx, CreateInput{
+		RecipientID: recipientID, Type: EventCircleArchived,
+		SourceEventID: "manager_deletion_circle_archived:" + circleID.String(),
+		SourceRef:     SourceRef{Type: SourceCircle, ID: circleID},
+		Title:         "Circle archived", Body: "A circle you joined has been archived.",
+		CreatedAt: &now, PushExpiresAt: now.Add(30 * 24 * time.Hour), PreferenceOverride: true,
+	})
+	if err != nil {
+		return fmt.Errorf("project manager deletion notice: %w", err)
+	}
+	return nil
+}
 
 // Create atomically stores one recipient history item and durable delivery intent.
 func (r *Repository) Create(ctx context.Context, input CreateInput) (uuid.UUID, bool, error) {

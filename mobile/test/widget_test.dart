@@ -43,6 +43,9 @@ class _TestAuthController extends StateNotifier<AuthState>
     state = const AuthState(status: AuthStatus.unauthenticated);
   }
 
+  @override
+  Future<void> registerCurrentFcmToken([String? firebaseIdToken]) async {}
+
   void becomeUnauthenticated() {
     state = const AuthState(status: AuthStatus.unauthenticated);
   }

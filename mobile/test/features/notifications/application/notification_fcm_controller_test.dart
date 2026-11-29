@@ -44,26 +44,40 @@ class _FakeFirebaseMessaging implements FirebaseMessaging {
 
 const _openedMessage = RemoteMessage(
   messageId: 'open-1',
-  // Push payloads are positional: a bogus deep-link field must not leak
-  // into the open intent (T026 alignment note 2026-10-25).
+  // A bogus deep-link field must not leak into the open intent.
   data: <String, dynamic>{'evil_route': '/unauthorized'},
 );
 
-NotificationFcmController _controller(_FakeFirebaseMessaging messaging) {
+NotificationFcmController _controller(_FakeFirebaseMessaging messaging,
+    {void Function()? onForeground}) {
   return NotificationFcmController(
     foregroundMessages: messaging.onMessageController.stream,
     openTaps: messaging.onMessageOpenedAppController.stream,
     initialMessage: () => messaging.getInitialMessage(),
+    onForeground: onForeground,
   );
 }
 
 void main() {
+  test('pending open is retained until explicitly consumed', () async {
+    final messaging = _FakeFirebaseMessaging()
+      ..initialMessageFuture = Future<RemoteMessage?>.value(_openedMessage);
+    final controller = _controller(messaging);
+    addTearDown(controller.dispose);
+    addTearDown(messaging.close);
+    await messaging.settle();
+    expect(controller.state.pendingOpen, isNotNull);
+    controller.consumeOpen();
+    expect(controller.state.pendingOpen, isNull);
+  });
   test(
     'foreground messages land on the presentation seam without triggering '
     'open routing',
     () async {
       final messaging = _FakeFirebaseMessaging();
-      final controller = _controller(messaging);
+      var reconciliations = 0;
+      final controller =
+          _controller(messaging, onForeground: () => reconciliations++);
       addTearDown(controller.dispose);
       addTearDown(messaging.close);
       await messaging.settle();
@@ -71,6 +85,7 @@ void main() {
       messaging.emitForeground(const RemoteMessage(messageId: 'fg-1'));
       await messaging.settle();
 
+      expect(reconciliations, 1);
       expect(controller.state.lastForegroundMessage!.messageId, 'fg-1');
       expect(controller.state.pendingOpen, isNull);
     },
@@ -88,6 +103,27 @@ void main() {
 
     expect(controller.state.pendingOpen!.kind,
         NotificationOpenIntentKind.inAppTap);
+  });
+
+  test('invitation tap carries only the destination hint', () async {
+    final messaging = _FakeFirebaseMessaging();
+    final controller = _controller(messaging);
+    addTearDown(controller.dispose);
+    addTearDown(messaging.close);
+    await messaging.settle();
+
+    messaging.emitOpenedApp(const RemoteMessage(data: {
+      'type': 'circle_invitation',
+      'notification_id': '2ce5a693-d047-4a5b-a7d0-2c56593a5bb6',
+      'source_ref_id': 'untrusted-source-id',
+    }));
+    await messaging.settle();
+
+    expect(controller.state.pendingOpen!.notificationType, 'circle_invitation');
+    expect(
+      controller.state.pendingOpen!.notificationId,
+      '2ce5a693-d047-4a5b-a7d0-2c56593a5bb6',
+    );
   });
 
   test('a cold start from a notification records a cold-start open intent',
@@ -115,8 +151,7 @@ void main() {
     expect(controller.state.pendingOpen, isNull);
   });
 
-  test('the open intent never exposes payload contents (positional-only)',
-      () async {
+  test('the open intent ignores untrusted deep-link payload values', () async {
     final messaging = _FakeFirebaseMessaging()
       ..initialMessageFuture = Future<RemoteMessage?>.value(_openedMessage);
     final controller = _controller(messaging);
@@ -127,8 +162,9 @@ void main() {
 
     final state = controller.state;
     expect(state.pendingOpen!.kind, isA<NotificationOpenIntentKind>());
-    // The recorded open intent carries no route, source, or payload data:
-    // resolving authorized source state is GET /notifications (T028).
+    // Only a recognized event type can select an inbox; arbitrary route data
+    // is ignored, and source references are never copied into the intent.
+    expect(state.pendingOpen!.notificationType, isNull);
     expect(state.lastForegroundMessage, isNull);
   });
 

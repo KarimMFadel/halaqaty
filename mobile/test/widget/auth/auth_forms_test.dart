@@ -84,6 +84,9 @@ class _StubAuthNotifier extends StateNotifier<AuthState>
   }
 
   @override
+  Future<void> registerCurrentFcmToken([String? firebaseIdToken]) async {}
+
+  @override
   void updateTimezone(String timezone) {}
 }
 

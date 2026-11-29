@@ -22,6 +22,9 @@ class _Wave0AuthController extends StateNotifier<AuthState>
   _Wave0AuthController(super.initialState);
 
   @override
+  Future<void> registerCurrentFcmToken([String? firebaseIdToken]) async {}
+
+  @override
   Future<void> logout() async {
     state = const AuthState(status: AuthStatus.unauthenticated);
   }

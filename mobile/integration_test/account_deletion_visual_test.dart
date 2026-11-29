@@ -48,6 +48,9 @@ class _AuthController extends StateNotifier<AuthState>
         ));
 
   @override
+  Future<void> registerCurrentFcmToken([String? firebaseIdToken]) async {}
+
+  @override
   Future<void> logout() async {}
 
   @override

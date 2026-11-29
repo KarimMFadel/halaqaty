@@ -9,6 +9,7 @@ import 'package:halaqaty_mobile/features/notifications/application/notification_
 import 'package:halaqaty_mobile/features/notifications/data/notification_realtime_client.dart';
 import 'package:halaqaty_mobile/features/notifications/data/notification_repository.dart';
 import 'package:halaqaty_mobile/features/notifications/domain/notification_models.dart';
+import '../../../helpers/stub_auth_notifier.dart';
 
 /// Deterministic notification REST boundary: pages are served in order.
 class _FakeNotificationRepository implements NotificationRepository {
@@ -18,7 +19,12 @@ class _FakeNotificationRepository implements NotificationRepository {
 
   /// When set, [list] always throws it.
   Object? error;
+  Completer<void>? listBarrier;
   int listCalls = 0;
+  int markAllCount = 0;
+  int markAllCalls = 0;
+  int markReadCount = 0;
+  final List<String> markedReadIds = [];
   final List<String?> cursors = [];
   int _next = 0;
 
@@ -30,6 +36,7 @@ class _FakeNotificationRepository implements NotificationRepository {
     int? limit,
   }) async {
     listCalls++;
+    if (listCalls == 1 && listBarrier != null) await listBarrier!.future;
     cursors.add(cursor);
     final failure = error;
     if (failure != null) throw failure;
@@ -44,7 +51,8 @@ class _FakeNotificationRepository implements NotificationRepository {
     required String sessionId,
     required String notificationId,
   }) async {
-    throw UnimplementedError('read actions are T028 scope');
+    markedReadIds.add(notificationId);
+    return markReadCount;
   }
 
   @override
@@ -52,7 +60,8 @@ class _FakeNotificationRepository implements NotificationRepository {
     required String firebaseIdToken,
     required String sessionId,
   }) async {
-    throw UnimplementedError('read actions are T028 scope');
+    markAllCalls++;
+    return markAllCount;
   }
 
   @override
@@ -166,38 +175,70 @@ NotificationHistoryController _directController(
 
 Future<void> _settle() => Future<void>.delayed(Duration.zero);
 
-/// Mutable auth authority for provider-wiring tests: the hub provider
-/// watches the session id and must rebuild on transitions.
-class _MutableAuthController extends StateNotifier<AuthState>
-    implements AuthController {
-  _MutableAuthController(super.initial);
-
-  @override
-  void updateTimezone(String timezone) {}
-
-  @override
-  Future<void> logout() async {
-    state = const AuthState(status: AuthStatus.unauthenticated);
-  }
-
-  void becomeAuthenticated(String sessionId) {
-    state = AuthState(
-      status: AuthStatus.authenticated,
-      sessionId: sessionId,
-    );
-  }
-
-  void becomeUnauthenticated() {
-    state = const AuthState(status: AuthStatus.unauthenticated);
-  }
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => null;
-}
-
 void main() {
   // The real appLifecycle stream provider consults WidgetsBinding.instance.
   WidgetsFlutterBinding.ensureInitialized();
+  test('mark all read waits for a refresh in progress', () async {
+    final repo = _FakeNotificationRepository(pages: [
+      _page(unread: 2, items: [_item('a')]),
+      _page(unread: 0, items: [_item('a', read: true)]),
+    ])
+      ..listBarrier = Completer<void>();
+    final controller = _directController(repo, _RealtimeHarness());
+    final refresh = controller.load();
+    await _settle();
+    final markRead = controller.markAllRead();
+    repo.listBarrier!.complete();
+    await refresh;
+    await markRead;
+    await _settle();
+    expect(repo.markAllCalls, 1);
+    expect(controller.state.unreadCount, 0);
+  });
+  test('mark read updates only the selected item and uses server count',
+      () async {
+    final repo = _FakeNotificationRepository(pages: [
+      _page(unread: 2, items: [_item('a'), _item('b')]),
+    ])
+      ..markReadCount = 1;
+    final controller = _directController(repo, _RealtimeHarness());
+    await controller.load();
+
+    await controller.markRead('a');
+
+    expect(repo.markedReadIds, ['a']);
+    expect(controller.state.unreadCount, 1);
+    expect(controller.state.items.map((item) => item.isRead), [true, false]);
+  });
+  test('reconciliation requested during a load runs after it completes',
+      () async {
+    final repo = _FakeNotificationRepository(pages: [
+      _page(unread: 1),
+      _page(unread: 2),
+    ])
+      ..listBarrier = Completer<void>();
+    final controller = _directController(repo, _RealtimeHarness());
+    final first = controller.load();
+    await _settle();
+    final second = controller.load();
+    repo.listBarrier!.complete();
+    await first;
+    await second;
+    await _settle();
+    expect(controller.state.unreadCount, 2);
+  });
+  test('mark all read uses the server count and refreshes history', () async {
+    final repo = _FakeNotificationRepository(pages: [
+      _page(unread: 3, items: [_item('a')]),
+      _page(unread: 1, items: [_item('a', read: true)]),
+    ])
+      ..markAllCount = 1;
+    final controller = _directController(repo, _RealtimeHarness());
+    await controller.load();
+    await controller.markAllRead();
+    expect(controller.state.unreadCount, 1);
+    expect(controller.state.items.single.isRead, isTrue);
+  });
   test('load() displays the exact server unread count and page', () async {
     final repo = _FakeNotificationRepository(pages: [
       _page(unread: 5, nextCursor: 'opaque', items: [
@@ -369,8 +410,11 @@ void main() {
       _page(unread: 1, items: []),
     ]);
     final harness = _RealtimeHarness();
-    final auth = _MutableAuthController(
-      const AuthState(status: AuthStatus.authenticated, sessionId: 'session-1'),
+    final auth = StubAuthNotifier(
+      initialState: const AuthState(
+        status: AuthStatus.authenticated,
+        sessionId: 'session-1',
+      ),
     );
 
     final container = ProviderContainer(overrides: [
@@ -404,8 +448,11 @@ void main() {
     final repo = _FakeNotificationRepository(pages: [
       _page(unread: 5, items: [_item('a')]),
     ]);
-    final auth = _MutableAuthController(
-      const AuthState(status: AuthStatus.authenticated, sessionId: 'session-1'),
+    final auth = StubAuthNotifier(
+      initialState: const AuthState(
+        status: AuthStatus.authenticated,
+        sessionId: 'session-1',
+      ),
     );
 
     final container = ProviderContainer(overrides: [

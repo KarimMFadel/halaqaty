@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:halaqaty_mobile/core/design/halaqaty_components.dart';
 import 'package:halaqaty_mobile/features/notifications/application/notification_history_controller.dart';
 import 'package:halaqaty_mobile/features/notifications/presentation/notification_copy.dart';
@@ -92,6 +93,23 @@ class _NotificationHistoryScreenState
     return Scaffold(
       appBar: AppBar(
         title: Text(isRtl ? 'الإشعارات' : 'Notifications'),
+        actions: [
+          IconButton(
+            key: const Key('notificationSettingsButton'),
+            tooltip: isRtl ? 'إعدادات الإشعارات' : 'Notification settings',
+            onPressed: () => context.push('/notification-settings'),
+            icon: const Icon(Icons.settings_outlined),
+          ),
+          TextButton(
+            key: const Key('notificationMarkAllRead'),
+            onPressed: (state.unreadCount ?? 0) > 0
+                ? () => ref
+                    .read(notificationHistoryControllerProvider.notifier)
+                    .markAllRead()
+                : null,
+            child: Text(isRtl ? 'تحديد الكل كمقروء' : 'Mark all read'),
+          ),
+        ],
       ),
       body: SafeArea(
         child: RefreshIndicator(
@@ -145,6 +163,14 @@ class _NotificationHistoryScreenState
         final dateLabel = '${date.day}/${date.month}/${date.year}';
         return ListTile(
           key: ValueKey('notificationItem-${item.id}'),
+          onTap: () async {
+            await ref
+                .read(notificationHistoryControllerProvider.notifier)
+                .markRead(item.id);
+            if (item.type == 'circle_invitation' && context.mounted) {
+              context.go('/my-invitations');
+            }
+          },
           leading: item.isRead
               ? const SizedBox.shrink()
               : Container(

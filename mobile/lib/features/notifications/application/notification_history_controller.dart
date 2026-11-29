@@ -107,13 +107,18 @@ class NotificationHistoryController
 
   final NotificationCredentialsSource _credentials;
   bool _busy = false;
+  bool _reloadPending = false;
+  bool _markAllPending = false;
 
   /// Reconciles the whole state from the first page. Fires on screen entry,
   /// pull-to-refresh, app resume, and transport reconnect (and, through the
   /// provider rebuild, on login/account switch). Keeps loaded items visible
   /// during a failing refresh so a transient blip never blanks the page.
   Future<void> load() async {
-    if (_busy) return;
+    if (_busy) {
+      _reloadPending = true;
+      return;
+    }
     _busy = true;
     try {
       if (state.items.isEmpty) {
@@ -146,6 +151,13 @@ class NotificationHistoryController
       _applyError(NotificationHistoryFailure.unknown);
     } finally {
       _busy = false;
+      if (_reloadPending && mounted) {
+        _reloadPending = false;
+        unawaited(load());
+      } else if (_markAllPending && mounted) {
+        _markAllPending = false;
+        unawaited(markAllRead());
+      }
     }
   }
 
@@ -183,7 +195,94 @@ class NotificationHistoryController
       _applyError(NotificationHistoryFailure.unknown);
     } finally {
       _busy = false;
+      if (_reloadPending && mounted) {
+        _reloadPending = false;
+        unawaited(load());
+      } else if (_markAllPending && mounted) {
+        _markAllPending = false;
+        unawaited(markAllRead());
+      }
     }
+  }
+
+  /// Marks one recipient-owned history item read and replaces its count from
+  /// the authenticated response.
+  Future<void> markRead(String notificationId) async {
+    try {
+      final credentials = await _loadCredentials();
+      if (credentials == null) {
+        _onUnavailable();
+        return;
+      }
+      final unreadCount = await repository.markRead(
+        firebaseIdToken: credentials.firebaseIdToken,
+        sessionId: credentials.sessionId,
+        notificationId: notificationId,
+      );
+      state = state.copyWith(
+        items: [
+          for (final item in state.items)
+            if (item.id == notificationId && !item.isRead)
+              NotificationItem(
+                id: item.id,
+                type: item.type,
+                title: item.title,
+                body: item.body,
+                source: item.source,
+                createdAt: item.createdAt,
+                isRead: true,
+              )
+            else
+              item,
+        ],
+        unreadCount: unreadCount,
+        clearFailure: true,
+      );
+      if (_busy) _reloadPending = true;
+    } on StateError {
+      _onUnavailable();
+    } on DioException catch (error) {
+      await _applyFailure(error);
+    } catch (_) {
+      _applyError(NotificationHistoryFailure.unknown);
+    }
+  }
+
+  /// Marks retained notifications read and reconciles the server history.
+  Future<void> markAllRead() async {
+    if (_busy) {
+      _markAllPending = true;
+      return;
+    }
+    _busy = true;
+    try {
+      final credentials = await _loadCredentials();
+      if (credentials == null) {
+        _onUnavailable();
+        return;
+      }
+      final count = await repository.markAllRead(
+        firebaseIdToken: credentials.firebaseIdToken,
+        sessionId: credentials.sessionId,
+      );
+      state = state.copyWith(unreadCount: count, clearFailure: true);
+    } on StateError {
+      _onUnavailable();
+      return;
+    } on DioException catch (error) {
+      await _applyFailure(error);
+      return;
+    } catch (_) {
+      _applyError(NotificationHistoryFailure.unknown);
+      return;
+    } finally {
+      _busy = false;
+      if (_reloadPending && mounted) {
+        _reloadPending = false;
+        unawaited(load());
+      }
+    }
+    await load();
   }
 
   /// Applies one `notification.updated` hint or reconnect signal.

@@ -46,6 +46,9 @@ class _Harness {
       loadSettings: _loadSettings,
       requestPermission: _requestPermission,
       secureStorage: storage,
+      onPermissionGranted: () async {
+        registrations++;
+      },
     );
   }
 
@@ -56,6 +59,7 @@ class _Harness {
   late final NotificationPermissionController controller;
   late final _FakeSecureStorage storage;
 
+  int registrations = 0;
   int loadSettingsCalls = 0;
   int requestPermissionCalls = 0;
 
@@ -111,6 +115,7 @@ void main() {
 
       expect(harness.loadSettingsCalls, 1);
       expect(harness.requestPermissionCalls, 1);
+      expect(harness.registrations, 1);
       expect(harness.controller.state.status, AuthorizationStatus.authorized);
     },
   );
@@ -191,6 +196,7 @@ void main() {
       await harness.controller.acknowledgePrompt(retry: true);
 
       expect(harness.requestPermissionCalls, 1);
+      expect(harness.registrations, 0);
       expect(harness.controller.state.status, AuthorizationStatus.denied);
       expect(harness.controller.state.gentlePromptVisible, isFalse);
       expect(harness.storage.values['halaqaty_notif_prompt_shown'], '1');

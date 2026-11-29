@@ -40,6 +40,9 @@ class _TestAuthController extends StateNotifier<AuthState>
   }
 
   @override
+  Future<void> registerCurrentFcmToken([String? firebaseIdToken]) async {}
+
+  @override
   Future<void> register({
     required String email,
     required String password,

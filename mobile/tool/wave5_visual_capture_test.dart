@@ -802,6 +802,9 @@ class _CaptureAuth extends StateNotifier<AuthState> implements AuthController {
   }) async {}
 
   @override
+  Future<void> registerCurrentFcmToken([String? firebaseIdToken]) async {}
+
+  @override
   Future<void> logout() async {}
 }
 

@@ -29,6 +29,9 @@ class _IntegrationAuthNotifier extends StateNotifier<AuthState>
   }) async {}
 
   @override
+  Future<void> registerCurrentFcmToken([String? firebaseIdToken]) async {}
+
+  @override
   Future<void> logout() async {
     state = const AuthState(status: AuthStatus.unauthenticated);
   }

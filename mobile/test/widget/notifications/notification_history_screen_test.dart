@@ -43,6 +43,18 @@ class _SeededHubController extends NotificationHistoryController {
 
   int _seedLoadCalls;
   int _loadMoreCalls;
+  int markAllCalls = 0;
+  final markedReadIds = <String>[];
+
+  @override
+  Future<void> markAllRead() async {
+    markAllCalls++;
+  }
+
+  @override
+  Future<void> markRead(String notificationId) async {
+    markedReadIds.add(notificationId);
+  }
 
   int get loadCalls => _seedLoadCalls;
   int get loadMoreCalls => _loadMoreCalls;
@@ -139,6 +151,80 @@ Future<void> _pumpBellWithRouter(
 }
 
 void main() {
+  testWidgets(
+      'circle invitation marks selected notice read and opens My Invitations',
+      (tester) async {
+    final hub = _SeededHubController(_seed(
+      items: [_item(id: 'invitation-1', type: 'circle_invitation')],
+      unreadCount: 1,
+    ));
+    final router = GoRouter(
+      initialLocation: '/notifications',
+      routes: [
+        GoRoute(
+          path: '/notifications',
+          builder: (context, state) => const NotificationHistoryScreen(),
+        ),
+        GoRoute(
+          path: '/my-invitations',
+          builder: (context, state) => const Scaffold(
+            key: Key('myInvitationsRoute'),
+          ),
+        ),
+      ],
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          notificationHistoryControllerProvider.overrideWith((ref) => hub),
+        ],
+        child: MaterialApp.router(
+          routerConfig: router,
+          builder: (context, child) =>
+              Directionality(textDirection: TextDirection.rtl, child: child!),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+
+    await tester.tap(
+      find.byKey(const Key('notificationItem-invitation-1')),
+    );
+    await tester.pumpAndSettle();
+
+    expect(hub.markedReadIds, ['invitation-1']);
+    expect(find.byKey(const Key('myInvitationsRoute')), findsOneWidget);
+  });
+
+  testWidgets(
+      'grade notice marks read without navigating while F-007 is postponed',
+      (tester) async {
+    final hub = _SeededHubController(_seed(
+      items: [_item(id: 'grade-1', type: 'grade_posted')],
+      unreadCount: 1,
+    ));
+    await _pumpScreen(tester, hub);
+
+    await tester.tap(find.byKey(const Key('notificationItem-grade-1')));
+    await tester.pumpAndSettle();
+
+    expect(hub.markedReadIds, ['grade-1']);
+    expect(find.byKey(const Key('notificationItem-grade-1')), findsOneWidget);
+  });
+
+  testWidgets('read all is an explicit action', (tester) async {
+    final hub = _SeededHubController(_seed(
+      items: [_item(id: 'n-1', type: 'session_started')],
+      unreadCount: 1,
+    ));
+    await _pumpScreen(tester, hub);
+    expect(hub.markAllCalls, 0);
+    await tester.tap(find.byKey(const Key('notificationMarkAllRead')));
+    await tester.pump();
+    expect(hub.markAllCalls, 1);
+  });
   testWidgets('resolves Arabic-first copy for known types and keys each row',
       (tester) async {
     final hub = _SeededHubController(_seed(

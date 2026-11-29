@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:halaqaty_mobile/features/notifications/application/notification_history_controller.dart';
 
 /// How the user arrived from a notification tap.
 enum NotificationOpenIntentKind { coldStart, inAppTap }
@@ -10,24 +11,29 @@ enum NotificationOpenIntentKind { coldStart, inAppTap }
 /// A recorded notification-open event.
 ///
 /// Intentionally carries no payload content: FCM push payloads carry no
-/// source data (tasks.md T026 alignment note 2026-10-25), so resolving the
-/// authorized destination happens only server-side via `GET /notifications`
-/// (T028), never from push fields.
+/// source data beyond its type (tasks.md T026 alignment note 2026-10-25), so
+/// the type is only a destination hint; authorized content comes from REST.
 class NotificationOpenIntent {
-  const NotificationOpenIntent({required this.kind, required this.receivedAt});
+  const NotificationOpenIntent({
+    required this.kind,
+    required this.receivedAt,
+    this.notificationType,
+    this.notificationId,
+  });
 
   final NotificationOpenIntentKind kind;
   final DateTime receivedAt;
+
+  /// Non-authoritative destination hint. Sensitive source identifiers are
+  /// always loaded from the authenticated API after navigation.
+  final String? notificationType;
+  final String? notificationId;
 }
 
 /// App-facet state of FCM message arrival (T026).
 ///
-/// `lastForegroundMessage` is the presentation seam: no in-app display
-/// exists yet. T027 will plug its history/bell reconciliation here and T032
-/// will gate the heads-up presentation on the type preference (preference
-/// OFF suppresses the overlay, never the `notification.updated` WS
-/// reconciliation). iOS foreground presentation stays at plugin defaults so
-/// no heads-up can bypass the preference rule once it lands.
+/// `lastForegroundMessage` drives the in-app alert. Every foreground arrival
+/// separately reconciles history and unread state regardless of preferences.
 class NotificationFcmState {
   const NotificationFcmState({this.lastForegroundMessage, this.pendingOpen});
 
@@ -58,12 +64,20 @@ class NotificationFcmController extends StateNotifier<NotificationFcmState> {
     required Stream<RemoteMessage> foregroundMessages,
     required Stream<RemoteMessage> openTaps,
     required Future<RemoteMessage?> Function() initialMessage,
+    void Function()? onForeground,
   }) : super(const NotificationFcmState()) {
     _foregroundSubscription = foregroundMessages.listen(
-      (message) => state = state.copyWith(lastForegroundMessage: message),
+      (message) {
+        state = state.copyWith(lastForegroundMessage: message);
+        onForeground?.call();
+      },
     );
     _openTapSubscription = openTaps.listen(
-      (_) => _recordOpen(NotificationOpenIntentKind.inAppTap),
+      (message) => _recordOpen(
+        NotificationOpenIntentKind.inAppTap,
+        notificationType: _notificationType(message),
+        notificationId: _notificationId(message),
+      ),
     );
     unawaited(_resolveColdStart(initialMessage));
   }
@@ -75,8 +89,13 @@ class NotificationFcmController extends StateNotifier<NotificationFcmState> {
     Future<RemoteMessage?> Function() initialMessage,
   ) async {
     try {
-      if (await initialMessage() != null) {
-        await _recordOpen(NotificationOpenIntentKind.coldStart);
+      final message = await initialMessage();
+      if (message != null) {
+        await _recordOpen(
+          NotificationOpenIntentKind.coldStart,
+          notificationType: _notificationType(message),
+          notificationId: _notificationId(message),
+        );
       }
     } on FirebaseException {
       // Cold-start resolution is unavailable; the user still lands on the
@@ -84,11 +103,36 @@ class NotificationFcmController extends StateNotifier<NotificationFcmState> {
     }
   }
 
-  Future<void> _recordOpen(NotificationOpenIntentKind kind) {
+  void consumeOpen() {
+    state = NotificationFcmState(
+        lastForegroundMessage: state.lastForegroundMessage);
+  }
+
+  String? _notificationType(RemoteMessage message) {
+    final type = message.data['type'];
+    return type is String ? type : null;
+  }
+
+  String? _notificationId(RemoteMessage message) {
+    final id = message.data['notification_id'];
+    return id is String &&
+            RegExp(r'^[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}$')
+                .hasMatch(id)
+        ? id
+        : null;
+  }
+
+  Future<void> _recordOpen(
+    NotificationOpenIntentKind kind, {
+    String? notificationType,
+    String? notificationId,
+  }) {
     state = state.copyWith(
       pendingOpen: NotificationOpenIntent(
         kind: kind,
         receivedAt: DateTime.now().toUtc(),
+        notificationType: notificationType,
+        notificationId: notificationId,
       ),
     );
     return Future.value();
@@ -107,8 +151,8 @@ class NotificationFcmController extends StateNotifier<NotificationFcmState> {
 ///
 /// The server persists history/unread before dispatch and the payload is
 /// positional only, so this handler performs no work: cold-start/open
-/// routing resolves server state via `GET /notifications`, never push
-/// fields (tasks.md T026 alignment note 2026-10-25).
+/// routing uses only the event type as a destination hint; authenticated
+/// screens fetch source state through their own REST authorization.
 @pragma('vm:entry-point')
 Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {}
 
@@ -119,5 +163,7 @@ final notificationFcmControllerProvider =
     foregroundMessages: FirebaseMessaging.onMessage,
     openTaps: FirebaseMessaging.onMessageOpenedApp,
     initialMessage: () => FirebaseMessaging.instance.getInitialMessage(),
+    onForeground: () => unawaited(
+        ref.read(notificationHistoryControllerProvider.notifier).load()),
   );
 });

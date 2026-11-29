@@ -1,14 +1,21 @@
+import 'dart:async';
+
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:halaqaty_mobile/app/app_locale_controller.dart';
 import 'package:halaqaty_mobile/app/router.dart';
 import 'package:halaqaty_mobile/core/theme/halaqaty_theme.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 import 'package:halaqaty_mobile/features/notifications/application/notification_fcm_controller.dart';
+import 'package:halaqaty_mobile/features/notifications/application/notification_badge.dart';
+import 'package:halaqaty_mobile/features/notifications/application/notification_history_controller.dart';
 import 'package:halaqaty_mobile/features/notifications/application/notification_permission_controller.dart';
+import 'package:halaqaty_mobile/features/notifications/presentation/notification_foreground_alert.dart';
 
 import 'firebase_options.dart';
 
@@ -17,6 +24,14 @@ Future<void> main() async {
   await Firebase.initializeApp(
     options: DefaultFirebaseOptions.currentPlatform,
   );
+  if (defaultTargetPlatform == TargetPlatform.iOS) {
+    await FirebaseMessaging.instance
+        .setForegroundNotificationPresentationOptions(
+      alert: false,
+      badge: false,
+      sound: false,
+    );
+  }
   // F-008 T026: top-level background handler. The server persists history
   // and the authoritative unread count and the payload is positional, so
   // the handler performs no work (see
@@ -44,12 +59,69 @@ class _MyAppState extends ConsumerState<MyApp> {
     ref.read(notificationFcmControllerProvider.notifier);
   }
 
+  Future<void> _openPendingNotification() async {
+    final intent = ref.read(notificationFcmControllerProvider).pendingOpen;
+    if (ref.read(authControllerProvider).status != AuthStatus.authenticated ||
+        intent == null) {
+      return;
+    }
+    await WidgetsBinding.instance.endOfFrame;
+    if (!mounted ||
+        ref.read(authControllerProvider).status != AuthStatus.authenticated ||
+        ref.read(notificationFcmControllerProvider).pendingOpen != intent) {
+      return;
+    }
+    final notificationId = intent.notificationId;
+    if (notificationId != null) {
+      await ref
+          .read(notificationHistoryControllerProvider.notifier)
+          .markRead(notificationId);
+    }
+    if (!mounted ||
+        ref.read(notificationFcmControllerProvider).pendingOpen != intent) {
+      return;
+    }
+    if (intent.notificationType == 'grade_posted') {
+      // F-007 is postponed: mark the notice read but leave the current route unchanged.
+    } else {
+      // Only the authenticated invitation inbox is selected; it fetches its
+      // recipient-scoped source state through the normal API boundary.
+      final destination = intent.notificationType == 'circle_invitation'
+          ? '/my-invitations'
+          : '/notifications';
+      _router?.go(destination);
+    }
+    ref.read(notificationFcmControllerProvider.notifier).consumeOpen();
+  }
+
+  Future<void> _syncNativeBadge(int count) async {
+    if (defaultTargetPlatform != TargetPlatform.iOS) return;
+    try {
+      final settings =
+          await FirebaseMessaging.instance.getNotificationSettings();
+      await synchronizeNativeNotificationBadge(
+        count,
+        badgeEnabled: settings.badge == AppleNotificationSetting.enabled,
+      );
+    } on PlatformException catch (error) {
+      debugPrint('Notification badge sync failed: ${error.code}');
+    } on FirebaseException catch (error) {
+      debugPrint('Notification badge settings unavailable: ${error.code}');
+    } on MissingPluginException {
+      // Unsupported platform builds keep the exact in-app count.
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final authStatus =
         ref.watch(authControllerProvider.select((s) => s.status));
     final locale = ref.watch(appLocaleControllerProvider);
     final isArabic = locale.languageCode == 'ar';
+    ref.listen<NotificationHistoryState>(
+      notificationHistoryControllerProvider,
+      (_, state) => unawaited(_syncNativeBadge(state.unreadCount ?? 0)),
+    );
     // Logout/session loss drops the locale back to the platform fallback.
     ref.listen(authControllerProvider.select((s) => s.status), (_, next) {
       if (next == AuthStatus.unauthenticated) {
@@ -58,6 +130,7 @@ class _MyAppState extends ConsumerState<MyApp> {
             .restorePlatformFallback();
       }
       if (next == AuthStatus.authenticated) {
+        unawaited(_openPendingNotification());
         // F-008 T026: the authenticated session is the first relevant push
         // moment — evaluate/request permission before token registration
         // matters (login sign-in and restored sessions both fire this).
@@ -75,13 +148,12 @@ class _MyAppState extends ConsumerState<MyApp> {
       _router = buildHalaqatyRouter(authStatus);
     }
     // F-008 T027 notification-center routing: cold starts and in-app taps
-    // land on the notification center (the dedicated surface for
-    // notification history/read state); no payload-field routing.
+    // open the notification center or the recipient's authorized invitation
+    // inbox based on the non-authoritative event-type hint.
     ref.listen<NotificationOpenIntent?>(
       notificationFcmControllerProvider.select((state) => state.pendingOpen),
       (previous, open) {
-        if (open == null || _router == null) return;
-        _router!.go('/notifications');
+        if (open != null) unawaited(_openPendingNotification());
       },
     );
     // F-008 T026: single gentle denied-permission hint (FR-017). The
@@ -125,7 +197,12 @@ class _MyAppState extends ConsumerState<MyApp> {
       // only, and F-019 adds no localization framework.
       builder: (context, child) => Directionality(
         textDirection: isArabic ? TextDirection.rtl : TextDirection.ltr,
-        child: child!,
+        child: Stack(
+          children: [
+            child!,
+            const NotificationForegroundAlert(),
+          ],
+        ),
       ),
       routerConfig: _router!,
     );

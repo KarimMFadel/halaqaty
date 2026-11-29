@@ -47,14 +47,17 @@ class NotificationPermissionController
     required Future<NotificationSettings> Function() loadSettings,
     required Future<NotificationSettings> Function() requestPermission,
     required FlutterSecureStorage secureStorage,
+    Future<void> Function()? onPermissionGranted,
   })  : _loadSettings = loadSettings,
         _requestPermission = requestPermission,
         _secureStorage = secureStorage,
+        _onPermissionGranted = onPermissionGranted,
         super(const NotificationPermissionState());
 
   final Future<NotificationSettings> Function() _loadSettings;
   final Future<NotificationSettings> Function() _requestPermission;
   final FlutterSecureStorage _secureStorage;
+  final Future<void> Function()? _onPermissionGranted;
 
   bool _resolving = false;
 
@@ -73,6 +76,10 @@ class NotificationPermissionController
         settings = await _requestPermission();
       }
       state = state.copyWith(status: settings.authorizationStatus);
+      if (settings.authorizationStatus == AuthorizationStatus.authorized ||
+          settings.authorizationStatus == AuthorizationStatus.provisional) {
+        await _onPermissionGranted?.call();
+      }
     } on FirebaseException {
       // Permission state is temporarily unavailable; the app remains fully
       // functional and the next evaluation retries (FR-017, JOURNEY.md).
@@ -103,6 +110,10 @@ class NotificationPermissionController
       try {
         final settings = await _requestPermission();
         state = state.copyWith(status: settings.authorizationStatus);
+        if (settings.authorizationStatus == AuthorizationStatus.authorized ||
+            settings.authorizationStatus == AuthorizationStatus.provisional) {
+          await _onPermissionGranted?.call();
+        }
       } on FirebaseException {
         // The app stays fully functional without re-asking (FR-017).
       }
@@ -125,5 +136,7 @@ final notificationPermissionControllerProvider = StateNotifierProvider<
               sound: true,
             ),
     secureStorage: ref.watch(flutterSecureStorageProvider),
+    onPermissionGranted: () =>
+        ref.read(authControllerProvider.notifier).registerCurrentFcmToken(),
   );
 });

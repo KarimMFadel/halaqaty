@@ -62,7 +62,7 @@ class AuthController extends StateNotifier<AuthState> {
         _secureStorage = secureStorage,
         super(const AuthState()) {
     _tokenRefreshSubscription = _firebaseMessaging.onTokenRefresh.listen(
-      (_) => unawaited(_registerCurrentFcmToken()),
+      (_) => unawaited(registerCurrentFcmToken()),
     );
     _init();
   }
@@ -96,7 +96,7 @@ class AuthController extends StateNotifier<AuthState> {
         sessionId: storedSessionId,
         user: user,
       );
-      await _registerCurrentFcmToken();
+      await registerCurrentFcmToken();
       return;
     }
     state = state.copyWith(status: AuthStatus.unauthenticated);
@@ -140,7 +140,7 @@ class AuthController extends StateNotifier<AuthState> {
         user: session.user,
         isLoading: false,
       );
-      await _registerCurrentFcmToken(token);
+      await registerCurrentFcmToken(token);
     } on FirebaseAuthException catch (e) {
       state = state.copyWith(
         isLoading: false,
@@ -159,7 +159,7 @@ class AuthController extends StateNotifier<AuthState> {
           user: replaySession.user,
           isLoading: false,
         );
-        await _registerCurrentFcmToken();
+        await registerCurrentFcmToken();
         return;
       }
       await _handleDioError(e);
@@ -195,7 +195,7 @@ class AuthController extends StateNotifier<AuthState> {
         user: session.user,
         isLoading: false,
       );
-      await _registerCurrentFcmToken(token);
+      await registerCurrentFcmToken(token);
     } on FirebaseAuthException catch (e) {
       state = state.copyWith(
         isLoading: false,
@@ -263,7 +263,7 @@ class AuthController extends StateNotifier<AuthState> {
     return firebaseUser.getIdToken();
   }
 
-  Future<void> _registerCurrentFcmToken([String? firebaseIdToken]) async {
+  Future<void> registerCurrentFcmToken([String? firebaseIdToken]) async {
     if (!state.isAuthenticated || state.isLoading) return;
     try {
       final idToken = firebaseIdToken ?? await _requireFirebaseIDToken();

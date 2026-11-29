@@ -11,8 +11,9 @@
 
 Circles need a required teacher, optional shared teaching, and delegated management.
 The previous creation flow could make another user an active teacher without that
-person accepting the responsibility. Named, role-bound invitations are not yet
-implemented and must be designed in the reopened F-002 plan.
+person accepting the responsibility. The reopened F-002 cycle approved named,
+role-bound invitations on 2026-11-22; committed code now includes their send
+transition and notification projection.
 
 ## Decision
 
@@ -81,8 +82,8 @@ new access. Archives and removals cannot race past these checks.
   creation or a reusable join code.
 - Role-management authorization checks both actor membership and target membership;
   cross-circle changes and self-changes are forbidden.
-- F-002 must add the named invitation lifecycle and define its REST contract, persistence,
-  notification handoff, and acceptance behavior before implementation. The canonical
+- F-002 owns the named invitation lifecycle and its REST contract, persistence,
+  notification handoff, and acceptance behavior. The canonical
   OpenAPI contract, role documentation, feature contract, and tests must cover creator role selection, accepted teacher responsibility, invitation acceptance, manager authorization, self-change
   rejection, and final-teacher protection.
 

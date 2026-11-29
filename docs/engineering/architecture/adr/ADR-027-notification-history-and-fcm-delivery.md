@@ -22,6 +22,20 @@ F-008 must also enable the already-approved manager-deletion path in ADR-024: de
 7. **Manager deletion.** For every owned active circle, require the designated supervisor and atomically archive, close the account, and insert one mandatory history/dispatch intent per eligible member in the same PostgreSQL transaction. This event bypasses the member's ordinary circle-archive preference, but remains subject to quiet hours. Any required database write failure aborts the transaction. After commit, transient FCM failure is retried and cannot roll back closure. Keep manager deletion disabled until migration, dispatcher, monitoring/operations, and Karim's mandatory security review are complete.
 8. **Contracts and mobile.** Use the existing planned REST paths. Add an authenticated user-targeted WebSocket notification update/invalidation via `realtime.Hub.SendToUsers`; clients reconcile REST state on reconnect/resume/account switch. Add Flutter `firebase_messaging` and native setup only as specified here; handle foreground/background/terminated opens with generic payloads and authorized deep-link resolution.
 
+### Amendment 2026-11-24: Notification destinations and invitation status
+
+Karim approved opening a new My Invitations inbox when a `circle_invitation` notice is tapped, and a minimal authorized recitation-log view when a `grade_posted` notice is tapped. The F-002 named invitation lifecycle was approved on 2026-11-22 under ADR-010; committed code now includes invitation send and its notification projection. This supersedes the 2026-10-25 inert invitation-gap status without changing the source ownership and authorization rules above. The separate `student_joined_session` projection remains deferred under the 2026-10-25 decision.
+
+Before each invitation push attempt, recheck that the invitation is pending, the circle and recipient are active, and the inviter remains active and authorized for the invited role. An ineligible intent is terminally suppressed while notification history and unread state remain.
+
+### Clarification 2026-11-24: postponed grade destination
+
+While F-007 is postponed, opening a `grade_posted` notice marks it read but performs no navigation. This supersedes the grade destination in the same-day amendment above. Revisit the authorized recitation-log destination with the F-007 lifecycle; `circle_invitation` continues to open My Invitations.
+
+### Amendment 2026-11-29: manager deletion supervisor selection
+
+The manager must explicitly name one active supervisor per owned active circle in the deletion request. Validate the complete selection inside the closure transaction before archive, account closure, and mandatory notice intent insertion. Existing supervisor memberships alone do not identify the designated person when several are active. No automatic selection or ownership transfer occurs; manager deletion remains disabled pending operational evidence and Karim's security review.
+
 ## Consequences
 
 - Migration 000021 adds notification/preference/device-token storage and necessary constraints/indexes; a paired down migration is required and must not destructively remove live state without explicit safeguards.

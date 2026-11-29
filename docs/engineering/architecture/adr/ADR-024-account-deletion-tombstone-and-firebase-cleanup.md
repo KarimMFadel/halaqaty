@@ -23,6 +23,10 @@ Only after the closure transaction commits may the backend Admin SDK call `Delet
 
 Teacher and supervisor deletion remains unavailable in this student-only batch; teacher deletion additionally depends on F-008 member notification delivery. A later amendment may atomically archive all owned active circles and enqueue member notifications after verifying a designated supervisor for each; it must not silently archive or transfer ownership now.
 
+### Amendment 2026-11-29: explicit supervisor selection for manager closure
+
+Karim approved requiring the manager to name one active supervisor for each owned active circle in the account-deletion request. Existing per-circle supervisor memberships may include multiple people and do not designate one for this purpose. The backend must validate the complete, non-duplicated circle-to-supervisor selection under the closure transaction's locks, then archive owned active circles, close the account, and insert mandatory recipient history/dispatch intents atomically. No supervisor is chosen automatically and no ownership transfer occurs. This amendment needs no new persisted designation field. Manager closure stays disabled until the F-008 dispatcher is operational and Karim completes the mandatory deletion security review.
+
 ## Schema and rollout
 
 The migration adds `users.deleted_at` and a unique SHA-256 digest of a deleted Firebase UID, and relaxes only `users.firebase_uid`/`users.email` nullability; existing unique constraints continue to guard non-null active values. It must be applied before deletion routes are enabled. Do not edit previously applied migrations. The paired down migration may restore prior constraints only if no tombstones exist; otherwise it must fail rather than re-enable or corrupt erased accounts. No new table or external queue is needed at MVP scale. Update `ARCHITECTURE.md` and both OpenAPI contracts before implementation. A separate storage audit must confirm that an avatar URL is not mistaken for deletion of an underlying object.

@@ -25,7 +25,7 @@ See [realtime.md](realtime.md) for the exact `notification.updated` envelope and
 
 ## FCM projection
 
-FCM data contains a stable notification ID and typed source reference only; generic notification display text is safe on a lock screen. No source message body, grade detail, media data, authorization token, or arbitrary URL. App open handling uses the existing route authorization process and marks the selected notice read. Foreground F-008 alert presentation is muted by OFF preference; underlying F-004 chat delivery remains unchanged.
+FCM data contains a stable notification ID and typed source reference only; generic notification display text is safe on a lock screen. No source message body, grade detail, media data, authorization token, or arbitrary URL. App open handling uses the existing route authorization process and marks the selected notice read. A `grade_posted` tap only marks the notice read and does not navigate while F-007 is postponed. A `circle_invitation` tap opens authenticated My Invitations; the server response selects the invitation, not notification-provided data. Foreground F-008 alert presentation is muted by OFF preference; underlying F-004 chat delivery remains unchanged.
 
 ## Error and delivery semantics
 
@@ -34,4 +34,4 @@ FCM data contains a stable notification ID and typed source reference only; gene
 - FCM provider acceptance is recorded as accepted by FCM, not delivered/read.
 - Quiet hours and preference suppression are terminal for that occurrence. Transient provider failures retry under ADR-027 bounded retry policy.
 - If no token is registered, retain the push intent pending registration. Ordinary notices expire no later than 24 hours after source event; mandatory manager-deletion notices expire no later than 30 days, shortened by earlier source cutoffs. Recheck preference, quiet hours, and current source eligibility at registration and dispatch. F-006 reminder offsets expire when the next closer configured offset becomes due, with the final offset expiring at occurrence start; history/unread remains independent.
-- A manager-deletion database transaction fails closed if the designated supervisor or required durable history/intent write is unavailable. Post-commit FCM failure does not reverse account/circle mutation.
+- The approved, not-yet-wired manager DELETE contract requires `supervisor_handoffs: [{circle_id, supervisor_user_id}]` with exactly one named active supervisor for every owned active circle and no extras. When enabled, validate the complete selection inside the closure transaction; missing, duplicate, extraneous, inactive, and non-supervisor selections fail before mutation. The request selections are not persisted and do not transfer ownership. The transaction fails closed if validation or any required durable history/intent write fails; post-commit FCM failure does not reverse account/circle mutation.

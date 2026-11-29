@@ -21,7 +21,7 @@ One row represents one approved event for one recipient, regardless of the numbe
 
 Message text and grades are not duplicated. The stored display projection uses generic lock-screen-safe text and typed navigation metadata. Authorized details load from their source after opening.
 
-The allowlisted types follow the active notification matrix: `session_reminder`, `group_message`, `private_message`, `grade_posted`, `circle_invitation`, `queue_next_soon`, `queue_your_turn`, `student_joined_session`, `student_joined_circle`, `circle_archived`, `session_started`, and `session_ended`. `circle_invitation` is created when an authorized inviter sends a role-bound invitation to its named recipient.
+Active projection types follow the notification matrix: `session_reminder`, `group_message`, `private_message`, `grade_posted`, `circle_invitation`, `queue_next_soon`, `queue_your_turn`, `student_joined_circle`, `circle_archived`, `session_started`, and `session_ended`. `student_joined_circle` is active. `student_joined_session` may remain a reserved event type, but its projection is deferred until F-005 defines recipient scope; it is not an active matrix obligation or projection trigger. `circle_invitation` is projected only from F-002's authorized named-invitation send and its recipient-scoped transactional notification projection.
 
 ## DeviceToken
 
@@ -56,5 +56,6 @@ One row tracks one notification on one registered device, allowing independent o
 ## Authorization and privacy
 
 - Every query filters by authenticated `user_id`; source eligibility is checked before creation and rechecked for volatile dispatch eligibility.
+- `supervisor_handoffs` is a request-only array of `{circle_id, supervisor_user_id}` objects. Manager deletion validates exactly one active supervisor for each currently owned active circle, with no duplicate or extra selections, inside the closure transaction. These selections are not persisted and do not transfer ownership; they require no new schema.
 - `source_ref` is not authorization. Deep-link resolution performs the source feature's normal permission check.
 - Private message bodies, grade details, credentials, media endpoints, room references, and raw FCM tokens are excluded from push and diagnostic logs.

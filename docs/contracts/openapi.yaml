@@ -259,9 +259,10 @@ paths:
         profile data; authorized circle, session, chat, and recitation history
         remains with display-name attribution. Requires Firebase reauthentication
         within five minutes, measured from the verified auth_time claim rather
-        than token issuance time. Teacher deletion is blocked until F-008 can
-        deliver circle-member notifications. Active supervisors are also blocked
-        in this student-only batch. Deletion is also blocked while the account
+        than token issuance time. Manager deletion, when enabled after F-008
+        readiness and security review, requires one named active supervisor for
+        every owned active circle. The current student-only path still blocks
+        managers. Deletion is also blocked while the account
         has an active participant record in a live session. A pending Firebase cleanup is not
         completion and requires no authenticated client retry.
       requestBody:
@@ -288,7 +289,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '409':
-          description: Manager deletion is unavailable in this student-only batch, or the user has an active live-session participant record
+          description: Manager deletion is unavailable until F-008 enablement, a required supervisor selection is invalid, or the user has an active live-session participant record
           content:
             application/json:
               schema:
@@ -3288,6 +3289,25 @@ components:
           type: boolean
           enum: [true]
           description: Explicit irreversible account-deletion confirmation.
+        supervisor_handoffs:
+          type: array
+          description: |
+            For manager deletion, name exactly one active supervisor for every
+            owned active circle. Duplicate, missing, or extraneous circle
+            selections and inactive circles or inactive/non-supervisor users
+            are rejected within the closure
+            transaction. Omit for student deletion. No ownership transfers.
+          items:
+            type: object
+            required: [circle_id, supervisor_user_id]
+            additionalProperties: false
+            properties:
+              circle_id:
+                type: string
+                format: uuid
+              supervisor_user_id:
+                type: string
+                format: uuid
 
     DeleteAccountPendingResponse:
       type: object

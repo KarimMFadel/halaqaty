@@ -114,6 +114,13 @@ flutter test integration_test/<file>.dart -d emulator-5554
 flutter test integration_test/ux_visual_journey_test.dart -d emulator-5554
 ```
 
+During feature work, select only the integration files covering changed flows.
+Run them sequentially on one emulator, with no concurrent `flutter test`
+process. Record an unavailable emulator or backend as an unrun focused gate
+and continue independent work. CI runs the full functional integration suite;
+its result is still required before merge. A failure in another flow does not
+turn a focused run into a failure or a pass of the full suite.
+
 The UX matrix uses deterministic fixtures and emits named screenshots such as
 `ux_home_rtl`, `ux_circles_ltr`, `ux_profile_rtl`, and `ux_error_ltr` through
 the integration-test screenshot channel. Keep the emulator/device run as the

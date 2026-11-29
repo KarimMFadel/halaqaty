@@ -138,7 +138,7 @@ Focused targets exist for fast iteration only — they apply `-run` filters and 
 | Secret scan | `make secrets` (gitleaks) |
 | Tech Lead review | Hard gate via PR (mandatory manual deep-review by Karim for auth, RBAC, deletion paths, Firebase Auth, MinIO/upload) |
 
-For every commit containing Flutter production or test changes, the Flutter test, Flutter integration, analyze, and Dart format gates above require fresh successful output. If the Flutter SDK, device/emulator, or backend environment is unavailable, stop before committing and report the blocker; never treat an unrun or skipped suite as passing.
+For Flutter changes during feature development, run the relevant unit/widget tests, `flutter analyze`, Dart format, and only the integration test files affected by the changed flow. Run one emulator and one integration test process at a time. If the emulator or backend is unavailable, record the skipped focused run and continue independent work; never report it as passing. The full integration suite remains a CI/PR gate before merge, and unrelated failures must be reported separately.
 
 CI runs the lint workflow (`lint.yml`) and unit/integration tests (`tests-unit-integration.yml`) on PRs and pushes to `main`.
 

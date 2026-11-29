@@ -226,6 +226,9 @@ void main() {
         ),
       ],
     );
+    addTearDown(router.dispose);
+    final realtime = _RealtimeClient();
+    addTearDown(realtime.dispose);
     final auth = StubAuthNotifier(
       initialState: const AuthState(
         status: AuthStatus.authenticated,
@@ -239,8 +242,7 @@ void main() {
           authControllerProvider.overrideWith((ref) => auth),
           notificationRepositoryProvider.overrideWithValue(repository),
           notificationCredentialsProvider.overrideWithValue(_Credentials()),
-          notificationRealtimeClientProvider
-              .overrideWithValue(_RealtimeClient()),
+          notificationRealtimeClientProvider.overrideWithValue(realtime),
         ],
         child: MaterialApp.router(routerConfig: router),
       ),

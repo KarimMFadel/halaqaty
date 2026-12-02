@@ -28,12 +28,13 @@ const (
 	// always shortens the lease.
 	dispatchLeaseInterval = 60 * time.Second
 	// pushSendTimeout bounds one provider send. A wedged FCM call must not
-	// stall the batch, and the bound keeps the send window well inside
-	// dispatchLeaseInterval so a slow send rarely overlaps a re-claim. A
+	// stall the batch. A
 	// timeout surfaces as a transient failure and takes the normal retry
 	// path; delivery stays at-least-once (a crash between provider
 	// acceptance and persistence can still re-send on retry).
 	pushSendTimeout = 10 * time.Second
+	// dispatchWorkTimeout bounds the claim and all work to less than the lease.
+	dispatchWorkTimeout = 45 * time.Second
 )
 
 // Safe error classes persisted for operational diagnosis; raw provider
@@ -129,6 +130,8 @@ type DeviceTokenRemover interface {
 type DispatchStore interface {
 	// ExpireDueIntents terminally expires pending intents past push_expires_at.
 	ExpireDueIntents(ctx context.Context, now time.Time, limit int) (int64, error)
+	// ExpireIntent closes an expired intent while retaining any accepted outcome.
+	ExpireIntent(ctx context.Context, id uuid.UUID, now time.Time) (DeliveryState, bool, error)
 	// ClaimDueIntents leases due pending_attempt intents in bounded batches.
 	ClaimDueIntents(ctx context.Context, now time.Time, limit int) ([]DispatchIntent, error)
 	// HasDeviceAttempts reports whether any per-device attempt row exists yet.
@@ -164,8 +167,8 @@ type Dispatcher struct {
 	jitter  func(time.Duration) time.Duration
 
 	// EligibilityRecheck is an optional volatile-source gate: when claimed,
-	// session reminders and circle invitations are rechecked against their source on every
-	// attempt before the gates are evaluated (ADR-027 §3), so a cancellation
+	// session reminders and circle invitations are rechecked
+	// against their source on every attempt before the gates are evaluated, so a cancellation
 	// or supersession arriving between backoff attempts still suppresses the
 	// occurrence. Returning false suppresses the intent terminally with
 	// DeliveryExpired; an error leaves the intent for a later retry while
@@ -202,17 +205,25 @@ func (d *Dispatcher) DispatchDue(ctx context.Context, limit int) error {
 		return fmt.Errorf("expire due notification intents: %w", err)
 	}
 	d.metrics.RecordDispatchBatch(DispatchExpired, expired)
-	intents, err := d.store.ClaimDueIntents(ctx, now, limit)
-	if err != nil {
-		return fmt.Errorf("claim due notification intents: %w", err)
-	}
 	var errs []error
-	for _, intent := range intents {
+	for i := 0; i < limit; i++ {
 		if err := ctx.Err(); err != nil {
 			return errors.Join(append(errs, err)...)
 		}
-		if err := d.dispatchIntent(ctx, intent); err != nil {
-			errs = append(errs, fmt.Errorf("dispatch notification %s: %w", intent.ID, err))
+		workCtx, cancel := context.WithTimeout(ctx, dispatchWorkTimeout)
+		intents, err := d.store.ClaimDueIntents(workCtx, d.now().UTC(), 1)
+		if err != nil {
+			cancel()
+			return errors.Join(append(errs, fmt.Errorf("claim due notification intents: %w", err))...)
+		}
+		if len(intents) == 0 {
+			cancel()
+			break
+		}
+		err = d.dispatchIntent(workCtx, intents[0])
+		cancel()
+		if err != nil {
+			errs = append(errs, fmt.Errorf("dispatch notification %s: %w", intents[0].ID, err))
 		}
 	}
 	return errors.Join(errs...)
@@ -244,6 +255,9 @@ func (d *Dispatcher) Run(ctx context.Context, limit int, interval time.Duration)
 // sends to due devices, and settles the aggregate state from per-device
 // outcomes.
 func (d *Dispatcher) dispatchIntent(ctx context.Context, intent DispatchIntent) error {
+	if !d.now().Before(intent.PushExpiresAt) {
+		return d.expireIntent(ctx, intent)
+	}
 	hasAttempts, err := d.store.HasDeviceAttempts(ctx, intent.ID)
 	if err != nil {
 		return fmt.Errorf("check notification device attempts: %w", err)
@@ -285,12 +299,29 @@ func (d *Dispatcher) dispatchIntent(ctx context.Context, intent DispatchIntent) 
 		return fmt.Errorf("list due device targets: %w", err)
 	}
 	for _, target := range targets {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if !d.now().Before(intent.PushExpiresAt) {
+			return d.expireIntent(ctx, intent)
+		}
 		if err := d.sendToDevice(ctx, intent, target); err != nil {
 			return err
 		}
 	}
 	if _, err := d.store.SettleNotification(ctx, intent.ID); err != nil {
 		return fmt.Errorf("settle notification delivery state: %w", err)
+	}
+	return nil
+}
+
+func (d *Dispatcher) expireIntent(ctx context.Context, intent DispatchIntent) error {
+	state, changed, err := d.store.ExpireIntent(ctx, intent.ID, d.now().UTC())
+	if err != nil {
+		return fmt.Errorf("expire notification intent: %w", err)
+	}
+	if changed && state == DeliveryExpired {
+		d.metrics.RecordDispatch(DispatchExpired)
 	}
 	return nil
 }
@@ -325,7 +356,8 @@ func (d *Dispatcher) sendToDevice(ctx context.Context, intent DispatchIntent, ta
 	// The per-send context bounds the provider call; the parent ctx is what
 	// detects shutdown cancellation below, so a send timeout takes the
 	// transient retry path instead of aborting the batch.
-	sendCtx, cancelSend := context.WithTimeout(ctx, pushSendTimeout)
+	sendTimeout := min(pushSendTimeout, intent.PushExpiresAt.Sub(d.now()))
+	sendCtx, cancelSend := context.WithTimeout(ctx, sendTimeout)
 	sendErr := d.sender.Send(sendCtx, PushMessage{
 		Token:          target.Token,
 		Title:          intent.Title,

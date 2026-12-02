@@ -30,6 +30,7 @@ type recordedRemoval struct {
 }
 
 type fakeDispatchStore struct {
+	claimIndex    int
 	intents       []notifications.DispatchIntent
 	expired       int64
 	hasAttempts   bool
@@ -50,14 +51,28 @@ type fakeDispatchStore struct {
 }
 
 func (s *fakeDispatchStore) ExpireDueIntents(_ context.Context, _ time.Time, _ int) (int64, error) {
+	s.claimIndex = 0
 	return s.expired, nil
 }
 
-func (s *fakeDispatchStore) ClaimDueIntents(_ context.Context, _ time.Time, _ int) ([]notifications.DispatchIntent, error) {
+func (s *fakeDispatchStore) ExpireIntent(_ context.Context, id uuid.UUID, _ time.Time) (notifications.DeliveryState, bool, error) {
+	s.settled = append(s.settled, id)
+	if len(s.accepted) > 0 {
+		return notifications.DeliveryAccepted, true, nil
+	}
+	return notifications.DeliveryExpired, true, nil
+}
+func (s *fakeDispatchStore) ClaimDueIntents(_ context.Context, _ time.Time, limit int) ([]notifications.DispatchIntent, error) {
 	if !s.claimable {
 		return nil, nil
 	}
-	return s.intents, nil
+	if s.claimIndex >= len(s.intents) {
+		return nil, nil
+	}
+	end := min(s.claimIndex+limit, len(s.intents))
+	intents := s.intents[s.claimIndex:end]
+	s.claimIndex = end
+	return intents, nil
 }
 
 func (s *fakeDispatchStore) HasDeviceAttempts(_ context.Context, id uuid.UUID) (bool, error) {
@@ -122,12 +137,13 @@ func (r *fakeTokenRemover) DeleteDeviceToken(_ context.Context, userID, token st
 
 func testIntent() notifications.DispatchIntent {
 	return notifications.DispatchIntent{
-		ID:        uuid.New(),
-		UserID:    uuid.New(),
-		Type:      notifications.EventGroupMessage,
-		SourceRef: notifications.SourceRef{Type: notifications.SourceMessage, ID: uuid.New()},
-		Title:     "New message",
-		Body:      "Open the app to view it",
+		PushExpiresAt: time.Now().Add(365 * 24 * time.Hour),
+		ID:            uuid.New(),
+		UserID:        uuid.New(),
+		Type:          notifications.EventGroupMessage,
+		SourceRef:     notifications.SourceRef{Type: notifications.SourceMessage, ID: uuid.New()},
+		Title:         "New message",
+		Body:          "Open the app to view it",
 	}
 }
 
@@ -662,10 +678,10 @@ func TestDispatchReminderRecheckErrorRetriesNextCycle(t *testing.T) {
 	}
 }
 
-// The recheck seam applies to session reminders only (and not at all while
-// unset), so every other type keeps its previous dispatch behavior.
-func TestDispatchRecheckAppliesOnlyToSessionReminders(t *testing.T) {
-	intent := testIntent() // group message
+// Other event types and an unset seam keep their previous dispatch behavior.
+func TestDispatchRecheckSkipsOtherTypesAndAllowsNilSeam(t *testing.T) {
+	intent := testIntent()
+	intent.Type = notifications.EventGradePosted
 	store := &fakeDispatchStore{
 		intents:   []notifications.DispatchIntent{intent},
 		claimable: true,
@@ -686,10 +702,10 @@ func TestDispatchRecheckAppliesOnlyToSessionReminders(t *testing.T) {
 		t.Fatal(err)
 	}
 	if len(seam.calls) != 0 {
-		t.Fatalf("non-reminder intents must not reach the recheck seam: %v", seam.calls)
+		t.Fatalf("other intents must not reach the recheck seam: %v", seam.calls)
 	}
 	if len(sender.sent) != 1 {
-		t.Fatalf("sent=%d, want the group message dispatched unchanged", len(sender.sent))
+		t.Fatalf("sent=%d, want the grade notification dispatched unchanged", len(sender.sent))
 	}
 
 	// Nil seam: a session reminder still dispatches through the plain gates.
@@ -746,5 +762,35 @@ func TestDispatchInvitationRecheckSuppressesRetry(t *testing.T) {
 	}
 	if len(seam.calls) != 1 || len(store.suppressed) != 1 || store.suppressed[0] != notifications.DeliveryExpired || len(sender.sent) != 0 {
 		t.Fatalf("calls=%d suppressed=%v sent=%d; want recheck and expiry without send", len(seam.calls), store.suppressed, len(sender.sent))
+	}
+}
+
+func TestDispatchDoesNotSendNextDeviceAfterPushExpiry(t *testing.T) {
+	now := time.Now()
+	intent := testIntent()
+	intent.PushExpiresAt = now.Add(time.Second)
+	store := &fakeDispatchStore{intents: []notifications.DispatchIntent{intent}, claimable: true, hasAttempts: true, targets: []notifications.DeviceTarget{{DeviceTokenID: uuid.New()}, {DeviceTokenID: uuid.New()}}}
+	sender := &fakePushSender{hook: func(notifications.PushMessage) error { now = now.Add(2 * time.Second); return nil }}
+	d := notifications.NewDispatcher(store, sender, &fakeTokenRemover{}, nil, func() time.Time { return now }, nil)
+	if err := d.DispatchDue(context.Background(), 1); err != nil {
+		t.Fatal(err)
+	}
+	if len(sender.sent) != 1 {
+		t.Fatalf("sent %d pushes, want one before expiry", len(sender.sent))
+	}
+}
+
+func TestDispatchExpiryPreservesPriorDeviceAcceptance(t *testing.T) {
+	now := time.Now()
+	intent := testIntent()
+	intent.PushExpiresAt = now.Add(time.Second)
+	store := &fakeDispatchStore{intents: []notifications.DispatchIntent{intent}, claimable: true, hasAttempts: true, targets: []notifications.DeviceTarget{{DeviceTokenID: uuid.New()}, {DeviceTokenID: uuid.New()}}}
+	sender := &fakePushSender{hook: func(notifications.PushMessage) error { now = now.Add(2 * time.Second); return nil }}
+	d := notifications.NewDispatcher(store, sender, &fakeTokenRemover{}, nil, func() time.Time { return now }, nil)
+	if err := d.DispatchDue(context.Background(), 1); err != nil {
+		t.Fatal(err)
+	}
+	if len(store.settled) != 1 || len(store.suppressed) != 0 {
+		t.Fatalf("settled=%d expired suppressions=%v; want acceptance preserved", len(store.settled), store.suppressed)
 	}
 }

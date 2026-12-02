@@ -16,11 +16,74 @@ var _ DispatchStore = (*Repository)(nil)
 // ExpireDueIntents terminally expires a bounded batch of pending intents past
 // their push deadline and returns how many were swept.
 func (r *Repository) ExpireDueIntents(ctx context.Context, now time.Time, limit int) (int64, error) {
-	tag, err := r.pool.Exec(ctx, expireDueIntentsQuery, now.UTC(), limit)
+	tx, err := r.pool.Begin(ctx)
 	if err != nil {
-		return 0, fmt.Errorf("expire due notification intents: %w", err)
+		return 0, fmt.Errorf("begin expiry sweep: %w", err)
 	}
-	return tag.RowsAffected(), nil
+	defer func() { _ = tx.Rollback(ctx) }()
+	rows, err := tx.Query(ctx, lockExpiredIntentsQuery, now.UTC(), limit)
+	if err != nil {
+		return 0, fmt.Errorf("lock expired intents: %w", err)
+	}
+	var ids []uuid.UUID
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			rows.Close()
+			return 0, fmt.Errorf("scan expired intent: %w", err)
+		}
+		ids = append(ids, id)
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return 0, fmt.Errorf("iterate expired intents: %w", err)
+	}
+	rows.Close()
+	var expired int64
+	for _, id := range ids {
+		var state DeliveryState
+		err := tx.QueryRow(ctx, expireIntentQuery, id, now.UTC()).Scan(&state)
+		if errors.Is(err, pgx.ErrNoRows) {
+			continue
+		}
+		if err != nil {
+			return 0, fmt.Errorf("expire notification intent: %w", err)
+		}
+		if state == DeliveryExpired {
+			expired++
+		}
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return 0, fmt.Errorf("commit expiry sweep: %w", err)
+	}
+	return expired, nil
+}
+
+// ExpireIntent closes a pending push while preserving any prior acceptance.
+func (r *Repository) ExpireIntent(ctx context.Context, id uuid.UUID, now time.Time) (DeliveryState, bool, error) {
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return "", false, fmt.Errorf("begin intent expiry: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	var locked uuid.UUID
+	if err := tx.QueryRow(ctx, lockNotificationQuery, id).Scan(&locked); errors.Is(err, pgx.ErrNoRows) {
+		return "", false, nil
+	} else if err != nil {
+		return "", false, fmt.Errorf("lock notification: %w", err)
+	}
+	var state DeliveryState
+	err = tx.QueryRow(ctx, expireIntentQuery, id, now.UTC()).Scan(&state)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, fmt.Errorf("expire notification intent: %w", err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return "", false, fmt.Errorf("commit intent expiry: %w", err)
+	}
+	return state, true, nil
 }
 
 // ClaimDueIntents leases up to limit due pending intents: claimed rows are
@@ -152,25 +215,50 @@ func (r *Repository) SuppressIntent(ctx context.Context, notificationID, userID 
 		return false, fmt.Errorf("begin notification suppression: %w", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
+	var locked uuid.UUID
+	if err := tx.QueryRow(ctx, lockNotificationQuery, notificationID).Scan(&locked); errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	} else if err != nil {
+		return false, fmt.Errorf("lock notification for suppression: %w", err)
+	}
 	if state != DeliveryExpired {
 		if _, err := tx.Exec(ctx, suppressDeviceAttemptsQuery, notificationID, string(state), userID); err != nil {
 			return false, fmt.Errorf("record per-device suppression: %w", err)
 		}
 	}
-	tag, err := tx.Exec(ctx, suppressNotificationQuery, notificationID, string(state))
+	var settledState DeliveryState
+	err = tx.QueryRow(ctx, suppressNotificationQuery, notificationID, string(state)).Scan(&settledState)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
 	if err != nil {
 		return false, fmt.Errorf("suppress notification intent: %w", err)
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return false, fmt.Errorf("commit notification suppression: %w", err)
 	}
-	return tag.RowsAffected() > 0, nil
+	return settledState == state, nil
 }
 
 // RecordAccepted marks one device attempt provider-accepted.
 func (r *Repository) RecordAccepted(ctx context.Context, notificationID, deviceTokenID uuid.UUID) error {
-	if _, err := r.pool.Exec(ctx, recordAcceptedAttemptQuery, notificationID, deviceTokenID); err != nil {
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("begin accepted attempt: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	var locked uuid.UUID
+	if err := tx.QueryRow(ctx, lockNotificationQuery, notificationID).Scan(&locked); err != nil {
+		return fmt.Errorf("lock accepted notification: %w", err)
+	}
+	if _, err := tx.Exec(ctx, recordAcceptedAttemptQuery, notificationID, deviceTokenID); err != nil {
 		return fmt.Errorf("record accepted device attempt: %w", err)
+	}
+	if _, err := tx.Exec(ctx, restoreAcceptedNotificationQuery, notificationID); err != nil {
+		return fmt.Errorf("restore accepted notification: %w", err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("commit accepted attempt: %w", err)
 	}
 	return nil
 }

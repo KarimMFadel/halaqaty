@@ -54,7 +54,7 @@ func attemptCountFor(t *testing.T, ctx context.Context, pool *pgxpool.Pool, noti
 // T013 retention boundary: rows inside the rolling 30-day window survive
 // cleanup; rows outside it are deleted with their attempt state via cascade.
 func TestCleanupDeletesExpiredHistoryAndKeepsRecentWindow(t *testing.T) {
-	pool := newDispatchIntegrationPool(t)
+	pool := newIsolatedDispatchPool(t)
 	ctx := context.Background()
 	userID := createNotificationTestUser(t, ctx, pool)
 	t.Cleanup(func() {
@@ -119,7 +119,7 @@ SELECT $1, id, 'accepted_by_provider' FROM device_tokens WHERE user_id = $2`, id
 // retained past the 30-day window until terminal handling (ADR-027 §6); once
 // terminal, they are cleaned like any other expired row.
 func TestCleanupPreservesPendingOverrideIntentButCleansTerminalOverride(t *testing.T) {
-	pool := newDispatchIntegrationPool(t)
+	pool := newIsolatedDispatchPool(t)
 	ctx := context.Background()
 	userID := createNotificationTestUser(t, ctx, pool)
 	t.Cleanup(func() {
@@ -170,7 +170,7 @@ func TestCleanupPreservesPendingOverrideIntentButCleansTerminalOverride(t *testi
 // documented in TestExpiredSweepWithLivePendingAttemptRows) are removed even
 // while the notification history row remains inside the 30-day window.
 func TestCleanupRemovesOrphanedAttemptStateOfTerminalNotifications(t *testing.T) {
-	pool := newDispatchIntegrationPool(t)
+	pool := newIsolatedDispatchPool(t)
 	ctx := context.Background()
 	userID := createNotificationTestUser(t, ctx, pool)
 	t.Cleanup(func() {
@@ -214,7 +214,7 @@ SELECT $1, id, 'pending' FROM device_tokens WHERE user_id = $2`, id, userID); er
 // T013: cleanup is bounded — one cycle deletes at most the configured batch
 // per statement; repeated cycles drain the backlog.
 func TestCleanupBatchBoundIsRespected(t *testing.T) {
-	pool := newDispatchIntegrationPool(t)
+	pool := newIsolatedDispatchPool(t)
 	ctx := context.Background()
 	userID := createNotificationTestUser(t, ctx, pool)
 	t.Cleanup(func() {

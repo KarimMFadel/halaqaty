@@ -5,13 +5,18 @@ package notifications_test
 import (
 	"context"
 	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/KarimMFadel/halaqaty/backend/internal/auth"
 	"github.com/KarimMFadel/halaqaty/backend/internal/notifications"
 )
 
@@ -37,7 +42,7 @@ RETURNING id`, userID, sourceEventID, uuid.New()).Scan(&id)
 // same intent twice (FOR UPDATE SKIP LOCKED + lease) and collectively claim
 // every due intent exactly once.
 func TestConcurrentClaimDueIntentsAreDisjointAndComplete(t *testing.T) {
-	pool := newDispatchIntegrationPool(t)
+	pool := newIsolatedDispatchPool(t)
 	ctx := context.Background()
 	userID := createNotificationTestUser(t, ctx, pool)
 	t.Cleanup(func() {
@@ -108,7 +113,7 @@ func TestConcurrentClaimDueIntentsAreDisjointAndComplete(t *testing.T) {
 // one guarded terminal outcome — the loser observes the winner's state and no
 // transition resurrects the intent into claimability.
 func TestClaimVersusExpireRaceLeavesSingleTerminalOutcome(t *testing.T) {
-	pool := newDispatchIntegrationPool(t)
+	pool := newIsolatedDispatchPool(t)
 	ctx := context.Background()
 	userID := createNotificationTestUser(t, ctx, pool)
 	t.Cleanup(func() {
@@ -184,5 +189,286 @@ func TestClaimVersusExpireRaceLeavesSingleTerminalOutcome(t *testing.T) {
 		if _, err := pool.Exec(ctx, "DELETE FROM notifications WHERE id = $1", intentID); err != nil {
 			t.Fatal(err)
 		}
+	}
+}
+
+// Two dispatchers must not reserve a batch behind a slow provider send.
+func TestConcurrentDispatchersCanProcessAnotherIntentDuringSlowSend(t *testing.T) {
+	pool := newIsolatedDispatchPool(t)
+	ctx := context.Background()
+	userID := createNotificationTestUser(t, ctx, pool)
+	t.Cleanup(func() {
+		if _, err := pool.Exec(context.Background(), "DELETE FROM users WHERE id = $1", userID); err != nil {
+			t.Errorf("delete user: %v", err)
+		}
+	})
+	repo := notifications.NewRepository(pool)
+	authRepo := auth.NewSessionRepository(pool)
+	disableQuietHours(t, ctx, repo, userID)
+	if err := authRepo.UpsertDeviceToken(ctx, userID.String(), "slow-"+uuid.NewString(), "web", nil); err != nil {
+		t.Fatal(err)
+	}
+	seedClaimableIntent(t, ctx, pool, userID, "slow-1-"+uuid.NewString())
+	seedClaimableIntent(t, ctx, pool, userID, "slow-2-"+uuid.NewString())
+	started, release := make(chan struct{}), make(chan struct{})
+	firstSender := &fakePushSender{hook: func(notifications.PushMessage) error { close(started); <-release; return nil }}
+	secondSender := &fakePushSender{}
+	first := notifications.NewDispatcher(repo, firstSender, authRepo, nil, nil, nil)
+	second := notifications.NewDispatcher(repo, secondSender, authRepo, nil, nil, nil)
+	done := make(chan error, 1)
+	go func() { done <- first.DispatchDue(ctx, 2) }()
+	<-started
+	err := second.DispatchDue(ctx, 1)
+	close(release)
+	firstErr := <-done
+	if err != nil || firstErr != nil {
+		t.Fatalf("dispatch errors: second=%v first=%v", err, firstErr)
+	}
+	if len(firstSender.sent) != 1 || len(secondSender.sent) != 1 || firstSender.sent[0].NotificationID == secondSender.sent[0].NotificationID {
+		t.Fatalf("expected one distinct send per dispatcher: first=%d second=%d", len(firstSender.sent), len(secondSender.sent))
+	}
+}
+
+// Each global sweep runs in its own migrated schema, never the shared tables.
+func newIsolatedDispatchPool(t *testing.T) *pgxpool.Pool {
+	t.Helper()
+	ctx := context.Background()
+	admin := newDispatchIntegrationPool(t)
+	var extensionExists bool
+	if err := admin.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'pgcrypto')").Scan(&extensionExists); err != nil {
+		t.Fatal(err)
+	}
+	if !extensionExists {
+		t.Fatal("pgcrypto must already be installed for isolated migration tests")
+	}
+	schema := "dispatch_test_" + strings.ReplaceAll(uuid.NewString(), "-", "")
+	quoted := pgx.Identifier{schema}.Sanitize()
+	if _, err := admin.Exec(ctx, "CREATE SCHEMA "+quoted); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if _, err := admin.Exec(context.Background(), "DROP SCHEMA "+quoted+" CASCADE"); err != nil {
+			t.Errorf("drop isolated schema: %v", err)
+		}
+	})
+	config, err := pgxpool.ParseConfig(os.Getenv("DATABASE_URL"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	config.ConnConfig.RuntimeParams["search_path"] = schema
+	pool, err := pgxpool.NewWithConfig(ctx, config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	paths, err := filepath.Glob("../../migrations/*.up.sql")
+	if err != nil || len(paths) == 0 {
+		t.Fatalf("find migrations: %v", err)
+	}
+	for _, path := range paths {
+		sql, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := pool.Exec(ctx, string(sql)); err != nil {
+			t.Fatalf("apply migration %s: %v", path, err)
+		}
+	}
+	return pool
+}
+func TestExpirySweepPreservesConcurrentlyAcceptedNotification(t *testing.T) {
+	pool := newIsolatedDispatchPool(t)
+	ctx := context.Background()
+	userID := createNotificationTestUser(t, ctx, pool)
+	t.Cleanup(func() {
+		if _, err := pool.Exec(context.Background(), "DELETE FROM users WHERE id = $1", userID); err != nil {
+			t.Errorf("delete user: %v", err)
+		}
+	})
+	id := seedClaimableIntent(t, ctx, pool, userID, "expiry-accept-"+uuid.NewString())
+	if _, err := pool.Exec(ctx, "UPDATE notifications SET push_expires_at = NOW() - INTERVAL '1 second' WHERE id = $1", id); err != nil {
+		t.Fatal(err)
+	}
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err := tx.Exec(ctx, "UPDATE notifications SET delivery_state = 'accepted_by_provider' WHERE id = $1", id); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() { _, err := notifications.NewRepository(pool).ExpireDueIntents(ctx, time.Now(), 1); done <- err }()
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		var waiting bool
+		if err := pool.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock' AND query LIKE '%FOR UPDATE%' AND query LIKE '%notifications%')").Scan(&waiting); err != nil {
+			t.Fatal(err)
+		}
+		if waiting {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("expiry sweep did not block on the accepted row")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if got := deliveryStateOf(t, ctx, pool, id); got != string(notifications.DeliveryAccepted) {
+		t.Fatalf("state=%s, want accepted_by_provider", got)
+	}
+}
+
+func TestExpirySweepPreservesAcceptedDeviceWithPendingRetry(t *testing.T) {
+	pool := newIsolatedDispatchPool(t)
+	ctx := context.Background()
+	userID := createNotificationTestUser(t, ctx, pool)
+	id := seedClaimableIntent(t, ctx, pool, userID, "accepted-expiry-"+uuid.NewString())
+	authRepo := auth.NewSessionRepository(pool)
+	for _, token := range []string{"accepted-" + uuid.NewString(), "pending-" + uuid.NewString()} {
+		if err := authRepo.UpsertDeviceToken(ctx, userID.String(), token, "web", nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rows, err := pool.Query(ctx, "SELECT id FROM device_tokens WHERE user_id = $1 ORDER BY id", userID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ids []uuid.UUID
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, id)
+	}
+	rows.Close()
+	if len(ids) != 2 {
+		t.Fatalf("got %d device tokens", len(ids))
+	}
+	repo := notifications.NewRepository(pool)
+	if err := repo.RecordAccepted(ctx, id, ids[0]); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.RecordRetry(ctx, id, ids[1], time.Now(), notifications.ErrorClassTransientProvider, false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, "UPDATE notifications SET push_expires_at = NOW() - INTERVAL '1 second' WHERE id = $1", id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := repo.ExpireDueIntents(ctx, time.Now(), 10); err != nil {
+		t.Fatal(err)
+	}
+	if got := deliveryStateOf(t, ctx, pool, id); got != string(notifications.DeliveryAccepted) {
+		t.Fatalf("state=%s, want accepted_by_provider", got)
+	}
+}
+
+func TestDispatchExpiryAfterFirstAcceptedDevicePreservesAcceptance(t *testing.T) {
+	pool := newIsolatedDispatchPool(t)
+	ctx := context.Background()
+	userID := createNotificationTestUser(t, ctx, pool)
+	repo := notifications.NewRepository(pool)
+	authRepo := auth.NewSessionRepository(pool)
+	disableQuietHours(t, ctx, repo, userID)
+	for _, token := range []string{"first-" + uuid.NewString(), "second-" + uuid.NewString()} {
+		if err := authRepo.UpsertDeviceToken(ctx, userID.String(), token, "web", nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	id := seedClaimableIntent(t, ctx, pool, userID, "send-expiry-"+uuid.NewString())
+	now := time.Now().UTC()
+	if _, err := pool.Exec(ctx, "UPDATE notifications SET push_expires_at = $2 WHERE id = $1", id, now.Add(time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	sender := &fakePushSender{hook: func(notifications.PushMessage) error { now = now.Add(2 * time.Second); return nil }}
+	dispatcher := notifications.NewDispatcher(repo, sender, authRepo, nil, func() time.Time { return now }, nil)
+	if err := dispatcher.DispatchDue(ctx, 1); err != nil {
+		t.Fatal(err)
+	}
+	if len(sender.sent) != 1 {
+		t.Fatalf("sent %d pushes, want one", len(sender.sent))
+	}
+	if got := deliveryStateOf(t, ctx, pool, id); got != string(notifications.DeliveryAccepted) {
+		t.Fatalf("state=%s, want accepted_by_provider", got)
+	}
+}
+
+func TestRecordAcceptedAfterExpiryRestoresAcceptedOutcome(t *testing.T) {
+	pool := newIsolatedDispatchPool(t)
+	ctx := context.Background()
+	userID := createNotificationTestUser(t, ctx, pool)
+	repo := notifications.NewRepository(pool)
+	authRepo := auth.NewSessionRepository(pool)
+	id := seedClaimableIntent(t, ctx, pool, userID, "late-accept-"+uuid.NewString())
+	if err := authRepo.UpsertDeviceToken(ctx, userID.String(), "late-"+uuid.NewString(), "web", nil); err != nil {
+		t.Fatal(err)
+	}
+	var tokenID uuid.UUID
+	if err := pool.QueryRow(ctx, "SELECT id FROM device_tokens WHERE user_id = $1", userID).Scan(&tokenID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, "UPDATE notifications SET push_expires_at = NOW() - INTERVAL '1 second' WHERE id = $1", id); err != nil {
+		t.Fatal(err)
+	}
+	resume := make(chan struct{})
+	done := make(chan error, 1)
+	go func() { <-resume; done <- repo.RecordAccepted(ctx, id, tokenID) }()
+	if _, err := repo.ExpireDueIntents(ctx, time.Now(), 10); err != nil {
+		close(resume)
+		<-done
+		t.Fatal(err)
+	}
+	if got := deliveryStateOf(t, ctx, pool, id); got != string(notifications.DeliveryExpired) {
+		close(resume)
+		<-done
+		t.Fatalf("initial state=%s", got)
+	}
+	close(resume)
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if got := deliveryStateOf(t, ctx, pool, id); got != string(notifications.DeliveryAccepted) {
+		t.Fatalf("state=%s, want accepted", got)
+	}
+}
+
+func TestSourceSuppressionPreservesPriorAcceptedDevice(t *testing.T) {
+	pool := newIsolatedDispatchPool(t)
+	ctx := context.Background()
+	userID := createNotificationTestUser(t, ctx, pool)
+	repo := notifications.NewRepository(pool)
+	authRepo := auth.NewSessionRepository(pool)
+	id := seedClaimableIntent(t, ctx, pool, userID, "source-ineligible-"+uuid.NewString())
+	if err := authRepo.UpsertDeviceToken(ctx, userID.String(), "source-"+uuid.NewString(), "web", nil); err != nil {
+		t.Fatal(err)
+	}
+	var tokenID uuid.UUID
+	if err := pool.QueryRow(ctx, "SELECT id FROM device_tokens WHERE user_id = $1", userID).Scan(&tokenID); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.RecordAccepted(ctx, id, tokenID); err != nil {
+		t.Fatal(err)
+	}
+	if err := authRepo.UpsertDeviceToken(ctx, userID.String(), "pending-"+uuid.NewString(), "web", nil); err != nil {
+		t.Fatal(err)
+	}
+	var pendingTokenID uuid.UUID
+	if err := pool.QueryRow(ctx, "SELECT id FROM device_tokens WHERE user_id = $1 AND id <> $2", userID, tokenID).Scan(&pendingTokenID); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.RecordRetry(ctx, id, pendingTokenID, time.Now(), notifications.ErrorClassTransientProvider, false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := repo.SuppressIntent(ctx, id, userID, notifications.DeliveryExpired); err != nil {
+		t.Fatal(err)
+	}
+	if got := deliveryStateOf(t, ctx, pool, id); got != string(notifications.DeliveryAccepted) {
+		t.Fatalf("state=%s, want accepted", got)
 	}
 }

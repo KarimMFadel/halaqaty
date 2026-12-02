@@ -1,18 +1,19 @@
 package notifications
 
-// expireDueIntentsQuery terminally expires a bounded batch of pending intents
-// whose push deadline passed; history and unread state are untouched.
-const expireDueIntentsQuery = `
-UPDATE notifications
-SET delivery_state = 'expired'
-WHERE id IN (
-    SELECT id FROM notifications
-    WHERE delivery_state IN ('pending_no_device', 'pending_attempt')
-      AND push_expires_at <= $1
-    ORDER BY push_expires_at
-    LIMIT $2
-)
+const expireIntentQuery = `
+UPDATE notifications n
+SET delivery_state = CASE WHEN EXISTS (
+    SELECT 1 FROM notification_device_attempts a
+    WHERE a.notification_id = n.id AND a.state = 'accepted_by_provider'
+) THEN 'accepted_by_provider' ELSE 'expired' END
+WHERE n.id = $1 AND n.delivery_state IN ('pending_no_device', 'pending_attempt')
+  AND n.push_expires_at <= $2
+RETURNING n.delivery_state
 `
+
+const lockExpiredIntentsQuery = `SELECT id FROM notifications WHERE delivery_state IN ('pending_no_device', 'pending_attempt') AND push_expires_at <= $1 ORDER BY push_expires_at LIMIT $2 FOR UPDATE`
+const lockNotificationQuery = `SELECT id FROM notifications WHERE id = $1 FOR UPDATE`
+const restoreAcceptedNotificationQuery = `UPDATE notifications SET delivery_state = 'accepted_by_provider' WHERE id = $1 AND delivery_state = 'expired'`
 
 // claimDueIntentsQuery leases due dispatch intents: the claim updates the
 // selected rows' next_attempt_at to the lease deadline ($3) inside the claim
@@ -74,8 +75,12 @@ ORDER BY dt.created_at, dt.id
 // keeps already-terminal states (never replay a settled occurrence).
 const suppressNotificationQuery = `
 UPDATE notifications
-SET delivery_state = $2
+SET delivery_state = CASE WHEN $2 = 'expired' AND EXISTS (
+    SELECT 1 FROM notification_device_attempts a
+    WHERE a.notification_id = notifications.id AND a.state = 'accepted_by_provider'
+) THEN 'accepted_by_provider' ELSE $2 END
 WHERE id = $1 AND delivery_state IN ('pending_no_device', 'pending_attempt')
+RETURNING delivery_state
 `
 
 // suppressDeviceAttemptsQuery records the per-device suppression outcome for

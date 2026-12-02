@@ -67,7 +67,7 @@ func createIntent(t *testing.T, ctx context.Context, repo *notifications.Reposit
 }
 
 func TestManagerDeletionNoticeFCMFailureDoesNotRollbackClosure(t *testing.T) {
-	pool := newDispatchIntegrationPool(t)
+	pool := newIsolatedDispatchPool(t)
 	ctx := context.Background()
 	manager := createNotificationTestUser(t, ctx, pool)
 	supervisor := createNotificationTestUser(t, ctx, pool)
@@ -120,7 +120,7 @@ func TestManagerDeletionNoticeFCMFailureDoesNotRollbackClosure(t *testing.T) {
 }
 
 func TestDispatcherDoesNotRetryDeletedRecipient(t *testing.T) {
-	pool := newDispatchIntegrationPool(t)
+	pool := newIsolatedDispatchPool(t)
 	ctx := context.Background()
 	userID := createNotificationTestUser(t, ctx, pool)
 	t.Cleanup(func() {
@@ -178,7 +178,7 @@ func TestDispatcherDoesNotRetryDeletedRecipient(t *testing.T) {
 // T011: per-device transitions, no-device hold, wake-up, invalid-token
 // deletion through the F-001 auth seam, and provider-acceptance settle.
 func TestDispatcherPerDeviceTransitionsAndInvalidTokenDeletion(t *testing.T) {
-	pool := newDispatchIntegrationPool(t)
+	pool := newIsolatedDispatchPool(t)
 	ctx := context.Background()
 	userID := createNotificationTestUser(t, ctx, pool)
 	t.Cleanup(func() {
@@ -295,7 +295,7 @@ WHERE a.notification_id = $1`, acceptedIntent).Scan(&attemptState, &attemptCount
 // T011: bounded five attempts with exponential backoff scheduling, safe error
 // class, and terminal parking with metric.
 func TestDispatcherBackoffSchedulingAndExhaustion(t *testing.T) {
-	pool := newDispatchIntegrationPool(t)
+	pool := newIsolatedDispatchPool(t)
 	ctx := context.Background()
 	userID := createNotificationTestUser(t, ctx, pool)
 	t.Cleanup(func() {
@@ -381,7 +381,7 @@ FROM notification_device_attempts WHERE notification_id = $1`,
 // T012: preference gate suppression is terminal, history/unread is untouched,
 // and re-enabling the preference never replays the occurrence.
 func TestDispatcherPreferenceSuppressionIsTerminalAndNotReplayed(t *testing.T) {
-	pool := newDispatchIntegrationPool(t)
+	pool := newIsolatedDispatchPool(t)
 	ctx := context.Background()
 	userID := createNotificationTestUser(t, ctx, pool)
 	t.Cleanup(func() {
@@ -456,7 +456,7 @@ func TestDispatcherPreferenceSuppressionIsTerminalAndNotReplayed(t *testing.T) {
 // T012: quiet hours suppress push at first dispatch in the profile timezone,
 // including the preference-override manager-deletion notice.
 func TestDispatcherQuietHoursGateSuppressesIncludingOverride(t *testing.T) {
-	pool := newDispatchIntegrationPool(t)
+	pool := newIsolatedDispatchPool(t)
 	ctx := context.Background()
 	userID := createNotificationTestUser(t, ctx, pool)
 	t.Cleanup(func() {
@@ -512,7 +512,7 @@ func TestDispatcherQuietHoursGateSuppressesIncludingOverride(t *testing.T) {
 
 // T011: pending intents past push_expires_at are swept to terminal expired.
 func TestDispatcherSweepsExpiredIntents(t *testing.T) {
-	pool := newDispatchIntegrationPool(t)
+	pool := newIsolatedDispatchPool(t)
 	ctx := context.Background()
 	userID := createNotificationTestUser(t, ctx, pool)
 	t.Cleanup(func() {
@@ -550,7 +550,7 @@ RETURNING id`, userID, uuid.New()).Scan(&intentID); err != nil {
 // which prevents concurrent re-claim across dispatcher instances while the
 // lease holds and recovers rows after a dispatcher crash.
 func TestClaimLeasePreventsReclaimUntilExpiry(t *testing.T) {
-	pool := newDispatchIntegrationPool(t)
+	pool := newIsolatedDispatchPool(t)
 	ctx := context.Background()
 	userID := createNotificationTestUser(t, ctx, pool)
 	t.Cleanup(func() {
@@ -605,7 +605,7 @@ func TestClaimLeasePreventsReclaimUntilExpiry(t *testing.T) {
 // is never claimed again, so no sends or state changes occur for them. The
 // F-008 retention cleanup (T013) removes terminal attempt state.
 func TestExpiredSweepWithLivePendingAttemptRows(t *testing.T) {
-	pool := newDispatchIntegrationPool(t)
+	pool := newIsolatedDispatchPool(t)
 	ctx := context.Background()
 	userID := createNotificationTestUser(t, ctx, pool)
 	t.Cleanup(func() {
@@ -675,7 +675,7 @@ WHERE id = $1`, intentID); err != nil {
 // where the UTC clock would NOT be inside the window) suppresses, and after
 // the user changes timezone the next dispatch check uses the new zone.
 func TestDispatcherQuietHoursFollowsCurrentProfileTimezone(t *testing.T) {
-	pool := newDispatchIntegrationPool(t)
+	pool := newIsolatedDispatchPool(t)
 	ctx := context.Background()
 	userID := createNotificationTestUser(t, ctx, pool)
 	t.Cleanup(func() {

@@ -73,6 +73,10 @@ func (s *stubStore) LockUser(_ context.Context, userID string) error {
 	return nil
 }
 
+func (s *stubStore) LockInviter(ctx context.Context, userID string) error {
+	return s.LockUser(ctx, userID)
+}
+
 func (s *stubStore) RoleInCircle(_ context.Context, circleID, userID string) (string, error) {
 	return s.members[circleID][userID], nil
 }
@@ -933,6 +937,49 @@ func TestAcceptCircleInvitation_RechecksInviterAuthority(t *testing.T) {
 	}
 	if _, exists := store.members[unitCircleID][unitTeacherBID]; exists {
 		t.Fatal("stale invitation created a membership")
+	}
+}
+
+func TestAcceptCircleInvitation_RejectsClosedInviter(t *testing.T) {
+	store, service := invitationService()
+	invitation, err := service.CreateCircleInvitation(context.Background(), unitCreatorID, unitCircleID, CreateCircleInvitationRequest{RecipientUserID: unitTeacherBID, Role: RoleTeacher})
+	if err != nil {
+		t.Fatal(err)
+	}
+	store.users[unitCreatorID] = false
+	if _, err := service.AcceptCircleInvitation(context.Background(), unitTeacherBID, invitation.ID); !errors.Is(err, ErrInvitationConflict) {
+		t.Fatalf("accept with closed inviter: got %v, want conflict", err)
+	}
+	if _, exists := store.members[unitCircleID][unitTeacherBID]; exists {
+		t.Fatal("closed inviter created a membership")
+	}
+	if store.invitations[invitation.ID].State != "pending" {
+		t.Fatal("invitation state changed")
+	}
+}
+
+func TestCreateCircleInvitation_CanonicalizesRecipientBeforeSelfCheck(t *testing.T) {
+	store, service := invitationService()
+	actor := "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
+	store.users[actor] = true
+	store.members[unitCircleID][actor] = RoleTeacher
+	_, err := service.CreateCircleInvitation(context.Background(), actor, unitCircleID, CreateCircleInvitationRequest{RecipientUserID: strings.ToUpper(actor), Role: RoleStudent})
+	var validation *ValidationError
+	if !errors.As(err, &validation) || validation.Fields["recipient_user_id"] != "invitation recipient must be another registered user" {
+		t.Fatalf("self invitation with uppercase UUID: %v", err)
+	}
+	if len(store.invitations) != 0 {
+		t.Fatal("self invitation was created")
+	}
+}
+
+func TestCreateCircleInvitation_CanonicalizesRecipient(t *testing.T) {
+	store, service := invitationService()
+	recipient := "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
+	store.users[recipient] = true
+	invitation, err := service.CreateCircleInvitation(context.Background(), unitCreatorID, unitCircleID, CreateCircleInvitationRequest{RecipientUserID: strings.ToUpper(recipient), Role: RoleStudent})
+	if err != nil || invitation.RecipientUserID != recipient {
+		t.Fatalf("uppercase recipient: %+v, %v", invitation, err)
 	}
 }
 

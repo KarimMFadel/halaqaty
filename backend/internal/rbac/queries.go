@@ -79,6 +79,13 @@ WHERE id = $1::uuid AND deleted_at IS NULL
 FOR UPDATE
 `
 
+const lockInviterQuery = `
+SELECT id::text
+FROM users
+WHERE id = $1::uuid AND deleted_at IS NULL
+FOR SHARE
+`
+
 // teacherCandidateIDsQuery reads potential successors before user and circle locks.
 // Role membership is rechecked after the circle lock is acquired.
 const teacherCandidateIDsQuery = `

@@ -332,6 +332,18 @@ func (r *Repository) LockUser(ctx context.Context, userID string) error {
 	return nil
 }
 
+// LockInviter serializes invitation acceptance with account closure while allowing foreign key checks.
+func (r *Repository) LockInviter(ctx context.Context, userID string) error {
+	var id string
+	if err := r.q.QueryRow(ctx, lockInviterQuery, userID).Scan(&id); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrMemberNotFound
+		}
+		return fmt.Errorf("lock inviter: %w", err)
+	}
+	return nil
+}
+
 // TeacherCandidateIDs returns possible replacement teachers for a role change.
 func (r *Repository) TeacherCandidateIDs(ctx context.Context, circleID, excludingID string) ([]string, error) {
 	rows, err := r.q.Query(ctx, teacherCandidateIDsQuery, circleID, excludingID)

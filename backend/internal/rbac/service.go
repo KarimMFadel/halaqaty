@@ -67,6 +67,10 @@ type ValidationError struct {
 	Fields map[string]string
 }
 
+type activeUserShareLocker interface {
+	LockInviter(context.Context, string) error
+}
+
 // Error returns a stable top-level validation message.
 func (e *ValidationError) Error() string {
 	return httpconst.ErrorMessageValidationFailed
@@ -590,12 +594,29 @@ func (s *Service) AssignRole(ctx context.Context, actorID, circleID, targetUserI
 
 // CreateCircleInvitation records a recipient-bound role offer and its notification atomically.
 func (s *Service) CreateCircleInvitation(ctx context.Context, actorID, circleID string, request CreateCircleInvitationRequest) (CircleInvitation, error) {
+	if recipientID, err := uuid.Parse(request.RecipientUserID); err == nil {
+		request.RecipientUserID = recipientID.String()
+	}
 	fields := validateCircleInvitationRequest(actorID, circleID, request)
 	if len(fields) > 0 {
 		return CircleInvitation{}, &ValidationError{Fields: fields}
 	}
 	var invitation CircleInvitation
 	err := s.store.WithinTransaction(ctx, func(tx Store) error {
+		locker, ok := tx.(activeUserShareLocker)
+		if !ok {
+			return errors.New("circle inviter lock is not configured")
+		}
+		userIDs := []string{actorID, request.RecipientUserID}
+		sort.Strings(userIDs)
+		for i, id := range userIDs {
+			if i > 0 && id == userIDs[i-1] {
+				continue
+			}
+			if err := locker.LockInviter(ctx, id); err != nil && !errors.Is(err, ErrMemberNotFound) {
+				return err
+			}
+		}
 		circle, err := tx.FindCircleByIDForUpdate(ctx, circleID)
 		if err != nil {
 			return err
@@ -713,8 +734,26 @@ func (s *Service) AcceptCircleInvitation(ctx context.Context, userID, invitation
 	}
 	var accepted CircleInvitation
 	err = s.store.WithinTransaction(ctx, func(tx Store) error {
-		if err := tx.LockUser(ctx, userID); err != nil {
-			return err
+		inviterLocker, ok := tx.(activeUserShareLocker)
+		if !ok {
+			return errors.New("circle inviter lock is not configured")
+		}
+		userIDs := []string{userID, initial.InviterUserID}
+		sort.Strings(userIDs)
+		for i, id := range userIDs {
+			if i > 0 && id == userIDs[i-1] {
+				continue
+			}
+			lock := tx.LockUser
+			if id == initial.InviterUserID && id != userID {
+				lock = inviterLocker.LockInviter
+			}
+			if err := lock(ctx, id); err != nil {
+				if id == initial.InviterUserID && errors.Is(err, ErrMemberNotFound) {
+					return ErrInvitationConflict
+				}
+				return err
+			}
 		}
 		circle, err := tx.FindCircleByIDForUpdate(ctx, initial.CircleID)
 		if err != nil {
@@ -733,6 +772,9 @@ func (s *Service) AcceptCircleInvitation(ctx context.Context, userID, invitation
 		}
 		if invitation.RecipientUserID != userID {
 			return ErrInvitationNotFound
+		}
+		if invitation.InviterUserID != initial.InviterUserID {
+			return ErrInvitationConflict
 		}
 		if invitation.State != "pending" {
 			return ErrInvitationConflict

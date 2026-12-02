@@ -17,7 +17,7 @@ Halaqaty uses one lifecycle with complementary tools:
 - **Role-based agents supply domain judgment.** They participate only when their specialty is needed.
 - **Ponytail controls implementation restraint.** It prefers the smallest correct diff, existing code, standard libraries, native platform features, and already-installed dependencies inside approved scope.
 - **Project quality guards audit changed artifacts.** They do not create a second review organization.
-- **Karim retains approval.** Mandatory manual review remains required for auth, RBAC, deletion paths, Firebase Auth, MinIO/upload, and other security-sensitive work.
+- **Karim retains approval.** Mandatory manual review remains required for auth, RBAC, deletion paths, Firebase Auth, MinIO/upload, and other security-sensitive work unless Karim explicitly replaces it for a named scope with documented independent attack/security-agent review. The substitute review must cover the named acceptance criteria and does not waive operational, quality, or release gates.
 
 Superpowers is installed in the coding harness, not vendored into this repository. This file configures how an installed harness must behave inside Halaqaty.
 
@@ -72,7 +72,7 @@ Ponytail is a restraint layer, not an authority layer. If Ponytail suggests skip
 | `tasks` | `/speckit.tasks` | Team Leader sequences ownership and dependencies | Do not generate a second task list |
 | `analyze` | `/speckit.analyze` | Spec-Kit analyze agent; Architect/Tech Lead only for flagged risks | Resolve artifact conflicts before coding |
 | `implement` | `/speckit.implement` and current `tasks.md` | Appropriate domain implementer; Team Leader coordinates cross-domain dependencies | Use TDD, systematic debugging when triggered, focused review, and verification |
-| Finish | Spec-Kit git workflow, CI gates, PR | Tech Lead review, then Karim's required manual review | Use verification-before-completion; use finishing-a-development-branch only after gates pass |
+| Finish | Spec-Kit git workflow, CI gates, PR | Tech Lead review, then Karim's required manual review or an explicitly authorized independent attack/security-agent substitute | Use verification-before-completion; use finishing-a-development-branch only after gates pass |
 
 ### Explicit planning override
 
@@ -98,7 +98,7 @@ Use the smallest sufficient team:
 | PostgreSQL query/index optimization | `database-optimizer` | Go Developer and Architect |
 | CI/CD and deployment automation | `devops-automator` | SRE for operational risk |
 | Reliability, observability, incidents | `sre` | DevOps and affected domain owner |
-| Code, security, and performance review | `tech-lead` | Karim for mandatory manual deep-review areas |
+| Code, security, and performance review | `tech-lead` | Karim for mandatory manual deep-review areas, unless he explicitly authorizes an independent attack/security-agent substitute for a named scope |
 
 Rules:
 
@@ -213,7 +213,7 @@ For `/speckit.implement`:
 8. Send one review package to the Tech Lead.
 9. Resume the implementer for verified findings; avoid duplicate fix agents.
 10. Before completion, run current quality gates and Superpowers verification.
-11. Preserve the mandatory Karim review and Spec-Kit git traceability.
+11. Preserve the mandatory Karim review (or its explicitly authorized independent attack/security-agent substitute) and Spec-Kit git traceability.
 
 ## 8. Definition of a Healthy Harness
 
@@ -223,6 +223,6 @@ The integration is working correctly when:
 - No Superpowers document competes with `spec.md`, `plan.md`, or `tasks.md`.
 - Ponytail reduces implementation size only after approved scope and safety requirements are satisfied.
 - Only relevant agents are dispatched, with non-overlapping ownership.
-- TDD, guards, Tech Lead review, verification, and Karim's manual gate each occur once at the appropriate level.
+- TDD, guards, Tech Lead review, verification, and Karim's manual gate (or its explicitly authorized independent attack/security-agent substitute) each occur once at the appropriate level.
 - Full documents and conversation history are not copied into agent prompts.
 - Test evidence is current, failures are debugged systematically, and completion claims are evidence-backed.

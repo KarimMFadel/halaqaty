@@ -25,7 +25,11 @@ Teacher and supervisor deletion remains unavailable in this student-only batch; 
 
 ### Amendment 2026-11-29: explicit supervisor selection for manager closure
 
-Karim approved requiring the manager to name one active supervisor for each owned active circle in the account-deletion request. Existing per-circle supervisor memberships may include multiple people and do not designate one for this purpose. The backend must validate the complete, non-duplicated circle-to-supervisor selection under the closure transaction's locks, then archive owned active circles, close the account, and insert mandatory recipient history/dispatch intents atomically. No supervisor is chosen automatically and no ownership transfer occurs. This amendment needs no new persisted designation field. Manager closure stays disabled until the F-008 dispatcher is operational and Karim completes the mandatory deletion security review.
+Karim approved requiring the manager to name one active supervisor for each owned active circle in the account-deletion request. Existing per-circle supervisor memberships may include multiple people and do not designate one for this purpose. The backend must validate the complete, non-duplicated circle-to-supervisor selection under the closure transaction's locks, then archive owned active circles, close the account, and insert mandatory recipient history/dispatch intents atomically. No supervisor is chosen automatically and no ownership transfer occurs. This amendment needs no new persisted designation field. Manager closure stays disabled until the F-008 dispatcher is operational and the required security review is complete.
+
+### Amendment 2026-12-02: F-008 independent security review
+
+Karim explicitly replaced his personal manual review for the F-008 manager-closure scope with documented independent attack/security-agent review. The review must cover transaction boundaries, complete supervisor validation, atomic notice durability, preference and quiet-hours behavior, post-commit FCM failure, and no automatic ownership transfer. It must be evidenced before the review gate can close; it does not waive dispatcher operational evidence or separate release authorization/requirements, so manager closure remains disabled until every applicable gate is met.
 
 ## Schema and rollout
 
@@ -38,7 +42,7 @@ This satisfies the constitution's Firebase-identity/PostgreSQL-authorization bou
 - History retains its author/participant UUID link internally and display-name attribution for authorized viewers. Email, full name, phone, avatar reference, and other profile details are erased; the pending Firebase UID is a temporary cleanup key, not historical attribution.
 - The backend must test races between closure, registration, session creation, and worker cleanup; simulated Firebase failures and user-not-found replays; five-minute boundaries; and history/private-field projections. The Flutter app must distinguish pending from complete identity removal and clear local credentials in both cases.
 - Logs must record a stable operation/request ID and stage without emitting Firebase UID, email, token, or erased field values. Pending cleanup must be observable and actionable if retries do not converge.
-- Karim's manual deep review is required before committing/merging this security-sensitive path. This ADR does not claim legal compliance.
+- Karim's manual deep review is required before committing/merging this security-sensitive path unless he explicitly authorizes a documented independent attack/security-agent substitute for a named scope. For F-008 manager closure, see the 2026-12-02 amendment. This ADR does not claim legal compliance.
 
 ## Alternatives considered
 

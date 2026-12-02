@@ -560,10 +560,7 @@ class AuthController extends StateNotifier<AuthState> {
         _cleanupUserId = existing.substring(5);
       }
       _cleanupUserId ??= await _secureStorage.read(key: _sessionOwnerKey);
-      if (_cleanupUserId == null &&
-          await _secureStorage.read(key: _sessionIdKey) != null) {
-        throw StateError('Session owner unavailable');
-      }
+      // Unknown legacy owners' drafts cannot be safely attributed or removed.
       await _secureStorage.write(
           key: _localCleanupPendingKey,
           value: _cleanupUserId == null ? 'none' : 'user:$_cleanupUserId');

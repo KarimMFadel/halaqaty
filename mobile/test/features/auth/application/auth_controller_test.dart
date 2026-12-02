@@ -719,11 +719,14 @@ void main() {
   }
 
   test(
-      'legacy unauthorized session with unknown draft owner blocks local logout',
+      'legacy unauthorized session signs out without deleting other account drafts',
       () async {
     final log = <String>[];
     final storage = _FakeSecureStorage(log)
       ..values['halaqaty_session_id'] = 'old-session';
+    final drafts = PendingMessageStore(storage, userId: 'other-user');
+    await drafts.save(const PendingMessageEnvelope(
+        idempotencyKey: 'other-draft', circleId: 'circle', content: 'keep'));
     final messaging = _FakeFirebaseMessaging(log, token: 'old-token');
     final controller = AuthController(
         apiClient: _FakeAuthApiClient(log)..getMeError = _backendError(),
@@ -735,9 +738,11 @@ void main() {
       await messaging.close();
     });
     await Future<void>.delayed(const Duration(milliseconds: 30));
-    expect(controller.state.status, AuthStatus.authenticated);
-    expect(controller.state.errorMessage, authLocalCleanupError);
-    expect(log, isNot(contains('signOut')));
+    expect(controller.state.status, AuthStatus.unauthenticated);
+    expect(controller.state.errorMessage, isNull);
+    expect(log, contains('signOut'));
+    expect(storage.values, isNot(contains('halaqaty_session_id')));
+    expect((await drafts.loadAll()).single.content, 'keep');
   });
 
   test('restoration rejects a definite backend 401', () async {
@@ -758,6 +763,74 @@ void main() {
     });
     await Future<void>.delayed(const Duration(milliseconds: 30));
     expect(controller.state.status, AuthStatus.unauthenticated);
+  });
+
+  test('legacy cleanup retries after restart without deleting drafts',
+      () async {
+    final log = <String>[];
+    final storage = _FakeSecureStorage(log)
+      ..values['halaqaty_session_id'] = 'old-session';
+    final drafts = PendingMessageStore(storage, userId: 'other-user');
+    await drafts.save(const PendingMessageEnvelope(
+        idempotencyKey: 'draft', circleId: 'circle', content: 'keep'));
+    final messaging = _FakeFirebaseMessaging(log, token: 'old-token');
+    final auth = _FakeFirebaseAuth(log, _FakeUser(log, idToken: 'id'))
+      ..failSignOut = true;
+    final api = _FakeAuthApiClient(log)..getMeError = _backendError();
+    final controller = AuthController(
+        apiClient: api,
+        firebaseAuth: auth,
+        firebaseMessaging: messaging,
+        secureStorage: storage);
+    await Future<void>.delayed(const Duration(milliseconds: 30));
+    expect(controller.state.errorMessage, authLocalCleanupError);
+    expect(storage.values['halaqaty_local_cleanup_pending'], 'none');
+    controller.dispose();
+
+    auth.failSignOut = false;
+    final restarted = AuthController(
+        apiClient: api,
+        firebaseAuth: auth,
+        firebaseMessaging: messaging,
+        secureStorage: storage);
+    addTearDown(() async {
+      restarted.dispose();
+      await messaging.close();
+    });
+    await Future<void>.delayed(const Duration(milliseconds: 30));
+    expect(restarted.state.status, AuthStatus.unauthenticated);
+    expect(restarted.state.errorMessage, isNull);
+    expect(storage.values, isNot(contains('halaqaty_local_cleanup_pending')));
+    expect((await drafts.loadAll()).single.content, 'keep');
+  });
+
+  test('legacy cleanup marker write failure blocks sign out until retry',
+      () async {
+    final log = <String>[];
+    final storage = _FakeSecureStorage(log)
+      ..values['halaqaty_session_id'] = 'old-session'
+      ..failCleanupWrite = true;
+    final drafts = PendingMessageStore(storage, userId: 'other-user');
+    await drafts.save(const PendingMessageEnvelope(
+        idempotencyKey: 'draft', circleId: 'circle', content: 'keep'));
+    final messaging = _FakeFirebaseMessaging(log, token: 'old-token');
+    final controller = AuthController(
+        apiClient: _FakeAuthApiClient(log)..getMeError = _backendError(),
+        firebaseAuth: _FakeFirebaseAuth(log, _FakeUser(log, idToken: 'id')),
+        firebaseMessaging: messaging,
+        secureStorage: storage);
+    addTearDown(() async {
+      controller.dispose();
+      await messaging.close();
+    });
+    await Future<void>.delayed(const Duration(milliseconds: 30));
+    expect(controller.state.status, AuthStatus.authenticated);
+    expect(controller.state.errorMessage, authLocalCleanupError);
+    expect(log, isNot(contains('signOut')));
+    storage.failCleanupWrite = false;
+    await controller.logout();
+    expect(controller.state.status, AuthStatus.unauthenticated);
+    expect((await drafts.loadAll()).single.content, 'keep');
   });
 
   test('confirmed account closure reports Firebase signout failure and retries',

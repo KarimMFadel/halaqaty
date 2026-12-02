@@ -297,14 +297,14 @@ func TestDispatchPreferenceOverrideBypassesPreferenceGateOnly(t *testing.T) {
 	}
 }
 
-func TestDispatchSkipsGatesOnceAttemptsExist(t *testing.T) {
+func TestDispatchRetryDoesNotRecheckPreference(t *testing.T) {
 	intent := testIntent()
 	tokenID := uuid.New()
 	store := &fakeDispatchStore{
 		intents:     []notifications.DispatchIntent{intent},
 		claimable:   true,
 		hasAttempts: true, // retry cycle: gates were evaluated at the first attempt
-		gatesErr:    errors.New("gates must not be reloaded on retry"),
+		gates:       notifications.DispatchGates{PreferenceEnabled: false, QuietHours: notifications.QuietHours{Enabled: false}},
 		targets:     []notifications.DeviceTarget{{DeviceTokenID: tokenID, Token: "raw-token", AttemptCount: 1}},
 		settleState: notifications.DeliveryAccepted,
 	}
@@ -315,7 +315,52 @@ func TestDispatchSkipsGatesOnceAttemptsExist(t *testing.T) {
 		t.Fatal(err)
 	}
 	if len(sender.sent) != 1 {
-		t.Fatalf("sent=%d, want retry send without gate re-evaluation", len(sender.sent))
+		t.Fatalf("sent=%d, want retry send despite changed preference", len(sender.sent))
+	}
+}
+
+func TestDispatchOrdinaryRetryStopsAtQuietHours(t *testing.T) {
+	intent := testIntent()
+	now := time.Date(2026, 10, 20, 21, 59, 59, 0, time.UTC)
+	store := &fakeDispatchStore{
+		intents: []notifications.DispatchIntent{intent}, claimable: true,
+		gates:   notifications.DispatchGates{PreferenceEnabled: true, QuietHours: notifications.QuietHours{Enabled: true, StartLocal: "22:00", EndLocal: "07:00", Timezone: "UTC"}},
+		targets: []notifications.DeviceTarget{{DeviceTokenID: uuid.New(), Token: "device"}},
+	}
+	sender := &fakePushSender{err: errors.New("provider unavailable")}
+	d := notifications.NewDispatcher(store, sender, &fakeTokenRemover{}, &notifications.NotificationMetrics{}, func() time.Time { return now }, func(delay time.Duration) time.Duration { return delay })
+	if err := d.DispatchDue(context.Background(), 1); err != nil {
+		t.Fatal(err)
+	}
+	store.hasAttempts = true
+	now = now.Add(2 * time.Second)
+	if err := d.DispatchDue(context.Background(), 1); err != nil {
+		t.Fatal(err)
+	}
+	now = now.Add(10 * time.Hour)
+	if err := d.DispatchDue(context.Background(), 1); err != nil {
+		t.Fatal(err)
+	}
+	if len(sender.sent) != 1 || len(store.retries) != 1 || len(store.suppressed) != 1 || store.suppressed[0] != notifications.DeliverySuppressedQuietHours {
+		t.Fatalf("sent=%d retries=%d suppressed=%v, want one failed send and terminal quiet-hours suppression", len(sender.sent), len(store.retries), store.suppressed)
+	}
+}
+
+func TestDispatchOrdinaryChecksQuietHoursBetweenDevices(t *testing.T) {
+	intent := testIntent()
+	now := time.Date(2026, 10, 20, 21, 59, 59, 0, time.UTC)
+	store := &fakeDispatchStore{
+		intents: []notifications.DispatchIntent{intent}, claimable: true,
+		gates:   notifications.DispatchGates{PreferenceEnabled: true, QuietHours: notifications.QuietHours{Enabled: true, StartLocal: "22:00", EndLocal: "07:00", Timezone: "UTC"}},
+		targets: []notifications.DeviceTarget{{DeviceTokenID: uuid.New(), Token: "first"}, {DeviceTokenID: uuid.New(), Token: "second"}},
+	}
+	sender := &fakePushSender{hook: func(notifications.PushMessage) error { now = now.Add(2 * time.Second); return nil }}
+	d := notifications.NewDispatcher(store, sender, &fakeTokenRemover{}, &notifications.NotificationMetrics{}, func() time.Time { return now }, func(delay time.Duration) time.Duration { return delay })
+	if err := d.DispatchDue(context.Background(), 1); err != nil {
+		t.Fatal(err)
+	}
+	if len(sender.sent) != 1 || len(store.accepted) != 1 || len(store.suppressed) != 1 || store.suppressed[0] != notifications.DeliverySuppressedQuietHours {
+		t.Fatalf("sent=%d accepted=%d suppressed=%v, want first accepted and remaining suppressed", len(sender.sent), len(store.accepted), store.suppressed)
 	}
 }
 

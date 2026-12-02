@@ -124,6 +124,8 @@ func newSessionQueueConvergenceFixture(t *testing.T) *sessionQueueConvergenceFix
 	for _, migration := range recitationQueueHeadMigrations {
 		runMigrationFile(t, conn, ctx, migration)
 	}
+	runMigrationFile(t, conn, ctx, migration018Up)
+	runMigrationFile(t, conn, ctx, migration019Up)
 	conn.Release()
 
 	teacher := seedCompletionUser(t, pool, "teacher")

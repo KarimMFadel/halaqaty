@@ -131,6 +131,7 @@ func setupChatMediaEnv(t *testing.T) *chatMediaEnv {
 		t.Fatalf("set search_path to %s: %v", schema, err)
 	}
 	applyRealTimeChatMigrations(t, applyConn, ctx)
+	runMigrationFile(t, applyConn, ctx, migration019Up)
 	pool := openSchemaPool(t, ctx, schema)
 	t.Cleanup(pool.Close)
 

@@ -472,3 +472,86 @@ func TestSourceSuppressionPreservesPriorAcceptedDevice(t *testing.T) {
 		t.Fatalf("state=%s, want accepted", got)
 	}
 }
+
+func TestQueueReplayRejectsMismatchedSessionReference(t *testing.T) {
+	pool := newIsolatedDispatchPool(t)
+	ctx := context.Background()
+	userID := createNotificationTestUser(t, ctx, pool)
+	t.Cleanup(func() { _, _ = pool.Exec(context.Background(), "DELETE FROM users WHERE id=$1", userID) })
+	repo := notifications.NewRepository(pool)
+	input := notifications.CreateInput{RecipientID: userID, Type: notifications.EventQueueNextSoon, SourceEventID: uuid.NewString(), SourceRef: notifications.SourceRef{Type: notifications.SourceSession, ID: uuid.New()}, Title: "title", Body: "body", PushExpiresAt: time.Now().Add(time.Hour)}
+	id, _, err := repo.Create(ctx, input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	input.SourceRef.ID = uuid.New()
+	input.SuppressPush = true
+	if _, _, err := repo.Create(ctx, input); err == nil {
+		t.Fatal("mismatched session replay accepted")
+	}
+	var state string
+	if err := pool.QueryRow(ctx, "SELECT delivery_state FROM notifications WHERE id=$1", id).Scan(&state); err != nil {
+		t.Fatal(err)
+	}
+	if state != "pending_no_device" {
+		t.Fatalf("mismatched replay changed state to %s", state)
+	}
+}
+
+func TestQueueReplayWaitsForConcurrentAcceptance(t *testing.T) {
+	pool := newIsolatedDispatchPool(t)
+	ctx := context.Background()
+	userID := createNotificationTestUser(t, ctx, pool)
+	t.Cleanup(func() { _, _ = pool.Exec(context.Background(), "DELETE FROM users WHERE id=$1", userID) })
+	repo := notifications.NewRepository(pool)
+	input := notifications.CreateInput{RecipientID: userID, Type: notifications.EventQueueNextSoon, SourceEventID: uuid.NewString(), SourceRef: notifications.SourceRef{Type: notifications.SourceSession, ID: uuid.New()}, Title: "title", Body: "body", PushExpiresAt: time.Now().Add(time.Hour)}
+	id, _, err := repo.Create(ctx, input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var tokenID uuid.UUID
+	if err := pool.QueryRow(ctx, "INSERT INTO device_tokens(user_id,token,platform) VALUES ($1,$2,'android') RETURNING id", userID, uuid.NewString()).Scan(&tokenID); err != nil {
+		t.Fatal(err)
+	}
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err := tx.Exec(ctx, "SELECT id FROM notifications WHERE id=$1 FOR UPDATE", id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(ctx, "INSERT INTO notification_device_attempts(notification_id,device_token_id,state,attempt_count) VALUES ($1,$2,'accepted_by_provider',1)", id, tokenID); err != nil {
+		t.Fatal(err)
+	}
+	input.SuppressPush = true
+	done := make(chan error, 1)
+	go func() { _, _, err := repo.Create(ctx, input); done <- err }()
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		var waiting bool
+		if err := pool.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM pg_stat_activity WHERE datname=current_database() AND wait_event_type='Lock' AND pid<>pg_backend_pid())").Scan(&waiting); err != nil {
+			t.Fatal(err)
+		}
+		if waiting {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("replay did not wait on locked notification")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	var state string
+	if err := pool.QueryRow(ctx, "SELECT delivery_state FROM notifications WHERE id=$1", id).Scan(&state); err != nil {
+		t.Fatal(err)
+	}
+	if state != "accepted_by_provider" {
+		t.Fatalf("state=%s", state)
+	}
+}

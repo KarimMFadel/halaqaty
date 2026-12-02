@@ -14,7 +14,7 @@ INSERT INTO notifications (
 )
 VALUES (
     $1, $2, $3, $4, $5, $6, $7, COALESCE($8::timestamptz, NOW()), $9, $10,
-    CASE WHEN $9 <= NOW() THEN 'expired'
+    CASE WHEN $11 OR $9 <= NOW() THEN 'expired'
          WHEN EXISTS (SELECT 1 FROM device_tokens dt WHERE dt.user_id = $1) THEN 'pending_attempt'
          ELSE 'pending_no_device' END
 )
@@ -23,9 +23,10 @@ RETURNING id
 `
 
 const findNotificationIDBySourceQuery = `
-SELECT id
+SELECT id, source_ref_type, source_ref_id
 FROM notifications
 WHERE user_id = $1 AND type = $2 AND source_event_id = $3
+FOR UPDATE
 `
 
 const notifyCreatedQuery = `SELECT pg_notify('notification_created', $1)`

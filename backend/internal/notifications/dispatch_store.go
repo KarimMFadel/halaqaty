@@ -135,14 +135,22 @@ func (r *Repository) ClaimDueIntents(ctx context.Context, now time.Time, limit i
 	return intents, nil
 }
 
-// HasDeviceAttempts reports whether any per-device attempt row exists, which
-// decides whether the first-attempt dispatch gates still apply.
+// HasDeviceAttempts reports whether the first push attempt has begun.
 func (r *Repository) HasDeviceAttempts(ctx context.Context, notificationID uuid.UUID) (bool, error) {
 	var exists bool
 	if err := r.pool.QueryRow(ctx, hasDeviceAttemptsQuery, notificationID).Scan(&exists); err != nil {
 		return false, fmt.Errorf("check notification device attempts: %w", err)
 	}
 	return exists, nil
+}
+
+// MarkPushAttemptStarted preserves the preference verdict if a token is deleted.
+func (r *Repository) MarkPushAttemptStarted(ctx context.Context, notificationID uuid.UUID) error {
+	_, err := r.pool.Exec(ctx, markPushAttemptStartedQuery, notificationID)
+	if err != nil {
+		return fmt.Errorf("mark push attempt started: %w", err)
+	}
+	return nil
 }
 
 // LoadDispatchGates resolves the current type preference (matrix default ON
@@ -251,6 +259,9 @@ func (r *Repository) RecordAccepted(ctx context.Context, notificationID, deviceT
 	if err := tx.QueryRow(ctx, lockNotificationQuery, notificationID).Scan(&locked); err != nil {
 		return fmt.Errorf("lock accepted notification: %w", err)
 	}
+	if _, err := tx.Exec(ctx, markPushAttemptStartedQuery, notificationID); err != nil {
+		return fmt.Errorf("mark accepted attempt started: %w", err)
+	}
 	if _, err := tx.Exec(ctx, recordAcceptedAttemptQuery, notificationID, deviceTokenID); err != nil {
 		return fmt.Errorf("record accepted device attempt: %w", err)
 	}
@@ -270,8 +281,19 @@ func (r *Repository) RecordRetry(ctx context.Context, notificationID, deviceToke
 	if exhausted {
 		state = "exhausted"
 	}
-	if _, err := r.pool.Exec(ctx, recordRetryAttemptQuery, notificationID, deviceTokenID, nextAttemptAt.UTC(), errorClass, state); err != nil {
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("begin retry attempt: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err := tx.Exec(ctx, markPushAttemptStartedQuery, notificationID); err != nil {
+		return fmt.Errorf("mark retry attempt started: %w", err)
+	}
+	if _, err := tx.Exec(ctx, recordRetryAttemptQuery, notificationID, deviceTokenID, nextAttemptAt.UTC(), errorClass, state); err != nil {
 		return fmt.Errorf("record failed device attempt: %w", err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("commit retry attempt: %w", err)
 	}
 	return nil
 }

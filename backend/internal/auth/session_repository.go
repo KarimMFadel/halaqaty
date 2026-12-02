@@ -42,6 +42,7 @@ type SessionRepository struct {
 	pool                   *pgxpool.Pool
 	managerNoticeProjector ManagerNoticeProjector
 	wrapNotificationTx     func(pgx.Tx) pgx.Tx
+	deviceTokenWake        func(context.Context, string)
 }
 
 // NewSessionRepository constructs a session repository.
@@ -186,6 +187,11 @@ func (r *SessionRepository) CreateSession(ctx context.Context, session Session) 
 	return nil
 }
 
+// SetDeviceTokenWake configures a post-registration queue eligibility check.
+func (r *SessionRepository) SetDeviceTokenWake(wake func(context.Context, string)) {
+	r.deviceTokenWake = wake
+}
+
 // UpsertDeviceToken registers a token only for an active local account.
 func (r *SessionRepository) UpsertDeviceToken(ctx context.Context, userID, token, platform string, deviceLabel *string) error {
 	var registeredUserID string
@@ -194,6 +200,10 @@ func (r *SessionRepository) UpsertDeviceToken(ctx context.Context, userID, token
 			return ErrAccountDeleted
 		}
 		return fmt.Errorf("upsert device token: %w", err)
+	}
+
+	if r.deviceTokenWake != nil {
+		r.deviceTokenWake(ctx, registeredUserID)
 	}
 	return nil
 }

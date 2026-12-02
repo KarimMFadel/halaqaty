@@ -203,6 +203,7 @@ RETURNING user_id
     FROM registered r
     WHERE n.user_id = r.user_id
       AND n.delivery_state = 'pending_no_device'
+      AND n.type NOT IN ('queue_next_soon', 'queue_your_turn')
       AND n.push_expires_at > NOW()
     RETURNING n.id
 )

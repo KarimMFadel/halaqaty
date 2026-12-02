@@ -78,12 +78,22 @@ func CreateInTx(ctx context.Context, tx pgx.Tx, input CreateInput) (uuid.UUID, b
 		createdAt,
 		input.PushExpiresAt.UTC(),
 		input.PreferenceOverride,
+		input.SuppressPush,
 	).Scan(&id)
 	if errors.Is(err, pgx.ErrNoRows) {
 		var existingID uuid.UUID
+		var existingRef SourceRef
 		if err := tx.QueryRow(ctx, findNotificationIDBySourceQuery,
-			input.RecipientID, input.Type, input.SourceEventID).Scan(&existingID); err != nil {
+			input.RecipientID, input.Type, input.SourceEventID).Scan(&existingID, &existingRef.Type, &existingRef.ID); err != nil {
 			return uuid.Nil, false, fmt.Errorf("resolve replayed notification: %w", err)
+		}
+		if (input.Type == EventQueueNextSoon || input.Type == EventQueueYourTurn) && existingRef != input.SourceRef {
+			return uuid.Nil, false, errors.New("replayed queue notification source reference mismatch")
+		}
+		if input.SuppressPush {
+			if _, err := tx.Exec(ctx, suppressNotificationQuery, existingID, string(DeliveryExpired)); err != nil {
+				return uuid.Nil, false, fmt.Errorf("suppress replayed notification: %w", err)
+			}
 		}
 		return existingID, false, nil
 	}

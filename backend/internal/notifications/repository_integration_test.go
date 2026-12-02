@@ -630,3 +630,68 @@ INSERT INTO notifications (
 		}
 	}
 }
+
+func TestCreateQueueHistorySuppressesStalePush(t *testing.T) {
+	databaseURL := os.Getenv("DATABASE_URL")
+	if databaseURL == "" {
+		t.Skip("DATABASE_URL is not set")
+	}
+	ctx := context.Background()
+	pool, err := pgxpool.New(ctx, databaseURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	userID := createNotificationTestUser(t, ctx, pool)
+	defer func() { _, _ = pool.Exec(ctx, "DELETE FROM users WHERE id = $1", userID) }()
+	repo := notifications.NewRepository(pool)
+	input := notifications.CreateInput{RecipientID: userID, Type: notifications.EventQueueNextSoon, SourceEventID: uuid.NewString(), SourceRef: notifications.SourceRef{Type: notifications.SourceSession, ID: uuid.New()}, Title: "title", Body: "body", PushExpiresAt: time.Now().Add(time.Hour), SuppressPush: true}
+	id, _, err := repo.Create(ctx, input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var state string
+	var isRead bool
+	if err := pool.QueryRow(ctx, "SELECT delivery_state, is_read FROM notifications WHERE id = $1", id).Scan(&state, &isRead); err != nil {
+		t.Fatal(err)
+	}
+	if state != "expired" || isRead {
+		t.Fatalf("state=%s is_read=%v", state, isRead)
+	}
+}
+
+func TestWakeQueueIntentChecksEligibility(t *testing.T) {
+	databaseURL := os.Getenv("DATABASE_URL")
+	if databaseURL == "" {
+		t.Skip("DATABASE_URL is not set")
+	}
+	ctx := context.Background()
+	pool, err := pgxpool.New(ctx, databaseURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	userID := createNotificationTestUser(t, ctx, pool)
+	defer func() { _, _ = pool.Exec(ctx, "DELETE FROM users WHERE id = $1", userID) }()
+	repo := notifications.NewRepository(pool)
+	input := notifications.CreateInput{RecipientID: userID, Type: notifications.EventQueueNextSoon, SourceEventID: uuid.NewString(), SourceRef: notifications.SourceRef{Type: notifications.SourceSession, ID: uuid.New()}, Title: "title", Body: "body", PushExpiresAt: time.Now().Add(time.Hour)}
+	id, _, err := repo.Create(ctx, input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = pool.Exec(ctx, "INSERT INTO device_tokens (user_id,token,platform) VALUES ($1,$2,'android')", userID, uuid.NewString())
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = repo.WakeQueueIntents(ctx, userID.String(), func(context.Context, notifications.DispatchIntent) (bool, error) { return false, nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	var state string
+	if err := pool.QueryRow(ctx, "SELECT delivery_state FROM notifications WHERE id=$1", id).Scan(&state); err != nil {
+		t.Fatal(err)
+	}
+	if state != "expired" {
+		t.Fatalf("state=%s", state)
+	}
+}

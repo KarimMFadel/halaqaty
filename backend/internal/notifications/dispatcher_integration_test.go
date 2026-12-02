@@ -810,3 +810,90 @@ WHERE user_id = $1`, userID, now); err != nil {
 		t.Fatalf("sends=%d, want exactly one send after the timezone change", len(sender.sent))
 	}
 }
+
+func TestInvalidTokenReplacementPreservesFirstPreferenceVerdict(t *testing.T) {
+	pool := newIsolatedDispatchPool(t)
+	ctx := context.Background()
+	userID := createNotificationTestUser(t, ctx, pool)
+	t.Cleanup(func() { _, _ = pool.Exec(context.Background(), "DELETE FROM users WHERE id=$1", userID) })
+	if _, err := pool.Exec(ctx, "INSERT INTO profiles (user_id,timezone) VALUES ($1,'UTC')", userID); err != nil {
+		t.Fatal(err)
+	}
+	repo := notifications.NewRepository(pool)
+	disableQuietHours(t, ctx, repo, userID)
+	authRepo := auth.NewSessionRepository(pool)
+	if err := authRepo.UpsertDeviceToken(ctx, userID.String(), "stale-"+uuid.NewString(), "android", nil); err != nil {
+		t.Fatal(err)
+	}
+	id := createIntent(t, ctx, repo, userID, notifications.EventGroupMessage, uuid.NewString(), false)
+	sender := &fakePushSender{hook: func(notifications.PushMessage) error { return notifications.ErrInvalidDeviceToken }}
+	dispatcher := notifications.NewDispatcher(repo, sender, authRepo, nil, time.Now, nil)
+	if err := dispatcher.DispatchDue(ctx, 1); err != nil {
+		t.Fatal(err)
+	}
+	if got := deliveryStateOf(t, ctx, pool, id); got != "pending_no_device" {
+		t.Fatalf("after invalid token: %s", got)
+	}
+	if _, err := pool.Exec(ctx, "INSERT INTO notification_preferences(user_id,notification_type,enabled) VALUES($1,'group_message',false)", userID); err != nil {
+		t.Fatal(err)
+	}
+	if err := authRepo.UpsertDeviceToken(ctx, userID.String(), "replacement-"+uuid.NewString(), "android", nil); err != nil {
+		t.Fatal(err)
+	}
+	sender.hook = nil
+	if err := dispatcher.DispatchDue(ctx, 1); err != nil {
+		t.Fatal(err)
+	}
+	if got := deliveryStateOf(t, ctx, pool, id); got != "accepted_by_provider" {
+		t.Fatalf("after replacement: %s", got)
+	}
+	if len(sender.sent) != 2 {
+		t.Fatalf("send attempts=%d, want 2", len(sender.sent))
+	}
+}
+
+func TestDispatchRecordsOutcomeWhenTokenDeletedDuringSend(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		sendErr   error
+		wantState string
+	}{{"accepted", nil, "pending_no_device"}, {"retry", errors.New("provider unavailable"), "pending_no_device"}} {
+		t.Run(tc.name, func(t *testing.T) {
+			pool := newIsolatedDispatchPool(t)
+			ctx := context.Background()
+			userID := createNotificationTestUser(t, ctx, pool)
+			t.Cleanup(func() { _, _ = pool.Exec(context.Background(), "DELETE FROM users WHERE id=$1", userID) })
+			if _, err := pool.Exec(ctx, "INSERT INTO profiles(user_id,timezone) VALUES($1,'UTC')", userID); err != nil {
+				t.Fatal(err)
+			}
+			repo := notifications.NewRepository(pool)
+			disableQuietHours(t, ctx, repo, userID)
+			authRepo := auth.NewSessionRepository(pool)
+			token := "deleted-" + uuid.NewString()
+			if err := authRepo.UpsertDeviceToken(ctx, userID.String(), token, "android", nil); err != nil {
+				t.Fatal(err)
+			}
+			id := createIntent(t, ctx, repo, userID, notifications.EventGroupMessage, uuid.NewString(), false)
+			sender := &fakePushSender{hook: func(notifications.PushMessage) error {
+				if err := authRepo.DeleteDeviceToken(ctx, userID.String(), token); err != nil {
+					t.Fatal(err)
+				}
+				return tc.sendErr
+			}}
+			d := notifications.NewDispatcher(repo, sender, authRepo, nil, time.Now, nil)
+			if err := d.DispatchDue(ctx, 1); err != nil {
+				t.Fatal(err)
+			}
+			if got := deliveryStateOf(t, ctx, pool, id); got != tc.wantState {
+				t.Fatalf("state=%s want=%s", got, tc.wantState)
+			}
+			var attempts int
+			if err := pool.QueryRow(ctx, "SELECT attempt_count FROM notifications WHERE id=$1", id).Scan(&attempts); err != nil {
+				t.Fatal(err)
+			}
+			if attempts < 1 {
+				t.Fatalf("attempt marker=%d", attempts)
+			}
+		})
+	}
+}

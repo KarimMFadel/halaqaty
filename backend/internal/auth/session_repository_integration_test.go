@@ -639,6 +639,9 @@ func TestSessionRepository_DeviceTokenUpsertAndOwnerScopedRemoval(t *testing.T) 
 	`, owner, sourceID); err != nil {
 		t.Fatalf("seed pending intent: %v", err)
 	}
+	if _, err := repo.pool.Exec(ctx, `INSERT INTO notifications (user_id, type, source_event_id, source_ref_type, source_ref_id, title, body, push_expires_at) VALUES ($1::uuid, 'queue_your_turn', 'queue-pending-source', 'session', $2::uuid, 'Your turn', 'Your turn', NOW() + INTERVAL '1 hour')`, owner, sourceID); err != nil {
+		t.Fatalf("seed queue intent: %v", err)
+	}
 	label := "Browser"
 	if err := repo.UpsertDeviceToken(ctx, owner, "opaque-token", "web", &label); err != nil {
 		t.Fatalf("register token: %v", err)
@@ -662,11 +665,40 @@ func TestSessionRepository_DeviceTokenUpsertAndOwnerScopedRemoval(t *testing.T) 
 	if err := repo.pool.QueryRow(ctx, `SELECT delivery_state FROM notifications WHERE user_id = $1::uuid AND source_event_id = 'pending-source'`, owner).Scan(&deliveryState); err != nil || deliveryState != "pending_attempt" {
 		t.Fatalf("pending delivery state: got %q err=%v", deliveryState, err)
 	}
+	if err := repo.pool.QueryRow(ctx, `SELECT delivery_state FROM notifications WHERE user_id = $1::uuid AND source_event_id = 'queue-pending-source'`, owner).Scan(&deliveryState); err != nil || deliveryState != "pending_no_device" {
+		t.Fatalf("unverified queue delivery state: got %q err=%v", deliveryState, err)
+	}
 	if err := repo.DeleteDeviceToken(ctx, owner, "opaque-token"); err != nil {
 		t.Fatalf("owner removal: %v", err)
 	}
 	if err := repo.pool.QueryRow(ctx, `SELECT COUNT(*) FROM device_tokens WHERE token = $1`, "opaque-token").Scan(&count); err != nil || count != 0 {
 		t.Fatalf("remaining token rows: got %d, err=%v", count, err)
+	}
+}
+
+func TestSessionRepository_DeviceTokenWakeAfterCommit(t *testing.T) {
+	repo := newSessionRepo(t)
+	ctx := context.Background()
+	userID := seedAuthUser(t, repo, "fcm-wake")
+	calls := 0
+	repo.SetDeviceTokenWake(func(ctx context.Context, gotUserID string) {
+		calls++
+		var count int
+		if err := repo.pool.QueryRow(ctx, `SELECT count(*) FROM device_tokens WHERE user_id = $1::uuid`, gotUserID).Scan(&count); err != nil || count != 1 || gotUserID != userID {
+			t.Errorf("wake must observe committed registration for user: count=%d err=%v", count, err)
+		}
+	})
+	if err := repo.UpsertDeviceToken(ctx, userID, "wake-token", "android", nil); err != nil {
+		t.Fatal(err)
+	}
+	if calls != 1 {
+		t.Fatalf("wake calls = %d, want 1", calls)
+	}
+	if err := repo.UpsertDeviceToken(ctx, uuid.NewString(), "other-token", "android", nil); !errors.Is(err, ErrAccountDeleted) {
+		t.Fatalf("missing account: %v", err)
+	}
+	if calls != 1 {
+		t.Fatalf("failed registration woke queue: %d calls", calls)
 	}
 }
 

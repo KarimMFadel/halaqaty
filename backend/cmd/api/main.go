@@ -329,6 +329,26 @@ func main() {
 	// Recheck volatile sources before every attempt while retaining history.
 	reminderRecheck := scheduling.ReminderEligibilityRecheck(scheduleRepo)
 	notificationDispatcher.EligibilityRecheck = func(ctx context.Context, intent notifications.DispatchIntent) (bool, error) {
+		if intent.Type == notifications.EventQueueNextSoon || intent.Type == notifications.EventQueueYourTurn {
+			if intent.SourceRef.Type != notifications.SourceSession {
+				return false, nil
+			}
+			fact, err := queueRepo.ResolvePromptOccurrence(ctx, intent.SourceEventID)
+			if errors.Is(err, queue.ErrUnverifiablePrompt) {
+				return false, nil
+			}
+			if err != nil {
+				return false, err
+			}
+			if intent.PushExpiresAt.After(fact.SourceEventAt.Add(24 * time.Hour)) {
+				return false, nil
+			}
+			kind := "queue.next_soon"
+			if intent.Type == notifications.EventQueueYourTurn {
+				kind = "queue.your_turn"
+			}
+			return queueRepo.PromptOccurrenceEligible(ctx, intent.SourceEventID, intent.UserID.String(), intent.SourceRef.ID.String(), kind)
+		}
 		if intent.Type == notifications.EventGroupMessage || intent.Type == notifications.EventPrivateMessage {
 			return chatRepo.NotificationEligibilityRecheck(ctx, intent)
 		}
@@ -346,6 +366,14 @@ func main() {
 		}
 		return reminderRecheck(ctx, intent)
 	}
+	notificationDispatcher.QueueWake = func(ctx context.Context) error {
+		return notificationRepo.WakeQueueIntents(ctx, "", notificationDispatcher.EligibilityRecheck)
+	}
+	sessionRepo.SetDeviceTokenWake(func(ctx context.Context, userID string) {
+		if err := notificationRepo.WakeQueueIntents(ctx, userID, notificationDispatcher.EligibilityRecheck); err != nil {
+			logger.Error("queue notification wake after device registration failed", "error", err)
+		}
+	})
 	notificationCleaner := notifications.NewCleaner(notificationRepo, notificationMetrics)
 	// The REST handler serves history/read-state; the notifier publishes
 	// best-effort unread-count hints over the user-targeted hub seam while

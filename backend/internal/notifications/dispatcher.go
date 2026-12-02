@@ -136,6 +136,8 @@ type DispatchStore interface {
 	ClaimDueIntents(ctx context.Context, now time.Time, limit int) ([]DispatchIntent, error)
 	// HasDeviceAttempts reports whether any per-device attempt row exists yet.
 	HasDeviceAttempts(ctx context.Context, notificationID uuid.UUID) (bool, error)
+	// MarkPushAttemptStarted retains the first preference verdict across token deletion.
+	MarkPushAttemptStarted(ctx context.Context, notificationID uuid.UUID) error
 	// LoadDispatchGates resolves the current type preference and quiet hours.
 	LoadDispatchGates(ctx context.Context, userID uuid.UUID, eventType EventType) (DispatchGates, error)
 	// ListDueDeviceTargets returns registered devices whose attempt is due.
@@ -175,6 +177,8 @@ type Dispatcher struct {
 	// remaining intents continue. All other types dispatch unchanged while the
 	// seam is nil or set.
 	EligibilityRecheck func(ctx context.Context, intent DispatchIntent) (bool, error)
+	// QueueWake retries held queue prompts after transient registration checks.
+	QueueWake func(context.Context) error
 }
 
 // NewDispatcher constructs a dispatcher. now and jitter are injected to keep
@@ -206,6 +210,11 @@ func (d *Dispatcher) DispatchDue(ctx context.Context, limit int) error {
 	}
 	d.metrics.RecordDispatchBatch(DispatchExpired, expired)
 	var errs []error
+	if d.QueueWake != nil {
+		if err := d.QueueWake(ctx); err != nil {
+			errs = append(errs, fmt.Errorf("wake queue intents: %w", err))
+		}
+	}
 	for i := 0; i < limit; i++ {
 		if err := ctx.Err(); err != nil {
 			return errors.Join(append(errs, err)...)
@@ -262,12 +271,16 @@ func (d *Dispatcher) dispatchIntent(ctx context.Context, intent DispatchIntent) 
 	if err != nil {
 		return fmt.Errorf("check notification device attempts: %w", err)
 	}
+	queuePrompt := intent.Type == EventQueueNextSoon || intent.Type == EventQueueYourTurn
+	if queuePrompt && d.EligibilityRecheck == nil {
+		return d.suppress(ctx, intent, DeliveryExpired)
+	}
 	// Volatile source eligibility is rechecked on
 	// every claimed attempt before gates are evaluated, so a cancellation or
 	// supersession arriving between backoff attempts still suppresses the
 	// occurrence before its next stale send. Suppression is terminal and is
 	// never replayed by later changes.
-	if d.EligibilityRecheck != nil && (intent.Type == EventSessionReminder || intent.Type == EventCircleInvitation || intent.Type == EventGroupMessage || intent.Type == EventPrivateMessage || intent.Type == EventStudentJoinedCircle || intent.Type == EventSessionStarted || intent.Type == EventSessionEnded) {
+	if d.EligibilityRecheck != nil && (queuePrompt || intent.Type == EventSessionReminder || intent.Type == EventCircleInvitation || intent.Type == EventGroupMessage || intent.Type == EventPrivateMessage || intent.Type == EventStudentJoinedCircle || intent.Type == EventSessionStarted || intent.Type == EventSessionEnded) {
 		eligible, err := d.EligibilityRecheck(ctx, intent)
 		if err != nil {
 			return fmt.Errorf("recheck source eligibility: %w", err)
@@ -315,6 +328,15 @@ func (d *Dispatcher) dispatchIntent(ctx context.Context, intent DispatchIntent) 
 		}
 		if quiet {
 			return d.suppress(ctx, intent, DeliverySuppressedQuietHours)
+		}
+		if queuePrompt {
+			eligible, err := d.EligibilityRecheck(ctx, intent)
+			if err != nil {
+				return fmt.Errorf("recheck queue source eligibility: %w", err)
+			}
+			if !eligible {
+				return d.suppress(ctx, intent, DeliveryExpired)
+			}
 		}
 		if err := d.sendToDevice(ctx, intent, target); err != nil {
 			return err
@@ -379,23 +401,31 @@ func (d *Dispatcher) sendToDevice(ctx context.Context, intent DispatchIntent, ta
 	})
 	cancelSend()
 	if sendErr == nil {
-		if err := d.store.RecordAccepted(ctx, intent.ID, target.DeviceTokenID); err != nil {
+		outcomeCtx, cancelOutcome := context.WithTimeout(context.WithoutCancel(ctx), pushSendTimeout)
+		err := d.store.RecordAccepted(outcomeCtx, intent.ID, target.DeviceTokenID)
+		cancelOutcome()
+		if err != nil {
 			return fmt.Errorf("record accepted device attempt: %w", err)
 		}
 		d.metrics.RecordDispatch(DispatchAccepted)
 		return nil
 	}
-	if ctx.Err() != nil {
-		return fmt.Errorf("dispatch canceled: %w", sendErr)
-	}
 	if errors.Is(sendErr, ErrInvalidDeviceToken) {
-		if err := d.remover.DeleteDeviceToken(ctx, intent.UserID.String(), target.Token); err != nil {
+		outcomeCtx, cancelOutcome := context.WithTimeout(context.WithoutCancel(ctx), pushSendTimeout)
+		defer cancelOutcome()
+		if err := d.store.MarkPushAttemptStarted(outcomeCtx, intent.ID); err != nil {
+			return fmt.Errorf("mark invalid-token attempt: %w", err)
+		}
+		if err := d.remover.DeleteDeviceToken(outcomeCtx, intent.UserID.String(), target.Token); err != nil {
 			return fmt.Errorf("delete invalid device token: %w", err)
 		}
 		d.metrics.RecordDispatch(DispatchInvalidToken)
 		slog.WarnContext(ctx, "deleted unregistered device token",
 			"notification_id", intent.ID, "device_token_id", target.DeviceTokenID)
 		return nil
+	}
+	if ctx.Err() != nil {
+		return fmt.Errorf("dispatch canceled: %w", sendErr)
 	}
 	attempts := target.AttemptCount + 1
 	exhausted := attempts >= MaxPushAttempts

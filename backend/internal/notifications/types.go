@@ -121,6 +121,8 @@ type CreateInput struct {
 	CreatedAt          *time.Time
 	PushExpiresAt      time.Time
 	PreferenceOverride bool
+	// SuppressPush preserves history while making an ineligible source terminal.
+	SuppressPush bool
 }
 
 var eventPreferences = [...]EventPreference{

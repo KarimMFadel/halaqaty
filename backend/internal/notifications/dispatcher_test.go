@@ -46,6 +46,7 @@ type fakeDispatchStore struct {
 	suppressCalls int
 	failAttemptID uuid.UUID
 	attemptErr    error
+	markerErr     error
 	// alreadyTerminal simulates a guarded suppression that matched zero rows.
 	alreadyTerminal bool
 }
@@ -82,6 +83,26 @@ func (s *fakeDispatchStore) HasDeviceAttempts(_ context.Context, id uuid.UUID) (
 	return s.hasAttempts, nil
 }
 
+func (s *fakeDispatchStore) MarkPushAttemptStarted(_ context.Context, _ uuid.UUID) error {
+	if s.markerErr != nil {
+		return s.markerErr
+	}
+	s.hasAttempts = true
+	return nil
+}
+
+func TestAcceptedPushDoesNotDependOnInvalidTokenMarker(t *testing.T) {
+	intent := testIntent()
+	store := &fakeDispatchStore{intents: []notifications.DispatchIntent{intent}, claimable: true, gates: notifications.DispatchGates{PreferenceEnabled: true, QuietHours: notifications.QuietHours{Timezone: "UTC"}}, targets: []notifications.DeviceTarget{{DeviceTokenID: uuid.New(), Token: "token"}}, markerErr: errors.New("marker unavailable")}
+	d := newTestDispatcher(store, &fakePushSender{}, &fakeTokenRemover{}, nil, time.Now())
+	if err := d.DispatchDue(context.Background(), 1); err != nil {
+		t.Fatal(err)
+	}
+	if len(store.accepted) != 1 {
+		t.Fatalf("accepted=%d", len(store.accepted))
+	}
+}
+
 func (s *fakeDispatchStore) LoadDispatchGates(_ context.Context, _ uuid.UUID, _ notifications.EventType) (notifications.DispatchGates, error) {
 	return s.gates, s.gatesErr
 }
@@ -98,11 +119,13 @@ func (s *fakeDispatchStore) SuppressIntent(_ context.Context, _, _ uuid.UUID, st
 }
 
 func (s *fakeDispatchStore) RecordAccepted(_ context.Context, _, deviceTokenID uuid.UUID) error {
+	s.hasAttempts = true
 	s.accepted = append(s.accepted, deviceTokenID)
 	return nil
 }
 
 func (s *fakeDispatchStore) RecordRetry(_ context.Context, notificationID, deviceTokenID uuid.UUID, nextAttemptAt time.Time, errorClass string, exhausted bool) error {
+	s.hasAttempts = true
 	s.retries = append(s.retries, recordedRetry{notificationID, deviceTokenID, nextAttemptAt, errorClass, exhausted})
 	return nil
 }
@@ -903,5 +926,76 @@ func TestDispatchIneligibleSourcesAreNotSent(t *testing.T) {
 				t.Fatalf("sent=%d suppressed=%v; want suppression without push", len(sender.sent), store.suppressed)
 			}
 		})
+	}
+}
+
+func TestQueueDispatchRechecksEachDeviceAndFailsClosed(t *testing.T) {
+	for _, eventType := range []notifications.EventType{notifications.EventQueueNextSoon, notifications.EventQueueYourTurn} {
+		t.Run(string(eventType), func(t *testing.T) {
+			intent := testIntent()
+			intent.Type = eventType
+			store := &fakeDispatchStore{intents: []notifications.DispatchIntent{intent}, claimable: true, gates: notifications.DispatchGates{PreferenceEnabled: true, QuietHours: notifications.QuietHours{Timezone: "UTC"}}, targets: []notifications.DeviceTarget{{DeviceTokenID: uuid.New(), Token: "one"}, {DeviceTokenID: uuid.New(), Token: "two"}}}
+			sender := &fakePushSender{}
+			dispatcher := newTestDispatcher(store, sender, &fakeTokenRemover{}, nil, time.Now())
+			calls := 0
+			dispatcher.EligibilityRecheck = func(context.Context, notifications.DispatchIntent) (bool, error) { calls++; return calls < 3, nil }
+			if err := dispatcher.DispatchDue(context.Background(), 1); err != nil {
+				t.Fatal(err)
+			}
+			if len(sender.sent) != 1 || calls != 3 || len(store.suppressed) != 1 {
+				t.Fatalf("sent=%d checks=%d suppressed=%v", len(sender.sent), calls, store.suppressed)
+			}
+		})
+	}
+	intent := testIntent()
+	intent.Type = notifications.EventQueueNextSoon
+	store := &fakeDispatchStore{intents: []notifications.DispatchIntent{intent}, claimable: true}
+	sender := &fakePushSender{}
+	dispatcher := newTestDispatcher(store, sender, &fakeTokenRemover{}, nil, time.Now())
+	if err := dispatcher.DispatchDue(context.Background(), 1); err != nil {
+		t.Fatal(err)
+	}
+	if len(sender.sent) != 0 || len(store.suppressed) != 1 {
+		t.Fatalf("missing resolver: sent=%d suppressed=%v", len(sender.sent), store.suppressed)
+	}
+}
+
+func TestQueueFinalGateErrorDoesNotFreezePreference(t *testing.T) {
+	intent := testIntent()
+	intent.Type = notifications.EventQueueNextSoon
+	store := &fakeDispatchStore{intents: []notifications.DispatchIntent{intent}, claimable: true, gates: notifications.DispatchGates{PreferenceEnabled: true, QuietHours: notifications.QuietHours{Timezone: "UTC"}}, targets: []notifications.DeviceTarget{{DeviceTokenID: uuid.New(), Token: "token"}}}
+	sender := &fakePushSender{}
+	d := newTestDispatcher(store, sender, &fakeTokenRemover{}, nil, time.Now())
+	calls := 0
+	d.EligibilityRecheck = func(context.Context, notifications.DispatchIntent) (bool, error) {
+		calls++
+		if calls == 2 {
+			return false, errors.New("transient gate failure")
+		}
+		return true, nil
+	}
+	if err := d.DispatchDue(context.Background(), 1); err == nil {
+		t.Fatal("expected gate error")
+	}
+	store.gates.PreferenceEnabled = false
+	if err := d.DispatchDue(context.Background(), 1); err != nil {
+		t.Fatal(err)
+	}
+	if len(sender.sent) != 0 || len(store.suppressed) != 1 || store.suppressed[0] != notifications.DeliverySuppressedPreference {
+		t.Fatalf("sent=%d suppressed=%v", len(sender.sent), store.suppressed)
+	}
+}
+
+func TestInvalidTokenResultRecordsAttemptAfterCancellation(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	intent := testIntent()
+	store := &fakeDispatchStore{intents: []notifications.DispatchIntent{intent}, claimable: true, gates: notifications.DispatchGates{PreferenceEnabled: true, QuietHours: notifications.QuietHours{Timezone: "UTC"}}, targets: []notifications.DeviceTarget{{DeviceTokenID: uuid.New(), Token: "invalid"}}}
+	sender := &fakePushSender{hook: func(notifications.PushMessage) error { cancel(); return notifications.ErrInvalidDeviceToken }}
+	remover := &fakeTokenRemover{}
+	d := newTestDispatcher(store, sender, remover, nil, time.Now())
+	_ = d.DispatchDue(ctx, 1)
+	if !store.hasAttempts || len(remover.removed) != 1 {
+		t.Fatalf("attempt=%v removed=%d", store.hasAttempts, len(remover.removed))
 	}
 }

@@ -46,9 +46,14 @@ ORDER BY id
 `
 
 const hasDeviceAttemptsQuery = `
-SELECT EXISTS(
+SELECT attempt_count > 0 OR EXISTS(
     SELECT 1 FROM notification_device_attempts WHERE notification_id = $1
-)
+) FROM notifications WHERE id = $1
+`
+
+const markPushAttemptStartedQuery = `
+UPDATE notifications SET attempt_count = GREATEST(attempt_count, 1)
+WHERE id = $1
 `
 
 // listDueDeviceTargetsQuery returns registered devices whose per-device
@@ -98,10 +103,11 @@ WHERE notification_device_attempts.state = 'pending'
 // recordAcceptedAttemptQuery marks one device attempt provider-accepted. It
 // never implies handset receipt or read state.
 const recordAcceptedAttemptQuery = `
+WITH token AS (SELECT id FROM device_tokens WHERE id = $2 FOR KEY SHARE)
 INSERT INTO notification_device_attempts (
     notification_id, device_token_id, state, attempt_count, next_attempt_at
 )
-VALUES ($1, $2, 'accepted_by_provider', 1, NOW())
+SELECT $1, id, 'accepted_by_provider', 1, NOW() FROM token
 ON CONFLICT (notification_id, device_token_id) DO UPDATE
 SET state = 'accepted_by_provider',
     attempt_count = notification_device_attempts.attempt_count + 1,
@@ -112,10 +118,11 @@ SET state = 'accepted_by_provider',
 // recordRetryAttemptQuery reschedules one failed attempt ($5 = 'pending') or
 // parks it at the five-attempt ceiling ($5 = 'exhausted').
 const recordRetryAttemptQuery = `
+WITH token AS (SELECT id FROM device_tokens WHERE id = $2 FOR KEY SHARE)
 INSERT INTO notification_device_attempts (
     notification_id, device_token_id, state, attempt_count, next_attempt_at, last_error_class
 )
-VALUES ($1, $2, $5, 1, $3, $4)
+SELECT $1, id, $5, 1, $3, $4 FROM token
 ON CONFLICT (notification_id, device_token_id) DO UPDATE
 SET state = $5,
     attempt_count = notification_device_attempts.attempt_count + 1,
@@ -150,10 +157,10 @@ SET delivery_state = CASE
         (SELECT MIN(a.next_attempt_at) FROM notification_device_attempts a
          WHERE a.notification_id = n.id AND a.state = 'pending'),
         n.next_attempt_at),
-    attempt_count = COALESCE(
+    attempt_count = GREATEST(n.attempt_count, COALESCE(
         (SELECT MAX(a.attempt_count) FROM notification_device_attempts a
          WHERE a.notification_id = n.id),
-        n.attempt_count),
+        n.attempt_count)),
     last_error_class = COALESCE(
         (SELECT a.last_error_class FROM notification_device_attempts a
          WHERE a.notification_id = n.id AND a.last_error_class IS NOT NULL

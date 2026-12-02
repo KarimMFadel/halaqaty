@@ -111,8 +111,9 @@ class _RealtimeClient implements NotificationRealtimeClient {
 
   @override
   Stream<NotificationRealtimeEvent> events(
-    NotificationCredentials credentials,
-  ) =>
+    NotificationCredentials credentials, {
+    Future<NotificationCredentials> Function()? loadCredentials,
+  }) =>
       eventsController.stream;
 
   @override

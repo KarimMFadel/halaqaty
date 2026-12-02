@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:halaqaty_mobile/app/app_locale_controller.dart';
 import 'package:halaqaty_mobile/features/notifications/application/notification_fcm_controller.dart';
+import 'package:halaqaty_mobile/features/notifications/application/notification_history_controller.dart';
 import 'package:halaqaty_mobile/features/notifications/application/notification_preferences_controller.dart';
 import 'package:halaqaty_mobile/features/notifications/presentation/notification_copy.dart';
 
@@ -29,11 +30,27 @@ Future<void> _showAlert(
   WidgetRef ref,
   RemoteMessage message,
 ) async {
-  final type = message.data['type'];
-  if (type is! String) return;
+  final id = message.data['notification_id'];
+  if (id is! String || id.isEmpty) return;
+  final history = ref.read(notificationHistoryControllerProvider.notifier);
+  final notification = await history.findNotification(id);
+  if (!context.mounted ||
+      !history.mounted ||
+      !identical(
+          ref.read(notificationHistoryControllerProvider.notifier), history) ||
+      notification == null) {
+    return;
+  }
+  final type = notification.type;
 
   final preferenceState = await _loadPreferencesForAlert(context, ref);
-  if (preferenceState == null || !context.mounted) return;
+  if (preferenceState == null ||
+      !context.mounted ||
+      !history.mounted ||
+      !identical(
+          ref.read(notificationHistoryControllerProvider.notifier), history)) {
+    return;
+  }
   if (preferenceState.hasError ||
       preferenceState.preferences?.types.any(
               (preference) => preference.type == type && preference.enabled) !=
@@ -43,9 +60,7 @@ Future<void> _showAlert(
 
   final copy = resolveNotificationCopy(
     type: type,
-    sourceRefType: message.data['source_ref_type'] is String
-        ? message.data['source_ref_type'] as String
-        : '',
+    sourceRefType: notification.source.type,
     fallbackTitle: '',
     fallbackBody: '',
     isArabic: ref.read(appLocaleControllerProvider).languageCode == 'ar',

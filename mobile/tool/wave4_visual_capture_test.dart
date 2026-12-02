@@ -368,6 +368,9 @@ class _StubAuth extends StateNotifier<AuthState> implements AuthController {
   Future<void> registerCurrentFcmToken([String? firebaseIdToken]) async {}
 
   @override
+  Future<void> clearClosedAccountSession(String sessionId) => logout();
+
+  @override
   Future<void> logout() async {
     state = const AuthState(status: AuthStatus.unauthenticated);
   }

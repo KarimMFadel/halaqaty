@@ -169,11 +169,13 @@ void main() {
         () async {
       final sockets = <WebSocket>[];
       var connections = 0;
+      final authorizations = <String?>[];
 
       final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
       server.listen((request) async {
         if (request.method == 'POST' &&
             request.uri.path == '/api/v1/realtime/tickets') {
+          authorizations.add(request.headers.value('authorization'));
           request.response.headers.contentType = ContentType.json;
           request.response.write(jsonEncode({'token': 'ticket-1'}));
           await request.response.close();
@@ -206,7 +208,11 @@ void main() {
       });
 
       final received = <NotificationRealtimeEvent>[];
-      final subscription = client.events(credentials).listen(received.add);
+      final subscription = client
+          .events(credentials,
+              loadCredentials: () async => const NotificationCredentials(
+                  firebaseIdToken: 'fresh-token', sessionId: 'backend-session'))
+          .listen(received.add);
       addTearDown(subscription.cancel);
 
       // The second connection arrives via the internal reconnect loop.
@@ -218,6 +224,7 @@ void main() {
       }));
       await until(() => received.length >= 2);
 
+      expect(authorizations.last, 'Bearer fresh-token');
       // Reconnect signal first (REST reconcile trigger), then the live event.
       expect(received[0].isReconnectSignal, isTrue);
       expect(received[1].unreadCount, 2);

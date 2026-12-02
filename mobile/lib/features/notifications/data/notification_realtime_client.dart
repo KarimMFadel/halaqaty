@@ -26,7 +26,8 @@ abstract interface class NotificationRealtimeClient {
   /// Opens the user-scoped connection and never completes with an error;
   /// reconnection is internal. Cancel the returned stream subscription to
   /// stop the transport.
-  Stream<NotificationRealtimeEvent> events(NotificationCredentials credentials);
+  Stream<NotificationRealtimeEvent> events(NotificationCredentials credentials,
+      {Future<NotificationCredentials> Function()? loadCredentials});
 
   Future<void> dispose();
 }
@@ -42,26 +43,33 @@ class WebSocketNotificationRealtimeClient
   final Set<_NotificationConnection> _connections = {};
 
   @override
-  Stream<NotificationRealtimeEvent> events(
-      NotificationCredentials credentials) {
+  Stream<NotificationRealtimeEvent> events(NotificationCredentials credentials,
+      {Future<NotificationCredentials> Function()? loadCredentials}) {
     final connection = _NotificationConnection(_connections.remove);
     _connections.add(connection);
     final controller =
         StreamController<NotificationRealtimeEvent>(onCancel: connection.close);
     connection.sink = controller;
-    unawaited(_open(credentials, connection));
+    unawaited(_open(credentials, connection, loadCredentials));
     return controller.stream;
   }
 
   Future<void> _open(
     NotificationCredentials credentials,
     _NotificationConnection connection,
+    Future<NotificationCredentials> Function()? loadCredentials,
   ) async {
     var delay = const Duration(seconds: 1);
     var reconnects = 0;
     while (!connection.isClosed) {
       try {
-        final ticket = await _fetchTicket(credentials);
+        final current =
+            loadCredentials == null ? credentials : await loadCredentials();
+        if (current.sessionId != credentials.sessionId || connection.isClosed) {
+          await connection.close();
+          return;
+        }
+        final ticket = await _fetchTicket(current);
         final url = realtimeWebSocketUrl(_dio.options.baseUrl)
             .replace(queryParameters: {'token': ticket});
         final socket = await WebSocket.connect(url.toString());
@@ -98,6 +106,9 @@ class WebSocketNotificationRealtimeClient
         connection.heartbeat?.cancel();
         connection.heartbeat = null;
         connection.socket = null;
+      } on StateError {
+        await connection.close();
+        return;
       } on DioException catch (error) {
         // A rejected ticket means the session is revoked/unauthorized:
         // reconnecting would retry forever against a terminal state. End the

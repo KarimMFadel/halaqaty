@@ -71,7 +71,7 @@ class NotificationHistoryState {
 /// displayed count; app resume, transport reconnect, and account switch
 /// (provider rebuild on the auth session id) reconcile through
 /// `GET /notifications`. Events carry no history content, so a count event
-/// alone never triggers extra REST calls; the list reconciles on entry,
+/// schedules a coalesced REST reconciliation; the list also reconciles on entry,
 /// resume, reconnect, and pull-to-refresh.
 class NotificationHistoryController
     extends StateNotifier<NotificationHistoryState> {
@@ -109,6 +109,7 @@ class NotificationHistoryController
   bool _busy = false;
   bool _reloadPending = false;
   bool _markAllPending = false;
+  Timer? _hintReconciliation;
 
   /// Reconciles the whole state from the first page. Fires on screen entry,
   /// pull-to-refresh, app resume, and transport reconnect (and, through the
@@ -128,6 +129,7 @@ class NotificationHistoryController
         );
       }
       final credentials = await _loadCredentials();
+      if (!mounted) return;
       if (credentials == null) {
         _onUnavailable();
         return;
@@ -136,6 +138,7 @@ class NotificationHistoryController
         firebaseIdToken: credentials.firebaseIdToken,
         sessionId: credentials.sessionId,
       );
+      if (!mounted) return;
       state = NotificationHistoryState(
         items: page.items,
         nextCursor: page.nextCursor,
@@ -144,11 +147,11 @@ class NotificationHistoryController
       );
       _ensureRealtime(credentials);
     } on StateError {
-      _onUnavailable();
+      if (mounted) _onUnavailable();
     } on DioException catch (error) {
       await _applyFailure(error);
     } catch (error) {
-      _applyError(NotificationHistoryFailure.unknown);
+      if (mounted) _applyError(NotificationHistoryFailure.unknown);
     } finally {
       _busy = false;
       if (_reloadPending && mounted) {
@@ -170,6 +173,7 @@ class NotificationHistoryController
     _busy = true;
     try {
       final credentials = await _loadCredentials();
+      if (!mounted) return;
       if (credentials == null) {
         _onUnavailable();
         return;
@@ -179,6 +183,7 @@ class NotificationHistoryController
         sessionId: credentials.sessionId,
         cursor: cursor,
       );
+      if (!mounted) return;
       state = state.copyWith(
         items: [...state.items, ...page.items],
         nextCursor: page.nextCursor,
@@ -188,11 +193,11 @@ class NotificationHistoryController
         clearFailure: true,
       );
     } on StateError {
-      _onUnavailable();
+      if (mounted) _onUnavailable();
     } on DioException catch (error) {
       await _applyFailure(error);
     } catch (error) {
-      _applyError(NotificationHistoryFailure.unknown);
+      if (mounted) _applyError(NotificationHistoryFailure.unknown);
     } finally {
       _busy = false;
       if (_reloadPending && mounted) {
@@ -207,18 +212,20 @@ class NotificationHistoryController
 
   /// Marks one recipient-owned history item read and replaces its count from
   /// the authenticated response.
-  Future<void> markRead(String notificationId) async {
+  Future<bool> markRead(String notificationId) async {
     try {
       final credentials = await _loadCredentials();
+      if (!mounted) return false;
       if (credentials == null) {
         _onUnavailable();
-        return;
+        return false;
       }
       final unreadCount = await repository.markRead(
         firebaseIdToken: credentials.firebaseIdToken,
         sessionId: credentials.sessionId,
         notificationId: notificationId,
       );
+      if (!mounted) return false;
       state = state.copyWith(
         items: [
           for (final item in state.items)
@@ -239,13 +246,44 @@ class NotificationHistoryController
         clearFailure: true,
       );
       if (_busy) _reloadPending = true;
+      return true;
     } on StateError {
-      _onUnavailable();
+      if (mounted) _onUnavailable();
     } on DioException catch (error) {
       await _applyFailure(error);
     } catch (_) {
-      _applyError(NotificationHistoryFailure.unknown);
+      if (mounted) _applyError(NotificationHistoryFailure.unknown);
     }
+    return false;
+  }
+
+  /// Looks up a notice in the authenticated recipient's retained history.
+  Future<NotificationItem?> findNotification(String notificationId) async {
+    try {
+      final credentials = await _loadCredentials();
+      if (!mounted || credentials == null) return null;
+      String? cursor;
+      final seenCursors = <String>{};
+      do {
+        final page = await repository.list(
+          firebaseIdToken: credentials.firebaseIdToken,
+          sessionId: credentials.sessionId,
+          cursor: cursor,
+          limit: 50,
+        );
+        if (!mounted) return null;
+        for (final item in page.items) {
+          if (item.id == notificationId) return item;
+        }
+        cursor = page.nextCursor;
+        if (cursor != null && !seenCursors.add(cursor)) return null;
+      } while (cursor != null);
+    } on DioException catch (error) {
+      await _applyFailure(error);
+    } catch (_) {
+      if (mounted) _applyError(NotificationHistoryFailure.unknown);
+    }
+    return null;
   }
 
   /// Marks retained notifications read and reconciles the server history.
@@ -257,6 +295,7 @@ class NotificationHistoryController
     _busy = true;
     try {
       final credentials = await _loadCredentials();
+      if (!mounted) return;
       if (credentials == null) {
         _onUnavailable();
         return;
@@ -265,15 +304,16 @@ class NotificationHistoryController
         firebaseIdToken: credentials.firebaseIdToken,
         sessionId: credentials.sessionId,
       );
+      if (!mounted) return;
       state = state.copyWith(unreadCount: count, clearFailure: true);
     } on StateError {
-      _onUnavailable();
+      if (mounted) _onUnavailable();
       return;
     } on DioException catch (error) {
       await _applyFailure(error);
       return;
     } catch (_) {
-      _applyError(NotificationHistoryFailure.unknown);
+      if (mounted) _applyError(NotificationHistoryFailure.unknown);
       return;
     } finally {
       _busy = false;
@@ -287,6 +327,7 @@ class NotificationHistoryController
 
   /// Applies one `notification.updated` hint or reconnect signal.
   void onRealtimeEvent(NotificationRealtimeEvent event) {
+    if (!mounted) return;
     if (event.isReconnectSignal) {
       unawaited(load());
       return;
@@ -299,12 +340,16 @@ class NotificationHistoryController
       unreadCount: unreadCount,
       clearFailure: true,
     );
+    _hintReconciliation ??= Timer(const Duration(milliseconds: 200), () {
+      _hintReconciliation = null;
+      if (mounted) unawaited(load());
+    });
   }
 
   void _ensureRealtime(NotificationCredentials credentials) {
     if (_realtimeSubscription != null) return;
-    _realtimeSubscription =
-        connectRealtime(credentials).listen(onRealtimeEvent);
+    _realtimeSubscription = connectRealtime(credentials)
+        .listen(onRealtimeEvent, onDone: () => _realtimeSubscription = null);
   }
 
   Future<NotificationCredentials?> _loadCredentials() async {
@@ -328,6 +373,7 @@ class NotificationHistoryController
   }
 
   Future<void> _applyFailure(DioException error) async {
+    if (!mounted) return;
     if (error.response?.statusCode == 401) {
       _onUnavailable();
       await logout?.call();
@@ -354,6 +400,7 @@ class NotificationHistoryController
 
   @override
   void dispose() {
+    _hintReconciliation?.cancel();
     unawaited(_lifecycleSubscription?.cancel());
     _closeRealtime();
     super.dispose();
@@ -428,9 +475,20 @@ final notificationHistoryControllerProvider = StateNotifierProvider<
   final controller = NotificationHistoryController(
     repository: ref.watch(notificationRepositoryProvider),
     credentials: ref.watch(notificationCredentialsProvider),
-    connectRealtime: (credentials) =>
-        ref.watch(notificationRealtimeClientProvider).events(credentials),
-    logout: () => ref.read(authControllerProvider.notifier).logout(),
+    connectRealtime: (credentials) => ref
+        .read(notificationRealtimeClientProvider)
+        .events(credentials, loadCredentials: () async {
+      final fresh = await ref.read(notificationCredentialsProvider).load();
+      if (fresh.sessionId != credentials.sessionId) {
+        throw StateError('Notification session changed.');
+      }
+      return fresh;
+    }),
+    logout: () async {
+      if (ref.read(authControllerProvider).sessionId == sessionId) {
+        await ref.read(authControllerProvider.notifier).logout();
+      }
+    },
     lifecycle: ref.watch(appLifecycleStreamProvider),
   );
   if (sessionId != null) {

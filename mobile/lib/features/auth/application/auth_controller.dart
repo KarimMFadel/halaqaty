@@ -11,6 +11,15 @@ import '../../chat/data/pending_message_store.dart';
 import '../data/auth_api_client.dart';
 
 const _sessionIdKey = 'halaqaty_session_id';
+const _sessionOwnerKey = 'halaqaty_session_owner';
+const _fcmCleanupPendingKey = 'halaqaty_fcm_cleanup_pending';
+const _localCleanupPendingKey = 'halaqaty_local_cleanup_pending';
+const authAlreadySignedInError = 'Sign out before using another account.';
+const authLocalCleanupError =
+    'Could not finish signing out on this device. Please try again.';
+const authLogoutCleanupError = 'Could not sign out safely. Please try again.';
+const authFcmCleanupError =
+    'Unable to safely clear the previous device notification token. Please try again.';
 
 enum AuthStatus { unknown, authenticated, unauthenticated }
 
@@ -64,7 +73,7 @@ class AuthController extends StateNotifier<AuthState> {
     _tokenRefreshSubscription = _firebaseMessaging.onTokenRefresh.listen(
       (_) => unawaited(registerCurrentFcmToken()),
     );
-    _init();
+    unawaited(_serializeAuth(_initialize));
   }
 
   final AuthApiClient _apiClient;
@@ -72,13 +81,42 @@ class AuthController extends StateNotifier<AuthState> {
   final FirebaseMessaging _firebaseMessaging;
   final FlutterSecureStorage _secureStorage;
   late final StreamSubscription<String> _tokenRefreshSubscription;
+  int _authGeneration = 0;
+  Completer<void>? _localCleanup;
+  bool _localCleanupPending = false;
+  String? _cleanupUserId;
+  Completer<void>? _tokenRemoval;
+  final _tokenRegistrations = <Completer<void>>{};
+  Future<void>? _logoutInFlight;
+  String? _logoutSession;
+  Future<void> _authTail = Future.value();
+  bool _fcmCleanupPending = false;
+  bool _restorationUncertain = false;
+
+  Future<void> _serializeAuth(Future<void> Function() action) {
+    final operation = _authTail.then((_) => action());
+    _authTail = operation.then((_) {}, onError: (Object _, StackTrace __) {});
+    return operation;
+  }
 
   Future<void> _init() async {
+    final pending = await _secureStorage.read(key: _localCleanupPendingKey);
+    if (pending != null) {
+      _cleanupUserId =
+          pending.startsWith('user:') ? pending.substring(5) : null;
+      _localCleanupPending = true;
+      await _clearLocalSession();
+      return;
+    }
     final storedSessionId = await _secureStorage.read(key: _sessionIdKey);
     final firebaseUser = _firebaseAuth.currentUser;
+    if (storedSessionId != null) {
+      _cleanupUserId = await _secureStorage.read(key: _sessionOwnerKey);
+    }
 
     if (storedSessionId != null && firebaseUser != null) {
       BackendUser? user;
+      var unauthorized = false;
       try {
         final token = await firebaseUser.getIdToken();
         if (token != null && token.isNotEmpty) {
@@ -87,19 +125,42 @@ class AuthController extends StateNotifier<AuthState> {
             sessionId: storedSessionId,
           );
         }
-      } on DioException {
-        // Keep the persisted session usable; protected requests will surface
-        // an expired session through their normal auth handling.
+      } on DioException catch (error) {
+        unauthorized = error.response?.statusCode == 401;
+      }
+      if (user != null) {
+        _cleanupUserId = user.id;
+        await _secureStorage.write(key: _sessionOwnerKey, value: user.id);
       }
       state = state.copyWith(
         status: AuthStatus.authenticated,
         sessionId: storedSessionId,
         user: user,
       );
-      await registerCurrentFcmToken();
+      if (unauthorized) {
+        await _performLogout();
+      } else {
+        await registerCurrentFcmToken();
+      }
       return;
     }
+    if (firebaseUser != null || storedSessionId != null) {
+      _restorationUncertain = true;
+    }
     state = state.copyWith(status: AuthStatus.unauthenticated);
+  }
+
+  Future<void> _initialize() async {
+    try {
+      await _init();
+    } catch (_) {
+      _restorationUncertain = true;
+      if (mounted) {
+        state = const AuthState(
+            status: AuthStatus.unauthenticated,
+            errorMessage: authLocalCleanupError);
+      }
+    }
   }
 
   Future<void> register({
@@ -107,9 +168,30 @@ class AuthController extends StateNotifier<AuthState> {
     required String password,
     required String displayName,
     required String preferredLanguage,
+  }) =>
+      _serializeAuth(() => _register(
+            email: email,
+            password: password,
+            displayName: displayName,
+            preferredLanguage: preferredLanguage,
+          ));
+
+  Future<void> _register({
+    required String email,
+    required String password,
+    required String displayName,
+    required String preferredLanguage,
   }) async {
+    if (state.isAuthenticated) {
+      state = state.copyWith(errorMessage: authAlreadySignedInError);
+      return;
+    }
+    _authGeneration++;
+    await _localCleanup?.future;
+    await _tokenRemoval?.future;
     state = state.copyWith(isLoading: true, clearError: true);
     try {
+      if (!await _prepareFcmForNewSession()) return;
       await _firebaseAuth.createUserWithEmailAndPassword(
         email: email,
         password: password,
@@ -133,6 +215,7 @@ class AuthController extends StateNotifier<AuthState> {
         ),
       );
 
+      await _secureStorage.write(key: _sessionOwnerKey, value: session.user.id);
       await _secureStorage.write(key: _sessionIdKey, value: session.sessionId);
       state = state.copyWith(
         status: AuthStatus.authenticated,
@@ -149,6 +232,8 @@ class AuthController extends StateNotifier<AuthState> {
     } on DioException catch (e) {
       final replaySession = _sessionFromConflictReplay(e);
       if (replaySession != null) {
+        await _secureStorage.write(
+            key: _sessionOwnerKey, value: replaySession.user.id);
         await _secureStorage.write(
           key: _sessionIdKey,
           value: replaySession.sessionId,
@@ -168,9 +253,21 @@ class AuthController extends StateNotifier<AuthState> {
     }
   }
 
-  Future<void> signIn({required String email, required String password}) async {
+  Future<void> signIn({required String email, required String password}) =>
+      _serializeAuth(() => _signIn(email: email, password: password));
+
+  Future<void> _signIn(
+      {required String email, required String password}) async {
+    if (state.isAuthenticated) {
+      state = state.copyWith(errorMessage: authAlreadySignedInError);
+      return;
+    }
+    _authGeneration++;
+    await _localCleanup?.future;
+    await _tokenRemoval?.future;
     state = state.copyWith(isLoading: true, clearError: true);
     try {
+      if (!await _prepareFcmForNewSession()) return;
       await _firebaseAuth.signInWithEmailAndPassword(
         email: email,
         password: password,
@@ -187,6 +284,7 @@ class AuthController extends StateNotifier<AuthState> {
       }
 
       final session = await _apiClient.createSession(firebaseIdToken: token);
+      await _secureStorage.write(key: _sessionOwnerKey, value: session.user.id);
       await _secureStorage.write(key: _sessionIdKey, value: session.sessionId);
 
       state = state.copyWith(
@@ -208,29 +306,125 @@ class AuthController extends StateNotifier<AuthState> {
     }
   }
 
-  Future<void> logout() async {
+  Future<void> logout() {
+    final sessionId = state.sessionId;
+    final pending = _logoutInFlight;
+    if (pending != null) {
+      if (_logoutSession == sessionId) return pending;
+      return pending.then((_) {
+        if (mounted && state.sessionId == sessionId) return logout();
+      });
+    }
+    _logoutSession = sessionId;
+    final operation = _serializeAuth(() async {
+      if (mounted && state.sessionId == sessionId) await _performLogout();
+    }).whenComplete(() {
+      _logoutInFlight = null;
+      _logoutSession = null;
+    });
+    _logoutInFlight = operation;
+    return operation;
+  }
+
+  /// Clears a matching session after confirmed account closure removed its tokens.
+  Future<void> clearClosedAccountSession(String sessionId) =>
+      _serializeAuth(() async {
+        if (!mounted || state.sessionId != sessionId) return;
+        await _clearFcmCleanupPending();
+        if (!mounted || state.sessionId != sessionId) return;
+        await _clearLocalSession();
+      });
+
+  Future<void> _performLogout() async {
+    final currentSessionID = state.sessionId;
+    final generation = _authGeneration;
     state = state.copyWith(isLoading: true, clearError: true);
+    final removal = Completer<void>();
+    _tokenRemoval = removal;
+    void releaseRemoval() {
+      if (!removal.isCompleted) {
+        _tokenRemoval = null;
+        removal.complete();
+      }
+    }
+
+    var allowLocalCleanup = currentSessionID == null;
     try {
-      final currentSessionID = state.sessionId;
-      final token = await _requireFirebaseIDToken();
-      if (token != null && currentSessionID != null) {
-        final fcmToken = await _firebaseMessaging.getToken();
-        if (fcmToken != null && fcmToken.isNotEmpty) {
-          await _apiClient.unregisterFcmToken(
-            firebaseIdToken: token,
-            token: fcmToken,
-          );
-          await _firebaseMessaging.deleteToken();
+      await Future.wait(_tokenRegistrations.map((entry) => entry.future));
+      if (!mounted ||
+          state.sessionId != currentSessionID ||
+          _authGeneration != generation) {
+        return;
+      }
+      if (currentSessionID == null) return;
+      final markerPersisted = await _markFcmCleanupPending();
+      String? token;
+      try {
+        token = await _requireFirebaseIDToken();
+      } catch (_) {
+        // Local token deletion can still secure the device.
+      }
+      if (!mounted ||
+          state.sessionId != currentSessionID ||
+          _authGeneration != generation) {
+        return;
+      }
+      var detached = false;
+      if (token != null && token.isNotEmpty) {
+        try {
+          final fcmToken = await _firebaseMessaging.getToken();
+          if (!mounted ||
+              state.sessionId != currentSessionID ||
+              _authGeneration != generation) {
+            return;
+          }
+          if (fcmToken != null && fcmToken.isNotEmpty) {
+            await _apiClient.unregisterFcmToken(
+                firebaseIdToken: token, token: fcmToken);
+            detached = true;
+          }
+        } catch (_) {
+          // Local token deletion can still secure the device.
         }
+      }
+      if (!mounted ||
+          state.sessionId != currentSessionID ||
+          _authGeneration != generation) {
+        return;
+      }
+      try {
+        await _firebaseMessaging.deleteToken();
+        detached = true;
+      } catch (_) {
+        // The persisted marker protects the next sign-in if deletion fails.
+      }
+      if (!mounted ||
+          state.sessionId != currentSessionID ||
+          _authGeneration != generation) {
+        return;
+      }
+      if (detached) await _clearFcmCleanupPending();
+      if (!detached && !markerPersisted) {
+        state = state.copyWith(
+            isLoading: false, errorMessage: authLogoutCleanupError);
+        return;
+      }
+      allowLocalCleanup = true;
+      releaseRemoval();
+      if (token != null && token.isNotEmpty) {
         await _apiClient.logout(
-          firebaseIdToken: token,
-          sessionId: currentSessionID,
-        );
+            firebaseIdToken: token, sessionId: currentSessionID);
       }
     } on DioException {
-      // Best-effort backend logout: always clear local auth state.
+      // Best-effort backend logout after device cleanup is safe.
     } finally {
-      await _clearLocalSession();
+      releaseRemoval();
+      if (allowLocalCleanup &&
+          mounted &&
+          state.sessionId == currentSessionID &&
+          _authGeneration == generation) {
+        await _clearLocalSession();
+      }
     }
   }
 
@@ -263,13 +457,77 @@ class AuthController extends StateNotifier<AuthState> {
     return firebaseUser.getIdToken();
   }
 
+  Future<bool> _markFcmCleanupPending() async {
+    _fcmCleanupPending = true;
+    try {
+      await _secureStorage.write(key: _fcmCleanupPendingKey, value: '1');
+      return true;
+    } catch (_) {
+      // Keep the in-memory guard if persistent storage is unavailable.
+      return false;
+    }
+  }
+
+  Future<void> _clearFcmCleanupPending() async {
+    try {
+      await _secureStorage.delete(key: _fcmCleanupPendingKey);
+      _fcmCleanupPending = false;
+    } catch (_) {
+      _fcmCleanupPending = true;
+    }
+  }
+
+  Future<bool> _prepareFcmForNewSession() async {
+    try {
+      final pending = await _secureStorage.read(key: _localCleanupPendingKey);
+      if (pending != null) {
+        _cleanupUserId =
+            pending.startsWith('user:') ? pending.substring(5) : null;
+        _localCleanupPending = true;
+      }
+    } catch (_) {
+      if (mounted) {
+        state = state.copyWith(
+            isLoading: false, errorMessage: authLocalCleanupError);
+      }
+      return false;
+    }
+    if (_localCleanupPending) {
+      await _clearLocalSession();
+      if (_localCleanupPending) return false;
+    }
+    try {
+      final pending = _restorationUncertain ||
+          _fcmCleanupPending ||
+          await _secureStorage.read(key: _fcmCleanupPendingKey) != null;
+      if (pending) {
+        await _firebaseMessaging.deleteToken();
+        await _clearFcmCleanupPending();
+        if (_fcmCleanupPending) throw StateError('cleanup marker unavailable');
+        _restorationUncertain = false;
+      }
+      return true;
+    } catch (_) {
+      if (mounted) {
+        state =
+            state.copyWith(isLoading: false, errorMessage: authFcmCleanupError);
+      }
+      return false;
+    }
+  }
+
   Future<void> registerCurrentFcmToken([String? firebaseIdToken]) async {
     if (!state.isAuthenticated || state.isLoading) return;
+    final registration = Completer<void>();
+    _tokenRegistrations.add(registration);
     try {
+      await _tokenRemoval?.future;
+      if (!mounted || !state.isAuthenticated || state.isLoading) return;
       final idToken = firebaseIdToken ?? await _requireFirebaseIDToken();
       if (idToken == null || idToken.isEmpty) return;
       final fcmToken = await _firebaseMessaging.getToken();
       if (fcmToken == null || fcmToken.isEmpty) return;
+      if (!await _markFcmCleanupPending()) return;
       await _apiClient.registerFcmToken(
         firebaseIdToken: idToken,
         token: fcmToken,
@@ -279,22 +537,92 @@ class AuthController extends StateNotifier<AuthState> {
       // Restoration retries on the next launch; refresh retries with a new token.
     } on FirebaseException {
       // FCM can be unavailable while Firebase Auth remains usable.
+    } catch (_) {
+      // Do not register when the cleanup marker cannot be persisted.
+    } finally {
+      _tokenRegistrations.remove(registration);
+      registration.complete();
     }
   }
 
   Future<void> _clearLocalSession() async {
-    final userId = state.user?.id;
-    state = const AuthState(status: AuthStatus.unauthenticated);
+    if (_localCleanup case final cleanup?) {
+      await cleanup.future;
+      return;
+    }
+    final cleanup = Completer<void>();
+    _localCleanup = cleanup;
+    _cleanupUserId ??= state.user?.id;
+    _localCleanupPending = true;
     try {
-      if (userId != null) {
-        await PendingMessageStore(_secureStorage, userId: userId).clear();
+      final existing = await _secureStorage.read(key: _localCleanupPendingKey);
+      if (existing != null && existing.startsWith('user:')) {
+        _cleanupUserId = existing.substring(5);
       }
-    } finally {
+      _cleanupUserId ??= await _secureStorage.read(key: _sessionOwnerKey);
+      if (_cleanupUserId == null &&
+          await _secureStorage.read(key: _sessionIdKey) != null) {
+        throw StateError('Session owner unavailable');
+      }
+      await _secureStorage.write(
+          key: _localCleanupPendingKey,
+          value: _cleanupUserId == null ? 'none' : 'user:$_cleanupUserId');
+    } catch (_) {
+      if (mounted) {
+        state = state.copyWith(
+            status: state.status == AuthStatus.unknown
+                ? AuthStatus.unauthenticated
+                : state.status,
+            isLoading: false,
+            errorMessage: authLocalCleanupError);
+      }
+      _localCleanup = null;
+      cleanup.complete();
+      return;
+    }
+    if (mounted) state = const AuthState(status: AuthStatus.unauthenticated);
+    var failed = false;
+    try {
+      final userId = _cleanupUserId;
+      if (userId != null) {
+        try {
+          await PendingMessageStore(_secureStorage, userId: userId).clear();
+        } catch (_) {
+          failed = true;
+        }
+      }
       try {
         await _secureStorage.delete(key: _sessionIdKey);
-      } finally {
-        await _firebaseAuth.signOut();
+      } catch (_) {
+        failed = true;
       }
+      try {
+        await _firebaseAuth.signOut();
+      } catch (_) {
+        failed = true;
+      }
+      try {
+        await _secureStorage.delete(key: _sessionOwnerKey);
+      } catch (_) {
+        failed = true;
+      }
+      if (!failed) {
+        try {
+          await _secureStorage.delete(key: _localCleanupPendingKey);
+        } catch (_) {
+          failed = true;
+        }
+      }
+      if (!failed) _cleanupUserId = null;
+      _localCleanupPending = failed;
+      if (mounted) {
+        state = AuthState(
+            status: AuthStatus.unauthenticated,
+            errorMessage: failed ? authLocalCleanupError : null);
+      }
+    } finally {
+      _localCleanup = null;
+      cleanup.complete();
     }
   }
 

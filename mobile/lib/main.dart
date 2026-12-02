@@ -50,6 +50,7 @@ class MyApp extends ConsumerStatefulWidget {
 class _MyAppState extends ConsumerState<MyApp> {
   GoRouter? _router;
   AuthStatus? _routerStatus;
+  final _messengerKey = GlobalKey<ScaffoldMessengerState>();
 
   @override
   void initState() {
@@ -61,32 +62,92 @@ class _MyAppState extends ConsumerState<MyApp> {
 
   Future<void> _openPendingNotification() async {
     final intent = ref.read(notificationFcmControllerProvider).pendingOpen;
-    if (ref.read(authControllerProvider).status != AuthStatus.authenticated ||
+    final auth = ref.read(authControllerProvider);
+    final sessionId = auth.sessionId;
+    if (auth.status != AuthStatus.authenticated ||
+        sessionId == null ||
         intent == null) {
       return;
     }
     await WidgetsBinding.instance.endOfFrame;
     if (!mounted ||
         ref.read(authControllerProvider).status != AuthStatus.authenticated ||
+        ref.read(authControllerProvider).sessionId != sessionId ||
         ref.read(notificationFcmControllerProvider).pendingOpen != intent) {
       return;
     }
     final notificationId = intent.notificationId;
+    String? notificationType;
     if (notificationId != null) {
-      await ref
+      final markedRead = await ref
           .read(notificationHistoryControllerProvider.notifier)
           .markRead(notificationId);
+      if (!mounted ||
+          ref.read(authControllerProvider).sessionId != sessionId ||
+          ref.read(notificationFcmControllerProvider).pendingOpen != intent) {
+        return;
+      }
+      final notification = markedRead
+          ? await ref
+              .read(notificationHistoryControllerProvider.notifier)
+              .findNotification(notificationId)
+          : null;
+      if (!mounted ||
+          ref.read(authControllerProvider).status != AuthStatus.authenticated ||
+          ref.read(authControllerProvider).sessionId != sessionId ||
+          ref.read(notificationFcmControllerProvider).pendingOpen != intent) {
+        return;
+      }
+      if (notification == null) {
+        final isArabic =
+            ref.read(appLocaleControllerProvider).languageCode == 'ar';
+        _messengerKey.currentState?.showMaterialBanner(MaterialBanner(
+          content: Text(isArabic
+              ? 'تعذّر فتح الإشعار. حاول مجدداً.'
+              : 'Could not open notification. Try again.'),
+          actions: [
+            TextButton(
+              onPressed: () {
+                if (ref.read(notificationFcmControllerProvider).pendingOpen !=
+                    intent) {
+                  return;
+                }
+                _messengerKey.currentState?.hideCurrentMaterialBanner();
+                unawaited(_openPendingNotification());
+              },
+              child: Text(isArabic ? 'إعادة المحاولة' : 'Retry'),
+            ),
+            TextButton(
+              onPressed: () {
+                if (ref.read(notificationFcmControllerProvider).pendingOpen !=
+                    intent) {
+                  return;
+                }
+                ref
+                    .read(notificationFcmControllerProvider.notifier)
+                    .consumeOpen();
+                _messengerKey.currentState?.hideCurrentMaterialBanner();
+              },
+              child: Text(isArabic ? 'إغلاق' : 'Dismiss'),
+            ),
+          ],
+        ));
+        return;
+      }
+      notificationType = notification.type;
     }
     if (!mounted ||
+        ref.read(authControllerProvider).status != AuthStatus.authenticated ||
+        ref.read(authControllerProvider).sessionId != sessionId ||
         ref.read(notificationFcmControllerProvider).pendingOpen != intent) {
       return;
     }
-    if (intent.notificationType == 'grade_posted') {
+    if (notificationType == 'grade_posted') {
       // F-007 is postponed: mark the notice read but leave the current route unchanged.
     } else {
       // Only the authenticated invitation inbox is selected; it fetches its
       // recipient-scoped source state through the normal API boundary.
-      final destination = intent.notificationType == 'circle_invitation'
+      final destination = notificationType == 'circle_invitation'
           ? '/my-invitations'
           : '/notifications';
       _router?.go(destination);
@@ -118,6 +179,45 @@ class _MyAppState extends ConsumerState<MyApp> {
         ref.watch(authControllerProvider.select((s) => s.status));
     final locale = ref.watch(appLocaleControllerProvider);
     final isArabic = locale.languageCode == 'ar';
+    ref.listen<AuthState>(authControllerProvider, (previous, next) {
+      if (previous?.status == AuthStatus.authenticated &&
+          (next.status != AuthStatus.authenticated ||
+              next.sessionId != previous?.sessionId)) {
+        final hadPendingOpen =
+            ref.read(notificationFcmControllerProvider).pendingOpen != null;
+        ref.read(notificationFcmControllerProvider.notifier).consumeOpen();
+        if (hadPendingOpen) {
+          _messengerKey.currentState?.hideCurrentMaterialBanner();
+        }
+      }
+    });
+    ref.listen<String?>(authControllerProvider.select((s) => s.errorMessage),
+        (previous, error) {
+      if ((previous == authLogoutCleanupError ||
+              previous == authLocalCleanupError) &&
+          error != previous) {
+        _messengerKey.currentState?.hideCurrentSnackBar();
+      }
+      if ((error != authLogoutCleanupError && error != authLocalCleanupError) ||
+          previous == error) {
+        return;
+      }
+      _messengerKey.currentState?.showSnackBar(SnackBar(
+        duration: const Duration(days: 1),
+        content: Text(error == authLocalCleanupError
+            ? (isArabic
+                ? 'تعذّر إكمال تسجيل الخروج من هذا الجهاز. يرجى المحاولة مجدداً.'
+                : authLocalCleanupError)
+            : (isArabic
+                ? 'تعذّر تسجيل الخروج بأمان. يرجى المحاولة مجدداً.'
+                : authLogoutCleanupError)),
+        action: SnackBarAction(
+          label: isArabic ? 'إعادة المحاولة' : 'Retry',
+          onPressed: () =>
+              unawaited(ref.read(authControllerProvider.notifier).logout()),
+        ),
+      ));
+    });
     ref.listen<NotificationHistoryState>(
       notificationHistoryControllerProvider,
       (_, state) => unawaited(_syncNativeBadge(state.unreadCount ?? 0)),
@@ -153,6 +253,9 @@ class _MyAppState extends ConsumerState<MyApp> {
     ref.listen<NotificationOpenIntent?>(
       notificationFcmControllerProvider.select((state) => state.pendingOpen),
       (previous, open) {
+        if (previous != open) {
+          _messengerKey.currentState?.hideCurrentMaterialBanner();
+        }
         if (open != null) unawaited(_openPendingNotification());
       },
     );
@@ -189,6 +292,7 @@ class _MyAppState extends ConsumerState<MyApp> {
       },
     );
     return MaterialApp.router(
+      scaffoldMessengerKey: _messengerKey,
       title: 'Halaqaty',
       debugShowCheckedModeBanner: false,
       theme: halaqatyLightTheme(),

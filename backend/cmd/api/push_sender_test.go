@@ -127,7 +127,6 @@ func TestFCMPushSenderSendsLockScreenSafeProjection(t *testing.T) {
 		t.Fatalf("notification projection = %v, want the generic title/body", payload.Message.Notification)
 	}
 	wantData := map[string]string{
-		"type":            string(message.Type),
 		"notification_id": message.NotificationID.String(),
 		"source_ref_type": string(message.SourceRef.Type),
 		"source_ref_id":   message.SourceRef.ID.String(),

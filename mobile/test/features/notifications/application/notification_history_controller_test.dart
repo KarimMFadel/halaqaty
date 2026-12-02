@@ -24,6 +24,8 @@ class _FakeNotificationRepository implements NotificationRepository {
   int markAllCount = 0;
   int markAllCalls = 0;
   int markReadCount = 0;
+  Completer<void>? markReadBarrier;
+  Object? markReadError;
   final List<String> markedReadIds = [];
   final List<String?> cursors = [];
   int _next = 0;
@@ -52,6 +54,8 @@ class _FakeNotificationRepository implements NotificationRepository {
     required String notificationId,
   }) async {
     markedReadIds.add(notificationId);
+    await markReadBarrier?.future;
+    if (markReadError != null) throw markReadError!;
     return markReadCount;
   }
 
@@ -127,8 +131,8 @@ class _FakeRealtimeClient implements NotificationRealtimeClient {
       _connect;
 
   @override
-  Stream<NotificationRealtimeEvent> events(
-          NotificationCredentials credentials) =>
+  Stream<NotificationRealtimeEvent> events(NotificationCredentials credentials,
+          {Future<NotificationCredentials> Function()? loadCredentials}) =>
       _connect(credentials);
 
   @override
@@ -178,6 +182,61 @@ Future<void> _settle() => Future<void>.delayed(Duration.zero);
 void main() {
   // The real appLifecycle stream provider consults WidgetsBinding.instance.
   WidgetsFlutterBinding.ensureInitialized();
+  test('disposed controller ignores an in-flight history response', () async {
+    final repo = _FakeNotificationRepository(pages: [_page(unread: 1)])
+      ..listBarrier = Completer<void>();
+    final realtime = _RealtimeHarness();
+    final controller = _directController(repo, realtime);
+    final loading = controller.load();
+    await _settle();
+    controller.dispose();
+    repo.listBarrier!.complete();
+    await loading;
+    expect(realtime.openedWith, isEmpty);
+  });
+
+  test('a completed realtime stream can restart on the next load', () async {
+    final repo = _FakeNotificationRepository(pages: [_page()]);
+    final realtime = _RealtimeHarness();
+    final controller = _directController(repo, realtime);
+    addTearDown(controller.dispose);
+    await controller.load();
+    await realtime.input.close();
+    await _settle();
+    await controller.load();
+    expect(realtime.openedWith, hasLength(2));
+  });
+
+  test('notification lookup follows all recipient history pages', () async {
+    final repo = _FakeNotificationRepository(pages: [
+      _page(nextCursor: 'next', items: [_item('other')]),
+      _page(items: [_item('target')]),
+    ]);
+    final controller = _directController(repo, _RealtimeHarness());
+    final found = await controller.findNotification('target');
+    expect(found?.id, 'target');
+    expect(repo.cursors, [null, 'next']);
+  });
+  test('a stale mark-read 401 after disposal does not log out', () async {
+    final repo = _FakeNotificationRepository()
+      ..markReadBarrier = Completer<void>()
+      ..markReadError = DioException(
+        requestOptions: RequestOptions(path: '/notifications/a/read'),
+        response: Response(
+            requestOptions: RequestOptions(path: '/'), statusCode: 401),
+      );
+    var loggedOut = false;
+    final controller =
+        _directController(repo, _RealtimeHarness(), logout: () async {
+      loggedOut = true;
+    });
+    final request = controller.markRead('a');
+    await _settle();
+    controller.dispose();
+    repo.markReadBarrier!.complete();
+    await request;
+    expect(loggedOut, isFalse);
+  });
   test('mark all read waits for a refresh in progress', () async {
     final repo = _FakeNotificationRepository(pages: [
       _page(unread: 2, items: [_item('a')]),
@@ -267,6 +326,7 @@ void main() {
       final repo = _FakeNotificationRepository(pages: [_page(unread: 5)]);
       final harness = _RealtimeHarness();
       final controller = _directController(repo, harness);
+      addTearDown(controller.dispose);
       await controller.load();
 
       harness.emit(const NotificationRealtimeEvent(unreadCount: 9));
@@ -274,8 +334,7 @@ void main() {
       expect(controller.state.unreadCount, 9);
       expect(controller.state.items, isEmpty,
           reason: 'the event carries no history content');
-      expect(repo.listCalls, 1,
-          reason: 'a count event alone never triggers extra REST calls');
+      expect(repo.listCalls, 1, reason: 'reconciliation is coalesced');
 
       // Missed-event recovery: the authoritative lower value also wins.
       harness.emit(const NotificationRealtimeEvent(unreadCount: 2));
@@ -283,6 +342,43 @@ void main() {
       expect(controller.state.unreadCount, 2);
     },
   );
+
+  test('a delayed stale hint reconciles the count after mark read', () async {
+    final repo =
+        _FakeNotificationRepository(pages: [_page(unread: 1), _page(unread: 0)])
+          ..markReadCount = 0;
+    final realtime = _RealtimeHarness();
+    final controller = _directController(repo, realtime);
+    addTearDown(controller.dispose);
+    await controller.load();
+    await controller.markRead('a');
+    expect(controller.state.unreadCount, 0);
+    realtime.emit(const NotificationRealtimeEvent(unreadCount: 1));
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    expect(controller.state.unreadCount, 0);
+  });
+
+  test('a burst during an in-flight refresh schedules one later reconciliation',
+      () async {
+    final repo =
+        _FakeNotificationRepository(pages: [_page(unread: 1), _page(unread: 0)])
+          ..listBarrier = Completer<void>();
+    final controller = _directController(repo, _RealtimeHarness());
+    addTearDown(controller.dispose);
+    final first = controller.load();
+    await _settle();
+    for (var i = 0; i < 20; i++) {
+      controller
+          .onRealtimeEvent(const NotificationRealtimeEvent(unreadCount: 1));
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 250));
+    expect(repo.listCalls, 1);
+    repo.listBarrier!.complete();
+    await first;
+    await _settle();
+    expect(repo.listCalls, 2);
+    expect(controller.state.unreadCount, 0);
+  });
 
   test('the realtime reconnect signal reconciles via REST', () async {
     final repo = _FakeNotificationRepository(pages: [

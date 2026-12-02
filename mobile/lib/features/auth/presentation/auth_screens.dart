@@ -6,6 +6,22 @@ import 'package:halaqaty_mobile/core/design/halaqaty_components.dart';
 
 import '../application/auth_controller.dart';
 
+String _localizedAuthError(BuildContext context, String message) {
+  if (message == authAlreadySignedInError &&
+      Directionality.of(context) == TextDirection.rtl) {
+    return 'سجّل الخروج قبل استخدام حساب آخر.';
+  }
+  if (message == authLogoutCleanupError &&
+      Directionality.of(context) == TextDirection.rtl) {
+    return 'تعذّر تسجيل الخروج بأمان. يرجى المحاولة مجدداً.';
+  }
+  if (message == authFcmCleanupError &&
+      Directionality.of(context) == TextDirection.rtl) {
+    return 'تعذّر تأمين إشعارات الحساب السابق. يرجى المحاولة مجدداً.';
+  }
+  return message;
+}
+
 // ---------------------------------------------------------------------------
 // Supported languages
 // ---------------------------------------------------------------------------
@@ -89,10 +105,11 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
 
     if (!mounted) return;
     final authState = ref.read(authControllerProvider);
-    if (authState.isAuthenticated) {
+    if (authState.errorMessage != null) {
+      showHalaqatyError(
+          context, _localizedAuthError(context, authState.errorMessage!));
+    } else if (authState.isAuthenticated) {
       widget.onSuccess?.call();
-    } else if (authState.errorMessage != null) {
-      showHalaqatyError(context, authState.errorMessage!);
     }
   }
 
@@ -309,10 +326,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
     if (!mounted) return;
     final authState = ref.read(authControllerProvider);
-    if (authState.isAuthenticated) {
+    if (authState.errorMessage != null) {
+      showHalaqatyError(
+          context, _localizedAuthError(context, authState.errorMessage!));
+    } else if (authState.isAuthenticated) {
       widget.onSuccess?.call();
-    } else if (authState.errorMessage != null) {
-      showHalaqatyError(context, authState.errorMessage!);
     }
   }
 
@@ -452,6 +470,12 @@ class LogoutButton extends ConsumerWidget {
           ? null
           : () async {
               await ref.read(authControllerProvider.notifier).logout();
+              if (!context.mounted) return;
+              final auth = ref.read(authControllerProvider);
+              if (auth.isAuthenticated ||
+                  auth.errorMessage == authLocalCleanupError) {
+                return;
+              }
               onLoggedOut?.call();
             },
       icon: isLoading

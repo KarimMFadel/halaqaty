@@ -37,6 +37,9 @@ class StubAuthNotifier extends StateNotifier<AuthState>
   Future<void> logout() async {}
 
   @override
+  Future<void> clearClosedAccountSession(String sessionId) async {}
+
+  @override
   Future<void> registerCurrentFcmToken([String? firebaseIdToken]) async {}
 
   @override

@@ -20,17 +20,16 @@ void main() {
     await tester.pumpWidget(harness.widget);
 
     harness.messages.add(const RemoteMessage(data: {
-      'type': 'group_message',
+      'notification_id': 'aaaaaaaa-2222-2222-2222-222222222222',
       'source_ref_type': 'circle',
       'source_ref_id': 'private-source-id',
-      'body': 'private message text',
     }));
     await tester.pumpAndSettle();
 
     expect(find.text('رسالة جديدة في مجموعة'), findsOneWidget);
     expect(find.text('private-source-id'), findsNothing);
     expect(find.text('private message text'), findsNothing);
-    expect(harness.repository.listCalls, 1);
+    expect(harness.repository.listCalls, 2);
     expect(harness.history.state.unreadCount, 3);
   });
 
@@ -41,12 +40,16 @@ void main() {
     await tester.pumpWidget(harness.widget);
 
     harness.messages.add(
-      const RemoteMessage(data: {'type': 'group_message'}),
+      const RemoteMessage(data: {
+        'notification_id': 'aaaaaaaa-2222-2222-2222-222222222222',
+        'source_ref_type': 'circle',
+        'source_ref_id': 'private-source-id'
+      }),
     );
     await tester.pumpAndSettle();
 
     expect(find.byType(SnackBar), findsNothing);
-    expect(harness.repository.listCalls, 1);
+    expect(harness.repository.listCalls, 2);
     expect(harness.history.state.unreadCount, 3);
   });
 
@@ -60,27 +63,36 @@ void main() {
     await tester.pumpWidget(harness.widget);
 
     harness.messages.add(
-      const RemoteMessage(data: {'type': 'group_message'}),
+      const RemoteMessage(data: {
+        'notification_id': 'aaaaaaaa-2222-2222-2222-222222222222',
+        'source_ref_type': 'circle',
+        'source_ref_id': 'private-source-id'
+      }),
     );
     await tester.pumpAndSettle();
 
     expect(find.byType(SnackBar), findsNothing);
-    expect(harness.repository.listCalls, 1);
+    expect(harness.repository.listCalls, 2);
     expect(harness.history.state.unreadCount, 3);
   });
 
   testWidgets('unknown event types never show an alert', (tester) async {
     final harness = _Harness(preferenceEnabled: true);
+    harness.repository.type = 'unrecognized_event';
     addTearDown(harness.close);
     await tester.pumpWidget(harness.widget);
 
     harness.messages.add(
-      const RemoteMessage(data: {'type': 'unrecognized_event'}),
+      const RemoteMessage(data: {
+        'notification_id': 'aaaaaaaa-2222-2222-2222-222222222222',
+        'source_ref_type': 'circle',
+        'source_ref_id': 'private-source-id'
+      }),
     );
     await tester.pumpAndSettle();
 
     expect(find.byType(SnackBar), findsNothing);
-    expect(harness.repository.listCalls, 1);
+    expect(harness.repository.listCalls, 2);
     expect(harness.history.state.unreadCount, 3);
   });
 }
@@ -164,6 +176,7 @@ class _Repository implements NotificationRepository {
   final NotificationPreferences _preferences;
   final bool preferencesError;
   int listCalls = 0;
+  String type = 'group_message';
 
   @override
   Future<NotificationPage> list({
@@ -173,8 +186,18 @@ class _Repository implements NotificationRepository {
     int? limit,
   }) async {
     listCalls++;
-    return const NotificationPage(
-      items: [],
+    return NotificationPage(
+      items: [
+        NotificationItem(
+            id: 'aaaaaaaa-2222-2222-2222-222222222222',
+            type: type,
+            title: '',
+            body: '',
+            source: const NotificationSourceRef(
+                type: 'circle', id: 'private-source-id'),
+            createdAt: DateTime.utc(2026),
+            isRead: false)
+      ],
       nextCursor: null,
       unreadCount: 3,
     );

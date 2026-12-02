@@ -10,9 +10,9 @@ enum NotificationOpenIntentKind { coldStart, inAppTap }
 
 /// A recorded notification-open event.
 ///
-/// Intentionally carries no payload content: FCM push payloads carry no
-/// source data beyond its type (tasks.md T026 alignment note 2026-10-25), so
-/// the type is only a destination hint; authorized content comes from REST.
+/// Records the notification ID and type hint, not the push source reference.
+/// Push data may contain a typed source reference; authorized content and
+/// routing decisions are resolved from recipient history through REST.
 class NotificationOpenIntent {
   const NotificationOpenIntent({
     required this.kind,
@@ -24,8 +24,7 @@ class NotificationOpenIntent {
   final NotificationOpenIntentKind kind;
   final DateTime receivedAt;
 
-  /// Non-authoritative destination hint. Sensitive source identifiers are
-  /// always loaded from the authenticated API after navigation.
+  /// Non-authoritative type hint; routing uses the authenticated history item.
   final String? notificationType;
   final String? notificationId;
 }
@@ -90,7 +89,7 @@ class NotificationFcmController extends StateNotifier<NotificationFcmState> {
   ) async {
     try {
       final message = await initialMessage();
-      if (message != null) {
+      if (mounted && message != null) {
         await _recordOpen(
           NotificationOpenIntentKind.coldStart,
           notificationType: _notificationType(message),
@@ -149,10 +148,9 @@ class NotificationFcmController extends StateNotifier<NotificationFcmState> {
 /// Top-level handler for messages arriving while the app is terminated
 /// (required by the FCM plugin; registered from `main.dart`).
 ///
-/// The server persists history/unread before dispatch and the payload is
-/// positional only, so this handler performs no work: cold-start/open
-/// routing uses only the event type as a destination hint; authenticated
-/// screens fetch source state through their own REST authorization.
+/// The server persists history/unread before dispatch, so this handler performs
+/// no work. Cold-start/open routing resolves the notification from recipient
+/// history; authenticated screens fetch source state through REST.
 @pragma('vm:entry-point')
 Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {}
 

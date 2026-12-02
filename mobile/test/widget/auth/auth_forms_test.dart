@@ -17,7 +17,11 @@ import 'package:halaqaty_mobile/features/auth/presentation/auth_screens.dart';
 /// network or platform-plugin calls are made.
 class _StubAuthNotifier extends StateNotifier<AuthState>
     implements AuthController {
-  _StubAuthNotifier({this.submitError, this.hangSubmit = false})
+  _StubAuthNotifier(
+      {this.submitError,
+      this.hangSubmit = false,
+      this.authenticatedError = false,
+      this.logoutError})
       : super(const AuthState(status: AuthStatus.unauthenticated));
 
   /// When set, register/signIn finish unauthenticated with this message.
@@ -25,6 +29,8 @@ class _StubAuthNotifier extends StateNotifier<AuthState>
 
   /// When true, register/signIn hold `isLoading` forever (loading state).
   final bool hangSubmit;
+  final bool authenticatedError;
+  final String? logoutError;
 
   bool registerCalled = false;
   bool signInCalled = false;
@@ -67,7 +73,10 @@ class _StubAuthNotifier extends StateNotifier<AuthState>
     final error = submitError;
     if (error != null) {
       state = AuthState(
-        status: AuthStatus.unauthenticated,
+        status: authenticatedError
+            ? AuthStatus.authenticated
+            : AuthStatus.unauthenticated,
+        sessionId: authenticatedError ? 'existing-session' : null,
         errorMessage: error,
       );
       return;
@@ -79,7 +88,19 @@ class _StubAuthNotifier extends StateNotifier<AuthState>
   }
 
   @override
+  Future<void> clearClosedAccountSession(String sessionId) => logout();
+
+  @override
   Future<void> logout() async {
+    if (logoutError != null) {
+      state = AuthState(
+          status: logoutError == authLocalCleanupError
+              ? AuthStatus.unauthenticated
+              : AuthStatus.authenticated,
+          sessionId: 'existing',
+          errorMessage: logoutError);
+      return;
+    }
     state = const AuthState(status: AuthStatus.unauthenticated);
   }
 
@@ -97,6 +118,7 @@ class _StubAuthNotifier extends StateNotifier<AuthState>
 Widget _buildRegisterScreen(
   _StubAuthNotifier stub, {
   TextDirection direction = TextDirection.ltr,
+  VoidCallback? onSuccess,
 }) {
   return ProviderScope(
     overrides: [
@@ -105,7 +127,7 @@ Widget _buildRegisterScreen(
     child: MaterialApp(
       builder: (context, child) =>
           Directionality(textDirection: direction, child: child!),
-      home: const RegisterScreen(),
+      home: RegisterScreen(onSuccess: onSuccess),
     ),
   );
 }
@@ -113,6 +135,7 @@ Widget _buildRegisterScreen(
 Widget _buildLoginScreen(
   _StubAuthNotifier stub, {
   TextDirection direction = TextDirection.ltr,
+  VoidCallback? onSuccess,
 }) {
   return ProviderScope(
     overrides: [
@@ -121,7 +144,7 @@ Widget _buildLoginScreen(
     child: MaterialApp(
       builder: (context, child) =>
           Directionality(textDirection: direction, child: child!),
-      home: const LoginScreen(),
+      home: LoginScreen(onSuccess: onSuccess),
     ),
   );
 }
@@ -158,6 +181,88 @@ Widget _buildRoutedAuthScreens(
 // ---------------------------------------------------------------------------
 
 void main() {
+  for (final isRegistration in [false, true]) {
+    testWidgets(
+        '${isRegistration ? 'registration' : 'login'} shows an error when already signed in',
+        (tester) async {
+      final stub = _StubAuthNotifier(
+          submitError: 'Sign out before using another account.',
+          authenticatedError: true);
+      var succeeded = false;
+      await tester.pumpWidget(isRegistration
+          ? _buildRegisterScreen(stub, onSuccess: () => succeeded = true)
+          : _buildLoginScreen(stub, onSuccess: () => succeeded = true));
+      if (isRegistration) {
+        await tester.enterText(
+            find.byKey(const Key('displayNameField')), 'Ahmad');
+      }
+      await tester.enterText(find.byKey(const Key('emailField')), 'a@b.com');
+      await tester.enterText(
+          find.byKey(const Key('passwordField')), 'password123');
+      await tester.tap(find.byKey(const Key('submitButton')));
+      await tester.pump();
+      expect(succeeded, isFalse);
+      expect(
+          find.text('Sign out before using another account.'), findsOneWidget);
+    });
+  }
+  testWidgets('login displays the account conflict in Arabic in RTL',
+      (tester) async {
+    final stub = _StubAuthNotifier(
+        submitError: 'Sign out before using another account.',
+        authenticatedError: true);
+    await tester
+        .pumpWidget(_buildLoginScreen(stub, direction: TextDirection.rtl));
+    await tester.enterText(find.byKey(const Key('emailField')), 'a@b.com');
+    await tester.enterText(
+        find.byKey(const Key('passwordField')), 'password123');
+    await tester.tap(find.byKey(const Key('submitButton')));
+    await tester.pump();
+    expect(find.text('سجّل الخروج قبل استخدام حساب آخر.'), findsOneWidget);
+  });
+  testWidgets('login localizes notification cleanup failure in RTL',
+      (tester) async {
+    final stub = _StubAuthNotifier(
+        submitError:
+            'Unable to safely clear the previous device notification token. Please try again.');
+    await tester
+        .pumpWidget(_buildLoginScreen(stub, direction: TextDirection.rtl));
+    await tester.enterText(find.byKey(const Key('emailField')), 'a@b.com');
+    await tester.enterText(
+        find.byKey(const Key('passwordField')), 'password123');
+    await tester.tap(find.byKey(const Key('submitButton')));
+    await tester.pump();
+    expect(
+        find.text('تعذّر تأمين إشعارات الحساب السابق. يرجى المحاولة مجدداً.'),
+        findsOneWidget);
+  });
+  testWidgets('failed logout does not call completion', (tester) async {
+    final stub = _StubAuthNotifier(logoutError: authLogoutCleanupError);
+    var completed = false;
+    await tester.pumpWidget(ProviderScope(
+        overrides: [authControllerProvider.overrideWith((_) => stub)],
+        child: MaterialApp(
+            builder: (context, child) =>
+                Directionality(textDirection: TextDirection.rtl, child: child!),
+            home: Scaffold(
+                body: LogoutButton(onLoggedOut: () => completed = true)))));
+    await tester.tap(find.byKey(const Key('logoutButton')));
+    await tester.pump();
+    expect(completed, isFalse);
+  });
+  testWidgets('local logout cleanup failure does not call completion',
+      (tester) async {
+    final stub = _StubAuthNotifier(logoutError: authLocalCleanupError);
+    var completed = false;
+    await tester.pumpWidget(ProviderScope(
+        overrides: [authControllerProvider.overrideWith((_) => stub)],
+        child: MaterialApp(
+            home: Scaffold(
+                body: LogoutButton(onLoggedOut: () => completed = true)))));
+    await tester.tap(find.byKey(const Key('logoutButton')));
+    await tester.pump();
+    expect(completed, isFalse);
+  });
   group('RegisterScreen — form validation', () {
     testWidgets('empty display_name shows required-field error',
         (WidgetTester tester) async {

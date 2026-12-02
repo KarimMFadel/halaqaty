@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:halaqaty_mobile/core/design/halaqaty_components.dart';
 import 'package:halaqaty_mobile/features/notifications/application/notification_history_controller.dart';
 import 'package:halaqaty_mobile/features/notifications/presentation/notification_copy.dart';
+import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 
 /// Notification center: newest-first 30-day history with the exact server
 /// unread count. Entry, pull-to-refresh, resume, and reconnect reconcile
@@ -164,9 +165,28 @@ class _NotificationHistoryScreenState
         return ListTile(
           key: ValueKey('notificationItem-${item.id}'),
           onTap: () async {
-            await ref
+            final auth = ref.read(authControllerProvider);
+            final sessionId = auth.sessionId;
+            if (auth.status != AuthStatus.authenticated || sessionId == null) {
+              return;
+            }
+            final markedRead = await ref
                 .read(notificationHistoryControllerProvider.notifier)
                 .markRead(item.id);
+            if (!context.mounted ||
+                ref.read(authControllerProvider).status !=
+                    AuthStatus.authenticated ||
+                ref.read(authControllerProvider).sessionId != sessionId) {
+              return;
+            }
+            if (!markedRead) {
+              ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                content: Text(isRtl
+                    ? 'تعذّر فتح الإشعار. حاول مجدداً.'
+                    : 'Could not open notification. Try again.'),
+              ));
+              return;
+            }
             if (item.type == 'circle_invitation' && context.mounted) {
               context.go('/my-invitations');
             }

@@ -454,6 +454,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     final messenger = ScaffoldMessenger.of(context);
     final controller = ref.read(profileControllerProvider.notifier);
     final authController = ref.read(authControllerProvider.notifier);
+    final sessionId = ref.read(authControllerProvider).sessionId;
     final outcome = await controller.deleteAccount(password: confirmedPassword);
     if (outcome != null) {
       final message = outcome == AccountDeletionOutcome.pending
@@ -465,7 +466,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         messenger.showSnackBar(SnackBar(content: Text(message)));
       }
       try {
-        await authController.logout();
+        if (sessionId != null) {
+          await authController.clearClosedAccountSession(sessionId);
+        }
       } catch (_) {
         if (messenger.mounted) {
           messenger.showSnackBar(SnackBar(

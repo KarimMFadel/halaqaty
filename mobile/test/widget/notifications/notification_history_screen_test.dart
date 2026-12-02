@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -7,6 +8,8 @@ import 'package:halaqaty_mobile/features/notifications/data/notification_reposit
 import 'package:halaqaty_mobile/features/notifications/domain/notification_models.dart';
 import 'package:halaqaty_mobile/features/notifications/presentation/notification_bell.dart';
 import 'package:halaqaty_mobile/features/notifications/presentation/notification_history_screen.dart';
+import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
+import '../../helpers/stub_auth_notifier.dart';
 
 NotificationItem _item({
   required String id,
@@ -44,6 +47,8 @@ class _SeededHubController extends NotificationHistoryController {
   int _seedLoadCalls;
   int _loadMoreCalls;
   int markAllCalls = 0;
+  bool markReadSucceeds = true;
+  Completer<bool>? markReadBarrier;
   final markedReadIds = <String>[];
 
   @override
@@ -52,8 +57,10 @@ class _SeededHubController extends NotificationHistoryController {
   }
 
   @override
-  Future<void> markRead(String notificationId) async {
+  Future<bool> markRead(String notificationId) async {
     markedReadIds.add(notificationId);
+    if (markReadBarrier != null) return markReadBarrier!.future;
+    return markReadSucceeds;
   }
 
   int get loadCalls => _seedLoadCalls;
@@ -104,6 +111,9 @@ Future<void> _pumpScreen(
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
+        authControllerProvider.overrideWith((_) => StubAuthNotifier(
+            initialState: const AuthState(
+                status: AuthStatus.authenticated, sessionId: 'account-a'))),
         notificationHistoryControllerProvider.overrideWith((ref) => hub),
       ],
       child: MaterialApp(
@@ -152,6 +162,54 @@ Future<void> _pumpBellWithRouter(
 
 void main() {
   testWidgets(
+      'switching accounts during mark-read does not open old invitation',
+      (tester) async {
+    final hub = _SeededHubController(_seed(
+      items: [_item(id: 'invitation-1', type: 'circle_invitation')],
+      unreadCount: 1,
+    ))
+      ..markReadBarrier = Completer<bool>();
+    final auth = StubAuthNotifier(
+        initialState: const AuthState(
+            status: AuthStatus.authenticated, sessionId: 'account-a'));
+    final router = GoRouter(initialLocation: '/notifications', routes: [
+      GoRoute(
+          path: '/notifications',
+          builder: (_, __) => const NotificationHistoryScreen()),
+      GoRoute(
+          path: '/my-invitations',
+          builder: (_, __) => const Scaffold(key: Key('myInvitationsRoute'))),
+    ]);
+    await tester.pumpWidget(ProviderScope(overrides: [
+      notificationHistoryControllerProvider.overrideWith((_) => hub),
+      authControllerProvider.overrideWith((_) => auth),
+    ], child: MaterialApp.router(routerConfig: router)));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('notificationItem-invitation-1')));
+    await tester.pump();
+    auth.becomeAuthenticated('account-b');
+    await tester.pump();
+    hub.markReadBarrier!.complete(true);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('myInvitationsRoute')), findsNothing);
+  });
+  testWidgets('failed mark-read keeps the invitation screen and shows error',
+      (tester) async {
+    final hub = _SeededHubController(_seed(
+      items: [_item(id: 'invitation-1', type: 'circle_invitation')],
+      unreadCount: 1,
+    ))
+      ..markReadSucceeds = false;
+    await _pumpScreen(tester, hub);
+
+    await tester.tap(find.byKey(const Key('notificationItem-invitation-1')));
+    await tester.pump();
+
+    expect(
+        find.byKey(const Key('notificationItem-invitation-1')), findsOneWidget);
+    expect(find.text('تعذّر فتح الإشعار. حاول مجدداً.'), findsOneWidget);
+  });
+  testWidgets(
       'circle invitation marks selected notice read and opens My Invitations',
       (tester) async {
     final hub = _SeededHubController(_seed(
@@ -177,6 +235,9 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          authControllerProvider.overrideWith((_) => StubAuthNotifier(
+              initialState: const AuthState(
+                  status: AuthStatus.authenticated, sessionId: 'account-a'))),
           notificationHistoryControllerProvider.overrideWith((ref) => hub),
         ],
         child: MaterialApp.router(

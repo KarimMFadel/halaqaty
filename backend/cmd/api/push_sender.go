@@ -33,7 +33,7 @@ func newFCMPushSender(client fcmMessageSender) *fcmPushSender {
 }
 
 // Send delivers one lock-screen-safe projection. The payload carries only the
-// generic title/body and minimal typed data (type, notification id, typed
+// generic title/body and minimal typed data (notification id, typed
 // source reference) — never message bodies, grade details, media/room data,
 // or raw tokens beyond FCM's required target field. An unregistered token
 // maps to a wrapped notifications.ErrInvalidDeviceToken so the dispatcher
@@ -47,7 +47,6 @@ func (s *fcmPushSender) Send(ctx context.Context, message notifications.PushMess
 			Body:  message.Body,
 		},
 		Data: map[string]string{
-			"type":            string(message.Type),
 			"notification_id": message.NotificationID.String(),
 			"source_ref_type": string(message.SourceRef.Type),
 			"source_ref_id":   message.SourceRef.ID.String(),

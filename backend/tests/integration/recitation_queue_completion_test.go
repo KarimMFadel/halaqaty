@@ -210,6 +210,7 @@ func newRecitationQueueCompletionFixture(t *testing.T, gradingRequired bool) *co
 	}
 	runMigrationFile(t, conn, ctx, migration018Up)
 	runMigrationFile(t, conn, ctx, migration019Up)
+	runMigrationFile(t, conn, ctx, "000023_queue_prompt_occurrences.up.sql")
 	conn.Release()
 
 	teacher := seedCompletionUser(t, pool, "teacher")

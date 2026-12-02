@@ -64,6 +64,11 @@ WHERE cm.circle_id = $1::uuid AND cm.user_id <> $2::uuid AND u.deleted_at IS NUL
 ORDER BY cm.user_id
 `
 
+const lockDeletionRecipientQuery = `
+SELECT id FROM users WHERE id = $1::uuid AND deleted_at IS NULL
+FOR KEY SHARE NOWAIT
+`
+
 const archiveCircleForManagerDeletionQuery = `
 UPDATE circles SET is_archived = TRUE, updated_at = NOW()
 WHERE id = $1::uuid AND teacher_id = $2::uuid AND NOT is_archived

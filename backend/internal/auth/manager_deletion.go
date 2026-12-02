@@ -10,6 +10,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 // ManagerNoticeProjector writes one mandatory notice inside the closure transaction.
@@ -33,6 +34,9 @@ type SupervisorHandoff struct {
 
 // ErrSupervisorHandoffRequired rejects incomplete or ineligible manager handoffs.
 var ErrSupervisorHandoffRequired = errors.New("designated supervisor required for every owned active circle")
+
+// ErrManagerClosureBusy indicates a concurrent recipient operation; retry closure.
+var ErrManagerClosureBusy = errors.New("manager closure recipient is busy; retry")
 
 // CloseManagerAccount atomically archives owned circles, creates mandatory
 // member notices, and tombstones the account. It is not wired to the HTTP path
@@ -127,7 +131,6 @@ func (r *SessionRepository) CloseManagerAccount(ctx context.Context, userID stri
 		return "", ErrSupervisorHandoffRequired
 	}
 
-	now := time.Now().UTC()
 	for _, circleID := range circles {
 		supervisorID := selected[circleID]
 		if supervisorID == uuid.Nil {
@@ -140,6 +143,9 @@ func (r *SessionRepository) CloseManagerAccount(ctx context.Context, userID stri
 			}
 			return "", fmt.Errorf("validate designated supervisor: %w", err)
 		}
+	}
+	allRecipients := make(map[uuid.UUID][]uuid.UUID, len(circles))
+	for _, circleID := range circles {
 		recipients, err := tx.Query(ctx, circleDeletionRecipientsQuery, circleID, userID)
 		if err != nil {
 			return "", fmt.Errorf("list deletion notice recipients: %w", err)
@@ -158,7 +164,23 @@ func (r *SessionRepository) CloseManagerAccount(ctx context.Context, userID stri
 			return "", fmt.Errorf("iterate deletion notice recipients: %w", err)
 		}
 		recipients.Close()
+		allRecipients[circleID] = memberIDs
+	}
+	for _, memberIDs := range allRecipients {
 		for _, memberID := range memberIDs {
+			var lockedID uuid.UUID
+			if err := tx.QueryRow(ctx, lockDeletionRecipientQuery, memberID).Scan(&lockedID); err != nil {
+				var pgErr *pgconn.PgError
+				if errors.Is(err, pgx.ErrNoRows) || (errors.As(err, &pgErr) && pgErr.Code == "55P03") {
+					return "", ErrManagerClosureBusy
+				}
+				return "", fmt.Errorf("lock deletion notice recipient: %w", err)
+			}
+		}
+	}
+	now := time.Now().UTC()
+	for _, circleID := range circles {
+		for _, memberID := range allRecipients[circleID] {
 			err := r.managerNoticeProjector(ctx, tx, memberID, circleID, now)
 			if err != nil {
 				return "", fmt.Errorf("create required member notice: %w", err)

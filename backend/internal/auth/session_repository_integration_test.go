@@ -129,6 +129,88 @@ func TestSessionRepository_CloseManagerAccountRequiresHandoffAndAtomicNotices(t 
 	}
 }
 
+func TestSessionRepository_CloseManagerAccountValidatesAllHandoffsBeforeProjection(t *testing.T) {
+	repo := newSessionRepo(t)
+	ctx := context.Background()
+	manager := seedAuthUser(t, repo, "manager-all-handoffs")
+	supervisor := seedAuthUser(t, repo, "supervisor-all-handoffs")
+	member := seedAuthUser(t, repo, "member-all-handoffs")
+	ids := []uuid.UUID{uuid.MustParse("00000000-0000-0000-0000-000000000001"), uuid.MustParse("00000000-0000-0000-0000-000000000002")}
+	for i, id := range ids {
+		if _, err := repo.pool.Exec(ctx, `INSERT INTO circles (id, name, teacher_id, invite_code) VALUES ($1, 'Closure', $2, $3)`, id, manager, fmt.Sprintf("ALL-%d", i)); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := repo.pool.Exec(ctx, `INSERT INTO circle_members (circle_id, user_id, role) VALUES ($1, $2, 'supervisor'), ($1, $3, 'student')`, id, supervisor, member); err != nil {
+			t.Fatal(err)
+		}
+	}
+	projections := 0
+	repo.SetManagerNoticeProjector(func(ctx context.Context, tx pgx.Tx, recipient, circle uuid.UUID, now time.Time) error {
+		projections++
+		return testManagerNoticeProjector(ctx, tx, recipient, circle, now)
+	})
+	_, err := repo.CloseManagerAccount(ctx, manager, []SupervisorHandoff{{ids[0], uuid.MustParse(supervisor)}, {ids[1], uuid.MustParse(member)}})
+	if !errors.Is(err, ErrSupervisorHandoffRequired) {
+		t.Fatalf("invalid second handoff: %v", err)
+	}
+	if projections != 0 {
+		t.Fatalf("projected %d notices before validating all handoffs", projections)
+	}
+	var changed int
+	if err := repo.pool.QueryRow(ctx, `SELECT count(*) FROM circles WHERE id = ANY($1::uuid[]) AND is_archived`, ids).Scan(&changed); err != nil || changed != 0 {
+		t.Fatalf("archived circles = %d: %v", changed, err)
+	}
+}
+
+func TestSessionRepository_CloseManagerAccountDoesNotWaitForRecipientAfterCircleLock(t *testing.T) {
+	repo := newSessionRepo(t)
+	repo.SetManagerNoticeProjector(testManagerNoticeProjector)
+	ctx := context.Background()
+	manager := seedAuthUser(t, repo, "manager-recipient-lock")
+	supervisor := seedAuthUser(t, repo, "supervisor-recipient-lock")
+	member := seedAuthUser(t, repo, "member-recipient-lock")
+	var circle uuid.UUID
+	if err := repo.pool.QueryRow(ctx, `INSERT INTO circles (name, teacher_id, invite_code) VALUES ('Closure', $1, 'LOCK-RECIPIENT') RETURNING id`, manager).Scan(&circle); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := repo.pool.Exec(ctx, `INSERT INTO circle_members (circle_id, user_id, role) VALUES ($1, $2, 'supervisor'), ($1, $3, 'student')`, circle, supervisor, member); err != nil {
+		t.Fatal(err)
+	}
+	tx, err := repo.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err := tx.Exec(ctx, `SELECT id FROM users WHERE id = $1 FOR UPDATE`, member); err != nil {
+		t.Fatal(err)
+	}
+	deadline, cancel := context.WithTimeout(ctx, time.Second)
+	defer cancel()
+	_, err = repo.CloseManagerAccount(deadline, manager, []SupervisorHandoff{{circle, uuid.MustParse(supervisor)}})
+	if !errors.Is(err, ErrManagerClosureBusy) {
+		t.Fatalf("closure must fail promptly when recipient is locked, got %v", err)
+	}
+	probeCtx, probeCancel := context.WithTimeout(ctx, time.Second)
+	defer probeCancel()
+	if _, err := tx.Exec(probeCtx, `SELECT id FROM circles WHERE id = $1 FOR UPDATE`, circle); err != nil {
+		t.Fatalf("circle lock remained held: %v", err)
+	}
+	var archived, deleted bool
+	var notices int
+	if err := repo.pool.QueryRow(ctx, `SELECT c.is_archived, u.deleted_at IS NOT NULL, (SELECT count(*) FROM notifications WHERE source_ref_id = c.id) FROM circles c JOIN users u ON u.id = c.teacher_id WHERE c.id = $1`, circle).Scan(&archived, &deleted, &notices); err != nil {
+		t.Fatal(err)
+	}
+	if archived || deleted || notices != 0 {
+		t.Fatalf("busy closure left archived=%v deleted=%v notices=%d", archived, deleted, notices)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := repo.CloseManagerAccount(ctx, manager, []SupervisorHandoff{{circle, uuid.MustParse(supervisor)}}); err != nil {
+		t.Fatalf("retry after recipient lock released: %v", err)
+	}
+}
+
 func TestSessionRepository_CloseManagerAccountRollsBackOnNoticeFailure(t *testing.T) {
 	repo := newSessionRepo(t)
 	repo.SetManagerNoticeProjector(testManagerNoticeProjector)

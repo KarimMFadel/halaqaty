@@ -1093,6 +1093,66 @@ The worker reconstructs visibility-sensitive fields from PostgreSQL; the outbox
 stores no grades, notes, names, media values, URLs, credentials, or provider
 identifiers.
 
+For T056, new outbox rows also store immutable `source_event_at TIMESTAMPTZ`
+and version-1 `event_metadata.prompt_occurrences` (an explicit array, including
+empty). The source timestamp is captured once from PostgreSQL during the
+serialized queue mutation at microsecond precision; it is not the mutable retry
+schedule. Existing rows remain unversioned with NULL source time; no backfill
+from current queue state is permitted. The entire versioned-row CHECK/CASE
+must evaluate TRUE, not SQL UNKNOWN: require marker `1`, non-NULL source time, and
+`jsonb_typeof(event_metadata -> 'prompt_occurrences') = 'array'`, with the
+versioned predicate wrapped in `IS TRUE` (or equivalently `COALESCE(...,
+FALSE)`). This rejects both a missing key and JSON `null` while allowing
+unversioned legacy rows.
+
+#### `queue_prompt_occurrence_index` (F-003, T056)
+
+An additive F-003-owned lookup table maps each derived prompt event UUID to its
+parent outbox event and zero-based occurrence ordinal. It stores the prompt
+type, original recipient/queue-entry IDs, and a one-way `invalidated_at` for
+`queue.next_soon`; it does not duplicate original prompt facts. The derived
+event ID is the primary key, `(parent_event_id, occurrence_ordinal)` is unique,
+and a partial unique index permits at most one non-invalidated next-soon
+occurrence per queue entry. Foreign keys use NO ACTION. F-003 resolves and
+validates derived IDs through this index; F-008 does not read or mutate queue
+outbox/index storage. Parent row, immutable facts, and lookup rows commit
+atomically. Legacy rows remain unresolved rather than being backfilled. Because
+the foreign keys use NO ACTION, any separately authorized cleanup deletes
+dependent index rows first, then the referenced outbox, recipient, or queue
+entry rows in the same transaction; it never cascades or authorizes deletion
+of queue history.
+
+Queue pushes use the ordinary 24-hour deadline from `source_event_at`; T056
+adds no earlier queue-specific cutoff. Reset uses two transactions: the first
+finalization transaction invalidates the old next-soon occurrence and creates
+no new occurrence; only a later successful activation transaction can create
+the new occurrence. Permanent occurrence invalidation is limited to the F-003
+queue mutation that makes a `queue.next_soon` student cease to be next.
+External membership loss is a volatile eligibility failure, not permanent
+occurrence/history invalidation or an F-002/F-003 mutation hook. F-008 first
+authenticates immutable source facts and creates history for the original
+recipient; it evaluates current source eligibility separately for push,
+including at source registration and token-registration wake.
+Recheck exact eligibility at token-registration wake, dispatch, and immediately
+before every device attempt, including retries. Check ordinary preference only
+before the first push and quiet hours before each device send. Release database
+locks before FCM calls; eligibility can change after the final check, and an
+already in-flight send cannot be recalled. Failed membership checks follow
+existing F-008 push-suppression behavior without changing occurrence validity
+or history. This does not add a
+media-presence requirement to F-008 delivery; F-005's WebSocket topic
+subscription retains its existing presence authorization.
+
+For rollout, quiesce old queue mutations first using deployment/traffic
+controls, not an assumed application flag, while the old shared dispatcher
+continues draining pending, parked, and in-flight queue work. After recording
+drain outcomes, quiesce the old F-008 push dispatcher, finish and record
+in-flight FCM calls, and stop/verify all old F-008 dispatch processes before
+legacy-source suppression is enabled. Then stop/verify every old queue
+writer/reader/dispatcher, including startup replay, before the additive
+migration and complete v1-aware deployment. Keep queue traffic stopped until
+all old processes are absent and the new deployment is ready.
+
 #### F-003 session queue policy
 
 F-003 adds five CHECK-constrained columns to `sessions`:

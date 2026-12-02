@@ -269,6 +269,18 @@ Sent only to current teachers/supervisors when approval is required. Auto-approv
 }
 ```
 
+### T056 occurrence storage (internal; no wire-contract change)
+
+`queue.your_turn` and `queue.next_soon` retain the event names, payload fields,
+targeting, and queue semantics shown above. F-003 captures their original
+recipient, queue entry, event kind, and required prompt facts with the parent
+outbox event in the mutation transaction; prompt-free parent events carry an
+explicit empty occurrence array. Replay uses those captured facts and the
+original source time, not later queue state. `queue.next_soon` becomes
+permanently ineligible in the exact queue mutation that makes its student cease
+to be next; a later next transition is a new occurrence. This storage and
+eligibility handoff is F-003-internal and adds no WebSocket fields or FCM work.
+
 ## Errors and recovery
 
 REST commands use the canonical error envelope and HTTP statuses. Existing WebSocket `error` remains transport/command-only; F-003 clients do not mutate queue state through WebSocket. Event or notification failure never rolls back a committed queue action. On reconnect, version gap, unknown event, or ambiguous duplicate, the client re-fetches `GET /sessions/{id}/queue`.

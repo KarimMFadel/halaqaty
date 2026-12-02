@@ -1,6 +1,6 @@
 # F-008 Quickstart and Verification
 
-The notification foundation, recipient history, preferences, and lifecycle parts are implemented; manager-deletion HTTP activation and the T047/T048 gates remain pending. Use these checks after the corresponding tasks land; they do not replace full repository gates in `AGENTS.md`.
+The notification foundation, recipient history, preferences, and lifecycle parts are implemented; T044's manager-deletion HTTP path remains unwired and manager-deletion activation remains disabled. T047 target-environment operational-readiness evidence is not established. T048 review acceptance is recorded in [REVIEW-2026-12-02-F008-manager-deletion.md](../../docs/engineering/security/REVIEW-2026-12-02-F008-manager-deletion.md) for reviewed backend revision `0ea34ea9251b77f7c55d07329f4d7ca7fd15c7f2`; this acceptance is not release/activation approval. A separate explicit activation authorization is still required. Use these checks after the corresponding tasks land; they do not replace full repository gates in `AGENTS.md`.
 
 1. Read `plan.md`, `data-model.md`, `contracts/service.md`, ADR-027, and source-specific handoff notes before implementation.
 2. Set `SPECIFY_FEATURE_DIRECTORY=specs/008-notification-system` in the current PowerShell process for Spec-Kit scripts.
@@ -8,10 +8,10 @@ The notification foundation, recipient history, preferences, and lifecycle parts
 4. Run focused Go package tests for each changed domain, then unfiltered backend unit and contract suites. Run integration and combined coverage only with configured PostgreSQL per `DEVELOPMENT.md`.
 5. Run Flutter format, analyze, widget/unit, integration, and visual suites using the local runbooks; record unavailable device/backend gates as blocked, not passed.
 6. Verify OpenAPI and WebSocket contracts, notification matrix coverage across app foreground/background/terminated states, F-006 stale reminder suppression, preference/quiet-hours transitions, unread reconciliation, and invalid token removal.
-7. Test manager deletion with no/missing supervisor, transactional intent failure, successful atomic commit, and post-commit FCM outage. Keep the route disabled until operational readiness evidence and Karim's required security review.
+7. Test manager deletion with missing, duplicate, extraneous, inactive, or non-supervisor selections; transactional intent failure; successful atomic commit; and post-commit FCM outage. Confirm the full `supervisor_handoffs` set is validated inside the closure transaction, request selections are not persisted, and ownership is never transferred automatically. FCM acceptance is not proof of receipt. Keep T044's HTTP path unwired and manager deletion disabled pending T047 target-environment operational-readiness evidence and separate explicit activation authorization/requirements. T048 review acceptance is recorded in [REVIEW-2026-12-02-F008-manager-deletion.md](../../docs/engineering/security/REVIEW-2026-12-02-F008-manager-deletion.md) for reviewed backend revision `0ea34ea9251b77f7c55d07329f4d7ca7fd15c7f2`; this acceptance is not release/activation approval.
 8. Confirm no push payload or logs contain chat bodies, grade details, media credentials/endpoints/room refs, or raw tokens; confirm all queries are recipient-scoped.
 
-The paired migrations exist at `backend/migrations/000021_notification_system.up.sql` and `backend/migrations/000021_notification_system.down.sql`; fresh-schema application and down/up rollback verification remain open because no evidence is established that they passed.
+The paired migrations exist at `backend/migrations/000021_notification_system.up.sql` and `backend/migrations/000021_notification_system.down.sql`. On 2026-12-02, fresh-schema application, down-up rollback, and guard tests passed on disposable database `codex_f008_commit_verify_20261202` using `go test -count=1 -tags=integration ./tests/integration -run '^TestNotificationSystemMigration_'` (run from `backend/`). This focused command did not run the entire integration suite.
 
 ## T047 Operational Evidence (2026-11-29, local)
 
@@ -20,3 +20,59 @@ The paired migrations exist at `backend/migrations/000021_notification_system.up
 - The live `/metrics` endpoint returned HTTP 404 because `METRICS_TOKEN` was not configured in that process.
 - Live dispatcher counters, parked work, and target-environment readiness are not established by this local evidence.
 - T047 remains open. Manager deletion remains disabled.
+
+## T056 Queue Prompt Handoff Verification
+
+This is a documentation/planning checklist; no database operation was run for
+T056. Before implementation approval, verify:
+
+1. Transaction rollback and concurrent/retried mutations keep queue state,
+   versioned immutable facts, precise source time, explicit empty prompt arrays,
+   indexed source IDs, and next-soon invalidation atomic and idempotent. Verify
+   reset invalidates the old occurrence in its first finalization transaction
+   and creates no new occurrence until a later successful activation.
+2. Queue tests cover each mutation that changes next, unchanged-next mutations,
+   transition to no next, and a later transition back to the same student.
+   Assert the prior occurrence stays invalidated and the later occurrence gets
+   a fresh UUIDv5 identity.
+3. Pin the current UUIDv5 URL namespace and exact
+   `parentEventID + "|" + promptEventType + "|" + recipientID` bytes; validate
+   `source_ref` remains `session` plus the session UUID, and targeted
+   `queue.your_turn` / `queue.next_soon` names and payload fields are unchanged.
+4. Prove direct indexed derived-ID resolution without outbox scans or F-008
+   direct outbox/index access. Reject wrong parent, occurrence ordinal, type,
+   recipient, entry, session, or recomputed derived ID. CHECK tests reject a
+   missing/null/non-array versioned prompt list and SQL UNKNOWN while accepting
+   valid v1 and legacy rows.
+5. Test NO ACTION cleanup order: deleting a referenced outbox parent, recipient,
+   or queue entry fails while an occurrence-index row remains; deleting
+   dependent index rows first then referenced rows succeeds atomically. Verify
+   rollback restores the complete reference set and no cascade occurs.
+6. On projection, authenticate immutable source identity and create history
+   for the original recipient even if the occurrence is stale for push.
+   Evaluate volatile push eligibility separately at source registration, then
+   recheck exact eligibility at token-registration wake, dispatch, and before
+   every device attempt/retry. Verify source time—not replay/attempt time—
+   anchors the approved 24-hour maximum. A stale authentic occurrence keeps
+   history but cannot push; provider submission already in flight cannot be
+   recalled.
+7. Verify next-soon invalidation occurs only when the F-003 queue mutation
+   makes the student cease to be next. Membership removal blocks an ineligible
+   push but does not permanently invalidate the occurrence/history or mutate
+   `invalidated_at`; each eligibility check uses current membership. Check
+   ordinary preference only before first push and quiet hours before each
+   device send. Confirm no
+   database lock spans an FCM call and cover the unavoidable check-to-send race.
+8. Legacy/unversioned and corrupt sources never produce inferred recipients or
+   reconstructed facts; existing history/read state remains. Drill the rollout:
+   quiesce old queue writers first, drain pending/parked/in-flight outbox work
+   while the shared old dispatcher runs, stop/verify old F-008 push dispatchers
+   after in-flight outcomes are recorded and before legacy suppression, then
+   stop/verify all old queue writers/readers/dispatchers (including startup
+   replay) before additive migration/deployment. Use deployment/traffic controls,
+   not an assumed application flag. Include the shared dispatcher/WebSocket
+   outage. Rollback retains additive schema/data and uses only a fully
+   v1-compatible build; verify traffic and replay recovery.
+
+Do not run migration or database verification until implementation tasks are
+authorized and a disposable test database is available.

@@ -135,6 +135,40 @@ Primary key: `(session_id, actor_id, idempotency_key)`. A reused key with anothe
 
 The outbox row is inserted with the business transaction. Delivery attempts: initial attempt plus 5 retries with exponential backoff (+1s, +2s, +4s, +8s, +16s, with jitter); on exhaustion the row is parked (`parked_at` set, alert fires) for operator replay — never silently dropped. Client rows reconstruct visibility-sensitive fields from PostgreSQL, so grade visibility is enforced at send time. Metadata may retain facts needed for an exact client delta (for example old/new state or ordered IDs) but stores no grade, note, student display name, media value, URL, or provider data. Retention cleanup is operational data hygiene, not deletion of queue history.
 
+**T056 prompt facts:** Add nullable `source_event_at TIMESTAMPTZ` for legacy compatibility. Every new row has a single source timestamp captured from PostgreSQL once per queue mutation (`clock_timestamp()` after the mutation has acquired its existing serialization lock and applied its logical state change); it is an immutable UTC instant at PostgreSQL microsecond precision, never `available_at` or dispatch/retry time. New rows also carry `event_metadata.prompt_occurrences_version = 1` and `event_metadata.prompt_occurrences` as an explicit JSON array, including `[]` when no prompt was produced. The versioned-row CHECK must reject SQL UNKNOWN, missing keys, and JSON `null`; require the full predicate to be `IS TRUE`, for example:
+
+```sql
+(CASE
+  WHEN event_metadata ? 'prompt_occurrences_version' THEN
+    ((event_metadata -> 'prompt_occurrences_version') = '1'::jsonb
+     AND source_event_at IS NOT NULL
+     AND jsonb_typeof(event_metadata -> 'prompt_occurrences') = 'array')
+  ELSE source_event_at IS NULL
+END) IS TRUE
+```
+
+This permits unversioned legacy rows with NULL source time but rejects a missing prompt array or JSON `null` for versioned rows. No legacy backfill is permitted.
+
+Each array item captures only `event_type`, `recipient_id`, `queue_entry_id`, and the prompt-specific facts: `position` for `queue.next_soon`; `round_type`, `surah_id`, `from_ayah`, and `to_ayah` for `queue.your_turn`. The outbox row supplies the parent event ID, session ID, round ID, and committed version. Do not copy a rendered WebSocket payload, names, grades, notes, or media/provider data. `surah_name` remains a read-only `quran_surahs` catalog lookup from captured `surah_id`.
+
+### `queue_prompt_occurrence_index` (T056)
+
+F-003 owns this narrow indexed resolver/lifecycle relation. It contains no copy of prompt facts:
+
+| Field | Type | Constraints/meaning |
+|---|---|---|
+| `projected_event_id` | uuid | Primary key; projected WebSocket/notification source ID, direct indexed lookup |
+| `parent_event_id` | uuid | FK `queue_event_outbox(event_id)` NOT NULL, NO ACTION |
+| `occurrence_ordinal` | integer | Zero-based array index, non-negative |
+| `prompt_type` | varchar(48) | CHECK only `queue.your_turn` or `queue.next_soon` |
+| `recipient_id` | uuid | FK users NOT NULL, NO ACTION |
+| `queue_entry_id` | uuid | FK `recitation_queue_entries(id)` NOT NULL, NO ACTION |
+| `invalidated_at` | timestamptz nullable | Set once when this `queue.next_soon` ceases to be next; never cleared |
+
+Constraints/indexes: primary key on `projected_event_id`; `UNIQUE (parent_event_id, occurrence_ordinal)`; CHECK `occurrence_ordinal >= 0`; CHECK invalidation is NULL for `queue.your_turn`; partial unique `(queue_entry_id) WHERE prompt_type = 'queue.next_soon' AND invalidated_at IS NULL`. The primary key resolves the derived ID without scanning; the partial index locates the active next-soon occurrence for a queue entry. On resolution F-003 follows this key to the exact parent event and array ordinal and validates every duplicated identity field and the recomputed derived ID. F-008 uses only the F-003-owned lookup/eligibility boundary; it never queries the outbox or the index directly.
+
+Insert the parent event, source time, immutable prompt array, and all lookup rows in the same serialized queue transaction. All lookup FKs use NO ACTION (no cascade). If separately authorized cleanup removes referenced data, delete dependent index rows first, then the referenced parent outbox, recipient, or queue-entry rows in the same transaction. This order does not authorize deletion of queue history. Invalidation is a single guarded `NULL → source timestamp` update in the queue mutation that changes the next entry; no code path clears or reuses it. The partial unique index prevents two active next-soon occurrences for one entry; the derived-ID primary key and command receipts make retries idempotent. Prompt facts are append-only after commit; the only mutable field is the one-way `invalidated_at`.
+
 ### `memorization_progress`
 
 F-003 creates the canonical completed-turn source exactly as defined by the reconciled `ARCHITECTURE.md` (canonical — do not diverge):
@@ -193,6 +227,7 @@ Default finalization converts unfinished entries to `skipped`. `preserve_last_st
 - Correction locks entry/progress, validates policy/version, and updates both atomically.
 - Policy patch locks the session and increments its policy version only when values change.
 - Events and structured audit records are written in-transaction (outbox/audit rows); realtime dispatch occurs after commit, and its failure triggers bounded retry/parking without rolling back queue truth. F-003 performs no media operation.
+- For T056, the mutation computes the old and new eligible next entry under the existing session/round lock. If the old entry ceases to be next, invalidate its current occurrence in this transaction; if a different entry becomes next through an ordinary active-queue mutation, capture one fresh occurrence and its indexed lookup in the same transaction. Reset uses two transactions: its first finalization transaction invalidates the old occurrence and creates no new occurrence; only a later successful activation transaction creates the new occurrence. If the next entry is unchanged, retain its occurrence; a later transition back creates a new parent event/source ID. Every newly created outbox row has a versioned prompt array, explicitly empty when neither `queue.your_turn` nor `queue.next_soon` is produced. Any failure rolls back queue state, outbox, source timestamp, occurrence facts, lookup rows, and invalidation together.
 
 ## Visibility projection
 

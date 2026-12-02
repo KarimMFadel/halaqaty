@@ -42,7 +42,7 @@ const outboxColumns = `event_id::text, session_id::text, round_id::text, event_t
 const findSessionCircleRoleQuery = `
 SELECT COALESCE(cm.role, '')
 FROM sessions s
-LEFT JOIN circle_members cm ON cm.circle_id = s.circle_id AND cm.user_id = $2::uuid
+LEFT JOIN circle_members cm ON cm.circle_id = s.circle_id AND cm.user_id = $2::uuid AND EXISTS (SELECT 1 FROM users actor WHERE actor.id = cm.user_id AND actor.deleted_at IS NULL)
 WHERE s.id = $1::uuid`
 
 const findSessionManagerIDsQuery = `
@@ -495,7 +495,8 @@ FROM (
     FROM recitation_queue_entries
     WHERE queue_id = (SELECT id FROM recitation_queue WHERE session_id = $1::uuid AND lifecycle = 'active')
 ) e
-WHERE e.student_id = $2::text`
+WHERE e.student_id = $2::text
+  AND EXISTS (SELECT 1 FROM users actor WHERE actor.id = $2::uuid AND actor.deleted_at IS NULL)`
 
 // findOptOutRequestByEntryAndRequesterQuery returns the latest request for an
 // entry created by the requesting student (pending or decided).
@@ -553,6 +554,7 @@ const findSessionStudentMembershipQuery = `
 SELECT cm.role, cm.joined_at
 FROM circle_members cm
 JOIN sessions s ON s.circle_id = cm.circle_id
+JOIN users actor ON actor.id = cm.user_id AND actor.deleted_at IS NULL
 WHERE s.id = $1::uuid AND cm.user_id = $2::uuid`
 
 // --- Visibility projection --------------------------------------------------

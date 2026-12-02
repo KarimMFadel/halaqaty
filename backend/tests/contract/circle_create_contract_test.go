@@ -66,6 +66,13 @@ func (s *circleStoreStub) UsersExist(_ context.Context, userIDs []string) (map[s
 
 func (s *circleStoreStub) LockUser(context.Context, string) error { return nil }
 
+func (s *circleStoreStub) RoleInCircle(_ context.Context, circleID, userID string) (string, error) {
+	if !s.users[userID] {
+		return "", nil
+	}
+	return s.members[circleID][userID], nil
+}
+
 func (s *circleStoreStub) InsertCircle(_ context.Context, name, ownerID, inviteCode string, settings rbac.CircleSettings) (rbac.Circle, error) {
 	circle := rbac.Circle{
 		ID:         contractCircleID,
@@ -102,6 +109,15 @@ func (s *circleStoreStub) FindCircleByInviteCode(_ context.Context, inviteCode s
 	return rbac.Circle{}, rbac.ErrCircleNotFound
 }
 
+func (s *circleStoreStub) TeacherCandidateIDs(_ context.Context, circleID, excludingID string) ([]string, error) {
+	var ids []string
+	for userID, role := range s.members[circleID] {
+		if userID != excludingID && role == rbac.RoleTeacher {
+			ids = append(ids, userID)
+		}
+	}
+	return ids, nil
+}
 func (s *circleStoreStub) LockMembers(_ context.Context, circleID string) ([]rbac.Member, error) {
 	members := make([]rbac.Member, 0, len(s.members[circleID]))
 	for userID, role := range s.members[circleID] {

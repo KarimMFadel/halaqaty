@@ -15,7 +15,8 @@ const (
 
 // Repository reads recipient-scoped notification history from PostgreSQL.
 type Repository struct {
-	pool *pgxpool.Pool
+	pool            *pgxpool.Pool
+	creationSignals *CreationSignals
 }
 
 // NewRepository constructs a notification repository.

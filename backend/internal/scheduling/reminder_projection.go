@@ -282,7 +282,7 @@ type dueReminder struct {
 	expiry   time.Time
 }
 
-// ListSchedulesForReminders reads every schedule for projection enumeration.
+// ListSchedulesForReminders reads active-circle schedules for projection enumeration.
 func (r *Repository) ListSchedulesForReminders(ctx context.Context) ([]Schedule, error) {
 	rows, err := r.querier().Query(ctx, listSchedulesForRemindersQuery)
 	if err != nil {
@@ -359,11 +359,75 @@ func (r *Repository) createReminderNotifications(ctx context.Context, circleID s
 	if err != nil {
 		return 0, fmt.Errorf("begin reminder notification tx: %w", err)
 	}
+	if r.wrapNotificationTx != nil {
+		tx = r.wrapNotificationTx(tx)
+	}
 	defer func() { _ = tx.Rollback(ctx) }()
+	userRows, err := tx.Query(ctx, lockReminderUsersQuery, recipients)
+	if err != nil {
+		return 0, fmt.Errorf("lock reminder users: %w", err)
+	}
+	var activeUsers []uuid.UUID
+	for userRows.Next() {
+		var userID uuid.UUID
+		if err := userRows.Scan(&userID); err != nil {
+			userRows.Close()
+			return 0, fmt.Errorf("scan reminder user: %w", err)
+		}
+		activeUsers = append(activeUsers, userID)
+	}
+	if err := userRows.Err(); err != nil {
+		userRows.Close()
+		return 0, fmt.Errorf("iterate reminder users: %w", err)
+	}
+	userRows.Close()
+	var archived bool
+	if err := tx.QueryRow(ctx, lockReminderCircleQuery, circleUUID).Scan(&archived); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return 0, nil
+		}
+		return 0, fmt.Errorf("lock reminder circle: %w", err)
+	}
+	if archived {
+		return 0, nil
+	}
+	memberRows, err := tx.Query(ctx, lockReminderMembersQuery, circleUUID, activeUsers)
+	if err != nil {
+		return 0, fmt.Errorf("lock reminder members: %w", err)
+	}
+	var currentMembers []uuid.UUID
+	for memberRows.Next() {
+		var memberID uuid.UUID
+		if err := memberRows.Scan(&memberID); err != nil {
+			memberRows.Close()
+			return 0, fmt.Errorf("scan reminder member: %w", err)
+		}
+		currentMembers = append(currentMembers, memberID)
+	}
+	if err := memberRows.Err(); err != nil {
+		memberRows.Close()
+		return 0, fmt.Errorf("iterate reminder members: %w", err)
+	}
+	memberRows.Close()
 	inserted := 0
+	txRepo := &Repository{pool: r.pool, tx: tx}
 	for _, item := range due {
 		reminder, expiry := item.reminder, item.expiry
-		for _, recipient := range recipients {
+		var scheduleID uuid.UUID
+		if err := tx.QueryRow(ctx, lockReminderScheduleQuery, reminder.ScheduleID, circleUUID).Scan(&scheduleID); err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				continue
+			}
+			return 0, fmt.Errorf("lock reminder schedule: %w", err)
+		}
+		eligible, err := txRepo.RecheckReminder(ctx, reminder.ScheduleID, reminder.OriginalLocalDate, reminder.Version, reminder.Offset)
+		if err != nil {
+			return 0, fmt.Errorf("recheck reminder before creation: %w", err)
+		}
+		if !eligible {
+			continue
+		}
+		for _, recipient := range currentMembers {
 			notifyAt := reminder.NotifyAt
 			if _, ins, err := notifications.CreateInTx(ctx, tx, notifications.CreateInput{
 				RecipientID:   recipient,
@@ -400,6 +464,16 @@ func ReminderEligibilityRecheck(repo *Repository) func(ctx context.Context, inte
 		if err != nil {
 			slog.WarnContext(ctx, "malformed reminder source identity; suppressing terminally",
 				"notification_id", intent.ID, "error", err)
+			return false, nil
+		}
+		if intent.SourceRef.Type != notifications.SourceCircle || intent.SourceRef.ID == uuid.Nil {
+			return false, nil
+		}
+		var recipientEligible bool
+		if err := repo.querier().QueryRow(ctx, reminderRecipientEligibleQuery, scheduleID, intent.SourceRef.ID, intent.UserID).Scan(&recipientEligible); err != nil {
+			return false, fmt.Errorf("recheck reminder recipient: %w", err)
+		}
+		if !recipientEligible {
 			return false, nil
 		}
 		return repo.RecheckReminder(ctx, scheduleID, originalLocalDate, version, offset)

@@ -238,7 +238,7 @@ func TestHandlerMarkReadHidesUnknownForeignAndInvalidIdentifiers(t *testing.T) {
 		tc := tc
 		t.Run(tc.name, func(t *testing.T) {
 			sender := &fakeUserEventSender{}
-			handler := notifications.NewHandler(&historyStoreStub{markReadErr: tc.storeErr}, notifications.NewNotifier(sender))
+			handler := notifications.NewHandler(&historyStoreStub{markReadErr: tc.storeErr}, notifications.NewNotifier(sender, nil))
 			req := authenticatedRequest(t, http.MethodPut, "/api/v1/notifications/"+tc.pathValue+"/read")
 			req.SetPathValue("notificationId", tc.pathValue)
 			rec := httptest.NewRecorder()
@@ -261,7 +261,7 @@ func TestHandlerMarkReadReturnsCountAndEmitsPostCommitHint(t *testing.T) {
 	notificationID := uuid.New()
 	sender := &fakeUserEventSender{}
 	store := &historyStoreStub{unread: 5}
-	handler := notifications.NewHandler(store, notifications.NewNotifier(sender))
+	handler := notifications.NewHandler(store, notifications.NewNotifier(sender, nil))
 
 	req := authenticatedRequest(t, http.MethodPut, "/api/v1/notifications/"+notificationID.String()+"/read")
 	req.SetPathValue("notificationId", notificationID.String())
@@ -294,7 +294,7 @@ func TestHandlerMarkReadReturnsCountAndEmitsPostCommitHint(t *testing.T) {
 func TestHandlerMarkReadHintFailureStillSucceeds(t *testing.T) {
 	notificationID := uuid.New()
 	sender := &fakeUserEventSender{err: errors.New("hub down")}
-	handler := notifications.NewHandler(&historyStoreStub{unread: 1}, notifications.NewNotifier(sender))
+	handler := notifications.NewHandler(&historyStoreStub{unread: 1}, notifications.NewNotifier(sender, nil))
 
 	req := authenticatedRequest(t, http.MethodPut, "/api/v1/notifications/"+notificationID.String()+"/read")
 	req.SetPathValue("notificationId", notificationID.String())
@@ -308,7 +308,7 @@ func TestHandlerMarkReadHintFailureStillSucceeds(t *testing.T) {
 func TestHandlerMarkAllReadReturnsCountAndEmitsBulkHint(t *testing.T) {
 	sender := &fakeUserEventSender{}
 	store := &historyStoreStub{unread: 0}
-	handler := notifications.NewHandler(store, notifications.NewNotifier(sender))
+	handler := notifications.NewHandler(store, notifications.NewNotifier(sender, nil))
 
 	rec := httptest.NewRecorder()
 	handler.MarkAllRead(rec, authenticatedRequest(t, http.MethodPut, "/api/v1/notifications/read-all"))

@@ -794,3 +794,22 @@ func TestDispatchExpiryPreservesPriorDeviceAcceptance(t *testing.T) {
 		t.Fatalf("settled=%d expired suppressions=%v; want acceptance preserved", len(store.settled), store.suppressed)
 	}
 }
+
+func TestDispatchIneligibleSourcesAreNotSent(t *testing.T) {
+	for _, eventType := range []notifications.EventType{notifications.EventGroupMessage, notifications.EventPrivateMessage, notifications.EventStudentJoinedCircle, notifications.EventSessionStarted, notifications.EventSessionEnded} {
+		t.Run(string(eventType), func(t *testing.T) {
+			intent := testIntent()
+			intent.Type = eventType
+			store := &fakeDispatchStore{intents: []notifications.DispatchIntent{intent}, claimable: true, hasAttempts: true, targets: []notifications.DeviceTarget{{DeviceTokenID: uuid.New()}}}
+			sender := &fakePushSender{}
+			d := newTestDispatcher(store, sender, &fakeTokenRemover{}, nil, time.Now())
+			d.EligibilityRecheck = func(context.Context, notifications.DispatchIntent) (bool, error) { return false, nil }
+			if err := d.DispatchDue(context.Background(), 1); err != nil {
+				t.Fatal(err)
+			}
+			if len(sender.sent) != 0 || len(store.suppressed) != 1 || store.suppressed[0] != notifications.DeliveryExpired {
+				t.Fatalf("sent=%d suppressed=%v; want suppression without push", len(sender.sent), store.suppressed)
+			}
+		})
+	}
+}

@@ -175,3 +175,15 @@ func (r *Repository) InvitationEligibilityRecheck(ctx context.Context, intent no
 	}
 	return eligible, nil
 }
+
+// StudentJoinedCircleEligibilityRecheck checks whether the recipient is still a teacher in the circle.
+func (r *Repository) StudentJoinedCircleEligibilityRecheck(ctx context.Context, intent notifications.DispatchIntent) (bool, error) {
+	if intent.SourceRef.Type != notifications.SourceCircle || intent.SourceRef.ID == uuid.Nil {
+		return false, nil
+	}
+	var eligible bool
+	if err := r.q.QueryRow(ctx, studentJoinedCircleNotificationEligibleQuery, intent.SourceRef.ID, intent.UserID).Scan(&eligible); err != nil {
+		return false, fmt.Errorf("check student joined circle notification eligibility: %w", err)
+	}
+	return eligible, nil
+}

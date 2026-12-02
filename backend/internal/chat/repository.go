@@ -820,11 +820,12 @@ func (r *Repository) CountRecentUploads(ctx context.Context, uploaderID uuid.UUI
 // FindQualifyingDMCircle returns one shared active circle that currently
 // authorizes the unordered pair's direct conversation (teacher-student or
 // supervisor-student roles in either direction), or uuid.Nil with false when
-// no qualifying circle exists (FR-016). The pair conversation is not owned by
+// no qualifying circle exists (FR-016). userA is the current actor and must be active.
+// The pair conversation is not owned by
 // the returned witness (FR-023).
 func (r *Repository) FindQualifyingDMCircle(ctx context.Context, userA, userB uuid.UUID) (uuid.UUID, bool, error) {
 	var circleID uuid.UUID
-	err := r.pool.QueryRow(ctx, findQualifyingDMCircleQuery, userA, userB).Scan(&circleID)
+	err := r.pool.QueryRow(ctx, findActorQualifyingDMCircleQuery, userA, userB).Scan(&circleID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return uuid.Nil, false, nil
 	}

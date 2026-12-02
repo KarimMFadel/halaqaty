@@ -506,3 +506,54 @@ func attendanceFirstPresence(t *testing.T, pool *pgxpool.Pool, sessionID, userID
 	}
 	return first
 }
+
+func TestClosedActorMembershipLookups(t *testing.T) {
+	ctx := context.Background()
+	pool := newAttendancePool(t)
+	actor := attendanceUser(t, pool, "closed-actor")
+	circle := attendanceCircle(t, pool, actor)
+	addAttendanceMember(t, pool, circle, actor, "teacher")
+	session, err := sessions.NewSessionRepository(pool).CreateAdHocSession(ctx, circle, actor)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = pool.Exec(ctx, `UPDATE sessions SET status='active', actual_start=NOW() WHERE id=$1::uuid`, session.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = pool.Exec(ctx, `UPDATE users SET deleted_at=NOW() WHERE id=$1::uuid`, actor); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ name, query, scope string }{
+		{"student", lockStudentMembershipQuery, session.ID},
+		{"correction", lockAttendanceCorrectionMemberQuery, circle},
+		{"read", attendanceReadScopeQuery, session.ID},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, err := pool.Exec(ctx, `UPDATE users SET deleted_at=NULL WHERE id=$1::uuid`, actor); err != nil {
+				t.Fatal(err)
+			}
+			active, err := pool.Query(ctx, tc.query, tc.scope, actor)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !active.Next() {
+				t.Fatalf("active actor denied: %v", active.Err())
+			}
+			active.Close()
+			if _, err := pool.Exec(ctx, `UPDATE users SET deleted_at=NOW() WHERE id=$1::uuid`, actor); err != nil {
+				t.Fatal(err)
+			}
+			rows, err := pool.Query(ctx, tc.query, tc.scope, actor)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer rows.Close()
+			if rows.Next() {
+				t.Fatal("closed actor retained membership authorization")
+			}
+			if err := rows.Err(); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}

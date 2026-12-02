@@ -155,3 +155,11 @@ const getOccurrenceSessionIDQuery = `
 SELECT d.session_id::text
 FROM planned_session_details d
 WHERE d.schedule_id = $1::uuid AND d.original_local_date = $2`
+
+const lockExceptionActorQuery = `SELECT id FROM users WHERE id = $1::uuid FOR SHARE`
+
+const lockExceptionCircleQuery = `
+SELECT c.id FROM circles c JOIN schedules s ON s.circle_id = c.id
+WHERE s.id = $1::uuid FOR SHARE OF c`
+
+const lockExceptionScheduleQuery = `SELECT id FROM schedules WHERE id = $1::uuid FOR UPDATE`

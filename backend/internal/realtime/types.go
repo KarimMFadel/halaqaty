@@ -38,6 +38,7 @@ const (
 // injected authorizer without exposing WebSocket implementation details.
 type ConnectionIdentity struct {
 	UserID         string
+	SessionID      string
 	RealtimeTicket string
 }
 

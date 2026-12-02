@@ -49,6 +49,7 @@ const lockActiveCircleMemberQuery = `
 SELECT c.is_archived
 FROM circles c
 JOIN circle_members cm ON cm.circle_id = c.id AND cm.user_id = $2::uuid
+JOIN users actor ON actor.id = cm.user_id AND actor.deleted_at IS NULL
 WHERE c.id = $1::uuid
 FOR UPDATE OF c, cm`
 
@@ -69,6 +70,7 @@ WHERE id = $1::uuid AND circle_id = $2::uuid`
 const findDirectMessageCursorQuery = `
 SELECT sent_at, id FROM messages
 WHERE id = $1::uuid AND circle_id IS NULL
+  AND EXISTS (SELECT 1 FROM users actor WHERE actor.id = $2::uuid AND actor.deleted_at IS NULL)
   AND ((sender_id = $2::uuid AND dm_recipient_id = $3::uuid)
     OR (sender_id = $3::uuid AND dm_recipient_id = $2::uuid))`
 
@@ -80,6 +82,7 @@ const groupHistoryPageQuery = `
 SELECT ` + messageColumns + `
 FROM messages m
 JOIN circle_members cm ON cm.circle_id = m.circle_id AND cm.user_id = $2::uuid
+JOIN users actor ON actor.id = cm.user_id AND actor.deleted_at IS NULL
 WHERE m.circle_id = $1::uuid
   AND m.deleted_at IS NULL
   AND m.sent_at >= cm.joined_at
@@ -109,6 +112,7 @@ terms AS (
 SELECT ` + messageColumns + `
 FROM messages m
 JOIN circle_members cm ON cm.circle_id = m.circle_id AND cm.user_id = $2::uuid
+JOIN users actor ON actor.id = cm.user_id AND actor.deleted_at IS NULL
 CROSS JOIN terms
 LEFT JOIN LATERAL (
   SELECT ts_rank(anchor.search_vector, terms.query) AS rank, anchor.sent_at, anchor.id
@@ -128,6 +132,7 @@ const lockVisibleGroupReplyTargetQuery = `
 SELECT ` + messageColumns + `
 FROM messages m
 JOIN circle_members cm ON cm.circle_id = m.circle_id AND cm.user_id = $2::uuid
+JOIN users actor ON actor.id = cm.user_id AND actor.deleted_at IS NULL
 WHERE m.circle_id = $1::uuid AND m.id = $3::uuid
   AND m.deleted_at IS NULL AND m.sent_at >= cm.joined_at
 FOR SHARE OF m`
@@ -136,6 +141,7 @@ const lockVisibleDirectReplyTargetQuery = `
 SELECT ` + messageColumns + `
 FROM messages m
 WHERE m.id = $3::uuid AND m.deleted_at IS NULL AND m.circle_id IS NULL
+  AND EXISTS (SELECT 1 FROM users actor WHERE actor.id = $1::uuid AND actor.deleted_at IS NULL)
   AND ((m.sender_id = $1::uuid AND m.dm_recipient_id = $2::uuid)
     OR (m.sender_id = $2::uuid AND m.dm_recipient_id = $1::uuid))
 FOR SHARE OF m`
@@ -144,6 +150,7 @@ const listPinnedMessagesQuery = `
 SELECT ` + messageColumns + `
 FROM messages m
 JOIN circle_members cm ON cm.circle_id = m.circle_id AND cm.user_id = $2::uuid
+JOIN users actor ON actor.id = cm.user_id AND actor.deleted_at IS NULL
 WHERE m.circle_id = $1::uuid AND m.is_pinned AND m.deleted_at IS NULL
   AND m.sent_at >= cm.joined_at
 ORDER BY m.pinned_at DESC, m.id DESC
@@ -153,6 +160,7 @@ const lockCirclePinActorQuery = `
 SELECT c.is_archived, cm.role
 FROM circles c
 JOIN circle_members cm ON cm.circle_id = c.id AND cm.user_id = $2::uuid
+JOIN users actor ON actor.id = cm.user_id AND actor.deleted_at IS NULL
 WHERE c.id = $1::uuid
 FOR UPDATE OF c, cm`
 
@@ -163,6 +171,7 @@ const lockVisibleGroupMessagePinStateQuery = `
 SELECT m.is_pinned
 FROM messages m
 JOIN circle_members cm ON cm.circle_id = m.circle_id AND cm.user_id = $2::uuid
+JOIN users actor ON actor.id = cm.user_id AND actor.deleted_at IS NULL
 WHERE m.id = $3::uuid AND m.circle_id = $1::uuid AND m.deleted_at IS NULL
   AND m.sent_at >= cm.joined_at
 FOR UPDATE OF m`
@@ -176,6 +185,7 @@ const findVisibleGroupReplyPreviewQuery = `
 SELECT target.id, target.content, target.deleted_at IS NOT NULL
 FROM messages target
 JOIN circle_members viewer ON viewer.circle_id = target.circle_id AND viewer.user_id = $2::uuid
+JOIN users actor ON actor.id = viewer.user_id AND actor.deleted_at IS NULL
 WHERE target.id = $1::uuid AND target.circle_id = $3::uuid
   AND target.sent_at >= viewer.joined_at`
 
@@ -183,6 +193,7 @@ const findVisibleDirectReplyPreviewQuery = `
 SELECT id, content, deleted_at IS NOT NULL
 FROM messages
 WHERE id = $1::uuid AND circle_id IS NULL
+  AND EXISTS (SELECT 1 FROM users actor WHERE actor.id = $2::uuid AND actor.deleted_at IS NULL)
   AND ((sender_id = $2::uuid AND dm_recipient_id = $3::uuid)
     OR (sender_id = $3::uuid AND dm_recipient_id = $2::uuid))`
 
@@ -197,6 +208,7 @@ SET is_pinned = TRUE, pinned_by = $2::uuid, pinned_at = NOW()
 FROM circle_members cm
 WHERE m.id = $3::uuid AND m.circle_id = $1::uuid AND m.deleted_at IS NULL AND NOT m.is_pinned
   AND cm.circle_id = m.circle_id AND cm.user_id = $2::uuid AND m.sent_at >= cm.joined_at
+  AND EXISTS (SELECT 1 FROM users actor WHERE actor.id = cm.user_id AND actor.deleted_at IS NULL)
 RETURNING m.id`
 
 const unpinVisibleGroupMessageQuery = `
@@ -205,6 +217,7 @@ SET is_pinned = FALSE, pinned_by = NULL, pinned_at = NULL
 FROM circle_members cm
 WHERE m.id = $3::uuid AND m.circle_id = $1::uuid AND m.deleted_at IS NULL AND m.is_pinned
   AND cm.circle_id = m.circle_id AND cm.user_id = $2::uuid AND m.sent_at >= cm.joined_at
+  AND EXISTS (SELECT 1 FROM users actor WHERE actor.id = cm.user_id AND actor.deleted_at IS NULL)
 RETURNING m.id`
 
 // dmHistoryPageQuery returns one unordered-pair DM history page in
@@ -214,6 +227,7 @@ const dmHistoryPageQuery = `
 SELECT ` + messageColumns + `
 FROM messages m
 WHERE m.deleted_at IS NULL
+  AND EXISTS (SELECT 1 FROM users actor WHERE actor.id = $1::uuid AND actor.deleted_at IS NULL)
   AND ((m.sender_id = $1::uuid AND m.dm_recipient_id = $2::uuid)
     OR (m.sender_id = $2::uuid AND m.dm_recipient_id = $1::uuid))
   AND ($3::timestamptz IS NULL OR (m.sent_at, m.id) < ($3::timestamptz, $4::uuid))
@@ -241,6 +255,7 @@ const lockVisibleGroupMessageForReadQuery = `
 SELECT m.sender_id
 FROM messages m
 JOIN circle_members cm ON cm.circle_id = m.circle_id AND cm.user_id = $2::uuid
+JOIN users actor ON actor.id = cm.user_id AND actor.deleted_at IS NULL
 WHERE m.circle_id = $1::uuid
   AND m.id = $3::uuid
   AND m.deleted_at IS NULL
@@ -256,6 +271,7 @@ SELECT m.sender_id
 FROM messages m
 JOIN circle_members cm_a ON cm_a.user_id = m.sender_id
 JOIN circle_members cm_b ON cm_b.circle_id = cm_a.circle_id AND cm_b.user_id = $1::uuid
+JOIN users actor ON actor.id = cm_b.user_id AND actor.deleted_at IS NULL
 JOIN circles c ON c.id = cm_a.circle_id AND c.is_archived = FALSE
 WHERE m.id = $3::uuid
 	AND m.circle_id IS NULL
@@ -289,6 +305,7 @@ JOIN messages m ON m.id = mr.message_id
 JOIN circle_members sender ON sender.circle_id = m.circle_id AND sender.user_id = m.sender_id
 JOIN circle_members reader ON reader.circle_id = m.circle_id AND reader.user_id = mr.user_id
 WHERE m.id = $1::uuid AND m.sender_id = $2::uuid AND m.circle_id IS NOT NULL
+  AND EXISTS (SELECT 1 FROM users actor WHERE actor.id = $2::uuid AND actor.deleted_at IS NULL)
   AND mr.user_id <> m.sender_id
 	AND m.sent_at >= reader.joined_at
 ORDER BY mr.read_at, mr.user_id`
@@ -298,6 +315,7 @@ SELECT mr.message_id, mr.user_id, mr.read_at
 FROM message_reads mr
 JOIN messages m ON m.id = mr.message_id
 WHERE m.id = $1::uuid AND m.sender_id = $2::uuid AND m.circle_id IS NULL
+  AND EXISTS (SELECT 1 FROM users actor WHERE actor.id = $2::uuid AND actor.deleted_at IS NULL)
   AND mr.user_id = m.dm_recipient_id
   AND EXISTS (
     SELECT 1
@@ -421,12 +439,15 @@ WHERE cm_a.user_id = $1::uuid
   )
  LIMIT 1`
 
+const findActorQualifyingDMCircleQuery = `SELECT circle_id FROM (` + findQualifyingDMCircleQuery + `) eligible WHERE EXISTS (SELECT 1 FROM users actor WHERE actor.id = $1::uuid AND actor.deleted_at IS NULL)`
+
 // lockQualifyingDMCircleQuery serializes a direct mutation with membership,
 // role, and archive changes by locking the qualifying circle and both member
 // rows in the caller's transaction.
 const lockQualifyingDMCircleQuery = `
 SELECT cm_a.circle_id
 FROM circle_members cm_a
+JOIN users actor ON actor.id = cm_a.user_id AND actor.deleted_at IS NULL
 JOIN circle_members cm_b ON cm_b.circle_id = cm_a.circle_id AND cm_b.user_id = $2::uuid
 JOIN circles c ON c.id = cm_a.circle_id
 WHERE cm_a.user_id = $1::uuid

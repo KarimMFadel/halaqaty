@@ -326,14 +326,23 @@ func main() {
 		nil,
 		nil,
 	)
-	// F-006 reminder staleness gate (ADR-027 §3): session reminders recheck
-	// their source eligibility before every send attempt; a
-	// stale reminder is suppressed with DeliveryExpired while its history row
-	// stays retained and unread.
+	// Recheck volatile sources before every attempt while retaining history.
 	reminderRecheck := scheduling.ReminderEligibilityRecheck(scheduleRepo)
 	notificationDispatcher.EligibilityRecheck = func(ctx context.Context, intent notifications.DispatchIntent) (bool, error) {
+		if intent.Type == notifications.EventGroupMessage || intent.Type == notifications.EventPrivateMessage {
+			return chatRepo.NotificationEligibilityRecheck(ctx, intent)
+		}
 		if intent.Type == notifications.EventCircleInvitation {
 			return rbacRepo.InvitationEligibilityRecheck(ctx, intent)
+		}
+		if intent.Type == notifications.EventStudentJoinedCircle {
+			return rbacRepo.StudentJoinedCircleEligibilityRecheck(ctx, intent)
+		}
+		if intent.Type == notifications.EventSessionStarted || intent.Type == notifications.EventSessionEnded {
+			if liveSessionRepo == nil {
+				return false, errors.New("session eligibility repository unavailable")
+			}
+			return liveSessionRepo.LifecycleNotificationEligibilityRecheck(ctx, intent)
 		}
 		return reminderRecheck(ctx, intent)
 	}
@@ -341,7 +350,12 @@ func main() {
 	// The REST handler serves history/read-state; the notifier publishes
 	// best-effort unread-count hints over the user-targeted hub seam while
 	// REST stays authoritative (contracts/realtime.md).
-	notificationHandler := notifications.NewHandler(notificationRepo, notifications.NewNotifier(realtimeHub))
+	notificationNotifier := notifications.NewNotifier(realtimeHub, notificationSessionValidator(sessionRepo))
+	creationSignals := notifications.NewCreationSignals(pool, notificationNotifier)
+	notificationRepo.SetCreationSignals(creationSignals)
+	scheduleRepo.SetNotificationTransactionWrapper(notificationRepo.WrapCreationTx)
+	sessionRepo.SetNotificationTransactionWrapper(notificationRepo.WrapCreationTx)
+	notificationHandler := notifications.NewHandler(notificationRepo, notificationNotifier)
 
 	mwSet := apirouter.MiddlewareSet{
 		Auth:                  authMW,
@@ -392,6 +406,7 @@ func main() {
 	quit := make(chan os.Signal, 1)
 	signal.Notify(quit, syscall.SIGTERM, syscall.SIGINT)
 	reconcilerCtx, stopReconciler := context.WithCancel(context.Background())
+	go creationSignals.Run(reconcilerCtx)
 	defer stopReconciler()
 	if pending, err := accountDeletion.ReconcilePending(reconcilerCtx, 50); err != nil {
 		logger.Error("account deletion reconciliation failed", "error", err)

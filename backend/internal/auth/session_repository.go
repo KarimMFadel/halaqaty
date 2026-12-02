@@ -41,6 +41,7 @@ var (
 type SessionRepository struct {
 	pool                   *pgxpool.Pool
 	managerNoticeProjector ManagerNoticeProjector
+	wrapNotificationTx     func(pgx.Tx) pgx.Tx
 }
 
 // NewSessionRepository constructs a session repository.

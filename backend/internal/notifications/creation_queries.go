@@ -27,3 +27,7 @@ SELECT id
 FROM notifications
 WHERE user_id = $1 AND type = $2 AND source_event_id = $3
 `
+
+const notifyCreatedQuery = `SELECT pg_notify('notification_created', $1)`
+
+const listenCreatedQuery = `LISTEN notification_created`

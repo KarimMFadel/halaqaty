@@ -262,6 +262,7 @@ func (r *Repository) WithinTransaction(ctx context.Context, fn func(Store) error
 	if err != nil {
 		return fmt.Errorf("begin circle transaction: %w", err)
 	}
+	tx = r.notifications.WrapCreationTx(tx)
 	defer func() { _ = tx.Rollback(ctx) }()
 
 	if err := fn(&Repository{q: tx, notifications: r.notifications}); err != nil {

@@ -262,6 +262,84 @@ func TestRepository_RoleInCircle_ReturnsRoleForMembersOnly(t *testing.T) {
 	}
 }
 
+func TestRepository_ClosedUserCannotListCirclesOrInvitations(t *testing.T) {
+	repo := newIntegrationRepository(t)
+	ctx := context.Background()
+	_, file, _, ok := runtime.Caller(0)
+	if !ok {
+		t.Fatal("locate test")
+	}
+	migration, err := os.ReadFile(filepath.Join(filepath.Dir(file), "..", "..", "migrations", "000022_circle_invitations.up.sql"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := repo.pool.Exec(ctx, string(migration)); err != nil {
+		t.Fatal(err)
+	}
+	teacher := seedIntegrationUser(t, repo, "list-teacher")
+	user := seedIntegrationUser(t, repo, "list-closed")
+	circle := seedIntegrationCircle(t, repo, "List Circle", teacher, "HLQ-LIST1")
+	seedIntegrationMember(t, repo, circle, teacher, RoleTeacher)
+	seedIntegrationMember(t, repo, circle, user, RoleStudent)
+	if _, err := repo.pool.Exec(ctx, `INSERT INTO circle_invitations (circle_id, inviter_user_id, recipient_user_id, role) VALUES ($1::uuid, $2::uuid, $3::uuid, 'student')`, circle, teacher, user); err != nil {
+		t.Fatal(err)
+	}
+	check := func(want int) {
+		t.Helper()
+		circles, err := repo.ListUserCircles(ctx, user, "")
+		if err != nil || len(circles) != want {
+			t.Errorf("circles = %v, %v; want %d", circles, err, want)
+		}
+		invitations, err := repo.ListPendingUserInvitations(ctx, user)
+		if err != nil || len(invitations) != want {
+			t.Errorf("invitations = %v, %v; want %d", invitations, err, want)
+		}
+	}
+	check(1)
+	if _, err := repo.pool.Exec(ctx, `UPDATE users SET deleted_at = NOW() WHERE id = $1::uuid`, user); err != nil {
+		t.Fatal(err)
+	}
+	check(0)
+}
+func TestService_ClosedTeacherCannotRefreshInvite(t *testing.T) {
+	repo := newIntegrationRepository(t)
+	ctx := context.Background()
+	teacher := seedIntegrationUser(t, repo, "closed-refresh")
+	circle := seedIntegrationCircle(t, repo, "Closed Refresh Circle", teacher, "HLQ-CLSR1")
+	seedIntegrationMember(t, repo, circle, teacher, RoleTeacher)
+	if _, err := repo.pool.Exec(ctx, `UPDATE users SET deleted_at = NOW() WHERE id = $1::uuid`, teacher); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := NewService(repo, nil).RefreshInviteCode(ctx, teacher, circle); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("refresh error = %v, want forbidden", err)
+	}
+}
+func TestRepository_ClosedUserHasNoMembershipAuthorization(t *testing.T) {
+	repo := newIntegrationRepository(t)
+	ctx := context.Background()
+	user := seedIntegrationUser(t, repo, "closed-auth")
+	circle := seedIntegrationCircle(t, repo, "Closed Auth Circle", user, "HLQ-CLSA1")
+	seedIntegrationMember(t, repo, circle, user, RoleTeacher)
+	if _, err := repo.pool.Exec(ctx, `UPDATE users SET deleted_at = NOW() WHERE id = $1::uuid`, user); err != nil {
+		t.Fatal(err)
+	}
+	if role, err := repo.RoleInCircle(ctx, circle, user); err != nil || role != "" {
+		t.Errorf("RoleInCircle = %q, %v; want empty role", role, err)
+	}
+	if role, err := repo.ActiveRoleInCircle(ctx, circle, user); err != nil || role != "" {
+		t.Errorf("ActiveRoleInCircle = %q, %v; want empty role", role, err)
+	}
+	if member, err := repo.IsMember(ctx, circle, user); err != nil || member {
+		t.Errorf("IsMember = %v, %v; want false", member, err)
+	}
+	if ids, err := repo.ListCircleIDs(ctx, user); err != nil || len(ids) != 0 {
+		t.Errorf("ListCircleIDs = %v, %v; want none", ids, err)
+	}
+	if _, err := repo.MembershipStartedAt(ctx, circle, user); err == nil {
+		t.Error("MembershipStartedAt succeeded for closed user")
+	}
+}
+
 // TestRepository_ActiveRoleInCircle_ArchivedCircle pins the archived predicate
 // against real PostgreSQL: RoleInCircle keeps answering for a retained member
 // of an archived circle (membership-only reads and moderation), while
@@ -771,5 +849,35 @@ func TestInvitationNotificationTransactionAndEligibility(t *testing.T) {
 	}
 	if err := repo.pool.QueryRow(ctx, `SELECT count(*) FROM circle_invitations WHERE circle_id=$1`, circle).Scan(&count); err != nil || count != 1 {
 		t.Fatalf("invitations after rollback=%d err=%v", count, err)
+	}
+}
+
+func TestStudentJoinedCircleNotificationEligibility(t *testing.T) {
+	repo := newIntegrationRepository(t)
+	ctx := context.Background()
+	teacher := seedIntegrationUser(t, repo, "join-eligible-teacher")
+	circle := seedIntegrationCircle(t, repo, "Join eligibility", teacher, "HLQ-JEL01")
+	seedIntegrationMember(t, repo, circle, teacher, RoleTeacher)
+	intent := notifications.DispatchIntent{Type: notifications.EventStudentJoinedCircle, UserID: uuid.MustParse(teacher), SourceRef: notifications.SourceRef{Type: notifications.SourceCircle, ID: uuid.MustParse(circle)}}
+	check := func(want bool) {
+		t.Helper()
+		got, err := repo.StudentJoinedCircleEligibilityRecheck(ctx, intent)
+		if err != nil || got != want {
+			t.Fatalf("eligible=%v err=%v want=%v", got, err, want)
+		}
+	}
+	check(true)
+	if _, err := repo.pool.Exec(ctx, `UPDATE circle_members SET role='student' WHERE circle_id=$1 AND user_id=$2`, circle, teacher); err != nil {
+		t.Fatal(err)
+	}
+	check(false)
+	if _, err := repo.pool.Exec(ctx, `DELETE FROM circle_members WHERE circle_id=$1 AND user_id=$2`, circle, teacher); err != nil {
+		t.Fatal(err)
+	}
+	check(false)
+	canceled, cancel := context.WithCancel(ctx)
+	cancel()
+	if ok, err := repo.StudentJoinedCircleEligibilityRecheck(canceled, intent); err == nil || ok {
+		t.Fatalf("canceled query eligible=%v err=%v", ok, err)
 	}
 }

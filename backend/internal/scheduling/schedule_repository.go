@@ -78,8 +78,14 @@ type OccurrenceException struct {
 
 // Repository is the PostgreSQL persistence boundary for F-006 schedules.
 type Repository struct {
-	pool *pgxpool.Pool
-	tx   dbQuerier
+	pool               *pgxpool.Pool
+	tx                 dbQuerier
+	wrapNotificationTx func(pgx.Tx) pgx.Tx
+}
+
+// SetNotificationTransactionWrapper enables post-commit notification signals.
+func (r *Repository) SetNotificationTransactionWrapper(wrap func(pgx.Tx) pgx.Tx) {
+	r.wrapNotificationTx = wrap
 }
 
 // NewScheduleRepository constructs a schedule repository on a pgx pool.
@@ -235,19 +241,39 @@ func (r *Repository) UpsertException(ctx context.Context, exception OccurrenceEx
 	if err := validateException(exception); err != nil {
 		return OccurrenceException{}, err
 	}
-	row := r.querier().QueryRow(ctx, upsertOccurrenceExceptionQuery,
-		exception.ScheduleID,
-		exception.OriginalLocalDate,
-		optionalDate(exception.ReplacementLocalDate),
-		optionalClock(exception.ReplacementStartLocalTime),
-		optionalClock(exception.ReplacementEndLocalTime),
-		optionalDuration(exception.ReplacementDurationMinutes),
-		nullableString(exception.ReplacementTitle),
-		exception.CancelledAt,
-		exception.UpdatedBy,
-	)
-	if err := row.Scan(&exception.SeriesVersion, &exception.Version, &exception.CreatedAt, &exception.UpdatedAt); err != nil {
-		return OccurrenceException{}, fmt.Errorf("upsert occurrence exception: %w", err)
+	err := r.withTx(ctx, func(q dbQuerier) error {
+		// Service transactions already hold circle access before entering this method.
+		if r.tx == nil {
+			var id string
+			if err := q.QueryRow(ctx, lockExceptionActorQuery, exception.UpdatedBy).Scan(&id); err != nil {
+				return fmt.Errorf("lock exception actor: %w", err)
+			}
+			if err := q.QueryRow(ctx, lockExceptionCircleQuery, exception.ScheduleID).Scan(&id); err != nil {
+				return fmt.Errorf("lock exception circle: %w", err)
+			}
+		}
+		var id string
+		if err := q.QueryRow(ctx, lockExceptionScheduleQuery, exception.ScheduleID).Scan(&id); err != nil {
+			return fmt.Errorf("lock exception schedule: %w", err)
+		}
+		row := q.QueryRow(ctx, upsertOccurrenceExceptionQuery,
+			exception.ScheduleID,
+			exception.OriginalLocalDate,
+			optionalDate(exception.ReplacementLocalDate),
+			optionalClock(exception.ReplacementStartLocalTime),
+			optionalClock(exception.ReplacementEndLocalTime),
+			optionalDuration(exception.ReplacementDurationMinutes),
+			nullableString(exception.ReplacementTitle),
+			exception.CancelledAt,
+			exception.UpdatedBy,
+		)
+		if err := row.Scan(&exception.SeriesVersion, &exception.Version, &exception.CreatedAt, &exception.UpdatedAt); err != nil {
+			return fmt.Errorf("upsert occurrence exception: %w", err)
+		}
+		return nil
+	})
+	if err != nil {
+		return OccurrenceException{}, err
 	}
 	return exception, nil
 }

@@ -32,6 +32,7 @@ func (r *Repository) Create(ctx context.Context, input CreateInput) (uuid.UUID, 
 	if err != nil {
 		return uuid.Nil, false, fmt.Errorf("begin notification creation: %w", err)
 	}
+	tx = r.WrapCreationTx(tx)
 	defer func() { _ = tx.Rollback(ctx) }()
 
 	id, inserted, err := CreateInTx(ctx, tx, input)
@@ -88,6 +89,9 @@ func CreateInTx(ctx context.Context, tx pgx.Tx, input CreateInput) (uuid.UUID, b
 	}
 	if err != nil {
 		return uuid.Nil, false, fmt.Errorf("insert notification projection: %w", err)
+	}
+	if tracked, ok := tx.(interface{ record(uuid.UUID, uuid.UUID) }); ok {
+		tracked.record(input.RecipientID, id)
 	}
 	return id, true, nil
 }

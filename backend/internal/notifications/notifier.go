@@ -21,13 +21,14 @@ var _ userEventSender = (*realtime.Hub)(nil)
 // realtime transport. Hints are best-effort: REST history stays authoritative
 // and delivery may be duplicated or missed, so events carry no dedupe id.
 type Notifier struct {
-	sender userEventSender
+	sender       userEventSender
+	sessionValid func(context.Context, string, string) (bool, error)
 }
 
 // NewNotifier constructs a realtime notifier. A nil sender disables
 // publication; NotifyReadState then becomes a no-op.
-func NewNotifier(sender userEventSender) *Notifier {
-	return &Notifier{sender: sender}
+func NewNotifier(sender userEventSender, sessionValid func(context.Context, string, string) (bool, error)) *Notifier {
+	return &Notifier{sender: sender, sessionValid: sessionValid}
 }
 
 // NotifyReadState publishes the authoritative unread count after a read-state
@@ -51,8 +52,11 @@ func (n *Notifier) NotifyReadState(ctx context.Context, userID string, notificat
 	delivery := realtime.AuthorizedDelivery{
 		EventID: "",
 		Payload: envelope,
-		Authorize: func(_ context.Context, connection realtime.ConnectionIdentity) (bool, error) {
-			return connection.UserID == userID, nil
+		Authorize: func(ctx context.Context, connection realtime.ConnectionIdentity) (bool, error) {
+			if connection.UserID != userID || connection.SessionID == "" || n.sessionValid == nil {
+				return false, nil
+			}
+			return n.sessionValid(ctx, connection.SessionID, connection.UserID)
 		},
 	}
 	return n.sender.SendToUsers(ctx, []string{userID}, delivery)

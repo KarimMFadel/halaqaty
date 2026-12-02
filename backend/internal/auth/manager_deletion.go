@@ -20,6 +20,11 @@ func (r *SessionRepository) SetManagerNoticeProjector(projector ManagerNoticePro
 	r.managerNoticeProjector = projector
 }
 
+// SetNotificationTransactionWrapper enables post-commit notification signals.
+func (r *SessionRepository) SetNotificationTransactionWrapper(wrap func(pgx.Tx) pgx.Tx) {
+	r.wrapNotificationTx = wrap
+}
+
 // SupervisorHandoff records the supervisor explicitly selected for one owned circle.
 type SupervisorHandoff struct {
 	CircleID         uuid.UUID
@@ -57,6 +62,9 @@ func (r *SessionRepository) CloseManagerAccount(ctx context.Context, userID stri
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
 		return "", fmt.Errorf("begin manager closure transaction: %w", err)
+	}
+	if r.wrapNotificationTx != nil {
+		tx = r.wrapNotificationTx(tx)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 

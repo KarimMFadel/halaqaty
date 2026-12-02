@@ -31,6 +31,7 @@ SELECT cm.role
 FROM sessions s
 JOIN circles c ON c.id = s.circle_id AND NOT c.is_archived
 JOIN circle_members cm ON cm.circle_id = s.circle_id AND cm.user_id = $2::uuid
+JOIN users actor ON actor.id = cm.user_id AND actor.deleted_at IS NULL
 WHERE s.id = $1::uuid AND s.status = 'active'
 FOR KEY SHARE OF cm
 `
@@ -91,9 +92,10 @@ FOR UPDATE OF s, c
 `
 
 const lockAttendanceCorrectionMemberQuery = `
-SELECT role FROM circle_members
-WHERE circle_id = $1::uuid AND user_id = $2::uuid
-FOR KEY SHARE
+SELECT cm.role FROM circle_members cm
+JOIN users actor ON actor.id = cm.user_id AND actor.deleted_at IS NULL
+WHERE cm.circle_id = $1::uuid AND cm.user_id = $2::uuid
+FOR KEY SHARE OF cm
 `
 
 const lockAttendanceCorrectionReplayQuery = `
@@ -142,6 +144,7 @@ SELECT s.status, c.is_archived, cm.role
 FROM sessions s
 JOIN circles c ON c.id = s.circle_id
 JOIN circle_members cm ON cm.circle_id = s.circle_id AND cm.user_id = $2::uuid
+JOIN users actor ON actor.id = cm.user_id AND actor.deleted_at IS NULL
 WHERE s.id = $1::uuid
 FOR KEY SHARE OF cm
 `

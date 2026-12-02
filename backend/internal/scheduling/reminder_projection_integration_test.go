@@ -13,6 +13,7 @@ import (
 	"github.com/KarimMFadel/halaqaty/backend/internal/auth"
 	"github.com/KarimMFadel/halaqaty/backend/internal/notifications"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -545,5 +546,344 @@ WHERE type = 'session_reminder' AND source_ref_id = $1`, f2.circleID).Scan(&expi
 	}
 	if expired != 2 || unread != 2 {
 		t.Fatalf("expired=%d unread=%d, want history rows retained unread and suppressed", expired, unread)
+	}
+}
+
+func TestReminderEligibilityRecheckRejectsDepartedMember(t *testing.T) {
+	ctx := context.Background()
+	f := seedReminderFixtureWithLead(t, ctx, 21*time.Minute, 0)
+	schedules, err := f.sched.ListSchedulesForReminders(ctx)
+	if err != nil || len(schedules) != 1 {
+		t.Fatalf("schedules=%v err=%v", schedules, err)
+	}
+	schedule := schedules[0]
+	circleID := uuid.MustParse(schedule.CircleID)
+	intent := notifications.DispatchIntent{Type: notifications.EventSessionReminder, UserID: f.student,
+		SourceRef:     notifications.SourceRef{Type: notifications.SourceCircle, ID: circleID},
+		SourceEventID: ReminderSourceEventID(schedule.ID, f.startAt, schedule.CurrentVersion, 30*time.Minute)}
+	recheck := ReminderEligibilityRecheck(f.sched)
+	if ok, err := recheck(ctx, intent); err != nil || !ok {
+		t.Fatalf("initial eligibility=%v err=%v", ok, err)
+	}
+	if _, err := f.pool.Exec(ctx, `DELETE FROM circle_members WHERE circle_id=$1 AND user_id=$2`, circleID, f.student); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := recheck(ctx, intent); err != nil || ok {
+		t.Fatalf("departed eligibility=%v err=%v", ok, err)
+	}
+	canceled, cancel := context.WithCancel(ctx)
+	cancel()
+	if ok, err := recheck(canceled, intent); err == nil || ok {
+		t.Fatalf("canceled query: eligible=%v err=%v", ok, err)
+	}
+}
+
+func TestReminderDispatchSuppressesAfterCircleArchived(t *testing.T) {
+	ctx := context.Background()
+	f := seedReminderFixtureWithLead(t, ctx, 21*time.Minute, 0)
+	sender := &reminderRecordingSender{}
+	authRepo := auth.NewSessionRepository(f.pool)
+	dispatcher := notifications.NewDispatcher(f.notices, sender, authRepo, &notifications.NotificationMetrics{}, time.Now, nil)
+	dispatcher.EligibilityRecheck = ReminderEligibilityRecheck(f.sched)
+	if count, err := f.scanner.EnqueueDueReminders(ctx, f.scanNow); err != nil || count != 2 {
+		t.Fatalf("enqueued=%d err=%v", count, err)
+	}
+	for _, member := range []uuid.UUID{f.teacher, f.student} {
+		if err := f.notices.UpdatePreferences(ctx, member.String(), nil, &notifications.QuietHoursUpdate{Enabled: false, StartLocal: "22:00", EndLocal: "07:00"}); err != nil {
+			t.Fatal(err)
+		}
+		if err := authRepo.UpsertDeviceToken(ctx, member.String(), "archive-"+member.String(), "android", nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := f.pool.Exec(ctx, `UPDATE circles SET is_archived = TRUE WHERE id = $1`, f.circleID); err != nil {
+		t.Fatal(err)
+	}
+	if err := dispatcher.DispatchDue(ctx, 10); err != nil {
+		t.Fatal(err)
+	}
+	if len(sender.sent) != 0 {
+		t.Fatalf("provider sends after archive=%d, want 0", len(sender.sent))
+	}
+	var expired, unread int
+	if err := f.pool.QueryRow(ctx, `SELECT COUNT(*) FILTER (WHERE delivery_state = 'expired'), COUNT(*) FILTER (WHERE is_read = FALSE) FROM notifications WHERE type = 'session_reminder' AND source_ref_id = $1`, f.circleID).Scan(&expired, &unread); err != nil {
+		t.Fatal(err)
+	}
+	if expired != 2 || unread != 2 {
+		t.Fatalf("expired=%d unread=%d, want 2 and 2", expired, unread)
+	}
+}
+
+func TestReminderScannerDoesNotEnqueueAfterArchive(t *testing.T) {
+	ctx := context.Background()
+	f := seedReminderFixtureWithLead(t, ctx, 21*time.Minute, 0)
+	if count, err := f.scanner.EnqueueDueReminders(ctx, f.scanNow); err != nil || count != 2 {
+		t.Fatalf("initial enqueued=%d err=%v", count, err)
+	}
+	if _, err := f.pool.Exec(ctx, `UPDATE circles SET is_archived=TRUE WHERE id=$1`, f.circleID); err != nil {
+		t.Fatal(err)
+	}
+	// The next configured offset is due after archive and has a new source identity.
+	if count, err := f.scanner.EnqueueDueReminders(ctx, f.startAt.Add(-14*time.Minute)); err != nil || count != 0 {
+		t.Fatalf("archived enqueued=%d err=%v", count, err)
+	}
+	if count := reminderRowCount(t, ctx, f.pool, f.circleID.String(), nil); count != 2 {
+		t.Fatalf("retained history=%d, want 2", count)
+	}
+}
+
+func TestReminderCreationRechecksArchiveInsideTransaction(t *testing.T) {
+	ctx := context.Background()
+	f := seedReminderFixtureWithLead(t, ctx, 21*time.Minute, 0)
+	schedules, err := f.sched.ListSchedulesForReminders(ctx)
+	if err != nil || len(schedules) != 1 {
+		t.Fatalf("schedules=%v err=%v", schedules, err)
+	}
+	if _, err := f.pool.Exec(ctx, `UPDATE circles SET is_archived=TRUE WHERE id=$1`, f.circleID); err != nil {
+		t.Fatal(err)
+	}
+	due := []dueReminder{{reminder: ReminderEligibility{ScheduleID: schedules[0].ID, OriginalLocalDate: f.startAt, Version: 1, Offset: 30 * time.Minute, NotifyAt: f.startAt.Add(-30 * time.Minute)}, expiry: f.startAt}}
+	count, err := f.sched.createReminderNotifications(ctx, f.circleID.String(), due, []uuid.UUID{f.student})
+	if err != nil || count != 0 {
+		t.Fatalf("created=%d err=%v, want 0", count, err)
+	}
+	if count := reminderRowCount(t, ctx, f.pool, f.circleID.String(), nil); count != 0 {
+		t.Fatalf("history=%d, want 0", count)
+	}
+}
+
+func TestReminderCreationRechecksMembershipAfterCircleLock(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	f := seedReminderFixtureWithLead(t, ctx, 21*time.Minute, 0)
+	schedules, err := f.sched.ListSchedulesForReminders(ctx)
+	if err != nil || len(schedules) != 1 {
+		t.Fatalf("schedules=%v err=%v", schedules, err)
+	}
+	due := []dueReminder{{reminder: ReminderEligibility{ScheduleID: schedules[0].ID, OriginalLocalDate: f.startAt, Version: 1, Offset: 30 * time.Minute, NotifyAt: f.startAt.Add(-30 * time.Minute)}, expiry: f.startAt}}
+	tx, err := f.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(context.Background()) }()
+	if _, err := tx.Exec(ctx, `SELECT id FROM circles WHERE id=$1 FOR UPDATE`, f.circleID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM circle_members WHERE circle_id=$1 AND user_id=$2`, f.circleID, f.student); err != nil {
+		t.Fatal(err)
+	}
+	pid := captureReminderPID(f.sched)
+	done := make(chan error, 1)
+	go func() {
+		_, err := f.sched.createReminderNotifications(ctx, f.circleID.String(), due, []uuid.UUID{f.student})
+		done <- err
+	}()
+	waitReminderLockWait(t, ctx, f.pool, <-pid)
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if count := reminderRowCount(t, ctx, f.pool, f.circleID.String(), nil); count != 0 {
+		t.Fatalf("removed member history=%d, want 0", count)
+	}
+}
+
+func waitReminderLockWait(t *testing.T, ctx context.Context, pool *pgxpool.Pool, pid int32) {
+	t.Helper()
+	ticker := time.NewTicker(10 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		var waiting bool
+		if err := pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE pid=$1 AND wait_event_type='Lock')`, pid).Scan(&waiting); err != nil {
+			t.Fatal(err)
+		}
+		if waiting {
+			return
+		}
+		select {
+		case <-ctx.Done():
+			t.Fatal("reminder transaction did not block on lock")
+		case <-ticker.C:
+		}
+	}
+}
+
+func TestReminderCreationDoesNotDeadlockManagerClosureLockOrder(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	f := seedReminderFixtureWithLead(t, ctx, 21*time.Minute, 0)
+	schedules, err := f.sched.ListSchedulesForReminders(ctx)
+	if err != nil || len(schedules) != 1 {
+		t.Fatalf("schedules=%v err=%v", schedules, err)
+	}
+	due := []dueReminder{{reminder: ReminderEligibility{ScheduleID: schedules[0].ID, OriginalLocalDate: f.startAt, Version: 1, Offset: 30 * time.Minute, NotifyAt: f.startAt.Add(-30 * time.Minute)}, expiry: f.startAt}}
+	tx, err := f.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(context.Background()) }()
+	if _, err := tx.Exec(ctx, `SELECT id FROM users WHERE id=$1 FOR UPDATE`, f.teacher); err != nil {
+		t.Fatal(err)
+	}
+	pid := captureReminderPID(f.sched)
+	done := make(chan error, 1)
+	go func() {
+		_, err := f.sched.createReminderNotifications(ctx, f.circleID.String(), due, []uuid.UUID{f.teacher})
+		done <- err
+	}()
+	waitReminderLockWait(t, ctx, f.pool, <-pid)
+	if _, err := tx.Exec(ctx, `UPDATE circles SET is_archived=TRUE WHERE id=$1`, f.circleID); err != nil {
+		t.Fatalf("archive while user locked: %v", err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if count := reminderRowCount(t, ctx, f.pool, f.circleID.String(), nil); count != 0 {
+		t.Fatalf("archived circle history=%d, want 0", count)
+	}
+}
+
+func captureReminderPID(repo *Repository) <-chan int32 {
+	pids := make(chan int32, 1)
+	repo.wrapNotificationTx = func(tx pgx.Tx) pgx.Tx {
+		var pid int32
+		if err := tx.QueryRow(context.Background(), `SELECT pg_backend_pid()`).Scan(&pid); err != nil {
+			pids <- 0
+		} else {
+			pids <- pid
+		}
+		return tx
+	}
+	return pids
+}
+
+func TestReminderCreationRechecksOccurrenceAfterMutation(t *testing.T) {
+	for _, mutation := range []string{"cancel", "supersede"} {
+		t.Run(mutation, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			defer cancel()
+			f := seedReminderFixtureWithLead(t, ctx, 21*time.Minute, 0)
+			schedules, err := f.sched.ListSchedulesForReminders(ctx)
+			if err != nil || len(schedules) != 1 {
+				t.Fatalf("schedules=%v err=%v", schedules, err)
+			}
+			schedule := schedules[0]
+			revisions, err := f.sched.LoadRevisions(ctx, []string{schedule.ID})
+			if err != nil {
+				t.Fatal(err)
+			}
+			due := []dueReminder{{reminder: ReminderEligibility{ScheduleID: schedule.ID, OriginalLocalDate: f.startAt, Version: 1, Offset: 30 * time.Minute, NotifyAt: f.startAt.Add(-30 * time.Minute)}, expiry: f.startAt}}
+			tx, err := f.pool.Begin(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = tx.Rollback(context.Background()) }()
+			if _, err := tx.Exec(ctx, `SELECT id FROM schedules WHERE id=$1 FOR UPDATE`, schedule.ID); err != nil {
+				t.Fatal(err)
+			}
+			txRepo := &Repository{pool: f.pool, tx: tx}
+			if mutation == "cancel" {
+				if _, err := txRepo.UpsertException(ctx, OccurrenceException{ScheduleID: schedule.ID, OriginalLocalDate: civilOf(f.startAt), CancelledAt: &f.scanNow, UpdatedBy: f.teacher.String()}); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				record := revisions[schedule.ID][0]
+				if _, err := txRepo.AppendRevision(ctx, schedule.ID, schedule.CurrentVersion, record); err != nil {
+					t.Fatal(err)
+				}
+			}
+			pid := captureReminderPID(f.sched)
+			done := make(chan error, 1)
+			go func() {
+				_, err := f.sched.createReminderNotifications(ctx, f.circleID.String(), due, []uuid.UUID{f.student})
+				done <- err
+			}()
+			waitReminderScheduleLockWait(t, ctx, f.pool, <-pid)
+			if err := tx.Commit(ctx); err != nil {
+				t.Fatal(err)
+			}
+			if err := <-done; err != nil {
+				t.Fatal(err)
+			}
+			if count := reminderRowCount(t, ctx, f.pool, f.circleID.String(), nil); count != 0 {
+				t.Fatalf("stale %s reminders=%d, want 0", mutation, count)
+			}
+		})
+	}
+}
+
+func waitReminderScheduleLockWait(t *testing.T, ctx context.Context, pool *pgxpool.Pool, pid int32) {
+	t.Helper()
+	ticker := time.NewTicker(10 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		var waiting bool
+		if err := pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE pid=$1 AND wait_event_type='Lock' AND query LIKE '%FROM schedules WHERE id%FOR SHARE%')`, pid).Scan(&waiting); err != nil {
+			t.Fatal(err)
+		}
+		if waiting {
+			return
+		}
+		select {
+		case <-ctx.Done():
+			t.Fatal("reminder did not wait on schedule lock")
+		case <-ticker.C:
+		}
+	}
+}
+
+func TestStandaloneExceptionSerializesWithReminderScheduleLock(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	f := seedReminderFixtureWithLead(t, ctx, 21*time.Minute, 0)
+	schedules, err := f.sched.ListSchedulesForReminders(ctx)
+	if err != nil || len(schedules) != 1 {
+		t.Fatalf("schedules=%v err=%v", schedules, err)
+	}
+	tx, err := f.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(context.Background()) }()
+	var blockerPID int32
+	if err := tx.QueryRow(ctx, `SELECT pg_backend_pid()`).Scan(&blockerPID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(ctx, `SELECT id FROM schedules WHERE id=$1 FOR SHARE`, schedules[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() {
+		_, err := f.sched.UpsertException(ctx, OccurrenceException{ScheduleID: schedules[0].ID, OriginalLocalDate: civilOf(f.startAt), CancelledAt: &f.scanNow, UpdatedBy: f.teacher.String()})
+		done <- err
+	}()
+	ticker := time.NewTicker(10 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		var blocked bool
+		if err := f.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid)))`, blockerPID).Scan(&blocked); err != nil {
+			t.Fatal(err)
+		}
+		if blocked {
+			break
+		}
+		select {
+		case err := <-done:
+			t.Fatalf("exception bypassed schedule lock: %v", err)
+		case <-ctx.Done():
+			t.Fatal("exception never waited on schedule")
+		case <-ticker.C:
+		}
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
 	}
 }

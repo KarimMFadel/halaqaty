@@ -4,9 +4,10 @@ package rbac
 // membership in an archived circle. It backs membership-only authorization
 // such as moderation and reads of a lingering active session.
 const circleMemberRoleQuery = `
-SELECT role
-FROM circle_members
-WHERE circle_id = $1::uuid AND user_id = $2::uuid
+SELECT cm.role
+FROM circle_members cm
+JOIN users u ON u.id = cm.user_id AND u.deleted_at IS NULL
+WHERE cm.circle_id = $1::uuid AND cm.user_id = $2::uuid
 LIMIT 1`
 
 // activeCircleMemberRoleQuery returns the membership role only while the
@@ -16,15 +17,17 @@ const activeCircleMemberRoleQuery = `
 SELECT cm.role
 FROM circle_members cm
 JOIN circles c ON c.id = cm.circle_id
+JOIN users u ON u.id = cm.user_id AND u.deleted_at IS NULL
 WHERE cm.circle_id = $1::uuid AND cm.user_id = $2::uuid
   AND c.is_archived = FALSE
 LIMIT 1`
 
 const circleIDsForUserQuery = `
-SELECT circle_id::text
-FROM circle_members
-WHERE user_id = $1::uuid
-ORDER BY circle_id`
+SELECT cm.circle_id::text
+FROM circle_members cm
+JOIN users u ON u.id = cm.user_id AND u.deleted_at IS NULL
+WHERE cm.user_id = $1::uuid
+ORDER BY cm.circle_id`
 
 // insertCircleQuery creates the circle row; the owner is stored in teacher_id.
 const insertCircleQuery = `
@@ -38,6 +41,7 @@ SELECT c.id::text, c.name, c.description, c.max_capacity,
        c.gender_restriction, c.language, c.created_at
 FROM circle_members cm
 JOIN circles c ON c.id = cm.circle_id
+JOIN users u ON u.id = cm.user_id AND u.deleted_at IS NULL
 WHERE cm.user_id = $1::uuid
   AND c.is_archived = FALSE
   AND ($2 = '' OR cm.role = $2)
@@ -142,13 +146,14 @@ UPDATE circles SET is_archived = TRUE, updated_at = NOW() WHERE id = $1::uuid
 
 // isMemberQuery checks if a user belongs to a circle, returning their role.
 const isMemberQuery = `
-SELECT role
-FROM circle_members
-WHERE circle_id = $1::uuid AND user_id = $2::uuid
+SELECT cm.role
+FROM circle_members cm
+JOIN users u ON u.id = cm.user_id AND u.deleted_at IS NULL
+WHERE cm.circle_id = $1::uuid AND cm.user_id = $2::uuid
 LIMIT 1
 `
 
-const membershipStartedAtQuery = `SELECT joined_at FROM circle_members WHERE circle_id = $1::uuid AND user_id = $2::uuid LIMIT 1`
+const membershipStartedAtQuery = `SELECT cm.joined_at FROM circle_members cm JOIN users u ON u.id = cm.user_id AND u.deleted_at IS NULL WHERE cm.circle_id = $1::uuid AND cm.user_id = $2::uuid LIMIT 1`
 
 const listCircleMembersQuery = `
 SELECT
@@ -223,6 +228,7 @@ SELECT i.id::text, i.circle_id::text, i.inviter_user_id::text, i.recipient_user_
        i.role, i.state, i.created_at, i.resolved_at
 FROM circle_invitations i
 JOIN circles c ON c.id = i.circle_id
+JOIN users u ON u.id = i.recipient_user_id AND u.deleted_at IS NULL
 WHERE i.recipient_user_id = $1::uuid AND i.state = 'pending' AND c.is_archived = FALSE
 ORDER BY i.created_at DESC, i.id DESC
 `

@@ -4,17 +4,18 @@ package scheduling
 // projection path: schedule enumeration, cancelled-exception narrowing and
 // recipient fan-out. Per repo convention SQL never lives inside methods.
 
-// listSchedulesForRemindersQuery reads every schedule: the projection work is
+// listSchedulesForRemindersQuery reads schedules in active circles: the projection work is
 // per-occurrence (stop boundary, cancellation, no-longer-generated dates are
 // all evaluated per date), so statements cannot prune schedules without
 // duplicating F-006 engine rules in SQL.
 // ponytail: loads all schedules each tick — fine at MVP scale (~50 concurrent
 // users); move to a start-time-bounded statement if schedule counts grow.
 const listSchedulesForRemindersQuery = `
-SELECT id::text, circle_id::text, created_by::text, current_version,
-       stopped_from_local_date, created_at, updated_at
-FROM schedules
-ORDER BY created_at, id
+SELECT s.id::text, s.circle_id::text, s.created_by::text, s.current_version,
+       s.stopped_from_local_date, s.created_at, s.updated_at
+FROM schedules s
+JOIN circles c ON c.id = s.circle_id AND c.is_archived = FALSE
+ORDER BY s.created_at, s.id
 `
 
 // listCancelledReminderExceptionsQuery narrows cancellation state to the
@@ -42,8 +43,33 @@ WHERE schedule_id = $1::uuid
 const listReminderRecipientsQuery = `
 SELECT cm.user_id
 FROM circle_members cm
+JOIN circles c ON c.id = cm.circle_id AND c.is_archived = FALSE
 JOIN users u ON u.id = cm.user_id
 WHERE cm.circle_id = $1::uuid
   AND u.deleted_at IS NULL
 ORDER BY cm.user_id
 `
+
+const reminderRecipientEligibleQuery = `
+SELECT EXISTS (
+ SELECT 1 FROM schedules s
+ JOIN circles c ON c.id = s.circle_id AND c.is_archived = FALSE
+ JOIN circle_members cm ON cm.circle_id = s.circle_id AND cm.user_id = $3
+ JOIN users u ON u.id = cm.user_id AND u.deleted_at IS NULL
+ WHERE s.id = $1 AND s.circle_id = $2
+)`
+
+const lockReminderCircleQuery = `SELECT is_archived FROM circles WHERE id = $1 FOR SHARE`
+
+const lockReminderUsersQuery = `
+SELECT id FROM users
+WHERE id = ANY($1::uuid[]) AND deleted_at IS NULL
+ORDER BY id FOR SHARE`
+
+const lockReminderMembersQuery = `
+SELECT user_id FROM circle_members
+WHERE circle_id = $1 AND user_id = ANY($2::uuid[])
+ORDER BY user_id FOR SHARE`
+
+const lockReminderScheduleQuery = `
+SELECT id FROM schedules WHERE id = $1 AND circle_id = $2 FOR SHARE`

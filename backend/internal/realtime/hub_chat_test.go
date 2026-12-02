@@ -238,3 +238,34 @@ func assertNoChatEvent(t *testing.T, conn interface {
 		t.Fatal("unauthorized connection received chat event")
 	}
 }
+
+func TestHubConnectionRetainsSessionAfterTicketExpires(t *testing.T) {
+	now := time.Now()
+	tickets := NewTicketService(hubTicketReader{circleID: chatCircleID1})
+	tickets.now = func() time.Time { return now }
+	hub := NewHub(tickets, nil)
+	server := httptest.NewServer(hub)
+	defer server.Close()
+	ticket, err := tickets.IssueForSession(context.Background(), "user-1", "backend-session")
+	if err != nil {
+		t.Fatal(err)
+	}
+	conn := dialHub(t, server, ticket.Token)
+	defer func() { _ = conn.Close() }()
+	now = now.Add(TicketTTL + time.Second)
+	err = hub.SendToUsers(context.Background(), []string{"user-1"}, AuthorizedDelivery{
+		Payload: map[string]any{"type": "test.event"}, Authorize: func(_ context.Context, identity ConnectionIdentity) (bool, error) {
+			if identity.UserID != "user-1" || identity.SessionID != "backend-session" {
+				t.Errorf("identity = %+v", identity)
+				return false, nil
+			}
+			return true, nil
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := readHub(t, conn); got["type"] != "test.event" {
+		t.Fatalf("event = %v", got)
+	}
+}

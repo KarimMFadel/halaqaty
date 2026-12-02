@@ -394,6 +394,9 @@ func (s *Service) UpdateCircle(ctx context.Context, actorID, circleID string, re
 		if err != nil {
 			return err
 		}
+		if err := requireActiveMember(ctx, tx, circleID, actorID); err != nil {
+			return err
+		}
 		role, ok := memberRole(members, actorID)
 		if !ok || role != RoleTeacher {
 			return ErrForbidden
@@ -545,6 +548,9 @@ func (s *Service) AssignRole(ctx context.Context, actorID, circleID, targetUserI
 			return err
 		}
 
+		if err := requireActiveMember(ctx, tx, circleID, actorID); err != nil {
+			return err
+		}
 		actorRole, ok := memberRole(members, actorID)
 		if !ok || (actorRole != RoleTeacher && actorRole != RoleSupervisor) {
 			return ErrForbidden
@@ -601,6 +607,9 @@ func (s *Service) CreateCircleInvitation(ctx context.Context, actorID, circleID 
 		if err != nil {
 			return err
 		}
+		if err := requireActiveMember(ctx, tx, circleID, actorID); err != nil {
+			return err
+		}
 		actorRole, ok := memberRole(members, actorID)
 		if !ok || !canInviteRole(actorRole, request.Role) {
 			return ErrForbidden
@@ -645,6 +654,9 @@ func (s *Service) ListCircleInvitations(ctx context.Context, actorID, circleID s
 	members, err := s.store.LockMembers(ctx, circleID)
 	if err != nil {
 		return CircleInvitationListResponse{}, fmt.Errorf("list circle invitation members: %w", err)
+	}
+	if err := requireActiveMember(ctx, s.store, circleID, actorID); err != nil {
+		return CircleInvitationListResponse{}, err
 	}
 	role, ok := memberRole(members, actorID)
 	if !ok {
@@ -816,6 +828,9 @@ func (s *Service) RevokeCircleInvitation(ctx context.Context, actorID, circleID,
 		if err != nil {
 			return err
 		}
+		if err := requireActiveMember(ctx, tx, circleID, actorID); err != nil {
+			return err
+		}
 		actorRole, ok := memberRole(members, actorID)
 		if !ok || (actorRole != RoleTeacher && actorRole != RoleSupervisor) {
 			return ErrForbidden
@@ -928,6 +943,9 @@ func (s *Service) RefreshInviteCode(ctx context.Context, actorID, circleID strin
 		if err != nil {
 			return err
 		}
+		if err := requireActiveMember(ctx, tx, circleID, actorID); err != nil {
+			return err
+		}
 		role, ok := memberRole(members, actorID)
 		if !ok || role != RoleTeacher {
 			return ErrForbidden
@@ -966,6 +984,9 @@ func (s *Service) RemoveMember(ctx context.Context, actorID, circleID, targetID 
 		}
 		members, err := tx.LockMembers(ctx, circleID)
 		if err != nil {
+			return err
+		}
+		if err := requireActiveMember(ctx, tx, circleID, actorID); err != nil {
 			return err
 		}
 		role, ok := memberRole(members, actorID)
@@ -1056,6 +1077,9 @@ func (s *Service) ArchiveCircle(ctx context.Context, actorID, circleID string) e
 		if err != nil {
 			return err
 		}
+		if err := requireActiveMember(ctx, tx, circleID, actorID); err != nil {
+			return err
+		}
 		role, ok := memberRole(members, actorID)
 		if !ok || role != RoleTeacher {
 			return ErrForbidden
@@ -1136,6 +1160,17 @@ func (s *Service) validateBackupSupervisorExists(ctx context.Context, backupID s
 	return fields, nil
 }
 
+// requireActiveMember rejects retained memberships belonging to closed users.
+func requireActiveMember(ctx context.Context, store Store, circleID, userID string) error {
+	role, err := store.RoleInCircle(ctx, circleID, userID)
+	if err != nil {
+		return fmt.Errorf("check active member: %w", err)
+	}
+	if role == "" {
+		return ErrForbidden
+	}
+	return nil
+}
 func memberRole(members []Member, userID string) (string, bool) {
 	for _, member := range members {
 		if member.UserID == userID {

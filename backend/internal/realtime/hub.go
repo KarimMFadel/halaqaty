@@ -106,15 +106,16 @@ type Hub struct {
 }
 
 type hubClient struct {
-	conn   *websocket.Conn
-	userID string
-	token  string
-	topics map[string]struct{}
-	send   chan []byte
-	closed bool
-	mu     sync.Mutex
-	window time.Time
-	count  int
+	conn      *websocket.Conn
+	userID    string
+	sessionID string
+	token     string
+	topics    map[string]struct{}
+	send      chan []byte
+	closed    bool
+	mu        sync.Mutex
+	window    time.Time
+	count     int
 
 	writeTimeout time.Duration
 }
@@ -167,7 +168,7 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "unauthorized", http.StatusUnauthorized)
 		return
 	}
-	client := &hubClient{userID: ticket.UserID, token: r.URL.Query().Get("token"), topics: map[string]struct{}{}, send: make(chan []byte, realtimeSendBuffer), window: time.Now(), writeTimeout: h.writeTimeout}
+	client := &hubClient{userID: ticket.UserID, sessionID: ticket.SessionID, token: r.URL.Query().Get("token"), topics: map[string]struct{}{}, send: make(chan []byte, realtimeSendBuffer), window: time.Now(), writeTimeout: h.writeTimeout}
 	h.mu.Lock()
 	if h.userCounts[client.userID] >= maxConnectionsPerUser {
 		h.mu.Unlock()
@@ -380,7 +381,7 @@ func (c *hubClient) writePump() {
 }
 
 func (c *hubClient) identity() ConnectionIdentity {
-	return ConnectionIdentity{UserID: c.userID, RealtimeTicket: c.token}
+	return ConnectionIdentity{UserID: c.userID, SessionID: c.sessionID, RealtimeTicket: c.token}
 }
 
 func (h *Hub) authorized(ctx context.Context, ticket Ticket, userID string, topic Topic) bool {

@@ -23,7 +23,7 @@ func TestQueueOutboxNotificationProjectionsAreRecipientScopedAndIdempotent(t *te
 		t.Fatal("locate integration test")
 	}
 	migrationsDir := filepath.Join(filepath.Dir(file), "..", "..", "migrations")
-	for _, name := range []string{"000018_real_time_chat.up.sql", "000019_account_deletion_tombstone.up.sql", "000021_notification_system.up.sql"} {
+	for _, name := range []string{"000021_notification_system.up.sql"} {
 		migration, err := os.ReadFile(filepath.Join(migrationsDir, name))
 		if err != nil {
 			t.Fatal(err)

@@ -27,7 +27,7 @@ func (f *fakeUserEventSender) SendToUsers(_ context.Context, userIDs []string, d
 
 func TestNotifyReadStatePublishesLockScreenSafeEnvelope(t *testing.T) {
 	sender := &fakeUserEventSender{}
-	notifier := notifications.NewNotifier(sender)
+	notifier := notifications.NewNotifier(sender, func(context.Context, string, string) (bool, error) { return true, nil })
 	userID := uuid.New().String()
 	notificationID := uuid.New()
 
@@ -77,7 +77,7 @@ func TestNotifyReadStatePublishesLockScreenSafeEnvelope(t *testing.T) {
 		}
 	}
 
-	allowed, err := sender.delivery.Authorize(context.Background(), realtime.ConnectionIdentity{UserID: userID})
+	allowed, err := sender.delivery.Authorize(context.Background(), realtime.ConnectionIdentity{UserID: userID, SessionID: "session"})
 	if err != nil || !allowed {
 		t.Fatalf("Authorize(recipient) = (%t, %v), want (true, nil)", allowed, err)
 	}
@@ -89,7 +89,7 @@ func TestNotifyReadStatePublishesLockScreenSafeEnvelope(t *testing.T) {
 
 func TestNotifyReadStateOmitsNotificationIDForBulkUpdates(t *testing.T) {
 	sender := &fakeUserEventSender{}
-	notifier := notifications.NewNotifier(sender)
+	notifier := notifications.NewNotifier(sender, nil)
 
 	if err := notifier.NotifyReadState(context.Background(), uuid.New().String(), nil, 0); err != nil {
 		t.Fatal(err)
@@ -105,7 +105,7 @@ func TestNotifyReadStateOmitsNotificationIDForBulkUpdates(t *testing.T) {
 }
 
 func TestNotifyReadStateWithoutSenderIsANoOp(t *testing.T) {
-	notifier := notifications.NewNotifier(nil)
+	notifier := notifications.NewNotifier(nil, nil)
 	id := uuid.New()
 	if err := notifier.NotifyReadState(context.Background(), uuid.New().String(), &id, 1); err != nil {
 		t.Fatalf("nil sender NotifyReadState = %v, want nil", err)
@@ -119,9 +119,51 @@ func TestNotifyReadStateWithoutSenderIsANoOp(t *testing.T) {
 func TestNotifyReadStatePropagatesSenderErrors(t *testing.T) {
 	want := errors.New("hub unavailable")
 	sender := &fakeUserEventSender{err: want}
-	notifier := notifications.NewNotifier(sender)
+	notifier := notifications.NewNotifier(sender, nil)
 	id := uuid.New()
 	if err := notifier.NotifyReadState(context.Background(), uuid.New().String(), &id, 1); !errors.Is(err, want) {
 		t.Fatalf("NotifyReadState error = %v, want %v", err, want)
+	}
+}
+
+func TestNotifyReadStateDeniesConnectionWithoutSession(t *testing.T) {
+	sender := &fakeUserEventSender{}
+	userID := uuid.NewString()
+	notifier := notifications.NewNotifier(sender, nil)
+	if err := notifier.NotifyReadState(context.Background(), userID, nil, 1); err != nil {
+		t.Fatal(err)
+	}
+	allowed, err := sender.delivery.Authorize(context.Background(), realtime.ConnectionIdentity{UserID: userID})
+	if err != nil || allowed {
+		t.Fatalf("missing session authorization = (%t, %v), want denial", allowed, err)
+	}
+}
+
+func TestNotifyReadStateRevalidatesSession(t *testing.T) {
+	userID := uuid.NewString()
+	failure := errors.New("database unavailable")
+	for _, tc := range []struct {
+		name  string
+		valid bool
+		err   error
+	}{
+		{name: "active", valid: true}, {name: "revoked"}, {name: "database failure", err: failure},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			sender := &fakeUserEventSender{}
+			notifier := notifications.NewNotifier(sender, func(_ context.Context, sessionID, ownerID string) (bool, error) {
+				if sessionID != "session" || ownerID != userID {
+					t.Fatalf("unexpected identity %s %s", sessionID, ownerID)
+				}
+				return tc.valid, tc.err
+			})
+			if err := notifier.NotifyReadState(context.Background(), userID, nil, 1); err != nil {
+				t.Fatal(err)
+			}
+			allowed, err := sender.delivery.Authorize(context.Background(), realtime.ConnectionIdentity{UserID: userID, SessionID: "session"})
+			if allowed != tc.valid || !errors.Is(err, tc.err) {
+				t.Fatalf("authorize = (%t, %v)", allowed, err)
+			}
+		})
 	}
 }

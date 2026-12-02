@@ -58,6 +58,7 @@ func (r *Repository) withTx(ctx context.Context, fn func(q querier) error) error
 	if err != nil {
 		return fmt.Errorf("begin session transaction: %w", err)
 	}
+	tx = r.notifications.WrapCreationTx(tx)
 	defer func() { _ = tx.Rollback(ctx) }()
 	if err := fn(tx); err != nil {
 		return err

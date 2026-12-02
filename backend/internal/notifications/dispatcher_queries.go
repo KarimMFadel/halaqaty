@@ -75,7 +75,7 @@ ORDER BY dt.created_at, dt.id
 // keeps already-terminal states (never replay a settled occurrence).
 const suppressNotificationQuery = `
 UPDATE notifications
-SET delivery_state = CASE WHEN $2 = 'expired' AND EXISTS (
+SET delivery_state = CASE WHEN EXISTS (
     SELECT 1 FROM notification_device_attempts a
     WHERE a.notification_id = notifications.id AND a.state = 'accepted_by_provider'
 ) THEN 'accepted_by_provider' ELSE $2 END
@@ -90,7 +90,9 @@ RETURNING delivery_state
 const suppressDeviceAttemptsQuery = `
 INSERT INTO notification_device_attempts (notification_id, device_token_id, state)
 SELECT $1, id, $2 FROM device_tokens WHERE user_id = $3
-ON CONFLICT (notification_id, device_token_id) DO NOTHING
+ON CONFLICT (notification_id, device_token_id) DO UPDATE
+SET state = EXCLUDED.state, updated_at = NOW()
+WHERE notification_device_attempts.state = 'pending'
 `
 
 // recordAcceptedAttemptQuery marks one device attempt provider-accepted. It

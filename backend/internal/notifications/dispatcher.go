@@ -64,7 +64,7 @@ const (
 	DeliveryAccepted DeliveryState = "accepted_by_provider"
 	// DeliverySuppressedPreference is terminal: the type was OFF at first dispatch.
 	DeliverySuppressedPreference DeliveryState = "suppressed_preference"
-	// DeliverySuppressedQuietHours is terminal: quiet hours held at first dispatch.
+	// DeliverySuppressedQuietHours is terminal: quiet hours blocked dispatch.
 	DeliverySuppressedQuietHours DeliveryState = "suppressed_quiet_hours"
 	// DeliveryExpired is terminal: the push expiry passed without acceptance.
 	DeliveryExpired DeliveryState = "expired"
@@ -278,7 +278,7 @@ func (d *Dispatcher) dispatchIntent(ctx context.Context, intent DispatchIntent) 
 	}
 	if !hasAttempts {
 		// First push attempt for this occurrence: current gates are evaluated
-		// here; retries consumed their preference and quiet-hours verdicts.
+		// here; ordinary retries consume these verdicts.
 		gates, err := d.store.LoadDispatchGates(ctx, intent.UserID, intent.Type)
 		if err != nil {
 			return fmt.Errorf("load dispatch gates: %w", err)
@@ -304,6 +304,19 @@ func (d *Dispatcher) dispatchIntent(ctx context.Context, intent DispatchIntent) 
 		}
 		if !d.now().Before(intent.PushExpiresAt) {
 			return d.expireIntent(ctx, intent)
+		}
+		if intent.PreferenceOverride {
+			gates, err := d.store.LoadDispatchGates(ctx, intent.UserID, intent.Type)
+			if err != nil {
+				return fmt.Errorf("load dispatch gates: %w", err)
+			}
+			quiet, err := IsQuietHours(gates.QuietHours, d.now())
+			if err != nil {
+				return fmt.Errorf("evaluate quiet hours: %w", err)
+			}
+			if quiet {
+				return d.suppress(ctx, intent, DeliverySuppressedQuietHours)
+			}
 		}
 		if err := d.sendToDevice(ctx, intent, target); err != nil {
 			return err

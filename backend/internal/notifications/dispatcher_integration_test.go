@@ -66,6 +66,64 @@ func createIntent(t *testing.T, ctx context.Context, repo *notifications.Reposit
 	return id
 }
 
+func TestQuietSuppressionPreservesAcceptedDeviceAndTerminatesRetry(t *testing.T) {
+	pool := newIsolatedDispatchPool(t)
+	ctx := context.Background()
+	userID := createNotificationTestUser(t, ctx, pool)
+	repo := notifications.NewRepository(pool)
+	authRepo := auth.NewSessionRepository(pool)
+	for _, token := range []string{"accepted-" + uuid.NewString(), "pending-" + uuid.NewString()} {
+		if err := authRepo.UpsertDeviceToken(ctx, userID.String(), token, "android", nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	id := createIntent(t, ctx, repo, userID, notifications.EventCircleArchived, "quiet-"+uuid.NewString(), true)
+	var first, second uuid.UUID
+	rows, err := pool.Query(ctx, `SELECT id FROM device_tokens WHERE user_id = $1 ORDER BY id`, userID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for rows.Next() {
+		var tokenID uuid.UUID
+		if err := rows.Scan(&tokenID); err != nil {
+			t.Fatal(err)
+		}
+		if first == uuid.Nil {
+			first = tokenID
+		} else {
+			second = tokenID
+		}
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	if second == uuid.Nil {
+		t.Fatal("expected two tokens")
+	}
+	if err := repo.RecordAccepted(ctx, id, first); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.RecordRetry(ctx, id, second, time.Now(), notifications.ErrorClassTransientProvider, false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := repo.SuppressIntent(ctx, id, userID, notifications.DeliverySuppressedQuietHours); err != nil {
+		t.Fatal(err)
+	}
+	if got := deliveryStateOf(t, ctx, pool, id); got != string(notifications.DeliveryAccepted) {
+		t.Fatalf("delivery state=%q, want accepted_by_provider", got)
+	}
+	for tokenID, want := range map[uuid.UUID]string{first: "accepted_by_provider", second: "suppressed_quiet_hours"} {
+		var got string
+		if err := pool.QueryRow(ctx, `SELECT state FROM notification_device_attempts WHERE notification_id = $1 AND device_token_id = $2`, id, tokenID).Scan(&got); err != nil {
+			t.Fatal(err)
+		}
+		if got != want {
+			t.Fatalf("device state=%q, want %q", got, want)
+		}
+	}
+}
+
 func TestManagerDeletionNoticeFCMFailureDoesNotRollbackClosure(t *testing.T) {
 	pool := newIsolatedDispatchPool(t)
 	ctx := context.Background()

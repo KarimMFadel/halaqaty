@@ -23,8 +23,10 @@ The paired migrations exist at `backend/migrations/000021_notification_system.up
 
 ## T056 Queue Prompt Handoff Verification
 
-This is a documentation/planning checklist; no database operation was run for
-T056. Before implementation approval, verify:
+ADR-028 is accepted and authorizes T056 implementation; paired migration
+000023 exists, and implementation is in progress. This remains a verification
+checklist: no T056 verification or rollout gate is complete unless evidence is
+recorded here. Before considering T056 complete, verify:
 
 1. Transaction rollback and concurrent/retried mutations keep queue state,
    versioned immutable facts, precise source time, explicit empty prompt arrays,
@@ -74,5 +76,6 @@ T056. Before implementation approval, verify:
    outage. Rollback retains additive schema/data and uses only a fully
    v1-compatible build; verify traffic and replay recovery.
 
-Do not run migration or database verification until implementation tasks are
-authorized and a disposable test database is available.
+Keep T056 verification and rollout gates outstanding until their evidence is
+recorded here. Run migration/database checks only against a disposable test
+database.

@@ -100,7 +100,7 @@
 - T001–T003 precede implementation. T006–T015 establish schema, auth-token boundary, dispatcher, and policy foundation before source/user-story integrations.
 - T016–T030 depend on foundational storage/dispatcher. Source-specific adapters T019–T024 can proceed in parallel only after each owning feature seam is agreed; preserve one implementer per coherent package batch.
 - T031–T039 depend on shared APIs/state. T040–T042 validate the lifecycle flows introduced in US1.
-- T043–T048 are a security-sensitive final gate: complete durable dispatch/operational work first, record T047 operational-readiness evidence, and complete and document the pending independent final attack/security-agent re-review and acceptance evidence required by T048 (prior exploratory/advisory reviews do not close T048) before any commit/merge or enabling manager deletion; meet any separate release authorization/requirements before enabling manager deletion.
+- T043–T048 are a security-sensitive final gate: complete durable dispatch/operational work first, record T047 operational-readiness evidence, and use the accepted independent final attack/security-agent re-review and acceptance evidence recorded in T048 for reviewed revision `0ea34ea9251b77f7c55d07329f4d7ca7fd15c7f2`; T048's evidence does not automatically cover subsequent changes, and T047 readiness plus separate activation authorization and any separate release authorization/requirements remain required before enabling manager deletion.
 - T049–T055 follow all implementation batches. Do not check any task until its artifact exists and current verification evidence supports completion.
 
 ## Implementation Strategy

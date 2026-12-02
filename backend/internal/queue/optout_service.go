@@ -147,12 +147,11 @@ func (s *OptOutService) requestAutoApprove(ctx context.Context, tx *Tx, sessionI
 		return OptOutResult{Request: existing, Entry: entry}, nil
 	}
 
-	updated, err := tx.TransitionEntry(ctx, entry.ID, entry.Status, entry.Version, EntryStatusOptedOut, nil, nil, &studentID)
+	round, err := tx.LockRound(ctx, entry.QueueID)
 	if err != nil {
 		return OptOutResult{}, err
 	}
-
-	round, err := tx.LockRound(ctx, entry.QueueID)
+	updated, err := tx.TransitionEntry(ctx, entry.ID, entry.Status, entry.Version, EntryStatusOptedOut, nil, nil, &studentID)
 	if err != nil {
 		return OptOutResult{}, err
 	}

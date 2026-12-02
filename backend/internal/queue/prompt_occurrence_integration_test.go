@@ -1,0 +1,177 @@
+//go:build integration
+
+package queue
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+)
+
+func TestPromptOccurrenceReentryAndUnchangedNext(t *testing.T) {
+	ctx := context.Background()
+	repo := newQueueRepository(t)
+	teacher := qSeedUser(t, repo, "occurrence-teacher")
+	first := qSeedUser(t, repo, "occurrence-first")
+	second := qSeedUser(t, repo, "occurrence-second")
+	third := qSeedUser(t, repo, "occurrence-third")
+	circle := qSeedCircle(t, repo, teacher)
+	for _, user := range []string{first, second, third} {
+		qSeedMember(t, repo, circle, user, "student", time.Now().UTC())
+	}
+	qSeedMember(t, repo, circle, teacher, "teacher", time.Now().UTC())
+	session := qInsertSession(t, repo, circle, teacher, "managers_and_student")
+	if _, err := repo.pool.Exec(ctx, `UPDATE sessions SET status='active' WHERE id=$1::uuid`, session); err != nil {
+		t.Fatal(err)
+	}
+	round := qCreateRound(t, repo, session, teacher, "active", []string{first, second, third})
+	turns := NewTurnService(repo)
+	advanced, err := turns.Advance(ctx, round.ID, round.Version)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var originalID, secondEntry string
+	if err := repo.pool.QueryRow(ctx, `SELECT projected_event_id::text, queue_entry_id::text FROM queue_prompt_occurrence_index WHERE recipient_id=$1::uuid AND prompt_type='queue.next_soon'`, second).Scan(&originalID, &secondEntry); err != nil {
+		t.Fatal(err)
+	}
+	fact, err := repo.ResolvePromptOccurrence(ctx, originalID)
+	if err != nil || fact.RecipientID != second || fact.Position != 2 {
+		t.Fatalf("original facts: %+v %v", fact, err)
+	}
+	if err := repo.WithTx(ctx, func(tx *Tx) error {
+		return tx.InsertOutboxEvent(ctx, OutboxEvent{EventID: uuid.NewString(), SessionID: session, RoundID: round.ID, EventType: queueEventReordered, RoundVersion: 2, EventMetadata: json.RawMessage(`null`)})
+	}); err == nil {
+		t.Fatal("JSON null metadata was accepted")
+	}
+	eligible, err := repo.PromptOccurrenceEligible(ctx, originalID, second, session, "queue.next_soon")
+	if err != nil || !eligible {
+		t.Fatalf("original occurrence eligible = %v: %v", eligible, err)
+	}
+	if _, err := turns.Start(ctx, *advanced.SelectedEntryID, 1); err != nil {
+		t.Fatal(err)
+	}
+	var count int
+	if err := repo.pool.QueryRow(ctx, `SELECT count(*) FROM queue_prompt_occurrence_index WHERE recipient_id=$1::uuid AND prompt_type='queue.next_soon'`, second).Scan(&count); err != nil || count != 1 {
+		t.Fatalf("unchanged next occurrences = %d, %v", count, err)
+	}
+	rollback := errors.New("rollback test")
+	rolledBackID := uuid.NewString()
+	err = repo.WithTx(ctx, func(tx *Tx) error {
+		if _, err := tx.LockRound(ctx, round.ID); err != nil {
+			return err
+		}
+		if err := tx.RepositionEntry(ctx, round.ID, secondEntry, 3); err != nil {
+			return err
+		}
+		if err := tx.InsertOutboxEvent(ctx, OutboxEvent{EventID: rolledBackID, SessionID: session, RoundID: round.ID, EventType: queueEventReordered, RoundVersion: 4, EventMetadata: json.RawMessage(`{"order_kind":"entry_move"}`)}); err != nil {
+			return err
+		}
+		return rollback
+	})
+	if !errors.Is(err, rollback) {
+		t.Fatalf("rollback transaction: %v", err)
+	}
+	var rolledBackCount int
+	if err := repo.pool.QueryRow(ctx, `SELECT count(*) FROM queue_event_outbox WHERE event_id=$1::uuid`, rolledBackID).Scan(&rolledBackCount); err != nil || rolledBackCount != 0 {
+		t.Fatalf("rolled-back parent count = %d: %v", rolledBackCount, err)
+	}
+	beforeMove, err := repo.ResolvePromptOccurrence(ctx, originalID)
+	if err != nil || beforeMove.InvalidatedAt != nil {
+		t.Fatalf("rollback retained invalidation: %+v %v", beforeMove, err)
+	}
+	rounds := NewRoundService(repo)
+	if _, err := rounds.Move(ctx, secondEntry, 3, 3); err != nil {
+		t.Fatal(err)
+	}
+	old, err := repo.ResolvePromptOccurrence(ctx, originalID)
+	if err != nil || old.InvalidatedAt == nil {
+		t.Fatalf("old occurrence not invalidated: %+v %v", old, err)
+	}
+	if _, err := rounds.Move(ctx, secondEntry, 4, 2); err != nil {
+		t.Fatal(err)
+	}
+	var newID string
+	if err := repo.pool.QueryRow(ctx, `SELECT projected_event_id::text FROM queue_prompt_occurrence_index WHERE recipient_id=$1::uuid AND prompt_type='queue.next_soon' AND invalidated_at IS NULL`, second).Scan(&newID); err != nil {
+		t.Fatal(err)
+	}
+	if newID == originalID {
+		t.Fatal("reentry reused invalidated occurrence")
+	}
+	eligible, err = repo.PromptOccurrenceEligible(ctx, newID, second, session, "queue.next_soon")
+	if err != nil || !eligible {
+		t.Fatalf("new occurrence eligible = %v: %v", eligible, err)
+	}
+	stale, err := repo.PromptOccurrenceEligible(ctx, originalID, second, session, "queue.next_soon")
+	if err != nil || stale {
+		t.Fatalf("stale occurrence eligible: %v %v", stale, err)
+	}
+}
+
+func TestPromptOccurrenceResetFinalizesBeforeSuccessorActivation(t *testing.T) {
+	ctx := context.Background()
+	repo := newQueueRepository(t)
+	teacher := qSeedUser(t, repo, "occurrence-reset-teacher")
+	first := qSeedUser(t, repo, "occurrence-reset-first")
+	second := qSeedUser(t, repo, "occurrence-reset-second")
+	circle := qSeedCircle(t, repo, teacher)
+	for _, member := range []struct{ id, role string }{{teacher, "teacher"}, {first, "student"}, {second, "student"}} {
+		qSeedMember(t, repo, circle, member.id, member.role, time.Now().UTC().Add(-time.Hour))
+	}
+	session := qInsertSession(t, repo, circle, teacher, "managers_and_student")
+	if _, err := repo.pool.Exec(ctx, `UPDATE sessions SET status='active', queue_population_policy='all_active_students' WHERE id=$1::uuid`, session); err != nil {
+		t.Fatal(err)
+	}
+	round := qCreateRound(t, repo, session, teacher, "active", []string{first, second})
+	if _, err := NewTurnService(repo).Advance(ctx, round.ID, round.Version); err != nil {
+		t.Fatal(err)
+	}
+	var oldID string
+	if err := repo.pool.QueryRow(ctx, `SELECT projected_event_id::text FROM queue_prompt_occurrence_index WHERE recipient_id=$1::uuid AND invalidated_at IS NULL`, second).Scan(&oldID); err != nil {
+		t.Fatal(err)
+	}
+	successor, err := NewRoundService(repo).Reset(ctx, PrepareRoundInput{SessionID: session, Type: RoundTypeRevision, SurahID: 1, FromAyah: 1, ToAyah: 7, SurahAyahCount: 7, CreatedBy: teacher})
+	if err != nil {
+		t.Fatal(err)
+	}
+	old, err := repo.ResolvePromptOccurrence(ctx, oldID)
+	if err != nil || old.InvalidatedAt == nil {
+		t.Fatalf("old occurrence not invalidated: %+v %v", old, err)
+	}
+	var finalCount, activationCount int
+	if err := repo.pool.QueryRow(ctx, `SELECT jsonb_array_length(event_metadata->'prompt_occurrences') FROM queue_event_outbox WHERE round_id=$1::uuid AND event_type='queue.round_finalized'`, round.ID).Scan(&finalCount); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.pool.QueryRow(ctx, `SELECT jsonb_array_length(event_metadata->'prompt_occurrences') FROM queue_event_outbox WHERE round_id=$1::uuid AND event_type='queue.round_started'`, successor.ID).Scan(&activationCount); err != nil {
+		t.Fatal(err)
+	}
+	if finalCount != 0 || activationCount != 1 {
+		t.Fatalf("reset finalization/activation prompt counts = %d/%d", finalCount, activationCount)
+	}
+}
+
+func TestAutoOptOutInvalidatesNextPromptAndCreatesReplacement(t *testing.T) {
+	ctx := context.Background()
+	f := newOptOutFixture(t, OptOutPolicyAutoApprove, 3)
+	if _, err := NewTurnService(f.repo).Advance(ctx, f.round.ID, f.round.Version); err != nil {
+		t.Fatal(err)
+	}
+	var oldID, student string
+	if err := f.repo.pool.QueryRow(ctx, `SELECT projected_event_id::text, recipient_id::text FROM queue_prompt_occurrence_index WHERE prompt_type='queue.next_soon' AND invalidated_at IS NULL`).Scan(&oldID, &student); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := NewOptOutService(f.repo).Request(ctx, f.session, student); err != nil {
+		t.Fatal(err)
+	}
+	old, err := f.repo.ResolvePromptOccurrence(ctx, oldID)
+	if err != nil || old.InvalidatedAt == nil {
+		t.Fatalf("old prompt not invalidated: %+v %v", old, err)
+	}
+	var replacement int
+	if err := f.repo.pool.QueryRow(ctx, `SELECT count(*) FROM queue_prompt_occurrence_index WHERE prompt_type='queue.next_soon' AND invalidated_at IS NULL AND recipient_id<>$1::uuid`, student).Scan(&replacement); err != nil || replacement != 1 {
+		t.Fatalf("replacement count %d: %v", replacement, err)
+	}
+}

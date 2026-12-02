@@ -270,7 +270,10 @@ func (p *RealtimeOutboxProjector) ProjectAndDeliver(ctx context.Context, event O
 			return err
 		}
 	}
-	return p.deliverTurnPrompts(ctx, topic, event, state, metadata)
+	if _, versioned := metadata["prompt_occurrences_version"]; !versioned {
+		return nil
+	}
+	return p.deliverCapturedPrompts(ctx, topic, event)
 }
 
 func (p *RealtimeOutboxProjector) eventPayload(ctx context.Context, event OutboxEvent, state QueueState, metadata map[string]any) (map[string]any, error) {
@@ -389,77 +392,61 @@ func (p *RealtimeOutboxProjector) deliverGradeSubmitted(ctx context.Context, top
 	return nil
 }
 
-func (p *RealtimeOutboxProjector) deliverTurnPrompts(ctx context.Context, topic realtime.Topic, event OutboxEvent, state QueueState, metadata map[string]any) error {
-	if event.EventType == realtime.EventQueueAdvanced || event.EventType == realtime.EventQueueReordered {
-		entry, ok := nextSoonEntry(state)
-		if ok {
-			return p.sendNextSoon(ctx, topic, event, entry)
+func (p *RealtimeOutboxProjector) deliverCapturedPrompts(ctx context.Context, topic realtime.Topic, event OutboxEvent) error {
+	var captured struct {
+		Version     int                `json:"prompt_occurrences_version"`
+		Occurrences []PromptOccurrence `json:"prompt_occurrences"`
+	}
+	if err := json.Unmarshal(event.EventMetadata, &captured); err != nil || captured.Version != 1 || captured.Occurrences == nil || event.SourceEventAt == nil {
+		return ErrUnverifiablePrompt
+	}
+	for _, item := range captured.Occurrences {
+		id := projectedEventID(event.EventID, item.EventType, item.RecipientID)
+		fact, err := p.repo.ResolvePromptOccurrence(ctx, id)
+		if errors.Is(err, ErrUnverifiablePrompt) {
+			continue
 		}
-		return nil
-	}
-	if event.EventType != realtime.EventQueueEntryUpdated || metadataString(metadata, "new_status") != string(EntryStatusReciting) {
-		return nil
-	}
-	entry, ok := queueEntry(state, event.ResourceID)
-	if !ok {
-		return nil
-	}
-	name, err := p.repo.SurahName(ctx, state.Round.SurahID)
-	if err != nil {
-		return err
-	}
-	yourTurn := map[string]any{"session_id": event.SessionID, "round_id": event.RoundID, "queue_entry_id": entry.ID,
-		"round_type": state.Round.Type, "surah_id": state.Round.SurahID, "surah_name": name,
-		"from_ayah": state.Round.FromAyah, "to_ayah": state.Round.ToAyah, "version": event.RoundVersion}
-	if err := p.createQueueTurnNotification(ctx, event, realtime.EventQueueYourTurn, entry.StudentID); err != nil {
-		return err
-	}
-	if err := p.hub.SendToUser(topic, entry.StudentID, projectedEventID(event.EventID, realtime.EventQueueYourTurn, entry.StudentID), realtimeEnvelope(realtime.EventQueueYourTurn, projectedEventID(event.EventID, realtime.EventQueueYourTurn, entry.StudentID), yourTurn)); err != nil {
-		return err
-	}
-	if candidate, ok := nextSoonEntry(state); ok {
-		return p.sendNextSoon(ctx, topic, event, candidate)
-	}
-	return nil
-}
-
-func nextSoonEntry(state QueueState) (QueueEntry, bool) {
-	selectedID := ""
-	if state.Round.SelectedEntryID != nil {
-		selectedID = *state.Round.SelectedEntryID
-	}
-	for _, candidate := range state.Entries {
-		if candidate.Status == EntryStatusWaiting && candidate.ID != selectedID {
-			return candidate, true
+		if err != nil {
+			return err
 		}
-	}
-	return QueueEntry{}, false
-}
-
-func (p *RealtimeOutboxProjector) sendNextSoon(ctx context.Context, topic realtime.Topic, event OutboxEvent, entry QueueEntry) error {
-	payload := map[string]any{"session_id": event.SessionID, "round_id": event.RoundID, "queue_entry_id": entry.ID, "position": entry.Position, "version": event.RoundVersion}
-	eventID := projectedEventID(event.EventID, realtime.EventQueueNextSoon, entry.StudentID)
-	if err := p.createQueueTurnNotification(ctx, event, realtime.EventQueueNextSoon, entry.StudentID); err != nil {
-		return err
-	}
-	return p.hub.SendToUser(topic, entry.StudentID, eventID, realtimeEnvelope(realtime.EventQueueNextSoon, eventID, payload))
-}
-
-func (p *RealtimeOutboxProjector) createQueueTurnNotification(ctx context.Context, event OutboxEvent, eventType, recipient string) error {
-	if p.notifications == nil {
-		return nil
-	}
-	recipientID, err := uuid.Parse(recipient)
-	if err != nil {
-		return fmt.Errorf("parse queue notification recipient: %w", err)
-	}
-	sessionID, err := uuid.Parse(event.SessionID)
-	if err != nil {
-		return fmt.Errorf("parse queue notification session: %w", err)
-	}
-	input := queueTurnNoticeInput(projectedEventID(event.EventID, eventType, recipient), eventType, recipientID, sessionID, time.Now().UTC())
-	if _, _, err := p.notifications.Create(ctx, input); err != nil {
-		return fmt.Errorf("create queue turn notification: %w", err)
+		if fact.SessionID != event.SessionID || fact.RoundID != event.RoundID || fact.RoundVersion != event.RoundVersion {
+			continue
+		}
+		eligible, err := p.repo.PromptOccurrenceEligible(ctx, id, fact.RecipientID, fact.SessionID, fact.EventType)
+		if err != nil {
+			return err
+		}
+		if p.notifications != nil {
+			recipient, err := uuid.Parse(fact.RecipientID)
+			if err != nil {
+				return ErrUnverifiablePrompt
+			}
+			session, err := uuid.Parse(fact.SessionID)
+			if err != nil {
+				return ErrUnverifiablePrompt
+			}
+			input := queueTurnNoticeInput(id, fact.EventType, recipient, session, fact.SourceEventAt)
+			input.SuppressPush = !eligible
+			if _, _, err := p.notifications.Create(ctx, input); err != nil {
+				return fmt.Errorf("create captured queue notification: %w", err)
+			}
+		}
+		payload := map[string]any{"session_id": fact.SessionID, "round_id": fact.RoundID, "queue_entry_id": fact.QueueEntryID, "version": fact.RoundVersion}
+		if fact.EventType == realtime.EventQueueNextSoon {
+			payload["position"] = fact.Position
+		} else {
+			name, err := p.repo.SurahName(ctx, fact.SurahID)
+			if err != nil {
+				return err
+			}
+			payload["round_type"], payload["surah_id"], payload["surah_name"] = fact.RoundType, fact.SurahID, name
+			payload["from_ayah"], payload["to_ayah"] = fact.FromAyah, fact.ToAyah
+		}
+		envelope := realtimeEnvelope(fact.EventType, id, payload)
+		envelope["occurred_at"] = fact.SourceEventAt.Format(time.RFC3339Nano)
+		if err := p.hub.SendToUser(topic, fact.RecipientID, id, envelope); err != nil {
+			return err
+		}
 	}
 	return nil
 }

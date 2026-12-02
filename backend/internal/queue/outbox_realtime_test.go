@@ -63,6 +63,17 @@ func TestRealtimeOutboxProjector_DeliversVersionedRedactedEventsToAuthorizedReci
 	if len(events) != 2 || events[0].RoundVersion != 2 || events[1].RoundVersion != 3 {
 		t.Fatalf("claimed event versions = %#v, want [2 3]", events)
 	}
+	state, err := repo.LoadQueueState(ctx, round.ID, Viewer{IsManager: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range state.Entries {
+		if entry.StudentID == nextStudentID {
+			if _, err := turns.Skip(ctx, entry.ID, entry.Version, teacherID); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
 	dispatcher := NewOutboxDispatcher(repo, projector, nil, nil, nil, nil)
 	for _, event := range events {
 		if err := dispatcher.Dispatch(ctx, event); err != nil {
@@ -72,7 +83,7 @@ func TestRealtimeOutboxProjector_DeliversVersionedRedactedEventsToAuthorizedReci
 
 	teacherEvents := []map[string]any{outboxRealtimeRead(t, teacher), outboxRealtimeRead(t, teacher)}
 	selectedEvents := []map[string]any{outboxRealtimeRead(t, selected), outboxRealtimeRead(t, selected), outboxRealtimeRead(t, selected)}
-	nextEvents := []map[string]any{outboxRealtimeRead(t, next), outboxRealtimeRead(t, next), outboxRealtimeRead(t, next), outboxRealtimeRead(t, next)}
+	nextEvents := []map[string]any{outboxRealtimeRead(t, next), outboxRealtimeRead(t, next), outboxRealtimeRead(t, next)}
 
 	outboxRealtimeAssertEvent(t, teacherEvents[0], "queue.advanced", events[0].EventID, 2)
 	outboxRealtimeAssertEvent(t, teacherEvents[1], "queue.entry_updated", events[1].EventID, 3)
@@ -82,7 +93,20 @@ func TestRealtimeOutboxProjector_DeliversVersionedRedactedEventsToAuthorizedReci
 	outboxRealtimeAssertEvent(t, nextEvents[0], "queue.advanced", events[0].EventID, 2)
 	outboxRealtimeAssertEvent(t, nextEvents[1], "queue.next_soon", "", 2)
 	outboxRealtimeAssertEvent(t, nextEvents[2], "queue.entry_updated", events[1].EventID, 3)
-	outboxRealtimeAssertEvent(t, nextEvents[3], "queue.next_soon", "", 3)
+	if nextEvents[1]["occurred_at"] != events[0].SourceEventAt.UTC().Format(time.RFC3339Nano) || nextEvents[1]["payload"].(map[string]any)["position"] != float64(2) {
+		t.Fatalf("replay changed captured time or position: %v", nextEvents[1])
+	}
+	legacy := OutboxEvent{EventID: "33333333-3333-4333-8333-333333333333", SessionID: sessionID, RoundID: round.ID, EventType: realtime.EventQueueAdvanced, RoundVersion: 3, EventMetadata: json.RawMessage(`{}`)}
+	if err := projector.ProjectAndDeliver(ctx, legacy); err != nil {
+		t.Fatal(err)
+	}
+	outboxRealtimeAssertEvent(t, outboxRealtimeRead(t, next), realtime.EventQueueAdvanced, legacy.EventID, 3)
+	if err := next.SetReadDeadline(time.Now().Add(100 * time.Millisecond)); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := next.ReadMessage(); err == nil {
+		t.Fatal("legacy event inferred a targeted prompt")
+	}
 
 	updatedPayload, ok := teacherEvents[1]["payload"].(map[string]any)
 	if !ok || updatedPayload["student_id"] != selectedStudentID || updatedPayload["position"] != float64(1) || updatedPayload["entry_version"] != float64(2) {

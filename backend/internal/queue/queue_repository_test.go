@@ -29,6 +29,7 @@ var queueRepoMigrations = []string{
 	"000017_recitation_queue_system.up.sql",
 	"000018_real_time_chat.up.sql",
 	"000019_account_deletion_tombstone.up.sql",
+	"000023_queue_prompt_occurrences.up.sql",
 }
 
 // newQueueRepository opens an isolated schema with the full migration chain

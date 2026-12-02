@@ -19,7 +19,10 @@ const queuePositionStageOffset = 1_000_000
 type Repository struct{ pool *pgxpool.Pool }
 
 // Tx is one queue mutation transaction.
-type Tx struct{ tx pgx.Tx }
+type Tx struct {
+	tx           pgx.Tx
+	promptBefore map[string]*PromptOccurrence
+}
 
 type queueTxRunner func(context.Context, func(*Tx) error) error
 
@@ -113,7 +116,7 @@ func scanReceipt(row pgx.Row) (CommandReceipt, error) {
 func scanOutbox(row pgx.Row) (OutboxEvent, error) {
 	var event OutboxEvent
 	err := row.Scan(&event.EventID, &event.SessionID, &event.RoundID, &event.EventType, &event.ResourceID,
-		&event.RoundVersion, &event.EventMetadata, &event.AvailableAt, &event.DeliveredAt, &event.AttemptCount, &event.ParkedAt)
+		&event.RoundVersion, &event.EventMetadata, &event.AvailableAt, &event.DeliveredAt, &event.AttemptCount, &event.ParkedAt, &event.SourceEventAt)
 	return event, err
 }
 
@@ -180,6 +183,9 @@ func (t *Tx) LockRound(ctx context.Context, roundID string) (Round, error) {
 	if err != nil {
 		return Round{}, fmt.Errorf("lock queue round: %w", err)
 	}
+	if err := t.rememberPromptNext(ctx, round.ID); err != nil {
+		return Round{}, err
+	}
 	return round, nil
 }
 
@@ -189,6 +195,9 @@ func (t *Tx) LockActiveRound(ctx context.Context, sessionID string) (Round, erro
 	if err != nil {
 		return Round{}, fmt.Errorf("lock active queue round: %w", err)
 	}
+	if err := t.rememberPromptNext(ctx, round.ID); err != nil {
+		return Round{}, err
+	}
 	return round, nil
 }
 
@@ -197,6 +206,9 @@ func (t *Tx) LockLowestPreparedRound(ctx context.Context, sessionID string) (Rou
 	round, err := scanRound(t.tx.QueryRow(ctx, lockLowestPreparedRoundQuery, sessionID))
 	if err != nil {
 		return Round{}, fmt.Errorf("lock lowest prepared queue round: %w", err)
+	}
+	if err := t.rememberPromptNext(ctx, round.ID); err != nil {
+		return Round{}, err
 	}
 	return round, nil
 }
@@ -530,12 +542,22 @@ func (t *Tx) InsertOutboxEvent(ctx context.Context, event OutboxEvent) error {
 	if err := validateOutboxMetadata(event.EventMetadata); err != nil {
 		return err
 	}
+	metadata, source, facts, err := t.capturePrompts(ctx, event)
+	if err != nil {
+		return err
+	}
 	var availableAt any
 	if !event.AvailableAt.IsZero() {
 		availableAt = event.AvailableAt
 	}
-	if _, err := t.tx.Exec(ctx, insertOutboxEventQuery, event.EventID, event.SessionID, event.RoundID, event.EventType, stringOrNil(event.ResourceID), event.RoundVersion, event.EventMetadata, availableAt, event.AttemptCount); err != nil {
+	if _, err := t.tx.Exec(ctx, insertOutboxEventQuery, event.EventID, event.SessionID, event.RoundID, event.EventType, stringOrNil(event.ResourceID), event.RoundVersion, metadata, availableAt, event.AttemptCount, source); err != nil {
 		return fmt.Errorf("insert queue outbox event: %w", err)
+	}
+	for ordinal, fact := range facts {
+		id := projectedEventID(event.EventID, fact.EventType, fact.RecipientID)
+		if _, err := t.tx.Exec(ctx, insertPromptOccurrenceQuery, id, event.EventID, ordinal, fact.EventType, fact.RecipientID, fact.QueueEntryID); err != nil {
+			return fmt.Errorf("index queue prompt occurrence: %w", err)
+		}
 	}
 	return nil
 }

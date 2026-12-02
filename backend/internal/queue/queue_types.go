@@ -258,6 +258,7 @@ type OutboxEvent struct {
 	ResourceID    *string
 	RoundVersion  int64
 	EventMetadata json.RawMessage // server-built, non-sensitive transition facts only
+	SourceEventAt *time.Time
 	AvailableAt   time.Time
 	DeliveredAt   *time.Time
 	AttemptCount  int        // non-negative

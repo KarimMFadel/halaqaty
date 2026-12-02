@@ -28,6 +28,7 @@ var roundServiceMigrations = []string{
 	"000015_circle_management.up.sql",
 	"000016_live_sessions.up.sql",
 	"000017_recitation_queue_system.up.sql",
+	"000023_queue_prompt_occurrences.up.sql",
 }
 
 func newRoundServiceRepository(t *testing.T) *Repository {

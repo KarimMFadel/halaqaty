@@ -76,6 +76,26 @@ recorded here. Before considering T056 complete, verify:
    outage. Rollback retains additive schema/data and uses only a fully
    v1-compatible build; verify traffic and replay recovery.
 
-Keep T056 verification and rollout gates outstanding until their evidence is
-recorded here. Run migration/database checks only against a disposable test
-database.
+### Focused Evidence (2026-12-03)
+
+- Verified `9a9a786` adds paired migration 000023, `7ef3121` captures immutable
+  queue prompt occurrences, and `2c13576` rechecks queue prompt eligibility
+  before notification delivery.
+- On disposable PostgreSQL, queue integration passed:
+  `go test -tags=integration ./internal/queue -run 'TestOccurrence|TestPromptOccurrence|TestAutoOptOutInvalidates' -count=1`.
+  Queue unit tests also passed. Auth device-token, external queue fixtures, and
+  reliability/convergence focused PostgreSQL tests passed on disposable
+  PostgreSQL.
+- Focused notification PostgreSQL scenarios passed for token deletion during a
+  provider call (acceptance and retry), invalid-token replacement,
+  backoff/exhaustion, concurrent acceptance/replay, and final-gate preference.
+  The exact notification test command is unavailable and is not inferred.
+- `go test -short ./...` and focused Go lint passed. An independent reviewer
+  accepted the code but did not run database tests.
+- Limitation: an accepted push may repeat on a replacement token if the
+  original token is deleted during the provider call. Delivery is at least
+  once, not exactly once.
+- These results do not complete T056: full repository gates, security and
+  operational evidence, and rollout/drain remain open. No deployment is
+  claimed. Run migration/database checks only against a disposable test
+  database.

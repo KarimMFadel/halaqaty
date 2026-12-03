@@ -71,6 +71,16 @@ func TestPromptOccurrenceReentryAndUnchangedNext(t *testing.T) {
 		if err := tx.InsertOutboxEvent(ctx, OutboxEvent{EventID: rolledBackID, SessionID: session, RoundID: round.ID, EventType: queueEventReordered, RoundVersion: 4, EventMetadata: json.RawMessage(`{"order_kind":"entry_move"}`)}); err != nil {
 			return err
 		}
+		var newOccurrences, position int
+		if err := tx.tx.QueryRow(ctx, `SELECT count(*) FROM queue_prompt_occurrence_index WHERE parent_event_id=$1::uuid`, rolledBackID).Scan(&newOccurrences); err != nil {
+			return err
+		}
+		if err := tx.tx.QueryRow(ctx, `SELECT position FROM recitation_queue_entries WHERE id=$1::uuid`, secondEntry).Scan(&position); err != nil {
+			return err
+		}
+		if newOccurrences != 1 || position != 3 {
+			t.Fatalf("transaction before rollback: new occurrences=%d position=%d", newOccurrences, position)
+		}
 		return rollback
 	})
 	if !errors.Is(err, rollback) {
@@ -79,6 +89,13 @@ func TestPromptOccurrenceReentryAndUnchangedNext(t *testing.T) {
 	var rolledBackCount int
 	if err := repo.pool.QueryRow(ctx, `SELECT count(*) FROM queue_event_outbox WHERE event_id=$1::uuid`, rolledBackID).Scan(&rolledBackCount); err != nil || rolledBackCount != 0 {
 		t.Fatalf("rolled-back parent count = %d: %v", rolledBackCount, err)
+	}
+	var rolledBackOccurrences, position int
+	if err := repo.pool.QueryRow(ctx, `SELECT count(*) FROM queue_prompt_occurrence_index WHERE parent_event_id=$1::uuid`, rolledBackID).Scan(&rolledBackOccurrences); err != nil || rolledBackOccurrences != 0 {
+		t.Fatalf("rolled-back occurrences = %d: %v", rolledBackOccurrences, err)
+	}
+	if err := repo.pool.QueryRow(ctx, `SELECT position FROM recitation_queue_entries WHERE id=$1::uuid`, secondEntry).Scan(&position); err != nil || position != 2 {
+		t.Fatalf("rolled-back position = %d: %v", position, err)
 	}
 	beforeMove, err := repo.ResolvePromptOccurrence(ctx, originalID)
 	if err != nil || beforeMove.InvalidatedAt != nil {

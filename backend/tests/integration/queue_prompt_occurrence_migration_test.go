@@ -120,8 +120,23 @@ func TestOccurrenceMigration(t *testing.T) {
 	if err := conn.QueryRow(ctx, `SELECT count(*) FROM queue_prompt_occurrence_index WHERE parent_event_id=$1`, parent).Scan(&retained); err != nil || retained != 2 {
 		t.Fatalf("rollback did not retain occurrences: %d %v", retained, err)
 	}
-	if _, err := conn.Exec(ctx, `DELETE FROM queue_prompt_occurrence_index`); err != nil {
+	tx, err = conn.Begin(ctx)
+	if err != nil {
 		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err := tx.Exec(ctx, `DELETE FROM queue_prompt_occurrence_index WHERE parent_event_id=$1`, parent); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM queue_event_outbox WHERE event_id=$1`, parent); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	var parents, occurrences int
+	if err := conn.QueryRow(ctx, `SELECT (SELECT count(*) FROM queue_event_outbox WHERE event_id=$1), (SELECT count(*) FROM queue_prompt_occurrence_index WHERE parent_event_id=$1)`, parent).Scan(&parents, &occurrences); err != nil || parents != 0 || occurrences != 0 {
+		t.Fatalf("committed cleanup retained parents=%d occurrences=%d: %v", parents, occurrences, err)
 	}
 	if err := execMigrationFile(conn, ctx, occurrenceDown); !isPgErrorCode(t, err, "P0001") {
 		t.Fatalf("expected versioned data rollback safeguard, got %v", err)

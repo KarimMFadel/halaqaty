@@ -1,7 +1,7 @@
 # F-008 manager-deletion security review
 
-**Date:** 2026-12-03  
-**Reviewed backend revision:** `d1bdea8a7b86a148102ec268459dc90e192f9bb5` (`feat(auth): validate manager deletion handoffs`)  
+**Date:** 2026-12-03
+**Reviewed backend revision:** `d1bdea8a7b86a148102ec268459dc90e192f9bb5` (`feat(auth): validate manager deletion handoffs`)
 **Decision:** Accepted for the named T044/T048 security scope. This is not operational readiness, route activation, or release approval.
 
 Two independent reviews assessed the current T044 request boundary and the T048 security criteria. The reviewed source tree was committed as the revision above; no backend source changed between review and commit.

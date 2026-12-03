@@ -34,7 +34,8 @@ type AccountDeletionStore interface {
 	ListPendingFirebaseDeletions(context.Context, *string, int) ([]PendingFirebaseDeletion, error)
 }
 
-// DeleteManager closes a manager only through the unwired reviewed handoff path.
+// DeleteManager closes a manager through the unwired handoff path. The caller
+// must supply a handoff array, which may be empty if there are no owned active circles.
 func (s *AccountDeletionService) DeleteManager(ctx context.Context, userID string, authTime time.Time, handoffs []SupervisorHandoff) (AccountDeletionResult, error) {
 	if s == nil || s.store == nil || s.admin == nil {
 		return "", errors.New("account deletion service is not configured")
@@ -42,6 +43,9 @@ func (s *AccountDeletionService) DeleteManager(ctx context.Context, userID strin
 	now := s.nowFn().UTC()
 	if authTime.IsZero() || authTime.After(now) || now.Sub(authTime) > recentAuthenticationWindow {
 		return "", ErrRecentReauthentication
+	}
+	if handoffs == nil {
+		return "", ErrSupervisorHandoffRequired
 	}
 	firebaseUID, err := s.store.CloseManagerAccount(ctx, userID, handoffs)
 	if err != nil {

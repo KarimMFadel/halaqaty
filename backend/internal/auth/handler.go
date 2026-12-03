@@ -10,6 +10,7 @@ import (
 
 	phttp "github.com/KarimMFadel/halaqaty/backend/internal/platform/http"
 	"github.com/KarimMFadel/halaqaty/backend/internal/platform/httpconst"
+	"github.com/google/uuid"
 )
 
 const (
@@ -54,34 +55,71 @@ func (h *Handler) SetLogger(logger *slog.Logger) { h.logger = logger }
 
 // DeleteMe handles DELETE /auth/me. The caller must explicitly confirm.
 func (h *Handler) DeleteMe(w http.ResponseWriter, r *http.Request) {
-	if h == nil || h.deletion == nil {
-		phttp.WriteError(w, httpconst.ErrorCodeInternalServerError, httpconst.ErrorMessageInternalServerError, http.StatusInternalServerError)
-		return
-	}
-	principal, ok := CurrentPrincipal(r.Context())
-	if !ok || principal.UserID == "" {
-		phttp.WriteError(w, httpconst.ErrorCodeUnauthorized, httpconst.ErrorMessageUnauthorized, http.StatusUnauthorized)
+	principal, ok := h.requireAccountDeletionPrincipal(w, r)
+	if !ok {
 		return
 	}
 	var req struct {
 		Confirm bool `json:"confirm"`
 	}
-	if !phttp.DecodeJSONBody(w, r, &req) {
-		return
-	}
-	if !req.Confirm {
-		phttp.WriteValidationError(w, httpconst.ErrorMessageValidationFailed, map[string]string{"confirm": "must be true"})
+	if !phttp.DecodeJSONBody(w, r, &req) || !confirmAccountDeletion(w, req.Confirm) {
 		return
 	}
 	result, err := h.deletion.Delete(r.Context(), principal.UserID, principal.AuthTime)
+	h.writeAccountDeletionResult(w, r, result, err)
+}
+
+// DeleteManagerMe handles the approved manager request once the release gates allow route registration.
+func (h *Handler) DeleteManagerMe(w http.ResponseWriter, r *http.Request) {
+	principal, ok := h.requireAccountDeletionPrincipal(w, r)
+	if !ok {
+		return
+	}
+	var req struct {
+		Confirm            bool                `json:"confirm"`
+		SupervisorHandoffs []SupervisorHandoff `json:"supervisor_handoffs"`
+	}
+	if !phttp.DecodeJSONBody(w, r, &req) || !confirmAccountDeletion(w, req.Confirm) {
+		return
+	}
+	for _, handoff := range req.SupervisorHandoffs {
+		if handoff.CircleID == uuid.Nil || handoff.SupervisorUserID == uuid.Nil {
+			phttp.WriteValidationError(w, httpconst.ErrorMessageValidationFailed, map[string]string{"supervisor_handoffs": "circle_id and supervisor_user_id must be nonzero UUIDs"})
+			return
+		}
+	}
+	result, err := h.deletion.DeleteManager(r.Context(), principal.UserID, principal.AuthTime, req.SupervisorHandoffs)
+	h.writeAccountDeletionResult(w, r, result, err)
+}
+
+func (h *Handler) requireAccountDeletionPrincipal(w http.ResponseWriter, r *http.Request) (AuthPrincipal, bool) {
+	if h == nil || h.deletion == nil {
+		phttp.WriteError(w, httpconst.ErrorCodeInternalServerError, httpconst.ErrorMessageInternalServerError, http.StatusInternalServerError)
+		return AuthPrincipal{}, false
+	}
+	principal, ok := CurrentPrincipal(r.Context())
+	if !ok || principal.UserID == "" {
+		phttp.WriteError(w, httpconst.ErrorCodeUnauthorized, httpconst.ErrorMessageUnauthorized, http.StatusUnauthorized)
+		return AuthPrincipal{}, false
+	}
+	return principal, true
+}
+
+func confirmAccountDeletion(w http.ResponseWriter, confirmed bool) bool {
+	if !confirmed {
+		phttp.WriteValidationError(w, httpconst.ErrorMessageValidationFailed, map[string]string{"confirm": "must be true"})
+	}
+	return confirmed
+}
+
+func (h *Handler) writeAccountDeletionResult(w http.ResponseWriter, r *http.Request, result AccountDeletionResult, err error) {
 	if err != nil {
 		switch {
-		case errors.Is(err, ErrRecentReauthentication):
+		case errors.Is(err, ErrRecentReauthentication), errors.Is(err, ErrAccountDeleted):
 			phttp.WriteError(w, httpconst.ErrorCodeUnauthorized, httpconst.ErrorMessageUnauthorized, http.StatusUnauthorized)
-		case errors.Is(err, ErrAccountIneligible), errors.Is(err, ErrAccountActiveSession):
+		case errors.Is(err, ErrAccountIneligible), errors.Is(err, ErrAccountActiveSession),
+			errors.Is(err, ErrSupervisorHandoffRequired), errors.Is(err, ErrManagerAccountRequired):
 			phttp.WriteError(w, httpconst.ErrorCodeConflict, httpconst.ErrorMessageAccountDeletionBlocked, http.StatusConflict)
-		case errors.Is(err, ErrAccountDeleted):
-			phttp.WriteError(w, httpconst.ErrorCodeUnauthorized, httpconst.ErrorMessageUnauthorized, http.StatusUnauthorized)
 		default:
 			phttp.WriteError(w, httpconst.ErrorCodeServiceUnavailable, httpconst.ErrorMessageServiceUnavailable, http.StatusServiceUnavailable)
 		}

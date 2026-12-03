@@ -26,14 +26,17 @@ func (r *SessionRepository) SetNotificationTransactionWrapper(wrap func(pgx.Tx) 
 	r.wrapNotificationTx = wrap
 }
 
-// SupervisorHandoff records the supervisor explicitly selected for one owned circle.
+// SupervisorHandoff carries a request-only supervisor selection for one owned circle.
 type SupervisorHandoff struct {
-	CircleID         uuid.UUID
-	SupervisorUserID uuid.UUID
+	CircleID         uuid.UUID `json:"circle_id"`
+	SupervisorUserID uuid.UUID `json:"supervisor_user_id"`
 }
 
 // ErrSupervisorHandoffRequired rejects incomplete or ineligible manager handoffs.
 var ErrSupervisorHandoffRequired = errors.New("designated supervisor required for every owned active circle")
+
+// ErrManagerAccountRequired rejects manager closure for a non-manager account.
+var ErrManagerAccountRequired = errors.New("manager account required")
 
 // ErrManagerClosureBusy indicates a concurrent recipient operation; retry closure.
 var ErrManagerClosureBusy = errors.New("manager closure recipient is busy; retry")
@@ -129,6 +132,15 @@ func (r *SessionRepository) CloseManagerAccount(ctx context.Context, userID stri
 	rows.Close()
 	if len(selected) != len(circles) {
 		return "", ErrSupervisorHandoffRequired
+	}
+	if len(circles) == 0 {
+		var manager bool
+		if err := tx.QueryRow(ctx, hasActiveManagerCircleQuery, userID).Scan(&manager); err != nil {
+			return "", fmt.Errorf("check manager circles: %w", err)
+		}
+		if !manager {
+			return "", ErrManagerAccountRequired
+		}
 	}
 
 	for _, circleID := range circles {

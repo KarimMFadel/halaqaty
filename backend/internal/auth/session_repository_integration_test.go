@@ -162,6 +162,39 @@ func TestSessionRepository_CloseManagerAccountValidatesAllHandoffsBeforeProjecti
 	}
 }
 
+func TestSessionRepository_CloseManagerAccountWithNoOwnedCirclesRequiresManagerRole(t *testing.T) {
+	repo := newSessionRepo(t)
+	repo.SetManagerNoticeProjector(testManagerNoticeProjector)
+	ctx := context.Background()
+	owner := seedAuthUser(t, repo, "handoff-empty-owner")
+	supervisor := seedAuthUser(t, repo, "handoff-empty-supervisor")
+	student := seedAuthUser(t, repo, "handoff-empty-student")
+	var circleID uuid.UUID
+	if err := repo.pool.QueryRow(ctx, `INSERT INTO circles (name, teacher_id, invite_code) VALUES ('Other Owner', $1::uuid, 'EMPTY-HANDOFF') RETURNING id`, owner).Scan(&circleID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := repo.pool.Exec(ctx, `INSERT INTO circle_members (circle_id, user_id, role) VALUES ($1, $2::uuid, 'supervisor'), ($1, $3::uuid, 'student')`, circleID, supervisor, student); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := repo.CloseManagerAccount(ctx, student, []SupervisorHandoff{}); !errors.Is(err, ErrManagerAccountRequired) {
+		t.Fatalf("student closure through manager path: %v", err)
+	}
+	if _, err := repo.CloseManagerAccount(ctx, supervisor, []SupervisorHandoff{}); err != nil {
+		t.Fatalf("manager closure with no owned active circles: %v", err)
+	}
+	var archived, supervisorDeleted, studentDeleted bool
+	if err := repo.pool.QueryRow(ctx, `
+		SELECT c.is_archived, supervisor.deleted_at IS NOT NULL, student.deleted_at IS NOT NULL
+		FROM circles c JOIN users supervisor ON supervisor.id = $2::uuid JOIN users student ON student.id = $3::uuid
+		WHERE c.id = $1 AND c.teacher_id = $4::uuid
+	`, circleID, supervisor, student, owner).Scan(&archived, &supervisorDeleted, &studentDeleted); err != nil {
+		t.Fatal(err)
+	}
+	if archived || !supervisorDeleted || studentDeleted {
+		t.Fatalf("archived=%v supervisor deleted=%v student deleted=%v", archived, supervisorDeleted, studentDeleted)
+	}
+}
+
 func TestSessionRepository_CloseManagerAccountDoesNotWaitForRecipientAfterCircleLock(t *testing.T) {
 	repo := newSessionRepo(t)
 	repo.SetManagerNoticeProjector(testManagerNoticeProjector)

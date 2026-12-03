@@ -112,3 +112,56 @@ recorded here. Before considering T056 complete, verify:
 - Not tested: real FCM and iOS.
 - Not run by user direction: full integration and coverage.
 - These results do not close remaining full-suite, rollout, security, or operational gates. No deployment or activation is claimed.
+
+### 2026-12-03 Continuation Verification
+
+- From `backend/`, after applying the migration chain to an initially empty
+  disposable PostgreSQL 16 database, this focused notification command passed:
+
+  `go test -tags=integration ./internal/notifications -run '^(TestQuietSuppressionPreservesAcceptedDeviceAndTerminatesRetry|TestDispatcherPerDeviceTransitionsAndInvalidTokenDeletion|TestDispatcherPreferenceSuppressionIsTerminalAndNotReplayed|TestInvalidTokenReplacementPreservesFirstPreferenceVerdict|TestDispatchRecordsOutcomeWhenTokenDeletedDuringSend|TestQueueReplayRejectsMismatchedSessionReference|TestQueueReplayWaitsForConcurrentAcceptance|TestSourceSuppressionPreservesPriorAcceptedDevice|TestWakeQueueIntentChecksEligibility|TestCreateQueueHistorySuppressesStalePush)$' -count=1`
+
+  The initial empty database lacked pgcrypto/base tables; migration setup was
+  completed before the passing rerun.
+- On a separate disposable PostgreSQL 16 database with migrations applied,
+  this passed:
+
+  `go test -tags=integration ./internal/notifications -run '^TestConcurrentDispatchersCanProcessAnotherIntentDuringSlowSend$' -count=1`
+
+- No shared DB was used between these two PostgreSQL 16 runs. These focused
+  cases do not prove the complete per-device/race matrix or the full T056
+  regression matrix.
+- Clean-code and test-guard self-review found no issues in the test-only
+  change. Docs-guard self-review is recorded below.
+- Delivery remains at least once, not exactly once. Manager deletion remains
+  disabled.
+- From `backend/`, passed: `go test -short ./...`, `make test-contract`, and
+  `golangci-lint run ./...`.
+- Focused disposable PostgreSQL 16 queue integration tests passed for resolver
+  corruption/mismatches, occurrence reentry, unchanged-next, reset and mutation
+  cases, concurrent Start occurrence (also repeated count=5), and notification
+  delayed replay.
+- `TestOccurrenceMigration` and
+  `TestOccurrenceMigration_DownWaitsForConcurrentWriter` passed against
+  disposable PostgreSQL.
+- Gofmt on the three changed Go tests was clean; `git diff --check` passed.
+- Independent Tech Lead review findings on parent corruption/affected rows,
+  monotonicity, replay eligibility, and concurrent loser handling were fixed
+  and re-reviewed.
+- Remaining limits: full Go integration and combined coverage were not run;
+  Android/iOS/real FCM and full Flutter integration/visual gates remain
+  unverified; the focused tests do not prove concurrent next-soon mutation
+  retries, per-device FCM races, query-plan performance, operational readiness,
+  or rollout/drain.
+- Delivery remains at least once, not exactly once. No deployment or activation
+  is claimed.
+- Docs-guard self-review (2026-12-03) verified the changed Spec-Kit evidence
+  statements against current source-tree status, committed history, the exact
+  test commands/results recorded in this continuation, and F-008
+  acceptance/task statuses. The test commands were cross-checked against the
+  recorded continuation, not rerun during this docs-only review. No API or
+  WebSocket contract changed in this continuation, so OpenAPI/WebSocket
+  surfaces were not modified. T056, T056.12, T030, T043, T044, T047, and
+  T052-T055 remain open; T048 remains complete only for reviewed backend
+  revision `0ea34ea9251b77f7c55d07329f4d7ca7fd15c7f2`, not as release or
+  activation approval. Manager deletion remains disabled; delivery is at
+  least once, not exactly once.

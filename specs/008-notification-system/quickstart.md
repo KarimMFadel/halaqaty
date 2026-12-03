@@ -99,3 +99,16 @@ recorded here. Before considering T056 complete, verify:
   operational evidence, and rollout/drain remain open. No deployment is
   claimed. Run migration/database checks only against a disposable test
   database.
+
+### Coordinator Verification (2026-12-03)
+
+- Passed: backend `go test -short ./...`, `make test-contract`, and full `golangci-lint`.
+- Passed: fresh migration to version 23 using the migrate CLI on disposable PostgreSQL.
+- Failed: `make migrate-fresh` on Windows because of its Unix test command.
+- Passed: gofmt verification on 41 changed Go files and Spectral.
+- Passed: gitleaks found no leaks; PDF xref warnings were emitted.
+- Passed: 11 Flutter logout tests and 81 notification tests; Flutter `flutter analyze` and Dart format.
+- Not run: focused Android integration test; `Medium_Phone` failed to boot, and ADB/QEMU hung.
+- Not tested: real FCM and iOS.
+- Not run by user direction: full integration and coverage.
+- These results do not close remaining full-suite, rollout, security, or operational gates. No deployment or activation is claimed.

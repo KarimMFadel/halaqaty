@@ -90,9 +90,9 @@
 - [ ] T049 [P] Run `$clean-code-guard` on changed production code and address findings.
 - [ ] T050 [P] Run `$test-guard` on changed tests and address findings.
 - [ ] T051 [P] Run `$docs-guard` on OpenAPI/WebSocket/architecture contract changes and address findings.
-- [ ] T052 Run full Go unit, contract, integration, coverage, lint, and format gates; record unavailable DB/environment gates.
-- [ ] T053 Run full Flutter unit/widget, integration, analyze, format, and required visual suites; record unavailable device/backend gates.
-- [ ] T054 Run OpenAPI lint, gitleaks, migration fresh-schema checks, `git diff --check`, and final contract/source-matrix traceability review.
+- [ ] T052 Run full Go unit, contract, integration, coverage, lint, and format gates; record unavailable DB/environment gates. Partial evidence (2026-12-03): quickstart records passed backend `go test -short ./...`, `make test-contract`, full `golangci-lint`, and gofmt verification; full Go integration and combined coverage were not run by user direction.
+- [ ] T053 Run full Flutter unit/widget, integration, analyze, format, and required visual suites; record unavailable device/backend gates. Partial evidence (2026-12-03): quickstart records passed 11 Flutter logout tests, 81 notification tests, `flutter analyze`, and Dart format. The focused Android integration test was not run because `Medium_Phone` failed to boot and ADB/QEMU hung; real FCM and iOS were not tested; required visual and full Flutter integration suites remain uncompleted.
+- [ ] T054 Run OpenAPI lint, gitleaks, migration fresh-schema checks, `git diff --check`, and final contract/source-matrix traceability review. Partial evidence (2026-12-03): quickstart records passed Spectral, gitleaks (no leaks), and migrate-CLI fresh migration to version 23 on disposable PostgreSQL; `make migrate-fresh` failed on Windows because of a Unix test command. `git diff --check` and final contract/source-matrix traceability review are not recorded as passed.
 - [ ] T055 Verify quickstart and release/rollback sequence; keep manager deletion disabled if any operational or security gate remains incomplete.
 
 ## Dependencies and Execution Order

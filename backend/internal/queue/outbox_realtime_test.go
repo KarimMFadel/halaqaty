@@ -6,10 +6,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net"
 	"net/http/httptest"
+	"reflect"
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/gorilla/websocket"
 
 	"github.com/KarimMFadel/halaqaty/backend/internal/realtime"
@@ -67,8 +70,10 @@ func TestRealtimeOutboxProjector_DeliversVersionedRedactedEventsToAuthorizedReci
 	if err != nil {
 		t.Fatal(err)
 	}
+	var nextEntryID string
 	for _, entry := range state.Entries {
 		if entry.StudentID == nextStudentID {
+			nextEntryID = entry.ID
 			if _, err := turns.Skip(ctx, entry.ID, entry.Version, teacherID); err != nil {
 				t.Fatal(err)
 			}
@@ -95,6 +100,64 @@ func TestRealtimeOutboxProjector_DeliversVersionedRedactedEventsToAuthorizedReci
 	outboxRealtimeAssertEvent(t, nextEvents[2], "queue.entry_updated", events[1].EventID, 3)
 	if nextEvents[1]["occurred_at"] != events[0].SourceEventAt.UTC().Format(time.RFC3339Nano) || nextEvents[1]["payload"].(map[string]any)["position"] != float64(2) {
 		t.Fatalf("replay changed captured time or position: %v", nextEvents[1])
+	}
+	surahName, err := repo.SurahName(ctx, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		got             map[string]any
+		parent          OutboxEvent
+		kind, recipient string
+		payload         map[string]any
+	}{
+		{nextEvents[1], events[0], "queue.next_soon", nextStudentID, map[string]any{"session_id": sessionID, "round_id": round.ID, "queue_entry_id": nextEntryID, "position": float64(2), "version": float64(2)}},
+		{selectedEvents[2], events[1], "queue.your_turn", selectedStudentID, map[string]any{"session_id": sessionID, "round_id": round.ID, "queue_entry_id": *advanced.SelectedEntryID, "round_type": "revision", "surah_id": float64(1), "surah_name": surahName, "from_ayah": float64(1), "to_ayah": float64(7), "version": float64(3)}},
+	} {
+		id := uuid.NewSHA1(uuid.NameSpaceURL, []byte(tc.parent.EventID+"|"+tc.kind+"|"+tc.recipient)).String()
+		want := map[string]any{"type": tc.kind, "event_id": id, "occurred_at": tc.parent.SourceEventAt.UTC().Format(time.RFC3339Nano), "payload": tc.payload}
+		if !reflect.DeepEqual(tc.got, want) {
+			t.Fatalf("%s envelope = %#v, want %#v", tc.kind, tc.got, want)
+		}
+	}
+	if _, err := repo.pool.Exec(ctx, `UPDATE recitation_queue SET from_ayah=2 WHERE id=$1::uuid`, round.ID); err != nil {
+		t.Fatal(err)
+	}
+	topic, err := realtime.NewSessionTopic(sessionID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	replayHub := realtime.NewHub(tickets, outboxRealtimeAuthorizer{allowed: map[string]bool{teacherID: true, selectedStudentID: true, nextStudentID: true}})
+	replayProjector := NewRealtimeOutboxProjector(repo, replayHub)
+	replayHub.RegisterSessionEventProvider(replayProjector.QueueState)
+	replayServer := httptest.NewServer(replayHub)
+	defer replayServer.Close()
+	replayTeacher := outboxRealtimeConnect(t, replayServer, tickets, teacherID, sessionID)
+	defer func() { _ = replayTeacher.Close() }()
+	replaySelected := outboxRealtimeConnect(t, replayServer, tickets, selectedStudentID, sessionID)
+	defer func() { _ = replaySelected.Close() }()
+	replayNext := outboxRealtimeConnect(t, replayServer, tickets, nextStudentID, sessionID)
+	defer func() { _ = replayNext.Close() }()
+	for _, event := range events {
+		if err := replayProjector.deliverCapturedPrompts(ctx, topic, event); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := outboxRealtimeRead(t, replayNext); !reflect.DeepEqual(got, nextEvents[1]) {
+		t.Fatalf("next replay = %#v, want %#v", got, nextEvents[1])
+	}
+	if got := outboxRealtimeRead(t, replaySelected); !reflect.DeepEqual(got, selectedEvents[2]) {
+		t.Fatalf("turn replay = %#v, want %#v", got, selectedEvents[2])
+	}
+	for _, conn := range []*websocket.Conn{replayTeacher, replaySelected, replayNext} {
+		if err := conn.SetReadDeadline(time.Now().Add(100 * time.Millisecond)); err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := conn.ReadMessage(); err == nil {
+			t.Fatal("prompt replay reached another recipient")
+		} else if timeout, ok := err.(net.Error); !ok || !timeout.Timeout() {
+			t.Fatalf("waiting for unexpected prompt: %v", err)
+		}
 	}
 	legacy := OutboxEvent{EventID: "33333333-3333-4333-8333-333333333333", SessionID: sessionID, RoundID: round.ID, EventType: realtime.EventQueueAdvanced, RoundVersion: 3, EventMetadata: json.RawMessage(`{}`)}
 	if err := projector.ProjectAndDeliver(ctx, legacy); err != nil {

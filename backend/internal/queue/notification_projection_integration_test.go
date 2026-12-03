@@ -36,14 +36,16 @@ func TestGradeNotificationProjectionIsRecipientScopedAndIdempotent(t *testing.T)
 
 	teacherID := qSeedUser(t, repo, "notification-teacher")
 	studentID := qSeedUser(t, repo, "notification-student")
+	nextStudentID := qSeedUser(t, repo, "notification-next-student")
 	circleID := qSeedCircle(t, repo, teacherID)
 	qSeedMember(t, repo, circleID, teacherID, "teacher", time.Now().UTC())
 	qSeedMember(t, repo, circleID, studentID, "student", time.Now().UTC())
+	qSeedMember(t, repo, circleID, nextStudentID, "student", time.Now().UTC())
 	sessionID := qInsertSession(t, repo, circleID, teacherID, "managers_and_student")
 	if _, err := repo.pool.Exec(ctx, `UPDATE sessions SET status='active' WHERE id=$1::uuid`, sessionID); err != nil {
 		t.Fatal(err)
 	}
-	round := qCreateRound(t, repo, sessionID, teacherID, "active", []string{studentID})
+	round := qCreateRound(t, repo, sessionID, teacherID, "active", []string{studentID, nextStudentID})
 	noticeRepo := notifications.NewRepository(repo.pool)
 	projector := NewRealtimeOutboxProjector(repo, realtime.NewHub(nil, nil), noticeRepo)
 
@@ -57,6 +59,10 @@ func TestGradeNotificationProjectionIsRecipientScopedAndIdempotent(t *testing.T)
 	}
 	var turnSourceID string
 	if err := repo.pool.QueryRow(ctx, `SELECT projected_event_id::text FROM queue_prompt_occurrence_index WHERE queue_entry_id=$1::uuid AND prompt_type='queue.your_turn'`, *advanced.SelectedEntryID).Scan(&turnSourceID); err != nil {
+		t.Fatal(err)
+	}
+	var nextSourceID string
+	if err := repo.pool.QueryRow(ctx, `SELECT projected_event_id::text FROM queue_prompt_occurrence_index WHERE recipient_id=$1::uuid AND prompt_type='queue.next_soon'`, nextStudentID).Scan(&nextSourceID); err != nil {
 		t.Fatal(err)
 	}
 	turnFact, err := repo.ResolvePromptOccurrence(ctx, turnSourceID)
@@ -96,6 +102,19 @@ func TestGradeNotificationProjectionIsRecipientScopedAndIdempotent(t *testing.T)
 		}
 		if err := projector.deliverCapturedPrompts(ctx, topic, event); err != nil {
 			t.Fatal(err)
+		}
+	}
+	for _, tc := range []struct{ recipient, kind, source string }{
+		{studentID, "queue_your_turn", turnSourceID},
+		{nextStudentID, "queue_next_soon", nextSourceID},
+	} {
+		var count int
+		var refType, refID string
+		if err := repo.pool.QueryRow(ctx, `SELECT count(*), min(source_ref_type), min(source_ref_id::text) FROM notifications WHERE user_id=$1::uuid AND type=$2 AND source_event_id=$3`, tc.recipient, tc.kind, tc.source).Scan(&count, &refType, &refID); err != nil {
+			t.Fatal(err)
+		}
+		if count != 1 || refType != "session" || refID != sessionID {
+			t.Fatalf("%s replay: count=%d source_ref=%s/%s, want one session/%s", tc.kind, count, refType, refID, sessionID)
 		}
 	}
 	var source, ref, state string

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 )
 
 func TestPromptOccurrenceReentryAndUnchangedNext(t *testing.T) {
@@ -149,20 +150,73 @@ func TestConcurrentMoveRetryPreservesOneNextOccurrence(t *testing.T) {
 		t.Fatal(err)
 	}
 	moves := NewRoundService(f.repo)
-	ready := make(chan struct{}, 2)
-	start := make(chan struct{})
-	results := make(chan error, 2)
-	for i := 0; i < 2; i++ {
-		go func() {
-			ready <- struct{}{}
-			<-start
-			_, err := moves.Move(ctx, entryID, advanced.Version, 3)
-			results <- err
-		}()
+	// Hold the first move inside its entry update after it has locked the session.
+	blocker, err := f.repo.pool.Acquire(ctx)
+	if err != nil {
+		t.Fatal(err)
 	}
-	<-ready
-	<-ready
-	close(start)
+	defer blocker.Release()
+	if _, err := blocker.Exec(ctx, `SELECT pg_advisory_lock(hashtextextended(current_schema(), 0))`); err != nil {
+		t.Fatal(err)
+	}
+	moveCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	var workers sync.WaitGroup
+	defer func() {
+		cancel()
+		cleanupCtx, cleanupCancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cleanupCancel()
+		if _, err := blocker.Exec(cleanupCtx, `SELECT pg_advisory_unlock(hashtextextended(current_schema(), 0))`); err != nil {
+			t.Errorf("release advisory lock: %v", err)
+		}
+		done := make(chan struct{})
+		go func() { workers.Wait(); close(done) }()
+		select {
+		case <-done:
+		case <-cleanupCtx.Done():
+			t.Error("move workers did not finish during cleanup")
+		}
+	}()
+	if _, err := f.repo.pool.Exec(ctx, `CREATE FUNCTION pause_queue_move() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN PERFORM pg_advisory_xact_lock(hashtextextended(current_schema(), 0)); RETURN NEW; END $$;
+		CREATE TRIGGER pause_queue_move BEFORE UPDATE ON recitation_queue_entries FOR EACH ROW EXECUTE FUNCTION pause_queue_move()`); err != nil {
+		t.Fatal(err)
+	}
+	var blockerPID int
+	if err := blocker.QueryRow(ctx, `SELECT pg_backend_pid()`).Scan(&blockerPID); err != nil {
+		t.Fatal(err)
+	}
+	results := make(chan error, 2)
+	move := func() {
+		defer workers.Done()
+		_, err := moves.Move(moveCtx, entryID, advanced.Version, 3)
+		results <- err
+	}
+	waitForBlocked := func(blockingPID int) int {
+		t.Helper()
+		for {
+			var pid int
+			err := f.repo.pool.QueryRow(moveCtx, `SELECT pid FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid)) LIMIT 1`, blockingPID).Scan(&pid)
+			if err == nil {
+				return pid
+			}
+			if !errors.Is(err, pgx.ErrNoRows) {
+				t.Fatalf("find blocked move: %v", err)
+			}
+			select {
+			case <-moveCtx.Done():
+				t.Fatal("move did not block before timeout")
+			case <-time.After(10 * time.Millisecond):
+			}
+		}
+	}
+	workers.Add(1)
+	go move()
+	firstPID := waitForBlocked(blockerPID)
+	workers.Add(1)
+	go move()
+	waitForBlocked(firstPID)
+	if _, err := blocker.Exec(ctx, `SELECT pg_advisory_unlock(hashtextextended(current_schema(), 0))`); err != nil {
+		t.Fatal(err)
+	}
 	first, second := <-results, <-results
 	if first != nil {
 		first, second = second, first

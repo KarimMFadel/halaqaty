@@ -934,16 +934,18 @@ func TestQueueDispatchRechecksEachDeviceAndFailsClosed(t *testing.T) {
 		t.Run(string(eventType), func(t *testing.T) {
 			intent := testIntent()
 			intent.Type = eventType
-			store := &fakeDispatchStore{intents: []notifications.DispatchIntent{intent}, claimable: true, gates: notifications.DispatchGates{PreferenceEnabled: true, QuietHours: notifications.QuietHours{Timezone: "UTC"}}, targets: []notifications.DeviceTarget{{DeviceTokenID: uuid.New(), Token: "one"}, {DeviceTokenID: uuid.New(), Token: "two"}}}
-			sender := &fakePushSender{}
+			first := uuid.New()
+			store := &fakeDispatchStore{intents: []notifications.DispatchIntent{intent}, claimable: true, gates: notifications.DispatchGates{PreferenceEnabled: true, QuietHours: notifications.QuietHours{Timezone: "UTC"}}, targets: []notifications.DeviceTarget{{DeviceTokenID: first, Token: "one"}, {DeviceTokenID: uuid.New(), Token: "two"}}}
+			eligible := true
+			sender := &fakePushSender{hook: func(notifications.PushMessage) error { eligible = false; return nil }}
 			dispatcher := newTestDispatcher(store, sender, &fakeTokenRemover{}, nil, time.Now())
 			calls := 0
-			dispatcher.EligibilityRecheck = func(context.Context, notifications.DispatchIntent) (bool, error) { calls++; return calls < 3, nil }
+			dispatcher.EligibilityRecheck = func(context.Context, notifications.DispatchIntent) (bool, error) { calls++; return eligible, nil }
 			if err := dispatcher.DispatchDue(context.Background(), 1); err != nil {
 				t.Fatal(err)
 			}
-			if len(sender.sent) != 1 || calls != 3 || len(store.suppressed) != 1 {
-				t.Fatalf("sent=%d checks=%d suppressed=%v", len(sender.sent), calls, store.suppressed)
+			if len(sender.sent) != 1 || sender.sent[0].Token != "one" || calls != 3 || len(store.accepted) != 1 || store.accepted[0] != first || len(store.suppressed) != 1 || store.suppressed[0] != notifications.DeliveryExpired {
+				t.Fatalf("sent=%v checks=%d accepted=%v suppressed=%v", sender.sent, calls, store.accepted, store.suppressed)
 			}
 		})
 	}

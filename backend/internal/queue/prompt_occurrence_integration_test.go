@@ -137,6 +137,61 @@ func TestPromptOccurrenceReentryAndUnchangedNext(t *testing.T) {
 	}
 }
 
+func TestConcurrentMoveRetryPreservesOneNextOccurrence(t *testing.T) {
+	ctx := context.Background()
+	f := newOptOutFixture(t, OptOutPolicyAutoApprove, 3)
+	advanced, err := NewTurnService(f.repo).Advance(ctx, f.round.ID, f.round.Version)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var oldID, entryID string
+	if err := f.repo.pool.QueryRow(ctx, `SELECT projected_event_id::text, queue_entry_id::text FROM queue_prompt_occurrence_index WHERE prompt_type='queue.next_soon' AND invalidated_at IS NULL`).Scan(&oldID, &entryID); err != nil {
+		t.Fatal(err)
+	}
+	moves := NewRoundService(f.repo)
+	ready := make(chan struct{}, 2)
+	start := make(chan struct{})
+	results := make(chan error, 2)
+	for i := 0; i < 2; i++ {
+		go func() {
+			ready <- struct{}{}
+			<-start
+			_, err := moves.Move(ctx, entryID, advanced.Version, 3)
+			results <- err
+		}()
+	}
+	<-ready
+	<-ready
+	close(start)
+	first, second := <-results, <-results
+	if first != nil {
+		first, second = second, first
+	}
+	var stale *QueueError
+	if first != nil || !errors.As(second, &stale) || stale.Code != QueueErrorCodeStaleVersion {
+		t.Fatalf("concurrent moves: %v, %v; want one success and one stale version", first, second)
+	}
+	var replacementID string
+	if err := f.repo.pool.QueryRow(ctx, `SELECT projected_event_id::text FROM queue_prompt_occurrence_index WHERE prompt_type='queue.next_soon' AND invalidated_at IS NULL`).Scan(&replacementID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := moves.Move(ctx, entryID, advanced.Version+1, 3); err != nil {
+		t.Fatalf("retry move: %v", err)
+	}
+	old, err := f.repo.ResolvePromptOccurrence(ctx, oldID)
+	if err != nil || old.InvalidatedAt == nil {
+		t.Fatalf("original occurrence not invalidated: %+v %v", old, err)
+	}
+	var activeID string
+	var total int
+	if err := f.repo.pool.QueryRow(ctx, `SELECT count(*), max(projected_event_id::text) FILTER (WHERE invalidated_at IS NULL) FROM queue_prompt_occurrence_index WHERE prompt_type='queue.next_soon'`).Scan(&total, &activeID); err != nil {
+		t.Fatal(err)
+	}
+	if total != 2 || activeID != replacementID || activeID == oldID {
+		t.Fatalf("after retry: total=%d active=%s replacement=%s original=%s", total, activeID, replacementID, oldID)
+	}
+}
+
 func TestConcurrentStartCreatesOneTurnOccurrence(t *testing.T) {
 	ctx := context.Background()
 	f := newOptOutFixture(t, OptOutPolicyAutoApprove, 3)

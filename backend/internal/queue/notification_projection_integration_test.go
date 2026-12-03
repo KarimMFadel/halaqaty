@@ -40,6 +40,9 @@ func TestGradeNotificationProjectionIsRecipientScopedAndIdempotent(t *testing.T)
 	qSeedMember(t, repo, circleID, teacherID, "teacher", time.Now().UTC())
 	qSeedMember(t, repo, circleID, studentID, "student", time.Now().UTC())
 	sessionID := qInsertSession(t, repo, circleID, teacherID, "managers_and_student")
+	if _, err := repo.pool.Exec(ctx, `UPDATE sessions SET status='active' WHERE id=$1::uuid`, sessionID); err != nil {
+		t.Fatal(err)
+	}
 	round := qCreateRound(t, repo, sessionID, teacherID, "active", []string{studentID})
 	noticeRepo := notifications.NewRepository(repo.pool)
 	projector := NewRealtimeOutboxProjector(repo, realtime.NewHub(nil, nil), noticeRepo)
@@ -52,9 +55,32 @@ func TestGradeNotificationProjectionIsRecipientScopedAndIdempotent(t *testing.T)
 	if _, err := turns.Start(ctx, *advanced.SelectedEntryID, 1); err != nil {
 		t.Fatalf("start queue entry: %v", err)
 	}
+	var turnSourceID string
+	if err := repo.pool.QueryRow(ctx, `SELECT projected_event_id::text FROM queue_prompt_occurrence_index WHERE queue_entry_id=$1::uuid AND prompt_type='queue.your_turn'`, *advanced.SelectedEntryID).Scan(&turnSourceID); err != nil {
+		t.Fatal(err)
+	}
+	turnFact, err := repo.ResolvePromptOccurrence(ctx, turnSourceID)
+	if err != nil {
+		t.Fatalf("resolve captured turn source: %v", err)
+	}
+	eligible, err := repo.PromptOccurrenceEligible(ctx, turnSourceID, studentID, sessionID, "queue.your_turn")
+	if err != nil || !eligible {
+		t.Fatalf("turn prompt eligibility after start = %v: %v", eligible, err)
+	}
 	grade := GradeExcellent
 	if _, err := turns.Complete(ctx, *advanced.SelectedEntryID, 2, teacherID, &grade, nil); err != nil {
 		t.Fatalf("complete graded entry: %v", err)
+	}
+	eligible, err = repo.PromptOccurrenceEligible(ctx, turnSourceID, studentID, sessionID, "queue.your_turn")
+	if err != nil || eligible {
+		t.Fatalf("turn prompt eligibility after completion = %v: %v", eligible, err)
+	}
+	var completionSourceTime time.Time
+	if err := repo.pool.QueryRow(ctx, `SELECT source_event_at FROM queue_event_outbox WHERE round_id=$1::uuid AND event_metadata->>'new_status'='completed'`, round.ID).Scan(&completionSourceTime); err != nil {
+		t.Fatal(err)
+	}
+	if !turnFact.SourceEventAt.Before(completionSourceTime) {
+		t.Fatalf("turn source time %v was not earlier than completion source time %v", turnFact.SourceEventAt, completionSourceTime)
 	}
 	events, err := repo.ClaimDueOutboxEvents(ctx, 10)
 	if err != nil {
@@ -77,9 +103,8 @@ func TestGradeNotificationProjectionIsRecipientScopedAndIdempotent(t *testing.T)
 	if err := repo.pool.QueryRow(ctx, `SELECT source_event_id, source_ref_id::text, delivery_state, created_at, push_expires_at FROM notifications WHERE user_id=$1::uuid AND type='queue_your_turn'`, studentID).Scan(&source, &ref, &state, &created, &expires); err != nil {
 		t.Fatal(err)
 	}
-	fact, err := repo.ResolvePromptOccurrence(ctx, source)
-	if err != nil || ref != sessionID || state != "expired" || !created.Equal(fact.SourceEventAt) || !expires.Equal(fact.SourceEventAt.Add(24*time.Hour)) {
-		t.Fatalf("stale prompt history: %s %s %s %v %v %+v %v", source, ref, state, created, expires, fact, err)
+	if source != turnSourceID || ref != sessionID || state != "expired" || !created.Equal(turnFact.SourceEventAt) || !expires.Equal(turnFact.SourceEventAt.Add(24*time.Hour)) {
+		t.Fatalf("delayed stale prompt history: source=%s ref=%s state=%s created=%v expires=%v original=%+v", source, ref, state, created, expires, turnFact)
 	}
 	var progressID uuid.UUID
 	if err := repo.pool.QueryRow(ctx, `SELECT id FROM memorization_progress WHERE queue_entry_id = $1::uuid`, *advanced.SelectedEntryID).Scan(&progressID); err != nil {

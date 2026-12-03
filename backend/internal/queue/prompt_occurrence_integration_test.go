@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"sync"
 	"testing"
 	"time"
 
@@ -91,6 +92,7 @@ func TestPromptOccurrenceReentryAndUnchangedNext(t *testing.T) {
 	if err != nil || old.InvalidatedAt == nil {
 		t.Fatalf("old occurrence not invalidated: %+v %v", old, err)
 	}
+	invalidatedAt := *old.InvalidatedAt
 	if _, err := rounds.Move(ctx, secondEntry, 4, 2); err != nil {
 		t.Fatal(err)
 	}
@@ -103,11 +105,75 @@ func TestPromptOccurrenceReentryAndUnchangedNext(t *testing.T) {
 	}
 	eligible, err = repo.PromptOccurrenceEligible(ctx, newID, second, session, "queue.next_soon")
 	if err != nil || !eligible {
-		t.Fatalf("new occurrence eligible = %v: %v", eligible, err)
+		t.Fatalf("new occurrence not eligible after reentry: %v %v", eligible, err)
+	}
+	if _, err := rounds.Move(ctx, secondEntry, 5, 3); err != nil {
+		t.Fatal(err)
+	}
+	old, err = repo.ResolvePromptOccurrence(ctx, originalID)
+	if err != nil || old.InvalidatedAt == nil || !old.InvalidatedAt.Equal(invalidatedAt) {
+		t.Fatalf("later transition changed original invalidation time: %+v %v", old, err)
 	}
 	stale, err := repo.PromptOccurrenceEligible(ctx, originalID, second, session, "queue.next_soon")
 	if err != nil || stale {
 		t.Fatalf("stale occurrence eligible: %v %v", stale, err)
+	}
+}
+
+func TestConcurrentStartCreatesOneTurnOccurrence(t *testing.T) {
+	ctx := context.Background()
+	f := newOptOutFixture(t, OptOutPolicyAutoApprove, 3)
+	advanced, err := NewTurnService(f.repo).Advance(ctx, f.round.ID, f.round.Version)
+	if err != nil {
+		t.Fatal(err)
+	}
+	turns := NewTurnService(f.repo)
+	ready := make(chan struct{}, 2)
+	start := make(chan struct{})
+	results := make(chan error, 2)
+	var workers sync.WaitGroup
+	for i := 0; i < 2; i++ {
+		workers.Add(1)
+		go func() {
+			defer workers.Done()
+			ready <- struct{}{}
+			<-start
+			_, err := turns.Start(ctx, *advanced.SelectedEntryID, 1)
+			results <- err
+		}()
+	}
+	<-ready
+	<-ready
+	close(start)
+	workers.Wait()
+	close(results)
+	succeeded := 0
+	var loserErr error
+	for err := range results {
+		if err == nil {
+			succeeded++
+		} else if loserErr == nil {
+			loserErr = err
+		} else {
+			t.Fatalf("unexpected extra concurrent start error: %v", err)
+		}
+	}
+	if succeeded != 1 {
+		t.Fatalf("concurrent starts succeeded %d times, want one", succeeded)
+	}
+	var queueErr *QueueError
+	if !errors.As(loserErr, &queueErr) || queueErr.Code != QueueErrorCodeStaleVersion {
+		t.Fatalf("losing concurrent start error = %v, want stale-version QueueError", loserErr)
+	}
+	var turnPrompts, activeNext int
+	if err := f.repo.pool.QueryRow(ctx, `SELECT count(*) FROM queue_prompt_occurrence_index WHERE prompt_type='queue.your_turn' AND queue_entry_id=$1::uuid`, *advanced.SelectedEntryID).Scan(&turnPrompts); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.repo.pool.QueryRow(ctx, `SELECT count(*) FROM queue_prompt_occurrence_index WHERE prompt_type='queue.next_soon' AND invalidated_at IS NULL`).Scan(&activeNext); err != nil {
+		t.Fatal(err)
+	}
+	if turnPrompts != 1 || activeNext != 1 {
+		t.Fatalf("concurrent start produced turn prompts=%d active next=%d, want one each", turnPrompts, activeNext)
 	}
 }
 

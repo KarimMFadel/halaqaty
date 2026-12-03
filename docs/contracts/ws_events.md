@@ -184,7 +184,7 @@ Sent only to the student whose turn it is. Triggers the "Your turn!" notificatio
 
 ### `queue.next_soon` (Server → Client, targeted)
 
-Sent to the student who is next in queue (position 2) to give them time to prepare.
+Sent to the next waiting student after order or selection changes to give them time to prepare.
 
 ```json
 {

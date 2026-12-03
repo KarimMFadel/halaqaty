@@ -1096,6 +1096,15 @@ func (t *Tx) FindPendingOptOutRequestByEntry(ctx context.Context, entryID string
 	return &request, nil
 }
 
+// OptOutRequestScope resolves the owning session, round, and entry for lock ordering.
+func (t *Tx) OptOutRequestScope(ctx context.Context, requestID string) (string, string, string, error) {
+	var sessionID, roundID, entryID string
+	if err := t.tx.QueryRow(ctx, optOutRequestScopeQuery, requestID).Scan(&sessionID, &roundID, &entryID); err != nil {
+		return "", "", "", fmt.Errorf("resolve opt-out request scope: %w", err)
+	}
+	return sessionID, roundID, entryID, nil
+}
+
 // LockOptOutRequest loads and locks one opt-out request row.
 func (t *Tx) LockOptOutRequest(ctx context.Context, requestID string) (OptOutRequest, error) {
 	request, err := scanOptOutRequest(t.tx.QueryRow(ctx, lockOptOutRequestByIDQuery, requestID))

@@ -514,6 +514,14 @@ SELECT id::text, queue_entry_id::text, requested_by::text, status, decided_by::t
 FROM queue_opt_out_requests
 WHERE queue_entry_id = $1::uuid AND status = 'pending'`
 
+// optOutRequestScopeQuery identifies the lock scope without taking row locks.
+const optOutRequestScopeQuery = `
+SELECT q.session_id::text, q.id::text, e.id::text
+FROM queue_opt_out_requests r
+JOIN recitation_queue_entries e ON e.id = r.queue_entry_id
+JOIN recitation_queue q ON q.id = e.queue_id
+WHERE r.id = $1::uuid`
+
 // lockOptOutRequestByIDQuery locks one opt-out request row for a decision.
 const lockOptOutRequestByIDQuery = `
 SELECT id::text, queue_entry_id::text, requested_by::text, status, decided_by::text, requested_at, decided_at, idempotency_key

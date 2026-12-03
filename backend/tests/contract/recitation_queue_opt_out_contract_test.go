@@ -670,7 +670,8 @@ func rqoAssertNoSensitiveKeys(t *testing.T, event map[string]any) {
 // queue.opt_out_requested reaches ONLY current teachers/supervisors (never
 // students, never the requester), auto-approved opt-outs emit nothing, and
 // the post-decision queue.entry_updated is versioned and redacted through
-// the existing outbox→hub projection path.
+// the existing outbox→hub projection path. The replacement next student also
+// receives the targeted queue.next_soon event.
 func TestRecitationQueueOptOut_TargetedManagerEventDelivery(t *testing.T) {
 	env := setupRqoEnv(t)
 	ctx := context.Background()
@@ -823,8 +824,30 @@ func TestRecitationQueueOptOut_TargetedManagerEventDelivery(t *testing.T) {
 		}
 		rqoAssertNoSensitiveKeys(t, event)
 	}
+	nextPrompt := rqoRead(t, other)
+	if got := nextPrompt["type"]; got != "queue.next_soon" {
+		t.Fatalf("replacement next student event = %v, want queue.next_soon", got)
+	}
+	if eventID, ok := nextPrompt["event_id"].(string); !ok || eventID == "" {
+		t.Fatalf("queue.next_soon must carry a stable event_id: %v", nextPrompt)
+	}
+	nextPayload, ok := nextPrompt["payload"].(map[string]any)
+	if !ok {
+		t.Fatalf("queue.next_soon payload malformed: %v", nextPrompt)
+	}
+	for _, field := range []string{"session_id", "round_id", "queue_entry_id", "position", "version"} {
+		if _, ok := nextPayload[field]; !ok {
+			t.Fatalf("queue.next_soon payload missing %q: %v", field, nextPayload)
+		}
+	}
+	if got := nextPayload["session_id"]; got != sessionID {
+		t.Fatalf("queue.next_soon session_id = %v, want %q", got, sessionID)
+	}
+	if got := nextPayload["queue_entry_id"]; got == requesterEntryID {
+		t.Fatalf("opted-out requester received the replacement prompt: %v", nextPrompt)
+	}
+	rqoAssertNoSensitiveKeys(t, nextPrompt)
 	rqoAssertNoEvent(t, requester, "no further frames after the decision broadcast")
-	rqoAssertNoEvent(t, other, "no further frames after the decision broadcast")
 	rqoAssertNoEvent(t, teacher, "no further frames after the decision broadcast")
 	rqoAssertNoEvent(t, supervisor, "no further frames after the decision broadcast")
 }

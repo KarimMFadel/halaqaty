@@ -1,6 +1,6 @@
 # Halaqaty — Feature Specification & Status Board
 
-> **Version:** 1.0 | **Status:** Implementation Phase | **Last Updated:** 2026-09-30
+> **Version:** 1.0 | **Status:** Implementation Phase | **Last Updated:** 2026-12-04
 
 **Related Documents:** [FEATURES_AR.md](../arabic/FEATURES_AR.md) · [PROJECT_PLAN.md](../planning/PROJECT_PLAN.md) · [ARCHITECTURE.md](../../engineering/architecture/ARCHITECTURE.md) · [DEVELOPMENT.md](../../../DEVELOPMENT.md) · [AGENT_COLLABORATION_GUIDE.md](../../engineering/collaboration/AGENT_COLLABORATION_GUIDE.md)
 
@@ -49,7 +49,7 @@ This is a **living document**. It tracks every feature from proposal through del
 | [F-005](#f-005-live-sessions-livekit) | Live Sessions (Audio-only, LiveKit) | P0 | 🟢 Done† | 2 | Full Stack |
 | [F-006](#f-006-schedule--calendar) | Schedule & Calendar | P0 | 🟢 Done† | 2 | Full Stack |
 | [F-007](#f-007-enhanced-student-progress-tracking) | Enhanced Student Progress Tracking | P1 | 🟡 Approved | 3 | Full Stack |
-| [F-008](#f-008-notification-system) | Notification System | P1 | 🟡 Approved | 2 | Backend |
+| [F-008](#f-008-notification-system) | Notification System | P1 | 🟢 Done (local scope) | 2 | Backend |
 | [F-009](#f-009-built-in-digital-mushaf) | Built-in Digital Mushaf | P2 | 🔵 Proposed | 4 | Mobile |
 | [F-010](#f-010-student--teacher-dashboards) | Student & Teacher Dashboards | P2 | 🔵 Proposed | 3 | Full Stack |
 | [F-011](#f-011-reports--statistics) | Reports & Statistics (PDF) | P2 | 🔵 Proposed | 3 | Backend |
@@ -459,9 +459,8 @@ Owns circle recurring schedules, one-off planned sessions, each member's combine
 **Status — 🟢 Done (owner-directed administrative closure, 2026-09-30):**
 Karim directed the implemented F-006 feature to be marked Done. The recorded
 device run passed its runnable journeys but skipped required fixture-dependent
-real-stack checks; T063 and T067 remain open. F-008 is approved, but its
-reminder delivery is not yet implemented or verified, so full SC-009 remains
-open under T066. These
+real-stack checks; T063 and T067 remain open. F-008 reminder delivery is
+implemented locally, but full F-006 SC-009 acceptance remains open under T066. These
 exceptions are not represented as passed verification.
 
 **Gap-batch closure — 2026-09-27:** Karim marked the `019-gap-completion` shared batch done after its integration into `main` (`5231a49`, PR #23; branch-tip file contents match). F-006 continues in `006-schedule-calendar-attendance` using its existing Spec-Kit directory. This closes the shared branch batch, not the outstanding F-006/F-008 delivery criteria; F-019 remains Done.
@@ -627,7 +626,9 @@ Owns student session history, recitation history, the Quran Map, progress summar
 
 ### F-008: Notification System
 
-**Priority:** P1 | **Status:** 🟡 Approved | **Phase:** 2
+**Priority:** P1 | **Status:** 🟢 Done (local scope) | **Phase:** 2
+
+**Local completion — 2026-12-04:** All 55 top-level F-008 tasks are complete at their recorded scope. The full Android integration run recorded 38 passed and 10 skipped; the 10 skipped cases passed separately in adapted isolated journeys, which do not constitute a clean full-suite pass. iOS device validation is deferred. Remaining PR and release gates still apply; no deployment occurred. Manager deletion remains disabled and unwired pending its separate activation requirements. See [local evidence](../../engineering/development/F008-T053-LOCAL-EVIDENCE-2026-12-04.md) and the [F-008 task evidence](../../../specs/008-notification-system/tasks.md).
 
 #### Description
 

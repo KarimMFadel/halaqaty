@@ -117,7 +117,7 @@
       "type": "messagebus",
       "label": "Notify members",
       "sublabel": "history, preferences, push",
-      "tag": "F-008 approved",
+      "tag": "F-008 locally complete",
       "width": 142
     }
   ],
@@ -187,7 +187,7 @@
       "title": "Status guide",
       "items": [
         "Green tags indicate existing core flows.",
-        "F-007 progress views and F-008 notification experience are approved work, not represented as complete."
+        "F-007 progress views remain postponed. F-008 tasks are complete locally; release gates remain."
       ]
     }
   ]

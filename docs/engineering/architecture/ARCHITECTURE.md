@@ -1343,7 +1343,7 @@ token remains valid.
 | POST | `/auth/fcm-token` | ✅ | Register or update a device FCM token (upsert by user_id + token) |
 | GET | `/auth/me` | ✅ | Get current user profile |
 | PUT | `/auth/me` | ✅ | Update profile (name, avatar, language) |
-| DELETE | `/auth/me` | ✅ | F-001 student closure followed by backend-owned Firebase removal; 202 while identity cleanup is pending, 204 only after completion. Teacher deletion stays blocked until F-008 member notifications. |
+| DELETE | `/auth/me` | ✅ | F-001 student closure followed by backend-owned Firebase removal; 202 while identity cleanup is pending, 204 only after completion. Manager deletion remains disabled and unwired pending the separate operational, security, and release activation requirements in ADR-027. |
 
 ### `/circles`
 | Method | Path | Status | Description |

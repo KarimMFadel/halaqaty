@@ -19,11 +19,13 @@ class _DeletionUser implements User {
   _DeletionUser(this.events,
       {this.reauthError,
       this.token = 'fresh-token',
+      this.onReauth,
       String provider = 'password'})
       : providerData = [_ProviderInfo(provider)];
 
   final List<String> events;
   final Object? reauthError;
+  final void Function()? onReauth;
   final String? token;
 
   @override
@@ -36,6 +38,7 @@ class _DeletionUser implements User {
   Future<UserCredential> reauthenticateWithCredential(
       AuthCredential credential) async {
     events.add('reauthenticate');
+    onReauth?.call();
     if (reauthError case final error?) throw error;
     return _UserCredential();
   }
@@ -143,6 +146,23 @@ void main() {
     expect(api.usedToken, 'fresh-token');
     expect(api.usedSessionId, 'active-session');
     expect(events, ['reauthenticate', 'refresh-token', 'delete']);
+  });
+
+  test('account switch during reauthentication cannot delete the new session',
+      () async {
+    final events = <String>[];
+    var sessionId = 'first';
+    final api = _DeletionApi(events);
+    final user = _DeletionUser(events, onReauth: () => sessionId = 'second');
+    final controller = ProfileController(
+        apiClient: api,
+        firebaseAuth: _FirebaseAuth(user),
+        readAuthState: () =>
+            AuthState(status: AuthStatus.authenticated, sessionId: sessionId),
+        logout: () async {});
+    addTearDown(controller.dispose);
+    expect(await controller.deleteAccount(password: 'secret'), isNull);
+    expect(events, isNot(contains('delete')));
   });
 
   test('reauthentication failure never calls deletion or logout', () async {

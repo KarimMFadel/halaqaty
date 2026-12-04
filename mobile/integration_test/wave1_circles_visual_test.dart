@@ -13,6 +13,8 @@ import 'package:halaqaty_mobile/features/circles/presentation/circle_detail_scre
 import 'package:halaqaty_mobile/features/circles/presentation/circle_discovery_screen.dart';
 import 'package:halaqaty_mobile/features/circles/presentation/circle_join_screen.dart';
 import 'package:halaqaty_mobile/features/circles/presentation/create_circle_screen.dart';
+import 'package:halaqaty_mobile/features/sessions/application/circle_sessions_controller.dart';
+import 'package:halaqaty_mobile/features/sessions/data/session_api_client.dart';
 
 import '../test/helpers/stub_auth_notifier.dart';
 
@@ -86,6 +88,18 @@ class _Wave1CircleApi extends CircleApiClient {
         requestOptions: RequestOptions(path: '/circles'),
         type: DioExceptionType.connectionError,
       );
+}
+
+class _Wave1SessionApi extends SessionApiClient {
+  _Wave1SessionApi() : super(Dio());
+
+  @override
+  Future<List<SessionModel>> list({
+    required String token,
+    required String sessionId,
+    required String circleId,
+  }) async =>
+      [];
 }
 
 CircleDiscoveryController _discoveryController(_Wave1CircleApi api) {
@@ -255,8 +269,15 @@ void main() {
               circleMembersProvider('circle-member').overrideWith(
                 (_) => Future.value([_member('user-1', variant.$2)]),
               ),
+              circleSessionsControllerProvider('circle-member').overrideWith(
+                (_) => CircleSessionsController(
+                  _Wave1SessionApi(),
+                  () async => (token: 'visual-token', sessionId: 'visual'),
+                  circleId: 'circle-member',
+                ),
+              ),
             ],
-            find.byKey(const Key('openCircleChat')),
+            find.byKey(const Key('circleSessionsEmpty')),
           );
         }
 

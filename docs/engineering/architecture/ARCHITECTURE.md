@@ -397,7 +397,6 @@ func generateLiveKitToken(
         CanPublish:     canPublishAudio, // microphone publish only in MVP turns
         CanPublishVideo: false,          // MVP hard-stop; enable post-MVP via feature flag
         CanSubscribe:   true,
-        CanPublishData: isTeacher, // only teachers send data messages
     }
     
     // Teachers get additional permissions
@@ -884,6 +883,19 @@ erDiagram
 
 ### 4.2 Table Definitions
 
+#### `circle_invitations` (F-002 remediation; migration `000022`)
+
+The [ADR-010](adr/ADR-010-circle-role-management.md) remediation adds a
+recipient-bound invitation record with UUID `id`, `circle_id`, `inviter_user_id`,
+`recipient_user_id`, immutable `role` (`teacher` or `student`), `state`
+(`pending`, `accepted`, `revoked`, `superseded`), `created_at`, and nullable
+`resolved_at`. Circle and user IDs reference existing records. A partial unique
+index permits at most one pending invitation per circle and recipient; state and
+resolved time agree. Invitations have no expiry. Creation/replacement, revocation
+and acceptance serialize with membership mutations and enforce the checks and
+notification transaction boundary in ADR-010. Migration `000022` adds the table;
+its down migration refuses to discard invitation history.
+
 #### `users`
 | Column | Type | Constraints | Description |
 |--------|------|-------------|-------------|
@@ -897,17 +909,19 @@ erDiagram
 
 `profiles` (created by F-001 migrations) is the 1:1 extension keyed by `user_id` with `display_name`, `full_name`, `country`, `phone`, `bio`, `avatar_url`, `preferred_language`, and completion/audit timestamps. F-006 adds a stored IANA `timezone` there, with `UTC` backfill for existing profiles and additive `/auth/me` read/update; the viewer's stored zone determines the calendar month and local display. Account deletion retains `display_name` for authorized history attribution, clears all non-retained profile fields, resets the language preference, and resets timezone to `UTC`. `users.id` remains for historical foreign keys. The deletion migration/worker protocol is defined by [ADR-024](adr/ADR-024-account-deletion-tombstone-and-firebase-cleanup.md); `DELETE /auth/me` is implemented for eligible student accounts.
 
-#### `device_tokens`
+#### `device_tokens` (F-008 / ADR-027; schema in migration 000021)
 | Column | Type | Constraints | Description |
 |--------|------|-------------|-------------|
-| id | UUID | PK, DEFAULT gen_random_uuid() | |
-| user_id | UUID | FK → users.id NOT NULL ON DELETE CASCADE | Token owner |
-| token | TEXT | NOT NULL | FCM device token |
-| platform | VARCHAR(10) | CHECK IN ('ios','android','web') NOT NULL | Device platform |
-| device_name | VARCHAR(100) | | Optional human-readable label |
+| id | UUID | PK, DEFAULT gen_random_uuid() | Device-token row ID |
+| user_id | UUID | FK → users.id NOT NULL | Authenticated token owner |
+| token | TEXT | NOT NULL | FCM registration token; write-only and redacted from logs |
+| platform | VARCHAR(10) | CHECK IN ('ios','android') NOT NULL | Supported mobile target |
+| device_name | VARCHAR(100) | | Optional non-sensitive label |
 | created_at | TIMESTAMPTZ | DEFAULT NOW() | |
-| last_seen_at | TIMESTAMPTZ | DEFAULT NOW() | Updated on each successful FCM delivery |
-| UNIQUE | (user_id, token) | | One entry per device per user |
+| last_seen_at | TIMESTAMPTZ | DEFAULT NOW() | Refreshed on registration/token refresh |
+| UNIQUE | (user_id, token) | | Idempotent registration |
+
+Invalid/unregistered tokens are removed through the authenticated device-token owner boundary. The migration removes all rows transactionally when a user's account is tombstoned. The authenticated `/auth/fcm-token` handler is pending; see [ADR-027](adr/ADR-027-notification-history-and-fcm-delivery.md).
 
 #### `user_sessions`
 | Column | Type | Constraints | Description |
@@ -929,7 +943,7 @@ erDiagram
 | name | VARCHAR(100) | NOT NULL | Circle display name |
 | description | TEXT | | Circle description |
 | rules | TEXT | | Circle rules/guidelines |
-| teacher_id | UUID | FK → users.id NOT NULL | Circle owner |
+| teacher_id | UUID | FK → users.id NOT NULL | Current primary teacher reference; must point to an active teacher membership |
 | invite_code | VARCHAR(20) | UNIQUE NOT NULL | Join code (e.g., HLQ-7X2K) |
 | max_capacity | INTEGER | DEFAULT 50 | Maximum student capacity (min 2, max 200) |
 | is_private | BOOLEAN | DEFAULT FALSE | Whether circle requires invite to join |
@@ -1079,6 +1093,66 @@ The worker reconstructs visibility-sensitive fields from PostgreSQL; the outbox
 stores no grades, notes, names, media values, URLs, credentials, or provider
 identifiers.
 
+For T056, new outbox rows also store immutable `source_event_at TIMESTAMPTZ`
+and version-1 `event_metadata.prompt_occurrences` (an explicit array, including
+empty). The source timestamp is captured once from PostgreSQL during the
+serialized queue mutation at microsecond precision; it is not the mutable retry
+schedule. Existing rows remain unversioned with NULL source time; no backfill
+from current queue state is permitted. The entire versioned-row CHECK/CASE
+must evaluate TRUE, not SQL UNKNOWN: require marker `1`, non-NULL source time, and
+`jsonb_typeof(event_metadata -> 'prompt_occurrences') = 'array'`, with the
+versioned predicate wrapped in `IS TRUE` (or equivalently `COALESCE(...,
+FALSE)`). This rejects both a missing key and JSON `null` while allowing
+unversioned legacy rows.
+
+#### `queue_prompt_occurrence_index` (F-003, T056)
+
+An additive F-003-owned lookup table maps each derived prompt event UUID to its
+parent outbox event and zero-based occurrence ordinal. It stores the prompt
+type, original recipient/queue-entry IDs, and a one-way `invalidated_at` for
+`queue.next_soon`; it does not duplicate original prompt facts. The derived
+event ID is the primary key, `(parent_event_id, occurrence_ordinal)` is unique,
+and a partial unique index permits at most one non-invalidated next-soon
+occurrence per queue entry. Foreign keys use NO ACTION. F-003 resolves and
+validates derived IDs through this index; F-008 does not read or mutate queue
+outbox/index storage. Parent row, immutable facts, and lookup rows commit
+atomically. Legacy rows remain unresolved rather than being backfilled. Because
+the foreign keys use NO ACTION, any separately authorized cleanup deletes
+dependent index rows first, then the referenced outbox, recipient, or queue
+entry rows in the same transaction; it never cascades or authorizes deletion
+of queue history.
+
+Queue pushes use the ordinary 24-hour deadline from `source_event_at`; T056
+adds no earlier queue-specific cutoff. Reset uses two transactions: the first
+finalization transaction invalidates the old next-soon occurrence and creates
+no new occurrence; only a later successful activation transaction can create
+the new occurrence. Permanent occurrence invalidation is limited to the F-003
+queue mutation that makes a `queue.next_soon` student cease to be next.
+External membership loss is a volatile eligibility failure, not permanent
+occurrence/history invalidation or an F-002/F-003 mutation hook. F-008 first
+authenticates immutable source facts and creates history for the original
+recipient; it evaluates current source eligibility separately for push,
+including at source registration and token-registration wake.
+Recheck exact eligibility at token-registration wake, dispatch, and immediately
+before every device attempt, including retries. Check ordinary preference only
+before the first push and quiet hours before each device send. Release database
+locks before FCM calls; eligibility can change after the final check, and an
+already in-flight send cannot be recalled. Failed membership checks follow
+existing F-008 push-suppression behavior without changing occurrence validity
+or history. This does not add a
+media-presence requirement to F-008 delivery; F-005's WebSocket topic
+subscription retains its existing presence authorization.
+
+For rollout, quiesce old queue mutations first using deployment/traffic
+controls, not an assumed application flag, while the old shared dispatcher
+continues draining pending, parked, and in-flight queue work. After recording
+drain outcomes, quiesce the old F-008 push dispatcher, finish and record
+in-flight FCM calls, and stop/verify all old F-008 dispatch processes before
+legacy-source suppression is enabled. Then stop/verify every old queue
+writer/reader/dispatcher, including startup replay, before the additive
+migration and complete v1-aware deployment. Keep queue traffic stopped until
+all old processes are absent and the new deployment is ready.
+
 #### F-003 session queue policy
 
 F-003 adds five CHECK-constrained columns to `sessions`:
@@ -1166,17 +1240,14 @@ ended session.
 
 > **Usage:** Pre-populated with all 240 Medina Mushaf Rub' boundaries. Never modified by the application. Enables teacher grading UI to offer a Rub'/Hizb/Juz picker and powers Surah coverage segment bars for long Surahs (e.g., Al-Baqarah spans 3 Juz and 6 Hizb).
 
-#### `notifications`
-| Column | Type | Constraints | Description |
-|--------|------|-------------|-------------|
-| id | UUID | PK | |
-| user_id | UUID | FK → users.id NOT NULL | Recipient |
-| type | VARCHAR(50) | NOT NULL | e.g., 'session_reminder', 'queue_turn' |
-| title | VARCHAR(200) | NOT NULL | Notification title |
-| body | TEXT | NOT NULL | Notification body |
-| data_json | JSONB | | Extra data (session_id, etc.) |
-| is_read | BOOLEAN | DEFAULT FALSE | |
-| created_at | TIMESTAMPTZ | DEFAULT NOW() | |
+#### `notifications` (F-008 / ADR-027; schema in migration 000021)
+One row is the recipient-scoped history item and durable push intent for one approved source event. It has a UUID, recipient FK, allowlisted event type, stable source-event ID and typed source reference, generic lock-screen-safe display projection, created/read timestamps, preference-override marker, and bounded dispatch state. Unique `(user_id, type, source_event_id)` prevents duplicate history on replay. Source content is loaded only after normal source authorization; FCM acceptance is not delivery/read proof. A rolling 30-day history view is enforced independently from pending required dispatch retention.
+
+#### `notification_device_attempts` (F-008 / ADR-027; schema in migration 000021)
+Per-device dispatch status references a notification and device-token row, not a copied raw token. It records bounded attempt count, next attempt, provider acceptance/suppression/exhaustion state, and a safe error class for partial multi-device outcomes. No provider payload or token is logged.
+
+#### `notification_preferences` (F-008 / ADR-027; schema in migration 000021)
+Stores only explicit user overrides for configurable notification types, unique by user and type, defaulting to enabled when absent. Quiet-hours start/end use local wall-clock times and the profile's existing IANA timezone at evaluation. Always-on types are not mutable to false. See [F-008 data model](../../../specs/008-notification-system/data-model.md).
 
 #### `schedules`
 
@@ -1272,7 +1343,7 @@ token remains valid.
 | POST | `/auth/fcm-token` | ✅ | Register or update a device FCM token (upsert by user_id + token) |
 | GET | `/auth/me` | ✅ | Get current user profile |
 | PUT | `/auth/me` | ✅ | Update profile (name, avatar, language) |
-| DELETE | `/auth/me` | ✅ | F-001 student closure followed by backend-owned Firebase removal; 202 while identity cleanup is pending, 204 only after completion. Teacher deletion stays blocked until F-008 member notifications. |
+| DELETE | `/auth/me` | ✅ | F-001 student closure followed by backend-owned Firebase removal; 202 while identity cleanup is pending, 204 only after completion. Manager deletion remains disabled and unwired pending the separate operational, security, and release activation requirements in ADR-027. |
 
 ### `/circles`
 | Method | Path | Status | Description |
@@ -1415,7 +1486,7 @@ receive warnings for their own calendar only. Current membership gates all reads
 - **Firebase token lifecycle:** Firebase ID tokens expire after 1 hour; the Flutter Firebase SDK refreshes them silently. Firebase owns refresh-token rotation and reuse detection.
 - **Backend session lifecycle:** The backend creates one opaque session per device after a verified Firebase sign-in. Every protected request includes its session ID; session activity extends the 30-day inactivity window. Current-device logout revokes only that session. A future logout-all-devices operation must revoke every session for the authenticated user. Backend sessions do not mint access or refresh tokens.
 - **Media credentials:** Generated exclusively by the Go backend through the LiveKit MVP adapter; never by the Flutter client, persisted client-side, logged, or broadcast. Authorized students receive non-admin audio-publish scope; video remains disabled. F-003 does not alter that scope.
-- **Circle role lifecycle:** Roles are stored only in `circle_members`. On creation, the creator may assign existing registered users as one or more teachers and one optional backup supervisor; if no teacher is selected, the creator becomes teacher, otherwise the creator is supervisor. Invite acceptance creates `student`. Any teacher or supervisor may change another member's role among `student`, `supervisor`, and `teacher`, but cannot change their own role or leave the circle without a teacher. See ADR-010.
+- **Circle role lifecycle:** Roles are stored only in `circle_members`. The creator starts as teacher. Another person becomes a teacher only after accepting a named invitation; once that teacher accepts, another manager may change the creator to supervisor. Additional teachers and supervisors are optional, and there is no distinct backup-teacher role. Demotion or removal of the current `teacher_id` reference transfers it to a remaining accepted teacher in the same transaction. Managers may change another member between student and supervisor but cannot change their own role or leave the circle without a teacher. See ADR-010.
 
 #### Circle permission matrix
 

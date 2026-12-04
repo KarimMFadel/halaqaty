@@ -39,7 +39,10 @@ var (
 
 // SessionRepository persists and invalidates user sessions and identity mappings.
 type SessionRepository struct {
-	pool *pgxpool.Pool
+	pool                   *pgxpool.Pool
+	managerNoticeProjector ManagerNoticeProjector
+	wrapNotificationTx     func(pgx.Tx) pgx.Tx
+	deviceTokenWake        func(context.Context, string)
 }
 
 // NewSessionRepository constructs a session repository.
@@ -180,6 +183,35 @@ func (r *SessionRepository) CreateSession(ctx context.Context, session Session) 
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return fmt.Errorf("commit create session: %w", err)
+	}
+	return nil
+}
+
+// SetDeviceTokenWake configures a post-registration queue eligibility check.
+func (r *SessionRepository) SetDeviceTokenWake(wake func(context.Context, string)) {
+	r.deviceTokenWake = wake
+}
+
+// UpsertDeviceToken registers a token only for an active local account.
+func (r *SessionRepository) UpsertDeviceToken(ctx context.Context, userID, token, platform string, deviceLabel *string) error {
+	var registeredUserID string
+	if err := r.pool.QueryRow(ctx, upsertDeviceTokenQuery, userID, token, platform, deviceLabel).Scan(&registeredUserID); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrAccountDeleted
+		}
+		return fmt.Errorf("upsert device token: %w", err)
+	}
+
+	if r.deviceTokenWake != nil {
+		r.deviceTokenWake(ctx, registeredUserID)
+	}
+	return nil
+}
+
+// DeleteDeviceToken detaches one token from the authenticated account.
+func (r *SessionRepository) DeleteDeviceToken(ctx context.Context, userID, token string) error {
+	if _, err := r.pool.Exec(ctx, deleteDeviceTokenQuery, userID, token); err != nil {
+		return fmt.Errorf("delete device token: %w", err)
 	}
 	return nil
 }

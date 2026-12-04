@@ -16,20 +16,29 @@ import (
 )
 
 type accountDeletionStoreStub struct {
-	mu       sync.Mutex
-	uid      string
-	closeErr error
-	clearErr error
-	listErr  error
-	pending  []PendingFirebaseDeletion
-	closed   []string
-	cleared  []PendingFirebaseDeletion
+	mu              sync.Mutex
+	uid             string
+	closeErr        error
+	clearErr        error
+	listErr         error
+	pending         []PendingFirebaseDeletion
+	closed          []string
+	cleared         []PendingFirebaseDeletion
+	managerHandoffs []SupervisorHandoff
 }
 
 func (s *accountDeletionStoreStub) CloseStudentAccount(_ context.Context, userID string) (string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.closed = append(s.closed, userID)
+	return s.uid, s.closeErr
+}
+
+func (s *accountDeletionStoreStub) CloseManagerAccount(_ context.Context, userID string, handoffs []SupervisorHandoff) (string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.closed = append(s.closed, userID)
+	s.managerHandoffs = handoffs
 	return s.uid, s.closeErr
 }
 
@@ -182,6 +191,26 @@ func TestAccountDeletionServiceReturnsPendingOnFirebaseFailure(t *testing.T) {
 	}
 	if len(store.closed) != 1 || len(admin.uids) != 1 || len(store.cleared) != 0 {
 		t.Fatalf("pending cleanup calls: closed=%v firebase=%v cleared=%v", store.closed, admin.uids, store.cleared)
+	}
+}
+
+func TestAccountDeletionServiceManagerFirebaseCleanupFailureAfterCommit(t *testing.T) {
+	store := &accountDeletionStoreStub{uid: "firebase-manager"}
+	admin := &accountAdminStub{err: errors.New("firebase unavailable")}
+	service := NewAccountDeletionService(store, admin)
+	result, err := service.DeleteManager(context.Background(), "manager-id", time.Now(), []SupervisorHandoff{})
+	if err != nil || result != AccountDeletionPending || len(store.closed) != 1 {
+		t.Fatalf("DeleteManager = (%q, %v), closed=%v; want committed closure pending identity cleanup", result, err, store.closed)
+	}
+}
+
+func TestAccountDeletionServiceManagerRequiresExplicitHandoffs(t *testing.T) {
+	store := &accountDeletionStoreStub{uid: "firebase-manager"}
+	admin := &accountAdminStub{}
+	service := NewAccountDeletionService(store, admin)
+	result, err := service.DeleteManager(context.Background(), "manager-id", time.Now(), nil)
+	if !errors.Is(err, ErrSupervisorHandoffRequired) || result != "" || len(store.closed) != 0 || len(admin.uids) != 0 {
+		t.Fatalf("missing array reached closure: result=%q err=%v closed=%v Firebase calls=%v", result, err, store.closed, admin.uids)
 	}
 }
 

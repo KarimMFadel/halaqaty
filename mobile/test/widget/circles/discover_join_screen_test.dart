@@ -198,6 +198,17 @@ Future<void> _submitInvite(WidgetTester tester, String input) async {
 }
 
 void main() {
+  testWidgets('CircleDiscoveryScreen: tab indicator has space above actions',
+      (tester) async {
+    await tester.pumpWidget(_buildThemed(
+        const CircleDiscoveryScreen(), _controller(_StubCircleApiClient())));
+    await tester.pumpAndSettle();
+    final tabBottom = tester.getBottomLeft(find.byType(TabBar)).dy;
+    final buttonTop =
+        tester.getTopLeft(find.byKey(const Key('openCreateCircleButton'))).dy;
+    expect(buttonTop, greaterThan(tabBottom));
+  });
+
   testWidgets('CircleDiscoveryScreen: renders redacted RTL public cards',
       (tester) async {
     final apiClient = _StubCircleApiClient();
@@ -236,6 +247,9 @@ void main() {
     await tester.tap(find.byKey(const Key('circleTabDiscover')));
     await tester.pumpAndSettle();
 
+    await tester
+        .ensureVisible(find.byKey(const Key('joinCircle-circle-public')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('joinCircle-circle-public')));
     await tester.pumpAndSettle();
     expect(find.text('هل تريد الانضمام إلى حلقة النور؟'), findsOneWidget);
@@ -350,6 +364,22 @@ void main() {
     expect(find.byType(CircleDiscoveryScreen), findsOneWidget);
     expect(find.byKey(const Key('openCircle-circle-private')), findsOneWidget);
     expect(find.text('تم الانضمام إلى الحلقة'), findsNothing);
+  });
+
+  testWidgets('CircleJoinScreen: accepts a new 12-symbol invite code',
+      (tester) async {
+    final apiClient = _StubCircleApiClient();
+    await tester.pumpWidget(
+      _buildThemed(const CircleDiscoveryScreen(), _controller(apiClient)),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('openInviteJoinButton')));
+    await tester.pumpAndSettle();
+    await _submitInvite(tester, 'HLQ-7X2KABCDEFGH');
+
+    expect(apiClient.joinedInviteCode, 'HLQ-7X2KABCDEFGH');
+    expect(find.text('رابط الدعوة غير صالح'), findsNothing);
   });
 
   testWidgets('CircleDiscoveryScreen: does not repeat joined circles publicly',

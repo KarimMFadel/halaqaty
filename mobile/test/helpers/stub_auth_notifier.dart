@@ -11,6 +11,14 @@ class StubAuthNotifier extends StateNotifier<AuthState>
       : super(initialState ??
             const AuthState(status: AuthStatus.unauthenticated));
 
+  void becomeAuthenticated(String sessionId) {
+    state = AuthState(status: AuthStatus.authenticated, sessionId: sessionId);
+  }
+
+  void becomeUnauthenticated() {
+    state = const AuthState(status: AuthStatus.unauthenticated);
+  }
+
   @override
   Future<void> register({
     required String email,
@@ -27,6 +35,12 @@ class StubAuthNotifier extends StateNotifier<AuthState>
 
   @override
   Future<void> logout() async {}
+
+  @override
+  Future<void> clearClosedAccountSession(String sessionId) async {}
+
+  @override
+  Future<void> registerCurrentFcmToken([String? firebaseIdToken]) async {}
 
   @override
   void updateTimezone(String timezone) {}

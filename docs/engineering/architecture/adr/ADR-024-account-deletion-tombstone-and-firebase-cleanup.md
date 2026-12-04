@@ -23,6 +23,14 @@ Only after the closure transaction commits may the backend Admin SDK call `Delet
 
 Teacher and supervisor deletion remains unavailable in this student-only batch; teacher deletion additionally depends on F-008 member notification delivery. A later amendment may atomically archive all owned active circles and enqueue member notifications after verifying a designated supervisor for each; it must not silently archive or transfer ownership now.
 
+### Amendment 2026-11-29: explicit supervisor selection for manager closure
+
+Karim approved requiring the manager to name one active supervisor for each owned active circle in the account-deletion request. Existing per-circle supervisor memberships may include multiple people and do not designate one for this purpose. The backend must validate the complete, non-duplicated circle-to-supervisor selection under the closure transaction's locks, then archive owned active circles, close the account, and insert mandatory recipient history/dispatch intents atomically. No supervisor is chosen automatically and no ownership transfer occurs. This amendment needs no new persisted designation field. Manager closure stays disabled until the F-008 dispatcher is operational and the required security review is complete.
+
+### Amendment 2026-12-02: F-008 independent security review
+
+Karim explicitly replaced his personal manual review for the F-008 manager-closure scope with documented independent attack/security-agent review. The review must cover transaction boundaries, complete supervisor validation, atomic notice durability, preference and quiet-hours behavior, post-commit FCM failure, and no automatic ownership transfer. It must be evidenced before the review gate can close; it does not waive dispatcher operational evidence or separate release authorization/requirements, so manager closure remains disabled until every applicable gate is met.
+
 ## Schema and rollout
 
 The migration adds `users.deleted_at` and a unique SHA-256 digest of a deleted Firebase UID, and relaxes only `users.firebase_uid`/`users.email` nullability; existing unique constraints continue to guard non-null active values. It must be applied before deletion routes are enabled. Do not edit previously applied migrations. The paired down migration may restore prior constraints only if no tombstones exist; otherwise it must fail rather than re-enable or corrupt erased accounts. No new table or external queue is needed at MVP scale. Update `ARCHITECTURE.md` and both OpenAPI contracts before implementation. A separate storage audit must confirm that an avatar URL is not mistaken for deletion of an underlying object.
@@ -34,7 +42,7 @@ This satisfies the constitution's Firebase-identity/PostgreSQL-authorization bou
 - History retains its author/participant UUID link internally and display-name attribution for authorized viewers. Email, full name, phone, avatar reference, and other profile details are erased; the pending Firebase UID is a temporary cleanup key, not historical attribution.
 - The backend must test races between closure, registration, session creation, and worker cleanup; simulated Firebase failures and user-not-found replays; five-minute boundaries; and history/private-field projections. The Flutter app must distinguish pending from complete identity removal and clear local credentials in both cases.
 - Logs must record a stable operation/request ID and stage without emitting Firebase UID, email, token, or erased field values. Pending cleanup must be observable and actionable if retries do not converge.
-- Karim's manual deep review is required before committing/merging this security-sensitive path. This ADR does not claim legal compliance.
+- Karim's manual deep review is required before committing/merging this security-sensitive path unless he explicitly authorizes a documented independent attack/security-agent substitute for a named scope. For F-008 manager closure, see the 2026-12-02 amendment. This ADR does not claim legal compliance.
 
 ## Alternatives considered
 

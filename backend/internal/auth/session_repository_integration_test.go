@@ -16,8 +16,14 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
+
+func testManagerNoticeProjector(ctx context.Context, tx pgx.Tx, recipientID, circleID uuid.UUID, now time.Time) error {
+	_, err := tx.Exec(ctx, `INSERT INTO notifications (user_id, type, source_event_id, source_ref_type, source_ref_id, title, body, created_at, push_expires_at, preference_override, delivery_state) VALUES ($1, 'circle_archived', $2, 'circle', $3, 'Circle archived', 'A circle you joined has been archived.', $4, $5, TRUE, 'pending_no_device')`, recipientID, "manager_deletion_circle_archived:"+circleID.String(), circleID, now, now.Add(30*24*time.Hour))
+	return err
+}
 
 var authRepoMigrations = []string{
 	"000010_auth_roles_profile.up.sql",
@@ -31,6 +37,286 @@ var authRepoMigrations = []string{
 	"000018_real_time_chat.up.sql",
 	"000019_account_deletion_tombstone.up.sql",
 	"000020_schedule_calendar_attendance.up.sql",
+	"000021_notification_system.up.sql",
+}
+
+func TestSessionRepository_CloseManagerAccountRequiresHandoffAndAtomicNotices(t *testing.T) {
+	repo := newSessionRepo(t)
+	repo.SetManagerNoticeProjector(testManagerNoticeProjector)
+	ctx := context.Background()
+	manager := seedAuthUser(t, repo, "manager-closure")
+	supervisor := seedAuthUser(t, repo, "manager-supervisor")
+	member := seedAuthUser(t, repo, "manager-member")
+	if err := repo.UpsertDeviceToken(ctx, manager, "manager-closure-token", "android", nil); err != nil {
+		t.Fatal(err)
+	}
+	var circleID string
+	if err := repo.pool.QueryRow(ctx, `INSERT INTO circles (name, teacher_id, invite_code) VALUES ('Closure Circle', $1::uuid, 'CLOSE-1') RETURNING id::text`, manager).Scan(&circleID); err != nil {
+		t.Fatal(err)
+	}
+	for _, row := range []struct{ user, role string }{{manager, "teacher"}, {supervisor, "supervisor"}, {member, "student"}} {
+		if _, err := repo.pool.Exec(ctx, `INSERT INTO circle_members (circle_id, user_id, role) VALUES ($1::uuid, $2::uuid, $3)`, circleID, row.user, row.role); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := repo.CloseManagerAccount(ctx, manager, nil); !errors.Is(err, ErrSupervisorHandoffRequired) {
+		t.Fatalf("missing handoff = %v", err)
+	}
+	var archived, deleted bool
+	if err := repo.pool.QueryRow(ctx, `SELECT c.is_archived, u.deleted_at IS NOT NULL FROM circles c JOIN users u ON u.id = c.teacher_id WHERE c.id = $1::uuid`, circleID).Scan(&archived, &deleted); err != nil {
+		t.Fatal(err)
+	}
+	if archived || deleted {
+		t.Fatal("missing handoff mutated circle or account")
+	}
+	handoff := SupervisorHandoff{CircleID: uuid.MustParse(circleID), SupervisorUserID: uuid.MustParse(supervisor)}
+	for name, selections := range map[string][]SupervisorHandoff{
+		"duplicate circle":  {handoff, handoff},
+		"unrelated circle":  {{CircleID: uuid.New(), SupervisorUserID: handoff.SupervisorUserID}},
+		"ineligible member": {{CircleID: handoff.CircleID, SupervisorUserID: uuid.MustParse(member)}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if _, err := repo.CloseManagerAccount(ctx, manager, selections); !errors.Is(err, ErrSupervisorHandoffRequired) {
+				t.Fatalf("invalid handoff = %v", err)
+			}
+			if err := repo.pool.QueryRow(ctx, `SELECT c.is_archived, u.deleted_at IS NOT NULL FROM circles c JOIN users u ON u.id = c.teacher_id WHERE c.id = $1::uuid`, circleID).Scan(&archived, &deleted); err != nil {
+				t.Fatal(err)
+			}
+			if archived || deleted {
+				t.Fatal("invalid handoff mutated circle or account")
+			}
+		})
+	}
+	if _, err := repo.pool.Exec(ctx, `UPDATE users SET deleted_at = NOW() WHERE id = $1::uuid`, supervisor); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := repo.CloseManagerAccount(ctx, manager, []SupervisorHandoff{handoff}); !errors.Is(err, ErrSupervisorHandoffRequired) {
+		t.Fatalf("inactive supervisor handoff = %v", err)
+	}
+	if _, err := repo.pool.Exec(ctx, `UPDATE users SET deleted_at = NULL WHERE id = $1::uuid`, supervisor); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := repo.pool.Exec(ctx, `UPDATE circles SET is_archived = TRUE WHERE id = $1::uuid`, circleID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := repo.CloseManagerAccount(ctx, manager, []SupervisorHandoff{handoff}); !errors.Is(err, ErrSupervisorHandoffRequired) {
+		t.Fatalf("inactive circle handoff = %v", err)
+	}
+	if _, err := repo.pool.Exec(ctx, `UPDATE circles SET is_archived = FALSE WHERE id = $1::uuid`, circleID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := repo.CloseManagerAccount(ctx, manager, []SupervisorHandoff{handoff}); err != nil {
+		t.Fatalf("manager closure: %v", err)
+	}
+	if err := repo.pool.QueryRow(ctx, `SELECT c.is_archived, u.deleted_at IS NOT NULL FROM circles c JOIN users u ON u.id = c.teacher_id WHERE c.id = $1::uuid`, circleID).Scan(&archived, &deleted); err != nil {
+		t.Fatal(err)
+	}
+	if !archived || !deleted {
+		t.Fatal("manager closure did not archive and tombstone")
+	}
+	var count int
+	if err := repo.pool.QueryRow(ctx, `SELECT count(*) FROM device_tokens WHERE user_id = $1::uuid`, manager).Scan(&count); err != nil || count != 0 {
+		t.Fatalf("manager device tokens after closure = %d, err=%v", count, err)
+	}
+	if err := repo.UpsertDeviceToken(ctx, manager, "manager-closure-token", "android", nil); !errors.Is(err, ErrAccountDeleted) {
+		t.Fatalf("manager token registration after closure = %v, want %v", err, ErrAccountDeleted)
+	}
+	if err := repo.pool.QueryRow(ctx, `SELECT count(*) FROM notifications WHERE source_ref_id = $1::uuid AND preference_override AND push_expires_at > NOW() + INTERVAL '29 days'`, circleID).Scan(&count); err != nil {
+		t.Fatal(err)
+	}
+	if count != 2 {
+		t.Fatalf("mandatory member notices = %d, want 2", count)
+	}
+}
+
+func TestSessionRepository_CloseManagerAccountValidatesAllHandoffsBeforeProjection(t *testing.T) {
+	repo := newSessionRepo(t)
+	ctx := context.Background()
+	manager := seedAuthUser(t, repo, "manager-all-handoffs")
+	supervisor := seedAuthUser(t, repo, "supervisor-all-handoffs")
+	member := seedAuthUser(t, repo, "member-all-handoffs")
+	ids := []uuid.UUID{uuid.MustParse("00000000-0000-0000-0000-000000000001"), uuid.MustParse("00000000-0000-0000-0000-000000000002")}
+	for i, id := range ids {
+		if _, err := repo.pool.Exec(ctx, `INSERT INTO circles (id, name, teacher_id, invite_code) VALUES ($1, 'Closure', $2, $3)`, id, manager, fmt.Sprintf("ALL-%d", i)); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := repo.pool.Exec(ctx, `INSERT INTO circle_members (circle_id, user_id, role) VALUES ($1, $2, 'supervisor'), ($1, $3, 'student')`, id, supervisor, member); err != nil {
+			t.Fatal(err)
+		}
+	}
+	projections := 0
+	repo.SetManagerNoticeProjector(func(ctx context.Context, tx pgx.Tx, recipient, circle uuid.UUID, now time.Time) error {
+		projections++
+		return testManagerNoticeProjector(ctx, tx, recipient, circle, now)
+	})
+	_, err := repo.CloseManagerAccount(ctx, manager, []SupervisorHandoff{{ids[0], uuid.MustParse(supervisor)}, {ids[1], uuid.MustParse(member)}})
+	if !errors.Is(err, ErrSupervisorHandoffRequired) {
+		t.Fatalf("invalid second handoff: %v", err)
+	}
+	if projections != 0 {
+		t.Fatalf("projected %d notices before validating all handoffs", projections)
+	}
+	var changed int
+	if err := repo.pool.QueryRow(ctx, `SELECT count(*) FROM circles WHERE id = ANY($1::uuid[]) AND is_archived`, ids).Scan(&changed); err != nil || changed != 0 {
+		t.Fatalf("archived circles = %d: %v", changed, err)
+	}
+}
+
+func TestSessionRepository_CloseManagerAccountWithNoOwnedCirclesRequiresManagerRole(t *testing.T) {
+	repo := newSessionRepo(t)
+	repo.SetManagerNoticeProjector(testManagerNoticeProjector)
+	ctx := context.Background()
+	owner := seedAuthUser(t, repo, "handoff-empty-owner")
+	supervisor := seedAuthUser(t, repo, "handoff-empty-supervisor")
+	student := seedAuthUser(t, repo, "handoff-empty-student")
+	var circleID uuid.UUID
+	if err := repo.pool.QueryRow(ctx, `INSERT INTO circles (name, teacher_id, invite_code) VALUES ('Other Owner', $1::uuid, 'EMPTY-HANDOFF') RETURNING id`, owner).Scan(&circleID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := repo.pool.Exec(ctx, `INSERT INTO circle_members (circle_id, user_id, role) VALUES ($1, $2::uuid, 'supervisor'), ($1, $3::uuid, 'student')`, circleID, supervisor, student); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := repo.CloseManagerAccount(ctx, student, []SupervisorHandoff{}); !errors.Is(err, ErrManagerAccountRequired) {
+		t.Fatalf("student closure through manager path: %v", err)
+	}
+	if _, err := repo.CloseManagerAccount(ctx, supervisor, []SupervisorHandoff{}); err != nil {
+		t.Fatalf("manager closure with no owned active circles: %v", err)
+	}
+	var archived, supervisorDeleted, studentDeleted bool
+	if err := repo.pool.QueryRow(ctx, `
+		SELECT c.is_archived, supervisor.deleted_at IS NOT NULL, student.deleted_at IS NOT NULL
+		FROM circles c JOIN users supervisor ON supervisor.id = $2::uuid JOIN users student ON student.id = $3::uuid
+		WHERE c.id = $1 AND c.teacher_id = $4::uuid
+	`, circleID, supervisor, student, owner).Scan(&archived, &supervisorDeleted, &studentDeleted); err != nil {
+		t.Fatal(err)
+	}
+	if archived || !supervisorDeleted || studentDeleted {
+		t.Fatalf("archived=%v supervisor deleted=%v student deleted=%v", archived, supervisorDeleted, studentDeleted)
+	}
+}
+
+func TestSessionRepository_CloseManagerAccountDoesNotWaitForRecipientAfterCircleLock(t *testing.T) {
+	repo := newSessionRepo(t)
+	repo.SetManagerNoticeProjector(testManagerNoticeProjector)
+	ctx := context.Background()
+	manager := seedAuthUser(t, repo, "manager-recipient-lock")
+	supervisor := seedAuthUser(t, repo, "supervisor-recipient-lock")
+	member := seedAuthUser(t, repo, "member-recipient-lock")
+	var circle uuid.UUID
+	if err := repo.pool.QueryRow(ctx, `INSERT INTO circles (name, teacher_id, invite_code) VALUES ('Closure', $1, 'LOCK-RECIPIENT') RETURNING id`, manager).Scan(&circle); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := repo.pool.Exec(ctx, `INSERT INTO circle_members (circle_id, user_id, role) VALUES ($1, $2, 'supervisor'), ($1, $3, 'student')`, circle, supervisor, member); err != nil {
+		t.Fatal(err)
+	}
+	tx, err := repo.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err := tx.Exec(ctx, `SELECT id FROM users WHERE id = $1 FOR UPDATE`, member); err != nil {
+		t.Fatal(err)
+	}
+	deadline, cancel := context.WithTimeout(ctx, time.Second)
+	defer cancel()
+	_, err = repo.CloseManagerAccount(deadline, manager, []SupervisorHandoff{{circle, uuid.MustParse(supervisor)}})
+	if !errors.Is(err, ErrManagerClosureBusy) {
+		t.Fatalf("closure must fail promptly when recipient is locked, got %v", err)
+	}
+	probeCtx, probeCancel := context.WithTimeout(ctx, time.Second)
+	defer probeCancel()
+	if _, err := tx.Exec(probeCtx, `SELECT id FROM circles WHERE id = $1 FOR UPDATE`, circle); err != nil {
+		t.Fatalf("circle lock remained held: %v", err)
+	}
+	var archived, deleted bool
+	var notices int
+	if err := repo.pool.QueryRow(ctx, `SELECT c.is_archived, u.deleted_at IS NOT NULL, (SELECT count(*) FROM notifications WHERE source_ref_id = c.id) FROM circles c JOIN users u ON u.id = c.teacher_id WHERE c.id = $1`, circle).Scan(&archived, &deleted, &notices); err != nil {
+		t.Fatal(err)
+	}
+	if archived || deleted || notices != 0 {
+		t.Fatalf("busy closure left archived=%v deleted=%v notices=%d", archived, deleted, notices)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := repo.CloseManagerAccount(ctx, manager, []SupervisorHandoff{{circle, uuid.MustParse(supervisor)}}); err != nil {
+		t.Fatalf("retry after recipient lock released: %v", err)
+	}
+}
+
+func TestSessionRepository_CloseManagerAccountRollsBackOnNoticeFailure(t *testing.T) {
+	repo := newSessionRepo(t)
+	repo.SetManagerNoticeProjector(testManagerNoticeProjector)
+	ctx := context.Background()
+	manager := seedAuthUser(t, repo, "manager-notice-rollback")
+	supervisor := seedAuthUser(t, repo, "supervisor-notice-rollback")
+	var circleID string
+	if err := repo.pool.QueryRow(ctx, `INSERT INTO circles (name, teacher_id, invite_code) VALUES ('Rollback Circle', $1::uuid, 'CLOSE-2') RETURNING id::text`, manager).Scan(&circleID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := repo.pool.Exec(ctx, `INSERT INTO circle_members (circle_id, user_id, role) VALUES ($1::uuid, $2::uuid, 'supervisor')`, circleID, supervisor); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := repo.pool.Exec(ctx, `DROP TABLE notifications CASCADE`); err != nil {
+		t.Fatal(err)
+	}
+	handoff := SupervisorHandoff{CircleID: uuid.MustParse(circleID), SupervisorUserID: uuid.MustParse(supervisor)}
+	if _, err := repo.CloseManagerAccount(ctx, manager, []SupervisorHandoff{handoff}); err == nil {
+		t.Fatal("notice failure must reject deletion")
+	}
+	var archived, deleted bool
+	if err := repo.pool.QueryRow(ctx, `SELECT c.is_archived, u.deleted_at IS NOT NULL FROM circles c JOIN users u ON u.id = c.teacher_id WHERE c.id = $1::uuid`, circleID).Scan(&archived, &deleted); err != nil {
+		t.Fatal(err)
+	}
+	if archived || deleted {
+		t.Fatal("notice failure mutated circle or account")
+	}
+}
+
+func TestSessionRepository_CloseManagerAccountWaitsForSelectedSupervisorClosure(t *testing.T) {
+	repo := newSessionRepo(t)
+	repo.SetManagerNoticeProjector(testManagerNoticeProjector)
+	ctx := context.Background()
+	manager := seedAuthUser(t, repo, "manager-concurrent-supervisor")
+	supervisor := seedAuthUser(t, repo, "closing-supervisor")
+	var circleID string
+	if err := repo.pool.QueryRow(ctx, `INSERT INTO circles (name, teacher_id, invite_code) VALUES ('Concurrent Handoff', $1::uuid, 'CLOSE-3') RETURNING id::text`, manager).Scan(&circleID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := repo.pool.Exec(ctx, `INSERT INTO circle_members (circle_id, user_id, role) VALUES ($1::uuid, $2::uuid, 'supervisor')`, circleID, supervisor); err != nil {
+		t.Fatal(err)
+	}
+	tx, err := repo.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err := tx.Exec(ctx, `UPDATE users SET deleted_at = NOW() WHERE id = $1::uuid`, supervisor); err != nil {
+		t.Fatal(err)
+	}
+	result := make(chan error, 1)
+	go func() {
+		_, err := repo.CloseManagerAccount(ctx, manager, []SupervisorHandoff{{CircleID: uuid.MustParse(circleID), SupervisorUserID: uuid.MustParse(supervisor)}})
+		result <- err
+	}()
+	select {
+	case err := <-result:
+		t.Fatalf("closure bypassed selected supervisor lock: %v", err)
+	case <-time.After(50 * time.Millisecond):
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-result; !errors.Is(err, ErrSupervisorHandoffRequired) {
+		t.Fatalf("deleted supervisor accepted: %v", err)
+	}
+	var archived bool
+	if err := repo.pool.QueryRow(ctx, `SELECT is_archived FROM circles WHERE id = $1::uuid`, circleID).Scan(&archived); err != nil {
+		t.Fatal(err)
+	}
+	if archived {
+		t.Fatal("failed supervisor handoff archived circle")
+	}
 }
 
 func TestSessionRepository_CloseStudentAccountPreservesHistoryAndErasesPrivateData(t *testing.T) {
@@ -56,6 +342,9 @@ func TestSessionRepository_CloseStudentAccountPreservesHistoryAndErasesPrivateDa
 		t.Fatalf("seed history: %v", err)
 	}
 	session := createRepoSession(t, repo, userID, nil)
+	if err := repo.UpsertDeviceToken(ctx, userID, "student-closure-token", "android", nil); err != nil {
+		t.Fatal(err)
+	}
 
 	firebaseUID, err := repo.CloseStudentAccount(ctx, userID)
 	if err != nil {
@@ -78,6 +367,13 @@ func TestSessionRepository_CloseStudentAccountPreservesHistoryAndErasesPrivateDa
 	}
 	if _, err := repo.GetByID(ctx, session.ID); !errors.Is(err, ErrSessionNotFound) {
 		t.Fatalf("old backend session: got %v, want revoked/absent", err)
+	}
+	var tokenCount int
+	if err := repo.pool.QueryRow(ctx, `SELECT count(*) FROM device_tokens WHERE user_id = $1::uuid`, userID).Scan(&tokenCount); err != nil || tokenCount != 0 {
+		t.Fatalf("student device tokens after closure = %d, err=%v", tokenCount, err)
+	}
+	if err := repo.UpsertDeviceToken(ctx, userID, "student-closure-token", "android", nil); !errors.Is(err, ErrAccountDeleted) {
+		t.Fatalf("student token registration after closure = %v, want %v", err, ErrAccountDeleted)
 	}
 	if _, err := repo.GetUserProfileByUserID(ctx, userID); !errors.Is(err, ErrUserNotFound) {
 		t.Fatalf("closed account profile: got %v, want %v", err, ErrUserNotFound)
@@ -358,6 +654,118 @@ func TestSessionRepository_UpsertUserByFirebaseUID(t *testing.T) {
 	_, _, err = repo.UpsertUserByFirebaseUID(ctx, "uid-upsert-2", "renamed@example.com")
 	if !errors.Is(err, ErrDuplicateEmail) {
 		t.Fatalf("duplicate email: got %v want %v", err, ErrDuplicateEmail)
+	}
+}
+
+func TestSessionRepository_DeviceTokenUpsertAndOwnerScopedRemoval(t *testing.T) {
+	repo := newSessionRepo(t)
+	ctx := context.Background()
+	owner := seedAuthUser(t, repo, "fcm-owner")
+	other := seedAuthUser(t, repo, "fcm-other")
+	var sourceID = uuid.NewString()
+	if _, err := repo.pool.Exec(ctx, `
+		INSERT INTO notifications (
+		    user_id, type, source_event_id, source_ref_type, source_ref_id,
+		    title, body, push_expires_at
+		) VALUES ($1::uuid, 'session_started', 'pending-source', 'session', $2::uuid,
+		          'Session started', 'A session started', NOW() + INTERVAL '1 hour')
+	`, owner, sourceID); err != nil {
+		t.Fatalf("seed pending intent: %v", err)
+	}
+	if _, err := repo.pool.Exec(ctx, `INSERT INTO notifications (user_id, type, source_event_id, source_ref_type, source_ref_id, title, body, push_expires_at) VALUES ($1::uuid, 'queue_your_turn', 'queue-pending-source', 'session', $2::uuid, 'Your turn', 'Your turn', NOW() + INTERVAL '1 hour')`, owner, sourceID); err != nil {
+		t.Fatalf("seed queue intent: %v", err)
+	}
+	label := "Browser"
+	if err := repo.UpsertDeviceToken(ctx, owner, "opaque-token", "web", &label); err != nil {
+		t.Fatalf("register token: %v", err)
+	}
+	updatedLabel := "Updated Browser"
+	if err := repo.UpsertDeviceToken(ctx, owner, "opaque-token", "web", &updatedLabel); err != nil {
+		t.Fatalf("refresh token: %v", err)
+	}
+	if err := repo.DeleteDeviceToken(ctx, other, "opaque-token"); err != nil {
+		t.Fatalf("other user removal: %v", err)
+	}
+	var gotLabel string
+	var count int
+	if err := repo.pool.QueryRow(ctx, `SELECT device_label FROM device_tokens WHERE user_id = $1::uuid AND token = $2`, owner, "opaque-token").Scan(&gotLabel); err != nil {
+		t.Fatalf("read retained token: %v", err)
+	}
+	if gotLabel != updatedLabel {
+		t.Fatalf("refreshed label: got %q want %q", gotLabel, updatedLabel)
+	}
+	var deliveryState string
+	if err := repo.pool.QueryRow(ctx, `SELECT delivery_state FROM notifications WHERE user_id = $1::uuid AND source_event_id = 'pending-source'`, owner).Scan(&deliveryState); err != nil || deliveryState != "pending_attempt" {
+		t.Fatalf("pending delivery state: got %q err=%v", deliveryState, err)
+	}
+	if err := repo.pool.QueryRow(ctx, `SELECT delivery_state FROM notifications WHERE user_id = $1::uuid AND source_event_id = 'queue-pending-source'`, owner).Scan(&deliveryState); err != nil || deliveryState != "pending_no_device" {
+		t.Fatalf("unverified queue delivery state: got %q err=%v", deliveryState, err)
+	}
+	if err := repo.DeleteDeviceToken(ctx, owner, "opaque-token"); err != nil {
+		t.Fatalf("owner removal: %v", err)
+	}
+	if err := repo.pool.QueryRow(ctx, `SELECT COUNT(*) FROM device_tokens WHERE token = $1`, "opaque-token").Scan(&count); err != nil || count != 0 {
+		t.Fatalf("remaining token rows: got %d, err=%v", count, err)
+	}
+}
+
+func TestSessionRepository_DeviceTokenWakeAfterCommit(t *testing.T) {
+	repo := newSessionRepo(t)
+	ctx := context.Background()
+	userID := seedAuthUser(t, repo, "fcm-wake")
+	calls := 0
+	repo.SetDeviceTokenWake(func(ctx context.Context, gotUserID string) {
+		calls++
+		var count int
+		if err := repo.pool.QueryRow(ctx, `SELECT count(*) FROM device_tokens WHERE user_id = $1::uuid`, gotUserID).Scan(&count); err != nil || count != 1 || gotUserID != userID {
+			t.Errorf("wake must observe committed registration for user: count=%d err=%v", count, err)
+		}
+	})
+	if err := repo.UpsertDeviceToken(ctx, userID, "wake-token", "android", nil); err != nil {
+		t.Fatal(err)
+	}
+	if calls != 1 {
+		t.Fatalf("wake calls = %d, want 1", calls)
+	}
+	if err := repo.UpsertDeviceToken(ctx, uuid.NewString(), "other-token", "android", nil); !errors.Is(err, ErrAccountDeleted) {
+		t.Fatalf("missing account: %v", err)
+	}
+	if calls != 1 {
+		t.Fatalf("failed registration woke queue: %d calls", calls)
+	}
+}
+
+func TestSessionRepository_DeviceTokenUpsertWaitsForAccountClosure(t *testing.T) {
+	repo := newSessionRepo(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	userID := seedAuthUser(t, repo, "fcm-close-race")
+	tx, err := repo.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err := tx.Exec(ctx, `UPDATE users SET deleted_at = NOW() WHERE id = $1::uuid`, userID); err != nil {
+		t.Fatal(err)
+	}
+	registered := make(chan error, 1)
+	go func() {
+		registered <- repo.UpsertDeviceToken(ctx, userID, "overlap-token", "android", nil)
+	}()
+	select {
+	case err := <-registered:
+		t.Fatalf("token registration bypassed account row lock: %v", err)
+	case <-time.After(50 * time.Millisecond):
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-registered; !errors.Is(err, ErrAccountDeleted) {
+		t.Fatalf("overlapping registration = %v, want %v", err, ErrAccountDeleted)
+	}
+	var count int
+	if err := repo.pool.QueryRow(ctx, `SELECT count(*) FROM device_tokens WHERE user_id = $1::uuid`, userID).Scan(&count); err != nil || count != 0 {
+		t.Fatalf("tokens after overlapping closure = %d, err=%v", count, err)
 	}
 }
 

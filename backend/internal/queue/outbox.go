@@ -12,6 +12,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/KarimMFadel/halaqaty/backend/internal/notifications"
 	"github.com/KarimMFadel/halaqaty/backend/internal/platform/metrics"
 	"github.com/KarimMFadel/halaqaty/backend/internal/realtime"
 )
@@ -146,13 +147,29 @@ func (d *OutboxDispatcher) Dispatch(ctx context.Context, event OutboxEvent) erro
 // RealtimeOutboxProjector reconstructs redacted client events from committed
 // queue state before delivering them through the authenticated session hub.
 type RealtimeOutboxProjector struct {
-	repo *Repository
-	hub  *realtime.Hub
+	repo          *Repository
+	hub           *realtime.Hub
+	notifications notificationCreator
+}
+
+type notificationCreator interface {
+	Create(context.Context, notifications.CreateInput) (uuid.UUID, bool, error)
 }
 
 // NewRealtimeOutboxProjector constructs the US1 queue-to-hub projector.
-func NewRealtimeOutboxProjector(repo *Repository, hub *realtime.Hub) *RealtimeOutboxProjector {
-	return &RealtimeOutboxProjector{repo: repo, hub: hub}
+func NewRealtimeOutboxProjector(repo *Repository, hub *realtime.Hub, creators ...notificationCreator) *RealtimeOutboxProjector {
+	projector := &RealtimeOutboxProjector{repo: repo, hub: hub}
+	if len(creators) != 0 {
+		projector.notifications = creators[0]
+	}
+	return projector
+}
+
+// SetNotificationCreator enables queue source notification projections.
+func (p *RealtimeOutboxProjector) SetNotificationCreator(creator interface {
+	Create(context.Context, notifications.CreateInput) (uuid.UUID, bool, error)
+}) {
+	p.notifications = creator
 }
 
 // QueueState supplies the visibility-filtered snapshot sent after an authorized
@@ -211,6 +228,9 @@ func (p *RealtimeOutboxProjector) ProjectAndDeliver(ctx context.Context, event O
 	if err != nil {
 		return err
 	}
+	if err := p.projectGradeNotification(ctx, event, metadata); err != nil {
+		return err
+	}
 	payload, err := p.eventPayload(ctx, event, state, metadata)
 	if err != nil {
 		return err
@@ -250,7 +270,10 @@ func (p *RealtimeOutboxProjector) ProjectAndDeliver(ctx context.Context, event O
 			return err
 		}
 	}
-	return p.deliverTurnPrompts(ctx, topic, event, state, metadata)
+	if _, versioned := metadata["prompt_occurrences_version"]; !versioned {
+		return nil
+	}
+	return p.deliverCapturedPrompts(ctx, topic, event)
 }
 
 func (p *RealtimeOutboxProjector) eventPayload(ctx context.Context, event OutboxEvent, state QueueState, metadata map[string]any) (map[string]any, error) {
@@ -369,54 +392,101 @@ func (p *RealtimeOutboxProjector) deliverGradeSubmitted(ctx context.Context, top
 	return nil
 }
 
-func (p *RealtimeOutboxProjector) deliverTurnPrompts(ctx context.Context, topic realtime.Topic, event OutboxEvent, state QueueState, metadata map[string]any) error {
-	if event.EventType == realtime.EventQueueAdvanced || event.EventType == realtime.EventQueueReordered {
-		entry, ok := nextSoonEntry(state)
-		if ok {
-			return p.sendNextSoon(topic, event, entry)
+func (p *RealtimeOutboxProjector) deliverCapturedPrompts(ctx context.Context, topic realtime.Topic, event OutboxEvent) error {
+	var captured struct {
+		Version     int                `json:"prompt_occurrences_version"`
+		Occurrences []PromptOccurrence `json:"prompt_occurrences"`
+	}
+	if err := json.Unmarshal(event.EventMetadata, &captured); err != nil || captured.Version != 1 || captured.Occurrences == nil || event.SourceEventAt == nil {
+		return ErrUnverifiablePrompt
+	}
+	for _, item := range captured.Occurrences {
+		id := projectedEventID(event.EventID, item.EventType, item.RecipientID)
+		fact, err := p.repo.ResolvePromptOccurrence(ctx, id)
+		if errors.Is(err, ErrUnverifiablePrompt) {
+			continue
 		}
-		return nil
-	}
-	if event.EventType != realtime.EventQueueEntryUpdated || metadataString(metadata, "new_status") != string(EntryStatusReciting) {
-		return nil
-	}
-	entry, ok := queueEntry(state, event.ResourceID)
-	if !ok {
-		return nil
-	}
-	name, err := p.repo.SurahName(ctx, state.Round.SurahID)
-	if err != nil {
-		return err
-	}
-	yourTurn := map[string]any{"session_id": event.SessionID, "round_id": event.RoundID, "queue_entry_id": entry.ID,
-		"round_type": state.Round.Type, "surah_id": state.Round.SurahID, "surah_name": name,
-		"from_ayah": state.Round.FromAyah, "to_ayah": state.Round.ToAyah, "version": event.RoundVersion}
-	if err := p.hub.SendToUser(topic, entry.StudentID, projectedEventID(event.EventID, realtime.EventQueueYourTurn, entry.StudentID), realtimeEnvelope(realtime.EventQueueYourTurn, projectedEventID(event.EventID, realtime.EventQueueYourTurn, entry.StudentID), yourTurn)); err != nil {
-		return err
-	}
-	if candidate, ok := nextSoonEntry(state); ok {
-		return p.sendNextSoon(topic, event, candidate)
+		if err != nil {
+			return err
+		}
+		if fact.SessionID != event.SessionID || fact.RoundID != event.RoundID || fact.RoundVersion != event.RoundVersion {
+			continue
+		}
+		eligible, err := p.repo.PromptOccurrenceEligible(ctx, id, fact.RecipientID, fact.SessionID, fact.EventType)
+		if err != nil {
+			return err
+		}
+		if p.notifications != nil {
+			recipient, err := uuid.Parse(fact.RecipientID)
+			if err != nil {
+				return ErrUnverifiablePrompt
+			}
+			session, err := uuid.Parse(fact.SessionID)
+			if err != nil {
+				return ErrUnverifiablePrompt
+			}
+			input := queueTurnNoticeInput(id, fact.EventType, recipient, session, fact.SourceEventAt)
+			input.SuppressPush = !eligible
+			if _, _, err := p.notifications.Create(ctx, input); err != nil {
+				return fmt.Errorf("create captured queue notification: %w", err)
+			}
+		}
+		payload := map[string]any{"session_id": fact.SessionID, "round_id": fact.RoundID, "queue_entry_id": fact.QueueEntryID, "version": fact.RoundVersion}
+		if fact.EventType == realtime.EventQueueNextSoon {
+			payload["position"] = fact.Position
+		} else {
+			name, err := p.repo.SurahName(ctx, fact.SurahID)
+			if err != nil {
+				return err
+			}
+			payload["round_type"], payload["surah_id"], payload["surah_name"] = fact.RoundType, fact.SurahID, name
+			payload["from_ayah"], payload["to_ayah"] = fact.FromAyah, fact.ToAyah
+		}
+		envelope := realtimeEnvelope(fact.EventType, id, payload)
+		envelope["occurred_at"] = fact.SourceEventAt.Format(time.RFC3339Nano)
+		if err := p.hub.SendToUser(topic, fact.RecipientID, id, envelope); err != nil {
+			return err
+		}
 	}
 	return nil
 }
 
-func nextSoonEntry(state QueueState) (QueueEntry, bool) {
-	selectedID := ""
-	if state.Round.SelectedEntryID != nil {
-		selectedID = *state.Round.SelectedEntryID
+func (p *RealtimeOutboxProjector) projectGradeNotification(ctx context.Context, event OutboxEvent, metadata map[string]any) error {
+	if p.notifications == nil || event.EventType != realtime.EventQueueGradeSubmitted || metadataString(metadata, "graded") != "true" {
+		return nil
 	}
-	for _, candidate := range state.Entries {
-		if candidate.Status == EntryStatusWaiting && candidate.ID != selectedID {
-			return candidate, true
-		}
+	studentID, err := uuid.Parse(metadataString(metadata, "student_id"))
+	if err != nil {
+		return fmt.Errorf("parse grade notification recipient: %w", err)
 	}
-	return QueueEntry{}, false
+	if event.ResourceID == nil {
+		return errors.New("grade notification is missing its queue entry reference")
+	}
+	progressID, err := p.repo.ProgressIDForEntry(ctx, *event.ResourceID)
+	if err != nil {
+		return fmt.Errorf("load grade notification source reference: %w", err)
+	}
+	input := gradePostedNoticeInput(event.EventID, studentID, progressID, time.Now().UTC())
+	if _, _, err := p.notifications.Create(ctx, input); err != nil {
+		return fmt.Errorf("create grade notification: %w", err)
+	}
+	return nil
 }
 
-func (p *RealtimeOutboxProjector) sendNextSoon(topic realtime.Topic, event OutboxEvent, entry QueueEntry) error {
-	payload := map[string]any{"session_id": event.SessionID, "round_id": event.RoundID, "queue_entry_id": entry.ID, "position": entry.Position, "version": event.RoundVersion}
-	eventID := projectedEventID(event.EventID, realtime.EventQueueNextSoon, entry.StudentID)
-	return p.hub.SendToUser(topic, entry.StudentID, eventID, realtimeEnvelope(realtime.EventQueueNextSoon, eventID, payload))
+func queueTurnNoticeInput(sourceEventID, eventType string, recipientID, sessionID uuid.UUID, now time.Time) notifications.CreateInput {
+	typeID, title, body := notifications.EventQueueNextSoon, "You're next", "Your recitation turn is coming up."
+	if eventType == realtime.EventQueueYourTurn {
+		typeID, title, body = notifications.EventQueueYourTurn, "Your turn", "It's your turn to recite."
+	}
+	expires := now.Add(24 * time.Hour)
+	return notifications.CreateInput{RecipientID: recipientID, Type: typeID, SourceEventID: sourceEventID,
+		SourceRef: notifications.SourceRef{Type: notifications.SourceSession, ID: sessionID}, Title: title, Body: body, CreatedAt: &now, PushExpiresAt: expires}
+}
+
+func gradePostedNoticeInput(sourceEventID string, studentID, progressID uuid.UUID, now time.Time) notifications.CreateInput {
+	expires := now.Add(24 * time.Hour)
+	return notifications.CreateInput{RecipientID: studentID, Type: notifications.EventGradePosted, SourceEventID: sourceEventID,
+		SourceRef: notifications.SourceRef{Type: notifications.SourceRecitation, ID: progressID}, Title: "New grade", Body: "A recitation grade is ready to view.", CreatedAt: &now, PushExpiresAt: expires}
 }
 
 func isQueueEvent(eventType string) bool {

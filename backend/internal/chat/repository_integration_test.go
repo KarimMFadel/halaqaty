@@ -440,6 +440,53 @@ func TestRepository_HistoryPages_UnknownCursor(t *testing.T) {
 	}
 }
 
+// TestRepository_HistoryPages_ForeignCursorRejected pins the conversation
+// binding of pagination cursors: a cursor from another conversation the caller
+// can legitimately see must be rejected as invalid instead of silently
+// shifting the page, while a same-conversation cursor still pages correctly.
+func TestRepository_HistoryPages_ForeignCursorRejected(t *testing.T) {
+	repo := newChatRepo(t)
+	ctx := context.Background()
+	teacher := seedUser(t, repo, "foreign-teacher")
+	peer := seedUser(t, repo, "foreign-peer")
+	otherPeer := seedUser(t, repo, "foreign-other-peer")
+	circle := seedCircle(t, repo, "Foreign Circle", teacher)
+	otherCircle := seedCircle(t, repo, "Foreign Other Circle", teacher)
+	seedMember(t, repo, circle, teacher, "teacher", time.Now().UTC().Add(-time.Hour))
+	seedMember(t, repo, otherCircle, teacher, "teacher", time.Now().UTC().Add(-time.Hour))
+
+	base := time.Now().UTC().Add(-time.Hour).Truncate(time.Microsecond)
+	seedMessage(t, repo, teacher, &circle, nil, base, "group-first")
+	second := seedMessage(t, repo, teacher, &circle, nil, base.Add(time.Minute), "group-second")
+	foreign := seedMessage(t, repo, teacher, &otherCircle, nil, base.Add(2*time.Minute), "group-foreign")
+
+	page, err := repo.GroupHistoryPage(ctx, circle, teacher, &second, 10)
+	if err != nil {
+		t.Fatalf("same-conversation group cursor: %v", err)
+	}
+	if got := messageContents(page); fmt.Sprint(got) != fmt.Sprint([]string{"group-first"}) {
+		t.Fatalf("same-conversation group page: got %v want [group-first]", got)
+	}
+	if _, err := repo.GroupHistoryPage(ctx, circle, teacher, &foreign, 10); !errors.Is(err, ErrInvalidCursor) {
+		t.Fatalf("foreign group cursor: got %v want ErrInvalidCursor", err)
+	}
+
+	seedMessage(t, repo, teacher, nil, &peer, base, "dm-first")
+	dmSecond := seedMessage(t, repo, peer, nil, &teacher, base.Add(time.Minute), "dm-second")
+	dmForeign := seedMessage(t, repo, teacher, nil, &otherPeer, base.Add(2*time.Minute), "dm-foreign")
+
+	dmPage, err := repo.DMHistoryPage(ctx, teacher, peer, &dmSecond, 10)
+	if err != nil {
+		t.Fatalf("same-pair cursor: %v", err)
+	}
+	if got := messageContents(dmPage); fmt.Sprint(got) != fmt.Sprint([]string{"dm-first"}) {
+		t.Fatalf("same-pair page: got %v want [dm-first]", got)
+	}
+	if _, err := repo.DMHistoryPage(ctx, teacher, peer, &dmForeign, 10); !errors.Is(err, ErrInvalidCursor) {
+		t.Fatalf("foreign dm cursor: got %v want ErrInvalidCursor", err)
+	}
+}
+
 func TestRepository_DMHistoryPage_UnorderedPairBothDirections(t *testing.T) {
 	repo := newChatRepo(t)
 	ctx := context.Background()
@@ -772,5 +819,211 @@ func TestRepository_UploadQueries(t *testing.T) {
 		return err
 	}); !errors.Is(err, ErrUploadNotAttachable) {
 		t.Fatalf("missing upload lock: got %v want ErrUploadNotAttachable", err)
+	}
+}
+
+func TestClosedActorChatMembershipLookups(t *testing.T) {
+	ctx := context.Background()
+	repo := newChatRepo(t)
+	actor := seedUser(t, repo, "closed")
+	peer := seedUser(t, repo, "peer")
+	circle := seedCircle(t, repo, "closed actor circle", actor)
+	seedMember(t, repo, circle, actor, "teacher", time.Now().Add(-time.Hour))
+	seedMember(t, repo, circle, peer, "student", time.Now().Add(-time.Hour))
+	if _, err := repo.pool.Exec(ctx, `UPDATE users SET deleted_at=NOW() WHERE id=$1::uuid`, actor); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name, query   string
+		first, second uuid.UUID
+	}{
+		{"group mutation", lockActiveCircleMemberQuery, circle, actor},
+		{"pin actor", lockCirclePinActorQuery, circle, actor},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, err := repo.pool.Exec(ctx, `UPDATE users SET deleted_at=NULL WHERE id=$1::uuid`, actor); err != nil {
+				t.Fatal(err)
+			}
+			active, err := repo.pool.Query(ctx, tc.query, tc.first, tc.second)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !active.Next() {
+				t.Fatalf("active actor denied: %v", active.Err())
+			}
+			active.Close()
+			if _, err := repo.pool.Exec(ctx, `UPDATE users SET deleted_at=NOW() WHERE id=$1::uuid`, actor); err != nil {
+				t.Fatal(err)
+			}
+			rows, err := repo.pool.Query(ctx, tc.query, tc.first, tc.second)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer rows.Close()
+			if rows.Next() {
+				t.Fatal("closed actor retained chat authorization")
+			}
+			if err := rows.Err(); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
+func TestClosedChatActorCannotReadOrAuthorizeDirect(t *testing.T) {
+	ctx := context.Background()
+	repo := newChatRepo(t)
+	actor := seedUser(t, repo, "closed-read")
+	peer := seedUser(t, repo, "peer-read")
+	circle := seedCircle(t, repo, "closed read circle", actor)
+	seedMember(t, repo, circle, actor, "teacher", time.Now().Add(-time.Hour))
+	seedMember(t, repo, circle, peer, "student", time.Now().Add(-time.Hour))
+	group := seedMessage(t, repo, peer, &circle, nil, time.Now(), "hello")
+	direct := seedMessage(t, repo, peer, nil, &actor, time.Now(), "hello")
+	if _, err := repo.pool.Exec(ctx, `UPDATE users SET deleted_at=NOW() WHERE id=$1::uuid`, actor); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name, query string
+		args        []any
+	}{
+		{"group history", groupHistoryPageQuery, []any{circle, actor, nil, nil, 10}},
+		{"group search", groupSearchPageQuery, []any{circle, actor, "hello", nil, 10}},
+		{"group read", lockVisibleGroupMessageForReadQuery, []any{circle, actor, group}},
+		{"direct read", lockEligibleDirectMessageForReadQuery, []any{actor, peer, direct}},
+		{"direct history", dmHistoryPageQuery, []any{actor, peer, nil, nil, 10}},
+		{"direct reply", lockVisibleDirectReplyTargetQuery, []any{actor, peer, direct}},
+		{"direct preview", findVisibleDirectReplyPreviewQuery, []any{direct, actor, peer}},
+		{"direct lock", lockQualifyingDMCircleQuery, []any{actor, peer}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, err := repo.pool.Exec(ctx, `UPDATE users SET deleted_at=NULL WHERE id=$1::uuid`, actor); err != nil {
+				t.Fatal(err)
+			}
+			active, err := repo.pool.Query(ctx, tc.query, tc.args...)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !active.Next() {
+				t.Fatalf("active actor denied: %v", active.Err())
+			}
+			active.Close()
+			if _, err := repo.pool.Exec(ctx, `UPDATE users SET deleted_at=NOW() WHERE id=$1::uuid`, actor); err != nil {
+				t.Fatal(err)
+			}
+			rows, err := repo.pool.Query(ctx, tc.query, tc.args...)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer rows.Close()
+			if rows.Next() {
+				t.Fatal("closed actor retained chat access")
+			}
+			if err := rows.Err(); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+	if _, err := NewDirectService(repo, nil).History(ctx, actor, peer, nil, 10); !errors.Is(err, ErrDMNotEligible) {
+		t.Fatalf("closed actor authorization = %v", err)
+	}
+}
+
+func TestClosedActorCannotChangeGroupPin(t *testing.T) {
+	ctx := context.Background()
+	repo := newChatRepo(t)
+	actor := seedUser(t, repo, "closed-pin")
+	circle := seedCircle(t, repo, "closed pin circle", actor)
+	seedMember(t, repo, circle, actor, "teacher", time.Now().Add(-time.Hour))
+	msg := seedMessage(t, repo, actor, &circle, nil, time.Now(), "hello")
+	if _, err := repo.pool.Exec(ctx, `UPDATE users SET deleted_at=NOW() WHERE id=$1::uuid`, actor); err != nil {
+		t.Fatal(err)
+	}
+	for _, query := range []string{pinVisibleGroupMessageQuery, unpinVisibleGroupMessageQuery} {
+		if _, err := repo.pool.Exec(ctx, `UPDATE users SET deleted_at=NULL WHERE id=$1::uuid`, actor); err != nil {
+			t.Fatal(err)
+		}
+		if query == unpinVisibleGroupMessageQuery {
+			if _, err := repo.pool.Exec(ctx, `UPDATE messages SET is_pinned=true, pinned_by=$2::uuid, pinned_at=NOW() WHERE id=$1::uuid`, msg, actor); err != nil {
+				t.Fatal(err)
+			}
+		}
+		active, err := repo.pool.Query(ctx, query, circle, actor, msg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !active.Next() {
+			t.Fatalf("active actor could not change pin: %v", active.Err())
+		}
+		active.Close()
+		if query == pinVisibleGroupMessageQuery {
+			if _, err := repo.pool.Exec(ctx, `UPDATE messages SET is_pinned=false, pinned_by=NULL, pinned_at=NULL WHERE id=$1::uuid`, msg); err != nil {
+				t.Fatal(err)
+			}
+		} else if _, err := repo.pool.Exec(ctx, `UPDATE messages SET is_pinned=true, pinned_by=$2::uuid, pinned_at=NOW() WHERE id=$1::uuid`, msg, actor); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := repo.pool.Exec(ctx, `UPDATE users SET deleted_at=NOW() WHERE id=$1::uuid`, actor); err != nil {
+			t.Fatal(err)
+		}
+		rows, err := repo.pool.Query(ctx, query, circle, actor, msg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if rows.Next() {
+			t.Error("closed actor changed a pin")
+		}
+		if err := rows.Err(); err != nil {
+			t.Fatal(err)
+		}
+		rows.Close()
+	}
+}
+
+func TestClosedSenderCannotListReadReceipts(t *testing.T) {
+	ctx := context.Background()
+	repo := newChatRepo(t)
+	actor := seedUser(t, repo, "closed-receipts")
+	peer := seedUser(t, repo, "receipt-peer")
+	circle := seedCircle(t, repo, "receipt circle", actor)
+	seedMember(t, repo, circle, actor, "teacher", time.Now().Add(-time.Hour))
+	seedMember(t, repo, circle, peer, "student", time.Now().Add(-time.Hour))
+	group := seedMessage(t, repo, actor, &circle, nil, time.Now(), "group")
+	direct := seedMessage(t, repo, actor, nil, &peer, time.Now(), "direct")
+	if _, err := repo.pool.Exec(ctx, `INSERT INTO message_reads (message_id, user_id) VALUES ($1::uuid,$3::uuid),($2::uuid,$3::uuid)`, group, direct, peer); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := repo.pool.Exec(ctx, `UPDATE users SET deleted_at=NOW() WHERE id=$1::uuid`, actor); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		query   string
+		message uuid.UUID
+	}{{groupMessageReadReceiptsQuery, group}, {directMessageReadReceiptsQuery, direct}} {
+		if _, err := repo.pool.Exec(ctx, `UPDATE users SET deleted_at=NULL WHERE id=$1::uuid`, actor); err != nil {
+			t.Fatal(err)
+		}
+		active, err := repo.pool.Query(ctx, tc.query, tc.message, actor)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !active.Next() {
+			t.Fatalf("active sender could not read receipts: %v", active.Err())
+		}
+		active.Close()
+		if _, err := repo.pool.Exec(ctx, `UPDATE users SET deleted_at=NOW() WHERE id=$1::uuid`, actor); err != nil {
+			t.Fatal(err)
+		}
+		rows, err := repo.pool.Query(ctx, tc.query, tc.message, actor)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if rows.Next() {
+			t.Error("closed sender received read receipts")
+		}
+		if err := rows.Err(); err != nil {
+			t.Fatal(err)
+		}
+		rows.Close()
 	}
 }

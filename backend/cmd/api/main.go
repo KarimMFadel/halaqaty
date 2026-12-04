@@ -21,6 +21,7 @@ import (
 	"github.com/KarimMFadel/halaqaty/backend/internal/chat"
 	chatminio "github.com/KarimMFadel/halaqaty/backend/internal/chat/minio"
 	"github.com/KarimMFadel/halaqaty/backend/internal/middleware"
+	"github.com/KarimMFadel/halaqaty/backend/internal/notifications"
 	"github.com/KarimMFadel/halaqaty/backend/internal/platform/config"
 	"github.com/KarimMFadel/halaqaty/backend/internal/platform/logging"
 	"github.com/KarimMFadel/halaqaty/backend/internal/platform/metrics"
@@ -59,6 +60,9 @@ func (a slogOutboxParkedAlerter) AlertOutboxParked(_ context.Context, event queu
 
 func main() {
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
+	// Route package-level structured logs (dispatcher, retention cleaner)
+	// through the same JSON logger.
+	slog.SetDefault(logger)
 
 	cfg, err := config.LoadAuthConfig()
 	if err != nil {
@@ -103,6 +107,15 @@ func main() {
 		os.Exit(1)
 	}
 
+	// FCM delivery reuses the same Firebase Admin app; a broken messaging
+	// client is fatal exactly like the auth client, since notification
+	// dispatch is a core durable-delivery dependency (ADR-027).
+	firebaseMessagingClient, err := firebaseApp.Messaging(context.Background())
+	if err != nil {
+		logger.Error("failed to init Firebase messaging client", "error", err)
+		os.Exit(1)
+	}
+
 	// ── Dependencies ──────────────────────────────────────────────────────────
 	sessionRepo := auth.NewSessionRepository(pool)
 	sessionService := auth.NewSessionService(cfg.SessionInactivityTTL)
@@ -112,6 +125,7 @@ func main() {
 
 	authService := auth.NewService(sessionRepo, auditLogger, cfg.SessionAbsoluteTTL)
 	authHandler := auth.NewHandler(authService)
+	authHandler.SetDeviceTokenStore(sessionRepo)
 	authHandler.SetLogger(logger)
 	accountDeletion := auth.NewAccountDeletionService(sessionRepo, firebaseAuthClient)
 	accountDeletion.SetLogger(logger)
@@ -136,6 +150,7 @@ func main() {
 
 	var sessionHandler *sessions.Handler
 	var liveSessionService *sessions.Service
+	var liveSessionRepo *sessions.Repository
 	var sessionReconciler *sessions.Reconciler
 	ticketService := realtime.NewTicketService(rbacRepo)
 	realtimeHandler := realtime.NewHandler(ticketService)
@@ -158,7 +173,7 @@ func main() {
 		}
 		media := livekit.NewConfiguredAdapter(mediaCfg, policy)
 		liveVerifier := livekit.NewHandlerVerifier(mediaCfg.APIKey, mediaCfg.APISecret)
-		liveSessionRepo := sessions.NewSessionRepository(pool)
+		liveSessionRepo = sessions.NewSessionRepository(pool)
 		liveSessionRepo.SetAttendanceLifecycle(attendanceRepo)
 		liveSessionService, err = sessions.NewServiceWithRoomKey(liveSessionRepo, media, rbacRepo, roomKey)
 		if err != nil {
@@ -190,6 +205,7 @@ func main() {
 	authMW.SetMetrics(authMetrics)
 	roleMW := middleware.NewRoleMiddleware(sessionRepo)
 	rateLimitMW := middleware.NewRateLimitMiddleware(cfg.RateLimitPerIPPerMin, cfg.RateLimitPerUserPerMin)
+	rateLimitMW.SetTrustedProxyCount(cfg.TrustedProxyCount)
 
 	realtimeHub := realtime.NewHub(ticketService, sessionTopicAuthorizer)
 	queueProjector := queue.NewRealtimeOutboxProjector(queueRepo, realtimeHub)
@@ -287,6 +303,88 @@ func main() {
 	}
 	chatModerationHandler := chat.NewModerationHandler(chat.NewModerationService(chatRepo, chatMediaStore))
 
+	// ── Notifications (F-008) ─────────────────────────────────────────────────
+	// The dispatcher projects durable intents to FCM with bounded retry and
+	// invalid-token deletion through the F-001 seam; the retention cleaner
+	// enforces the 30-day history window while preserving pending required
+	// deletion intents (ADR-027 §6). Intervals/bounds follow the same constant
+	// pattern as the queue/chat outbox dispatchers above.
+	notificationRepo := notifications.NewRepository(pool)
+	sessionRepo.SetManagerNoticeProjector(notifications.ProjectManagerDeletionNotice)
+	rbacRepo.SetNotificationRepository(notificationRepo)
+	queueProjector.SetNotificationCreator(notificationRepo)
+	chatProjector.SetNotificationProjection(notificationRepo, chatRepo.ListNotificationRecipients)
+	if liveSessionRepo != nil {
+		liveSessionRepo.SetNotificationRepository(notificationRepo)
+	}
+	notificationMetrics := new(notifications.NotificationMetrics)
+	notificationDispatcher := notifications.NewDispatcher(
+		notificationRepo,
+		newFCMPushSender(firebaseMessagingClient),
+		sessionRepo,
+		notificationMetrics,
+		nil,
+		nil,
+	)
+	// Recheck volatile sources before every attempt while retaining history.
+	reminderRecheck := scheduling.ReminderEligibilityRecheck(scheduleRepo)
+	notificationDispatcher.EligibilityRecheck = func(ctx context.Context, intent notifications.DispatchIntent) (bool, error) {
+		if intent.Type == notifications.EventQueueNextSoon || intent.Type == notifications.EventQueueYourTurn {
+			if intent.SourceRef.Type != notifications.SourceSession {
+				return false, nil
+			}
+			fact, err := queueRepo.ResolvePromptOccurrence(ctx, intent.SourceEventID)
+			if errors.Is(err, queue.ErrUnverifiablePrompt) {
+				return false, nil
+			}
+			if err != nil {
+				return false, err
+			}
+			if intent.PushExpiresAt.After(fact.SourceEventAt.Add(24 * time.Hour)) {
+				return false, nil
+			}
+			kind := "queue.next_soon"
+			if intent.Type == notifications.EventQueueYourTurn {
+				kind = "queue.your_turn"
+			}
+			return queueRepo.PromptOccurrenceEligible(ctx, intent.SourceEventID, intent.UserID.String(), intent.SourceRef.ID.String(), kind)
+		}
+		if intent.Type == notifications.EventGroupMessage || intent.Type == notifications.EventPrivateMessage {
+			return chatRepo.NotificationEligibilityRecheck(ctx, intent)
+		}
+		if intent.Type == notifications.EventCircleInvitation {
+			return rbacRepo.InvitationEligibilityRecheck(ctx, intent)
+		}
+		if intent.Type == notifications.EventStudentJoinedCircle {
+			return rbacRepo.StudentJoinedCircleEligibilityRecheck(ctx, intent)
+		}
+		if intent.Type == notifications.EventSessionStarted || intent.Type == notifications.EventSessionEnded {
+			if liveSessionRepo == nil {
+				return false, errors.New("session eligibility repository unavailable")
+			}
+			return liveSessionRepo.LifecycleNotificationEligibilityRecheck(ctx, intent)
+		}
+		return reminderRecheck(ctx, intent)
+	}
+	notificationDispatcher.QueueWake = func(ctx context.Context) error {
+		return notificationRepo.WakeQueueIntents(ctx, "", notificationDispatcher.EligibilityRecheck)
+	}
+	sessionRepo.SetDeviceTokenWake(func(ctx context.Context, userID string) {
+		if err := notificationRepo.WakeQueueIntents(ctx, userID, notificationDispatcher.EligibilityRecheck); err != nil {
+			logger.Error("queue notification wake after device registration failed", "error", err)
+		}
+	})
+	notificationCleaner := notifications.NewCleaner(notificationRepo, notificationMetrics)
+	// The REST handler serves history/read-state; the notifier publishes
+	// best-effort unread-count hints over the user-targeted hub seam while
+	// REST stays authoritative (contracts/realtime.md).
+	notificationNotifier := notifications.NewNotifier(realtimeHub, notificationSessionValidator(sessionRepo))
+	creationSignals := notifications.NewCreationSignals(pool, notificationNotifier)
+	notificationRepo.SetCreationSignals(creationSignals)
+	scheduleRepo.SetNotificationTransactionWrapper(notificationRepo.WrapCreationTx)
+	sessionRepo.SetNotificationTransactionWrapper(notificationRepo.WrapCreationTx)
+	notificationHandler := notifications.NewHandler(notificationRepo, notificationNotifier)
+
 	mwSet := apirouter.MiddlewareSet{
 		Auth:                  authMW,
 		Role:                  roleMW,
@@ -305,18 +403,20 @@ func main() {
 		ChatSendLimiter:       chat.NewChatSendLimiter(chat.MaxSendsPerMinute),
 		// Nil when chat media is unconfigured; the router leaves the
 		// upload/renewal routes unregistered in that case.
-		ChatUploadHandler: chatUploadHandler,
-		ChatMediaHandler:  chatMediaHandler,
-		ScheduleHandler:   scheduleHandler,
-		OverlapHandler:    overlapHandler,
-		CalendarHandler:   calendarHandler,
-		AttendanceHandler: attendanceHandler,
-		Timeout:           cfg.RequestTimeout,
-		Logger:            logger,
-		Metrics:           authMetrics,
-		QueueMetrics:      queueMetrics,
-		ChatMetrics:       chatMetrics,
-		MetricsToken:      cfg.MetricsToken,
+		ChatUploadHandler:   chatUploadHandler,
+		ChatMediaHandler:    chatMediaHandler,
+		ScheduleHandler:     scheduleHandler,
+		OverlapHandler:      overlapHandler,
+		CalendarHandler:     calendarHandler,
+		AttendanceHandler:   attendanceHandler,
+		NotificationHandler: notificationHandler,
+		Timeout:             cfg.RequestTimeout,
+		Logger:              logger,
+		Metrics:             authMetrics,
+		QueueMetrics:        queueMetrics,
+		ChatMetrics:         chatMetrics,
+		NotificationMetrics: notificationMetrics,
+		MetricsToken:        cfg.MetricsToken,
 	}
 
 	// ── Router ────────────────────────────────────────────────────────────────
@@ -334,6 +434,7 @@ func main() {
 	quit := make(chan os.Signal, 1)
 	signal.Notify(quit, syscall.SIGTERM, syscall.SIGINT)
 	reconcilerCtx, stopReconciler := context.WithCancel(context.Background())
+	go creationSignals.Run(reconcilerCtx)
 	defer stopReconciler()
 	if pending, err := accountDeletion.ReconcilePending(reconcilerCtx, 50); err != nil {
 		logger.Error("account deletion reconciliation failed", "error", err)
@@ -393,6 +494,27 @@ func main() {
 	go func() {
 		if err := chatDispatcher.Run(reconcilerCtx, chatOutboxBatchSize, chatOutboxDispatchInterval); err != nil && !errors.Is(err, context.Canceled) {
 			logger.Error("chat outbox dispatch stopped", "error", err)
+		}
+	}()
+	// Notification lifecycle mirrors the account-deletion sweep and outbox
+	// dispatchers: both runners share reconcilerCtx, so the shutdown signal
+	// stops them cleanly alongside the HTTP server. Cleanup runs on its own
+	// goroutine and never blocks dispatch.
+	go func() {
+		if err := notificationDispatcher.Run(reconcilerCtx, notifications.DefaultDispatchLimit, notifications.DefaultDispatchInterval); err != nil && !errors.Is(err, context.Canceled) {
+			logger.Error("notification dispatch stopped", "error", err)
+		}
+	}()
+	// Reminder scanner lifecycle: enqueues F-006 session reminders into the
+	// notification store every scan interval so the dispatcher above delivers
+	// them; shares reconcilerCtx for clean shutdown.
+	go func() {
+		reminderScanner := scheduling.NewReminderScanner(scheduleRepo, nil)
+		reminderScanner.Run(reconcilerCtx, scheduling.DefaultReminderScanInterval)
+	}()
+	go func() {
+		if err := notificationCleaner.Run(reconcilerCtx, notifications.DefaultCleanupLimit, notifications.DefaultCleanupInterval); err != nil && !errors.Is(err, context.Canceled) {
+			logger.Error("notification retention cleanup stopped", "error", err)
 		}
 	}()
 	if chatCleaner != nil {

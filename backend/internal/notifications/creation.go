@@ -1,0 +1,125 @@
+package notifications
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+)
+
+// ProjectManagerDeletionNotice writes one mandatory archive notice in the caller's transaction.
+func ProjectManagerDeletionNotice(ctx context.Context, tx pgx.Tx, recipientID, circleID uuid.UUID, now time.Time) error {
+	_, _, err := CreateInTx(ctx, tx, CreateInput{
+		RecipientID: recipientID, Type: EventCircleArchived,
+		SourceEventID: "manager_deletion_circle_archived:" + circleID.String(),
+		SourceRef:     SourceRef{Type: SourceCircle, ID: circleID},
+		Title:         "Circle archived", Body: "A circle you joined has been archived.",
+		CreatedAt: &now, PushExpiresAt: now.Add(30 * 24 * time.Hour), PreferenceOverride: true,
+	})
+	if err != nil {
+		return fmt.Errorf("project manager deletion notice: %w", err)
+	}
+	return nil
+}
+
+// Create atomically stores one recipient history item and durable delivery intent.
+func (r *Repository) Create(ctx context.Context, input CreateInput) (uuid.UUID, bool, error) {
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return uuid.Nil, false, fmt.Errorf("begin notification creation: %w", err)
+	}
+	tx = r.WrapCreationTx(tx)
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	id, inserted, err := CreateInTx(ctx, tx, input)
+	if err != nil {
+		return uuid.Nil, false, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return uuid.Nil, false, fmt.Errorf("commit notification creation: %w", err)
+	}
+	return id, inserted, nil
+}
+
+// CreateInTx writes history and delivery intent inside the source transition transaction.
+func CreateInTx(ctx context.Context, tx pgx.Tx, input CreateInput) (uuid.UUID, bool, error) {
+	if !knownEventType(input.Type) {
+		return uuid.Nil, false, fmt.Errorf("unknown notification type %q", input.Type)
+	}
+	if input.PreferenceOverride && input.Type != EventCircleArchived {
+		return uuid.Nil, false, errors.New("preference override is valid only for circle archive notices")
+	}
+	input.SourceEventID = strings.TrimSpace(input.SourceEventID)
+	if input.SourceEventID == "" || input.RecipientID == uuid.Nil || input.SourceRef.ID == uuid.Nil ||
+		input.Title == "" || input.Body == "" || input.PushExpiresAt.IsZero() {
+		return uuid.Nil, false, errors.New("notification projection is incomplete")
+	}
+	if !knownSourceRefType(input.SourceRef.Type) {
+		return uuid.Nil, false, fmt.Errorf("unknown notification source reference type %q", input.SourceRef.Type)
+	}
+
+	var createdAt any
+	if input.CreatedAt != nil {
+		createdAt = input.CreatedAt.UTC()
+	}
+	var id uuid.UUID
+	err := tx.QueryRow(ctx, insertNotificationQuery,
+		input.RecipientID,
+		input.Type,
+		input.SourceEventID,
+		input.SourceRef.Type,
+		input.SourceRef.ID,
+		strings.TrimSpace(input.Title),
+		strings.TrimSpace(input.Body),
+		createdAt,
+		input.PushExpiresAt.UTC(),
+		input.PreferenceOverride,
+		input.SuppressPush,
+	).Scan(&id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		var existingID uuid.UUID
+		var existingRef SourceRef
+		if err := tx.QueryRow(ctx, findNotificationIDBySourceQuery,
+			input.RecipientID, input.Type, input.SourceEventID).Scan(&existingID, &existingRef.Type, &existingRef.ID); err != nil {
+			return uuid.Nil, false, fmt.Errorf("resolve replayed notification: %w", err)
+		}
+		if (input.Type == EventQueueNextSoon || input.Type == EventQueueYourTurn) && existingRef != input.SourceRef {
+			return uuid.Nil, false, errors.New("replayed queue notification source reference mismatch")
+		}
+		if input.SuppressPush {
+			if _, err := tx.Exec(ctx, suppressNotificationQuery, existingID, string(DeliveryExpired)); err != nil {
+				return uuid.Nil, false, fmt.Errorf("suppress replayed notification: %w", err)
+			}
+		}
+		return existingID, false, nil
+	}
+	if err != nil {
+		return uuid.Nil, false, fmt.Errorf("insert notification projection: %w", err)
+	}
+	if tracked, ok := tx.(interface{ record(uuid.UUID, uuid.UUID) }); ok {
+		tracked.record(input.RecipientID, id)
+	}
+	return id, true, nil
+}
+
+func knownEventType(eventType EventType) bool {
+	for _, preference := range EventPreferences() {
+		if preference.Type == eventType {
+			return true
+		}
+	}
+	return false
+}
+
+func knownSourceRefType(sourceRefType SourceRefType) bool {
+	switch sourceRefType {
+	case SourceSession, SourceMessage, SourceRecitation, SourceCircle, SourceInvitation, SourceQueue:
+		return true
+	default:
+		return false
+	}
+}

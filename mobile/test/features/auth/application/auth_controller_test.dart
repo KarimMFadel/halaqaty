@@ -1,0 +1,1189 @@
+import 'dart:async';
+
+import 'package:dio/dio.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
+import 'package:halaqaty_mobile/features/auth/data/auth_api_client.dart';
+import 'package:halaqaty_mobile/features/chat/data/pending_message_store.dart';
+
+class _FakeUser implements User {
+  _FakeUser(this.log, {required this.idToken});
+
+  final List<String> log;
+  String idToken;
+
+  @override
+  Future<String?> getIdToken([bool forceRefresh = false]) async {
+    log.add('getIdToken:$idToken');
+    return idToken;
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _FakeUserCredential implements UserCredential {
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _FakeFirebaseAuth implements FirebaseAuth {
+  _FakeFirebaseAuth(this.log, this.currentUser, {this.signInUser});
+
+  final List<String> log;
+  final User? signInUser;
+  bool failSignOut = false;
+
+  @override
+  User? currentUser;
+
+  @override
+  Future<UserCredential> signInWithEmailAndPassword({
+    required String email,
+    required String password,
+  }) async {
+    log.add('signIn:$email');
+    currentUser = signInUser ?? currentUser;
+    return _FakeUserCredential();
+  }
+
+  @override
+  Future<void> signOut() async {
+    log.add('signOut');
+    if (failSignOut) throw StateError('Firebase signout failed');
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _FakeFirebaseMessaging implements FirebaseMessaging {
+  _FakeFirebaseMessaging(this.log, {String? token}) : currentToken = token;
+
+  final List<String> log;
+  final StreamController<String> refreshController =
+      StreamController<String>.broadcast();
+  String? currentToken;
+  Completer<void>? deleteTokenBarrier;
+  bool deleteFails = false;
+  bool getFails = false;
+
+  void simulateTokenRefresh(String token) {
+    currentToken = token;
+    refreshController.add(token);
+  }
+
+  @override
+  Stream<String> get onTokenRefresh => refreshController.stream;
+
+  @override
+  Future<String?> getToken(
+      {String? vapidKey, String? serviceWorkerScriptPath}) async {
+    log.add('getToken:$currentToken');
+    if (getFails) throw StateError('FCM get failed');
+    return currentToken;
+  }
+
+  @override
+  Future<void> deleteToken() async {
+    log.add('deleteToken');
+    await deleteTokenBarrier?.future;
+    if (deleteFails) throw StateError('FCM delete failed');
+  }
+
+  Future<void> close() => refreshController.close();
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _FakeSecureStorage implements FlutterSecureStorage {
+  _FakeSecureStorage(this.log);
+
+  final List<String> log;
+  final Map<String, String> values = {};
+  bool failDraftDelete = false;
+  bool failSessionRead = false;
+  bool failSessionDelete = false;
+  bool failMarkerWrite = false;
+  bool failCleanupWrite = false;
+  bool failCleanupRead = false;
+  Completer<void>? sessionDeleteBarrier;
+
+  @override
+  Future<String?> read({
+    required String key,
+    IOSOptions? iOptions,
+    AndroidOptions? aOptions,
+    LinuxOptions? lOptions,
+    WebOptions? webOptions,
+    MacOsOptions? mOptions,
+    WindowsOptions? wOptions,
+  }) async {
+    if (failCleanupRead && key == 'halaqaty_local_cleanup_pending') {
+      throw StateError('cleanup read failed');
+    }
+    if (failSessionRead && key == 'halaqaty_session_id') {
+      throw StateError('session storage unavailable');
+    }
+    return values[key];
+  }
+
+  @override
+  Future<void> write({
+    required String key,
+    required String? value,
+    IOSOptions? iOptions,
+    AndroidOptions? aOptions,
+    LinuxOptions? lOptions,
+    WebOptions? webOptions,
+    MacOsOptions? mOptions,
+    WindowsOptions? wOptions,
+  }) async {
+    if (failCleanupWrite && key == 'halaqaty_local_cleanup_pending') {
+      throw StateError('cleanup write failed');
+    }
+    if (failMarkerWrite && key == 'halaqaty_fcm_cleanup_pending') {
+      throw StateError('storage unavailable');
+    }
+    if (value == null) {
+      values.remove(key);
+    } else {
+      values[key] = value;
+    }
+  }
+
+  @override
+  Future<void> delete({
+    required String key,
+    IOSOptions? iOptions,
+    AndroidOptions? aOptions,
+    LinuxOptions? lOptions,
+    WebOptions? webOptions,
+    MacOsOptions? mOptions,
+    WindowsOptions? wOptions,
+  }) async {
+    if (key == 'halaqaty_session_id') {
+      await sessionDeleteBarrier?.future;
+      if (failSessionDelete) throw StateError('session delete failed');
+    }
+    if (failDraftDelete && key.contains('chat.pending')) {
+      throw StateError('draft storage unavailable');
+    }
+    log.add('storageDelete:$key');
+    values.remove(key);
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _RegisteredFcmToken {
+  const _RegisteredFcmToken({
+    required this.firebaseIdToken,
+    required this.token,
+    required this.platform,
+  });
+
+  final String firebaseIdToken;
+  final String token;
+  final String platform;
+}
+
+class _FakeAuthApiClient implements AuthApiClient {
+  _FakeAuthApiClient(this.log);
+
+  final List<String> log;
+  final List<_RegisteredFcmToken> registrations = [];
+  int sessionCounter = 0;
+
+  /// When set, every [registerFcmToken] call throws this error.
+  DioException? registerError;
+
+  /// When set, [unregisterFcmToken] throws this error.
+  DioException? unregisterError;
+  Completer<void>? registrationBarrier;
+  Completer<void>? logoutBarrier;
+  Completer<void>? getMeBarrier;
+  DioException? getMeError;
+
+  @override
+  Future<BackendUser> getMe({
+    required String firebaseIdToken,
+    required String sessionId,
+  }) async {
+    log.add('getMe:$sessionId');
+    await getMeBarrier?.future;
+    if (getMeError case final error?) throw error;
+    return BackendUser(
+        id: 'restored-user',
+        firebaseUid: 'restored-uid',
+        preferredLanguage: 'ar',
+        createdAt: DateTime(2024));
+  }
+
+  @override
+  Future<BackendSessionResponse> createSession({
+    required String firebaseIdToken,
+    CreateSessionRequest? request,
+  }) async {
+    sessionCounter++;
+    log.add('createSession:$firebaseIdToken');
+    return BackendSessionResponse(
+      sessionId: 'session-$sessionCounter',
+      expiresAt: DateTime(2030),
+      user: BackendUser(
+        id: 'user-$sessionCounter',
+        firebaseUid: 'uid-$sessionCounter',
+        preferredLanguage: 'ar',
+        createdAt: DateTime(2024),
+      ),
+    );
+  }
+
+  @override
+  Future<void> registerFcmToken({
+    required String firebaseIdToken,
+    required String token,
+    required String platform,
+  }) async {
+    log.add('registerFcmToken:$firebaseIdToken|$token');
+    await registrationBarrier?.future;
+    registrations.add(
+      _RegisteredFcmToken(
+        firebaseIdToken: firebaseIdToken,
+        token: token,
+        platform: platform,
+      ),
+    );
+    if (registerError case final error?) {
+      throw error;
+    }
+  }
+
+  @override
+  Future<void> unregisterFcmToken({
+    required String firebaseIdToken,
+    required String token,
+  }) async {
+    log.add('unregisterFcmToken:$firebaseIdToken|$token');
+    if (unregisterError case final error?) {
+      throw error;
+    }
+  }
+
+  @override
+  Future<void> logout({
+    required String firebaseIdToken,
+    required String sessionId,
+  }) async {
+    log.add('logout:$sessionId');
+    await logoutBarrier?.future;
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _Harness {
+  _Harness({String? fcmToken = 'fcm-token-1', String idToken = 'id-token-1'}) {
+    user = _FakeUser(log, idToken: idToken);
+    messaging = _FakeFirebaseMessaging(log, token: fcmToken);
+    auth = _FakeFirebaseAuth(log, null, signInUser: user);
+    storage = _FakeSecureStorage(log);
+    api = _FakeAuthApiClient(log);
+    controller = AuthController(
+      apiClient: api,
+      firebaseAuth: auth,
+      firebaseMessaging: messaging,
+      secureStorage: storage,
+    );
+  }
+
+  final List<String> log = [];
+  late final _FakeUser user;
+  late final _FakeFirebaseAuth auth;
+  late final _FakeFirebaseMessaging messaging;
+  late final _FakeSecureStorage storage;
+  late final _FakeAuthApiClient api;
+  late final AuthController controller;
+
+  /// Lets the constructor's `_init()` settle before interacting.
+  Future<void> settle() => Future<void>.delayed(Duration.zero);
+
+  Future<void> signIn({String email = 'user@example.com'}) async {
+    await controller.signIn(email: email, password: 'password');
+  }
+
+  Future<void> dispose() async {
+    controller.dispose();
+    await messaging.close();
+  }
+}
+
+DioException _backendError({int statusCode = 401}) => DioException(
+      requestOptions: RequestOptions(path: '/auth/fcm-token'),
+      response: Response(
+        requestOptions: RequestOptions(path: '/auth/fcm-token'),
+        statusCode: statusCode,
+      ),
+    );
+
+void main() {
+  test('restored session rejects queued sign in and registration', () async {
+    final log = <String>[];
+    final messaging = _FakeFirebaseMessaging(log, token: 'fcm-token-a');
+    final storage = _FakeSecureStorage(log)
+      ..values['halaqaty_session_id'] = 'session-a';
+    final api = _FakeAuthApiClient(log)..getMeBarrier = Completer<void>();
+    final controller = AuthController(
+        apiClient: api,
+        firebaseAuth: _FakeFirebaseAuth(log, _FakeUser(log, idToken: 'token')),
+        firebaseMessaging: messaging,
+        secureStorage: storage);
+    addTearDown(() async {
+      controller.dispose();
+      await messaging.close();
+    });
+    await Future<void>.delayed(Duration.zero);
+    expect(log, contains('getMe:session-a'));
+    final signIn =
+        controller.signIn(email: 'second@example.com', password: 'password');
+    final register = controller.register(
+        email: 'third@example.com',
+        password: 'password',
+        displayName: 'Third',
+        preferredLanguage: 'en');
+    await Future<void>.delayed(Duration.zero);
+    expect(log, isNot(contains('signIn:second@example.com')));
+    api.getMeBarrier!.complete();
+    await Future.wait([signIn, register]);
+    expect(controller.state.sessionId, 'session-a');
+    expect(controller.state.errorMessage,
+        'Sign out before using another account.');
+    expect(storage.values['halaqaty_session_id'], 'session-a');
+    expect(log, isNot(contains('signIn:second@example.com')));
+    expect(log.where((entry) => entry.startsWith('createSession:')), isEmpty);
+    expect(api.registrations, hasLength(1));
+    expect(log.where((entry) => entry.startsWith('logout:')), isEmpty);
+    expect(
+        log.where((entry) => entry.startsWith('unregisterFcmToken:')), isEmpty);
+  });
+
+  test('failed restoration does not block a later sign in', () async {
+    final log = <String>[];
+    final messaging = _FakeFirebaseMessaging(log);
+    final storage = _FakeSecureStorage(log)..failSessionRead = true;
+    final api = _FakeAuthApiClient(log);
+    final controller = AuthController(
+        apiClient: api,
+        firebaseAuth: _FakeFirebaseAuth(log, _FakeUser(log, idToken: 'token')),
+        firebaseMessaging: messaging,
+        secureStorage: storage);
+    addTearDown(() async {
+      controller.dispose();
+      await messaging.close();
+    });
+    await Future<void>.delayed(Duration.zero);
+    expect(controller.state.status, AuthStatus.unauthenticated);
+    await controller.signIn(email: 'second@example.com', password: 'password');
+    expect(controller.state.sessionId, 'session-1');
+  });
+  test(
+    'token refresh re-registers with the Firebase ID token as bearer and the '
+    'FCM token as the device token',
+    () async {
+      final harness = _Harness(fcmToken: 'fcm-token-old');
+      addTearDown(harness.dispose);
+      await harness.settle();
+      await harness.signIn();
+
+      expect(harness.api.registrations, hasLength(1));
+      harness.api.registrations.clear();
+      harness.log.clear();
+
+      harness.messaging.simulateTokenRefresh('fcm-token-new');
+      // Allow the stream listener and the async registration to complete.
+      await Future<void>.delayed(Duration.zero);
+      await Future<void>.delayed(Duration.zero);
+
+      expect(harness.api.registrations, hasLength(1));
+      final registration = harness.api.registrations.single;
+      expect(registration.firebaseIdToken, 'id-token-1');
+      expect(registration.token, 'fcm-token-new');
+      expect(registration.firebaseIdToken, isNot(registration.token));
+      expect(registration.platform, 'android');
+      expect(harness.log, contains('getIdToken:id-token-1'));
+      expect(harness.log, contains('getToken:fcm-token-new'));
+    },
+  );
+
+  test(
+    'failed refresh re-registration is swallowed without touching auth state',
+    () async {
+      final harness = _Harness();
+      addTearDown(harness.dispose);
+      await harness.settle();
+      await harness.signIn();
+      final sessionId = harness.controller.state.sessionId;
+      harness.api.registerError = _backendError();
+
+      harness.messaging.simulateTokenRefresh('fcm-token-new');
+      await Future<void>.delayed(Duration.zero);
+      await Future<void>.delayed(Duration.zero);
+
+      expect(harness.api.registrations, hasLength(2));
+      expect(harness.controller.state.status, AuthStatus.authenticated);
+      expect(harness.controller.state.sessionId, sessionId);
+      expect(harness.controller.state.errorMessage, isNull);
+      expect(harness.log, isNot(contains('signOut')));
+    },
+  );
+
+  test(
+      'logout unregisters the current FCM token before deleteToken and local '
+      'sign-out', () async {
+    final harness = _Harness(fcmToken: 'fcm-token-logout');
+    addTearDown(harness.dispose);
+    await harness.settle();
+    await harness.signIn();
+    harness.log.clear();
+
+    await harness.controller.logout();
+
+    final unregisterIndex = harness.log.indexOf(
+      'unregisterFcmToken:id-token-1|fcm-token-logout',
+    );
+    final deleteTokenIndex = harness.log.indexOf('deleteToken');
+    final signOutIndex = harness.log.indexOf('signOut');
+    expect(unregisterIndex, isNonNegative);
+    expect(deleteTokenIndex, greaterThan(unregisterIndex));
+    expect(signOutIndex, greaterThan(deleteTokenIndex));
+    expect(harness.controller.state.status, AuthStatus.unauthenticated);
+    expect(harness.controller.state.sessionId, isNull);
+    expect(harness.storage.values, isNot(contains('halaqaty_session_id')));
+  });
+
+  test('sign in waits for backend logout to finish', () async {
+    final harness = _Harness(fcmToken: null);
+    addTearDown(harness.dispose);
+    await harness.settle();
+    await harness.signIn();
+    harness.api.logoutBarrier = Completer<void>();
+    final logout = harness.controller.logout();
+    await harness.settle();
+    final signIn = harness.signIn(email: 'second@example.com');
+    await harness.settle();
+    expect(harness.log, isNot(contains('signIn:second@example.com')));
+    harness.api.logoutBarrier!.complete();
+    await logout;
+    await signIn;
+    expect(harness.controller.state.sessionId, 'session-2');
+    expect(harness.storage.values['halaqaty_session_id'], 'session-2');
+    expect(harness.log.indexOf('signOut'),
+        lessThan(harness.log.indexOf('signIn:second@example.com')));
+  });
+
+  test('sign in waits for an in-progress local logout cleanup', () async {
+    final harness = _Harness(fcmToken: null);
+    addTearDown(harness.dispose);
+    await harness.settle();
+    await harness.signIn();
+    harness.storage.sessionDeleteBarrier = Completer<void>();
+    final logout = harness.controller.logout();
+    await harness.settle();
+    final signIn = harness.signIn(email: 'second@example.com');
+    await harness.settle();
+    expect(harness.log, isNot(contains('signIn:second@example.com')));
+    harness.storage.sessionDeleteBarrier!.complete();
+    await logout;
+    await signIn;
+    expect(harness.controller.state.sessionId, 'session-2');
+    expect(harness.storage.values['halaqaty_session_id'], 'session-2');
+  });
+
+  test('sign in waits for an in-flight device token deletion', () async {
+    final harness = _Harness();
+    addTearDown(harness.dispose);
+    await harness.settle();
+    await harness.signIn();
+    harness.messaging.deleteTokenBarrier = Completer<void>();
+    final logout = harness.controller.logout();
+    await harness.settle();
+    expect(harness.log, contains('deleteToken'));
+    final signIn = harness.signIn(email: 'second@example.com');
+    await harness.settle();
+    expect(harness.log, isNot(contains('signIn:second@example.com')));
+    harness.messaging.deleteTokenBarrier!.complete();
+    await logout;
+    await signIn;
+    expect(harness.controller.state.sessionId, 'session-2');
+    expect(harness.api.registrations, hasLength(2));
+  });
+
+  test('overlapping logouts cannot bypass token removal before sign in',
+      () async {
+    final harness = _Harness();
+    addTearDown(harness.dispose);
+    await harness.settle();
+    await harness.signIn();
+    final firstDeletion = Completer<void>();
+    harness.messaging.deleteTokenBarrier = firstDeletion;
+    final first = harness.controller.logout();
+    await harness.settle();
+    final secondDeletion = Completer<void>();
+    harness.messaging.deleteTokenBarrier = secondDeletion;
+    final second = harness.controller.logout();
+    await harness.settle();
+    final signIn = harness.signIn(email: 'second@example.com');
+    secondDeletion.complete();
+    await harness.settle();
+    expect(harness.log, isNot(contains('signIn:second@example.com')));
+    firstDeletion.complete();
+    await Future.wait([first, second, signIn]);
+    expect(harness.controller.state.sessionId, 'session-2');
+    expect(harness.log.where((entry) => entry == 'deleteToken'), hasLength(1));
+  });
+
+  test('logout waits for an in-flight token registration before unregistering',
+      () async {
+    final harness = _Harness();
+    addTearDown(harness.dispose);
+    await harness.settle();
+    await harness.signIn();
+    harness.log.clear();
+    harness.api.registrationBarrier = Completer<void>();
+    final registration = harness.controller.registerCurrentFcmToken();
+    await harness.settle();
+    final logout = harness.controller.logout();
+    await harness.settle();
+    expect(
+        harness.log.where((entry) => entry.startsWith('unregisterFcmToken:')),
+        isEmpty);
+    final signIn = harness.signIn(email: 'second@example.com');
+    await harness.settle();
+    expect(harness.log, isNot(contains('signIn:second@example.com')));
+    harness.api.registrationBarrier!.complete();
+    await Future.wait([registration, logout, signIn]);
+    expect(harness.log, contains('unregisterFcmToken:id-token-1|fcm-token-1'));
+    expect(harness.log, contains('logout:session-1'));
+    expect(harness.controller.state.sessionId, 'session-2');
+  });
+
+  test('draft cleanup failure still clears the local session', () async {
+    final harness = _Harness();
+    addTearDown(harness.dispose);
+    await harness.settle();
+    await harness.signIn();
+    harness.storage.failDraftDelete = true;
+    await harness.controller.logout();
+    expect(harness.controller.state.errorMessage, authLocalCleanupError);
+    harness.storage.failDraftDelete = false;
+    await harness.controller.logout();
+    expect(harness.controller.state.errorMessage, isNull);
+    expect(harness.controller.state.status, AuthStatus.unauthenticated);
+    expect(harness.storage.values, isNot(contains('halaqaty_session_id')));
+    expect(harness.log, contains('signOut'));
+  });
+
+  test(
+    'logout clears the pending chat drafts of the signed-in account',
+    () async {
+      final harness = _Harness();
+      addTearDown(harness.dispose);
+      await harness.settle();
+      await harness.signIn();
+      final drafts = PendingMessageStore(harness.storage, userId: 'user-1');
+      await drafts.save(
+        const PendingMessageEnvelope(
+          idempotencyKey: 'draft',
+          circleId: 'circle',
+          content: 'draft',
+        ),
+      );
+
+      await harness.controller.logout();
+
+      expect(await drafts.loadAll(), isEmpty);
+    },
+  );
+
+  test(
+      'session storage cleanup failure is visible and retryable before another sign-in',
+      () async {
+    final harness = _Harness();
+    addTearDown(harness.dispose);
+    await harness.settle();
+    await harness.signIn();
+    harness.storage.failSessionDelete = true;
+    await harness.controller.logout();
+    expect(harness.controller.state.status, AuthStatus.unauthenticated);
+    expect(harness.controller.state.errorMessage, authLocalCleanupError);
+    await harness.signIn(email: 'other@example.com');
+    expect(harness.log, isNot(contains('signIn:other@example.com')));
+    harness.storage.failSessionDelete = false;
+    await harness.controller.logout();
+    expect(harness.controller.state.errorMessage, isNull);
+    await harness.signIn(email: 'other@example.com');
+    expect(harness.log, contains('signIn:other@example.com'));
+  });
+
+  test(
+      'restart replays failed local session and Firebase cleanup before restoration',
+      () async {
+    final harness = _Harness();
+    await harness.settle();
+    await harness.signIn();
+    harness.storage.failSessionDelete = true;
+    harness.auth.failSignOut = true;
+    await harness.controller.logout();
+    harness.controller.dispose();
+    final restarted = AuthController(
+        apiClient: harness.api,
+        firebaseAuth: harness.auth,
+        firebaseMessaging: harness.messaging,
+        secureStorage: harness.storage);
+    addTearDown(() async {
+      restarted.dispose();
+      await harness.messaging.close();
+    });
+    await harness.settle();
+    expect(restarted.state.status, AuthStatus.unauthenticated);
+    expect(restarted.state.errorMessage, authLocalCleanupError);
+    harness.storage.failSessionDelete = false;
+    harness.auth.failSignOut = false;
+    await restarted.logout();
+    expect(restarted.state.errorMessage, isNull);
+  });
+
+  test('restart retries failed draft cleanup using the original account',
+      () async {
+    final harness = _Harness();
+    await harness.settle();
+    await harness.signIn();
+    final drafts = PendingMessageStore(harness.storage, userId: 'user-1');
+    await drafts.save(const PendingMessageEnvelope(
+        idempotencyKey: 'draft', circleId: 'circle', content: 'text'));
+    harness.storage.failDraftDelete = true;
+    await harness.controller.logout();
+    harness.controller.dispose();
+    final restarted = AuthController(
+        apiClient: harness.api,
+        firebaseAuth: harness.auth,
+        firebaseMessaging: harness.messaging,
+        secureStorage: harness.storage);
+    addTearDown(() async {
+      restarted.dispose();
+      await harness.messaging.close();
+    });
+    await harness.settle();
+    expect(restarted.state.errorMessage, authLocalCleanupError);
+    harness.storage.failDraftDelete = false;
+    await restarted.logout();
+    expect(await drafts.loadAll(), isEmpty);
+  });
+
+  for (final unauthorized in [true, false]) {
+    test(
+        unauthorized
+            ? 'restored 401 clears account drafts'
+            : 'offline restored logout clears account drafts', () async {
+      final harness = _Harness();
+      await harness.settle();
+      await harness.signIn();
+      final drafts = PendingMessageStore(harness.storage, userId: 'user-1');
+      await drafts.save(const PendingMessageEnvelope(
+          idempotencyKey: 'draft', circleId: 'circle', content: 'text'));
+      harness.controller.dispose();
+      harness.api.getMeError = unauthorized
+          ? _backendError()
+          : DioException(
+              requestOptions: RequestOptions(path: '/auth/me'),
+              type: DioExceptionType.connectionError);
+      final restarted = AuthController(
+          apiClient: harness.api,
+          firebaseAuth: harness.auth,
+          firebaseMessaging: harness.messaging,
+          secureStorage: harness.storage);
+      addTearDown(() async {
+        restarted.dispose();
+        await harness.messaging.close();
+      });
+      await Future<void>.delayed(const Duration(milliseconds: 30));
+      if (!unauthorized) await restarted.logout();
+      expect(restarted.state.status, AuthStatus.unauthenticated);
+      expect(await drafts.loadAll(), isEmpty);
+    });
+  }
+
+  test(
+      'legacy unauthorized session signs out without deleting other account drafts',
+      () async {
+    final log = <String>[];
+    final storage = _FakeSecureStorage(log)
+      ..values['halaqaty_session_id'] = 'old-session';
+    final drafts = PendingMessageStore(storage, userId: 'other-user');
+    await drafts.save(const PendingMessageEnvelope(
+        idempotencyKey: 'other-draft', circleId: 'circle', content: 'keep'));
+    final messaging = _FakeFirebaseMessaging(log, token: 'old-token');
+    final controller = AuthController(
+        apiClient: _FakeAuthApiClient(log)..getMeError = _backendError(),
+        firebaseAuth: _FakeFirebaseAuth(log, _FakeUser(log, idToken: 'id')),
+        firebaseMessaging: messaging,
+        secureStorage: storage);
+    addTearDown(() async {
+      controller.dispose();
+      await messaging.close();
+    });
+    await Future<void>.delayed(const Duration(milliseconds: 30));
+    expect(controller.state.status, AuthStatus.unauthenticated);
+    expect(controller.state.errorMessage, isNull);
+    expect(log, contains('signOut'));
+    expect(storage.values, isNot(contains('halaqaty_session_id')));
+    expect((await drafts.loadAll()).single.content, 'keep');
+  });
+
+  test('restoration rejects a definite backend 401', () async {
+    final log = <String>[];
+    final storage = _FakeSecureStorage(log)
+      ..values['halaqaty_session_id'] = 'old-session'
+      ..values['halaqaty_session_owner'] = 'old-user';
+    final messaging = _FakeFirebaseMessaging(log, token: 'old-token');
+    final api = _FakeAuthApiClient(log)..getMeError = _backendError();
+    final controller = AuthController(
+        apiClient: api,
+        firebaseAuth: _FakeFirebaseAuth(log, _FakeUser(log, idToken: 'id')),
+        firebaseMessaging: messaging,
+        secureStorage: storage);
+    addTearDown(() async {
+      controller.dispose();
+      await messaging.close();
+    });
+    await Future<void>.delayed(const Duration(milliseconds: 30));
+    expect(controller.state.status, AuthStatus.unauthenticated);
+  });
+
+  test('legacy cleanup retries after restart without deleting drafts',
+      () async {
+    final log = <String>[];
+    final storage = _FakeSecureStorage(log)
+      ..values['halaqaty_session_id'] = 'old-session';
+    final drafts = PendingMessageStore(storage, userId: 'other-user');
+    await drafts.save(const PendingMessageEnvelope(
+        idempotencyKey: 'draft', circleId: 'circle', content: 'keep'));
+    final messaging = _FakeFirebaseMessaging(log, token: 'old-token');
+    final auth = _FakeFirebaseAuth(log, _FakeUser(log, idToken: 'id'))
+      ..failSignOut = true;
+    final api = _FakeAuthApiClient(log)..getMeError = _backendError();
+    final controller = AuthController(
+        apiClient: api,
+        firebaseAuth: auth,
+        firebaseMessaging: messaging,
+        secureStorage: storage);
+    await Future<void>.delayed(const Duration(milliseconds: 30));
+    expect(controller.state.errorMessage, authLocalCleanupError);
+    expect(storage.values['halaqaty_local_cleanup_pending'], 'none');
+    controller.dispose();
+
+    auth.failSignOut = false;
+    final restarted = AuthController(
+        apiClient: api,
+        firebaseAuth: auth,
+        firebaseMessaging: messaging,
+        secureStorage: storage);
+    addTearDown(() async {
+      restarted.dispose();
+      await messaging.close();
+    });
+    await Future<void>.delayed(const Duration(milliseconds: 30));
+    expect(restarted.state.status, AuthStatus.unauthenticated);
+    expect(restarted.state.errorMessage, isNull);
+    expect(storage.values, isNot(contains('halaqaty_local_cleanup_pending')));
+    expect((await drafts.loadAll()).single.content, 'keep');
+  });
+
+  test('legacy cleanup marker write failure blocks sign out until retry',
+      () async {
+    final log = <String>[];
+    final storage = _FakeSecureStorage(log)
+      ..values['halaqaty_session_id'] = 'old-session'
+      ..failCleanupWrite = true;
+    final drafts = PendingMessageStore(storage, userId: 'other-user');
+    await drafts.save(const PendingMessageEnvelope(
+        idempotencyKey: 'draft', circleId: 'circle', content: 'keep'));
+    final messaging = _FakeFirebaseMessaging(log, token: 'old-token');
+    final controller = AuthController(
+        apiClient: _FakeAuthApiClient(log)..getMeError = _backendError(),
+        firebaseAuth: _FakeFirebaseAuth(log, _FakeUser(log, idToken: 'id')),
+        firebaseMessaging: messaging,
+        secureStorage: storage);
+    addTearDown(() async {
+      controller.dispose();
+      await messaging.close();
+    });
+    await Future<void>.delayed(const Duration(milliseconds: 30));
+    expect(controller.state.status, AuthStatus.authenticated);
+    expect(controller.state.errorMessage, authLocalCleanupError);
+    expect(log, isNot(contains('signOut')));
+    storage.failCleanupWrite = false;
+    await controller.logout();
+    expect(controller.state.status, AuthStatus.unauthenticated);
+    expect((await drafts.loadAll()).single.content, 'keep');
+  });
+
+  test('confirmed account closure reports Firebase signout failure and retries',
+      () async {
+    final harness = _Harness();
+    addTearDown(harness.dispose);
+    await harness.settle();
+    await harness.signIn();
+    harness.auth.failSignOut = true;
+    await harness.controller.clearClosedAccountSession('session-1');
+    expect(harness.controller.state.status, AuthStatus.unauthenticated);
+    expect(harness.controller.state.errorMessage, authLocalCleanupError);
+    harness.auth.failSignOut = false;
+    await harness.controller.logout();
+    expect(harness.controller.state.errorMessage, isNull);
+  });
+
+  test('token cleanup failures still revoke the backend session', () async {
+    for (final failDelete in [false, true]) {
+      final harness = _Harness(fcmToken: 'fcm-token');
+      addTearDown(harness.dispose);
+      await harness.settle();
+      await harness.signIn();
+      if (failDelete) {
+        harness.messaging.deleteFails = true;
+      } else {
+        harness.api.unregisterError = _backendError(statusCode: 500);
+      }
+      await harness.controller.logout();
+      expect(harness.log, contains('logout:session-1'));
+      expect(harness.log, contains('signOut'));
+    }
+  });
+
+  test('failed FCM lookup and deletion cannot permit a later account switch',
+      () async {
+    final harness = _Harness();
+    addTearDown(harness.dispose);
+    await harness.settle();
+    await harness.signIn();
+    harness.messaging.getFails = true;
+    harness.messaging.deleteFails = true;
+    await harness.controller.logout();
+    expect(harness.log, contains('logout:session-1'));
+    expect(harness.log, contains('signOut'));
+    await harness.signIn(email: 'other@example.com');
+    expect(harness.log, isNot(contains('signIn:other@example.com')));
+    expect(harness.controller.state.status, AuthStatus.unauthenticated);
+  });
+
+  test('failed unregister and deletion block sign-in after controller restart',
+      () async {
+    final harness = _Harness();
+    await harness.settle();
+    await harness.signIn();
+    harness.api.unregisterError = _backendError(statusCode: 500);
+    harness.messaging.deleteFails = true;
+    await harness.controller.logout();
+    expect(harness.log, contains('logout:session-1'));
+    harness.controller.dispose();
+    final next = AuthController(
+        apiClient: harness.api,
+        firebaseAuth: harness.auth,
+        firebaseMessaging: harness.messaging,
+        secureStorage: harness.storage);
+    addTearDown(() async {
+      next.dispose();
+      await harness.messaging.close();
+    });
+    await harness.settle();
+    await next.signIn(email: 'other@example.com', password: 'password');
+    expect(harness.log, isNot(contains('signIn:other@example.com')));
+    expect(next.state.status, AuthStatus.unauthenticated);
+    harness.messaging.deleteFails = false;
+    await next.signIn(email: 'other@example.com', password: 'password');
+    expect(harness.log, contains('signIn:other@example.com'));
+  });
+
+  test(
+      'Firebase user without stored session requires cleanup before account switch',
+      () async {
+    final log = <String>[];
+    final messaging = _FakeFirebaseMessaging(log, token: 'old-token')
+      ..deleteFails = true;
+    final controller = AuthController(
+        apiClient: _FakeAuthApiClient(log),
+        firebaseAuth:
+            _FakeFirebaseAuth(log, _FakeUser(log, idToken: 'old-id-token')),
+        firebaseMessaging: messaging,
+        secureStorage: _FakeSecureStorage(log));
+    addTearDown(() async {
+      controller.dispose();
+      await messaging.close();
+    });
+    await Future<void>.delayed(Duration.zero);
+    await controller.signIn(email: 'other@example.com', password: 'password');
+    expect(log, isNot(contains('signIn:other@example.com')));
+    messaging.deleteFails = false;
+    await controller.signIn(email: 'other@example.com', password: 'password');
+    expect(log, contains('signIn:other@example.com'));
+  });
+
+  test('stored session without Firebase user requires token cleanup', () async {
+    final log = <String>[];
+    final storage = _FakeSecureStorage(log)
+      ..values['halaqaty_session_id'] = 'old-session';
+    final messaging = _FakeFirebaseMessaging(log, token: 'old-token')
+      ..deleteFails = true;
+    final controller = AuthController(
+        apiClient: _FakeAuthApiClient(log),
+        firebaseAuth: _FakeFirebaseAuth(log, null),
+        firebaseMessaging: messaging,
+        secureStorage: storage);
+    addTearDown(() async {
+      controller.dispose();
+      await messaging.close();
+    });
+    await Future<void>.delayed(Duration.zero);
+    await controller.signIn(email: 'other@example.com', password: 'password');
+    expect(log, isNot(contains('signIn:other@example.com')));
+  });
+
+  test('legacy restoration read failure blocks account switch after restart',
+      () async {
+    final log = <String>[];
+    final storage = _FakeSecureStorage(log)..failSessionRead = true;
+    final messaging = _FakeFirebaseMessaging(log, token: 'old-token')
+      ..deleteFails = true;
+    final auth = _FakeFirebaseAuth(log, _FakeUser(log, idToken: 'id-token'));
+    final controller = AuthController(
+        apiClient: _FakeAuthApiClient(log),
+        firebaseAuth: auth,
+        firebaseMessaging: messaging,
+        secureStorage: storage);
+    addTearDown(() async {
+      controller.dispose();
+      await messaging.close();
+    });
+    await Future<void>.delayed(Duration.zero);
+    await controller.signIn(email: 'other@example.com', password: 'password');
+    expect(log, isNot(contains('signIn:other@example.com')));
+    messaging.deleteFails = false;
+    await controller.signIn(email: 'other@example.com', password: 'password');
+    expect(log, contains('signIn:other@example.com'));
+  });
+
+  test(
+      'logout remains signed in when token cleanup and marker persistence fail, then retries',
+      () async {
+    final harness = _Harness();
+    addTearDown(harness.dispose);
+    await harness.settle();
+    await harness.signIn();
+    harness.storage.failMarkerWrite = true;
+    harness.messaging.getFails = true;
+    harness.messaging.deleteFails = true;
+    await harness.controller.logout();
+    expect(harness.controller.state.status, AuthStatus.authenticated);
+    expect(harness.controller.state.isLoading, isFalse);
+    expect(harness.controller.state.errorMessage, authLogoutCleanupError);
+    expect(harness.log, isNot(contains('logout:session-1')));
+    expect(harness.log, isNot(contains('signOut')));
+    await harness.signIn(email: 'other@example.com');
+    expect(harness.log, isNot(contains('signIn:other@example.com')));
+    harness.messaging.deleteFails = false;
+    await harness.controller.logout();
+    expect(harness.log, contains('logout:session-1'));
+    expect(harness.log, contains('signOut'));
+    expect(harness.controller.state.status, AuthStatus.unauthenticated);
+  });
+
+  test(
+      'logout remains signed in after unregister, delete and marker write fail across restart',
+      () async {
+    final harness = _Harness();
+    await harness.settle();
+    await harness.signIn();
+    harness.storage.failMarkerWrite = true;
+    harness.api.unregisterError = _backendError(statusCode: 500);
+    harness.messaging.deleteFails = true;
+    await harness.controller.logout();
+    expect(harness.controller.state.status, AuthStatus.authenticated);
+    expect(harness.controller.state.errorMessage, authLogoutCleanupError);
+    harness.controller.dispose();
+    final restarted = AuthController(
+        apiClient: harness.api,
+        firebaseAuth: harness.auth,
+        firebaseMessaging: harness.messaging,
+        secureStorage: harness.storage);
+    addTearDown(() async {
+      restarted.dispose();
+      await harness.messaging.close();
+    });
+    await harness.settle();
+    expect(restarted.state.status, AuthStatus.authenticated);
+    await restarted.signIn(email: 'other@example.com', password: 'password');
+    expect(harness.log, isNot(contains('signIn:other@example.com')));
+    harness.messaging.deleteFails = false;
+    await restarted.logout();
+    expect(restarted.state.status, AuthStatus.unauthenticated);
+  });
+
+  test('successful server detachment permits sign-in when token deletion fails',
+      () async {
+    final harness = _Harness();
+    addTearDown(harness.dispose);
+    await harness.settle();
+    await harness.signIn();
+    harness.messaging.deleteFails = true;
+    await harness.controller.logout();
+    await harness.signIn(email: 'other@example.com');
+    expect(harness.log, contains('signIn:other@example.com'));
+  });
+
+  test('successful local deletion permits sign-in when server detachment fails',
+      () async {
+    final harness = _Harness();
+    addTearDown(harness.dispose);
+    await harness.settle();
+    await harness.signIn();
+    harness.api.unregisterError = _backendError(statusCode: 500);
+    await harness.controller.logout();
+    harness.messaging.deleteFails = true;
+    await harness.signIn(email: 'other@example.com');
+    expect(harness.log, contains('signIn:other@example.com'));
+  });
+
+  test(
+      'confirmed account closure clears the matching session despite FCM and storage failures',
+      () async {
+    final harness = _Harness();
+    addTearDown(harness.dispose);
+    await harness.settle();
+    await harness.signIn();
+    harness.storage.failMarkerWrite = true;
+    harness.messaging.getFails = true;
+    harness.messaging.deleteFails = true;
+    await harness.controller.clearClosedAccountSession('session-1');
+    expect(harness.controller.state.status, AuthStatus.unauthenticated);
+    expect(harness.log, contains('signOut'));
+  });
+
+  test('confirmed closure cannot clear a different signed-in session',
+      () async {
+    final harness = _Harness();
+    addTearDown(harness.dispose);
+    await harness.settle();
+    await harness.signIn();
+    await harness.controller.clearClosedAccountSession('old-session');
+    expect(harness.controller.state.status, AuthStatus.authenticated);
+    expect(harness.log, isNot(contains('signOut')));
+  });
+
+  test('logout backend failure still clears the local session', () async {
+    final harness = _Harness(fcmToken: 'fcm-token-logout');
+    addTearDown(harness.dispose);
+    await harness.settle();
+    await harness.signIn();
+    harness.api.unregisterError = _backendError(statusCode: 500);
+
+    await harness.controller.logout();
+
+    expect(harness.controller.state.status, AuthStatus.unauthenticated);
+    expect(harness.controller.state.sessionId, isNull);
+    expect(harness.log, contains('signOut'));
+    expect(harness.storage.values, isNot(contains('halaqaty_session_id')));
+  });
+
+  test(
+    'account switch re-registers the device under the new identity token',
+    () async {
+      final harness = _Harness(fcmToken: 'fcm-token-shared');
+      addTearDown(harness.dispose);
+      await harness.settle();
+      await harness.signIn(email: 'first@example.com');
+
+      expect(harness.api.registrations.single.firebaseIdToken, 'id-token-1');
+      expect(harness.api.registrations.single.token, 'fcm-token-shared');
+
+      await harness.controller.logout();
+      harness.api.registrations.clear();
+
+      harness.user.idToken = 'id-token-2';
+      await harness.signIn(email: 'second@example.com');
+
+      expect(harness.api.registrations, hasLength(1));
+      final registration = harness.api.registrations.single;
+      expect(registration.firebaseIdToken, 'id-token-2');
+      expect(registration.token, 'fcm-token-shared');
+      expect(harness.controller.state.sessionId, 'session-2');
+      expect(harness.storage.values['halaqaty_session_id'], 'session-2');
+    },
+  );
+  test('restoration keeps the session during a transient backend failure',
+      () async {
+    final log = <String>[];
+    final storage = _FakeSecureStorage(log)
+      ..values['halaqaty_session_id'] = 'old-session';
+    final messaging = _FakeFirebaseMessaging(log, token: 'old-token');
+    final api = _FakeAuthApiClient(log)
+      ..getMeError = DioException(
+          requestOptions: RequestOptions(path: '/auth/me'),
+          type: DioExceptionType.connectionError);
+    final controller = AuthController(
+        apiClient: api,
+        firebaseAuth: _FakeFirebaseAuth(log, _FakeUser(log, idToken: 'id')),
+        firebaseMessaging: messaging,
+        secureStorage: storage);
+    addTearDown(() async {
+      controller.dispose();
+      await messaging.close();
+    });
+    await Future<void>.delayed(const Duration(milliseconds: 30));
+    expect(controller.state.status, AuthStatus.authenticated);
+    expect(controller.state.sessionId, 'old-session');
+  });
+
+  test('failed cleanup tombstone write blocks local logout until retry',
+      () async {
+    final harness = _Harness();
+    addTearDown(harness.dispose);
+    await harness.settle();
+    await harness.signIn();
+    harness.storage.failCleanupWrite = true;
+    await harness.controller.logout();
+    expect(harness.controller.state.status, AuthStatus.authenticated);
+    expect(harness.controller.state.errorMessage, authLocalCleanupError);
+    expect(harness.storage.values, contains('halaqaty_session_id'));
+    expect(harness.log, isNot(contains('signOut')));
+    harness.storage.failCleanupWrite = false;
+    await harness.controller.logout();
+    expect(harness.controller.state.status, AuthStatus.unauthenticated);
+  });
+
+  test('unreadable cleanup tombstone cannot be overwritten by retry', () async {
+    final log = <String>[];
+    final storage = _FakeSecureStorage(log)
+      ..values['halaqaty_local_cleanup_pending'] = 'user:old-user'
+      ..failCleanupRead = true;
+    final messaging = _FakeFirebaseMessaging(log);
+    final controller = AuthController(
+        apiClient: _FakeAuthApiClient(log),
+        firebaseAuth: _FakeFirebaseAuth(log, null),
+        firebaseMessaging: messaging,
+        secureStorage: storage);
+    addTearDown(() async {
+      controller.dispose();
+      await messaging.close();
+    });
+    await Future<void>.delayed(Duration.zero);
+    await controller.logout();
+    expect(storage.values['halaqaty_local_cleanup_pending'], 'user:old-user');
+    expect(controller.state.errorMessage, authLocalCleanupError);
+  });
+}

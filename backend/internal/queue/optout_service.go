@@ -147,12 +147,11 @@ func (s *OptOutService) requestAutoApprove(ctx context.Context, tx *Tx, sessionI
 		return OptOutResult{Request: existing, Entry: entry}, nil
 	}
 
-	updated, err := tx.TransitionEntry(ctx, entry.ID, entry.Status, entry.Version, EntryStatusOptedOut, nil, nil, &studentID)
+	round, err := tx.LockRound(ctx, entry.QueueID)
 	if err != nil {
 		return OptOutResult{}, err
 	}
-
-	round, err := tx.LockRound(ctx, entry.QueueID)
+	updated, err := tx.TransitionEntry(ctx, entry.ID, entry.Status, entry.Version, EntryStatusOptedOut, nil, nil, &studentID)
 	if err != nil {
 		return OptOutResult{}, err
 	}
@@ -219,17 +218,30 @@ func (s *OptOutService) decide(ctx context.Context, sessionID, requestID, manage
 
 	var result OptOutResult
 	err := s.repo.WithTx(ctx, func(tx *Tx) error {
+		ownerSession, roundID, entryID, err := tx.OptOutRequestScope(ctx, requestID)
+		if err != nil {
+			return err
+		}
+		if sessionID != "" && ownerSession != sessionID {
+			return &QueueError{Code: QueueErrorCodeInvalidTransition, Message: "opt-out request does not belong to this session"}
+		}
+		if err := tx.LockSession(ctx, ownerSession); err != nil {
+			return err
+		}
+		round, err := tx.LockRound(ctx, roundID)
+		if err != nil {
+			return err
+		}
+		entry, err := tx.LockEntry(ctx, entryID)
+		if err != nil {
+			return err
+		}
 		request, err := tx.LockOptOutRequest(ctx, requestID)
 		if err != nil {
 			return err
 		}
-		entry, err := tx.LockEntry(ctx, request.QueueEntryID)
-		if err != nil {
-			return err
-		}
-		round, err := tx.LockRound(ctx, entry.QueueID)
-		if err != nil {
-			return err
+		if round.SessionID != ownerSession || entry.QueueID != round.ID || request.QueueEntryID != entry.ID {
+			return &QueueError{Code: QueueErrorCodeInvalidTransition, Message: "opt-out request scope changed"}
 		}
 		if sessionID != "" && round.SessionID != sessionID {
 			return &QueueError{Code: QueueErrorCodeInvalidTransition, Message: "opt-out request does not belong to this session"}

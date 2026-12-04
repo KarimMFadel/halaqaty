@@ -27,6 +27,9 @@ var queueRepoMigrations = []string{
 	"000015_circle_management.up.sql",
 	"000016_live_sessions.up.sql",
 	"000017_recitation_queue_system.up.sql",
+	"000018_real_time_chat.up.sql",
+	"000019_account_deletion_tombstone.up.sql",
+	"000023_queue_prompt_occurrences.up.sql",
 }
 
 // newQueueRepository opens an isolated schema with the full migration chain
@@ -1169,5 +1172,81 @@ func TestQueueRepositoryReadsCurrentRoleAndLocksEntry(t *testing.T) {
 	})
 	if err != nil || locked.ID != state.Entries[0].ID {
 		t.Fatalf("locked entry: %+v err=%v", locked, err)
+	}
+}
+
+func TestClosedActorQueueMembershipLookups(t *testing.T) {
+	ctx := context.Background()
+	repo := newQueueRepository(t)
+	actor := qSeedUser(t, repo, "closed-actor")
+	circle := qSeedCircle(t, repo, actor)
+	qSeedMember(t, repo, circle, actor, "teacher", time.Now())
+	session := qInsertSession(t, repo, circle, actor, "managers_and_student")
+	var activeRole string
+	if err := repo.pool.QueryRow(ctx, findSessionCircleRoleQuery, session, actor).Scan(&activeRole); err != nil || activeRole != "teacher" {
+		t.Fatalf("active role = %q, err=%v", activeRole, err)
+	}
+	active, err := repo.pool.Query(ctx, findSessionStudentMembershipQuery, session, actor)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !active.Next() {
+		t.Fatalf("active membership missing: %v", active.Err())
+	}
+	active.Close()
+	if _, err := repo.pool.Exec(ctx, `UPDATE users SET deleted_at=NOW() WHERE id=$1::uuid`, actor); err != nil {
+		t.Fatal(err)
+	}
+	var role string
+	if err := repo.pool.QueryRow(ctx, findSessionCircleRoleQuery, session, actor).Scan(&role); err != nil {
+		t.Fatal(err)
+	}
+	if role != "" {
+		t.Errorf("closed actor role = %q, want empty", role)
+	}
+	rows, err := repo.pool.Query(ctx, findSessionStudentMembershipQuery, session, actor)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	if rows.Next() {
+		t.Error("closed actor retained late-join membership")
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestClosedStudentCannotResolveOwnQueueEntry(t *testing.T) {
+	ctx := context.Background()
+	repo := newQueueRepository(t)
+	teacher := qSeedUser(t, repo, "own-entry-teacher")
+	student := qSeedUser(t, repo, "own-entry-student")
+	circle := qSeedCircle(t, repo, teacher)
+	qSeedMember(t, repo, circle, teacher, "teacher", time.Now())
+	qSeedMember(t, repo, circle, student, "student", time.Now())
+	session := qInsertSession(t, repo, circle, teacher, "managers_and_student")
+	qCreateRound(t, repo, session, teacher, "active", []string{student})
+	active, err := repo.pool.Query(ctx, findOwnEntryForSessionQuery, session, student)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !active.Next() {
+		t.Fatalf("active student entry missing: %v", active.Err())
+	}
+	active.Close()
+	if _, err := repo.pool.Exec(ctx, `UPDATE users SET deleted_at=NOW() WHERE id=$1::uuid`, student); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := repo.pool.Query(ctx, findOwnEntryForSessionQuery, session, student)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	if rows.Next() {
+		t.Fatal("closed student retained own-entry access")
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
 	}
 }

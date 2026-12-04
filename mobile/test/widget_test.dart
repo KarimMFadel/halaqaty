@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:dio/dio.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:go_router/go_router.dart';
 import 'package:halaqaty_mobile/app/app_locale_controller.dart';
 import 'package:halaqaty_mobile/app/chats_screen.dart';
@@ -26,10 +27,57 @@ import 'package:halaqaty_mobile/features/profile/presentation/profile_screen.dar
 import 'package:halaqaty_mobile/features/scheduling/application/calendar_controller.dart';
 import 'package:halaqaty_mobile/features/scheduling/data/calendar_api_client.dart';
 import 'package:halaqaty_mobile/main.dart';
+import 'package:halaqaty_mobile/features/notifications/application/notification_fcm_controller.dart';
+import 'package:halaqaty_mobile/features/notifications/application/notification_history_controller.dart';
+import 'package:halaqaty_mobile/features/notifications/presentation/notification_history_screen.dart';
+import 'package:halaqaty_mobile/features/notifications/domain/notification_models.dart';
+import 'package:halaqaty_mobile/features/circles/presentation/circle_invitation_inbox_screen.dart';
+
+class _TestNotificationHistory extends StateNotifier<NotificationHistoryState>
+    implements NotificationHistoryController {
+  _TestNotificationHistory() : super(const NotificationHistoryState());
+  var barrier = Completer<bool>();
+  final calls = <String>[];
+  NotificationItem? lookupItem;
+
+  @override
+  Future<NotificationItem?> findNotification(String id) async =>
+      lookupItem ??
+      NotificationItem(
+          id: id,
+          type: 'session_started',
+          title: '',
+          body: '',
+          source: const NotificationSourceRef(type: 'session', id: 'session-1'),
+          createdAt: DateTime.utc(2026),
+          isRead: false);
+
+  @override
+  Future<bool> markRead(String notificationId) {
+    calls.add(notificationId);
+    return barrier.future;
+  }
+
+  @override
+  Future<void> load() async {}
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
 
 class _TestAuthController extends StateNotifier<AuthState>
     implements AuthController {
   _TestAuthController(super.initialState);
+
+  void blockLogout() {
+    state = state.copyWith(errorMessage: authLogoutCleanupError);
+  }
+
+  void failLocalCleanup() {
+    state = const AuthState(
+        status: AuthStatus.unauthenticated,
+        errorMessage: authLocalCleanupError);
+  }
 
   int signInCalls = 0;
   int registerCalls = 0;
@@ -42,6 +90,14 @@ class _TestAuthController extends StateNotifier<AuthState>
   Future<void> logout() async {
     state = const AuthState(status: AuthStatus.unauthenticated);
   }
+
+  @override
+  Future<void> clearClosedAccountSession(String sessionId) async {
+    if (state.sessionId == sessionId) await logout();
+  }
+
+  @override
+  Future<void> registerCurrentFcmToken([String? firebaseIdToken]) async {}
 
   void becomeUnauthenticated() {
     state = const AuthState(status: AuthStatus.unauthenticated);
@@ -175,11 +231,19 @@ Future<void> _pumpApp(
   ProfileUser? profileToLoad,
   bool profileUpdateResult = false,
   Locale platformLocale = const Locale('en'),
+  NotificationFcmController? notificationFcm,
+  _TestNotificationHistory? notificationHistory,
 }) {
   final apiClient = circleApiClient ?? _TestCircleApiClient();
   return tester.pumpWidget(
     ProviderScope(
       overrides: [
+        if (notificationFcm != null)
+          notificationFcmControllerProvider
+              .overrideWith((_) => notificationFcm),
+        if (notificationHistory != null)
+          notificationHistoryControllerProvider
+              .overrideWith((_) => notificationHistory),
         platformLocaleProvider.overrideWithValue(platformLocale),
         authControllerProvider.overrideWith((_) => controller),
         profileControllerProvider.overrideWith((_) {
@@ -215,6 +279,200 @@ Future<void> _pumpApp(
 }
 
 void main() {
+  testWidgets('automatic logout cleanup failure shows actionable Arabic retry',
+      (tester) async {
+    final auth = _TestAuthController(const AuthState(
+        status: AuthStatus.authenticated, sessionId: 'session-1'));
+    await _pumpApp(tester, auth, platformLocale: const Locale('ar'));
+    await tester.pump();
+    auth.blockLogout();
+    await tester.pump();
+    expect(find.text('تعذّر تسجيل الخروج بأمان. يرجى المحاولة مجدداً.'),
+        findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(find.byType(SnackBarAction));
+    await tester.pump();
+    expect(auth.state.status, AuthStatus.unauthenticated);
+  });
+
+  testWidgets(
+      'local cleanup failure after logout shows localized retry on welcome screen',
+      (tester) async {
+    final auth = _TestAuthController(const AuthState(
+        status: AuthStatus.authenticated, sessionId: 'session-1'));
+    await _pumpApp(tester, auth, platformLocale: const Locale('ar'));
+    await tester.pump();
+    auth.failLocalCleanup();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(
+        find.text(
+            'تعذّر إكمال تسجيل الخروج من هذا الجهاز. يرجى المحاولة مجدداً.'),
+        findsOneWidget);
+    await tester.tap(find.byType(SnackBarAction));
+    await tester.pump();
+    expect(auth.state.errorMessage, isNull);
+  });
+
+  testWidgets('old notification dismiss cannot consume a newer open',
+      (tester) async {
+    final taps = StreamController<RemoteMessage>.broadcast();
+    final fcm = NotificationFcmController(
+      foregroundMessages: const Stream.empty(),
+      openTaps: taps.stream,
+      initialMessage: () async => null,
+    );
+    final auth = _TestAuthController(const AuthState(
+        status: AuthStatus.authenticated, sessionId: 'account-a'));
+    final history = _TestNotificationHistory();
+    await _pumpApp(tester, auth,
+        notificationFcm: fcm, notificationHistory: history);
+    await tester.pump();
+    taps.add(const RemoteMessage(
+        data: {'notification_id': '11111111-1111-1111-1111-111111111111'}));
+    await tester.pump();
+    await tester.pump();
+    history.barrier.complete(false);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    final oldDismiss = tester
+        .widget<TextButton>(find.widgetWithText(TextButton, 'Dismiss'))
+        .onPressed!;
+    history.barrier = Completer<bool>();
+    taps.add(const RemoteMessage(
+        data: {'notification_id': '22222222-2222-2222-2222-222222222222'}));
+    await tester.pump();
+    await tester.pump();
+    oldDismiss();
+    expect(fcm.state.pendingOpen?.notificationId,
+        '22222222-2222-2222-2222-222222222222');
+    await taps.close();
+  });
+  testWidgets('cold-start invitation routes using authorized history lookup',
+      (tester) async {
+    const id = '11111111-1111-1111-1111-111111111111';
+    final fcm = NotificationFcmController(
+      foregroundMessages: const Stream.empty(),
+      openTaps: const Stream.empty(),
+      initialMessage: () async => const RemoteMessage(data: {
+        'notification_id': id,
+        'type': 'grade_posted',
+      }),
+    );
+    final auth =
+        _TestAuthController(const AuthState(status: AuthStatus.unknown));
+    final history = _TestNotificationHistory()
+      ..lookupItem = NotificationItem(
+          id: id,
+          type: 'circle_invitation',
+          title: '',
+          body: '',
+          source: const NotificationSourceRef(type: 'circle', id: 'circle-1'),
+          createdAt: DateTime.utc(2026),
+          isRead: false)
+      ..barrier.complete(true);
+    await _pumpApp(tester, auth,
+        notificationFcm: fcm, notificationHistory: history);
+    await tester.pump();
+    auth.becomeAuthenticated('account-a');
+    await tester.pump();
+    await tester.pumpAndSettle();
+    expect(find.byType(CircleInvitationInboxScreen), findsOneWidget);
+  });
+  testWidgets(
+      'an invitation hint without an ID opens only notification history',
+      (tester) async {
+    final taps = StreamController<RemoteMessage>.broadcast();
+    final fcm = NotificationFcmController(
+      foregroundMessages: const Stream.empty(),
+      openTaps: taps.stream,
+      initialMessage: () async => null,
+    );
+    final auth = _TestAuthController(const AuthState(
+        status: AuthStatus.authenticated, sessionId: 'account-a'));
+    final history = _TestNotificationHistory();
+    await _pumpApp(tester, auth,
+        notificationFcm: fcm, notificationHistory: history);
+    await tester.pump();
+    taps.add(const RemoteMessage(data: {'type': 'circle_invitation'}));
+    await tester.pump();
+    await tester.pumpAndSettle();
+    expect(find.byType(NotificationHistoryScreen), findsOneWidget);
+    expect(history.calls, isEmpty);
+    await taps.close();
+  });
+  testWidgets('account switch discards an in-flight notification open',
+      (tester) async {
+    final taps = StreamController<RemoteMessage>.broadcast();
+    final fcm = NotificationFcmController(
+      foregroundMessages: const Stream.empty(),
+      openTaps: taps.stream,
+      initialMessage: () async => null,
+    );
+    final auth = _TestAuthController(const AuthState(
+        status: AuthStatus.authenticated, sessionId: 'account-a'));
+    final history = _TestNotificationHistory();
+    await _pumpApp(tester, auth,
+        notificationFcm: fcm, notificationHistory: history);
+    await tester.pump();
+    taps.add(const RemoteMessage(data: {
+      'notification_id': '11111111-1111-1111-1111-111111111111',
+      'type': 'circle_invitation',
+    }));
+    await tester.pump();
+    await tester.pump();
+    expect(history.calls, hasLength(1));
+    auth.becomeAuthenticated('account-b');
+    await tester.pump();
+    history.barrier.complete(false);
+    await tester.pump();
+    expect(fcm.state.pendingOpen, isNull);
+    expect(auth.state.sessionId, 'account-b');
+    expect(find.text('Could not open notification. Try again.'), findsNothing);
+    await taps.close();
+  });
+
+  testWidgets(
+      'cold-start notification waits for authentication and retries failure',
+      (tester) async {
+    final fcm = NotificationFcmController(
+      foregroundMessages: const Stream.empty(),
+      openTaps: const Stream.empty(),
+      initialMessage: () async => const RemoteMessage(data: {
+        'notification_id': '11111111-1111-1111-1111-111111111111',
+        'type': 'circle_invitation',
+      }),
+    );
+    final auth =
+        _TestAuthController(const AuthState(status: AuthStatus.unknown));
+    final history = _TestNotificationHistory();
+    await _pumpApp(tester, auth,
+        notificationFcm: fcm, notificationHistory: history);
+    await tester.pump();
+    expect(fcm.state.pendingOpen, isNotNull);
+    auth.becomeAuthenticated('account-a');
+    await tester.pump();
+    await tester.pump();
+    expect(history.calls, hasLength(1));
+    history.barrier.complete(false);
+    await tester.pump();
+    expect(fcm.state.pendingOpen, isNotNull);
+    expect(
+        find.text('Could not open notification. Try again.'), findsOneWidget);
+    history.barrier = Completer<bool>();
+    await tester.pump(const Duration(seconds: 30));
+    expect(
+        find.text('Could not open notification. Try again.'), findsOneWidget);
+    await tester.tap(find.descendant(
+        of: find.byType(MaterialBanner), matching: find.text('Retry')));
+    await tester.pump();
+    await tester.pump();
+    expect(history.calls, hasLength(2));
+    history.barrier.complete(true);
+    await tester.pump();
+    expect(fcm.state.pendingOpen, isNull);
+  });
+
   testWidgets('shows branded splash while authentication initializes',
       (WidgetTester tester) async {
     await _pumpApp(
@@ -567,7 +825,8 @@ void main() {
     final profiles = <_TestProfileController>[];
     await _pumpApp(
       tester,
-      _TestAuthController(const AuthState(status: AuthStatus.authenticated)),
+      _TestAuthController(const AuthState(
+          status: AuthStatus.authenticated, sessionId: 'session-1')),
       profileControllers: profiles,
       platformLocale: const Locale('en'),
     );

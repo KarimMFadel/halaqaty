@@ -31,7 +31,7 @@ const receiptColumns = `session_id::text, actor_id::text, idempotency_key, comma
 // outboxColumns is the outbox-event projection; event_metadata is
 // server-built transition facts only (data-model §queue_event_outbox).
 const outboxColumns = `event_id::text, session_id::text, round_id::text, event_type, resource_id::text,
-	round_version, event_metadata, available_at, delivered_at, attempt_count, parked_at`
+	round_version, event_metadata, available_at, delivered_at, attempt_count, parked_at, source_event_at`
 
 // --- Authorization lookups -------------------------------------------------
 
@@ -42,7 +42,7 @@ const outboxColumns = `event_id::text, session_id::text, round_id::text, event_t
 const findSessionCircleRoleQuery = `
 SELECT COALESCE(cm.role, '')
 FROM sessions s
-LEFT JOIN circle_members cm ON cm.circle_id = s.circle_id AND cm.user_id = $2::uuid
+LEFT JOIN circle_members cm ON cm.circle_id = s.circle_id AND cm.user_id = $2::uuid AND EXISTS (SELECT 1 FROM users actor WHERE actor.id = cm.user_id AND actor.deleted_at IS NULL)
 WHERE s.id = $1::uuid`
 
 const findSessionManagerIDsQuery = `
@@ -397,9 +397,9 @@ WHERE session_id = $1::uuid AND actor_id = $2::uuid AND idempotency_key = $3`
 // intent in the same transaction as the queue mutation it describes.
 const insertOutboxEventQuery = `
 INSERT INTO queue_event_outbox (event_id, session_id, round_id, event_type, resource_id,
-                                round_version, event_metadata, available_at, attempt_count)
+                                round_version, event_metadata, available_at, attempt_count, source_event_at)
 VALUES ($1::uuid, $2::uuid, $3::uuid, $4, $5::uuid, $6, $7,
-        COALESCE($8::timestamptz, NOW()), $9)`
+        COALESCE($8::timestamptz, NOW()), $9, $10)`
 
 // claimDueOutboxEventsQuery atomically leases due, undelivered, unparked
 // events. The lease prevents another dispatcher from selecting the same row
@@ -479,6 +479,11 @@ VALUES ($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5, $6, $7, $8, $9, $10, $11, $1
 ON CONFLICT (queue_entry_id) DO UPDATE
 SET grade = EXCLUDED.grade, notes = EXCLUDED.notes, updated_at = NOW()`
 
+const findProgressIDByQueueEntryQuery = `
+SELECT id
+FROM memorization_progress
+WHERE queue_entry_id = $1::uuid`
+
 // --- Opt-out requests -------------------------------------------------------
 
 // findOwnEntryForSessionQuery resolves a student's own entry in the session's
@@ -490,7 +495,8 @@ FROM (
     FROM recitation_queue_entries
     WHERE queue_id = (SELECT id FROM recitation_queue WHERE session_id = $1::uuid AND lifecycle = 'active')
 ) e
-WHERE e.student_id = $2::text`
+WHERE e.student_id = $2::text
+  AND EXISTS (SELECT 1 FROM users actor WHERE actor.id = $2::uuid AND actor.deleted_at IS NULL)`
 
 // findOptOutRequestByEntryAndRequesterQuery returns the latest request for an
 // entry created by the requesting student (pending or decided).
@@ -507,6 +513,14 @@ const findPendingOptOutRequestByEntryQuery = `
 SELECT id::text, queue_entry_id::text, requested_by::text, status, decided_by::text, requested_at, decided_at, idempotency_key
 FROM queue_opt_out_requests
 WHERE queue_entry_id = $1::uuid AND status = 'pending'`
+
+// optOutRequestScopeQuery identifies the lock scope without taking row locks.
+const optOutRequestScopeQuery = `
+SELECT q.session_id::text, q.id::text, e.id::text
+FROM queue_opt_out_requests r
+JOIN recitation_queue_entries e ON e.id = r.queue_entry_id
+JOIN recitation_queue q ON q.id = e.queue_id
+WHERE r.id = $1::uuid`
 
 // lockOptOutRequestByIDQuery locks one opt-out request row for a decision.
 const lockOptOutRequestByIDQuery = `
@@ -548,6 +562,7 @@ const findSessionStudentMembershipQuery = `
 SELECT cm.role, cm.joined_at
 FROM circle_members cm
 JOIN sessions s ON s.circle_id = cm.circle_id
+JOIN users actor ON actor.id = cm.user_id AND actor.deleted_at IS NULL
 WHERE s.id = $1::uuid AND cm.user_id = $2::uuid`
 
 // --- Visibility projection --------------------------------------------------
@@ -616,3 +631,49 @@ SELECT ` + roundColumns + `
 FROM recitation_queue
 WHERE session_id = $1::uuid AND lifecycle IN ('active', 'prepared')
 ORDER BY CASE lifecycle WHEN 'active' THEN 0 ELSE 1 END, round_number`
+
+const resolvePromptOccurrenceQuery = `
+SELECT i.parent_event_id::text, i.occurrence_ordinal, i.prompt_type, i.recipient_id::text,
+       i.queue_entry_id::text, i.invalidated_at, o.session_id::text, o.round_id::text,
+       o.round_version, o.source_event_at, o.event_metadata
+FROM queue_prompt_occurrence_index i
+JOIN queue_event_outbox o ON o.event_id = i.parent_event_id
+JOIN recitation_queue q ON q.id = o.round_id AND q.session_id = o.session_id
+JOIN recitation_queue_entries e ON e.id = i.queue_entry_id AND e.queue_id = q.id AND e.student_id = i.recipient_id
+WHERE i.projected_event_id = $1::uuid`
+
+const promptOccurrenceEligibleQuery = `
+SELECT EXISTS (
+ SELECT 1 FROM queue_prompt_occurrence_index i
+ JOIN queue_event_outbox o ON o.event_id = i.parent_event_id
+ JOIN sessions s ON s.id = o.session_id AND s.status = 'active'
+ JOIN circle_members cm ON cm.circle_id = s.circle_id AND cm.user_id = i.recipient_id
+ JOIN users u ON u.id = cm.user_id AND u.deleted_at IS NULL
+ JOIN recitation_queue q ON q.id = o.round_id AND q.session_id = s.id AND q.lifecycle = 'active'
+ JOIN recitation_queue_entries e ON e.id = i.queue_entry_id AND e.queue_id = q.id AND e.student_id = i.recipient_id
+ WHERE i.projected_event_id = $1::uuid AND i.recipient_id = $2::uuid AND o.session_id = $3::uuid
+   AND i.prompt_type = $4 AND i.invalidated_at IS NULL
+   AND ((i.prompt_type = 'queue.your_turn' AND e.status = 'reciting') OR
+        (i.prompt_type = 'queue.next_soon' AND e.status = 'waiting' AND e.id IS DISTINCT FROM q.selected_entry_id
+         AND e.id = (SELECT candidate.id FROM recitation_queue_entries candidate
+                     WHERE candidate.queue_id = q.id AND candidate.status = 'waiting'
+                       AND candidate.id IS DISTINCT FROM q.selected_entry_id
+                     ORDER BY candidate.position LIMIT 1)))
+)`
+
+const currentPromptNextQuery = `
+SELECT e.id::text, e.student_id::text, e.position
+FROM recitation_queue q
+JOIN recitation_queue_entries e ON e.queue_id = q.id
+WHERE q.id = $1::uuid AND q.lifecycle = 'active' AND e.status = 'waiting'
+  AND e.id IS DISTINCT FROM q.selected_entry_id
+ORDER BY e.position LIMIT 1`
+
+const promptEntryFactsQuery = `
+SELECT e.id::text, e.student_id::text, q.round_type, q.surah_id, q.from_ayah, q.to_ayah
+FROM recitation_queue_entries e JOIN recitation_queue q ON q.id = e.queue_id
+WHERE e.id = $1::uuid AND q.id = $2::uuid AND e.status = 'reciting'`
+
+const promptSourceTimeQuery = `SELECT clock_timestamp()`
+const invalidatePromptOccurrenceQuery = `UPDATE queue_prompt_occurrence_index SET invalidated_at = $2 WHERE queue_entry_id = $1::uuid AND prompt_type = 'queue.next_soon' AND invalidated_at IS NULL`
+const insertPromptOccurrenceQuery = `INSERT INTO queue_prompt_occurrence_index(projected_event_id, parent_event_id, occurrence_ordinal, prompt_type, recipient_id, queue_entry_id) VALUES ($1::uuid, $2::uuid, $3, $4, $5::uuid, $6::uuid)`

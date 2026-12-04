@@ -123,7 +123,7 @@ If any milestone is deferred, the subsequent timeline compresses by 50% (e.g., M
 - [ ] WebSocket server (Go) for real-time messaging
 - [ ] Group chat — text messages, image attachments
 - [ ] Voice note recording and playback
-- [ ] Push notifications via FCM (basic)
+- [x] Push notifications via FCM (basic) — implemented and validated locally within F-008 scope; PR and release gates remain. This does not indicate deployment. See [F-008 status](../product/FEATURES.md#f-008-notification-system).
 
 ### Month 4: Live Sessions (LiveKit)
 - [ ] LiveKit server deployment on Hetzner

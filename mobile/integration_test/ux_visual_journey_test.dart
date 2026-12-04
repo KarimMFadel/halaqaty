@@ -71,7 +71,9 @@ class _VisualCircleApi extends CircleApiClient {
 
 class _VisualProfileController extends StateNotifier<ProfileState>
     implements ProfileController {
-  _VisualProfileController() : super(const ProfileState());
+  _VisualProfileController(this.language) : super(const ProfileState());
+
+  final String language;
 
   @override
   Future<void> loadProfile() async {
@@ -83,7 +85,7 @@ class _VisualProfileController extends StateNotifier<ProfileState>
         displayName: 'كريم',
         bio: null,
         country: 'EG',
-        preferredLanguage: 'ar',
+        preferredLanguage: language,
         avatarUrl: null,
         phone: null,
         createdAt: DateTime.utc(2026, 1, 1),
@@ -118,6 +120,12 @@ class _VisualAuthController extends StateNotifier<AuthState>
             createdAt: DateTime.utc(2026, 1, 1),
           ),
         ));
+
+  @override
+  Future<void> registerCurrentFcmToken([String? firebaseIdToken]) async {}
+
+  @override
+  Future<void> clearClosedAccountSession(String sessionId) => logout();
 
   @override
   Future<void> logout() async {}
@@ -174,9 +182,10 @@ CircleDiscoveryController _visualCircleController() =>
       logout: () async {},
     );
 
-List<Override> _visualOverrides() => [
+List<Override> _visualOverrides(String language) => [
       authControllerProvider.overrideWith((_) => _VisualAuthController()),
-      profileControllerProvider.overrideWith((_) => _VisualProfileController()),
+      profileControllerProvider
+          .overrideWith((_) => _VisualProfileController(language)),
       circleDiscoveryControllerProvider
           .overrideWith((_) => _visualCircleController()),
       calendarControllerProvider
@@ -187,7 +196,7 @@ List<Override> _visualOverrides() => [
 /// applied explicitly; otherwise the surface renders with default themes.
 Widget _scope(TextDirection direction, Widget child, {Brightness? brightness}) {
   return ProviderScope(
-    overrides: _visualOverrides(),
+    overrides: _visualOverrides(direction == TextDirection.rtl ? 'ar' : 'en'),
     child: MaterialApp(
       theme: brightness == null ? null : halaqatyLightTheme(),
       darkTheme: brightness == null ? null : halaqatyDarkTheme(),
@@ -210,7 +219,8 @@ Widget _shellScope(Locale locale) {
     overrides: [
       platformLocaleProvider.overrideWithValue(locale),
       authControllerProvider.overrideWith((_) => _VisualAuthController()),
-      profileControllerProvider.overrideWith((_) => _VisualProfileController()),
+      profileControllerProvider
+          .overrideWith((_) => _VisualProfileController(locale.languageCode)),
       circleDiscoveryControllerProvider
           .overrideWith((_) => _visualCircleController()),
       calendarControllerProvider
@@ -327,6 +337,8 @@ void main() {
           await binding.takeScreenshot('ux_shell_chats_$suffix');
 
           await _openShellDestination(tester, 3);
+          expect(Directionality.of(tester.element(find.byType(ProfileScreen))),
+              direction);
           await binding.takeScreenshot('ux_shell_profile_$suffix');
         } finally {
           tester.platformDispatcher.clearPlatformBrightnessTestValue();

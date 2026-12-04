@@ -538,6 +538,12 @@ class _VisualAuthController extends StateNotifier<AuthState>
         );
 
   @override
+  Future<void> registerCurrentFcmToken([String? firebaseIdToken]) async {}
+
+  @override
+  Future<void> clearClosedAccountSession(String sessionId) => logout();
+
+  @override
   Future<void> logout() async {}
 
   @override

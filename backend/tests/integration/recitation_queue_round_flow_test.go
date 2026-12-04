@@ -326,6 +326,7 @@ func newRoundFlowFixture(t *testing.T, population queue.PopulationPolicy) roundF
 		"000018_real_time_chat.up.sql",
 		"000019_account_deletion_tombstone.up.sql",
 		"000020_schedule_calendar_attendance.up.sql",
+		"000023_queue_prompt_occurrences.up.sql",
 	} {
 		runMigrationFile(t, conn, ctx, migration)
 	}

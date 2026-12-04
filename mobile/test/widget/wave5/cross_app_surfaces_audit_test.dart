@@ -35,9 +35,15 @@ class _TestAuthController extends StateNotifier<AuthState>
   void updateTimezone(String timezone) {}
 
   @override
+  Future<void> clearClosedAccountSession(String sessionId) => logout();
+
+  @override
   Future<void> logout() async {
     state = const AuthState(status: AuthStatus.unauthenticated);
   }
+
+  @override
+  Future<void> registerCurrentFcmToken([String? firebaseIdToken]) async {}
 
   @override
   Future<void> register({

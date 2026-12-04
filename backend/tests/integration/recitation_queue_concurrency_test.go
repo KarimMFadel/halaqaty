@@ -54,6 +54,9 @@ func newRecitationQueueConcurrencyFixture(t *testing.T) *recitationQueueConcurre
 	for _, migration := range recitationQueueHeadMigrations {
 		runMigrationFile(t, conn, ctx, migration)
 	}
+	runMigrationFile(t, conn, ctx, migration018Up)
+	runMigrationFile(t, conn, ctx, migration019Up)
+	runMigrationFile(t, conn, ctx, "000023_queue_prompt_occurrences.up.sql")
 
 	teacher := cqSeedUser(t, pool, "teacher")
 	circle := cqSeedCircle(t, pool, teacher)

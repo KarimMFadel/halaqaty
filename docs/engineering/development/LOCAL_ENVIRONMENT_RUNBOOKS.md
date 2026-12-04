@@ -114,6 +114,13 @@ flutter test integration_test/<file>.dart -d emulator-5554
 flutter test integration_test/ux_visual_journey_test.dart -d emulator-5554
 ```
 
+During feature work, select only the integration files covering changed flows.
+Run them sequentially on one emulator, with no concurrent `flutter test`
+process. Record an unavailable emulator or backend as an unrun focused gate
+and continue independent work. CI runs the full functional integration suite;
+its result is still required before merge. A failure in another flow does not
+turn a focused run into a failure or a pass of the full suite.
+
 The UX matrix uses deterministic fixtures and emits named screenshots such as
 `ux_home_rtl`, `ux_circles_ltr`, `ux_profile_rtl`, and `ux_error_ltr` through
 the integration-test screenshot channel. Keep the emulator/device run as the
@@ -167,6 +174,24 @@ emulator network routing.
 3. Run each file sequentially, up to 3 retries each (batch launches flake on
    the debug connection):
    `xvfb-run -a flutter test integration_test/<file> -d linux`
+
+Practical traps when reproducing the Linux gate from a Windows checkout:
+
+- Delete `linux/flutter/ephemeral/` and `.dart_tool/` in the container copy
+  before `flutter pub get`/`flutter test` — the checkout's plugin symlinks
+  were created on Windows and the Linux tool fails with
+  `Cannot create link ... .plugin_symlinks/<plugin> (OS Error: File exists)`.
+- Do not bind-mount the Windows checkout for the build; the first Linux build
+  on a mounted volume can exceed 30 minutes. `docker cp` the project into a
+  long-lived container (`docker create ... sleep infinity`) and reuse its
+  `build/` cache across iterations; keep `halaqaty-pub-cache` mounted.
+- Screenshot suites (`wave*_visual_test.dart`, `ux_visual_journey_test.dart`,
+  `account_deletion_visual_test.dart`) can never pass on Linux:
+  `takeScreenshot` throws `MissingPluginException (captureScreenshot)`. Run
+  them on `emulator-5554` only. If the emulator shows `offline` and relaunch
+  fails with `Running multiple emulators with the same AVD`, kill stuck
+  `emulator.exe`/`qemu-system-x86_64.exe` processes, delete `*.lock` under
+  `%USERPROFILE%\.android\avd\<avd>.avd\`, then restart `adb` and relaunch.
 
 Real-stack fixtures must be configured before the run; a skipped fixture is
 not a passing gate. `chat_direct_flow_test.dart` needs four distinct isolated

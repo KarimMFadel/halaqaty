@@ -45,6 +45,35 @@ SELECT EXISTS (
 )
 `
 
+const ownedActiveCirclesForDeletionQuery = `
+SELECT id FROM circles
+WHERE teacher_id = $1::uuid AND NOT is_archived
+ORDER BY id FOR UPDATE
+`
+
+const activeSupervisorForDeletionQuery = `
+SELECT u.id FROM circle_members cm JOIN users u ON u.id = cm.user_id
+WHERE cm.circle_id = $1::uuid AND cm.user_id = $2::uuid
+  AND cm.role = 'supervisor' AND u.deleted_at IS NULL
+FOR UPDATE OF u
+`
+
+const circleDeletionRecipientsQuery = `
+SELECT cm.user_id FROM circle_members cm JOIN users u ON u.id = cm.user_id
+WHERE cm.circle_id = $1::uuid AND cm.user_id <> $2::uuid AND u.deleted_at IS NULL
+ORDER BY cm.user_id
+`
+
+const lockDeletionRecipientQuery = `
+SELECT id FROM users WHERE id = $1::uuid AND deleted_at IS NULL
+FOR KEY SHARE NOWAIT
+`
+
+const archiveCircleForManagerDeletionQuery = `
+UPDATE circles SET is_archived = TRUE, updated_at = NOW()
+WHERE id = $1::uuid AND teacher_id = $2::uuid AND NOT is_archived
+`
+
 const hasActiveSessionParticipantQuery = `
 SELECT EXISTS (
     SELECT 1
@@ -153,6 +182,37 @@ INSERT INTO user_sessions (
     revoked_at,
     updated_at
 ) VALUES ($1, $2, $3, $4, $5, NULL, NOW())
+`
+
+const upsertDeviceTokenQuery = `
+WITH active_user AS (
+    SELECT id FROM users
+    WHERE id = $1::uuid AND deleted_at IS NULL
+    FOR UPDATE
+), registered AS (
+INSERT INTO device_tokens (user_id, token, platform, device_label)
+SELECT id, $2, $3, $4 FROM active_user
+ON CONFLICT (user_id, token) DO UPDATE SET
+    platform = EXCLUDED.platform,
+    device_label = EXCLUDED.device_label,
+    last_seen_at = NOW()
+RETURNING user_id
+), woken AS (
+    UPDATE notifications n
+    SET delivery_state = 'pending_attempt', next_attempt_at = NOW()
+    FROM registered r
+    WHERE n.user_id = r.user_id
+      AND n.delivery_state = 'pending_no_device'
+      AND n.type NOT IN ('queue_next_soon', 'queue_your_turn')
+      AND n.push_expires_at > NOW()
+    RETURNING n.id
+)
+SELECT user_id FROM registered
+`
+
+const deleteDeviceTokenQuery = `
+DELETE FROM device_tokens
+WHERE user_id = $1::uuid AND token = $2
 `
 
 const getSessionByIDQuery = `

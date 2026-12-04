@@ -33,6 +33,7 @@ func TestChatReliability(t *testing.T) {
 		t.Fatal(err)
 	}
 	applyRealTimeChatMigrations(t, applyConn, ctx)
+	runMigrationFile(t, applyConn, ctx, migration019Up)
 	pool := openSchemaPool(t, ctx, schema)
 	defer pool.Close()
 	sender := seedLiveSessionUser(t, applyConn, ctx, "reliability-sender")

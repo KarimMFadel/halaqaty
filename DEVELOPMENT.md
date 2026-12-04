@@ -299,7 +299,7 @@ Follow the [Code Review Policy](#code-review-policy) and [AGENTS.md](AGENTS.md) 
 
 ### Code Review Policy
 
-All PRs require the applicable quality gates and Tech Lead review. Karim's manual deep-review is mandatory for auth, RBAC, deletion, Firebase Auth, and MinIO/upload changes. See [AGENTS.md](AGENTS.md) for current gate and review requirements.
+All PRs require the applicable quality gates and Tech Lead review. Karim's manual deep-review is mandatory for auth, RBAC, deletion, Firebase Auth, and MinIO/upload changes unless Karim explicitly replaces it for a named scope with documented independent attack/security-agent review. That substitution does not waive any operational, quality, or release gate. See [AGENTS.md](AGENTS.md) for current gate and review requirements.
 
 ---
 

@@ -8,12 +8,14 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	phttp "github.com/KarimMFadel/halaqaty/backend/internal/platform/http"
 	"github.com/KarimMFadel/halaqaty/backend/internal/platform/httpconst"
+	"github.com/google/uuid"
 )
 
 // stubAuthStore satisfies auth.Store for handler unit tests.
@@ -23,6 +25,23 @@ type stubAuthStore struct {
 	createErr  error
 	revokeErr  error
 	revokedIDs []string
+}
+
+type stubDeviceTokenStore struct {
+	userID, token, platform     string
+	label                       *string
+	deletedUserID, deletedToken string
+	upsertErr, deleteErr        error
+}
+
+func (s *stubDeviceTokenStore) UpsertDeviceToken(_ context.Context, userID, token, platform string, label *string) error {
+	s.userID, s.token, s.platform, s.label = userID, token, platform, label
+	return s.upsertErr
+}
+
+func (s *stubDeviceTokenStore) DeleteDeviceToken(_ context.Context, userID, token string) error {
+	s.deletedUserID, s.deletedToken = userID, token
+	return s.deleteErr
 }
 
 func (s *stubAuthStore) UpsertUserByFirebaseUID(context.Context, string, string) (User, bool, error) {
@@ -254,6 +273,80 @@ func TestDeleteMeReturnsServiceUnavailableBeforeClosure(t *testing.T) {
 	}
 }
 
+func TestDeleteManagerMeRequiresExplicitHandoffRequest(t *testing.T) {
+	now := time.Now().UTC()
+	circleID := uuid.MustParse("11111111-1111-4111-8111-111111111111")
+	supervisorID := uuid.MustParse("22222222-2222-4222-8222-222222222222")
+	for _, tc := range []struct {
+		name         string
+		body         string
+		noPrincipal  bool
+		authTime     time.Time
+		wantStatus   int
+		wantHandoffs []SupervisorHandoff
+	}{
+		{name: "missing identity", body: `{"confirm":true,"supervisor_handoffs":[]}`, noPrincipal: true, wantStatus: http.StatusUnauthorized},
+		{name: "stale authentication", body: `{"confirm":true,"supervisor_handoffs":[]}`, authTime: now.Add(-6 * time.Minute), wantStatus: http.StatusUnauthorized},
+		{name: "missing confirmation", body: `{"supervisor_handoffs":[]}`, wantStatus: http.StatusBadRequest},
+		{name: "missing array", body: `{"confirm":true}`, wantStatus: http.StatusConflict},
+		{name: "null array", body: `{"confirm":true,"supervisor_handoffs":null}`, wantStatus: http.StatusConflict},
+		{name: "object instead of array", body: `{"confirm":true,"supervisor_handoffs":{}}`, wantStatus: http.StatusBadRequest},
+		{name: "missing UUID field", body: `{"confirm":true,"supervisor_handoffs":[{"circle_id":"11111111-1111-4111-8111-111111111111"}]}`, wantStatus: http.StatusBadRequest},
+		{name: "invalid UUID", body: `{"confirm":true,"supervisor_handoffs":[{"circle_id":"invalid","supervisor_user_id":"22222222-2222-4222-8222-222222222222"}]}`, wantStatus: http.StatusBadRequest},
+		{name: "spoofed owner", body: `{"confirm":true,"user_id":"other","supervisor_handoffs":[]}`, wantStatus: http.StatusBadRequest},
+		{name: "explicit empty array", body: `{"confirm":true,"supervisor_handoffs":[]}`, wantStatus: http.StatusNoContent, wantHandoffs: []SupervisorHandoff{}},
+		{name: "exact handoff UUIDs", body: `{"confirm":true,"supervisor_handoffs":[{"circle_id":"11111111-1111-4111-8111-111111111111","supervisor_user_id":"22222222-2222-4222-8222-222222222222"}]}`, wantStatus: http.StatusNoContent, wantHandoffs: []SupervisorHandoff{{CircleID: circleID, SupervisorUserID: supervisorID}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			store := &accountDeletionStoreStub{uid: "firebase-manager"}
+			admin := &accountAdminStub{}
+			deletion := NewAccountDeletionService(store, admin)
+			deletion.nowFn = func() time.Time { return now }
+			h := NewHandler(nil)
+			h.SetAccountDeletionService(deletion)
+			r := newAuthHandlerRequest(http.MethodDelete, "/auth/me", tc.body)
+			if !tc.noPrincipal {
+				principal := AuthPrincipal{UserID: "manager", AuthTime: now}
+				if !tc.authTime.IsZero() {
+					principal.AuthTime = tc.authTime
+				}
+				r = r.WithContext(WithPrincipal(r.Context(), principal))
+			}
+			w := httptest.NewRecorder()
+			h.DeleteManagerMe(w, r)
+			if w.Code != tc.wantStatus {
+				t.Fatalf("status=%d want=%d body=%s", w.Code, tc.wantStatus, w.Body.String())
+			}
+			if tc.wantHandoffs == nil {
+				if len(store.closed) != 0 || len(admin.uids) != 0 {
+					t.Fatalf("invalid request reached closure: closed=%v Firebase calls=%v", store.closed, admin.uids)
+				}
+				return
+			}
+			if len(store.closed) != 1 || store.closed[0] != "manager" || len(admin.uids) != 1 {
+				t.Fatalf("valid request did not close authenticated account: closed=%v Firebase calls=%v", store.closed, admin.uids)
+			}
+			if store.managerHandoffs == nil || !slices.Equal(store.managerHandoffs, tc.wantHandoffs) {
+				t.Fatalf("handoffs=%v want=%v", store.managerHandoffs, tc.wantHandoffs)
+			}
+		})
+	}
+}
+
+func TestStudentDeletionRouteRejectsManagerHandoffBody(t *testing.T) {
+	store := &accountDeletionStoreStub{uid: "firebase-user"}
+	admin := &accountAdminStub{}
+	h := NewHandler(nil)
+	h.SetAccountDeletionService(NewAccountDeletionService(store, admin))
+	r := newAuthHandlerRequest(http.MethodDelete, "/auth/me", `{"confirm":true,"supervisor_handoffs":[]}`)
+	r = r.WithContext(WithPrincipal(r.Context(), AuthPrincipal{UserID: "local-user", AuthTime: time.Now().UTC()}))
+	w := httptest.NewRecorder()
+	h.DeleteMe(w, r)
+	if w.Code != http.StatusBadRequest || len(store.closed) != 0 || len(admin.uids) != 0 {
+		t.Fatalf("student handler accepted handoffs: status=%d closed=%v Firebase calls=%v", w.Code, store.closed, admin.uids)
+	}
+}
+
 func TestDeleteMeTombstoneRaceReturnsUnauthorized(t *testing.T) {
 	h := NewHandler(nil)
 	h.SetAccountDeletionService(NewAccountDeletionService(
@@ -381,5 +474,33 @@ func TestLogoutHandler_ValidSession_RevokesExactlyThatSession(t *testing.T) {
 	}
 	if len(store.revokedIDs) != 1 || store.revokedIDs[0] != sessionID {
 		t.Fatalf("revoked sessions: got %v want exactly [%s]", store.revokedIDs, sessionID)
+	}
+}
+
+func TestFcmTokenHandlersScopeAndValidateToken(t *testing.T) {
+	store := &stubDeviceTokenStore{}
+	handler := NewHandler(nil)
+	handler.SetDeviceTokenStore(store)
+	userID := "11111111-1111-1111-1111-111111111111"
+
+	register := withLocalUser(newAuthHandlerRequest(http.MethodPost, "/auth/fcm-token", `{"token":" token-value ","platform":"web","device_name":" Browser "}`), userID)
+	registerRec := httptest.NewRecorder()
+	handler.RegisterFcmToken(registerRec, register)
+	if registerRec.Code != http.StatusOK || store.userID != userID || store.token != "token-value" || store.platform != "web" || store.label == nil || *store.label != "Browser" {
+		t.Fatalf("register: status=%d user=%q platform=%q label=%v", registerRec.Code, store.userID, store.platform, store.label)
+	}
+
+	unregister := withLocalUser(newAuthHandlerRequest(http.MethodDelete, "/auth/fcm-token", `{"token":"token-value"}`), userID)
+	unregisterRec := httptest.NewRecorder()
+	handler.UnregisterFcmToken(unregisterRec, unregister)
+	if unregisterRec.Code != http.StatusNoContent || store.deletedUserID != userID || store.deletedToken != "token-value" {
+		t.Fatalf("unregister: status=%d user=%q", unregisterRec.Code, store.deletedUserID)
+	}
+
+	invalid := withLocalUser(newAuthHandlerRequest(http.MethodPost, "/auth/fcm-token", `{"token":" ","platform":"android"}`), userID)
+	invalidRec := httptest.NewRecorder()
+	handler.RegisterFcmToken(invalidRec, invalid)
+	if invalidRec.Code != http.StatusBadRequest {
+		t.Fatalf("empty token status: got %d want 400", invalidRec.Code)
 	}
 }

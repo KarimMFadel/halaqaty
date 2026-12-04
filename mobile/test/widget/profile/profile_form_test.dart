@@ -132,6 +132,12 @@ class _RecordingAuthNotifier extends StubAuthNotifier {
         );
 
   bool logoutCalled = false;
+  bool closedCleanupCalled = false;
+
+  @override
+  Future<void> clearClosedAccountSession(String sessionId) async {
+    closedCleanupCalled = true;
+  }
 
   @override
   Future<void> logout() async {
@@ -711,7 +717,7 @@ void main() {
 
       expect(stub.deleteCalled, isTrue);
       expect(stub.lastDeletionPassword, 'password123');
-      expect(auth.logoutCalled, isTrue);
+      expect(auth.closedCleanupCalled, isTrue);
       expect(find.text('تم إغلاق الحساب، وسيُحذف تسجيل الدخول بأمان قريباً.'),
           findsOneWidget);
     });

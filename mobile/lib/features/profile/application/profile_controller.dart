@@ -161,6 +161,7 @@ class ProfileController extends StateNotifier<ProfileState> {
 
   Future<AccountDeletionOutcome?> deleteAccount(
       {required String password}) async {
+    final sessionAtStart = _readAuthState().sessionId;
     final user = _firebaseAuth.currentUser;
     if (user == null ||
         !user.providerData.any((p) => p.providerId == 'password')) {
@@ -180,8 +181,8 @@ class ProfileController extends StateNotifier<ProfileState> {
             errorMessage: 'Could not verify your identity. Please retry.');
         return null;
       }
-      final sessionId = _readAuthState().sessionId;
-      if (sessionId == null) {
+      final sessionId = sessionAtStart;
+      if (sessionId == null || _readAuthState().sessionId != sessionId) {
         state = state.copyWith(
             errorMessage: 'Session is missing. Please sign in again.');
         return null;

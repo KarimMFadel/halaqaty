@@ -120,6 +120,9 @@ func TestRecitationQueueReliability_A1StartupReplaysPendingAndParkedRows(t *test
 func TestRecitationQueueReliability_ConcurrentWorkersProjectOneClaimOnce(t *testing.T) {
 	f := setupQueueRBACEnv(t)
 	ctx := context.Background()
+	if _, err := f.pool.Exec(ctx, `DELETE FROM queue_prompt_occurrence_index`); err != nil {
+		t.Fatalf("clear fixture prompt occurrences: %v", err)
+	}
 	if _, err := f.pool.Exec(ctx, `DELETE FROM queue_event_outbox`); err != nil {
 		t.Fatalf("clear fixture outbox: %v", err)
 	}

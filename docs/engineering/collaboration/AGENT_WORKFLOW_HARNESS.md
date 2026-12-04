@@ -17,7 +17,7 @@ Halaqaty uses one lifecycle with complementary tools:
 - **Role-based agents supply domain judgment.** They participate only when their specialty is needed.
 - **Ponytail controls implementation restraint.** It prefers the smallest correct diff, existing code, standard libraries, native platform features, and already-installed dependencies inside approved scope.
 - **Project quality guards audit changed artifacts.** They do not create a second review organization.
-- **Karim retains approval.** Mandatory manual review remains required for auth, RBAC, deletion paths, Firebase Auth, MinIO/upload, and other security-sensitive work.
+- **Karim retains approval.** Mandatory manual review remains required for auth, RBAC, deletion paths, Firebase Auth, MinIO/upload, and other security-sensitive work unless Karim explicitly replaces it for a named scope with documented independent attack/security-agent review. The substitute review must cover the named acceptance criteria and does not waive operational, quality, or release gates.
 
 Superpowers is installed in the coding harness, not vendored into this repository. This file configures how an installed harness must behave inside Halaqaty.
 
@@ -46,6 +46,18 @@ Use this order when deciding what governs work:
 
 Do not silently resolve a contradiction between levels 1–4. Stop, quote the conflicting paths and requirements concisely, and ask Karim which artifact must change. If a current instruction changes constitution-governed or frozen behavior, update the governing artifact through its required approval or amendment process before implementation. Lower-level workflow guidance must never rewrite higher-level scope.
 
+### Resolving Ambiguity and Agent Disagreement
+
+Apply this process to material ambiguity or conflict anywhere in project work, including requirements, UX, architecture, contracts, implementation, and review:
+
+1. Identify the decision and consult only the smallest set of roles whose expertise is relevant. Give each the same concise context and ask for a recommendation, evidence/source paths, and whether they agree with the other relevant recommendations.
+2. Separate technical constraints grounded in governing artifacts from product choices and unsupported assumptions. Agent opinions are advisory and cannot override the authority order above.
+3. Present recommendations that align and comply with approved scope/policy as one concise set for Karim to accept or change. Do not treat agent agreement alone as approval to change product behavior or canonical artifacts.
+4. Bring Karim only unresolved questions: materially different recommendations, missing evidence, a choice reserved to the product owner, or a conflict with a governing/approved artifact. State each side's recommendation and evidence, then ask which direction or artifact should govern.
+5. Record accepted resolutions in the artifact that owns the decision. Do not advance dependent work while a material conflict or required product decision remains open.
+
+Use this process without dispatching every role: consult only relevant agents, and report unavailable or non-returning opinions as unreviewed rather than implying consensus.
+
 Ponytail is a restraint layer, not an authority layer. If Ponytail suggests skipping work that Spec-Kit, the constitution, security requirements, accessibility, contracts, or tests require, build the required work. If Ponytail can reduce code without weakening those requirements, prefer the smaller path.
 
 ## 3. Spec-Kit Cycle With Agents and Skills
@@ -60,7 +72,7 @@ Ponytail is a restraint layer, not an authority layer. If Ponytail suggests skip
 | `tasks` | `/speckit.tasks` | Team Leader sequences ownership and dependencies | Do not generate a second task list |
 | `analyze` | `/speckit.analyze` | Spec-Kit analyze agent; Architect/Tech Lead only for flagged risks | Resolve artifact conflicts before coding |
 | `implement` | `/speckit.implement` and current `tasks.md` | Appropriate domain implementer; Team Leader coordinates cross-domain dependencies | Use TDD, systematic debugging when triggered, focused review, and verification |
-| Finish | Spec-Kit git workflow, CI gates, PR | Tech Lead review, then Karim's required manual review | Use verification-before-completion; use finishing-a-development-branch only after gates pass |
+| Finish | Spec-Kit git workflow, CI gates, PR | Tech Lead review, then Karim's required manual review or an explicitly authorized independent attack/security-agent substitute | Use verification-before-completion; use finishing-a-development-branch only after gates pass |
 
 ### Explicit planning override
 
@@ -86,7 +98,7 @@ Use the smallest sufficient team:
 | PostgreSQL query/index optimization | `database-optimizer` | Go Developer and Architect |
 | CI/CD and deployment automation | `devops-automator` | SRE for operational risk |
 | Reliability, observability, incidents | `sre` | DevOps and affected domain owner |
-| Code, security, and performance review | `tech-lead` | Karim for mandatory manual deep-review areas |
+| Code, security, and performance review | `tech-lead` | Karim for mandatory manual deep-review areas, unless he explicitly authorizes an independent attack/security-agent substitute for a named scope |
 
 Rules:
 
@@ -162,6 +174,7 @@ Rules:
 - Ask only questions that materially change scope, architecture, contracts, security, or user-visible behavior.
 - Batch questions that share one decision context, while keeping the final request concise.
 - Do not make every agent ask its own version of the same question; the Team Leader consolidates cross-domain clarification.
+- For material ambiguity or conflict, follow **Resolving Ambiguity and Agent Disagreement** above: show aligned, evidence-backed recommendations together for Karim's acceptance, then surface only unresolved or conflicting questions with each relevant position.
 - Status updates should report only new evidence, decisions, blockers, or completed boundaries.
 - Agent returns should be compact: status, changed paths, verification command/result, commit if any, and unresolved concerns.
 
@@ -200,7 +213,7 @@ For `/speckit.implement`:
 8. Send one review package to the Tech Lead.
 9. Resume the implementer for verified findings; avoid duplicate fix agents.
 10. Before completion, run current quality gates and Superpowers verification.
-11. Preserve the mandatory Karim review and Spec-Kit git traceability.
+11. Preserve the mandatory Karim review (or its explicitly authorized independent attack/security-agent substitute) and Spec-Kit git traceability.
 
 ## 8. Definition of a Healthy Harness
 
@@ -210,6 +223,6 @@ The integration is working correctly when:
 - No Superpowers document competes with `spec.md`, `plan.md`, or `tasks.md`.
 - Ponytail reduces implementation size only after approved scope and safety requirements are satisfied.
 - Only relevant agents are dispatched, with non-overlapping ownership.
-- TDD, guards, Tech Lead review, verification, and Karim's manual gate each occur once at the appropriate level.
+- TDD, guards, Tech Lead review, verification, and Karim's manual gate (or its explicitly authorized independent attack/security-agent substitute) each occur once at the appropriate level.
 - Full documents and conversation history are not copied into agent prompts.
 - Test evidence is current, failures are debugged systematically, and completion claims are evidence-backed.

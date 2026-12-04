@@ -101,3 +101,10 @@ temp/
 
 # Superpowers SDD workspace (git-ignored scratch)
 .superpowers/
+
+# Local Spec-Kit workflow execution records
+.specify/workflows/runs/
+
+# Archify skill (locally installed agent skill)
+.agents/skills/archify/
+skills-lock.json

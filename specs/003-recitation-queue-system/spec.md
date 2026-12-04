@@ -41,6 +41,10 @@ surface in the MVP; historical-round projections and UI are deferred to F-007.
 - Q: What triggers round activation, and which prepared round activates when several are prepared? → A: Activation is automatic in round-number order: the first prepared round activates when the F-005 session goes live, and each subsequent prepared round activates when the previous round finalizes, including after reset. No explicit manager activate-round action, endpoint, or UI exists in F-003; managers control rounds via prepare, reset, and the existing operations, and preparation may occur while the session is scheduled or live. (Karim, 2026-08-28; ADR-020)
 - Q: Under `present_at_activation`, where are currently present eligible students without a manager pre-set position placed? → A: Students with a manager pre-set position keep their relative pre-set order first; present active student members without a pre-set position are appended after the pre-set students, in join order. The concurrent-join timestamp tie-break is an engineering detail already deferred to plan (B2). (Karim, 2026-08-23)
 
+### Session 2026-12-02
+
+- Q: What happens to a pending `queue.next_soon` occurrence when its student ceases to be next, then becomes next again in the same round? → A: The old occurrence becomes permanently ineligible for push and is never replayed; F-003 creates a new prompt occurrence with a fresh stable source identity when the student becomes next again. F-003 captures each occurrence's immutable original facts transactionally; existing event identity construction and F-008 UUIDv5 construction remain unchanged. (Karim, 2026-12-02)
+
 ## User Scenarios & Testing
 
 ### User Story 1 - Prepare and run a recitation round (Priority: P1)
@@ -79,6 +83,19 @@ their normal F-005 audio participation.
    finalized through an approved opt-out, **Then** F-003 updates only durable
    queue state. F-005 moderation remains available only through explicit
    teacher/supervisor actions.
+6. **Given** a queue mutation produces a prompt occurrence, **When** the
+   mutation commits, **Then** F-003 captures the immutable event kind and
+   original recipient and queue entry with the durable event; when no prompt
+   is produced, it captures an explicit empty result.
+7. **Given** a queue event is projected or replayed after queue state changes,
+   **When** its prompt occurrence is evaluated, **Then** it uses only the
+   originally captured facts and preserves the existing targeted WebSocket
+   event names and semantics.
+8. **Given** a student has a pending `queue.next_soon` occurrence and ceases to
+   be next in the round, **When** the student becomes next again later in that
+   round, **Then** the old occurrence remains permanently ineligible for push
+   and is never replayed, and F-003 transactionally creates a new occurrence
+   with a fresh stable source identity and its original immutable facts.
 
 ---
 
@@ -302,6 +319,16 @@ progress/practice record result; skip and approved opt-out must result in none.
 - **FR-016**: Mobile queue experiences MUST be Arabic-first and RTL-aware, show
   reconnecting/recovery state, and keep manager reset, skip, policy change, and
   F-005 end controls available when a queue operation or delivery path fails.
+- **FR-017**: F-003 MUST own durable, immutable prompt-occurrence facts captured
+  in the queue mutation transaction: the existing event kind, original
+  recipient and queue entry, and an explicit empty result when no prompt was
+  produced. Each transition that makes a student next in a round MUST create
+  its own `queue.next_soon` prompt occurrence with a fresh stable source
+  identity, even if the same student was next earlier in that round.
+  Projection and replay MUST use only those original facts, not reconstruct
+  them from later queue state. Existing event identity construction and
+  targeted WebSocket event names and semantics MUST remain unchanged; F-003
+  performs no FCM work.
 
 ### Key Entities
 
@@ -350,6 +377,15 @@ progress/practice record result; skip and approved opt-out must result in none.
   environment. Disconnected clients are excluded from the latency sample and
   must recover via the FR-009 re-fetch; FCM push is not an F-003 delivery
   channel and is not measured (F-008 owns it).
+- **SC-009**: Acceptance tests verify that every tested queue mutation captures
+  its original prompt facts in the mutation transaction, or an explicit empty
+  result when no prompt is produced, and that projection/replay uses those
+  facts without changing existing targeted WebSocket event names or semantics.
+- **SC-010**: Acceptance tests verify that when a student ceases to be next,
+  that `queue.next_soon` occurrence is never replayed or made eligible again;
+  if the student becomes next later in the same round, F-003 transactionally
+  creates a new occurrence with a fresh stable source identity and immutable
+  original facts.
 
 ## Assumptions
 

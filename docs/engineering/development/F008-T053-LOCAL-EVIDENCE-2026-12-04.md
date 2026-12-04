@@ -25,3 +25,11 @@ The latest FCM evidence does not establish provider acceptance, receipt, or noti
 ## Firebase channel diagnostic
 
 The channel names in Dart `firebase_core_platform_interface` 5.4.2 and native `firebase_core` 3.15.0 differ: Dart uses `dev.flutter.pigeon.FirebaseCoreHostApi.initializeCore`, while Android uses `dev.flutter.pigeon.firebase_core_platform_interface.FirebaseCoreHostApi.initializeCore`. The exact official archive matches the local lock and cache; the evidence does not demonstrate cache corruption. A candidate upgrade to `firebase_core` 3.15.2 and interface 6.x remains untested; no upgrade was performed. This finding is diagnostic and does not prove live delivery.
+
+## Continuation results
+
+The subsequent dependency update selected `firebase_core` 5.2.0, `firebase_auth` 7.1.0, and `firebase_messaging` 17.1.0. The user explicitly raised the iOS minimum to 15; an actual iOS build remains deferred. A disposable synthetic Android probe without the INTERNET permission initialized offline. The implementer reported passing the full Flutter unit/widget suite (820 tests), the focused suite (56 tests), Flutter analyze, Dart formatting, and the Android debug app build.
+
+The independently reviewed revised temporary runner used a uniquely named, migrated disposable database, actual backend authentication and token endpoints, and a generated test identity. On 2026-12-04, the live FCM probe recorded provider acceptance at `12:02:24.42557Z`, device receipt at `12:02:24.6942116Z`, and a notification tap callback at `12:02:50.7771684Z`. The run reported completion and `cleanup_verified: true`; the protected ledger had zero entries and the disposable app was absent. The probe does not demonstrate product tap navigation.
+
+Earlier quickstart claims that prior attempts used a migrated database are not supported by the inspected prior runner. The journeys and pre-commit gates remain unfinished. No live deployment was performed, and manager deletion remains unwired. Generated Spec-Kit artifacts were not edited for this report.

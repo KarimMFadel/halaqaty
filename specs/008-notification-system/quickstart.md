@@ -30,6 +30,15 @@ Manager deletion remains disabled and its HTTP path unwired. T047 target-environ
 
 T030 remains complete: Flutter unit/widget and Android emulator evidence passed; iOS native/device delivery is deferred and not validated, and is not an Android gate. T043 remains complete as a disabled/dormant guard. T044 is complete for implementation, tests, and dormant implementation/review only; route activation remains prohibited. T047 remains open. T048 current acceptance is the 2026-12-03 independent review at exact backend revision `d1bdea8a7b86a148102ec268459dc90e192f9bb5`; the 2026-12-02 review applies only to historical backend revision `0ea34ea9251b77f7c55d07329f4d7ca7fd15c7f2`. T048's current acceptance does not substitute for T047, activation, rollout, or release approval. T049, T050, and T051 are complete with 2026-12-03 guard evidence; T052 remains complete. T053 remains open: the Android functional and visual runs below are partial evidence, not complete suite or visual acceptance; real FCM/device receipt is untested. T056/T056.12 remain open.
 
+## Isolated FCM initialization attempts (2026-12-04)
+
+Two isolated attempts were recorded on 2026-12-04, both targeting only emulator `emulator-5556` and using a disposable migrated database plus a generated Firebase test identity. Both successfully cleaned the identity, database, app, and device ledger. The latest attempt records `cleanup_verified=true`.
+
+- The latest attempt recorded `failure_stage=FCM token registration` and `client_stage=firebase_initialize`. A static platform-channel error was recorded as diagnostic evidence only. No Firebase Auth sign-in or token acquisition, provider send or acceptance, device receipt, or notification tap occurred.
+- The prior attempt recorded the same host timeout, but no client stage.
+
+The prior attempt also provides no evidence of any downstream delivery stage. Neither attempt is FCM delivery evidence, and T053 remains unchecked and open. T047 remains open because no deployment target or authorized deployment exists; T056 and T056.12 remain open. Manager deletion remains disabled and its HTTP route remains unwired.
+
 ## Android functional and visual evidence (2026-12-03)
 
 **Functional integration:** From `mobile/`, ran `flutter test` across the 23 `integration_test/*_test.dart` functional files, excluding visual and wave0/wave1/wave2 visual filenames, with `-d emulator-5554 --no-pub --concurrency=1 --reporter expanded`. It exited 0: 29 passed, 10 skipped, 0 failures. Log: `%TEMP%/halaqaty-f008-functional.log`. Skips are prerequisites unavailable in this environment, not passing cases:

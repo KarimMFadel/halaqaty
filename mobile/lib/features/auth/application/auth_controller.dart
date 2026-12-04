@@ -70,6 +70,8 @@ class AuthController extends StateNotifier<AuthState> {
         _firebaseMessaging = firebaseMessaging,
         _secureStorage = secureStorage,
         super(const AuthState()) {
+    // FCM registration tokens remain the backend delivery target, not FIDs.
+    // ignore: deprecated_member_use
     _tokenRefreshSubscription = _firebaseMessaging.onTokenRefresh.listen(
       (_) => unawaited(registerCurrentFcmToken()),
     );
@@ -372,6 +374,7 @@ class AuthController extends StateNotifier<AuthState> {
       var detached = false;
       if (token != null && token.isNotEmpty) {
         try {
+          // ignore: deprecated_member_use
           final fcmToken = await _firebaseMessaging.getToken();
           if (!mounted ||
               state.sessionId != currentSessionID ||
@@ -393,6 +396,7 @@ class AuthController extends StateNotifier<AuthState> {
         return;
       }
       try {
+        // ignore: deprecated_member_use
         await _firebaseMessaging.deleteToken();
         detached = true;
       } catch (_) {
@@ -501,6 +505,7 @@ class AuthController extends StateNotifier<AuthState> {
           _fcmCleanupPending ||
           await _secureStorage.read(key: _fcmCleanupPendingKey) != null;
       if (pending) {
+        // ignore: deprecated_member_use
         await _firebaseMessaging.deleteToken();
         await _clearFcmCleanupPending();
         if (_fcmCleanupPending) throw StateError('cleanup marker unavailable');
@@ -525,6 +530,7 @@ class AuthController extends StateNotifier<AuthState> {
       if (!mounted || !state.isAuthenticated || state.isLoading) return;
       final idToken = firebaseIdToken ?? await _requireFirebaseIDToken();
       if (idToken == null || idToken.isEmpty) return;
+      // ignore: deprecated_member_use
       final fcmToken = await _firebaseMessaging.getToken();
       if (fcmToken == null || fcmToken.isEmpty) return;
       if (!await _markFcmCleanupPending()) return;

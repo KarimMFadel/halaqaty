@@ -80,7 +80,8 @@ class _FakeFirebaseMessaging implements FirebaseMessaging {
   Stream<String> get onTokenRefresh => refreshController.stream;
 
   @override
-  Future<String?> getToken({String? vapidKey}) async {
+  Future<String?> getToken(
+      {String? vapidKey, String? serviceWorkerScriptPath}) async {
     log.add('getToken:$currentToken');
     if (getFails) throw StateError('FCM get failed');
     return currentToken;

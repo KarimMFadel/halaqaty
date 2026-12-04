@@ -181,16 +181,32 @@ Future<void> _assignRole(
   CircleApiClient circles,
   _Credentials actor,
   CircleResponse circle,
-  String userId,
+  _Credentials target,
   CircleRole role,
-) =>
-    circles.assignMemberRole(
+) async {
+  if (role == CircleRole.teacher) {
+    final invitation = await circles.createCircleInvitation(
       firebaseIdToken: actor.token,
       sessionId: actor.sessionId,
       circleId: circle.id,
-      userId: userId,
+      recipientUserId: target.userId,
+      role: role,
+    );
+    await circles.acceptCircleInvitation(
+      firebaseIdToken: target.token,
+      sessionId: target.sessionId,
+      invitationId: invitation.id,
+    );
+  } else {
+    await circles.assignMemberRole(
+      firebaseIdToken: actor.token,
+      sessionId: actor.sessionId,
+      circleId: circle.id,
+      userId: target.userId,
       request: AssignCircleRoleRequest(role: role),
     );
+  }
+}
 
 Future<void> _assertAllProhibitedPairs(
   CircleApiClient circles,
@@ -217,8 +233,8 @@ Future<void> _assertAllProhibitedPairs(
   for (final pair in pairs) {
     // A separate teacher manager sets both target roles, preserving the
     // self-role-change and final-teacher safeguards under test.
-    await _assignRole(circles, operator, circle, supervisor.userId, pair.$2);
-    await _assignRole(circles, operator, circle, teacher.userId, pair.$1);
+    await _assignRole(circles, operator, circle, supervisor, pair.$2);
+    await _assignRole(circles, operator, circle, teacher, pair.$1);
     await _expectDenied(() => _list(chat, teacher, supervisor));
     await _expectDenied(
       () => _send(chat, teacher, supervisor, 'must be denied'),

@@ -1,0 +1,363 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "Queue recovery: current and proposed",
+    "locale": "en",
+    "quality_profile": "showcase",
+    "output": "docs/engineering/design/queue-recovery-reference.html",
+    "repository": {
+      "url": "https://github.com/KarimMFadel/halaqaty.git",
+      "revision": "ed1877e668dd3dd4d309846aabb68aa51003463f",
+      "link_mode": "local-only"
+    }
+  },
+  "lanes": [
+    {
+      "id": "current",
+      "label": "Current behavior"
+    },
+    {
+      "id": "risk",
+      "label": "Current failure and uncertainty",
+      "variant": "exception"
+    },
+    {
+      "id": "proposed",
+      "label": "Proposed: not approved"
+    }
+  ],
+  "phases": [
+    {
+      "id": "start",
+      "label": "Session and queue",
+      "fromCol": 0,
+      "toCol": 1
+    },
+    {
+      "id": "action",
+      "label": "Action or failure",
+      "fromCol": 2,
+      "toCol": 3
+    },
+    {
+      "id": "recovery",
+      "label": "Recovery and decisions",
+      "fromCol": 4,
+      "toCol": 5
+    }
+  ],
+  "mainPath": [
+    "join",
+    "snapshot",
+    "manager",
+    "command",
+    "success"
+  ],
+  "nodes": [
+    {
+      "id": "join",
+      "lane": "current",
+      "col": 0,
+      "type": "frontend",
+      "label": "Join session",
+      "sublabel": "student or manager",
+      "sources": [
+        {
+          "path": "mobile/lib/features/sessions/application/queue_controller.dart",
+          "line": 79,
+          "end_line": 104
+        }
+      ]
+    },
+    {
+      "id": "snapshot",
+      "lane": "current",
+      "col": 1,
+      "type": "backend",
+      "label": "Load queue",
+      "sublabel": "snapshot + realtime",
+      "sources": [
+        {
+          "path": "mobile/lib/features/sessions/application/queue_controller.dart",
+          "line": 79,
+          "end_line": 104
+        }
+      ]
+    },
+    {
+      "id": "manager",
+      "lane": "current",
+      "col": 2,
+      "type": "frontend",
+      "label": "Manager action",
+      "sublabel": "skip, reset, policy",
+      "sources": [
+        {
+          "path": "mobile/lib/features/sessions/application/queue_controller.dart",
+          "line": 372,
+          "end_line": 379
+        }
+      ]
+    },
+    {
+      "id": "command",
+      "lane": "current",
+      "col": 3,
+      "type": "backend",
+      "label": "Send command",
+      "sublabel": "uses saved version",
+      "sources": [
+        {
+          "path": "mobile/lib/features/sessions/application/queue_controller.dart",
+          "line": 186,
+          "end_line": 190
+        },
+        {
+          "path": "mobile/lib/features/sessions/application/queue_controller.dart",
+          "line": 372,
+          "end_line": 392
+        }
+      ]
+    },
+    {
+      "id": "success",
+      "lane": "current",
+      "col": 5,
+      "type": "database",
+      "label": "Updated queue",
+      "sublabel": "response replaces state",
+      "sources": [
+        {
+          "path": "mobile/lib/features/sessions/application/queue_controller.dart",
+          "line": 380,
+          "end_line": 386
+        }
+      ]
+    },
+    {
+      "id": "failed",
+      "lane": "risk",
+      "col": 1,
+      "type": "backend",
+      "label": "Snapshot fails",
+      "sublabel": "error; old data retained",
+      "sources": [
+        {
+          "path": "mobile/lib/features/sessions/application/queue_controller.dart",
+          "line": 396,
+          "end_line": 427
+        }
+      ]
+    },
+    {
+      "id": "stale",
+      "lane": "risk",
+      "col": 2,
+      "type": "security",
+      "label": "Stale queue risk",
+      "sublabel": "action can use old version",
+      "sources": [
+        {
+          "path": "mobile/lib/features/sessions/application/queue_controller.dart",
+          "line": 372,
+          "end_line": 379
+        }
+      ]
+    },
+    {
+      "id": "conflict",
+      "lane": "risk",
+      "col": 3,
+      "type": "security",
+      "label": "Conflict or timeout",
+      "sublabel": "timeout outcome unknown",
+      "sources": [
+        {
+          "path": "mobile/lib/features/sessions/application/queue_controller.dart",
+          "line": 387,
+          "end_line": 392
+        }
+      ]
+    },
+    {
+      "id": "ordering",
+      "lane": "risk",
+      "col": 4,
+      "type": "database",
+      "label": "Ordering gap",
+      "sublabel": "round + policy versions",
+      "sources": [
+        {
+          "path": "docs/contracts/ws_events.md",
+          "line": 69,
+          "end_line": 75
+        },
+        {
+          "path": "backend/internal/queue/queue_queries.go",
+          "line": 578,
+          "end_line": 584
+        }
+      ]
+    },
+    {
+      "id": "refresh",
+      "lane": "proposed",
+      "col": 2,
+      "type": "frontend",
+      "label": "Refresh queue only",
+      "sublabel": "keep old view marked stale",
+      "sources": [
+        {
+          "path": "specs/003-recitation-queue-system/spec.md",
+          "line": 310,
+          "end_line": 320
+        }
+      ]
+    },
+    {
+      "id": "review",
+      "lane": "proposed",
+      "col": 3,
+      "type": "frontend",
+      "label": "Review changes",
+      "sublabel": "round, entry, policy",
+      "sources": [
+        {
+          "path": "specs/003-recitation-queue-system/spec.md",
+          "line": 319,
+          "end_line": 321
+        }
+      ]
+    },
+    {
+      "id": "confirm",
+      "lane": "proposed",
+      "col": 4,
+      "type": "security",
+      "label": "Confirm again?",
+      "sublabel": "manager chooses",
+      "sources": [
+        {
+          "path": "specs/003-recitation-queue-system/spec.md",
+          "line": 319,
+          "end_line": 321
+        }
+      ]
+    },
+    {
+      "id": "send",
+      "lane": "proposed",
+      "col": 5,
+      "type": "backend",
+      "label": "Submit once",
+      "sublabel": "never auto-replay",
+      "sources": [
+        {
+          "path": "mobile/lib/features/sessions/application/queue_controller.dart",
+          "line": 372,
+          "end_line": 392
+        }
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "from": "join",
+      "to": "snapshot"
+    },
+    {
+      "from": "snapshot",
+      "to": "manager"
+    },
+    {
+      "from": "manager",
+      "to": "command"
+    },
+    {
+      "from": "command",
+      "to": "success",
+      "label": "success"
+    },
+    {
+      "from": "snapshot",
+      "to": "failed",
+      "label": "load fails",
+      "role": "error"
+    },
+    {
+      "from": "failed",
+      "to": "stale"
+    },
+    {
+      "from": "command",
+      "to": "conflict",
+      "label": "409 / timeout",
+      "role": "error"
+    },
+    {
+      "from": "conflict",
+      "to": "ordering",
+      "label": "freshness uncertain"
+    },
+    {
+      "from": "failed",
+      "to": "refresh",
+      "label": "proposed"
+    },
+    {
+      "from": "conflict",
+      "to": "refresh",
+      "label": "proposed",
+      "role": "branch"
+    },
+    {
+      "from": "refresh",
+      "to": "review",
+      "label": "fresh data"
+    },
+    {
+      "from": "review",
+      "to": "confirm"
+    },
+    {
+      "from": "confirm",
+      "to": "send",
+      "label": "explicit confirm"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "amber",
+      "title": "Team recommendation: availability",
+      "items": [
+        "Keep reset, skip and policy entry points available to open recovery; wait for fresh state before submission.",
+        "FR-016 interpretation requires requirements reconciliation; ending the session stays independent."
+      ]
+    },
+    {
+      "dot": "violet",
+      "title": "Team recommendation: confirmation",
+      "items": [
+        "Confirm again after conflict, uncertain outcome or material change; ordinary actions remain unchanged.",
+        "Timeout may have committed: show outcome unknown and never automatically replay."
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "Engineering blocker",
+      "items": [
+        "Verify ordering across round lifecycle and separate policy versions before relying on a snapshot.",
+        "Current 409 refresh is implemented; automatic recovery after every failed snapshot is not established."
+      ]
+    },
+    {
+      "dot": "cyan",
+      "title": "How to read",
+      "items": [
+        "Top: behavior in the committed queue controller. Bottom: a proposal for discussion, not an implemented feature.",
+        "Sources link to the pinned revision; the UI/UX worktree contains uncommitted changes."
+      ]
+    }
+  ]
+}

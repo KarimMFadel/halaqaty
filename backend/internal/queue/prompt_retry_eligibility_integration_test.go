@@ -55,6 +55,7 @@ func TestQueueRetrySuppressesOccurrenceInvalidatedDuringBackoff(t *testing.T) {
 		t.Fatal(err)
 	}
 	notices := notifications.NewRepository(f.repo.pool)
+	disableQueuePromptQuietHours(t, ctx, notices, recipient)
 	events, err := f.repo.ClaimDueOutboxEvents(ctx, 10)
 	if err != nil {
 		t.Fatal(err)

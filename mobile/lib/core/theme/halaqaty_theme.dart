@@ -12,14 +12,17 @@ abstract final class HalaqatyColors {
   /// Primary light variant for light-mode containers.
   static const Color primaryLight = Color(0xFF4CB368);
 
-  /// Primary dark variant for light-mode text and focus states.
+  /// Primary dark variant for light-mode focus states.
   static const Color primaryDark = Color(0xFF0F5627);
 
-  /// Garden dusk dark-mode primary and its readable foreground.
-  static const Color darkPrimary = Color(0xFFB5C9AE);
-  static const Color darkOnPrimary = Color(0xFF20291F);
-  static const Color darkPrimaryContainer = Color(0xFF354638);
-  static const Color darkOnPrimaryContainer = Color(0xFFD9E5D4);
+  /// Text/icons on the light primary container (#4CB368) — 5.83:1.
+  static const Color onPrimaryContainerLight = Color(0xFF062B14);
+
+  /// Dark-mode green primary and its readable foreground.
+  static const Color darkPrimary = Color(0xFF75CE8D);
+  static const Color darkOnPrimary = Color(0xFF102419);
+  static const Color darkPrimaryContainer = Color(0xFF303439);
+  static const Color darkOnPrimaryContainer = Color(0xFFF4F5F6);
 
   /// Secondary — Quranic Gold (accent only, never large fills).
   static const Color secondary = Color(0xFFD4A574);
@@ -30,13 +33,12 @@ abstract final class HalaqatyColors {
   // Token amendment 2026-09-22 (UI review, F-019 Wave 2): the
   // secondaryContainer/onSecondaryContainer pairs measured 2.96:1 in both
   // schemes and dark onPrimary 3.34:1 — below the 4.5:1 text-on-fill floor.
-  // The light scheme keeps its contrast-safe gold roles. Garden dusk below
-  // defines separate muted roles for dark appearance.
+  // Dark appearance uses separate roles.
 
   /// Text/icons on the light secondary container (#E8C8A0) — 8.16:1.
   static const Color onSecondaryContainerLight = Color(0xFF3F2E1B);
 
-  /// Garden dusk gold roles for the dark appearance.
+  /// Muted gold roles for the dark appearance.
   static const Color darkSecondary = Color(0xFFD6C08A);
   static const Color darkOnSecondary = Color(0xFF302A1F);
   static const Color darkSecondaryContainer = Color(0xFF493F2C);
@@ -54,20 +56,20 @@ abstract final class HalaqatyColors {
 
   // Neutrals (light, dark) per DESIGN.md.
   static const Color surfaceLight = Color(0xFFFFFFFF);
-  static const Color surfaceDark = Color(0xFF202722);
+  static const Color surfaceDark = Color(0xFF25282C);
   static const Color surfaceVariantLight = Color(0xFFF5F5F5);
-  static const Color surfaceVariantDark = Color(0xFF28312B);
+  static const Color surfaceVariantDark = Color(0xFF303439);
   static const Color backgroundLight = Color(0xFFF8F6F0);
-  static const Color backgroundDark = Color(0xFF151816);
+  static const Color backgroundDark = Color(0xFF191B1E);
   static const Color neutralLight = Color(0xFF616161);
-  static const Color neutralDark = Color(0xFFB3BCB2);
+  static const Color neutralDark = Color(0xFFC5C9CE);
   static const Color outlineLight = Color(0xFF79747E);
-  static const Color outlineDark = Color(0xFF7C877D);
+  static const Color outlineDark = Color(0xFF899097);
   static const Color outlineVariantLight = Color(0xFFCAC7D0);
-  static const Color outlineVariantDark = Color(0xFF465047);
+  static const Color outlineVariantDark = Color(0xFF454A50);
 
   static const Color onSurfaceLight = Color(0xFF1C1C1E);
-  static const Color onSurfaceDark = Color(0xFFE6E9E3);
+  static const Color onSurfaceDark = Color(0xFFF4F5F6);
 }
 
 /// Font family names declared in `pubspec.yaml`.
@@ -88,13 +90,23 @@ ThemeData halaqatyLightTheme() => _buildTheme(_lightScheme);
 /// Builds the Halaqaty dark theme (per DESIGN.md dark column).
 ThemeData halaqatyDarkTheme() => _buildTheme(_darkScheme);
 
+/// Keeps the focus border visible on dark tonal button fills.
+WidgetStateProperty<BorderSide?>? tonalButtonFocusSide(BuildContext context) {
+  final scheme = Theme.of(context).colorScheme;
+  if (scheme.brightness == Brightness.light) return null;
+  return WidgetStateProperty.resolveWith((states) =>
+      states.contains(WidgetState.focused)
+          ? BorderSide(color: scheme.onSurface, width: 2)
+          : null);
+}
+
 final ColorScheme _lightScheme = ColorScheme.light(
   primary: HalaqatyColors.primary,
   onPrimary: Colors.white,
   primaryContainer: HalaqatyColors.primaryLight,
-  onPrimaryContainer: HalaqatyColors.primaryDark,
+  onPrimaryContainer: HalaqatyColors.onPrimaryContainerLight,
   secondary: HalaqatyColors.secondary,
-  onSecondary: Colors.white,
+  onSecondary: HalaqatyColors.onSecondaryContainerLight,
   secondaryContainer: HalaqatyColors.secondaryLight,
   onSecondaryContainer: HalaqatyColors.onSecondaryContainerLight,
   error: HalaqatyColors.errorLight,
@@ -117,6 +129,13 @@ final ColorScheme _darkScheme = ColorScheme.dark(
   onSecondaryContainer: HalaqatyColors.darkOnSecondaryContainer,
   error: HalaqatyColors.errorDark,
   surface: HalaqatyColors.surfaceDark,
+  surfaceDim: HalaqatyColors.backgroundDark,
+  surfaceBright: HalaqatyColors.surfaceVariantDark,
+  surfaceContainerLowest: HalaqatyColors.backgroundDark,
+  surfaceContainerLow: HalaqatyColors.surfaceDark,
+  surfaceContainer: HalaqatyColors.surfaceDark,
+  surfaceContainerHigh: HalaqatyColors.surfaceVariantDark,
+  surfaceTint: Colors.transparent,
   onSurface: HalaqatyColors.onSurfaceDark,
   surfaceContainerHighest: HalaqatyColors.surfaceVariantDark,
   onSurfaceVariant: HalaqatyColors.neutralDark,
@@ -210,7 +229,15 @@ ThemeData _buildTheme(ColorScheme scheme) {
       style: FilledButton.styleFrom(
         minimumSize: const Size(64, 48),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-      ).copyWith(side: focusedSide),
+      ).copyWith(
+        side: WidgetStateProperty.resolveWith(
+            (states) => states.contains(WidgetState.focused)
+                ? BorderSide(
+                    color: isLight ? scheme.onSurface : scheme.onPrimary,
+                    width: 2,
+                  )
+                : null),
+      ),
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
@@ -235,10 +262,22 @@ ThemeData _buildTheme(ColorScheme scheme) {
     ),
     navigationBarTheme: NavigationBarThemeData(
       backgroundColor: scheme.surface,
-      indicatorColor: scheme.secondaryContainer,
-      labelTextStyle: const WidgetStatePropertyAll(
-        TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
-      ),
+      indicatorColor: isLight ? scheme.secondaryContainer : scheme.primary,
+      iconTheme: isLight
+          ? null
+          : WidgetStateProperty.resolveWith((states) => IconThemeData(
+              color: states.contains(WidgetState.selected)
+                  ? scheme.onPrimary
+                  : scheme.onSurfaceVariant)),
+      labelTextStyle: WidgetStateProperty.resolveWith((states) => TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+            color: isLight
+                ? null
+                : states.contains(WidgetState.selected)
+                    ? scheme.onSurface
+                    : scheme.onSurfaceVariant,
+          )),
     ),
   );
 }

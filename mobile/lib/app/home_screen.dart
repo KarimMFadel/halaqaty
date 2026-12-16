@@ -52,7 +52,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final displayName = auth.user?.displayName?.trim();
     final avatarInitial = displayName == null || displayName.isEmpty
         ? (isRtl ? '؟' : '?')
-        : String.fromCharCode(displayName.runes.first).toUpperCase();
+        : displayName.characters.first.toUpperCase();
     return Scaffold(
       appBar: AppBar(
         centerTitle: false,
@@ -72,7 +72,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               child: const SizedBox(
                 width: 32,
                 height: 32,
-                child: Center(child: HalaqatyLogo(size: 20)),
+                child: Center(
+                    child: ExcludeSemantics(child: HalaqatyLogo(size: 20))),
               ),
             ),
             const SizedBox(width: 8),
@@ -107,9 +108,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                       scheme.primary.withValues(alpha: 0.1),
                       scheme.surface,
                     ),
-              foregroundColor: scheme.brightness == Brightness.dark
-                  ? scheme.onPrimaryContainer
-                  : scheme.primary,
+              foregroundColor: scheme.primary,
               child: Text(avatarInitial),
             ),
           ),
@@ -167,6 +166,34 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 ],
               ),
               const SizedBox(height: 24),
+              if (calendarState.status == CalendarStatus.error) ...[
+                Semantics(
+                  liveRegion: true,
+                  child: Card(
+                    key: const Key('homeCalendarError'),
+                    child: Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(nextSession == null
+                              ? (isRtl
+                                  ? 'تعذّر تحميل التقويم. حاول مرة أخرى لمعرفة جلساتك القادمة.'
+                                  : 'Could not load the calendar. Retry to see your upcoming sessions.')
+                              : (isRtl
+                                  ? 'تعذّر تحديث التقويم. قد تكون الجلسة المعروضة غير محدثة.'
+                                  : 'Could not refresh the calendar. The session shown may be out of date.')),
+                          TextButton(
+                            onPressed: calendar.load,
+                            child: Text(isRtl ? 'إعادة المحاولة' : 'Retry'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+              ],
               if (nextSession != null)
                 _NextSessionCard(
                   item: nextSession,
@@ -176,31 +203,36 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               SectionHeader(
                 title: isRtl ? 'وصول سريع' : 'Quick access',
               ),
-              Row(
-                children: [
-                  Expanded(
-                    child: _QuickActionCard(
-                      key: const Key('homeQuickDiscover'),
-                      icon: Icons.search,
-                      label: isRtl ? 'اكتشاف حلقة' : 'Discover a circle',
-                      onTap: () => context.go('/circles'),
+              LayoutBuilder(builder: (context, constraints) {
+                final stacked = constraints.maxWidth < 500 &&
+                    MediaQuery.textScalerOf(context).scale(1) >= 1.5;
+                final discover = _QuickActionCard(
+                  key: const Key('homeQuickDiscover'),
+                  icon: Icons.search,
+                  label: isRtl ? 'اكتشاف حلقة' : 'Discover a circle',
+                  onTap: () => context.go('/circles'),
+                );
+                final invite = _QuickActionCard(
+                  key: const Key('homeQuickInvite'),
+                  icon: Icons.link,
+                  label: isRtl ? 'رابط الدعوة' : 'Invite link',
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const CircleJoinScreen(),
                     ),
                   ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: _QuickActionCard(
-                      key: const Key('homeQuickInvite'),
-                      icon: Icons.link,
-                      label: isRtl ? 'رابط الدعوة' : 'Invite link',
-                      onTap: () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => const CircleJoinScreen(),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
+                );
+                return stacked
+                    ? Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [discover, const SizedBox(height: 8), invite],
+                      )
+                    : Row(children: [
+                        Expanded(child: discover),
+                        const SizedBox(width: 8),
+                        Expanded(child: invite),
+                      ]);
+              }),
               const SizedBox(height: 24),
               SectionHeader(
                 title: isRtl ? 'حلقاتي' : 'My circles',
@@ -211,7 +243,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               ),
               if (state.isLoading && state.myCircles.isEmpty)
                 const HalaqatyLoading(key: Key('homeLoading')),
-              if (!state.isLoading && state.myCircles.isEmpty)
+              if (!state.isLoading &&
+                  state.myCircles.isEmpty &&
+                  state.myCirclesFailure == null)
                 EmptyStateCard(
                   key: const Key('homeNoCircles'),
                   title: isRtl ? 'لا توجد حلقات بعد' : 'No circles yet',
@@ -272,9 +306,7 @@ class _QuickActionCard extends StatelessWidget {
                   height: 36,
                   child: Icon(
                     icon,
-                    color: scheme.brightness == Brightness.dark
-                        ? scheme.onPrimaryContainer
-                        : scheme.primary,
+                    color: scheme.primary,
                   ),
                 ),
               ),
@@ -282,8 +314,7 @@ class _QuickActionCard extends StatelessWidget {
               Expanded(
                 child: Text(
                   label,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
+                  overflow: TextOverflow.visible,
                   style: Theme.of(context).textTheme.labelLarge,
                 ),
               ),
@@ -468,29 +499,29 @@ class _CircleCard extends StatelessWidget {
                     width: 36,
                     height: 36,
                     child: Center(
-                      child: Text(
-                        key: Key('homeCircleInitial-${circle.id}'),
-                        circle.name.isEmpty
-                            ? '•'
-                            : String.fromCharCode(circle.name.runes.first),
-                        style:
-                            Theme.of(context).textTheme.titleMedium?.copyWith(
-                                  color: scheme.brightness == Brightness.dark
-                                      ? scheme.onPrimaryContainer
-                                      : scheme.primary,
-                                ),
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          key: Key('homeCircleInitial-${circle.id}'),
+                          circle.name.isEmpty
+                              ? '•'
+                              : circle.name.characters.first,
+                          style:
+                              Theme.of(context).textTheme.titleMedium?.copyWith(
+                                    color: scheme.primary,
+                                  ),
+                        ),
                       ),
                     ),
                   ),
                 ),
-                title: CircleNameText(name: circle.name),
+                title: CircleNameText(name: circle.name, maxLines: null),
                 subtitle:
                     circle.description == null || circle.description!.isEmpty
                         ? null
                         : Text(
                             circle.description!,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
+                            overflow: TextOverflow.visible,
                           ),
                 // Material mirrors this direction-aware icon once for RTL.
                 trailing: const Icon(Icons.chevron_right),

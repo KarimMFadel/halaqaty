@@ -444,12 +444,38 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('Retry'), findsOneWidget);
+      expect(
+        find.ancestor(
+          of: find.text('We cannot reach the server right now'),
+          matching: find.byWidgetPredicate((widget) =>
+              widget is Semantics && widget.properties.liveRegion == true),
+        ),
+        findsOneWidget,
+      );
       expect(stub.loadCalls, 1);
 
       await tester.tap(find.text('Retry'));
       await tester.pump();
 
       expect(stub.loadCalls, 2);
+    });
+
+    testWidgets('Arabic load error is a live region with retry',
+        (tester) async {
+      const message = 'تعذر تحميل الملف الشخصي';
+      await tester.pumpWidget(_buildLocalizedScreen(
+        _StubProfileNotifier(loadErrorMessage: message),
+      ));
+      await tester.pump();
+      expect(find.text('إعادة المحاولة'), findsOneWidget);
+      expect(
+        find.ancestor(
+          of: find.text(message),
+          matching: find.byWidgetPredicate((widget) =>
+              widget is Semantics && widget.properties.liveRegion == true),
+        ),
+        findsOneWidget,
+      );
     });
 
     testWidgets('English preferred language renders the form LTR',
@@ -517,6 +543,14 @@ void main() {
       expect(stub.updateCalled, isTrue);
       expect(
         find.text('Could not save. Check your connection and retry.'),
+        findsOneWidget,
+      );
+      expect(
+        find.ancestor(
+          of: find.text('Could not save. Check your connection and retry.'),
+          matching: find.byWidgetPredicate((widget) =>
+              widget is Semantics && widget.properties.liveRegion == true),
+        ),
         findsOneWidget,
       );
       expect(

@@ -48,16 +48,33 @@ class _NotificationPreferencesScreenState
         leading: BackButton(onPressed: () => context.pop()),
         title: Text(rtl ? 'إعدادات الإشعارات' : 'Notification settings'),
       ),
-      body: state.isLoading && preferences == null
+      body: preferences == null && !state.hasError
           ? const Center(child: CircularProgressIndicator())
           : preferences == null
               ? Center(
-                  child: TextButton(
-                    onPressed: () => ref
-                        .read(
-                            notificationPreferencesControllerProvider.notifier)
-                        .load(),
-                    child: Text(rtl ? 'إعادة المحاولة' : 'Retry'),
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Semantics(
+                          liveRegion: true,
+                          child: Text(
+                            rtl
+                                ? 'تعذّر تحميل إعدادات الإشعارات.'
+                                : 'Could not load notification settings.',
+                            textAlign: TextAlign.center,
+                          ),
+                        ),
+                        TextButton(
+                          onPressed: () => ref
+                              .read(notificationPreferencesControllerProvider
+                                  .notifier)
+                              .load(),
+                          child: Text(rtl ? 'إعادة المحاولة' : 'Retry'),
+                        ),
+                      ],
+                    ),
                   ),
                 )
               : ListView(

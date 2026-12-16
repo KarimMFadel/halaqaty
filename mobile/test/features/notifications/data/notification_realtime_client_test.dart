@@ -142,7 +142,7 @@ void main() {
       addTearDown(subscription.cancel);
 
       // Ticket carries the shared authenticated headers.
-      await Future<void>.delayed(const Duration(milliseconds: 100));
+      await until(() => sockets.isNotEmpty);
       expect(ticketRequests, hasLength(1));
       expect(ticketRequests.single.value('Authorization'),
           'Bearer firebase-token');

@@ -22,6 +22,7 @@ class NotificationHistoryScreen extends ConsumerStatefulWidget {
 
 class _NotificationHistoryScreenState
     extends ConsumerState<NotificationHistoryScreen> {
+  final _pendingReads = <String>{};
   @override
   void initState() {
     super.initState();
@@ -51,14 +52,30 @@ class _NotificationHistoryScreenState
 
     final Widget body;
     if (state.items.isNotEmpty) {
-      body = _historyList(state, isRtl);
+      body = Column(
+        children: [
+          if (state.failure != null)
+            MaterialBanner(
+              content: Text(isRtl
+                  ? 'حدث خطأ في الإشعارات. حدّث القائمة للتحقق من حالتها.'
+                  : 'Something went wrong with notifications. Refresh the list to check its current state.'),
+              actions: [
+                TextButton(
+                  onPressed: () => ref
+                      .read(notificationHistoryControllerProvider.notifier)
+                      .load(),
+                  child: Text(isRtl ? 'تحديث القائمة' : 'Refresh list'),
+                ),
+              ],
+            ),
+          Expanded(child: _historyList(state, isRtl)),
+        ],
+      );
     } else {
       switch (state.status) {
         case NotificationHistoryStatus.loading:
           body = const HalaqatyLoading(key: Key('notificationHistoryLoading'));
         case NotificationHistoryStatus.error:
-          // Keep the empty-frame copy in the error frame but add the safe
-          // retry affordance (mapped copy, no raw exception text).
           body = ListView(
             children: [
               Padding(
@@ -67,7 +84,9 @@ class _NotificationHistoryScreenState
                   children: [
                     EmptyStateCard(
                       key: const Key('notificationHistoryRetry'),
-                      title: emptyTitle,
+                      title: isRtl
+                          ? 'تعذّر تحميل الإشعارات'
+                          : 'Could not load notifications',
                       hint: errorHint,
                     ),
                     TextButton(
@@ -82,11 +101,36 @@ class _NotificationHistoryScreenState
             ],
           );
         case NotificationHistoryStatus.ready:
-        case NotificationHistoryStatus.unavailable:
           body = EmptyStateCard(
             key: const Key('notificationHistoryEmpty'),
             title: emptyTitle,
             hint: emptyHint,
+          );
+        case NotificationHistoryStatus.unavailable:
+          body = ListView(
+            children: [
+              Semantics(
+                liveRegion: true,
+                child: EmptyStateCard(
+                  key: const Key('notificationHistoryUnavailable'),
+                  title: isRtl
+                      ? 'الإشعارات غير متاحة حالياً'
+                      : 'Notifications are unavailable',
+                  hint: isRtl
+                      ? 'حاول مجدداً بعد استعادة الجلسة.'
+                      : 'Try again when your session is available.',
+                ),
+              ),
+              Center(
+                child: TextButton(
+                  key: const Key('notificationHistoryUnavailableRetry'),
+                  onPressed: () => ref
+                      .read(notificationHistoryControllerProvider.notifier)
+                      .load(),
+                  child: Text(retryLabel),
+                ),
+              ),
+            ],
           );
       }
     }
@@ -170,10 +214,17 @@ class _NotificationHistoryScreenState
             if (auth.status != AuthStatus.authenticated || sessionId == null) {
               return;
             }
-            final markedRead = await ref
-                .read(notificationHistoryControllerProvider.notifier)
-                .markRead(item.id);
+            if (!_pendingReads.add(item.id)) return;
+            final bool markedRead;
+            try {
+              markedRead = await ref
+                  .read(notificationHistoryControllerProvider.notifier)
+                  .markRead(item.id);
+            } finally {
+              _pendingReads.remove(item.id);
+            }
             if (!context.mounted ||
+                ModalRoute.of(context)?.isCurrent != true ||
                 ref.read(authControllerProvider).status !=
                     AuthStatus.authenticated ||
                 ref.read(authControllerProvider).sessionId != sessionId) {
@@ -199,7 +250,7 @@ class _NotificationHistoryScreenState
                   child: Icon(
                     Icons.fiber_manual_record,
                     size: 10,
-                    color: scheme.secondaryContainer,
+                    color: scheme.primary,
                     semanticLabel: isRtl ? 'غير مقروء' : 'Unread',
                   ),
                 ),

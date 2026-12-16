@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:halaqaty_mobile/core/theme/halaqaty_theme.dart';
 import 'package:halaqaty_mobile/features/notifications/application/notification_history_controller.dart';
 import 'package:halaqaty_mobile/features/notifications/data/notification_repository.dart';
 import 'package:halaqaty_mobile/features/notifications/domain/notification_models.dart';
@@ -48,6 +49,7 @@ class _SeededHubController extends NotificationHistoryController {
   int _loadMoreCalls;
   int markAllCalls = 0;
   bool markReadSucceeds = true;
+  bool recoverOnLoad = false;
   Completer<bool>? markReadBarrier;
   final markedReadIds = <String>[];
 
@@ -69,6 +71,12 @@ class _SeededHubController extends NotificationHistoryController {
   @override
   Future<void> load() async {
     _seedLoadCalls++;
+    if (recoverOnLoad) {
+      state = state.copyWith(
+        status: NotificationHistoryStatus.ready,
+        clearFailure: true,
+      );
+    }
   }
 
   @override
@@ -94,20 +102,24 @@ NotificationHistoryState _seed({
   String? nextCursor,
   int? unreadCount,
   NotificationHistoryStatus status = NotificationHistoryStatus.ready,
+  NotificationHistoryFailure? failure,
 }) =>
     NotificationHistoryState(
       items: items ?? const [],
       nextCursor: nextCursor,
       unreadCount: unreadCount,
       status: status,
+      failure: failure,
     );
 
 /// Pumps the history screen inside the RTL app direction with the seeded
 /// hub provider override.
 Future<void> _pumpScreen(
   WidgetTester tester,
-  _SeededHubController hub,
-) async {
+  _SeededHubController hub, {
+  ThemeData? theme,
+  TextDirection direction = TextDirection.rtl,
+}) async {
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
@@ -117,8 +129,9 @@ Future<void> _pumpScreen(
         notificationHistoryControllerProvider.overrideWith((ref) => hub),
       ],
       child: MaterialApp(
+        theme: theme,
         builder: (context, child) =>
-            Directionality(textDirection: TextDirection.rtl, child: child!),
+            Directionality(textDirection: direction, child: child!),
         home: NotificationHistoryScreen(),
       ),
     ),
@@ -161,6 +174,63 @@ Future<void> _pumpBellWithRouter(
 }
 
 void main() {
+  for (final result in [true, false]) {
+    testWidgets('pending mark-read does not interrupt settings ($result)',
+        (tester) async {
+      final hub = _SeededHubController(_seed(
+          items: [_item(id: 'invitation-1', type: 'circle_invitation')],
+          unreadCount: 1))
+        ..markReadBarrier = Completer<bool>();
+      final router = GoRouter(initialLocation: '/notifications', routes: [
+        GoRoute(
+            path: '/notifications',
+            builder: (_, __) => const NotificationHistoryScreen()),
+        GoRoute(
+            path: '/notification-settings',
+            builder: (_, __) => const Scaffold(key: Key('settingsRoute'))),
+        GoRoute(
+            path: '/my-invitations',
+            builder: (_, __) => const Scaffold(key: Key('myInvitationsRoute'))),
+      ]);
+      await tester.pumpWidget(ProviderScope(overrides: [
+        notificationHistoryControllerProvider.overrideWith((_) => hub),
+        authControllerProvider.overrideWith((_) => StubAuthNotifier(
+            initialState: const AuthState(
+                status: AuthStatus.authenticated, sessionId: 'account-a'))),
+      ], child: MaterialApp.router(routerConfig: router)));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('notificationItem-invitation-1')));
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('notificationSettingsButton')));
+      await tester.pumpAndSettle();
+      hub.markReadBarrier!.complete(result);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('settingsRoute')), findsOneWidget);
+      expect(find.byKey(const Key('myInvitationsRoute')), findsNothing);
+      expect(find.byType(SnackBar), findsNothing);
+    });
+  }
+  testWidgets(
+      'duplicate pending mark-read is blocked and failure permits retry',
+      (tester) async {
+    final hub = _SeededHubController(_seed(
+        items: [_item(id: 'invitation-1', type: 'circle_invitation')],
+        unreadCount: 1))
+      ..markReadBarrier = Completer<bool>();
+    await _pumpScreen(tester, hub);
+    final row = find.byKey(const Key('notificationItem-invitation-1'));
+    await tester.tap(row);
+    await tester.tap(row);
+    expect(hub.markedReadIds, ['invitation-1']);
+    hub.markReadBarrier!.complete(false);
+    await tester.pump();
+    hub.markReadBarrier = null;
+    hub.markReadSucceeds = false;
+    await tester.tap(row);
+    await tester.pump();
+    expect(hub.markedReadIds, ['invitation-1', 'invitation-1']);
+  });
+
   testWidgets(
       'switching accounts during mark-read does not open old invitation',
       (tester) async {
@@ -332,6 +402,34 @@ void main() {
     expect(find.text('25/10/2026'), findsNWidgets(2));
   });
 
+  testWidgets(
+      'unread marker contrasts with scaffold in both themes and directions',
+      (tester) async {
+    for (final theme in [halaqatyLightTheme(), halaqatyDarkTheme()]) {
+      for (final direction in TextDirection.values) {
+        final hub = _SeededHubController(_seed(
+          items: [_item(id: 'n-1', type: 'session_started')],
+          unreadCount: 1,
+        ));
+        await _pumpScreen(tester, hub, theme: theme, direction: direction);
+        final marker =
+            tester.widget<Icon>(find.byIcon(Icons.fiber_manual_record));
+        final scaffold = tester.widget<Scaffold>(find.byType(Scaffold));
+        final foreground = marker.color!.computeLuminance();
+        final background =
+            (scaffold.backgroundColor ?? theme.scaffoldBackgroundColor)
+                .computeLuminance();
+        final contrast = foreground > background
+            ? (foreground + 0.05) / (background + 0.05)
+            : (background + 0.05) / (foreground + 0.05);
+        expect(contrast, greaterThanOrEqualTo(3));
+        expect(marker.semanticLabel,
+            direction == TextDirection.rtl ? 'غير مقروء' : 'Unread');
+        await tester.pumpWidget(const SizedBox.shrink());
+      }
+    }
+  });
+
   testWidgets('empty state shows the branded empty card without retry',
       (tester) async {
     final hub = _SeededHubController(_seed(unreadCount: 0));
@@ -342,6 +440,39 @@ void main() {
     expect(find.text('إعادة المحاولة'), findsNothing);
   });
 
+  testWidgets('unavailable history does not claim notifications are empty',
+      (tester) async {
+    for (final direction in [TextDirection.rtl, TextDirection.ltr]) {
+      final hub = _SeededHubController(_seed(
+        status: NotificationHistoryStatus.unavailable,
+      ));
+      await _pumpScreen(tester, hub, direction: direction);
+      expect(
+        find.text(direction == TextDirection.rtl
+            ? 'الإشعارات غير متاحة حالياً'
+            : 'Notifications are unavailable'),
+        findsOneWidget,
+      );
+      expect(find.byKey(const Key('notificationHistoryEmpty')), findsNothing);
+      expect(
+        find.ancestor(
+          of: find.byKey(const Key('notificationHistoryUnavailable')),
+          matching: find.byWidgetPredicate((widget) =>
+              widget is Semantics && widget.properties.liveRegion == true),
+        ),
+        findsOneWidget,
+      );
+      hub.recoverOnLoad = true;
+      await tester
+          .tap(find.byKey(const Key('notificationHistoryUnavailableRetry')));
+      await tester.pump();
+      expect(find.byKey(const Key('notificationHistoryEmpty')), findsOneWidget);
+      expect(find.byKey(const Key('notificationHistoryUnavailable')),
+          findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
+    }
+  });
+
   testWidgets('error state maps to safe copy with the retry affordance',
       (tester) async {
     final hub = _SeededHubController(_seed(
@@ -350,12 +481,37 @@ void main() {
     await _pumpScreen(tester, hub);
 
     expect(find.byKey(const Key('notificationHistoryRetry')), findsOneWidget);
+    expect(find.text('لا توجد إشعارات بعد'), findsNothing);
+    expect(find.text('تعذّر تحميل الإشعارات'), findsOneWidget);
     expect(find.text('إعادة المحاولة'), findsOneWidget);
     expect(hub.loadCalls, 1);
 
     await tester.tap(find.text('إعادة المحاولة'));
     await tester.pump();
     expect(hub.loadCalls, 2);
+  });
+
+  testWidgets(
+      'existing notifications remain visible after an error and refresh',
+      (tester) async {
+    final hub = _SeededHubController(_seed(
+      items: [_item(id: 'n-1', type: 'session_started')],
+      unreadCount: 1,
+      failure: NotificationHistoryFailure.network,
+    ));
+    await _pumpScreen(tester, hub);
+
+    expect(find.byKey(const Key('notificationItem-n-1')), findsOneWidget);
+    expect(find.text('حدث خطأ في الإشعارات. حدّث القائمة للتحقق من حالتها.'),
+        findsOneWidget);
+    hub.recoverOnLoad = true;
+    await tester.tap(find.text('تحديث القائمة'));
+    await tester.pump();
+
+    expect(hub.loadCalls, 2);
+    expect(find.byKey(const Key('notificationItem-n-1')), findsOneWidget);
+    expect(find.text('حدث خطأ في الإشعارات. حدّث القائمة للتحقق من حالتها.'),
+        findsNothing);
   });
 
   testWidgets('load more appears only with a cursor and records the call',

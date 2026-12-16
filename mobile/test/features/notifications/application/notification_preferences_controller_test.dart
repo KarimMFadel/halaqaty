@@ -12,6 +12,46 @@ import 'package:halaqaty_mobile/features/notifications/presentation/notification
 import '../../../helpers/stub_auth_notifier.dart';
 
 void main() {
+  for (final rtl in [false, true]) {
+    testWidgets('explains a load failure and retries (${rtl ? 'RTL' : 'LTR'})',
+        (tester) async {
+      final repository = _PreferencesRepository(_preferences(enabled: true))
+        ..failNextLoad = true;
+      await tester.pumpWidget(ProviderScope(
+        overrides: [
+          authControllerProvider.overrideWith((_) => StubAuthNotifier()),
+          notificationRepositoryProvider.overrideWithValue(repository),
+          notificationCredentialsProvider.overrideWithValue(_Credentials()),
+        ],
+        child: MaterialApp(
+          theme: rtl ? ThemeData.dark() : ThemeData.light(),
+          home: Directionality(
+            textDirection: rtl ? TextDirection.rtl : TextDirection.ltr,
+            child: const NotificationPreferencesScreen(),
+          ),
+        ),
+      ));
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      expect(
+        find.text(rtl
+            ? 'تعذّر تحميل إعدادات الإشعارات.'
+            : 'Could not load notification settings.'),
+        findsNothing,
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text(rtl
+            ? 'تعذّر تحميل إعدادات الإشعارات.'
+            : 'Could not load notification settings.'),
+        findsOneWidget,
+      );
+      await tester.tap(find.text(rtl ? 'إعادة المحاولة' : 'Retry'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('quietHoursEnabled')), findsOneWidget);
+    });
+  }
+
   testWidgets('settings reload when the authenticated account changes',
       (tester) async {
     final auth = StubAuthNotifier(
@@ -289,6 +329,7 @@ class _PreferencesRepository implements NotificationRepository {
   _PreferencesRepository(this.preferences);
 
   NotificationPreferences preferences;
+  bool failNextLoad = false;
   Map<String, NotificationPreferences>? bySession;
   Map<String, Completer<NotificationPreferences>>? barriers;
   UpdateNotificationPreferencesRequest? lastRequest;
@@ -301,6 +342,10 @@ class _PreferencesRepository implements NotificationRepository {
     required String sessionId,
   }) async {
     requestedSessions.add(sessionId);
+    if (failNextLoad) {
+      failNextLoad = false;
+      throw Exception('load failed');
+    }
     if (!requestStarted.isCompleted) requestStarted.complete();
     final barrier = barriers?[sessionId];
     if (barrier != null) return barrier.future;

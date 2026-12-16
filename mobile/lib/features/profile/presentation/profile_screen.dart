@@ -124,12 +124,22 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                   .surfaceContainerHighest,
                               child: ListTile(
                                 leading: CircleAvatar(
-                                  backgroundColor: Theme.of(context)
-                                      .colorScheme
-                                      .secondaryContainer,
+                                  backgroundColor:
+                                      Theme.of(context).brightness ==
+                                              Brightness.dark
+                                          ? Theme.of(context)
+                                              .colorScheme
+                                              .primaryContainer
+                                          : Theme.of(context)
+                                              .colorScheme
+                                              .secondaryContainer,
                                   foregroundColor: Theme.of(context)
-                                      .colorScheme
-                                      .onSecondaryContainer,
+                                              .brightness ==
+                                          Brightness.dark
+                                      ? Theme.of(context).colorScheme.primary
+                                      : Theme.of(context)
+                                          .colorScheme
+                                          .onSecondaryContainer,
                                   child: const Icon(Icons.person_outline),
                                 ),
                                 title: Text(
@@ -502,10 +512,13 @@ class _LoadError extends StatelessWidget {
             Icon(Icons.cloud_off_outlined,
                 size: 48, color: scheme.onSurfaceVariant),
             const SizedBox(height: 16),
-            Text(
-              message,
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.bodyLarge,
+            Semantics(
+              liveRegion: true,
+              child: Text(
+                message,
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.bodyLarge,
+              ),
             ),
             const SizedBox(height: 16),
             OutlinedButton(
@@ -571,21 +584,24 @@ class _InlineError extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Icon(Icons.error_outline, color: scheme.error),
-        const SizedBox(width: 8),
-        Expanded(
-          child: Text(
-            message,
-            style: Theme.of(context)
-                .textTheme
-                .bodyMedium
-                ?.copyWith(color: scheme.error),
+    return Semantics(
+      liveRegion: true,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(Icons.error_outline, color: scheme.error),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              message,
+              style: Theme.of(context)
+                  .textTheme
+                  .bodyMedium
+                  ?.copyWith(color: scheme.error),
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }

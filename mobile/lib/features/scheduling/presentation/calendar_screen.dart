@@ -72,7 +72,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
           timezone: timezone,
         ),
         if (state.status == CalendarStatus.error)
-          _OfflineBanner(rtl: rtl, onRetry: _reload),
+          _RefreshErrorBanner(rtl: rtl, onRetry: _reload),
         ...state.items.map((item) => _CalendarItemCard(
               item: item,
               rtl: rtl,
@@ -193,8 +193,8 @@ class _LoadError extends StatelessWidget {
       );
 }
 
-class _OfflineBanner extends StatelessWidget {
-  const _OfflineBanner({required this.rtl, required this.onRetry});
+class _RefreshErrorBanner extends StatelessWidget {
+  const _RefreshErrorBanner({required this.rtl, required this.onRetry});
 
   final bool rtl;
   final VoidCallback onRetry;
@@ -202,9 +202,10 @@ class _OfflineBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Card(
         child: ListTile(
-          leading: const Icon(Icons.cloud_off_outlined),
-          title: Text(
-              rtl ? 'غير متصل — بيانات قديمة' : 'Offline — showing saved data'),
+          leading: const Icon(Icons.sync_problem),
+          title: Text(rtl
+              ? 'تعذر تحديث التقويم — تظهر آخر البيانات المحمّلة'
+              : 'Could not refresh — showing last loaded data'),
           trailing: IconButton(
             tooltip: rtl ? 'تحديث' : 'Refresh',
             onPressed: onRetry,

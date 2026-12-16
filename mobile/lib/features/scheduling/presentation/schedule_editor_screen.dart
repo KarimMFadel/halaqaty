@@ -365,7 +365,7 @@ class _StaleBanner extends StatelessWidget {
       ),
       child: Row(
         children: [
-          Icon(Icons.cloud_off_outlined, color: scheme.onSecondaryContainer),
+          Icon(Icons.sync_problem, color: scheme.onSecondaryContainer),
           const SizedBox(width: 12),
           Expanded(
             child: Text(
@@ -1286,8 +1286,8 @@ abstract final class _Labels {
   static const goneEn = 'This circle is no longer available';
   static const retryAr = 'إعادة المحاولة';
   static const retryEn = 'Retry';
-  static const staleAr = 'غير متصل — يتم عرض آخر مواعيد محفوظة';
-  static const staleEn = 'Offline — showing the last loaded schedule';
+  static const staleAr = 'تعذر التحديث — يتم عرض آخر مواعيد محمّلة';
+  static const staleEn = 'Could not refresh — showing the last loaded schedule';
   static const saveSuccessAr = 'تم حفظ الموعد';
   static const saveSuccessEn = 'Schedule saved';
   static const defaultTitleAr = 'جلسة الحلقة';

@@ -127,7 +127,11 @@ class _EntryRow extends StatelessWidget {
                 container: true,
                 label: labels.position(entry.position),
                 child: ExcludeSemantics(
-                  child: Text('${entry.position}. ', style: rowStyle),
+                  child: Text('${entry.position}. ',
+                      style: Theme.of(context).brightness == Brightness.dark
+                          ? rowStyle?.copyWith(
+                              color: Theme.of(context).colorScheme.primary)
+                          : rowStyle),
                 ),
               ),
               Expanded(child: Text(entry.studentName, style: rowStyle)),
@@ -170,7 +174,11 @@ class _MyEntryRow extends StatelessWidget {
                 liveRegion: true,
                 label: labels.yourPosition(entry.position),
                 child: ExcludeSemantics(
-                  child: Text('${entry.position}. ', style: rowStyle),
+                  child: Text('${entry.position}. ',
+                      style: Theme.of(context).brightness == Brightness.dark
+                          ? rowStyle?.copyWith(
+                              color: Theme.of(context).colorScheme.primary)
+                          : rowStyle),
                 ),
               ),
               Expanded(child: Text(entry.studentName, style: rowStyle)),

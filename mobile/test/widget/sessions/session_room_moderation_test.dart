@@ -12,6 +12,54 @@ import 'package:halaqaty_mobile/features/sessions/data/session_api_client.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/session_room_screen.dart';
 
 void main() {
+  testWidgets('dark participants show an initial and preserve raised hand',
+      (tester) async {
+    await tester.pumpWidget(_app(ModerationSessionApi(),
+        realtime: RecordingRealtimeClient(),
+        canStart: true,
+        isModerator: false,
+        direction: TextDirection.ltr,
+        dark: true));
+    await tester.tap(find.text('Start session'));
+    await tester.pumpAndSettle();
+    expect(find.text('أ'), findsOneWidget);
+    expect(find.byIcon(Icons.pan_tool), findsOneWidget);
+  });
+
+  testWidgets('dark compact participant initials preserve graphemes',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(320, 800));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    for (final direction in TextDirection.values) {
+      await tester.pumpWidget(const SizedBox.shrink());
+      final api = ModerationSessionApi()
+        ..participantsOverride = const [
+          SessionParticipant(
+              userId: 'one',
+              displayName: '👩‍👩‍👧‍👦 Family',
+              role: CircleRole.student,
+              isCurrentlyPresent: true),
+          SessionParticipant(
+              userId: 'two',
+              displayName: '',
+              role: CircleRole.student,
+              isCurrentlyPresent: true),
+        ];
+      await tester.pumpWidget(_app(api,
+          realtime: RecordingRealtimeClient(),
+          canStart: true,
+          isModerator: false,
+          direction: direction,
+          dark: true,
+          textScale: 2));
+      await tester.tap(find.text(
+          direction == TextDirection.rtl ? 'بدء الجلسة' : 'Start session'));
+      await tester.pumpAndSettle();
+      expect(find.text('👩‍👩‍👧‍👦'), findsOneWidget);
+      expect(find.text('?'), findsOneWidget);
+    }
+  });
+
   testWidgets(
       'moderator sees lock, mute-all, remove and end controls in RTL with hand state',
       (tester) async {
@@ -147,7 +195,9 @@ Widget _app(SessionApiClient api,
         {required RecordingRealtimeClient realtime,
         required bool canStart,
         required bool isModerator,
-        required TextDirection direction}) =>
+        required TextDirection direction,
+        bool dark = false,
+        double textScale = 1}) =>
     ProviderScope(
       overrides: [
         sessionRoomControllerProvider('session-1').overrideWith(
@@ -160,6 +210,12 @@ Widget _app(SessionApiClient api,
         ),
       ],
       child: MaterialApp(
+        theme: dark ? ThemeData.dark() : ThemeData.light(),
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context)
+              .copyWith(textScaler: TextScaler.linear(textScale)),
+          child: child!,
+        ),
         home: Directionality(
           textDirection: direction,
           child: SessionRoomScreen(sessionId: 'session-1', canStart: canStart),

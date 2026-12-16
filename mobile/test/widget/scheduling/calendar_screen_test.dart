@@ -136,6 +136,49 @@ void main() {
     expect(find.text('Tajweed Circle'), findsOneWidget);
   });
 
+  for (final rtl in [false, true]) {
+    testWidgets(
+        'failed refresh retains calendar and offers accurate retry ($rtl)',
+        (tester) async {
+      var requests = 0;
+      final dio = _calendarDio([_item()], onRequest: (options, handler) {
+        requests++;
+        if (requests == 2) {
+          handler.reject(DioException(
+            requestOptions: options,
+            response:
+                Response<dynamic>(requestOptions: options, statusCode: 500),
+          ));
+        } else {
+          handler.resolve(Response<Map<String, dynamic>>(
+            requestOptions: options,
+            statusCode: 200,
+            data: {
+              'items': [_item()],
+              'warnings': {'warnings': []}
+            },
+          ));
+        }
+      });
+      await tester.pumpWidget(_buildScreen(dio, rtl: rtl));
+      await tester.pumpAndSettle();
+      final container = ProviderScope.containerOf(
+          tester.element(find.byType(CalendarScreen)));
+      container.read(calendarControllerProvider.notifier).load();
+      await tester.pumpAndSettle();
+      expect(find.text('Tajweed Circle'), findsOneWidget);
+      expect(
+          find.text(rtl
+              ? 'تعذر تحديث التقويم — تظهر آخر البيانات المحمّلة'
+              : 'Could not refresh — showing last loaded data'),
+          findsOneWidget);
+      await tester.tap(find.byTooltip(rtl ? 'تحديث' : 'Refresh'));
+      await tester.pumpAndSettle();
+      expect(requests, 3);
+      expect(find.text('Tajweed Circle'), findsOneWidget);
+    });
+  }
+
   testWidgets('navigates to earlier and later months', (tester) async {
     final requestedMonths = <String>[];
     final dio = _calendarDio([_item()], onRequest: (options, handler) {

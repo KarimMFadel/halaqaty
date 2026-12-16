@@ -83,8 +83,18 @@ class QueueManagerPanel extends StatelessWidget {
               : 'No students in the prepared round'),
         if (queue?.lifecycle == 'prepared')
           for (final student in preorder)
-            Text('${student.position}. ${student.studentName}',
-                key: Key('queuePrepared-${student.studentId}')),
+            Text.rich(
+              TextSpan(children: [
+                TextSpan(
+                  text: '${student.position}. ',
+                  style: Theme.of(context).brightness == Brightness.dark
+                      ? TextStyle(color: Theme.of(context).colorScheme.primary)
+                      : null,
+                ),
+                TextSpan(text: student.studentName),
+              ]),
+              key: Key('queuePrepared-${student.studentId}'),
+            ),
         if (selected != null) ...[
           const SizedBox(height: 8),
           Semantics(
@@ -112,7 +122,11 @@ class QueueManagerPanel extends StatelessWidget {
                     container: true,
                     label: labels.entryLabel(entry.position),
                     child: ExcludeSemantics(
-                      child: Text('${entry.position}. '),
+                      child: Text('${entry.position}. ',
+                          style: Theme.of(context).brightness == Brightness.dark
+                              ? TextStyle(
+                                  color: Theme.of(context).colorScheme.primary)
+                              : null),
                     ),
                   ),
                   Text(entry.studentName),

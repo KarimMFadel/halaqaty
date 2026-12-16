@@ -1,9 +1,20 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:halaqaty_mobile/core/theme/halaqaty_theme.dart';
 import 'package:halaqaty_mobile/features/sessions/data/queue_api_client.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/queue/queue_manager_panel.dart';
 
 void main() {
+  testWidgets('dark queue positions use the green accent', (tester) async {
+    await tester.pumpWidget(_panel(
+        direction: TextDirection.ltr,
+        theme: halaqatyDarkTheme(),
+        queue: _queueState(entryStatus: 'waiting'),
+        actions: []));
+    expect(tester.widget<Text>(find.text('1. ')).style?.color,
+        halaqatyDarkTheme().colorScheme.primary);
+  });
+
   testWidgets(
       'RTL manager panel exposes Arabic queue controls, status, and turn announcement',
       (tester) async {
@@ -226,11 +237,13 @@ void main() {
 
 Widget _panel({
   required TextDirection direction,
+  ThemeData? theme,
   required QueueState? queue,
   required List<String> actions,
   QueueManagerPanelStatus status = QueueManagerPanelStatus.ready,
 }) =>
     MaterialApp(
+      theme: theme,
       home: Directionality(
         textDirection: direction,
         child: Scaffold(

@@ -431,6 +431,29 @@ void main() {
     }
   });
 
+  testWidgets('student queue errors are announced in both directions',
+      (tester) async {
+    final semantics = tester.ensureSemantics();
+    for (final direction in TextDirection.values) {
+      final fixture = await _pumpManagerRoom(
+        tester,
+        isManager: false,
+        direction: direction,
+      );
+      addTearDown(fixture.queue.dispose);
+      await fixture.queue.requestOptOut();
+      await tester.pump();
+
+      final message = direction == TextDirection.rtl
+          ? 'تعذر تأكيد تحديث قائمة التلاوة'
+          : 'Could not confirm the queue update';
+      expect(find.text(message), findsOneWidget);
+      expect(tester.getSemantics(find.text(message)),
+          matchesSemantics(label: message, isLiveRegion: true));
+    }
+    semantics.dispose();
+  });
+
   testWidgets('reset dialog warns that current round progress is discarded',
       (tester) async {
     final fixture =
@@ -590,6 +613,15 @@ class _DialogQueueApi extends QueueApiClient {
   bool rejectPolicy = false;
   int queueVersion = 1;
   int policyVersion = 1;
+
+  @override
+  Future<OptOutResult> optOut({
+    required String token,
+    required String sessionId,
+    required String liveSessionId,
+    String? idempotencyKey,
+  }) async =>
+      throw StateError('request outcome unknown');
 
   @override
   Future<QueueState> reorder({

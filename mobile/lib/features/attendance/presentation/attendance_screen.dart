@@ -101,9 +101,16 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
       key: Key('attendance-${record.userId}'),
       child: ListTile(
         leading: CircleAvatar(
-          backgroundColor: scheme.secondaryContainer,
-          foregroundColor: scheme.onSecondaryContainer,
-          child: Icon(Icons.person_outline, color: scheme.onSecondaryContainer),
+          backgroundColor: (scheme.brightness == Brightness.dark
+              ? scheme.primaryContainer
+              : scheme.secondaryContainer),
+          foregroundColor: (scheme.brightness == Brightness.dark
+              ? scheme.primary
+              : scheme.onSecondaryContainer),
+          child: Icon(Icons.person_outline,
+              color: (scheme.brightness == Brightness.dark
+                  ? scheme.primary
+                  : scheme.onSecondaryContainer)),
         ),
         title: Text(name),
         subtitle: Column(

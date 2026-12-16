@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:halaqaty_mobile/core/design/halaqaty_components.dart';
+import 'package:halaqaty_mobile/core/theme/halaqaty_theme.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 import 'package:halaqaty_mobile/features/circles/application/circle_detail_controller.dart';
 import 'package:halaqaty_mobile/features/circles/data/circle_api_client.dart';
@@ -129,6 +130,7 @@ Widget _buildScreen(
   bool rtl = false,
   bool canManage = true,
   bool isArchived = false,
+  bool dark = false,
 }) {
   return ProviderScope(
     overrides: [
@@ -136,6 +138,7 @@ Widget _buildScreen(
           .overrideWith((_) => stub),
     ],
     child: MaterialApp(
+      theme: dark ? halaqatyDarkTheme() : halaqatyLightTheme(),
       home: Directionality(
         textDirection: rtl ? TextDirection.rtl : TextDirection.ltr,
         child: ScheduleEditorScreen(
@@ -205,6 +208,42 @@ Future<void> _selectAnchorWeekday(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets('dark weekday chips retain readable labels and keyboard focus',
+      (tester) async {
+    for (final rtl in [false, true]) {
+      await tester.pumpWidget(const SizedBox.shrink());
+      final stub = _StubScheduleController(initialState: _readyWith([]));
+      await tester.pumpWidget(_buildScreen(stub, rtl: rtl, dark: true));
+      await tester.pumpAndSettle();
+      await _openCreateForm(tester);
+      final chip = find.byKey(const Key('scheduleWeekday-1'));
+      await tester.ensureVisible(chip);
+      for (var selected in [false, true]) {
+        final widget = tester.widget<FilterChip>(chip);
+        if (widget.selected != selected) {
+          await tester.tap(chip);
+          await tester.pumpAndSettle();
+        }
+        final label = find.descendant(of: chip, matching: find.byType(Text));
+        final context = tester.element(label.first);
+        final color = DefaultTextStyle.of(context).style.color!;
+        final scheme = Theme.of(context).colorScheme;
+        final background =
+            selected ? scheme.secondaryContainer : scheme.surface;
+        final l1 = color.computeLuminance();
+        final l2 = background.computeLuminance();
+        final contrast =
+            (l1 > l2 ? l1 + .05 : l2 + .05) / (l1 > l2 ? l2 + .05 : l1 + .05);
+        expect(contrast, greaterThanOrEqualTo(4.5));
+      }
+      final node = Focus.of(tester.element(
+          find.descendant(of: chip, matching: find.byType(Text)).first));
+      node.requestFocus();
+      await tester.pumpAndSettle();
+      expect(node.hasFocus, isTrue);
+    }
+  });
+
   group('ScheduleEditorScreen states', () {
     testWidgets('shows branded loading while the list loads', (tester) async {
       final stub = _StubScheduleController(
@@ -281,7 +320,7 @@ void main() {
 
       expect(find.byKey(const Key('scheduleStaleBanner')), findsOneWidget);
       expect(
-        find.text('Offline — showing the last loaded schedule'),
+        find.text('Could not refresh — showing the last loaded schedule'),
         findsOneWidget,
       );
       expect(find.byKey(const Key('scheduleCard-sched-1')), findsOneWidget);
@@ -289,6 +328,30 @@ void main() {
       expect(find.byKey(const Key('scheduleEdit-sched-1')), findsNothing);
       expect(find.byKey(const Key('scheduleRetryButton')), findsOneWidget);
     });
+
+    for (final rtl in [false, true]) {
+      testWidgets('non-network stale schedule offers neutral retry ($rtl)',
+          (tester) async {
+        final stub = _StubScheduleController(
+          initialState: ScheduleEditorState(
+            status: ScheduleListStatus.error,
+            failure: ScheduleFailure.unknown,
+            schedules: [_entry()],
+          ),
+        );
+        await tester.pumpWidget(_buildScreen(stub, rtl: rtl));
+        await tester.pump();
+        expect(
+            find.text(rtl
+                ? 'تعذر التحديث — يتم عرض آخر مواعيد محمّلة'
+                : 'Could not refresh — showing the last loaded schedule'),
+            findsOneWidget);
+        expect(find.byKey(const Key('scheduleEdit-sched-1')), findsNothing);
+        await tester.tap(find.byKey(const Key('scheduleRetryButton')));
+        await tester.pump();
+        expect(stub.loadCalls, 2);
+      });
+    }
 
     testWidgets(
         'a loaded entry shows title, times, zone, circle identity and '

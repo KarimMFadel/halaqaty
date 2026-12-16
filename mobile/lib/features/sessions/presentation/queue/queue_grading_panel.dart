@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:halaqaty_mobile/core/theme/halaqaty_theme.dart';
 import 'package:halaqaty_mobile/features/sessions/data/queue_api_client.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/session_ui_labels.dart';
 
@@ -92,6 +93,8 @@ class _QueueGradingPanelState extends State<QueueGradingPanel> {
                   // selection is visible, not semantics-only.
                   child: _grade == grade
                       ? FilledButton.tonal(
+                          style:
+                              ButtonStyle(side: tonalButtonFocusSide(context)),
                           onPressed: () => setState(() => _grade = grade),
                           child: ExcludeSemantics(
                               child: Text(labels.grade(grade))),

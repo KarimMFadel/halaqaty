@@ -12,6 +12,94 @@ import 'package:halaqaty_mobile/features/sessions/data/session_api_client.dart';
 const _liveSessionId = 'live-session-1';
 
 void main() {
+  test('initial snapshot failure blocks manager action until event refresh',
+      () async {
+    final realtime = _FakeRealtimeClient();
+    final queueApi = _FakeQueueApiClient([_queueState(version: 1)])
+      ..failedGetQueueCalls.add(1);
+    final controller = _queueController(queueApi, realtime);
+    addTearDown(controller.dispose);
+
+    await controller.connect(_liveSessionId);
+    expect(controller.state.status, QueueControllerStatus.error);
+    expect(controller.state.queue, isNull);
+    expect(controller.state.errorMessage, contains('snapshot failed'));
+    await controller.advance();
+    expect(queueApi.advanceCalls, 0);
+
+    realtime.emit(const QueueChangeEvent(
+      sessionId: _liveSessionId,
+      eventId: 'recovery-event',
+      version: 1,
+      type: 'queue.advanced',
+    ));
+    await Future<void>.delayed(Duration.zero);
+
+    expect(controller.state.status, QueueControllerStatus.ready);
+    expect(controller.state.errorMessage, isNull);
+    expect(controller.state.queue?.version, 1);
+    await controller.advance();
+    expect(queueApi.advanceCalls, 1);
+  });
+
+  test('failed gap refresh retains snapshot and later event refresh recovers',
+      () async {
+    final realtime = _FakeRealtimeClient();
+    final queueApi = _FakeQueueApiClient([
+      _queueState(version: 1),
+      _queueState(version: 2),
+      _queueState(version: 3),
+    ])
+      ..failedGetQueueCalls.add(2);
+    final controller = _queueController(queueApi, realtime);
+    addTearDown(controller.dispose);
+    await controller.connect(_liveSessionId);
+
+    realtime.emit(QueueStateEvent(
+      sessionId: _liveSessionId,
+      eventId: 'gap',
+      queue: _queueState(version: 3),
+    ));
+    await Future<void>.delayed(Duration.zero);
+    expect(controller.state.status, QueueControllerStatus.error);
+    expect(controller.state.queue?.version, 1);
+
+    realtime.emit(const QueueChangeEvent(
+      sessionId: _liveSessionId,
+      eventId: 'recovery',
+      version: 3,
+      type: 'queue.advanced',
+    ));
+    await Future<void>.delayed(Duration.zero);
+    expect(controller.state.status, QueueControllerStatus.ready);
+    expect(controller.state.errorMessage, isNull);
+    expect(controller.state.queue?.version, 3);
+  });
+
+  test('manager advance after failed refresh sends retained snapshot version',
+      () async {
+    final realtime = _FakeRealtimeClient();
+    final queueApi = _FakeQueueApiClient([_queueState(version: 1)])
+      ..failedGetQueueCalls.add(2)
+      ..advanceFailure = StateError('advance failed');
+    final controller = _queueController(queueApi, realtime);
+    addTearDown(controller.dispose);
+    await controller.connect(_liveSessionId);
+
+    realtime.emit(QueueStateEvent(
+      sessionId: _liveSessionId,
+      eventId: 'gap',
+      queue: _queueState(version: 3),
+    ));
+    await Future<void>.delayed(Duration.zero);
+    expect(controller.state.status, QueueControllerStatus.error);
+    expect(controller.state.queue?.version, 1);
+
+    await controller.advance();
+    expect(queueApi.advanceCalls, 1);
+    expect(queueApi.lastAdvanceVersion, 1);
+  });
+
   test('connect loads the authoritative queue snapshot', () async {
     final queueApi = _FakeQueueApiClient([_queueState(version: 1)]);
     final controller = _queueController(queueApi, _FakeRealtimeClient());
@@ -699,9 +787,11 @@ class _FakeQueueApiClient extends QueueApiClient {
 
   final List<QueueState> snapshots;
   int getQueueCalls = 0;
+  final Set<int> failedGetQueueCalls = {};
   int? blockedGetQueueCall;
   Completer<void>? getQueueBlock;
   int advanceCalls = 0;
+  int? lastAdvanceVersion;
   Object? advanceFailure;
   int completeCalls = 0;
   Object? completeFailure;
@@ -723,6 +813,7 @@ class _FakeQueueApiClient extends QueueApiClient {
   }) async {
     getQueueCalls++;
     final call = getQueueCalls;
+    if (failedGetQueueCalls.contains(call)) throw StateError('snapshot failed');
     if (call == blockedGetQueueCall) await getQueueBlock?.future;
     final snapshotIndex =
         call <= snapshots.length ? call - 1 : snapshots.length - 1;
@@ -751,6 +842,7 @@ class _FakeQueueApiClient extends QueueApiClient {
     String? idempotencyKey,
   }) async {
     advanceCalls++;
+    lastAdvanceVersion = expectedVersion;
     final failure = advanceFailure;
     if (failure != null) throw failure;
     return snapshots.last;

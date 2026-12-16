@@ -1,9 +1,19 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:halaqaty_mobile/core/theme/halaqaty_theme.dart';
 import 'package:halaqaty_mobile/features/sessions/data/queue_api_client.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/queue/queue_student_panel.dart';
 
 void main() {
+  testWidgets('dark queue positions use the green accent', (tester) async {
+    await tester.pumpWidget(
+        _panel(direction: TextDirection.ltr, theme: halaqatyDarkTheme()));
+    for (final number in ['1. ', '2. ']) {
+      expect(tester.widget<Text>(find.text(number)).style?.color,
+          halaqatyDarkTheme().colorScheme.primary);
+    }
+  });
+
   testWidgets(
       'shows the durable student position and hides manager controls (RTL + LTR)',
       (tester) async {
@@ -222,6 +232,7 @@ void main() {
 
 Widget _panel({
   required TextDirection direction,
+  ThemeData? theme,
   List<String> actions = const [],
   QueueState? queue,
   QueueEntry? myEntry,
@@ -231,6 +242,7 @@ Widget _panel({
   queue ??= _queueState();
   myEntry ??= _myEntry();
   return MaterialApp(
+    theme: theme,
     home: Directionality(
       textDirection: direction,
       child: Scaffold(

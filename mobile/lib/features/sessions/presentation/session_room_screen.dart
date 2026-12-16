@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:halaqaty_mobile/core/design/halaqaty_components.dart';
+import 'package:halaqaty_mobile/core/theme/halaqaty_theme.dart';
 import 'package:halaqaty_mobile/features/circles/data/circle_api_client.dart';
 import 'package:halaqaty_mobile/features/chat/presentation/chat_ui_labels.dart';
 import 'package:halaqaty_mobile/features/chat/presentation/group_chat_screen.dart';
@@ -299,6 +300,20 @@ class SessionRoomScreen extends ConsumerWidget {
                           _studentOptOutStatus(queueState.optOutFeedback),
                       onRequestOptOut: controller.requestQueueOptOut,
                     ),
+                    if (queueState.actionErrorMessage != null)
+                      Semantics(
+                        liveRegion: true,
+                        child: Text(
+                          rtl
+                              ? 'تعذر تأكيد تحديث قائمة التلاوة'
+                              : 'Could not confirm the queue update',
+                          style: Theme.of(context)
+                              .textTheme
+                              .bodyMedium
+                              ?.copyWith(
+                                  color: Theme.of(context).colorScheme.error),
+                        ),
+                      ),
                   ],
                   if (showRoomControls) ...[
                     const SizedBox(height: 8),
@@ -1326,7 +1341,17 @@ class _ParticipantList extends StatelessWidget {
                     child: Icon(Icons.pan_tool,
                         color: Theme.of(context).colorScheme.primary),
                   )
-                : null,
+                : Theme.of(context).brightness == Brightness.dark
+                    ? ExcludeSemantics(
+                        child: CircleAvatar(
+                          foregroundColor:
+                              Theme.of(context).colorScheme.primary,
+                          child: Text(participant.displayName.isEmpty
+                              ? '?'
+                              : participant.displayName.characters.first),
+                        ),
+                      )
+                    : null,
             title: Text(participant.displayName),
             subtitle: Text(_roleLabel(participant.role, rtl)),
             trailing: isModerator
@@ -1398,12 +1423,14 @@ class _RoomControls extends StatelessWidget {
         ),
         if (state.isModerator) ...[
           FilledButton.tonal(
+            style: ButtonStyle(side: tonalButtonFocusSide(context)),
             onPressed: onToggleLock,
             child: Text(state.isLocked
                 ? (rtl ? SessionUiLabels.unlockSession : 'Unlock session')
                 : (rtl ? SessionUiLabels.lockSession : 'Lock session')),
           ),
           FilledButton.tonal(
+            style: ButtonStyle(side: tonalButtonFocusSide(context)),
             onPressed: onMuteAll,
             child: Text(rtl ? SessionUiLabels.muteAll : 'Mute all'),
           ),

@@ -1,64 +1,74 @@
-"""Regenerate native Rub el Hizb PNGs from the geometry in assets/brand/logo.svg.
+"""Generate native PNGs from the courtyard SVGs. Requires Pillow.
 
-Run with Python and Pillow: python tool/generate_brand_assets.py
+Run from mobile/: python tool/generate_brand_assets.py
 """
-
 import json
+import re
 from pathlib import Path
+from xml.etree import ElementTree
 
 from PIL import Image, ImageDraw
 
-
 ROOT = Path(__file__).resolve().parents[1]
-EMERALD = (27, 126, 60)
-LIGHT_EMERALD = (76, 179, 104)
-WHITE = (255, 255, 255)
+SVG = ROOT / "assets/brand"
+EMERALD = (27, 126, 60, 255)
+WHITE = (255, 255, 255, 255)
 
 
-def draw_mark(size, color, background=None, scale=0.86):
-    """Rasterize the approved two squares and central circle with antialiasing."""
+def sample_path(path):
+    """Sample the SVG's absolute M, L, C and Z commands."""
+    tokens = iter(re.findall(r"[A-Za-z]|-?\d+(?:\.\d+)?", path))
+    points = []
+    current = (0.0, 0.0)
+    for command in tokens:
+        if command in ("M", "L"):
+            current = (float(next(tokens)), float(next(tokens)))
+            points.append(current)
+        elif command == "C":
+            x1, y1, x2, y2, x3, y3 = (float(next(tokens)) for _ in range(6))
+            x0, y0 = current
+            for step in range(1, 33):
+                t = step / 32
+                u = 1 - t
+                points.append((u**3*x0 + 3*u*u*t*x1 + 3*u*t*t*x2 + t**3*x3,
+                               u**3*y0 + 3*u*u*t*y1 + 3*u*t*t*y2 + t**3*y3))
+            current = (x3, y3)
+        elif command != "Z":
+            raise ValueError(f"Unsupported SVG command: {command}")
+    return points
+
+
+def draw_mark(size, source, background=None, scale=1, monochrome=None):
+    """Sample SVG curves at high resolution, then downsample for clean edges."""
     factor = 4
-    canvas = Image.new(
-        "RGBA", (size * factor, size * factor),
-        (*background, 255) if background else (0, 0, 0, 0),
-    )
+    canvas = Image.new("RGBA", (size * factor, size * factor), background or (0, 0, 0, 0))
     draw = ImageDraw.Draw(canvas)
-    unit = size * factor * scale / 100
-    center = size * factor / 2
-
-    def point(x, y):
-        return (center + (x - 50) * unit, center + (y - 50) * unit)
-
-    width = round(7 * unit)
-    square = [point(24, 24), point(76, 24), point(76, 76), point(24, 76)]
-    diamond = [point(50, 13.23), point(86.77, 50), point(50, 86.77), point(13.23, 50)]
-    for vertices in (square, diamond):
-        draw.line(vertices + vertices[:1], fill=(*color, 255), width=width, joint="curve")
-    draw.ellipse([point(40, 40), point(60, 60)], outline=(*color, 255), width=width)
+    for element in ElementTree.parse(source).getroot():
+        if not element.tag.endswith("path"):
+            continue
+        points = [((x * scale / 100 + (1-scale)/2) * size * factor,
+                   (y * scale / 100 + (1-scale)/2) * size * factor)
+                  for x, y in sample_path(element.attrib["d"])]
+        draw.polygon(points, fill=monochrome or element.attrib["fill"])
     return canvas.resize((size, size), Image.Resampling.LANCZOS)
 
 
 def main():
     ios = ROOT / "ios/Runner/Assets.xcassets"
     icon_dir = ios / "AppIcon.appiconset"
-    icon_set = json.loads((icon_dir / "Contents.json").read_text(encoding="utf-8"))
-    for entry in icon_set["images"]:
-        points = float(entry["size"].split("x")[0])
-        pixels = round(points * int(entry["scale"][0]))
-        draw_mark(pixels, WHITE, EMERALD).convert("RGB").save(icon_dir / entry["filename"])
+    for entry in json.loads((icon_dir / "Contents.json").read_text(encoding="utf-8"))["images"]:
+        pixels = round(float(entry["size"].split("x")[0]) * int(entry["scale"][0]))
+        draw_mark(pixels, SVG / "logo.svg", EMERALD, .8, WHITE).convert("RGB").save(icon_dir / entry["filename"])
 
     android = ROOT / "android/app/src/main/res"
-    for density, pixels in (("mdpi", 48), ("hdpi", 72), ("xhdpi", 96),
-                            ("xxhdpi", 144), ("xxxhdpi", 192)):
-        draw_mark(pixels, WHITE, EMERALD).save(android / f"mipmap-{density}/ic_launcher.png")
+    for density, pixels in (("mdpi", 48), ("hdpi", 72), ("xhdpi", 96), ("xxhdpi", 144), ("xxxhdpi", 192)):
+        draw_mark(pixels, SVG / "logo.svg", EMERALD, .8, WHITE).save(android / f"mipmap-{density}/ic_launcher.png")
 
-    launch_dir = ios / "LaunchImage.imageset"
+    launch = ios / "LaunchImage.imageset"
     for scale, suffix in ((1, ""), (2, "@2x"), (3, "@3x")):
-        pixels = 128 * scale
-        draw_mark(pixels, EMERALD, scale=1).save(launch_dir / f"LaunchImage{suffix}.png")
-        draw_mark(pixels, LIGHT_EMERALD, scale=1).save(
-            launch_dir / f"LaunchImage{suffix}-dark.png"
-        )
+        for dark in (False, True):
+            source = SVG / ("logo_dark.svg" if dark else "logo.svg")
+            draw_mark(128 * scale, source).save(launch / f"LaunchImage{suffix}{'-dark' if dark else ''}.png")
 
 
 if __name__ == "__main__":

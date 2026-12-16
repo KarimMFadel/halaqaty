@@ -82,7 +82,7 @@ class HalaqatyLoading extends StatelessWidget {
   }
 }
 
-/// The Halaqaty logo (Rub el Hizb).
+/// The Halaqaty Andalusian courtyard mark.
 class HalaqatyLogo extends StatelessWidget {
   const HalaqatyLogo({super.key, this.size = 64, this.monochrome = false});
 
@@ -98,7 +98,11 @@ class HalaqatyLogo extends StatelessWidget {
       label: 'Halaqaty',
       image: true,
       child: SvgPicture.asset(
-        monochrome ? 'assets/brand/logo_monochrome.svg' : halaqatyLogoAsset,
+        monochrome
+            ? 'assets/brand/logo_monochrome.svg'
+            : Theme.of(context).brightness == Brightness.dark
+                ? 'assets/brand/logo_dark.svg'
+                : halaqatyLogoAsset,
         width: size,
         height: size,
         fit: BoxFit.contain,

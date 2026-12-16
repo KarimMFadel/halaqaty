@@ -176,17 +176,45 @@ class HalaqatySplash extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isRtl = Directionality.of(context) == TextDirection.rtl;
+    final reduceMotion = MediaQuery.disableAnimationsOf(context) ||
+        MediaQuery.accessibleNavigationOf(context);
+    const logo = HalaqatyLogo(size: 128);
     return Scaffold(
       body: Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
+        child: Stack(
+          alignment: Alignment.center,
           children: [
-            const HalaqatyLogo(size: 96),
-            const SizedBox(height: 32),
-            CircularProgressIndicator(
-              key: const Key('authInitializing'),
-              semanticsLabel:
-                  isRtl ? 'جارٍ التحقق من جلستك' : 'Checking your session',
+            if (reduceMotion)
+              logo
+            else
+              TweenAnimationBuilder<double>(
+                tween: Tween(begin: 0.98, end: 1),
+                duration: const Duration(milliseconds: 400),
+                curve: Curves.easeOut,
+                child: logo,
+                builder: (context, scale, child) =>
+                    Transform.scale(scale: scale, child: child),
+              ),
+            Padding(
+              padding: const EdgeInsets.only(top: 228),
+              child: SizedBox(
+                width: 36,
+                height: 36,
+                child: reduceMotion
+                    ? Semantics(
+                        key: const Key('authInitializing'),
+                        label: isRtl
+                            ? 'جارٍ التحقق من جلستك'
+                            : 'Checking your session',
+                        child: const Icon(Icons.hourglass_empty),
+                      )
+                    : CircularProgressIndicator(
+                        key: const Key('authInitializing'),
+                        semanticsLabel: isRtl
+                            ? 'جارٍ التحقق من جلستك'
+                            : 'Checking your session',
+                      ),
+              ),
             ),
           ],
         ),

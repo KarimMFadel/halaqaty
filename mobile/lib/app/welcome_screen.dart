@@ -23,7 +23,7 @@ class WelcomeScreen extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 const SizedBox(height: 48),
-                const HalaqatyLogo(size: 112),
+                const ExcludeSemantics(child: HalaqatyLogo(size: 112)),
                 const SizedBox(height: 24),
                 Text(
                   isRtl ? 'حلقاتي' : 'Halaqaty',

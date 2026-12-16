@@ -1,6 +1,19 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" role="img" aria-labelledby="title desc">
-  <title id="title">Halaqaty Rub el Hizb logo</title>
-  <desc id="desc">The traditional Rub el Hizb: two overlapping squares with a central circle.</desc>
-  <path fill="none" stroke="currentColor" stroke-width="7" stroke-linejoin="round" d="M24 24h52v52H24z M50 13.23 86.77 50 50 86.77 13.23 50Z"/>
-  <circle cx="50" cy="50" r="10" fill="none" stroke="currentColor" stroke-width="7"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <title>Halaqaty Andalusian courtyard mark</title>
+  <path fill="#000000" d="M50 5 C44 17 17 19 18 42 C20 37 24 36 25 36 C26 25 43 24 50 14 C57 24 74 25 75 36 C76 36 80 37 82 42 C83 19 56 17 50 5 Z"/>
+  <path fill="#000000" d="M39 23 C37 36 14 35 11 51 C10 57 10 62 12 66 C14 52 28 49 36 42 C41 38 44 30 44 23 Z"/>
+  <path fill="#000000" d="M61 23 C63 36 86 35 89 51 C90 57 90 62 88 66 C86 52 72 49 64 42 C59 38 56 30 56 23 Z"/>
+  <path fill="#000000" d="M30 46 C29 57 9 61 9 77 L9 90 L15 86 L15 77 C15 65 35 60 36 46 Z"/>
+  <path fill="#000000" d="M70 46 C71 57 91 61 91 77 L91 90 L85 86 L85 77 C85 65 65 60 64 46 Z"/>
+  <path fill="#000000" d="M22 69 C19 73 18 77 18 82 L18 87 L23 90 Z"/>
+  <path fill="#000000" d="M78 69 C81 73 82 77 82 82 L82 87 L77 90 Z"/>
+  <path fill="#000000" d="M28 79 C31 76 36 75 40 75 L40 79 C36 79 32 80 30 82 Z"/>
+  <path fill="#000000" d="M43 74 C48 73 52 73 57 74 L57 78 C52 77 48 77 43 78 Z"/>
+  <path fill="#000000" d="M60 75 C64 75 69 76 72 79 L70 82 C68 80 64 79 60 79 Z"/>
+  <path fill="#000000" d="M25 81 C25 87 29 89 36 91 L36 86 C30 85 27 83 25 81 Z"/>
+  <path fill="#000000" d="M39 87 C46 89 54 89 61 87 L61 93 C54 95 46 95 39 93 Z"/>
+  <path fill="#000000" d="M64 86 C70 85 73 83 75 81 C75 87 71 89 64 91 Z"/>
+  <path fill="#000000" d="M50 18 L53 22 L50 26 L47 22 Z"/>
+  <path fill="#000000" d="M15 88 L18 91 L15 94 L12 91 Z"/>
+  <path fill="#000000" d="M85 88 L88 91 L85 94 L82 91 Z"/>
 </svg>

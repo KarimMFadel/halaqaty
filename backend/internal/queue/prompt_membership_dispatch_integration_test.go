@@ -23,6 +23,14 @@ type membershipChangingSender struct {
 	remove func(context.Context) error
 }
 
+func disableQueuePromptQuietHours(t *testing.T, ctx context.Context, repo *notifications.Repository, recipient string) {
+	t.Helper()
+	if err := repo.UpdatePreferences(ctx, recipient, nil,
+		&notifications.QuietHoursUpdate{Enabled: false, StartLocal: "22:00", EndLocal: "07:00"}); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func (s *membershipChangingSender) Send(ctx context.Context, message notifications.PushMessage) error {
 	s.sent = append(s.sent, message.Token)
 	return s.remove(ctx)
@@ -73,6 +81,7 @@ func TestQueuePromptEligibilityChangesDuringSendStopNextDevice(t *testing.T) {
 				}
 			}
 			notices := notifications.NewRepository(f.repo.pool)
+			disableQueuePromptQuietHours(t, ctx, notices, recipient)
 			events, err := f.repo.ClaimDueOutboxEvents(ctx, 10)
 			if err != nil {
 				t.Fatal(err)

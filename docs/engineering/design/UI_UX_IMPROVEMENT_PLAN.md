@@ -1,6 +1,6 @@
 # Halaqaty UI/UX Improvement Plan
 
-**Status:** Branch scope implemented and locally verified; PR checks and review pending · **Updated:** 2026-12-16
+**Status:** Branch implementation locally verified and on main at `ea1b064`; broader follow-ups remain in the matrix · **Updated:** 2026-12-16
 
 This plan guides a staged review of the existing Flutter app for students, teachers, and supervisors learning and teaching Quran. The Go backend and existing authorization and contracts remain authoritative. It is a planning document and creates no feature specification. Do not edit Spec-Kit artifacts as part of this work. If a proposed improvement needs new behavior, data, permissions, or a contract change, record the dependency and defer it for a separately authorized decision.
 

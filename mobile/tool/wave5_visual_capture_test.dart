@@ -33,6 +33,7 @@ import 'package:halaqaty_mobile/features/circles/presentation/circle_discovery_s
 import 'package:halaqaty_mobile/features/profile/application/profile_controller.dart';
 import 'package:halaqaty_mobile/features/profile/data/profile_api_client.dart';
 import 'package:halaqaty_mobile/features/profile/presentation/profile_screen.dart';
+import 'package:halaqaty_mobile/features/scheduling/application/schedule_controller.dart';
 import 'package:halaqaty_mobile/features/sessions/application/circle_sessions_controller.dart';
 import 'package:halaqaty_mobile/features/sessions/application/media_session.dart';
 import 'package:halaqaty_mobile/features/sessions/application/queue_controller.dart';
@@ -50,16 +51,17 @@ import 'package:halaqaty_mobile/features/sessions/presentation/session_room_scre
 ///
 /// Wave 5 owns the Screenshot Acceptance Matrix captures that waves 0–4
 /// deferred: 320dp and 600dp width variants, 200% text-scale variants, the
-/// corrected Waves 0–4 violations (RTL chevrons, circle-detail Schedule
-/// notice-only action), and visible keyboard-focus evidence.
+/// corrected Waves 0–4 violations (RTL chevrons), schedule navigation,
+/// and visible keyboard-focus evidence.
 ///
 /// Run from `mobile/`:
 ///   flutter test tool/wave5_visual_capture_test.dart
 ///
 /// PNGs land in
-/// `../specs/019-mobile-app-shell-brand/evidence/screenshots/wave5/`.
-const _outDir =
-    '../specs/019-mobile-app-shell-brand/evidence/screenshots/wave5';
+/// a new `../artifacts/wave5-visual-capture-*/` directory on each run.
+final _outDir = (Directory('../artifacts')..createSync(recursive: true))
+    .createTempSync('wave5-visual-capture-')
+    .path;
 
 const _roomId = 'wave5-room';
 const _circleId = 'circle-1';
@@ -87,6 +89,7 @@ const _matrixVariants = [
 
 void main() {
   setUpAll(() async {
+    debugPrint('Wave 5 captures: $_outDir');
     // Load the bundled fonts so captures render real Poppins/Cairo glyphs
     // instead of the Ahem test font.
     Future<void> load(String family, String path) async {
@@ -135,8 +138,8 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     final rig = _Rig(tester);
 
-    // T045 fixes under evidence: the Schedule notice-only action and the
-    // single direction-aware chevrons (FR-010/FR-032).
+    // Schedule now opens its implemented viewer; capture that navigation and
+    // the single direction-aware chevrons.
     for (final variant in const [
       _Variant('ar', Brightness.light),
       _Variant('en', Brightness.light),
@@ -152,20 +155,20 @@ void main() {
       );
 
       await rig.capture(
-        name: 'circle_detail_notice_${variant.tag}',
+        name: 'circle_schedule_viewer_${variant.tag}',
         screen: const CircleDetailScreen(
             circleId: _circleId, currentUserId: 'student-1'),
         variant: variant,
         overrides: _circleDetailOverrides(),
         size: const Size(390, 1600),
-        sentinel: find.byKey(const Key('halaqatyUnderImplementationSnackBar')),
+        sentinel: find.byKey(const Key('schedulesEmpty')),
         prepare: () async {
           final schedule = find.text(variant.rtl ? 'المواعيد' : 'Schedule');
           await rig.tester.pumpAndSettle();
           await rig.tester.ensureVisible(schedule);
           await rig.tester.pumpAndSettle();
           await rig.tester.tap(schedule);
-          await rig.tester.pump(const Duration(milliseconds: 400));
+          await rig.tester.pumpAndSettle();
         },
       );
     }
@@ -191,7 +194,6 @@ void main() {
       sentinel: find.byKey(const Key('chatCircle-circle-1')),
     );
 
-    // Leave no snackbar timer pending at test end.
     await rig.tester.pumpWidget(const SizedBox.shrink());
     await rig.tester.pump();
   });
@@ -411,7 +413,18 @@ Future<void> _runMatrix(
       overrides: _circleOverrides(),
       size: Size(width, h(1000)),
       sentinel: find.byKey(const Key('openCircle-circle-1')),
-      extraSentinels: [find.byKey(const Key('joinCircle-circle-2'))],
+    );
+    await rig.capture(
+      name: 'discovery_public_$tag',
+      screen: const CircleDiscoveryScreen(),
+      variant: variant,
+      overrides: _circleOverrides(),
+      size: Size(width, h(1000)),
+      sentinel: find.byKey(const Key('joinCircle-circle-2')),
+      prepare: () async {
+        await rig.tester.pumpAndSettle();
+        await rig.tester.tap(find.byKey(const Key('circleTabDiscover')));
+      },
     );
 
     // --- Circle detail (student role) --------------------------------------
@@ -728,6 +741,8 @@ List<Override> _shellCircleOverrides({bool longFixture = false}) {
 /// Circle detail as a student: stubbed detail/members futures plus an idle
 /// sessions controller so the screen renders its full ready state.
 List<Override> _circleDetailOverrides({bool longFixture = false}) => [
+      scheduleControllerProvider((circleId: _circleId, canManage: false))
+          .overrideWith((_) => _CaptureSchedule()),
       authControllerProvider
           .overrideWith((_) => _CaptureAuth.authenticated(userId: 'student-1')),
       circleDetailProvider(_circleId).overrideWith(
@@ -767,6 +782,18 @@ Future<({String token, String sessionId})> _sessionCredentials() async =>
 // ---------------------------------------------------------------------------
 // Stubs (no Firebase, Dio transport, or platform plugins)
 // ---------------------------------------------------------------------------
+
+class _CaptureSchedule extends StateNotifier<ScheduleEditorState>
+    implements ScheduleController {
+  _CaptureSchedule()
+      : super(const ScheduleEditorState(status: ScheduleListStatus.ready));
+
+  @override
+  Future<void> load() async {}
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
 
 class _CaptureAuth extends StateNotifier<AuthState> implements AuthController {
   @override

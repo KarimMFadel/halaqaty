@@ -742,6 +742,9 @@ void main() {
         scrollable: find.byType(Scrollable).first,
       );
       expect(card, findsOneWidget);
+      final initial = find.byKey(const Key('homeCircleInitial-circle-1'));
+      expect(find.ancestor(of: initial, matching: find.byType(FittedBox)),
+          findsWidgets);
       final semantics = tester.widget<Semantics>(
         find.ancestor(
           of: card,
@@ -752,7 +755,10 @@ void main() {
       );
       expect(semantics.properties.button, isTrue);
 
-      // Primary action stays reachable at compact width and 200% text.
+      // Center the tall tile before tapping so its hit point is in view.
+      await Scrollable.ensureVisible(tester.element(card), alignment: 0.5);
+      await tester.pumpAndSettle();
+      expect(card.hitTestable(), findsOneWidget);
       await tester.tap(card);
       await tester.pumpAndSettle();
       expect(find.text('تفاصيل الحلقة'), findsOneWidget);
@@ -951,11 +957,16 @@ void main() {
         (halaqatyDarkTheme(), HalaqatyColors.darkPrimary),
       ];
       for (final (theme, color) in cases) {
-        for (final style in [
-          theme.filledButtonTheme.style,
-          theme.outlinedButtonTheme.style,
-          theme.elevatedButtonTheme.style,
-          theme.textButtonTheme.style,
+        for (final (style, expectedColor) in [
+          (
+            theme.filledButtonTheme.style,
+            theme.brightness == Brightness.dark
+                ? HalaqatyColors.darkOnPrimary
+                : theme.colorScheme.onSurface
+          ),
+          (theme.outlinedButtonTheme.style, color),
+          (theme.elevatedButtonTheme.style, color),
+          (theme.textButtonTheme.style, color),
         ]) {
           final side = style?.side?.resolve({WidgetState.focused});
           expect(
@@ -965,7 +976,7 @@ void main() {
                 'focus indicator (WCAG 2.4.7)',
           );
           expect(side!.width, 2);
-          expect(side.color, color);
+          expect(side.color, expectedColor);
         }
       }
     });

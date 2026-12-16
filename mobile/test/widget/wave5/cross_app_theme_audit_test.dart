@@ -82,6 +82,12 @@ void main() {
           4.5,
         ),
         'onPrimary/primary': (scheme.onPrimary, scheme.primary, 4.5),
+        'onPrimaryContainer/primaryContainer': (
+          scheme.onPrimaryContainer,
+          scheme.primaryContainer,
+          4.5,
+        ),
+        'onSecondary/secondary': (scheme.onSecondary, scheme.secondary, 4.5),
         'onSecondaryContainer/secondaryContainer (nav selected state)': (
           scheme.onSecondaryContainer,
           scheme.secondaryContainer,
@@ -123,6 +129,33 @@ void main() {
         });
       }
     }
+  });
+
+  test('dark theme uses the accepted charcoal and green direction', () {
+    final theme = halaqatyDarkTheme();
+    final scheme = theme.colorScheme;
+    expect(theme.scaffoldBackgroundColor, const Color(0xFF191B1E));
+    expect(scheme.surface, const Color(0xFF25282C));
+    expect(scheme.onSurface, const Color(0xFFF4F5F6));
+    expect(scheme.primary, const Color(0xFF75CE8D));
+    expect(theme.navigationBarTheme.indicatorColor, scheme.primary);
+  });
+
+  test('dark selected navigation label is readable on its surface', () {
+    final theme = halaqatyDarkTheme();
+    final label = theme.navigationBarTheme.labelTextStyle!
+        .resolve({WidgetState.selected})!;
+    expect(
+        _contrastRatio(label.color!, theme.navigationBarTheme.backgroundColor!),
+        greaterThanOrEqualTo(4.5));
+  });
+
+  test('dark filled button focus border contrasts with its fill', () {
+    final theme = halaqatyDarkTheme();
+    final border =
+        theme.filledButtonTheme.style!.side!.resolve({WidgetState.focused})!;
+    expect(_contrastRatio(border.color, theme.colorScheme.primary),
+        greaterThanOrEqualTo(3));
   });
 
   test('light theme uses the approved warm ivory page background', () {

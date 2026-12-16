@@ -252,8 +252,69 @@ Future<void> _openShellDestination(WidgetTester tester, int index) async {
   await tester.pumpAndSettle();
 }
 
+Future<void> _captureHomeActions(WidgetTester tester,
+    IntegrationTestWidgetsFlutterBinding binding, String name) async {
+  final discover = find.byKey(const Key('homeQuickDiscover'));
+  await tester.scrollUntilVisible(discover, 180,
+      scrollable: find
+          .descendant(
+              of: find.byType(HomeScreen), matching: find.byType(Scrollable))
+          .first);
+  await tester.pumpAndSettle();
+  expect(discover.hitTestable(), findsOneWidget);
+  final invite = find.byKey(const Key('homeQuickInvite'));
+  await Scrollable.ensureVisible(tester.element(invite), alignment: 0.5);
+  await tester.pumpAndSettle();
+  expect(discover.hitTestable(), findsOneWidget);
+  expect(invite.hitTestable(), findsOneWidget);
+  await binding.takeScreenshot(name);
+}
+
 void main() {
   final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+
+  testWidgets('captures vocalized Arabic and Quranic ornament on device',
+      (tester) async {
+    await binding.convertFlutterSurfaceToImage();
+    for (final brightness in Brightness.values) {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+      await tester.pumpWidget(_scope(
+          TextDirection.rtl,
+          Scaffold(
+            body: Center(
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Builder(builder: (context) {
+                  return Text(
+                    'بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ ۞ الْحَمْدُ لِلَّهِ رَبِّ الْعَالَمِينَ',
+                    key: const Key('quranicSpecimen'),
+                    style: TextStyle(
+                      fontSize: 24,
+                      height: 1.5,
+                      color: Theme.of(context).colorScheme.onSurface,
+                    ),
+                  );
+                }),
+              ),
+            ),
+          ),
+          brightness: brightness));
+      await tester.pumpAndSettle();
+      final specimen =
+          tester.widget<Text>(find.byKey(const Key('quranicSpecimen')));
+      final specimenContext =
+          tester.element(find.byKey(const Key('quranicSpecimen')));
+      final foreground = specimen.style!.color!.computeLuminance();
+      final background =
+          Theme.of(specimenContext).scaffoldBackgroundColor.computeLuminance();
+      final contrast = (foreground > background
+          ? (foreground + 0.05) / (background + 0.05)
+          : (background + 0.05) / (foreground + 0.05));
+      expect(contrast, greaterThanOrEqualTo(4.5));
+      await binding.takeScreenshot('ux_quranic_text_${brightness.name}');
+    }
+  });
 
   testWidgets('captures standalone surfaces in every direction/theme variant',
       (tester) async {
@@ -273,10 +334,9 @@ void main() {
               direction == TextDirection.rtl ? 'أهلاً، كريم' : 'Hello, كريم'),
           findsOneWidget,
         );
-        expect(find.byKey(const Key('homeQuickDiscover')), findsOneWidget);
-        expect(find.byKey(const Key('homeQuickInvite')), findsOneWidget);
         expect(find.byKey(const Key('homeNextSession')), findsOneWidget);
         await binding.takeScreenshot('ux_home_$suffix');
+        await _captureHomeActions(tester, binding, 'ux_home_actions_$suffix');
 
         await tester.pumpWidget(
           _scope(direction, const CircleDiscoveryScreen(),
@@ -321,14 +381,45 @@ void main() {
           await tester.pumpWidget(
             _shellScope(rtl ? const Locale('ar') : const Locale('en')),
           );
-          await tester.pumpAndSettle();
+          // Home starts its fixture loads in a post-frame callback. Wait for
+          // the actual data, not for every animation in the app to settle.
+          for (var attempt = 0; attempt < 50; attempt++) {
+            await tester.pump(const Duration(milliseconds: 100));
+            final home = find.byType(HomeScreen);
+            if (home.evaluate().isEmpty) continue;
+            final container = ProviderScope.containerOf(tester.element(home));
+            final state = container.read(circleDiscoveryControllerProvider);
+            if (!state.isLoading && state.myCircles.length == 2) break;
+          }
+          expect(find.byType(HomeScreen), findsOneWidget);
+          final homeContext = tester.element(find.byType(HomeScreen));
+          final container = ProviderScope.containerOf(homeContext);
+          expect(
+              container
+                  .read(circleDiscoveryControllerProvider)
+                  .myCircles
+                  .length,
+              2);
+          await tester.pump();
           expect(
             find.text(rtl ? 'أهلاً، كريم' : 'Hello, كريم'),
             findsOneWidget,
           );
-          expect(find.byKey(const Key('homeQuickDiscover')), findsOneWidget);
-          expect(find.byKey(const Key('homeQuickInvite')), findsOneWidget);
+          final media = MediaQuery.of(homeContext);
+          final view = View.of(homeContext);
+          debugPrint(
+            'UX_METRICS variant=$suffix locale=${Localizations.localeOf(homeContext)} '
+            'theme=${Theme.of(homeContext).brightness.name} '
+            'logical=${media.size} physical=${view.physicalSize} '
+            'dpr=${view.devicePixelRatio} orientation=${media.orientation.name} '
+            'padding=${media.padding} viewPadding=${media.viewPadding} '
+            'viewInsets=${media.viewInsets} '
+            'text14=${media.textScaler.scale(14)} '
+            'text24=${media.textScaler.scale(24)}',
+          );
           await binding.takeScreenshot('ux_shell_home_$suffix');
+          await _captureHomeActions(
+              tester, binding, 'ux_shell_home_actions_$suffix');
 
           await _openShellDestination(tester, 1);
           await binding.takeScreenshot('ux_shell_circles_$suffix');

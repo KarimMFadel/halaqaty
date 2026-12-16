@@ -68,6 +68,12 @@ they require their respective Firebase provider and mobile-platform
 configuration before they can be used in a test run. “Username and password”
 is not the current contract: email/password is the supported password flow.
 
+## Standing local test authorization and current Android path
+
+Karim grants standing authorization for the existing Halaqaty workspace and its Android-configured Firebase project for local testing with newly created disposable synthetic identities. Within this scope, the ignored `.firebase/service-account.json` may be read by the backend through `GOOGLE_APPLICATION_CREDENTIALS`; no repeated permission request is needed. Check that the service-account project, Android `google-services.json`, and `DefaultFirebaseOptions.android` agree before use. The authorization does not extend to existing users, other projects, production resources, or Firebase configuration changes; platform controls still apply. Keep credentials, tokens and session values private and use the ignored `.env` only for its intended local test token/session configuration.
+
+Use the current [Windows Android integration recipe](../development/LOCAL_ENVIRONMENT_RUNBOOKS.md#authorized-disposable-firebase-android-integration), including its private temporary define file, exact emulator-local API, unfiltered run, zero-skip validation, and interrupted-run account verification. Its synthetic registration creates disposable accounts without passing an email/password pair. Delete only run-owned accounts after confirming their identity; never delete existing users or bulk-delete by prefix. Use the [isolated Android stack recipe](../development/ANDROID_DISPOSABLE_STACK.md) for disposable infrastructure and its cleanup. The older T048 procedures below are historical and are not the current full Android integration gate.
+
 ## Create a Firebase project for testing
 
 1. Open the [Firebase Console](https://console.firebase.google.com/) with a
@@ -198,8 +204,9 @@ The exact commands, run from PowerShell on the host, are:
      -Headers @{ Authorization = "Bearer $teacherToken" } `
      -ContentType "application/json" `
      -Body '{"device_name":"integration-test"}'
-   $session.session_id   # backend session ID -> X-Halaqaty-Session-ID / T048_TEACHER_SESSION
-   $session.user.id      # local Halaqaty user ID -> T048_TEACHER_USER_ID
+   # Assign the session and user ID to private process variables; do not print them.
+   $teacherSession = $session.session_id
+   $teacherUserId = $session.user.id
    ```
 
    `POST /api/v1/auth/register` (body requires `display_name`) is only for

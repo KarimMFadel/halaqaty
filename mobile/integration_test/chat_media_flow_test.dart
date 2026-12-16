@@ -20,6 +20,8 @@ import 'package:halaqaty_mobile/features/circles/data/circle_api_client.dart';
 import 'package:halaqaty_mobile/features/sessions/data/session_api_client.dart';
 import 'package:integration_test/integration_test.dart';
 
+import 'helpers/disposable_accounts.dart';
+
 const _poll = Duration(milliseconds: 100);
 
 /// T052 acceptance flow (F-004 US3): record/preview/send a compliant voice
@@ -39,7 +41,8 @@ void main() {
     'T052: chat media happy paths, renewable links, and every '
     'server-enforced boundary (RTL)',
     (tester) async {
-      final env = Platform.environment;
+      final env = await integrationFixtureEnvironment(
+          'T052', ['MEMBER', 'OUTSIDER'], Platform.environment, addTearDown);
       final apiBaseUrl =
           env['T052_API_BASE_URL'] ?? 'http://host.docker.internal:8080/api/v1';
       final member = _UserCredentials.fromEnv(env, 'MEMBER');

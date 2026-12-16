@@ -9,11 +9,17 @@ import 'package:halaqaty_mobile/features/circles/data/circle_api_client.dart';
 import 'package:halaqaty_mobile/features/sessions/data/session_api_client.dart';
 import 'package:integration_test/integration_test.dart';
 
+import 'helpers/disposable_accounts.dart';
+
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
   testWidgets('T064: authorized direct conversation lifecycle', (tester) async {
-    final env = Platform.environment;
+    final env = await integrationFixtureEnvironment(
+        'T064',
+        ['TEACHER', 'STUDENT', 'SUPERVISOR', 'OPERATOR'],
+        Platform.environment,
+        addTearDown);
     final teacher = _Credentials.fromEnv(env, 'TEACHER');
     final student = _Credentials.fromEnv(env, 'STUDENT');
     final supervisor = _Credentials.fromEnv(env, 'SUPERVISOR');

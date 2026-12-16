@@ -1,3 +1,6 @@
+import 'dart:io';
+import 'dart:math';
+
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
@@ -15,17 +18,45 @@ void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
   testWidgets('F-001 deletes a disposable Firebase student', (tester) async {
-    const email = String.fromEnvironment('F001_DELETE_EMAIL');
-    const password = String.fromEnvironment('F001_DELETE_PASSWORD');
+    const suppliedEmail = String.fromEnvironment('F001_DELETE_EMAIL');
+    const suppliedPassword = String.fromEnvironment('F001_DELETE_PASSWORD');
     const register = bool.fromEnvironment('F001_DELETE_REGISTER');
-    if (email.isEmpty || password.isEmpty) {
+    expect(suppliedEmail.isEmpty, suppliedPassword.isEmpty,
+        reason: 'Provide both disposable credentials or neither.');
+    if (!register && suppliedEmail.isEmpty) {
       markTestSkipped('Disposable F001 Firebase test credentials are missing.');
       return;
     }
+    final synthetic = register && suppliedEmail.isEmpty;
+    if (synthetic) {
+      const apiBaseUrl = String.fromEnvironment('API_BASE_URL');
+      expect(Platform.isAndroid, isTrue,
+          reason: 'Synthetic registration is restricted to Android.');
+      expect(
+        apiBaseUrl.isEmpty || apiBaseUrl == 'http://10.0.2.2:8080/api/v1',
+        isTrue,
+        reason: 'Synthetic registration requires the local emulator API.',
+      );
+    }
+    String randomHex(int bytes, Random random) => List.generate(
+          bytes,
+          (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0'),
+        ).join();
+    final random = synthetic ? Random.secure() : null;
+    final email = synthetic
+        ? 'f001-delete-${randomHex(16, random!)}@example.com'
+        : suppliedEmail;
+    final password =
+        synthetic ? 'Aa1!${randomHex(24, random!)}' : suppliedPassword;
 
     await Firebase.initializeApp(
       options: DefaultFirebaseOptions.currentPlatform,
     );
+    if (synthetic) {
+      final options = Firebase.app().options;
+      expect(options.projectId, DefaultFirebaseOptions.android.projectId);
+      expect(options.appId, DefaultFirebaseOptions.android.appId);
+    }
     final container = ProviderContainer(
       overrides: [
         platformLocaleProvider.overrideWithValue(const Locale('en')),
@@ -33,14 +64,53 @@ void main() {
     );
     addTearDown(container.dispose);
 
+    var completed = false;
+    var registrationAttempted = false;
+    String? syntheticUid;
+    if (synthetic) {
+      expect(FirebaseAuth.instance.currentUser, isNull,
+          reason:
+              'Synthetic registration requires a signed-out Firebase client.');
+      addTearDown(() async {
+        if (completed || !registrationAttempted) return;
+        var user = FirebaseAuth.instance.currentUser;
+        if (user == null) {
+          try {
+            user = (await FirebaseAuth.instance.signInWithEmailAndPassword(
+              email: email,
+              password: password,
+            ))
+                .user;
+          } on FirebaseAuthException catch (error) {
+            if (error.code == 'user-not-found') return;
+            rethrow;
+          }
+        }
+        if (user == null ||
+            user.email != email ||
+            (syntheticUid != null && user.uid != syntheticUid)) {
+          throw StateError('Synthetic identity cleanup could not be verified.');
+        }
+        await user.delete();
+      });
+    }
+
     final auth = container.read(authControllerProvider.notifier);
     if (register) {
-      await auth.register(
-        email: email,
-        password: password,
-        displayName: 'Disposable deletion test',
-        preferredLanguage: 'en',
-      );
+      try {
+        if (synthetic) registrationAttempted = true;
+        await auth.register(
+          email: email,
+          password: password,
+          displayName: 'Disposable deletion test',
+          preferredLanguage: 'en',
+        );
+      } finally {
+        if (synthetic) {
+          final user = FirebaseAuth.instance.currentUser;
+          if (user?.email == email) syntheticUid = user?.uid;
+        }
+      }
     } else {
       await auth.signIn(email: email, password: password);
     }
@@ -94,5 +164,6 @@ void main() {
       findsOneWidget,
       reason: 'The live Admin credential should complete Firebase cleanup.',
     );
+    completed = true;
   });
 }

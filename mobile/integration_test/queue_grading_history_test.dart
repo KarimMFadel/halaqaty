@@ -7,12 +7,15 @@ import 'package:halaqaty_mobile/features/sessions/data/queue_api_client.dart';
 import 'package:halaqaty_mobile/features/sessions/data/session_api_client.dart';
 import 'package:integration_test/integration_test.dart';
 
+import 'helpers/disposable_accounts.dart';
+
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
   testWidgets('T062: complete, correct, reset, and end a graded round',
       (tester) async {
-    final env = Platform.environment;
+    final env = await integrationFixtureEnvironment(
+        'T062', ['TEACHER', 'STUDENT'], Platform.environment, addTearDown);
     final teacher = _Credentials.fromEnv(env, 'TEACHER');
     final student = _Credentials.fromEnv(env, 'STUDENT');
     if (teacher == null || student == null) {

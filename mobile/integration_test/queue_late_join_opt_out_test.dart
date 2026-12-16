@@ -17,6 +17,8 @@ import 'package:halaqaty_mobile/features/sessions/data/session_protocol_constant
 import 'package:halaqaty_mobile/features/sessions/presentation/session_room_screen.dart';
 import 'package:integration_test/integration_test.dart';
 
+import 'helpers/disposable_accounts.dart';
+
 const _poll = Duration(milliseconds: 100);
 
 void main() {
@@ -26,7 +28,8 @@ void main() {
     'T048: late join, opt-out approval flow, duplicate events, reconnect, '
     'and auto-approve (RTL)',
     (tester) async {
-      final env = Platform.environment;
+      final env = await integrationFixtureEnvironment(
+          'T048', ['TEACHER', 'STUDENT'], Platform.environment, addTearDown);
       final apiBaseUrl =
           env['T048_API_BASE_URL'] ?? 'http://host.docker.internal:8080/api/v1';
       final teacher = _UserCredentials.fromEnv(env, 'TEACHER');

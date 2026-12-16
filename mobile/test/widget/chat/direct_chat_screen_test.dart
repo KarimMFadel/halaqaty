@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -49,6 +51,43 @@ void main() {
 
     expect(realtime.typing, [true, false]);
   });
+
+  for (final rtl in [false, true]) {
+    testWidgets('direct composer has a localized accessible label ($rtl)',
+        (tester) async {
+      final semantics = tester.ensureSemantics();
+      final controller = DirectChatController(
+        _FakeReadyApi(),
+        () async => (token: 'token', sessionId: 'session', userId: 'user'),
+      );
+      await tester.pumpWidget(ProviderScope(
+        overrides: [
+          authControllerProvider.overrideWith((_) => StubAuthNotifier(
+                initialState: const AuthState(
+                    status: AuthStatus.authenticated, sessionId: 'session'),
+              )),
+          directChatControllerProvider('peer').overrideWith((_) => controller),
+        ],
+        child: MaterialApp(
+          home: Directionality(
+            textDirection: rtl ? TextDirection.rtl : TextDirection.ltr,
+            child: const DirectChatScreen(peerId: 'peer'),
+          ),
+        ),
+      ));
+      await tester.pumpAndSettle();
+      expect(find.bySemanticsLabel(rtl ? 'اكتب رسالة' : 'Write a message'),
+          findsOneWidget);
+      await tester.enterText(find.byType(TextField), 'hello');
+      await tester.pump();
+      expect(
+          tester
+              .widget<IconButton>(find.widgetWithIcon(IconButton, Icons.send))
+              .onPressed,
+          isNotNull);
+      semantics.dispose();
+    });
+  }
 
   testWidgets('shows safe denial copy in RTL and LTR', (tester) async {
     final controller = DirectChatController(
@@ -269,6 +308,72 @@ void main() {
     );
     semantics.dispose();
   });
+
+  testWidgets('direct send preserves a draft edited while waiting',
+      (tester) async {
+    final api = _FakeReadyApi()..sendBarrier = Completer<void>();
+    final controller = DirectChatController(
+      api,
+      () async => (token: 'token', sessionId: 'session', userId: 'user'),
+    );
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        authControllerProvider.overrideWith((_) => StubAuthNotifier(
+              initialState: const AuthState(
+                  status: AuthStatus.authenticated, sessionId: 'session'),
+            )),
+        directChatControllerProvider('peer').overrideWith((_) => controller),
+      ],
+      child: const MaterialApp(home: DirectChatScreen(peerId: 'peer')),
+    ));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'first');
+    await tester.pump();
+    await tester.tap(find.widgetWithIcon(IconButton, Icons.send));
+    await tester.pump();
+    expect(
+        tester
+            .widget<IconButton>(find.widgetWithIcon(IconButton, Icons.send))
+            .onPressed,
+        isNull);
+    await tester.tap(find.widgetWithIcon(IconButton, Icons.send),
+        warnIfMissed: false);
+    await tester.pump();
+    expect(api.sentContents, ['first']);
+    await tester.enterText(find.byType(TextField), 'next draft');
+    await tester.pump();
+    api.sendBarrier!.complete();
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(find.byType(TextField)).controller!.text,
+        'next draft');
+  });
+
+  testWidgets('successful direct send stops typing', (tester) async {
+    final realtime = _FakeRealtime();
+    final controller = DirectChatController(
+      _FakeReadyApi(),
+      () async => (token: 'token', sessionId: 'session', userId: 'user'),
+      realtime: realtime,
+    );
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        authControllerProvider.overrideWith((_) => StubAuthNotifier(
+              initialState: const AuthState(
+                  status: AuthStatus.authenticated, sessionId: 'session'),
+            )),
+        directChatControllerProvider('peer').overrideWith((_) => controller),
+      ],
+      child: const MaterialApp(home: DirectChatScreen(peerId: 'peer')),
+    ));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'hello');
+    await tester.pump();
+    await tester.tap(find.widgetWithIcon(IconButton, Icons.send));
+    await tester.pumpAndSettle();
+    expect(realtime.typing, [true, false]);
+    expect(tester.widget<TextField>(find.byType(TextField)).controller!.text,
+        isEmpty);
+  });
 }
 
 class _FakeFlakyApi extends ChatApiClient {
@@ -296,6 +401,7 @@ class _FakeReadyApi extends ChatApiClient implements ChatModerationApi {
   final ChatMessage? message;
   String? deletedMessageId;
   Object? sendFailure;
+  Completer<void>? sendBarrier;
   final sentContents = <String>[];
 
   @override
@@ -308,6 +414,7 @@ class _FakeReadyApi extends ChatApiClient implements ChatModerationApi {
   }) async {
     if (sendFailure != null) throw sendFailure!;
     sentContents.add(content);
+    await sendBarrier?.future;
     return ChatMessage(
       id: 'sent-${sentContents.length}',
       senderId: 'user',

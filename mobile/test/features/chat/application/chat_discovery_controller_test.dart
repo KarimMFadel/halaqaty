@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:halaqaty_mobile/features/chat/application/chat_discovery_controller.dart';
 import 'package:halaqaty_mobile/features/chat/data/chat_api_client.dart';
@@ -59,6 +61,60 @@ void main() {
     expect(controller.state.searchResults.single.id, 'latin');
 
     expect(api.queries, ['محمد', 'muhammad']);
+  });
+
+  test('search ignores outdated success and failure after a newer query',
+      () async {
+    final api = _DeferredSearchApi();
+    final controller = buildController(api);
+    addTearDown(controller.dispose);
+
+    final old = controller.search(circleId, 'old');
+    await Future<void>.delayed(Duration.zero);
+    final newer = controller.search(circleId, 'new');
+    await Future<void>.delayed(Duration.zero);
+    api.requests['new']!.complete(_page([_message('new')]));
+    await newer;
+    api.requests['old']!.completeError(StateError('old failed'));
+    await old;
+    expect(controller.state.searchResults.single.id, 'new');
+    expect(controller.state.searchFailure, isNull);
+
+    final pending = controller.search(circleId, 'pending');
+    await Future<void>.delayed(Duration.zero);
+    await controller.search(circleId, 'x');
+    api.requests['pending']!.complete(_page([_message('stale')]));
+    await pending;
+    expect(controller.state.searchResults, isEmpty);
+    expect(controller.state.searchFailure, isNull);
+  });
+
+  test('search and pinned requests preserve each others status and errors',
+      () async {
+    final api = _DeferredSearchApi();
+    final controller = buildController(api);
+    addTearDown(controller.dispose);
+    api.pinFailure = const ChatApiException(
+        statusCode: 503, code: 'ERR_UNAVAILABLE', message: 'offline');
+    await controller.pin(circleId, 'pin');
+    expect(controller.state.failure, ChatDiscoveryFailure.unavailable);
+    final search = controller.search(circleId, 'hello');
+    await Future<void>.delayed(Duration.zero);
+    expect(controller.state.failure, ChatDiscoveryFailure.unavailable);
+    api.pinnedRequest = Completer<List<ChatMessage>>();
+    final pinned = controller.loadPinned(circleId);
+    await Future<void>.delayed(Duration.zero);
+    api.pinnedRequest!.complete([]);
+    await pinned;
+    api.pinnedRequest = null;
+    expect(controller.state.searchStatus, ChatDiscoveryStatus.loading);
+    api.requests['hello']!.completeError(StateError('failed'));
+    await search;
+    expect(controller.state.searchFailure, ChatDiscoveryFailure.unknown);
+    await controller.loadPinned(circleId);
+    expect(controller.state.searchFailure, ChatDiscoveryFailure.unknown);
+    await controller.search(circleId, '');
+    expect(controller.state.searchFailure, isNull);
   });
 
   test('keeps the server-provided pinned-bar order', () async {
@@ -209,4 +265,27 @@ class _DiscoveryApi implements ChatDiscoveryApi {
     required String circleId,
     required String messageId,
   }) async {}
+}
+
+class _DeferredSearchApi extends _DiscoveryApi {
+  final requests = <String, Completer<ChatMessagePage>>{};
+  Completer<List<ChatMessage>>? pinnedRequest;
+
+  @override
+  Future<List<ChatMessage>> listPinnedMessages(
+          {required String token,
+          required String sessionId,
+          required String circleId}) =>
+      pinnedRequest?.future ??
+      super.listPinnedMessages(
+          token: token, sessionId: sessionId, circleId: circleId);
+
+  @override
+  Future<ChatMessagePage> searchMessages({
+    required String token,
+    required String sessionId,
+    required String circleId,
+    required String query,
+  }) =>
+      (requests[query] = Completer<ChatMessagePage>()).future;
 }

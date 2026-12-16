@@ -14,14 +14,22 @@ String _label(BuildContext context, String ar, String en) =>
     Directionality.of(context) == TextDirection.rtl ? ar : en;
 String _duration(Duration duration) =>
     '${duration.inMinutes}:${(duration.inSeconds % 60).toString().padLeft(2, '0')}';
-Widget _action(String label, VoidCallback? onPressed) => Semantics(
-    button: true,
-    label: label,
-    child: SizedBox(
-        height: 48,
-        child: TextButton(
-            onPressed: onPressed,
-            child: ExcludeSemantics(child: Text(label)))));
+Widget _action(String label, VoidCallback? onPressed, {Widget? icon}) =>
+    Semantics(
+        button: true,
+        label: label,
+        child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 48),
+            child: TextButton(
+                onPressed: onPressed,
+                child: ExcludeSemantics(
+                    child: icon == null
+                        ? Text(label)
+                        : Row(mainAxisSize: MainAxisSize.min, children: [
+                            icon,
+                            const SizedBox(width: 8),
+                            Flexible(child: Text(label))
+                          ])))));
 Widget _status(String label) => Semantics(liveRegion: true, child: Text(label));
 
 /// The recording and attachment controls belong to the circle's provider scope.
@@ -86,6 +94,7 @@ class _ChatMediaComposerBarState extends ConsumerState<ChatMediaComposerBar>
             container: true,
             label: l(ChatUiLabels.recordingDuration,
                 ChatUiLabels.recordingDurationEn),
+            value: _duration(voice.duration),
             child: ExcludeSemantics(child: Text(_duration(voice.duration)))),
         Semantics(
             container: true,
@@ -157,13 +166,25 @@ class _ChatMediaComposerBarState extends ConsumerState<ChatMediaComposerBar>
                                 ChatUiLabels.attachImageEn), () {
                           Navigator.pop(context);
                           unawaited(media.pickImage());
-                        }),
+                        },
+                            icon: Theme.of(context).brightness ==
+                                    Brightness.dark
+                                ? Icon(Icons.image_outlined,
+                                    color:
+                                        Theme.of(context).colorScheme.primary)
+                                : null),
                         _action(
                             l(ChatUiLabels.attachPdf, ChatUiLabels.attachPdfEn),
                             () {
                           Navigator.pop(context);
                           unawaited(media.pickPdf());
-                        }),
+                        },
+                            icon: Theme.of(context).brightness ==
+                                    Brightness.dark
+                                ? Icon(Icons.picture_as_pdf_outlined,
+                                    color:
+                                        Theme.of(context).colorScheme.primary)
+                                : null),
                       ])))),
         ],
       ]),

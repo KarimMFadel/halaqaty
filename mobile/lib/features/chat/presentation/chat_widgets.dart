@@ -93,6 +93,9 @@ class ChatMessageBubble extends StatelessWidget {
                         const BoxConstraints(minWidth: 48, minHeight: 48),
                     child: IconButton(
                       tooltip: pinLabel,
+                      style: IconButton.styleFrom(
+                        foregroundColor: colorScheme.onSurface,
+                      ),
                       icon: Icon(message.pinnedAt == null
                           ? Icons.push_pin_outlined
                           : Icons.push_pin),
@@ -207,6 +210,7 @@ class _ChatComposerState extends State<ChatComposer> {
   final _controller = TextEditingController();
   bool _sending = false;
   bool _typing = false;
+  int _draftRevision = 0;
 
   @override
   void dispose() {
@@ -220,11 +224,20 @@ class _ChatComposerState extends State<ChatComposer> {
     _sending = true;
     setState(() {});
     // Clear only on acceptance: a rejected send keeps the draft for retry.
-    final accepted = await widget.onSend(_controller.text);
-    _sending = false;
-    if (!mounted) return;
-    if (accepted) _controller.clear();
-    setState(() {});
+    final revision = _draftRevision;
+    try {
+      final accepted = await widget.onSend(_controller.text);
+      if (!mounted) return;
+      if (accepted && revision == _draftRevision) {
+        _controller.clear();
+        if (_typing) {
+          _typing = false;
+          unawaited(widget.onTyping?.call(false));
+        }
+      }
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
   }
 
   @override
@@ -263,6 +276,7 @@ class _ChatComposerState extends State<ChatComposer> {
                   textInputAction: TextInputAction.send,
                   onSubmitted: canSend ? (_) => _send() : null,
                   onChanged: (value) {
+                    _draftRevision++;
                     final isTyping = value.isNotEmpty;
                     if (isTyping != _typing) {
                       _typing = isTyping;

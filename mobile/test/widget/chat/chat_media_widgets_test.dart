@@ -141,7 +141,10 @@ void main() {
 
         // Duration advances and is announced, not just drawn.
         expect(find.text('0:02'), findsOneWidget);
-        expect(find.bySemanticsLabel(labels.recordingDuration), findsOneWidget);
+        expect(
+          tester.getSemantics(find.bySemanticsLabel(labels.recordingDuration)),
+          matchesSemantics(label: labels.recordingDuration, value: '0:02'),
+        );
         // The waveform is exposed to assistive tech with a label.
         expect(find.bySemanticsLabel(labels.waveform), findsOneWidget);
         expect(find.bySemanticsLabel(labels.stopRecording), findsOneWidget);
@@ -165,6 +168,10 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.text('0:03'), findsOneWidget);
+        expect(
+          tester.getSemantics(find.bySemanticsLabel(labels.recordingDuration)),
+          matchesSemantics(label: labels.recordingDuration, value: '0:03'),
+        );
         expect(find.bySemanticsLabel(labels.preview), findsOneWidget);
         expect(find.bySemanticsLabel(labels.discard), findsOneWidget);
         expect(find.bySemanticsLabel(labels.sendRecording), findsOneWidget);
@@ -409,6 +416,30 @@ void main() {
   });
 
   group('ChatMediaComposerBar attachments', () {
+    testWidgets('dark attachment actions show green icons', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(320, 800));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      for (final direction in TextDirection.values) {
+        final labels = _Labels(direction == TextDirection.rtl);
+        final harness =
+            await _pumpComposerBar(tester, direction: direction, dark: true);
+        await tester.tap(find.text(labels.attach));
+        await tester.pumpAndSettle();
+        expect(find.byIcon(Icons.image_outlined), findsOneWidget);
+        expect(find.byIcon(Icons.picture_as_pdf_outlined), findsOneWidget);
+        expect(find.text(labels.attachImage), findsOneWidget);
+        expect(find.text(labels.attachPdf), findsOneWidget);
+        for (final label in [labels.attachImage, labels.attachPdf]) {
+          final paragraph = tester.renderObject<RenderBox>(find.text(label));
+          expect(
+              paragraph.size.height,
+              greaterThanOrEqualTo(
+                  paragraph.getMaxIntrinsicHeight(paragraph.size.width)));
+        }
+        harness.voice.dispose();
+      }
+    });
+
     testWidgets(
         'picked image shows a preview before any upload starts; cancel '
         'discards it (RTL + LTR)', (tester) async {
@@ -813,6 +844,7 @@ Future<File> _tempFile(String name) async {
 Future<_ComposerHarness> _pumpComposerBar(
   WidgetTester tester, {
   required TextDirection direction,
+  bool dark = false,
 }) async {
   final harness = _ComposerHarness();
   await tester.pumpWidget(const SizedBox.shrink());
@@ -825,6 +857,13 @@ Future<_ComposerHarness> _pumpComposerBar(
             .overrideWith((_) => harness.attachment),
       ],
       child: MaterialApp(
+        theme: dark ? ThemeData.dark() : ThemeData.light(),
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(
+              textScaler:
+                  dark ? const TextScaler.linear(2) : TextScaler.noScaling),
+          child: child!,
+        ),
         home: Directionality(
           textDirection: direction,
           child: const Scaffold(

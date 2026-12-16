@@ -72,20 +72,95 @@ class _GroupChatScreenState extends ConsumerState<GroupChatScreen> {
   }
 
   Future<void> _showSearch() async {
+    var query = '';
     await showDialog<void>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: Text(
-            _ScreenLabels(Directionality.of(context) == TextDirection.rtl)
-                .search),
-        content: TextField(
-          autofocus: true,
-          textDirection: Directionality.of(context),
-          onChanged: (query) =>
-              unawaited(_discovery.search(widget.circleId, query)),
-        ),
+      builder: (context) => StatefulBuilder(
+        builder: (context, setDialogState) {
+          final rtl = Directionality.of(context) == TextDirection.rtl;
+          return Consumer(builder: (context, ref, _) {
+            final discovery =
+                ref.watch(chatDiscoveryControllerProvider(widget.circleId));
+            final chat =
+                ref.watch(groupChatControllerProvider(widget.circleId));
+            if (chat.status == GroupChatStatus.accessLost) {
+              return AlertDialog(
+                content: Text(_ScreenLabels(rtl).accessLost),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.pop(context),
+                    child: Text(rtl ? 'إغلاق' : 'Close'),
+                  )
+                ],
+              );
+            }
+            return AlertDialog(
+              title: Text(_ScreenLabels(rtl).search),
+              content: SizedBox(
+                width: 400,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    TextField(
+                      autofocus: true,
+                      textDirection: Directionality.of(context),
+                      decoration: InputDecoration(
+                        labelText: rtl ? 'ابحث في الرسائل' : 'Search messages',
+                      ),
+                      onChanged: (text) {
+                        setDialogState(() => query = text);
+                        unawaited(_discovery.search(widget.circleId, text));
+                      },
+                    ),
+                    const SizedBox(height: 12),
+                    Flexible(
+                      child: SingleChildScrollView(
+                        child: query.trim().runes.length < 2
+                            ? Text(rtl
+                                ? 'أدخل حرفين على الأقل'
+                                : 'Enter at least 2 characters')
+                            : discovery.searchStatus ==
+                                    ChatDiscoveryStatus.loading
+                                ? const CircularProgressIndicator()
+                                : discovery.searchFailure != null
+                                    ? Column(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          ChatDiscoveryErrorView(
+                                              failure: discovery.searchFailure),
+                                          TextButton(
+                                            onPressed: () => unawaited(
+                                                _discovery.search(
+                                                    widget.circleId, query)),
+                                            child: Text(rtl
+                                                ? 'إعادة المحاولة'
+                                                : 'Retry'),
+                                          ),
+                                        ],
+                                      )
+                                    : discovery.searchResults.isEmpty
+                                        ? Text(rtl
+                                            ? 'لا توجد نتائج'
+                                            : 'No results')
+                                        : ChatSearchResults(
+                                            messages: discovery.searchResults),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: Text(rtl ? 'إغلاق' : 'Close'),
+                ),
+              ],
+            );
+          });
+        },
       ),
     );
+    if (mounted) unawaited(_discovery.search(widget.circleId, ''));
   }
 
   /// Opens the edit sheet for one terminally failed draft (FR-008): the
@@ -129,6 +204,12 @@ class _GroupChatScreenState extends ConsumerState<GroupChatScreen> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen(groupChatControllerProvider(widget.circleId), (previous, next) {
+      if (next.status == GroupChatStatus.accessLost &&
+          previous?.status != GroupChatStatus.accessLost) {
+        unawaited(_discovery.search(widget.circleId, ''));
+      }
+    });
     final state = ref.watch(groupChatControllerProvider(widget.circleId));
     final discovery =
         ref.watch(chatDiscoveryControllerProvider(widget.circleId));
@@ -154,7 +235,8 @@ class _GroupChatScreenState extends ConsumerState<GroupChatScreen> {
             label: labels.search,
             child: IconButton(
               tooltip: labels.search,
-              onPressed: _showSearch,
+              onPressed:
+                  state.status == GroupChatStatus.ready ? _showSearch : null,
               icon: const Icon(Icons.search),
             ),
           ),
@@ -177,8 +259,6 @@ class _GroupChatScreenState extends ConsumerState<GroupChatScreen> {
               children: [
                 if (discovery.pinnedMessages.isNotEmpty)
                   ChatPinnedBar(messages: discovery.pinnedMessages),
-                if (discovery.searchResults.isNotEmpty)
-                  ChatSearchResults(messages: discovery.searchResults),
                 if (discovery.pinLimitReached) const ChatPinLimitNotice(),
                 if (discovery.failure != null)
                   ChatDiscoveryErrorView(failure: discovery.failure),
@@ -267,12 +347,20 @@ class _GroupChatScreenState extends ConsumerState<GroupChatScreen> {
                     ChatReplyPreviewView(reply: discovery.replyTarget!),
                   ChatComposer(
                     onSend: (content) async {
+                      final submittedReply = discovery.replyTarget;
                       final accepted = await _controller.sendText(
                         content,
-                        replyToId: discovery.replyTarget?.id,
+                        replyToId: submittedReply?.id,
                       );
                       if (accepted) {
-                        _discovery.clearReplyTarget();
+                        if (mounted &&
+                            ref
+                                    .read(chatDiscoveryControllerProvider(
+                                        widget.circleId))
+                                    .replyTarget ==
+                                submittedReply) {
+                          _discovery.clearReplyTarget();
+                        }
                         WidgetsBinding.instance.addPostFrameCallback((_) {
                           if (mounted && _messagesScrollController.hasClients) {
                             unawaited(_messagesScrollController.animateTo(

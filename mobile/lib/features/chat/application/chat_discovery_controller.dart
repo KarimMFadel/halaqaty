@@ -94,6 +94,8 @@ class ChatDiscoveryState {
     this.status = ChatDiscoveryStatus.idle,
     this.replyTarget,
     this.searchResults = const [],
+    this.searchStatus = ChatDiscoveryStatus.idle,
+    this.searchFailure,
     this.pinnedMessages = const [],
     this.pinLimitReached = false,
     this.readOnly = false,
@@ -105,6 +107,8 @@ class ChatDiscoveryState {
   final ChatDiscoveryStatus status;
   final ChatReplyPreview? replyTarget;
   final List<ChatMessage> searchResults;
+  final ChatDiscoveryStatus searchStatus;
+  final ChatDiscoveryFailure? searchFailure;
   final List<ChatMessage> pinnedMessages;
   final bool pinLimitReached;
   final bool readOnly;
@@ -117,6 +121,9 @@ class ChatDiscoveryState {
     ChatReplyPreview? replyTarget,
     bool clearReplyTarget = false,
     List<ChatMessage>? searchResults,
+    ChatDiscoveryStatus? searchStatus,
+    ChatDiscoveryFailure? searchFailure,
+    bool clearSearchFailure = false,
     List<ChatMessage>? pinnedMessages,
     bool? pinLimitReached,
     bool? readOnly,
@@ -131,6 +138,9 @@ class ChatDiscoveryState {
         replyTarget:
             clearReplyTarget ? null : (replyTarget ?? this.replyTarget),
         searchResults: searchResults ?? this.searchResults,
+        searchStatus: searchStatus ?? this.searchStatus,
+        searchFailure:
+            clearSearchFailure ? null : (searchFailure ?? this.searchFailure),
         pinnedMessages: pinnedMessages ?? this.pinnedMessages,
         pinLimitReached: pinLimitReached ?? this.pinLimitReached,
         readOnly: readOnly ?? this.readOnly,
@@ -146,6 +156,7 @@ class ChatDiscoveryController extends StateNotifier<ChatDiscoveryState> {
 
   final ChatDiscoveryApi _api;
   final ChatDiscoveryCredentials _credentials;
+  int _searchGeneration = 0;
 
   void setReadOnly(bool value) {
     if (!mounted) return;
@@ -199,17 +210,21 @@ class ChatDiscoveryController extends StateNotifier<ChatDiscoveryState> {
   /// intentionally passed through unchanged so Arabic and Latin normalization
   /// stays identical to the backend contract.
   Future<void> search(String circleId, String query) async {
+    final generation = ++_searchGeneration;
     final trimmed = query.trim();
     if (trimmed.runes.length < 2) {
       state = state.copyWith(
-        status: ChatDiscoveryStatus.ready,
+        searchStatus: ChatDiscoveryStatus.ready,
         searchResults: const [],
-        clearError: true,
+        clearSearchFailure: true,
       );
       return;
     }
-    state =
-        state.copyWith(status: ChatDiscoveryStatus.loading, clearError: true);
+    state = state.copyWith(
+      searchStatus: ChatDiscoveryStatus.loading,
+      searchResults: const [],
+      clearSearchFailure: true,
+    );
     try {
       final credentials = await _credentials();
       final page = await _api.searchMessages(
@@ -218,18 +233,17 @@ class ChatDiscoveryController extends StateNotifier<ChatDiscoveryState> {
         circleId: circleId,
         query: trimmed,
       );
-      if (!mounted) return;
+      if (!mounted || generation != _searchGeneration) return;
       state = state.copyWith(
-        status: ChatDiscoveryStatus.ready,
+        searchStatus: ChatDiscoveryStatus.ready,
         searchResults: page.messages,
-        clearFailure: true,
+        clearSearchFailure: true,
       );
     } catch (error) {
-      if (!mounted) return;
+      if (!mounted || generation != _searchGeneration) return;
       state = state.copyWith(
-        status: ChatDiscoveryStatus.error,
-        errorMessage: _safeErrorMessage(error),
-        failure: _failureFor(error),
+        searchStatus: ChatDiscoveryStatus.error,
+        searchFailure: _failureFor(error),
       );
     }
   }

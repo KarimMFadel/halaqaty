@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 import 'package:halaqaty_mobile/features/auth/data/auth_api_client.dart';
 import 'package:halaqaty_mobile/features/chat/application/group_chat_controller.dart';
+import 'package:halaqaty_mobile/features/chat/application/chat_discovery_controller.dart';
 import 'package:halaqaty_mobile/features/chat/application/chat_moderation_controller.dart';
 import 'package:halaqaty_mobile/features/chat/data/chat_api_client.dart';
 import 'package:halaqaty_mobile/features/chat/data/chat_realtime_client.dart';
@@ -68,6 +69,81 @@ StubAuthNotifier _authenticatedAuth() => StubAuthNotifier(
     );
 
 void main() {
+  testWidgets('search shows results and errors inside the open dialog',
+      (tester) async {
+    final api = _FakeChatApi()..pages.add(_page([]));
+    final discoveryApi = _SearchApi();
+    final discovery = ChatDiscoveryController(discoveryApi,
+        () async => (token: 'token', sessionId: 'session', userId: _meId));
+    await _pumpChat(tester,
+        direction: TextDirection.ltr, api: api, discovery: discovery);
+    await tester.tap(find.byTooltip('Search chat'));
+    await tester.pumpAndSettle();
+    final dialog = find.byType(AlertDialog);
+    await tester.enterText(
+        find.descendant(of: dialog, matching: find.byType(TextField)), 'hello');
+    await tester.pumpAndSettle();
+    expect(find.descendant(of: dialog, matching: find.text('Matching message')),
+        findsOneWidget);
+    await tester.enterText(
+        find.descendant(of: dialog, matching: find.byType(TextField)),
+        'failure');
+    await tester.pumpAndSettle();
+    expect(
+        find.descendant(
+            of: dialog,
+            matching: find.text('Chat service is temporarily unavailable')),
+        findsOneWidget);
+    await tester.tap(find.text('Retry'));
+    await tester.pumpAndSettle();
+    expect(find.descendant(of: dialog, matching: find.text('Matching message')),
+        findsOneWidget);
+    await tester.tap(find.text('Close'));
+    await tester.pumpAndSettle();
+    expect(dialog, findsNothing);
+  });
+
+  testWidgets('access loss redacts search and rejects a pending response',
+      (tester) async {
+    final api = _FakeChatApi();
+    final chat = _SeededChat(
+        api, const GroupChatControllerState(status: GroupChatStatus.ready));
+    final searchApi = _SearchApi();
+    final discovery = ChatDiscoveryController(searchApi,
+        () async => (token: 'token', sessionId: 'session', userId: _meId));
+    await _pumpChat(tester,
+        direction: TextDirection.ltr,
+        api: api,
+        controller: chat,
+        discovery: discovery);
+    await tester.tap(find.byTooltip('Search chat'));
+    await tester.pumpAndSettle();
+    final field = find.descendant(
+        of: find.byType(AlertDialog), matching: find.byType(TextField));
+    await tester.enterText(field, 'hello');
+    await tester.pumpAndSettle();
+    expect(find.text('Matching message'), findsOneWidget);
+    searchApi.pending = Completer<ChatMessagePage>();
+    await tester.enterText(field, 'pending');
+    await tester.pump();
+    chat.loseAccess();
+    await tester.pump();
+    expect(find.text('Matching message'), findsNothing);
+    expect(find.byType(TextField), findsNothing);
+    searchApi.pending!
+        .complete(_page([_message('late', content: 'Late private result')]));
+    await tester.pumpAndSettle();
+    expect(find.text('Late private result'), findsNothing);
+    expect(discovery.state.searchResults, isEmpty);
+    await tester.tap(find.text('Close'));
+    await tester.pumpAndSettle();
+    expect(
+        tester
+            .widget<IconButton>(find.widgetWithIcon(IconButton, Icons.search))
+            .onPressed,
+        isNull);
+  });
+
   testWidgets('pin action is grouped with its message bubble', (tester) async {
     final api = _FakeChatApi()..pages.add(_page([_message('pinnable')]));
     await _pumpChat(tester, direction: TextDirection.ltr, api: api);
@@ -219,6 +295,20 @@ void main() {
     expect(realtime.typing, [true, false]);
   });
 
+  testWidgets('successful group send stops typing', (tester) async {
+    final api = _FakeChatApi()
+      ..pages.add(_page([]))
+      ..nextSendResult = _message('sent', content: 'hello', senderId: _meId);
+    final realtime = _FakeChatRealtimeClient();
+    await _pumpChat(tester,
+        direction: TextDirection.ltr, api: api, realtime: realtime);
+    await tester.enterText(_editableWithin('Write a message'), 'hello');
+    await tester.pump();
+    await tester.tap(find.bySemanticsLabel('Send'));
+    await tester.pumpAndSettle();
+    expect(realtime.typing, [true, false]);
+  });
+
   testWidgets(
       'composer keeps the draft on failed send and retries from it '
       '(RTL + LTR)', (tester) async {
@@ -283,6 +373,57 @@ void main() {
       expect(tester.widget<EditableText>(field).controller.text, isEmpty);
     }
     semantics.dispose();
+  });
+
+  testWidgets('group send preserves a draft edited while waiting (RTL + LTR)',
+      (tester) async {
+    final semantics = tester.ensureSemantics();
+    for (final direction in TextDirection.values) {
+      final labels = _ChatLabels(direction == TextDirection.rtl);
+      final sendGate = Completer<ChatMessage>();
+      final api = _FakeChatApi()
+        ..pages.add(_page([]))
+        ..pendingSend = sendGate;
+      await _pumpChat(tester, direction: direction, api: api);
+      final field = _editableWithin(labels.composerHint);
+      await tester.enterText(field, 'first');
+      await tester.pump();
+      await tester.tap(find.bySemanticsLabel(labels.send));
+      await tester.pump();
+      await tester.enterText(field, 'next draft');
+      await tester.pump();
+      sendGate.complete(_message('server-1',
+          content: 'first', senderId: _meId, senderName: null));
+      await tester.pumpAndSettle();
+      expect(tester.widget<EditableText>(field).controller.text, 'next draft');
+    }
+    semantics.dispose();
+  });
+
+  testWidgets('group send preserves a reply selected while it is pending',
+      (tester) async {
+    final sendGate = Completer<ChatMessage>();
+    final api = _FakeChatApi()
+      ..pages.add(_page([]))
+      ..pendingSend = sendGate;
+    final discovery = ChatDiscoveryController(_SearchApi(),
+        () async => (token: 'token', sessionId: 'session', userId: _meId));
+    await _pumpChat(tester,
+        direction: TextDirection.ltr, api: api, discovery: discovery);
+    await tester.enterText(_editableWithin('Write a message'), 'first');
+    await tester.pump();
+    await tester.tap(find.bySemanticsLabel('Send'));
+    await tester.pump();
+    discovery.selectReplyTarget(const ChatReplyPreview(
+      id: 'new-reply',
+      senderName: 'Amina',
+      preview: 'New target',
+      deleted: false,
+    ));
+    await tester.pump();
+    sendGate.complete(_message('server-1', content: 'first', senderId: _meId));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('New target'), findsOneWidget);
   });
 
   testWidgets(
@@ -746,6 +887,7 @@ Future<GroupChatController> _pumpChat(
   ChatRealtimeClient? realtime,
   bool settle = true,
   GroupChatController? controller,
+  ChatDiscoveryController? discovery,
 }) async {
   final chatRealtime = realtime ?? _FakeChatRealtimeClient();
   final chat = controller ??
@@ -761,6 +903,9 @@ Future<GroupChatController> _pumpChat(
       overrides: [
         authControllerProvider.overrideWith((_) => _authenticatedAuth()),
         groupChatControllerProvider(_circleId).overrideWith((_) => chat),
+        if (discovery != null)
+          chatDiscoveryControllerProvider(_circleId)
+              .overrideWith((_) => discovery),
       ],
       child: MaterialApp(
         home: Directionality(
@@ -916,6 +1061,9 @@ class _SeededChat extends GroupChatController {
     state = initialState;
   }
 
+  void loseAccess() => state =
+      const GroupChatControllerState(status: GroupChatStatus.accessLost);
+
   @override
   Future<void> open(String circleId) async {}
 
@@ -1038,4 +1186,33 @@ class _MemorySecureStorage extends FlutterSecureStorage {
       WindowsOptions? wOptions}) async {
     values.remove(key);
   }
+}
+
+class _SearchApi implements ChatDiscoveryApi {
+  bool failedOnce = false;
+  Completer<ChatMessagePage>? pending;
+  @override
+  Future<List<ChatMessage>> listPinnedMessages(
+          {required String token,
+          required String sessionId,
+          required String circleId}) async =>
+      [];
+
+  @override
+  Future<ChatMessagePage> searchMessages(
+      {required String token,
+      required String sessionId,
+      required String circleId,
+      required String query}) async {
+    if (query == 'pending') return pending!.future;
+    if (query == 'failure' && !failedOnce) {
+      failedOnce = true;
+      throw const ChatApiException(
+          statusCode: 503, code: 'ERR_UNAVAILABLE', message: 'unavailable');
+    }
+    return _page([_message('search-match', content: 'Matching message')]);
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

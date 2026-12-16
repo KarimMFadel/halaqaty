@@ -26,6 +26,8 @@ class _DirectChatScreenState extends ConsumerState<DirectChatScreen> {
   late final DirectChatController _controller;
   bool _typing = false;
   bool _sendFailed = false;
+  bool _sending = false;
+  int _draftRevision = 0;
 
   @override
   void initState() {
@@ -162,15 +164,22 @@ class _DirectChatScreenState extends ConsumerState<DirectChatScreen> {
                   child: Row(
                     children: [
                       Expanded(
-                        child: TextField(
-                          controller: _composer,
-                          onChanged: (value) {
-                            final isTyping = value.isNotEmpty;
-                            if (isTyping != _typing) {
-                              _typing = isTyping;
-                              unawaited(_controller.setTyping(isTyping));
-                            }
-                          },
+                        child: Semantics(
+                          container: true,
+                          label: rtl
+                              ? ChatUiLabels.composerHint
+                              : ChatUiLabels.composerHintEn,
+                          child: TextField(
+                            controller: _composer,
+                            onChanged: (value) {
+                              _draftRevision++;
+                              final isTyping = value.isNotEmpty;
+                              if (isTyping != _typing) {
+                                _typing = isTyping;
+                                unawaited(_controller.setTyping(isTyping));
+                              }
+                            },
+                          ),
                         ),
                       ),
                       // Empty drafts cannot be sent; a rejected send keeps
@@ -180,17 +189,33 @@ class _DirectChatScreenState extends ConsumerState<DirectChatScreen> {
                         builder: (context, value, _) => IconButton(
                           tooltip: rtl ? 'إرسال' : 'Send',
                           icon: const Icon(Icons.send),
-                          onPressed: value.text.trim().isEmpty
+                          onPressed: _sending || value.text.trim().isEmpty
                               ? null
                               : () async {
-                                  final sent = await ref
-                                      .read(directChatControllerProvider(
-                                              widget.peerId)
-                                          .notifier)
-                                      .sendText(_composer.text);
-                                  if (!mounted) return;
-                                  setState(() => _sendFailed = !sent);
-                                  if (sent) _composer.clear();
+                                  if (_sending) return;
+                                  setState(() => _sending = true);
+                                  final revision = _draftRevision;
+                                  final message = _composer.text;
+                                  try {
+                                    final sent = await ref
+                                        .read(directChatControllerProvider(
+                                                widget.peerId)
+                                            .notifier)
+                                        .sendText(message);
+                                    if (!mounted) return;
+                                    setState(() => _sendFailed = !sent);
+                                    if (sent && revision == _draftRevision) {
+                                      _composer.clear();
+                                      if (_typing) {
+                                        _typing = false;
+                                        unawaited(_controller.setTyping(false));
+                                      }
+                                    }
+                                  } finally {
+                                    if (mounted) {
+                                      setState(() => _sending = false);
+                                    }
+                                  }
                                 },
                         ),
                       ),

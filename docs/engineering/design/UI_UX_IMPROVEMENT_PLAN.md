@@ -1,10 +1,10 @@
 # Halaqaty UI/UX Improvement Plan
 
-**Status:** In progress · **Updated:** 2026-12-16
+**Status:** Branch implementation locally verified and on main at `ea1b064`; broader follow-ups remain in the matrix · **Updated:** 2026-12-16
 
 This plan guides a staged review of the existing Flutter app for students, teachers, and supervisors learning and teaching Quran. The Go backend and existing authorization and contracts remain authoritative. It is a planning document and creates no feature specification. Do not edit Spec-Kit artifacts as part of this work. If a proposed improvement needs new behavior, data, permissions, or a contract change, record the dependency and defer it for a separately authorized decision.
 
-The latest independently assessed evidence coverage is **14/17 (approximately 82.4%)**, above the 75% target. This is not a measure of overall product quality or implementation effort; the original 25% and later scores are historical.
+The latest independently assessed evidence coverage is **14/17 (approximately 82.4%)**, above the 75% target. Six broader criteria remain Partial, with their outstanding work recorded in the matrix. This is not a measure of overall product quality or implementation effort; the original 25% and later scores are historical.
 
 ## Current progress
 
@@ -12,7 +12,7 @@ The latest independently assessed evidence coverage is **14/17 (approximately 82
 - Karim accepted the v3 dark direction as excellent: neutral charcoal surfaces, near-white text, and restrained green selected states, with the latest minor green accents on queue positions, the live participant initial, and media attachment icons. The Flutter charcoal theme has since been implemented and checked with focused tests; representative rendered comparisons are documented below; full system verification remains pending.
 - Independent UX and Flutter reviews informed focused improvements to chat and shared accessible color foregrounds, invitation retry, calendar error recovery, the notification stale-data banner, and preferences load-error and retry handling. On 2026-12-05, the Flutter unit/widget suite passed 841 tests and Flutter analyze passed.
 - Independent reviewers accepted representative preview/app comparison and device, RTL and large-text evidence; this does not establish every screen or live-backend journey. The full Android integration gate passed on December 16; broader UX and device checks remain outstanding. The invitation-name investigation is complete; any new disclosure remains a separate decision.
-- Startup logo animation is implemented with focused tests; native handoff, iOS and reduced-motion device checks remain unverified. The preliminary logo similarity screen remains pending before finalizing the asset and release.
+- Startup logo animation is implemented with focused tests. Android light/dark launch and an interrupted launch with reduced animation were sampled; continuous native-to-Flutter handoff, real slow authentication and iOS remain unverified. See the dated startup evidence below. The preliminary logo similarity screen remains pending before finalizing the asset and release.
 
 ## Original review tracking matrix — 2026-12-15
 
@@ -46,7 +46,7 @@ Use [DESIGN.md](DESIGN.md) for canonical Material 3 tokens, [UI_UX_GOVERNANCE.md
 
 ## 1. Selected logo direction
 
-- Karim selected **The Andalusian courtyard**: the pointed interwoven arch and oval circle shown in the [selected concept image](C:/Users/karim.fadel/.codex/generated_images/01a24140-b115-7312-ab18-46f2afc86c75/exec-4d0a7737-2f30-4de6-bd69-a77a4012a53b.png). This image is a brainstorming reference, not a production asset. Assess this selected mark against the current assets at realistic sizes, including app-icon treatment and light and dark contexts; the earlier four-lobed concept is not the selected mark.
+- Karim selected **The Andalusian courtyard**: the pointed interwoven arch and oval circle shown in the [tracked courtyard concept preview](courtyard-concept-v3-preview.png). This preview is a visual reference, not a production asset. Assess this selected mark against the current assets at realistic sizes, including app-icon treatment and light and dark contexts; the earlier four-lobed concept is not the selected mark.
 - Prepare production-ready versions of the selected mark and replace the old brand marks in sign-in, registration, the home header, and relevant branded empty and loading states. Inventory all shared `HalaqatyLogo` usages, including welcome and Flutter splash, and its `assets/brand/logo.svg` and `assets/brand/logo_monochrome.svg` assets; validate appropriate color, monochrome, sizing, and legibility in both themes. Update the v3 preview to use the production-ready treatment when available; its present concept is an image only.
 - Assess app icon and native Android/iOS splash branding, including the generated assets and `mobile/tool/generate_brand_assets.py`, and update them where the selected branding applies. Keep startup animation as the final implementation phase. Audit each icon’s meaning and context before changing generic controls; do not substitute the logo for functional icons without a clear semantic reason.
 - Treat existing screenshots as historical baseline evidence, not as updated implementation evidence. Recapture affected screens, branded states, app icon, and startup handoff after implementation on available devices and record any checks not run. The preliminary similarity screen remains the last check before finalizing the asset and its release.
@@ -407,7 +407,7 @@ No replacement name has been selected or legally cleared. Karim's choice and the
 
 | Area | Current evidence | Migration consideration |
 |---|---|---|
-| Repository and workspace | Git `origin` is `https://github.com/KarimMFadel/halaqaty.git`; this checkout is under `C:\Users\karim.fadel\workspaces\halaqaty`. | Inventory inbound links, remotes, CI, local scripts and developer workspaces before changing either location; verify redirects and rollback rather than assuming they cover every consumer. |
+| Repository and workspace | Git `origin` is `https://github.com/KarimMFadel/halaqaty.git`; the local checkout path depends on the developer workspace. | Inventory inbound links, remotes, CI, local scripts and developer workspaces before changing either location; verify redirects and rollback rather than assuming they cover every consumer. |
 | App display names | [Android manifest](../../../mobile/android/app/src/main/AndroidManifest.xml) labels the app `halaqaty_mobile`; [iOS Info.plist](../../../mobile/ios/Runner/Info.plist) uses `Halaqaty Mobile` and bundle name `halaqaty_mobile`. | Display text can be changed separately from package identifiers; check launcher, settings, localization and native splash on devices. |
 | Installed app identity | [Android build configuration](../../../mobile/android/app/build.gradle.kts) uses `com.halaqaty.mobile` for namespace and application ID; [iOS project](../../../mobile/ios/Runner.xcodeproj/project.pbxproj) uses `com.halaqaty.mobile` and a test bundle suffix. | Changing application or bundle IDs can create a separate installation and affect signing, store continuity, deep links, Firebase configuration and persisted credentials/data. Inventory each dependency and decide migration before any identity change; a display-name change does not require one. |
 | Code and integration identifiers | [Flutter package](../../../mobile/pubspec.yaml) is `halaqaty_mobile`, used by app and integration-test imports; [Go module](../../../backend/go.mod) is `github.com/KarimMFadel/halaqaty/backend`. [Compose](../../../docker-compose.yml) names services, volumes, a default database and a media bucket. | Package/module changes require coordinated imports and builds. Preserve existing database, volumes, bucket and external integrations unless a separately reviewed data migration is needed; changing names alone must not create an apparent empty environment. |
@@ -526,7 +526,7 @@ Karim explicitly approved retaining both light foreground values, `#062B14` and 
 
 ### Disposable integration preparation — 2026-12-16
 
-The Android integration fixture has an opt-in `T024_DISPOSABLE_ANDROID` path using the existing `T024_FIREBASE_WEB_API_KEY` through a private define file, `T037_MEDIA_ENABLED`, and `F001_DELETE_REGISTER` without a credential pair. It targets the exact local API and disposable accounts only. No live run has been performed; Firebase Admin authorization remains pending. Do not put credentials in the plan, logs or committed files.
+The Android integration fixture has an opt-in `T024_DISPOSABLE_ANDROID` path using the existing `T024_FIREBASE_WEB_API_KEY` through a private define file, `T037_MEDIA_ENABLED`, and `F001_DELETE_REGISTER` without a credential pair. It targets the exact local API and disposable accounts only. No live run has been performed; Firebase Admin authorization remains pending. Do not put credentials in the plan, logs or committed files. For standing local Firebase setup and credential handling, see [Local environment runbooks](../development/LOCAL_ENVIRONMENT_RUNBOOKS.md).
 
 Eight focused helper tests passed, and one Arabic Android account-deletion visual test passed. Isolated PostgreSQL migrations were applied through version 23; versioned test MinIO and LiveKit health checks passed. The current Go API was built, but no API service was started. These are preparation and focused-test results, not a full integration pass. The earlier automatic rejection of the isolated-backend startup command remains historical evidence above. The independently reviewed score at that preparation stage was 13/17; the later full-integration reassessment supersedes it.
 

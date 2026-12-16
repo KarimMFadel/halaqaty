@@ -7,6 +7,95 @@ agent instructions (token budget; see `AGENT_WORKFLOW_HARNESS.md` §6A).
 Read the section you need before running the command for the first time in a
 session.
 
+## Authorized disposable Firebase Android integration
+
+Karim grants standing authorization for the Halaqaty workspace and the Firebase project identified by this checkout's Android configuration, for local integration testing with **new disposable synthetic accounts only**. Within that scope, use the ignored repository `.firebase/service-account.json` read-only as the backend's `GOOGLE_APPLICATION_CREDENTIALS`; do not request permission again for each run. This does not authorize using, modifying, or deleting existing users, other projects, production resources, or changing Firebase configuration, and does not override platform approval controls. Use the existing ignored `.env` only for its intended local test token/session configuration; do not print or commit its contents. Never log credentials, tokens, session identifiers or private define content.
+
+Before starting the backend, compare the Admin service account project ID, `mobile/android/app/google-services.json` project ID and app ID, and `DefaultFirebaseOptions.android` in `mobile/lib/firebase_options.dart`. Stop on mismatch; never guess the project. Supply the matching project ID as `FIREBASE_PROJECT_ID`, set `GOOGLE_APPLICATION_CREDENTIALS` to the absolute ignored file path in the backend process, and do not copy that file into Flutter or Docker images. See [Firebase test setup](../guides/firebase-livekit-testing-setup.md) and the [isolated Android stack recipe](ANDROID_DISPOSABLE_STACK.md) for the disposable database, media services, API process and cleanup. Never use the shared local `halaqaty` database. After verifying the project match as described below, set the backend process environment without printing either file:
+
+```powershell
+$env:GOOGLE_APPLICATION_CREDENTIALS = (Resolve-Path -LiteralPath '.firebase/service-account.json').Path
+$env:FIREBASE_PROJECT_ID = (Get-Content -Raw -LiteralPath 'mobile/android/app/google-services.json' | ConvertFrom-Json).project_info.project_id
+```
+
+Run the following from the repository root **after** preparing that isolated stack, verifying its API `/health` returns 200, and ensuring one Android emulator and one integration process. Reuse the `$serial` selected by the stack setup (for example, `$serial = 'emulator-5556'`); never run a second emulator concurrently. The Android emulator reaches the local API at the exact fixture default `http://10.0.2.2:8080/api/v1`; do not point this fixture at a remote API. Verify the project and app IDs against the generated Android Firebase options before running. This command reads the Android public client key from its configuration without displaying it, creates a current-user-only temporary directory, and writes a private define file; it supplies no email/password pair. The test generates disposable accounts and registers cleanup. A successful run alone does not prove cleanup after interruption.
+
+```powershell
+$repoRoot = (Get-Location).Path
+if ([string]::IsNullOrWhiteSpace($serial)) { throw 'Select the same healthy emulator serial used by the isolated stack.' }
+$androidConfig = Get-Content -Raw -LiteralPath (Join-Path $repoRoot 'mobile/android/app/google-services.json') | ConvertFrom-Json
+$adminConfig = Get-Content -Raw -LiteralPath (Join-Path $repoRoot '.firebase/service-account.json') | ConvertFrom-Json
+$optionsText = Get-Content -Raw -LiteralPath (Join-Path $repoRoot 'mobile/lib/firebase_options.dart')
+$androidOptions = [regex]::Match($optionsText, '(?s)static const FirebaseOptions android = FirebaseOptions\((.*?)\);').Groups[1].Value
+$projectMatch = [regex]::Match($androidOptions, "projectId:\s*'([^']+)'")
+$appMatch = [regex]::Match($androidOptions, "appId:\s*'([^']+)'")
+$keyMatch = [regex]::Match($androidOptions, "apiKey:\s*'([^']+)'")
+$client = @($androidConfig.client | Where-Object { $_.client_info.android_client_info.package_name -eq 'com.halaqaty.mobile' })
+if ($client.Count -ne 1 -or !$projectMatch.Success -or !$appMatch.Success -or !$keyMatch.Success) { throw 'Android Firebase configuration is missing or ambiguous.' }
+$publicKey = $client[0].api_key[0].current_key
+if (!$publicKey -or $publicKey -ne $keyMatch.Groups[1].Value -or
+    $adminConfig.project_id -ne $androidConfig.project_info.project_id -or
+    $projectMatch.Groups[1].Value -ne $adminConfig.project_id -or
+    $appMatch.Groups[1].Value -ne $client[0].client_info.mobilesdk_app_id) {
+  throw 'Firebase project, Android app or client key mismatch; stop.'
+}
+
+$runDir = Join-Path $env:TEMP ('halaqaty-integration-' + [guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Path $runDir | Out-Null
+$acl = Get-Acl -LiteralPath $runDir
+$acl.SetAccessRuleProtection($true, $false)
+$sid = [System.Security.Principal.WindowsIdentity]::GetCurrent().User
+$rule = New-Object System.Security.AccessControl.FileSystemAccessRule($sid, 'FullControl', 'ContainerInherit,ObjectInherit', 'None', 'Allow')
+$acl.AddAccessRule($rule)
+Set-Acl -LiteralPath $runDir -AclObject $acl
+$defineFile = Join-Path $runDir 'defines.json'
+$runLog = Join-Path $runDir 'integration.log'
+try {
+  $defines = @{
+    T024_DISPOSABLE_ANDROID = 'true'
+    T024_FIREBASE_WEB_API_KEY = $publicKey
+    T037_MEDIA_ENABLED = 'true'
+    F001_DELETE_REGISTER = 'true'
+  }
+  [System.IO.File]::WriteAllText($defineFile, ($defines | ConvertTo-Json -Compress), [System.Text.UTF8Encoding]::new($false))
+  Push-Location (Join-Path $repoRoot 'mobile')
+  try {
+    $expectedFiles = @(Get-ChildItem integration_test -Recurse -File -Filter '*_test.dart' | ForEach-Object { $_.FullName.Substring((Get-Location).Path.Length + 1).Replace('\', '/') })
+    if (!$expectedFiles.Count) { throw 'No integration test files found.' }
+    $loadedFiles = @{}; $passedCount = 0; $skipCount = 0; $success = $false; $failure = $false
+    $runStartUtc = [DateTimeOffset]::UtcNow
+    Write-Host "Run start UTC: $($runStartUtc.ToString('o'))"
+    # Store only fixed, sanitized markers, never raw tool output.
+    & flutter test integration_test/ -d $serial --no-pub -r expanded "--dart-define-from-file=$defineFile" 2>&1 | ForEach-Object {
+      $line = $_.ToString()
+      if ($line -match '\[E\]|Some tests failed') { $failure = $true }
+      if ($line -match '(?:^|\s)~([0-9]+)(?:\s|:|$)') { $skipCount = [Math]::Max($skipCount, [int]$Matches[1]) }
+      if ($line -match '\b[Ss]kip(ped)?\b') { $skipCount = [Math]::Max($skipCount, 1) }
+      if ($line -match 'All tests passed!') { $success = $true }
+      if ($line -match '^\s*\d+:\d+\s+\+([0-9]+)(?:\s|:|$)') { $passedCount = [Math]::Max($passedCount, [int]$Matches[1]) }
+      if ($line.Replace('\', '/') -match 'loading\s+.*?(integration_test/[^\r\n:]+_test\.dart)') { $loadedFiles[$Matches[1]] = $true }
+    }
+    $testExit = $LASTEXITCODE
+  } finally {
+    $runEndUtc = [DateTimeOffset]::UtcNow
+    Write-Host "Run end UTC: $($runEndUtc.ToString('o'))"
+    Pop-Location
+  }
+  $missingFiles = @($expectedFiles | Where-Object { !$loadedFiles.ContainsKey($_) })
+  "Files loaded: $($loadedFiles.Count)/$($expectedFiles.Count); passed: $passedCount; skipped: $skipCount; success marker: $success; failure marker: $failure; exit: $testExit" | Set-Content -LiteralPath $runLog
+  if ($testExit -ne 0 -or $failure -or $skipCount -ne 0 -or !$success -or !$passedCount -or $missingFiles.Count) { throw 'Integration gate incomplete or failed; review safely before retrying.' }
+  Write-Host "Flutter exit code: $testExit; files: $($loadedFiles.Count)/$($expectedFiles.Count); passed: $passedCount; skipped: $skipCount. No raw output was retained."
+  Write-Host "Private log: $runLog"
+} finally {
+  Remove-Item -LiteralPath $defineFile -Force -ErrorAction SilentlyContinue
+  $publicKey = $null; $defines = $null; $adminConfig = $null; $androidConfig = $null; $optionsText = $null
+}
+```
+
+Check the private log safely: the verified baseline was all **28 integration files and 51 tests**, exit 0 and **zero skips/failures**. Check the current tree's file count and actual result; do not treat a partial, skipped, or aborted run as a clean gate. The log contains only fixed markers and an extracted numeric pass count, not raw tool output; failures require a separately scoped, safely redacted diagnosis. Remove the private run directory after verification; retain no credentials or account details.
+
+On success, verify cleanup using Firebase Admin in the pinned project, restricted to synthetic fixtures created by this run, and remove only confirmed leftovers from that run. Use the run start/end UTC values recorded above, including any separately recorded interruption window. Use the existing Go Firebase Admin SDK in `backend` on the host, with `GOOGLE_APPLICATION_CREDENTIALS` set to the absolute host path `(Join-Path $repoRoot '.firebase/service-account.json')`, never the container path `/run/firebase.json`, and the explicit checked project ID. Iterate Auth `Users` in memory, filtering creation timestamps to that precise window and the exact fixture email schemas in the current `mobile/integration_test/` source (including `t024-<role>-<run-id>@example.com`, `t024-<test>-<role>-<random>@example.com`, and `f001-delete-<random>@example.com`). A time-and-pattern match is a candidate, not proof of ownership. Correlate it with run-specific evidence before acting. For each confirmed run-owned UID only, call Admin `GetUser` and recheck project, email and creation time, then `DeleteUser` and recheck that exact UID returns user-not-found. If ownership cannot be established, leave the candidate untouched and report the unresolved cleanup. Keep identities and raw Admin responses out of logs. If the run or signup is interrupted, cleanup callbacks may not execute or a response may be lost: verify the narrowly bounded run time and synthetic fixture identities before another run, and delete only identities established as belonging to that run. Never bulk-delete by prefix or act on pre-existing identities. The F-001 synthetic deletion path creates its own disposable user and must not be supplied another user's credentials. Clean up only this run's temporary API and isolated infrastructure using the linked stack recipe. Record counts and results, not identities, tokens or credentials.
+
 ## Flutter unit/widget tests, analyze, format (Docker fallback)
 
 A local Flutter SDK exists (`C:\myPersonalData\programs\flutterSDK\flutter`,

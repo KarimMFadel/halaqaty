@@ -35,7 +35,7 @@ The approved personality is **Calm Contemporary**. Its visual language is:
 - Arabic-first typography using the bundled Cairo family with a deliberate mixed
   script fallback for Latin text.
 
-The reference sample is [screen-samples-a-v2.html](screen-samples-a-v2.html).
+The dark direction reference is [screen-samples-a-v3.html](screen-samples-a-v3.html); the light direction remains based on [screen-samples-a-v2.html](screen-samples-a-v2.html).
 It is a visual reference, not a production implementation or a source of
 backend data.
 
@@ -49,19 +49,13 @@ artifacts before implementing scope changes. Device captures are indexed in
 `#F8F6F0` as the light app background token. Cards continue to use the existing
 Material surface role; primary, secondary, and semantic colors are unchanged.
 
-**Dark-theme amendment — 2026-09-30:** Karim approved the **Garden dusk**
-palette for dark mode: `#151816` canvas, `#202722` cards, soft sage `#B5C9AE`,
-and warm gold `#D6C08A`. Dark cards remain on muted surfaces; reserve the sage
-for primary actions and small identity cues, and gold for selected navigation
-and limited emphasis. Use softened text and semantic colors from `DESIGN.md`.
-This changes dark tokens only; light mode remains unchanged.
+**Dark-theme amendment — 2026-12-05:** Karim accepted the v3 neutral-charcoal direction, superseding Garden dusk. Use `#191B1E` canvas, `#25282C` cards, near-white text, and restrained `#75CE8D` green for actions and selection. Gold remains a limited accent. See `DESIGN.md` for role values and contrast limitations. Light mode is unchanged by this amendment. Rendered and device verification remains required.
 
 ### 2.1 Token rules
 
 - Screens consume Material 3 `ColorScheme` roles and shared spacing/type tokens.
 - Screen-level hard-coded hex colors are prohibited.
-- `secondaryContainer`/`onSecondaryContainer` are the default roles for the
-  soft-gold selected navigation indicator and similar low-area emphasis.
+- Light navigation uses `secondaryContainer`/`onSecondaryContainer`; dark navigation uses `primary`/`onPrimary` for selected state.
 - Gold is an accent, not a large page fill or the only status signal.
 - Status meaning always includes text, icon, shape, or another non-color cue.
 - Shared components are introduced only when reused by at least two screens.

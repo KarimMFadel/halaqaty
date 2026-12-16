@@ -39,7 +39,8 @@ indexed in [README.md](README.md).
 |------|-----|-------|
 | **Primary (Islamic Green)** | `#1B7E3C` | Buttons, accents, CTA, progress indicators |
 | **Primary Light** | `#4CB368` | Light-mode containers, highlights |
-| **Primary Dark** | `#0F5627` | Light-mode focus and container text |
+| **Primary Dark** | `#0F5627` | Light-mode focus states |
+| **On Primary Container** | `#062B14` | Text on the primary light container |
 | **On Primary** | `#FFFFFF` | Text on primary background |
 
 **Rationale:** Green is sacred in Islamic tradition. The shade `#1B7E3C` balances professionalism with cultural significance.
@@ -50,7 +51,7 @@ indexed in [README.md](README.md).
 | **Secondary (Quranic Gold)** | `#D4A574` | Supporting accents, badges, highlights |
 | **Secondary Light** | `#E8C8A0` | Hover states for secondary actions |
 | **Secondary Dark** | `#8B6F47` | Original brand-scale dark gold variant |
-| **On Secondary** | `#FFFFFF` | Text on secondary background |
+| **On Secondary** | `#3F2E1B` | Text on secondary background |
 
 **Rationale:** Gold reflects the value of Quran memorization. Used sparingly for achievements, badges, and celebrations.
 
@@ -67,21 +68,33 @@ are unchanged; the following role tokens are amended in `halaqaty_theme.dart`:
 | **onSecondaryContainer** | Dark | `#1B7E3C` | `#F0DDBE` | 6.58:1 on `#5D4729` |
 | **onPrimary** | Dark | `#FFFFFF` | `#062B14` | 5.83:1 on `#4CB368` |
 
-**Dark palette amendment 2026-09-30 (Garden dusk, approved by Karim):** dark
-mode now uses softened, green-gray surfaces and sage/gold accents. Keep cards on
-surface colors; reserve primary for actions and small identity cues. Light-mode
-tokens and brand identity colors above remain unchanged.
+**Light role deviation present in the 2026-12-05 working tree:** compared with
+`HEAD`, `onPrimaryContainer` changes from `#0F5627` (3.34:1 on `#4CB368`) to
+`#062B14` (5.83:1), and `onSecondary` changes from white (2.23:1 on `#D4A574`)
+to `#3F2E1B` (5.83:1). These foreground changes were already in the working tree
+before the dark-theme alignment. They improve the measured token-pair contrast,
+but change light-mode appearance relative to `HEAD` and therefore do not satisfy
+a literal unchanged-light baseline. Current Home usages of `onPrimaryContainer`
+are dark-only; other Material components may consume either role implicitly.
+A rendered light-mode comparison remains necessary to establish actual impact;
+the dark-direction acceptance does not itself establish approval of these separate
+light-role changes.
+
+
+**Dark palette amendment 2026-12-05:** Karim accepted the v3 neutral-charcoal direction, superseding Garden dusk. The preview is a visual reference; rendered component and device verification remains required. Light-mode tokens are unchanged by this amendment.
 
 | Dark role | Hex | Usage |
 |-----------|-----|-------|
-| **Primary / onPrimary** | `#B5C9AE` / `#20291F` | Muted sage action and legible action text |
-| **Primary container / onPrimaryContainer** | `#354638` / `#D9E5D4` | Subtle green emphasis |
-| **Secondary / onSecondary** | `#D6C08A` / `#302A1F` | Warm gold accent |
-| **Secondary container / onSecondaryContainer** | `#493F2C` / `#E8D8B1` | Selected navigation and small highlights |
-| **Surface / onSurface** | `#202722` / `#E6E9E3` | Cards and primary text |
-| **Background** | `#151816` | App canvas |
-| **Surface variant / muted text** | `#28312B` / `#B3BCB2` | Grouped surfaces and secondary text |
-| **Outline / outline variant** | `#7C877D` / `#465047` | Accessible component edges / quiet dividers |
+| **Primary / onPrimary** | `#75CE8D` / `#102419` | Green action and selected navigation foreground |
+| **Primary container / onPrimaryContainer** | `#303439` / `#F4F5F6` | Grouped emphasis and text |
+| **Secondary / onSecondary** | `#D6C08A` / `#302A1F` | Restrained warm gold accent |
+| **Secondary container / onSecondaryContainer** | `#493F2C` / `#E8D8B1` | Small highlights |
+| **Surface / onSurface** | `#25282C` / `#F4F5F6` | Cards and primary text |
+| **Background** | `#191B1E` | App canvas |
+| **Surface variant / muted text** | `#303439` / `#C5C9CE` | Grouped surfaces and secondary text |
+| **Outline / outline variant** | `#899097` / `#454A50` | Accessible component edges / decorative dividers |
+
+**Calculated opaque color contrast:** primary text on canvas 15.81:1 and card 13.56:1; muted text on card 8.90:1 and grouped surface 7.53:1; selected foreground on green 8.51:1; green focus on canvas 9.01:1 and card 7.73:1; dark filled-button focus border on its green fill 8.51:1; outline on card 4.58:1; error on card 4.88:1; gold on card 8.29:1 and its foreground on gold 7.97:1. The quiet divider on card is 1.66:1 and is decorative only, not a meaningful control boundary. These are token calculations, not evidence for disabled overlays, every component state, elevation, or rendered screenshots; those require separate checks.
 
 ### Semantic Colors
 | Purpose | Light Mode | Dark Mode | Usage |
@@ -90,16 +103,16 @@ tokens and brand identity colors above remain unchanged.
 | **Warning** | `#F57C00` | `#D6B27B` | Attention needed, incomplete tasks |
 | **Error** | `#C62828` | `#D97970` | Failed attempts, connection issues |
 | **Info** | `#0277BD` | `#91B9C2` | Session info, helpful tooltips |
-| **Neutral** | `#616161` | `#B3BCB2` | Disabled state, secondary text |
+| **Neutral** | `#616161` | `#C5C9CE` | Disabled state, secondary text |
 
 ### Neutral Palette
 | Name | Light | Dark | Usage |
 |------|-------|------|-------|
-| **Surface** | `#FFFFFF` | `#202722` | Card backgrounds, main content |
-| **Surface Variant** | `#F5F5F5` | `#28312B` | Secondary surfaces, sections |
-| **Background** | `#F8F6F0` | `#151816` | App background (light token approved 2026-09-30; dark token Garden dusk approved 2026-09-30) |
-| **Outline** | `#79747E` | `#7C877D` | Borders, dividers |
-| **Outline Variant** | `#CAC7D0` | `#465047` | Secondary borders |
+| **Surface** | `#FFFFFF` | `#25282C` | Card backgrounds, main content |
+| **Surface Variant** | `#F5F5F5` | `#303439` | Secondary surfaces, sections |
+| **Background** | `#F8F6F0` | `#191B1E` | App background (light token approved 2026-09-30; dark direction accepted 2026-12-05) |
+| **Outline** | `#79747E` | `#899097` | Borders, dividers |
+| **Outline Variant** | `#CAC7D0` | `#454A50` | Secondary borders |
 
 ---
 
@@ -266,13 +279,9 @@ tokens and brand identity colors above remain unchanged.
 
 ## 🌙 Dark Mode
 
-### Garden Dusk Palette
+### Neutral charcoal palette
 
-Use the dark-mode role values in the Garden dusk amendment above. The app uses
-deep green-gray rather than black surfaces, softened off-white text, sage for
-primary actions, and gold for compact selection/highlight states. Keep large
-cards on `surface`; avoid bright brand colors as full-width fills. Run the RTL
-and LTR screenshot matrix whenever these tokens change.
+Use the dark-mode roles above: charcoal surfaces, near-white text, and green for actions and selected states. Keep gold to small accents. Run the RTL and LTR screenshot matrix whenever these tokens change.
 
 ---
 

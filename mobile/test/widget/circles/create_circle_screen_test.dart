@@ -1,3 +1,5 @@
+import 'dart:ui' show SemanticsAction;
+
 import 'package:dio/dio.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
@@ -60,12 +62,13 @@ CreateCircleController _controller(
   );
 }
 
-Widget _buildScreen(CreateCircleController controller) {
+Widget _buildScreen(CreateCircleController controller,
+    {TextDirection direction = TextDirection.rtl}) {
   return ProviderScope(
     overrides: [createCircleControllerProvider.overrideWith((_) => controller)],
     child: MaterialApp(
       home: Directionality(
-        textDirection: TextDirection.rtl,
+        textDirection: direction,
         child: const CreateCircleScreen(),
       ),
     ),
@@ -210,6 +213,41 @@ void main() {
 
     expect(apiClient.submittedRequest?.backupSupervisorUserId, 'teacher-1');
   });
+
+  for (final rtl in [false, true]) {
+    testWidgets('supervisor choices identify their person ($rtl)',
+        (tester) async {
+      final semantics = tester.ensureSemantics();
+      final api = _StubCircleApiClient(searchResults: const [
+        CircleUser(id: 'u1', displayName: 'Aisha'),
+        CircleUser(id: 'u2', displayName: 'Salma'),
+      ]);
+      await tester.pumpWidget(_buildScreen(_controller(api),
+          direction: rtl ? TextDirection.rtl : TextDirection.ltr));
+      await tester.enterText(
+          find.byKey(const Key('createCircleUserSearchField')), 'Ai');
+      await tester.pump();
+      expect(
+          find.bySemanticsLabel(
+              rtl ? 'اختيار Aisha مشرفاً' : 'Select Aisha as supervisor'),
+          findsOneWidget);
+      final second = find.bySemanticsLabel(
+          rtl ? 'اختيار Salma مشرفاً' : 'Select Salma as supervisor');
+      expect(second, findsOneWidget);
+      expect(
+          tester
+              .getSemantics(second)
+              .getSemanticsData()
+              .hasAction(SemanticsAction.tap),
+          isTrue);
+      final node = tester.getSemantics(second);
+      node.owner!.performAction(node.id, SemanticsAction.tap);
+      await tester.pump();
+      expect(
+          find.text(rtl ? 'مشرف: Salma' : 'Supervisor: Salma'), findsOneWidget);
+      semantics.dispose();
+    });
+  }
 
   testWidgets('shows the invite link after creation', (tester) async {
     final apiClient = _StubCircleApiClient(

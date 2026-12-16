@@ -132,6 +132,7 @@ String circleFailureText(CircleJoinFailure failure, bool rtl) {
   if (!rtl) {
     return switch (failure) {
       CircleJoinFailure.invalidInvite => 'The invite link is invalid',
+      CircleJoinFailure.unavailable => 'This circle is no longer available',
       CircleJoinFailure.alreadyMember => 'You are already a member',
       CircleJoinFailure.full => 'This circle is full',
       CircleJoinFailure.archived =>
@@ -146,6 +147,7 @@ String circleFailureText(CircleJoinFailure failure, bool rtl) {
   }
   return switch (failure) {
     CircleJoinFailure.invalidInvite => 'رابط الدعوة غير صالح',
+    CircleJoinFailure.unavailable => 'هذه الحلقة لم تعد متاحة',
     CircleJoinFailure.alreadyMember => 'أنت عضو في هذه الحلقة بالفعل',
     CircleJoinFailure.full => 'الحلقة مكتملة السعة',
     CircleJoinFailure.archived => 'هذه الحلقة مؤرشفة ومتاحة للقراءة فقط',

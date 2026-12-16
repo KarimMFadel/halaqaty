@@ -7,6 +7,7 @@ import 'package:halaqaty_mobile/features/circles/data/circle_api_client.dart';
 
 enum CircleJoinFailure {
   invalidInvite,
+  unavailable,
   alreadyMember,
   full,
   archived,
@@ -178,14 +179,16 @@ class CircleDiscoveryController extends StateNotifier<CircleDiscoveryState> {
     }
   }
 
-  Future<bool> joinPublic(CircleSummary circle) async {
-    state = state.copyWith(
-      joiningCircleId: circle.id,
-      clearFailure: true,
-    );
+  Future<({bool joined, CircleJoinFailure? failure})?> joinPublic(
+      CircleSummary circle) async {
+    if (state.joiningCircleId != null) return null;
+    state = state.copyWith(joiningCircleId: circle.id, clearFailure: true);
     try {
-      final credentials = await _credentials();
-      if (credentials == null) return false;
+      final credentials = await _credentials(onFailure: (_) {});
+      if (credentials == null) {
+        state = state.copyWith(clearJoining: true);
+        return (joined: false, failure: CircleJoinFailure.sessionExpired);
+      }
       final joined = await _apiClient.joinPublicCircle(
         firebaseIdToken: credentials.$1,
         sessionId: credentials.$2,
@@ -197,30 +200,28 @@ class CircleDiscoveryController extends StateNotifier<CircleDiscoveryState> {
             .where((item) => item.id != circle.id)
             .toList(growable: false),
         clearJoining: true,
-        clearFailure: true,
       );
-      return true;
+      return (joined: true, failure: null);
     } on FirebaseAuthException {
-      _fail(CircleJoinFailure.sessionExpired);
+      state = state.copyWith(clearJoining: true);
+      return (joined: false, failure: CircleJoinFailure.sessionExpired);
     } on DioException catch (error) {
-      final failure = await _failureFrom(error);
+      final failure = await _failureFrom(error, invite: false);
       if (failure == CircleJoinFailure.alreadyMember) {
         state = state.copyWith(
           myCircles: _addCircle(state.myCircles, circle),
           publicCircles: state.publicCircles
               .where((item) => item.id != circle.id)
               .toList(growable: false),
-          clearJoining: true,
-          clearFailure: true,
         );
-        return false;
       }
-      _fail(failure);
+      state = state.copyWith(clearJoining: true);
+      return (joined: false, failure: failure);
     }
-    return false;
   }
 
   Future<bool> joinInvite(String input) async {
+    if (state.joiningCircleId != null) return false;
     final inviteCode = normalizeInvite(input);
     if (inviteCode == null) {
       _fail(CircleJoinFailure.invalidInvite);
@@ -280,7 +281,8 @@ class CircleDiscoveryController extends StateNotifier<CircleDiscoveryState> {
     return (token, sessionId);
   }
 
-  Future<CircleJoinFailure> _failureFrom(DioException error) async {
+  Future<CircleJoinFailure> _failureFrom(DioException error,
+      {bool invite = true}) async {
     if (error.response?.statusCode == 401) {
       await _logout();
       return CircleJoinFailure.sessionExpired;
@@ -298,11 +300,14 @@ class CircleDiscoveryController extends StateNotifier<CircleDiscoveryState> {
       'user has reached the maximum of 5 circles' =>
         CircleJoinFailure.membershipLimit,
       'circle is private' => CircleJoinFailure.privateCircle,
-      _ when error.response?.statusCode == 404 =>
-        CircleJoinFailure.invalidInvite,
+      _ when error.response?.statusCode == 404 => invite
+          ? CircleJoinFailure.invalidInvite
+          : CircleJoinFailure.unavailable,
       _
           when error.type == DioExceptionType.connectionError ||
-              error.type == DioExceptionType.connectionTimeout =>
+              error.type == DioExceptionType.connectionTimeout ||
+              error.type == DioExceptionType.receiveTimeout ||
+              error.type == DioExceptionType.sendTimeout =>
         CircleJoinFailure.network,
       _ => CircleJoinFailure.unknown,
     };

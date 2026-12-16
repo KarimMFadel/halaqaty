@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -24,7 +26,11 @@ final _publicCircle = CircleSummary(
 );
 
 class _FlowApiClient extends CircleApiClient {
-  _FlowApiClient() : super(Dio());
+  _FlowApiClient({this.failPublicOnce = false}) : super(Dio());
+
+  bool failPublicOnce;
+  int publicJoinCalls = 0;
+  Completer<CircleResponse>? pendingPublicJoin;
 
   @override
   Future<CircleDiscoveryPage> discoverCircles({
@@ -40,8 +46,15 @@ class _FlowApiClient extends CircleApiClient {
     required String firebaseIdToken,
     required String sessionId,
     required String circleId,
-  }) async =>
-      _response(circleId, _publicCircle.name);
+  }) async {
+    publicJoinCalls++;
+    if (failPublicOnce) {
+      failPublicOnce = false;
+      throw _conflict('circle has reached its maximum capacity');
+    }
+    if (pendingPublicJoin case final pending?) return pending.future;
+    return _response(circleId, _publicCircle.name);
+  }
 
   @override
   Future<CircleResponse> joinCircleByInvite({
@@ -78,14 +91,17 @@ DioException _conflict(String message) => DioException(
       ),
     );
 
-CircleDiscoveryController _controller() => CircleDiscoveryController(
-      apiClient: _FlowApiClient(),
+CircleDiscoveryController _controller([_FlowApiClient? api]) =>
+    CircleDiscoveryController(
+      apiClient: api ?? _FlowApiClient(),
       loadFirebaseIdToken: () async => 'firebase-token',
       readAuthState: () => const AuthState(sessionId: 'session-id'),
       logout: () async {},
     );
 
-Widget _app(CircleDiscoveryController controller, Widget home) => ProviderScope(
+Widget _app(CircleDiscoveryController controller, Widget home,
+        {TextDirection direction = TextDirection.rtl}) =>
+    ProviderScope(
       overrides: [
         authControllerProvider.overrideWith((_) => StubAuthNotifier()),
         circleDiscoveryControllerProvider.overrideWith((_) => controller),
@@ -96,7 +112,7 @@ Widget _app(CircleDiscoveryController controller, Widget home) => ProviderScope(
       ],
       child: MaterialApp(
         builder: (context, child) => Directionality(
-          textDirection: TextDirection.rtl,
+          textDirection: direction,
           child: child!,
         ),
         home: home,
@@ -140,6 +156,50 @@ void main() {
     await _joinInvite(tester, 'https://halaqaty.app/join/HLQ-7X2K');
     expect(controller.state.myCircles.last.id, 'private-circle');
   });
+
+  for (final direction in TextDirection.values) {
+    testWidgets('public join reports full and retries once ($direction)',
+        (tester) async {
+      final api = _FlowApiClient(failPublicOnce: true);
+      final controller = _controller(api);
+      await tester.pumpWidget(_app(controller, const CircleDiscoveryScreen(),
+          direction: direction));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('circleTabDiscover')));
+      await tester.pumpAndSettle();
+      final join = find.byKey(const Key('joinCircle-public-circle'));
+      await tester.ensureVisible(join);
+      await tester.pumpAndSettle();
+      await tester.tap(join);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('confirmCircleJoinButton')));
+      await tester.pumpAndSettle();
+      expect(
+        find.text(direction == TextDirection.rtl
+            ? 'الحلقة مكتملة السعة'
+            : 'This circle is full'),
+        findsOneWidget,
+      );
+      expect(find.byType(CircleDetailScreen), findsNothing);
+      expect(api.publicJoinCalls, 1);
+
+      api.pendingPublicJoin = Completer<CircleResponse>();
+      await tester.ensureVisible(join);
+      await tester.pumpAndSettle();
+      await tester.tap(join);
+      await tester.pumpAndSettle();
+      final confirm = tester.widget<FilledButton>(
+          find.byKey(const Key('confirmCircleJoinButton')));
+      confirm.onPressed!();
+      confirm.onPressed!();
+      await tester.pump();
+      expect(api.publicJoinCalls, 2);
+      api.pendingPublicJoin!.complete(_response('public-circle', 'حلقة عامة'));
+      await tester.pumpAndSettle();
+      expect(find.byType(CircleDetailScreen), findsOneWidget);
+      expect(controller.state.myCircles.single.id, 'public-circle');
+    });
+  }
 
   for (final errorCase in <(String, CircleJoinFailure)>[
     ('HLQ-DUP2', CircleJoinFailure.alreadyMember),

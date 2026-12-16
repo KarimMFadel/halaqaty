@@ -5,6 +5,10 @@ import 'package:halaqaty_mobile/features/circles/application/circle_discovery_co
 import 'package:halaqaty_mobile/features/circles/application/circle_management_controller.dart';
 import 'package:halaqaty_mobile/features/circles/data/circle_api_client.dart';
 
+final _acceptingInvitationsProvider = StateProvider.autoDispose<Set<String>>(
+  (ref) => {},
+);
+
 class CircleInvitationInboxScreen extends ConsumerWidget {
   const CircleInvitationInboxScreen({super.key});
 
@@ -12,6 +16,7 @@ class CircleInvitationInboxScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final rtl = Directionality.of(context) == TextDirection.rtl;
     final invitations = ref.watch(myCircleInvitationsProvider);
+    final accepting = ref.watch(_acceptingInvitationsProvider);
     return Scaffold(
       appBar: AppBar(
         title: Text(rtl ? 'دعوات الحلقات' : 'Circle invitations'),
@@ -19,8 +24,21 @@ class CircleInvitationInboxScreen extends ConsumerWidget {
       body: invitations.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (_, __) => Center(
-          child:
-              Text(rtl ? 'تعذر تحميل الدعوات' : 'Could not load invitations'),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Semantics(
+                liveRegion: true,
+                child: Text(
+                    rtl ? 'تعذر تحميل الدعوات' : 'Could not load invitations'),
+              ),
+              const SizedBox(height: 16),
+              FilledButton(
+                onPressed: () => ref.invalidate(myCircleInvitationsProvider),
+                child: Text(rtl ? 'إعادة المحاولة' : 'Retry'),
+              ),
+            ],
+          ),
         ),
         data: (pending) => pending.isEmpty
             ? Center(
@@ -29,7 +47,7 @@ class CircleInvitationInboxScreen extends ConsumerWidget {
               )
             : ListView.builder(
                 itemCount: pending.length,
-                itemBuilder: (context, index) {
+                itemBuilder: (itemContext, index) {
                   final invitation = pending[index];
                   return Card(
                     margin:
@@ -44,8 +62,22 @@ class CircleInvitationInboxScreen extends ConsumerWidget {
                       ),
                       trailing: FilledButton(
                         key: Key('acceptInvitation-${invitation.id}'),
-                        onPressed: () => _accept(context, ref, invitation, rtl),
-                        child: Text(rtl ? 'قبول' : 'Accept'),
+                        onPressed: accepting.contains(invitation.id)
+                            ? null
+                            : () => _accept(context, ref, invitation, rtl),
+                        child: accepting.contains(invitation.id)
+                            ? Semantics(
+                                liveRegion: true,
+                                label: rtl
+                                    ? 'جارٍ قبول الدعوة'
+                                    : 'Accepting invitation',
+                                child: const SizedBox.square(
+                                  dimension: 20,
+                                  child:
+                                      CircularProgressIndicator(strokeWidth: 2),
+                                ),
+                              )
+                            : Text(rtl ? 'قبول' : 'Accept'),
                       ),
                     ),
                   );
@@ -55,17 +87,17 @@ class CircleInvitationInboxScreen extends ConsumerWidget {
     );
   }
 
-  Future<void> _accept(
-    BuildContext context,
-    WidgetRef ref,
-    CircleInvitation invitation,
-    bool rtl,
-  ) async {
-    final accepted = await ref
-        .read(circleManagementControllerProvider)
-        .acceptInvitation(invitation.circleId, invitation.id);
-    if (!accepted || !context.mounted) {
-      if (context.mounted) {
+  Future<void> _accept(BuildContext context, WidgetRef ref,
+      CircleInvitation invitation, bool rtl) async {
+    final pending = ref.read(_acceptingInvitationsProvider.notifier);
+    if (pending.state.contains(invitation.id)) return;
+    pending.state = {...pending.state, invitation.id};
+    try {
+      final accepted = await ref
+          .read(circleManagementControllerProvider)
+          .acceptInvitation(invitation.circleId, invitation.id);
+      if (!context.mounted) return;
+      if (!accepted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             key: const Key('circleInvitationAcceptError'),
@@ -73,14 +105,20 @@ class CircleInvitationInboxScreen extends ConsumerWidget {
                 Text(rtl ? 'تعذر قبول الدعوة' : 'Could not accept invitation'),
           ),
         );
+        return;
       }
-      return;
+      await ref
+          .read(circleDiscoveryControllerProvider.notifier)
+          .loadMyCircles();
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(rtl ? 'تم قبول الدعوة' : 'Invitation accepted')),
+      );
+    } finally {
+      if (pending.mounted) {
+        pending.state = {...pending.state}..remove(invitation.id);
+      }
     }
-    await ref.read(circleDiscoveryControllerProvider.notifier).loadMyCircles();
-    if (!context.mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(rtl ? 'تم قبول الدعوة' : 'Invitation accepted')),
-    );
   }
 
   String _roleLabel(CircleRole role, bool rtl) => switch (role) {

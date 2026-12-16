@@ -4,6 +4,10 @@ import 'package:halaqaty_mobile/features/circles/application/circle_detail_contr
 import 'package:halaqaty_mobile/features/circles/application/circle_management_controller.dart';
 import 'package:halaqaty_mobile/features/circles/data/circle_api_client.dart';
 
+final _revokingInvitationsProvider = StateProvider.autoDispose<Set<String>>(
+  (ref) => {},
+);
+
 class CircleInvitationManagementScreen extends ConsumerStatefulWidget {
   const CircleInvitationManagementScreen({
     super.key,
@@ -27,6 +31,8 @@ class _CircleInvitationManagementScreenState
   List<CircleUser> _results = const [];
   CircleRole _role = CircleRole.student;
   bool _searching = false;
+  final Set<String> _sendingInvitationUserIds = {};
+  final Set<String> _confirmingRevocations = {};
 
   @override
   void dispose() {
@@ -38,6 +44,7 @@ class _CircleInvitationManagementScreenState
   Widget build(BuildContext context) {
     final rtl = Directionality.of(context) == TextDirection.rtl;
     final invitations = ref.watch(circleInvitationsProvider(widget.circleId));
+    final revoking = ref.watch(_revokingInvitationsProvider);
     return Scaffold(
       appBar: AppBar(
         title: Text(rtl ? 'دعوات الحلقة' : 'Circle invitations'),
@@ -85,8 +92,19 @@ class _CircleInvitationManagementScreenState
               title: Text(user.displayName),
               trailing: IconButton(
                 tooltip: rtl ? 'إرسال الدعوة' : 'Send invitation',
-                icon: const Icon(Icons.send),
-                onPressed: () => _sendInvitation(user),
+                icon: _sendingInvitationUserIds.contains(user.id)
+                    ? Semantics(
+                        liveRegion: true,
+                        label: rtl ? 'جارٍ إرسال الدعوة' : 'Sending invitation',
+                        child: const SizedBox.square(
+                          dimension: 20,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        ),
+                      )
+                    : const Icon(Icons.send),
+                onPressed: _sendingInvitationUserIds.contains(user.id)
+                    ? null
+                    : () => _sendInvitation(user),
               ),
             ),
           const Divider(height: 32),
@@ -96,8 +114,20 @@ class _CircleInvitationManagementScreenState
           ),
           invitations.when(
             loading: () => const Center(child: CircularProgressIndicator()),
-            error: (_, __) => Text(
-              rtl ? 'تعذر تحميل الدعوات' : 'Could not load invitations',
+            error: (_, __) => Column(
+              children: [
+                Semantics(
+                  liveRegion: true,
+                  child: Text(
+                    rtl ? 'تعذر تحميل الدعوات' : 'Could not load invitations',
+                  ),
+                ),
+                FilledButton(
+                  onPressed: () => ref
+                      .invalidate(circleInvitationsProvider(widget.circleId)),
+                  child: Text(rtl ? 'إعادة المحاولة' : 'Retry'),
+                ),
+              ],
             ),
             data: (pending) => pending.isEmpty
                 ? Text(rtl ? 'لا توجد دعوات معلقة' : 'No pending invitations')
@@ -114,9 +144,22 @@ class _CircleInvitationManagementScreenState
                                   tooltip: rtl
                                       ? 'إلغاء الدعوة'
                                       : 'Revoke invitation',
-                                  icon: const Icon(Icons.cancel_outlined),
-                                  onPressed: () =>
-                                      _revokeInvitation(invitation),
+                                  icon: revoking.contains(invitation.id)
+                                      ? Semantics(
+                                          liveRegion: true,
+                                          label: rtl
+                                              ? 'جارٍ إلغاء الدعوة'
+                                              : 'Revoking invitation',
+                                          child: const SizedBox.square(
+                                            dimension: 20,
+                                            child: CircularProgressIndicator(
+                                                strokeWidth: 2),
+                                          ),
+                                        )
+                                      : const Icon(Icons.cancel_outlined),
+                                  onPressed: revoking.contains(invitation.id)
+                                      ? null
+                                      : () => _revokeInvitation(invitation),
                                 )
                               : null,
                         ),
@@ -149,54 +192,96 @@ class _CircleInvitationManagementScreenState
 
   Future<void> _sendInvitation(CircleUser user) async {
     final rtl = Directionality.of(context) == TextDirection.rtl;
-    final sent = await ref
-        .read(circleManagementControllerProvider)
-        .inviteMember(widget.circleId, user.id, _role);
-    if (!mounted) return;
-    if (sent) {
-      setState(() => _results = const []);
-      _search.clear();
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(_role == CircleRole.teacher
-              ? (rtl
-                  ? 'أُرسلت دعوة المعلم؛ يلزم قبولها'
-                  : 'Teacher invitation sent; acceptance is required')
-              : (rtl ? 'أُرسلت دعوة الطالب' : 'Student invitation sent')),
-        ),
-      );
-    } else {
-      _showError(rtl);
+    final role = _role;
+    final query = _search.text;
+    if (_sendingInvitationUserIds.contains(user.id)) return;
+    setState(() => _sendingInvitationUserIds.add(user.id));
+    try {
+      final sent = await ref
+          .read(circleManagementControllerProvider)
+          .inviteMember(widget.circleId, user.id, role);
+      if (!mounted) return;
+      if (sent) {
+        if (_search.text == query) {
+          setState(() => _results = const []);
+          _search.clear();
+        }
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(role == CircleRole.teacher
+                ? (rtl
+                    ? 'أُرسلت دعوة المعلم؛ يلزم قبولها'
+                    : 'Teacher invitation sent; acceptance is required')
+                : (rtl ? 'أُرسلت دعوة الطالب' : 'Student invitation sent')),
+          ),
+        );
+      } else {
+        _showError(rtl);
+      }
+    } finally {
+      if (mounted) setState(() => _sendingInvitationUserIds.remove(user.id));
     }
   }
 
   Future<void> _revokeInvitation(CircleInvitation invitation) async {
-    final rtl = Directionality.of(context) == TextDirection.rtl;
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(rtl ? 'إلغاء الدعوة؟' : 'Revoke invitation?'),
-        content: Text(rtl
-            ? 'لن يتمكن المستلم من قبول هذه الدعوة.'
-            : 'The recipient will no longer be able to accept this invitation.'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: Text(rtl ? 'إبقاء' : 'Keep'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: Text(rtl ? 'إلغاء الدعوة' : 'Revoke'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true || !mounted) return;
-    final revoked = await ref
-        .read(circleManagementControllerProvider)
-        .revokeInvitation(widget.circleId, invitation.id);
-    if (!mounted) return;
-    if (!revoked) _showError(rtl);
+    final pending = ref.read(_revokingInvitationsProvider.notifier);
+    if (pending.state.contains(invitation.id) ||
+        !_confirmingRevocations.add(invitation.id)) {
+      return;
+    }
+    var started = false;
+    try {
+      final rtl = Directionality.of(context) == TextDirection.rtl;
+      var dialogClosed = false;
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Text(rtl ? 'إلغاء الدعوة؟' : 'Revoke invitation?'),
+          content: Text(rtl
+              ? 'لن يتمكن المستلم من قبول هذه الدعوة.'
+              : 'The recipient will no longer be able to accept this invitation.'),
+          actions: [
+            TextButton(
+              onPressed: () {
+                if (dialogClosed || ModalRoute.of(context)?.isCurrent != true) {
+                  return;
+                }
+                dialogClosed = true;
+                Navigator.pop(context, false);
+              },
+              child: Text(rtl ? 'إبقاء' : 'Keep'),
+            ),
+            FilledButton(
+              onPressed: () {
+                if (dialogClosed || ModalRoute.of(context)?.isCurrent != true) {
+                  return;
+                }
+                dialogClosed = true;
+                Navigator.pop(context, true);
+              },
+              child: Text(rtl ? 'إلغاء الدعوة' : 'Revoke'),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true ||
+          !mounted ||
+          pending.state.contains(invitation.id)) {
+        return;
+      }
+      pending.state = {...pending.state, invitation.id};
+      started = true;
+      final revoked = await ref
+          .read(circleManagementControllerProvider)
+          .revokeInvitation(widget.circleId, invitation.id);
+      if (!mounted) return;
+      if (!revoked) _showError(rtl);
+    } finally {
+      _confirmingRevocations.remove(invitation.id);
+      if (started && pending.mounted) {
+        pending.state = {...pending.state}..remove(invitation.id);
+      }
+    }
   }
 
   void _showError(bool rtl) => ScaffoldMessenger.of(context).showSnackBar(

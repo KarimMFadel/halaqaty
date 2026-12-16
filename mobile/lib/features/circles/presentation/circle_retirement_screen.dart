@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:halaqaty_mobile/core/theme/halaqaty_theme.dart';
 import 'package:halaqaty_mobile/features/circles/application/circle_detail_controller.dart';
 import 'package:halaqaty_mobile/features/circles/application/circle_retirement_controller.dart';
 import 'package:halaqaty_mobile/features/circles/data/circle_api_client.dart';
@@ -83,6 +84,7 @@ class CircleRetirementScreen extends ConsumerWidget {
             }
             return Center(
               child: FilledButton.tonalIcon(
+                style: ButtonStyle(side: tonalButtonFocusSide(context)),
                 key: const Key('archiveCircleButton'),
                 onPressed: () => _confirmArchive(context, ref),
                 icon: const Icon(Icons.archive),

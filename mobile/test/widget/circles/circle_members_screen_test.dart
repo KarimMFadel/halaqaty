@@ -101,6 +101,47 @@ void main() {
     expect(roleLabel.style?.color, scheme.onSurfaceVariant);
   });
 
+  for (final direction in [TextDirection.rtl, TextDirection.ltr]) {
+    testWidgets('member initials preserve complete characters ($direction)',
+        (tester) async {
+      final members = [
+        CircleMember(
+            userId: 'u1',
+            displayName: '😀 User',
+            role: CircleRole.student,
+            joinedAt: DateTime(2023)),
+        CircleMember(
+            userId: 'u2',
+            displayName: 'أَحمد',
+            role: CircleRole.student,
+            joinedAt: DateTime(2023)),
+        CircleMember(
+            userId: 'u3',
+            displayName: '',
+            role: CircleRole.student,
+            joinedAt: DateTime(2023)),
+      ];
+      await tester.pumpWidget(createWidgetUnderTest(
+        textDirection: direction,
+        overrides: [
+          circleMembersProvider('circle-1')
+              .overrideWith((ref) async => members),
+          circleDetailProvider('circle-1')
+              .overrideWith((ref) async => _mockCircle(isArchived: false)),
+        ],
+      ));
+      await tester.pumpAndSettle();
+      final initials = tester
+          .widgetList<Text>(find.descendant(
+            of: find.byType(CircleAvatar),
+            matching: find.byType(Text),
+          ))
+          .map((text) => text.data)
+          .toList();
+      expect(initials, ['😀', 'أَ', '?']);
+    });
+  }
+
   testWidgets('displays archived warning if circle is archived',
       (tester) async {
     await tester.pumpWidget(createWidgetUnderTest(

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:halaqaty_mobile/core/design/halaqaty_components.dart';
@@ -47,6 +48,8 @@ class _StubCircleApiClient extends CircleApiClient {
   DioException? membershipsError;
   DioException? discoveryError;
   DioException? joinError;
+  Completer<CircleResponse>? joinCompleter;
+  int joinCalls = 0;
   String? joinedCircleId;
   String? joinedInviteCode;
 
@@ -77,7 +80,9 @@ class _StubCircleApiClient extends CircleApiClient {
     required String sessionId,
     required String circleId,
   }) async {
+    joinCalls++;
     joinedCircleId = circleId;
+    if (joinCompleter case final completer?) return completer.future;
     if (joinError case final error?) throw error;
     return _joinedCircle(circleId, _publicCircle.name);
   }
@@ -88,6 +93,7 @@ class _StubCircleApiClient extends CircleApiClient {
     required String sessionId,
     required String inviteCode,
   }) async {
+    joinCalls++;
     joinedInviteCode = inviteCode;
     if (joinError case final error?) throw error;
     return _joinedCircle('circle-private', 'حلقة خاصة');
@@ -125,7 +131,8 @@ CircleDiscoveryController _controller(_StubCircleApiClient apiClient) {
   );
 }
 
-Widget _build(Widget child, CircleDiscoveryController controller) {
+Widget _build(Widget child, CircleDiscoveryController controller,
+    {TextScaler? textScaler, TextDirection direction = TextDirection.rtl}) {
   return ProviderScope(
     overrides: [
       authControllerProvider.overrideWith((_) => StubAuthNotifier()),
@@ -135,7 +142,11 @@ Widget _build(Widget child, CircleDiscoveryController controller) {
       ),
     ],
     child: MaterialApp(
-      home: Directionality(textDirection: TextDirection.rtl, child: child),
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(textScaler: textScaler),
+        child: child!,
+      ),
+      home: Directionality(textDirection: direction, child: child),
     ),
   );
 }
@@ -198,6 +209,429 @@ Future<void> _submitInvite(WidgetTester tester, String input) async {
 }
 
 void main() {
+  for (final direction in TextDirection.values) {
+    testWidgets('circle tabs fit at 320dp and 200 percent $direction',
+        (tester) async {
+      tester.view.physicalSize = const Size(320, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final semantics = tester.ensureSemantics();
+      await tester.pumpWidget(_build(
+          const CircleDiscoveryScreen(), _controller(_StubCircleApiClient()),
+          textScaler: const TextScaler.linear(2), direction: direction));
+      await tester.pumpAndSettle();
+      for (final entry in [
+        (
+          key: 'circleTabMyCircles',
+          label: direction == TextDirection.rtl ? 'حلقاتي' : 'My circles'
+        ),
+        (
+          key: 'circleTabDiscover',
+          label: direction == TextDirection.rtl ? 'اكتشاف' : 'Discover'
+        ),
+      ]) {
+        final tab = find.byKey(Key(entry.key));
+        final label =
+            find.descendant(of: tab, matching: find.text(entry.label));
+        expect(tester.getSize(tab).height, greaterThanOrEqualTo(48));
+        final tabRect = tester.getRect(tab);
+        final textRect = tester.getRect(label);
+        expect(find.ancestor(of: label, matching: find.byType(FittedBox)),
+            findsWidgets);
+        expect(tabRect.contains(textRect.topLeft), isTrue);
+        expect(tabRect.contains(textRect.bottomRight - const Offset(.01, .01)),
+            isTrue);
+        expect(tester.getSemantics(tab).label, contains(entry.label));
+      }
+      semantics.dispose();
+    });
+  }
+  for (final direction in TextDirection.values) {
+    testWidgets('search fits with keyboard at 320dp $direction',
+        (tester) async {
+      tester.view.physicalSize = const Size(320, 640);
+      tester.view.devicePixelRatio = 1;
+      tester.view.viewInsets = const FakeViewPadding(bottom: 280);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetViewInsets);
+      final semantics = tester.ensureSemantics();
+      await tester.pumpWidget(_build(
+          const CircleDiscoveryScreen(), _controller(_StubCircleApiClient()),
+          textScaler: const TextScaler.linear(2), direction: direction));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('circleDiscoverySearchField')));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(
+          tester.getSemantics(find.byType(EditableText)).label,
+          contains(direction == TextDirection.rtl
+              ? 'ابحث عن حلقة عامة'
+              : 'Search public circles'));
+      semantics.dispose();
+    });
+  }
+
+  test('pending public join blocks concurrent public and invite joins',
+      () async {
+    final api = _StubCircleApiClient()..joinCompleter = Completer();
+    final controller = _controller(api);
+    final first = controller.joinPublic(_publicCircle);
+    final duplicate = controller.joinPublic(_publicCircle);
+    final invite = controller.joinInvite('HLQ-7X2K');
+    await Future<void>.delayed(Duration.zero);
+    expect(api.joinCalls, 1);
+    api.joinCompleter!.complete(_joinedCircle('circle-public', 'Circle'));
+    await Future.wait([first, duplicate, invite]);
+    controller.dispose();
+  });
+
+  test('public failure remains available after a list refresh', () async {
+    final api = _StubCircleApiClient()..joinCompleter = Completer();
+    final controller = _controller(api);
+    final pending = controller.joinPublic(_publicCircle);
+    await Future<void>.delayed(Duration.zero);
+    api.joinCompleter!.completeError(DioException(
+      requestOptions: RequestOptions(path: '/join'),
+      type: DioExceptionType.connectionError,
+    ));
+    final result = await pending;
+    await controller.discover();
+    expect(result?.failure, CircleJoinFailure.network);
+    controller.dispose();
+  });
+
+  testWidgets('cancelling join preserves an unrelated notice', (tester) async {
+    await tester.pumpWidget(_build(
+        const CircleDiscoveryScreen(), _controller(_StubCircleApiClient())));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('circleTabDiscover')));
+    await tester.pumpAndSettle();
+    final context = tester.element(find.byType(CircleDiscoveryScreen));
+    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+      content: Text('Unrelated notice'),
+      duration: Duration(minutes: 1),
+    ));
+    await tester.pumpAndSettle();
+    tester
+        .widget<FilledButton>(find.byKey(const Key('joinCircle-circle-public')))
+        .onPressed!();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('إلغاء').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Unrelated notice'), findsOneWidget);
+  });
+
+  testWidgets('public join failure fits at 320 width and 200 percent text',
+      (tester) async {
+    tester.view.physicalSize = const Size(320, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final api = _StubCircleApiClient()
+      ..joinError = DioException(
+        requestOptions: RequestOptions(path: '/join'),
+        type: DioExceptionType.connectionError,
+      );
+    await tester.pumpWidget(_build(
+        const CircleDiscoveryScreen(), _controller(api),
+        textScaler: const TextScaler.linear(2)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('circleTabDiscover')));
+    await tester.pumpAndSettle();
+    await tester
+        .ensureVisible(find.byKey(const Key('joinCircle-circle-public')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('joinCircle-circle-public')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('confirmCircleJoinButton')));
+    await tester.pumpAndSettle();
+    expect(find.text('تعذر الاتصال. حاول مرة أخرى'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('refresh clears displayed join failure', (tester) async {
+    final api = _StubCircleApiClient()
+      ..joinError = DioException(
+          requestOptions: RequestOptions(path: '/join'),
+          type: DioExceptionType.connectionError);
+    await tester
+        .pumpWidget(_build(const CircleDiscoveryScreen(), _controller(api)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('circleTabDiscover')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('joinCircle-circle-public')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('confirmCircleJoinButton')));
+    await tester.pumpAndSettle();
+    expect(find.text('تعذر الاتصال. حاول مرة أخرى'), findsOneWidget);
+    await tester
+        .widgetList<RefreshIndicator>(find.byType(RefreshIndicator))
+        .first
+        .onRefresh();
+    await tester.pumpAndSettle();
+    expect(find.text('تعذر الاتصال. حاول مرة أخرى'), findsNothing);
+  });
+
+  testWidgets('switching tabs clears public join feedback', (tester) async {
+    final api = _StubCircleApiClient()
+      ..joinError = DioException(
+        requestOptions: RequestOptions(path: '/join'),
+        type: DioExceptionType.connectionError,
+      );
+    await tester
+        .pumpWidget(_build(const CircleDiscoveryScreen(), _controller(api)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('circleTabDiscover')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('joinCircle-circle-public')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('confirmCircleJoinButton')));
+    await tester.pumpAndSettle();
+    expect(find.text('تعذر الاتصال. حاول مرة أخرى'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('circleTabMyCircles')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('circleTabDiscover')));
+    await tester.pumpAndSettle();
+    expect(find.text('تعذر الاتصال. حاول مرة أخرى'), findsNothing);
+  });
+
+  for (final action in ['selected tab', 'search']) {
+    testWidgets('pending join respects $action', (tester) async {
+      final api = _StubCircleApiClient()..joinCompleter = Completer();
+      await tester
+          .pumpWidget(_build(const CircleDiscoveryScreen(), _controller(api)));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('circleTabDiscover')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('joinCircle-circle-public')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('confirmCircleJoinButton')));
+      await tester.pump();
+      if (action == 'selected tab') {
+        await tester.tap(find.byKey(const Key('circleTabDiscover')));
+      } else {
+        await tester.enterText(
+            find.byKey(const Key('circleDiscoverySearchField')), 'other');
+        await tester.testTextInput.receiveAction(TextInputAction.search);
+      }
+      await tester.pump(const Duration(milliseconds: 400));
+      api.joinCompleter!.complete(_joinedCircle('circle-public', 'Circle'));
+      await tester.pumpAndSettle();
+      expect(find.byType(CircleDetailScreen),
+          action == 'selected tab' ? findsOneWidget : findsNothing);
+    });
+  }
+
+  testWidgets('rapid confirmation taps submit only once', (tester) async {
+    final api = _StubCircleApiClient()..joinCompleter = Completer();
+    await tester
+        .pumpWidget(_build(const CircleDiscoveryScreen(), _controller(api)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('circleTabDiscover')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('joinCircle-circle-public')));
+    await tester.pumpAndSettle();
+    final button = tester
+        .widget<FilledButton>(find.byKey(const Key('confirmCircleJoinButton')));
+    button.onPressed!();
+    button.onPressed!();
+    await tester.pump();
+    expect(api.joinCalls, 1);
+    api.joinCompleter!.complete(_joinedCircle('circle-public', 'Circle'));
+    await tester.pumpAndSettle();
+    expect(find.byType(CircleDetailScreen), findsOneWidget);
+  });
+
+  testWidgets('pending public failure does not leak into a later route',
+      (tester) async {
+    final api = _StubCircleApiClient()..joinCompleter = Completer();
+    await tester
+        .pumpWidget(_build(const CircleDiscoveryScreen(), _controller(api)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('circleTabDiscover')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('joinCircle-circle-public')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('confirmCircleJoinButton')));
+    await tester.pump();
+    final navigator = tester.state<NavigatorState>(find.byType(Navigator));
+    navigator.push(
+        MaterialPageRoute<void>(builder: (_) => const CircleJoinScreen()));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    api.joinCompleter!.completeError(DioException(
+      requestOptions: RequestOptions(path: '/join'),
+      type: DioExceptionType.connectionError,
+    ));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('circleJoinError')), findsNothing);
+    navigator.pop();
+    await tester.pumpAndSettle();
+    expect(find.text('تعذر الاتصال. حاول مرة أخرى'), findsNothing);
+  });
+
+  for (final rtl in [true, false]) {
+    testWidgets('public join failure is visible and retry succeeds ($rtl)',
+        (tester) async {
+      final api = _StubCircleApiClient()
+        ..joinError = DioException(
+          requestOptions: RequestOptions(path: '/join'),
+          type: DioExceptionType.connectionError,
+        );
+      await tester.pumpWidget(_build(
+          const CircleDiscoveryScreen(), _controller(api),
+          direction: rtl ? TextDirection.rtl : TextDirection.ltr));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('circleTabDiscover')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('joinCircle-circle-public')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('confirmCircleJoinButton')));
+      await tester.pumpAndSettle();
+      expect(
+          find.text(rtl
+              ? 'تعذر الاتصال. حاول مرة أخرى'
+              : 'Unable to connect. Try again'),
+          findsOneWidget);
+      expect(find.byType(CircleDetailScreen), findsNothing);
+      api.joinError = null;
+      await tester
+          .ensureVisible(find.byKey(const Key('joinCircle-circle-public')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('joinCircle-circle-public')));
+      await tester.pumpAndSettle();
+      expect(
+          find.text(rtl
+              ? 'تعذر الاتصال. حاول مرة أخرى'
+              : 'Unable to connect. Try again'),
+          findsNothing);
+      await tester.tap(find.byKey(const Key('confirmCircleJoinButton')));
+      await tester.pumpAndSettle();
+      expect(find.byType(CircleDetailScreen), findsOneWidget);
+    });
+
+    testWidgets(
+        'public join missing circle does not report invalid invite ($rtl)',
+        (tester) async {
+      final request = RequestOptions(path: '/circles/public');
+      final api = _StubCircleApiClient()
+        ..joinError = DioException(
+          requestOptions: request,
+          response: Response(requestOptions: request, statusCode: 404),
+        );
+      await tester.pumpWidget(_build(
+          const CircleDiscoveryScreen(), _controller(api),
+          direction: rtl ? TextDirection.rtl : TextDirection.ltr));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('circleTabDiscover')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('joinCircle-circle-public')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('confirmCircleJoinButton')));
+      await tester.pumpAndSettle();
+      expect(
+          find.text(rtl
+              ? 'هذه الحلقة لم تعد متاحة'
+              : 'This circle is no longer available'),
+          findsOneWidget);
+      expect(
+          find.text(
+              rtl ? 'رابط الدعوة غير صالح' : 'The invite link is invalid'),
+          findsNothing);
+    });
+
+    testWidgets(
+        'public join already-member is reported without false failure ($rtl)',
+        (tester) async {
+      final api = _StubCircleApiClient()
+        ..joinError = _conflict('user is already a circle member');
+      await tester.pumpWidget(_build(
+          const CircleDiscoveryScreen(), _controller(api),
+          direction: rtl ? TextDirection.rtl : TextDirection.ltr));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('circleTabDiscover')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('joinCircle-circle-public')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('confirmCircleJoinButton')));
+      await tester.pumpAndSettle();
+      expect(
+          find.text(rtl
+              ? 'أنت عضو في هذه الحلقة بالفعل'
+              : 'You are already a member'),
+          findsOneWidget);
+      expect(find.byType(CircleDetailScreen), findsNothing);
+    });
+  }
+  testWidgets('long public circle name remains readable at large text',
+      (tester) async {
+    const name = 'حلقة طويلة لتعليم تلاوة القرآن الكريم ومراجعته';
+    final apiClient = _StubCircleApiClient()
+      ..discovered = [
+        CircleSummary(
+          id: 'long-name',
+          name: name,
+          description: null,
+          maxCapacity: 20,
+          genderRestriction: 'unspecified',
+          language: 'ar',
+          createdAt: DateTime.utc(2026),
+        )
+      ];
+    await tester.binding.setSurfaceSize(const Size(320, 800));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(_build(
+        const CircleDiscoveryScreen(), _controller(apiClient),
+        textScaler: const TextScaler.linear(2)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('circleTabDiscover')));
+    await tester.pumpAndSettle();
+    final paragraph = tester.renderObject<RenderParagraph>(find.text(name));
+    expect(paragraph.didExceedMaxLines, isFalse);
+    final card =
+        find.ancestor(of: find.text(name), matching: find.byType(Card)).first;
+    expect(tester.getRect(card).contains(tester.getBottomLeft(find.text(name))),
+        isTrue);
+    final join = find.byKey(const Key('joinCircle-long-name'));
+    await tester.ensureVisible(join);
+    await tester.pumpAndSettle();
+    expect(join.hitTestable(), findsOneWidget);
+    await tester.tap(join);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('confirmCircleJoinButton')), findsOneWidget);
+  });
+  testWidgets('joined circle name wraps and its card remains reachable',
+      (tester) async {
+    const name = 'حلقة طويلة لتعليم تلاوة القرآن الكريم ومراجعته';
+    final api = _StubCircleApiClient()
+      ..memberships = [
+        CircleSummary(
+          id: 'long-name',
+          name: name,
+          description: null,
+          maxCapacity: 20,
+          genderRestriction: 'unspecified',
+          language: 'ar',
+          createdAt: DateTime.utc(2026),
+        )
+      ];
+    await tester.binding.setSurfaceSize(const Size(320, 800));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(_build(
+        const CircleDiscoveryScreen(), _controller(api),
+        textScaler: const TextScaler.linear(2)));
+    await tester.pumpAndSettle();
+    final title = find.text(name);
+    expect(
+        tester.renderObject<RenderParagraph>(title).didExceedMaxLines, isFalse);
+    final tile = find.byKey(const Key('openCircle-long-name'));
+    expect(tester.getRect(tile).contains(tester.getBottomLeft(title)), isTrue);
+    await tester.ensureVisible(tile);
+    await tester.pumpAndSettle();
+    expect(tile.hitTestable(), findsOneWidget);
+  });
   testWidgets('CircleDiscoveryScreen: tab indicator has space above actions',
       (tester) async {
     await tester.pumpWidget(_buildThemed(

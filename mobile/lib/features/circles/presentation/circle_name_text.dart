@@ -11,7 +11,7 @@ class CircleNameText extends StatelessWidget {
   });
 
   final String name;
-  final int maxLines;
+  final int? maxLines;
   final TextStyle? style;
 
   @override
@@ -20,7 +20,7 @@ class CircleNameText extends StatelessWidget {
       name,
       style: style,
       maxLines: maxLines,
-      overflow: TextOverflow.ellipsis,
+      overflow: maxLines == null ? TextOverflow.visible : TextOverflow.ellipsis,
     );
   }
 }

@@ -11,6 +11,9 @@ import 'package:halaqaty_mobile/features/circles/presentation/circle_ui_labels.d
 import 'package:halaqaty_mobile/features/circles/presentation/create_circle_screen.dart';
 import 'package:halaqaty_mobile/features/circles/presentation/circle_invitation_inbox_screen.dart';
 
+final _publicJoinFailureProvider =
+    StateProvider.autoDispose<CircleJoinFailure?>((ref) => null);
+
 class CircleDiscoveryScreen extends ConsumerStatefulWidget {
   const CircleDiscoveryScreen({super.key, this.onOpenInvite});
 
@@ -22,6 +25,14 @@ class CircleDiscoveryScreen extends ConsumerStatefulWidget {
 }
 
 class _CircleDiscoveryScreenState extends ConsumerState<CircleDiscoveryScreen> {
+  bool _confirmingJoin = false;
+  int _feedbackGeneration = 0;
+
+  void _clearJoinFeedback() {
+    _feedbackGeneration++;
+    ref.read(_publicJoinFailureProvider.notifier).state = null;
+  }
+
   @override
   void initState() {
     super.initState();
@@ -37,6 +48,7 @@ class _CircleDiscoveryScreenState extends ConsumerState<CircleDiscoveryScreen> {
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(circleDiscoveryControllerProvider);
+    final joinFailure = ref.watch(_publicJoinFailureProvider);
     final rtl = Directionality.of(context) == TextDirection.rtl;
     return DefaultTabController(
       length: 2,
@@ -49,23 +61,41 @@ class _CircleDiscoveryScreenState extends ConsumerState<CircleDiscoveryScreen> {
               children: [
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-                  child: TextField(
-                    key: const Key('circleDiscoverySearchField'),
-                    textInputAction: TextInputAction.search,
-                    decoration: InputDecoration(
-                      labelText:
-                          rtl ? 'ابحث عن حلقة عامة' : 'Search public circles',
-                      prefixIcon: const Icon(Icons.search),
+                  child: Semantics(
+                    label: rtl ? 'ابحث عن حلقة عامة' : 'Search public circles',
+                    child: TextField(
+                      key: const Key('circleDiscoverySearchField'),
+                      textInputAction: TextInputAction.search,
+                      decoration: InputDecoration(
+                        label: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: AlignmentDirectional.centerStart,
+                          child: Text(
+                              rtl
+                                  ? 'ابحث عن حلقة عامة'
+                                  : 'Search public circles',
+                              maxLines: 1),
+                        ),
+                        prefixIcon: const Icon(Icons.search),
+                      ),
+                      onSubmitted: (query) {
+                        _clearJoinFeedback();
+                        DefaultTabController.of(context).animateTo(1);
+                        ref
+                            .read(circleDiscoveryControllerProvider.notifier)
+                            .discover(query: query);
+                      },
                     ),
-                    onSubmitted: (query) {
-                      DefaultTabController.of(context).animateTo(1);
-                      ref
-                          .read(circleDiscoveryControllerProvider.notifier)
-                          .discover(query: query);
-                    },
                   ),
                 ),
                 TabBar(
+                  onTap: (_) {
+                    final controller = DefaultTabController.of(context);
+                    if (controller.indexIsChanging &&
+                        controller.previousIndex != controller.index) {
+                      _clearJoinFeedback();
+                    }
+                  },
                   tabs: [
                     Tab(
                       key: const Key('circleTabMyCircles'),
@@ -73,7 +103,10 @@ class _CircleDiscoveryScreenState extends ConsumerState<CircleDiscoveryScreen> {
                       child: SizedBox(
                         height: 48,
                         child: Center(
-                          child: Text(rtl ? 'حلقاتي' : 'My circles'),
+                          child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(rtl ? 'حلقاتي' : 'My circles',
+                                  maxLines: 1)),
                         ),
                       ),
                     ),
@@ -82,46 +115,52 @@ class _CircleDiscoveryScreenState extends ConsumerState<CircleDiscoveryScreen> {
                       height: 48,
                       child: SizedBox(
                         height: 48,
-                        child: Center(child: Text(rtl ? 'اكتشاف' : 'Discover')),
+                        child: Center(
+                            child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Text(rtl ? 'اكتشاف' : 'Discover',
+                                    maxLines: 1))),
                       ),
                     ),
                   ],
                 ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                if (MediaQuery.viewInsetsOf(context).bottom > 0)
+                  Flexible(
+                    fit: FlexFit.loose,
+                    child: SingleChildScrollView(child: _actions(rtl)),
+                  )
+                else
+                  _actions(rtl),
+                Expanded(
                   child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      FilledButton.icon(
-                        key: const Key('openCreateCircleButton'),
-                        onPressed: _openCreate,
-                        icon: const Icon(Icons.add),
-                        label: Text(rtl ? 'إنشاء حلقة' : 'Create circle'),
-                      ),
-                      const SizedBox(height: 8),
-                      OutlinedButton.icon(
-                        key: const Key('openInviteJoinButton'),
-                        onPressed: widget.onOpenInvite ?? _openInvite,
-                        icon: const Icon(Icons.link),
-                        label: Text(
-                          rtl ? 'لديّ رابط دعوة' : 'I have an invite link',
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      TextButton.icon(
-                        key: const Key('openCircleInvitations'),
-                        onPressed: () => Navigator.of(context).push(
-                          MaterialPageRoute<void>(
-                            builder: (_) => const CircleInvitationInboxScreen(),
+                      if (joinFailure != null)
+                        Semantics(
+                          liveRegion: true,
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 16),
+                            child: Text(
+                              circleFailureText(joinFailure, rtl),
+                              style: TextStyle(
+                                  color: Theme.of(context).colorScheme.error),
+                            ),
                           ),
                         ),
-                        icon: const Icon(Icons.mail_outline),
-                        label: Text(rtl ? 'دعواتي' : 'My invitations'),
+                      Expanded(
+                        child: NotificationListener<ScrollUpdateNotification>(
+                          onNotification: (notification) {
+                            if (notification.depth == 0 &&
+                                notification.metrics.axis == Axis.horizontal) {
+                              _clearJoinFeedback();
+                            }
+                            return false;
+                          },
+                          child: _content(state, rtl),
+                        ),
                       ),
                     ],
                   ),
                 ),
-                Expanded(child: _content(state, rtl)),
               ],
             ),
           ),
@@ -200,17 +239,53 @@ class _CircleDiscoveryScreenState extends ConsumerState<CircleDiscoveryScreen> {
   }
 
   Future<void> _refresh() async {
+    ref.read(_publicJoinFailureProvider.notifier).state = null;
     final controller = ref.read(circleDiscoveryControllerProvider.notifier);
     await controller.loadMyCircles();
     if (mounted) await controller.discover();
   }
+
+  Widget _actions(bool rtl) => Padding(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            FilledButton.icon(
+              key: const Key('openCreateCircleButton'),
+              onPressed: _openCreate,
+              icon: const Icon(Icons.add),
+              label: Text(rtl ? 'إنشاء حلقة' : 'Create circle'),
+            ),
+            const SizedBox(height: 8),
+            OutlinedButton.icon(
+              key: const Key('openInviteJoinButton'),
+              onPressed: widget.onOpenInvite ?? _openInvite,
+              icon: const Icon(Icons.link),
+              label: Text(
+                rtl ? 'لديّ رابط دعوة' : 'I have an invite link',
+              ),
+            ),
+            const SizedBox(height: 8),
+            TextButton.icon(
+              key: const Key('openCircleInvitations'),
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => const CircleInvitationInboxScreen(),
+                ),
+              ),
+              icon: const Icon(Icons.mail_outline),
+              label: Text(rtl ? 'دعواتي' : 'My invitations'),
+            ),
+          ],
+        ),
+      );
 
   Widget _myCircleCard(CircleSummary circle, bool rtl) {
     return Card(
       child: ListTile(
         key: Key('openCircle-${circle.id}'),
         leading: _circleMark(context),
-        title: CircleNameText(name: circle.name),
+        title: CircleNameText(name: circle.name, maxLines: null),
         subtitle: circle.description == null
             ? null
             : Text(
@@ -250,7 +325,7 @@ class _CircleDiscoveryScreenState extends ConsumerState<CircleDiscoveryScreen> {
                   Expanded(
                     child: CircleNameText(
                       name: circle.name,
-                      maxLines: 2,
+                      maxLines: null,
                       style: Theme.of(context).textTheme.titleLarge,
                     ),
                   ),
@@ -292,7 +367,15 @@ class _CircleDiscoveryScreenState extends ConsumerState<CircleDiscoveryScreen> {
   }
 
   Future<void> _confirmJoin(CircleSummary circle) async {
+    if (_confirmingJoin ||
+        ref.read(circleDiscoveryControllerProvider).joiningCircleId != null) {
+      return;
+    }
+    _confirmingJoin = true;
+    _clearJoinFeedback();
+    final generation = _feedbackGeneration;
     final rtl = Directionality.of(context) == TextDirection.rtl;
+    var dialogClosed = false;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -304,29 +387,53 @@ class _CircleDiscoveryScreenState extends ConsumerState<CircleDiscoveryScreen> {
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(context, false),
+            onPressed: () {
+              if (dialogClosed || ModalRoute.of(context)?.isCurrent != true) {
+                return;
+              }
+              dialogClosed = true;
+              Navigator.pop(context, false);
+            },
             child: Text(rtl ? 'إلغاء' : 'Cancel'),
           ),
           FilledButton(
             key: const Key('confirmCircleJoinButton'),
-            onPressed: () => Navigator.pop(context, true),
+            onPressed: () {
+              if (dialogClosed || ModalRoute.of(context)?.isCurrent != true) {
+                return;
+              }
+              dialogClosed = true;
+              Navigator.pop(context, true);
+            },
             child: Text(rtl ? 'انضمام' : 'Join'),
           ),
         ],
       ),
     );
-    if (confirmed != true || !mounted) return;
-    final joined = await ref
+    _confirmingJoin = false;
+    if (confirmed != true ||
+        !mounted ||
+        ModalRoute.of(context)?.isCurrent != true) {
+      return;
+    }
+    final result = await ref
         .read(circleDiscoveryControllerProvider.notifier)
         .joinPublic(circle);
-    // Retained confirmation (FR-008): open the joined circle itself.
-    if (joined && mounted) {
-      Navigator.of(context).push(
-        MaterialPageRoute<void>(
-          builder: (_) => CircleDetailScreen(circleId: circle.id),
-        ),
-      );
+    if (!mounted ||
+        ModalRoute.of(context)?.isCurrent != true ||
+        generation != _feedbackGeneration ||
+        result == null) {
+      return;
     }
+    if (!result.joined) {
+      ref.read(_publicJoinFailureProvider.notifier).state = result.failure;
+      return;
+    }
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => CircleDetailScreen(circleId: circle.id),
+      ),
+    );
   }
 
   void _openInvite() {
@@ -365,8 +472,12 @@ class _CircleDiscoveryScreenState extends ConsumerState<CircleDiscoveryScreen> {
   CircleAvatar _circleMark(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     return CircleAvatar(
-      backgroundColor: scheme.secondaryContainer,
-      foregroundColor: scheme.onSecondaryContainer,
+      backgroundColor: scheme.brightness == Brightness.dark
+          ? scheme.primaryContainer
+          : scheme.secondaryContainer,
+      foregroundColor: scheme.brightness == Brightness.dark
+          ? scheme.primary
+          : scheme.onSecondaryContainer,
       child: const Icon(Icons.auto_stories),
     );
   }

@@ -95,10 +95,16 @@ class CircleDetailScreen extends ConsumerWidget {
                     children: [
                       CircleAvatar(
                         radius: 24,
-                        backgroundColor: scheme.secondaryContainer,
-                        foregroundColor: scheme.onSecondaryContainer,
+                        backgroundColor: (scheme.brightness == Brightness.dark
+                            ? scheme.primaryContainer
+                            : scheme.secondaryContainer),
+                        foregroundColor: (scheme.brightness == Brightness.dark
+                            ? scheme.primary
+                            : scheme.onSecondaryContainer),
                         child: Icon(Icons.auto_stories,
-                            color: scheme.onSecondaryContainer),
+                            color: (scheme.brightness == Brightness.dark
+                                ? scheme.primary
+                                : scheme.onSecondaryContainer)),
                       ),
                       const SizedBox(width: 12),
                       Expanded(

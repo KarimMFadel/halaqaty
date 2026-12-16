@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:halaqaty_mobile/core/theme/halaqaty_theme.dart';
 import 'package:halaqaty_mobile/features/circles/application/circle_detail_controller.dart';
 import 'package:halaqaty_mobile/features/circles/data/circle_api_client.dart';
 import 'package:halaqaty_mobile/features/chat/presentation/direct_chat_screen.dart';
@@ -110,9 +111,17 @@ class CircleMembersScreen extends ConsumerWidget {
                     final roleLabel = _getRoleLabel(member.role, rtl);
                     return ListTile(
                       leading: CircleAvatar(
+                        backgroundColor:
+                            Theme.of(context).brightness == Brightness.dark
+                                ? Theme.of(context).colorScheme.primaryContainer
+                                : null,
+                        foregroundColor:
+                            Theme.of(context).brightness == Brightness.dark
+                                ? Theme.of(context).colorScheme.primary
+                                : null,
                         child: Text(
                           member.displayName.isNotEmpty
-                              ? member.displayName[0]
+                              ? member.displayName.characters.first
                               : '?',
                         ),
                       ),
@@ -177,6 +186,7 @@ class CircleMembersScreen extends ConsumerWidget {
                         : 'Could not load circle members'),
                     const SizedBox(height: 12),
                     FilledButton.tonal(
+                      style: ButtonStyle(side: tonalButtonFocusSide(context)),
                       key: const Key('circleMembersRetry'),
                       onPressed: () =>
                           ref.invalidate(circleMembersProvider(circleId)),

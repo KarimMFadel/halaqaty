@@ -79,9 +79,19 @@ class _CreateCircleScreenState extends ConsumerState<CreateCircleScreen> {
                     trailing: Wrap(
                       spacing: 4,
                       children: [
-                        TextButton(
-                          onPressed: () => _setSupervisor(user),
-                          child: Text(rtl ? 'مشرف' : 'Supervisor'),
+                        Semantics(
+                          container: true,
+                          button: true,
+                          label: rtl
+                              ? 'اختيار ${user.displayName} مشرفاً'
+                              : 'Select ${user.displayName} as supervisor',
+                          onTap: () => _setSupervisor(user),
+                          child: ExcludeSemantics(
+                            child: TextButton(
+                              onPressed: () => _setSupervisor(user),
+                              child: Text(rtl ? 'مشرف' : 'Supervisor'),
+                            ),
+                          ),
                         )
                       ],
                     ),

@@ -60,6 +60,16 @@ func (s *LogAuditSink) PolicyChanged(ctx context.Context, actorID, sessionID str
 	s.logger.Log(ctx, logging.QueuePolicyChangeEvent(actorID, sessionID, changes))
 }
 
+// OptOutRequested records one new pending opt-out request.
+func (s *LogAuditSink) OptOutRequested(ctx context.Context, actorID, sessionID, entryID string) {
+	s.logger.Log(ctx, logging.QueueOptOutRequestEvent(actorID, sessionID, entryID))
+}
+
+// OptOutDecided records one opt-out decision, including automatic approval.
+func (s *LogAuditSink) OptOutDecided(ctx context.Context, actorID, sessionID, requestID, decision string) {
+	s.logger.Log(ctx, logging.QueueOptOutDecisionEvent(actorID, sessionID, requestID, decision))
+}
+
 // GradeCorrected records one effective grade/note correction.
 func (s *LogAuditSink) GradeCorrected(ctx context.Context, actorID, sessionID, entryID string, shape logging.GradeCorrectionShape) {
 	s.logger.Log(ctx, logging.QueueGradeCorrectionEvent(actorID, sessionID, entryID, shape))

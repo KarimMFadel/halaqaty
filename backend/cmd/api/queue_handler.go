@@ -5,13 +5,13 @@ import (
 	"github.com/KarimMFadel/halaqaty/backend/internal/queue"
 )
 
-// newQueueHandler builds the production queue handler with policy changes and
-// grade/note corrections audited through the shared audit logger (FR-012, FR-013).
-func newQueueHandler(repo *queue.Repository, rounds *queue.RoundService, optOuts *queue.OptOutService, auditLogger *logging.AuditLogger) *queue.Handler {
+// newQueueHandler builds the production queue handler with policy changes,
+// grade/note corrections and opt-outs audited through the shared audit logger.
+func newQueueHandler(repo *queue.Repository, rounds *queue.RoundService, auditLogger *logging.AuditLogger) *queue.Handler {
 	audit := queue.NewLogAuditSink(auditLogger)
 	return queue.NewHandler(repo, rounds,
 		queue.NewTurnServiceWithAudit(repo, audit),
 		queue.NewPolicyServiceWithAudit(repo, audit),
-		optOuts,
+		queue.NewOptOutServiceWithAudit(repo, audit),
 	)
 }

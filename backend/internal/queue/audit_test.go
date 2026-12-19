@@ -5,7 +5,9 @@ package queue
 import (
 	"context"
 	"errors"
+	"fmt"
 	"reflect"
+	"slices"
 	"testing"
 
 	"github.com/KarimMFadel/halaqaty/backend/internal/platform/logging"
@@ -18,6 +20,7 @@ type gradeCorrectionAuditRecord struct {
 
 type queueAuditCapture struct {
 	policyAuditCapture
+	optOutAuditCapture
 	corrections []gradeCorrectionAuditRecord
 }
 
@@ -184,5 +187,53 @@ func TestQueueAudit_FollowsOutermostTransactionOutcome(t *testing.T) {
 				t.Fatalf("audit records: policy=%d corrections=%d, want %d each", len(audit.changes), len(audit.corrections), tt.wantEvents)
 			}
 		})
+	}
+}
+
+func TestOptOutAudit_FollowsOutermostTransactionOutcome(t *testing.T) {
+	errRollback := errors.New("receipt write failed")
+	for _, policy := range []OptOutPolicy{OptOutPolicyApprovalRequired, OptOutPolicyAutoApprove} {
+		for _, outerErr := range []error{nil, errRollback} {
+			t.Run(fmt.Sprintf("%s outer error %v", policy, outerErr), func(t *testing.T) {
+				ctx := context.Background()
+				f := newOptOutFixture(t, policy, 1)
+				audit := &queueAuditCapture{}
+				service := NewOptOutServiceWithAudit(f.repo, audit)
+				student := qFirstStudent(t, f)
+				entry := f.entryFor(t, student)
+				var wantRequested, wantDecided []string
+
+				err := f.repo.WithTx(ctx, func(tx *Tx) error {
+					txCtx := contextWithQueueTx(ctx, tx)
+					result, err := service.Request(txCtx, f.session, student)
+					if err != nil {
+						t.Fatalf("request opt-out: %v", err)
+					}
+					decision := OptOutRequestStatusApproved
+					if policy == OptOutPolicyApprovalRequired {
+						decision = OptOutRequestStatusDeclined
+						if _, err := service.DecideForSession(txCtx, f.session, result.Request.ID, f.teacher, decision, entry.Version); err != nil {
+							t.Fatalf("decline opt-out: %v", err)
+						}
+						wantRequested = []string{entry.ID}
+					}
+					wantDecided = []string{result.Request.ID + "=" + string(decision)}
+					if len(audit.requested) != 0 || len(audit.decided) != 0 {
+						t.Errorf("audited before commit: requested=%v decided=%v", audit.requested, audit.decided)
+					}
+					return outerErr
+				})
+
+				if !errors.Is(err, outerErr) {
+					t.Fatalf("outer transaction error = %v, want %v", err, outerErr)
+				}
+				if outerErr != nil {
+					wantRequested, wantDecided = nil, nil
+				}
+				if !slices.Equal(audit.requested, wantRequested) || !slices.Equal(audit.decided, wantDecided) {
+					t.Fatalf("audit requested=%v decided=%v, want %v and %v", audit.requested, audit.decided, wantRequested, wantDecided)
+				}
+			})
+		}
 	}
 }

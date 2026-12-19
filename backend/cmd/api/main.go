@@ -138,8 +138,7 @@ func main() {
 	rbacHandler := rbac.NewHandler(rbacService)
 	queueRepo := queue.NewQueueRepository(pool)
 	queueRounds := queue.NewRoundService(queueRepo)
-	queueOptOuts := queue.NewOptOutService(queueRepo)
-	queueHandler := newQueueHandler(queueRepo, queueRounds, queueOptOuts, auditLogger)
+	queueHandler := newQueueHandler(queueRepo, queueRounds, auditLogger)
 
 	// F-006 schedule management and personal calendar share the ADR-026 persistence.
 	scheduleRepo := scheduling.NewScheduleRepository(pool)

@@ -357,35 +357,19 @@ func (p *RealtimeOutboxProjector) deliverGradeSubmitted(ctx context.Context, top
 		return err
 	}
 	envelope := realtimeEnvelope(event.EventType, event.EventID, payload)
-	switch policy.Policy.GradeVisibility {
-	case GradeVisibilityManagersOnly:
-		managers, err := p.repo.SessionManagerIDs(ctx, event.SessionID)
-		if err != nil {
-			return err
-		}
-		for _, managerID := range managers {
-			if err := p.hub.SendToUser(topic, managerID, event.EventID, envelope); err != nil {
-				return err
-			}
-		}
-	case GradeVisibilityManagersAndStudent:
-		managers, err := p.repo.SessionManagerIDs(ctx, event.SessionID)
-		if err != nil {
-			return err
-		}
-		for _, managerID := range managers {
-			if err := p.hub.SendToUser(topic, managerID, event.EventID, envelope); err != nil {
-				return err
-			}
-		}
-		studentID := metadataString(metadata, "student_id")
-		if studentID != "" {
-			if err := p.hub.SendToUser(topic, studentID, event.EventID, envelope); err != nil {
-				return err
-			}
-		}
-	case GradeVisibilityAllParticipants:
-		if err := p.hub.Broadcast(topic, event.EventID, envelope); err != nil {
+	if policy.Policy.GradeVisibility == GradeVisibilityAllParticipants {
+		return p.hub.Broadcast(topic, event.EventID, envelope)
+	}
+	// Managers and the graded student always receive the grade (ADR-018).
+	recipients, err := p.repo.SessionManagerIDs(ctx, event.SessionID)
+	if err != nil {
+		return err
+	}
+	if studentID := metadataString(metadata, "student_id"); studentID != "" {
+		recipients = append(recipients, studentID)
+	}
+	for _, recipientID := range recipients {
+		if err := p.hub.SendToUser(topic, recipientID, event.EventID, envelope); err != nil {
 			return err
 		}
 	}

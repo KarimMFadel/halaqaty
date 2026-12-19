@@ -107,19 +107,6 @@ func TestPolicyServiceUpdate_CoversAllPolicyDimensionsAndEffectiveVersioning(t *
 			},
 		},
 		{
-			name: "visibility managers_only",
-			apply: func(p QueuePolicy) QueuePolicy {
-				p.GradeVisibility = GradeVisibilityManagersOnly
-				return p
-			},
-			check: func(t *testing.T, got QueuePolicy) {
-				t.Helper()
-				if got.GradeVisibility != GradeVisibilityManagersOnly {
-					t.Fatalf("grade_visibility = %s, want %s", got.GradeVisibility, GradeVisibilityManagersOnly)
-				}
-			},
-		},
-		{
 			name: "visibility all_participants",
 			apply: func(p QueuePolicy) QueuePolicy {
 				p.GradeVisibility = GradeVisibilityAllParticipants

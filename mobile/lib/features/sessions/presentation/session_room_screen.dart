@@ -799,11 +799,7 @@ Future<void> _showQueuePolicyDialog(
                     'Visibility',
                     rtl ? 'ظهور التقييم' : 'Grade visibility',
                     visibility,
-                    const [
-                      'managers_and_student',
-                      'managers_only',
-                      'all_participants'
-                    ],
+                    const ['managers_and_student', 'all_participants'],
                     (value) => visibility = value),
                 choice(
                     'Correction',
@@ -870,7 +866,6 @@ String _queuePolicyValueLabel(String value, bool rtl) => switch (value) {
       'auto_approve' => rtl ? 'موافقة تلقائية' : 'Auto approve',
       'managers_and_student' =>
         rtl ? 'المديرون والطالب' : 'Managers and student',
-      'managers_only' => rtl ? 'المديرون فقط' : 'Managers only',
       'all_participants' => rtl ? 'جميع المشاركين' : 'All participants',
       'audited_any_time' => rtl ? 'في أي وقت مع تسجيل' : 'Audited any time',
       'before_round_finalization' =>

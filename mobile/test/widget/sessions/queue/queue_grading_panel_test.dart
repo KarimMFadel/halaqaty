@@ -153,7 +153,7 @@ void main() {
       'renders only the grade fields the payload carries '
       '(visibility-filtered)', (tester) async {
     final semantics = tester.ensureSemantics();
-    // Redacted payload (e.g. managers_only projection of another student):
+    // Redacted payload (e.g. the default projection of another student):
     // correction controls render with no current-grade or note line.
     await tester.pumpWidget(_panel(
       direction: TextDirection.ltr,

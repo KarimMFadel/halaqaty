@@ -177,11 +177,7 @@ void main() {
       'Population': ['present_at_activation', 'all_active_students'],
       'Finalization': ['mark_unfinished_skipped', 'preserve_last_state'],
       'OptOut': ['approval_required', 'auto_approve'],
-      'Visibility': [
-        'managers_and_student',
-        'managers_only',
-        'all_participants',
-      ],
+      'Visibility': ['managers_and_student', 'all_participants'],
       'Correction': [
         'audited_any_time',
         'before_round_finalization',
@@ -202,8 +198,8 @@ void main() {
       ('OptOut', 'Auto approve', ['Approval required', 'Auto approve']),
       (
         'Visibility',
-        'Managers only',
-        ['Managers and student', 'Managers only', 'All participants']
+        'All participants',
+        ['Managers and student', 'All participants']
       ),
       (
         'Correction',
@@ -236,9 +232,27 @@ void main() {
     expect(policy.population, 'all_active_students');
     expect(policy.unfinishedFinalization, 'preserve_last_state');
     expect(policy.optOut, 'auto_approve');
-    expect(policy.gradeVisibility, 'managers_only');
+    expect(policy.gradeVisibility, 'all_participants');
     expect(policy.gradeCorrection, 'immutable');
     expect(fixture.queue.state.actionErrorMessage, isNull);
+  });
+
+  testWidgets('Arabic policy editor always keeps grades visible to the student',
+      (tester) async {
+    final fixture =
+        await _pumpManagerRoom(tester, direction: TextDirection.rtl);
+    addTearDown(fixture.queue.dispose);
+
+    await tester.tap(find.bySemanticsLabel(SessionUiLabels.queuePolicy));
+    await tester.pumpAndSettle();
+    final control = find.byKey(const Key('queuePolicyVisibility'));
+    await tester.ensureVisible(control);
+    await tester.tap(control);
+    await tester.pumpAndSettle();
+
+    expect(find.text('المديرون والطالب'), findsWidgets);
+    expect(find.text('جميع المشاركين'), findsWidgets);
+    expect(find.text('المديرون فقط'), findsNothing);
   });
 
   testWidgets('Arabic policy editor saves an approved choice', (tester) async {

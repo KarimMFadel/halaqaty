@@ -60,6 +60,7 @@ var rqcMigrations = []string{
 	"000017_recitation_queue_system.up.sql",
 	"000019_account_deletion_tombstone.up.sql",
 	"000023_queue_prompt_occurrences.up.sql",
+	"000024_remove_managers_only_grade_visibility.up.sql",
 }
 
 type rqcEnv struct {
@@ -781,6 +782,27 @@ func TestRecitationQueueManagement_UpdatePolicy(t *testing.T) {
 			t.Fatalf("error code = %q, want %q", envl.Error.Code, httpconst.ErrorCodeQueueVersionConflict)
 		}
 	})
+}
+
+func TestRecitationQueueManagement_UpdatePolicyRejectsRemovedManagersOnly(t *testing.T) {
+	env := setupRqcEnv(t)
+	sessionID := env.newSession(t, false)
+
+	rec := env.req(t, env.teacherID, http.MethodPatch, "/api/v1/sessions/"+sessionID+"/queue/policy",
+		`{"grade_visibility":"managers_only","expected_version":1}`, "")
+	if rec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("removed grade visibility: got %d want 422 body=%s", rec.Code, rec.Body.String())
+	}
+
+	// The rejected patch left version 1 in place, so a valid patch still applies.
+	rec = env.req(t, env.teacherID, http.MethodPatch, "/api/v1/sessions/"+sessionID+"/queue/policy",
+		`{"opt_out":"auto_approve","expected_version":1}`, "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("valid patch after rejection: got %d want 200 body=%s", rec.Code, rec.Body.String())
+	}
+	if got := rqcStr(t, rqcDecode(t, rec), "grade_visibility"); got != "managers_and_student" {
+		t.Fatalf("grade_visibility = %q, want managers_and_student", got)
+	}
 }
 
 func TestRecitationQueueManagement_ValidationAndConflicts(t *testing.T) {

@@ -26,6 +26,7 @@ import (
 	"github.com/KarimMFadel/halaqaty/backend/internal/platform/logging"
 	"github.com/KarimMFadel/halaqaty/backend/internal/platform/metrics"
 	"github.com/KarimMFadel/halaqaty/backend/internal/profile"
+	"github.com/KarimMFadel/halaqaty/backend/internal/progress"
 	"github.com/KarimMFadel/halaqaty/backend/internal/queue"
 	"github.com/KarimMFadel/halaqaty/backend/internal/rbac"
 	"github.com/KarimMFadel/halaqaty/backend/internal/realtime"
@@ -416,6 +417,7 @@ func main() {
 		OverlapHandler:      overlapHandler,
 		CalendarHandler:     calendarHandler,
 		AttendanceHandler:   attendanceHandler,
+		ProgressHandler:     progress.NewHandler(progress.NewReader(pool)),
 		NotificationHandler: notificationHandler,
 		Timeout:             cfg.RequestTimeout,
 		Logger:              logger,

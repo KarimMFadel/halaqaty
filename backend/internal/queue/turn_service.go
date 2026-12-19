@@ -253,9 +253,10 @@ func (s *TurnService) Complete(ctx context.Context, entryID string, expectedEntr
 
 // Correct replaces the grade and/or note of a completed entry under the
 // session's grade-correction policy. It updates the same queue entry and the
-// same single memorization_progress row atomically and, when a value
-// changed, emits one redacted audit event after commit. A nil notes pointer
-// leaves the note unchanged; a non-nil empty string clears it.
+// same single memorization_progress row atomically. When a value changed, it
+// stores the old and new values in recitation_grade_changes (ADR-029) and emits
+// one redacted audit event after commit. A nil notes pointer leaves the note
+// unchanged; a non-nil empty string clears it.
 func (s *TurnService) Correct(ctx context.Context, entryID string, expectedEntryVersion int64, resolvedBy string, grade *Grade, notes *string) (QueueEntry, error) {
 	if err := ValidateExpectedVersion(expectedEntryVersion); err != nil {
 		return QueueEntry{}, err
@@ -328,25 +329,34 @@ func (s *TurnService) Correct(ctx context.Context, entryID string, expectedEntry
 		if err != nil {
 			return err
 		}
-		if err := tx.UpsertProgress(ctx, NewProgress{
-			StudentID:    entry.StudentID,
-			SessionID:    round.SessionID,
-			QueueEntryID: entry.ID,
-			SurahID:      round.SurahID,
-			SurahName:    "",
-			FromAyah:     round.FromAyah,
-			ToAyah:       round.ToAyah,
-			Type:         round.Type,
-			Grade:        corrected.Grade,
-			Notes:        corrected.TeacherNotes,
-			Date:         time.Now().UTC(),
-		}); err != nil {
-			return err
+		// An unchanged resubmission must not touch the progress row: former
+		// staff lose a grade whose updated_at is later than their departure.
+		shape := gradeCorrectionShape(entry, corrected)
+		changed := len(shape.FieldsChanged) > 0
+		if changed {
+			if err := tx.InsertGradeChange(ctx, entry, corrected, resolvedBy); err != nil {
+				return err
+			}
+			if err := tx.UpsertProgress(ctx, NewProgress{
+				StudentID:    entry.StudentID,
+				SessionID:    round.SessionID,
+				QueueEntryID: entry.ID,
+				SurahID:      round.SurahID,
+				SurahName:    "",
+				FromAyah:     round.FromAyah,
+				ToAyah:       round.ToAyah,
+				Type:         round.Type,
+				Grade:        corrected.Grade,
+				Notes:        corrected.TeacherNotes,
+				Date:         time.Now().UTC(),
+			}); err != nil {
+				return err
+			}
 		}
 		if err := tx.BumpRoundVersion(ctx, round.ID); err != nil {
 			return err
 		}
-		if shape := gradeCorrectionShape(entry, corrected); len(shape.FieldsChanged) > 0 {
+		if changed {
 			tx.onCommit(func() { s.audit.GradeCorrected(ctx, resolvedBy, round.SessionID, entry.ID, shape) })
 		}
 		return tx.InsertOutboxEvent(ctx, OutboxEvent{EventID: uuid.NewString(), SessionID: round.SessionID, RoundID: round.ID, ResourceID: &entry.ID,

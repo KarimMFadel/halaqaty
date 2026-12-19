@@ -146,6 +146,25 @@ const (
 	routeSessionAttendanceCorrect    = "PATCH /api/v1/sessions/{sessionId}/attendance/{userId}"
 )
 
+// F-007 student progress routes.
+const (
+	routeMyProgressGet        = "GET /api/v1/students/me/progress"
+	routeMySurahProgressGet   = "GET /api/v1/students/me/progress/surahs/{surahId}"
+	routeMyRecitationGet      = "GET /api/v1/students/me/recitations/{recitationId}"
+	routeMySessionsHistoryGet = "GET /api/v1/students/me/sessions/history"
+	routeMyCirclesHistoryGet  = "GET /api/v1/students/me/circles/history"
+)
+
+// Exported F-007 progress route aliases consumed by the cmd/api route-parity
+// composition tests.
+const (
+	RouteMyProgressGet        = routeMyProgressGet
+	RouteMySurahProgressGet   = routeMySurahProgressGet
+	RouteMyRecitationGet      = routeMyRecitationGet
+	RouteMySessionsHistoryGet = routeMySessionsHistoryGet
+	RouteMyCirclesHistoryGet  = routeMyCirclesHistoryGet
+)
+
 // Exported F-006 schedule/calendar/attendance route aliases consumed by the
 // cmd/api route-parity composition tests.
 const (

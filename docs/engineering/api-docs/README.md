@@ -212,13 +212,17 @@ Standard HTTP semantics: `400` bad input · `401` unauthenticated · `403` forbi
 
 | Method | Path | Auth | Description |
 |--------|------|------|-------------|
-| `GET` | `/students/me/circles/history` | Bearer + Session ID | Student's circle history with attendance/practice counts (paginated) |
-| `GET` | `/students/me/progress` | Bearer + Session ID | Student's global Quran map — all 114 Surahs with memorization status (optional `?circle_id=`) |
-| `GET` | `/students/me/sessions/history` | Bearer + Session ID | Student's session history (attended vs practiced breakdown, paginated) |
-| `GET` | `/students/me/progress/stats` | Bearer + Session ID | Student's progress analytics (Ayahs per time bucket, attendance %, practice %) |
-| `GET` | `/circles/{circleId}/progress` | Bearer (teacher/supervisor) | All students' progress summary in a circle |
-| `GET` | `/circles/{circleId}/progress/{userId}` | Bearer (teacher) | One student's full cross-circle progress profile |
-| `GET` | `/circles/{circleId}/surah-insights` | Bearer (teacher) | Surahs ranked by weak grade frequency in last N days |
+| `GET` | `/students/me/circles/history` | Bearer + Session ID | Current and former circles with attendance and practice counts (paginated) |
+| `GET` | `/students/me/progress` | Bearer + Session ID | Quran map: all 114 Surahs (optional `?circle_id=`) |
+| `GET` | `/students/me/progress/surahs/{surahId}` | Bearer + Session ID | One Surah's coverage, recitations (paginated), and assessments |
+| `GET` | `/students/me/recitations/{recitationId}` | Bearer + Session ID | One of my recitations |
+| `GET` | `/students/me/sessions/history` | Bearer + Session ID | Sessions with attendance and completed recitations (paginated) |
+| `GET` | `/students/me/progress/stats` | Bearer + Session ID | Attendance, practice, and recited Ayahs per week or month |
+| `GET` | `/circles/{circleId}/progress` | Bearer + Session ID (current or former staff) | Each student's 30-day summary |
+| `GET` | `/circles/{circleId}/progress/{userId}` | Bearer + Session ID (current or former staff) | One student's Quran map |
+| `GET` | `/circles/{circleId}/surah-insights` | Bearer + Session ID (current or former staff) | Surahs ranked by weak grades over 30 days |
+
+The statistics and circle endpoints are contracts only until F-007 phase 4.
 
 ### Uploads (MinIO)
 

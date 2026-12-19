@@ -16,6 +16,7 @@ import (
 	"github.com/KarimMFadel/halaqaty/backend/internal/platform/httpconst"
 	"github.com/KarimMFadel/halaqaty/backend/internal/platform/metrics"
 	"github.com/KarimMFadel/halaqaty/backend/internal/profile"
+	"github.com/KarimMFadel/halaqaty/backend/internal/progress"
 	"github.com/KarimMFadel/halaqaty/backend/internal/queue"
 	"github.com/KarimMFadel/halaqaty/backend/internal/rbac"
 	"github.com/KarimMFadel/halaqaty/backend/internal/realtime"
@@ -60,6 +61,7 @@ type MiddlewareSet struct {
 	OverlapHandler        *scheduling.OverlapHandler
 	CalendarHandler       *scheduling.CalendarHandler
 	AttendanceHandler     *attendance.Handler
+	ProgressHandler       *progress.Handler
 	NotificationHandler   *notifications.Handler
 	Timeout               time.Duration
 	// ChatUploadTimeout overrides Timeout on the upload routes; zero selects
@@ -505,6 +507,15 @@ func (r *Router) registerRoutes() {
 			attendanceH := r.mw.AttendanceHandler
 			r.mux.Handle(routeSessionAttendanceGet, r.requireWithUserLimit(http.HandlerFunc(attendanceH.GetAttendance)))
 			r.mux.Handle(routeSessionAttendanceCorrect, r.requireWithUserLimit(http.HandlerFunc(attendanceH.CorrectAttendance)))
+		}
+		// Own progress needs no role: the handler reads only the caller's records.
+		if r.mw.ProgressHandler != nil {
+			progressH := r.mw.ProgressHandler
+			r.mux.Handle(routeMyProgressGet, r.requireWithUserLimit(http.HandlerFunc(progressH.GetMyProgress)))
+			r.mux.Handle(routeMySurahProgressGet, r.requireWithUserLimit(http.HandlerFunc(progressH.GetMySurahProgress)))
+			r.mux.Handle(routeMyRecitationGet, r.requireWithUserLimit(http.HandlerFunc(progressH.GetMyRecitation)))
+			r.mux.Handle(routeMySessionsHistoryGet, r.requireWithUserLimit(http.HandlerFunc(progressH.GetMySessionsHistory)))
+			r.mux.Handle(routeMyCirclesHistoryGet, r.requireWithUserLimit(http.HandlerFunc(progressH.GetMyCirclesHistory)))
 		}
 	}
 	if r.mw.SessionHandler != nil {

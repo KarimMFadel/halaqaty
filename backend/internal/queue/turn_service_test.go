@@ -8,7 +8,9 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -28,8 +30,10 @@ var turnServiceMigrations = []string{
 	"000016_live_sessions.up.sql",
 	"000017_recitation_queue_system.up.sql",
 	"000019_account_deletion_tombstone.up.sql",
+	"000020_schedule_calendar_attendance.up.sql",
 	"000023_queue_prompt_occurrences.up.sql",
 	"000024_remove_managers_only_grade_visibility.up.sql",
+	"000025_progress_history.up.sql",
 }
 
 func newTurnServiceRepository(t *testing.T) *Repository {
@@ -1031,6 +1035,104 @@ func TestTurnServiceCorrectRepeatedIdenticalConverges(t *testing.T) {
 		if countProgressRows(t, repo, sessionID) != 1 {
 			t.Fatalf("identical correction %d created extra progress rows", i+1)
 		}
+	}
+}
+
+type gradeChangeRow struct {
+	PreviousGrade, NewGrade, PreviousNotes, NewNotes *string
+	ChangedBy                                        string
+	ChangedAt                                        time.Time
+}
+
+func gradeChangesForEntry(t *testing.T, repo *Repository, entryID string) []gradeChangeRow {
+	t.Helper()
+	rows, err := repo.pool.Query(context.Background(), `
+		SELECT previous_grade, new_grade, previous_notes, new_notes, changed_by::text, changed_at
+		FROM recitation_grade_changes WHERE queue_entry_id = $1::uuid ORDER BY changed_at, id`, entryID)
+	if err != nil {
+		t.Fatalf("list grade changes: %v", err)
+	}
+	changes, err := pgx.CollectRows(rows, pgx.RowToStructByPos[gradeChangeRow])
+	if err != nil {
+		t.Fatalf("read grade changes: %v", err)
+	}
+	return changes
+}
+
+func TestTurnServiceCorrect_StoresEachRealChange(t *testing.T) {
+	text := func(value string) *string { return &value }
+	gradeOf := func(value Grade) *Grade { return &value }
+	cases := []struct {
+		name  string
+		grade *Grade
+		notes *string
+		want  gradeChangeRow
+	}{
+		{"grade and note", gradeOf(GradeExcellent), text("better"), gradeChangeRow{text("good"), text("excellent"), text("first"), text("better"), "", time.Time{}}},
+		{"grade only keeps the note", gradeOf(GradeRepeat), nil, gradeChangeRow{text("good"), text("repeat"), text("first"), text("first"), "", time.Time{}}},
+		{"note cleared", nil, text(""), gradeChangeRow{text("good"), text("good"), text("first"), nil, "", time.Time{}}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			repo, teacherID, sessionID, students, _, _ := createTurnServiceFixture(t, 1)
+			service := NewTurnService(repo)
+			_, entry := createTurnServiceActiveRound(t, repo, sessionID, teacherID, students[0], true)
+			completed, err := service.Complete(context.Background(), entry.ID, entry.Version, teacherID, gradeOf(GradeGood), text("first"))
+			if err != nil {
+				t.Fatalf("complete: %v", err)
+			}
+			corrector := seedTurnServiceUser(t, repo, "corrector")
+			if _, err := service.Correct(context.Background(), entry.ID, completed.Version, corrector, tc.grade, tc.notes); err != nil {
+				t.Fatalf("correct: %v", err)
+			}
+
+			changes := gradeChangesForEntry(t, repo, entry.ID)
+			if len(changes) != 1 {
+				t.Fatalf("grade changes = %d, want 1", len(changes))
+			}
+			// Former-staff withholding compares these two instants.
+			progress := progressForEntry(t, repo, entry.ID)
+			if !changes[0].ChangedAt.Equal(progress.UpdatedAt) {
+				t.Fatalf("changed_at %v differs from progress updated_at %v", changes[0].ChangedAt, progress.UpdatedAt)
+			}
+			want := tc.want
+			want.ChangedBy, want.ChangedAt = corrector, changes[0].ChangedAt
+			if !reflect.DeepEqual(changes[0], want) {
+				t.Fatalf("grade change = %+v, want %+v", changes[0], want)
+			}
+		})
+	}
+}
+
+// QS 22: an unchanged resubmission must not look like a later update, or a
+// teacher who already left would lose the grade.
+func TestTurnServiceCorrect_UnchangedResubmissionLeavesHistoryAlone(t *testing.T) {
+	for _, note := range []string{"same", ""} {
+		t.Run("note "+strconv.Quote(note), func(t *testing.T) { assertUnchangedResubmission(t, note) })
+	}
+}
+
+func assertUnchangedResubmission(t *testing.T, note string) {
+	t.Helper()
+	repo, teacherID, sessionID, students, _, _ := createTurnServiceFixture(t, 1)
+	service := NewTurnService(repo)
+	_, entry := createTurnServiceActiveRound(t, repo, sessionID, teacherID, students[0], true)
+	grade := GradeGood
+	completed, err := service.Complete(context.Background(), entry.ID, entry.Version, teacherID, &grade, &note)
+	if err != nil {
+		t.Fatalf("complete: %v", err)
+	}
+	before := progressForEntry(t, repo, entry.ID)
+
+	if _, err := service.Correct(context.Background(), entry.ID, completed.Version, teacherID, &grade, &note); err != nil {
+		t.Fatalf("resubmit: %v", err)
+	}
+
+	if changes := gradeChangesForEntry(t, repo, entry.ID); len(changes) != 0 {
+		t.Fatalf("grade changes = %+v, want none", changes)
+	}
+	if after := progressForEntry(t, repo, entry.ID); !after.UpdatedAt.Equal(before.UpdatedAt) {
+		t.Fatalf("progress updated_at moved from %v to %v", before.UpdatedAt, after.UpdatedAt)
 	}
 }
 

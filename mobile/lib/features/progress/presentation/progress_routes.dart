@@ -32,8 +32,8 @@ GoRoute progressRoute(String basePath) => GoRoute(
             return SurahDetailScreen(
               surahId: int.parse(state.pathParameters['surahId']!),
               circleId: circleId,
-              onOpenRecitation: (recitationId) => context.push(
-                  recitationPath(basePath, recitationId, circleId: circleId)),
+              onOpenRecitation: (recitation) => context.push(
+                  recitationPath(basePath, recitation.id, circleId: circleId)),
             );
           },
         ),

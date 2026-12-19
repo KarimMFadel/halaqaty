@@ -1,14 +1,17 @@
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:halaqaty_mobile/features/auth/data/auth_api_client.dart';
+import 'package:halaqaty_mobile/features/progress/domain/circle_progress.dart';
 import 'package:halaqaty_mobile/features/progress/domain/progress_models.dart';
+import 'package:halaqaty_mobile/features/progress/domain/progress_statistics.dart';
 
 typedef ProgressCredentials = ({String token, String sessionId});
 
 /// One page of a cursor-paged response; the last page has no cursor.
 typedef ProgressPage<T> = ({T content, String? nextCursor});
 
-/// Reads the signed-in student's own progress.
+/// Reads progress as the student or as circle staff. The server decides what
+/// the signed-in user may see.
 class ProgressApiClient {
   ProgressApiClient(this._dio);
 
@@ -28,44 +31,110 @@ class ProgressApiClient {
     );
   }
 
-  Future<ProgressPage<List<SessionHistoryItem>>> mySessions(
-    ProgressCredentials credentials, {
+  Future<ProgressPage<List<SessionHistoryItem>>> sessions(
+    ProgressCredentials credentials,
+    ProgressScope scope, {
     required bool practicedOnly,
-    String? circleId,
     String? cursor,
   }) async {
-    final body = await _get('/students/me/sessions/history', credentials, {
-      'circle_id': circleId,
-      'practiced_only': practicedOnly,
-      'cursor': cursor,
-    });
+    final body = await _get(
+      scope.studentId == null
+          ? '/students/me/sessions/history'
+          : '${_studentPath(scope)}/sessions',
+      credentials,
+      {
+        ..._scopeQuery(scope),
+        // Staff lists have no such filter.
+        if (scope.studentId == null) 'practiced_only': practicedOnly,
+        'cursor': cursor,
+      },
+    );
     return (
       content: parseProgressList(body['data'], SessionHistoryItem.fromJson),
       nextCursor: body['next_cursor'] as String?,
     );
   }
 
-  Future<List<SurahProgress>> myQuranMap(
-    ProgressCredentials credentials, {
-    String? circleId,
-  }) async {
-    final body = await _get(
-        '/students/me/progress', credentials, {'circle_id': circleId});
-    return parseProgressList(body['surahs'], SurahProgress.fromJson);
-  }
+  Future<QuranMapData> quranMap(
+    ProgressCredentials credentials,
+    ProgressScope scope,
+  ) async =>
+      QuranMapData.fromJson(
+          await _get(_studentPath(scope), credentials, _scopeQuery(scope)));
 
-  Future<ProgressPage<SurahDetail>> mySurah(
-    ProgressCredentials credentials, {
+  Future<ProgressPage<SurahDetail>> surah(
+    ProgressCredentials credentials,
+    ProgressScope scope, {
     required int surahId,
-    String? circleId,
     String? cursor,
   }) async {
-    final body = await _get('/students/me/progress/surahs/$surahId',
-        credentials, {'circle_id': circleId, 'cursor': cursor});
+    final body = await _get('${_studentPath(scope)}/surahs/$surahId',
+        credentials, {..._scopeQuery(scope), 'cursor': cursor});
     return (
       content: SurahDetail.fromJson(body),
       nextCursor: body['next_cursor'] as String?,
     );
+  }
+
+  /// Totals of [days], or of the server's default range, whose last day is the
+  /// student's current day or the day former staff left.
+  Future<ProgressStatistics> statistics(
+    ProgressCredentials credentials,
+    ProgressScope scope, {
+    required String period,
+    DayRange? days,
+  }) async =>
+      ProgressStatistics.fromJson(
+          await _get('${_studentPath(scope)}/stats', credentials, {
+        ..._scopeQuery(scope),
+        'period': period,
+        if (days case final days?) ...{
+          'from_date': formatDay(days.from),
+          'to_date': formatDay(days.to),
+        },
+      }));
+
+  Future<CircleProgress> circleProgress(
+    ProgressCredentials credentials,
+    String circleId,
+  ) async =>
+      CircleProgress.fromJson(
+          await _get('${_circlePath(circleId)}/progress', credentials));
+
+  Future<List<SurahInsight>> surahInsights(
+    ProgressCredentials credentials,
+    String circleId,
+  ) async {
+    final body =
+        await _get('${_circlePath(circleId)}/surah-insights', credentials);
+    return parseProgressList(body['data'], SurahInsight.fromJson);
+  }
+
+  Future<List<FormerCircle>> formerCircles(
+      ProgressCredentials credentials) async {
+    final body = await _get('/progress/former-circles', credentials);
+    return parseProgressList(body['data'], FormerCircle.fromJson);
+  }
+
+  /// Records a teacher's decision. Sending the same [idempotencyKey] again
+  /// returns the first record instead of adding another.
+  Future<SurahAssessment> assess(
+    ProgressCredentials credentials,
+    StudentInCircle student, {
+    required int surahId,
+    required AssessmentOutcome outcome,
+    required String idempotencyKey,
+  }) async {
+    final response = await _dio.post<Map<String, dynamic>>(
+      '${_staffPath(student.circleId, student.studentId)}'
+      '/surahs/$surahId/assessments',
+      data: {'outcome': outcome.wire},
+      options: Options(headers: {
+        ..._headers(credentials),
+        'Idempotency-Key': idempotencyKey,
+      }),
+    );
+    return SurahAssessment.fromJson(response.data!);
   }
 
   Future<Recitation> myRecitation(
@@ -75,24 +144,42 @@ class ProgressApiClient {
       Recitation.fromJson(await _get(
         '/students/me/recitations/${Uri.encodeComponent(recitationId)}',
         credentials,
-        const {},
       ));
+
+  static String _circlePath(String circleId) =>
+      '/circles/${Uri.encodeComponent(circleId)}';
+
+  static String _staffPath(String circleId, String studentId) =>
+      '${_circlePath(circleId)}/progress/${Uri.encodeComponent(studentId)}';
+
+  static String _studentPath(ProgressScope scope) => switch (scope) {
+        (:final studentId?, :final circleId?, allCircles: _) =>
+          _staffPath(circleId, studentId),
+        _ => '/students/me/progress',
+      };
+
+  static Map<String, Object?> _scopeQuery(ProgressScope scope) =>
+      scope.studentId == null
+          ? {'circle_id': scope.circleId}
+          : {if (scope.allCircles) 'scope': 'all'};
+
+  static Map<String, String> _headers(ProgressCredentials credentials) => {
+        'Authorization': 'Bearer ${credentials.token}',
+        'X-Halaqaty-Session-ID': credentials.sessionId,
+      };
 
   Future<Map<String, dynamic>> _get(
     String path,
-    ProgressCredentials credentials,
-    Map<String, Object?> query,
-  ) async {
+    ProgressCredentials credentials, [
+    Map<String, Object?> query = const {},
+  ]) async {
     final response = await _dio.get<Map<String, dynamic>>(
       path,
       queryParameters: {
         for (final MapEntry(:key, :value) in query.entries)
           if (value != null) key: value,
       },
-      options: Options(headers: {
-        'Authorization': 'Bearer ${credentials.token}',
-        'X-Halaqaty-Session-ID': credentials.sessionId,
-      }),
+      options: Options(headers: _headers(credentials)),
     );
     return response.data!;
   }

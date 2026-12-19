@@ -129,7 +129,7 @@ void main() {
   });
 
   group('My Progress tabs', () {
-    testWidgets('offers three tabs and announces the selected one',
+    testWidgets('offers four tabs and announces the selected one',
         (tester) async {
       final semantics = tester.ensureSemantics();
       await pumpProgress(tester, FakeProgressServer(), rtl: false);
@@ -140,7 +140,7 @@ void main() {
       expect(tab('map').flagsCollection.isSelected, Tristate.isFalse);
       expect(tab('map').role, SemanticsRole.tab);
       expect(tab('map').label, 'Quran map');
-      expect(find.text('Statistics'), findsNothing);
+      expect(tab('statistics').label, 'Statistics');
 
       await _openTab(tester, 'map');
       expect(tab('map').flagsCollection.isSelected, Tristate.isTrue);

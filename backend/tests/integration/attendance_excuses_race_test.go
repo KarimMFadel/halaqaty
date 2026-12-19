@@ -14,9 +14,9 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// whileBlocked runs a request that must wait for the open change, then commits
-// the change and returns the response.
-func (a *excuseAPI) whileBlocked(change func(tx pgx.Tx), request func() *httptest.ResponseRecorder) *httptest.ResponseRecorder {
+// whileBlocked runs a request that must wait for the open change, then runs
+// meanwhile, commits the change, and returns the response.
+func (a *excuseAPI) whileBlocked(change func(tx pgx.Tx), request func() *httptest.ResponseRecorder, meanwhile ...func()) *httptest.ResponseRecorder {
 	a.t.Helper()
 	ctx := context.Background()
 	tx, err := a.Pool.Begin(ctx)
@@ -32,6 +32,9 @@ func (a *excuseAPI) whileBlocked(change func(tx pgx.Tx), request func() *httptes
 	done := make(chan *httptest.ResponseRecorder, 1)
 	go func() { done <- request() }()
 	a.waitUntilBlockedBy(a.t, backend, done)
+	for _, run := range meanwhile {
+		run()
+	}
 	if err := tx.Commit(ctx); err != nil {
 		a.t.Fatal(err)
 	}
@@ -156,6 +159,42 @@ func (a *excuseAPI) together(runs ...func()) {
 		}()
 	}
 	group.Wait()
+}
+
+// Without a session, only the request row orders an edit and a decision.
+func TestExcuseRace_DecisionRefusesAnEditCommittedWhileItWaited(t *testing.T) {
+	a := newExcuseAPI(t)
+	request := a.submit(dateTarget(a.mondays(), excuseMonday))
+	rec := a.whileBlocked(a.changeIn(`UPDATE attendance_excuse_requests SET reason = 'New text', version = version + 1 WHERE id = $1::uuid`, request.ID), func() *httptest.ResponseRecorder {
+		return a.tryDecide(a.teacher, request.ID, "approved", request.Version)
+	})
+	a.expect(rec, http.StatusConflict)
+	if a.decisions(request.ID) != 0 {
+		t.Fatal("the reviewer decided on text they had not seen")
+	}
+}
+
+// A whole session can pass while a decision waits for an account. The approval
+// must then correct the finalized absence itself.
+func TestExcuseRace_ApprovalAfterTheOccurrenceStartedAndEnded(t *testing.T) {
+	a := newExcuseAPI(t)
+	schedule := a.mondays()
+	request := a.submit(dateTarget(schedule, excuseMonday))
+	// Accounts are locked in ID order. The lowest ID waits before the decision
+	// holds the teacher's account, which starting the session needs.
+	reviewer := "00000000-0000-0000-0000-000000000001"
+	a.Exec(`INSERT INTO users (id, firebase_uid, email) VALUES ($1::uuid, 'first-reviewer', 'first-reviewer@example.test')`, reviewer)
+	a.Join(a.circle, reviewer, "supervisor")
+	var session string
+	rec := a.whileBlocked(a.changeIn(`SELECT 1 FROM users WHERE id = $1::uuid FOR UPDATE`, reviewer), func() *httptest.ResponseRecorder {
+		return a.tryDecide(reviewer, request.ID, "approved", request.Version)
+	}, func() {
+		session = a.startOccurrence(schedule, excuseMonday)
+		a.end(session)
+		a.expectEffective(session, "absent")
+	})
+	a.expect(rec, http.StatusOK)
+	a.expectEffective(session, "excused")
 }
 
 func TestExcuseRace_ConcurrentSubmissionsCreateOneRequest(t *testing.T) {

@@ -15,6 +15,8 @@ import 'package:halaqaty_mobile/features/notifications/application/notification_
 import 'package:halaqaty_mobile/features/notifications/application/notification_badge.dart';
 import 'package:halaqaty_mobile/features/notifications/application/notification_history_controller.dart';
 import 'package:halaqaty_mobile/features/notifications/application/notification_permission_controller.dart';
+import 'package:halaqaty_mobile/features/notifications/domain/notification_models.dart';
+import 'package:halaqaty_mobile/features/notifications/presentation/notification_destination.dart';
 import 'package:halaqaty_mobile/features/notifications/presentation/notification_foreground_alert.dart';
 
 import 'firebase_options.dart';
@@ -77,7 +79,7 @@ class _MyAppState extends ConsumerState<MyApp> {
       return;
     }
     final notificationId = intent.notificationId;
-    String? notificationType;
+    NotificationItem? notification;
     if (notificationId != null) {
       final markedRead = await ref
           .read(notificationHistoryControllerProvider.notifier)
@@ -87,7 +89,7 @@ class _MyAppState extends ConsumerState<MyApp> {
           ref.read(notificationFcmControllerProvider).pendingOpen != intent) {
         return;
       }
-      final notification = markedRead
+      notification = markedRead
           ? await ref
               .read(notificationHistoryControllerProvider.notifier)
               .findNotification(notificationId)
@@ -134,7 +136,6 @@ class _MyAppState extends ConsumerState<MyApp> {
         ));
         return;
       }
-      notificationType = notification.type;
     }
     if (!mounted ||
         ref.read(authControllerProvider).status != AuthStatus.authenticated ||
@@ -142,15 +143,11 @@ class _MyAppState extends ConsumerState<MyApp> {
         ref.read(notificationFcmControllerProvider).pendingOpen != intent) {
       return;
     }
-    if (notificationType == 'grade_posted') {
-      // F-007 is postponed: mark the notice read but leave the current route unchanged.
-    } else {
-      // Only the authenticated invitation inbox is selected; it fetches its
-      // recipient-scoped source state through the normal API boundary.
-      final destination = notificationType == 'circle_invitation'
-          ? '/my-invitations'
-          : '/notifications';
-      _router?.go(destination);
+    final router = _router;
+    if (router != null &&
+        (notification == null ||
+            !openNotificationDestination(router, notification))) {
+      router.go('/notifications');
     }
     ref.read(notificationFcmControllerProvider.notifier).consumeOpen();
   }
@@ -248,8 +245,8 @@ class _MyAppState extends ConsumerState<MyApp> {
       _router = buildHalaqatyRouter(authStatus);
     }
     // F-008 T027 notification-center routing: cold starts and in-app taps
-    // open the notification center or the recipient's authorized invitation
-    // inbox based on the non-authoritative event-type hint.
+    // open the notice's own screen, or the notification center when it has
+    // none, based on the recipient's authorized history.
     ref.listen<NotificationOpenIntent?>(
       notificationFcmControllerProvider.select((state) => state.pendingOpen),
       (previous, open) {

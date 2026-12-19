@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:halaqaty_mobile/app/app_locale_controller.dart';
 import 'package:halaqaty_mobile/core/design/halaqaty_components.dart';
 import 'package:halaqaty_mobile/core/validation.dart';
@@ -7,6 +8,7 @@ import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 import 'package:halaqaty_mobile/features/auth/presentation/auth_screens.dart';
 import 'package:halaqaty_mobile/features/profile/application/profile_controller.dart';
 import 'package:halaqaty_mobile/features/profile/data/profile_api_client.dart';
+import 'package:halaqaty_mobile/features/progress/presentation/progress_routes.dart';
 
 const _supportedLanguages = [
   _LanguageOption(code: 'ar', labelEn: 'Arabic', labelAr: 'العربية'),
@@ -152,6 +154,24 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                 subtitle: Text(
                                   '${profile.displayName} · ${profile.preferredLanguage == 'ar' ? (isRtl ? 'العربية' : 'Arabic') : (isRtl ? 'الإنجليزية' : 'English')}',
                                 ),
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                            Card(
+                              margin: EdgeInsets.zero,
+                              child: ListTile(
+                                key: const Key('profileProgressEntry'),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                leading: Icon(
+                                  Icons.insights,
+                                  color: Theme.of(context).colorScheme.primary,
+                                ),
+                                title: Text(isRtl ? 'تقدمي' : 'My progress'),
+                                // Material mirrors this icon once for RTL.
+                                trailing: const Icon(Icons.chevron_right),
+                                onTap: () => context.push(profileProgressPath),
                               ),
                             ),
                             const SizedBox(height: 20),

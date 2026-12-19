@@ -315,6 +315,109 @@ func TestCircleProgress_RatesCoverThirtyDays(t *testing.T) {
 	})
 }
 
+// QS 6, 7, 41, and 42, each as one student's ended sessions, oldest first.
+func TestCircleProgress_SupportCount(t *testing.T) {
+	type visit struct {
+		status  string
+		recited bool
+	}
+	present, late, excused, absent := visit{"present", false}, visit{"late", false}, visit{"excused", false}, visit{"absent", false}
+	six := []visit{present, late, present, present, late, present}
+	after := func(more ...visit) []visit { return append(append([]visit{}, six...), more...) }
+	cases := []struct {
+		name   string
+		visits []visit
+		count  int
+		flag   bool
+	}{
+		{"no sessions", nil, 0, false},
+		{"QS 42: exactly six", six, 6, false},
+		{"QS 7: excused pauses, then present", after(excused, present), 7, true},
+		{"QS 41: absent resets, then present", after(absent, present), 1, false},
+		{"recitation resets", after(visit{"present", true}), 0, false},
+		{"QS 6: recitation resets even when absent", after(visit{"absent", true}, present), 1, false},
+		{"excused after a recitation resets", after(visit{"excused", true}), 0, false},
+	}
+	a := newProgressAPI(t)
+	teacher := a.User("Teacher")
+	circle := a.Circle("Circle", teacher)
+	sessions := []string{}
+	for i := range 8 {
+		sessions = append(sessions, a.Session(circle, a.daysBefore(60-i)))
+	}
+	for _, tc := range cases {
+		student := a.User(tc.name)
+		a.Join(circle, student, "student")
+		for i, visit := range tc.visits {
+			if visit.status == "excused" {
+				a.Attend(sessions[i], student, "absent")
+				a.CorrectAttendance(sessions[i], student, "excused", a.daysBefore(1))
+			} else {
+				a.Attend(sessions[i], student, visit.status)
+			}
+			if visit.recited {
+				a.Recite(testsupport.Recitation{SessionID: sessions[i], StudentID: student, Surah: 1, From: 1, To: 7, CompletedAt: a.daysBefore(60 - i)})
+			}
+		}
+	}
+	// Two sessions with the same start follow their IDs.
+	first, second := "00000000-0000-0000-0000-000000000001", "00000000-0000-0000-0000-000000000002"
+	for _, id := range []string{first, second} {
+		a.Exec(`UPDATE sessions SET id = $2::uuid WHERE id = $1::uuid`, a.Session(circle, a.daysBefore(40)), id)
+	}
+	for name, statuses := range map[string][2]string{"absent first": {"absent", "present"}, "absent second": {"present", "absent"}, "recited in both": {"present", "present"}} {
+		student := a.User(name)
+		a.Join(circle, student, "student")
+		for i, id := range []string{first, second} {
+			a.Attend(id, student, statuses[i])
+			if name == "recited in both" {
+				a.Recite(testsupport.Recitation{SessionID: id, StudentID: student, Surah: 1, From: 1, To: 7, CompletedAt: a.daysBefore(40)})
+			}
+		}
+	}
+
+	rows := map[string]progress.CircleStudent{}
+	for _, row := range readProgress[progress.CircleSummary](t, a, teacher, "/circles/"+circle+"/progress").Data {
+		rows[row.DisplayName] = row
+	}
+	check := func(name string, count int, flag bool) {
+		t.Run(name, func(t *testing.T) {
+			row := rows[name]
+			if row.SessionsWithoutRecitation == nil || row.SupportFlag == nil {
+				t.Fatalf("row = %+v, want a support count", row)
+			}
+			if *row.SessionsWithoutRecitation != count || *row.SupportFlag != flag {
+				t.Fatalf("count %d, flag %v; want %d and %v", *row.SessionsWithoutRecitation, *row.SupportFlag, count, flag)
+			}
+		})
+	}
+	for _, tc := range cases {
+		check(tc.name, tc.count, tc.flag)
+	}
+	check("absent first", 1, false)
+	check("absent second", 0, false)
+	check("recited in both", 0, false)
+}
+
+func TestProgress_ClosedAccounts(t *testing.T) {
+	a := newProgressAPI(t)
+	teacher, former, recorded, unrecorded := a.User("Teacher"), a.User("Former"), a.User("Recorded"), a.User("Unrecorded")
+	circle := a.Circle("Circle", teacher)
+	a.Join(circle, recorded, "student")
+	a.Join(circle, unrecorded, "student")
+	a.Attend(a.Session(circle, a.daysBefore(20)), recorded, "present")
+	a.FormerStaff(circle, former, a.daysBefore(10))
+	a.Exec(`UPDATE users SET deleted_at = NOW() WHERE id = ANY($1::uuid[])`, []string{former, recorded, unrecorded})
+
+	students := readProgress[progress.CircleSummary](t, a, teacher, "/circles/"+circle+"/progress").Data
+	if len(students) != 1 || students[0].StudentID != recorded || students[0].IsActiveMember == nil || *students[0].IsActiveMember {
+		t.Errorf("students = %+v, want only the recorded one, not active", students)
+	}
+	if circles := readProgress[progress.FormerCircleList](t, a, former, "/progress/former-circles").Data; len(circles) != 0 {
+		t.Errorf("closed account still has former circles %+v", circles)
+	}
+}
+
 // QS 7 and 42: seven raises the flag, and a correction recomputes it.
 func TestCircleProgress_SupportFlagFollowsCorrections(t *testing.T) {
 	a := newProgressAPI(t)
@@ -347,10 +450,10 @@ func TestCircleProgress_SupportFlagFollowsCorrections(t *testing.T) {
 	check("excused, then present", 7, true)
 	a.CorrectAttendance(sessions[2], student, "absent", a.daysBefore(1))
 	check("third session corrected to absent", 4, false)
-	running := a.Session(circle, a.daysBefore(1))
+	running := attend(1, "present")
 	a.Exec(`UPDATE sessions SET status = 'active', actual_end = NULL WHERE id = $1::uuid`, running)
 	a.Recite(testsupport.Recitation{SessionID: running, StudentID: student, Surah: 1, From: 1, To: 3, Grade: "good", CompletedAt: a.daysBefore(1)})
-	check("recitation in a session that has not ended", 4, false)
+	check("attendance and a recitation in a session that has not ended", 4, false)
 }
 
 // QS 45, with withheld grades and the window that ends when staff left.

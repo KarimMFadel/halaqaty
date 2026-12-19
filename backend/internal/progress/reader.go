@@ -174,7 +174,7 @@ func (r *Reader) Stats(ctx context.Context, scope Scope, filter StatsFilter) (St
 	if err != nil {
 		return Stats{}, fmt.Errorf("load student timezone: %w", err)
 	}
-	days, err := resolveDateRange(filter, localDate(time.Now(), zone))
+	days, err := resolveDateRange(filter, localDate(scope.latest(time.Now()), zone))
 	if err != nil {
 		return Stats{}, err
 	}
@@ -196,7 +196,7 @@ func (r *Reader) CircleSummary(ctx context.Context, circle CircleScope) (CircleS
 	}
 	return CircleSummary{
 		CircleID: *scope.circleID, AccessUntil: scope.accessUntil,
-		Data: summarizeStudents(rows, since, scope.accessUntil == nil),
+		Data: summarizeStudents(rows),
 	}, nil
 }
 
@@ -353,7 +353,7 @@ func scanStudentSession(row pgx.CollectableRow) (studentSession, error) {
 	)
 	student, facts := &scanned.student, &scanned.facts
 	err := row.Scan(&student.StudentID, &student.DisplayName, &student.IsActiveMember, &student.LastPracticedAt,
-		&startedAt, &facts.Status, &facts.Attended, &facts.Ended, &facts.RecitationCount, &facts.RecitedAyahs)
+		&student.SessionsWithoutRecitation, &startedAt, &facts.Status, &facts.Attended, &facts.RecitationCount, &facts.RecitedAyahs)
 	if startedAt != nil {
 		facts.StartedAt = *startedAt
 	}

@@ -111,13 +111,16 @@ FROM student_sessions s
 ORDER BY s.actual_start, s.session_id`
 
 // sessionFactColumns follows actual_start, in the field order of sessionFacts.
-const sessionFactColumns = `COALESCE(s.status, ''), COALESCE(s.attended, FALSE), COALESCE(s.ended, FALSE),
+const sessionFactColumns = `COALESCE(s.status, ''), COALESCE(s.attended, FALSE),
        COALESCE(s.recitation_count, 0), COALESCE(s.recited_ayahs, 0)`
 
-// listStudentSessionsQuery returns the sessions behind each student's summary,
-// oldest first, or one row with a null start for a student without any. Those
-// are the sessions after $5 and, for the support count, the ones since a session
-// last set it to 0; loading a whole circle's history is too slow.
+// listStudentSessionsQuery returns each student's sessions after $5, oldest
+// first, or one row with a null start for a student without any.
+//
+// The support count covers the whole history, so it is computed here: a circle's
+// history is too slow to load. It counts the ended sessions attended since the
+// last one with a recitation or an absence. An excused session without a
+// recitation is not attended, so it neither adds nor resets.
 //
 // It follows the single-student rules: a person is listed with a visible record,
 // or to current staff as a current student. Former staff never learn who is
@@ -134,10 +137,18 @@ recorded_students AS (
     SELECT student_id FROM scoped_assessments
 ),
 support_resets AS (
-    SELECT student_id, MAX(actual_start) AS at
+    SELECT DISTINCT ON (student_id) student_id, actual_start, session_id
     FROM student_sessions
     WHERE ended AND (practiced OR status = 'absent')
-    GROUP BY student_id
+    ORDER BY student_id, actual_start DESC, session_id DESC
+),
+support_counts AS (
+    SELECT s.student_id, COUNT(*) AS sessions
+    FROM student_sessions s
+    LEFT JOIN support_resets reset ON reset.student_id = s.student_id
+    WHERE s.ended AND s.attended
+      AND (reset.student_id IS NULL OR (s.actual_start, s.session_id) > (reset.actual_start, reset.session_id))
+    GROUP BY s.student_id
 ),
 current_students AS (
     SELECT m.user_id AS student_id
@@ -149,12 +160,13 @@ current_students AS (
 SELECT scope.student_id::text,
        COALESCE(NULLIF(BTRIM(p.display_name), ''), NULLIF(BTRIM(p.full_name), ''), 'Member') AS display_name,
        CASE WHEN scope.access_until IS NULL THEN c.student_id IS NOT NULL END,
-       l.at, s.actual_start, ` + sessionFactColumns + `
+       l.at,
+       CASE WHEN scope.access_until IS NULL THEN COALESCE(support.sessions, 0) END,
+       s.actual_start, ` + sessionFactColumns + `
 FROM scope
 LEFT JOIN recorded_students r ON r.student_id = scope.student_id
-LEFT JOIN support_resets reset ON reset.student_id = scope.student_id
-LEFT JOIN student_sessions s ON s.student_id = scope.student_id
-    AND (s.actual_start > $5 OR (scope.access_until IS NULL AND s.actual_start >= COALESCE(reset.at, '-infinity')))
+LEFT JOIN support_counts support ON support.student_id = scope.student_id
+LEFT JOIN student_sessions s ON s.student_id = scope.student_id AND s.actual_start > $5
 LEFT JOIN current_students c ON c.student_id = scope.student_id
 LEFT JOIN last_practice l ON l.student_id = scope.student_id
 LEFT JOIN profiles p ON p.user_id = scope.student_id

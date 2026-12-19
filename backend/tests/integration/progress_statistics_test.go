@@ -97,6 +97,33 @@ func TestStats_StayInsideTheScope(t *testing.T) {
 	}
 }
 
+// The cutoff is 23:30 UTC, which is already the next day for the student.
+func TestStats_FormerStaffDefaultRangeEndsWhenTheyLeft(t *testing.T) {
+	a := newProgressAPI(t)
+	teacher, former, student := a.User("Teacher"), a.User("Former"), a.User("Student")
+	circle := a.Circle("Circle", teacher)
+	a.Exec(`UPDATE profiles SET timezone = 'Asia/Riyadh' WHERE user_id = $1::uuid`, student)
+	a.FormerStaff(circle, former, time.Date(2025, 3, 5, 23, 30, 0, 0, time.UTC))
+	for _, day := range []int{4, 8} {
+		a.Attend(a.Session(circle, time.Date(2025, 3, day, 12, 0, 0, 0, time.UTC)), student, "present")
+	}
+	path := "/circles/" + circle + "/progress/" + student + "/stats"
+	cases := []struct{ name, query, from, to string }{
+		{"default weeks", "", "2024-12-14", "2025-03-06"},
+		{"default months", "?period=month", "2024-04-01", "2025-03-06"},
+		{"only a start", "?from_date=2025-03-01", "2025-03-01", "2025-03-06"},
+		{"explicit range past the cutoff", "?from_date=2025-03-01&to_date=2025-03-31", "2025-03-01", "2025-03-31"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := readProgress[progress.Stats](t, a, former, path+tc.query)
+			if got.FromDate != tc.from || got.ToDate != tc.to || got.Totals.Attendance.Numerator != 1 {
+				t.Fatalf("%s to %s with %d attended, want %s to %s with only the session before leaving", got.FromDate, got.ToDate, got.Totals.Attendance.Numerator, tc.from, tc.to)
+			}
+		})
+	}
+}
+
 // QS 60.
 func TestStats_LimitTheRange(t *testing.T) {
 	a := newProgressAPI(t)

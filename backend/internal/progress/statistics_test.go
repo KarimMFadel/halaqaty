@@ -29,18 +29,18 @@ func optionalDate(t *testing.T, value string) *time.Time {
 
 func percent(value float64) *float64 { return &value }
 
-// attendedSession, missedSession, and excusedSession are ended sessions; the
+// attendedSession, missedSession, and excusedSession are sessions; the
 // store decides attended, as it does for the session history.
 func attendedSession(status attendance.Status, recitations int) sessionFacts {
-	return sessionFacts{Status: status, Attended: true, Ended: true, RecitationCount: recitations, RecitedAyahs: 10 * recitations}
+	return sessionFacts{Status: status, Attended: true, RecitationCount: recitations, RecitedAyahs: 10 * recitations}
 }
 
 func missedSession(recitations int) sessionFacts {
-	return sessionFacts{Status: attendance.StatusAbsent, Ended: true, RecitationCount: recitations, RecitedAyahs: 10 * recitations}
+	return sessionFacts{Status: attendance.StatusAbsent, RecitationCount: recitations, RecitedAyahs: 10 * recitations}
 }
 
 func excusedSession() sessionFacts {
-	return sessionFacts{Status: attendance.StatusExcused, Ended: true}
+	return sessionFacts{Status: attendance.StatusExcused}
 }
 
 func TestTotalSessions(t *testing.T) {
@@ -80,34 +80,6 @@ func TestTotalSessions(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := totalSessions(tc.sessions); !reflect.DeepEqual(got, tc.want) {
 				t.Fatalf("totals = %+v, want %+v", got, tc.want)
-			}
-		})
-	}
-}
-
-func TestSupportCount(t *testing.T) {
-	present, late := attendedSession(attendance.StatusPresent, 0), attendedSession(attendance.StatusLate, 0)
-	six := []sessionFacts{present, late, present, present, late, present}
-	after := func(more ...sessionFacts) []sessionFacts { return append(append([]sessionFacts{}, six...), more...) }
-	live := sessionFacts{RecitationCount: 1}
-	cases := []struct {
-		name     string
-		sessions []sessionFacts
-		want     int
-	}{
-		{"no sessions", nil, 0},
-		{"QS 42: exactly six", six, 6},
-		{"QS 7: excused pauses, then present", after(excusedSession(), present), 7},
-		{"QS 41: absent resets, then present", after(missedSession(0), present), 1},
-		{"recitation resets", after(attendedSession(attendance.StatusPresent, 1)), 0},
-		{"QS 6: recitation resets even when absent", after(missedSession(1), present), 1},
-		{"excused after a recitation resets", after(attendedSession(attendance.StatusExcused, 1)), 0},
-		{"session that has not ended does not count yet", after(live), 6},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			if got := supportCount(tc.sessions); got != tc.want {
-				t.Fatalf("support count = %d, want %d", got, tc.want)
 			}
 		})
 	}
@@ -170,6 +142,10 @@ func TestSummarizePeriod_PlacesSessionsByTheStudentsLocalStart(t *testing.T) {
 			[]sessionFacts{local(1, 31, 23, 50), local(2, 1, 0, 10)}, map[string]int{"2026-01-01": 1, "2026-02-01": 1}},
 		{"first and last buckets cover only the requested days", PeriodWeek, "2026-03-03", "2026-03-08",
 			[]sessionFacts{local(3, 2, 20, 0), local(3, 3, 0, 0), local(3, 8, 23, 59), local(3, 9, 0, 0)}, map[string]int{"2026-02-28": 1, "2026-03-07": 1}},
+		// Cairo moves from UTC+2 to UTC+3 on Friday 24 April 2026.
+		{"weeks on both sides of a daylight-saving change", PeriodWeek, "2026-04-11", "2026-05-01",
+			[]sessionFacts{local(4, 17, 23, 30), local(4, 18, 0, 30), local(4, 24, 23, 30), local(4, 25, 0, 30)},
+			map[string]int{"2026-04-11": 1, "2026-04-18": 2, "2026-04-25": 1}},
 		{"empty buckets are kept", PeriodMonth, "2026-01-15", "2026-03-15", nil, map[string]int{"2026-01-01": 0, "2026-02-01": 0, "2026-03-01": 0}},
 	}
 	for _, tc := range cases {

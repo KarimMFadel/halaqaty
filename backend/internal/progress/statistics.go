@@ -23,13 +23,12 @@ var (
 	errDateRangeTooLong  = errors.New("progress date range is too long")
 )
 
-// sessionFacts is one session as the rates and the support count need it.
+// sessionFacts is one session as the rates need it.
 // Status is empty when attendance was never recorded or is not shared.
 type sessionFacts struct {
 	StartedAt       time.Time
 	Status          attendance.Status
 	Attended        bool
-	Ended           bool
 	RecitationCount int
 	RecitedAyahs    int
 }
@@ -81,22 +80,6 @@ func (c *AttendanceCounts) add(session sessionFacts) {
 	}
 }
 
-// supportCount walks one student's sessions in one circle, oldest first. An
-// excused session without a recitation neither adds nor resets.
-func supportCount(sessions []sessionFacts) int {
-	count := 0
-	for _, session := range sessions {
-		switch {
-		case !session.Ended:
-		case session.RecitationCount > 0, session.Status == attendance.StatusAbsent:
-			count = 0
-		case session.Attended:
-			count++
-		}
-	}
-	return count
-}
-
 // dateRange is an inclusive range of calendar days, held as UTC midnights so
 // that day arithmetic ignores daylight saving.
 type dateRange struct{ from, to time.Time }
@@ -109,9 +92,10 @@ func localDate(at time.Time, zone *time.Location) time.Time {
 	return time.Date(year, month, day, 0, 0, 0, 0, time.UTC)
 }
 
-// resolveDateRange applies the defaults and limits; today is the student's.
-func resolveDateRange(filter StatsFilter, today time.Time) (dateRange, error) {
-	days := dateRange{to: today}
+// resolveDateRange applies the defaults and limits. Without an end date the
+// range ends on lastDay, the student's current day or the day staff left.
+func resolveDateRange(filter StatsFilter, lastDay time.Time) (dateRange, error) {
+	days := dateRange{to: lastDay}
 	if filter.ToDate != nil {
 		days.to = *filter.ToDate
 	}
@@ -170,14 +154,17 @@ func summarizePeriod(period Period, days dateRange, zone *time.Location, session
 	return stats
 }
 
-// recentSince is where the 30-day window starts; for former staff the window
-// ends when they left.
-func (s Scope) recentSince(now time.Time) time.Time {
+// latest is the end of the period a caller sees by default: now, or when former
+// staff left.
+func (s Scope) latest(now time.Time) time.Time {
 	if s.accessUntil != nil {
-		now = *s.accessUntil
+		return *s.accessUntil
 	}
-	return now.Add(-recentWindow)
+	return now
 }
+
+// recentSince is where the 30-day window starts.
+func (s Scope) recentSince(now time.Time) time.Time { return s.latest(now).Add(-recentWindow) }
 
 // studentSession pairs a student with one of their sessions, or with zero facts
 // when they have none.
@@ -186,8 +173,9 @@ type studentSession struct {
 	facts   sessionFacts
 }
 
-// summarizeStudents turns rows grouped by student into one summary each.
-func summarizeStudents(rows []studentSession, since time.Time, withSupport bool) []CircleStudent {
+// summarizeStudents turns rows grouped by student into one summary each. The
+// support count is null when the store withheld it.
+func summarizeStudents(rows []studentSession) []CircleStudent {
 	students := []CircleStudent{}
 	for start := 0; start < len(rows); {
 		student := rows[start].student
@@ -195,26 +183,13 @@ func summarizeStudents(rows []studentSession, since time.Time, withSupport bool)
 		for ; start < len(rows) && rows[start].student.StudentID == student.StudentID; start++ {
 			sessions = append(sessions, rows[start].facts)
 		}
-		student.summarize(sessions, since, withSupport)
+		totals := totalSessions(sessions)
+		student.Attendance, student.Practice = totals.Attendance, totals.Practice
+		if count := student.SessionsWithoutRecitation; count != nil {
+			flagged := *count >= supportThreshold
+			student.SupportFlag = &flagged
+		}
 		students = append(students, student)
 	}
 	return students
-}
-
-// summarize derives the student's recent rates and, for current staff, the
-// support count over the whole history.
-func (c *CircleStudent) summarize(sessions []sessionFacts, since time.Time, withSupport bool) {
-	recent := []sessionFacts{}
-	for _, session := range sessions {
-		if session.StartedAt.After(since) {
-			recent = append(recent, session)
-		}
-	}
-	totals := totalSessions(recent)
-	c.Attendance, c.Practice = totals.Attendance, totals.Practice
-	if withSupport {
-		count := supportCount(sessions)
-		flagged := count >= supportThreshold
-		c.SessionsWithoutRecitation, c.SupportFlag = &count, &flagged
-	}
 }

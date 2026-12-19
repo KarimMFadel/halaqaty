@@ -35,7 +35,7 @@ The approved personality is **Calm Contemporary**. Its visual language is:
 - Arabic-first typography using the bundled Cairo family with a deliberate mixed
   script fallback for Latin text.
 
-The dark direction reference is [screen-samples-a-v3.html](screen-samples-a-v3.html); the light direction remains based on [screen-samples-a-v2.html](screen-samples-a-v2.html).
+The visual reference for light and dark, in Arabic and English, is the interactive [screen-samples-a-v3.html](screen-samples-a-v3.html).
 It is a visual reference, not a production implementation or a source of
 backend data.
 
@@ -48,6 +48,12 @@ artifacts before implementing scope changes. Device captures are indexed in
 **Token amendment — 2026-09-30:** Karim approved the sample's warm ivory
 `#F8F6F0` as the light app background token. Cards continue to use the existing
 Material surface role; primary, secondary, and semantic colors are unchanged.
+
+**Light-reference amendment — 2026-12-19:** Karim retired
+[screen-samples-a-v2.html](screen-samples-a-v2.html) as an old design. Use
+[screen-samples-a-v3.html](screen-samples-a-v3.html) for light mode too. The
+light tokens, including the ivory background above, are
+unchanged.
 
 **Dark-theme amendment — 2026-12-05:** Karim accepted the v3 neutral-charcoal direction, superseding Garden dusk. Use `#191B1E` canvas, `#25282C` cards, near-white text, and restrained `#75CE8D` green for actions and selection. Gold remains a limited accent. See `DESIGN.md` for role values and contrast limitations. Light mode is unchanged by this amendment. Rendered and device verification remains required.
 

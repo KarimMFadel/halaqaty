@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>F-007 progress screens: draft v1, not approved</title>
+<style>
+:root{--bg:#F8F6F0;--card:#fff;--soft:#F5F5F5;--ink:#1C1C1E;--muted:#616161;--line:#CAC7D0;--primary:#1B7E3C;--on-primary:#fff;--ok:#0F5627;--ok-bg:#E4EFE8;--warn:#7A4100;--warn-bg:#FCEBD3;--err:#A32020;--err-bg:#FBE6E4;--info:#01578B;--info-bg:#E1F0F8}
+@media(prefers-color-scheme:dark){:root{--bg:#191B1E;--card:#25282C;--soft:#303439;--ink:#F4F5F6;--muted:#C5C9CE;--line:#454A50;--primary:#75CE8D;--on-primary:#102419;--ok:#A3C58F;--ok-bg:#2B3A2E;--warn:#D6B27B;--warn-bg:#3D3426;--err:#E79A92;--err-bg:#432C2B;--info:#91B9C2;--info-bg:#27383D}}
+*{box-sizing:border-box}
+body{margin:0;padding:24px 16px;background:var(--soft);color:var(--ink);font:14px/1.6 Cairo,"Segoe UI",sans-serif}
+header{max-width:1180px;margin:0 auto 20px}h1{font-size:20px;margin:0}
+main{max-width:1180px;margin:auto;display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:24px}
+h2{font-size:15px;margin:0 0 8px}
+.phone{background:var(--bg);border:1px solid var(--line);border-radius:24px;overflow:hidden;min-height:560px}
+.bar{padding:16px;font-size:18px;font-weight:700}
+.tabs{display:flex;border-bottom:1px solid var(--line)}
+.tabs span{flex:1;min-height:48px;display:grid;place-items:center;font-size:13px;color:var(--muted)}
+.tabs .on{color:var(--primary);font-weight:700;border-bottom:3px solid var(--primary)}
+.body{padding:16px}
+.card{background:var(--card);border-radius:16px;padding:12px 14px;margin-bottom:10px}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.muted{color:var(--muted);font-size:12px}
+.tag{font-size:12px;padding:2px 10px;border-radius:99px;white-space:nowrap}
+.ok{background:var(--ok-bg);color:var(--ok)}.warn{background:var(--warn-bg);color:var(--warn)}.err{background:var(--err-bg);color:var(--err)}.info{background:var(--info-bg);color:var(--info)}.none{background:var(--soft);color:var(--muted)}
+.track{height:6px;border-radius:4px;background:var(--soft);margin-top:6px;overflow:hidden}.track i{display:block;height:6px;background:var(--primary)}
+.seg{display:flex;gap:4px;background:var(--card);padding:4px;border-radius:12px;margin-bottom:12px}.seg span{flex:1;min-height:40px;display:grid;place-items:center;border-radius:9px;font-size:13px}.seg .on{background:var(--primary);color:var(--on-primary);font-weight:700}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}.two b{display:block;font-size:24px}
+.four{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;text-align:center}
+.bars{align-items:end;margin-top:8px}.bars i{display:block;background:var(--primary);border-radius:4px 4px 0 0}
+.btn{min-height:48px;border-radius:12px;display:grid;place-items:center;font-weight:700;margin-top:8px;border:1px solid var(--line)}.btn.p{background:var(--primary);color:var(--on-primary);border:0}
+</style>
+</head>
+<body>
+<header><h1>شاشات التقدم (F-007): مسودة أولى غير معتمدة</h1><div class="muted">كل البيانات تجريبية. الألوان تتبع الوضع الفاتح أو الداكن في جهازك.</div></header>
+<main>
+<section><h2>1. الطالب: الحضور</h2><div class="phone"><div class="bar">تقدمي</div><div class="tabs"><span class="on">الحضور</span><span>الخريطة</span><span>التلاوات</span><span>الإحصائيات</span></div><div class="body">
+<div class="card"><div class="row"><b>حلقة الفجر</b><span class="tag ok">✓ حاضر</span></div><div class="muted">الخميس 17 ديسمبر</div>سمّعت البقرة 130–142</div>
+<div class="card"><div class="row"><b>حلقة الفجر</b><span class="tag warn">◷ متأخر</span></div><div class="muted">الثلاثاء 15 ديسمبر</div><span class="muted">لم تسمّع في هذه الجلسة</span></div>
+<div class="card"><div class="row"><b>حلقة النور</b><span class="tag info">ⓘ معتذر</span></div><div class="muted">السبت 12 ديسمبر</div>سمّعت الملك 1–30</div>
+<div class="card"><div class="row"><b>حلقة الفجر</b><span class="tag err">✕ غائب</span></div><div class="muted">الخميس 10 ديسمبر</div></div>
+</div></div></section>
+<section><h2>2. الطالب: خريطة القرآن</h2><div class="phone"><div class="bar">تقدمي</div><div class="tabs"><span>الحضور</span><span class="on">الخريطة</span><span>التلاوات</span><span>الإحصائيات</span></div><div class="body">
+<div class="seg"><span class="on">سورة</span><span>جزء</span><span>حزب</span><span>ربع</span></div>
+<div class="card"><div class="row"><b>الفاتحة</b><span class="tag ok">✓ محفوظة</span></div><div class="muted">7 من 7 آيات</div><div class="track"><i style="width:100%"></i></div></div>
+<div class="card"><div class="row"><b>البقرة</b><span class="tag info">… قيد الحفظ</span></div><div class="muted">142 من 286 آية</div><div class="track"><i style="width:50%"></i></div></div>
+<div class="card"><div class="row"><b>آل عمران</b><span class="tag warn">↻ تحتاج مراجعة</span></div><div class="muted">50 من 200 آية</div><div class="track"><i style="width:25%"></i></div></div>
+<div class="card"><div class="row"><b>النساء</b><span class="tag none">○ لم تبدأ</span></div></div>
+<div class="card"><div class="row"><b>الملك</b><span class="tag ok">✓ محفوظة</span></div><div style="color:var(--warn);font-size:12px">◷ آخر مراجعة منذ 34 يومًا</div><div class="track"><i style="width:100%"></i></div></div>
+</div></div></section>
+<section><h2>3. الطالب: التلاوات</h2><div class="phone"><div class="bar">تقدمي</div><div class="tabs"><span>الحضور</span><span>الخريطة</span><span class="on">التلاوات</span><span>الإحصائيات</span></div><div class="body">
+<div class="card"><div class="row"><b>البقرة 130–142</b><span class="tag ok">ممتاز</span></div><div class="muted">حفظ جديد · حلقة الفجر · 17 ديسمبر</div>ملاحظة المعلم: انتبه لأحكام المد</div>
+<div class="card"><div class="row"><b>الملك 1–30</b><span class="tag ok">جيد</span></div><div class="muted">مراجعة · حلقة النور · 12 ديسمبر</div></div>
+<div class="card"><div class="row"><b>آل عمران 1–50</b><span class="tag warn">يحتاج مراجعة</span></div><div class="muted">مراجعة · حلقة الفجر · 8 ديسمبر</div></div>
+</div></div></section>
+<section><h2>4. الطالب: الإحصائيات</h2><div class="phone"><div class="bar">تقدمي</div><div class="tabs"><span>الحضور</span><span>الخريطة</span><span>التلاوات</span><span class="on">الإحصائيات</span></div><div class="body">
+<div class="two"><div class="card"><span class="muted">الحضور</span><b>89%</b><span class="muted">17 من 19 جلسة</span></div><div class="card"><span class="muted">التسميع</span><b>76%</b><span class="muted">13 من 17 جلسة</span></div></div>
+<div class="card four"><div><b>14</b><div class="muted">حاضر</div></div><div><b>2</b><div class="muted">متأخر</div></div><div><b>2</b><div class="muted">معتذر</div></div><div><b>2</b><div class="muted">غائب</div></div></div>
+<div class="card"><b>الآيات المسموعة كل أسبوع</b><div class="four bars"><div>20<i style="height:28px"></i></div><div>35<i style="height:49px"></i></div><div>50<i style="height:70px"></i></div><div>43<i style="height:60px"></i></div></div><div class="four muted"><span>21 نوفمبر</span><span>28 نوفمبر</span><span>5 ديسمبر</span><span>12 ديسمبر</span></div></div>
+</div></div></section>
+<section><h2>5. المعلم والمشرف: تقدم الحلقة</h2><div class="phone"><div class="bar">تقدم حلقة الفجر</div><div class="body">
+<div class="card"><div class="row"><b>طالب 1</b><span class="tag warn">♡ يحتاج دعمًا</span></div><div class="muted">حضر 7 جلسات متتالية دون تسميع</div><div class="muted">الحضور 95% · التسميع 40%</div></div>
+<div class="card"><b>طالب 2</b><div class="muted">الحضور 89% · التسميع 76%</div></div>
+<div class="card"><b>طالب 3</b><div class="muted">الحضور: غير متاح · التسميع: غير متاح</div></div>
+<div class="card"><b>سور تحتاج عناية، آخر 30 يومًا</b><div class="row" style="margin-top:6px"><span>آل عمران</span><span class="muted">6 تقييمات ضعيفة · 4 طلاب</span></div><div class="row"><span>البقرة</span><span class="muted">4 تقييمات ضعيفة · 3 طلاب</span></div></div>
+</div></div></section>
+<section><h2>6. المعلم: تقييم حفظ سورة</h2><div class="phone"><div class="bar">طالب 2: سورة الملك</div><div class="body">
+<div class="seg"><span class="on">هذه الحلقة</span><span>كل الحلقات</span></div>
+<div class="card"><div class="row"><b>التغطية</b><span>30 من 30 آية</span></div><div class="track"><i style="width:100%"></i></div><div class="muted" style="margin-top:6px">سمّع الطالب السورة كاملة. يمكنك تقييم حفظه الآن.</div></div>
+<div class="btn p">✓ محفوظة</div><div class="btn">↻ تحتاج مراجعة</div><div class="btn">◷ تأجيل القرار</div>
+<p class="muted">القرار للمعلم وحده، ولا يعتمد التطبيق الحفظ تلقائيًا.</p>
+</div></div></section>
+</main>
+</body>
+</html>

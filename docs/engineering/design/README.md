@@ -4,7 +4,10 @@
   typography, spacing, and components.
 - [UI/UX governance](UI_UX_GOVERNANCE.md) — interaction, accessibility,
   implementation, and review rules.
-- [Screen samples](screen-samples-a-v2.html) — visual and interaction reference.
+- [v3 screen samples](screen-samples-a-v3.html) — current visual reference:
+  interactive, light and dark, Arabic and English.
+- [v2 screen samples](screen-samples-a-v2.html) — old design, kept for history
+  only. Do not use it for new work.
 - [Future UI follow-ups](FUTURE_UI_FOLLOW_UPS.md) — audited differences and
   future work requiring product data or decisions.
 - [Emulator screenshot evidence](screenshots/README.md) — four requested

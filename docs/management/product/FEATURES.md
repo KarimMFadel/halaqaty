@@ -941,7 +941,7 @@ Keep secure file attachments and live audio independent of the currently selecte
 
 #### Description
 
-Define the production Flutter implementation of Halaqaty's approved Calm Contemporary visual direction. The work is governed by [UI_UX_GOVERNANCE.md](../../engineering/design/UI_UX_GOVERNANCE.md), [DESIGN.md](../../engineering/design/DESIGN.md), and [screen-samples-a-v2.html](../../engineering/design/screen-samples-a-v2.html). The HTML sample records the approved visual direction for Waves 0–5; it is not executable product code and does not create or change backend behavior.
+Define the production Flutter implementation of Halaqaty's approved Calm Contemporary visual direction. The work is governed by [UI_UX_GOVERNANCE.md](../../engineering/design/UI_UX_GOVERNANCE.md), [DESIGN.md](../../engineering/design/DESIGN.md), and, for Waves 0–5 only, [screen-samples-a-v2.html](../../engineering/design/screen-samples-a-v2.html). Karim retired that sample on 2026-12-19 as an old design; new work follows the references in UI_UX_GOVERNANCE.md. It is not executable product code and does not create or change backend behavior.
 
 F-019 is the approved umbrella feature for Waves 0–5, preserving each wave as a coherent implementation and review batch within one Spec-Kit lifecycle.
 

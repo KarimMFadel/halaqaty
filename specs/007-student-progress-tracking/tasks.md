@@ -67,6 +67,7 @@
 
 - [X] T069 [US4] Before T038, merge the phase 4 contract into `docs/contracts/openapi.yaml`: `/progress/former-circles`, and under `/circles/{circleId}/progress/{userId}`: `sessions`, `stats`, `surahs/{surahId}`, and its `assessments`; run `make api-lint`. The assessment POST requires its key: use the canonical `RequiredIdempotencyKey`, because the canonical `IdempotencyKey` is optional
 - [X] T037 [P] [US3] Write failing unit tests for rates, buckets, time zones, date ranges, and the support count in `backend/internal/progress/statistics_test.go`
+  - The support count is now computed in SQL; its tests are `TestCircleProgress_Support*` in `backend/tests/integration/progress_access_matrix_test.go`.
 - [X] T038 [P] [US4] Write failing role-by-endpoint integration tests in `backend/tests/integration/progress_access_matrix_test.go`
 - [X] T039 [US3] Implement statistics in `backend/internal/progress/statistics.go` and its queries
 - [X] T040 [US4] Implement circle summary, insights, student view, and former circles in `backend/internal/progress/`
@@ -75,10 +76,12 @@
 - [ ] T043 [US3] Build the statistics tab in `mobile/lib/features/progress/`
 - [ ] T044 [US4] Build Circle progress, Student progress, assessments, and Former circles, with entries from circle detail and profile
 - [X] T045 [US4] Run `EXPLAIN ANALYZE` with 500 recitations and with 200 students for a year; record the results
-  - Local PostgreSQL 16 in Docker, 2026-12-19, `ANALYZE` run first. One student with 500 recitations; one circle of 200 students with 156 sessions over a year (31,356 attendance rows), among 94,100 recitations in total. Times are for the resolver plus the reader in Go over 10 runs, without HTTP. Target: 500 ms.
-  - Student with 500 recitations, mean / worst: map 13 / 20 ms, sessions 19 / 25 ms, Surah detail 13 / 18 ms, statistics 10 / 12 ms, assessment 8 / 12 ms.
-  - Circle of 200, mean / worst: summary 231 / 275 ms for a teacher and 272 / 304 ms for former staff; Surah insights 119 / 127 ms and 148 / 185 ms. Former circles: 1 / 3 ms.
-  - The first summary took 427 to 572 ms on average, and up to 1.5 s, because it read the history twice and sorted 31,356 rows on disk. It now returns only the last 30 days and the sessions since the support count was last 0. `EXPLAIN ANALYZE` execution was 292 ms for a teacher and 355 ms for former staff.
+  - Local PostgreSQL 16 in Docker, 2026-12-19, `ANALYZE` run first. One student with 500 recitations; three circles of 200 students, each with 156 sessions over a year (31,356 attendance rows in the measured one). Times are for the resolver plus the reader in Go over 10 runs, without HTTP. Target: 500 ms.
+  - Student with 500 recitations, mean / worst: map 32 / 52 ms, sessions 29 / 38 ms, Surah detail 19 / 22 ms, statistics 17 / 21 ms, assessment 12 / 19 ms.
+  - Circle summary in two runs, mean / worst: teacher 320 / 497 and 298 / 372 ms; former staff 331 / 372 and 407 / 642 ms; a circle where nobody ever recited 167 / 369 and 141 / 153 ms. Surah insights: at most 209 / 254 ms. Former circles: at most 1 / 3 ms.
+  - A third run on a busy machine exceeded the target: every query took about twice as long or more, with summary means of 588 ms for a teacher, 1,032 ms for former staff, and 396 ms without recitations. The summary has little headroom at this size, so measure it again on the target server.
+  - `EXPLAIN ANALYZE` of the summary query in the first two runs: 430 and 238 ms for a teacher, 687 and 347 ms for former staff.
+  - The support count is computed in SQL, and only the last 30 days are loaded. Before that, a circle without recitations loaded its whole history and took 627 ms on average in review.
 
 ## Phase 5: Attendance correction and excuses (XF-001 to XF-004)
 

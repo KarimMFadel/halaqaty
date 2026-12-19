@@ -269,6 +269,14 @@ func (t *Tx) UpdateEntryGrade(ctx context.Context, entryID string, expectedVersi
 	return entry, nil
 }
 
+// InsertGradeChange appends the previous and new values of one correction.
+func (t *Tx) InsertGradeChange(ctx context.Context, previous, corrected QueueEntry, changedBy string) error {
+	if _, err := t.tx.Exec(ctx, insertGradeChangeQuery, previous.ID, gradeOrNil(previous.Grade), gradeOrNil(corrected.Grade), stringOrNil(previous.TeacherNotes), stringOrNil(corrected.TeacherNotes), changedBy); err != nil {
+		return fmt.Errorf("insert recitation grade change: %w", err)
+	}
+	return nil
+}
+
 // BumpRoundVersion increments the queue-visible round version.
 func (t *Tx) BumpRoundVersion(ctx context.Context, roundID string) error {
 	if _, err := t.tx.Exec(ctx, bumpRoundVersionQuery, roundID); err != nil {

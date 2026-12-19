@@ -270,6 +270,12 @@ SET grade = $3, teacher_notes = $4, version = version + 1, updated_at = NOW()
 WHERE id = $1::uuid AND version = $2 AND status = 'completed'
 RETURNING ` + entryColumns
 
+// insertGradeChangeQuery relies on changed_at defaulting to NOW(), the same
+// transaction time the correction writes to memorization_progress.updated_at.
+const insertGradeChangeQuery = `
+INSERT INTO recitation_grade_changes (queue_entry_id, previous_grade, new_grade, previous_notes, new_notes, changed_by)
+VALUES ($1::uuid, $2, $3, $4, $5, $6::uuid)`
+
 // updateEntryPositionQuery moves one entry to a new slot; the caller holds
 // the round lock and rewrites the affected positions inside one transaction
 // (move semantics A2a — reciting and terminal entries are immovable, a

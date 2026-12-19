@@ -142,6 +142,19 @@ func (f *membershipDeliveryFixture) setRole(t *testing.T, userID, role string) {
 	}
 }
 
+// teachAnotherCircle gives userID a manager role that must not count in this
+// session's circle.
+func (f *membershipDeliveryFixture) teachAnotherCircle(t *testing.T, userID string) {
+	t.Helper()
+	var circleID string
+	if err := f.repo.pool.QueryRow(context.Background(), `
+		INSERT INTO circles (name, teacher_id, invite_code)
+		VALUES ('Other Circle', $1::uuid, 'HLQ-QREPO2') RETURNING id::text`, userID).Scan(&circleID); err != nil {
+		t.Fatalf("seed other circle: %v", err)
+	}
+	qSeedMember(t, f.repo, circleID, userID, "teacher", time.Now().UTC())
+}
+
 func (f *membershipDeliveryFixture) deleteUser(t *testing.T, userID string) {
 	t.Helper()
 	tag, err := f.repo.pool.Exec(context.Background(), `UPDATE users SET deleted_at = NOW() WHERE id = $1::uuid`, userID)
@@ -221,6 +234,16 @@ func TestRealtimeOutboxProjector_GradeSubmittedRequiresCurrentMembership(t *test
 		{
 			name: "removed graded student under managers_and_student", policy: GradeVisibilityManagersAndStudent,
 			change: func(t *testing.T, f *membershipDeliveryFixture) { f.removeMember(t, f.gradedID) },
+			want: func(f *membershipDeliveryFixture) map[string][]string {
+				return map[string][]string{f.teacherID: grade, f.gradedID: nil, f.otherID: nil}
+			},
+		},
+		{
+			name: "removed graded student who teaches another circle", policy: GradeVisibilityManagersAndStudent,
+			change: func(t *testing.T, f *membershipDeliveryFixture) {
+				f.teachAnotherCircle(t, f.gradedID)
+				f.removeMember(t, f.gradedID)
+			},
 			want: func(f *membershipDeliveryFixture) map[string][]string {
 				return map[string][]string{f.teacherID: grade, f.gradedID: nil, f.otherID: nil}
 			},

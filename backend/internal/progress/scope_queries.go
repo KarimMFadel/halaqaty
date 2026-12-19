@@ -34,8 +34,8 @@ GROUP BY c.id, c.name
 ORDER BY access_until DESC, c.id DESC`
 
 // circleStudentIDsQuery lists everyone who is or may have been a student of the
-// circle. It grants nothing: listStudentsQuery shows only those whom the scope
-// allows.
+// circle. It grants nothing: listStudentSessionsQuery shows only those whom the
+// scope allows.
 const circleStudentIDsQuery = `
 SELECT user_id::text FROM circle_members WHERE circle_id = $1::uuid AND role = 'student'
 UNION

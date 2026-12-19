@@ -26,7 +26,6 @@ var (
 // sessionFacts is one session as the rates and the support count need it.
 // Status is empty when attendance was never recorded or is not shared.
 type sessionFacts struct {
-	StudentID       string
 	StartedAt       time.Time
 	Status          attendance.Status
 	Attended        bool
@@ -178,6 +177,28 @@ func (s Scope) recentSince(now time.Time) time.Time {
 		now = *s.accessUntil
 	}
 	return now.Add(-recentWindow)
+}
+
+// studentSession pairs a student with one of their sessions, or with zero facts
+// when they have none.
+type studentSession struct {
+	student CircleStudent
+	facts   sessionFacts
+}
+
+// summarizeStudents turns rows grouped by student into one summary each.
+func summarizeStudents(rows []studentSession, since time.Time, withSupport bool) []CircleStudent {
+	students := []CircleStudent{}
+	for start := 0; start < len(rows); {
+		student := rows[start].student
+		sessions := []sessionFacts{}
+		for ; start < len(rows) && rows[start].student.StudentID == student.StudentID; start++ {
+			sessions = append(sessions, rows[start].facts)
+		}
+		student.summarize(sessions, since, withSupport)
+		students = append(students, student)
+	}
+	return students
 }
 
 // summarize derives the student's recent rates and, for current staff, the

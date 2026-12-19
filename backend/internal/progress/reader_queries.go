@@ -106,14 +106,23 @@ FROM scope
 LEFT JOIN profiles p ON p.user_id = scope.student_id`
 
 const listSessionFactsQuery = scopedCTEs + `
-SELECT student_id::text, actual_start, COALESCE(status, ''), COALESCE(attended, FALSE), ended, recitation_count, recited_ayahs
-FROM student_sessions
-ORDER BY student_id, actual_start, session_id`
+SELECT s.actual_start, ` + sessionFactColumns + `
+FROM student_sessions s
+ORDER BY s.actual_start, s.session_id`
 
-// listStudentsQuery follows the single-student rules: a person is listed with a
-// visible record, or to current staff as a current student. Former staff never
-// learn who is still a member.
-const listStudentsQuery = scopedCTEs + `,
+// sessionFactColumns follows actual_start, in the field order of sessionFacts.
+const sessionFactColumns = `COALESCE(s.status, ''), COALESCE(s.attended, FALSE), COALESCE(s.ended, FALSE),
+       COALESCE(s.recitation_count, 0), COALESCE(s.recited_ayahs, 0)`
+
+// listStudentSessionsQuery returns the sessions behind each student's summary,
+// oldest first, or one row with a null start for a student without any. Those
+// are the sessions after $5 and, for the support count, the ones since a session
+// last set it to 0; loading a whole circle's history is too slow.
+//
+// It follows the single-student rules: a person is listed with a visible record,
+// or to current staff as a current student. Former staff never learn who is
+// still a member.
+const listStudentSessionsQuery = scopedCTEs + `,
 last_practice AS (
     SELECT student_id, MAX(completed_at) AS at FROM scoped_recitations GROUP BY student_id
 ),
@@ -123,6 +132,12 @@ recorded_students AS (
     SELECT student_id FROM scoped_attendance
     UNION
     SELECT student_id FROM scoped_assessments
+),
+support_resets AS (
+    SELECT student_id, MAX(actual_start) AS at
+    FROM student_sessions
+    WHERE ended AND (practiced OR status = 'absent')
+    GROUP BY student_id
 ),
 current_students AS (
     SELECT m.user_id AS student_id
@@ -134,14 +149,17 @@ current_students AS (
 SELECT scope.student_id::text,
        COALESCE(NULLIF(BTRIM(p.display_name), ''), NULLIF(BTRIM(p.full_name), ''), 'Member') AS display_name,
        CASE WHEN scope.access_until IS NULL THEN c.student_id IS NOT NULL END,
-       l.at
+       l.at, s.actual_start, ` + sessionFactColumns + `
 FROM scope
 LEFT JOIN recorded_students r ON r.student_id = scope.student_id
+LEFT JOIN support_resets reset ON reset.student_id = scope.student_id
+LEFT JOIN student_sessions s ON s.student_id = scope.student_id
+    AND (s.actual_start > $5 OR (scope.access_until IS NULL AND s.actual_start >= COALESCE(reset.at, '-infinity')))
 LEFT JOIN current_students c ON c.student_id = scope.student_id
 LEFT JOIN last_practice l ON l.student_id = scope.student_id
 LEFT JOIN profiles p ON p.user_id = scope.student_id
 WHERE r.student_id IS NOT NULL OR c.student_id IS NOT NULL
-ORDER BY display_name, scope.student_id`
+ORDER BY display_name, scope.student_id, s.actual_start, s.session_id`
 
 // listSurahInsightsQuery ignores withheld grades, because they are null.
 const listSurahInsightsQuery = scopedCTEs + `

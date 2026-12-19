@@ -347,6 +347,10 @@ func TestCircleProgress_SupportFlagFollowsCorrections(t *testing.T) {
 	check("excused, then present", 7, true)
 	a.CorrectAttendance(sessions[2], student, "absent", a.daysBefore(1))
 	check("third session corrected to absent", 4, false)
+	running := a.Session(circle, a.daysBefore(1))
+	a.Exec(`UPDATE sessions SET status = 'active', actual_end = NULL WHERE id = $1::uuid`, running)
+	a.Recite(testsupport.Recitation{SessionID: running, StudentID: student, Surah: 1, From: 1, To: 3, Grade: "good", CompletedAt: a.daysBefore(1)})
+	check("recitation in a session that has not ended", 4, false)
 }
 
 // QS 45, with withheld grades and the window that ends when staff left.

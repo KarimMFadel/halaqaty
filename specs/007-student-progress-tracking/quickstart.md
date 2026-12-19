@@ -4,7 +4,8 @@
 
 - Microphone and request to speak: implemented. The gates (T014) and device checks (T015) are still open.
 - Backend for history, the Quran Map, statistics, the staff view, and assessments: implemented, with automated tests. The performance results are under T045.
-- Progress screens in the app, excuses, and Quran divisions: not implemented.
+- Student progress screens (attendance, Quran Map, recitations, and details), with entries from Home, Profile, and grade notices: implemented, with automated tests. Device checks have not been run.
+- Statistics tab, staff screens, excuses, and Quran divisions in the app: not implemented.
 
 The checks below have not been run end to end (T065).
 

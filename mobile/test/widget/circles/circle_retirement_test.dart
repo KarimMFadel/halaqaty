@@ -7,7 +7,9 @@ import 'package:halaqaty_mobile/features/circles/data/circle_api_client.dart';
 import 'package:halaqaty_mobile/features/circles/presentation/circle_retirement_screen.dart';
 
 class _ArchiveApiClient extends CircleApiClient {
-  _ArchiveApiClient() : super(Dio());
+  _ArchiveApiClient({this.conflictCode}) : super(Dio());
+
+  final String? conflictCode;
 
   @override
   Future<void> archiveCircle({
@@ -17,6 +19,15 @@ class _ArchiveApiClient extends CircleApiClient {
   }) async =>
       throw DioException(
         requestOptions: RequestOptions(path: '/circles/$circleId'),
+        response: conflictCode == null
+            ? null
+            : Response(
+                requestOptions: RequestOptions(path: '/circles/$circleId'),
+                statusCode: 409,
+                data: {
+                  'error': {'code': conflictCode, 'message': 'conflict'},
+                },
+              ),
       );
 }
 
@@ -58,12 +69,11 @@ Widget _build({
         ),
       ],
       child: MaterialApp(
-        home: Directionality(
-          textDirection: textDirection,
-          child: const CircleRetirementScreen(
-            circleId: 'circle-1',
-            currentUserId: 'current-user',
-          ),
+        builder: (_, child) =>
+            Directionality(textDirection: textDirection, child: child!),
+        home: const CircleRetirementScreen(
+          circleId: 'circle-1',
+          currentUserId: 'current-user',
         ),
       ),
     );
@@ -116,6 +126,52 @@ void main() {
 
     expect(find.byKey(const Key('circleMutationError')), findsOneWidget);
     expect(find.textContaining('تعذر'), findsWidgets);
+  });
+
+  for (final (direction, message) in [
+    (
+      TextDirection.rtl,
+      'توجد جلسة نشطة في الحلقة. أنهِ الجلسة أولاً ثم أرشف الحلقة.',
+    ),
+    (
+      TextDirection.ltr,
+      'This circle has an active session. End the session first, then archive the circle.',
+    ),
+  ]) {
+    testWidgets(
+        'CircleRetirementScreen asks to end the session first (${direction.name})',
+        (tester) async {
+      await tester.pumpWidget(_build(
+        apiClient: _ArchiveApiClient(conflictCode: 'ERR_CIRCLE_SESSION_ACTIVE'),
+        textDirection: direction,
+      ));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('archiveCircleButton')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('confirmCircleArchive')));
+      await tester.pumpAndSettle();
+
+      expect(find.text(message), findsOneWidget);
+      expect(find.byKey(const Key('circleMutationError')), findsNothing);
+      expect(find.byKey(const Key('confirmCircleArchive')), findsNothing);
+      expect(find.byKey(const Key('archiveCircleButton')), findsOneWidget);
+    });
+  }
+
+  testWidgets('CircleRetirementScreen keeps other conflicts generic',
+      (tester) async {
+    await tester.pumpWidget(
+        _build(apiClient: _ArchiveApiClient(conflictCode: 'ERR_CONFLICT')));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('archiveCircleButton')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('confirmCircleArchive')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('circleMutationError')), findsOneWidget);
+    expect(find.byKey(const Key('circleArchiveSessionActive')), findsNothing);
   });
 
   testWidgets('CircleRetirementScreen renders missing credentials safely',

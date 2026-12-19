@@ -187,6 +187,26 @@ func (r *Repository) RemoveMember(ctx context.Context, circleID, userID string) 
 	return nil
 }
 
+// LockArchive keeps queue and grade changes out of the circle until the
+// transaction ends. Take it before any row lock: those changes hold the shared
+// side while they wait for session, user, and circle rows.
+func (r *Repository) LockArchive(ctx context.Context, circleID string) error {
+	if _, err := r.q.Exec(ctx, lockCircleArchiveQuery, circleID); err != nil {
+		return fmt.Errorf("lock circle archive: %w", err)
+	}
+	return nil
+}
+
+// HasActiveSession reports whether the circle has a running session. Call it
+// while holding the circle lock when the answer guards a write.
+func (r *Repository) HasActiveSession(ctx context.Context, circleID string) (bool, error) {
+	var active bool
+	if err := r.q.QueryRow(ctx, hasActiveSessionQuery, circleID).Scan(&active); err != nil {
+		return false, fmt.Errorf("check active circle session: %w", err)
+	}
+	return active, nil
+}
+
 // ArchiveCircle marks a circle retired without deleting any data.
 func (r *Repository) ArchiveCircle(ctx context.Context, circleID string) error {
 	if _, err := r.q.Exec(ctx, archiveCircleQuery, circleID); err != nil {

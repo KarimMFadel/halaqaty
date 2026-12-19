@@ -1563,10 +1563,10 @@ All rows below require `Authorization: Bearer <firebase-jwt>` and `X-Halaqaty-Se
 | List/read own circles and joined circle details | active member | `401` invalid credentials, `403` non-member, `404` missing circle |
 | Create circle | authenticated user | `401` invalid credentials, `400` invalid role assignment input |
 | Join by invite | authenticated user | `401` invalid credentials, `404` invalid invite, `409` already member |
-| Update circle settings, archive circle, remove member | teacher | `401` invalid credentials, `403` non-teacher, `404` missing circle/member |
+| Update circle settings, archive circle, remove member | teacher | `401` invalid credentials, `403` non-teacher, `404` missing circle/member, `409` archiving a circle that has an active session |
 | Create/start/end ad-hoc session; manage F-006 schedules and planned sessions | teacher or supervisor for F-005 ad-hoc lifecycle and F-006 planning; only current active circle managers may act | `401` invalid credentials, `403` unauthorized role, `404` missing circle/session |
 | Join live session, list members, read queue/chat | active member | `401` invalid credentials, `403` non-member, `404` missing resource |
-| Grade recitation | teacher or supervisor | `401` invalid credentials, `403` student/non-member, `404` missing queue entry |
+| Grade recitation | teacher or supervisor | `401` invalid credentials, `403` student/non-member, `404` missing queue entry, `409` archived circle |
 | Change another member role | teacher or supervisor | `401` invalid credentials, `403` self-change/final-teacher/student/non-member/cross-circle, `404` missing member |
 
 ### 6.2 Authentication & Authorization Flow

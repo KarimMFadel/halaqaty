@@ -372,3 +372,12 @@ Review findings left as follow-up work, all older than this change:
 - The event-type routing of push rechecks in `backend/cmd/api/main.go` has no test.
 
 **2026-12-19 evidence for T110:** Karim replaced the manual RBAC review of PR 32 with one independent security review, for that PR only. It reviewed `2d6fb65`: READY WITH MINOR IMPROVEMENTS, security and RBAC 81%, no must-fix; 19 of 21 temporary rule breaks were caught. All 11 GitHub checks passed and Karim authorised the merge (`f1389b6`). Open follow-ups: a chat event delayed past archiving is still delivered live; grade, group-message and session-ended pushes are rechecked once per attempt, not per device; the hand and grade wiring in `cmd/api` has no test; CI does not run the contract tests. Not verified: race detector, many-client load, several API instances, real FCM or LiveKit.
+
+## Follow-up: refuse queue changes in an archived circle (identified 2026-12-19)
+
+Karim approved on 2026-12-19 that queue and grade changes are refused once a circle is archived, while reads stay as they are (register row "Archived circle behavior", rule 3). No schema change. The attack review is F-002 T090.
+
+- [X] T112 [US1] [US2] [US3] (senior-golang-developer) Add red tests through the production handler in `backend/cmd/api/queue_archived_circle_integration_test.go`: every queue and grade change, and a repeated idempotency key, returns 409 after archiving and writes nothing; role errors still come first; reads and session-end finalization still work. Add the archive/grade-correction race in `backend/tests/integration/circle_archive_session_guard_test.go`. Verify: each refused case fails on the current code.
+- [X] T113 [US1] [US2] [US3] (senior-golang-developer) Take the shared archive lock (ADR-011) before any other lock in every queue command and refuse when the circle is archived (`backend/internal/queue`), and lock the circle before the session in attendance correction (`backend/internal/attendance/attendance_queries.go`), as session start does. Queue commands must not deadlock with role changes or session joins. Update FR-007 and both OpenAPI files. Dep: T112. Verify: T112 green; all Go gates and Spectral pass.
+
+Evidence and review findings are recorded with F-002 T087–T090.

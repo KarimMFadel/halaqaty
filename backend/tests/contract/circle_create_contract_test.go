@@ -35,6 +35,7 @@ type circleStoreStub struct {
 	members       map[string]map[string]string
 	actorRole     string
 	actorRoleErr  bool
+	activeSession bool
 	searchResults []rbac.UserSearchResult
 }
 
@@ -183,6 +184,11 @@ func (s *circleStoreStub) RefreshInviteCode(_ context.Context, circleID, code st
 func (s *circleStoreStub) RemoveMember(_ context.Context, circleID, userID string) error {
 	delete(s.members[circleID], userID)
 	return nil
+}
+func (s *circleStoreStub) LockArchive(context.Context, string) error { return nil }
+
+func (s *circleStoreStub) HasActiveSession(context.Context, string) (bool, error) {
+	return s.activeSession, nil
 }
 func (s *circleStoreStub) ArchiveCircle(_ context.Context, circleID string) error {
 	circle, err := s.FindCircleByID(context.Background(), circleID)

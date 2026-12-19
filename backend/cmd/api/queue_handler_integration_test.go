@@ -43,6 +43,7 @@ const (
 
 type queueAuditEnv struct {
 	router http.Handler
+	pool   *pgxpool.Pool
 	logs   *bytes.Buffer
 	// actorID is the authenticated user; tests switch it between requests.
 	actorID string
@@ -127,7 +128,7 @@ func newQueueAuditEnv(t *testing.T) *queueAuditEnv {
 			VALUES ('%[8]s', '%[5]s', '%[7]s', 2, 'waiting');`,
 		auditManagerID, auditStudentID, auditCircleID, auditSessionID, auditRoundID, auditEntryID, auditWaitingStudentID, auditWaitingEntryID))
 
-	env := &queueAuditEnv{logs: new(bytes.Buffer), actorID: auditManagerID}
+	env := &queueAuditEnv{pool: pool, logs: new(bytes.Buffer), actorID: auditManagerID}
 	repo := queue.NewQueueRepository(pool)
 	handler := newQueueHandler(repo, queue.NewRoundService(repo),
 		logging.NewAuditLogger(slog.New(slog.NewJSONHandler(env.logs, nil))))

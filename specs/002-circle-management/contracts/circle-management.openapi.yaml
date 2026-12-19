@@ -114,11 +114,20 @@ paths:
     delete:
       operationId: archiveCircle
       summary: Retire a circle by archiving it
-      description: This operation is soft-state retirement. Hard deletion is prohibited.
+      description: |
+        This operation is soft-state retirement. Hard deletion is prohibited. A circle with an active
+        session cannot be archived; end the session first. Archiving an already archived circle returns
+        204 again.
       responses:
         '204': { description: Circle archived }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: The circle has an active session (ERR_CIRCLE_SESSION_ACTIVE) and stays unarchived
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
 
   /circles/{circleId}/join:
     parameters:

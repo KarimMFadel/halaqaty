@@ -417,6 +417,45 @@ func TestAttendanceRepository_ReadScopesAndArchivedHistory(t *testing.T) {
 	}
 }
 
+// TestCorrectAttendance_SharesTheCircleLock keeps corrections compatible with
+// queue completion, which references the circle while it holds the session lock.
+func TestCorrectAttendance_SharesTheCircleLock(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	pool := newAttendancePool(t)
+	teacher := attendanceUser(t, pool, "lock-teacher")
+	student := attendanceUser(t, pool, "lock-student")
+	circle := attendanceCircle(t, pool, teacher)
+	addAttendanceMember(t, pool, circle, teacher, "teacher")
+	addAttendanceMember(t, pool, circle, student, "student")
+	repo := NewRepository(pool)
+	sessionRepo := sessions.NewSessionRepository(pool)
+	sessionRepo.SetAttendanceLifecycle(repo)
+	session, err := sessionRepo.CreateAdHocSession(ctx, circle, teacher)
+	if err != nil {
+		t.Fatal(err)
+	}
+	startAttendanceSession(t, sessionRepo, session.ID, teacher)
+	if _, err := sessionRepo.EndSession(ctx, session.ID, sessions.EndReasonManual); err != nil {
+		t.Fatal(err)
+	}
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(context.Background()) }()
+	if _, err := tx.Exec(ctx, `SELECT 1 FROM circles WHERE id=$1::uuid FOR KEY SHARE`, circle); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := NewCorrectionService(repo).Correct(ctx, CorrectionCommand{
+		ActorID: teacher, SessionID: session.ID, UserID: student,
+		IdempotencyKey: "shared-circle-lock", Status: StatusExcused, Reason: "Excused",
+	}); err != nil {
+		t.Fatalf("correction beside a shared circle lock: %v", err)
+	}
+}
+
 func newAttendancePool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
 	dbURL := os.Getenv("DATABASE_URL")

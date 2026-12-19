@@ -428,7 +428,7 @@ components:
     Unauthorized: { description: Missing or invalid current credentials, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
     Forbidden: { description: Current membership or role is insufficient, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
     NotFound: { description: 'Session, round, entry, or request not found', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
-    Conflict: { description: 'Stale version, invalid state transition, no waiting entry, entry reciting/terminal, finalized/inert round, duplicate command conflict, or invariant conflict', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+    Conflict: { description: 'Stale version, invalid state transition, no waiting entry, entry reciting/terminal, finalized/inert round, duplicate command conflict, invariant conflict, or an archived circle (including a repeated Idempotency-Key)', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
     ValidationError: { description: 'Invalid Quran range, enum, order, position, grade, or note', content: { application/json: { schema: { $ref: '#/components/schemas/ValidationError' } } } }
     RateLimited: { description: REST rate limit exceeded, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
   schemas:

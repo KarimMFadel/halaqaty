@@ -65,6 +65,7 @@ const (
 	ErrorMessageCircleLanguageInvalid            = "language must be at most 10 characters"
 	ErrorMessageCircleGradingInvalid             = "grading_policy must be one of: required, optional"
 	ErrorMessageCircleArchived                   = "circle is archived"
+	ErrorMessageCircleSessionActive              = "end the active session before archiving the circle"
 	ErrorMessageCircleFull                       = "circle has reached its maximum capacity"
 	ErrorMessageCircleLimit                      = "user has reached the maximum of 5 circles"
 	ErrorMessageUserSearchQueryInvalid           = "q must be between 2 and 100 characters"

@@ -112,6 +112,7 @@ As a circle teacher, I can retire a circle by archiving it so its history is pre
 1. **Given** a teacher and an active circle, **When** the teacher archives it, **Then** the circle remains readable with its history preserved and new activity is blocked.
 2. **Given** an archived circle, **When** any caller attempts a hard-delete operation, **Then** no hard-delete operation exists or is accepted and all circle data remains retained.
 3. **Given** a non-teacher caller, **When** they attempt to archive a circle, **Then** the request is rejected and the circle remains unchanged.
+4. **Given** a circle with an active session, **When** the teacher archives it, **Then** the request is refused with a message to end the session first, the circle remains unchanged, and archiving succeeds once the session has ended.
 
 ---
 
@@ -125,6 +126,7 @@ As a circle teacher, I can retire a circle by archiving it so its history is pre
 - Duplicate membership and joining a sixth circle are rejected atomically.
 - Role changes across circles, self-role changes, student role management, and removing the final teacher are rejected.
 - A pending teacher invitation does not create membership or grant teacher permissions; only acceptance can add or promote a teacher, and the reusable circle join code remains student-only.
+- Archiving and starting a session at the same moment never leaves an archived circle with an active session; one of the two is refused.
 - Archive/retirement is idempotent or returns contract-defined not-found/conflict errors without data loss; hard deletion is prohibited.
 - Missing, invalid, revoked, inactive, or user-mismatched Firebase/backend-session credentials are rejected by Feature 001 protections.
 
@@ -144,7 +146,7 @@ As a circle teacher, I can retire a circle by archiving it so its history is pre
 - **FR-009**: System MUST allow active members to read circle details and the member list with per-circle roles, while preventing unauthorized access to private/member data.
 - **FR-010**: System MUST enforce per-circle authorization using `circle_members`; it MUST reject non-members, students performing manager actions, cross-circle role changes, and unauthorized invite management.
 - **FR-011**: System MUST allow an authorized teacher or supervisor to change another member between `student` and `supervisor`, while preventing self-role changes and removal/demotion of the final teacher. Assignment or promotion to `teacher` MUST require acceptance of a named, role-bound invitation.
-- **FR-012**: System MUST allow a teacher to archive a circle while preserving its history and preventing new activity.
+- **FR-012**: System MUST allow a teacher to archive a circle while preserving its history and preventing new activity. It MUST refuse to archive a circle that has an active session.
 - **FR-013**: System MUST provide teacher-controlled circle retirement through archiving, preserve all circle data and history after retirement, block new activity, and prohibit permanent hard deletion of circles and their history.
 - **FR-014**: System MUST return the project-standard error envelope and documented status codes for validation, authentication, authorization, invite, capacity, membership, and archive/retirement failures.
 - **FR-015**: System MUST preserve Feature 001 Firebase ID-token and opaque backend-session validation on every protected circle endpoint.

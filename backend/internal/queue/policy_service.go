@@ -57,7 +57,7 @@ func (s *PolicyService) Update(ctx context.Context, sessionID, actorID string, e
 		return QueuePolicy{}, err
 	}
 	var updated QueuePolicy
-	err := s.repo.WithTx(ctx, func(tx *Tx) error {
+	err := s.repo.withOpenCircleTx(ctx, sessionID, func(tx *Tx) error {
 		before, after, err := s.repo.UpdateSessionPolicyForManager(contextWithQueueTx(ctx, tx), sessionID, actorID, expectedVersion, next)
 		if err != nil {
 			return err

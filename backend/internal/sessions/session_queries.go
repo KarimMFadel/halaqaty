@@ -42,6 +42,16 @@ WHERE circle_id = $1::uuid AND status IN ('scheduled', 'active', 'ended')
 ORDER BY created_at DESC, id DESC
 `
 
+// lockStartCircleQuery locks the circle of a session that has not started yet.
+// Only scheduled sessions can become active, so no row means no lock is needed.
+const lockStartCircleQuery = `
+SELECT c.is_archived
+FROM sessions s
+JOIN circles c ON c.id = s.circle_id
+WHERE s.id = $1::uuid AND s.status = 'scheduled'
+FOR UPDATE OF c
+`
+
 const plannedStartIdentityQuery = `
 SELECT schedule_id::text
 FROM planned_session_details

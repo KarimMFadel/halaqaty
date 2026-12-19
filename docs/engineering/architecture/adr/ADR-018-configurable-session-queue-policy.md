@@ -1,7 +1,8 @@
 # ADR-018: Configurable Session Recitation Queue Policy
 
 **Status:** Accepted
-**Date:** 2026-08-23
+**Date:** 2026-08-23  
+**Last amended:** 2026-12-19 (students always see their own grades and notes)  
 **Deciders:** Karim (product owner)
 
 ## Context
@@ -25,7 +26,7 @@ Each session has one F-003 queue-policy configuration. Its defaults are:
 | Queue population | `present_at_activation` | `all_active_students` |
 | Unfinished-entry finalization | `mark_unfinished_skipped` | `preserve_last_state` |
 | Student opt-out | `approval_required` | `auto_approve` |
-| Grade/note visibility | `managers_and_student` | `managers_only`, `all_participants` |
+| Grade/note visibility | `managers_and_student` | `all_participants` |
 | Grade/note correction | `audited_any_time` | `before_round_finalization`, `immutable` |
 
 An active teacher or supervisor may change these values while the session is
@@ -61,6 +62,14 @@ retry and never rolls back or delays end.
 The exact persistence fields and REST/event representations are decided during
 F-003 planning and contract synchronization. They must use closed values above
 and must not expose provider or credential material.
+
+### Amendment 2026-12-19: student grade visibility
+
+Students always see their own grades and notes. The former `managers_only` value
+is removed because it contradicted the student's right to view their own grades
+(ROLES) and had no recorded rationale. A paired migration converts existing
+`managers_only` sessions to `managers_and_student`, which reveals past grades and
+notes to the graded student. Implementation is pending; running code and contracts still accept `managers_only`.
 
 ## Consequences
 

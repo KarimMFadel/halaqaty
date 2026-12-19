@@ -202,7 +202,7 @@ stateDiagram-v2
     completed --> empty : Queue reset\n(new round)
     skipped --> empty : Queue reset\n(new round)
 
-    note right of reciting : Only one student\nreciting at a time\nLiveKit CanPublish=true
+    note right of reciting : Only one student\nreciting at a time\nDisplay state only, no audio change
 ```
 
 #### Round System — Detailed Specification
@@ -249,9 +249,9 @@ The following **5-grade scale** applies to all recitation entries. This is the c
 - [ ] Per-round metadata: Surah name, from Ayah, to Ayah, round type
 - [ ] Queue can be reset unlimited times per session
 - [ ] When student's turn starts: in-app and push notification sent immediately
-- [ ] Teacher can mute all → unmute only current reciter when their turn starts
+- [ ] Teacher or supervisor can mute a participant or everyone, independently of queue turns; only the participant can open their own microphone
 - [ ] Grading requirement remains configurable per round, with the circle policy as its default
-- [ ] Student audio publish permission is teacher-controlled per turn (grant on turn start, revoke after turn)
+- [ ] Queue turns never grant, revoke, or mute student audio; students may speak throughout an authorized session (OQ-054, ADR-020)
 - [ ] Teacher notes field per grading entry (free text, max 500 chars)
 - [ ] Full session log persisted after session ends
 - [ ] Queue handles students who join late using the session policy; default is append to the active round
@@ -272,7 +272,7 @@ The following **5-grade scale** applies to all recitation entries. This is the c
 - **DD-023:** Temporary student opt-out is allowed for operational issues and is logged in queue history. Approval is required by default; a session manager may configure automatic approval.
 - **DD-024:** Late-joining students append to the active round by default. Session managers may instead pre-populate all active students and preserve their pre-set positions.
 - **DD-025:** A **5-grade** recitation scale was chosen to reflect the nuanced evaluation used in traditional Quranic teaching: `excellent / good / acceptable / needs_review / repeat`. The distinction between "needs targeted revision" (`needs_review`) and "must fully repeat" (`repeat`) is pedagogically significant in tajweed assessment, and aligns with established practice in Quran circles and the ijazah tradition. *(Updated from original 6-grade proposal — `very_good` was merged into `good` to reduce cognitive overhead for teachers while preserving all meaningful distinctions. Decision locked 2026-06-30.)*
-- **DD-026:** Queue population, unfinished-entry finalization, opt-out approval, grade/note visibility, and grade/note correction use closed per-session policies with safe defaults. Changes are prospective and audited; safety and data-integrity invariants are not configurable. See ADR-018.
+- **DD-026:** Queue population, unfinished-entry finalization, opt-out approval, grade/note visibility, and grade/note correction use closed per-session policies with safe defaults. Changes are prospective and audited; safety and data-integrity invariants are not configurable. Students always see their own grades and notes (Karim, 2026-12-19; implementation pending). See ADR-018.
 - **DD-027:** F-003 never blocks F-005 session end. Queue finalization and reciter-audio revocation are idempotent post-end convergence work.
 
 #### Dependencies
@@ -346,7 +346,7 @@ listed in the [F-005 task record](../../../specs/005-live-sessions-livekit/tasks
 
 - As a teacher or supervisor, I can start and end an ad-hoc live session from the circle page
 - As an active circle member, I can join an active session from its session card
-- As a teacher or supervisor, I can mute participants and restore audio only when their existing role/turn entitlement permits publishing
+- As a teacher or supervisor, I can mute participants, while only they can open their own microphones
 - As a teacher or supervisor, I can lock the room to prevent new joiners mid-session while allowing eligible pre-lock reconnects
 - As a participant, I can raise my hand to signal the teacher
 - As a teacher, I can trust that live-session audio is not recorded in MVP
@@ -429,7 +429,9 @@ Step 5: Media Routing
 - [ ] Token generation exclusively on Go backend (never client-side)
 - [ ] Audio-only in MVP (no video toggle in app)
 - [ ] Maximum session duration is 4 hours; idle room timeout is 30 minutes after the final participant leaves
-- [ ] Teacher and supervisor controls: start/end, mute all, mute/unmute an existing authorized audio publisher, remove participant, lock/unlock room (no new joiners); F-003 queue actions never change publishing permission
+- [ ] Teacher and supervisor controls: start/end, mute all, mute any participant, remove participant, lock/unlock room (no new joiners); F-003 queue actions never change publishing permission
+- [ ] Everyone enters with the microphone off and controls their own microphone; teachers and supervisors can mute but never unmute another person (Karim, 2026-12-19; delivered by F-007)
+- [ ] A teacher or supervisor can ask a participant to speak; only that participant sees the prompt and only they can open their microphone (Karim, 2026-12-19; delivered by F-007)
 - [ ] Hand raise: any active participant taps 🤚 → appears in moderator UI as standalone F-005 session state; F-003 may consume it later without changing F-005 ownership
 - [ ] Screen sharing is deferred to post-MVP (same feature-flag family as video)
 - [ ] Session recording is disabled in MVP and deferred until a privacy consent/retention framework is approved
@@ -478,7 +480,7 @@ exceptions are not represented as passed verification.
 - [ ] A circle can have multiple schedule entries (e.g., Sun + Wed)
 - [ ] Push notifications: configurable reminder intervals (1hr, 30min, 15min, 5min before session)
 - [ ] Attendance policy consumes F-005 `session_participant_presence` facts; it classifies attendance rather than treating a join as an automatic final status
-- [ ] Manual override: teacher can mark Present / Absent / Excused for any student
+- [ ] Manual override: teacher or supervisor can mark Present / Late / Absent / Excused for any student (supervisor access approved 2026-12-19; implementation pending)
 - [ ] Unified calendar: students in multiple circles see all sessions in one color-coded calendar view
 - [ ] Overlap detection: warn the acting teacher or supervisor about same- or cross-circle commitments without blocking their choice; show eligible students their own calendar overlap warnings without restricting participation
 - [ ] Planned-session lifecycle: F-005 `scheduled → active → ended` appears as Scheduled → Live → Completed; an authorized manager may separately cancel an unstarted planned occurrence. Cancelled occurrences cannot start or generate attendance; completed history remains intact
@@ -517,19 +519,36 @@ stateDiagram-v2
 Owns student session history, recitation history, the Quran Map, progress summaries, and teacher insights derived from F-003 completed turns and F-006 attendance. It distinguishes attendance from practice and preserves each completed pass and its Ayah range. F-010 provides only the dashboard shell and navigation for these student views. This feature is description-only in the current gap batch.
 
 **Key insight — Attended ≠ Practiced:**
-- **Attended (حضر):** `session_attendance.status = 'present'`
-- **Practiced (تلا / راجع):** has ≥1 `recitation_queue_entries` with `status = 'completed'` in that session — graded turns only (skipped/opted_out do NOT count)
+- **Attended (حضر):** effective F-006 attendance status is Present or Late, including after corrections; retain the visible Late label.
+- **Attendance percentage (Karim, 2026-12-19):** Use eligible ended planned or ad hoc sessions with effective F-006 Present, Late, or Absent status as the denominator; exclude Excused while retaining its status. The percentage is unavailable when there are no eligible sessions.
+- **Excuse requests (approved direction, Karim, 2026-12-19):** Students may submit a dedicated in-app request before or after a session. The reason is private to the student and current circle teachers and supervisors; reviewer notifications contain no sensitive details. One current teacher or supervisor may approve or reject; notify the student of the decision. Pending or rejected requests leave attendance unchanged; an approved absence becomes Excused, while actual Present or Late takes precedence. F-006 permissions and F-008 notification integration remain pending reconciliation and implementation.
+- **Practiced (تلا / راجع):** has ≥1 `recitation_queue_entries` with `status = 'completed'` in that session — including ungraded completed turns (skipped/opted_out do NOT count)
+- **Attendance with recitation (Karim, 2026-12-19):** A session counts as attended when the student is Present or Late, or is Excused after a completed recitation (the Excused label stays visible). Excused without a completed recitation is excluded from the attendance percentage. A teacher or supervisor's explicit decision is final: an Absent decision is not attendance even if the student recited. A completed recitation is always kept and always resets the support-flag count, whatever the attendance status. Practice percentage counts only attended sessions and is unavailable when there are none. Attendance is secondary information: no penalty, no ranking, and no split between recitation and full-session attendance. This amends the Excused rules above where a recitation was completed. Current circle supervisors may correct attendance like teachers, with the actor, time, reason, and previous/new status recorded.
+- **Attendance after leaving (Karim, 2026-12-19):** After leaving a circle, a student keeps read-only access to their own attendance from their membership period through My Progress. Other students' records and anything after they left stay hidden, and teachers of other circles still cannot see that attendance.
+- **Excuse rules (Karim, 2026-12-19):** Excuse requests have no fixed deadline; reviewers see when a request was sent. Any current teacher or supervisor of the circle may change an earlier decision, with the reviewer and time recorded and the student notified. Between an excuse decision and a direct attendance correction, the latest human decision applies, except that approving an excuse never replaces Present or Late.
+- **Final details (Karim, 2026-12-19):** A teacher's "needs revision" stays until a current teacher assesses the Surah again; the application only suggests it. A student may edit an excuse reason until a decision is made, and may send a new explanation after a rejection, which returns the request to review. Rejecting an approved excuse returns attendance to the status recorded before Excused: Present or Late when the student attended, otherwise Absent. Former teachers and supervisors do not see attendance-correction reasons, because they may contain private excuses. Nobody decides their own excuse or corrects their own attendance, whatever their role.
+- **Teacher support flag (Karim, 2026-12-19):** Calculate per circle. Effective Present or Late without a completed recitation advances the count by one; unexcused absence or a completed recitation resets it. Excused pauses the count, cancellation leaves it unchanged, and corrections trigger recomputation. At ≥7, show the teacher a support flag with an explanation; there is no penalty.
+
+**Recitation history and sharing (Karim, 2026-12-19):** Students retain their personal recitation history and Quran Map after leaving a circle. Current teachers may see cross-circle maps and recitations, including past passes; attendance and private excuses are excluded from cross-circle sharing. New memorization, revision, and different portions may progress in parallel across the same days, months, or years without overwriting passes or double-counting unique coverage or sessions. Former teachers and supervisors follow the circle access rule below.
 
 **Granular grading for long Surahs:** Al-Baqarah and other long Surahs are graded by Ayah range (already stored in `from_ayah/to_ayah`). The Quran Map shows **coverage % per Surah** as a progress bar, not a single pass/fail grade.
+
+**Teacher-controlled memorization (Karim, 2026-12-19):** The application tracks progress; the teacher decides mastery. A current teacher may approve a Surah as memorized at any recorded coverage, including below 100% (for example, learning completed offline), mark it as needing revision, defer, or reassess later. Record the teacher and assessment date, and show actual recorded coverage separately. When recorded coverage reaches 100%, suggest an assessment to the teacher; never require one. No grade or coverage threshold automatically grants, blocks, or removes memorized status; 30 days without revision only recommends revision. Every recitation and evaluation is preserved. When teachers disagree, the latest assessment sets the overall status; each circle's view shows its own latest assessment, and every assessment stays in history with its teacher and date. Assessment visibility follows the circle access rule below. Persistence and contracts require an ADR and alignment before implementation.
+
+**Progress calculation (Karim, 2026-12-19):** Each recitation keeps its own grade and original date. The latest recitation represents current performance, earlier ones stay in history, and correcting an old grade does not make that recitation the latest. Completed `test` recitations count in recited-Ayah totals and unique coverage but do not change Surah status. Weeks start on Saturday for everyone, with days and weeks following the student's timezone. Rub', Hizb, and Juz divisions (Medina Mushaf), including well-known Juz names such as Juz Amma, are in scope alongside Ayah ranges.
+
+**Circle access (Karim, 2026-12-19; supersedes the same-day supervisor-summary and former-teacher limits):** In their own circle, a current teacher (including a substitute added as a teacher) sees everything, including what happened before they joined. A current supervisor sees the same recitations, grades, attendance, statistics, and memorization assessments, but cannot assess memorization. A former teacher or supervisor keeps read-only access to everything that happened in the circle until they left, except private excuse reasons. A grade or note changed after they left is withheld and labelled as updated later. Other circles' recitations and the cross-circle map are visible only to the student and the student's current teachers. For people who left before F-007 is released, access ends at their last recorded activity in the circle (a session they created, a turn they resolved, or an audited correction); with no recorded activity, historical access is denied.
+
+**Grade history (Karim, 2026-12-19):** Every change to a recitation's grade or note is stored with the previous and new values, who changed it, and when. Only the latest value is shown and counted; the recitation keeps its original date. This replaces the earlier rule that grade versions are not stored.
 
 #### Quran Map — 5 Status Colors
 
 | Color | Status | Arabic | Rule |
 |-------|--------|--------|------|
-| 🟢 | `memorized` | محفوظ | Latest record = `new_memorization` + grade `excellent` or `good` |
+| 🟢 | `memorized` | محفوظ | A current teacher explicitly approved memorization; never derived from grades or coverage |
 | 🟢⚠️ | `memorized_stale` | محفوظ · يحتاج مراجعة | `memorized` + no revision in last **30 days** |
-| 🔵 | `in_revision` | قيد المراجعة | Latest record = `revision` or `old_revision` |
-| 🟡 | `needs_recap` | يحتاج مراجعة | Latest grade = `needs_review` or `repeat` |
+| 🔵 | `in_revision` | قيد المراجعة | Not teacher-approved as memorized; latest record = `revision` or `old_revision` |
+| 🟡 | `needs_recap` | يحتاج مراجعة | Teacher marked needs revision; or not teacher-approved and latest grade = `needs_review` or `repeat` |
 | 🟠 | `in_progress` | جزئي / قيد الحفظ | Has records but none match above |
 | ⚪ | `not_started` | لم يُبدأ | No records |
 
@@ -539,12 +558,12 @@ Owns student session history, recitation history, the Quran Map, progress summar
 - [ ] **AC-001** `memorization_progress` auto-created on every `recitation_queue_entries` transition to `completed` (in the F-003 atomic completion transaction)
 - [ ] **AC-002** Only `completed` turns generate a progress record — `skipped` and `opted_out` do NOT
 - [ ] **AC-003** `memorization_progress` stores: `student_id`, `circle_id`, `session_id`, `queue_entry_id`, `surah_id` (FK), `from_ayah`, `to_ayah`, `type` (including `test`), `grade` (nullable), `notes`, `date`; `test` remains practice history but is excluded from Quran-map status derivation
-- [ ] **AC-004** `mv_student_surah_status` materialized view is refreshed (async, fire-and-forget) after each completed-turn write or allowed grade correction
+- [ ] **AC-004** Quran Map and statistics read live data, so a completed turn, allowed correction, or assessment appears on the next read (proposed in ADR-029; replaces the materialized view)
 - [ ] **AC-005** Grade enum updated to 5 values: `excellent / good / acceptable / needs_review / repeat` across all tables and the OpenAPI contract
 
 **Student APIs**
 - [ ] **AC-006** `GET /students/me/circles/history` — paginated list of all circles with sessions_attended, sessions_practiced, last_session_date
-- [ ] **AC-007** `GET /students/me/progress` — 114-surah Quran Map (global, merged across all circles; most recent update wins for cross-circle status)
+- [ ] **AC-007** `GET /students/me/progress` — 114-surah Quran Map (global, merged across all circles; most recent update wins for cross-circle status, subject to teacher assessments)
 - [ ] **AC-008** `GET /students/me/progress?circle_id=X` — same map scoped to one circle (live query, not mat-view)
 - [ ] **AC-009** `GET /students/me/sessions/history` — paginated session timeline with `attended` + `practiced` flags, completed turns with Ayah ranges and grades
 - [ ] **AC-010** `GET /students/me/progress/stats` — Ayahs recited per week/month, attendance %, practice %, keyed by time bucket
@@ -552,10 +571,10 @@ Owns student session history, recitation history, the Quran Map, progress summar
 - [ ] **AC-012** Student cannot access another student's progress — 403 Forbidden
 
 **Teacher APIs**
-- [ ] **AC-013** `GET /circles/{id}/progress` — all students summary: attendance %, practice %, last practiced date, 🚩 flag for ≥7 consecutive attended-but-no-recitation sessions
-- [ ] **AC-014** `GET /circles/{id}/progress/{userId}` — full student profile: teacher can see cross-circle surah map + recitation log (not restricted to own circle data)
+- [ ] **AC-013** `GET /circles/{id}/progress` — all students summary: attendance %, practice %, last practiced date, 🚩 teacher support flag at ≥7 under the per-circle rule above
+- [ ] **AC-014** `GET /circles/{id}/progress/{userId}` — full student profile. Current teachers also get the cross-circle Surah map and recitation log; current supervisors get this circle only; former teachers and supervisors get this circle until they left
 - [ ] **AC-015** `GET /circles/{id}/surah-insights` — Surahs ranked by weak grade frequency (last 30 days), with student count per Surah
-- [ ] **AC-016** Teacher cannot access a student's data unless that student is a member of at least one of the teacher's circles — 403 Forbidden
+- [ ] **AC-016** Teacher and supervisor access, current and former, follows the circle access rule above
 
 **Mobile UI**
 - [ ] **AC-017** Student "My Progress" section: 4 tabs — Attendance History / Quran Map / Recitation Log / Stats
@@ -563,7 +582,7 @@ Owns student session history, recitation history, the Quran Map, progress summar
 - [ ] **AC-019** Quran Map: scrollable RTL grid of 114 tiles; each tile shows Surah number, Arabic name, coverage %, color badge
 - [ ] **AC-020** Long Surahs (e.g., Al-Baqarah): Surah detail shows a segment bar with each recited range highlighted
 - [ ] **AC-021** `memorized_stale` Surahs show ⚠️ badge — tapping it shows "Last revised X days ago"
-- [ ] **AC-022** Teacher student list: 🚩 flag visible on rows where student attended ≥7 consecutive sessions with no recitation turn; flag tooltip explains in Arabic
+- [ ] **AC-022** Teacher student list: 🚩 support flag visible on rows at ≥7 under the per-circle rule above; flag tooltip explains in Arabic, with no penalty
 - [ ] **AC-023** All screens RTL-correct; all labels in Arabic (F-012 i18n strings)
 
 **Quality Gates**
@@ -577,12 +596,11 @@ Owns student session history, recitation history, the Quran Map, progress summar
 | Object | Type | Purpose |
 |--------|------|---------|
 | `quran_divisions` | New table | Medina Mushaf 240 Rub' divisions — maps Surah+Ayah range to Juz/Hizb/Rub' |
+| `circle_staff_periods`, `recitation_grade_changes`, `surah_assessments` | New tables (ADR-029) | Staff history, grade history, teacher assessments |
+| `attendance_excuse_requests`, `attendance_excuse_decisions` | New tables (ADR-029) | Private excuse requests and decisions |
 | `memorization_progress.surah_id` | New FK column | Normalizes surah reference (replaces `surah_name VARCHAR`) |
 | `memorization_progress.updated_at` | New column | Tracks re-grades |
-| `mv_student_surah_status` | Materialized view | Powers Quran Map; refreshed async after each grade |
-| `v_student_session_history` | View | Powers session history endpoint |
-| `v_student_circle_summary` | View | Powers circle history endpoint |
-| 8 indexes | Indexes | Performance for all new queries |
+| Read indexes | Indexes | Live progress queries; no views (ADR-029) |
 
 #### New API Endpoints
 
@@ -592,9 +610,9 @@ Owns student session history, recitation history, the Quran Map, progress summar
 | GET | `/students/me/progress` | Student | Global 114-Surah Quran Map |
 | GET | `/students/me/sessions/history` | Student | Session timeline (attended vs practiced) |
 | GET | `/students/me/progress/stats` | Student | Ayahs/week charts, attendance %, practice % |
-| GET | `/circles/{id}/progress` | Teacher | All students summary + 🚩 flags |
-| GET | `/circles/{id}/progress/{userId}` | Teacher | Full student profile (cross-circle surah map) |
-| GET | `/circles/{id}/surah-insights` | Teacher | Surahs ranked by weak grades |
+| GET | `/circles/{id}/progress` | Teacher, Supervisor (own circle) | All students summary + 🚩 flags |
+| GET | `/circles/{id}/progress/{userId}` | Teacher; Supervisor and former staff (this circle only) | Student profile (cross-circle map for current teachers) |
+| GET | `/circles/{id}/surah-insights` | Teacher, Supervisor (own circle) | Surahs ranked by weak grades |
 
 #### Dependencies
 

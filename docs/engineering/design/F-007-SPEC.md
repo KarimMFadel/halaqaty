@@ -6,6 +6,8 @@
 
 ---
 
+> **Superseded for planning (2026-12-19):** Use the [F-007 spec](../../../specs/007-student-progress-tracking/spec.md), [plan](../../../specs/007-student-progress-tracking/plan.md), and [ADR-029](../architecture/adr/ADR-029-student-progress-access-and-history.md). This older design derives memorization from grades and uses a materialized view; both are replaced.
+
 ## Table of Contents
 
 1. [Locked Decisions](#1-locked-decisions)

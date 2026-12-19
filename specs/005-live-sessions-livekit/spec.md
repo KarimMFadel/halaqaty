@@ -11,6 +11,8 @@ F-005 provides the independently usable, circle-scoped audio live-session founda
 
 It does not implement recitation queues or turn orchestration (F-003), chat (F-004), scheduling/recurrence or attendance policy (F-006), general push delivery (F-008), video, screen sharing, recording, or transcription.
 
+**Amended 2026-12-19 (Karim):** every participant enters with the microphone off and opens it themselves. Teachers and supervisors can mute any participant but can never unmute anyone; this replaces the unmute wording in FR-014 and below. Delivered by F-007 (XF-005). Student publishing follows ADR-020, not the listen-only wording below.
+
 ## User Scenarios & Testing
 
 ### User Story 1 - Start and join an audio session (Priority: P1)

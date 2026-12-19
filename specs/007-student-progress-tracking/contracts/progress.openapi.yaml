@@ -1,0 +1,998 @@
+openapi: "3.0.3"
+info:
+  title: "Halaqaty F-007 Student Progress (proposed)"
+  version: "0.1.0"
+  contact: { name: Halaqaty }
+  description: "Feature-local proposal. `docs/contracts/openapi.yaml` stays authoritative until the first implementation task merges these paths and replaces its draft F-007 schemas."
+servers: [{ url: "https://api.halaqaty.app/api/v1" }]
+security: [{ bearerAuth: [], sessionId: [] }]
+tags:
+  - { name: Progress, description: Student progress }
+  - { name: Schedules, description: Attendance and excuses }
+paths:
+  /students/me/circles/history:
+    get:
+      operationId: getMyCirclesHistory
+      tags: [Progress]
+      summary: "List the student's current and former circles"
+      description: "Attendance and practice counts, newest session first."
+      parameters:
+        - { $ref: "#/components/parameters/Limit" }
+        - { $ref: "#/components/parameters/Cursor" }
+        - { name: active_only, in: query, schema: { type: boolean, default: false } }
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json: { schema: { $ref: "#/components/schemas/CircleHistoryPage" } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+  /students/me/progress:
+    get:
+      operationId: getMyProgress
+      tags: [Progress]
+      summary: "Get the student's 114-Surah map"
+      description: "Omitting `circle_id` returns the combined map."
+      parameters: [{ $ref: "#/components/parameters/CircleFilter" }]
+      responses:
+        "200":
+          description: Success
+          content: { application/json: { schema: { $ref: "#/components/schemas/QuranMap" } } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+  "/students/me/progress/surahs/{surahId}":
+    get:
+      operationId: getMySurahProgress
+      tags: [Progress]
+      summary: "Get one Surah's coverage, recitations, and assessments"
+      description: "Recitations are paginated, newest first. Every page carries all assessments."
+      parameters:
+        - { $ref: "#/components/parameters/SurahId" }
+        - { $ref: "#/components/parameters/CircleFilter" }
+        - { $ref: "#/components/parameters/Limit" }
+        - { $ref: "#/components/parameters/Cursor" }
+      responses:
+        "200":
+          description: Success
+          content: { application/json: { schema: { $ref: "#/components/schemas/SurahDetail" } } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+  "/students/me/recitations/{recitationId}":
+    get:
+      operationId: getMyRecitation
+      tags: [Progress]
+      summary: Get one of my recitations
+      description: "Destination for a grade notification."
+      parameters: [{ $ref: "#/components/parameters/RecitationId" }]
+      responses:
+        "200":
+          description: Success
+          content: { application/json: { schema: { $ref: "#/components/schemas/Recitation" } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+  /students/me/progress/divisions:
+    get:
+      operationId: getMyDivisionProgress
+      tags: [Progress]
+      summary: "Get coverage by Juz, Hizb, or Rub'"
+      description: "Divisions follow the Medina Mushaf."
+      parameters:
+        - { $ref: "#/components/parameters/DivisionLevel" }
+        - { $ref: "#/components/parameters/CircleFilter" }
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json: { schema: { $ref: "#/components/schemas/DivisionCoverageList" } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+  /students/me/sessions/history:
+    get:
+      operationId: getMySessionsHistory
+      tags: [Progress]
+      summary: List sessions with attendance and completed recitations
+      description: "Includes former circles, newest first. Dates use the student's timezone."
+      parameters:
+        - { $ref: "#/components/parameters/CircleFilter" }
+        - { name: practiced_only, in: query, schema: { type: boolean, default: false } }
+        - { $ref: "#/components/parameters/FromDate" }
+        - { $ref: "#/components/parameters/ToDate" }
+        - { $ref: "#/components/parameters/Limit" }
+        - { $ref: "#/components/parameters/Cursor" }
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json: { schema: { $ref: "#/components/schemas/SessionHistoryPage" } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+  /students/me/progress/stats:
+    get:
+      operationId: getMyProgressStats
+      tags: [Progress]
+      summary: "Get attendance, practice, and recited-Ayah statistics"
+      description: "Weeks start on Saturday. A session and its recitations belong to the day it started, in the student's timezone."
+      parameters:
+        - { $ref: "#/components/parameters/Bucket" }
+        - { $ref: "#/components/parameters/CircleFilter" }
+        - { $ref: "#/components/parameters/FromDate" }
+        - { $ref: "#/components/parameters/ToDate" }
+      responses:
+        "200":
+          description: Success
+          content: { application/json: { schema: { $ref: "#/components/schemas/ProgressStats" } } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+  /progress/former-circles:
+    get:
+      operationId: listFormerStaffCircles
+      tags: [Progress]
+      summary: List circles where the caller keeps former-staff access
+      description: "Excludes circles where the caller is currently a teacher or supervisor."
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      required: [circle_id, circle_name, access_until]
+                      properties:
+                        circle_id: { type: string, format: uuid }
+                        circle_name: { type: string }
+                        access_until: { type: string, format: date-time }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+  "/circles/{circleId}/progress":
+    parameters: [{ $ref: "#/components/parameters/CircleId" }]
+    get:
+      operationId: getCircleProgress
+      tags: [Progress]
+      summary: "Get each student's 30-day summary and support flag"
+      description: "Current and former staff. For former staff, the 30 days end when they left, and only students with a record up to then are listed."
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json: { schema: { $ref: "#/components/schemas/CircleProgressSummary" } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+  "/circles/{circleId}/progress/{userId}":
+    parameters:
+      - { $ref: "#/components/parameters/CircleId" }
+      - { $ref: "#/components/parameters/UserId" }
+    get:
+      operationId: getCircleUserProgress
+      tags: [Progress]
+      summary: "Get one student's Quran map"
+      description: "`scope=all` requires a current teacher of a current student in an unarchived circle."
+      parameters: [{ $ref: "#/components/parameters/Scope" }]
+      responses:
+        "200":
+          description: Success
+          content: { application/json: { schema: { $ref: "#/components/schemas/QuranMap" } } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+  "/circles/{circleId}/progress/{userId}/sessions":
+    parameters:
+      - { $ref: "#/components/parameters/CircleId" }
+      - { $ref: "#/components/parameters/UserId" }
+    get:
+      operationId: getCircleUserSessions
+      tags: [Progress]
+      summary: "List one student's sessions and recitations"
+      description: "With `scope=all`, other circles show recited sessions only, without attendance."
+      parameters:
+        - { $ref: "#/components/parameters/Scope" }
+        - { $ref: "#/components/parameters/Limit" }
+        - { $ref: "#/components/parameters/Cursor" }
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json: { schema: { $ref: "#/components/schemas/SessionHistoryPage" } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+  "/circles/{circleId}/progress/{userId}/surahs/{surahId}":
+    parameters:
+      - { $ref: "#/components/parameters/CircleId" }
+      - { $ref: "#/components/parameters/UserId" }
+      - { $ref: "#/components/parameters/SurahId" }
+    get:
+      operationId: getCircleUserSurahProgress
+      tags: [Progress]
+      summary: "Get one student's detail for a Surah"
+      description: "Uses the same access rules as the map."
+      parameters:
+        - { $ref: "#/components/parameters/Scope" }
+        - { $ref: "#/components/parameters/Limit" }
+        - { $ref: "#/components/parameters/Cursor" }
+      responses:
+        "200":
+          description: Success
+          content: { application/json: { schema: { $ref: "#/components/schemas/SurahDetail" } } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+  "/circles/{circleId}/progress/{userId}/surahs/{surahId}/assessments":
+    parameters:
+      - { $ref: "#/components/parameters/CircleId" }
+      - { $ref: "#/components/parameters/UserId" }
+      - { $ref: "#/components/parameters/SurahId" }
+    post:
+      operationId: createSurahAssessment
+      tags: [Progress]
+      summary: Record a memorization assessment
+      description: "Current teacher only, at any coverage. Never changes recitations or grades. A replay returns the original."
+      parameters: [{ $ref: "#/components/parameters/IdempotencyKey" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [outcome]
+              properties: { outcome: { $ref: "#/components/schemas/AssessmentOutcome" } }
+      responses:
+        "201":
+          description: Recorded assessment
+          content: { application/json: { schema: { $ref: "#/components/schemas/Assessment" } } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/UnprocessableEntity" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+  "/circles/{circleId}/progress/{userId}/divisions":
+    parameters:
+      - { $ref: "#/components/parameters/CircleId" }
+      - { $ref: "#/components/parameters/UserId" }
+    get:
+      operationId: getCircleUserDivisionProgress
+      tags: [Progress]
+      summary: "Get one student's coverage by Juz, Hizb, or Rub'"
+      description: "Uses the same access rules as the map."
+      parameters:
+        - { $ref: "#/components/parameters/DivisionLevel" }
+        - { $ref: "#/components/parameters/Scope" }
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json: { schema: { $ref: "#/components/schemas/DivisionCoverageList" } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+  "/circles/{circleId}/progress/{userId}/stats":
+    parameters:
+      - { $ref: "#/components/parameters/CircleId" }
+      - { $ref: "#/components/parameters/UserId" }
+    get:
+      operationId: getCircleUserStats
+      tags: [Progress]
+      summary: "Get one student's statistics in this circle"
+      description: "Never includes other circles. Boundaries use the student's timezone."
+      parameters:
+        - { $ref: "#/components/parameters/Bucket" }
+        - { $ref: "#/components/parameters/FromDate" }
+        - { $ref: "#/components/parameters/ToDate" }
+      responses:
+        "200":
+          description: Success
+          content: { application/json: { schema: { $ref: "#/components/schemas/ProgressStats" } } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+  "/circles/{circleId}/surah-insights":
+    parameters: [{ $ref: "#/components/parameters/CircleId" }]
+    get:
+      operationId: getCircleSurahInsights
+      tags: [Progress]
+      summary: Rank Surahs by weak grades in the last 30 days
+      description: "Current and former staff. Counts `needs_review` and `repeat` in this circle. For former staff, the 30 days end when they left and withheld grades are excluded."
+      responses:
+        "200":
+          description: Success
+          content: { application/json: { schema: { $ref: "#/components/schemas/SurahInsights" } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+  /quran/divisions:
+    get:
+      operationId: listQuranDivisions
+      tags: [Progress]
+      summary: List Medina Mushaf division segments and Juz names
+      description: "Static reference data for the range picker."
+      responses:
+        "200":
+          description: Success
+          content: { application/json: { schema: { $ref: "#/components/schemas/QuranDivisions" } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+  "/circles/{circleId}/excuse-requests":
+    parameters: [{ $ref: "#/components/parameters/CircleId" }]
+    get:
+      operationId: listExcuseRequests
+      tags: [Schedules]
+      summary: List excuse requests
+      description: "Current staff see the circle's requests. A student sees their own, also after leaving."
+      parameters:
+        - { name: status, in: query, schema: { $ref: "#/components/schemas/ExcuseStatus" } }
+        - { name: session_id, in: query, schema: { type: string, format: uuid } }
+        - name: schedule_id
+          in: query
+          description: "Use with `original_local_date`"
+          schema: { type: string, format: uuid }
+        - { name: original_local_date, in: query, schema: { type: string, format: date } }
+        - { $ref: "#/components/parameters/Limit" }
+        - { $ref: "#/components/parameters/Cursor" }
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, next_cursor]
+                properties:
+                  data: { type: array, items: { $ref: "#/components/schemas/ExcuseRequest" } }
+                  next_cursor: { type: string, nullable: true }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+    post:
+      operationId: createExcuseRequest
+      tags: [Schedules]
+      summary: Submit a private excuse for one session or planned occurrence
+      description: "Current student only. One request per session or occurrence, with no deadline, also while the session is live. Sending the same reason again returns the existing request; a different reason returns `409`, so edit the existing request instead."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [target, reason]
+              properties:
+                target: { $ref: "#/components/schemas/ExcuseTarget" }
+                reason: { type: string, minLength: 1, maxLength: 500 }
+      responses:
+        "201":
+          description: Submitted request
+          content: { application/json: { schema: { $ref: "#/components/schemas/ExcuseRequest" } } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/UnprocessableEntity" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+  "/excuse-requests/{requestId}":
+    parameters: [{ $ref: "#/components/parameters/RequestId" }]
+    get:
+      operationId: getExcuseRequest
+      tags: [Schedules]
+      summary: Get one excuse request
+      description: "The student or current circle staff. Everyone else receives `404`."
+      responses:
+        "200":
+          description: Success
+          content: { application/json: { schema: { $ref: "#/components/schemas/ExcuseRequest" } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+    patch:
+      operationId: updateExcuseRequest
+      tags: [Schedules]
+      summary: Edit my excuse or explain again
+      description: "The student only, while current in an unarchived circle. Replaces a pending reason. After a rejection, returns the request to pending and notifies reviewers. `409` means approved, stale, or no longer applicable."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [reason, expected_version]
+              properties:
+                reason: { type: string, minLength: 1, maxLength: 500 }
+                expected_version: { type: integer, format: int64, minimum: 1 }
+      responses:
+        "200":
+          description: Success
+          content: { application/json: { schema: { $ref: "#/components/schemas/ExcuseRequest" } } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/UnprocessableEntity" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+  "/excuse-requests/{requestId}/decisions":
+    parameters: [{ $ref: "#/components/parameters/RequestId" }]
+    post:
+      operationId: decideExcuseRequest
+      tags: [Schedules]
+      summary: "Approve or reject a request, or change an earlier decision"
+      description: "Current teacher or supervisor, except on their own request (`403`). Repeating a decision that is already in effect returns the request unchanged, whatever the version. Otherwise `409` means a stale version, an archived circle, or a request that no longer applies."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [decision, expected_version]
+              properties:
+                decision: { type: string, enum: [approved, rejected] }
+                expected_version: { type: integer, format: int64, minimum: 1 }
+      responses:
+        "200":
+          description: Success
+          content: { application/json: { schema: { $ref: "#/components/schemas/ExcuseRequest" } } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/UnprocessableEntity" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+    sessionId: { type: apiKey, in: header, name: X-Halaqaty-Session-ID }
+  parameters:
+    CircleId: { name: circleId, in: path, schema: { type: string, format: uuid }, required: true }
+    UserId: { name: userId, in: path, schema: { type: string, format: uuid }, required: true }
+    RecitationId:
+      name: recitationId
+      in: path
+      schema: { type: string, format: uuid }
+      required: true
+    RequestId: { name: requestId, in: path, schema: { type: string, format: uuid }, required: true }
+    SurahId:
+      name: surahId
+      in: path
+      schema: { type: integer, minimum: 1, maximum: 114 }
+      required: true
+    CircleFilter: { name: circle_id, in: query, schema: { type: string, format: uuid } }
+    Scope: { name: scope, in: query, schema: { type: string, enum: [circle, all], default: circle } }
+    DivisionLevel:
+      name: level
+      in: query
+      schema: { type: string, enum: [juz, hizb, rub], default: juz }
+    Bucket:
+      name: period
+      in: query
+      description: Bucket size
+      schema: { type: string, enum: [week, month], default: week }
+    FromDate:
+      name: from_date
+      in: query
+      description: "Inclusive. Statistics default to the last 12 weeks or months."
+      schema: { type: string, format: date }
+    ToDate:
+      name: to_date
+      in: query
+      description: "Inclusive, today by default. Statistics accept at most 366 days; an inverted range returns `400`."
+      schema: { type: string, format: date }
+    Limit:
+      name: limit
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+    Cursor: { name: cursor, in: query, schema: { type: string } }
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema: { type: string, minLength: 1, maxLength: 128 }
+  responses:
+    BadRequest:
+      description: Malformed input
+      content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+    Unauthorized:
+      description: Missing or invalid credentials
+      content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+    Forbidden:
+      description: No access to this scope
+      content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+    NotFound:
+      description: "Not found in the caller's scope"
+      content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+    Conflict:
+      description: Duplicate or stale request
+      content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+    UnprocessableEntity:
+      description: Failed validation
+      content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+    TooManyRequests:
+      description: Rate limit exceeded
+      content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+    InternalServerError:
+      description: Unexpected error
+      content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties: { code: { type: string }, message: { type: string } }
+    Grade: { type: string, enum: [excellent, good, acceptable, needs_review, repeat] }
+    RecitationType: { type: string, enum: [new_memorization, revision, old_revision, test] }
+    SurahStatus:
+      type: string
+      enum: [memorized, in_revision, needs_recap, in_progress, not_started]
+    AssessmentOutcome: { type: string, enum: [memorized, needs_revision, deferred] }
+    AttendanceStatus: { type: string, enum: [present, late, absent, excused] }
+    ExcuseStatus: { type: string, enum: [pending, approved, rejected] }
+    Rate:
+      type: object
+      required: [numerator, denominator, percent]
+      properties:
+        numerator: { type: integer, minimum: 0 }
+        denominator: { type: integer, minimum: 0 }
+        percent:
+          type: number
+          minimum: 0
+          maximum: 100
+          nullable: true
+          description: Null when the denominator is zero
+    AttendanceCounts:
+      type: object
+      required: [present, late, absent, excused_with_recitation, excused_without_recitation]
+      properties:
+        present: { type: integer, minimum: 0 }
+        late: { type: integer, minimum: 0 }
+        absent: { type: integer, minimum: 0 }
+        excused_with_recitation: { type: integer, minimum: 0 }
+        excused_without_recitation: { type: integer, minimum: 0 }
+    Assessment:
+      type: object
+      required:
+        - id
+        - circle_id
+        - circle_name
+        - surah_id
+        - surah_name_arabic
+        - surah_name_transliterated
+        - outcome
+        - teacher_name
+        - assessed_at
+      properties:
+        id: { type: string, format: uuid }
+        circle_id: { type: string, format: uuid }
+        circle_name: { type: string }
+        surah_id: { type: integer }
+        surah_name_arabic: { type: string }
+        surah_name_transliterated: { type: string }
+        outcome: { $ref: "#/components/schemas/AssessmentOutcome" }
+        teacher_name: { type: string }
+        assessed_at: { type: string, format: date-time }
+    Recitation:
+      type: object
+      required:
+        - id
+        - session_id
+        - circle_id
+        - circle_name
+        - surah_id
+        - surah_name_arabic
+        - surah_name_transliterated
+        - from_ayah
+        - to_ayah
+        - type
+        - grade
+        - notes
+        - completed_at
+        - updated_after_access
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: "Progress record ID, as used by grade notifications"
+        session_id: { type: string, format: uuid }
+        circle_id: { type: string, format: uuid }
+        circle_name: { type: string }
+        surah_id: { type: integer }
+        surah_name_arabic: { type: string }
+        surah_name_transliterated: { type: string }
+        from_ayah: { type: integer }
+        to_ayah: { type: integer }
+        type: { $ref: "#/components/schemas/RecitationType" }
+        grade: { nullable: true, allOf: [{ $ref: "#/components/schemas/Grade" }] }
+        notes: { type: string, nullable: true }
+        completed_at: { type: string, format: date-time }
+        updated_after_access:
+          type: boolean
+          description: "True only for former staff when the grade or note changed after they left; the changed value is null"
+    SurahProgress:
+      type: object
+      required:
+        - surah_id
+        - name_arabic
+        - name_transliterated
+        - ayah_count
+        - status
+        - is_stale
+        - last_revision
+        - last_practiced_at
+        - covered_ayahs
+        - coverage_percent
+        - recitation_count
+      properties:
+        surah_id: { type: integer }
+        name_arabic: { type: string }
+        name_transliterated: { type: string }
+        ayah_count: { type: integer }
+        status: { $ref: "#/components/schemas/SurahStatus" }
+        is_stale: { type: boolean }
+        last_revision:
+          type: object
+          required: [at, source]
+          properties:
+            at: { type: string, format: date-time }
+            source: { type: string, enum: [recitation, assessment] }
+          nullable: true
+          description: "Date the stale rule uses; set only when memorized"
+        last_practiced_at:
+          type: string
+          format: date-time
+          nullable: true
+          description: Latest completed recitation of any type
+        covered_ayahs: { type: integer, minimum: 0 }
+        coverage_percent: { type: number, minimum: 0, maximum: 100 }
+        recitation_count: { type: integer, minimum: 0 }
+    QuranMap:
+      type: object
+      required: [student_id, circle_id, access_until, can_assess, surahs]
+      properties:
+        student_id: { type: string, format: uuid }
+        circle_id:
+          type: string
+          format: uuid
+          nullable: true
+          description: Null for the combined map
+        access_until:
+          type: string
+          format: date-time
+          nullable: true
+          description: Set only for former staff
+        can_assess:
+          type: boolean
+          description: True only for a current teacher of a current student in an unarchived circle
+        surahs:
+          type: array
+          minItems: 114
+          maxItems: 114
+          items: { $ref: "#/components/schemas/SurahProgress" }
+    SurahDetail:
+      type: object
+      required:
+        - surah
+        - can_assess
+        - covered_ranges
+        - assessment_suggested
+        - assessments
+        - recitations
+        - next_cursor
+      properties:
+        surah: { $ref: "#/components/schemas/SurahProgress" }
+        can_assess:
+          type: boolean
+          description: True only for a current teacher of a current student in an unarchived circle
+        covered_ranges:
+          type: array
+          items:
+            type: object
+            required: [from_ayah, to_ayah]
+            properties: { from_ayah: { type: integer }, to_ayah: { type: integer } }
+        assessment_suggested:
+          type: boolean
+          description: Always false unless the caller may assess
+        assessments: { type: array, items: { $ref: "#/components/schemas/Assessment" } }
+        recitations: { type: array, items: { $ref: "#/components/schemas/Recitation" } }
+        next_cursor: { type: string, nullable: true }
+    DivisionCoverageList:
+      type: object
+      required: [level, data]
+      properties:
+        level: { type: string, enum: [juz, hizb, rub] }
+        data:
+          type: array
+          items:
+            type: object
+            required: [number, name_arabic, ayah_count, covered_ayahs, coverage_percent]
+            properties:
+              number: { type: integer }
+              name_arabic: { type: string, nullable: true, description: Juz only }
+              ayah_count: { type: integer }
+              covered_ayahs: { type: integer, minimum: 0 }
+              coverage_percent: { type: number, minimum: 0, maximum: 100 }
+    SessionHistoryItem:
+      type: object
+      required:
+        - session_id
+        - circle_id
+        - circle_name
+        - started_at
+        - attendance_status
+        - attended
+        - practiced
+        - recitations
+      properties:
+        session_id: { type: string, format: uuid }
+        circle_id: { type: string, format: uuid }
+        circle_name: { type: string }
+        started_at: { type: string, format: date-time }
+        attendance_status:
+          nullable: true
+          allOf: [{ $ref: "#/components/schemas/AttendanceStatus" }]
+          description: Null when not recorded or not shared
+        attended: { type: boolean, nullable: true }
+        practiced: { type: boolean }
+        recitations: { type: array, items: { $ref: "#/components/schemas/Recitation" } }
+    SessionHistoryPage:
+      type: object
+      required: [data, next_cursor]
+      properties:
+        data: { type: array, items: { $ref: "#/components/schemas/SessionHistoryItem" } }
+        next_cursor: { type: string, nullable: true }
+    CircleHistoryPage:
+      type: object
+      required: [data, next_cursor]
+      properties:
+        data:
+          type: array
+          items:
+            type: object
+            required:
+              - circle_id
+              - circle_name
+              - is_active_member
+              - attended_sessions
+              - practiced_sessions
+              - last_session_at
+            properties:
+              circle_id: { type: string, format: uuid }
+              circle_name: { type: string }
+              is_active_member: { type: boolean }
+              attended_sessions: { type: integer, minimum: 0 }
+              practiced_sessions:
+                type: integer
+                minimum: 0
+                description: Attended sessions with a completed recitation
+              last_session_at: { type: string, format: date-time, nullable: true }
+        next_cursor: { type: string, nullable: true }
+    StatsTotals:
+      type: object
+      required: [attendance, attendance_counts, practice, recited_ayahs, recitation_count]
+      properties:
+        attendance: { $ref: "#/components/schemas/Rate" }
+        attendance_counts: { $ref: "#/components/schemas/AttendanceCounts" }
+        practice: { $ref: "#/components/schemas/Rate" }
+        recited_ayahs: { type: integer, minimum: 0 }
+        recitation_count: { type: integer, minimum: 0 }
+    ProgressStats:
+      type: object
+      required: [period, timezone, from_date, to_date, totals, buckets]
+      properties:
+        period: { type: string, enum: [week, month] }
+        timezone: { type: string }
+        from_date: { type: string, format: date }
+        to_date: { type: string, format: date }
+        totals: { $ref: "#/components/schemas/StatsTotals" }
+        buckets:
+          type: array
+          items:
+            type: object
+            required:
+              - bucket_start
+              - attendance
+              - attendance_counts
+              - practice
+              - recited_ayahs
+              - recitation_count
+            properties:
+              bucket_start: { type: string, format: date }
+              attendance: { $ref: "#/components/schemas/Rate" }
+              attendance_counts: { $ref: "#/components/schemas/AttendanceCounts" }
+              practice: { $ref: "#/components/schemas/Rate" }
+              recited_ayahs: { type: integer, minimum: 0 }
+              recitation_count: { type: integer, minimum: 0 }
+    CircleProgressSummary:
+      type: object
+      required: [circle_id, access_until, data]
+      properties:
+        circle_id: { type: string, format: uuid }
+        access_until: { type: string, format: date-time, nullable: true }
+        data:
+          type: array
+          items:
+            type: object
+            required:
+              - student_id
+              - display_name
+              - is_active_member
+              - attendance
+              - practice
+              - last_practiced_at
+              - support_flag
+              - sessions_without_recitation
+            properties:
+              student_id: { type: string, format: uuid }
+              display_name: { type: string }
+              is_active_member: { type: boolean, nullable: true, description: Null for former staff }
+              attendance: { $ref: "#/components/schemas/Rate" }
+              practice: { $ref: "#/components/schemas/Rate" }
+              last_practiced_at: { type: string, format: date-time, nullable: true }
+              support_flag: { type: boolean, nullable: true, description: Null for former staff }
+              sessions_without_recitation:
+                type: integer
+                minimum: 0
+                nullable: true
+                description: Null for former staff
+    SurahInsights:
+      type: object
+      required: [circle_id, data]
+      properties:
+        circle_id: { type: string, format: uuid }
+        data:
+          type: array
+          items:
+            type: object
+            required:
+              - surah_id
+              - surah_name_arabic
+              - surah_name_transliterated
+              - weak_grade_count
+              - student_count
+            properties:
+              surah_id: { type: integer }
+              surah_name_arabic: { type: string }
+              surah_name_transliterated: { type: string }
+              weak_grade_count: { type: integer, minimum: 0 }
+              student_count: { type: integer, minimum: 0 }
+    QuranDivisions:
+      type: object
+      required: [juz_names, segments]
+      properties:
+        juz_names: { type: array, minItems: 30, maxItems: 30, items: { type: string } }
+        segments:
+          type: array
+          items:
+            type: object
+            required:
+              - surah_id
+              - surah_name_arabic
+              - surah_name_transliterated
+              - from_ayah
+              - to_ayah
+              - juz
+              - hizb
+              - rub
+            properties:
+              surah_id: { type: integer }
+              surah_name_arabic: { type: string }
+              surah_name_transliterated: { type: string }
+              from_ayah: { type: integer }
+              to_ayah: { type: integer }
+              juz: { type: integer, minimum: 1, maximum: 30 }
+              hizb: { type: integer, minimum: 1, maximum: 60 }
+              rub: { type: integer, minimum: 1, maximum: 240 }
+    ExcuseTarget:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [session_id]
+          properties: { session_id: { type: string, format: uuid } }
+        - type: object
+          additionalProperties: false
+          required: [schedule_id, original_local_date]
+          properties:
+            schedule_id: { type: string, format: uuid }
+            original_local_date: { type: string, format: date }
+    ExcuseRequest:
+      type: object
+      required:
+        - id
+        - circle_id
+        - circle_name
+        - session_title
+        - starts_at
+        - is_applicable
+        - attendance_status
+        - student_id
+        - student_name
+        - target
+        - reason
+        - status
+        - version
+        - submitted_at
+        - decisions
+      properties:
+        id: { type: string, format: uuid }
+        circle_id: { type: string, format: uuid }
+        circle_name: { type: string }
+        session_title: { type: string, nullable: true }
+        starts_at:
+          type: string
+          format: date-time
+          nullable: true
+          description: Null for an ad hoc session that has not started
+        is_applicable:
+          type: boolean
+          description: False when the occurrence was cancelled or removed by a schedule edit
+        attendance_status:
+          nullable: true
+          allOf: [{ $ref: "#/components/schemas/AttendanceStatus" }]
+          description: Null until the session is finalized
+        student_id: { type: string, format: uuid }
+        student_name: { type: string }
+        target: { $ref: "#/components/schemas/ExcuseTarget" }
+        reason: { type: string, nullable: true, description: Null after account closure }
+        status: { $ref: "#/components/schemas/ExcuseStatus" }
+        version: { type: integer, format: int64 }
+        submitted_at: { type: string, format: date-time }
+        decisions:
+          type: array
+          items:
+            type: object
+            required: [decision, decided_at, decided_by_name]
+            properties:
+              decision: { type: string, enum: [approved, rejected] }
+              decided_at: { type: string, format: date-time }
+              decided_by_name: { type: string }

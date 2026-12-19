@@ -34,6 +34,7 @@ type progressReaderStub struct {
 	scope         progress.Scope
 	filter        progress.SessionFilter
 	page          progress.Page
+	stats         progress.StatsFilter
 	activeOnly    bool
 	requestedID   string
 	requestedSura int
@@ -73,12 +74,44 @@ func (s *progressReaderStub) CircleHistory(_ context.Context, scope progress.Sco
 	return progress.CircleHistoryPage{Data: []progress.CircleHistoryItem{{CircleID: progressTestUUID}}}, s.err
 }
 
-func serveProgress(reader progress.StudentReader, path string, authenticated bool) *httptest.ResponseRecorder {
+func (s *progressReaderStub) Stats(_ context.Context, scope progress.Scope, filter progress.StatsFilter) (progress.Stats, error) {
+	s.scope, s.stats = scope, filter
+	return progress.Stats{Buckets: []progress.StatsBucket{{}}}, s.err
+}
+
+func (s *progressReaderStub) CircleSummary(context.Context, progress.CircleScope) (progress.CircleSummary, error) {
+	return progress.CircleSummary{Data: []progress.CircleStudent{{StudentID: progressTestUUID}}}, s.err
+}
+
+func (s *progressReaderStub) SurahInsights(context.Context, progress.CircleScope) (progress.SurahInsights, error) {
+	return progress.SurahInsights{Data: []progress.SurahInsight{{SurahID: 1}}}, s.err
+}
+
+// progressDeps are the handler's collaborators; nil means an allowing stub.
+type progressDeps struct {
+	reader   *progressReaderStub
+	access   *progressAccessStub
+	assessor *progressAssessorStub
+}
+
+func serveProgress(reader *progressReaderStub, path string, authenticated bool) *httptest.ResponseRecorder {
+	return serveProgressRequest(progressDeps{reader: reader}, httptest.NewRequest(http.MethodGet, "/api/v1/students/me"+path, nil), authenticated)
+}
+
+func serveProgressRequest(deps progressDeps, req *http.Request, authenticated bool) *httptest.ResponseRecorder {
+	if deps.reader == nil {
+		deps.reader = &progressReaderStub{}
+	}
+	if deps.access == nil {
+		deps.access = &progressAccessStub{}
+	}
+	if deps.assessor == nil {
+		deps.assessor = &progressAssessorStub{}
+	}
 	router := api.NewRouter(api.MiddlewareSet{
 		Auth:            middleware.NewAuthMiddleware(&alwaysOKVerifier{}, auth.NewSessionService(30*24*time.Hour), &stubSessionRepo{sessionID: testSessionID, userID: testLocalUserID}),
-		ProgressHandler: progress.NewHandler(reader),
+		ProgressHandler: progress.NewHandler(deps.reader, deps.access, deps.assessor),
 	})
-	req := httptest.NewRequest(http.MethodGet, "/api/v1/students/me"+path, nil)
 	if authenticated {
 		req.Header.Set(httpconst.HeaderAuthorization, bearerValid)
 		req.Header.Set(httpconst.HeaderSessionID, testSessionID)
@@ -220,7 +253,7 @@ func TestStudentProgress_MapsFailures(t *testing.T) {
 	previous := slog.Default()
 	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
 	t.Cleanup(func() { slog.SetDefault(previous) })
-	paths := []string{"/progress", "/progress/surahs/1", "/recitations/" + progressTestUUID, "/sessions/history", "/circles/history"}
+	paths := []string{"/progress", "/progress/surahs/1", "/recitations/" + progressTestUUID, "/sessions/history", "/circles/history", "/progress/stats"}
 	for _, path := range paths {
 		if rec := serveProgress(&progressReaderStub{}, path, false); rec.Code != http.StatusUnauthorized {
 			t.Errorf("%s without a session: status %d, want 401", path, rec.Code)

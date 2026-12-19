@@ -42,9 +42,18 @@ const (
 	routeSessionAttendanceCorrect    = apirouter.RouteSessionAttendanceCorrect
 
 	// F-007 student progress.
-	routeMyProgressGet        = apirouter.RouteMyProgressGet
-	routeMySurahProgressGet   = apirouter.RouteMySurahProgressGet
-	routeMyRecitationGet      = apirouter.RouteMyRecitationGet
-	routeMySessionsHistoryGet = apirouter.RouteMySessionsHistoryGet
-	routeMyCirclesHistoryGet  = apirouter.RouteMyCirclesHistoryGet
+	routeMyProgressGet          = apirouter.RouteMyProgressGet
+	routeMySurahProgressGet     = apirouter.RouteMySurahProgressGet
+	routeMyRecitationGet        = apirouter.RouteMyRecitationGet
+	routeMySessionsHistoryGet   = apirouter.RouteMySessionsHistoryGet
+	routeMyCirclesHistoryGet    = apirouter.RouteMyCirclesHistoryGet
+	routeMyProgressStatsGet     = apirouter.RouteMyProgressStatsGet
+	routeFormerStaffCirclesGet  = apirouter.RouteFormerStaffCirclesGet
+	routeCircleProgressGet      = apirouter.RouteCircleProgressGet
+	routeCircleSurahInsightsGet = apirouter.RouteCircleSurahInsightsGet
+	routeCircleUserProgressGet  = apirouter.RouteCircleUserProgressGet
+	routeCircleUserSessionsGet  = apirouter.RouteCircleUserSessionsGet
+	routeCircleUserSurahGet     = apirouter.RouteCircleUserSurahGet
+	routeCircleUserStatsGet     = apirouter.RouteCircleUserStatsGet
+	routeSurahAssessmentCreate  = apirouter.RouteSurahAssessmentCreate
 )

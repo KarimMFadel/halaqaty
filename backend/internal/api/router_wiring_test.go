@@ -94,7 +94,7 @@ type wiringModerationService struct{ called bool }
 type wiringAttendanceCommands struct{}
 
 // wiringProgressReader serves only the map; the limiter test needs no other read.
-type wiringProgressReader struct{ progress.StudentReader }
+type wiringProgressReader struct{ progress.ScopedReader }
 
 func (wiringProgressReader) Map(context.Context, progress.Scope) (progress.QuranMap, error) {
 	return progress.QuranMap{}, nil
@@ -182,7 +182,7 @@ func fullWiringMiddlewareSet(authMW *middleware.AuthMiddleware, extras ...func(*
 		ScheduleHandler:   scheduling.NewScheduleHandler(nil),
 		CalendarHandler:   scheduling.NewCalendarHandler(nil, nil, nil),
 		AttendanceHandler: attendance.NewHandler(wiringAttendanceCommands{}),
-		ProgressHandler:   progress.NewHandler(wiringProgressReader{}),
+		ProgressHandler:   progress.NewHandler(wiringProgressReader{}, nil, nil),
 		// Nil store: the handler still registers the routes; the store
 		// guard inside each method serves the not-configured 500.
 		NotificationHandler: notifications.NewHandler(nil, nil),
@@ -268,6 +268,15 @@ func TestRegisterRoutes_EveryProtectedRouteRejectsUnauthenticatedRequests(t *tes
 		{http.MethodGet, "/api/v1/students/me/recitations/" + wiringEntryID},
 		{http.MethodGet, "/api/v1/students/me/sessions/history"},
 		{http.MethodGet, "/api/v1/students/me/circles/history"},
+		{http.MethodGet, "/api/v1/students/me/progress/stats"},
+		{http.MethodGet, "/api/v1/progress/former-circles"},
+		{http.MethodGet, "/api/v1/circles/" + wiringCircleID + "/progress"},
+		{http.MethodGet, "/api/v1/circles/" + wiringCircleID + "/surah-insights"},
+		{http.MethodGet, "/api/v1/circles/" + wiringCircleID + "/progress/" + wiringOtherUserID},
+		{http.MethodGet, "/api/v1/circles/" + wiringCircleID + "/progress/" + wiringOtherUserID + "/sessions"},
+		{http.MethodGet, "/api/v1/circles/" + wiringCircleID + "/progress/" + wiringOtherUserID + "/surahs/1"},
+		{http.MethodGet, "/api/v1/circles/" + wiringCircleID + "/progress/" + wiringOtherUserID + "/stats"},
+		{http.MethodPost, "/api/v1/circles/" + wiringCircleID + "/progress/" + wiringOtherUserID + "/surahs/1/assessments"},
 		{http.MethodGet, "/api/v1/notifications"},
 		{http.MethodPut, "/api/v1/notifications/" + wiringEntryID + "/read"},
 		{http.MethodPut, "/api/v1/notifications/read-all"},

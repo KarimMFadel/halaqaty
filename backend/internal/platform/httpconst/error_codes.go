@@ -142,9 +142,12 @@ const (
 	FieldEffectiveLocalDate = "effective_local_date"
 	FieldConfirmOverlaps    = "confirm_overlaps"
 
-	// Progress query parameters (F-007), named as in the canonical contract.
+	// Progress parameters (F-007), named as in the canonical contract.
 	FieldActiveOnly    = "active_only"
 	FieldPracticedOnly = "practiced_only"
 	FieldFromDate      = "from_date"
 	FieldToDate        = "to_date"
+	FieldScope         = "scope"
+	FieldPeriod        = "period"
+	FieldOutcome       = "outcome"
 )

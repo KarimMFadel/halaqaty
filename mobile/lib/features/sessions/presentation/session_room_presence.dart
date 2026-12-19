@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:halaqaty_mobile/features/sessions/application/session_room_controller.dart';
+import 'package:halaqaty_mobile/features/sessions/presentation/last_manager_dialog.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/session_ui_labels.dart';
 
 /// Ties live audio to the room being on screen (XF-005): going back or losing
@@ -11,10 +12,15 @@ class SessionRoomPresence extends StatefulWidget {
   const SessionRoomPresence({
     super.key,
     required this.controller,
+    required this.managesRoom,
     required this.child,
   });
 
   final SessionRoomController controller;
+
+  /// Whether this person runs the open room, so going back first checks if
+  /// they would leave it without a teacher or supervisor.
+  final bool managesRoom;
   final Widget child;
 
   @override
@@ -56,13 +62,22 @@ class _SessionRoomPresenceState extends State<SessionRoomPresence> {
 
   @override
   Widget build(BuildContext context) => PopScope(
+        canPop: !widget.managesRoom,
         onPopInvokedWithResult: (didPop, _) {
-          if (!didPop) return;
+          if (!didPop) {
+            unawaited(_checkThenPop());
+            return;
+          }
           _wasPopped = true;
           unawaited(widget.controller.leave());
         },
         child: widget.child,
       );
+
+  Future<void> _checkThenPop() async {
+    final mayLeave = await confirmManagerLeaving(context, widget.controller);
+    if (mayLeave && mounted) Navigator.of(context).pop();
+  }
 }
 
 /// Closes an open or opening microphone before the room is hidden and says so

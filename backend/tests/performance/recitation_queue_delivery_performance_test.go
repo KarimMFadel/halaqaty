@@ -44,7 +44,7 @@ func TestRecitationQueueDeliveryPerformance_SC008(t *testing.T) {
 	server := httptest.NewServer(hub)
 	defer server.Close()
 
-	conn, _ := sc008Subscribe(t, ctx, server.URL, tickets, f.studentID, f.sessionID)
+	conn, _ := sc008Subscribe(t, ctx, f.pool, server.URL, tickets, f.studentID, f.sessionID)
 	defer conn.Close()
 	queueMetrics := new(metrics.QueueMetrics)
 	dispatcher := queue.NewOutboxDispatcher(repo, projector, queueMetrics, nil, nil, nil)
@@ -88,7 +88,7 @@ func TestRecitationQueueDeliveryPerformance_SC008(t *testing.T) {
 		t.Fatalf("dispatch disconnected-client mutation: %v", err)
 	}
 	currentVersion := sc008RoundVersion(t, f.pool, f.sessionID)
-	recovered, state := sc008Subscribe(t, ctx, server.URL, tickets, f.studentID, f.sessionID)
+	recovered, state := sc008Subscribe(t, ctx, f.pool, server.URL, tickets, f.studentID, f.sessionID)
 	defer recovered.Close()
 	if got := sc008PayloadVersion(t, state); got != currentVersion {
 		t.Fatalf("reconnected queue state version=%d, want durable version=%d", got, currentVersion)
@@ -261,14 +261,22 @@ func (sc008NoopMediaGateway) IssueConnection(context.Context, sessions.MediaRoom
 func (sc008NoopMediaGateway) MuteParticipant(context.Context, sessions.MediaRoomRef, string) error {
 	return nil
 }
+func (sc008NoopMediaGateway) ListParticipants(context.Context, sessions.MediaRoomRef) ([]string, error) {
+	return nil, nil
+}
 func (sc008NoopMediaGateway) MuteAll(context.Context, sessions.MediaRoomRef) error { return nil }
 func (sc008NoopMediaGateway) RemoveParticipant(context.Context, sessions.MediaRoomRef, string) error {
 	return nil
 }
 
-func sc008Subscribe(t *testing.T, ctx context.Context, serverURL string, tickets *realtime.TicketService, userID, sessionID string) (*websocket.Conn, map[string]any) {
+func sc008Subscribe(t *testing.T, ctx context.Context, pool *pgxpool.Pool, serverURL string, tickets *realtime.TicketService, userID, sessionID string) (*websocket.Conn, map[string]any) {
 	t.Helper()
-	ticket, err := tickets.Issue(ctx, userID)
+	var backendSessionID string
+	if err := pool.QueryRow(context.Background(), `INSERT INTO user_sessions (user_id, last_activity_at, expires_at)
+		VALUES ($1::uuid, NOW(), NOW() + INTERVAL '1 hour') RETURNING session_id::text`, userID).Scan(&backendSessionID); err != nil {
+		t.Fatalf("seed backend session: %v", err)
+	}
+	ticket, err := tickets.IssueForSession(ctx, userID, backendSessionID)
 	if err != nil {
 		t.Fatalf("issue authorized realtime ticket: %v", err)
 	}

@@ -70,7 +70,7 @@ A participant sees understandable connection and error states and can recover fr
 - An ad-hoc session appears in circle session-card discovery while `scheduled` or `active`; only `active` sessions can be joined, and starting is an explicit teacher/supervisor action.
 - Duplicate start, join, end, webhook, reconnect, and hand-state deliveries converge to one durable result.
 - A provider timeout or partial create/close failure leaves the session non-joinable until reconciliation reaches a safe state; orphaned rooms are closed using the stable opaque room reference and the shared session lock.
-- A session ends at four hours, or after thirty minutes empty, and preserves history without retaining credentials or recording media.
+- A session ends at four hours, or after five minutes empty, and preserves history without retaining credentials or recording media.
 - Video publishing, screen sharing, recording, cross-circle joins, credential reuse, and student audio publishing outside a future F-003 reciter turn are rejected.
 
 ## Requirements
@@ -85,7 +85,7 @@ A participant sees understandable connection and error states and can recover fr
 - **FR-006**: The LiveKit-backed MVP MUST be audio-only: every connection forbids video publishing, and F-005 exposes no video, camera, screen-share, or recording control.
 - **FR-007**: Teacher connections MUST have audio publishing and required moderation authority; student connections MUST subscribe but not publish audio or video. Only the future F-003 reciter control may grant a student temporary audio publishing.
 - **FR-008**: Quran-recitation media configuration MUST use Opus at 48 kbps or higher and disable noise suppression, automatic gain control, and echo cancellation where the platform permits.
-- **FR-009**: The system MUST enforce a maximum of 50 concurrently present participants, four-hour session duration, and a 30-minute idle timeout after the final participant leaves.
+- **FR-009**: The system MUST enforce a maximum of 50 concurrently present participants, four-hour session duration, and a five-minute idle timeout while nobody is present.
 - **FR-010**: The system MUST persist authoritative join, leave, reconnect, current-presence, participant-count, removal, and standalone hand-raise facts for every active participant, sufficient for later queue ordering and attendance policy, without evaluating attendance or creating queue behavior.
 - **FR-011**: The system MUST provide an authenticated realtime connection model with heartbeat, reconnect, topic authorization, authorization revalidation, at-least-once delivery, and idempotent client/server handling for `session.*` events and hand commands.
 - **FR-012**: The realtime authorization model MUST use `POST /api/v1/realtime/tickets` to issue a generic authenticated ticket for all currently eligible circle topics. Session-topic access MUST be added only after an authorized session join and revalidated by the WebSocket hub. F-004 may reuse circle topics without requiring an active live session.
@@ -141,3 +141,4 @@ A participant sees understandable connection and error states and can recover fr
 5. F-005 creates ad-hoc sessions only; F-006 owns scheduled-session creation.
 6. Lock blocks new joins but permits eligible pre-lock participants to reconnect; every active participant may raise or lower a hand.
 7. Automatic end records `duration_limit` or `idle_timeout` with no human attribution; circle topics use generic tickets and session topics require a successful join.
+8. **Amendment (Karim, 2026-12-19), departures and endings.** The idle timeout is five minutes instead of thirty, so a short network drop does not end a class. It also applies when nobody ever connected. Departures are recorded from the application's own leave request and by comparing recorded presence with who is connected; a provider event is only a hint, so duplicate, late, out-of-order, or missed events converge. When the provider cannot be reached, a session is never treated as empty, but the four-hour limit still applies. The last present teacher or supervisor who leaves chooses between ending for everyone and leaving only, and sees how many students are present; if they only leave, or lose connection, students continue. Leaving is never blocked by an error. No countdown is shown. An ended planned session cannot be restarted.

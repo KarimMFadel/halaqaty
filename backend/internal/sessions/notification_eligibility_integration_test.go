@@ -46,6 +46,16 @@ func TestLifecycleNotificationEligibilityRecheck(t *testing.T) {
 	}
 	check(notifications.EventSessionStarted, true)
 	check(notifications.EventSessionEnded, true)
+	setArchived := func(archived bool) {
+		t.Helper()
+		if _, err := repo.pool.Exec(ctx, `UPDATE circles SET is_archived=$2 WHERE id=$1`, circle, archived); err != nil {
+			t.Fatal(err)
+		}
+	}
+	setArchived(true)
+	check(notifications.EventSessionStarted, false)
+	check(notifications.EventSessionEnded, false)
+	setArchived(false)
 	if _, err := repo.pool.Exec(ctx, `UPDATE session_participant_presence SET removed_at=NOW() WHERE session_id=$1 AND user_id=$2`, session.ID, student); err != nil {
 		t.Fatal(err)
 	}

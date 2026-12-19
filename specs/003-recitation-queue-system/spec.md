@@ -273,7 +273,12 @@ progress/practice record result; skip and approved opt-out must result in none.
   FR-013 audited correction flow, with no separate post-completion workflow.
   Grade and note visibility MUST follow the session policy: default
   `managers_and_student`, or `all_participants`. The graded student MUST always
-  see their own grade and note. A grade records
+  see their own grade and note in any queue they may read. A student removed
+  from the session loses queue reads, live queue events, and queue and grade
+  pushes for that session, including their own grade there, even while still a
+  circle member; losing the connection is not a removal. Once a circle is
+  archived, live queue events stop for everyone, including on open
+  connections, while members keep their existing REST reads. A grade records
   pedagogical assessment and MUST NOT prevent an authorized manager from
   advancing, resetting, or ending the session.
 - **FR-008**: Only a completed queue entry MAY create a durable

@@ -18,7 +18,7 @@ const (
 )
 
 // SpeakRequestNotifier delivers one live event to one participant of a session.
-type SpeakRequestNotifier func(sessionID, userID string, payload map[string]any) error
+type SpeakRequestNotifier func(ctx context.Context, sessionID, userID string, payload map[string]any) error
 
 // speakRequestLimiter remembers recent requests per session participant. State
 // is per process, like the chat send limiter.
@@ -108,7 +108,7 @@ func (s *Service) RequestToSpeak(ctx context.Context, actorID, sessionID, target
 	if !ok {
 		return ErrSpeakRequestLimited
 	}
-	if err := s.notifySpeakRequest(sess.ID, targetID, map[string]any{
+	if err := s.notifySpeakRequest(ctx, sess.ID, targetID, map[string]any{
 		"type":        sessionEventSpeakRequested,
 		"event_id":    uuid.NewString(),
 		"occurred_at": now.UTC().Format(time.RFC3339),

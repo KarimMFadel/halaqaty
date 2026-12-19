@@ -25,6 +25,9 @@ type SessionMediaGateway interface {
 	// userID with exactly the granted entitlements. On failure it returns an
 	// error and never a partial connection (FR-017).
 	IssueConnection(ctx context.Context, roomRef MediaRoomRef, userID string, grants MediaGrants) (MediaConnection, error)
+	// ListParticipants returns the user IDs connected to the room right now. A
+	// room the provider no longer has is empty, not an error.
+	ListParticipants(ctx context.Context, roomRef MediaRoomRef) ([]string, error)
 	// MuteParticipant mutes the active audio of one connected participant.
 	MuteParticipant(ctx context.Context, roomRef MediaRoomRef, userID string) error
 	// MuteAll mutes the active audio of every connected participant.

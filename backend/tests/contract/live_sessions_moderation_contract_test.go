@@ -223,6 +223,9 @@ func (g *modGatewayStub) MuteParticipant(_ context.Context, _ sessions.MediaRoom
 	g.muted = append(g.muted, userID)
 	return nil
 }
+func (g *modGatewayStub) ListParticipants(context.Context, sessions.MediaRoomRef) ([]string, error) {
+	return nil, nil
+}
 func (g *modGatewayStub) MuteAll(_ context.Context, _ sessions.MediaRoomRef) error {
 	g.muteAll++
 	return nil
@@ -407,7 +410,7 @@ func TestModerationSpeakRequestContract(t *testing.T) {
 	_, gw, svc, handler := newModerationFixture()
 	created := startModeratedSession(t, svc)
 	var asked []string
-	svc.SetSpeakRequestNotifier(func(_, userID string, _ map[string]any) error {
+	svc.SetSpeakRequestNotifier(func(_ context.Context, _, userID string, _ map[string]any) error {
 		asked = append(asked, userID)
 		return nil
 	})

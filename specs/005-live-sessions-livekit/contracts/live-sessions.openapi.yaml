@@ -98,6 +98,37 @@ paths:
         '422': { $ref: '#/components/responses/Error' }
         '429': { $ref: '#/components/responses/Error' }
         '500': { $ref: '#/components/responses/Error' }
+  /sessions/{sessionId}/leave:
+    post:
+      tags: [Sessions]
+      operationId: leaveSession
+      summary: Leave a session
+      description: Record that the caller left. It never requires current membership and is safe to repeat. With ask_if_last_manager, the last present teacher or supervisor is not recorded as left (left is false), so the client can ask whether to end the session for everyone.
+      parameters: [{ $ref: '#/components/parameters/SessionId' }]
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                ask_if_last_manager: { type: boolean, default: false }
+      responses:
+        '200':
+          description: Whether the caller left, or how many others would stay without a teacher or supervisor
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [left, others_present]
+                properties:
+                  left: { type: boolean }
+                  others_present: { type: integer, minimum: 0, maximum: 50 }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
+        '500': { $ref: '#/components/responses/Error' }
   /sessions/{sessionId}/lock:
     post:
       tags: [Sessions]

@@ -179,6 +179,9 @@ func (g *sessionGatewayStub) CloseRoom(_ context.Context, _ sessions.MediaRoomRe
 func (g *sessionGatewayStub) MuteParticipant(_ context.Context, _ sessions.MediaRoomRef, _ string) error {
 	return nil
 }
+func (g *sessionGatewayStub) ListParticipants(context.Context, sessions.MediaRoomRef) ([]string, error) {
+	return nil, nil
+}
 func (g *sessionGatewayStub) MuteAll(_ context.Context, _ sessions.MediaRoomRef) error { return nil }
 func (g *sessionGatewayStub) RemoveParticipant(_ context.Context, _ sessions.MediaRoomRef, _ string) error {
 	return nil

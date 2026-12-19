@@ -157,7 +157,7 @@ func TestHub_ChatTypingCommandUsesChatHandlerWithoutChangingSessionCommands(t *t
 			"type":    "session.hand_raised",
 			"payload": map[string]any{"session_id": sessionID, "participant_id": userID, "command": command},
 		}, nil
-	})
+	}, allowAllRecipients)
 	received := make(chan ChatCommand, 1)
 	hub.SetChatCommandHandler(func(_ context.Context, command ChatCommand) error {
 		received <- command

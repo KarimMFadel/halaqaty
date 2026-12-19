@@ -113,9 +113,10 @@ type optOutDecisionRequest struct {
 	ExpectedEntryVersion int64               `json:"expected_entry_version"`
 }
 
-// GetQueue returns the current queue projection allowed for the caller.
+// GetQueue returns the current queue projection allowed for the caller. A student
+// removed from the session may no longer read it.
 func (h *Handler) GetQueue(w http.ResponseWriter, r *http.Request) {
-	sessionID, actorID, manager, ok := h.authorize(w, r, false)
+	sessionID, actorID, manager, ok := h.authorizeRole(w, r, false, h.repo.QueueReaderRole)
 	if !ok {
 		return
 	}
@@ -602,6 +603,12 @@ func (h *Handler) replayState(w http.ResponseWriter, r *http.Request, receipt *C
 }
 
 func (h *Handler) authorize(w http.ResponseWriter, r *http.Request, managerRequired bool) (string, string, bool, bool) {
+	return h.authorizeRole(w, r, managerRequired, h.repo.SessionRole)
+}
+
+// authorizeRole authorizes the caller by the role loadRole returns for the
+// session and user; an empty role is forbidden.
+func (h *Handler) authorizeRole(w http.ResponseWriter, r *http.Request, managerRequired bool, loadRole func(context.Context, string, string) (string, error)) (string, string, bool, bool) {
 	sessionID, ok := pathUUID(w, r, "sessionId", "session_id")
 	if !ok {
 		return "", "", false, false
@@ -611,7 +618,7 @@ func (h *Handler) authorize(w http.ResponseWriter, r *http.Request, managerRequi
 		phttp.WriteError(w, httpconst.ErrorCodeUnauthorized, httpconst.ErrorMessageUnauthorized, http.StatusUnauthorized)
 		return "", "", false, false
 	}
-	role, err := h.repo.SessionRole(r.Context(), sessionID, principal.UserID)
+	role, err := loadRole(r.Context(), sessionID, principal.UserID)
 	if err != nil {
 		writeQueueError(w, err)
 		return "", "", false, false

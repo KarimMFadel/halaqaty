@@ -7,6 +7,7 @@ const (
 	routeCircleSessionsCreate     = apirouter.RouteCircleSessionsCreate
 	routeSessionStart             = apirouter.RouteSessionStart
 	routeSessionJoin              = apirouter.RouteSessionJoin
+	routeSessionLeave             = apirouter.RouteSessionLeave
 	routeSessionEnd               = apirouter.RouteSessionEnd
 	routeSessionLock              = apirouter.RouteSessionLock
 	routeSessionParticipantsGet   = apirouter.RouteSessionParticipantsGet

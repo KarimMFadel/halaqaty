@@ -186,6 +186,7 @@ func main() {
 			os.Exit(1)
 		}
 		sessionReconciler.SetAttendanceFinalizer(attendanceRepo)
+		sessionReconciler.SetActiveSessionSettler(liveSessionService)
 		sessionTopicAuthorizer = liveSessionService
 		sessionHandler = sessions.NewHandler(liveSessionService)
 		sessionHandler.SetWebhookVerifier(liveVerifier)
@@ -223,15 +224,9 @@ func main() {
 	if liveSessionService != nil {
 		liveSessionService.SetQueueObserver(sessions.NewBoundedQueueObserver(queue.NewSessionObserver(queueRounds, queueConvergence), 0))
 		realtimeHub.SetSessionSnapshotProvider(liveSessionService.RealtimeSnapshot)
-		realtimeHub.SetSessionCommandHandler(liveSessionService.HandleRealtimeCommand)
-		liveSessionService.SetSpeakRequestNotifier(func(sessionID, userID string, payload map[string]any) error {
-			topic, err := realtime.NewSessionTopic(sessionID)
-			if err != nil {
-				return err
-			}
-			// No hub event ID: each request is new, so there is nothing to deduplicate.
-			return realtimeHub.SendToUser(topic, userID, "", payload)
-		})
+		realtimeHub.SetSessionCommandHandler(liveSessionService.HandleRealtimeCommand, queueProjector.AuthorizeSessionRecipients)
+		liveSessionService.SetSpeakRequestNotifier(speakRequestNotifier(realtimeHub, queueProjector.AuthorizeSessionRecipients))
+		liveSessionService.SetSessionEndedNotifier(sessionEndedNotifier(realtimeHub, queueProjector.AuthorizeSessionRecipients))
 	}
 
 	// ── Chat (F-004 US1) ──────────────────────────────────────────────────────
@@ -356,6 +351,9 @@ func main() {
 				kind = "queue.your_turn"
 			}
 			return queueRepo.PromptOccurrenceEligible(ctx, intent.SourceEventID, intent.UserID.String(), intent.SourceRef.ID.String(), kind)
+		}
+		if intent.Type == notifications.EventGradePosted {
+			return queueRepo.GradeNotificationEligible(ctx, intent)
 		}
 		if intent.Type == notifications.EventGroupMessage || intent.Type == notifications.EventPrivateMessage {
 			return chatRepo.NotificationEligibilityRecheck(ctx, intent)

@@ -13,6 +13,7 @@ import 'package:halaqaty_mobile/features/sessions/application/queue_controller.d
 import 'package:halaqaty_mobile/features/sessions/application/session_room_controller.dart';
 import 'package:halaqaty_mobile/features/sessions/data/queue_api_client.dart';
 import 'package:halaqaty_mobile/features/sessions/domain/session_models.dart';
+import 'package:halaqaty_mobile/features/sessions/presentation/last_manager_dialog.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/microphone_control.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/queue/queue_manager_panel.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/queue/queue_student_panel.dart';
@@ -37,8 +38,11 @@ class SessionRoomScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final controller =
         ref.watch(sessionRoomControllerProvider(sessionId).notifier);
+    final managesRoom = ref.watch(
+        sessionRoomControllerProvider(sessionId).select(_managesOpenRoom));
     return SessionRoomPresence(
       controller: controller,
+      managesRoom: managesRoom,
       child: SpeakRequestHost(
         sessionId: sessionId,
         child: _buildRoom(context, ref, controller),
@@ -70,7 +74,20 @@ class SessionRoomScreen extends ConsumerWidget {
     final rtl = Directionality.of(context) == TextDirection.rtl;
     final circleId = state.connection?.session.circleId;
     return Scaffold(
-      appBar: AppBar(title: Text(rtl ? SessionUiLabels.title : 'Live session')),
+      appBar: AppBar(
+        title: Text(rtl ? SessionUiLabels.title : 'Live session'),
+        bottom: state.isDeparting
+            ? PreferredSize(
+                preferredSize: const Size.fromHeight(4),
+                child: Semantics(
+                  liveRegion: true,
+                  label: SessionUiLabels.waitingForServer(rtl),
+                  child: const LinearProgressIndicator(
+                      key: Key('sessionRoomDeparting')),
+                ),
+              )
+            : null,
+      ),
       body: LayoutBuilder(
           builder: (context, constraints) => Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -99,27 +116,36 @@ class SessionRoomScreen extends ConsumerWidget {
                               state: displayState,
                               rtl: rtl,
                               onRetry: controller.retry,
-                              onLeave: controller.leave,
+                              onLeave: () async {
+                                if (_managesOpenRoom(state) &&
+                                    !await confirmManagerLeaving(
+                                        context, controller)) {
+                                  return;
+                                }
+                                await controller.leave();
+                              },
                             ),
                             if (state.status == SessionRoomStatus.connected &&
                                 circleId != null)
                               Padding(
                                 padding: const EdgeInsets.only(top: 8),
                                 child: OutlinedButton(
-                                  onPressed: () {
-                                    closeMicrophoneForCover(
-                                        context, controller);
-                                    Navigator.of(context).push(
-                                      MaterialPageRoute<void>(
-                                        builder: (_) => SpeakRequestHost(
-                                          sessionId: sessionId,
-                                          isOverChat: true,
-                                          child: GroupChatScreen(
-                                              circleId: circleId),
-                                        ),
-                                      ),
-                                    );
-                                  },
+                                  onPressed: state.isDeparting
+                                      ? null
+                                      : () {
+                                          closeMicrophoneForCover(
+                                              context, controller);
+                                          Navigator.of(context).push(
+                                            MaterialPageRoute<void>(
+                                              builder: (_) => SpeakRequestHost(
+                                                sessionId: sessionId,
+                                                isOverChat: true,
+                                                child: GroupChatScreen(
+                                                    circleId: circleId),
+                                              ),
+                                            ),
+                                          );
+                                        },
                                   child: Text(rtl
                                       ? ChatUiLabels.title
                                       : ChatUiLabels.titleEn),
@@ -127,8 +153,8 @@ class SessionRoomScreen extends ConsumerWidget {
                               ),
                             // Action failures never render raw errors; the room stays connected.
                             if (state.actionErrorMessage != null)
-                              Text(
-                                  rtl
+                              _StatusAnnouncement(
+                                  label: rtl
                                       ? SessionUiLabels.actionFailed
                                       : 'Action failed',
                                   style: Theme.of(context)
@@ -445,7 +471,9 @@ class SessionRoomScreen extends ConsumerWidget {
                               const Divider(height: 32),
                               FilledButton.tonal(
                                 key: const Key('sessionRoomEndSession'),
-                                onPressed: controller.endSession,
+                                onPressed: state.isDeparting
+                                    ? null
+                                    : controller.endSession,
                                 style: FilledButton.styleFrom(
                                   backgroundColor: Theme.of(context)
                                       .colorScheme
@@ -552,7 +580,7 @@ class _RoomStatusSection extends StatelessWidget {
                   ),
                 FilledButton(
                   key: const Key('sessionRoomLeave'),
-                  onPressed: onLeave,
+                  onPressed: state.isDeparting ? null : onLeave,
                   child: Text(rtl ? SessionUiLabels.leave : 'Leave'),
                 ),
               ],
@@ -601,6 +629,14 @@ QueueEntry? _gradingEntry(QueueState? queue) {
   }
   return null;
 }
+
+/// Whether this person is a teacher or supervisor inside the room, including
+/// while reconnecting, so that leaving first checks who would stay.
+bool _managesOpenRoom(SessionRoomState state) =>
+    state.isModerator &&
+    (_showRoomControls(state) ||
+        (state.status == SessionRoomStatus.loading &&
+            state.connection != null));
 
 bool _showRoomControls(SessionRoomState state) =>
     state.status == SessionRoomStatus.connected ||

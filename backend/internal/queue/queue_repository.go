@@ -799,27 +799,50 @@ func (r *Repository) SessionRole(ctx context.Context, sessionID, userID string) 
 	return role, nil
 }
 
-// SessionRecipientRoles returns the current circle role of every user who may
-// still receive the session's events, keyed by user ID: active circle members
-// who were not removed from the session.
-func (r *Repository) SessionRecipientRoles(ctx context.Context, sessionID string) (map[string]string, error) {
-	rows, err := r.pool.Query(ctx, listSessionRecipientRolesQuery, sessionID)
+// QueueReaderRole returns the role under which a user may read the session's
+// queue: their current circle role, or an empty string for a non-member and for
+// a student removed from the session.
+func (r *Repository) QueueReaderRole(ctx context.Context, sessionID, userID string) (string, error) {
+	var role string
+	if err := r.pool.QueryRow(ctx, findQueueReaderRoleQuery, sessionID, userID).Scan(&role); err != nil {
+		return "", fmt.Errorf("load queue reader role: %w", err)
+	}
+	return role, nil
+}
+
+// SessionRecipients is one snapshot of who may receive a live session event.
+type SessionRecipients struct {
+	GradeVisibility GradeVisibility
+	members         map[string]sessionRecipient
+}
+
+type sessionRecipient struct {
+	role            string
+	backendSessions []string
+}
+
+// SessionRecipients returns the current circle members who were not removed from
+// the session, with their active backend sessions and the grade visibility. It
+// returns no members once the circle is archived.
+func (r *Repository) SessionRecipients(ctx context.Context, sessionID string) (SessionRecipients, error) {
+	rows, err := r.pool.Query(ctx, listSessionRecipientsQuery, sessionID)
 	if err != nil {
-		return nil, fmt.Errorf("list session recipient roles: %w", err)
+		return SessionRecipients{}, fmt.Errorf("list session recipients: %w", err)
 	}
 	defer rows.Close()
-	roles := map[string]string{}
+	recipients := SessionRecipients{members: map[string]sessionRecipient{}}
 	for rows.Next() {
-		var userID, role string
-		if err := rows.Scan(&userID, &role); err != nil {
-			return nil, fmt.Errorf("scan session recipient role: %w", err)
+		var userID string
+		var member sessionRecipient
+		if err := rows.Scan(&recipients.GradeVisibility, &userID, &member.role, &member.backendSessions); err != nil {
+			return SessionRecipients{}, fmt.Errorf("scan session recipient: %w", err)
 		}
-		roles[userID] = role
+		recipients.members[userID] = member
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("iterate session recipient roles: %w", err)
+		return SessionRecipients{}, fmt.Errorf("iterate session recipients: %w", err)
 	}
-	return roles, nil
+	return recipients, nil
 }
 
 // SessionPolicy reads the five queue-policy dimensions for a session.

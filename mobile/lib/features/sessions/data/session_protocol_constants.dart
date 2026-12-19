@@ -40,6 +40,9 @@ abstract final class SessionJsonKeys {
   static const participantName = 'participant_name';
   static const locked = 'locked';
   static const requestedByRole = 'requested_by_role';
+  static const askIfLastManager = 'ask_if_last_manager';
+  static const left = 'left';
+  static const othersPresent = 'others_present';
 }
 
 abstract final class SessionRealtimeTypes {

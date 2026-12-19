@@ -530,6 +530,56 @@ func TestRecitationQueueManagement_QueueSnapshotAndCreateRound(t *testing.T) {
 	})
 }
 
+// A student removed from the session may no longer read its queue, even while
+// still a circle member. Absence alone, a removal from another session, or a
+// manager role does not block the read.
+func TestRecitationQueueManagement_RemovedStudentCannotReadQueue(t *testing.T) {
+	env := setupRqcEnv(t)
+	ctx := context.Background()
+	sessionID, _ := env.liveRound(t)
+	otherSessionID := env.newSession(t, false)
+	rqcSeedPresence(t, env.pool, sessionID, env.teacherID)
+	rqcSeedPresence(t, env.pool, otherSessionID, env.students[2])
+	if _, err := env.pool.Exec(ctx, `UPDATE sessions SET participant_count = 4 WHERE id IN ($1::uuid, $2::uuid)`, sessionID, otherSessionID); err != nil {
+		t.Fatalf("seed participant count: %v", err)
+	}
+	remove := func(sessionID, userID string) {
+		t.Helper()
+		if _, err := sessions.NewSessionRepository(env.pool).RemoveParticipant(ctx, sessionID, userID); err != nil {
+			t.Fatalf("remove participant: %v", err)
+		}
+	}
+	if _, err := env.pool.Exec(ctx, `UPDATE session_participant_presence SET is_currently_present = FALSE, last_left_at = NOW()
+		WHERE session_id = $1::uuid AND user_id = $2::uuid`, sessionID, env.students[1]); err != nil {
+		t.Fatalf("disconnect: %v", err)
+	}
+	remove(otherSessionID, env.students[2])
+	remove(sessionID, env.teacherID)
+	remove(sessionID, env.students[0])
+
+	for _, tc := range []struct {
+		name, actorID string
+		want          int
+	}{
+		{"student removed from this session", env.students[0], http.StatusForbidden},
+		{"disconnected student", env.students[1], http.StatusOK},
+		{"student removed from another session", env.students[2], http.StatusOK},
+		{"manager removed from this session", env.teacherID, http.StatusOK},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rec := env.req(t, tc.actorID, http.MethodGet, "/api/v1/sessions/"+sessionID+"/queue", "", "")
+			if rec.Code != tc.want {
+				t.Fatalf("status: got %d want %d body=%s", rec.Code, tc.want, rec.Body.String())
+			}
+			if tc.want == http.StatusForbidden {
+				if got := rqcDecodeError(t, rec).Error.Code; got != httpconst.ErrorCodeForbidden {
+					t.Fatalf("error code = %q, want %q", got, httpconst.ErrorCodeForbidden)
+				}
+			}
+		})
+	}
+}
+
 func TestRecitationQueueManagement_Reorder(t *testing.T) {
 	env := setupRqcEnv(t)
 

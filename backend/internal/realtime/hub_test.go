@@ -67,7 +67,7 @@ func TestHub_HandlesContractCommandsAndHeartbeat(t *testing.T) {
 			"type":    eventType,
 			"payload": map[string]any{"session_id": sessionID, "participant_id": userID},
 		}, nil
-	})
+	}, allowAllRecipients)
 
 	server := httptest.NewServer(hub)
 	defer server.Close()
@@ -203,10 +203,10 @@ func TestHub_BroadcastDeduplicatesEventIDsPerTopic(t *testing.T) {
 	}
 
 	payload := map[string]any{"type": "session.hand_raised", "payload": map[string]any{"session_id": hubSessionID}}
-	if err := hub.Broadcast(topic, "event-1", payload); err != nil {
+	if err := broadcastToAll(hub, topic, "event-1", payload); err != nil {
 		t.Fatal(err)
 	}
-	if err := hub.Broadcast(topic, "event-1", payload); err != nil {
+	if err := broadcastToAll(hub, topic, "event-1", payload); err != nil {
 		t.Fatal(err)
 	}
 	if got := readHub(t, conn); got["type"] != "session.hand_raised" {
@@ -225,7 +225,7 @@ func TestHub_BoundsSeenEventsPerTopic(t *testing.T) {
 		t.Fatal(err)
 	}
 	for i := 0; i < maxSeenEvents+10; i++ {
-		if err := hub.Broadcast(topic, fmt.Sprintf("event-%d", i), map[string]any{"type": "x"}); err != nil {
+		if err := broadcastToAll(hub, topic, fmt.Sprintf("event-%d", i), map[string]any{"type": "x"}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -283,7 +283,7 @@ func TestHub_BroadcastDoesNotRaceWithConnectionReplies(t *testing.T) {
 	go func() {
 		defer wg.Done()
 		for i := 0; i < n; i++ {
-			if err := hub.Broadcast(topic, fmt.Sprintf("race-evt-%d", i), payload); err != nil {
+			if err := broadcastToAll(hub, topic, fmt.Sprintf("race-evt-%d", i), payload); err != nil {
 				errCh <- fmt.Errorf("broadcast: %w", err)
 				return
 			}
@@ -349,4 +349,14 @@ func readHub(t *testing.T, conn *websocket.Conn) map[string]any {
 		t.Fatal(err)
 	}
 	return value
+}
+
+func allowAllRecipients(string) DeliveryAuthorizer {
+	return func(context.Context, ConnectionIdentity) (bool, error) { return true, nil }
+}
+
+func broadcastToAll(hub *Hub, topic Topic, eventID string, payload any) error {
+	return hub.BroadcastAuthorized(context.Background(), topic, AuthorizedDelivery{
+		EventID: eventID, Payload: payload, Authorize: allowAllRecipients(""),
+	})
 }

@@ -45,20 +45,37 @@ FROM sessions s
 LEFT JOIN circle_members cm ON cm.circle_id = s.circle_id AND cm.user_id = $2::uuid AND EXISTS (SELECT 1 FROM users actor WHERE actor.id = cm.user_id AND actor.deleted_at IS NULL)
 WHERE s.id = $1::uuid`
 
-// listSessionRecipientRolesQuery reads the current roles of every non-deleted
-// circle member who was not removed from this session. removed_at is the rule
-// sessions.Service.AuthorizeSessionTopic applies to new subscriptions; absence
-// alone (a lost connection) does not exclude anyone.
-const listSessionRecipientRolesQuery = `
-SELECT cm.user_id::text, cm.role
-FROM sessions s
-JOIN circle_members cm ON cm.circle_id = s.circle_id
-JOIN users member ON member.id = cm.user_id AND member.deleted_at IS NULL
-WHERE s.id = $1::uuid
-  AND NOT EXISTS (
+// removedFromSession is true when circle member cm was removed from session s.
+// removed_at is the rule sessions.Service.AuthorizeSessionTopic applies to new
+// subscriptions; absence alone (a lost connection) does not count.
+const removedFromSession = `EXISTS (
     SELECT 1 FROM session_participant_presence p
     WHERE p.session_id = s.id AND p.user_id = cm.user_id AND p.removed_at IS NOT NULL
   )`
+
+// findQueueReaderRoleQuery is findSessionCircleRoleQuery for queue reads: a
+// student removed from the session also has no role. Managers keep theirs.
+const findQueueReaderRoleQuery = `
+SELECT CASE WHEN cm.role = 'student' AND ` + removedFromSession + ` THEN '' ELSE COALESCE(cm.role, '') END
+FROM sessions s
+LEFT JOIN circle_members cm ON cm.circle_id = s.circle_id AND cm.user_id = $2::uuid AND EXISTS (SELECT 1 FROM users actor WHERE actor.id = cm.user_id AND actor.deleted_at IS NULL)
+WHERE s.id = $1::uuid`
+
+// listSessionRecipientsQuery reads, in one snapshot, everything that decides who
+// may receive a live session event: the session's grade visibility and every
+// non-deleted circle member who was not removed from the session, with their
+// role and active backend (device) sessions. An archived circle has no recipients.
+const listSessionRecipientsQuery = `
+SELECT s.queue_grade_visibility, cm.user_id::text, cm.role, ARRAY(
+    SELECT us.session_id::text FROM user_sessions us
+    WHERE us.user_id = cm.user_id AND us.revoked_at IS NULL AND us.expires_at > NOW()
+  )
+FROM sessions s
+JOIN circles c ON c.id = s.circle_id AND NOT c.is_archived
+JOIN circle_members cm ON cm.circle_id = s.circle_id
+JOIN users member ON member.id = cm.user_id AND member.deleted_at IS NULL
+WHERE s.id = $1::uuid
+  AND NOT ` + removedFromSession
 
 // findSessionQueuePolicyQuery reads the five policy dimensions with their
 // version plus the session status and owning circle needed by authorization
@@ -661,18 +678,33 @@ SELECT EXISTS (
  SELECT 1 FROM queue_prompt_occurrence_index i
  JOIN queue_event_outbox o ON o.event_id = i.parent_event_id
  JOIN sessions s ON s.id = o.session_id AND s.status = 'active'
+ JOIN circles c ON c.id = s.circle_id AND NOT c.is_archived
  JOIN circle_members cm ON cm.circle_id = s.circle_id AND cm.user_id = i.recipient_id
  JOIN users u ON u.id = cm.user_id AND u.deleted_at IS NULL
  JOIN recitation_queue q ON q.id = o.round_id AND q.session_id = s.id AND q.lifecycle = 'active'
  JOIN recitation_queue_entries e ON e.id = i.queue_entry_id AND e.queue_id = q.id AND e.student_id = i.recipient_id
  WHERE i.projected_event_id = $1::uuid AND i.recipient_id = $2::uuid AND o.session_id = $3::uuid
    AND i.prompt_type = $4 AND i.invalidated_at IS NULL
+   AND NOT ` + removedFromSession + `
    AND ((i.prompt_type = 'queue.your_turn' AND e.status = 'reciting') OR
         (i.prompt_type = 'queue.next_soon' AND e.status = 'waiting' AND e.id IS DISTINCT FROM q.selected_entry_id
          AND e.id = (SELECT candidate.id FROM recitation_queue_entries candidate
                      WHERE candidate.queue_id = q.id AND candidate.status = 'waiting'
                        AND candidate.id IS DISTINCT FROM q.selected_entry_id
                      ORDER BY candidate.position LIMIT 1)))
+)`
+
+// gradeNotificationEligibleQuery has no session-status condition: a grade stays
+// worth announcing after the session ends.
+const gradeNotificationEligibleQuery = `
+SELECT EXISTS (
+ SELECT 1 FROM memorization_progress mp
+ JOIN sessions s ON s.id = mp.session_id
+ JOIN circles c ON c.id = s.circle_id AND NOT c.is_archived
+ JOIN circle_members cm ON cm.circle_id = s.circle_id AND cm.user_id = mp.student_id
+ JOIN users u ON u.id = cm.user_id AND u.deleted_at IS NULL
+ WHERE mp.id = $1::uuid AND mp.student_id = $2::uuid
+   AND NOT ` + removedFromSession + `
 )`
 
 const currentPromptNextQuery = `

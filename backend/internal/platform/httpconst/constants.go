@@ -24,6 +24,8 @@ const (
 
 const (
 	ContentTypeApplicationJSON = "application/json"
+	// ContentTypeWebhookJSON is the JSON type the media provider signs its webhooks with.
+	ContentTypeWebhookJSON = "application/webhook+json"
 	CacheControlNoStore        = "no-store"
 	PragmaNoCache              = "no-cache"
 )

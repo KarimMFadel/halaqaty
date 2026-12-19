@@ -261,6 +261,9 @@ func (sc008NoopMediaGateway) IssueConnection(context.Context, sessions.MediaRoom
 func (sc008NoopMediaGateway) MuteParticipant(context.Context, sessions.MediaRoomRef, string) error {
 	return nil
 }
+func (sc008NoopMediaGateway) ListParticipants(context.Context, sessions.MediaRoomRef) ([]string, error) {
+	return nil, nil
+}
 func (sc008NoopMediaGateway) MuteAll(context.Context, sessions.MediaRoomRef) error { return nil }
 func (sc008NoopMediaGateway) RemoveParticipant(context.Context, sessions.MediaRoomRef, string) error {
 	return nil

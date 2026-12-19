@@ -88,6 +88,24 @@ class SessionApiClient {
     return SessionModel.fromJson(response.data!);
   }
 
+  /// Tells the server this person is leaving. With [askIfLastManager] the last
+  /// present teacher or supervisor is not recorded as left, so the app can ask
+  /// whether to end the session for everyone.
+  Future<({bool left, int othersPresent})> leave(
+      {required String token,
+      required String sessionId,
+      required String liveSessionId,
+      bool askIfLastManager = false}) async {
+    final response = await _dio.post<Map<String, dynamic>>(
+        '${SessionApiPaths.sessions}/$liveSessionId/leave',
+        data: {SessionJsonKeys.askIfLastManager: askIfLastManager},
+        options: Options(headers: _headers(token, sessionId)));
+    return (
+      left: response.data![SessionJsonKeys.left] as bool,
+      othersPresent: response.data![SessionJsonKeys.othersPresent] as int,
+    );
+  }
+
   Future<void> muteAll(
           {required String token,
           required String sessionId,

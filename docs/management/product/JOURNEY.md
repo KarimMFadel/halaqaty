@@ -316,7 +316,9 @@ Cross-Cutting: Offline Behavior
 4. Teacher navigates to Session Summary screen (T-18).
 5. Students return to Circle view.
 
-**Idle timeout:** If teacher disconnects without ending, room closes after 30 minutes of no active participants.
+**Leaving without ending:** The last present teacher or supervisor who leaves chooses "End for everyone" or "Leave only" and sees how many students are present. If they only leave, or lose connection, students continue.
+
+**Automatic ending:** A session empty for 5 minutes, or that reaches 4 hours, ends by itself.
 
 ---
 

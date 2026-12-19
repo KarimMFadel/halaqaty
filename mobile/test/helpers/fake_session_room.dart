@@ -43,6 +43,53 @@ class FakeRoomApi extends SessionApiClient {
   final List<String> speakRequests = [];
   int speakRequestStatus = 204;
 
+  /// Every departure sent, by whether the server was asked to check first.
+  final List<bool> departures = [];
+
+  /// Set when this person is the last manager: how many others are present.
+  int? othersWithoutManager;
+
+  /// Holds departures open when set.
+  Completer<void>? leaveGate;
+  Object? leaveError;
+  Object? endError;
+  int ends = 0;
+  String listedStatus = 'active';
+
+  @override
+  Future<({bool left, int othersPresent})> leave({
+    required String token,
+    required String sessionId,
+    required String liveSessionId,
+    bool askIfLastManager = false,
+  }) async {
+    departures.add(askIfLastManager);
+    await leaveGate?.future;
+    final error = leaveError;
+    if (error != null) throw error;
+    final others = othersWithoutManager;
+    return (
+      left: !askIfLastManager || others == null,
+      othersPresent: others ?? 0
+    );
+  }
+
+  @override
+  Future<List<SessionModel>> list({
+    required String token,
+    required String sessionId,
+    required String circleId,
+  }) async =>
+      [_session(listedStatus)];
+
+  static DioException conflict() {
+    final options = RequestOptions();
+    return DioException.badResponse(
+        statusCode: 409,
+        requestOptions: options,
+        response: Response(requestOptions: options, statusCode: 409));
+  }
+
   @override
   Future<SessionConnection> join({
     required String token,
@@ -75,8 +122,12 @@ class FakeRoomApi extends SessionApiClient {
     required String token,
     required String sessionId,
     required String liveSessionId,
-  }) async =>
-      _session('ended');
+  }) async {
+    ends++;
+    final error = endError;
+    if (error != null) throw error;
+    return _session('ended');
+  }
 
   @override
   Future<void> requestToSpeak({

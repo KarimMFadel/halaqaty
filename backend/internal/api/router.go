@@ -409,6 +409,7 @@ func (r *Router) registerRoutes() {
 		r.mux.Handle(routeCircleSessionsGet, r.requireWithUserLimit(sessionHandler))
 		r.mux.Handle(routeSessionStart, r.requireWithUserLimit(sessionHandler))
 		r.mux.Handle(routeSessionJoin, r.requireWithUserLimit(sessionHandler))
+		r.mux.Handle(routeSessionLeave, r.requireWithUserLimit(sessionHandler))
 		r.mux.Handle(routeSessionEnd, r.requireWithUserLimit(sessionHandler))
 		r.mux.Handle(routeSessionLock, r.requireWithUserLimit(sessionHandler))
 		r.mux.Handle(routeSessionParticipantsGet, r.requireWithUserLimit(sessionHandler))
@@ -555,7 +556,8 @@ func validationMiddleware(next http.Handler) http.Handler {
 		switch r.Method {
 		case http.MethodPost, http.MethodPut, http.MethodPatch:
 			contentType := r.Header.Get(httpconst.HeaderContentType)
-			if contentType == "" || httpconst.IsJSONContentType(contentType) {
+			isWebhook := r.URL.Path == pathWebhookLiveKit && contentType == httpconst.ContentTypeWebhookJSON
+			if contentType == "" || isWebhook || httpconst.IsJSONContentType(contentType) {
 				next.ServeHTTP(w, r)
 				return
 			}

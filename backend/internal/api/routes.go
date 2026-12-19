@@ -44,6 +44,7 @@ const (
 	routeCircleSessionsCreate     = "POST /api/v1/circles/{circleId}/sessions"
 	routeSessionStart             = "POST /api/v1/sessions/{sessionId}/start"
 	routeSessionJoin              = "POST /api/v1/sessions/{sessionId}/join"
+	routeSessionLeave             = "POST /api/v1/sessions/{sessionId}/leave"
 	routeSessionEnd               = "POST /api/v1/sessions/{sessionId}/end"
 	routeSessionLock              = "POST /api/v1/sessions/{sessionId}/lock"
 	routeSessionParticipantsGet   = "GET /api/v1/sessions/{sessionId}/participants"
@@ -52,7 +53,8 @@ const (
 	routeSessionSpeakRequest      = "POST /api/v1/sessions/{sessionId}/participants/{userId}/speak-request"
 	routeSessionParticipantRemove = "POST /api/v1/sessions/{sessionId}/participants/{userId}/remove"
 	routeRealtimeTicketsCreate    = "POST /api/v1/realtime/tickets"
-	routeWebhookLiveKit           = "POST /api/v1/webhooks/livekit"
+	routeWebhookLiveKit           = "POST " + pathWebhookLiveKit
+	pathWebhookLiveKit            = "/api/v1/webhooks/livekit"
 	routeRealtimeWebSocketPath    = "/api/v1/ws"
 	routeRealtimeWebSocket        = "GET " + routeRealtimeWebSocketPath
 )
@@ -62,6 +64,7 @@ const (
 	RouteCircleSessionsCreate     = routeCircleSessionsCreate
 	RouteSessionStart             = routeSessionStart
 	RouteSessionJoin              = routeSessionJoin
+	RouteSessionLeave             = routeSessionLeave
 	RouteSessionEnd               = routeSessionEnd
 	RouteSessionLock              = routeSessionLock
 	RouteSessionParticipantsGet   = routeSessionParticipantsGet

@@ -979,7 +979,7 @@ paths:
       - $ref: '#/components/parameters/SessionId'
     post:
       operationId: endSession
-      description: End a session (teacher or supervisor); automatic duration and idle endings are system-attributed. Persist ended before provider close; committed end responses succeed while cleanup retries asynchronously.
+      description: End a session (teacher or supervisor), always recorded as manual. The system itself ends a session that is empty for 5 minutes or reaches 4 hours, with no human attribution. Persist ended before provider close; committed end responses succeed while cleanup retries asynchronously.
       tags: [Sessions]
       summary: End a session (teacher or supervisor)
       responses:
@@ -997,6 +997,38 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /sessions/{sessionId}/leave:
+    parameters:
+      - $ref: '#/components/parameters/SessionId'
+    post:
+      operationId: leaveSession
+      description: Record that the caller left. It never requires current membership and is safe to repeat. With ask_if_last_manager, the last present teacher or supervisor is not recorded as left (left is false), so the client can ask whether to end the session for everyone.
+      tags: [Sessions]
+      summary: Leave a session
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SessionLeaveRequest'
+      responses:
+        '200':
+          description: Whether the caller left
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionDeparture'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
         '429':
           $ref: '#/components/responses/TooManyRequests'
         '500':
@@ -2762,7 +2794,7 @@ paths:
       operationId: receiveLiveKitWebhook
       tags: [Sessions]
       summary: Receive a signed LiveKit webhook
-      description: Verify the provider signature inside the LiveKit adapter and process valid duplicate deliveries idempotently.
+      description: Verify the provider signature inside the LiveKit adapter and process valid duplicate deliveries idempotently. An event is only a hint to compare recorded presence with who is connected now, so late or out-of-order deliveries are harmless.
       security: []
       parameters:
         - name: Authorization
@@ -2774,7 +2806,7 @@ paths:
       requestBody:
         required: true
         content:
-          application/json:
+          application/webhook+json:
             schema:
               type: object
               description: Provider payload is verified and translated inside the LiveKit adapter; provider fields do not escape it.
@@ -3681,6 +3713,27 @@ components:
         is_locked:
           type: boolean
           description: Whether new joins are blocked.
+
+    SessionLeaveRequest:
+      type: object
+      properties:
+        ask_if_last_manager:
+          type: boolean
+          default: false
+          description: Do not leave yet when the caller is the last present teacher or supervisor.
+
+    SessionDeparture:
+      type: object
+      required: [left, others_present]
+      properties:
+        left:
+          type: boolean
+          description: False only when the caller asked first and is the last present teacher or supervisor.
+        others_present:
+          type: integer
+          minimum: 0
+          maximum: 50
+          description: When left is false, how many people would stay without a teacher or supervisor; otherwise 0.
 
     SessionStartResponse:
       type: object

@@ -218,7 +218,10 @@ func TestEnsureRoomAppliesCapacityAndIdleTimeout(t *testing.T) {
 		t.Fatalf("max participants = %d, want 50", req.MaxParticipants)
 	}
 	if req.EmptyTimeout != roomIdleTimeoutSeconds {
-		t.Fatalf("empty timeout = %d, want %d (30-minute idle rule)", req.EmptyTimeout, roomIdleTimeoutSeconds)
+		t.Fatalf("empty timeout = %d, want %d (idle rule)", req.EmptyTimeout, roomIdleTimeoutSeconds)
+	}
+	if req.DepartureTimeout != roomIdleTimeoutSeconds {
+		t.Fatalf("departure timeout = %d, want %d: an emptied room must outlive a short drop", req.DepartureTimeout, roomIdleTimeoutSeconds)
 	}
 	// Idempotent: ensuring an already-ensured room succeeds again.
 	if err := adapter.EnsureRoom(context.Background(), "room-ref-5", sessions.MediaModeAudioOnly); err != nil {
@@ -324,4 +327,22 @@ func TestRemoveParticipantDisconnectsByIdentity(t *testing.T) {
 
 func TestAdapterImplementsSessionMediaGateway(t *testing.T) {
 	var _ sessions.SessionMediaGateway = (*Adapter)(nil)
+}
+
+func TestListParticipants(t *testing.T) {
+	rooms := &fakeRoomClient{partics: []*lkmodel.ParticipantInfo{{Identity: "student-1"}, {Identity: "teacher-1"}}}
+	adapter, _ := newTestAdapter(rooms)
+	got, err := adapter.ListParticipants(context.Background(), "room-ref")
+	if err != nil || fmt.Sprint(got) != "[student-1 teacher-1]" {
+		t.Fatalf("ListParticipants = %v, %v", got, err)
+	}
+	// A closed room is empty; any other failure is unknown, never empty.
+	rooms.listErr = twirp.NotFoundError("room")
+	if got, err := adapter.ListParticipants(context.Background(), "room-ref"); err != nil || len(got) != 0 {
+		t.Fatalf("missing room = %v, %v", got, err)
+	}
+	rooms.listErr = twirp.InternalError("down")
+	if _, err := adapter.ListParticipants(context.Background(), "room-ref"); err == nil {
+		t.Fatal("a provider failure must not look like an empty room")
+	}
 }

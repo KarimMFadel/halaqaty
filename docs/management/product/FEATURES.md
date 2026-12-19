@@ -428,7 +428,8 @@ Step 5: Media Routing
 - [ ] Flutter package: `livekit_client` (official) integrated
 - [ ] Token generation exclusively on Go backend (never client-side)
 - [ ] Audio-only in MVP (no video toggle in app)
-- [ ] Maximum session duration is 4 hours; idle room timeout is 30 minutes after the final participant leaves
+- [ ] Maximum session duration is 4 hours; a session empty for 5 minutes ends automatically (Karim, 2026-12-19)
+- [ ] The last present teacher or supervisor who leaves chooses to end for everyone or leave only, and sees how many students are present (Karim, 2026-12-19)
 - [ ] Teacher and supervisor controls: start/end, mute all, mute any participant, remove participant, lock/unlock room (no new joiners); F-003 queue actions never change publishing permission
 - [ ] Everyone enters with the microphone off and controls their own microphone; teachers and supervisors can mute but never unmute another person (Karim, 2026-12-19; delivered by F-007)
 - [ ] A teacher or supervisor can ask a participant to speak; only that participant sees the prompt and only they can open their microphone (Karim, 2026-12-19; delivered by F-007)
@@ -1012,7 +1013,7 @@ All open questions from feature discussions, consolidated:
 | OQ-013 | Voice message maximum length? | F-004 | Decided | Max 5 minutes (300 seconds). Max file size: 20 MB. |
 | OQ-014 | Emoji reactions? | F-004 | Decided | Deferred to post-MVP (P2). Not in MVP scope. |
 | OQ-015 | Student video permission model? | F-005 | Decided | MVP is audio-only; no video permission in MVP |
-| OQ-016 | Max session duration for server sizing? | F-005 | Decided | Max 4 hours per session. Idle room timeout: 30 minutes after last participant leaves. |
+| OQ-016 | Max session duration for server sizing? | F-005 | Decided | Max 4 hours per session. A session empty for 5 minutes ends automatically (amended 2026-12-19). |
 | OQ-017 | Recording visibility (teacher-only vs all)? | F-005 | Deferred | Recording disabled until privacy framework approval; finalize model before activation |
 | OQ-018 | Non-recurring (one-off) sessions? | F-006 | Decided | Yes — active teachers and supervisors can create one-off sessions not linked to a recurring schedule. |
 | OQ-019 | Timezone storage strategy? | F-006 | Decided | UTC stored in DB. IANA timezone string stored per user profile. All display in user's local timezone. |

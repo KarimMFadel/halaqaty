@@ -186,6 +186,7 @@ func main() {
 			os.Exit(1)
 		}
 		sessionReconciler.SetAttendanceFinalizer(attendanceRepo)
+		sessionReconciler.SetActiveSessionSettler(liveSessionService)
 		sessionTopicAuthorizer = liveSessionService
 		sessionHandler = sessions.NewHandler(liveSessionService)
 		sessionHandler.SetWebhookVerifier(liveVerifier)
@@ -231,6 +232,24 @@ func main() {
 			}
 			// No hub event ID: each request is new, so there is nothing to deduplicate.
 			return realtimeHub.SendToUser(topic, userID, "", payload)
+		})
+		liveSessionService.SetSessionEndedNotifier(func(ctx context.Context, sessionID, eventID string, payload map[string]any) error {
+			topic, err := realtime.NewSessionTopic(sessionID)
+			if err != nil {
+				return err
+			}
+			// Current members who were not removed from this session.
+			recipients, err := queueRepo.SessionRecipientRoles(ctx, sessionID)
+			if err != nil {
+				return err
+			}
+			return realtimeHub.BroadcastAuthorized(ctx, topic, realtime.AuthorizedDelivery{
+				EventID: eventID, Payload: payload,
+				Authorize: func(_ context.Context, connection realtime.ConnectionIdentity) (bool, error) {
+					_, current := recipients[connection.UserID]
+					return current, nil
+				},
+			})
 		})
 	}
 

@@ -298,7 +298,7 @@ Circle makeCircle({
 
 Use the project Makefiles. Run from the repo root or from `mobile/` directly:
 
-**Mandatory before every commit containing Flutter production or test changes:** run the complete unit/widget suite, complete integration suite, analyzer, and formatter commands below. Focused tests are useful during development but do not replace the full gate. A missing Flutter SDK, device/emulator, or backend environment blocks the commit and must be reported as a blocker.
+For the focused development and full final PR/completion gates, including unavailable environments and stricter explicit requirements, follow the Flutter execution gates in the [Test Guard skill](../SKILL.md). The commands below include both full suites and focused examples.
 
 ```bash
 # All unit + widget tests — from repo root or mobile/

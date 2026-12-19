@@ -32,7 +32,7 @@
 
 ## Phase 2: Foundation (blocks phases 3–7)
 
-- [ ] T017 Confirm the F-003 grade-visibility branch (PR 29, migration `000024`) is merged
+- [X] T017 Confirm the F-003 grade-visibility branch (PR 29, migration `000024`) is merged
 - [ ] T018 Merge `contracts/progress.openapi.yaml` and the remaining cross-feature changes into `docs/contracts/openapi.yaml`, replacing the draft F-007 schemas; run `make api-lint`
 - [ ] T019 [P] Update the schema and progress access sections of `docs/engineering/architecture/ARCHITECTURE.md`
 - [ ] T020 [P] Write failing integration tests for staff periods in `backend/tests/integration/progress_staff_periods_test.go`: insert, delete, role change, rejoin, lock wait, backfill evidence, and down-migration refusal

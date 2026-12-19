@@ -418,7 +418,7 @@ func TestAttendanceRepository_ReadScopesAndArchivedHistory(t *testing.T) {
 }
 
 // TestCorrectAttendance_SharesTheCircleLock keeps corrections compatible with
-// queue and grade changes, which hold the circle lock before the session lock.
+// queue completion, which references the circle while it holds the session lock.
 func TestCorrectAttendance_SharesTheCircleLock(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
@@ -444,7 +444,7 @@ func TestCorrectAttendance_SharesTheCircleLock(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback(context.Background()) }()
-	if _, err := tx.Exec(ctx, `SELECT 1 FROM circles WHERE id=$1::uuid FOR SHARE`, circle); err != nil {
+	if _, err := tx.Exec(ctx, `SELECT 1 FROM circles WHERE id=$1::uuid FOR KEY SHARE`, circle); err != nil {
 		t.Fatal(err)
 	}
 

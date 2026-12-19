@@ -79,7 +79,7 @@ void main() {
 
     testWidgets(
         'a refused archive leads the teacher to the active session, or says '
-        'the list could not load', (tester) async {
+        'why it cannot', (tester) async {
       final ready = CircleSessionsState(
         status: CircleSessionsStatus.ready,
         sessions: [
@@ -90,6 +90,7 @@ void main() {
       final sessions = _FakeCircleSessionsController([
         ready,
         ready.copyWith(status: CircleSessionsStatus.error),
+        ready.copyWith(sessions: [_session('session-1', status: 'ended')]),
         ready,
       ]);
       await _pumpDetail(
@@ -123,7 +124,15 @@ void main() {
 
       await tryArchiveThenOpenSession();
       expect(find.byType(SessionRoomScreen), findsNothing);
-      expect(find.byKey(const Key('circleMutationError')), findsOneWidget);
+      expect(find.text('Could not load sessions'), findsOneWidget);
+
+      ScaffoldMessenger.of(tester.element(find.byType(Scaffold).last))
+          .removeCurrentSnackBar();
+      await tryArchiveThenOpenSession();
+      expect(find.byType(SessionRoomScreen), findsNothing);
+      expect(
+          find.text('The session has ended. You can archive the circle now.'),
+          findsOneWidget);
 
       await tryArchiveThenOpenSession();
       final room =

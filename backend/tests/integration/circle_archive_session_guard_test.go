@@ -14,6 +14,7 @@ import (
 	"github.com/KarimMFadel/halaqaty/backend/internal/queue"
 	"github.com/KarimMFadel/halaqaty/backend/internal/rbac"
 	"github.com/KarimMFadel/halaqaty/backend/internal/sessions"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 const lockWaitTimeout = 10 * time.Second
@@ -41,29 +42,27 @@ func (e *sessionIntegEnv) archivedAndActive(t *testing.T) (archived bool, active
 	return archived, activeSessions
 }
 
-// waitForBlockedQuery returns once a backend of this schema waits on a lock.
-func (e *sessionIntegEnv) waitForBlockedQuery(t *testing.T) {
+// waitForBlockedQueries returns once want backends of this schema wait on a lock.
+func (e *sessionIntegEnv) waitForBlockedQueries(t *testing.T, want int) {
 	t.Helper()
 	deadline := time.Now().Add(lockWaitTimeout)
 	for time.Now().Before(deadline) {
-		var blocked bool
+		var blocked int
 		if err := e.pool.QueryRow(context.Background(), `
-			SELECT EXISTS (
-				SELECT 1 FROM pg_locks l JOIN pg_stat_activity a ON a.pid = l.pid
-				WHERE NOT l.granted AND a.datname = current_database()
-				  AND EXISTS (
-					SELECT 1 FROM pg_locks held JOIN pg_class c ON c.oid = held.relation
-					WHERE held.pid = l.pid AND c.relnamespace = $1::regnamespace
-				  )
-			)`, e.schema).Scan(&blocked); err != nil {
+			SELECT COUNT(DISTINCT l.pid) FROM pg_locks l JOIN pg_stat_activity a ON a.pid = l.pid
+			WHERE NOT l.granted AND a.datname = current_database()
+			  AND EXISTS (
+				SELECT 1 FROM pg_locks held JOIN pg_class c ON c.oid = held.relation
+				WHERE held.pid = l.pid AND c.relnamespace = $1::regnamespace
+			  )`, e.schema).Scan(&blocked); err != nil {
 			t.Fatalf("inspect locks: %v", err)
 		}
-		if blocked {
+		if blocked >= want {
 			return
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	t.Fatal("no query blocked on a lock")
+	t.Fatalf("fewer than %d queries blocked on a lock", want)
 }
 
 func TestCircleArchive_RefusedOnlyWhileASessionIsActive(t *testing.T) {
@@ -166,7 +165,7 @@ func TestSessionStart_RefusedWhenArchiveCommitsFirst(t *testing.T) {
 		_, _, err := env.svc.StartSession(ctx, env.userIDs["teacher"], sessionID)
 		startDone <- err
 	}()
-	env.waitForBlockedQuery(t)
+	env.waitForBlockedQueries(t, 1)
 	if err := tx.Commit(ctx); err != nil {
 		t.Fatalf("commit archive: %v", err)
 	}
@@ -232,6 +231,51 @@ func TestCircleArchive_RaceWithSessionStartAndQueueChange(t *testing.T) {
 	}
 }
 
+// TestQueueChange_DoesNotDeadlockWithMembershipChanges covers the paths that
+// lock a user before the circle, while queue changes reference users.
+func TestQueueChange_DoesNotDeadlockWithMembershipChanges(t *testing.T) {
+	for _, withJoin := range []bool{false, true} {
+		t.Run(fmt.Sprintf("join=%t", withJoin), func(t *testing.T) {
+			env := setupSessionIntegEnv(t)
+			ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+			defer cancel()
+			teacher, student := env.userIDs["teacher"], env.userIDs["student"]
+			members := env.archiveService(nil)
+			rounds := queue.NewRoundService(queue.NewQueueRepository(env.pool))
+			sessionID := env.scheduledSession(t)
+			join := func() error { return nil }
+			if withJoin {
+				if _, _, err := env.svc.StartSession(ctx, teacher, sessionID); err != nil {
+					t.Fatalf("start session: %v", err)
+				}
+				join = func() error {
+					_, _, err := env.svc.JoinSession(ctx, student, sessionID)
+					return err
+				}
+			}
+			for i := range 40 {
+				role := []string{rbac.RoleSupervisor, rbac.RoleStudent}[i%2]
+				var roleErr, prepareErr, joinErr error
+				runTogether(
+					func() { _, roleErr = members.AssignRole(ctx, teacher, env.circleID, student, role) },
+					func() {
+						time.Sleep(time.Duration(i%10) * 300 * time.Microsecond)
+						_, prepareErr = rounds.Prepare(ctx, queue.PrepareRoundInput{SessionID: sessionID, Type: queue.RoundTypeRevision,
+							SurahID: 1, FromAyah: 1, ToAyah: 7, SurahAyahCount: 7, CreatedBy: teacher})
+					},
+					func() { joinErr = join() },
+				)
+				for _, err := range []error{roleErr, prepareErr, joinErr} {
+					var pgErr *pgconn.PgError
+					if errors.As(err, &pgErr) {
+						t.Fatalf("round %d: %v", i, err)
+					}
+				}
+			}
+		})
+	}
+}
+
 func runTogether(actions ...func()) {
 	ready := make(chan struct{})
 	done := make(chan struct{}, len(actions))
@@ -249,21 +293,27 @@ func runTogether(actions ...func()) {
 }
 
 // TestGradeCorrection_RefusedWhenArchiveCommitsFirst covers an ended session,
-// where nothing but the circle lock orders a correction against archiving.
+// where nothing but the archive lock orders a correction against archiving.
 func TestGradeCorrection_RefusedWhenArchiveCommitsFirst(t *testing.T) {
 	env := setupSessionIntegEnv(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 2*lockWaitTimeout)
 	defer cancel()
 	entryID := env.completedEntryInEndedSession(t)
 	turns := queue.NewTurnService(queue.NewQueueRepository(env.pool))
+	// Holding the circle row stops the archive after it took the archive lock.
 	tx, err := env.pool.Begin(ctx)
 	if err != nil {
-		t.Fatalf("begin archive: %v", err)
+		t.Fatalf("begin circle hold: %v", err)
 	}
 	defer func() { _ = tx.Rollback(context.Background()) }()
-	if _, err := tx.Exec(ctx, `UPDATE circles SET is_archived = TRUE WHERE id = $1::uuid`, env.circleID); err != nil {
-		t.Fatalf("archive: %v", err)
+	if _, err := tx.Exec(ctx, `SELECT 1 FROM circles WHERE id = $1::uuid FOR UPDATE`, env.circleID); err != nil {
+		t.Fatalf("hold circle: %v", err)
 	}
+	archiveDone := make(chan error, 1)
+	go func() {
+		archiveDone <- env.archiveService(nil).ArchiveCircle(ctx, env.userIDs["teacher"], env.circleID)
+	}()
+	env.waitForBlockedQueries(t, 1)
 
 	correctionDone := make(chan error, 1)
 	go func() {
@@ -271,9 +321,12 @@ func TestGradeCorrection_RefusedWhenArchiveCommitsFirst(t *testing.T) {
 		_, err := turns.Correct(ctx, entryID, 1, env.userIDs["teacher"], &grade, nil)
 		correctionDone <- err
 	}()
-	env.waitForBlockedQuery(t)
+	env.waitForBlockedQueries(t, 2)
 	if err := tx.Commit(ctx); err != nil {
-		t.Fatalf("commit archive: %v", err)
+		t.Fatalf("release circle: %v", err)
+	}
+	if err := <-archiveDone; err != nil {
+		t.Fatalf("archive: %v", err)
 	}
 
 	var queueErr *queue.QueueError

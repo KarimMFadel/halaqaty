@@ -425,8 +425,8 @@ func (r *Repository) startSessionWithConnectionInTx(ctx context.Context, q queri
 
 // lockStartCircle keeps a circle from being archived while one of its sessions
 // starts, and refuses the start when the archive committed first (ADR-011).
-// It runs before every schedule and session lock: scheduling, queue changes,
-// and archiving also take the circle first.
+// It runs before every schedule and session lock: scheduling and archiving also
+// take the circle first.
 func lockStartCircle(ctx context.Context, q querier, sessionID string) error {
 	var archived bool
 	err := q.QueryRow(ctx, lockStartCircleQuery, sessionID).Scan(&archived)

@@ -94,6 +94,7 @@ type Store interface {
 	UpdateCircle(ctx context.Context, circleID, name string, settings CircleSettings) (Circle, error)
 	RefreshInviteCode(ctx context.Context, circleID, inviteCode string) error
 	RemoveMember(ctx context.Context, circleID, userID string) error
+	LockArchive(ctx context.Context, circleID string) error
 	HasActiveSession(ctx context.Context, circleID string) (bool, error)
 	ArchiveCircle(ctx context.Context, circleID string) error
 	ListMembers(ctx context.Context, circleID string) ([]CircleMember, error)
@@ -1115,6 +1116,9 @@ func (s *Service) ArchiveCircle(ctx context.Context, actorID, circleID string) e
 	}
 	archived := false
 	err := s.store.WithinTransaction(ctx, func(tx Store) error {
+		if err := tx.LockArchive(ctx, circleID); err != nil {
+			return err
+		}
 		circle, err := tx.FindCircleByIDForUpdate(ctx, circleID)
 		if err != nil {
 			return err

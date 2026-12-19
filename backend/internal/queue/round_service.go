@@ -365,8 +365,8 @@ func (s *RoundService) Reset(ctx context.Context, in PrepareRoundInput) (Round, 
 	if err := validatePrepareInput(in); err != nil {
 		return Round{}, err
 	}
-	// Reset holds its session lock across two transactions, so a circle lock here
-	// would invert the lock order. An unlocked check is enough: reset needs an
+	// Reset holds its session lock across two transactions, so the archive lock
+	// would come too late in the lock order. An unlocked check is enough: reset needs an
 	// active session, which already keeps the circle from being archived.
 	if err := requireOpenCircle(s.repo.queryRow(ctx, findSessionCircleArchivedQuery, in.SessionID)); err != nil {
 		return Round{}, err

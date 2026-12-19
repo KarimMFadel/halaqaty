@@ -6,6 +6,7 @@ import 'package:halaqaty_mobile/features/circles/application/circle_retirement_c
 import 'package:halaqaty_mobile/features/circles/data/circle_api_client.dart';
 import 'package:halaqaty_mobile/features/circles/presentation/circle_ui_labels.dart';
 import 'package:halaqaty_mobile/features/sessions/application/circle_sessions_controller.dart';
+import 'package:halaqaty_mobile/features/sessions/presentation/circle_session_ui_labels.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/session_room_screen.dart';
 
 const _archiveTitle = 'أرشفة الحلقة';
@@ -58,14 +59,26 @@ class CircleRetirementScreen extends ConsumerWidget {
     await ref.read(provider.notifier).load();
     if (!context.mounted) return;
     final state = ref.read(provider);
+    final rtl = Directionality.of(context) == TextDirection.rtl;
     final active =
         state.sessions.where((session) => session.status == 'active');
-    if (state.status == CircleSessionsStatus.error || active.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          key: Key('circleMutationError'),
-          content: Text(circleMutationErrorLabel),
-        ),
+    if (state.status == CircleSessionsStatus.error) {
+      _showMessage(
+        context,
+        const Key('activeSessionLoadError'),
+        rtl
+            ? CircleSessionUiLabels.loadErrorAr
+            : CircleSessionUiLabels.loadErrorEn,
+      );
+      return;
+    }
+    if (active.isEmpty) {
+      _showMessage(
+        context,
+        const Key('activeSessionEnded'),
+        rtl
+            ? CircleDetailLabels.sessionEndedArchiveAr
+            : CircleDetailLabels.sessionEndedArchiveEn,
       );
       return;
     }
@@ -79,6 +92,11 @@ class CircleRetirementScreen extends ConsumerWidget {
       ),
     );
   }
+
+  static void _showMessage(BuildContext context, Key key, String message) =>
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(key: key, content: Text(message)),
+      );
 
   Future<void> _confirmArchive(BuildContext screenContext, WidgetRef ref) =>
       showDialog<void>(

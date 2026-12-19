@@ -118,7 +118,10 @@ void main() {
     expect(find.byKey(const Key('circleArchiveSessionActive')), findsOneWidget);
     expect(find.byKey(const Key('confirmCircleArchive')), findsNothing);
 
-    await tester.tap(find.text('إلغاء'));
+    await tester.tap(find.descendant(
+      of: find.byKey(const Key('circleArchiveSessionActive')),
+      matching: find.byType(TextButton),
+    ));
     await tester.pumpAndSettle();
 
     apiClient.sessionActive = false;

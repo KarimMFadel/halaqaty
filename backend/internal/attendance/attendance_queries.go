@@ -84,8 +84,8 @@ WHERE id = $1::uuid AND status = 'ended'
 `
 
 // lockAttendanceCorrectionScopeQuery locks the circle before the session, as
-// session start and queue changes do. Sharing the circle lock is enough to keep
-// archiving out.
+// session start does. Sharing the circle lock keeps archiving out without
+// blocking queue changes, whose progress rows reference the circle.
 const lockAttendanceCorrectionScopeQuery = `
 SELECT s.circle_id::text, s.status, c.is_archived
 FROM sessions s

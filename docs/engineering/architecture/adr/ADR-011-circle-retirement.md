@@ -18,8 +18,11 @@ reporting, while new joins and other activity are rejected.
 - A circle with an active session cannot be archived through this operation
   (Karim, 2026-12-19). Archive and session start lock the circle row before any
   session row, so they cannot leave an archived circle with an active session.
-- Queue and grade changes are refused after archiving; they lock the circle row
-  in share mode before the session row. Members keep read access.
+- Queue and grade changes are refused after archiving. They take a shared
+  per-circle archive advisory lock before any other lock, and archiving takes it
+  exclusively first, so neither can deadlock with membership changes, which lock
+  users before the circle row. Any other archive path must take the same lock.
+  Members keep read access.
 - API documentation uses `DELETE /circles/{circleId}` only as the archive action;
   its description must explicitly prohibit hard deletion.
 

@@ -185,6 +185,8 @@ func (s *circleStoreStub) RemoveMember(_ context.Context, circleID, userID strin
 	delete(s.members[circleID], userID)
 	return nil
 }
+func (s *circleStoreStub) LockArchive(context.Context, string) error { return nil }
+
 func (s *circleStoreStub) HasActiveSession(context.Context, string) (bool, error) {
 	return s.activeSession, nil
 }

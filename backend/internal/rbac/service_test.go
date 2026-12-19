@@ -310,6 +310,8 @@ func (s *stubStore) RemoveMember(_ context.Context, circleID, userID string) err
 	delete(s.members[circleID], userID)
 	return nil
 }
+func (s *stubStore) LockArchive(context.Context, string) error { return nil }
+
 func (s *stubStore) HasActiveSession(context.Context, string) (bool, error) {
 	return false, s.activeSessionErr
 }

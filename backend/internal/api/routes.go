@@ -149,6 +149,25 @@ const (
 	routeSessionAttendanceCorrect    = "PATCH /api/v1/sessions/{sessionId}/attendance/{userId}"
 )
 
+// F-007 excuse request routes.
+const (
+	routeExcuseRequestsList  = "GET /api/v1/circles/{circleId}/excuse-requests"
+	routeExcuseRequestCreate = "POST /api/v1/circles/{circleId}/excuse-requests"
+	routeExcuseRequestGet    = "GET /api/v1/excuse-requests/{requestId}"
+	routeExcuseRequestUpdate = "PATCH /api/v1/excuse-requests/{requestId}"
+	routeExcuseRequestDecide = "POST /api/v1/excuse-requests/{requestId}/decisions"
+)
+
+// Exported F-007 excuse route aliases consumed by the cmd/api route-parity
+// composition tests.
+const (
+	RouteExcuseRequestsList  = routeExcuseRequestsList
+	RouteExcuseRequestCreate = routeExcuseRequestCreate
+	RouteExcuseRequestGet    = routeExcuseRequestGet
+	RouteExcuseRequestUpdate = routeExcuseRequestUpdate
+	RouteExcuseRequestDecide = routeExcuseRequestDecide
+)
+
 // F-007 student progress routes.
 const (
 	routeMyProgressGet          = "GET /api/v1/students/me/progress"

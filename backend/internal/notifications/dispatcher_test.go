@@ -954,7 +954,7 @@ func TestDispatchExpiryPreservesPriorDeviceAcceptance(t *testing.T) {
 }
 
 func TestDispatchIneligibleSourcesAreNotSent(t *testing.T) {
-	for _, eventType := range []notifications.EventType{notifications.EventGroupMessage, notifications.EventPrivateMessage, notifications.EventStudentJoinedCircle, notifications.EventSessionStarted, notifications.EventSessionEnded} {
+	for _, eventType := range []notifications.EventType{notifications.EventGroupMessage, notifications.EventPrivateMessage, notifications.EventStudentJoinedCircle, notifications.EventSessionStarted, notifications.EventSessionEnded, notifications.EventExcuseRequested, notifications.EventExcuseDecided} {
 		t.Run(string(eventType), func(t *testing.T) {
 			intent := testIntent()
 			intent.Type = eventType

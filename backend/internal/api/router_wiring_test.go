@@ -100,6 +100,13 @@ func (wiringProgressReader) Map(context.Context, progress.Scope) (progress.Quran
 	return progress.QuranMap{}, nil
 }
 
+// wiringExcuseCommands serves only the list; the limiter test needs no other call.
+type wiringExcuseCommands struct{ attendance.ExcuseCommands }
+
+func (wiringExcuseCommands) List(context.Context, string, string, attendance.ExcuseFilter) (attendance.ExcuseRequestPage, error) {
+	return attendance.ExcuseRequestPage{}, nil
+}
+
 func (wiringAttendanceCommands) List(context.Context, string, string) ([]attendance.Record, error) {
 	return []attendance.Record{}, nil
 }
@@ -182,6 +189,7 @@ func fullWiringMiddlewareSet(authMW *middleware.AuthMiddleware, extras ...func(*
 		ScheduleHandler:   scheduling.NewScheduleHandler(nil),
 		CalendarHandler:   scheduling.NewCalendarHandler(nil, nil, nil),
 		AttendanceHandler: attendance.NewHandler(wiringAttendanceCommands{}),
+		ExcuseHandler:     attendance.NewExcuseHandler(wiringExcuseCommands{}),
 		ProgressHandler:   progress.NewHandler(wiringProgressReader{}, nil, nil),
 		// Nil store: the handler still registers the routes; the store
 		// guard inside each method serves the not-configured 500.
@@ -277,6 +285,11 @@ func TestRegisterRoutes_EveryProtectedRouteRejectsUnauthenticatedRequests(t *tes
 		{http.MethodGet, "/api/v1/circles/" + wiringCircleID + "/progress/" + wiringOtherUserID + "/surahs/1"},
 		{http.MethodGet, "/api/v1/circles/" + wiringCircleID + "/progress/" + wiringOtherUserID + "/stats"},
 		{http.MethodPost, "/api/v1/circles/" + wiringCircleID + "/progress/" + wiringOtherUserID + "/surahs/1/assessments"},
+		{http.MethodGet, "/api/v1/circles/" + wiringCircleID + "/excuse-requests"},
+		{http.MethodPost, "/api/v1/circles/" + wiringCircleID + "/excuse-requests"},
+		{http.MethodGet, "/api/v1/excuse-requests/" + wiringEntryID},
+		{http.MethodPatch, "/api/v1/excuse-requests/" + wiringEntryID},
+		{http.MethodPost, "/api/v1/excuse-requests/" + wiringEntryID + "/decisions"},
 		{http.MethodGet, "/api/v1/notifications"},
 		{http.MethodPut, "/api/v1/notifications/" + wiringEntryID + "/read"},
 		{http.MethodPut, "/api/v1/notifications/read-all"},
@@ -302,8 +315,8 @@ func TestRegisterRoutes_EveryProtectedRouteRejectsUnauthenticatedRequests(t *tes
 	}
 }
 
-func TestRegisterRoutes_AttendanceAndProgressUseAuthenticatedPerUserLimit(t *testing.T) {
-	paths := []string{"/api/v1/sessions/" + wiringSessionIDPath + "/attendance", "/api/v1/students/me/progress"}
+func TestRegisterRoutes_AttendanceExcusesAndProgressUseAuthenticatedPerUserLimit(t *testing.T) {
+	paths := []string{"/api/v1/sessions/" + wiringSessionIDPath + "/attendance", "/api/v1/students/me/progress", "/api/v1/circles/" + wiringCircleID + "/excuse-requests"}
 	for _, path := range paths {
 		t.Run(path, func(t *testing.T) {
 			mw := fullWiringMiddlewareSet(wiringAuthMiddleware())

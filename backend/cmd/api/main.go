@@ -147,6 +147,7 @@ func main() {
 	overlapHandler := scheduling.NewOverlapHandler(scheduling.NewOverlapService(scheduleRepo))
 	attendanceRepo := attendance.NewRepository(pool)
 	attendanceHandler := attendance.NewHandler(attendance.NewCorrectionService(attendanceRepo))
+	excuseRepo := attendance.NewExcuseRepository(pool)
 
 	var sessionHandler *sessions.Handler
 	var liveSessionService *sessions.Service
@@ -364,6 +365,9 @@ func main() {
 		if intent.Type == notifications.EventStudentJoinedCircle {
 			return rbacRepo.StudentJoinedCircleEligibilityRecheck(ctx, intent)
 		}
+		if intent.Type == notifications.EventExcuseRequested || intent.Type == notifications.EventExcuseDecided {
+			return excuseRepo.NotificationEligible(ctx, intent)
+		}
 		if intent.Type == notifications.EventSessionStarted || intent.Type == notifications.EventSessionEnded {
 			if liveSessionRepo == nil {
 				return false, errors.New("session eligibility repository unavailable")
@@ -388,6 +392,7 @@ func main() {
 	creationSignals := notifications.NewCreationSignals(pool, notificationNotifier)
 	notificationRepo.SetCreationSignals(creationSignals)
 	scheduleRepo.SetNotificationTransactionWrapper(notificationRepo.WrapCreationTx)
+	excuseRepo.SetNotificationTransactionWrapper(notificationRepo.WrapCreationTx)
 	sessionRepo.SetNotificationTransactionWrapper(notificationRepo.WrapCreationTx)
 	notificationHandler := notifications.NewHandler(notificationRepo, notificationNotifier)
 
@@ -415,6 +420,7 @@ func main() {
 		OverlapHandler:      overlapHandler,
 		CalendarHandler:     calendarHandler,
 		AttendanceHandler:   attendanceHandler,
+		ExcuseHandler:       attendance.NewExcuseHandler(attendance.NewExcuseService(excuseRepo)),
 		ProgressHandler:     progress.NewHandler(progress.NewReader(pool), progress.NewResolver(pool), progress.NewAssessor(pool)),
 		NotificationHandler: notificationHandler,
 		Timeout:             cfg.RequestTimeout,

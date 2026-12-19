@@ -21,6 +21,8 @@ func TestEventCatalogCoversActiveMatrix(t *testing.T) {
 		notifications.EventCircleArchived,
 		notifications.EventSessionStarted,
 		notifications.EventSessionEnded,
+		notifications.EventExcuseRequested,
+		notifications.EventExcuseDecided,
 	}
 	got := notifications.EventPreferences()
 	if len(got) != len(want) {

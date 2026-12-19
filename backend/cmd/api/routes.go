@@ -57,4 +57,11 @@ const (
 	routeCircleUserSurahGet     = apirouter.RouteCircleUserSurahGet
 	routeCircleUserStatsGet     = apirouter.RouteCircleUserStatsGet
 	routeSurahAssessmentCreate  = apirouter.RouteSurahAssessmentCreate
+
+	// F-007 excuse requests.
+	routeExcuseRequestsList  = apirouter.RouteExcuseRequestsList
+	routeExcuseRequestCreate = apirouter.RouteExcuseRequestCreate
+	routeExcuseRequestGet    = apirouter.RouteExcuseRequestGet
+	routeExcuseRequestUpdate = apirouter.RouteExcuseRequestUpdate
+	routeExcuseRequestDecide = apirouter.RouteExcuseRequestDecide
 )

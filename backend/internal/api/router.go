@@ -61,6 +61,7 @@ type MiddlewareSet struct {
 	OverlapHandler        *scheduling.OverlapHandler
 	CalendarHandler       *scheduling.CalendarHandler
 	AttendanceHandler     *attendance.Handler
+	ExcuseHandler         *attendance.ExcuseHandler
 	ProgressHandler       *progress.Handler
 	NotificationHandler   *notifications.Handler
 	Timeout               time.Duration
@@ -508,6 +509,16 @@ func (r *Router) registerRoutes() {
 			attendanceH := r.mw.AttendanceHandler
 			r.mux.Handle(routeSessionAttendanceGet, r.requireWithUserLimit(http.HandlerFunc(attendanceH.GetAttendance)))
 			r.mux.Handle(routeSessionAttendanceCorrect, r.requireWithUserLimit(http.HandlerFunc(attendanceH.CorrectAttendance)))
+		}
+		// Excuse routes need no role middleware: each command rechecks the
+		// role in its own transaction, and former students keep their history.
+		if r.mw.ExcuseHandler != nil {
+			excuseH := r.mw.ExcuseHandler
+			r.mux.Handle(routeExcuseRequestsList, r.requireWithUserLimit(http.HandlerFunc(excuseH.ListExcuseRequests)))
+			r.mux.Handle(routeExcuseRequestCreate, r.requireWithUserLimit(http.HandlerFunc(excuseH.CreateExcuseRequest)))
+			r.mux.Handle(routeExcuseRequestGet, r.requireWithUserLimit(http.HandlerFunc(excuseH.GetExcuseRequest)))
+			r.mux.Handle(routeExcuseRequestUpdate, r.requireWithUserLimit(http.HandlerFunc(excuseH.UpdateExcuseRequest)))
+			r.mux.Handle(routeExcuseRequestDecide, r.requireWithUserLimit(http.HandlerFunc(excuseH.DecideExcuseRequest)))
 		}
 		// Progress routes need no role middleware: the progress access resolver
 		// also covers former staff, who have no membership row.

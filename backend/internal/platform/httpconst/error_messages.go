@@ -152,6 +152,22 @@ const (
 	ErrorMessageProgressOutcomeInvalid        = "outcome must be memorized, needs_revision, or deferred"
 	ErrorMessageProgressIdempotencyKeyInvalid = "Idempotency-Key header is required and must be at most 128 characters"
 	ErrorMessageProgressIdempotencyConflict   = "idempotency key was already used for a different assessment"
+
+	// Excuse messages (F-007). User-safe: no reason, name, or identifier
+	// appears in these strings.
+	ErrorMessageExcuseNotFound          = "excuse request not found"
+	ErrorMessageExcuseExists            = "an excuse with a different reason already exists for this session; edit it instead"
+	ErrorMessageExcuseChanged           = "excuse request has changed or no longer applies; refresh and try again"
+	ErrorMessageExcuseReasonInvalid     = "reason must be between 1 and 500 characters"
+	ErrorMessageExcuseTargetInvalid     = "target must be a session_id, or a schedule_id with an original_local_date in YYYY-MM-DD format"
+	ErrorMessageExcuseDecisionInvalid   = "decision must be approved or rejected"
+	ErrorMessageExcuseVersionInvalid    = "expected_version must be a positive integer"
+	ErrorMessageExcuseStatusInvalid     = "status must be pending, approved, or rejected"
+	ErrorMessageExcuseIDInvalid         = "must be a valid UUID"
+	ErrorMessageExcuseDateInvalid       = "must be a date in YYYY-MM-DD format"
+	ErrorMessageExcuseOccurrenceInvalid = "schedule_id and original_local_date must be used together"
+	ErrorMessageExcuseLimitInvalid      = "limit must be between 1 and 100"
+	ErrorMessageExcuseCursorInvalid     = "cursor is not a valid excuse request cursor"
 )
 
 // ErrorMessageChatIdempotencyConflict describes a conflicting chat retry.

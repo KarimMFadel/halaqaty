@@ -92,6 +92,11 @@ func TestF007RouteConstantsMatchContract(t *testing.T) {
 		{"getCircleUserSurahProgress", routeCircleUserSurahGet, "GET /api/v1/circles/{circleId}/progress/{userId}/surahs/{surahId}"},
 		{"getCircleUserStats", routeCircleUserStatsGet, "GET /api/v1/circles/{circleId}/progress/{userId}/stats"},
 		{"createSurahAssessment", routeSurahAssessmentCreate, "POST /api/v1/circles/{circleId}/progress/{userId}/surahs/{surahId}/assessments"},
+		{"listExcuseRequests", routeExcuseRequestsList, "GET /api/v1/circles/{circleId}/excuse-requests"},
+		{"createExcuseRequest", routeExcuseRequestCreate, "POST /api/v1/circles/{circleId}/excuse-requests"},
+		{"getExcuseRequest", routeExcuseRequestGet, "GET /api/v1/excuse-requests/{requestId}"},
+		{"updateExcuseRequest", routeExcuseRequestUpdate, "PATCH /api/v1/excuse-requests/{requestId}"},
+		{"decideExcuseRequest", routeExcuseRequestDecide, "POST /api/v1/excuse-requests/{requestId}/decisions"},
 	}
 	for _, tt := range tests {
 		if tt.route != tt.want {

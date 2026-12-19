@@ -55,7 +55,7 @@ FOR UPDATE
 `
 
 const attendanceRosterQuery = `
-SELECT a.user_id::text, COALESCE(a.first_presence_at, p.first_joined_at)
+SELECT a.user_id::text, COALESCE(a.first_presence_at, p.first_joined_at), a.finalized_at IS NOT NULL
 FROM session_attendance a
 LEFT JOIN session_participant_presence p ON p.session_id = a.session_id AND p.user_id = a.user_id
 WHERE a.session_id = $1::uuid

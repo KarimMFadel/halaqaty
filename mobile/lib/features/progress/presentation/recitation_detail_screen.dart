@@ -25,6 +25,7 @@ class RecitationDetailScreen extends ConsumerWidget {
       title: labels.text('تفاصيل التلاوة', 'Recitation detail'),
       slivers: [
         ProgressLoadSliver(
+          key: ValueKey(provider),
           state: ref.watch(provider),
           labels: labels,
           onRetry: ref.read(provider.notifier).load,

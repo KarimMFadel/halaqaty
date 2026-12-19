@@ -16,7 +16,7 @@ class SessionHistoryCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final status = labels.attendance(session.attendanceStatus);
+    final status = labels.attendance(session);
     final largeText = usesLargeText(context);
     final chip = ProgressStatusChip(icon: status.icon, label: status.label);
     return MergeSemantics(
@@ -52,7 +52,7 @@ class SessionHistoryCard extends StatelessWidget {
                 labels.recitationTitle(recitation),
                 labels.text('تلاوة مكتملة', 'completed recitation'),
               ])),
-            if (session.attendanceStatus == null)
+            if (!session.isAttendanceRecorded)
               ProgressNote(labels.text(
                   'لا تدخل في نسب الحضور.', 'Not counted in the rates.')),
           ],

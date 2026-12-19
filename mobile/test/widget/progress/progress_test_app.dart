@@ -242,6 +242,8 @@ class ProgressTestAuth extends StubAuthNotifier {
 }
 
 /// Pumps the production progress routes over a plain home page.
+///
+/// Without [settle], a request may still be pending when this returns.
 Future<ProgressTestAuth> pumpProgress(
   WidgetTester tester,
   FakeProgressServer server, {
@@ -250,6 +252,7 @@ Future<ProgressTestAuth> pumpProgress(
   Brightness brightness = Brightness.light,
   double textScale = 1,
   Size size = const Size(390, 844),
+  bool settle = true,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
@@ -290,7 +293,12 @@ Future<ProgressTestAuth> pumpProgress(
   );
   await tester.pumpWidget(app);
   unawaited(router.push(location));
-  await tester.pumpAndSettle();
+  if (settle) {
+    await tester.pumpAndSettle();
+  } else {
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+  }
   return auth;
 }
 

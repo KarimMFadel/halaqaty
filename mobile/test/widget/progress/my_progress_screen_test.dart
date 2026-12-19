@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:ui' show SemanticsRole, Tristate;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/semantics.dart' show SemanticsData;
+import 'package:flutter/semantics.dart' show Assertiveness, SemanticsData;
 import 'package:flutter_test/flutter_test.dart';
 
 import 'progress_test_app.dart';
@@ -56,11 +56,76 @@ void main() {
           reason: 'a middle dot reads as an Arabic zero');
     });
 
+    testWidgets('an unknown status is neutral and leaves other rows alone',
+        (tester) async {
+      final server = FakeProgressServer()
+        ..sessions = [
+          sessionJson('new', status: 'attended_remotely'),
+          sessionJson('known'),
+        ];
+      await pumpProgress(tester, server);
+
+      expect(visibleText('حالة غير معروفة'), findsOneWidget);
+      expect(visibleText('حاضر'), findsOneWidget);
+      expect(visibleText('لا تدخل في نسب الحضور'), findsNothing,
+          reason: 'the session does have a record');
+    });
+
     testWidgets('a new student sees why the list is empty', (tester) async {
       await pumpProgress(tester, FakeProgressServer());
 
       expect(find.text('لا توجد جلسات بعد'), findsOneWidget);
     });
+  });
+
+  testWidgets('each section says once, politely, that it has loaded',
+      (tester) async {
+    final semantics = tester.ensureSemantics();
+    final server = FakeProgressServer();
+    server.onRequest = (request) {
+      if (request.path != _history) return null;
+      final isFirst = request.queryParameters['cursor'] == null;
+      return pageJson([sessionJson(isFirst ? 's1' : 's2')],
+          next: isFirst ? 'page-2' : null);
+    };
+    await pumpProgress(tester, server);
+
+    void expectAnnouncedOnce() {
+      final announcement = tester.takeAnnouncements().single;
+      expect(announcement.message, 'اكتمل التحميل');
+      expect(announcement.assertiveness, Assertiveness.polite);
+    }
+
+    expectAnnouncedOnce();
+    await _openTab(tester, 'map');
+    expectAnnouncedOnce();
+    await _openTab(tester, 'attendance');
+    expect(tester.takeAnnouncements(), isEmpty,
+        reason: 'the tab was already loaded');
+    semantics.dispose();
+  });
+
+  testWidgets('returning from a loading tab to a loaded one says nothing',
+      (tester) async {
+    final semantics = tester.ensureSemantics();
+    final pending = Completer<Object?>();
+    final server = FakeProgressServer();
+    server.onRequest = (request) =>
+        request.queryParameters['practiced_only'] == true
+            ? pending.future
+            : null;
+    await pumpProgress(tester, server);
+    tester.takeAnnouncements();
+
+    await tester.tap(_tab('recitations'));
+    await tester.pump();
+    await tester.tap(_tab('attendance'));
+    await tester.pump();
+
+    expect(tester.takeAnnouncements(), isEmpty);
+    pending.complete(pageJson([]));
+    await tester.pumpAndSettle();
+    semantics.dispose();
   });
 
   group('My Progress tabs', () {
@@ -199,7 +264,8 @@ void main() {
               status: 'memorized',
               covered: 1,
               percent: 1,
-              revisedAt: _elapsed(const Duration(days: 29))),
+              // Over 30 days by this clock, but the server decides.
+              revisedAt: _elapsed(const Duration(days: 40))),
         };
       await pumpProgress(tester, server);
       await _openTab(tester, 'map');
@@ -229,6 +295,32 @@ void main() {
       await _openTab(tester, 'map');
 
       expect(visibleText('Approved 30 days ago'), findsOneWidget);
+    });
+
+    testWidgets('an unknown status is neutral and leaves other tiles alone',
+        (tester) async {
+      final server = FakeProgressServer()
+        ..surahs = {
+          1: surahJson(1, status: 'mastered', covered: 7, ayahs: 7),
+          2: surahJson(2, status: 'in_progress', covered: 143),
+        };
+      await pumpProgress(tester, server);
+      await _openTab(tester, 'map');
+
+      expect(visibleText('حالة غير معروفة، 100%'), findsOneWidget);
+      expect(visibleText('قيد الحفظ، 50%'), findsOneWidget);
+    });
+
+    testWidgets('the search survives a circle change', (tester) async {
+      await pumpProgress(tester, FakeProgressServer());
+      await _openTab(tester, 'map');
+      await tester.enterText(_search, 'البقرة');
+      await tester.pumpAndSettle();
+      await _chooseCircle(tester, 'حلقة الفجر');
+
+      expect(tester.widget<TextField>(_search).controller!.text, 'البقرة');
+      expect(_tile(2), findsOneWidget);
+      expect(_tile(1), findsNothing);
     });
 
     testWidgets('builds tiles lazily and reaches the last Surah',
@@ -449,6 +541,23 @@ void main() {
 
       expect(_session('private'), findsNothing);
       expect(find.byKey(const Key('progressLeave')), findsOneWidget);
+    });
+
+    testWidgets('a late 401 of the previous account keeps the new one',
+        (tester) async {
+      final late401 = Completer<Object?>();
+      final server = FakeProgressServer();
+      server.onRequest =
+          (request) => request.path == _history ? late401.future : null;
+      final auth = await pumpProgress(tester, server, settle: false);
+      expect(server.requestsTo(_history), hasLength(1));
+      server.onRequest = null;
+      auth.switchTo('account-b');
+      await tester.pumpAndSettle();
+      late401.complete(401);
+      await tester.pumpAndSettle();
+
+      expect(auth.logoutCalls, 0);
     });
 
     testWidgets('an expired session signs out', (tester) async {

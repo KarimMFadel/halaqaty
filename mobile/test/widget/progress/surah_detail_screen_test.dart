@@ -84,4 +84,55 @@ void main() {
     expect(find.byKey(const Key('recitation-r1')), findsOneWidget);
     expect(retry, findsNothing);
   });
+
+  testWidgets('a 40-day-old revision is not due unless the server says so',
+      (tester) async {
+    final server = FakeProgressServer()
+      ..surahs = {
+        2: surahJson(2,
+            status: 'memorized',
+            covered: 100,
+            revisedAt: DateTime.now()
+                .toUtc()
+                .subtract(const Duration(days: 40, hours: 1))
+                .toIso8601String()),
+      };
+    await pumpProgress(tester, server, location: '/progress/surahs/2');
+
+    expect(visibleText('آخر مراجعة منذ 40 يومًا'), findsOneWidget);
+    expect(visibleText('حان وقت المراجعة'), findsNothing);
+  });
+
+  testWidgets('the newest page decides the summary', (tester) async {
+    final server = FakeProgressServer();
+    server.onRequest = (request) {
+      if (request.path != _path) return null;
+      final isFirst = request.queryParameters['cursor'] == null;
+      return surahDetailJson(
+        surahJson(2,
+            status: isFirst ? 'in_progress' : 'memorized',
+            covered: isFirst ? 10 : 20),
+        recitations: [recitationJson(isFirst ? 'r1' : 'r2', surah: 2)],
+        next: isFirst ? 'page-2' : null,
+      );
+    };
+    await pumpProgress(tester, server, location: '/progress/surahs/2');
+
+    expect(server.requestsTo(_path), hasLength(2));
+    expect(visibleText('20 من 286 آية'), findsOneWidget);
+    expect(visibleText('محفوظة'), findsOneWidget);
+    expect(visibleText('قيد الحفظ'), findsNothing);
+  });
+
+  testWidgets('an unknown status or decision is neutral', (tester) async {
+    final server = FakeProgressServer();
+    server.onRequest = (request) => request.path != _path
+        ? null
+        : surahDetailJson(surahJson(2, status: 'mastered'),
+            assessments: [assessmentJson(outcome: 'retake')]);
+    await pumpProgress(tester, server, location: '/progress/surahs/2');
+
+    expect(visibleText('حالة غير معروفة'), findsOneWidget);
+    expect(visibleText('قرار غير معروف'), findsOneWidget);
+  });
 }

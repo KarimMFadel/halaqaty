@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'dart:math';
 import 'dart:ui' show SemanticsRole;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart' show SemanticsService;
 import 'package:go_router/go_router.dart';
 import 'package:halaqaty_mobile/core/design/halaqaty_components.dart';
 import 'package:halaqaty_mobile/core/theme/halaqaty_theme.dart';
@@ -238,10 +240,12 @@ class _ProgressTabButton extends StatelessWidget {
   }
 }
 
-/// Shows a section's first load, its failure, or its content.
-class ProgressLoadSliver<T> extends StatelessWidget {
+/// Shows a section's first load, its failure, or its content, and tells screen
+/// readers when the first load ends. Give each section its own [key], so one
+/// section's load is not mistaken for another's.
+class ProgressLoadSliver<T> extends StatefulWidget {
   const ProgressLoadSliver({
-    super.key,
+    required super.key,
     required this.state,
     required this.labels,
     required this.onRetry,
@@ -260,8 +264,28 @@ class ProgressLoadSliver<T> extends StatelessWidget {
   final Widget Function(List<T> pages) builder;
 
   @override
+  State<ProgressLoadSliver<T>> createState() => _ProgressLoadSliverState<T>();
+}
+
+class _ProgressLoadSliverState<T> extends State<ProgressLoadSliver<T>> {
+  @override
+  void didUpdateWidget(ProgressLoadSliver<T> oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final hasJustLoaded =
+        oldWidget.state.pages.isEmpty && widget.state.pages.isNotEmpty;
+    if (!hasJustLoaded) return;
+    // A failure needs no announcement here: its message is a live region.
+    unawaited(SemanticsService.sendAnnouncement(
+      View.of(context),
+      widget.labels.text('اكتمل التحميل', 'Loaded'),
+      Directionality.of(context),
+    ));
+  }
+
+  @override
   Widget build(BuildContext context) {
-    if (state.pages.isNotEmpty) return builder(state.pages);
+    final state = widget.state;
+    if (state.pages.isNotEmpty) return widget.builder(state.pages);
     if (state.failure case final failure?) {
       return SliverToBoxAdapter(child: _failure(context, failure));
     }
@@ -274,9 +298,10 @@ class ProgressLoadSliver<T> extends StatelessWidget {
   }
 
   Widget _failure(BuildContext context, ProgressFailure failure) {
+    final labels = widget.labels;
     if (failure == ProgressFailure.unavailable) {
       return ProgressMessage(
-        title: unavailableTitle ??
+        title: widget.unavailableTitle ??
             labels.text('هذه البيانات غير متاحة', 'This is not available'),
         hint: labels.text('قد لا تكون متاحة لك الآن.',
             'It may no longer be available to you.'),
@@ -299,7 +324,7 @@ class ProgressLoadSliver<T> extends StatelessWidget {
               'حدث خطأ. حاول مرة أخرى.', 'Something went wrong. Try again.'),
       action: FilledButton(
         key: const Key('progressRetry'),
-        onPressed: onRetry,
+        onPressed: widget.onRetry,
         child: Text(labels.text('إعادة المحاولة', 'Retry')),
       ),
     );

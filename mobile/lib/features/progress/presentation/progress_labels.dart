@@ -80,8 +80,8 @@ class ProgressLabels {
   }
 
   String coverage(SurahProgress surah) {
-    final remainder = surah.ayahCount % 100;
-    final ayahWord = remainder >= 3 && remainder <= 10 ? 'آيات' : 'آية';
+    final ayahWord =
+        _counted(surah.ayahCount, few: 'آيات', many: 'آية', other: 'آية');
     return facts([
       text('${surah.coveredAyahs} من ${surah.ayahCount} $ayahWord',
           '${surah.coveredAyahs} of ${surah.ayahCount} Ayahs'),
@@ -100,23 +100,47 @@ class ProgressLabels {
     final arabic = switch (days) {
       1 => 'يوم',
       2 => 'يومين',
-      <= 10 => '$days أيام',
-      _ => '$days يومًا',
+      _ => '$days ${_counted(days, few: 'أيام', many: 'يومًا', other: 'يوم')}',
     };
     return text('منذ $arabic', '$days day${days == 1 ? '' : 's'} ago');
   }
 
-  ({IconData icon, String label}) attendance(AttendanceStatus? status) => (
-        icon: switch (status) {
-          AttendanceStatus.present => Icons.check,
-          AttendanceStatus.late => Icons.schedule,
-          AttendanceStatus.absent => Icons.close,
-          AttendanceStatus.excused => Icons.event_busy_outlined,
-          null => Icons.remove,
-        },
-        label: status == null
-            ? text('غير مسجل', 'Not recorded')
-            : attendanceStatusLabel(status, rtl),
+  /// The Arabic noun form after [count], which its last two digits decide:
+  /// [few] for 3 to 10, [many] for 11 to 99, and [other] after round hundreds.
+  static String _counted(
+    int count, {
+    required String few,
+    required String many,
+    required String other,
+  }) =>
+      switch (count % 100) {
+        >= 3 && <= 10 => few,
+        >= 11 => many,
+        _ => other,
+      };
+
+  ({IconData icon, String label}) attendance(SessionHistoryItem session) {
+    final status = session.attendanceStatus;
+    if (status == null) {
+      return session.isAttendanceRecorded
+          ? _unknownStatus
+          : (icon: Icons.remove, label: text('غير مسجل', 'Not recorded'));
+    }
+    return (
+      icon: switch (status) {
+        AttendanceStatus.present => Icons.check,
+        AttendanceStatus.late => Icons.schedule,
+        AttendanceStatus.absent => Icons.close,
+        AttendanceStatus.excused => Icons.event_busy_outlined,
+      },
+      label: attendanceStatusLabel(status, rtl),
+    );
+  }
+
+  /// For a status that only a newer app version can name.
+  ({IconData icon, String label}) get _unknownStatus => (
+        icon: Icons.help_outline,
+        label: text('حالة غير معروفة', 'Unknown status')
       );
 
   ({IconData icon, String label}) surahStatus(SurahStatus status) =>
@@ -141,11 +165,13 @@ class ProgressLabels {
             icon: Icons.radio_button_unchecked,
             label: text('لم تبدأ', 'Not started')
           ),
+        SurahStatus.unknown => _unknownStatus,
       };
 
   String outcome(AssessmentOutcome outcome) => switch (outcome) {
         AssessmentOutcome.memorized => text('محفوظة', 'Memorized'),
         AssessmentOutcome.needsRevision => text('تحتاج مراجعة', 'Needs recap'),
         AssessmentOutcome.deferred => text('مؤجل', 'Deferred'),
+        AssessmentOutcome.unknown => text('قرار غير معروف', 'Unknown decision'),
       };
 }

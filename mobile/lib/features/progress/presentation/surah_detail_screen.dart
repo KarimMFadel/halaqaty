@@ -32,6 +32,7 @@ class SurahDetailScreen extends ConsumerWidget {
       title: labels.text('تفاصيل السورة', 'Surah detail'),
       slivers: [
         ProgressLoadSliver(
+          key: ValueKey(provider),
           state: state,
           labels: labels,
           onRetry: load,

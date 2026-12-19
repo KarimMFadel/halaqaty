@@ -93,6 +93,7 @@ class _MyProgressScreenState extends ConsumerState<MyProgressScreen> {
     final provider =
         mySessionsProvider(_sessionsOf(ProgressTab.attendance, circleId));
     return _pagedSection(
+      key: ValueKey(provider),
       state: ref.watch(provider),
       onLoad: ref.read(provider.notifier).load,
       labels: labels,
@@ -114,6 +115,7 @@ class _MyProgressScreenState extends ConsumerState<MyProgressScreen> {
     final provider =
         mySessionsProvider(_sessionsOf(ProgressTab.recitations, circleId));
     return _pagedSection(
+      key: ValueKey(provider),
       state: ref.watch(provider),
       onLoad: ref.read(provider.notifier).load,
       labels: labels,
@@ -134,6 +136,7 @@ class _MyProgressScreenState extends ConsumerState<MyProgressScreen> {
   }
 
   Widget _pagedSection<T>({
+    required Key key,
     required ProgressLoadState<List<SessionHistoryItem>> state,
     required VoidCallback onLoad,
     required ProgressLabels labels,
@@ -142,6 +145,7 @@ class _MyProgressScreenState extends ConsumerState<MyProgressScreen> {
     required Widget Function(T row) rowBuilder,
   }) =>
       ProgressLoadSliver(
+        key: key,
         state: state,
         labels: labels,
         onRetry: onLoad,
@@ -175,6 +179,7 @@ class _MyProgressScreenState extends ConsumerState<MyProgressScreen> {
         ),
       ),
       ProgressLoadSliver(
+        key: ValueKey(provider),
         state: ref.watch(provider),
         labels: labels,
         onRetry: ref.read(provider.notifier).load,

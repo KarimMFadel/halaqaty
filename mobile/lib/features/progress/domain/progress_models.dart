@@ -1,27 +1,30 @@
 import 'package:halaqaty_mobile/features/attendance/data/attendance_api_client.dart';
 
-/// Surah status decided by the server.
+/// Surah status decided by the server. A value this version does not know
+/// parses as [unknown], so it cannot hide the rows around it.
 enum SurahStatus {
   memorized('memorized'),
   inRevision('in_revision'),
   needsRecap('needs_recap'),
   inProgress('in_progress'),
-  notStarted('not_started');
+  notStarted('not_started'),
+  unknown(null);
 
   const SurahStatus(this.wire);
 
-  final String wire;
+  final String? wire;
 }
 
-/// A teacher's memorization decision.
+/// A teacher's memorization decision, or [unknown] like [SurahStatus].
 enum AssessmentOutcome {
   memorized('memorized'),
   needsRevision('needs_revision'),
-  deferred('deferred');
+  deferred('deferred'),
+  unknown(null);
 
   const AssessmentOutcome(this.wire);
 
-  final String wire;
+  final String? wire;
 }
 
 /// One circle in the student's history, current or left.
@@ -98,6 +101,7 @@ class SessionHistoryItem {
     required this.circleName,
     required this.startedAt,
     required this.recitations,
+    required this.isAttendanceRecorded,
     this.attendanceStatus,
   });
 
@@ -106,7 +110,9 @@ class SessionHistoryItem {
   final DateTime startedAt;
   final List<Recitation> recitations;
 
-  /// Null for a session that has no attendance record.
+  final bool isAttendanceRecorded;
+
+  /// Null without a record, or for a status this version does not know.
   final AttendanceStatus? attendanceStatus;
 
   factory SessionHistoryItem.fromJson(Map<String, dynamic> json) {
@@ -116,8 +122,10 @@ class SessionHistoryItem {
       circleName: json['circle_name'] as String,
       startedAt: DateTime.parse(json['started_at'] as String),
       recitations: parseProgressList(json['recitations'], Recitation.fromJson),
-      attendanceStatus:
-          status == null ? null : AttendanceStatusWire.parse(status),
+      isAttendanceRecorded: status != null,
+      attendanceStatus: AttendanceStatus.values
+          .where((known) => known.value == status)
+          .firstOrNull,
     );
   }
 }
@@ -173,8 +181,9 @@ class SurahProgress {
       nameArabic: json['name_arabic'] as String,
       nameTransliterated: json['name_transliterated'] as String,
       ayahCount: json['ayah_count'] as int,
-      status: SurahStatus.values
-          .firstWhere((status) => status.wire == json['status']),
+      status: SurahStatus.values.firstWhere(
+          (status) => status.wire == json['status'],
+          orElse: () => SurahStatus.unknown),
       isStale: json['is_stale'] as bool,
       coveredAyahs: json['covered_ayahs'] as int,
       coveragePercent: (json['coverage_percent'] as num).toDouble(),
@@ -200,8 +209,9 @@ class SurahAssessment {
   factory SurahAssessment.fromJson(Map<String, dynamic> json) =>
       SurahAssessment(
         circleName: json['circle_name'] as String,
-        outcome: AssessmentOutcome.values
-            .firstWhere((outcome) => outcome.wire == json['outcome']),
+        outcome: AssessmentOutcome.values.firstWhere(
+            (outcome) => outcome.wire == json['outcome'],
+            orElse: () => AssessmentOutcome.unknown),
         teacherName: json['teacher_name'] as String,
         assessedAt: DateTime.parse(json['assessed_at'] as String),
       );

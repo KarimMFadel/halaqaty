@@ -98,7 +98,7 @@ func newQueueAuditEnv(t *testing.T) *queueAuditEnv {
 		"000010_auth_roles_profile", "000011_auth_roles_profile_alignment", "000012_auth_profiles_display_name",
 		"000013_create_circles", "000014_circle_members_circle_fk", "000015_circle_management",
 		"000016_live_sessions", "000017_recitation_queue_system", "000019_account_deletion_tombstone",
-		"000023_queue_prompt_occurrences",
+		"000023_queue_prompt_occurrences", "000024_remove_managers_only_grade_visibility",
 	} {
 		migration, err := os.ReadFile(filepath.Join("..", "..", "migrations", name+".up.sql"))
 		if err != nil {

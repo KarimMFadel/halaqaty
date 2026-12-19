@@ -80,7 +80,7 @@ Error:                   #C62828 (Red)
 | Item | Location |
 |------|----------|
 | **System Design** | `docs/engineering/design/DESIGN.md` |
-| **Skill Commands** | `.github/skills/flutter-ui-ux.md` |
+| **Skill Commands** | `.agents/skills/flutter-ui-ux/SKILL.md` |
 | **This Guide** | `docs/engineering/design/IMPLEMENTATION_GUIDE.md` |
 | **Spec-Kit Workflow** | `DEVELOPMENT.md` |
 

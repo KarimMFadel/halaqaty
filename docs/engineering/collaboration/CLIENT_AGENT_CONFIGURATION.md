@@ -11,7 +11,7 @@ Spec-Kit workflow agents remain in their existing client-specific directories an
 
 Use only the smallest relevant set of roles under the workflow harness. Tech Lead is a read-only reviewer. Parent-session permissions still govern execution.
 
-Project quality skills remain in .github/skills/ for Copilot and .opencode/skills/ for OpenCode. Other clients should follow the harness fallback: read the relevant project SKILL.md and apply it manually unless that client exposes the skill as callable. Do not add duplicate .agents/skills/ wrappers while OpenCode also discovers that shared directory; duplicate skill names can conflict.
+Project quality skills live in the shared .agents/skills/ directory. Clients should follow the harness fallback: read the relevant project SKILL.md and apply it manually unless that client exposes the skill as callable.
 
 Third-party skill repositories are discovery sources, not trusted project requirements. Review source, license, dependencies, tool access, and Halaqaty fit before importing; do not add a mandatory scanner or CI gate without evidence.
 

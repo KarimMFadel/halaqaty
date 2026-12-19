@@ -11,7 +11,7 @@
 - Reflects realistic user demographic for Quran memorization platform
 
 ### 2. Flutter UI/UX Skill Created
-- Location: `.github/skills/flutter-ui-ux.md`
+- Location: `.agents/skills/flutter-ui-ux/SKILL.md`
 - 7 commands for Spec-Kit phases
 - Embedded UI design into your workflow (no separate process)
 
@@ -131,7 +131,7 @@ Before submitting any UI PR:
 | File | Purpose |
 |------|---------|
 | `docs/engineering/design/DESIGN.md` | **System design** — colors, typography, spacing, accessibility rules |
-| `.github/skills/flutter-ui-ux.md` | **Skill commands** — UI design at each Spec-Kit phase |
+| `.agents/skills/flutter-ui-ux/SKILL.md` | **Skill commands** — UI design at each Spec-Kit phase |
 | `DEVELOPMENT.md` | **Spec-Kit workflow** — 7-phase process |
 
 ---
@@ -223,7 +223,7 @@ A: No. Colors are locked to DESIGN.md (Islamic Green + Quranic Gold). This ensur
 ## 🔗 Resources
 
 - **DESIGN.md:** `docs/engineering/design/DESIGN.md`
-- **Skill:** `.github/skills/flutter-ui-ux.md`
+- **Skill:** `.agents/skills/flutter-ui-ux/SKILL.md`
 - **Material Design 3:** https://m3.material.io/
 - **Flutter Accessibility:** https://flutter.dev/docs/development/accessibility-and-localization/accessibility
 - **WCAG 2.1:** https://www.w3.org/WAI/WCAG21/quickref/
@@ -236,7 +236,7 @@ A: No. Colors are locked to DESIGN.md (Islamic Green + Quranic Gold). This ensur
 ### For New Team Members:
 1. Read this file (you are here! ✓)
 2. Read `docs/engineering/design/DESIGN.md` (system design)
-3. Review `.github/skills/flutter-ui-ux.md` (skill commands)
+3. Review `.agents/skills/flutter-ui-ux/SKILL.md` (skill commands)
 4. Reference during feature implementation
 
 ### For Next Feature:

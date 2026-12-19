@@ -28,7 +28,7 @@ Superpowers is installed in the coding harness, not vendored into this repositor
 - Ponytail is installed per harness. OpenCode and GitHub Copilot use their own Ponytail configuration; Codex uses its Codex plugin. If a Ponytail command or skill is unavailable, apply the Ponytail rules manually and report the fallback.
 - OpenCode role definitions live under `.opencode/agents/`; GitHub Copilot role definitions live under `.github/agents/`.
 - In Codex, use a callable matching role agent when available. Otherwise read the matching `.github/agents/<role>.agent.md` and apply it as the role brief for inline work or a bounded subagent.
-- OpenCode project guards live under `.opencode/skills/`; GitHub Copilot project guards live under `.github/skills/`.
+- Shared project guards live under `.agents/skills/`.
 - If a project guard is not registered as a callable skill, read its repository `SKILL.md` and apply its checklist manually. Report the fallback accurately instead of claiming the skill was invoked.
 - If Superpowers is unavailable, preserve the equivalent discipline directly: test first, investigate failures before fixes, delegate only bounded independent work, use the Tech Lead review gate, and run fresh verification before completion.
 - If multi-agent support is unavailable, execute inline with the appropriate role instructions. Never block compliant work merely because optional delegation tooling is missing.

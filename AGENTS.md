@@ -26,7 +26,7 @@ Branch naming: `NNN-feature-name` (Spec-Kit creates these). PR title format enfo
 
 ## Agents & Skills
 
-This project uses a multi-agent workflow with specialized agents and quality-guard skills. OpenCode definitions live under `.opencode/agents/` and `.opencode/skills/`; GitHub Copilot definitions live under `.github/agents/` and `.github/skills/`. In Codex, use a callable role agent when available; otherwise read the matching `.github/agents/<role>.agent.md` as the role instructions. The Team Leader (`team-leader`) is the default coordinator.
+This project uses a multi-agent workflow with specialized agents and quality-guard skills. OpenCode role definitions live under `.opencode/agents/`; GitHub Copilot role definitions live under `.github/agents/`. Shared project skills live under `.agents/skills/`. In Codex, use a callable role agent when available; otherwise read the matching `.github/agents/<role>.agent.md` as the role instructions. The Team Leader (`team-leader`) is the default coordinator.
 
 ### Agentic Workflow Harness
 

@@ -221,8 +221,7 @@ func main() {
 	realtimeHub.RegisterSessionEventProvider(queueProjector.QueueState)
 	if liveSessionService != nil {
 		liveSessionService.SetQueueObserver(sessions.NewBoundedQueueObserver(queue.NewSessionObserver(queueRounds, queueConvergence), 0))
-		realtimeHub.SetSessionSnapshotProvider(liveSessionService.RealtimeSnapshot)
-		realtimeHub.SetSessionCommandHandler(liveSessionService.HandleRealtimeCommand, queueProjector.AuthorizeSessionRecipients)
+		wireSessionRealtime(realtimeHub, liveSessionService, queueProjector)
 	}
 
 	// ── Chat (F-004 US1) ──────────────────────────────────────────────────────
@@ -327,47 +326,11 @@ func main() {
 	)
 	// Recheck volatile sources before every attempt while retaining history.
 	reminderRecheck := scheduling.ReminderEligibilityRecheck(scheduleRepo)
-	notificationDispatcher.EligibilityRecheck = func(ctx context.Context, intent notifications.DispatchIntent) (bool, error) {
-		if intent.Type == notifications.EventQueueNextSoon || intent.Type == notifications.EventQueueYourTurn {
-			if intent.SourceRef.Type != notifications.SourceSession {
-				return false, nil
-			}
-			fact, err := queueRepo.ResolvePromptOccurrence(ctx, intent.SourceEventID)
-			if errors.Is(err, queue.ErrUnverifiablePrompt) {
-				return false, nil
-			}
-			if err != nil {
-				return false, err
-			}
-			if intent.PushExpiresAt.After(fact.SourceEventAt.Add(24 * time.Hour)) {
-				return false, nil
-			}
-			kind := "queue.next_soon"
-			if intent.Type == notifications.EventQueueYourTurn {
-				kind = "queue.your_turn"
-			}
-			return queueRepo.PromptOccurrenceEligible(ctx, intent.SourceEventID, intent.UserID.String(), intent.SourceRef.ID.String(), kind)
-		}
-		if intent.Type == notifications.EventGradePosted {
-			return queueRepo.GradeNotificationEligible(ctx, intent)
-		}
-		if intent.Type == notifications.EventGroupMessage || intent.Type == notifications.EventPrivateMessage {
-			return chatRepo.NotificationEligibilityRecheck(ctx, intent)
-		}
-		if intent.Type == notifications.EventCircleInvitation {
-			return rbacRepo.InvitationEligibilityRecheck(ctx, intent)
-		}
-		if intent.Type == notifications.EventStudentJoinedCircle {
-			return rbacRepo.StudentJoinedCircleEligibilityRecheck(ctx, intent)
-		}
-		if intent.Type == notifications.EventSessionStarted || intent.Type == notifications.EventSessionEnded {
-			if liveSessionRepo == nil {
-				return false, errors.New("session eligibility repository unavailable")
-			}
-			return liveSessionRepo.LifecycleNotificationEligibilityRecheck(ctx, intent)
-		}
-		return reminderRecheck(ctx, intent)
+	var lifecycle lifecycleEligibility
+	if liveSessionRepo != nil {
+		lifecycle = liveSessionRepo
 	}
+	notificationDispatcher.EligibilityRecheck = newPushEligibilityRecheck(queueRepo, chatRepo, rbacRepo, lifecycle, reminderRecheck)
 	notificationDispatcher.QueueWake = func(ctx context.Context) error {
 		return notificationRepo.WakeQueueIntents(ctx, "", notificationDispatcher.EligibilityRecheck)
 	}

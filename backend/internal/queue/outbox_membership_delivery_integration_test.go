@@ -335,17 +335,24 @@ func TestRealtimeOutboxProjector_QueueEventsRequireCurrentMembership(t *testing.
 	}
 }
 
-// Manager-only events follow current managers: a deleted manager with an open
-// socket is excluded, a current supervisor is included, students never are.
+// Manager-only events follow current managers: a manager who was deleted or
+// removed from the session is excluded even with an open socket, a current
+// supervisor is included, students never are.
 func TestRealtimeOutboxProjector_ManagerEventsRequireCurrentManager(t *testing.T) {
-	for _, tc := range []struct{ eventType, metadata string }{
-		{realtime.EventQueueOptOutRequested, `{}`},
-		{realtime.EventQueueReordered, `{"order_kind":"preorder_students"}`},
+	deleted := func(t *testing.T, f *membershipDeliveryFixture) { f.deleteUser(t, f.teacherID) }
+	removedFromSession := func(t *testing.T, f *membershipDeliveryFixture) { f.removeFromSession(t, f.teacherID) }
+	for _, tc := range []struct {
+		name, eventType, metadata string
+		change                    func(*testing.T, *membershipDeliveryFixture)
+	}{
+		{"opt-out, deleted manager", realtime.EventQueueOptOutRequested, `{}`, deleted},
+		{"preorder, deleted manager", realtime.EventQueueReordered, `{"order_kind":"preorder_students"}`, deleted},
+		{"opt-out, manager removed from the session", realtime.EventQueueOptOutRequested, `{}`, removedFromSession},
 	} {
-		t.Run(tc.eventType, func(t *testing.T) {
+		t.Run(tc.name, func(t *testing.T) {
 			f := newMembershipDeliveryFixture(t, GradeVisibilityManagersAndStudent)
 			f.setRole(t, f.otherID, "supervisor")
-			f.deleteUser(t, f.teacherID)
+			tc.change(t, f)
 			event := OutboxEvent{
 				EventID: uuid.NewString(), SessionID: f.sessionID, RoundID: f.round.ID,
 				EventType: tc.eventType, RoundVersion: f.round.Version, EventMetadata: json.RawMessage(tc.metadata),

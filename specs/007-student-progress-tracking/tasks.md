@@ -65,16 +65,20 @@
 
 **Independent test**: QS 4–9, 13, 41, 42, 44, 45, 47, 48, 56, 60, 62, 63.
 
-- [ ] T069 [US4] Before T038, merge the phase 4 contract into `docs/contracts/openapi.yaml`: `/progress/former-circles`, and under `/circles/{circleId}/progress/{userId}`: `sessions`, `stats`, `surahs/{surahId}`, and its `assessments`; run `make api-lint`. The assessment POST requires its key: use the canonical `RequiredIdempotencyKey`, because the canonical `IdempotencyKey` is optional
-- [ ] T037 [P] [US3] Write failing unit tests for rates, buckets, time zones, date ranges, and the support count in `backend/internal/progress/statistics_test.go`
-- [ ] T038 [P] [US4] Write failing role-by-endpoint integration tests in `backend/tests/integration/progress_access_matrix_test.go`
-- [ ] T039 [US3] Implement statistics in `backend/internal/progress/statistics.go` and its queries
-- [ ] T040 [US4] Implement circle summary, insights, student view, and former circles in `backend/internal/progress/`
-- [ ] T041 [US4] Implement assessments with idempotency and role checks in `backend/internal/progress/assessments.go`
+- [X] T069 [US4] Before T038, merge the phase 4 contract into `docs/contracts/openapi.yaml`: `/progress/former-circles`, and under `/circles/{circleId}/progress/{userId}`: `sessions`, `stats`, `surahs/{surahId}`, and its `assessments`; run `make api-lint`. The assessment POST requires its key: use the canonical `RequiredIdempotencyKey`, because the canonical `IdempotencyKey` is optional
+- [X] T037 [P] [US3] Write failing unit tests for rates, buckets, time zones, date ranges, and the support count in `backend/internal/progress/statistics_test.go`
+- [X] T038 [P] [US4] Write failing role-by-endpoint integration tests in `backend/tests/integration/progress_access_matrix_test.go`
+- [X] T039 [US3] Implement statistics in `backend/internal/progress/statistics.go` and its queries
+- [X] T040 [US4] Implement circle summary, insights, student view, and former circles in `backend/internal/progress/`
+- [X] T041 [US4] Implement assessments with idempotency and role checks in `backend/internal/progress/assessments.go`
 - [ ] T042 [P] [US3] Write failing Flutter tests for statistics and staff screens under `mobile/test/widget/progress/`
 - [ ] T043 [US3] Build the statistics tab in `mobile/lib/features/progress/`
 - [ ] T044 [US4] Build Circle progress, Student progress, assessments, and Former circles, with entries from circle detail and profile
-- [ ] T045 [US4] Run `EXPLAIN ANALYZE` with 500 recitations and with 200 students for a year; record the results
+- [X] T045 [US4] Run `EXPLAIN ANALYZE` with 500 recitations and with 200 students for a year; record the results
+  - Local PostgreSQL 16 in Docker, 2026-12-19, `ANALYZE` run first. One student with 500 recitations; one circle of 200 students with 156 sessions over a year (31,356 attendance rows), among 94,100 recitations in total. Times are for the resolver plus the reader in Go over 10 runs, without HTTP. Target: 500 ms.
+  - Student with 500 recitations, mean / worst: map 13 / 20 ms, sessions 19 / 25 ms, Surah detail 13 / 18 ms, statistics 10 / 12 ms, assessment 8 / 12 ms.
+  - Circle of 200, mean / worst: summary 231 / 275 ms for a teacher and 272 / 304 ms for former staff; Surah insights 119 / 127 ms and 148 / 185 ms. Former circles: 1 / 3 ms.
+  - The first summary took 427 to 572 ms on average, and up to 1.5 s, because it read the history twice and sorted 31,356 rows on disk. It now returns only the last 30 days and the sessions since the support count was last 0. `EXPLAIN ANALYZE` execution was 292 ms for a teacher and 355 ms for former staff.
 
 ## Phase 5: Attendance correction and excuses (XF-001 to XF-004)
 

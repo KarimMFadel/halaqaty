@@ -1370,7 +1370,7 @@ token remains valid.
 | POST | `/sessions/{id}/end` | ✅ | Teacher or supervisor ends session; duration/idle endings are system-attributed |
 | GET | `/sessions/{id}` | 🔲 | Get session details |
 | POST | `/sessions/{id}/participants/{userId}/mute` | 🔲 | Mute a participant |
-| POST | `/sessions/{id}/participants/{userId}/unmute` | 🔲 | Unmute a participant |
+| POST | `/sessions/{id}/participants/{userId}/speak-request` | ✅ | Ask a participant to open their own microphone; nobody can unmute another person |
 | POST | `/sessions/{id}/participants/{userId}/remove` | 🔲 | Remove participant from session |
 | POST | `/sessions/{id}/lock` | 🔲 | Lock session (no new joiners) |
 

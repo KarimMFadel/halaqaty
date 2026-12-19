@@ -462,8 +462,8 @@ Future<void> _runMatrix(
       ],
       size: Size(width, h(1400)),
       sentinel: find.text(variant.rtl
-          ? 'تم الاتصال. الصوت متاح.'
-          : 'Connected. Audio is ready.'),
+          ? 'تم الاتصال. يمكنك الاستماع الآن.'
+          : 'Connected. You can listen now.'),
       // The reciting entry belongs to the captured student: their own turn.
       extraSentinels: [find.text(variant.rtl ? 'يتلو الآن' : 'Reciting')],
       prepare: () async {
@@ -1013,6 +1013,12 @@ class _CaptureSessionApi extends SessionApiClient {
 }
 
 class _CaptureMediaSession implements MediaSession {
+  @override
+  final ValueNotifier<bool> microphoneEnabled = ValueNotifier(false);
+
+  @override
+  final ValueNotifier<bool> connected = ValueNotifier(false);
+
   @override
   Future<void> connect(MediaConnection connection) async {}
 

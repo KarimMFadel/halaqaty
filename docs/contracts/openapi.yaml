@@ -1118,7 +1118,7 @@ paths:
         '500':
           $ref: '#/components/responses/InternalServerError'
 
-  /sessions/{sessionId}/participants/{userId}/unmute:
+  /sessions/{sessionId}/participants/{userId}/speak-request:
     parameters:
       - $ref: '#/components/parameters/SessionId'
       - in: path
@@ -1128,13 +1128,15 @@ paths:
           type: string
           format: uuid
     post:
-      operationId: unmuteSessionParticipant
-      description: Restore audio for an existing authorized publisher; it never changes queue state or grants room access.
+      operationId: requestParticipantToSpeak
+      description: >-
+        Ask one present participant to open their own microphone. Current teachers and supervisors only; asking yourself returns `422`.
+        Sends the targeted `session.speak_requested` event; nothing is stored, and media and the queue do not change.
       tags: [Sessions]
-      summary: Unmute an existing publisher
+      summary: Ask a participant to speak
       responses:
         '204':
-          description: Existing publisher unmuted
+          description: Request sent; this does not confirm that the participant saw it
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -1143,6 +1145,8 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Validation'
         '429':
           $ref: '#/components/responses/TooManyRequests'
         '500':

@@ -276,6 +276,12 @@ class _ResilienceSessionApi extends SessionApiClient {
 
 class _NoopMedia implements MediaSession {
   @override
+  final ValueNotifier<bool> microphoneEnabled = ValueNotifier(false);
+
+  @override
+  final ValueNotifier<bool> connected = ValueNotifier(false);
+
+  @override
   Future<void> connect(MediaConnection connection) async {}
 
   @override
@@ -288,6 +294,12 @@ class _NoopMedia implements MediaSession {
 /// Records microphone toggles so the FR-031 regression test can prove queue
 /// transitions never grant, revoke, mute, or unmute authorized audio.
 class _MicRecordingMedia implements MediaSession {
+  @override
+  final ValueNotifier<bool> microphoneEnabled = ValueNotifier(false);
+
+  @override
+  final ValueNotifier<bool> connected = ValueNotifier(false);
+
   int connections = 0;
   final List<bool> microphoneToggles = [];
 

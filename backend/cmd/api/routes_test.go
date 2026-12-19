@@ -21,7 +21,7 @@ func TestF005RouteConstantsMatchContract(t *testing.T) {
 		{operationID: "listSessionParticipants", route: routeSessionParticipantsGet, want: "GET /api/v1/sessions/{sessionId}/participants"},
 		{operationID: "muteAllSessionParticipants", route: routeSessionMuteAll, want: "POST /api/v1/sessions/{sessionId}/participants/mute-all"},
 		{operationID: "muteSessionParticipant", route: routeSessionParticipantMute, want: "POST /api/v1/sessions/{sessionId}/participants/{userId}/mute"},
-		{operationID: "unmuteSessionParticipant", route: routeSessionParticipantUnmute, want: "POST /api/v1/sessions/{sessionId}/participants/{userId}/unmute"},
+		{operationID: "requestParticipantToSpeak", route: routeSessionSpeakRequest, want: "POST /api/v1/sessions/{sessionId}/participants/{userId}/speak-request"},
 		{operationID: "removeSessionParticipant", route: routeSessionParticipantRemove, want: "POST /api/v1/sessions/{sessionId}/participants/{userId}/remove"},
 		{operationID: "createRealtimeTicket", route: routeRealtimeTicketsCreate, want: "POST /api/v1/realtime/tickets"},
 		{operationID: "receiveLiveKitWebhook", route: routeWebhookLiveKit, want: "POST /api/v1/webhooks/livekit"},

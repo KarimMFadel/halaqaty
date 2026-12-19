@@ -223,8 +223,8 @@ func (h *Handler) participantAction(w http.ResponseWriter, r *http.Request, acto
 	switch action {
 	case "mute":
 		err = h.service.MuteParticipant(r.Context(), actorID, sessionID, targetID)
-	case "unmute":
-		err = h.service.UnmuteParticipant(r.Context(), actorID, sessionID, targetID)
+	case "speak-request":
+		err = h.service.RequestToSpeak(r.Context(), actorID, sessionID, targetID)
 	case "remove":
 		_, err = h.service.RemoveParticipant(r.Context(), actorID, sessionID, targetID)
 	default:
@@ -353,6 +353,10 @@ func sessionHTTPError(err error) (string, int) {
 		return httpconst.ErrorCodeConflict, http.StatusConflict
 	case errors.Is(err, ErrNotCircleMember), errors.Is(err, ErrModeratorRoleRequired), errors.Is(err, ErrParticipantRemoved), errors.Is(err, ErrCircleArchived):
 		return httpconst.ErrorCodeForbidden, http.StatusForbidden
+	case errors.Is(err, ErrSpeakRequestSelf):
+		return httpconst.ErrorCodeValidationFailed, http.StatusUnprocessableEntity
+	case errors.Is(err, ErrSpeakRequestLimited):
+		return httpconst.ErrorCodeRateLimitExceeded, http.StatusTooManyRequests
 	case errors.Is(err, ErrMediaUnavailable):
 		return httpconst.ErrorCodeMediaUnavailable, http.StatusServiceUnavailable
 	default:

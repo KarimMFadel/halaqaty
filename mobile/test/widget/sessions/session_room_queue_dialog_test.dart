@@ -805,6 +805,12 @@ class _DialogSessionApi extends SessionApiClient {
 
 class _NoopMediaSession implements MediaSession {
   @override
+  final ValueNotifier<bool> microphoneEnabled = ValueNotifier(false);
+
+  @override
+  final ValueNotifier<bool> connected = ValueNotifier(false);
+
+  @override
   Future<void> connect(MediaConnection connection) async {}
 
   @override

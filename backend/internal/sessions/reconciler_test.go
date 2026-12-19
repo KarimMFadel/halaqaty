@@ -79,9 +79,6 @@ func (g *recoveryGatewayStub) IssueConnection(context.Context, MediaRoomRef, str
 func (g *recoveryGatewayStub) MuteParticipant(context.Context, MediaRoomRef, string) error {
 	return nil
 }
-func (g *recoveryGatewayStub) UnmuteParticipant(context.Context, MediaRoomRef, string) error {
-	return nil
-}
 func (g *recoveryGatewayStub) MuteAll(context.Context, MediaRoomRef) error { return nil }
 func (g *recoveryGatewayStub) RemoveParticipant(context.Context, MediaRoomRef, string) error {
 	return nil

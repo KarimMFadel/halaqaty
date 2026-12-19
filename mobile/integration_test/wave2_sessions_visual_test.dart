@@ -225,8 +225,9 @@ void main() {
           locale,
           brightness,
           [_roomOverride(studentConnected)],
-          find.text(
-              rtl ? SessionUiLabels.connected : 'Connected. Audio is ready.'),
+          find.text(rtl
+              ? SessionUiLabels.connected
+              : 'Connected. You can listen now.'),
         );
 
         final studentTurn = await _RoomFixture.connected(
@@ -669,6 +670,12 @@ class _VisualQueueApi extends QueueApiClient {
 }
 
 class _VisualMedia implements MediaSession {
+  @override
+  final ValueNotifier<bool> microphoneEnabled = ValueNotifier(false);
+
+  @override
+  final ValueNotifier<bool> connected = ValueNotifier(false);
+
   @override
   Future<void> connect(MediaConnection connection) async {}
 

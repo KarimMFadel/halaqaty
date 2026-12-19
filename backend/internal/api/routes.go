@@ -49,7 +49,7 @@ const (
 	routeSessionParticipantsGet   = "GET /api/v1/sessions/{sessionId}/participants"
 	routeSessionMuteAll           = "POST /api/v1/sessions/{sessionId}/participants/mute-all"
 	routeSessionParticipantMute   = "POST /api/v1/sessions/{sessionId}/participants/{userId}/mute"
-	routeSessionParticipantUnmute = "POST /api/v1/sessions/{sessionId}/participants/{userId}/unmute"
+	routeSessionSpeakRequest      = "POST /api/v1/sessions/{sessionId}/participants/{userId}/speak-request"
 	routeSessionParticipantRemove = "POST /api/v1/sessions/{sessionId}/participants/{userId}/remove"
 	routeRealtimeTicketsCreate    = "POST /api/v1/realtime/tickets"
 	routeWebhookLiveKit           = "POST /api/v1/webhooks/livekit"
@@ -67,7 +67,7 @@ const (
 	RouteSessionParticipantsGet   = routeSessionParticipantsGet
 	RouteSessionMuteAll           = routeSessionMuteAll
 	RouteSessionParticipantMute   = routeSessionParticipantMute
-	RouteSessionParticipantUnmute = routeSessionParticipantUnmute
+	RouteSessionSpeakRequest      = routeSessionSpeakRequest
 	RouteSessionParticipantRemove = routeSessionParticipantRemove
 	RouteRealtimeTicketsCreate    = routeRealtimeTicketsCreate
 	RouteWebhookLiveKit           = routeWebhookLiveKit

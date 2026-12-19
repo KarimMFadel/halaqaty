@@ -12,7 +12,7 @@ const (
 	routeSessionParticipantsGet   = apirouter.RouteSessionParticipantsGet
 	routeSessionMuteAll           = apirouter.RouteSessionMuteAll
 	routeSessionParticipantMute   = apirouter.RouteSessionParticipantMute
-	routeSessionParticipantUnmute = apirouter.RouteSessionParticipantUnmute
+	routeSessionSpeakRequest      = apirouter.RouteSessionSpeakRequest
 	routeSessionParticipantRemove = apirouter.RouteSessionParticipantRemove
 	routeRealtimeTicketsCreate    = apirouter.RouteRealtimeTicketsCreate
 	routeWebhookLiveKit           = apirouter.RouteWebhookLiveKit

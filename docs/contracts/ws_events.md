@@ -44,7 +44,7 @@ graph LR
     subgraph SC["Server → Client (push)"]
     direction TB
         BCAST["📢 Broadcast\nto authorized topic subscribers\n─────────────────\nqueue.* (F-003)\nsession.started · session.snapshot · session.ended\nsession.participant_joined · session.participant_left\nsession.hand_raised · session.hand_lowered\nsession.lock_changed · session.participant_muted\nsession.participant_removed\nchat.* (F-004)\nerror"]
-        TARGET["🎯 Targeted\nto one client only\n─────────────────\nqueue.your_turn\nqueue.next_soon\nchat.message_read\nnotification.updated (F-008)"]
+        TARGET["🎯 Targeted\nto one client only\n─────────────────\nqueue.your_turn\nqueue.next_soon\nsession.speak_requested\nchat.message_read\nnotification.updated (F-008)"]
     end
 
     subgraph CS["Client → Server (commands)"]
@@ -488,6 +488,19 @@ Broadcast to all session participants.
 {
   "type": "session.lock_changed",
   "payload": { "session_id": "uuid", "locked": true, "changed_by": "uuid" }
+}
+```
+
+### `session.speak_requested` (Server → Client, targeted)
+
+Sent only to the asked participant's devices in that session, after a teacher or supervisor asks them to speak. Live only: not stored, not replayed, and no push. It never opens a microphone or changes the queue. Clients show it once per `event_id`.
+
+```json
+{
+  "type": "session.speak_requested",
+  "event_id": "uuid",
+  "occurred_at": "2026-12-19T18:00:00Z",
+  "payload": { "session_id": "uuid", "requested_by_role": "teacher", "expires_at": "2026-12-19T18:00:20Z" }
 }
 ```
 

@@ -52,10 +52,6 @@ func (g *reconnectContractGateway) MuteParticipant(context.Context, sessions.Med
 	return nil
 }
 
-func (g *reconnectContractGateway) UnmuteParticipant(context.Context, sessions.MediaRoomRef, string) error {
-	return nil
-}
-
 func (g *reconnectContractGateway) MuteAll(context.Context, sessions.MediaRoomRef) error { return nil }
 
 func (g *reconnectContractGateway) RemoveParticipant(context.Context, sessions.MediaRoomRef, string) error {

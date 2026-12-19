@@ -13,22 +13,22 @@
 **Goal**: Nobody is heard until they open their own microphone, and nobody else can open it (XF-005, XF-006).
 **Independent test**: QS 24–31 and 64–70. Needs no other F-007 phase.
 
-- [ ] T001 [MIC] Update `docs/contracts/openapi.yaml`, `specs/005-live-sessions-livekit/contracts/live-sessions.openapi.yaml`, `docs/contracts/ws_events.md`, and the session routes in `docs/engineering/architecture/ARCHITECTURE.md`: remove unmute, add `requestParticipantToSpeak` and `session.speak_requested`
-- [ ] T002 [P] [MIC] Write failing adapter tests in `backend/internal/sessions/livekit/adapter_moderation_test.go`: mute-all continues after an error, a participant who has left counts as success, and no request ever sets `Muted: false`
-- [ ] T003 [P] [MIC] Write failing service tests for request to speak in `backend/internal/sessions/speak_request_test.go`: both manager roles, student, self, absent target, inactive session, and the 15-second limit across managers
-- [ ] T004 [P] [MIC] Write failing contract tests in `backend/tests/contract/live_sessions_moderation_contract_test.go`: the unmute route returns `404`, and speak-request returns each documented status
-- [ ] T005 [MIC] Remove `UnmuteParticipant` from the gateway interface, service, handler, adapter, routes, and every test fake
-- [ ] T006 [MIC] Make the adapter mute-only and continue through every participant in `backend/internal/sessions/livekit/adapter.go`
-- [ ] T007 [MIC] Implement request to speak in `backend/internal/sessions/speak_request.go`, its handler action and route, and the hub notifier in `backend/cmd/api/main.go`
-- [ ] T008 [P] [MIC] Write failing Flutter tests for the adapter, controller, banner, and room screen under `mobile/test/`
-- [ ] T009 [MIC] Publish nothing on connect, turn voice processing off, set 48 kbps, and expose microphone state through `mobile/lib/features/sessions/application/media_session.dart` and `data/livekit_media_session.dart`
-- [ ] T010 [MIC] Add permission state and Open settings through a platform channel in `mobile/android/` and `mobile/ios/`, plus the iOS microphone text in Arabic and English
-- [ ] T011 [MIC] Add the header microphone button, pending and failure states, and manager-mute announcement in `mobile/lib/features/sessions/`
-- [ ] T012 [MIC] Stop the microphone on Back, session end, and opening chat
-- [ ] T013 [MIC] Add the request-to-speak banner and the manager action, and remove the unmute client methods
+- [X] T001 [MIC] Update `docs/contracts/openapi.yaml`, `specs/005-live-sessions-livekit/contracts/live-sessions.openapi.yaml`, `docs/contracts/ws_events.md`, and the session routes in `docs/engineering/architecture/ARCHITECTURE.md`: remove unmute, add `requestParticipantToSpeak` and `session.speak_requested`
+- [X] T002 [P] [MIC] Write failing adapter tests in `backend/internal/sessions/livekit/adapter_moderation_test.go`: mute-all continues after an error, a participant who has left counts as success, and no request ever sets `Muted: false`
+- [X] T003 [P] [MIC] Write failing service tests for request to speak in `backend/internal/sessions/speak_request_test.go`: both manager roles, student, self, absent target, inactive session, and the 15-second limit across managers
+- [X] T004 [P] [MIC] Write failing contract tests in `backend/tests/contract/live_sessions_moderation_contract_test.go`: the unmute route returns `404`, and speak-request returns each documented status
+- [X] T005 [MIC] Remove `UnmuteParticipant` from the gateway interface, service, handler, adapter, routes, and every test fake
+- [X] T006 [MIC] Make the adapter mute-only and continue through every participant in `backend/internal/sessions/livekit/adapter.go`
+- [X] T007 [MIC] Implement request to speak in `backend/internal/sessions/speak_request.go`, its handler action and route, and the hub notifier in `backend/cmd/api/main.go`
+- [X] T008 [P] [MIC] Write failing Flutter tests for the adapter, controller, banner, and room screen under `mobile/test/`
+- [X] T009 [MIC] Publish nothing on connect, turn voice processing off, set 48 kbps, and expose microphone state through `mobile/lib/features/sessions/application/media_session.dart` and `data/livekit_media_session.dart`
+- [X] T010 [MIC] Add permission state and Open settings through a platform channel in `mobile/android/` and `mobile/ios/`, plus the iOS microphone text in Arabic and English
+- [X] T011 [MIC] Add the header microphone button, pending and failure states, and manager-mute announcement in `mobile/lib/features/sessions/`
+- [X] T012 [MIC] Stop the microphone on Back, session end, and opening chat
+- [X] T013 [MIC] Add the request-to-speak banner and the manager action, and remove the unmute client methods
 - [ ] T014 [MIC] Run the backend and mobile gates in `AGENTS.md`; update affected widget, integration, and visual tests
 - [ ] T015 [MIC] On real devices and a real LiveKit room, check QS 24–31 and 64–70, compare the Android audio source options, and prove that a server-side unmute is refused
-- [ ] T016 [MIC] Attack review of this phase; report each role's percentage to Karim
+- [X] T016 [MIC] Attack review of this phase; report each role's percentage to Karim
 
 ## Phase 2: Foundation (blocks phases 3–7)
 

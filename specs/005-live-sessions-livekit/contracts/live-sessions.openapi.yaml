@@ -165,20 +165,21 @@ paths:
         '409': { $ref: '#/components/responses/Error' }
         '429': { $ref: '#/components/responses/Error' }
         '500': { $ref: '#/components/responses/Error' }
-  /sessions/{sessionId}/participants/{userId}/unmute:
+  /sessions/{sessionId}/participants/{userId}/speak-request:
     post:
       tags: [Sessions]
-      operationId: unmuteSessionParticipant
-      summary: Restore an existing publish entitlement; never grant student publishing
-      description: Restores audio only when the participant already has publishing entitlement.
+      operationId: requestParticipantToSpeak
+      summary: Ask a participant to speak
+      description: Sends one live request to a present participant. Only they can open their microphone; asking yourself returns 422.
       parameters: [{ $ref: '#/components/parameters/SessionId' }, { $ref: '#/components/parameters/UserId' }]
       responses:
-        '204': { description: Existing publisher unmuted }
+        '204': { description: Request sent to the participant }
         '400': { $ref: '#/components/responses/Error' }
         '401': { $ref: '#/components/responses/Error' }
         '403': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }
         '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
         '429': { $ref: '#/components/responses/Error' }
         '500': { $ref: '#/components/responses/Error' }
   /sessions/{sessionId}/participants/{userId}/remove:

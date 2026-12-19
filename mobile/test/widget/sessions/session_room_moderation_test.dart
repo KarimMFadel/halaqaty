@@ -77,7 +77,6 @@ void main() {
     expect(find.text('كتم الجميع'), findsOneWidget);
     expect(find.text('إنهاء الجلسة'), findsOneWidget);
     expect(find.text('كتم'), findsWidgets);
-    expect(find.text('إزالة'), findsWidgets);
     expect(find.text('عمر عبدالله'), findsOneWidget);
     expect(find.text('طالب'), findsOneWidget);
     expect(find.byIcon(Icons.pan_tool), findsOneWidget);
@@ -136,7 +135,6 @@ void main() {
     expect(find.text('Mute all'), findsOneWidget);
     expect(find.text('End session'), findsOneWidget);
     expect(find.text('Mute'), findsWidgets);
-    expect(find.text('Remove'), findsWidgets);
     expect(find.text('Student'), findsOneWidget);
     expect(find.byIcon(Icons.pan_tool), findsOneWidget);
     expect(find.bySemanticsLabel('Hand raised'), findsOneWidget);
@@ -162,17 +160,24 @@ void main() {
     expect(endButton.style?.backgroundColor?.resolve(const <WidgetState>{}),
         scheme.errorContainer);
 
-    final remove = tester
-        .widget<TextButton>(find.widgetWithText(TextButton, 'إزالة').first);
-    expect(remove.style?.foregroundColor?.resolve(const <WidgetState>{}),
-        scheme.error);
-
     // Per-participant moderation actions meet the 48dp target floor (FR-013).
     final mute = find.widgetWithText(TextButton, 'كتم').first;
     expect(tester.getSize(mute).height, greaterThanOrEqualTo(48));
     expect(tester.getSize(mute).width, greaterThanOrEqualTo(48));
+
+    final menu = find.byKey(const Key('participantMenu-student-1'));
+    expect(tester.getSize(menu).shortestSide, greaterThanOrEqualTo(48));
+    await tester.ensureVisible(menu);
+    await tester.tap(menu);
+    await tester.pumpAndSettle();
+    expect(tester.widget<Text>(find.text('إزالة')).style?.color, scheme.error);
     expect(
-        tester.getSize(find.widgetWithText(TextButton, 'إزالة').first).height,
+        tester
+            .getSize(find.ancestor(
+                of: find.text('إزالة'),
+                matching: find
+                    .byWidgetPredicate((widget) => widget is PopupMenuItem)))
+            .height,
         greaterThanOrEqualTo(48));
   });
 
@@ -224,6 +229,12 @@ Widget _app(SessionApiClient api,
     );
 
 class NoopMediaSession implements MediaSession {
+  @override
+  final ValueNotifier<bool> microphoneEnabled = ValueNotifier(false);
+
+  @override
+  final ValueNotifier<bool> connected = ValueNotifier(false);
+
   @override
   Future<void> connect(MediaConnection connection) async {}
   @override

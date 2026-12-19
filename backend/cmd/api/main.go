@@ -224,6 +224,14 @@ func main() {
 		liveSessionService.SetQueueObserver(sessions.NewBoundedQueueObserver(queue.NewSessionObserver(queueRounds, queueConvergence), 0))
 		realtimeHub.SetSessionSnapshotProvider(liveSessionService.RealtimeSnapshot)
 		realtimeHub.SetSessionCommandHandler(liveSessionService.HandleRealtimeCommand)
+		liveSessionService.SetSpeakRequestNotifier(func(sessionID, userID string, payload map[string]any) error {
+			topic, err := realtime.NewSessionTopic(sessionID)
+			if err != nil {
+				return err
+			}
+			// No hub event ID: each request is new, so there is nothing to deduplicate.
+			return realtimeHub.SendToUser(topic, userID, "", payload)
+		})
 	}
 
 	// ── Chat (F-004 US1) ──────────────────────────────────────────────────────

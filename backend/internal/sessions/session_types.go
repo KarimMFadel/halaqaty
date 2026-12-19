@@ -20,11 +20,12 @@ const (
 )
 
 const (
-	sessionCommandRaiseHand = "cmd.raise_hand"
-	sessionCommandLowerHand = "cmd.lower_hand"
-	sessionEventSnapshot    = "session.snapshot"
-	sessionEventHandRaised  = "session.hand_raised"
-	sessionEventHandLowered = "session.hand_lowered"
+	sessionCommandRaiseHand    = "cmd.raise_hand"
+	sessionCommandLowerHand    = "cmd.lower_hand"
+	sessionEventSnapshot       = "session.snapshot"
+	sessionEventHandRaised     = "session.hand_raised"
+	sessionEventHandLowered    = "session.hand_lowered"
+	sessionEventSpeakRequested = "session.speak_requested"
 )
 
 // EndReason is the durable attribution for a session ending. The zero value
@@ -151,6 +152,10 @@ var (
 	// ErrModeratorRoleRequired means the user is a circle member but only
 	// teachers and supervisors may perform the operation (US1 lifecycle).
 	ErrModeratorRoleRequired = errors.New("operation requires the teacher or supervisor role")
+	// ErrSpeakRequestSelf means a manager asked themselves to speak.
+	ErrSpeakRequestSelf = errors.New("cannot ask yourself to speak")
+	// ErrSpeakRequestLimited means the participant was asked moments ago.
+	ErrSpeakRequestLimited = errors.New("participant was asked to speak recently")
 	// ErrCircleArchived means the session's circle has been retired (ADR-011):
 	// new activity — creating, starting, joining, or subscribing to a session
 	// topic — is denied, while moderation and reads of a lingering active

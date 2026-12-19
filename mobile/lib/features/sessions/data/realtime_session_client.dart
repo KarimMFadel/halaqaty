@@ -83,6 +83,17 @@ class SessionEndedEvent extends RealtimeSessionEvent {
   final String? endReason;
 }
 
+/// A manager asks this participant to speak (XF-006). Live only and targeted;
+/// it never opens the microphone.
+class SpeakRequestedEvent extends RealtimeSessionEvent {
+  const SpeakRequestedEvent(
+      {required super.sessionId,
+      required this.eventId,
+      required this.requestedByRole});
+  final String eventId;
+  final CircleRole requestedByRole;
+}
+
 /// A queue projection delivered over the at-least-once session topic.
 sealed class QueueRealtimeEvent extends RealtimeSessionEvent {
   const QueueRealtimeEvent({
@@ -325,6 +336,17 @@ RealtimeSessionEvent? parseRealtimeSessionEvent(
       return SessionEndedEvent(
           sessionId: eventSessionId,
           endReason: payload[SessionJsonKeys.endReason] as String?);
+    case SessionRealtimeTypes.speakRequested:
+      final eventId = decoded[SessionJsonKeys.eventId];
+      final role = payload[SessionJsonKeys.requestedByRole];
+      if (eventId is! String || eventId.isEmpty) return null;
+      return switch (role) {
+        'teacher' || 'supervisor' => SpeakRequestedEvent(
+            sessionId: eventSessionId,
+            eventId: eventId,
+            requestedByRole: _role(role)),
+        _ => null,
+      };
     default:
       return null;
   }

@@ -191,7 +191,6 @@ type fakeGateway struct {
 	issueErr    error
 	ensureCount int
 	muted       []string
-	unmuted     []string
 	muteAll     int
 	removed     []string
 	ensureStart chan struct{}
@@ -244,12 +243,6 @@ func (f *fakeGateway) MuteParticipant(_ context.Context, _ MediaRoomRef, userID 
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.muted = append(f.muted, userID)
-	return nil
-}
-func (f *fakeGateway) UnmuteParticipant(_ context.Context, _ MediaRoomRef, userID string) error {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.unmuted = append(f.unmuted, userID)
 	return nil
 }
 

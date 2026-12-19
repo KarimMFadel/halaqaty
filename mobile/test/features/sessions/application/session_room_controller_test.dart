@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:halaqaty_mobile/features/circles/data/circle_api_client.dart';
 import 'package:halaqaty_mobile/features/sessions/application/media_session.dart';
@@ -211,9 +212,6 @@ void main() {
     await controller.muteParticipant('student-1');
     expect(api.mutedUserIds, ['student-1']);
 
-    await controller.unmuteParticipant('student-1');
-    expect(api.unmutedUserIds, ['student-1']);
-
     await controller.removeParticipant('student-1');
     expect(api.removedUserIds, ['student-1']);
 
@@ -246,14 +244,12 @@ void main() {
     await controller.setLock(true);
     await controller.muteAll();
     await controller.muteParticipant('student-1');
-    await controller.unmuteParticipant('student-1');
     await controller.removeParticipant('student-1');
     await controller.endSession();
 
     expect(api.lockCalls, 0);
     expect(api.muteAllCalls, 0);
     expect(api.mutedUserIds, isEmpty);
-    expect(api.unmutedUserIds, isEmpty);
     expect(api.removedUserIds, isEmpty);
     expect(api.endCalls, 0);
     expect(controller.state.status, SessionRoomStatus.connected);
@@ -276,6 +272,12 @@ void main() {
 }
 
 class FakeMediaSession implements MediaSession {
+  @override
+  final ValueNotifier<bool> microphoneEnabled = ValueNotifier(false);
+
+  @override
+  final ValueNotifier<bool> connected = ValueNotifier(false);
+
   int connections = 0;
   MediaConnection? lastConnection;
 
@@ -343,7 +345,6 @@ class FakeSessionApi extends SessionApiClient {
   int muteAllCalls = 0;
   bool failLock = false;
   final List<String> mutedUserIds = [];
-  final List<String> unmutedUserIds = [];
   final List<String> removedUserIds = [];
 
   @override
@@ -405,15 +406,6 @@ class FakeSessionApi extends SessionApiClient {
       required String liveSessionId,
       required String userId}) async {
     mutedUserIds.add(userId);
-  }
-
-  @override
-  Future<void> unmuteParticipant(
-      {required String token,
-      required String sessionId,
-      required String liveSessionId,
-      required String userId}) async {
-    unmutedUserIds.add(userId);
   }
 
   @override

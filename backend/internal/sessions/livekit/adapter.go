@@ -6,6 +6,7 @@ package livekit
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -13,8 +14,8 @@ import (
 	"github.com/KarimMFadel/halaqaty/backend/internal/sessions"
 	"github.com/livekit/protocol/auth"
 	lkmodel "github.com/livekit/protocol/livekit"
-	"github.com/livekit/psrpc"
 	lksdk "github.com/livekit/server-sdk-go/v2"
+	"github.com/twitchtv/twirp"
 )
 
 // maxCredentialLifetime is the one-hour maximum lifetime of every media
@@ -90,7 +91,7 @@ func (a *Adapter) EnsureRoom(ctx context.Context, roomRef sessions.MediaRoomRef,
 // CloseRoom closes the provider room and disconnects its participants.
 func (a *Adapter) CloseRoom(ctx context.Context, roomRef sessions.MediaRoomRef) error {
 	if _, err := a.rooms.DeleteRoom(ctx, &lkmodel.DeleteRoomRequest{Room: string(roomRef)}); err != nil {
-		if code, ok := psrpc.GetErrorCode(err); ok && code == psrpc.NotFound {
+		if isNotFound(err) {
 			return nil
 		}
 		return fmt.Errorf("close media room: %w", err)
@@ -130,27 +131,24 @@ func (a *Adapter) IssueConnection(_ context.Context, roomRef sessions.MediaRoomR
 // MuteParticipant mutes the active audio of one connected participant; a
 // participant without a published audio track is a no-op.
 func (a *Adapter) MuteParticipant(ctx context.Context, roomRef sessions.MediaRoomRef, userID string) error {
-	return a.muteListed(ctx, roomRef, userID, true)
-}
-
-// UnmuteParticipant restores an existing participant's microphone track; it
-// never changes the participant's publish entitlement.
-func (a *Adapter) UnmuteParticipant(ctx context.Context, roomRef sessions.MediaRoomRef, userID string) error {
-	return a.muteListed(ctx, roomRef, userID, false)
+	return a.muteListed(ctx, roomRef, userID)
 }
 
 // MuteAll mutes the active audio of every connected audio publisher.
 func (a *Adapter) MuteAll(ctx context.Context, roomRef sessions.MediaRoomRef) error {
-	return a.muteListed(ctx, roomRef, "", true)
+	return a.muteListed(ctx, roomRef, "")
 }
 
 // muteListed mutes userID's audio track, or every audio publisher's when
-// userID is empty.
-func (a *Adapter) muteListed(ctx context.Context, roomRef sessions.MediaRoomRef, userID string, muted bool) error {
+// userID is empty. It can only mute: nobody may open another person's
+// microphone (XF-005). One failure never leaves the remaining tracks audible,
+// and a participant who has already left counts as muted.
+func (a *Adapter) muteListed(ctx context.Context, roomRef sessions.MediaRoomRef, userID string) error {
 	listed, err := a.rooms.ListParticipants(ctx, &lkmodel.ListParticipantsRequest{Room: string(roomRef)})
 	if err != nil {
 		return fmt.Errorf("mute audio: list participants: %w", err)
 	}
+	var failures []error
 	for _, p := range listed.Participants {
 		if userID != "" && p.Identity != userID {
 			continue
@@ -163,13 +161,23 @@ func (a *Adapter) muteListed(ctx context.Context, roomRef sessions.MediaRoomRef,
 				Room:     string(roomRef),
 				Identity: p.Identity,
 				TrackSid: track.Sid,
-				Muted:    muted,
+				Muted:    true,
 			}); err != nil {
-				return fmt.Errorf("mute audio: %w", err)
+				if isNotFound(err) {
+					continue
+				}
+				failures = append(failures, fmt.Errorf("mute audio: %w", err))
 			}
 		}
 	}
-	return nil
+	return errors.Join(failures...)
+}
+
+// isNotFound reports a room or participant the server no longer has. The room
+// client returns twirp errors, not the server's internal psrpc ones.
+func isNotFound(err error) bool {
+	var twirpErr twirp.Error
+	return errors.As(err, &twirpErr) && twirpErr.Code() == twirp.NotFound
 }
 
 // RemoveParticipant disconnects one participant from the room.

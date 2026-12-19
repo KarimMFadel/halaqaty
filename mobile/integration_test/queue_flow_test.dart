@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:halaqaty_mobile/features/circles/data/circle_api_client.dart';
 import 'package:halaqaty_mobile/features/sessions/application/media_session.dart';
+import 'package:halaqaty_mobile/features/sessions/application/microphone_permission.dart';
 import 'package:halaqaty_mobile/features/sessions/application/queue_controller.dart';
 import 'package:halaqaty_mobile/features/sessions/application/session_room_controller.dart';
 import 'package:halaqaty_mobile/features/sessions/data/queue_api_client.dart';
@@ -50,6 +51,11 @@ void main() {
       expect(student.room.state.status, SessionRoomStatus.connected);
       expect(
           student.media.connectedRoom?.endpoint, 'wss://student-media.example');
+      // Everyone enters with the microphone off; the student opens their own.
+      expect(student.media.microphoneEnabled.value, isFalse);
+      await student.room.openMicrophone();
+      expect(student.media.microphoneEnabled.value, isTrue);
+      student.media.microphoneCommands = 0;
 
       await tester.pumpWidget(
         ProviderScope(
@@ -99,7 +105,7 @@ void main() {
 
       // Move entry-2 to position 1 through the move dialog while entry-1
       // keeps reciting.
-      await tester.tap(find.bySemanticsLabel('Move student'));
+      await _tapVisible(tester, find.bySemanticsLabel('Move student'));
       await tester.pump(_dialogSettle);
       expect(find.text('Student B'), findsWidgets);
       await tester.enterText(_editableWithin('New position'), '1');
@@ -108,12 +114,12 @@ void main() {
       await _pumpUntil(tester, () => _entry(queue, 'entry-2').position == 1);
       expect(_entry(queue, 'entry-1').status, 'reciting');
 
-      await tester.tap(find.bySemanticsLabel('Skip turn'));
+      await _tapVisible(tester, find.bySemanticsLabel('Skip turn'));
       await tester.pump();
       expect(_entry(queue, 'entry-1').status, 'skipped');
 
       // Reset goes through the round-details dialog prefilled from the queue.
-      await tester.tap(find.bySemanticsLabel('Reset round'));
+      await _tapVisible(tester, find.bySemanticsLabel('Reset round'));
       await tester.pump(_dialogSettle);
       await tester.tap(find.bySemanticsLabel('Confirm'));
       await _pumpUntil(tester, () => queue.state.queue?.roundNumber == 2);
@@ -136,7 +142,7 @@ void main() {
       expect(queue.state.queue?.roundNumber, 9);
       expect(realtime.sessionEventsCalls, 2);
 
-      expect(student.media.microphoneEnabled, isTrue);
+      expect(student.media.microphoneEnabled.value, isTrue);
       expect(student.media.microphoneCommands, isZero);
     },
   );
@@ -253,6 +259,14 @@ void main() {
         tester, () => queue.state.queue!.policy.optOut == 'auto_approve');
     expect(queue.state.actionErrorMessage, isNull);
   });
+}
+
+/// The fixed header, with its microphone button, can cover a queue action on a
+/// short screen until the panel scrolls.
+Future<void> _tapVisible(WidgetTester tester, Finder finder) async {
+  await tester.ensureVisible(finder);
+  await tester.pumpAndSettle();
+  await tester.tap(finder);
 }
 
 Future<void> _pumpUntil(
@@ -655,6 +669,12 @@ final _connection = SessionConnection(
 );
 
 class _RecordingMediaSession implements MediaSession {
+  @override
+  final ValueNotifier<bool> microphoneEnabled = ValueNotifier(false);
+
+  @override
+  final ValueNotifier<bool> connected = ValueNotifier(false);
+
   MediaConnection? connectedRoom;
 
   @override
@@ -669,8 +689,21 @@ class _RecordingMediaSession implements MediaSession {
   Future<void> setMicrophoneEnabled(bool enabled) async {}
 }
 
+class _GrantedMicrophonePermission implements MicrophonePermission {
+  @override
+  Future<MicrophoneAccess> request() async => MicrophoneAccess.granted;
+
+  @override
+  Future<void> openSettings() async {}
+}
+
 class _StudentMediaSession implements MediaSession {
-  bool microphoneEnabled = true;
+  @override
+  final ValueNotifier<bool> microphoneEnabled = ValueNotifier(false);
+
+  @override
+  final ValueNotifier<bool> connected = ValueNotifier(false);
+
   int microphoneCommands = 0;
   MediaConnection? connectedRoom;
 
@@ -685,7 +718,7 @@ class _StudentMediaSession implements MediaSession {
   @override
   Future<void> setMicrophoneEnabled(bool enabled) async {
     microphoneCommands++;
-    microphoneEnabled = enabled;
+    microphoneEnabled.value = enabled;
   }
 }
 
@@ -727,6 +760,7 @@ class _StudentRoomFixture {
       () async => (token: 'student-token', sessionId: 'student-session'),
       media,
       realtime: realtime,
+      microphonePermission: _GrantedMicrophonePermission(),
     );
   }
 

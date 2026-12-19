@@ -412,7 +412,7 @@ func (r *Router) registerRoutes() {
 		r.mux.Handle(routeSessionParticipantsGet, r.requireWithUserLimit(sessionHandler))
 		r.mux.Handle(routeSessionMuteAll, r.requireWithUserLimit(sessionHandler))
 		r.mux.Handle(routeSessionParticipantMute, r.requireWithUserLimit(sessionHandler))
-		r.mux.Handle(routeSessionParticipantUnmute, r.requireWithUserLimit(sessionHandler))
+		r.mux.Handle(routeSessionSpeakRequest, r.requireWithUserLimit(sessionHandler))
 		r.mux.Handle(routeSessionParticipantRemove, r.requireWithUserLimit(sessionHandler))
 		if r.mw.RealtimeHandler != nil {
 			r.mux.Handle(routeRealtimeTicketsCreate, r.requireWithUserLimit(http.HandlerFunc(r.mw.RealtimeHandler.CreateTicket)))

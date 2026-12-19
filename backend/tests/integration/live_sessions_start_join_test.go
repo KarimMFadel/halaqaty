@@ -48,9 +48,6 @@ func (g *integGateway) IssueConnection(_ context.Context, _ sessions.MediaRoomRe
 func (g *integGateway) MuteParticipant(_ context.Context, _ sessions.MediaRoomRef, _ string) error {
 	return nil
 }
-func (g *integGateway) UnmuteParticipant(_ context.Context, _ sessions.MediaRoomRef, _ string) error {
-	return nil
-}
 func (g *integGateway) MuteAll(_ context.Context, _ sessions.MediaRoomRef) error { return nil }
 func (g *integGateway) RemoveParticipant(_ context.Context, _ sessions.MediaRoomRef, _ string) error {
 	return nil

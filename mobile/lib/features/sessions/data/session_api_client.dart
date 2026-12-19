@@ -107,13 +107,14 @@ class SessionApiClient {
           token,
           sessionId);
 
-  Future<void> unmuteParticipant(
+  /// Asks a present participant to speak; never opens their microphone.
+  Future<void> requestToSpeak(
           {required String token,
           required String sessionId,
           required String liveSessionId,
           required String userId}) =>
       _postWithoutContent(
-          '${SessionApiPaths.sessions}/$liveSessionId/participants/$userId/unmute',
+          '${SessionApiPaths.sessions}/$liveSessionId/participants/$userId/speak-request',
           token,
           sessionId);
 

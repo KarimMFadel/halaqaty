@@ -211,9 +211,6 @@ func TestModeration_MutePreservesParticipantEntitlement(t *testing.T) {
 	if err := svc.MuteParticipant(context.Background(), us1Teacher, started.ID, us1Student); err != nil {
 		t.Fatal(err)
 	}
-	if err := svc.UnmuteParticipant(context.Background(), us1Teacher, started.ID, us1Student); err != nil {
-		t.Fatal(err)
-	}
 	if err := svc.MuteAll(context.Background(), us1Teacher, started.ID); err != nil {
 		t.Fatal(err)
 	}
@@ -222,9 +219,6 @@ func TestModeration_MutePreservesParticipantEntitlement(t *testing.T) {
 	defer gateway.mu.Unlock()
 	if len(gateway.muted) != 1 || gateway.muted[0] != us1Student {
 		t.Fatalf("muted = %v", gateway.muted)
-	}
-	if len(gateway.unmuted) != 1 || gateway.unmuted[0] != us1Student {
-		t.Fatalf("unmuted = %v", gateway.unmuted)
 	}
 	if gateway.muteAll != 1 {
 		t.Fatalf("mute-all calls = %d", gateway.muteAll)

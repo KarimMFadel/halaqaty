@@ -87,7 +87,7 @@ void main() {
     // Dropping the focused dominant action on reconnect defers the rebuild one
     // frame, so the connected copy needs a second pump.
     await tester.pump();
-    expect(find.text('Connected. Audio is ready.'), findsOneWidget);
+    expect(find.text('Connected. You can listen now.'), findsOneWidget);
   });
 
   testWidgets('ended event is terminal and stops the room state',
@@ -306,6 +306,12 @@ Widget _app(
 }
 
 class RecordingMediaSession implements MediaSession {
+  @override
+  final ValueNotifier<bool> microphoneEnabled = ValueNotifier(false);
+
+  @override
+  final ValueNotifier<bool> connected = ValueNotifier(false);
+
   int connections = 0;
   final List<String> credentials = [];
 

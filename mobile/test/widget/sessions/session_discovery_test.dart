@@ -97,7 +97,7 @@ void main() {
       await tester.tap(find.text('Join'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Connected. Audio is ready.'), findsOneWidget);
+      expect(find.text('Connected. You can listen now.'), findsOneWidget);
     });
 
     testWidgets('manager sees create and starts a scheduled session from it',
@@ -523,6 +523,12 @@ SessionConnection _connection() => SessionConnection(
     );
 
 class _NoopMediaSession implements MediaSession {
+  @override
+  final ValueNotifier<bool> microphoneEnabled = ValueNotifier(false);
+
+  @override
+  final ValueNotifier<bool> connected = ValueNotifier(false);
+
   @override
   Future<void> connect(MediaConnection connection) async {}
   @override

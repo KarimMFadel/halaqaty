@@ -1,10 +1,13 @@
+import 'package:halaqaty_mobile/features/circles/data/circle_api_client.dart';
+import 'package:halaqaty_mobile/features/sessions/application/session_room_controller.dart';
+
 /// Arabic-first labels for the audio-only session room.
 class SessionUiLabels {
   const SessionUiLabels._();
 
   static const title = 'الجلسة المباشرة';
   static const audioOnly = 'جلسة صوتية فقط';
-  static const connected = 'تم الاتصال. الصوت متاح.';
+  static const connected = 'تم الاتصال. يمكنك الاستماع الآن.';
   static const unableToConnect = 'تعذر الاتصال';
   static const recoverableConnectionError = 'انقطع الاتصال مؤقتًا';
   static const terminalConnectionError = 'انتهت صلاحية الوصول إلى الجلسة';
@@ -26,6 +29,12 @@ class SessionUiLabels {
   static const muteAll = 'كتم الجميع';
   static const muteParticipant = 'كتم';
   static const removeParticipant = 'إزالة';
+  static const openSettings = 'فتح الإعدادات';
+  static const microphoneClosedOutsideRoom =
+      'أُغلق ميكروفونك لأنك غادرت شاشة الجلسة. ما زال بإمكانك الاستماع.';
+  static const notNow = 'ليس الآن';
+  static const acknowledge = 'حسنًا';
+  static const requestSent = 'تم إرسال الطلب';
   static const endSession = 'إنهاء الجلسة';
   static const sessionEnded = 'انتهت الجلسة';
   static const actionFailed = 'تعذر تنفيذ الإجراء';
@@ -78,6 +87,55 @@ class SessionUiLabels {
 
   static String yourPosition(int position) => 'موضعك: $position';
   static String position(int position) => 'الموضع $position';
+
+  static String microphoneAction({required bool isOn, required bool rtl}) =>
+      isOn
+          ? (rtl ? 'إغلاق الميكروفون' : 'Turn off microphone')
+          : (rtl ? 'فتح الميكروفون' : 'Turn on microphone');
+
+  static String microphoneNotice(MicrophoneNotice notice, bool rtl) =>
+      switch (notice) {
+        MicrophoneNotice.muted => rtl
+            ? 'تم كتم ميكروفونك. يمكنك فتحه مرة أخرى.'
+            : 'Your microphone was muted. You can turn it on again.',
+        MicrophoneNotice.openFailed => rtl
+            ? 'تعذر فتح الميكروفون. حاول مرة أخرى.'
+            : 'Could not turn on the microphone. Try again.',
+        MicrophoneNotice.permissionDenied => rtl
+            ? 'لم يُسمح باستخدام الميكروفون. ما زال بإمكانك الاستماع.'
+            : 'Microphone access was not allowed. You can still listen.',
+        MicrophoneNotice.permissionPermanentlyDenied => rtl
+            ? 'الميكروفون غير مسموح به. اسمح به من إعدادات الهاتف لتتحدث. '
+                'ما زال بإمكانك الاستماع.'
+            : 'Microphone access is blocked. Allow it in your phone settings '
+                'to speak. You can still listen.',
+      };
+
+  static String speakRequest(CircleRole role, bool rtl,
+      {required bool isMicrophoneOn}) {
+    final request = role == CircleRole.supervisor
+        ? (rtl
+            ? 'المشرف يطلب منك التحدث'
+            : 'The supervisor is asking you to speak')
+        : (rtl
+            ? 'المعلم يطلب منك التحدث'
+            : 'The teacher is asking you to speak');
+    if (!isMicrophoneOn) return request;
+    return rtl
+        ? '$request. ميكروفونك مفتوح.'
+        : '$request. Your microphone is on.';
+  }
+
+  static String muteNamed(String name, bool rtl) =>
+      rtl ? 'كتم $name' : 'Mute $name';
+  static String removeNamed(String name, bool rtl) =>
+      rtl ? 'إزالة $name' : 'Remove $name';
+  static String moreActionsNamed(String name, bool rtl) =>
+      rtl ? 'إجراءات أخرى: $name' : 'More actions for $name';
+  static String askToSpeak(bool rtl) =>
+      rtl ? 'اطلب منه التحدث' : 'Ask to speak';
+  static String askToSpeakNamed(String name, bool rtl) =>
+      rtl ? 'اطلب من $name التحدث' : 'Ask $name to speak';
 
   /// Localized label for a contract grade value (FR-028); never render the
   /// raw enum copy.

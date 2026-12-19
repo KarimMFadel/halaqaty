@@ -370,9 +370,6 @@ func (*occurrenceStartGateway) IssueConnection(_ context.Context, _ sessions.Med
 func (*occurrenceStartGateway) MuteParticipant(context.Context, sessions.MediaRoomRef, string) error {
 	return nil
 }
-func (*occurrenceStartGateway) UnmuteParticipant(context.Context, sessions.MediaRoomRef, string) error {
-	return nil
-}
 func (*occurrenceStartGateway) MuteAll(context.Context, sessions.MediaRoomRef) error { return nil }
 func (*occurrenceStartGateway) RemoveParticipant(context.Context, sessions.MediaRoomRef, string) error {
 	return nil

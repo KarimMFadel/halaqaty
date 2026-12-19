@@ -39,6 +39,7 @@ abstract final class SessionJsonKeys {
   static const participantId = 'participant_id';
   static const participantName = 'participant_name';
   static const locked = 'locked';
+  static const requestedByRole = 'requested_by_role';
 }
 
 abstract final class SessionRealtimeTypes {
@@ -50,6 +51,7 @@ abstract final class SessionRealtimeTypes {
   static const handLowered = 'session.hand_lowered';
   static const lockChanged = 'session.lock_changed';
   static const ended = 'session.ended';
+  static const speakRequested = 'session.speak_requested';
   static const queueState = 'queue.state';
   static const queueEntryUpdated = 'queue.entry_updated';
   static const queueYourTurn = 'queue.your_turn';

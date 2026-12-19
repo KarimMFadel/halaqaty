@@ -1,0 +1,90 @@
+import 'package:flutter/material.dart';
+import 'package:halaqaty_mobile/features/sessions/application/session_room_controller.dart';
+import 'package:halaqaty_mobile/features/sessions/presentation/session_ui_labels.dart';
+
+/// This person's own microphone button, with the reason when it is off and
+/// they need to know why (XF-005).
+class MicrophoneControl extends StatelessWidget {
+  const MicrophoneControl({
+    super.key,
+    required this.state,
+    required this.rtl,
+    required this.maxNoticeHeight,
+    required this.onOpen,
+    required this.onClose,
+    required this.onOpenSettings,
+  });
+
+  final SessionRoomState state;
+  final bool rtl;
+
+  /// A notice longer than this, with very large text, scrolls.
+  final double maxNoticeHeight;
+  final VoidCallback onOpen;
+  final VoidCallback onClose;
+  final VoidCallback onOpenSettings;
+
+  @override
+  Widget build(BuildContext context) {
+    final isOn = state.isMicrophoneOn;
+    final isEnabled =
+        !state.isMicrophonePending && state.status != SessionRoomStatus.loading;
+    final icon = Icon(isOn ? Icons.mic : Icons.mic_off);
+    final label = Text(
+      SessionUiLabels.microphoneAction(isOn: isOn, rtl: rtl),
+      textAlign: TextAlign.center,
+    );
+    const key = Key('sessionRoomMicrophone');
+    const minimumSize = Size(48, 48);
+    final notice = state.microphoneNotice;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (isOn)
+          FilledButton.icon(
+            key: key,
+            style: FilledButton.styleFrom(minimumSize: minimumSize),
+            onPressed: isEnabled ? onClose : null,
+            icon: icon,
+            label: label,
+          )
+        else
+          OutlinedButton.icon(
+            key: key,
+            style: OutlinedButton.styleFrom(minimumSize: minimumSize),
+            onPressed: isEnabled ? onOpen : null,
+            icon: icon,
+            label: label,
+          ),
+        if (notice != null)
+          ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: maxNoticeHeight),
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.only(top: 4),
+              child: Column(
+                children: [
+                  Semantics(
+                    container: true,
+                    liveRegion: true,
+                    child: Text(
+                      SessionUiLabels.microphoneNotice(notice, rtl),
+                      textAlign: TextAlign.center,
+                      style: Theme.of(context).textTheme.bodyMedium,
+                    ),
+                  ),
+                  if (notice == MicrophoneNotice.permissionPermanentlyDenied)
+                    TextButton(
+                      key: const Key('sessionRoomMicrophoneSettings'),
+                      style: TextButton.styleFrom(minimumSize: minimumSize),
+                      onPressed: onOpenSettings,
+                      child: Text(
+                          rtl ? SessionUiLabels.openSettings : 'Open settings'),
+                    ),
+                ],
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}

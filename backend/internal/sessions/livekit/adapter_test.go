@@ -12,7 +12,7 @@ import (
 	"github.com/KarimMFadel/halaqaty/backend/internal/platform/config"
 	"github.com/KarimMFadel/halaqaty/backend/internal/sessions"
 	lkmodel "github.com/livekit/protocol/livekit"
-	"github.com/livekit/psrpc"
+	"github.com/twitchtv/twirp"
 )
 
 // ---- test doubles -----------------------------------------------------------
@@ -29,6 +29,7 @@ type fakeRoomClient struct {
 	createE2  error
 	deleteErr error
 	removeErr error
+	muteErrs  map[string]error
 }
 
 func (f *fakeRoomClient) CreateRoom(_ context.Context, req *lkmodel.CreateRoomRequest) (*lkmodel.Room, error) {
@@ -65,6 +66,9 @@ func (f *fakeRoomClient) RemoveParticipant(_ context.Context, req *lkmodel.RoomP
 
 func (f *fakeRoomClient) MutePublishedTrack(_ context.Context, req *lkmodel.MuteRoomTrackRequest) (*lkmodel.MuteRoomTrackResponse, error) {
 	f.muted = append(f.muted, req)
+	if err := f.muteErrs[req.TrackSid]; err != nil {
+		return nil, err
+	}
 	return &lkmodel.MuteRoomTrackResponse{}, nil
 }
 
@@ -245,7 +249,7 @@ func TestCloseRoomDeletesProviderRoom(t *testing.T) {
 }
 
 func TestCloseRoomTreatsMissingRoomAsSuccess(t *testing.T) {
-	rooms := &fakeRoomClient{deleteErr: psrpc.NewErrorf(psrpc.NotFound, "room not found")}
+	rooms := &fakeRoomClient{deleteErr: twirp.NotFoundError("room not found")}
 	adapter, _ := newTestAdapter(rooms)
 	if err := adapter.CloseRoom(context.Background(), "already-gone"); err != nil {
 		t.Fatalf("CloseRoom missing room: %v", err)

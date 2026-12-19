@@ -207,7 +207,6 @@ func (s *modStoreStub) role(userID string) string {
 type modGatewayStub struct {
 	endpoint string
 	muted    []string
-	unmuted  []string
 	muteAll  int
 	removed  []string
 	closed   []string
@@ -222,10 +221,6 @@ func (g *modGatewayStub) CloseRoom(_ context.Context, room sessions.MediaRoomRef
 }
 func (g *modGatewayStub) MuteParticipant(_ context.Context, _ sessions.MediaRoomRef, userID string) error {
 	g.muted = append(g.muted, userID)
-	return nil
-}
-func (g *modGatewayStub) UnmuteParticipant(_ context.Context, _ sessions.MediaRoomRef, userID string) error {
-	g.unmuted = append(g.unmuted, userID)
 	return nil
 }
 func (g *modGatewayStub) MuteAll(_ context.Context, _ sessions.MediaRoomRef) error {
@@ -378,7 +373,6 @@ func TestModerationMuteAndRemoveContract(t *testing.T) {
 
 	noContent("mute-all", "/api/v1/sessions/"+created.ID+"/participants/mute-all")
 	noContent("mute", "/api/v1/sessions/"+created.ID+"/participants/"+scStudent+"/mute")
-	noContent("unmute", "/api/v1/sessions/"+created.ID+"/participants/"+scStudent+"/unmute")
 	noContent("remove", "/api/v1/sessions/"+created.ID+"/participants/"+scStudent2+"/remove")
 
 	if gw.muteAll != 1 {
@@ -387,11 +381,70 @@ func TestModerationMuteAndRemoveContract(t *testing.T) {
 	if len(gw.muted) != 1 || gw.muted[0] != scStudent {
 		t.Errorf("muted = %v, want [%s]", gw.muted, scStudent)
 	}
-	if len(gw.unmuted) != 1 || gw.unmuted[0] != scStudent {
-		t.Errorf("unmuted = %v, want [%s]", gw.unmuted, scStudent)
-	}
 	if len(gw.removed) != 1 || gw.removed[0] != scStudent2 {
 		t.Errorf("removed = %v, want [%s]", gw.removed, scStudent2)
+	}
+}
+
+// Nobody can open another person's microphone (XF-005).
+func TestModerationUnmuteRouteIsGoneContract(t *testing.T) {
+	_, gw, svc, handler := newModerationFixture()
+	created := startModeratedSession(t, svc)
+
+	for _, actor := range []string{scTeacher, scSuper, scStudent} {
+		rec := doSessionReq(handler, actor, http.MethodPost,
+			"/api/v1/sessions/"+created.ID+"/participants/"+scStudent+"/unmute", "")
+		if rec.Code != http.StatusNotFound {
+			t.Errorf("unmute by %s = %d, want 404: %s", actor, rec.Code, rec.Body.String())
+		}
+	}
+	if len(gw.muted) != 0 || gw.muteAll != 0 {
+		t.Errorf("unmute reached the media gateway: %+v", gw)
+	}
+}
+
+func TestModerationSpeakRequestContract(t *testing.T) {
+	_, gw, svc, handler := newModerationFixture()
+	created := startModeratedSession(t, svc)
+	var asked []string
+	svc.SetSpeakRequestNotifier(func(_, userID string, _ map[string]any) error {
+		asked = append(asked, userID)
+		return nil
+	})
+	path := func(userID string) string {
+		return "/api/v1/sessions/" + created.ID + "/participants/" + userID + "/speak-request"
+	}
+
+	for _, tc := range []struct {
+		name, actor, target string
+		want                int
+	}{
+		{"accepted", scTeacher, scStudent, http.StatusNoContent},
+		{"repeated by a supervisor", scSuper, scStudent, http.StatusTooManyRequests},
+		{"self", scTeacher, scTeacher, http.StatusUnprocessableEntity},
+		{"not present", scTeacher, scSuper, http.StatusNotFound},
+		{"student", scStudent, scStudent2, http.StatusForbidden},
+		{"another circle's teacher", scOtherTeacher, scStudent2, http.StatusForbidden},
+		{"malformed user", scTeacher, "not-a-uuid", http.StatusBadRequest},
+	} {
+		rec := doSessionReq(handler, tc.actor, http.MethodPost, path(tc.target), "")
+		if rec.Code != tc.want {
+			t.Errorf("%s = %d, want %d: %s", tc.name, rec.Code, tc.want, rec.Body.String())
+		}
+		assertNoProviderLeak(t, tc.name, rec.Body.String())
+	}
+	if len(asked) != 1 || asked[0] != scStudent {
+		t.Errorf("asked = %v, want only %s", asked, scStudent)
+	}
+	if len(gw.muted) != 0 || gw.muteAll != 0 {
+		t.Error("a speak request must not touch media")
+	}
+
+	if _, err := svc.EndSession(context.Background(), scTeacher, created.ID, sessions.EndReasonManual); err != nil {
+		t.Fatal(err)
+	}
+	if rec := doSessionReq(handler, scTeacher, http.MethodPost, path(scStudent2), ""); rec.Code != http.StatusConflict {
+		t.Errorf("ended session = %d, want 409", rec.Code)
 	}
 }
 
@@ -464,7 +517,7 @@ func TestModerationRBACDenialContract(t *testing.T) {
 		"/api/v1/sessions/" + created.ID + "/end",
 		"/api/v1/sessions/" + created.ID + "/participants/mute-all",
 		"/api/v1/sessions/" + created.ID + "/participants/" + scStudent2 + "/mute",
-		"/api/v1/sessions/" + created.ID + "/participants/" + scStudent2 + "/unmute",
+		"/api/v1/sessions/" + created.ID + "/participants/" + scStudent2 + "/speak-request",
 		"/api/v1/sessions/" + created.ID + "/participants/" + scStudent2 + "/remove",
 	}
 	for _, target := range studentTargets {

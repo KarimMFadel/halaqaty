@@ -34,10 +34,7 @@
 
 - [X] T017 Confirm the F-003 grade-visibility branch (PR 29, migration `000024`) is merged
 - [X] T018 Merge `contracts/progress.openapi.yaml` and the remaining cross-feature changes into `docs/contracts/openapi.yaml`, replacing the draft F-007 schemas; run `make api-lint`
-  - Merged: the paths whose draft F-007 schemas were replaced, with everything they use.
-  - Open for phase 4: `/progress/former-circles`, and under `/circles/{circleId}/progress/{userId}`: `sessions`, `stats`, `surahs/{surahId}`, and its `assessments`.
-  - Open for phase 5: excuse paths and schemas, attendance `display_name` and supervisor correction, the calendar fields, and the two notification types.
-  - Open for phase 6: `/students/me/progress/divisions`, the circle `divisions` path, and `/quran/divisions`.
+  - Done here: only the paths whose draft F-007 schemas were replaced, with everything they use. T069, T070, and T071 merge the rest.
 - [X] T019 [P] Update the schema and progress access sections of `docs/engineering/architecture/ARCHITECTURE.md`
 - [X] T020 [P] Write failing integration tests for staff periods in `backend/tests/integration/progress_staff_periods_test.go`: insert, delete, role change, rejoin, lock wait, backfill evidence, and down-migration refusal
 - [X] T021 Add `backend/migrations/000025_progress_history.up.sql` and `.down.sql`: staff periods, trigger, backfill, grade changes, assessments, read indexes
@@ -68,6 +65,7 @@
 
 **Independent test**: QS 4–9, 13, 41, 42, 44, 45, 47, 48, 56, 60, 62, 63.
 
+- [ ] T069 [US4] Before T038, merge the phase 4 contract into `docs/contracts/openapi.yaml`: `/progress/former-circles`, and under `/circles/{circleId}/progress/{userId}`: `sessions`, `stats`, `surahs/{surahId}`, and its `assessments`; run `make api-lint`. The assessment POST requires its key: use the canonical `RequiredIdempotencyKey`, because the canonical `IdempotencyKey` is optional
 - [ ] T037 [P] [US3] Write failing unit tests for rates, buckets, time zones, date ranges, and the support count in `backend/internal/progress/statistics_test.go`
 - [ ] T038 [P] [US4] Write failing role-by-endpoint integration tests in `backend/tests/integration/progress_access_matrix_test.go`
 - [ ] T039 [US3] Implement statistics in `backend/internal/progress/statistics.go` and its queries
@@ -82,6 +80,7 @@
 
 **Independent test**: QS 14–20, 32–39, 46, 49, 61.
 
+- [ ] T070 [EXC] Before T046, merge the phase 5 contract into `docs/contracts/openapi.yaml`: excuse paths and schemas, attendance `display_name` and supervisor correction, the calendar fields, and the two notification types; run `make api-lint`
 - [ ] T046 [P] [EXC] Write failing tests for supervisor correction, self-correction, and names in `backend/internal/attendance/`
 - [ ] T047 [P] [EXC] Write failing tests for every excuse transition, target, race, and deadlock retry in `backend/internal/attendance/excuse_test.go` and `backend/tests/integration/`
 - [ ] T048 [EXC] Add `backend/migrations/000026_attendance_excuses.up.sql` and `.down.sql`, including the account-closure trigger and notification checks
@@ -98,6 +97,7 @@
 
 **Independent test**: QS 54, 55, and the division data check. Merge after phase 5.
 
+- [ ] T071 [DIV] Before T057, merge the phase 6 contract into `docs/contracts/openapi.yaml`: `/students/me/progress/divisions`, the circle `divisions` path, and `/quran/divisions`; run `make api-lint`
 - [ ] T057 [P] [DIV] Write failing tests that segments cover 6,236 Ayahs once and contain 30 Juz, 60 Hizb, and 240 Rub' in `backend/tests/integration/quran_divisions_test.go`
 - [ ] T058 [DIV] Generate the segments from Tanzil metadata, check samples against a printed Medina Mushaf, and get Karim's review of the 30 Juz names
 - [ ] T059 [DIV] Add `backend/migrations/000027_quran_divisions.up.sql` and `.down.sql`

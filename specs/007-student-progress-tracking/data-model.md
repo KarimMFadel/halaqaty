@@ -50,11 +50,11 @@ Never use `updated_at` for a completed turn: a later correction by someone else 
 
 Cross-circle results never include attendance or excuses. Assessing requires a current teacher, a current student, and an unarchived circle.
 
-Former staff see a recitation when `completed_at`, an attendance row when `finalized_at`, and an assessment when `assessed_at` is at or before the cutoff. Their attendance status is the latest correction up to the cutoff, otherwise the base status. A grade or note with a change after the cutoff is null with `updated_after_access = true`. The support flag is for current staff only, so it is null for them. Derived values use only what they can see.
+Former staff see a recitation when `completed_at`, an attendance row when `finalized_at`, and an assessment when `assessed_at` is at or before the cutoff. Their attendance status is the latest correction up to the cutoff, otherwise the base status. If either the grade or the note changed after the cutoff, both are null with `updated_after_access = true`. The support flag is for current staff only, so it is null for them. Derived values use only what they can see.
 
 **Former staff see only students with at least one visible record up to the cutoff.** Any other student gets the same `403`. `is_active_member` is null for them, because it would reveal later joins and departures.
 
-`updated_at` and `changed_at` use the same transaction time. A grade is also withheld when `updated_at` is later than both the cutoff and the newest change row, which covers edits made by older code after a rollback.
+`updated_at` and `changed_at` use the same transaction time. A recitation counts as changed after the cutoff when a change row is later than the cutoff, or when `updated_at` is later than both the cutoff and `created_at`. Both values are hidden because older code, also after a rollback, can edit either one without a change row; a later recorded correction must not reveal that edit. Comparing with `created_at` keeps a recitation visible when it was only saved, never changed.
 
 ## Derived values
 

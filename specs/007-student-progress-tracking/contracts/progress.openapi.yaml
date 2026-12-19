@@ -658,7 +658,7 @@ components:
         completed_at: { type: string, format: date-time }
         updated_after_access:
           type: boolean
-          description: "True only for former staff when the grade or note changed after they left; the changed value is null"
+          description: "True only for former staff when the grade or note changed after they left; both are then null"
     SurahProgress:
       type: object
       required:

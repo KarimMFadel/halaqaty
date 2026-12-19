@@ -1486,7 +1486,7 @@ does not expose separate add/delete entry controls.
 | Student | Own records in every circle, including circles they left |
 | Current teacher | The whole circle. Other circles' recitations and the combined map only for a current student in an unarchived circle |
 | Current supervisor | The whole circle; no assessment and no other circles |
-| Former teacher or supervisor | That circle up to the latest `circle_staff_periods.ended_at`, only for students with a record by then. A grade or note changed later is withheld |
+| Former teacher or supervisor | That circle up to the latest `circle_staff_periods.ended_at`, only for students with a record by then. If the grade or note changed later, both are withheld |
 | Anyone else | `403` with no record detail |
 
 Attendance and excuses never cross circles for staff.

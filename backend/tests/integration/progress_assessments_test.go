@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/KarimMFadel/halaqaty/backend/internal/progress"
 	"github.com/KarimMFadel/halaqaty/backend/internal/testsupport"
 )
@@ -222,24 +224,11 @@ func TestAssessment_WaitsForChangesInProgress(t *testing.T) {
 			teacher, student := a.User(teacherName), a.User(studentName)
 			circle := a.Circle("Circle", teacher)
 			a.Join(circle, student, "student")
-			ctx := context.Background()
-			tx, err := a.Pool.Begin(ctx)
-			if err != nil {
-				t.Fatalf("begin change: %v", err)
-			}
-			defer func() { _ = tx.Rollback(ctx) }()
-			changed, err := tx.Exec(ctx, tc.sql, tc.person)
-			if err != nil || changed.RowsAffected() != 1 {
-				t.Fatalf("change %d rows: %v", changed.RowsAffected(), err)
-			}
-			var blocker int
-			if err := tx.QueryRow(ctx, `SELECT pg_backend_pid()`).Scan(&blocker); err != nil {
-				t.Fatalf("read backend: %v", err)
-			}
+			tx, blocker := a.beginBlocking(t, tc.sql, tc.person)
 			done := make(chan *httptest.ResponseRecorder, 1)
 			go func() { done <- a.assess(assessmentCall{teacher, circle, student, "1", "memorized", "key"}) }()
 			a.waitUntilBlockedBy(t, blocker, done)
-			if err := tx.Commit(ctx); err != nil {
+			if err := tx.Commit(context.Background()); err != nil {
 				t.Fatalf("commit change: %v", err)
 			}
 			rec := <-done
@@ -248,6 +237,82 @@ func TestAssessment_WaitsForChangesInProgress(t *testing.T) {
 			}
 		})
 	}
+}
+
+// The removal happens after the assessment's transaction began and before the
+// assessment got its locks, so the person left first.
+func TestAssessment_DatedAfterTheLocksItWaitedFor(t *testing.T) {
+	a := newProgressAPI(t)
+	teacher, supervisor, student := a.User("Teacher"), a.User("Supervisor"), a.User("Student")
+	circle := a.Circle("Circle", teacher)
+	a.Join(circle, supervisor, "supervisor")
+	a.Join(circle, student, "student")
+	a.Attend(a.Session(circle, a.daysBefore(3)), student, "present")
+	tx, blocker := a.beginBlocking(t, `SELECT 1 FROM circles WHERE id = $1::uuid FOR UPDATE`, circle)
+	done := make(chan *httptest.ResponseRecorder, 1)
+	go func() { done <- a.assess(assessmentCall{teacher, circle, student, "1", "memorized", "key"}) }()
+	a.waitUntilBlockedBy(t, blocker, done)
+	a.Leave(circle, supervisor)
+	if err := tx.Commit(context.Background()); err != nil {
+		t.Fatalf("release circle: %v", err)
+	}
+	decodeAssessment(t, <-done)
+
+	got := readProgress[progress.SurahDetail](t, a, supervisor, "/circles/"+circle+"/progress/"+student+"/surahs/1")
+	if len(got.Assessments) != 0 || got.Surah.Status != progress.StatusNotStarted {
+		t.Fatalf("former supervisor sees %+v with status %s, want nothing", got.Assessments, got.Surah.Status)
+	}
+}
+
+// Account closure locks accounts before circles. While the assessment waits for
+// the first account it must hold nothing that closure needs next. The teacher is
+// stored first with the higher ID, so storage order and ID order differ.
+func TestAssessment_LocksAccountsInOrderBeforeTheCircle(t *testing.T) {
+	a := newProgressAPI(t)
+	const teacher, student = "ffffffff-0000-0000-0000-000000000000", "00000000-0000-0000-0000-000000000001"
+	for _, id := range []string{teacher, student} {
+		a.Exec(`INSERT INTO users (id, firebase_uid, email) VALUES ($1::uuid, $2, $2 || '@example.com')`, id, "fixed-"+id)
+	}
+	circle := a.Circle("Circle", teacher)
+	a.Join(circle, student, "student")
+	const lockAccount = `SELECT 1 FROM users WHERE id = $1::uuid FOR UPDATE NOWAIT`
+	tx, blocker := a.beginBlocking(t, lockAccount, student)
+	done := make(chan *httptest.ResponseRecorder, 1)
+	go func() { done <- a.assess(assessmentCall{teacher, circle, student, "1", "memorized", "key"}) }()
+	a.waitUntilBlockedBy(t, blocker, done)
+	for _, lock := range []struct{ sql, id string }{
+		{lockAccount, teacher},
+		{`SELECT 1 FROM circles WHERE id = $1::uuid FOR UPDATE NOWAIT`, circle},
+		{`SELECT 1 FROM circle_members WHERE circle_id = $1::uuid FOR UPDATE NOWAIT`, circle},
+	} {
+		if _, err := tx.Exec(context.Background(), lock.sql, lock.id); err != nil {
+			t.Fatalf("waiting assessment already holds a later lock: %v", err)
+		}
+	}
+	if err := tx.Commit(context.Background()); err != nil {
+		t.Fatalf("release locks: %v", err)
+	}
+	decodeAssessment(t, <-done)
+}
+
+// beginBlocking runs one statement in an open transaction and returns that
+// transaction with its backend ID.
+func (a *progressAPI) beginBlocking(t *testing.T, sql, arg string) (pgx.Tx, int) {
+	t.Helper()
+	ctx := context.Background()
+	tx, err := a.Pool.Begin(ctx)
+	if err != nil {
+		t.Fatalf("begin change: %v", err)
+	}
+	t.Cleanup(func() { _ = tx.Rollback(ctx) })
+	if changed, err := tx.Exec(ctx, sql, arg); err != nil || changed.RowsAffected() != 1 {
+		t.Fatalf("change %d rows: %v", changed.RowsAffected(), err)
+	}
+	var backend int
+	if err := tx.QueryRow(ctx, `SELECT pg_backend_pid()`).Scan(&backend); err != nil {
+		t.Fatalf("read backend: %v", err)
+	}
+	return tx, backend
 }
 
 func (a *progressAPI) waitUntilBlockedBy(t *testing.T, blocker int, done <-chan *httptest.ResponseRecorder) {

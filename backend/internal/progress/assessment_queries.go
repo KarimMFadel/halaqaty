@@ -19,10 +19,12 @@ WHERE c.id = $1::uuid AND NOT c.is_archived
 FOR SHARE OF c, teacher, student`
 
 // insertAssessmentQuery returns no row when the teacher already used the key,
-// after waiting for a concurrent attempt with the same key.
+// after waiting for a concurrent attempt with the same key. The default
+// assessed_at is the transaction start, which can be before a lock wait: staff
+// who left during that wait would see the assessment as older than their cutoff.
 const insertAssessmentQuery = `
-INSERT INTO surah_assessments (student_id, circle_id, surah_id, outcome, assessed_by, idempotency_key)
-VALUES ($1::uuid, $2::uuid, $3, $4, $5::uuid, $6)
+INSERT INTO surah_assessments (student_id, circle_id, surah_id, outcome, assessed_by, idempotency_key, assessed_at)
+VALUES ($1::uuid, $2::uuid, $3, $4, $5::uuid, $6, clock_timestamp())
 ON CONFLICT (assessed_by, idempotency_key) DO NOTHING
 RETURNING id::text`
 

@@ -42,6 +42,7 @@ class FakeProgressServer {
 
   /// True for a current teacher only.
   bool canAssess = false;
+  bool isAssessmentSuggested = false;
 
   /// Set for former staff.
   String? accessUntil;
@@ -108,6 +109,7 @@ class FakeProgressServer {
       _ when options.path.startsWith('$studentPath/surahs/') => {
           ...surahDetailJson(surahs[int.parse(id)] ?? surahJson(int.parse(id)),
               assessments: assessments, recitations: recitations),
+          'assessment_suggested': isAssessmentSuggested,
           'can_assess': canAssess,
         },
       _ when options.path.startsWith('/students/me/progress/surahs/') =>

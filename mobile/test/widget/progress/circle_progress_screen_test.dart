@@ -64,6 +64,23 @@ void main() {
           findsOneWidget);
     });
 
+    testWidgets("shows the server's support flag without computing one",
+        (tester) async {
+      final server = FakeProgressServer()
+        ..students = [
+          studentJson('ahmad', 'أحمد محمد',
+              supportFlag: false, withoutRecitation: 20),
+          studentJson('yusuf', 'يوسف علي',
+              supportFlag: true, withoutRecitation: 1),
+        ];
+      await pumpProgress(tester, server, location: '/circle');
+
+      final flag = visibleText('قد يحتاج إلى دعم');
+      expect(
+          find.descendant(of: _row('yusuf'), matching: flag), findsOneWidget);
+      expect(flag, findsOneWidget);
+    });
+
     testWidgets('searches names in any Arabic spelling', (tester) async {
       final server = FakeProgressServer()
         ..students = [
@@ -274,6 +291,26 @@ void main() {
       expect(_allCircles, findsNothing);
       expect(visibleText('حلقة الفجر فقط'), findsOneWidget);
       expect(visibleText('قيد الحفظ'), findsOneWidget);
+    });
+
+    testWidgets('Statistics alone shows that staff access ended',
+        (tester) async {
+      final server = FakeProgressServer()..canAssess = true;
+      await pumpProgress(tester, server, location: '/circle');
+      await _openStudent(tester);
+      server
+        ..canAssess = false
+        ..accessUntil = '2026-12-01T15:00:00Z'
+        ..lastDay = '2026-12-01';
+      await _openTab(tester, 'statistics');
+
+      const readOnly = 'للقراءة فقط، السجلات حتى 1 ديسمبر 2026';
+      expect(visibleText(readOnly), findsOneWidget);
+      expect(find.text('آخر أسبوع كامل'), findsNWidgets(2));
+      await tester.tap(find.byKey(const Key('progressBack')));
+      await tester.pumpAndSettle();
+      expect(visibleText(readOnly), findsOneWidget);
+      expect(visibleText('آخر 30 يومًا من وصولك'), findsOneWidget);
     });
 
     testWidgets('losing access clears every open screen of the student',

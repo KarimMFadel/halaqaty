@@ -49,14 +49,19 @@ class SurahDetailScreen extends ConsumerWidget {
             return SliverMainAxisGroup(slivers: [
               if (state.failure != null && !state.hasMore)
                 SliverToBoxAdapter(
-                    child: _RefreshFailed(labels: labels, onRetry: reload)),
+                    child: ProgressRefreshFailed(
+                  message: labels.text('تعذر تحديث بيانات السورة.',
+                      'Could not refresh this Surah.'),
+                  labels: labels,
+                  onRetry: reload,
+                )),
               SliverToBoxAdapter(
                 child: SurahSummary(
                   // Every page repeats the summary; the last is the newest.
                   detail: pages.last,
                   scopeName: _scopeName(ref, scope, labels),
                   labels: labels,
-                  assessment: _assessment(ref, pages.last, labels),
+                  assessment: _assessment(ref, state, labels),
                 ),
               ),
               if (recitations.isEmpty && !state.hasMore)
@@ -93,19 +98,22 @@ class SurahDetailScreen extends ConsumerWidget {
             .select((view) => view.scopeOf(ProgressTab.map))),
       };
 
-  Widget? _assessment(
-      WidgetRef ref, SurahDetail detail, ProgressLabels labels) {
+  Widget? _assessment(WidgetRef ref, ProgressLoadState<SurahDetail> surah,
+      ProgressLabels labels) {
     final student = this.student;
     if (student == null) return null;
     final provider =
         assessmentProvider((student: student.key, surahId: surahId));
     final state = ref.watch(provider);
     final wasRefused = state.failure == ProgressFailure.unavailable;
+    final detail = surah.pages.last;
     if (!detail.canAssess && !wasRefused) return null;
+    // After a refusal, only a Surah loaded since then can say otherwise.
+    final isCurrent = !surah.isLoading && surah.failure == null;
     return AssessmentCard(
       state: state,
       isSuggested: detail.isAssessmentSuggested,
-      canAssess: detail.canAssess && !wasRefused,
+      canAssess: detail.canAssess && (!wasRefused || isCurrent),
       controller: ref.read(provider.notifier),
       labels: labels,
     );
@@ -123,32 +131,6 @@ class SurahDetailScreen extends ConsumerWidget {
     }
     return null;
   }
-}
-
-/// Says that the Surah on screen may be older than the decision just sent.
-class _RefreshFailed extends StatelessWidget {
-  const _RefreshFailed({required this.labels, required this.onRetry});
-
-  final ProgressLabels labels;
-  final VoidCallback onRetry;
-
-  @override
-  Widget build(BuildContext context) => Semantics(
-        liveRegion: true,
-        child: Row(
-          children: [
-            Expanded(
-              child: ProgressNote(labels.text('تعذر تحديث بيانات السورة.',
-                  'Could not refresh this Surah.')),
-            ),
-            TextButton(
-              key: const Key('surahRefresh'),
-              onPressed: onRetry,
-              child: Text(labels.text('إعادة المحاولة', 'Retry')),
-            ),
-          ],
-        ),
-      );
 }
 
 /// Status, coverage, reminder, and decisions for one Surah, ending with the

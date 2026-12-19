@@ -395,6 +395,35 @@ class _ProgressLoadSliverState<T> extends State<ProgressLoadSliver<T>> {
   }
 }
 
+/// Says that the content below may be older than a change just made.
+class ProgressRefreshFailed extends StatelessWidget {
+  const ProgressRefreshFailed({
+    super.key,
+    required this.message,
+    required this.labels,
+    required this.onRetry,
+  });
+
+  final String message;
+  final ProgressLabels labels;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        liveRegion: true,
+        child: Row(
+          children: [
+            Expanded(child: ProgressNote(message)),
+            TextButton(
+              key: const Key('progressRefresh'),
+              onPressed: onRetry,
+              child: Text(labels.text('إعادة المحاولة', 'Retry')),
+            ),
+          ],
+        ),
+      );
+}
+
 /// Stands in for data the reader may not see, without saying what it was.
 class ProgressUnavailable extends StatelessWidget {
   const ProgressUnavailable({super.key, required this.labels, this.title});

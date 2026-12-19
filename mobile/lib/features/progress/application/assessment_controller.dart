@@ -31,16 +31,21 @@ class AssessmentController extends StateNotifier<AssessmentState> {
             AssessmentOutcome outcome, String idempotencyKey)
         send,
     required void Function() refresh,
+    required void Function(bool isUnanswered) onUnansweredChanged,
   })  : _send = send,
         _refresh = refresh,
+        _onUnansweredChanged = onUnansweredChanged,
         super(const AssessmentState());
 
   final Future<SurahAssessment> Function(AssessmentOutcome, String) _send;
   final void Function() _refresh;
 
-  /// Keys of decisions whose result is unknown. A lost answer may hide a saved
-  /// record, so the same choice keeps its key until the server answers.
-  final _keys = <AssessmentOutcome, String>{};
+  final void Function(bool isUnanswered) _onUnansweredChanged;
+
+  /// The latest decision sent without an answer. It may be saved, so sending it
+  /// again reuses its key. A different decision replaces it: the old key would
+  /// then return a record that is no longer the latest.
+  ({AssessmentOutcome outcome, String key})? _unanswered;
 
   void choose(AssessmentOutcome outcome) =>
       state = AssessmentState(outcome: outcome);
@@ -51,23 +56,32 @@ class AssessmentController extends StateNotifier<AssessmentState> {
   Future<void> confirm() async {
     final outcome = state.outcome;
     if (outcome == null || state.isSending) return;
+    final previous = _unanswered;
+    final decision = previous?.outcome == outcome
+        ? previous!
+        : (outcome: outcome, key: newChatIdempotencyKey());
+    _unanswered = decision;
+    _onUnansweredChanged(true);
     state = AssessmentState(outcome: outcome, isSending: true);
     try {
-      final key = _keys.putIfAbsent(outcome, newChatIdempotencyKey);
-      final recorded = await _send(outcome, key);
+      final recorded = await _send(outcome, decision.key);
       if (!mounted) return;
-      _keys.clear();
       state = AssessmentState(recorded: recorded);
-      _refresh();
+      _finish();
     } catch (error) {
       if (!mounted) return;
       final failure = progressFailureOf(error);
       state = AssessmentState(outcome: outcome, failure: failure);
       if (failure
           case ProgressFailure.conflict || ProgressFailure.unavailable) {
-        _keys.remove(outcome);
-        _refresh();
+        _finish();
       }
     }
+  }
+
+  void _finish() {
+    _unanswered = null;
+    _refresh();
+    _onUnansweredChanged(false);
   }
 }

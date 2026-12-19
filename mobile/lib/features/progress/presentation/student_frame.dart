@@ -20,18 +20,20 @@ class StaffStudent {
   final String circleId;
   final String circleName;
 
-  /// When former staff lost access, or null for current staff.
+  /// When former staff lost access, as the circle's list said, or null for
+  /// current staff. Screens show [watchAccessUntil].
   final DateTime? accessUntil;
 
   StudentInCircle get key => (circleId: circleId, studentId: id);
 
-  StaffStudent endingAt(DateTime accessUntil) => StaffStudent(
-        id: id,
-        name: name,
-        circleId: circleId,
-        circleName: circleName,
-        accessUntil: accessUntil,
-      );
+  /// The cutoff in this circle's map, which is newer than [accessUntil] once
+  /// loaded.
+  DateTime? watchAccessUntil(WidgetRef ref) {
+    final map = ref.watch(
+        quranMapProvider((studentId: id, circleId: circleId, allCircles: false))
+            .select((state) => state.pages.lastOrNull));
+    return map == null ? accessUntil : map.accessUntil;
+  }
 }
 
 /// Frame of a screen about one student: the staff view of [student], or the
@@ -74,7 +76,7 @@ class StudentFrame extends ConsumerWidget {
       tabs: tabs,
       scrollController: scrollController,
       slivers: [
-        if (student?.accessUntil case final accessUntil?)
+        if (student?.watchAccessUntil(ref) case final accessUntil?)
           ReadOnlyNote(accessUntil: accessUntil, labels: labels),
         ...slivers,
       ],

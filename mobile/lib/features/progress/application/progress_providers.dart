@@ -243,10 +243,23 @@ final sessionsProvider = StateNotifierProvider.autoDispose.family<
 final quranMapProvider = StateNotifierProvider.autoDispose.family<
     ProgressLoadController<QuranMapData>,
     ProgressLoadState<QuranMapData>,
-    ProgressScope>(
-  (ref, scope) => _loadSection(ref, scope,
-      (api, credentials, _) => _single(api.quranMap(credentials, scope))),
-);
+    ProgressScope>((ref, scope) {
+  final controller = _loadSection(ref, scope,
+      (api, credentials, _) => _single(api.quranMap(credentials, scope)));
+  final circleId = scope.circleId;
+  if (scope.studentId == null || circleId == null) return controller;
+  controller.addListener((state) {
+    final map = state.pages.lastOrNull;
+    final circle = circleProgressProvider(circleId);
+    if (map == null || state.isLoading || !ref.exists(circle)) return;
+    final summary = ref.read(circle).pages.lastOrNull;
+    // Staff access ended or returned since the circle was listed.
+    if (summary != null && summary.accessUntil != map.accessUntil) {
+      _reload(ref, circle);
+    }
+  }, fireImmediately: false);
+  return controller;
+});
 
 typedef SurahRequest = ({ProgressScope scope, int surahId});
 
@@ -270,8 +283,8 @@ final surahProvider = StateNotifierProvider.autoDispose.family<
 final statisticsProvider = StateNotifierProvider.autoDispose.family<
     ProgressLoadController<StatisticsPeriods>,
     ProgressLoadState<StatisticsPeriods>,
-    ProgressScope>(
-  (ref, scope) => _loadSection(ref, scope, (api, credentials, _) async {
+    ProgressScope>((ref, scope) {
+  final controller = _loadSection(ref, scope, (api, credentials, _) async {
     final latest = await api.statistics(credentials, scope, period: 'week');
     final lastDay = latest.days.to;
     final [lastWeek, thisMonth] = await Future.wait([
@@ -284,8 +297,17 @@ final statisticsProvider = StateNotifierProvider.autoDispose.family<
       content: (lastWeek: lastWeek, thisMonth: thisMonth),
       nextCursor: null,
     );
-  }),
-);
+  });
+  if (scope.studentId == null) return controller;
+  controller.addListener((state) {
+    final map = quranMapProvider(scope);
+    if (state.pages.isEmpty || !ref.exists(map)) return;
+    // Statistics do not say whether staff access ended; the map does. One that
+    // is still loading will be current.
+    if (!ref.read(map).isLoading) _reload(ref, map);
+  }, fireImmediately: false);
+  return controller;
+});
 
 /// A circle's students, for its staff.
 final circleProgressProvider = StateNotifierProvider.autoDispose.family<
@@ -327,21 +349,20 @@ final assessmentProvider = StateNotifierProvider.autoDispose
     .family<AssessmentController, AssessmentState, AssessedSurah>((ref, surah) {
   final request = ref.watch(_requestProvider);
   final (:student, :surahId) = surah;
+  KeepAliveLink? unanswered;
   return AssessmentController(
-    send: (outcome, idempotencyKey) async {
-      // Leaving the screen does not cancel a decision already sent.
-      final sending = ref.keepAlive();
-      try {
-        return await request((api, credentials) => api.assess(
-              credentials,
-              student,
-              surahId: surahId,
-              outcome: outcome,
-              idempotencyKey: idempotencyKey,
-            ));
-      } finally {
-        sending.close();
-      }
+    send: (outcome, idempotencyKey) => request((api, credentials) => api.assess(
+          credentials,
+          student,
+          surahId: surahId,
+          outcome: outcome,
+          idempotencyKey: idempotencyKey,
+        )),
+    // Leaving the screen does not drop a decision that may be saved. Switching
+    // account still rebuilds this provider.
+    onUnansweredChanged: (isUnanswered) {
+      unanswered?.close();
+      unanswered = isUnanswered ? ref.keepAlive() : null;
     },
     refresh: () {
       for (final allCircles in [false, true]) {

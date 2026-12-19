@@ -23,7 +23,8 @@ class AssessmentCard extends StatefulWidget {
   final AssessmentState state;
   final bool isSuggested;
 
-  /// False once the server refused the decision.
+  /// False when the server says so, and after a refusal until it is asked
+  /// again.
   final bool canAssess;
   final AssessmentController controller;
   final ProgressLabels labels;
@@ -61,9 +62,12 @@ class _AssessmentCardState extends State<AssessmentCard> {
               style: Theme.of(context).textTheme.titleSmall),
           ...switch (widget.state) {
             AssessmentState(:final recorded?) => _recorded(recorded),
-            AssessmentState(:final outcome?) when widget.canAssess =>
-              _confirmation(outcome),
-            AssessmentState(:final outcome?) => _refused(outcome),
+            AssessmentState(
+              :final outcome?,
+              failure: ProgressFailure.unavailable
+            ) =>
+              _refused(outcome),
+            AssessmentState(:final outcome?) => _confirmation(outcome),
             _ => _choices(),
           },
         ],
@@ -131,11 +135,20 @@ class _AssessmentCardState extends State<AssessmentCard> {
   List<Widget> _refused(AssessmentOutcome outcome) => [
         Semantics(
           liveRegion: true,
-          child: Text(_labels.text('لم يعد بإمكانك تسجيل هذا القرار',
-              'You can no longer record this decision')),
+          child: Text(widget.canAssess
+              ? _labels.text('رُفض هذا القرار، ويمكنك الاختيار مرة أخرى.',
+                  'This decision was refused. You can choose again.')
+              : _labels.text('لم يعد بإمكانك تسجيل هذا القرار',
+                  'You can no longer record this decision')),
         ),
         ProgressNote('${_labels.text('لم يُسجّل', 'Not recorded')}: '
             '${_labels.outcome(outcome)}'),
+        if (widget.canAssess)
+          OutlinedButton(
+            key: const Key('assessmentAgain'),
+            onPressed: widget.controller.cancel,
+            child: Text(_labels.text('العودة إلى الخيارات', 'Back to choices')),
+          ),
       ];
 
   List<Widget> _recorded(SurahAssessment recorded) => [

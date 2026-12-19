@@ -87,7 +87,7 @@ class _ProgressTabsScreenState extends ConsumerState<ProgressTabsScreen> {
                 scope: view.scopeOf(view.tab),
                 period: view.period,
                 onPeriodChanged: controller.choosePeriod,
-                endsWithAccess: widget.student?.accessUntil != null,
+                endsWithAccess: widget.student?.watchAccessUntil(ref) != null,
                 labels: labels,
               ),
             ],
@@ -196,6 +196,7 @@ class _ProgressTabsScreenState extends ConsumerState<ProgressTabsScreen> {
     ProgressLabels labels,
   ) {
     final provider = quranMapProvider(view.scopeOf(ProgressTab.map));
+    final state = ref.watch(provider);
     return [
       SliverToBoxAdapter(
         child: Padding(
@@ -214,9 +215,18 @@ class _ProgressTabsScreenState extends ConsumerState<ProgressTabsScreen> {
           padding: const EdgeInsets.only(bottom: 12),
           sliver: SliverToBoxAdapter(child: ProgressNote(hint)),
         ),
+      if (state.failure != null && state.pages.isNotEmpty)
+        SliverToBoxAdapter(
+          child: ProgressRefreshFailed(
+            message: labels.text(
+                'تعذر تحديث الخريطة.', 'Could not refresh the map.'),
+            labels: labels,
+            onRetry: ref.read(provider.notifier).reload,
+          ),
+        ),
       ProgressLoadSliver(
         key: ValueKey(provider),
-        state: ref.watch(provider),
+        state: state,
         labels: labels,
         onRetry: ref.read(provider.notifier).load,
         builder: (pages) => QuranMap(

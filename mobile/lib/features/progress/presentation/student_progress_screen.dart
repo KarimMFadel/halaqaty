@@ -22,23 +22,16 @@ class StudentProgressScreen extends ConsumerWidget {
     final provider = progressViewProvider(student.key);
     final view = ref.watch(provider);
     // What the server allows here comes with the map of this circle.
-    final needsAccess = view.openedTabs.contains(ProgressTab.map) ||
-        view.openedTabs.contains(ProgressTab.recitations);
-    final map = needsAccess
-        ? ref.watch(quranMapProvider(view.ownCircle)).pages.lastOrNull
-        : null;
+    final map = ref.watch(quranMapProvider(view.ownCircle)).pages.lastOrNull;
     final canAssess = map?.canAssess ?? false;
-    final viewed = switch (map?.accessUntil) {
-      null => student,
-      final accessUntil => student.endingAt(accessUntil),
-    };
     final hasScope =
         view.tab == ProgressTab.map || view.tab == ProgressTab.recitations;
     return ProgressTabsScreen(
-      student: viewed,
+      student: student,
       title: labels.text('تقدم الطالب', 'Student progress'),
       filter: _ScopeControl(
-        student: viewed,
+        circleName: student.circleName,
+        isReadOnly: student.watchAccessUntil(ref) != null,
         canChoose: hasScope && (canAssess || view.showsAllCircles),
         showsAllCircles: view.showsAllCircles,
         onChanged: ref.read(provider.notifier).showAllCircles,
@@ -48,9 +41,9 @@ class StudentProgressScreen extends ConsumerWidget {
           ? labels.text('اختر سورة لعرضها أو لتقييم حفظها.',
               'Choose a Surah to view it or assess memorization.')
           : null,
-      onOpenSurah: (surahId) => _openSurah(context, viewed, surahId),
+      onOpenSurah: (surahId) => _openSurah(context, student, surahId),
       onOpenRecitation: (recitation) =>
-          _openRecitation(context, viewed, recitation),
+          _openRecitation(context, student, recitation),
     );
   }
 
@@ -81,14 +74,16 @@ enum _Circles { circle, all }
 /// Names the only circle shown, or lets a teacher switch to all of them.
 class _ScopeControl extends StatelessWidget {
   const _ScopeControl({
-    required this.student,
+    required this.circleName,
+    required this.isReadOnly,
     required this.canChoose,
     required this.showsAllCircles,
     required this.onChanged,
     required this.labels,
   });
 
-  final StaffStudent student;
+  final String circleName;
+  final bool isReadOnly;
   final bool canChoose;
   final bool showsAllCircles;
   final ValueChanged<bool> onChanged;
@@ -97,7 +92,7 @@ class _ScopeControl extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     // The frame already says that former staff see one circle's past records.
-    if (student.accessUntil != null) return const SizedBox.shrink();
+    if (isReadOnly) return const SizedBox.shrink();
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: canChoose
@@ -111,8 +106,8 @@ class _ScopeControl extends StatelessWidget {
               selected: showsAllCircles ? _Circles.all : _Circles.circle,
               onSelected: (circles) => onChanged(circles == _Circles.all),
             )
-          : ProgressNote(labels.text('${labels.name(student.circleName)} فقط',
-              '${labels.name(student.circleName)} only')),
+          : ProgressNote(labels.text('${labels.name(circleName)} فقط',
+              '${labels.name(circleName)} only')),
     );
   }
 }

@@ -15,7 +15,7 @@ Add non-null columns with ADR-018 defaults and CHECK constraints:
 | `queue_population_policy` | varchar(32) | `present_at_activation` (default), `all_active_students` |
 | `queue_finalization_policy` | varchar(32) | `mark_unfinished_skipped` (default), `preserve_last_state` |
 | `queue_opt_out_policy` | varchar(24) | `approval_required` (default), `auto_approve` |
-| `queue_grade_visibility` | varchar(32) | `managers_and_student` (default), `managers_only`, `all_participants` |
+| `queue_grade_visibility` | varchar(32) | `managers_and_student` (default), `all_participants`; migration `000024` converted and removed `managers_only` (ADR-018, 2026-12-19) |
 | `queue_grade_correction` | varchar(32) | `audited_any_time` (default), `before_round_finalization`, `immutable` |
 | `queue_policy_version` | bigint | `1`, positive and incremented atomically per effective change |
 

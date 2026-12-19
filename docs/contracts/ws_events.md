@@ -271,7 +271,10 @@ audio permission. No manager activate action exists.
 ### `queue.grade_submitted` (Server → Client, visibility-filtered)
 
 Sent only to recipients permitted by the current grade/note visibility policy
-when a completed turn is graded or corrected.
+when a completed turn is graded or corrected. Current teachers/supervisors and
+the graded student receive it under every policy while they are still circle
+members; other current members receive it only when `grade_visibility` is
+`all_participants`.
 
 ```json
 {

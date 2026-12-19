@@ -30,6 +30,7 @@ var queueRepoMigrations = []string{
 	"000018_real_time_chat.up.sql",
 	"000019_account_deletion_tombstone.up.sql",
 	"000023_queue_prompt_occurrences.up.sql",
+	"000024_remove_managers_only_grade_visibility.up.sql",
 }
 
 // newQueueRepository opens an isolated schema with the full migration chain
@@ -686,19 +687,17 @@ func TestQueueRepository_ReceiptAndOutboxRedaction(t *testing.T) {
 }
 
 // Matrix 7: QueueState visibility — a student viewer loses other students'
-// grade/note under managers_and_student, loses every grade/note under
-// managers_only, and sees all under all_participants; managers always see
-// grades; preorder is a manager-only projection (CHK008); and the optimistic
-// policy patch bumps the version only on a matching expected version.
+// grade/note under managers_and_student and sees all under all_participants,
+// but always keeps their own (ADR-018); managers always see grades; preorder
+// is a manager-only projection (CHK008); and the optimistic policy patch bumps
+// the version only on a matching expected version.
 func TestQueueRepository_QueueStateVisibilityMatrix(t *testing.T) {
 	for _, tc := range []struct {
 		policy           GradeVisibility
-		studentSeesOwn   bool
 		studentSeesOther bool
 	}{
-		{GradeVisibilityManagersAndStudent, true, false},
-		{GradeVisibilityManagersOnly, false, false},
-		{GradeVisibilityAllParticipants, true, true},
+		{GradeVisibilityManagersAndStudent, false},
+		{GradeVisibilityAllParticipants, true},
 	} {
 		t.Run(string(tc.policy), func(t *testing.T) {
 			repo := newQueueRepository(t)
@@ -723,7 +722,7 @@ func TestQueueRepository_QueueStateVisibilityMatrix(t *testing.T) {
 			}
 			for _, entry := range studentView.Entries {
 				own := entry.StudentID == viewer
-				wantGrade := own && tc.studentSeesOwn || !own && tc.studentSeesOther
+				wantGrade := own || tc.studentSeesOther
 				if (entry.Grade != nil) != wantGrade {
 					t.Fatalf("student view entry %s grade: got %v, want present=%v", entry.StudentID, entry.Grade, wantGrade)
 				}
@@ -755,7 +754,7 @@ func TestQueueRepository_QueueStateVisibilityMatrix(t *testing.T) {
 				t.Fatalf("read policy: %v", err)
 			}
 			next := policyCtx.Policy
-			next.GradeVisibility = GradeVisibilityManagersOnly
+			next.GradeVisibility = GradeVisibilityManagersAndStudent
 			if next.GradeVisibility == policyCtx.Policy.GradeVisibility {
 				next.GradeVisibility = GradeVisibilityAllParticipants
 			}

@@ -185,7 +185,7 @@ visibility projections self-heal.
 
 ### `queue.grade_submitted`
 
-Visibility-filtered targeted/broadcast projection after completion or an allowed correction. The server sends it only to recipients allowed by the current grade visibility policy.
+Visibility-filtered targeted/broadcast projection after completion or an allowed correction. The server sends it only to recipients allowed by the current grade visibility policy: current teachers/supervisors and the graded student under every policy while they are still circle members, other current members only under `all_participants`.
 
 ```json
 {

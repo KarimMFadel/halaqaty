@@ -755,8 +755,10 @@ func (r *Repository) RoundSessionID(ctx context.Context, roundID string) (string
 	return sessionID, nil
 }
 
+// canViewEntryDetails reports whether viewer may see the student's grade and
+// notes. Students always see their own, whatever the session policy (ADR-018).
 func canViewEntryDetails(policy GradeVisibility, viewer Viewer, studentID string) bool {
-	return viewer.IsManager || policy == GradeVisibilityAllParticipants || (policy == GradeVisibilityManagersAndStudent && viewer.UserID == studentID)
+	return viewer.IsManager || viewer.UserID == studentID || policy == GradeVisibilityAllParticipants
 }
 
 // SessionRole returns the current active circle role for a session, or an

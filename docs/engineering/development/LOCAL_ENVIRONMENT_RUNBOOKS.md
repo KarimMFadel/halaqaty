@@ -18,7 +18,7 @@ $env:GOOGLE_APPLICATION_CREDENTIALS = (Resolve-Path -LiteralPath '.firebase/serv
 $env:FIREBASE_PROJECT_ID = (Get-Content -Raw -LiteralPath 'mobile/android/app/google-services.json' | ConvertFrom-Json).project_info.project_id
 ```
 
-Run the following from the repository root **after** preparing that isolated stack, verifying its API `/health` returns 200, and ensuring one Android emulator and one integration process. Reuse the `$serial` selected by the stack setup (for example, `$serial = 'emulator-5556'`); never run a second emulator concurrently. The Android emulator reaches the local API at the exact fixture default `http://10.0.2.2:8080/api/v1`; do not point this fixture at a remote API. Verify the project and app IDs against the generated Android Firebase options before running. This command reads the Android public client key from its configuration without displaying it, creates a current-user-only temporary directory, and writes a private define file; it supplies no email/password pair. The test generates disposable accounts and registers cleanup. A successful run alone does not prove cleanup after interruption.
+Run the following from the repository root **after** preparing that isolated stack, verifying its API `/health` returns 200, and ensuring one Android emulator and one integration process. Reuse the `$serial` selected by the stack setup (for example, `$serial = 'emulator-5554'`); never run a second emulator concurrently. The Android emulator reaches the local API at the exact fixture default `http://10.0.2.2:8080/api/v1`; do not point this fixture at a remote API. Verify the project and app IDs against the generated Android Firebase options before running. This command reads the Android public client key from its configuration without displaying it, creates a current-user-only temporary directory, and writes a private define file; it supplies no email/password pair. The test generates disposable accounts and registers cleanup. A successful run alone does not prove cleanup after interruption.
 
 ```powershell
 $repoRoot = (Get-Location).Path
@@ -124,6 +124,16 @@ Firebase/session startup, backend connectivity, touch targets, navigation, and
 screenshots. It is not a substitute for the full integration gate: the run
 still requires the configured backend and fixtures, and a screenshot review
 does not prove every integration-test assertion.
+
+### Start the project emulator
+
+Use the permanent `Halaqaty_API35` AVD (Android 15, host GPU, 4 GB RAM, quick
+boot). Start it without `-no-snapshot` or a software `-gpu` mode; both make runs
+slower.
+
+```powershell
+& "$env:LOCALAPPDATA\Android\Sdk\emulator\emulator.exe" -avd Halaqaty_API35 -port 5554
+```
 
 ### Select the execution path
 

@@ -16,8 +16,8 @@ on the Linux desktop target and would fail with `MissingPluginException` for
 
 | Job | Target and scope | Output artifact |
 | --- | --- | --- |
-| `flutter-unit-tests` | `flutter test test` on Ubuntu | Console output |
-| `flutter-integration-tests` | Functional integration files on Linux; five native screenshot suites are excluded | `flutter-integration-linux-logs` |
+| `flutter-unit-tests` | `flutter test test` on Ubuntu, including the fake-backed journeys without a device | Console output |
+| `flutter-integration-tests` | The same journeys as one Linux desktop build (`integration_test/fake_backed_journeys.dart`) | `flutter-integration-linux-logs` |
 
 Run these visual suites locally on the configured Android device/emulator:
 
@@ -35,9 +35,9 @@ runs remain the visual evidence gate; CI reports do not imply that they ran.
 
 ## Test fixtures and limits
 
-The Linux job does not provision the real application backend or authenticated
-fixtures. Tests requiring those fixtures may report skips. A green workflow
-with skips is not evidence that every real-backend journey passed. Follow the
+CI does not provision the real application backend or authenticated fixtures,
+so it does not run the nine real-backend files. A green workflow is not evidence
+that those journeys passed; run them locally before merge. Follow the
 [local integration runbook](../development/LOCAL_ENVIRONMENT_RUNBOOKS.md) for
 those gates and the complete requirements in [DEVELOPMENT.md](../../../DEVELOPMENT.md).
 
@@ -56,7 +56,7 @@ dark outputs alongside the test assertions.
 
 The `flutter_webrtc: libpulse NOT found` warning concerns system-audio loopback
 capture; it does not fail the Linux integration tests. If a screenshot suite
-appears in the Linux job, the exclusion list and test routing have drifted.
+appears in the Linux job, it was added to the fake-backed bundle by mistake.
 
 To capture Wave 0–2 screenshots locally, run from `mobile/` with the existing
 drivers and a configured Android device/emulator:
@@ -67,9 +67,11 @@ flutter drive --driver=test_driver/wave1_screenshot_driver.dart --target=integra
 flutter drive --driver=test_driver/wave2_screenshot_driver.dart --target=integration_test/wave2_sessions_visual_test.dart -d emulator-5554
 ```
 
-When adding a native screenshot suite, add it to the Linux exclusion list and
-document its local Android command. Confirm every functional integration file
-still has a CI execution path.
+When adding an integration file, add it to
+`integration_test/fake_backed_journeys.dart` if it uses fakes, or to the
+device-only list in `test/journeys/fake_backed_journeys_test.dart` if it needs a
+real backend or screenshots. That test fails when a file is in neither. Document
+the local Android command for a new screenshot suite.
 
 For account deletion screenshots, run from `mobile/`:
 

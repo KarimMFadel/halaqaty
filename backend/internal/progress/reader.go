@@ -154,6 +154,77 @@ func (r *Reader) CircleHistory(ctx context.Context, scope Scope, activeOnly bool
 	return history, nil
 }
 
+// Stats returns one student's rates and recited Ayahs by week or month.
+func (r *Reader) Stats(ctx context.Context, scope Scope, filter StatsFilter) (Stats, error) {
+	var (
+		zones    []string
+		sessions []sessionFacts
+	)
+	err := r.snapshot(ctx, scope, func(tx pgx.Tx) (err error) {
+		if zones, err = queryRows(ctx, tx, scope, studentTimezoneQuery, pgx.RowTo[string]); err != nil {
+			return fmt.Errorf("load student timezone: %w", err)
+		}
+		sessions, err = listSessionFacts(ctx, tx, scope)
+		return err
+	})
+	if err != nil {
+		return Stats{}, err
+	}
+	zone, err := time.LoadLocation(zones[0])
+	if err != nil {
+		return Stats{}, fmt.Errorf("load student timezone: %w", err)
+	}
+	days, err := resolveDateRange(filter, localDate(time.Now(), zone))
+	if err != nil {
+		return Stats{}, err
+	}
+	return summarizePeriod(filter.Period, days, zone, sessions), nil
+}
+
+// CircleSummary returns each visible student's rates over the last 30 days and,
+// for current staff, the support flag.
+func (r *Reader) CircleSummary(ctx context.Context, circle CircleScope) (CircleSummary, error) {
+	var (
+		students []CircleStudent
+		sessions []sessionFacts
+	)
+	scope := circle.scope
+	err := r.snapshot(ctx, scope, func(tx pgx.Tx) (err error) {
+		if students, err = queryRows(ctx, tx, scope, listStudentsQuery, scanCircleStudent); err != nil {
+			return fmt.Errorf("list progress students: %w", err)
+		}
+		sessions, err = listSessionFacts(ctx, tx, scope)
+		return err
+	})
+	if err != nil {
+		return CircleSummary{}, err
+	}
+	byStudent := map[string][]sessionFacts{}
+	for _, session := range sessions {
+		byStudent[session.StudentID] = append(byStudent[session.StudentID], session)
+	}
+	since := scope.recentSince(time.Now())
+	for i := range students {
+		students[i].summarize(byStudent[students[i].StudentID], since, scope.accessUntil == nil)
+	}
+	return CircleSummary{CircleID: *scope.circleID, AccessUntil: scope.accessUntil, Data: students}, nil
+}
+
+// SurahInsights ranks the circle's Surahs by visible weak grades over the last
+// 30 days.
+func (r *Reader) SurahInsights(ctx context.Context, circle CircleScope) (SurahInsights, error) {
+	scope := circle.scope
+	var insights []SurahInsight
+	err := r.snapshot(ctx, scope, func(tx pgx.Tx) (err error) {
+		insights, err = queryRows(ctx, tx, scope, listSurahInsightsQuery, pgx.RowToStructByPos[SurahInsight], scope.recentSince(time.Now()))
+		return err
+	})
+	if err != nil {
+		return SurahInsights{}, fmt.Errorf("list surah insights: %w", err)
+	}
+	return SurahInsights{CircleID: *scope.circleID, Data: insights}, nil
+}
+
 // snapshot runs one read's queries against a single state of the data, so a
 // concurrent grade or assessment cannot make parts of a response disagree.
 func (r *Reader) snapshot(ctx context.Context, scope Scope, read func(tx pgx.Tx) error) error {
@@ -245,6 +316,15 @@ func listAssessments(ctx context.Context, tx pgx.Tx, scope Scope, surahID *int) 
 	return rows, nil
 }
 
+// listSessionFacts returns sessions by student, oldest first.
+func listSessionFacts(ctx context.Context, tx pgx.Tx, scope Scope) ([]sessionFacts, error) {
+	rows, err := queryRows(ctx, tx, scope, listSessionFactsQuery, pgx.RowToStructByPos[sessionFacts])
+	if err != nil {
+		return nil, fmt.Errorf("list progress session facts: %w", err)
+	}
+	return rows, nil
+}
+
 func listRecitations(ctx context.Context, tx pgx.Tx, scope Scope, query string, args ...any) ([]Recitation, error) {
 	rows, err := queryRows(ctx, tx, scope, query, pgx.RowToStructByPos[Recitation], args...)
 	if err != nil {
@@ -274,6 +354,12 @@ func queryRows[T any](ctx context.Context, tx pgx.Tx, scope Scope, query string,
 		return nil, err
 	}
 	return pgx.CollectRows(rows, scan)
+}
+
+func scanCircleStudent(row pgx.CollectableRow) (CircleStudent, error) {
+	var student CircleStudent
+	err := row.Scan(&student.StudentID, &student.DisplayName, &student.IsActiveMember, &student.LastPracticedAt)
+	return student, err
 }
 
 func scanSession(row pgx.CollectableRow) (SessionHistoryItem, error) {

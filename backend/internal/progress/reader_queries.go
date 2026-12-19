@@ -18,13 +18,15 @@ FROM scoped_recitations
 WHERE $5::int IS NULL OR surah_id = $5
 ORDER BY completed_at DESC, queue_entry_id DESC`
 
-const listAssessmentsQuery = scopedCTEs + `
+const selectAssessments = scopedCTEs + `
 SELECT a.id::text, a.circle_id::text, c.name, a.surah_id, q.name_arabic, q.name_transliterated, a.outcome,
        COALESCE(NULLIF(BTRIM(p.display_name), ''), NULLIF(BTRIM(p.full_name), ''), 'Member'), a.assessed_at
 FROM scoped_assessments a
 JOIN circles c ON c.id = a.circle_id
 JOIN quran_surahs q ON q.id = a.surah_id
-LEFT JOIN profiles p ON p.user_id = a.assessed_by
+LEFT JOIN profiles p ON p.user_id = a.assessed_by`
+
+const listAssessmentsQuery = selectAssessments + `
 WHERE $5::int IS NULL OR a.surah_id = $5
 ORDER BY a.assessed_at DESC, a.id DESC`
 
@@ -97,3 +99,55 @@ WHERE (h.is_active_member OR NOT $5::boolean)
   AND ($6::timestamptz IS NULL OR (h.sort_at, h.circle_id) < ($6, $7::uuid))
 ORDER BY h.sort_at DESC, h.circle_id DESC
 LIMIT $8`
+
+const studentTimezoneQuery = scopedCTEs + `
+SELECT COALESCE(p.timezone, 'UTC')
+FROM scope
+LEFT JOIN profiles p ON p.user_id = scope.student_id`
+
+const listSessionFactsQuery = scopedCTEs + `
+SELECT student_id::text, actual_start, COALESCE(status, ''), COALESCE(attended, FALSE), ended, recitation_count, recited_ayahs
+FROM student_sessions
+ORDER BY student_id, actual_start, session_id`
+
+// listStudentsQuery follows the single-student rules: a person is listed with a
+// visible record, or to current staff as a current student. Former staff never
+// learn who is still a member.
+const listStudentsQuery = scopedCTEs + `,
+last_practice AS (
+    SELECT student_id, MAX(completed_at) AS at FROM scoped_recitations GROUP BY student_id
+),
+recorded_students AS (
+    SELECT student_id FROM last_practice
+    UNION
+    SELECT student_id FROM scoped_attendance
+    UNION
+    SELECT student_id FROM scoped_assessments
+),
+current_students AS (
+    SELECT m.user_id AS student_id
+    FROM scope
+    JOIN circle_members m ON m.circle_id = scope.circle_id AND m.user_id = scope.student_id AND m.role = 'student'
+    JOIN users u ON u.id = m.user_id AND u.deleted_at IS NULL
+    WHERE scope.access_until IS NULL
+)
+SELECT scope.student_id::text,
+       COALESCE(NULLIF(BTRIM(p.display_name), ''), NULLIF(BTRIM(p.full_name), ''), 'Member') AS display_name,
+       CASE WHEN scope.access_until IS NULL THEN c.student_id IS NOT NULL END,
+       l.at
+FROM scope
+LEFT JOIN recorded_students r ON r.student_id = scope.student_id
+LEFT JOIN current_students c ON c.student_id = scope.student_id
+LEFT JOIN last_practice l ON l.student_id = scope.student_id
+LEFT JOIN profiles p ON p.user_id = scope.student_id
+WHERE r.student_id IS NOT NULL OR c.student_id IS NOT NULL
+ORDER BY display_name, scope.student_id`
+
+// listSurahInsightsQuery ignores withheld grades, because they are null.
+const listSurahInsightsQuery = scopedCTEs + `
+SELECT r.surah_id, q.name_arabic, q.name_transliterated, COUNT(*) AS weak_grade_count, COUNT(DISTINCT r.student_id) AS student_count
+FROM scoped_recitations r
+JOIN quran_surahs q ON q.id = r.surah_id
+WHERE r.grade IN ('needs_review', 'repeat') AND r.completed_at > $5
+GROUP BY r.surah_id, q.name_arabic, q.name_transliterated
+ORDER BY weak_grade_count DESC, student_count DESC, r.surah_id`

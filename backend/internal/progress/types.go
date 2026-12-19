@@ -17,6 +17,10 @@ var (
 	ErrForbidden = errors.New("progress access forbidden")
 	// ErrNotFound means an allowed caller asked for something that is not there.
 	ErrNotFound = errors.New("progress record not found")
+	// ErrInvalidOutcome means the assessment outcome is not one of the three.
+	ErrInvalidOutcome = errors.New("invalid assessment outcome")
+	// ErrConflict means an idempotency key was reused for a different assessment.
+	ErrConflict = errors.New("idempotency key reused for a different assessment")
 )
 
 // SurahStatus is the derived state of one Surah on the map.

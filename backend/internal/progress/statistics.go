@@ -170,3 +170,30 @@ func summarizePeriod(period Period, days dateRange, zone *time.Location, session
 	}
 	return stats
 }
+
+// recentSince is where the 30-day window starts; for former staff the window
+// ends when they left.
+func (s Scope) recentSince(now time.Time) time.Time {
+	if s.accessUntil != nil {
+		now = *s.accessUntil
+	}
+	return now.Add(-recentWindow)
+}
+
+// summarize derives the student's recent rates and, for current staff, the
+// support count over the whole history.
+func (c *CircleStudent) summarize(sessions []sessionFacts, since time.Time, withSupport bool) {
+	recent := []sessionFacts{}
+	for _, session := range sessions {
+		if session.StartedAt.After(since) {
+			recent = append(recent, session)
+		}
+	}
+	totals := totalSessions(recent)
+	c.Attendance, c.Practice = totals.Attendance, totals.Practice
+	if withSupport {
+		count := supportCount(sessions)
+		flagged := count >= supportThreshold
+		c.SessionsWithoutRecitation, c.SupportFlag = &count, &flagged
+	}
+}

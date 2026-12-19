@@ -240,8 +240,16 @@ class _NotificationHistoryScreenState
               ));
               return;
             }
-            openNotificationDestination(GoRouter.of(context), item,
+            final opening = openNotificationDestination(
+                GoRouter.of(context), item,
                 isInLiveRoom: ref.read(isInLiveRoomProvider)());
+            if (opening == NotificationOpening.heldByLiveRoom) {
+              ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                content: Text(isRtl
+                    ? 'يمكنك فتحها بعد الخروج من الجلسة'
+                    : 'You can open it after leaving the session'),
+              ));
+            }
           },
           leading: item.isRead
               ? const SizedBox.shrink()

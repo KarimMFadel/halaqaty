@@ -147,8 +147,9 @@ class _MyAppState extends ConsumerState<MyApp> {
     final router = _router;
     if (router != null &&
         (notification == null ||
-            !openNotificationDestination(router, notification,
-                isInLiveRoom: ref.read(isInLiveRoomProvider)()))) {
+            openNotificationDestination(router, notification,
+                    isInLiveRoom: ref.read(isInLiveRoomProvider)()) ==
+                NotificationOpening.noDestination)) {
       router.go('/notifications');
     }
     ref.read(notificationFcmControllerProvider.notifier).consumeOpen();

@@ -43,7 +43,8 @@ class SessionRoomState {
       this.isMicrophonePending = false,
       this.microphoneNotice,
       this.speakRequest,
-      this.askedToSpeakUserIds = const {}});
+      this.askedToSpeakUserIds = const {},
+      this.isDeparting = false});
   final SessionRoomStatus status;
   final SessionConnection? connection;
   final String? errorMessage;
@@ -68,6 +69,9 @@ class SessionRoomState {
   /// People this manager asked recently, while asking again is limited.
   final Set<String> askedToSpeakUserIds;
 
+  /// Whether leaving or ending is waiting for the server.
+  final bool isDeparting;
+
   SessionRoomState copyWith(
           {SessionRoomStatus? status,
           SessionConnection? connection,
@@ -88,7 +92,8 @@ class SessionRoomState {
           bool clearMicrophoneNotice = false,
           SpeakRequestedEvent? speakRequest,
           bool clearSpeakRequest = false,
-          Set<String>? askedToSpeakUserIds}) =>
+          Set<String>? askedToSpeakUserIds,
+          bool? isDeparting}) =>
       SessionRoomState(
         status: status ?? this.status,
         connection: connection ?? this.connection,
@@ -111,6 +116,7 @@ class SessionRoomState {
         speakRequest:
             clearSpeakRequest ? null : (speakRequest ?? this.speakRequest),
         askedToSpeakUserIds: askedToSpeakUserIds ?? this.askedToSpeakUserIds,
+        isDeparting: isDeparting ?? this.isDeparting,
       );
 }
 
@@ -144,6 +150,9 @@ class SessionRoomController extends StateNotifier<SessionRoomState> {
   /// Matches the server's limit of one request per participant.
   static const askToSpeakCooldown = Duration(seconds: 15);
 
+  /// The longest a person waits for the server when leaving or coming back.
+  static const departureWait = Duration(seconds: 3);
+
   final SessionApiClient _api;
   final Future<({String token, String sessionId})> Function() _credentials;
   final MediaSession _mediaSession;
@@ -158,6 +167,9 @@ class SessionRoomController extends StateNotifier<SessionRoomState> {
   /// Bumped to invalidate a connect or an opening microphone still in flight.
   int _connectAttempt = 0;
   int _microphoneAttempt = 0;
+
+  /// The last departure still being reported, which never fails.
+  Future<void>? _departure;
   final _seenSpeakRequestIds = <String>{};
   Timer? _speakRequestTimer;
   final _askedToSpeakTimers = <String, Timer>{};
@@ -176,10 +188,57 @@ class SessionRoomController extends StateNotifier<SessionRoomState> {
     await _connect(liveSessionId, false);
   }
 
+  /// How many people would stay without a teacher or supervisor if this person
+  /// left now, or null when they can simply leave. The server decides from
+  /// fresh data; a failure, a slow answer or a second tap never blocks leaving.
+  Future<int?> othersLeftWithoutManager() async {
+    final liveSessionId = _liveSessionId;
+    if (liveSessionId == null || state.isDeparting) return null;
+    state = state.copyWith(isDeparting: true);
+    int? others;
+    try {
+      final departure = await _postLeave(liveSessionId, askIfLastManager: true)
+          .timeout(departureWait);
+      // Nothing is left to ask once the room was left or ended meanwhile.
+      final isInside = mounted &&
+          _liveSessionId == liveSessionId &&
+          state.status != SessionRoomStatus.ended;
+      if (isInside && !departure.left) others = departure.othersPresent;
+    } catch (error) {
+      debugPrint('Departure check failed: ${error.runtimeType}');
+    }
+    if (mounted) state = state.copyWith(isDeparting: false);
+    if (others != null) _applyMediaConnection();
+    return others;
+  }
+
+  Future<({bool left, int othersPresent})> _postLeave(String liveSessionId,
+      {bool askIfLastManager = false}) async {
+    final credentials = await _credentials();
+    return _api.leave(
+        token: credentials.token,
+        sessionId: credentials.sessionId,
+        liveSessionId: liveSessionId,
+        askIfLastManager: askIfLastManager);
+  }
+
+  /// Best effort: the server also notices departures on its own.
+  Future<void> _reportDeparture(String liveSessionId) async {
+    try {
+      await _postLeave(liveSessionId);
+    } catch (error) {
+      debugPrint('Reporting the departure failed: ${error.runtimeType}');
+    }
+  }
+
   /// Leaves the room without attempting another REST retry. Safe to repeat.
   Future<void> leave() async {
-    if (!mounted || _liveSessionId == null) return;
+    final liveSessionId = _liveSessionId;
+    if (!mounted || liveSessionId == null) return;
     _liveSessionId = null;
+    if (state.status != SessionRoomStatus.ended) {
+      _departure = _reportDeparture(liveSessionId);
+    }
     final subscription = _subscription;
     _subscription = null;
     for (final timer in _askedToSpeakTimers.values) {
@@ -242,6 +301,13 @@ class SessionRoomController extends StateNotifier<SessionRoomState> {
         await closeMicrophone();
         if (isAbandoned()) return;
       }
+      // A departure that arrives after this join would undo it.
+      final departure = _departure;
+      if (departure != null) {
+        await departure.timeout(departureWait, onTimeout: () {});
+        if (isAbandoned()) return;
+        _departure = null;
+      }
       final credentials = await _credentials();
       if (isAbandoned()) return;
       final connection = start
@@ -289,6 +355,11 @@ class SessionRoomController extends StateNotifier<SessionRoomState> {
               token: credentials.token, backendSessionId: credentials.sessionId)
           .listen(_applyEvent, onDone: _handleRealtimeDisconnect);
     } catch (error) {
+      if (isAbandoned()) return;
+      if (_isConflict(error) && await _hasEnded(liveSessionId)) {
+        if (!isAbandoned()) await _showEnded();
+        return;
+      }
       if (isAbandoned()) return;
       final terminal = _isTerminal(error);
       state = state.copyWith(
@@ -387,6 +458,8 @@ class SessionRoomController extends StateNotifier<SessionRoomState> {
   /// Audio lost for good must not keep showing a connected room. Our own
   /// disconnects clear [SessionRoomState.isAudioLive] first.
   void _applyMediaConnection() {
+    // The server drops the audio of someone who left or ended the session.
+    if (state.isDeparting) return;
     if (_mediaSession.connected.value || !state.isAudioLive) return;
     state = state.copyWith(
         status: SessionRoomStatus.error,
@@ -405,6 +478,35 @@ class SessionRoomController extends StateNotifier<SessionRoomState> {
         microphoneNotice: !isOn && !state.isMicrophonePending
             ? MicrophoneNotice.muted
             : null);
+  }
+
+  static bool _isConflict(Object error) =>
+      error is DioException && error.response?.statusCode == 409;
+
+  /// Whether the room this person was in has ended, for someone who was offline
+  /// when that was announced. A conflict alone can also mean locked or full.
+  Future<bool> _hasEnded(String liveSessionId) async {
+    final circleId = state.connection?.session.circleId;
+    if (circleId == null) return false;
+    try {
+      final credentials = await _credentials();
+      final sessions = await _api.list(
+          token: credentials.token,
+          sessionId: credentials.sessionId,
+          circleId: circleId);
+      return sessions.any((s) => s.id == liveSessionId && s.status == 'ended');
+    } catch (error) {
+      debugPrint('Checking the session failed: ${error.runtimeType}');
+      return false;
+    }
+  }
+
+  Future<void> _showEnded() async {
+    final stopped = _stopMedia();
+    state = state.copyWith(
+        status: SessionRoomStatus.ended,
+        recovery: SessionRoomRecovery.terminal);
+    await Future.wait([stopped, if (_queue != null) _queue.end()]);
   }
 
   static bool _isTerminal(Object error) {
@@ -611,14 +713,26 @@ class SessionRoomController extends StateNotifier<SessionRoomState> {
       });
 
   Future<void> endSession() => _runModeration(() async {
-        final credentials = await _credentials();
-        await _api.end(
-            token: credentials.token,
-            sessionId: credentials.sessionId,
-            liveSessionId: _liveSessionId!);
-        final stopped = _stopMedia();
-        state = state.copyWith(status: SessionRoomStatus.ended);
-        await Future.wait([stopped, if (_queue != null) _queue.end()]);
+        state = state.copyWith(isDeparting: true);
+        try {
+          final credentials = await _credentials();
+          await _api.end(
+              token: credentials.token,
+              sessionId: credentials.sessionId,
+              liveSessionId: _liveSessionId!);
+        } catch (error) {
+          // Someone else, or a time limit, ended it first.
+          if (!_isConflict(error)) {
+            if (mounted) {
+              state = state.copyWith(isDeparting: false);
+              _applyMediaConnection();
+            }
+            rethrow;
+          }
+        }
+        if (!mounted) return;
+        state = state.copyWith(isDeparting: false);
+        await _showEnded();
       });
 
   Future<void> _runModeration(Future<void> Function() action) async {

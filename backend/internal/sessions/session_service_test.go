@@ -195,6 +195,16 @@ type fakeGateway struct {
 	removed     []string
 	ensureStart chan struct{}
 	ensureWait  chan struct{}
+	connected   []string
+	listErr     error
+	listCount   int
+}
+
+func (f *fakeGateway) ListParticipants(context.Context, MediaRoomRef) ([]string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.listCount++
+	return f.connected, f.listErr
 }
 
 type issuedCall struct {

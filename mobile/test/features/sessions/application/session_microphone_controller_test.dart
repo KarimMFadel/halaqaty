@@ -111,6 +111,29 @@ void main() {
       expect(room.state.isMicrophoneOn, isFalse);
     });
 
+    test('coming back waits for the latest departure', () async {
+      await room.join(roomSessionId);
+      api.leaveGate = Completer<void>();
+      await room.leave();
+
+      final rejoining = room.join(roomSessionId);
+      await pumpEventQueue();
+      expect(media.connections, 1);
+
+      // Leaving again while the first departure is still on its way.
+      final firstGate = api.leaveGate!;
+      final secondGate = api.leaveGate = Completer<void>();
+      await room.leave();
+      firstGate.complete();
+      await rejoining;
+      final again = room.join(roomSessionId);
+      await pumpEventQueue();
+      expect(media.connections, 1);
+      secondGate.complete();
+      await again;
+      expect(media.connections, 2);
+    });
+
     test('closing during the system prompt never opens the microphone',
         () async {
       await room.join(roomSessionId);

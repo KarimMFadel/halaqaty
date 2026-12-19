@@ -27,9 +27,10 @@ const maxCredentialLifetime = time.Hour
 // connection tokens.
 var audioPublishSources = []lkmodel.TrackSource{lkmodel.TrackSource_MICROPHONE}
 
-// roomIdleTimeoutSeconds implements the frozen MVP rule "30-minute idle room
-// timeout after last participant leaves" (constitution, key business rules).
-const roomIdleTimeoutSeconds uint32 = 30 * 60
+// roomIdleTimeoutSeconds keeps an empty provider room alive as long as the
+// session itself may stay empty (OQ-016). PostgreSQL decides when the session
+// ends; this only covers a backend that is not running.
+const roomIdleTimeoutSeconds = uint32(sessions.IdleTimeout / time.Second)
 
 // maxRoomParticipants mirrors the sessions capacity of 50 (FR-009) at the
 // provider so the room itself refuses the 51st connection.
@@ -80,7 +81,11 @@ func (a *Adapter) EnsureRoom(ctx context.Context, roomRef sessions.MediaRoomRef,
 	req := &lkmodel.CreateRoomRequest{
 		Name:            string(roomRef),
 		MaxParticipants: maxRoomParticipants,
-		EmptyTimeout:    roomIdleTimeoutSeconds,
+		// EmptyTimeout applies before anyone joins, DepartureTimeout after the
+		// last person leaves. Without the latter LiveKit closes the room within
+		// seconds, and a rejoin recreates it without the capacity limit.
+		EmptyTimeout:     roomIdleTimeoutSeconds,
+		DepartureTimeout: roomIdleTimeoutSeconds,
 	}
 	if _, err := a.rooms.CreateRoom(ctx, req); err != nil {
 		return fmt.Errorf("ensure media room: %w", err)
@@ -126,6 +131,22 @@ func (a *Adapter) IssueConnection(_ context.Context, roomRef sessions.MediaRoomR
 		Credential: sessions.MediaCredential(token),
 		ExpiresAt:  issuedAt.Add(maxCredentialLifetime),
 	}, nil
+}
+
+// ListParticipants returns the identities connected to the room right now.
+func (a *Adapter) ListParticipants(ctx context.Context, roomRef sessions.MediaRoomRef) ([]string, error) {
+	listed, err := a.rooms.ListParticipants(ctx, &lkmodel.ListParticipantsRequest{Room: string(roomRef)})
+	if err != nil {
+		if isNotFound(err) {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("list media participants: %w", err)
+	}
+	userIDs := make([]string, 0, len(listed.Participants))
+	for _, p := range listed.Participants {
+		userIDs = append(userIDs, p.Identity)
+	}
+	return userIDs, nil
 }
 
 // MuteParticipant mutes the active audio of one connected participant; a

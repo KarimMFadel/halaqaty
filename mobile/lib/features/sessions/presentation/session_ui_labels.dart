@@ -126,6 +126,44 @@ class SessionUiLabels {
         : '$request. Your microphone is on.';
   }
 
+  static String lastManagerTitle(bool rtl) =>
+      rtl ? 'أنت آخر مسؤول في الجلسة' : 'You are the last one in charge';
+
+  static String lastManagerMessage(int students, bool rtl) {
+    final present = rtl
+        ? switch (students) {
+            0 => 'لا يوجد طلاب حاضرون الآن.',
+            1 => 'ما زال طالب واحد حاضرًا.',
+            2 => 'ما زال طالبان حاضرين.',
+            >= 3 && <= 10 => 'ما زال $students طلاب حاضرين.',
+            _ => 'ما زال $students طالبًا حاضرين.',
+          }
+        : switch (students) {
+            0 => 'No students are present now.',
+            1 => '1 student is still present.',
+            _ => '$students students are still present.',
+          };
+    if (students == 0) {
+      return rtl
+          ? '$present إذا غادرت دون إنهاء الجلسة فستنتهي تلقائيًا بعد قليل.'
+          : '$present If you leave without ending the session, it will end by '
+              'itself shortly.';
+    }
+    final choice = rtl
+        ? 'إذا أنهيت الجلسة فلن يستطيع أحد الرجوع إليها. '
+            'وإذا غادرت وحدك فستستمر بدون معلم أو مشرف.'
+        : 'If you end the session, nobody can come back to it. If you only '
+            'leave, it continues without a teacher or supervisor.';
+    return '$present $choice';
+  }
+
+  static String waitingForServer(bool rtl) =>
+      rtl ? 'لحظة من فضلك...' : 'One moment...';
+
+  static String endForEveryone(bool rtl) =>
+      rtl ? 'إنهاء الجلسة للجميع' : 'End for everyone';
+  static String leaveOnly(bool rtl) => rtl ? 'مغادرتي فقط' : 'Leave only';
+
   static String muteNamed(String name, bool rtl) =>
       rtl ? 'كتم $name' : 'Mute $name';
   static String removeNamed(String name, bool rtl) =>

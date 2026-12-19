@@ -223,6 +223,9 @@ func (g *modGatewayStub) MuteParticipant(_ context.Context, _ sessions.MediaRoom
 	g.muted = append(g.muted, userID)
 	return nil
 }
+func (g *modGatewayStub) ListParticipants(context.Context, sessions.MediaRoomRef) ([]string, error) {
+	return nil, nil
+}
 func (g *modGatewayStub) MuteAll(_ context.Context, _ sessions.MediaRoomRef) error {
 	g.muteAll++
 	return nil

@@ -422,6 +422,13 @@ room:
   auto_create: false  # rooms only created via API
   empty_timeout: 300  # 5 min after all participants leave
 
+webhook:
+  # Reports departures at once. Without it the API still notices them, within
+  # about 90 seconds, when its recovery sweep checks who is connected.
+  api_key: halaqaty_api_key
+  urls:
+    - https://api.halaqaty.app/api/v1/webhooks/livekit
+
 audio:
   active_speaker_threshold: -30  # dBFS
 ```

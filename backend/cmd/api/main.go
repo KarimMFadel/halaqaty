@@ -186,6 +186,7 @@ func main() {
 			os.Exit(1)
 		}
 		sessionReconciler.SetAttendanceFinalizer(attendanceRepo)
+		sessionReconciler.SetActiveSessionSettler(liveSessionService)
 		sessionTopicAuthorizer = liveSessionService
 		sessionHandler = sessions.NewHandler(liveSessionService)
 		sessionHandler.SetWebhookVerifier(liveVerifier)
@@ -225,6 +226,7 @@ func main() {
 		realtimeHub.SetSessionSnapshotProvider(liveSessionService.RealtimeSnapshot)
 		realtimeHub.SetSessionCommandHandler(liveSessionService.HandleRealtimeCommand, queueProjector.AuthorizeSessionRecipients)
 		liveSessionService.SetSpeakRequestNotifier(speakRequestNotifier(realtimeHub, queueProjector.AuthorizeSessionRecipients))
+		liveSessionService.SetSessionEndedNotifier(sessionEndedNotifier(realtimeHub, queueProjector.AuthorizeSessionRecipients))
 	}
 
 	// ── Chat (F-004 US1) ──────────────────────────────────────────────────────

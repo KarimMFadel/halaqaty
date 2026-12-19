@@ -368,9 +368,9 @@ pending. Payload: `session_id`, `round_id`, `request_id`, `queue_entry_id`,
 
 ## Session Events
 
-**Emission status:** `session.snapshot`, `session.hand_raised`, and
-`session.hand_lowered` are implemented and live. `session.started`,
-`session.ended`, `session.participant_joined`, `session.participant_left`,
+**Emission status:** `session.snapshot`, `session.hand_raised`,
+`session.hand_lowered`, and `session.ended` are implemented and live.
+`session.started`, `session.participant_joined`, `session.participant_left`,
 `session.lock_changed`, `session.participant_muted`, and
 `session.participant_removed` are documented contract surface that the current
 build does not emit; lifecycle changes surface through REST session endpoints
@@ -402,16 +402,22 @@ session state, lock, removal, and capacity checks.
 
 ### `session.ended` (Server → Client)
 
-Broadcast to all session participants when a moderator or an automatic lifecycle limit ends the session.
+Broadcast to the session's participants who are still circle members and were not
+removed, when a teacher or supervisor ends the session or the system ends it
+(`idle_timeout` after 5 minutes empty, `duration_limit` at 4 hours). `ended_by`
+is null for system endings. Delivery is best effort: a client that was offline
+learns of the ending from the session list.
 
 ```json
 {
   "type": "session.ended",
+  "event_id": "session.ended:uuid",
+  "timestamp": "2026-12-19T18:00:00Z",
   "payload": {
     "session_id": "uuid",
     "ended_by": null,
     "end_reason": "duration_limit",
-    "duration_seconds": 3600
+    "duration_seconds": 14400
   }
 }
 ```

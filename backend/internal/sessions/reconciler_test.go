@@ -27,8 +27,14 @@ func (s *recoveryStoreStub) TrySessionLock(ctx context.Context, id string, fn fu
 }
 
 type recoveryGatewayStub struct {
-	ensured []MediaRoomRef
-	closed  []MediaRoomRef
+	ensured   []MediaRoomRef
+	closed    []MediaRoomRef
+	connected []string
+	listErr   error
+}
+
+func (g *recoveryGatewayStub) ListParticipants(context.Context, MediaRoomRef) ([]string, error) {
+	return g.connected, g.listErr
 }
 
 type recoveryAttendanceStub struct {

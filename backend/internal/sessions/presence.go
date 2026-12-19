@@ -1,0 +1,213 @@
+package sessions
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"time"
+)
+
+const (
+	// IdleTimeout ends a session that has had nobody in it for this long
+	// (OQ-016). It is long enough that a short network drop does not end a class.
+	IdleTimeout = 5 * time.Minute
+	// MaxDuration ends a session however many people are in it (OQ-016).
+	MaxDuration = 4 * time.Hour
+	// connectionGrace is how long an admitted person may take to connect to
+	// the media room before they count as absent.
+	connectionGrace = time.Minute
+	// endingSideEffectsTimeout bounds the steps after an ending is committed.
+	endingSideEffectsTimeout = 10 * time.Second
+	// endedNoticeTimeout keeps slow delivery from using up the time to close the room.
+	endedNoticeTimeout = 3 * time.Second
+	// departureDisconnectTimeout is below the time the app waits for a departure
+	// before coming back.
+	departureDisconnectTimeout = 2 * time.Second
+)
+
+// Departure is the outcome of one person asking to leave.
+type Departure struct {
+	// Left is false only when the last present teacher or supervisor must
+	// first choose between ending the session and just leaving.
+	Left bool
+	// OthersPresent counts the people that manager would leave behind. It is
+	// zero for everyone else, who may no longer be entitled to know.
+	OthersPresent int
+}
+
+// SessionEndedNotifier delivers the live event that a session ended to everyone
+// still subscribed to it.
+type SessionEndedNotifier func(ctx context.Context, sessionID, eventID string, payload map[string]any) error
+
+// presenceStore is the persistence port for recorded departures and automatic
+// endings.
+type presenceStore interface {
+	DatabaseTime(context.Context) (time.Time, error)
+	FindRoomPresence(context.Context, MediaRoomRef, string) (string, bool, error)
+	ReconcilePresence(context.Context, string, []string, time.Time) ([]string, error)
+	EndExpiredSession(context.Context, string, bool) (Session, bool, error)
+	DepartSession(context.Context, string, string, bool) (Departure, error)
+}
+
+func (s *Service) presenceStore() (presenceStore, error) {
+	store, ok := s.store.(presenceStore)
+	if !ok {
+		return nil, errors.New("session store does not support presence")
+	}
+	return store, nil
+}
+
+// SetSessionEndedNotifier injects the realtime delivery used for every ending.
+func (s *Service) SetSessionEndedNotifier(notify SessionEndedNotifier) {
+	if s != nil {
+		s.notifyEnded = notify
+	}
+}
+
+// LeaveSession records the caller's own departure. It needs no membership, so
+// someone removed from the circle mid-session can still leave.
+func (s *Service) LeaveSession(ctx context.Context, actorID, sessionID string, askIfLastManager bool) (Departure, error) {
+	store, err := s.presenceStore()
+	if err != nil {
+		return Departure{}, err
+	}
+	departure, err := store.DepartSession(ctx, sessionID, actorID, askIfLastManager)
+	if err != nil || !departure.Left {
+		return departure, err
+	}
+	s.disconnectDeparted(ctx, store, sessionID, actorID)
+	return departure, nil
+}
+
+// disconnectDeparted drops the media connection of someone who left. Their app
+// is disconnecting too, but until it has, a sync would count them as present
+// again. Best effort: the next sync settles whatever this misses, and someone
+// disconnected while coming back can retry.
+func (s *Service) disconnectDeparted(ctx context.Context, store presenceStore, sessionID, userID string) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), departureDisconnectTimeout)
+	defer cancel()
+	sess, err := s.store.GetSession(ctx, sessionID)
+	if err != nil || sess.Status != SessionStatusActive || sess.MediaRoomRef == "" {
+		return
+	}
+	if _, returned, err := store.FindRoomPresence(ctx, sess.MediaRoomRef, userID); err != nil || returned {
+		return
+	}
+	_ = s.gateway.RemoveParticipant(ctx, sess.MediaRoomRef, userID)
+}
+
+// ApplyMediaEvent handles a verified provider event. The event is only a hint:
+// deliveries can be late, repeated or out of order, so a possible change is
+// always settled from the people the provider has connected now.
+func (s *Service) ApplyMediaEvent(ctx context.Context, event MediaWebhookEvent) error {
+	store, err := s.presenceStore()
+	if err != nil {
+		return err
+	}
+	sessionID, present, err := store.FindRoomPresence(ctx, event.RoomRef, event.Identity)
+	if errors.Is(err, ErrSessionNotFound) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if (event.Type == EventParticipantJoined && present) || (event.Type == EventParticipantLeft && !present) {
+		return nil
+	}
+	return s.syncPresence(ctx, store, sessionID, event.RoomRef)
+}
+
+// SettleActiveSession repairs the presence of one active session and ends it
+// when it reached a limit. Without a fresh provider answer it never treats a
+// session as empty; the duration limit applies regardless.
+func (s *Service) SettleActiveSession(ctx context.Context, sess Session) error {
+	store, err := s.presenceStore()
+	if err != nil {
+		return err
+	}
+	syncErr := s.syncPresence(ctx, store, sess.ID, sess.MediaRoomRef)
+	ended, expired, err := store.EndExpiredSession(ctx, sess.ID, syncErr == nil)
+	if err != nil {
+		return errors.Join(syncErr, err)
+	}
+	if expired {
+		s.announceEnding(ctx, ended, "")
+	}
+	return syncErr
+}
+
+func (s *Service) syncPresence(ctx context.Context, store presenceStore, sessionID string, roomRef MediaRoomRef) error {
+	if roomRef == "" {
+		return errors.New("sync presence: active session has no media room reference")
+	}
+	// Read before asking the provider, so a join or departure recorded in
+	// between is newer than the answer and wins over it.
+	observedAt, err := store.DatabaseTime(ctx)
+	if err != nil {
+		return err
+	}
+	listCtx, cancel := context.WithTimeout(ctx, RecoveryProviderTimeout)
+	defer cancel()
+	connected, err := s.gateway.ListParticipants(listCtx, roomRef)
+	if err != nil {
+		return fmt.Errorf("sync presence: %w", err)
+	}
+	restored, err := store.ReconcilePresence(ctx, sessionID, connected, observedAt)
+	if err != nil {
+		return err
+	}
+	if s.queueObserver != nil {
+		for _, userID := range restored {
+			// Like a join: a round that started while they were away adds them.
+			_ = s.queueObserver.OnParticipantJoined(ctx, sessionID, userID)
+		}
+	}
+	return nil
+}
+
+// announceEnding runs the steps shared by manual and automatic endings once the
+// ending is committed. endedBy is empty for automatic endings (OQ-044). None of
+// them can undo the ending, and the caller going away must not skip them.
+func (s *Service) announceEnding(ctx context.Context, ended Session, endedBy string) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), endingSideEffectsTimeout)
+	defer cancel()
+	if s.notifyEnded != nil {
+		// Before closing the room, so people see an ending and not a lost call.
+		// Someone who misses it learns it from the session list.
+		noticeCtx, cancelNotice := context.WithTimeout(ctx, endedNoticeTimeout)
+		_ = s.notifyEnded(noticeCtx, ended.ID, endedEventID(ended), endedEvent(ended, endedBy))
+		cancelNotice()
+	}
+	if ended.MediaRoomRef != "" {
+		// The reconciler retries cleanup of ended sessions.
+		closeCtx, cancelClose := context.WithTimeout(ctx, RecoveryProviderTimeout)
+		_ = s.gateway.CloseRoom(closeCtx, ended.MediaRoomRef)
+		cancelClose()
+	}
+	if s.queueObserver != nil {
+		// The bounded observer swallows failures; queue reconciliation repairs them.
+		_ = s.queueObserver.OnSessionEnded(ctx, ended.ID)
+	}
+}
+
+func endedEventID(ended Session) string { return sessionEventEnded + ":" + ended.ID }
+
+func endedEvent(ended Session, endedBy string) map[string]any {
+	endedAt := time.Now()
+	if ended.ActualEnd != nil {
+		endedAt = *ended.ActualEnd
+	}
+	var duration int64
+	if ended.ActualStart != nil {
+		duration = int64(endedAt.Sub(*ended.ActualStart).Seconds())
+	}
+	return map[string]any{
+		"type":      sessionEventEnded,
+		"event_id":  endedEventID(ended),
+		"timestamp": endedAt.UTC().Format(time.RFC3339),
+		"payload": map[string]any{
+			"session_id": ended.ID, "ended_by": optionalString(endedBy),
+			"end_reason": ended.EndReason, "duration_seconds": duration,
+		},
+	}
+}

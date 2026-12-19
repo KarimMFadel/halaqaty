@@ -28,3 +28,17 @@ func speakRequestNotifier(hub *realtime.Hub, recipients realtime.SessionEventAut
 		})
 	}
 }
+
+// sessionEndedNotifier delivers a session's ending to everyone who may still
+// receive its live events.
+func sessionEndedNotifier(hub *realtime.Hub, recipients realtime.SessionEventAuthorizer) sessions.SessionEndedNotifier {
+	return func(ctx context.Context, sessionID, eventID string, payload map[string]any) error {
+		topic, err := realtime.NewSessionTopic(sessionID)
+		if err != nil {
+			return err
+		}
+		return hub.BroadcastAuthorized(ctx, topic, realtime.AuthorizedDelivery{
+			EventID: eventID, Payload: payload, Authorize: recipients(sessionID),
+		})
+	}
+}

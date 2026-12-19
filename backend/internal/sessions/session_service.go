@@ -65,6 +65,7 @@ type Service struct {
 	queueObserver      QueueObserver
 	speakRequests      *speakRequestLimiter
 	notifySpeakRequest SpeakRequestNotifier
+	notifyEnded        SessionEndedNotifier
 }
 
 type moderationStore interface {
@@ -371,7 +372,8 @@ func (s *Service) SetLock(ctx context.Context, actorID, sessionID string, locked
 	return store.SetLock(ctx, sessionID, locked)
 }
 
-// EndSession ends the durable session and closes its provider room.
+// EndSession ends the durable session, tells everyone in it, and closes its
+// provider room.
 func (s *Service) EndSession(ctx context.Context, actorID, sessionID string, reason EndReason) (Session, error) {
 	sess, err := s.store.GetSession(ctx, sessionID)
 	if err != nil {
@@ -388,17 +390,7 @@ func (s *Service) EndSession(ctx context.Context, actorID, sessionID string, rea
 	if err != nil {
 		return Session{}, err
 	}
-	if sess.MediaRoomRef != "" {
-		// The ended transition is authoritative. Cleanup is idempotently retried
-		// by the reconciler, so a provider close failure must not undo success.
-		_ = s.gateway.CloseRoom(ctx, sess.MediaRoomRef)
-	}
-	if s.queueObserver != nil {
-		// Best-effort notification to the queue observer; the bounded observer
-		// enforces the convergence timeout and swallows errors so that session
-		// end cannot be undone by a slow queue finalization.
-		_ = s.queueObserver.OnSessionEnded(ctx, sessionID)
-	}
+	s.announceEnding(ctx, ended, actorID)
 	return ended, nil
 }
 

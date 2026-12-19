@@ -117,8 +117,6 @@ const (
 	// GradeVisibilityManagersAndStudent shows grades to managers and the
 	// graded student only.
 	GradeVisibilityManagersAndStudent GradeVisibility = "managers_and_student"
-	// GradeVisibilityManagersOnly hides grades from students entirely.
-	GradeVisibilityManagersOnly GradeVisibility = "managers_only"
 	// GradeVisibilityAllParticipants shows grades to everyone in the session.
 	GradeVisibilityAllParticipants GradeVisibility = "all_participants"
 )

@@ -2,8 +2,8 @@ import 'dart:async';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:halaqaty_mobile/features/sessions/application/media_session.dart';
 import 'package:halaqaty_mobile/features/sessions/application/queue_controller.dart';
@@ -177,11 +177,7 @@ void main() {
       'Population': ['present_at_activation', 'all_active_students'],
       'Finalization': ['mark_unfinished_skipped', 'preserve_last_state'],
       'OptOut': ['approval_required', 'auto_approve'],
-      'Visibility': [
-        'managers_and_student',
-        'managers_only',
-        'all_participants',
-      ],
+      'Visibility': ['managers_and_student', 'all_participants'],
       'Correction': [
         'audited_any_time',
         'before_round_finalization',
@@ -202,8 +198,11 @@ void main() {
       ('OptOut', 'Auto approve', ['Approval required', 'Auto approve']),
       (
         'Visibility',
-        'Managers only',
-        ['Managers and student', 'Managers only', 'All participants']
+        'All participants',
+        [
+          'Teachers, supervisors and the graded student',
+          'All participants',
+        ]
       ),
       (
         'Correction',
@@ -236,9 +235,97 @@ void main() {
     expect(policy.population, 'all_active_students');
     expect(policy.unfinishedFinalization, 'preserve_last_state');
     expect(policy.optOut, 'auto_approve');
-    expect(policy.gradeVisibility, 'managers_only');
+    expect(policy.gradeVisibility, 'all_participants');
     expect(policy.gradeCorrection, 'immutable');
     expect(fixture.queue.state.actionErrorMessage, isNull);
+  });
+
+  testWidgets('Arabic policy editor always keeps grades visible to the student',
+      (tester) async {
+    final fixture =
+        await _pumpManagerRoom(tester, direction: TextDirection.rtl);
+    addTearDown(fixture.queue.dispose);
+
+    await tester.tap(find.bySemanticsLabel(SessionUiLabels.queuePolicy));
+    await tester.pumpAndSettle();
+    final control = find.byKey(const Key('queuePolicyVisibility'));
+    await tester.ensureVisible(control);
+    await tester.tap(control);
+    await tester.pumpAndSettle();
+
+    expect(find.text('ظهور التقييم والملاحظات'), findsWidgets);
+    expect(find.text('المعلم والمشرف والطالب صاحب التقييم'), findsWidgets);
+    expect(find.text('جميع المشاركين'), findsWidgets);
+    expect(find.text('المديرون فقط'), findsNothing);
+  });
+
+  for (final (direction, openLabel, choiceLabel) in [
+    (
+      TextDirection.ltr,
+      'Queue policy',
+      'Teachers, supervisors and the graded student'
+    ),
+    (
+      TextDirection.rtl,
+      SessionUiLabels.queuePolicy,
+      'المعلم والمشرف والطالب صاحب التقييم'
+    ),
+  ]) {
+    testWidgets('small phones show the whole visibility choice ($direction)',
+        (tester) async {
+      final fixture = await _pumpManagerRoom(
+        tester,
+        direction: direction,
+        surfaceSize: const Size(320, 640),
+      );
+      addTearDown(fixture.queue.dispose);
+      await tester.ensureVisible(find.bySemanticsLabel(openLabel));
+      await tester.tap(find.bySemanticsLabel(openLabel));
+      await tester.pumpAndSettle();
+
+      // find.text also matches clipped text, so compare the painted height
+      // with the height the wrapped label needs.
+      final label = tester.renderObject<RenderParagraph>(
+        find.descendant(
+          of: find.byKey(const Key('queuePolicyVisibility')),
+          matching: find.text(choiceLabel),
+        ),
+      );
+      expect(
+        label.size.height,
+        greaterThanOrEqualTo(label.getMinIntrinsicHeight(label.size.width)),
+      );
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('policy editor stays usable with an unlisted visibility value',
+      (tester) async {
+    final fixture = await _pumpManagerRoom(
+      tester,
+      surfaceSize: const Size(320, 900),
+      visibilityPolicy: 'future_value',
+    );
+    addTearDown(fixture.queue.dispose);
+
+    await tester.ensureVisible(find.bySemanticsLabel('Queue policy'));
+    await tester.tap(find.bySemanticsLabel('Queue policy'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.text('Choose'), findsOneWidget);
+
+    // Editing another field must not overwrite the value this build lacks.
+    await tester.tap(find.byKey(const Key('queuePolicyOptOut')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Auto approve').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+
+    final policy = fixture.queue.state.queue!.policy;
+    expect(policy.optOut, 'auto_approve');
+    expect(policy.gradeVisibility, 'future_value');
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('Arabic policy editor saves an approved choice', (tester) async {
@@ -558,11 +645,13 @@ Future<_ManagerRoomFixture> _pumpManagerRoom(
   Size surfaceSize = const Size(1000, 1000),
   bool prepared = false,
   bool isManager = true,
+  String visibilityPolicy = 'managers_and_student',
 }) async {
   await tester.binding.setSurfaceSize(surfaceSize);
   addTearDown(() => tester.binding.setSurfaceSize(null));
   final realtime = _EmptyRealtimeClient();
-  final api = _DialogQueueApi(prepared: prepared);
+  final api = _DialogQueueApi(prepared: prepared)
+    ..visibilityPolicy = visibilityPolicy;
   final queue = QueueController(
     api,
     () async => (token: 'token', sessionId: 'backend-session'),

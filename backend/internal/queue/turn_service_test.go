@@ -29,6 +29,7 @@ var turnServiceMigrations = []string{
 	"000017_recitation_queue_system.up.sql",
 	"000019_account_deletion_tombstone.up.sql",
 	"000023_queue_prompt_occurrences.up.sql",
+	"000024_remove_managers_only_grade_visibility.up.sql",
 }
 
 func newTurnServiceRepository(t *testing.T) *Repository {

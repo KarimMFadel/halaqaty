@@ -27,7 +27,7 @@ surface in the MVP; historical-round projections and UI are deferred to F-007.
 - Q: How does pre-set ordering interact with late session joins? → A: By default, activate the round with currently present eligible students in their pre-set relative order and append later joiners; managers may instead configure the session to include all active student members from the start.
 - Q: What happens to unfinished entries when a round resets or the session ends? → A: By default, mark unfinished entries `skipped`; managers may configure preservation of their last historical states. F-003 finalizes without blocking F-005 session end and never leaves an actionable turn after finalization; it does not change audio permissions.
 - Q: How does opt-out approval work without adding a queue-entry state? → A: By default, persist a pending request outside the queue-entry state and require manager approval; managers may configure automatic approval for that session.
-- Q: Who can see grades and teacher notes? → A: By default, current teachers/supervisors and the graded student; managers may configure managers-only or all-session-participants visibility.
+- Q: Who can see grades and teacher notes? → A: By default, current teachers/supervisors and the graded student; managers may configure managers-only or all-session-participants visibility. **Amended 2026-12-19 (Karim):** managers-only visibility is removed; students always see their own grades and notes.
 - Q: May a completed grade or note be corrected? → A: By default, authorized managers may correct it with an audit trail and update the same progress record; managers may configure corrections only before round finalization or make completed grades immutable.
 - Q: Does advancing a turn itself start recitation or change audio permission? → A: No — advance is selection only. The separate start transition records the manager-selected entry as `reciting`; neither action changes a student's audio permission. (Karim, 2026-08-28; ADR-020)
 - Q: Does F-003 expose recitation history to users in the MVP? → A: No — F-003 persists and preserves all prior-round history server-side (FR-006 unchanged) but ships no mobile history UI and no history REST operations beyond the existing current-queue surface; historical-round projections/UI are deferred to F-007 (I3). (Karim, 2026-08-23)
@@ -272,7 +272,8 @@ progress/practice record result; skip and approved opt-out must result in none.
   allowed; a grade or note MAY be added or changed afterwards only through the
   FR-013 audited correction flow, with no separate post-completion workflow.
   Grade and note visibility MUST follow the session policy: default
-  `managers_and_student`, `managers_only`, or `all_participants`. A grade records
+  `managers_and_student`, or `all_participants`. The graded student MUST always
+  see their own grade and note. A grade records
   pedagogical assessment and MUST NOT prevent an authorized manager from
   advancing, resetting, or ending the session.
 - **FR-008**: Only a completed queue entry MAY create a durable

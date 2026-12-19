@@ -526,7 +526,7 @@ components:
         population: { type: string, enum: [present_at_activation, all_active_students] }
         unfinished_finalization: { type: string, enum: [mark_unfinished_skipped, preserve_last_state] }
         opt_out: { type: string, enum: [approval_required, auto_approve] }
-        grade_visibility: { type: string, enum: [managers_and_student, managers_only, all_participants] }
+        grade_visibility: { type: string, enum: [managers_and_student, all_participants] }
         grade_correction: { type: string, enum: [audited_any_time, before_round_finalization, immutable] }
         expected_version: { type: integer, format: int64, minimum: 1 }
       minProperties: 2
@@ -537,7 +537,7 @@ components:
         population: { type: string, enum: [present_at_activation, all_active_students] }
         unfinished_finalization: { type: string, enum: [mark_unfinished_skipped, preserve_last_state] }
         opt_out: { type: string, enum: [approval_required, auto_approve] }
-        grade_visibility: { type: string, enum: [managers_and_student, managers_only, all_participants] }
+        grade_visibility: { type: string, enum: [managers_and_student, all_participants] }
         grade_correction: { type: string, enum: [audited_any_time, before_round_finalization, immutable] }
         version: { type: integer, format: int64, minimum: 1 }
     Grade:

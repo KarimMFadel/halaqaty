@@ -756,8 +756,12 @@ Future<void> _showQueuePolicyDialog(
         ) =>
             DropdownButtonFormField<String>(
               key: Key('queuePolicy$field'),
-              initialValue: value,
+              // A value this build does not list must not break the editor.
+              initialValue: values.contains(value) ? value : null,
+              hint: Text(rtl ? 'اختر' : 'Choose'),
               isExpanded: true,
+              // Dense fields clip a wrapped choice to its first line.
+              isDense: false,
               decoration: InputDecoration(labelText: label),
               items: [
                 for (final option in values)
@@ -797,13 +801,11 @@ Future<void> _showQueuePolicyDialog(
                     (value) => optOut = value),
                 choice(
                     'Visibility',
-                    rtl ? 'ظهور التقييم' : 'Grade visibility',
+                    rtl
+                        ? 'ظهور التقييم والملاحظات'
+                        : 'Grade and note visibility',
                     visibility,
-                    const [
-                      'managers_and_student',
-                      'managers_only',
-                      'all_participants'
-                    ],
+                    const ['managers_and_student', 'all_participants'],
                     (value) => visibility = value),
                 choice(
                     'Correction',
@@ -868,9 +870,9 @@ String _queuePolicyValueLabel(String value, bool rtl) => switch (value) {
         rtl ? 'الإبقاء على الحالة' : 'Preserve last state',
       'approval_required' => rtl ? 'موافقة مطلوبة' : 'Approval required',
       'auto_approve' => rtl ? 'موافقة تلقائية' : 'Auto approve',
-      'managers_and_student' =>
-        rtl ? 'المديرون والطالب' : 'Managers and student',
-      'managers_only' => rtl ? 'المديرون فقط' : 'Managers only',
+      'managers_and_student' => rtl
+          ? 'المعلم والمشرف والطالب صاحب التقييم'
+          : 'Teachers, supervisors and the graded student',
       'all_participants' => rtl ? 'جميع المشاركين' : 'All participants',
       'audited_any_time' => rtl ? 'في أي وقت مع تسجيل' : 'Audited any time',
       'before_round_finalization' =>

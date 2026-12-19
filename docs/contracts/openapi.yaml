@@ -3964,7 +3964,7 @@ components:
           enum: [approval_required, auto_approve]
         grade_visibility:
           type: string
-          enum: [managers_and_student, managers_only, all_participants]
+          enum: [managers_and_student, all_participants]
         grade_correction:
           type: string
           enum: [audited_any_time, before_round_finalization, immutable]
@@ -3988,7 +3988,7 @@ components:
           enum: [approval_required, auto_approve]
         grade_visibility:
           type: string
-          enum: [managers_and_student, managers_only, all_participants]
+          enum: [managers_and_student, all_participants]
         grade_correction:
           type: string
           enum: [audited_any_time, before_round_finalization, immutable]

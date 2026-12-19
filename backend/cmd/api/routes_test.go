@@ -80,6 +80,21 @@ func TestF004RouteConstantsMatchContract(t *testing.T) {
 // (docs/contracts/openapi.yaml, server base /api/v1 — the feature-local
 // specs/ copy is synchronized at path/method parity by T004). Wiring arrives
 // with T021/T034/T045/T052; Phase 2 registers no F-006 handlers.
+func TestF007RouteConstantsMatchContract(t *testing.T) {
+	tests := []struct{ operationID, route, want string }{
+		{"getMyProgress", routeMyProgressGet, "GET /api/v1/students/me/progress"},
+		{"getMySurahProgress", routeMySurahProgressGet, "GET /api/v1/students/me/progress/surahs/{surahId}"},
+		{"getMyRecitation", routeMyRecitationGet, "GET /api/v1/students/me/recitations/{recitationId}"},
+		{"getMySessionsHistory", routeMySessionsHistoryGet, "GET /api/v1/students/me/sessions/history"},
+		{"getMyCirclesHistory", routeMyCirclesHistoryGet, "GET /api/v1/students/me/circles/history"},
+	}
+	for _, tt := range tests {
+		if tt.route != tt.want {
+			t.Errorf("%s: got %q, want %q", tt.operationID, tt.route, tt.want)
+		}
+	}
+}
+
 func TestF006RouteConstantsMatchContract(t *testing.T) {
 	tests := []struct {
 		operationID string

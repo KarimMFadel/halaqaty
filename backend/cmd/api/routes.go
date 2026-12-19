@@ -40,4 +40,11 @@ const (
 	routeCalendarMeGet               = apirouter.RouteCalendarMeGet
 	routeSessionAttendanceGet        = apirouter.RouteSessionAttendanceGet
 	routeSessionAttendanceCorrect    = apirouter.RouteSessionAttendanceCorrect
+
+	// F-007 student progress.
+	routeMyProgressGet        = apirouter.RouteMyProgressGet
+	routeMySurahProgressGet   = apirouter.RouteMySurahProgressGet
+	routeMyRecitationGet      = apirouter.RouteMyRecitationGet
+	routeMySessionsHistoryGet = apirouter.RouteMySessionsHistoryGet
+	routeMyCirclesHistoryGet  = apirouter.RouteMyCirclesHistoryGet
 )

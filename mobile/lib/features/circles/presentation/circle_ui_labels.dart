@@ -52,6 +52,8 @@ abstract final class CircleDetailLabels {
       'توجد جلسة نشطة في الحلقة. أنهِ الجلسة أولاً ثم أرشف الحلقة.';
   static const archiveSessionActiveEn =
       'This circle has an active session. End the session first, then archive the circle.';
+  static const openActiveSessionAr = 'الانتقال إلى الجلسة';
+  static const openActiveSessionEn = 'Go to session';
   static const loadErrorAr = 'تعذر تحميل تفاصيل الحلقة';
   static const loadErrorEn = 'Could not load circle details';
   static const goneAr = 'هذه الحلقة لم تعد متاحة';

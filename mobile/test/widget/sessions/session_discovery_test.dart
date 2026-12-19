@@ -78,6 +78,62 @@ void main() {
     });
 
     testWidgets(
+        'a refused archive leads the teacher to the active session, or says '
+        'the list could not load', (tester) async {
+      final ready = CircleSessionsState(
+        status: CircleSessionsStatus.ready,
+        sessions: [
+          _session('session-ended', status: 'ended'),
+          _session('session-1', status: 'active'),
+        ],
+      );
+      final sessions = _FakeCircleSessionsController([
+        ready,
+        ready.copyWith(status: CircleSessionsStatus.error),
+        ready,
+      ]);
+      await _pumpDetail(
+        tester,
+        sessions: sessions,
+        role: CircleRole.teacher,
+        extraOverrides: [
+          circleCredentialsProvider.overrideWith(
+            (_) => Future.value((token: 'token', sessionId: 'session')),
+          ),
+          circleApiClientProvider.overrideWithValue(_ActiveSessionCircleApi()),
+        ],
+      );
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('openCircleRetirement')),
+        200,
+      );
+      await tester.tap(find.byKey(const Key('openCircleRetirement')));
+      await tester.pumpAndSettle();
+
+      Future<void> tryArchiveThenOpenSession() async {
+        for (final key in [
+          'archiveCircleButton',
+          'confirmCircleArchive',
+          'openActiveSession',
+        ]) {
+          await tester.tap(find.byKey(Key(key)));
+          await tester.pumpAndSettle();
+        }
+      }
+
+      await tryArchiveThenOpenSession();
+      expect(find.byType(SessionRoomScreen), findsNothing);
+      expect(find.byKey(const Key('circleMutationError')), findsOneWidget);
+
+      await tryArchiveThenOpenSession();
+      final room =
+          tester.widget<SessionRoomScreen>(find.byType(SessionRoomScreen));
+      expect(room.sessionId, 'session-1');
+      expect(room.canStart, isFalse);
+      expect(room.isEnded, isFalse);
+    });
+
+    testWidgets(
         'preserved room behavior: join from the pushed room still connects',
         (tester) async {
       final sessions = _FakeCircleSessionsController([
@@ -396,6 +452,7 @@ Future<void> _pumpDetail(
   bool archived = false,
   TextDirection direction = TextDirection.ltr,
   bool settle = true,
+  List<Override> extraOverrides = const [],
 }) async {
   await tester.pumpWidget(
     ProviderScope(
@@ -417,6 +474,7 @@ Future<void> _pumpDetail(
             .overrideWith((_) => sessions),
         _roomOverride('session-1'),
         _roomOverride('session-created'),
+        ...extraOverrides,
       ],
       child: MaterialApp(
         home: Directionality(
@@ -482,6 +540,29 @@ class _FakeCircleSessionsController extends CircleSessionsController {
   Future<SessionModel?> create() async {
     createCalls++;
     return _created;
+  }
+}
+
+class _ActiveSessionCircleApi extends CircleApiClient {
+  _ActiveSessionCircleApi() : super(Dio());
+
+  @override
+  Future<void> archiveCircle({
+    required String firebaseIdToken,
+    required String sessionId,
+    required String circleId,
+  }) async {
+    final request = RequestOptions(path: '/circles/$circleId');
+    throw DioException(
+      requestOptions: request,
+      response: Response(
+        requestOptions: request,
+        statusCode: 409,
+        data: {
+          'error': {'code': 'ERR_CIRCLE_SESSION_ACTIVE', 'message': 'conflict'},
+        },
+      ),
+    );
   }
 }
 

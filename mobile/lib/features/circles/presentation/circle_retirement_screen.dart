@@ -5,6 +5,8 @@ import 'package:halaqaty_mobile/features/circles/application/circle_detail_contr
 import 'package:halaqaty_mobile/features/circles/application/circle_retirement_controller.dart';
 import 'package:halaqaty_mobile/features/circles/data/circle_api_client.dart';
 import 'package:halaqaty_mobile/features/circles/presentation/circle_ui_labels.dart';
+import 'package:halaqaty_mobile/features/sessions/application/circle_sessions_controller.dart';
+import 'package:halaqaty_mobile/features/sessions/presentation/session_room_screen.dart';
 
 const _archiveTitle = 'أرشفة الحلقة';
 const _archiveDetail =
@@ -21,9 +23,66 @@ class CircleRetirementScreen extends ConsumerWidget {
   final String circleId;
   final String currentUserId;
 
-  Future<void> _confirmArchive(BuildContext context, WidgetRef ref) =>
+  /// Explains why the archive was refused and offers the way to the session.
+  Future<void> _showSessionActive(BuildContext context, WidgetRef ref) async {
+    final rtl = Directionality.of(context) == TextDirection.rtl;
+    final goToSession = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        key: const Key('circleArchiveSessionActive'),
+        content: Text(rtl
+            ? CircleDetailLabels.archiveSessionActiveAr
+            : CircleDetailLabels.archiveSessionActiveEn),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: Text(rtl ? circleCancelLabel : 'Cancel'),
+          ),
+          FilledButton(
+            key: const Key('openActiveSession'),
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: Text(rtl
+                ? CircleDetailLabels.openActiveSessionAr
+                : CircleDetailLabels.openActiveSessionEn),
+          ),
+        ],
+      ),
+    );
+    if (goToSession == true && context.mounted) {
+      await _openActiveSession(context, ref);
+    }
+  }
+
+  Future<void> _openActiveSession(BuildContext context, WidgetRef ref) async {
+    final provider = circleSessionsControllerProvider(circleId);
+    await ref.read(provider.notifier).load();
+    if (!context.mounted) return;
+    final state = ref.read(provider);
+    final active =
+        state.sessions.where((session) => session.status == 'active');
+    if (state.status == CircleSessionsStatus.error || active.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          key: Key('circleMutationError'),
+          content: Text(circleMutationErrorLabel),
+        ),
+      );
+      return;
+    }
+    // Only a teacher reaches this action, so attendance correction is allowed.
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => SessionRoomScreen(
+          sessionId: active.first.id,
+          canCorrectAttendance: true,
+        ),
+      ),
+    );
+  }
+
+  Future<void> _confirmArchive(BuildContext screenContext, WidgetRef ref) =>
       showDialog<void>(
-        context: context,
+        context: screenContext,
         builder: (context) => AlertDialog(
           title: const Text(_archiveTitle),
           content: const Text(_archiveDetail),
@@ -39,25 +98,16 @@ class CircleRetirementScreen extends ConsumerWidget {
                     .read(circleRetirementControllerProvider)
                     .archive(circleId);
                 if (!context.mounted) return;
-                final messenger = ScaffoldMessenger.of(context);
                 switch (result) {
                   case CircleArchiveResult.archived:
                     Navigator.pop(context);
                   case CircleArchiveResult.sessionActive:
-                    // Retrying here cannot help, so close the dialog and leave
-                    // the message unobstructed.
-                    final rtl = Directionality.of(context) == TextDirection.rtl;
                     Navigator.pop(context);
-                    messenger.showSnackBar(
-                      SnackBar(
-                        key: const Key('circleArchiveSessionActive'),
-                        content: Text(rtl
-                            ? CircleDetailLabels.archiveSessionActiveAr
-                            : CircleDetailLabels.archiveSessionActiveEn),
-                      ),
-                    );
+                    if (screenContext.mounted) {
+                      await _showSessionActive(screenContext, ref);
+                    }
                   case CircleArchiveResult.failed:
-                    messenger.showSnackBar(
+                    ScaffoldMessenger.of(context).showSnackBar(
                       const SnackBar(
                         key: Key('circleMutationError'),
                         content: Text(circleMutationErrorLabel),

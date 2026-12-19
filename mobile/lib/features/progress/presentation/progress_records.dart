@@ -94,8 +94,11 @@ class RecitationRow extends StatelessWidget {
                       style: Theme.of(context).textTheme.titleSmall,
                     ),
                     ProgressNote(labels.recitationFacts(recitation)),
-                    ProgressNote('${labels.text('التقييم', 'Grade')}: '
-                        '${labels.grade(recitation.grade)}'),
+                    ProgressNote(recitation.isHidden
+                        ? labels.text(
+                            'التقييم والملاحظة مخفيان', 'Grade and note hidden')
+                        : '${labels.text('التقييم', 'Grade')}: '
+                            '${labels.grade(recitation.grade)}'),
                   ],
                 ),
               ),

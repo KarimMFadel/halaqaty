@@ -14,6 +14,15 @@ bool matchesSurah(
       _searchKey(nameTransliterated).contains(term);
 }
 
+/// Whether [name] contains [query] in any Arabic spelling. An empty query
+/// matches every name.
+bool matchesName(String query, String name) =>
+    query.trim().isEmpty ||
+    switch (_nameKey(query)) {
+      '' => false,
+      final term => _nameKey(name).contains(term),
+    };
+
 const _letterForms = {
   'أ': 'ا',
   'إ': 'ا',
@@ -27,9 +36,15 @@ const _letterForms = {
 
 /// Reduces text to what students actually type: one form per letter, ASCII
 /// digits, and no diacritics, hamza, spaces, or punctuation.
-String _searchKey(String text) => text
-    .toLowerCase()
-    .replaceAllMapped(RegExp('[٠-٩۰-۹]'), (m) => '${m[0]!.runes.single & 0xF}')
-    .replaceAllMapped(RegExp('[أإآٱةىئؤ]'), (m) => _letterForms[m[0]]!)
+String _searchKey(String text) => _foldLetters(text)
     .replaceAll(RegExp('[^0-9a-zا-غف-ي]'), '')
     .replaceFirst(RegExp('^سوره'), '');
+
+/// Keeps letters of every script, since names are not only Arabic or English.
+String _nameKey(String name) => _foldLetters(name)
+    .replaceAll(RegExp(r'[^\p{L}\p{N}]|ـ', unicode: true), '');
+
+String _foldLetters(String text) => text
+    .toLowerCase()
+    .replaceAllMapped(RegExp('[٠-٩۰-۹]'), (m) => '${m[0]!.runes.single & 0xF}')
+    .replaceAllMapped(RegExp('[أإآٱةىئؤ]'), (m) => _letterForms[m[0]]!);

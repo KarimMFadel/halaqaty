@@ -11,6 +11,9 @@ enum ProgressFailure {
   /// Not found or no access: go back, since a retry cannot help.
   unavailable,
 
+  /// Something changed since the request was prepared: review, then resend.
+  conflict,
+
   /// Anything else: retry.
   unknown,
 }
@@ -47,22 +50,39 @@ class ProgressLoadController<T> extends StateNotifier<ProgressLoadState<T>> {
 
   final Future<ProgressPage<T>> Function(String? cursor) _fetch;
 
+  int _latestRequest = 0;
+
   /// Loads the next page. Also retries after a failure, keeping loaded pages.
   Future<void> load() async {
     if (state.isLoading || !state.hasMore) return;
+    await _request(state.nextCursor, keep: state.pages);
+  }
+
+  /// Replaces the loaded pages with a fresh first page, showing them until it
+  /// arrives.
+  Future<void> reload() => _request(null, keep: const []);
+
+  /// Drops everything, for a reader who lost access.
+  void clear() {
+    _latestRequest++;
+    state = const ProgressLoadState(failure: ProgressFailure.unavailable);
+  }
+
+  Future<void> _request(String? cursor, {required List<T> keep}) async {
+    final request = ++_latestRequest;
     final ProgressLoadState(:pages, :nextCursor) = state;
     state = ProgressLoadState(
         pages: pages, nextCursor: nextCursor, isLoading: true);
     try {
-      final page = await _fetch(nextCursor);
-      if (!mounted) return;
+      final page = await _fetch(cursor);
+      if (!mounted || request != _latestRequest) return;
       state = ProgressLoadState(
-        pages: [...pages, page.content],
+        pages: [...keep, page.content],
         nextCursor: page.nextCursor,
       );
     } catch (error) {
-      if (!mounted) return;
-      final failure = _failureOf(error);
+      if (!mounted || request != _latestRequest) return;
+      final failure = progressFailureOf(error);
       // Lost access hides what was already loaded too.
       state = failure == ProgressFailure.unavailable
           ? ProgressLoadState(failure: failure)
@@ -72,10 +92,12 @@ class ProgressLoadController<T> extends StateNotifier<ProgressLoadState<T>> {
   }
 }
 
-ProgressFailure _failureOf(Object error) => switch (error) {
+ProgressFailure progressFailureOf(Object error) => switch (error) {
       DioException(response: null) => ProgressFailure.network,
       DioException(response: Response(statusCode: 401 || 403 || 404)) =>
         ProgressFailure.unavailable,
+      DioException(response: Response(statusCode: 409)) =>
+        ProgressFailure.conflict,
       FirebaseException(code: 'network-request-failed') =>
         ProgressFailure.network,
       _ => ProgressFailure.unknown,

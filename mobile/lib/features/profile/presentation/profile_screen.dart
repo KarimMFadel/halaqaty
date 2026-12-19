@@ -8,6 +8,7 @@ import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 import 'package:halaqaty_mobile/features/auth/presentation/auth_screens.dart';
 import 'package:halaqaty_mobile/features/profile/application/profile_controller.dart';
 import 'package:halaqaty_mobile/features/profile/data/profile_api_client.dart';
+import 'package:halaqaty_mobile/features/progress/presentation/former_circles_screen.dart';
 import 'package:halaqaty_mobile/features/progress/presentation/progress_routes.dart';
 
 const _supportedLanguages = [
@@ -172,6 +173,29 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                 // Material mirrors this icon once for RTL.
                                 trailing: const Icon(Icons.chevron_right),
                                 onTap: () => context.push(profileProgressPath),
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                            Card(
+                              margin: EdgeInsets.zero,
+                              child: ListTile(
+                                key: const Key('profileFormerCirclesEntry'),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                leading: Icon(
+                                  Icons.history,
+                                  color: Theme.of(context).colorScheme.primary,
+                                ),
+                                title: Text(isRtl
+                                    ? 'الحلقات السابقة'
+                                    : 'Former circles'),
+                                trailing: const Icon(Icons.chevron_right),
+                                onTap: () => Navigator.of(context).push(
+                                  MaterialPageRoute<void>(
+                                    builder: (_) => const FormerCirclesScreen(),
+                                  ),
+                                ),
                               ),
                             ),
                             const SizedBox(height: 20),

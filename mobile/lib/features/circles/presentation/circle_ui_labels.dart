@@ -44,6 +44,8 @@ abstract final class CircleDetailLabels {
   static const chatEn = 'Chat';
   static const scheduleAr = 'المواعيد';
   static const scheduleEn = 'Schedule';
+  static const progressAr = 'تقدم الحلقة';
+  static const progressEn = 'Circle progress';
   static const manageAr = 'إدارة الحلقة';
   static const manageEn = 'Manage circle';
   static const archiveAr = 'أرشفة الحلقة';

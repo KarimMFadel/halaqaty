@@ -1,0 +1,232 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:halaqaty_mobile/features/progress/application/progress_load_controller.dart';
+import 'package:halaqaty_mobile/features/progress/application/progress_providers.dart';
+import 'package:halaqaty_mobile/features/progress/domain/progress_models.dart';
+import 'package:halaqaty_mobile/features/progress/presentation/progress_labels.dart';
+import 'package:halaqaty_mobile/features/progress/presentation/progress_layout.dart';
+import 'package:halaqaty_mobile/features/progress/presentation/progress_records.dart';
+import 'package:halaqaty_mobile/features/progress/presentation/progress_search_field.dart';
+import 'package:halaqaty_mobile/features/progress/presentation/quran_map.dart';
+import 'package:halaqaty_mobile/features/progress/presentation/statistics_section.dart';
+import 'package:halaqaty_mobile/features/progress/presentation/student_frame.dart';
+
+/// Attendance, Quran map, recitations, and statistics of one student: [student]
+/// as staff see them, or the signed-in student when null.
+class ProgressTabsScreen extends ConsumerStatefulWidget {
+  const ProgressTabsScreen({
+    super.key,
+    this.student,
+    required this.title,
+    required this.filter,
+    required this.onOpenSurah,
+    required this.onOpenRecitation,
+    this.mapHint,
+  });
+
+  final StaffStudent? student;
+  final String title;
+
+  /// Chooses which circles the tabs show.
+  final Widget filter;
+  final ValueChanged<int> onOpenSurah;
+  final ValueChanged<Recitation> onOpenRecitation;
+  final String? mapHint;
+
+  @override
+  ConsumerState<ProgressTabsScreen> createState() => _ProgressTabsScreenState();
+}
+
+class _ProgressTabsScreenState extends ConsumerState<ProgressTabsScreen> {
+  final _scroll = ScrollController();
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final provider = progressViewProvider(widget.student?.key);
+    final view = ref.watch(provider);
+    final labels = watchMyProgressLabels(context, ref);
+    final controller = ref.read(provider.notifier);
+    ref.listen(
+      provider.select((view) => (view.tab, view.scopeOf(view.tab))),
+      (_, __) {
+        if (_scroll.hasClients) _scroll.jumpTo(0);
+      },
+    );
+    for (final tab in view.openedTabs) {
+      _keepLoaded(tab, view);
+    }
+    return StudentFrame(
+      student: widget.student,
+      title: widget.title,
+      labels: labels,
+      scrollController: _scroll,
+      tabs: ProgressTabBar<ProgressTab>(
+        labels: {
+          ProgressTab.attendance: labels.text('الحضور', 'Attendance'),
+          ProgressTab.map: labels.text('الخريطة', 'Quran map'),
+          ProgressTab.recitations: labels.text('التلاوات', 'Recitations'),
+          ProgressTab.statistics: labels.text('الإحصائيات', 'Statistics'),
+        },
+        selected: view.tab,
+        onSelected: controller.openTab,
+      ),
+      slivers: [
+        SliverToBoxAdapter(child: widget.filter),
+        ...switch (view.tab) {
+          ProgressTab.attendance => [_attendance(view, labels)],
+          ProgressTab.map => _map(view, controller, labels),
+          ProgressTab.recitations => [_recitations(view, labels)],
+          ProgressTab.statistics => [
+              StatisticsSection(
+                scope: view.scopeOf(view.tab),
+                period: view.period,
+                onPeriodChanged: controller.choosePeriod,
+                endsWithAccess: widget.student?.accessUntil != null,
+                labels: labels,
+              ),
+            ],
+        },
+      ],
+    );
+  }
+
+  /// Holds an opened tab's data while another tab is showing.
+  void _keepLoaded(ProgressTab tab, ProgressView view) {
+    final scope = view.scopeOf(tab);
+    switch (tab) {
+      case ProgressTab.map:
+        ref.listen(quranMapProvider(scope), (_, __) {});
+      case ProgressTab.statistics:
+        ref.listen(statisticsProvider(scope), (_, __) {});
+      case ProgressTab.attendance || ProgressTab.recitations:
+        ref.listen(sessionsProvider(_sessionsOf(tab, view)), (_, __) {});
+    }
+  }
+
+  /// Staff lists cannot be limited to sessions with recitations.
+  SessionsRequest _sessionsOf(ProgressTab tab, ProgressView view) => (
+        scope: view.scopeOf(tab),
+        practicedOnly: widget.student == null && tab == ProgressTab.recitations,
+      );
+
+  Widget _attendance(ProgressView view, ProgressLabels labels) {
+    final provider =
+        sessionsProvider(_sessionsOf(ProgressTab.attendance, view));
+    return _pagedSection(
+      key: ValueKey(provider),
+      state: ref.watch(provider),
+      onLoad: ref.read(provider.notifier).load,
+      labels: labels,
+      rowsOf: (sessions) => sessions,
+      empty: ProgressMessage(
+        title: labels.text('لا توجد جلسات بعد', 'No sessions yet'),
+        hint: labels.text('ستظهر الجلسات هنا بعد انتهائها.',
+            'Sessions will appear here once they end.'),
+      ),
+      rowBuilder: (session) => SessionHistoryCard(
+        key: Key('progressSession-${session.sessionId}'),
+        session: session,
+        labels: labels,
+      ),
+    );
+  }
+
+  Widget _recitations(ProgressView view, ProgressLabels labels) {
+    final provider =
+        sessionsProvider(_sessionsOf(ProgressTab.recitations, view));
+    return _pagedSection(
+      key: ValueKey(provider),
+      state: ref.watch(provider),
+      onLoad: ref.read(provider.notifier).load,
+      labels: labels,
+      rowsOf: (sessions) => sessions.expand((session) => session.recitations),
+      empty: ProgressMessage(
+        title: labels.text('لا توجد تلاوات في هذا الاختيار',
+            'No recitations in this selection'),
+        hint: labels.text('ستظهر التلاوات المكتملة هنا.',
+            'Completed recitations will appear here.'),
+      ),
+      rowBuilder: (recitation) => RecitationRow(
+        key: Key('recitation-${recitation.id}'),
+        recitation: recitation,
+        labels: labels,
+        onTap: () => widget.onOpenRecitation(recitation),
+      ),
+    );
+  }
+
+  Widget _pagedSection<T>({
+    required Key key,
+    required ProgressLoadState<List<SessionHistoryItem>> state,
+    required VoidCallback onLoad,
+    required ProgressLabels labels,
+    required Iterable<T> Function(List<SessionHistoryItem> sessions) rowsOf,
+    required Widget empty,
+    required Widget Function(T row) rowBuilder,
+  }) =>
+      ProgressLoadSliver(
+        key: key,
+        state: state,
+        labels: labels,
+        onRetry: onLoad,
+        builder: (pages) {
+          final rows = pages.expand(rowsOf).toList(growable: false);
+          if (rows.isEmpty && !state.hasMore) {
+            return SliverToBoxAdapter(child: empty);
+          }
+          return ProgressPagedList(
+            itemCount: rows.length,
+            itemBuilder: (_, index) => rowBuilder(rows[index]),
+            state: state,
+            onLoadMore: onLoad,
+            labels: labels,
+          );
+        },
+      );
+
+  List<Widget> _map(
+    ProgressView view,
+    ProgressViewController controller,
+    ProgressLabels labels,
+  ) {
+    final provider = quranMapProvider(view.scopeOf(ProgressTab.map));
+    return [
+      SliverToBoxAdapter(
+        child: Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: ProgressSearchField(
+            fieldKey: const Key('surahSearch'),
+            label: labels.text(
+                'ابحث باسم السورة أو رقمها', 'Search by Surah name or number'),
+            query: view.surahQuery,
+            onChanged: controller.searchSurahs,
+          ),
+        ),
+      ),
+      if (widget.mapHint case final hint?)
+        SliverPadding(
+          padding: const EdgeInsets.only(bottom: 12),
+          sliver: SliverToBoxAdapter(child: ProgressNote(hint)),
+        ),
+      ProgressLoadSliver(
+        key: ValueKey(provider),
+        state: ref.watch(provider),
+        labels: labels,
+        onRetry: ref.read(provider.notifier).load,
+        builder: (pages) => QuranMap(
+          surahs: pages.single.surahs,
+          query: view.surahQuery,
+          labels: labels,
+          onOpenSurah: (surah) => widget.onOpenSurah(surah.surahId),
+          onClearSearch: () => controller.searchSurahs(''),
+        ),
+      ),
+    ];
+  }
+}

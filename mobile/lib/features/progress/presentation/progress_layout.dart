@@ -20,11 +20,15 @@ class ProgressScaffold extends StatelessWidget {
     super.key,
     required this.title,
     required this.slivers,
+    this.subtitle,
     this.tabs,
     this.scrollController,
   });
 
   final String title;
+
+  /// Whose progress this is. Defaults to the app's name.
+  final String? subtitle;
   final Widget? tabs;
   final ScrollController? scrollController;
   final List<Widget> slivers;
@@ -42,7 +46,7 @@ class ProgressScaffold extends StatelessWidget {
           onPressed: () => _goBack(context),
           icon: const Icon(Icons.arrow_back),
         ),
-        title: _ProgressTitle(title: title),
+        title: _ProgressTitle(title: title, subtitle: subtitle),
       ),
       body: SafeArea(
         child: Column(
@@ -75,9 +79,10 @@ class ProgressScaffold extends StatelessWidget {
 }
 
 class _ProgressTitle extends StatelessWidget {
-  const _ProgressTitle({required this.title});
+  const _ProgressTitle({required this.title, this.subtitle});
 
   final String title;
+  final String? subtitle;
 
   @override
   Widget build(BuildContext context) {
@@ -103,7 +108,7 @@ class _ProgressTitle extends StatelessWidget {
                 ),
               ),
               Text(
-                rtl ? 'حِلْقَتي' : 'Halaqaty',
+                subtitle ?? (rtl ? 'حِلْقَتي' : 'Halaqaty'),
                 style: theme.textTheme.bodySmall
                     ?.copyWith(height: 1.3, color: scheme.onSurfaceVariant),
               ),
@@ -119,7 +124,10 @@ String _backLabel(BuildContext context) =>
     Directionality.of(context) == TextDirection.rtl ? 'رجوع' : 'Back';
 
 void _goBack(BuildContext context) {
-  if (context.canPop()) {
+  final navigator = Navigator.of(context);
+  if (navigator.canPop()) {
+    navigator.pop();
+  } else if (context.canPop()) {
     context.pop();
   } else {
     context.go('/home');
@@ -240,6 +248,71 @@ class _ProgressTabButton extends StatelessWidget {
   }
 }
 
+/// One choice out of a few, side by side or stacked at large text sizes.
+class ProgressSegments<T extends Enum> extends StatelessWidget {
+  const ProgressSegments({
+    super.key,
+    required this.name,
+    required this.keyPrefix,
+    required this.labels,
+    required this.selected,
+    required this.onSelected,
+  });
+
+  /// Names the group for screen readers.
+  final String name;
+  final String keyPrefix;
+  final Map<T, String> labels;
+  final T selected;
+  final ValueChanged<T> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final stacked = usesLargeText(context);
+    final buttons = [
+      for (final MapEntry(key: value, value: label) in labels.entries)
+        _button(context, value, label),
+    ];
+    return Semantics(
+      container: true,
+      explicitChildNodes: true,
+      label: name,
+      child: stacked
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 8,
+              children: buttons,
+            )
+          : Row(
+              spacing: 8,
+              children: [
+                for (final button in buttons) Expanded(child: button),
+              ],
+            ),
+    );
+  }
+
+  Widget _button(BuildContext context, T value, String label) {
+    final scheme = Theme.of(context).colorScheme;
+    final isSelected = value == selected;
+    return Semantics(
+      inMutuallyExclusiveGroup: true,
+      selected: isSelected,
+      child: OutlinedButton(
+        key: Key('$keyPrefix-${value.name}'),
+        onPressed: () => onSelected(value),
+        style: OutlinedButton.styleFrom(
+          minimumSize: const Size(48, 48),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          backgroundColor: isSelected ? scheme.primary : null,
+          foregroundColor: isSelected ? scheme.onPrimary : scheme.onSurface,
+        ),
+        child: Text(label, textAlign: TextAlign.center),
+      ),
+    );
+  }
+}
+
 /// Shows a section's first load, its failure, or its content, and tells screen
 /// readers when the first load ends. Give each section its own [key], so one
 /// section's load is not mistaken for another's.
@@ -300,17 +373,8 @@ class _ProgressLoadSliverState<T> extends State<ProgressLoadSliver<T>> {
   Widget _failure(BuildContext context, ProgressFailure failure) {
     final labels = widget.labels;
     if (failure == ProgressFailure.unavailable) {
-      return ProgressMessage(
-        title: widget.unavailableTitle ??
-            labels.text('هذه البيانات غير متاحة', 'This is not available'),
-        hint: labels.text('قد لا تكون متاحة لك الآن.',
-            'It may no longer be available to you.'),
-        action: FilledButton(
-          key: const Key('progressLeave'),
-          onPressed: () => _goBack(context),
-          child: Text(_backLabel(context)),
-        ),
-      );
+      return ProgressUnavailable(
+          labels: labels, title: widget.unavailableTitle);
     }
     final isOffline = failure == ProgressFailure.network;
     return ProgressMessage(
@@ -329,6 +393,37 @@ class _ProgressLoadSliverState<T> extends State<ProgressLoadSliver<T>> {
       ),
     );
   }
+}
+
+/// Stands in for data the reader may not see, without saying what it was.
+class ProgressUnavailable extends StatelessWidget {
+  const ProgressUnavailable({super.key, required this.labels, this.title});
+
+  final ProgressLabels labels;
+
+  /// Replaces the general title.
+  final String? title;
+
+  @override
+  Widget build(BuildContext context) => ProgressMessage(
+        title: title ??
+            labels.text('هذه البيانات غير متاحة', 'This is not available'),
+        hint: labels.text('قد لا تكون متاحة لك الآن.',
+            'It may no longer be available to you.'),
+        action: const ProgressBackButton(),
+      );
+}
+
+/// Back, for a screen that has nothing more to offer.
+class ProgressBackButton extends StatelessWidget {
+  const ProgressBackButton({super.key});
+
+  @override
+  Widget build(BuildContext context) => FilledButton(
+        key: const Key('progressLeave'),
+        onPressed: () => _goBack(context),
+        child: Text(_backLabel(context)),
+      );
 }
 
 /// Explains why a section has nothing to show, with what to do next.
@@ -474,9 +569,13 @@ class ProgressCard extends StatelessWidget {
 /// Square icon tile that leads a progress row. Hidden at large text sizes,
 /// where the row needs the width.
 class ProgressRowIcon extends StatelessWidget {
-  const ProgressRowIcon(this.icon, {super.key});
+  const ProgressRowIcon(this.icon, {super.key}) : name = null;
 
-  final IconData icon;
+  /// Shows the first letter of [name] instead of an icon.
+  const ProgressRowIcon.initial(this.name, {super.key}) : icon = null;
+
+  final IconData? icon;
+  final String? name;
 
   @override
   Widget build(BuildContext context) {
@@ -490,7 +589,19 @@ class ProgressRowIcon extends StatelessWidget {
         color: scheme.softFill,
         borderRadius: BorderRadius.circular(12),
       ),
-      child: Icon(icon, color: scheme.primary),
+      alignment: Alignment.center,
+      child: switch (name) {
+        null => Icon(icon, color: scheme.primary),
+        final name => ExcludeSemantics(
+            child: Text(
+              name.characters.firstOrNull ?? '',
+              style: Theme.of(context)
+                  .textTheme
+                  .titleMedium
+                  ?.copyWith(color: scheme.primary),
+            ),
+          ),
+      },
     );
   }
 }

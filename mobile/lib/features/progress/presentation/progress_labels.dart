@@ -5,6 +5,7 @@ import 'package:halaqaty_mobile/features/attendance/data/attendance_api_client.d
 import 'package:halaqaty_mobile/features/attendance/presentation/attendance_screen.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 import 'package:halaqaty_mobile/features/progress/domain/progress_models.dart';
+import 'package:halaqaty_mobile/features/progress/domain/progress_statistics.dart';
 import 'package:halaqaty_mobile/features/scheduling/application/calendar_controller.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/session_ui_labels.dart';
 
@@ -71,8 +72,48 @@ class ProgressLabels {
     return '$dayMonth${rtl ? '' : ','} ${day.year}';
   }
 
-  /// Whole coverage percent. Only complete coverage reads 100%, and only zero
-  /// coverage reads 0%.
+  /// An inclusive range of calendar days, which have no timezone.
+  String dayRange(DayRange days) {
+    final (:from, :to) = days;
+    final start = localizedDayMonth(from, rtl);
+    final end = localizedDayMonth(to, rtl);
+    final startYear = from.year == to.year ? '' : ' ${from.year}';
+    return text('من $start$startYear إلى $end ${to.year}',
+        '$start${startYear.isEmpty ? '' : ',$startYear'} to $end, ${to.year}');
+  }
+
+  String readOnlyUntil(DateTime accessUntil) {
+    final day = date(accessUntil, withYear: true);
+    return facts([
+      text('للقراءة فقط', 'Read only'),
+      text('السجلات حتى $day', 'records through $day'),
+    ]);
+  }
+
+  /// A rate without sessions is missing, not zero.
+  String rate(ProgressRate rate) => switch (rate.percent) {
+        null => text('غير متاح', 'Not available'),
+        final percent => this.percent(percent),
+      };
+
+  String rateSessions(ProgressRate rate) => text(
+      '${rate.numerator} من ${sessions(rate.denominator)}',
+      '${rate.numerator} of ${sessions(rate.denominator)}');
+
+  String rateWithCounts(String name, ProgressRate rate) =>
+      '$name: ${this.rate(rate)} (${text('${rate.numerator} من ${rate.denominator}', '${rate.numerator} of ${rate.denominator}')})';
+
+  String sessions(int count) => text(
+        switch (count) {
+          1 => 'جلسة واحدة',
+          2 => 'جلستين',
+          _ =>
+            '$count ${_counted(count, few: 'جلسات', many: 'جلسة', other: 'جلسة')}',
+        },
+        '$count session${count == 1 ? '' : 's'}',
+      );
+
+  /// Whole percent. Only a complete value reads 100%, and only zero reads 0%.
   String percent(double value) {
     if (value <= 0) return '0%';
     if (value >= 100) return '100%';

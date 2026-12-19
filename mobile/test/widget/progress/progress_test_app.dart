@@ -8,7 +8,9 @@ import 'package:go_router/go_router.dart';
 import 'package:halaqaty_mobile/core/theme/halaqaty_theme.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 import 'package:halaqaty_mobile/features/auth/data/auth_api_client.dart';
-import 'package:halaqaty_mobile/features/progress/application/my_progress_controller.dart';
+import 'package:halaqaty_mobile/features/progress/application/progress_providers.dart';
+import 'package:halaqaty_mobile/features/progress/presentation/circle_progress_screen.dart';
+import 'package:halaqaty_mobile/features/progress/presentation/former_circles_screen.dart';
 import 'package:halaqaty_mobile/features/progress/presentation/progress_routes.dart';
 
 import '../../helpers/stub_auth_notifier.dart';
@@ -31,6 +33,21 @@ class FakeProgressServer {
   List<Json> sessions = [];
   Map<int, Json> surahs = {};
   List<Json> recitations = [];
+
+  /// Circle `fajr` as its staff see it.
+  List<Json> students = [studentJson('ahmad', 'أحمد محمد')];
+  List<Json> insights = [];
+  List<Json> formerCircles = [];
+  List<Json> assessments = [];
+
+  /// True for a current teacher only.
+  bool canAssess = false;
+
+  /// Set for former staff.
+  String? accessUntil;
+
+  /// The student's current day, or the day former staff left.
+  String lastDay = '2026-12-19';
 
   Iterable<RequestOptions> requestsTo(String path) =>
       requests.where((request) => request.path == path);
@@ -60,6 +77,7 @@ class FakeProgressServer {
 
   Object _defaultResponse(RequestOptions options) {
     final id = options.path.split('/').last;
+    const studentPath = '/circles/fajr/progress/ahmad';
     return switch (options.path) {
       '/students/me/circles/history' => pageJson(circles),
       '/students/me/sessions/history' => pageJson([
@@ -69,12 +87,99 @@ class FakeProgressServer {
               session,
         ]),
       '/students/me/progress' => mapJson(surahs),
+      '/students/me/progress/stats' || '$studentPath/stats' => statsJson(
+          from: options.queryParameters['from_date'] as String? ?? '2026-10-03',
+          to: options.queryParameters['to_date'] as String? ?? lastDay),
+      '/progress/former-circles' => {'data': formerCircles},
+      '/circles/fajr/progress' => {
+          'circle_id': 'fajr',
+          'access_until': accessUntil,
+          'data': students,
+        },
+      '/circles/fajr/surah-insights' => {'circle_id': 'fajr', 'data': insights},
+      studentPath => {
+          ...mapJson(surahs),
+          'can_assess': canAssess,
+          'access_until': accessUntil,
+        },
+      '$studentPath/sessions' => pageJson(sessions),
+      _ when options.path.endsWith('/assessments') =>
+        assessmentJson(outcome: (options.data as Map)['outcome'] as String),
+      _ when options.path.startsWith('$studentPath/surahs/') => {
+          ...surahDetailJson(surahs[int.parse(id)] ?? surahJson(int.parse(id)),
+              assessments: assessments, recitations: recitations),
+          'can_assess': canAssess,
+        },
       _ when options.path.startsWith('/students/me/progress/surahs/') =>
         surahDetailJson(surahs[int.parse(id)] ?? surahJson(int.parse(id))),
       _ => recitations.where((row) => row['id'] == id).firstOrNull ?? 404,
     };
   }
 }
+
+Json rateJson(int numerator, int denominator) => {
+      'numerator': numerator,
+      'denominator': denominator,
+      'percent': denominator == 0 ? null : numerator * 100 / denominator,
+    };
+
+Json statsJson({
+  required String from,
+  required String to,
+  (int, int) attendance = (8, 10),
+  (int, int) practice = (5, 8),
+  int recitedAyahs = 120,
+  int excusedWithout = 1,
+}) =>
+    {
+      'period': 'week',
+      'timezone': 'Africa/Cairo',
+      'from_date': from,
+      'to_date': to,
+      'totals': {
+        'attendance': rateJson(attendance.$1, attendance.$2),
+        'practice': rateJson(practice.$1, practice.$2),
+        'attendance_counts': {
+          'present': 6,
+          'late': 1,
+          'absent': 2,
+          'excused_with_recitation': 1,
+          'excused_without_recitation': excusedWithout,
+        },
+        'recited_ayahs': recitedAyahs,
+        'recitation_count': 5,
+      },
+      'buckets': <Json>[],
+    };
+
+Json studentJson(
+  String id,
+  String name, {
+  bool? active = true,
+  (int, int) attendance = (4, 5),
+  (int, int) practice = (3, 4),
+  String? lastPracticedAt = '2026-12-17T17:30:00Z',
+  bool? supportFlag = false,
+  int? withoutRecitation = 0,
+}) =>
+    {
+      'student_id': id,
+      'display_name': name,
+      'is_active_member': active,
+      'attendance': rateJson(attendance.$1, attendance.$2),
+      'practice': rateJson(practice.$1, practice.$2),
+      'last_practiced_at': lastPracticedAt,
+      'support_flag': supportFlag,
+      'sessions_without_recitation': withoutRecitation,
+    };
+
+Json insightJson(int surah, {int grades = 3, int students = 2}) => {
+      'surah_id': surah,
+      'surah_name_arabic': surahNames[surah - 1].$1,
+      'surah_name_transliterated': surahNames[surah - 1].$2,
+      'weak_grade_count': grades,
+      'student_count': students,
+    };
 
 Json pageJson(List<Json> rows, {String? next}) =>
     {'data': rows, 'next_cursor': next};
@@ -98,6 +203,7 @@ Json recitationJson(
   String? notes,
   String circleName = 'حلقة الفجر',
   String completedAt = '2026-12-17T17:30:00Z',
+  bool updatedAfterAccess = false,
 }) =>
     {
       'id': id,
@@ -113,7 +219,7 @@ Json recitationJson(
       'grade': grade,
       'notes': notes,
       'completed_at': completedAt,
-      'updated_after_access': false,
+      'updated_after_access': updatedAfterAccess,
     };
 
 Json sessionJson(
@@ -264,6 +370,15 @@ Future<ProgressTestAuth> pumpProgress(
       builder: (_, __) => const Scaffold(body: Text('origin page')),
     ),
     progressRoute('/progress'),
+    GoRoute(
+      path: '/circle',
+      builder: (_, __) => const CircleProgressScreen(
+          circleId: 'fajr', circleName: 'حلقة الفجر'),
+    ),
+    GoRoute(
+      path: '/former',
+      builder: (_, __) => const FormerCirclesScreen(),
+    ),
   ]);
   addTearDown(router.dispose);
   final app = ProviderScope(
@@ -317,6 +432,9 @@ final _contentScrollable = find
       matching: find.byType(Scrollable),
     )
     .first;
+
+double progressScrollExtent(WidgetTester tester) =>
+    tester.state<ScrollableState>(_contentScrollable).position.maxScrollExtent;
 
 double progressScrollOffset(WidgetTester tester) =>
     tester.state<ScrollableState>(_contentScrollable).position.pixels;

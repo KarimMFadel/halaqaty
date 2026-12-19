@@ -3,6 +3,7 @@ package chat
 const groupNotificationEligibleQuery = `
 SELECT EXISTS (
  SELECT 1 FROM messages m
+ JOIN circles c ON c.id = m.circle_id AND NOT c.is_archived
  JOIN circle_members cm ON cm.circle_id = m.circle_id AND cm.user_id = $2
  JOIN users u ON u.id = cm.user_id AND u.deleted_at IS NULL
  WHERE m.id = $1 AND m.deleted_at IS NULL AND m.sender_id <> $2

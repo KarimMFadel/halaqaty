@@ -176,7 +176,8 @@ func (r *Repository) InvitationEligibilityRecheck(ctx context.Context, intent no
 	return eligible, nil
 }
 
-// StudentJoinedCircleEligibilityRecheck checks whether the recipient is still a teacher in the circle.
+// StudentJoinedCircleEligibilityRecheck checks whether the recipient is
+// still a teacher in the circle and the circle is not archived.
 func (r *Repository) StudentJoinedCircleEligibilityRecheck(ctx context.Context, intent notifications.DispatchIntent) (bool, error) {
 	if intent.SourceRef.Type != notifications.SourceCircle || intent.SourceRef.ID == uuid.Nil {
 		return false, nil

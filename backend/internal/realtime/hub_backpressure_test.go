@@ -142,7 +142,7 @@ func TestHub_BroadcastDoesNotBlockBehindStalledConsumer(t *testing.T) {
 	topic, _ := NewSessionTopic(hubSessionID)
 	payload := map[string]any{"type": "session.hand_raised", "payload": map[string]any{"session_id": hubSessionID}}
 	broadcastErr := make(chan error, 1)
-	go func() { broadcastErr <- hub.Broadcast(topic, "stall-evt-1", payload) }()
+	go func() { broadcastErr <- broadcastToAll(hub, topic, "stall-evt-1", payload) }()
 	select {
 	case err := <-broadcastErr:
 		if err != nil {
@@ -156,7 +156,7 @@ func TestHub_BroadcastDoesNotBlockBehindStalledConsumer(t *testing.T) {
 		t.Fatalf("healthy consumer event = %v", got)
 	}
 	// The hub mutex must also be free for follow-up fan-out.
-	if err := hub.Broadcast(topic, "stall-evt-2", payload); err != nil {
+	if err := broadcastToAll(hub, topic, "stall-evt-2", payload); err != nil {
 		t.Fatalf("second broadcast: %v", err)
 	}
 	if got := readHub(t, fast); got["type"] != "session.hand_raised" {
@@ -180,7 +180,7 @@ func TestHub_SlowConsumerClosedAfterWriteDeadline(t *testing.T) {
 	topic, _ := NewSessionTopic(hubSessionID)
 	closed := make(chan error, 1)
 	go func() {
-		if err := hub.Broadcast(topic, "deadline-evt", map[string]any{"type": "session.hand_raised"}); err != nil {
+		if err := broadcastToAll(hub, topic, "deadline-evt", map[string]any{"type": "session.hand_raised"}); err != nil {
 			closed <- fmt.Errorf("broadcast: %w", err)
 			return
 		}
@@ -213,7 +213,7 @@ func TestHub_QueueOverflowClosesSlowConsumer(t *testing.T) {
 	closed := make(chan error, 1)
 	go func() {
 		for i := 0; i < realtimeSendBuffer+10; i++ {
-			if err := hub.Broadcast(topic, fmt.Sprintf("overflow-%d", i), payload); err != nil {
+			if err := broadcastToAll(hub, topic, fmt.Sprintf("overflow-%d", i), payload); err != nil {
 				closed <- fmt.Errorf("broadcast %d: %w", i, err)
 				return
 			}
@@ -251,7 +251,7 @@ func TestHub_UpgradeCompletesWhileStalledConsumerBlocksBroadcasts(t *testing.T) 
 	go func() {
 		defer close(stormDone)
 		for i := 0; i < 50; i++ {
-			_ = hub.Broadcast(topic, fmt.Sprintf("storm-%d", i), map[string]any{"type": "session.hand_raised"})
+			_ = broadcastToAll(hub, topic, fmt.Sprintf("storm-%d", i), map[string]any{"type": "session.hand_raised"})
 		}
 	}()
 
@@ -286,7 +286,7 @@ func TestHub_BroadcastPreservesPerConnectionFrameOrder(t *testing.T) {
 	const frames = 10
 	for i := 0; i < frames; i++ {
 		payload := map[string]any{"type": "session.hand_raised", "payload": map[string]any{"sequence": i}}
-		if err := hub.Broadcast(topic, fmt.Sprintf("order-%d", i), payload); err != nil {
+		if err := broadcastToAll(hub, topic, fmt.Sprintf("order-%d", i), payload); err != nil {
 			t.Fatalf("broadcast %d: %v", i, err)
 		}
 	}

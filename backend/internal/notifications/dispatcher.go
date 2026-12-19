@@ -169,9 +169,10 @@ type Dispatcher struct {
 	jitter  func(time.Duration) time.Duration
 
 	// EligibilityRecheck is an optional volatile-source gate: when claimed,
-	// session reminders, circle invitations, and chat messages are rechecked
-	// against their source on every attempt before the gates are evaluated, so a cancellation
-	// or supersession arriving between backoff attempts still suppresses the
+	// session reminders, circle invitations, chat messages, and grades (among
+	// others; see dispatchIntent) are rechecked against their source on every
+	// attempt before the gates are evaluated, so a cancellation, removal, or
+	// supersession arriving between backoff attempts still suppresses the
 	// occurrence. Returning false suppresses the intent terminally with
 	// DeliveryExpired; an error leaves the intent for a later retry while
 	// remaining intents continue. All other types dispatch unchanged while the
@@ -280,7 +281,7 @@ func (d *Dispatcher) dispatchIntent(ctx context.Context, intent DispatchIntent) 
 	// supersession arriving between backoff attempts still suppresses the
 	// occurrence before its next stale send. Suppression is terminal and is
 	// never replayed by later changes.
-	if d.EligibilityRecheck != nil && (queuePrompt || intent.Type == EventSessionReminder || intent.Type == EventCircleInvitation || intent.Type == EventGroupMessage || intent.Type == EventPrivateMessage || intent.Type == EventStudentJoinedCircle || intent.Type == EventSessionStarted || intent.Type == EventSessionEnded) {
+	if d.EligibilityRecheck != nil && (queuePrompt || intent.Type == EventSessionReminder || intent.Type == EventCircleInvitation || intent.Type == EventGroupMessage || intent.Type == EventPrivateMessage || intent.Type == EventStudentJoinedCircle || intent.Type == EventSessionStarted || intent.Type == EventSessionEnded || intent.Type == EventGradePosted) {
 		eligible, err := d.EligibilityRecheck(ctx, intent)
 		if err != nil {
 			return fmt.Errorf("recheck source eligibility: %w", err)

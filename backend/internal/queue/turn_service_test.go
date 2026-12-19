@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -28,6 +29,7 @@ var turnServiceMigrations = []string{
 	"000015_circle_management.up.sql",
 	"000016_live_sessions.up.sql",
 	"000017_recitation_queue_system.up.sql",
+	"000019_account_deletion_tombstone.up.sql",
 	"000020_schedule_calendar_attendance.up.sql",
 	"000023_queue_prompt_occurrences.up.sql",
 	"000024_remove_managers_only_grade_visibility.up.sql",
@@ -1105,10 +1107,17 @@ func TestTurnServiceCorrect_StoresEachRealChange(t *testing.T) {
 // QS 22: an unchanged resubmission must not look like a later update, or a
 // teacher who already left would lose the grade.
 func TestTurnServiceCorrect_UnchangedResubmissionLeavesHistoryAlone(t *testing.T) {
+	for _, note := range []string{"same", ""} {
+		t.Run("note "+strconv.Quote(note), func(t *testing.T) { assertUnchangedResubmission(t, note) })
+	}
+}
+
+func assertUnchangedResubmission(t *testing.T, note string) {
+	t.Helper()
 	repo, teacherID, sessionID, students, _, _ := createTurnServiceFixture(t, 1)
 	service := NewTurnService(repo)
 	_, entry := createTurnServiceActiveRound(t, repo, sessionID, teacherID, students[0], true)
-	grade, note := GradeGood, "same"
+	grade := GradeGood
 	completed, err := service.Complete(context.Background(), entry.ID, entry.Version, teacherID, &grade, &note)
 	if err != nil {
 		t.Fatalf("complete: %v", err)

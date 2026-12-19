@@ -754,6 +754,35 @@ erDiagram
         timestamptz created_at
         timestamptz updated_at
     }
+    circle_staff_periods {
+        uuid id PK
+        uuid circle_id FK
+        uuid user_id FK
+        varchar role
+        timestamptz started_at
+        timestamptz ended_at
+        varchar source
+    }
+    recitation_grade_changes {
+        uuid id PK
+        uuid queue_entry_id FK
+        varchar previous_grade
+        varchar new_grade
+        varchar previous_notes
+        varchar new_notes
+        uuid changed_by FK
+        timestamptz changed_at
+    }
+    surah_assessments {
+        uuid id PK
+        uuid student_id FK
+        uuid circle_id FK
+        int surah_id FK
+        varchar outcome
+        uuid assessed_by FK
+        timestamptz assessed_at
+        varchar idempotency_key
+    }
     quran_divisions {
         int id PK
         int surah_id FK
@@ -874,6 +903,12 @@ erDiagram
     sessions ||--o{ memorization_progress : "sources"
     recitation_queue_entries ||--|| memorization_progress : "generates (1:1)"
     quran_surahs ||--o{ memorization_progress : "referenced by"
+    circles ||--o{ circle_staff_periods : "records staff"
+    users ||--o{ circle_staff_periods : "served as staff"
+    recitation_queue_entries ||--o{ recitation_grade_changes : "has grade history"
+    users ||--o{ surah_assessments : "is assessed"
+    circles ||--o{ surah_assessments : "hosts assessments"
+    quran_surahs ||--o{ surah_assessments : "referenced by"
     quran_surahs ||--o{ quran_divisions : "divided into"
     users ||--o{ device_tokens : "registers"
     users ||--o{ user_sessions : "has"
@@ -1224,9 +1259,21 @@ ended session.
 | notes | VARCHAR(500) | | Teacher notes — same bound as `recitation_queue_entries.teacher_notes` |
 | date | DATE | NOT NULL | Session date |
 | created_at | TIMESTAMPTZ | DEFAULT NOW() | |
-| updated_at | TIMESTAMPTZ | | Set on re-grade |
+| updated_at | TIMESTAMPTZ | | Set when a correction changes the grade or note; an unchanged resubmission leaves it alone |
 
-#### `quran_divisions` *(Reference — Static Seed Data)*
+Read indexes (migration `000025`): `(student_id, surah_id)` and `(circle_id, student_id)`. `session_attendance` also gains `(user_id, session_id)`.
+
+#### F-007 progress history (ADR-029; migration `000025`)
+
+All foreign keys use `NO ACTION`. The [F-007 data model](../../../specs/007-student-progress-tracking/data-model.md) holds the full rules.
+
+- `circle_staff_periods` records when a person served as teacher or supervisor. A trigger on `circle_members` opens and closes `membership` periods in the writer's transaction, with at most one open period per circle and person. The migration backfills current staff from `joined_at`. For people who had already left, it adds one closed `activity` period with no role, from sessions they created, turns they resolved for someone else, and attendance corrections. Former-staff access ends at the latest `ended_at`.
+- `recitation_grade_changes` is append-only. The F-003 correction transaction writes the previous and new grade and note, the actor, and the time, only when a value differs.
+- `surah_assessments` is append-only and holds a teacher's `memorized`, `needs_revision`, or `deferred` decision. `(assessed_by, idempotency_key)` is unique.
+
+Surah status, coverage, and rates are computed on read; nothing stores them. The down migration refuses to run while assessments, grade changes, or closed `membership` periods exist.
+
+#### `quran_divisions` *(Reference — Static Seed Data; planned for migration `000027`)*
 | Column | Type | Constraints | Description |
 |--------|------|-------------|-------------|
 | id | SERIAL | PK | |
@@ -1238,7 +1285,7 @@ ended session.
 | rub_number | INTEGER | NOT NULL CHECK 1–240 | Rub' (quarter-hizb) number — 240 total |
 | UNIQUE | (surah_id, from_ayah) | | |
 
-> **Usage:** Pre-populated with all 240 Medina Mushaf Rub' boundaries. Never modified by the application. Enables teacher grading UI to offer a Rub'/Hizb/Juz picker and powers Surah coverage segment bars for long Surahs (e.g., Al-Baqarah spans 3 Juz and 6 Hizb).
+> **Usage:** One row per Surah segment of each of the 240 Medina Mushaf Rub', so a Rub' that crosses Surahs has several rows (ADR-029). Never modified by the application. Enables teacher grading UI to offer a Rub'/Hizb/Juz picker and powers Surah coverage segment bars for long Surahs (e.g., Al-Baqarah spans 3 Juz and 6 Hizb).
 
 #### `notifications` (F-008 / ADR-027; schema in migration 000021)
 One row is the recipient-scoped history item and durable push intent for one approved source event. It has a UUID, recipient FK, allowlisted event type, stable source-event ID and typed source reference, generic lock-screen-safe display projection, created/read timestamps, preference-override marker, and bounded dispatch state. Unique `(user_id, type, source_event_id)` prevents duplicate history on replay. Source content is loaded only after normal source authorization; FCM acceptance is not delivery/read proof. A rolling 30-day history view is enforced independently from pending required dispatch retention.
@@ -1422,13 +1469,27 @@ does not expose separate add/delete entry controls.
 ### `/progress`
 | Method | Path | Status | Description |
 |--------|------|--------|-------------|
-| GET | `/students/me/circles/history` | 🔲 | My circle history — attendance + practice counts per circle |
-| GET | `/students/me/progress` | 🔲 | My global Quran map — all 114 Surahs with memorization status (cross-circle) |
-| GET | `/students/me/sessions/history` | 🔲 | My session timeline — attended vs practiced per session |
+| GET | `/students/me/circles/history` | ✅ | My current and former circles, with attendance and practice counts |
+| GET | `/students/me/progress` | ✅ | My Quran map: all 114 Surahs, combined or for one circle |
+| GET | `/students/me/progress/surahs/{surahId}` | ✅ | One Surah: coverage, recitations, and assessments |
+| GET | `/students/me/recitations/{recitationId}` | ✅ | One of my recitations; destination of a grade notification |
+| GET | `/students/me/sessions/history` | ✅ | My sessions with attendance and completed recitations |
 | GET | `/students/me/progress/stats` | 🔲 | My analytics — Ayahs/week, attendance %, practice % |
-| GET | `/circles/{id}/progress` | 🔲 | All students' progress summary in a circle (teacher/supervisor only) |
-| GET | `/circles/{id}/progress/{userId}` | 🔲 | One student's full profile incl. cross-circle Quran map (teacher only) |
-| GET | `/circles/{id}/surah-insights` | 🔲 | Surahs ranked by weak grade frequency — last 30 days (teacher only) |
+| GET | `/circles/{id}/progress` | 🔲 | Each student's 30-day summary (current and former staff) |
+| GET | `/circles/{id}/progress/{userId}` | 🔲 | One student's Quran map; `scope=all` only for a current teacher of a current student |
+| GET | `/circles/{id}/surah-insights` | 🔲 | Surahs ranked by weak grades over 30 days (current and former staff) |
+
+**Access (ADR-029).** One resolver in `backend/internal/progress/` decides every progress read, and each query takes the resulting scope. Access is denied by default.
+
+| Caller | Scope |
+|--------|-------|
+| Student | Own records in every circle, including circles they left |
+| Current teacher | The whole circle. Other circles' recitations and the combined map only for a current student in an unarchived circle |
+| Current supervisor | The whole circle; no assessment and no other circles |
+| Former teacher or supervisor | That circle up to the latest `circle_staff_periods.ended_at`, only for students with a record by then. A grade or note changed later is withheld |
+| Anyone else | `403` with no record detail |
+
+Attendance and excuses never cross circles for staff.
 
 > **Note:** `POST /circles/{id}/progress` (manual student self-logging) was explicitly decided out of scope (OQ-020). All progress records are auto-generated from session-based recitations only.
 
@@ -1587,6 +1648,7 @@ idx_<table>_<col>_partial_<condition>   -- partial (e.g., idx_messages_circle_id
 - Reference data (quran_surahs, quran_divisions) — immutable
 - Audit logs (session_participant_presence) — append-only
 - Event logs — append-only
+- Progress history (circle_staff_periods, recitation_grade_changes, surah_assessments) — trigger-maintained or append-only
 
 **Migration plan:** Create migration to add `updated_at` to missing tables; update repository methods to set `updated_at = NOW()` on all UPDATEs.
 

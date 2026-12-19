@@ -2297,220 +2297,170 @@ paths:
     get:
       operationId: getMyCirclesHistory
       tags: [Progress]
-      summary: Get student's circle history with attendance and practice counts
-      description: |
-        Returns a paginated list of all circles the authenticated student has attended,
-        with per-circle statistics. **Attended vs Practiced:** "practiced" means the student
-        had at least one `completed` recitation queue entry in that session. `skipped` and
-        `opted_out` turns do NOT count as practiced.
+      summary: "List the student's current and former circles"
+      description: "Attendance and practice counts, newest session first."
       parameters:
-        - name: limit
-          in: query
-          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
-        - name: cursor
-          in: query
-          schema: { type: string }
-          description: Opaque pagination cursor from previous response
-        - name: active_only
-          in: query
-          schema: { type: boolean, default: false }
-          description: Only return circles where student is still an active member
+        - { $ref: "#/components/parameters/Limit" }
+        - { $ref: "#/components/parameters/Cursor" }
+        - { name: active_only, in: query, schema: { type: boolean, default: false } }
       responses:
-        '200':
-          description: Paginated circle history
+        "200":
+          description: Success
           content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/CircleHistoryResponse'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
+            application/json: { schema: { $ref: "#/components/schemas/CircleHistoryPage" } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
 
   /students/me/progress:
     get:
       operationId: getMyProgress
       tags: [Progress]
-      summary: Get student's global Quran map — all 114 Surahs with memorization status
-      description: |
-        Returns memorization status for all 114 Surahs derived from the student's recitation
-        history across all circles. Pass `circle_id` to filter to one circle.
-
-        **Status values:** `memorized` · `in_revision` · `needs_recap` · `in_progress` · `not_started`
-
-        `is_stale: true` is set on `memorized` Surahs with no revision in the last 30 days.
-
-        **Long Surahs** (e.g., Al-Baqarah): `segments` array shows each recited Ayah range
-        with its grade. `coverage_pct` is the union of all ranges (no double-counting).
-
-        **Cross-circle conflict:** Most recent update across all circles wins for global status.
-      parameters:
-        - name: circle_id
-          in: query
-          schema: { type: string, format: uuid }
-          description: Filter to one circle (live query; bypasses cached mat-view)
+      summary: "Get the student's 114-Surah map"
+      description: "Omitting `circle_id` returns the combined map."
+      parameters: [{ $ref: "#/components/parameters/CircleFilter" }]
       responses:
-        '200':
-          description: 114-Surah Quran map
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/StudentProgress'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
+        "200":
+          description: Success
+          content: { application/json: { schema: { $ref: "#/components/schemas/QuranMap" } } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+
+  "/students/me/progress/surahs/{surahId}":
+    get:
+      operationId: getMySurahProgress
+      tags: [Progress]
+      summary: "Get one Surah's coverage, recitations, and assessments"
+      description: "Recitations are paginated, newest first. Every page carries all assessments."
+      parameters:
+        - { $ref: "#/components/parameters/SurahId" }
+        - { $ref: "#/components/parameters/CircleFilter" }
+        - { $ref: "#/components/parameters/Limit" }
+        - { $ref: "#/components/parameters/Cursor" }
+      responses:
+        "200":
+          description: Success
+          content: { application/json: { schema: { $ref: "#/components/schemas/SurahDetail" } } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+
+  "/students/me/recitations/{recitationId}":
+    get:
+      operationId: getMyRecitation
+      tags: [Progress]
+      summary: Get one of my recitations
+      description: "Destination for a grade notification."
+      parameters: [{ $ref: "#/components/parameters/RecitationId" }]
+      responses:
+        "200":
+          description: Success
+          content: { application/json: { schema: { $ref: "#/components/schemas/Recitation" } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
 
   /students/me/sessions/history:
     get:
       operationId: getMySessionsHistory
-      description: Get student's session history with attended vs practiced breakdown
       tags: [Progress]
-      summary: Get student's session history with attended vs practiced breakdown
+      summary: List sessions with attendance and completed recitations
+      description: "Includes former circles, newest first. Dates use the student's timezone."
       parameters:
-        - name: circle_id
-          in: query
-          schema: { type: string, format: uuid }
-        - name: practiced_only
-          in: query
-          schema: { type: boolean, default: false }
-          description: Only sessions where student had at least one completed turn
-        - name: from_date
-          in: query
-          schema: { type: string, format: date }
-        - name: to_date
-          in: query
-          schema: { type: string, format: date }
-        - name: limit
-          in: query
-          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
-        - name: cursor
-          in: query
-          schema: { type: string }
+        - { $ref: "#/components/parameters/CircleFilter" }
+        - { name: practiced_only, in: query, schema: { type: boolean, default: false } }
+        - { $ref: "#/components/parameters/FromDate" }
+        - { $ref: "#/components/parameters/ToDate" }
+        - { $ref: "#/components/parameters/Limit" }
+        - { $ref: "#/components/parameters/Cursor" }
       responses:
-        '200':
-          description: Paginated session history
+        "200":
+          description: Success
           content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/SessionHistoryResponse'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
+            application/json: { schema: { $ref: "#/components/schemas/SessionHistoryPage" } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
 
   /students/me/progress/stats:
     get:
       operationId: getMyProgressStats
-      description: Get student's progress analytics — Ayahs per time bucket, attendance %, practice %
       tags: [Progress]
-      summary: Get student's progress analytics — Ayahs per time bucket, attendance %, practice %
+      summary: "Get attendance, practice, and recited-Ayah statistics"
+      description: "Weeks start on Saturday. A session and its recitations belong to the day it started, in the student's timezone."
       parameters:
-        - name: period
-          in: query
-          schema:
-            type: string
-            enum: [week, month, year]
-            default: month
-        - name: circle_id
-          in: query
-          schema: { type: string, format: uuid }
-        - name: from_date
-          in: query
-          schema: { type: string, format: date }
-        - name: to_date
-          in: query
-          schema: { type: string, format: date }
+        - { $ref: "#/components/parameters/Bucket" }
+        - { $ref: "#/components/parameters/CircleFilter" }
+        - { $ref: "#/components/parameters/FromDate" }
+        - { $ref: "#/components/parameters/ToDate" }
       responses:
-        '200':
-          description: Aggregated progress statistics
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ProgressStats'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
+        "200":
+          description: Success
+          content: { application/json: { schema: { $ref: "#/components/schemas/ProgressStats" } } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
 
-  /circles/{circleId}/progress:
-    parameters:
-      - $ref: '#/components/parameters/CircleId'
+  "/circles/{circleId}/progress":
+    parameters: [{ $ref: "#/components/parameters/CircleId" }]
     get:
       operationId: getCircleProgress
       tags: [Progress]
-      summary: Get all students' progress summary in a circle (teacher/supervisor only)
-      description: |
-        Returns a summary row per student: attendance %, practice %, last practiced date,
-        active Surahs, and a `needs_attention_flag` for students who attended ≥7 consecutive
-        sessions without any completed recitation turn.
+      summary: "Get each student's 30-day summary and support flag"
+      description: "Current and former staff. For former staff, the 30 days end when they left, and only students with a record up to then are listed."
       responses:
-        '200':
-          description: Per-student progress summary
+        "200":
+          description: Success
           content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/CircleProgressSummary'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
+            application/json: { schema: { $ref: "#/components/schemas/CircleProgressSummary" } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
 
-  /circles/{circleId}/progress/{userId}:
+  "/circles/{circleId}/progress/{userId}":
     parameters:
-      - $ref: '#/components/parameters/CircleId'
-      - name: userId
-        in: path
-        required: true
-        schema: { type: string, format: uuid }
+      - { $ref: "#/components/parameters/CircleId" }
+      - { $ref: "#/components/parameters/UserId" }
     get:
       operationId: getCircleUserProgress
       tags: [Progress]
-      summary: Get one student's full progress profile (teacher only)
-      description: |
-        Returns the full progress profile for a student including their cross-circle Quran map.
-        Teacher must manage at least one circle that the student belongs to.
-        Teacher can see progress from ALL the student's circles (not restricted to path circle).
+      summary: "Get one student's Quran map"
+      description: "`scope=all` requires a current teacher of a current student in an unarchived circle."
+      parameters: [{ $ref: "#/components/parameters/Scope" }]
       responses:
-        '200':
-          description: Full student progress profile
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/StudentProgress'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
+        "200":
+          description: Success
+          content: { application/json: { schema: { $ref: "#/components/schemas/QuranMap" } } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
 
-  /circles/{circleId}/surah-insights:
-    parameters:
-      - $ref: '#/components/parameters/CircleId'
+  "/circles/{circleId}/surah-insights":
+    parameters: [{ $ref: "#/components/parameters/CircleId" }]
     get:
       operationId: getCircleSurahInsights
       tags: [Progress]
-      summary: Get Surahs ranked by weak grade frequency — last N days (teacher only)
-      description: |
-        Returns Surahs practiced in this circle ranked by count of `needs_review` + `repeat`
-        grades in the lookback window. Helps teachers identify which Surahs need more
-        revision rounds.
-      parameters:
-        - name: days
-          in: query
-          schema:
-            type: integer
-            minimum: 7
-            maximum: 365
-            default: 30
+      summary: Rank Surahs by weak grades in the last 30 days
+      description: "Current and former staff. Counts `needs_review` and `repeat` in this circle. For former staff, the 30 days end when they left and withheld grades are excluded."
       responses:
-        '200':
-          description: Surahs ranked by weak grade frequency
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/SurahInsights'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
+        "200":
+          description: Success
+          content: { application/json: { schema: { $ref: "#/components/schemas/SurahInsights" } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
 
   # ── Uploads ───────────────────────────────────────────────
   /uploads/avatar:
@@ -3050,6 +3000,39 @@ components:
         type: string
         minLength: 1
         maxLength: 128
+    UserId: { name: userId, in: path, schema: { type: string, format: uuid }, required: true }
+    SurahId:
+      name: surahId
+      in: path
+      schema: { type: integer, minimum: 1, maximum: 114 }
+      required: true
+    RecitationId:
+      name: recitationId
+      in: path
+      schema: { type: string, format: uuid }
+      required: true
+    CircleFilter: { name: circle_id, in: query, schema: { type: string, format: uuid } }
+    Scope: { name: scope, in: query, schema: { type: string, enum: [circle, all], default: circle } }
+    Bucket:
+      name: period
+      in: query
+      description: Bucket size
+      schema: { type: string, enum: [week, month], default: week }
+    FromDate:
+      name: from_date
+      in: query
+      description: "Inclusive. Statistics default to the last 12 weeks or months."
+      schema: { type: string, format: date }
+    ToDate:
+      name: to_date
+      in: query
+      description: "Inclusive, today by default. Statistics accept at most 366 days; an inverted range returns `400`."
+      schema: { type: string, format: date }
+    Limit:
+      name: limit
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+    Cursor: { name: cursor, in: query, schema: { type: string } }
 
   responses:
     BadRequest:
@@ -4369,401 +4352,342 @@ components:
 
     # ── Progress (F-007) ───────────────────────────────────
 
-    GradeEnum:
-      type: string
-      enum: [excellent, good, acceptable, needs_review, repeat]
-      description: |
-        5-grade recitation scale:
-        - `excellent` — ممتاز
-        - `good` — جيد
-        - `acceptable` — مقبول
-        - `needs_review` — يحتاج مراجعة
-        - `repeat` — إعادة
+    Grade: { type: string, enum: [excellent, good, acceptable, needs_review, repeat] }
 
-    SurahStatusEnum:
+    RecitationType: { type: string, enum: [new_memorization, revision, old_revision, test] }
+
+    SurahStatus:
       type: string
       enum: [memorized, in_revision, needs_recap, in_progress, not_started]
-      description: |
-        Memorization status for a Surah:
-        - `memorized` — محفوظ: new_memorization record with excellent/good grade
-        - `in_revision` — قيد المراجعة: revision or old_revision record
-        - `needs_recap` — يحتاج مراجعة: latest grade is needs_review or repeat
-        - `in_progress` — جزئي: has records but none match above criteria
-        - `not_started` — لم يُبدأ: no records
 
-    SurahSegment:
-      type: object
-      description: A single recited Ayah range within a Surah
-      properties:
-        from_ayah:
-          type: integer
-        to_ayah:
-          type: integer
-        grade:
-          nullable: true
-          allOf:
-            - $ref: '#/components/schemas/GradeEnum'
-        type:
-          type: string
-          enum: [new_memorization, revision, old_revision]
-        rub_number:
-          type: integer
-          nullable: true
-          description: Medina Mushaf Rub' number (1–240) for this segment
+    AssessmentOutcome: { type: string, enum: [memorized, needs_revision, deferred] }
 
-    SurahStatusEntry:
+    AttendanceStatus: { type: string, enum: [present, late, absent, excused] }
+
+    Rate:
       type: object
+      required: [numerator, denominator, percent]
       properties:
-        surah_id:
-          type: integer
-          minimum: 1
-          maximum: 114
-        name_arabic:
-          type: string
-          example: الفاتحة
-        name_transliterated:
-          type: string
-          example: Al-Fatihah
-        ayah_count:
-          type: integer
-        juz_start:
-          type: integer
-        status:
-          $ref: '#/components/schemas/SurahStatusEnum'
-        is_stale:
-          type: boolean
-          description: True when status=memorized AND no revision in last 30 days
-        days_since_revision:
-          type: integer
-          nullable: true
-          description: Days since last recitation of any type for this Surah
-        latest_grade:
-          nullable: true
-          allOf:
-            - $ref: '#/components/schemas/GradeEnum'
-        latest_type:
-          type: string
-          enum: [new_memorization, revision, old_revision]
-          nullable: true
-        last_practiced_date:
-          type: string
-          format: date
-          nullable: true
-        total_sessions:
-          type: integer
-          description: Total number of completed recitation turns for this Surah
-        coverage_pct:
+        numerator: { type: integer, minimum: 0 }
+        denominator: { type: integer, minimum: 0 }
+        percent:
           type: number
-          format: float
-          description: Percentage of Surah Ayahs covered (union of all recited ranges)
-        ayahs_covered:
-          type: integer
+          minimum: 0
+          maximum: 100
           nullable: true
-          description: Distinct Ayahs covered (union of all ranges)
-        segments:
-          type: array
-          items:
-            $ref: '#/components/schemas/SurahSegment'
-          description: Non-empty only for Surahs with multiple distinct recited ranges
+          description: Null when the denominator is zero
 
-    StudentProgress:
+    AttendanceCounts:
       type: object
+      required: [present, late, absent, excused_with_recitation, excused_without_recitation]
       properties:
-        student_id:
+        present: { type: integer, minimum: 0 }
+        late: { type: integer, minimum: 0 }
+        absent: { type: integer, minimum: 0 }
+        excused_with_recitation: { type: integer, minimum: 0 }
+        excused_without_recitation: { type: integer, minimum: 0 }
+
+    Assessment:
+      type: object
+      required:
+        - id
+        - circle_id
+        - circle_name
+        - surah_id
+        - surah_name_arabic
+        - surah_name_transliterated
+        - outcome
+        - teacher_name
+        - assessed_at
+      properties:
+        id: { type: string, format: uuid }
+        circle_id: { type: string, format: uuid }
+        circle_name: { type: string }
+        surah_id: { type: integer }
+        surah_name_arabic: { type: string }
+        surah_name_transliterated: { type: string }
+        outcome: { $ref: "#/components/schemas/AssessmentOutcome" }
+        teacher_name: { type: string }
+        assessed_at: { type: string, format: date-time }
+
+    Recitation:
+      type: object
+      required:
+        - id
+        - session_id
+        - circle_id
+        - circle_name
+        - surah_id
+        - surah_name_arabic
+        - surah_name_transliterated
+        - from_ayah
+        - to_ayah
+        - type
+        - grade
+        - notes
+        - completed_at
+        - updated_after_access
+      properties:
+        id:
           type: string
           format: uuid
-        last_computed_at:
+          description: "Progress record ID, as used by grade notifications"
+        session_id: { type: string, format: uuid }
+        circle_id: { type: string, format: uuid }
+        circle_name: { type: string }
+        surah_id: { type: integer }
+        surah_name_arabic: { type: string }
+        surah_name_transliterated: { type: string }
+        from_ayah: { type: integer }
+        to_ayah: { type: integer }
+        type: { $ref: "#/components/schemas/RecitationType" }
+        grade: { nullable: true, allOf: [{ $ref: "#/components/schemas/Grade" }] }
+        notes: { type: string, nullable: true }
+        completed_at: { type: string, format: date-time }
+        updated_after_access:
+          type: boolean
+          description: "True only for former staff when the grade or note changed after they left; the changed value is null"
+
+    SurahProgress:
+      type: object
+      required:
+        - surah_id
+        - name_arabic
+        - name_transliterated
+        - ayah_count
+        - status
+        - is_stale
+        - last_revision
+        - last_practiced_at
+        - covered_ayahs
+        - coverage_percent
+        - recitation_count
+      properties:
+        surah_id: { type: integer }
+        name_arabic: { type: string }
+        name_transliterated: { type: string }
+        ayah_count: { type: integer }
+        status: { $ref: "#/components/schemas/SurahStatus" }
+        is_stale: { type: boolean }
+        last_revision:
+          type: object
+          required: [at, source]
+          properties:
+            at: { type: string, format: date-time }
+            source: { type: string, enum: [recitation, assessment] }
+          nullable: true
+          description: "Date the stale rule uses; set only when memorized"
+        last_practiced_at:
           type: string
           format: date-time
-          description: When the global mat-view was last refreshed (null for per-circle live queries)
           nullable: true
-        filter:
-          type: object
-          properties:
-            circle_id:
-              type: string
-              format: uuid
-              nullable: true
-        summary:
-          type: object
-          properties:
-            memorized_count:
-              type: integer
-            in_revision_count:
-              type: integer
-            needs_recap_count:
-              type: integer
-            in_progress_count:
-              type: integer
-            not_started_count:
-              type: integer
+          description: Latest completed recitation of any type
+        covered_ayahs: { type: integer, minimum: 0 }
+        coverage_percent: { type: number, minimum: 0, maximum: 100 }
+        recitation_count: { type: integer, minimum: 0 }
+
+    QuranMap:
+      type: object
+      required: [student_id, circle_id, access_until, can_assess, surahs]
+      properties:
+        student_id: { type: string, format: uuid }
+        circle_id:
+          type: string
+          format: uuid
+          nullable: true
+          description: Null for the combined map
+        access_until:
+          type: string
+          format: date-time
+          nullable: true
+          description: Set only for former staff
+        can_assess:
+          type: boolean
+          description: True only for a current teacher of a current student in an unarchived circle
         surahs:
           type: array
-          items:
-            $ref: '#/components/schemas/SurahStatusEntry'
-          description: Always 114 items ordered by surah_id
+          minItems: 114
+          maxItems: 114
+          items: { $ref: "#/components/schemas/SurahProgress" }
 
-    CircleHistoryItem:
+    SurahDetail:
       type: object
+      required:
+        - surah
+        - can_assess
+        - covered_ranges
+        - assessment_suggested
+        - assessments
+        - recitations
+        - next_cursor
       properties:
-        circle_id:
-          type: string
-          format: uuid
-        circle_name:
-          type: string
-        my_role:
-          type: string
-          enum: [student, supervisor]
-        joined_at:
-          type: string
-          format: date-time
-        is_active_member:
+        surah: { $ref: "#/components/schemas/SurahProgress" }
+        can_assess:
           type: boolean
-        sessions_attended:
-          type: integer
-        sessions_practiced:
-          type: integer
-        sessions_attended_only:
-          type: integer
-          description: Sessions attended but without any completed recitation turn
-        total_completed_turns:
-          type: integer
-        last_session_date:
-          type: string
-          format: date-time
-          nullable: true
-        overall_avg_grade:
-          type: number
-          format: float
-          nullable: true
-          description: Numeric average (5=excellent, 4=good, 3=acceptable, 2=needs_review, 1=repeat)
-
-    CircleHistoryResponse:
-      type: object
-      properties:
-        data:
-          type: array
-          items:
-            $ref: '#/components/schemas/CircleHistoryItem'
-        next_cursor:
-          type: string
-          nullable: true
-        total_circles:
-          type: integer
-
-    SessionTurn:
-      type: object
-      description: One completed recitation turn within a session
-      properties:
-        queue_entry_id:
-          type: string
-          format: uuid
-        surah_id:
-          type: integer
-        surah_name_arabic:
-          type: string
-        surah_name_transliterated:
-          type: string
-        from_ayah:
-          type: integer
-        to_ayah:
-          type: integer
-        round_type:
-          type: string
-          enum: [new_memorization, revision, old_revision, test]
-        grade:
-          nullable: true
-          allOf:
-            - $ref: '#/components/schemas/GradeEnum'
-        grade_label:
-          type: string
-          description: Arabic grade label (e.g., ممتاز)
-          nullable: true
-        teacher_notes:
-          type: string
-          nullable: true
-        started_at:
-          type: string
-          format: date-time
-          nullable: true
-        completed_at:
-          type: string
-          format: date-time
-          nullable: true
-
-    SessionHistoryItem:
-      type: object
-      properties:
-        session_id:
-          type: string
-          format: uuid
-        circle_id:
-          type: string
-          format: uuid
-        circle_name:
-          type: string
-        session_date:
-          type: string
-          format: date-time
-        session_end:
-          type: string
-          format: date-time
-          nullable: true
-        attendance_status:
-          type: string
-          enum: [present, late, absent, excused]
-        practiced:
-          type: boolean
-          description: True if student had at least one completed turn in this session
-        completed_turns:
-          type: integer
-        skipped_turns:
-          type: integer
-        opted_out_turns:
-          type: integer
-        avg_grade:
-          type: number
-          format: float
-          nullable: true
-        turns:
-          type: array
-          items:
-            $ref: '#/components/schemas/SessionTurn'
-
-    SessionHistoryResponse:
-      type: object
-      properties:
-        data:
-          type: array
-          items:
-            $ref: '#/components/schemas/SessionHistoryItem'
-        next_cursor:
-          type: string
-          nullable: true
-        has_more:
-          type: boolean
-
-    ProgressStatsBucket:
-      type: object
-      properties:
-        bucket_start:
-          type: string
-          format: date
-        ayahs_recited:
-          type: integer
-        sessions_attended:
-          type: integer
-        sessions_practiced:
-          type: integer
-        completed_turns:
-          type: integer
-        avg_grade:
-          type: number
-          format: float
-          nullable: true
-
-    ProgressStats:
-      type: object
-      properties:
-        period:
-          type: string
-          enum: [week, month, year]
-        from_date:
-          type: string
-          format: date
-        to_date:
-          type: string
-          format: date
-        buckets:
-          type: array
-          items:
-            $ref: '#/components/schemas/ProgressStatsBucket'
-        totals:
-          $ref: '#/components/schemas/ProgressStatsBucket'
-
-    StudentProgressSummary:
-      type: object
-      description: Per-student summary row in the teacher circle progress view
-      properties:
-        student_id:
-          type: string
-          format: uuid
-        display_name:
-          type: string
-        avatar_url:
-          type: string
-          nullable: true
-        attendance_pct:
-          type: number
-          format: float
-          description: Sessions attended / total circle sessions (last 30 days)
-        practice_pct:
-          type: number
-          format: float
-          description: Sessions practiced / sessions attended (last 30 days)
-        last_practiced_date:
-          type: string
-          format: date
-          nullable: true
-        needs_attention_flag:
-          type: boolean
-          description: True when student attended ≥7 consecutive sessions with no completed turn
-        consecutive_attended_no_recitation:
-          type: integer
-          description: Current streak of attended-but-not-practiced sessions
-        active_surahs:
+          description: True only for a current teacher of a current student in an unarchived circle
+        covered_ranges:
           type: array
           items:
             type: object
-            properties:
-              surah_id:
-                type: integer
-              name_arabic:
-                type: string
-              status:
-                $ref: '#/components/schemas/SurahStatusEnum'
+            required: [from_ayah, to_ayah]
+            properties: { from_ayah: { type: integer }, to_ayah: { type: integer } }
+        assessment_suggested:
+          type: boolean
+          description: Always false unless the caller may assess
+        assessments: { type: array, items: { $ref: "#/components/schemas/Assessment" } }
+        recitations: { type: array, items: { $ref: "#/components/schemas/Recitation" } }
+        next_cursor: { type: string, nullable: true }
 
-    CircleProgressSummary:
+    SessionHistoryItem:
       type: object
+      required:
+        - session_id
+        - circle_id
+        - circle_name
+        - started_at
+        - attendance_status
+        - attended
+        - practiced
+        - recitations
       properties:
-        circle_id:
-          type: string
-          format: uuid
+        session_id: { type: string, format: uuid }
+        circle_id: { type: string, format: uuid }
+        circle_name: { type: string }
+        started_at: { type: string, format: date-time }
+        attendance_status:
+          nullable: true
+          allOf: [{ $ref: "#/components/schemas/AttendanceStatus" }]
+          description: Null when not recorded or not shared
+        attended: { type: boolean, nullable: true }
+        practiced: { type: boolean }
+        recitations: { type: array, items: { $ref: "#/components/schemas/Recitation" } }
+
+    SessionHistoryPage:
+      type: object
+      required: [data, next_cursor]
+      properties:
+        data: { type: array, items: { $ref: "#/components/schemas/SessionHistoryItem" } }
+        next_cursor: { type: string, nullable: true }
+
+    CircleHistoryPage:
+      type: object
+      required: [data, next_cursor]
+      properties:
         data:
           type: array
           items:
-            $ref: '#/components/schemas/StudentProgressSummary'
+            type: object
+            required:
+              - circle_id
+              - circle_name
+              - is_active_member
+              - attended_sessions
+              - practiced_sessions
+              - last_session_at
+            properties:
+              circle_id: { type: string, format: uuid }
+              circle_name: { type: string }
+              is_active_member: { type: boolean }
+              attended_sessions: { type: integer, minimum: 0 }
+              practiced_sessions:
+                type: integer
+                minimum: 0
+                description: Attended sessions with a completed recitation
+              last_session_at: { type: string, format: date-time, nullable: true }
+        next_cursor: { type: string, nullable: true }
 
-    SurahInsightItem:
+    StatsTotals:
       type: object
+      required: [attendance, attendance_counts, practice, recited_ayahs, recitation_count]
       properties:
-        surah_id:
-          type: integer
-        name_arabic:
-          type: string
-        ayah_count:
-          type: integer
-        weak_grade_count:
-          type: integer
-          description: Count of needs_review + repeat grades in the period
-        student_count:
-          type: integer
-          description: Number of distinct students who had weak grades on this Surah
-        most_common_grade:
-          $ref: '#/components/schemas/GradeEnum'
+        attendance: { $ref: "#/components/schemas/Rate" }
+        attendance_counts: { $ref: "#/components/schemas/AttendanceCounts" }
+        practice: { $ref: "#/components/schemas/Rate" }
+        recited_ayahs: { type: integer, minimum: 0 }
+        recitation_count: { type: integer, minimum: 0 }
+
+    ProgressStats:
+      type: object
+      required: [period, timezone, from_date, to_date, totals, buckets]
+      properties:
+        period: { type: string, enum: [week, month] }
+        timezone: { type: string }
+        from_date: { type: string, format: date }
+        to_date: { type: string, format: date }
+        totals: { $ref: "#/components/schemas/StatsTotals" }
+        buckets:
+          type: array
+          items:
+            type: object
+            required:
+              - bucket_start
+              - attendance
+              - attendance_counts
+              - practice
+              - recited_ayahs
+              - recitation_count
+            properties:
+              bucket_start: { type: string, format: date }
+              attendance: { $ref: "#/components/schemas/Rate" }
+              attendance_counts: { $ref: "#/components/schemas/AttendanceCounts" }
+              practice: { $ref: "#/components/schemas/Rate" }
+              recited_ayahs: { type: integer, minimum: 0 }
+              recitation_count: { type: integer, minimum: 0 }
+
+    CircleProgressSummary:
+      type: object
+      required: [circle_id, access_until, data]
+      properties:
+        circle_id: { type: string, format: uuid }
+        access_until: { type: string, format: date-time, nullable: true }
+        data:
+          type: array
+          items:
+            type: object
+            required:
+              - student_id
+              - display_name
+              - is_active_member
+              - attendance
+              - practice
+              - last_practiced_at
+              - support_flag
+              - sessions_without_recitation
+            properties:
+              student_id: { type: string, format: uuid }
+              display_name: { type: string }
+              is_active_member: { type: boolean, nullable: true, description: Null for former staff }
+              attendance: { $ref: "#/components/schemas/Rate" }
+              practice: { $ref: "#/components/schemas/Rate" }
+              last_practiced_at: { type: string, format: date-time, nullable: true }
+              support_flag: { type: boolean, nullable: true, description: Null for former staff }
+              sessions_without_recitation:
+                type: integer
+                minimum: 0
+                nullable: true
+                description: Null for former staff
 
     SurahInsights:
       type: object
+      required: [circle_id, data]
       properties:
-        circle_id:
-          type: string
-          format: uuid
-        period_days:
-          type: integer
-        insights:
+        circle_id: { type: string, format: uuid }
+        data:
           type: array
           items:
-            $ref: '#/components/schemas/SurahInsightItem'
+            type: object
+            required:
+              - surah_id
+              - surah_name_arabic
+              - surah_name_transliterated
+              - weak_grade_count
+              - student_count
+            properties:
+              surah_id: { type: integer }
+              surah_name_arabic: { type: string }
+              surah_name_transliterated: { type: string }
+              weak_grade_count: { type: integer, minimum: 0 }
+              student_count: { type: integer, minimum: 0 }
 
     # ── Errors ─────────────────────────────────────────────
     ErrorResponse:

@@ -1,0 +1,98 @@
+package progress
+
+const listSurahsQuery = `
+SELECT id, name_arabic, name_transliterated, ayah_count
+FROM quran_surahs
+ORDER BY id`
+
+const getSurahQuery = `
+SELECT id, name_arabic, name_transliterated, ayah_count
+FROM quran_surahs
+WHERE id = $1`
+
+// listPassesQuery orders by queue entry, not record ID, because data-model.md
+// breaks status ties that way.
+const listPassesQuery = scopedCTEs + `
+SELECT surah_id, from_ayah, to_ayah, type, grade, completed_at
+FROM scoped_recitations
+WHERE $5::int IS NULL OR surah_id = $5
+ORDER BY completed_at DESC, queue_entry_id DESC`
+
+const listAssessmentsQuery = scopedCTEs + `
+SELECT a.id::text, a.circle_id::text, c.name, a.surah_id, q.name_arabic, q.name_transliterated, a.outcome,
+       COALESCE(NULLIF(BTRIM(p.display_name), ''), NULLIF(BTRIM(p.full_name), ''), 'Member'), a.assessed_at
+FROM scoped_assessments a
+JOIN circles c ON c.id = a.circle_id
+JOIN quran_surahs q ON q.id = a.surah_id
+LEFT JOIN profiles p ON p.user_id = a.assessed_by
+WHERE $5::int IS NULL OR a.surah_id = $5
+ORDER BY a.assessed_at DESC, a.id DESC`
+
+const selectRecitations = scopedCTEs + `
+SELECT r.id::text, r.session_id::text, r.circle_id::text, c.name, r.surah_id, q.name_arabic, q.name_transliterated,
+       r.from_ayah, r.to_ayah, r.type, r.grade, r.notes, r.completed_at, r.updated_after_access
+FROM scoped_recitations r
+JOIN circles c ON c.id = r.circle_id
+JOIN quran_surahs q ON q.id = r.surah_id`
+
+const getRecitationQuery = selectRecitations + `
+WHERE r.id = $5::uuid`
+
+const listSurahRecitationsQuery = selectRecitations + `
+WHERE r.surah_id = $5
+  AND ($6::timestamptz IS NULL OR (r.completed_at, r.id) < ($6, $7::uuid))
+ORDER BY r.completed_at DESC, r.id DESC
+LIMIT $8`
+
+const listSessionRecitationsQuery = selectRecitations + `
+WHERE r.session_id = ANY($5::uuid[])
+ORDER BY r.completed_at DESC, r.id DESC`
+
+// listSessionsQuery converts whole days in the student's timezone to instants,
+// so a day is complete across daylight-saving changes.
+const listSessionsQuery = scopedCTEs + `,
+student_zone AS (
+    SELECT COALESCE((SELECT p.timezone FROM profiles p JOIN scope ON p.user_id = scope.student_id), 'UTC') AS name
+)
+SELECT s.session_id::text, s.circle_id::text, c.name, s.actual_start, s.status, s.attended, s.practiced
+FROM student_sessions s
+JOIN circles c ON c.id = s.circle_id
+CROSS JOIN student_zone zone
+WHERE (s.practiced OR NOT $5::boolean)
+  AND ($6::date IS NULL OR s.actual_start >= $6::date::timestamp AT TIME ZONE zone.name)
+  AND ($7::date IS NULL OR s.actual_start < ($7::date + 1)::timestamp AT TIME ZONE zone.name)
+  AND ($8::timestamptz IS NULL OR (s.actual_start, s.session_id) < ($8, $9::uuid))
+ORDER BY s.actual_start DESC, s.session_id DESC
+LIMIT $10`
+
+// listCirclesQuery sorts circles without a session last, at the epoch.
+const listCirclesQuery = scopedCTEs + `,
+current_circles AS (
+    SELECT m.circle_id
+    FROM scope
+    JOIN circle_members m ON m.user_id = scope.student_id AND m.role = 'student'
+),
+circle_totals AS (
+    SELECT circle_id,
+           COUNT(*) FILTER (WHERE attended) AS attended_sessions,
+           COUNT(*) FILTER (WHERE attended AND practiced) AS practiced_sessions,
+           MAX(actual_start) AS last_session_at
+    FROM student_sessions
+    GROUP BY circle_id
+),
+history AS (
+    SELECT circle_id, cc.circle_id IS NOT NULL AS is_active_member,
+           COALESCE(t.attended_sessions, 0) AS attended_sessions,
+           COALESCE(t.practiced_sessions, 0) AS practiced_sessions,
+           t.last_session_at,
+           COALESCE(t.last_session_at, 'epoch'::timestamptz) AS sort_at
+    FROM current_circles cc
+    FULL JOIN circle_totals t USING (circle_id)
+)
+SELECT h.circle_id::text, c.name, h.is_active_member, h.attended_sessions, h.practiced_sessions, h.last_session_at
+FROM history h
+JOIN circles c ON c.id = h.circle_id
+WHERE (h.is_active_member OR NOT $5::boolean)
+  AND ($6::timestamptz IS NULL OR (h.sort_at, h.circle_id) < ($6, $7::uuid))
+ORDER BY h.sort_at DESC, h.circle_id DESC
+LIMIT $8`

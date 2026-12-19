@@ -238,17 +238,17 @@ func (p *RealtimeOutboxProjector) ProjectAndDeliver(ctx context.Context, event O
 	envelope := realtimeEnvelope(event.EventType, event.EventID, payload)
 	switch event.EventType {
 	case realtime.EventQueueOptOutRequested:
-		err = p.deliverToMembers(ctx, topic, event.SessionID, envelope, isManagerViewer)
+		err = p.deliverToRecipients(ctx, topic, event.SessionID, envelope, isManagerViewer)
 	case realtime.EventQueueGradeSubmitted:
 		err = p.deliverGradeSubmitted(ctx, topic, event, state, metadata)
 	case realtime.EventQueueReordered:
 		if metadataString(metadata, "order_kind") == "preorder_students" {
-			err = p.deliverToMembers(ctx, topic, event.SessionID, envelope, isManagerViewer)
+			err = p.deliverToRecipients(ctx, topic, event.SessionID, envelope, isManagerViewer)
 			break
 		}
 		fallthrough
 	default:
-		err = p.deliverToMembers(ctx, topic, event.SessionID, envelope, anyViewer)
+		err = p.deliverToRecipients(ctx, topic, event.SessionID, envelope, anyViewer)
 	}
 	if err != nil {
 		return err
@@ -344,7 +344,7 @@ func (p *RealtimeOutboxProjector) deliverGradeSubmitted(ctx context.Context, top
 	if !ok {
 		return errors.New("queue grade submitted resource is unavailable")
 	}
-	return p.deliverToMembers(ctx, topic, event.SessionID, envelope, func(viewer Viewer) bool {
+	return p.deliverToRecipients(ctx, topic, event.SessionID, envelope, func(viewer Viewer) bool {
 		return canViewEntryDetails(policy.Policy.GradeVisibility, viewer, entry.StudentID)
 	})
 }
@@ -353,33 +353,33 @@ func anyViewer(Viewer) bool { return true }
 
 func isManagerViewer(viewer Viewer) bool { return viewer.IsManager }
 
-// deliverToMembers sends one event to the topic's connections whose user is
-// still a member of the session's circle and satisfies allow. The hub checks a
-// topic only at subscribe time, so this is what stops a removed member from
-// receiving later events.
-func (p *RealtimeOutboxProjector) deliverToMembers(ctx context.Context, topic realtime.Topic, sessionID string, envelope map[string]any, allow func(Viewer) bool) error {
+// deliverToRecipients sends one event to the topic's connections whose user is
+// still a circle member, was not removed from the session, and satisfies allow.
+// The hub checks a topic only at subscribe time, so this is what stops a
+// removed user from receiving later events.
+func (p *RealtimeOutboxProjector) deliverToRecipients(ctx context.Context, topic realtime.Topic, sessionID string, envelope map[string]any, allow func(Viewer) bool) error {
 	eventID, _ := envelope["event_id"].(string)
 	return p.hub.BroadcastAuthorized(ctx, topic, realtime.AuthorizedDelivery{
-		EventID: eventID, Payload: envelope, Authorize: p.authorizeCurrentMembers(sessionID, allow),
+		EventID: eventID, Payload: envelope, Authorize: p.authorizeCurrentRecipients(sessionID, allow),
 	})
 }
 
-// authorizeCurrentMembers builds the authorizer for one delivery. Roles load
+// authorizeCurrentRecipients builds the authorizer for one delivery. Roles load
 // once, on the first check, so they are read after the hub picks its targets
 // and the cost does not grow with the audience. A failed read is an error,
 // never a denial, so the outbox retries the whole delivery.
-func (p *RealtimeOutboxProjector) authorizeCurrentMembers(sessionID string, allow func(Viewer) bool) realtime.DeliveryAuthorizer {
+func (p *RealtimeOutboxProjector) authorizeCurrentRecipients(sessionID string, allow func(Viewer) bool) realtime.DeliveryAuthorizer {
 	var roles map[string]string
 	return func(ctx context.Context, connection realtime.ConnectionIdentity) (bool, error) {
 		if roles == nil {
-			current, err := p.repo.SessionMemberRoles(ctx, sessionID)
+			current, err := p.repo.SessionRecipientRoles(ctx, sessionID)
 			if err != nil {
 				return false, fmt.Errorf("reauthorize queue delivery: %w", err)
 			}
 			roles = current
 		}
-		role, member := roles[connection.UserID]
-		return member && allow(Viewer{UserID: connection.UserID, IsManager: role == "teacher" || role == "supervisor"}), nil
+		role, eligible := roles[connection.UserID]
+		return eligible && allow(Viewer{UserID: connection.UserID, IsManager: role == "teacher" || role == "supervisor"}), nil
 	}
 }
 
@@ -436,7 +436,7 @@ func (p *RealtimeOutboxProjector) deliverCapturedPrompts(ctx context.Context, to
 		envelope := realtimeEnvelope(fact.EventType, id, payload)
 		envelope["occurred_at"] = fact.SourceEventAt.Format(time.RFC3339Nano)
 		isRecipient := func(viewer Viewer) bool { return viewer.UserID == fact.RecipientID }
-		if err := p.deliverToMembers(ctx, topic, fact.SessionID, envelope, isRecipient); err != nil {
+		if err := p.deliverToRecipients(ctx, topic, fact.SessionID, envelope, isRecipient); err != nil {
 			return err
 		}
 	}

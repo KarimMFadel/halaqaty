@@ -76,11 +76,12 @@ version gap. Events never carry a media credential, endpoint, room reference,
 provider identifier, or URL containing media material.
 
 Subscribing to the topic does not by itself authorize later `queue.*` delivery.
-For every event projected from the queue outbox, the server checks the
-recipient's current circle membership at delivery, and current grade visibility
-for `queue.grade_submitted`. Once a removal commits, later checks deny that
-member, even on an open connection. If the check itself fails, delivery is
-retried through the outbox.
+For every event projected from the queue outbox, the server checks at delivery
+that the recipient is still a circle member and was not removed from the
+session, and checks current grade visibility for `queue.grade_submitted`. Once a
+removal from the circle or the session commits, later checks deny that user,
+even on an open connection. Losing the media connection is not a removal. If the
+check itself fails, delivery is retried through the outbox.
 
 ### `queue.state` (Server → Client)
 
@@ -273,8 +274,8 @@ audio permission. No manager activate action exists.
 Sent only to recipients permitted by the current grade/note visibility policy
 when a completed turn is graded or corrected. Current teachers/supervisors and
 the graded student receive it under every policy while they are still circle
-members; other current members receive it only when `grade_visibility` is
-`all_participants`.
+members and not removed from the session; other such members receive it only when
+`grade_visibility` is `all_participants`.
 
 ```json
 {

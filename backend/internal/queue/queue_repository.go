@@ -771,24 +771,25 @@ func (r *Repository) SessionRole(ctx context.Context, sessionID, userID string) 
 	return role, nil
 }
 
-// SessionMemberRoles returns the current circle role of every active member of
-// the session's circle, keyed by user ID.
-func (r *Repository) SessionMemberRoles(ctx context.Context, sessionID string) (map[string]string, error) {
-	rows, err := r.pool.Query(ctx, listSessionMemberRolesQuery, sessionID)
+// SessionRecipientRoles returns the current circle role of every user who may
+// still receive the session's events, keyed by user ID: active circle members
+// who were not removed from the session.
+func (r *Repository) SessionRecipientRoles(ctx context.Context, sessionID string) (map[string]string, error) {
+	rows, err := r.pool.Query(ctx, listSessionRecipientRolesQuery, sessionID)
 	if err != nil {
-		return nil, fmt.Errorf("list session member roles: %w", err)
+		return nil, fmt.Errorf("list session recipient roles: %w", err)
 	}
 	defer rows.Close()
 	roles := map[string]string{}
 	for rows.Next() {
 		var userID, role string
 		if err := rows.Scan(&userID, &role); err != nil {
-			return nil, fmt.Errorf("scan session member role: %w", err)
+			return nil, fmt.Errorf("scan session recipient role: %w", err)
 		}
 		roles[userID] = role
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("iterate session member roles: %w", err)
+		return nil, fmt.Errorf("iterate session recipient roles: %w", err)
 	}
 	return roles, nil
 }

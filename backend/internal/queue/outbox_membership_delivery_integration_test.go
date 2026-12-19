@@ -5,6 +5,7 @@ package queue
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http/httptest"
 	"testing"
 	"time"
@@ -13,6 +14,7 @@ import (
 	"github.com/gorilla/websocket"
 
 	"github.com/KarimMFadel/halaqaty/backend/internal/realtime"
+	"github.com/KarimMFadel/halaqaty/backend/internal/sessions"
 )
 
 // membershipDeliveryFixture holds one live session whose teacher, graded
@@ -41,6 +43,13 @@ func newMembershipDeliveryFixture(t *testing.T, policy GradeVisibility) *members
 	qSeedMember(t, repo, f.circleID, f.otherID, "student", time.Now().UTC())
 	f.sessionID = qInsertSession(t, repo, f.circleID, f.teacherID, string(policy))
 	f.round = qCreateRound(t, repo, f.sessionID, f.teacherID, "active", []string{f.gradedID, f.otherID})
+	for _, userID := range []string{f.teacherID, f.gradedID, f.otherID} {
+		qInsertPresence(t, repo, f.sessionID, userID, time.Now().UTC(), true)
+	}
+	if _, err := repo.pool.Exec(context.Background(),
+		`UPDATE sessions SET status = 'active', participant_count = 3 WHERE id = $1::uuid`, f.sessionID); err != nil {
+		t.Fatalf("activate session: %v", err)
+	}
 	var err error
 	if f.topic, err = realtime.NewSessionTopic(f.sessionID); err != nil {
 		t.Fatal(err)
@@ -71,6 +80,57 @@ func (f *membershipDeliveryFixture) removeMember(t *testing.T, userID string) {
 	if err != nil || tag.RowsAffected() != 1 {
 		t.Fatalf("remove member: rows=%d err=%v", tag.RowsAffected(), err)
 	}
+}
+
+// removeFromSession applies the real moderator removal. The user stays a circle
+// member and keeps the open socket. It also asserts that the subscribe-time
+// rule denies the same user, so delivery and subscription cannot drift apart.
+func (f *membershipDeliveryFixture) removeFromSession(t *testing.T, userID string) {
+	t.Helper()
+	ctx := context.Background()
+	store := sessions.NewSessionRepository(f.repo.pool)
+	if _, err := store.RemoveParticipant(ctx, f.sessionID, userID); err != nil {
+		t.Fatalf("remove participant: %v", err)
+	}
+	service, err := sessions.NewServiceWithRoomKey(store, nil, studentRoleReader{}, []byte("delivery-room-key-0123456789012345"))
+	if err != nil {
+		t.Fatalf("create session service: %v", err)
+	}
+	if err := service.AuthorizeSessionTopic(ctx, userID, f.sessionID); !errors.Is(err, sessions.ErrParticipantRemoved) {
+		t.Fatalf("AuthorizeSessionTopic after removal = %v, want ErrParticipantRemoved", err)
+	}
+}
+
+// disconnect records a lost connection: absent, but not removed.
+func (f *membershipDeliveryFixture) disconnect(t *testing.T, userID string) {
+	t.Helper()
+	tag, err := f.repo.pool.Exec(context.Background(), `
+		UPDATE session_participant_presence SET is_currently_present = FALSE, last_left_at = NOW()
+		WHERE session_id = $1::uuid AND user_id = $2::uuid`, f.sessionID, userID)
+	if err != nil || tag.RowsAffected() != 1 {
+		t.Fatalf("disconnect: rows=%d err=%v", tag.RowsAffected(), err)
+	}
+}
+
+// removedFromEarlierSession records a removal in a different session of the
+// same circle, which must not affect this one.
+func (f *membershipDeliveryFixture) removedFromEarlierSession(t *testing.T, userID string) {
+	t.Helper()
+	earlierID := qInsertSession(t, f.repo, f.circleID, f.teacherID, string(GradeVisibilityManagersAndStudent))
+	qInsertPresence(t, f.repo, earlierID, userID, time.Now().UTC(), false)
+	if _, err := sessions.NewSessionRepository(f.repo.pool).RemoveParticipant(context.Background(), earlierID, userID); err != nil {
+		t.Fatalf("remove participant from earlier session: %v", err)
+	}
+}
+
+type studentRoleReader struct{}
+
+func (studentRoleReader) RoleInCircle(context.Context, string, string) (string, error) {
+	return "student", nil
+}
+
+func (studentRoleReader) ActiveRoleInCircle(context.Context, string, string) (string, error) {
+	return "student", nil
 }
 
 func (f *membershipDeliveryFixture) setRole(t *testing.T, userID, role string) {
@@ -173,6 +233,23 @@ func TestRealtimeOutboxProjector_GradeSubmittedRequiresCurrentMembership(t *test
 			},
 		},
 		{
+			name: "graded student removed from the session but not the circle", policy: GradeVisibilityManagersAndStudent,
+			change: func(t *testing.T, f *membershipDeliveryFixture) { f.removeFromSession(t, f.gradedID) },
+			want: func(f *membershipDeliveryFixture) map[string][]string {
+				return map[string][]string{f.teacherID: grade, f.gradedID: nil, f.otherID: nil}
+			},
+		},
+		{
+			name: "disconnected student and student removed from an earlier session", policy: GradeVisibilityAllParticipants,
+			change: func(t *testing.T, f *membershipDeliveryFixture) {
+				f.disconnect(t, f.gradedID)
+				f.removedFromEarlierSession(t, f.otherID)
+			},
+			want: func(f *membershipDeliveryFixture) map[string][]string {
+				return map[string][]string{f.teacherID: grade, f.gradedID: grade, f.otherID: grade}
+			},
+		},
+		{
 			name: "deleted graded student", policy: GradeVisibilityManagersAndStudent,
 			change: func(t *testing.T, f *membershipDeliveryFixture) { f.deleteUser(t, f.gradedID) },
 			want: func(f *membershipDeliveryFixture) map[string][]string {
@@ -212,34 +289,50 @@ func TestRealtimeOutboxProjector_GradeSubmittedRequiresCurrentMembership(t *test
 	}
 }
 
-// The remaining session-topic events carry no grade, but REST denies them to a
-// removed member too: the broadcast and the member's own captured prompt.
+// The remaining session-topic events carry no grade, but a user removed from
+// the circle or the session must not follow the queue either: neither the
+// broadcasts nor their own captured prompt.
 func TestRealtimeOutboxProjector_QueueEventsRequireCurrentMembership(t *testing.T) {
-	ctx := context.Background()
-	f := newMembershipDeliveryFixture(t, GradeVisibilityManagersAndStudent)
-	turns := NewTurnService(f.repo)
-	advanced, err := turns.Advance(ctx, f.round.ID, f.round.Version)
-	if err != nil {
-		t.Fatalf("advance: %v", err)
+	for _, tc := range []struct {
+		name   string
+		change func(*testing.T, *membershipDeliveryFixture)
+		graded []string
+	}{
+		{"removed from the circle", func(t *testing.T, f *membershipDeliveryFixture) { f.removeMember(t, f.gradedID) }, nil},
+		{"removed from the session", func(t *testing.T, f *membershipDeliveryFixture) { f.removeFromSession(t, f.gradedID) }, nil},
+		{
+			"disconnected only", func(t *testing.T, f *membershipDeliveryFixture) { f.disconnect(t, f.gradedID) },
+			[]string{realtime.EventQueueAdvanced, realtime.EventQueueEntryUpdated, realtime.EventQueueYourTurn},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := context.Background()
+			f := newMembershipDeliveryFixture(t, GradeVisibilityManagersAndStudent)
+			turns := NewTurnService(f.repo)
+			advanced, err := turns.Advance(ctx, f.round.ID, f.round.Version)
+			if err != nil {
+				t.Fatalf("advance: %v", err)
+			}
+			if _, err := turns.Start(ctx, *advanced.SelectedEntryID, 1); err != nil {
+				t.Fatalf("start: %v", err)
+			}
+			events, err := f.repo.ClaimDueOutboxEvents(ctx, 10)
+			if err != nil || len(events) != 2 {
+				t.Fatalf("claim outbox events: got %d, err=%v, want 2", len(events), err)
+			}
+			tc.change(t, f)
+			for _, event := range events {
+				if err := f.projector.ProjectAndDeliver(ctx, event); err != nil {
+					t.Fatalf("deliver %s: %v", event.EventType, err)
+				}
+			}
+			f.assertReceived(t, map[string][]string{
+				f.teacherID: {realtime.EventQueueAdvanced, realtime.EventQueueEntryUpdated},
+				f.gradedID:  tc.graded,
+				f.otherID:   {realtime.EventQueueAdvanced, realtime.EventQueueNextSoon, realtime.EventQueueEntryUpdated},
+			})
+		})
 	}
-	if _, err := turns.Start(ctx, *advanced.SelectedEntryID, 1); err != nil {
-		t.Fatalf("start: %v", err)
-	}
-	events, err := f.repo.ClaimDueOutboxEvents(ctx, 10)
-	if err != nil || len(events) != 2 {
-		t.Fatalf("claim outbox events: got %d, err=%v, want 2", len(events), err)
-	}
-	f.removeMember(t, f.gradedID)
-	for _, event := range events {
-		if err := f.projector.ProjectAndDeliver(ctx, event); err != nil {
-			t.Fatalf("deliver %s: %v", event.EventType, err)
-		}
-	}
-	f.assertReceived(t, map[string][]string{
-		f.teacherID: {realtime.EventQueueAdvanced, realtime.EventQueueEntryUpdated},
-		f.gradedID:  nil,
-		f.otherID:   {realtime.EventQueueAdvanced, realtime.EventQueueNextSoon, realtime.EventQueueEntryUpdated},
-	})
 }
 
 // Manager-only events follow current managers: a deleted manager with an open
@@ -271,7 +364,7 @@ func TestRealtimeOutboxProjector_MembershipReadFailureIsNotADenial(t *testing.T)
 	f := newMembershipDeliveryFixture(t, GradeVisibilityManagersAndStudent)
 	canceled, cancel := context.WithCancel(context.Background())
 	cancel()
-	authorize := f.projector.authorizeCurrentMembers(f.sessionID, anyViewer)
+	authorize := f.projector.authorizeCurrentRecipients(f.sessionID, anyViewer)
 	delivery := realtime.AuthorizedDelivery{EventID: uuid.NewString(), Payload: map[string]any{"type": "test.event"}, Authorize: authorize}
 	if err := f.hub.BroadcastAuthorized(canceled, f.topic, delivery); err == nil {
 		t.Fatal("membership read failure: got nil error, want retryable error")

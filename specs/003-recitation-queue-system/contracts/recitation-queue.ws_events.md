@@ -24,6 +24,8 @@ version instead.
 
 Delivery is at-least-once (initial attempt plus 5 exponential-backoff retries, then parked for operator replay — never silently dropped). Clients deduplicate by `event_id`, ignore a version not newer than their snapshot, and re-fetch on a version gap. Events never contain a media credential, media endpoint, room reference, provider identifier, or URL carrying media material. F-003 emits no FCM payloads; F-008 may later project these durable event IDs through Firebase.
 
+Subscribing to the topic does not by itself authorize later `queue.*` delivery. For every event projected from the queue outbox, the server checks at delivery that the recipient is still a circle member and was not removed from the session, and checks current grade visibility for `queue.grade_submitted`. Once a removal from the circle or the session commits, later checks deny that user, even on an open connection. Losing the media connection is not a removal. If the check itself fails, delivery is retried through the outbox.
+
 ## Broadcast events
 
 ### `queue.state`
@@ -183,7 +185,7 @@ visibility projections self-heal.
 
 ### `queue.grade_submitted`
 
-Visibility-filtered targeted/broadcast projection after completion or an allowed correction. The server sends it only to recipients allowed by the current grade visibility policy: current teachers/supervisors and the graded student always, other participants only under `all_participants`.
+Visibility-filtered targeted/broadcast projection after completion or an allowed correction. The server sends it only to recipients allowed by the current grade visibility policy: current teachers/supervisors and the graded student under every policy while they are still circle members and not removed from the session, other such members only under `all_participants`.
 
 ```json
 {

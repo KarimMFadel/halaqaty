@@ -18,6 +18,7 @@ import 'package:halaqaty_mobile/features/notifications/application/notification_
 import 'package:halaqaty_mobile/features/notifications/domain/notification_models.dart';
 import 'package:halaqaty_mobile/features/notifications/presentation/notification_destination.dart';
 import 'package:halaqaty_mobile/features/notifications/presentation/notification_foreground_alert.dart';
+import 'package:halaqaty_mobile/features/sessions/presentation/session_room_presence.dart';
 
 import 'firebase_options.dart';
 
@@ -146,7 +147,8 @@ class _MyAppState extends ConsumerState<MyApp> {
     final router = _router;
     if (router != null &&
         (notification == null ||
-            !openNotificationDestination(router, notification))) {
+            !openNotificationDestination(router, notification,
+                isInLiveRoom: ref.read(isInLiveRoomProvider)()))) {
       router.go('/notifications');
     }
     ref.read(notificationFcmControllerProvider.notifier).consumeOpen();

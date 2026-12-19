@@ -28,6 +28,8 @@ import 'package:halaqaty_mobile/features/profile/presentation/profile_screen.dar
 import 'package:halaqaty_mobile/features/progress/presentation/my_progress_screen.dart';
 import 'package:halaqaty_mobile/features/progress/presentation/recitation_detail_screen.dart';
 import 'package:halaqaty_mobile/features/scheduling/application/calendar_controller.dart';
+import 'package:halaqaty_mobile/features/sessions/application/session_room_controller.dart';
+import 'package:halaqaty_mobile/features/sessions/presentation/session_room_screen.dart';
 import 'package:halaqaty_mobile/features/scheduling/data/calendar_api_client.dart';
 import 'package:halaqaty_mobile/main.dart';
 import 'package:halaqaty_mobile/features/notifications/application/notification_fcm_controller.dart';
@@ -35,6 +37,9 @@ import 'package:halaqaty_mobile/features/notifications/application/notification_
 import 'package:halaqaty_mobile/features/notifications/presentation/notification_history_screen.dart';
 import 'package:halaqaty_mobile/features/notifications/domain/notification_models.dart';
 import 'package:halaqaty_mobile/features/circles/presentation/circle_invitation_inbox_screen.dart';
+
+import 'helpers/fake_session_media.dart';
+import 'helpers/fake_session_room.dart';
 
 class _TestNotificationHistory extends StateNotifier<NotificationHistoryState>
     implements NotificationHistoryController {
@@ -246,6 +251,7 @@ Future<void> _pumpApp(
   NotificationFcmController? notificationFcm,
   _TestNotificationHistory? notificationHistory,
   bool reducedMotion = false,
+  List<Override> overrides = const [],
 }) {
   final apiClient = circleApiClient ?? _TestCircleApiClient();
   return tester.pumpWidget(
@@ -285,6 +291,7 @@ Future<void> _pumpApp(
         calendarControllerProvider.overrideWith(
           (_) => calendarController ?? _TestCalendarController(),
         ),
+        ...overrides,
       ],
       child: reducedMotion
           ? const MediaQuery(
@@ -436,6 +443,73 @@ void main() {
     await tester.tap(find.byKey(const Key('progressBack')));
     await tester.pumpAndSettle();
     expect(find.byType(HomeScreen), findsOneWidget);
+  });
+
+  testWidgets('a grade push stays in a live room, and opens once it is left',
+      (tester) async {
+    const id = '11111111-1111-1111-1111-111111111111';
+    final taps = StreamController<RemoteMessage>.broadcast();
+    addTearDown(taps.close);
+    final fcm = NotificationFcmController(
+      foregroundMessages: const Stream.empty(),
+      openTaps: taps.stream,
+      initialMessage: () async => null,
+    );
+    final history = _TestNotificationHistory()
+      ..lookupItem = NotificationItem(
+          id: id,
+          type: 'grade_posted',
+          title: '',
+          body: '',
+          source: const NotificationSourceRef(
+              type: 'recitation_log', id: 'recitation-9'),
+          createdAt: DateTime.utc(2026),
+          isRead: false)
+      ..barrier.complete(true);
+    final media = FakeMicrophoneMedia();
+    final realtime = FakeRoomRealtime();
+    await _pumpApp(
+        tester,
+        _TestAuthController(const AuthState(
+            status: AuthStatus.authenticated, sessionId: 'account-a')),
+        notificationFcm: fcm,
+        notificationHistory: history,
+        overrides: [
+          sessionRoomControllerProvider(roomSessionId).overrideWith((_) =>
+              fakeRoomController(
+                  api: FakeRoomApi(),
+                  media: media,
+                  permission: FakeMicrophonePermission(),
+                  realtime: realtime)),
+        ]);
+    await tester.pumpAndSettle();
+    unawaited(Navigator.of(tester.element(find.byType(HomeScreen))).push(
+        MaterialPageRoute<void>(
+            builder: (_) =>
+                const SessionRoomScreen(sessionId: roomSessionId))));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('sessionRoomPrimaryAction')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('sessionRoomMicrophone')));
+    await tester.pumpAndSettle();
+
+    taps.add(const RemoteMessage(data: {'notification_id': id}));
+    await tester.pumpAndSettle();
+    expect(history.calls, [id], reason: 'the notice is still marked read');
+    expect(fcm.state.pendingOpen, isNull);
+    expect(find.byType(RecitationDetailScreen), findsNothing);
+    expect(media.microphoneEnabled.value, isTrue,
+        reason: 'the room was never covered');
+    realtime.emit(speakRequest('event-1'));
+    await tester.pump();
+    expect(find.byKey(const Key('speakRequestBanner')).hitTestable(), findsOne);
+
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(media.isConnected, isFalse);
+    taps.add(const RemoteMessage(data: {'notification_id': id}));
+    await tester.pumpAndSettle();
+    expect(find.byType(RecitationDetailScreen), findsOneWidget);
   });
 
   testWidgets('My progress opens from Home and from Profile, and Back returns',

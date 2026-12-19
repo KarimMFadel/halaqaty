@@ -413,6 +413,12 @@ class SessionRoomController extends StateNotifier<SessionRoomState> {
     if (state.isMicrophoneOn) dismissSpeakRequest();
   }
 
+  /// Whether this person is in the session, or entering it.
+  bool get isInLiveSession =>
+      state.isAudioLive ||
+      state.status == SessionRoomStatus.loading ||
+      state.status == SessionRoomStatus.connected;
+
   /// Whether the microphone is open or about to open.
   bool get isMicrophoneActive =>
       state.isMicrophoneOn || state.isMicrophonePending;

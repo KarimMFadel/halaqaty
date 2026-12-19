@@ -34,6 +34,10 @@
 
 - [X] T017 Confirm the F-003 grade-visibility branch (PR 29, migration `000024`) is merged
 - [ ] T018 Merge `contracts/progress.openapi.yaml` and the remaining cross-feature changes into `docs/contracts/openapi.yaml`, replacing the draft F-007 schemas; run `make api-lint`
+  - Merged: the paths whose draft F-007 schemas were replaced, with everything they use.
+  - Open for phase 4: `/progress/former-circles`, and under `/circles/{circleId}/progress/{userId}`: `sessions`, `stats`, `surahs/{surahId}`, and its `assessments`.
+  - Open for phase 5: excuse paths and schemas, attendance `display_name` and supervisor correction, the calendar fields, and the two notification types.
+  - Open for phase 6: `/students/me/progress/divisions`, the circle `divisions` path, and `/quran/divisions`.
 - [ ] T019 [P] Update the schema and progress access sections of `docs/engineering/architecture/ARCHITECTURE.md`
 - [ ] T020 [P] Write failing integration tests for staff periods in `backend/tests/integration/progress_staff_periods_test.go`: insert, delete, role change, rejoin, lock wait, backfill evidence, and down-migration refusal
 - [ ] T021 Add `backend/migrations/000025_progress_history.up.sql` and `.down.sql`: staff periods, trigger, backfill, grade changes, assessments, read indexes

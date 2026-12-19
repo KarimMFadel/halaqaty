@@ -1,7 +1,10 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:halaqaty_mobile/features/progress/application/progress_load_controller.dart';
+import 'package:halaqaty_mobile/features/progress/application/progress_providers.dart';
 
 import 'progress_test_app.dart';
 
@@ -288,6 +291,16 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('progressLeave')), findsOneWidget);
       expect(visibleText('أحمد'), findsNothing);
+      // The screens below are hidden, so look at the data they still hold.
+      final held = ProviderScope.containerOf(
+              tester.element(find.byKey(const Key('progressLeave'))))
+          .read(sessionsProvider((
+        scope: (studentId: 'ahmad', circleId: 'fajr', allCircles: false),
+        practicedOnly: false,
+      )));
+      expect(held.pages, isEmpty);
+      expect(held.failure, ProgressFailure.unavailable,
+          reason: 'dropped, not loading again');
 
       await tester.tap(find.byKey(const Key('progressBack')));
       await tester.pumpAndSettle();

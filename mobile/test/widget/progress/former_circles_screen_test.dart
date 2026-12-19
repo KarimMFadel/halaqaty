@@ -49,6 +49,7 @@ void main() {
       await _open(tester, 'progressTab-$tab');
       expect(visibleText(_readOnly), findsOneWidget);
       expect(find.byKey(const Key('progressScope-all')), findsNothing);
+      expect(visibleText('حلقة الفجر فقط'), findsNothing);
     }
     // The last full week and the month both end by the day access ended.
     expect(find.text('آخر أسبوع كامل'), findsNWidgets(2));

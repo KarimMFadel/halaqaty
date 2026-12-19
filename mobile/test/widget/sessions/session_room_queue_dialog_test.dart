@@ -2,8 +2,8 @@ import 'dart:async';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:halaqaty_mobile/features/sessions/application/media_session.dart';
 import 'package:halaqaty_mobile/features/sessions/application/queue_controller.dart';
@@ -199,7 +199,10 @@ void main() {
       (
         'Visibility',
         'All participants',
-        ['Managers and student', 'All participants']
+        [
+          'Teachers, supervisors and the graded student',
+          'All participants',
+        ]
       ),
       (
         'Correction',
@@ -250,9 +253,79 @@ void main() {
     await tester.tap(control);
     await tester.pumpAndSettle();
 
-    expect(find.text('المديرون والطالب'), findsWidgets);
+    expect(find.text('ظهور التقييم والملاحظات'), findsWidgets);
+    expect(find.text('المعلم والمشرف والطالب صاحب التقييم'), findsWidgets);
     expect(find.text('جميع المشاركين'), findsWidgets);
     expect(find.text('المديرون فقط'), findsNothing);
+  });
+
+  for (final (direction, openLabel, choiceLabel) in [
+    (
+      TextDirection.ltr,
+      'Queue policy',
+      'Teachers, supervisors and the graded student'
+    ),
+    (
+      TextDirection.rtl,
+      SessionUiLabels.queuePolicy,
+      'المعلم والمشرف والطالب صاحب التقييم'
+    ),
+  ]) {
+    testWidgets('small phones show the whole visibility choice ($direction)',
+        (tester) async {
+      final fixture = await _pumpManagerRoom(
+        tester,
+        direction: direction,
+        surfaceSize: const Size(320, 640),
+      );
+      addTearDown(fixture.queue.dispose);
+      await tester.ensureVisible(find.bySemanticsLabel(openLabel));
+      await tester.tap(find.bySemanticsLabel(openLabel));
+      await tester.pumpAndSettle();
+
+      // find.text also matches clipped text, so compare the painted height
+      // with the height the wrapped label needs.
+      final label = tester.renderObject<RenderParagraph>(
+        find.descendant(
+          of: find.byKey(const Key('queuePolicyVisibility')),
+          matching: find.text(choiceLabel),
+        ),
+      );
+      expect(
+        label.size.height,
+        greaterThanOrEqualTo(label.getMinIntrinsicHeight(label.size.width)),
+      );
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('policy editor stays usable with an unlisted visibility value',
+      (tester) async {
+    final fixture = await _pumpManagerRoom(
+      tester,
+      surfaceSize: const Size(320, 900),
+      visibilityPolicy: 'future_value',
+    );
+    addTearDown(fixture.queue.dispose);
+
+    await tester.ensureVisible(find.bySemanticsLabel('Queue policy'));
+    await tester.tap(find.bySemanticsLabel('Queue policy'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.text('Choose'), findsOneWidget);
+
+    // Editing another field must not overwrite the value this build lacks.
+    await tester.tap(find.byKey(const Key('queuePolicyOptOut')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Auto approve').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+
+    final policy = fixture.queue.state.queue!.policy;
+    expect(policy.optOut, 'auto_approve');
+    expect(policy.gradeVisibility, 'future_value');
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('Arabic policy editor saves an approved choice', (tester) async {
@@ -572,11 +645,13 @@ Future<_ManagerRoomFixture> _pumpManagerRoom(
   Size surfaceSize = const Size(1000, 1000),
   bool prepared = false,
   bool isManager = true,
+  String visibilityPolicy = 'managers_and_student',
 }) async {
   await tester.binding.setSurfaceSize(surfaceSize);
   addTearDown(() => tester.binding.setSurfaceSize(null));
   final realtime = _EmptyRealtimeClient();
-  final api = _DialogQueueApi(prepared: prepared);
+  final api = _DialogQueueApi(prepared: prepared)
+    ..visibilityPolicy = visibilityPolicy;
   final queue = QueueController(
     api,
     () async => (token: 'token', sessionId: 'backend-session'),

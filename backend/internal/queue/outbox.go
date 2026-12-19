@@ -360,15 +360,16 @@ func (p *RealtimeOutboxProjector) deliverGradeSubmitted(ctx context.Context, top
 	if policy.Policy.GradeVisibility == GradeVisibilityAllParticipants {
 		return p.hub.Broadcast(topic, event.EventID, envelope)
 	}
+	entry, ok := queueEntry(state, event.ResourceID)
+	if !ok {
+		return errors.New("queue grade submitted resource is unavailable")
+	}
 	// Managers and the graded student always receive the grade (ADR-018).
 	recipients, err := p.repo.SessionManagerIDs(ctx, event.SessionID)
 	if err != nil {
 		return err
 	}
-	if studentID := metadataString(metadata, "student_id"); studentID != "" {
-		recipients = append(recipients, studentID)
-	}
-	for _, recipientID := range recipients {
+	for _, recipientID := range append(recipients, entry.StudentID) {
 		if err := p.hub.SendToUser(topic, recipientID, event.EventID, envelope); err != nil {
 			return err
 		}

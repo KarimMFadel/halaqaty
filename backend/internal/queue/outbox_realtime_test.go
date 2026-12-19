@@ -355,13 +355,10 @@ func TestRealtimeOutboxProjector_GradeSubmittedRecipients(t *testing.T) {
 			other := outboxRealtimeConnect(t, server, tickets, otherID, sessionID)
 			defer func() { _ = other.Close() }()
 
-			metadata, err := json.Marshal(map[string]string{"student_id": gradedID})
-			if err != nil {
-				t.Fatal(err)
-			}
+			// Metadata names no student: the committed entry decides who was graded.
 			event := OutboxEvent{
 				EventID: uuid.NewString(), SessionID: sessionID, RoundID: round.ID, ResourceID: &entry.ID,
-				EventType: realtime.EventQueueGradeSubmitted, RoundVersion: state.Round.Version, EventMetadata: metadata,
+				EventType: realtime.EventQueueGradeSubmitted, RoundVersion: state.Round.Version, EventMetadata: json.RawMessage(`{}`),
 			}
 			if err := projector.ProjectAndDeliver(ctx, event); err != nil {
 				t.Fatalf("deliver grade: %v", err)

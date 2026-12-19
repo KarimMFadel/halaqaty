@@ -1,0 +1,229 @@
+//go:build integration
+
+package queue
+
+import (
+	"context"
+	"encoding/json"
+	"net/http/httptest"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/gorilla/websocket"
+
+	"github.com/KarimMFadel/halaqaty/backend/internal/realtime"
+)
+
+// membershipDeliveryFixture holds one live session whose teacher, graded
+// student, and other student are all subscribed to the session topic.
+type membershipDeliveryFixture struct {
+	repo                         *Repository
+	hub                          *realtime.Hub
+	projector                    *RealtimeOutboxProjector
+	topic                        realtime.Topic
+	circleID, sessionID          string
+	teacherID, gradedID, otherID string
+	round                        Round
+	conns                        map[string]*websocket.Conn
+}
+
+func newMembershipDeliveryFixture(t *testing.T, policy GradeVisibility) *membershipDeliveryFixture {
+	t.Helper()
+	repo := newQueueRepository(t)
+	f := &membershipDeliveryFixture{repo: repo, conns: map[string]*websocket.Conn{}}
+	f.teacherID = qSeedUser(t, repo, "delivery-teacher")
+	f.gradedID = qSeedUser(t, repo, "delivery-graded")
+	f.otherID = qSeedUser(t, repo, "delivery-other")
+	f.circleID = qSeedCircle(t, repo, f.teacherID)
+	qSeedMember(t, repo, f.circleID, f.teacherID, "teacher", time.Now().UTC())
+	qSeedMember(t, repo, f.circleID, f.gradedID, "student", time.Now().UTC())
+	qSeedMember(t, repo, f.circleID, f.otherID, "student", time.Now().UTC())
+	f.sessionID = qInsertSession(t, repo, f.circleID, f.teacherID, string(policy))
+	f.round = qCreateRound(t, repo, f.sessionID, f.teacherID, "active", []string{f.gradedID, f.otherID})
+	var err error
+	if f.topic, err = realtime.NewSessionTopic(f.sessionID); err != nil {
+		t.Fatal(err)
+	}
+
+	tickets := realtime.NewTicketService(outboxRealtimeTicketReader{circleID: f.circleID})
+	f.hub = realtime.NewHub(tickets, outboxRealtimeAuthorizer{allowed: map[string]bool{
+		f.teacherID: true, f.gradedID: true, f.otherID: true,
+	}})
+	f.projector = NewRealtimeOutboxProjector(repo, f.hub)
+	f.hub.RegisterSessionEventProvider(f.projector.QueueState)
+	server := httptest.NewServer(f.hub)
+	t.Cleanup(server.Close)
+	for _, userID := range []string{f.teacherID, f.gradedID, f.otherID} {
+		conn := outboxRealtimeConnect(t, server, tickets, userID, f.sessionID)
+		t.Cleanup(func() { _ = conn.Close() })
+		f.conns[userID] = conn
+	}
+	return f
+}
+
+// removeMember applies the same row deletion as DELETE
+// /circles/{id}/members/{userId} while the member's socket stays subscribed.
+func (f *membershipDeliveryFixture) removeMember(t *testing.T, userID string) {
+	t.Helper()
+	tag, err := f.repo.pool.Exec(context.Background(),
+		`DELETE FROM circle_members WHERE circle_id = $1::uuid AND user_id = $2::uuid`, f.circleID, userID)
+	if err != nil || tag.RowsAffected() != 1 {
+		t.Fatalf("remove member: rows=%d err=%v", tag.RowsAffected(), err)
+	}
+}
+
+// receivedTypes returns the event types queued for userID, in order. A marker
+// sent last on the same FIFO connection bounds the read without a timeout.
+func (f *membershipDeliveryFixture) receivedTypes(t *testing.T, userID string) []string {
+	t.Helper()
+	const marker = "test.marker"
+	if err := f.hub.SendToUser(f.topic, userID, uuid.NewString(), map[string]any{"type": marker}); err != nil {
+		t.Fatalf("send marker: %v", err)
+	}
+	var types []string
+	for {
+		eventType, _ := outboxRealtimeRead(t, f.conns[userID])["type"].(string)
+		if eventType == marker {
+			return types
+		}
+		types = append(types, eventType)
+	}
+}
+
+func (f *membershipDeliveryFixture) assertReceived(t *testing.T, want map[string][]string) {
+	t.Helper()
+	for userID, wantTypes := range want {
+		got := f.receivedTypes(t, userID)
+		if len(got) != len(wantTypes) {
+			t.Fatalf("user %s received %v, want %v", userID, got, wantTypes)
+		}
+		for i := range got {
+			if got[i] != wantTypes[i] {
+				t.Fatalf("user %s received %v, want %v", userID, got, wantTypes)
+			}
+		}
+	}
+}
+
+func (f *membershipDeliveryFixture) gradeEvent(t *testing.T) OutboxEvent {
+	t.Helper()
+	qCompleteEntry(t, f.repo, f.round, f.teacherID, GradeGood, "private note")
+	state, err := f.repo.LoadQueueState(context.Background(), f.round.ID, Viewer{IsManager: true})
+	if err != nil {
+		t.Fatalf("load queue state: %v", err)
+	}
+	for _, entry := range state.Entries {
+		if entry.StudentID != f.gradedID {
+			continue
+		}
+		metadata, err := json.Marshal(map[string]string{"student_id": f.gradedID})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return OutboxEvent{
+			EventID: uuid.NewString(), SessionID: f.sessionID, RoundID: f.round.ID, ResourceID: &entry.ID,
+			EventType: realtime.EventQueueGradeSubmitted, RoundVersion: state.Round.Version, EventMetadata: metadata,
+		}
+	}
+	t.Fatal("graded entry not found")
+	return OutboxEvent{}
+}
+
+// Grades and notes must follow current circle membership, not the membership
+// that existed when the socket subscribed. Delivering twice also proves
+// redelivery stays deduplicated for the recipients who remain.
+func TestRealtimeOutboxProjector_GradeSubmittedRequiresCurrentMembership(t *testing.T) {
+	grade := []string{realtime.EventQueueGradeSubmitted}
+	for _, tc := range []struct {
+		name   string
+		policy GradeVisibility
+		remove func(*membershipDeliveryFixture) string
+		want   func(*membershipDeliveryFixture) map[string][]string
+	}{
+		{
+			name: "removed graded student under managers_and_student", policy: GradeVisibilityManagersAndStudent,
+			remove: func(f *membershipDeliveryFixture) string { return f.gradedID },
+			want: func(f *membershipDeliveryFixture) map[string][]string {
+				return map[string][]string{f.teacherID: grade, f.gradedID: nil, f.otherID: nil}
+			},
+		},
+		{
+			name: "removed other student under all_participants", policy: GradeVisibilityAllParticipants,
+			remove: func(f *membershipDeliveryFixture) string { return f.otherID },
+			want: func(f *membershipDeliveryFixture) map[string][]string {
+				return map[string][]string{f.teacherID: grade, f.gradedID: grade, f.otherID: nil}
+			},
+		},
+		{
+			name: "no removal under managers_and_student", policy: GradeVisibilityManagersAndStudent,
+			want: func(f *membershipDeliveryFixture) map[string][]string {
+				return map[string][]string{f.teacherID: grade, f.gradedID: grade, f.otherID: nil}
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newMembershipDeliveryFixture(t, tc.policy)
+			event := f.gradeEvent(t)
+			if tc.remove != nil {
+				f.removeMember(t, tc.remove(f))
+			}
+			for attempt := 1; attempt <= 2; attempt++ {
+				if err := f.projector.ProjectAndDeliver(context.Background(), event); err != nil {
+					t.Fatalf("deliver attempt %d: %v", attempt, err)
+				}
+			}
+			f.assertReceived(t, tc.want(f))
+		})
+	}
+}
+
+// The remaining session-topic events carry no grade, but REST denies them to a
+// removed member too: the broadcast and the member's own captured prompt.
+func TestRealtimeOutboxProjector_QueueEventsRequireCurrentMembership(t *testing.T) {
+	ctx := context.Background()
+	f := newMembershipDeliveryFixture(t, GradeVisibilityManagersAndStudent)
+	turns := NewTurnService(f.repo)
+	advanced, err := turns.Advance(ctx, f.round.ID, f.round.Version)
+	if err != nil {
+		t.Fatalf("advance: %v", err)
+	}
+	if _, err := turns.Start(ctx, *advanced.SelectedEntryID, 1); err != nil {
+		t.Fatalf("start: %v", err)
+	}
+	events, err := f.repo.ClaimDueOutboxEvents(ctx, 10)
+	if err != nil || len(events) != 2 {
+		t.Fatalf("claim outbox events: got %d, err=%v, want 2", len(events), err)
+	}
+	f.removeMember(t, f.gradedID)
+	for _, event := range events {
+		if err := f.projector.ProjectAndDeliver(ctx, event); err != nil {
+			t.Fatalf("deliver %s: %v", event.EventType, err)
+		}
+	}
+	f.assertReceived(t, map[string][]string{
+		f.teacherID: {realtime.EventQueueAdvanced, realtime.EventQueueEntryUpdated},
+		f.gradedID:  nil,
+		f.otherID:   {realtime.EventQueueAdvanced, realtime.EventQueueNextSoon, realtime.EventQueueEntryUpdated},
+	})
+}
+
+// A failed membership read must surface as an error so the outbox retries; if
+// it were treated as a denial, the event would be marked delivered and lost.
+func TestRealtimeOutboxProjector_MembershipReadFailureIsNotADenial(t *testing.T) {
+	f := newMembershipDeliveryFixture(t, GradeVisibilityManagersAndStudent)
+	canceled, cancel := context.WithCancel(context.Background())
+	cancel()
+	authorize := f.projector.authorizeCurrentMember(f.sessionID, func(Viewer) bool { return true })
+	delivery := realtime.AuthorizedDelivery{EventID: uuid.NewString(), Payload: map[string]any{"type": "test.event"}, Authorize: authorize}
+	if err := f.hub.BroadcastAuthorized(canceled, f.topic, delivery); err == nil {
+		t.Fatal("membership read failure: got nil error, want retryable error")
+	}
+	f.assertReceived(t, map[string][]string{f.teacherID: nil, f.gradedID: nil, f.otherID: nil})
+
+	if err := f.hub.BroadcastAuthorized(context.Background(), f.topic, delivery); err != nil {
+		t.Fatalf("retry delivery: %v", err)
+	}
+	want := []string{"test.event"}
+	f.assertReceived(t, map[string][]string{f.teacherID: want, f.gradedID: want, f.otherID: want})
+}

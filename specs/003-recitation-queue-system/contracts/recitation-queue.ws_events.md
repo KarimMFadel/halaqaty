@@ -24,6 +24,8 @@ version instead.
 
 Delivery is at-least-once (initial attempt plus 5 exponential-backoff retries, then parked for operator replay — never silently dropped). Clients deduplicate by `event_id`, ignore a version not newer than their snapshot, and re-fetch on a version gap. Events never contain a media credential, media endpoint, room reference, provider identifier, or URL carrying media material. F-003 emits no FCM payloads; F-008 may later project these durable event IDs through Firebase.
 
+Subscribing to the topic never grants later delivery. For every event projected from the queue outbox, the server checks the recipient's current circle membership at delivery, and current grade visibility for `queue.grade_submitted`. A member removed from the circle receives no further queue events, even on an open connection. If the check itself fails, delivery is retried through the outbox.
+
 ## Broadcast events
 
 ### `queue.state`

@@ -25,6 +25,8 @@ const (
 	ErrorCodeValidationFailed = "ERR_VALIDATION_FAILED"
 	// ErrorCodeConflict is returned when a request conflicts with an existing resource.
 	ErrorCodeConflict = "ERR_CONFLICT"
+	// ErrorCodeCircleSessionActive is returned when archiving a circle that still has an active session (409).
+	ErrorCodeCircleSessionActive = "ERR_CIRCLE_SESSION_ACTIVE"
 	// ErrorCodeNotFound is returned when a referenced resource does not exist.
 	ErrorCodeNotFound = "ERR_NOT_FOUND"
 	// ErrorCodeInternalServerError is returned when an unexpected server error occurs.

@@ -72,9 +72,9 @@
 - [X] T039 [US3] Implement statistics in `backend/internal/progress/statistics.go` and its queries
 - [X] T040 [US4] Implement circle summary, insights, student view, and former circles in `backend/internal/progress/`
 - [X] T041 [US4] Implement assessments with idempotency and role checks in `backend/internal/progress/assessments.go`
-- [ ] T042 [P] [US3] Write failing Flutter tests for statistics and staff screens under `mobile/test/widget/progress/`
-- [ ] T043 [US3] Build the statistics tab in `mobile/lib/features/progress/`
-- [ ] T044 [US4] Build Circle progress, Student progress, assessments, and Former circles, with entries from circle detail and profile
+- [X] T042 [P] [US3] Write failing Flutter tests for statistics and staff screens under `mobile/test/widget/progress/`
+- [X] T043 [US3] Build the statistics tab in `mobile/lib/features/progress/`
+- [X] T044 [US4] Build Circle progress, Student progress, assessments, and Former circles, with entries from circle detail and profile
 - [X] T045 [US4] Run `EXPLAIN ANALYZE` with 500 recitations and with 200 students for a year; record the results
   - Local PostgreSQL 16 in Docker, 2026-12-19, `ANALYZE` run first. One student with 500 recitations; three circles of 200 students, each with 156 sessions over a year (31,356 attendance rows in the measured one). Times are for the resolver plus the reader in Go over 10 runs, without HTTP. Target: 500 ms.
   - Student with 500 recitations, mean / worst: map 32 / 52 ms, sessions 29 / 38 ms, Surah detail 19 / 22 ms, statistics 17 / 21 ms, assessment 12 / 19 ms.

@@ -278,7 +278,10 @@ progress/practice record result; skip and approved opt-out must result in none.
   pushes for that session, including their own grade there, even while still a
   circle member; losing the connection is not a removal. Once a circle is
   archived, live queue events stop for everyone, including on open
-  connections, while members keep their existing REST reads. A grade records
+  connections, and every queue and grade change is refused (rounds, turns,
+  order, entries, grades, policy, and opt-outs), including a repeated
+  idempotency key, while members keep their existing REST reads. Automatic
+  round finalization when a session ends is not affected. A grade records
   pedagogical assessment and MUST NOT prevent an authorized manager from
   advancing, resetting, or ending the session.
 - **FR-008**: Only a completed queue entry MAY create a durable

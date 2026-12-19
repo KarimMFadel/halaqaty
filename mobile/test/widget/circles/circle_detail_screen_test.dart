@@ -12,6 +12,7 @@ import 'package:halaqaty_mobile/features/circles/presentation/circle_detail_scre
 import 'package:halaqaty_mobile/features/circles/presentation/circle_management_screen.dart';
 import 'package:halaqaty_mobile/features/circles/presentation/circle_members_screen.dart';
 import 'package:halaqaty_mobile/features/circles/presentation/circle_retirement_screen.dart';
+import 'package:halaqaty_mobile/features/progress/presentation/circle_progress_screen.dart';
 
 import '../../helpers/stub_auth_notifier.dart';
 
@@ -389,6 +390,54 @@ void main() {
 
     expect(find.byType(CircleMembersScreen), findsOneWidget);
   });
+
+  for (final (role, isArchived, opensProgress) in [
+    (CircleRole.teacher, false, true),
+    (CircleRole.supervisor, true, true),
+    (CircleRole.student, false, false),
+  ]) {
+    testWidgets(
+        'CircleDetailScreen: progress is open to ${role.name}: $opensProgress',
+        (tester) async {
+      tester.view.physicalSize = const Size(800, 1600);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            authControllerProvider.overrideWith((_) => StubAuthNotifier()),
+            circleDetailProvider('circle-1')
+                .overrideWith((_) async => _circle(isArchived: isArchived)),
+            circleMembersProvider('circle-1').overrideWith(
+              (_) async => [
+                CircleMember(
+                  userId: 'user-1',
+                  displayName: 'Member',
+                  role: role,
+                  joinedAt: DateTime.utc(2026, 8, 1),
+                ),
+              ],
+            ),
+          ],
+          child: const MaterialApp(
+            home: CircleDetailScreen(
+                circleId: 'circle-1', currentUserId: 'user-1'),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final entry = find.byKey(const Key('openCircleProgress'));
+      expect(entry, opensProgress ? findsOneWidget : findsNothing);
+      if (!opensProgress) return;
+      await tester.tap(entry);
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      final screen = tester
+          .widget<CircleProgressScreen>(find.byType(CircleProgressScreen));
+      expect((screen.circleId, screen.circleName), ('circle-1', 'Circle'));
+    });
+  }
 
   testWidgets('CircleDetailScreen: management and retirement are reachable',
       (tester) async {

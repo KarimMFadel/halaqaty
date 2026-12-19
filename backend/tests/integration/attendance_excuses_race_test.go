@@ -14,9 +14,9 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// whileBlocked runs a request that must wait for the open change, then runs
-// meanwhile, commits the change, and returns the response.
-func (a *excuseAPI) whileBlocked(change func(tx pgx.Tx), request func() *httptest.ResponseRecorder, meanwhile ...func()) *httptest.ResponseRecorder {
+// whileBlocked runs a request that must wait for the open change, then finishes
+// and commits the change, and returns the response.
+func (a *excuseAPI) whileBlocked(change func(tx pgx.Tx), request func() *httptest.ResponseRecorder, finish ...func(tx pgx.Tx)) *httptest.ResponseRecorder {
 	a.t.Helper()
 	ctx := context.Background()
 	tx, err := a.Pool.Begin(ctx)
@@ -32,8 +32,8 @@ func (a *excuseAPI) whileBlocked(change func(tx pgx.Tx), request func() *httptes
 	done := make(chan *httptest.ResponseRecorder, 1)
 	go func() { done <- request() }()
 	a.waitUntilBlockedBy(a.t, backend, done)
-	for _, run := range meanwhile {
-		run()
+	for _, step := range finish {
+		step(tx)
 	}
 	if err := tx.Commit(ctx); err != nil {
 		a.t.Fatal(err)
@@ -174,29 +174,6 @@ func TestExcuseRace_DecisionRefusesAnEditCommittedWhileItWaited(t *testing.T) {
 	}
 }
 
-// A whole session can pass while a decision waits for an account. The approval
-// must then correct the finalized absence itself.
-func TestExcuseRace_ApprovalAfterTheOccurrenceStartedAndEnded(t *testing.T) {
-	a := newExcuseAPI(t)
-	schedule := a.mondays()
-	request := a.submit(dateTarget(schedule, excuseMonday))
-	// Accounts are locked in ID order. The lowest ID waits before the decision
-	// holds the teacher's account, which starting the session needs.
-	reviewer := "00000000-0000-0000-0000-000000000001"
-	a.Exec(`INSERT INTO users (id, firebase_uid, email) VALUES ($1::uuid, 'first-reviewer', 'first-reviewer@example.test')`, reviewer)
-	a.Join(a.circle, reviewer, "supervisor")
-	var session string
-	rec := a.whileBlocked(a.changeIn(`SELECT 1 FROM users WHERE id = $1::uuid FOR UPDATE`, reviewer), func() *httptest.ResponseRecorder {
-		return a.tryDecide(reviewer, request.ID, "approved", request.Version)
-	}, func() {
-		session = a.startOccurrence(schedule, excuseMonday)
-		a.end(session)
-		a.expectEffective(session, "absent")
-	})
-	a.expect(rec, http.StatusOK)
-	a.expectEffective(session, "excused")
-}
-
 func TestExcuseRace_ConcurrentSubmissionsCreateOneRequest(t *testing.T) {
 	a := newExcuseAPI(t)
 	target := dateTarget(a.mondays(), excuseMonday)
@@ -293,8 +270,35 @@ func TestExcuseRace_WriteDuringAnOccurrenceStartUsesTheNewSession(t *testing.T) 
 	}
 }
 
-// A starting session locks the circle before the session row, the opposite of
-// a decision. PostgreSQL cancels the decision, which must succeed on its retry.
+// Session start locks the circle and then the session. A write that waits for
+// the circle must not hold the session, or PostgreSQL could cancel the start.
+func TestExcuseRace_WritesLockTheCircleBeforeTheSession(t *testing.T) {
+	for _, write := range []string{"submit", "edit", "decision", "correction"} {
+		t.Run(write, func(t *testing.T) {
+			a := newExcuseAPI(t)
+			session := a.endedSession()
+			request := a.submit(sessionTarget(session))
+			rec := a.whileBlocked(a.changeIn(`SELECT 1 FROM circles WHERE id = $1::uuid FOR UPDATE`, a.circle), func() *httptest.ResponseRecorder {
+				switch write {
+				case "submit":
+					return a.trySubmit(a.classmate, sessionTarget(session), "Ill")
+				case "edit":
+					return a.tryEdit(a.student, request.ID, "Edited", request.Version)
+				case "decision":
+					return a.tryDecide(a.teacher, request.ID, "approved", request.Version)
+				default:
+					return a.send(a.teacher, http.MethodPatch, "/sessions/"+session+"/attendance/"+a.student, map[string]any{"status": "late", "reason": "Late"})
+				}
+			}, a.changeIn(`SELECT 1 FROM sessions WHERE id = $1::uuid FOR UPDATE NOWAIT`, session))
+			if rec.Code != http.StatusOK && rec.Code != http.StatusCreated {
+				t.Fatalf("%s after the start = %d, body %s", write, rec.Code, rec.Body.String())
+			}
+		})
+	}
+}
+
+// Removing a member locks the user before the circle, the opposite of a
+// decision. PostgreSQL cancels the decision, which must succeed on its retry.
 func TestExcuseRace_DecisionsRetryOnceAfterADeadlock(t *testing.T) {
 	ctx := context.Background()
 	for _, write := range []string{"decision", "correction"} {
@@ -302,13 +306,13 @@ func TestExcuseRace_DecisionsRetryOnceAfterADeadlock(t *testing.T) {
 			a := newExcuseAPI(t)
 			session := a.endedSession()
 			request := a.submit(sessionTarget(session))
-			start, err := a.Pool.Begin(ctx)
+			removal, err := a.Pool.Begin(ctx)
 			if err != nil {
 				t.Fatal(err)
 			}
-			defer func() { _ = start.Rollback(ctx) }()
+			defer func() { _ = removal.Rollback(ctx) }()
 			var backend int
-			if err := start.QueryRow(ctx, `SELECT pg_backend_pid() FROM circles WHERE id=$1::uuid FOR UPDATE`, a.circle).Scan(&backend); err != nil {
+			if err := removal.QueryRow(ctx, `SELECT pg_backend_pid() FROM users WHERE id=$1::uuid FOR UPDATE`, a.teacher).Scan(&backend); err != nil {
 				t.Fatal(err)
 			}
 			done := make(chan *httptest.ResponseRecorder, 1)
@@ -321,10 +325,10 @@ func TestExcuseRace_DecisionsRetryOnceAfterADeadlock(t *testing.T) {
 			}()
 			a.waitUntilBlockedBy(t, backend, done)
 			deadlocks := a.count(`SELECT deadlocks FROM pg_stat_database WHERE datname=current_database()`)
-			if _, err := start.Exec(ctx, `SELECT id FROM sessions WHERE id=$1::uuid FOR UPDATE`, session); err != nil {
-				t.Fatalf("the starting side was cancelled instead: %v", err)
+			if _, err := removal.Exec(ctx, `SELECT id FROM circles WHERE id=$1::uuid FOR UPDATE`, a.circle); err != nil {
+				t.Fatalf("the removing side was cancelled instead: %v", err)
 			}
-			if err := start.Commit(ctx); err != nil {
+			if err := removal.Commit(ctx); err != nil {
 				t.Fatal(err)
 			}
 			a.expect(<-done, http.StatusOK)

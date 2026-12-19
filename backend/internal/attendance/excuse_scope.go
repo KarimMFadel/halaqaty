@@ -47,18 +47,13 @@ func lockExcuseRequestScope(ctx context.Context, tx pgx.Tx, requestID, actorID s
 	return lockExcuseScope(ctx, tx, subject, actorID)
 }
 
-// lockExcuseScope takes the shared locks of every excuse command: the session
-// when one exists, the accounts in ID order, the circle, and the memberships.
-// The circle lock also holds back session starts, schedule edits, membership
-// changes, and archiving until the command commits.
+// lockExcuseScope takes the shared locks of every excuse command: the circle
+// before the session, as session start does, then the accounts in ID order and
+// the memberships. Sharing the circle lock holds back session starts, schedule
+// edits, and archiving until the command commits. Each statement reads after
+// the lock before it, so a session that started meanwhile is found.
 func lockExcuseScope(ctx context.Context, tx pgx.Tx, subject excuseSubject, actorID string) (excuseScope, error) {
 	scope := excuseScope{excuseSubject: subject, openAccounts: map[string]bool{}, roles: map[string]string{}}
-	if err := scope.lockSession(ctx, tx); err != nil {
-		return excuseScope{}, err
-	}
-	if err := scope.lockAccounts(ctx, tx, actorID); err != nil {
-		return excuseScope{}, err
-	}
 	err := tx.QueryRow(ctx, lockExcuseCircleQuery, subject.circleID).Scan(&scope.archived)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return excuseScope{}, ErrExcuseForbidden
@@ -66,10 +61,13 @@ func lockExcuseScope(ctx context.Context, tx pgx.Tx, subject excuseSubject, acto
 	if err != nil {
 		return excuseScope{}, fmt.Errorf("lock excuse circle: %w", err)
 	}
-	if err := scope.lockMembers(ctx, tx, actorID); err != nil {
+	if err := scope.lockSession(ctx, tx); err != nil {
 		return excuseScope{}, err
 	}
-	if err := scope.loadSessionFacts(ctx, tx); err != nil {
+	if err := scope.lockAccounts(ctx, tx, actorID); err != nil {
+		return excuseScope{}, err
+	}
+	if err := scope.lockMembers(ctx, tx, actorID); err != nil {
 		return excuseScope{}, err
 	}
 	return scope, nil
@@ -82,10 +80,14 @@ func (s *excuseScope) lockSession(ctx context.Context, tx pgx.Tx) error {
 	} else {
 		lock = tx.QueryRow(ctx, lockExcuseOccurrenceSessionQuery, s.key.ScheduleID, s.key.Date, s.circleID)
 	}
-	if err := lock.Scan(&s.sessionID); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+	err := lock.Scan(&s.sessionID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
 		return fmt.Errorf("lock excuse session: %w", err)
 	}
-	return nil
+	return s.loadSessionFacts(ctx, tx)
 }
 
 func (s *excuseScope) lockAccounts(ctx context.Context, tx pgx.Tx, actorID string) error {
@@ -115,7 +117,7 @@ func (s *excuseScope) lockMembers(ctx context.Context, tx pgx.Tx, actorID string
 	}); err != nil {
 		return fmt.Errorf("lock excuse memberships: %w", err)
 	}
-	// Read again: the staff may have changed before the circle lock.
+	// Read again: an account may have closed before its lock.
 	if s.reviewers, err = collectIDs(ctx, tx, excuseStaffQuery, s.circleID); err != nil {
 		return fmt.Errorf("list excuse reviewers: %w", err)
 	}
@@ -125,19 +127,6 @@ func (s *excuseScope) lockMembers(ctx context.Context, tx pgx.Tx, actorID string
 // loadSessionFacts also turns the session of a recurring occurrence into its
 // schedule key, so one occurrence has one request.
 func (s *excuseScope) loadSessionFacts(ctx context.Context, tx pgx.Tx) error {
-	if s.sessionID == "" && s.key.SessionID != "" {
-		return nil
-	}
-	if s.sessionID == "" {
-		var started bool
-		if err := tx.QueryRow(ctx, excuseOccurrenceHasSessionQuery, s.key.ScheduleID, s.key.Date, s.circleID).Scan(&started); err != nil {
-			return fmt.Errorf("recheck excuse occurrence: %w", err)
-		}
-		if started {
-			return errOccurrenceStarted
-		}
-		return nil
-	}
 	var scheduleID string
 	var date *time.Time
 	if err := tx.QueryRow(ctx, excuseSessionFactsQuery, s.sessionID).Scan(&s.sessionStatus, &scheduleID, &date, &s.cancelled); err != nil {

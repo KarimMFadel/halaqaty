@@ -3,6 +3,7 @@ import 'package:halaqaty_mobile/features/progress/domain/progress_models.dart';
 import 'package:halaqaty_mobile/features/progress/domain/surah_search.dart';
 import 'package:halaqaty_mobile/features/progress/presentation/progress_labels.dart';
 import 'package:halaqaty_mobile/features/progress/presentation/progress_layout.dart';
+import 'package:halaqaty_mobile/features/progress/presentation/progress_search_field.dart';
 
 /// Lazily built Surah tiles that match [query].
 class QuranMap extends StatelessWidget {
@@ -35,14 +36,11 @@ class QuranMap extends StatelessWidget {
     ];
     if (matches.isEmpty) {
       return SliverToBoxAdapter(
-        child: ProgressMessage(
-          title: labels.text('لا توجد نتائج لهذا البحث', 'No results'),
+        child: ProgressNoResults(
           hint: labels.text(
               'ابحث باسم السورة أو رقمها.', 'Search by Surah name or number.'),
-          action: OutlinedButton(
-            onPressed: onClearSearch,
-            child: Text(labels.text('مسح البحث', 'Clear search')),
-          ),
+          labels: labels,
+          onClear: onClearSearch,
         ),
       );
     }
@@ -152,62 +150,4 @@ class _SurahTile extends StatelessWidget {
       ),
     );
   }
-}
-
-/// Search field that keeps its text in step with [query].
-class SurahSearchField extends StatefulWidget {
-  const SurahSearchField({
-    super.key,
-    required this.query,
-    required this.labels,
-    required this.onChanged,
-  });
-
-  final String query;
-  final ProgressLabels labels;
-  final ValueChanged<String> onChanged;
-
-  @override
-  State<SurahSearchField> createState() => _SurahSearchFieldState();
-}
-
-class _SurahSearchFieldState extends State<SurahSearchField> {
-  late final _text = TextEditingController(text: widget.query);
-
-  @override
-  void didUpdateWidget(SurahSearchField oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (widget.query != _text.text) _text.text = widget.query;
-  }
-
-  @override
-  void dispose() {
-    _text.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => MergeSemantics(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: 4,
-          children: [
-            // Above the field, so large text wraps instead of being cut.
-            ProgressNote(widget.labels.text(
-                'ابحث باسم السورة أو رقمها', 'Search by Surah name or number')),
-            TextField(
-              key: const Key('surahSearch'),
-              controller: _text,
-              onChanged: widget.onChanged,
-              // A focused field scrolls itself back into view on Back from a
-              // Surah, which would lose the student's place in the map.
-              onTapOutside: (_) =>
-                  FocusManager.instance.primaryFocus?.unfocus(),
-              autocorrect: false,
-              textInputAction: TextInputAction.search,
-              decoration: const InputDecoration(prefixIcon: Icon(Icons.search)),
-            ),
-          ],
-        ),
-      );
 }

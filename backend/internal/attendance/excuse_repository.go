@@ -9,10 +9,6 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// errOccurrenceStarted means a recurring occurrence got its session while the
-// transaction waited. The transaction runs again and locks that session.
-var errOccurrenceStarted = errors.New("occurrence started during the excuse transaction")
-
 // ExcuseRepository persists excuse requests and decisions.
 type ExcuseRepository struct {
 	pool               *pgxpool.Pool
@@ -27,16 +23,9 @@ func (r *ExcuseRepository) SetNotificationTransactionWrapper(wrap func(pgx.Tx) p
 	r.wrapNotificationTx = wrap
 }
 
-// transact commits one excuse command. It runs the command again once after a
-// deadlock, and once more when the occurrence started while it waited.
+// transact commits one excuse command, and runs it again once after a deadlock.
 func (r *ExcuseRepository) transact(ctx context.Context, command func(pgx.Tx) (ExcuseRequest, error)) (ExcuseRequest, error) {
-	return retryDeadlock(func() (ExcuseRequest, error) {
-		request, err := r.transactOnce(ctx, command)
-		if errors.Is(err, errOccurrenceStarted) {
-			return r.transactOnce(ctx, command)
-		}
-		return request, err
-	})
+	return retryDeadlock(func() (ExcuseRequest, error) { return r.transactOnce(ctx, command) })
 }
 
 func (r *ExcuseRepository) transactOnce(ctx context.Context, command func(pgx.Tx) (ExcuseRequest, error)) (ExcuseRequest, error) {

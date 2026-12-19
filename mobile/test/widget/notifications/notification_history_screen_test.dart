@@ -10,6 +10,8 @@ import 'package:halaqaty_mobile/features/notifications/domain/notification_model
 import 'package:halaqaty_mobile/features/notifications/presentation/notification_bell.dart';
 import 'package:halaqaty_mobile/features/notifications/presentation/notification_history_screen.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
+import 'package:halaqaty_mobile/features/sessions/presentation/session_room_presence.dart';
+
 import '../../helpers/stub_auth_notifier.dart';
 
 NotificationItem _item({
@@ -331,13 +333,14 @@ void main() {
     expect(find.byKey(const Key('myInvitationsRoute')), findsOneWidget);
   });
 
-  for (final (sourceType, opensRecitation) in [
-    ('recitation_log', true),
-    ('session', false),
+  for (final (sourceType, isInLiveRoom, opensRecitation) in [
+    ('recitation_log', false, true),
+    ('recitation_log', true, false),
+    ('session', false, false),
   ]) {
     testWidgets(
-        'a grade notice about a $sourceType opens a recitation: '
-        '$opensRecitation', (tester) async {
+        'a grade notice about a $sourceType (live room: $isInLiveRoom) '
+        'opens a recitation: $opensRecitation', (tester) async {
       final hub = _SeededHubController(_seed(
         items: [
           _item(
@@ -359,6 +362,7 @@ void main() {
       ]);
       await tester.pumpWidget(ProviderScope(overrides: [
         notificationHistoryControllerProvider.overrideWith((_) => hub),
+        isInLiveRoomProvider.overrideWithValue(() => isInLiveRoom),
         authControllerProvider.overrideWith((_) => StubAuthNotifier(
             initialState: const AuthState(
                 status: AuthStatus.authenticated, sessionId: 'account-a'))),
@@ -370,6 +374,8 @@ void main() {
       expect(hub.markedReadIds, ['grade-1']);
       expect(find.text('opened recitation-9'),
           opensRecitation ? findsOneWidget : findsNothing);
+      expect(find.text('You can open it after leaving the session'),
+          isInLiveRoom ? findsOneWidget : findsNothing);
       if (opensRecitation) router.pop();
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('notificationItem-grade-1')), findsOneWidget,

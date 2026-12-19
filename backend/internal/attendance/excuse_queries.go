@@ -1,7 +1,7 @@
 package attendance
 
-// Locks, in the order in which every excuse transaction takes them: session,
-// accounts, circle, memberships, request, attendance.
+// Locks, in the order in which every excuse transaction takes them: circle,
+// session, accounts, memberships, request, attendance.
 
 const lockExcuseSessionQuery = `
 SELECT id::text FROM sessions
@@ -64,14 +64,6 @@ SELECT s.status, COALESCE(d.schedule_id::text, ''), d.original_local_date, d.can
 FROM sessions s
 LEFT JOIN planned_session_details d ON d.session_id = s.id
 WHERE s.id = $1::uuid
-`
-
-const excuseOccurrenceHasSessionQuery = `
-SELECT EXISTS (
-    SELECT 1 FROM planned_session_details d
-    JOIN sessions s ON s.id = d.session_id
-    WHERE d.schedule_id = $1::uuid AND d.original_local_date = $2::date AND s.circle_id = $3::uuid
-)
 `
 
 const excuseStaffQuery = `

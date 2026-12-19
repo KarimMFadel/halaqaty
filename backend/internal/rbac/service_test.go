@@ -31,6 +31,7 @@ type stubStore struct {
 	findCircleErr    error
 	isMemberErr      error
 	listMembersErr   error
+	activeSessionErr error
 	nextID           int
 	insertErrors     []error
 	searchQuery      string
@@ -308,6 +309,11 @@ func (s *stubStore) RefreshInviteCode(_ context.Context, circleID, inviteCode st
 func (s *stubStore) RemoveMember(_ context.Context, circleID, userID string) error {
 	delete(s.members[circleID], userID)
 	return nil
+}
+func (s *stubStore) LockArchive(context.Context, string) error { return nil }
+
+func (s *stubStore) HasActiveSession(context.Context, string) (bool, error) {
+	return false, s.activeSessionErr
 }
 func (s *stubStore) ArchiveCircle(_ context.Context, circleID string) error {
 	circle, ok := s.circles[circleID]
@@ -1052,6 +1058,20 @@ func TestArchiveCircle_TeacherArchivesIdempotently(t *testing.T) {
 	}
 	if err := svc.ArchiveCircle(context.Background(), unitTeacherAID, unitCircleID); err != nil {
 		t.Fatalf("second archive must be idempotent: %v", err)
+	}
+}
+
+func TestArchiveCircle_ActiveSessionCheckFailureKeepsCircle(t *testing.T) {
+	store := newStubStore()
+	store.circles[unitCircleID] = Circle{ID: unitCircleID}
+	store.members[unitCircleID] = map[string]string{unitTeacherAID: RoleTeacher}
+	store.activeSessionErr = errors.New("database unavailable")
+
+	if err := NewService(store, nil).ArchiveCircle(context.Background(), unitTeacherAID, unitCircleID); !errors.Is(err, store.activeSessionErr) {
+		t.Fatalf("ArchiveCircle: got %v want the lookup error", err)
+	}
+	if store.circles[unitCircleID].IsArchived {
+		t.Fatal("an unknown session state must not archive the circle")
 	}
 }
 

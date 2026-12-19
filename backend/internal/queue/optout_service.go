@@ -60,7 +60,7 @@ func NewOptOutServiceWithAudit(repo *Repository, audit OptOutAuditSink) *OptOutS
 // state. No memorization_progress or penalty rows are ever written.
 func (s *OptOutService) Request(ctx context.Context, sessionID, studentID string) (OptOutResult, error) {
 	var result OptOutResult
-	err := s.repo.WithTx(ctx, func(tx *Tx) error {
+	err := s.repo.withOpenCircleTx(ctx, sessionID, func(tx *Tx) error {
 		entry, err := tx.FindOwnEntryForSession(ctx, sessionID, studentID)
 		if err != nil {
 			return err
@@ -227,6 +227,9 @@ func (s *OptOutService) decide(ctx context.Context, sessionID, requestID, manage
 		}
 		if sessionID != "" && ownerSession != sessionID {
 			return &QueueError{Code: QueueErrorCodeInvalidTransition, Message: "opt-out request does not belong to this session"}
+		}
+		if err := tx.lockOpenCircle(ctx, ownerSession); err != nil {
+			return err
 		}
 		if err := tx.LockSession(ctx, ownerSession); err != nil {
 			return err

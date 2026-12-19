@@ -21,4 +21,24 @@ void main() {
     expect(requestedCursors, [null]);
     expect(controller.state.pages, ['first']);
   });
+
+  test('a reload replaces every page, and an older answer is dropped',
+      () async {
+    final answers = <Completer<ProgressPage<String>>>[];
+    final controller = ProgressLoadController<String>((_) {
+      answers.add(Completer());
+      return answers.last.future;
+    });
+    addTearDown(controller.dispose);
+    answers[0].complete((content: 'old first', nextCursor: 'next'));
+    await pumpEventQueue();
+
+    unawaited(controller.load());
+    unawaited(controller.reload());
+    answers[2].complete((content: 'new first', nextCursor: null));
+    answers[1].complete((content: 'old second', nextCursor: null));
+    await pumpEventQueue();
+
+    expect(controller.state.pages, ['new first']);
+  });
 }

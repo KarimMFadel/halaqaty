@@ -25,6 +25,7 @@ import 'package:halaqaty_mobile/features/circles/presentation/circle_join_screen
 import 'package:halaqaty_mobile/features/profile/application/profile_controller.dart';
 import 'package:halaqaty_mobile/features/profile/data/profile_api_client.dart';
 import 'package:halaqaty_mobile/features/profile/presentation/profile_screen.dart';
+import 'package:halaqaty_mobile/features/progress/presentation/former_circles_screen.dart';
 import 'package:halaqaty_mobile/features/progress/presentation/my_progress_screen.dart';
 import 'package:halaqaty_mobile/features/progress/presentation/recitation_detail_screen.dart';
 import 'package:halaqaty_mobile/features/scheduling/application/calendar_controller.dart';
@@ -512,7 +513,7 @@ void main() {
     expect(find.byType(RecitationDetailScreen), findsOneWidget);
   });
 
-  testWidgets('My progress opens from Home and from Profile, and Back returns',
+  testWidgets('progress screens open from Home and Profile, and Back returns',
       (tester) async {
     await _pumpApp(
         tester,
@@ -525,17 +526,18 @@ void main() {
             preferredLanguage: 'en',
             createdAt: DateTime.utc(2026)));
     await tester.pumpAndSettle();
-    Future<void> openAndReturn(String entry, Type origin) async {
+    Future<void> openAndReturn(String entry, Type origin,
+        {Type screen = MyProgressScreen}) async {
       await tester.ensureVisible(find.byKey(Key(entry)));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(Key(entry)));
       await tester.pumpAndSettle();
-      expect(find.byType(MyProgressScreen), findsOneWidget);
+      expect(find.byType(screen), findsOneWidget);
       expect(find.byKey(const Key('appNavigationBar')).hitTestable(),
           findsOneWidget);
       await tester.tap(find.byKey(const Key('progressBack')));
       await tester.pumpAndSettle();
-      expect(find.byType(MyProgressScreen), findsNothing);
+      expect(find.byType(screen), findsNothing);
       expect(find.byType(origin), findsOneWidget);
     }
 
@@ -543,6 +545,8 @@ void main() {
     await tester.tap(find.byKey(const Key('homeProfileAction')));
     await tester.pumpAndSettle();
     await openAndReturn('profileProgressEntry', ProfileScreen);
+    await openAndReturn('profileFormerCirclesEntry', ProfileScreen,
+        screen: FormerCirclesScreen);
   });
 
   testWidgets(

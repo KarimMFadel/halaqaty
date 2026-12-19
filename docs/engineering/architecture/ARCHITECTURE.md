@@ -1306,7 +1306,7 @@ Surah status, coverage, and rates are computed on read; nothing stores them. The
 
 - `attendance_excuse_requests` holds one request per student and occurrence: a schedule with its original date for recurring occurrences, or a session for one-off and ad hoc ones. `version` protects edits and decisions. `reason` is private to the student and the circle's current staff. A trigger on `users.deleted_at` erases it in the transaction that closes the account.
 - `attendance_excuse_decisions` is append-only. Approval changes only an Absent status. Rejecting an approved request restores the status recorded before Excused. The first finalization of a session applies earlier approvals; recovery passes never do.
-- Excuse transactions lock in this order: session, users by ID, circle, memberships, request, attendance. Starting a session locks the circle first, so attendance and excuse transactions retry once after a deadlock.
+- Excuse transactions lock in this order: circle (shared), session, users by ID, memberships, request, attendance. Session start and attendance correction also lock the circle before the session (ADR-011). Member removal and account closure lock users before the circle, so attendance and excuse transactions retry once after a deadlock.
 
 The down migration refuses to run while excuse requests, or notifications and preferences of the two excuse types, exist.
 
@@ -1605,12 +1605,12 @@ All rows below require `Authorization: Bearer <firebase-jwt>` and `X-Halaqaty-Se
 | List/read own circles and joined circle details | active member | `401` invalid credentials, `403` non-member, `404` missing circle |
 | Create circle | authenticated user | `401` invalid credentials, `400` invalid role assignment input |
 | Join by invite | authenticated user | `401` invalid credentials, `404` invalid invite, `409` already member |
-| Update circle settings, archive circle, remove member | teacher | `401` invalid credentials, `403` non-teacher, `404` missing circle/member |
+| Update circle settings, archive circle, remove member | teacher | `401` invalid credentials, `403` non-teacher, `404` missing circle/member, `409` archiving a circle that has an active session |
 | Create/start/end ad-hoc session; manage F-006 schedules and planned sessions | teacher or supervisor for F-005 ad-hoc lifecycle and F-006 planning; only current active circle managers may act | `401` invalid credentials, `403` unauthorized role, `404` missing circle/session |
 | Join live session, list members, read queue/chat | active member | `401` invalid credentials, `403` non-member, `404` missing resource |
 | Correct attendance, decide an excuse request | teacher or supervisor, never for themselves | `401` invalid credentials, `403` own record or unauthorized role, `404` missing or hidden record |
 | Submit or edit an excuse request | active student, own requests only | `401` invalid credentials, `403` other role, former member or archived circle, `404` missing session or request |
-| Grade recitation | teacher or supervisor | `401` invalid credentials, `403` student/non-member, `404` missing queue entry |
+| Grade recitation | teacher or supervisor | `401` invalid credentials, `403` student/non-member, `404` missing queue entry, `409` archived circle |
 | Change another member role | teacher or supervisor | `401` invalid credentials, `403` self-change/final-teacher/student/non-member/cross-circle, `404` missing member |
 
 ### 6.2 Authentication & Authorization Flow

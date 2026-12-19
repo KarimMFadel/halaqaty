@@ -692,7 +692,7 @@ func (h *Handler) runCommand(w http.ResponseWriter, r *http.Request, sessionID, 
 	}
 	var receipt *CommandReceipt
 	var replay bool
-	err := h.repo.WithTx(r.Context(), func(tx *Tx) error {
+	err := h.repo.withOpenCircleTx(r.Context(), sessionID, func(tx *Tx) error {
 		existing, inserted, err := tx.ReserveCommandReceipt(r.Context(), sessionID, actorID, key, command)
 		if err != nil {
 			return err
@@ -803,6 +803,8 @@ func queueErrorResponse(code QueueErrorCode) (string, string) {
 		return httpconst.ErrorCodeQueueRoundFinalized, httpconst.ErrorMessageQueueRoundFinalized
 	case QueueErrorCodeDuplicateCommand:
 		return httpconst.ErrorCodeQueueDuplicateCommand, httpconst.ErrorMessageQueueDuplicateCommand
+	case QueueErrorCodeCircleArchived:
+		return httpconst.ErrorCodeConflict, httpconst.ErrorMessageCircleArchived
 	default:
 		return httpconst.ErrorCodeQueueInvalidRange, strings.TrimSpace(httpconst.ErrorMessageQueueInvalidRange)
 	}

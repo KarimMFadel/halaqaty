@@ -12,6 +12,7 @@ import 'package:halaqaty_mobile/features/circles/presentation/circle_members_scr
 import 'package:halaqaty_mobile/features/circles/presentation/circle_name_text.dart';
 import 'package:halaqaty_mobile/features/circles/presentation/circle_retirement_screen.dart';
 import 'package:halaqaty_mobile/features/circles/presentation/circle_ui_labels.dart';
+import 'package:halaqaty_mobile/features/progress/presentation/circle_progress_screen.dart';
 import 'package:halaqaty_mobile/features/scheduling/presentation/schedule_editor_screen.dart';
 import 'package:halaqaty_mobile/features/scheduling/presentation/one_off_screen.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/circle_sessions_section.dart';
@@ -234,6 +235,24 @@ class CircleDetailScreen extends ConsumerWidget {
                   ),
                 ),
               ),
+              if (currentRole == CircleRole.teacher ||
+                  currentRole == CircleRole.supervisor)
+                ListTile(
+                  key: const Key('openCircleProgress'),
+                  leading: const Icon(Icons.insights),
+                  title: Text(rtl
+                      ? CircleDetailLabels.progressAr
+                      : CircleDetailLabels.progressEn),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => CircleProgressScreen(
+                        circleId: circle.id,
+                        circleName: circle.name,
+                      ),
+                    ),
+                  ),
+                ),
               // F-006 US1: the circle schedule manager. Every member can
               // read; teachers and supervisors get the mutation affordances,
               // and archived circles open read-only.

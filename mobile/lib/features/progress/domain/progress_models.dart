@@ -27,6 +27,20 @@ enum AssessmentOutcome {
   final String? wire;
 }
 
+/// A student as seen by the staff of one circle.
+typedef StudentInCircle = ({String circleId, String studentId});
+
+/// Whose progress a request reads, and from which circles.
+///
+/// Without a [studentId] it is the signed-in student, and a null [circleId]
+/// then means all circles. Staff always name their own circle, and only a
+/// current teacher may set [allCircles].
+typedef ProgressScope = ({
+  String? studentId,
+  String? circleId,
+  bool allCircles,
+});
+
 /// One circle in the student's history, current or left.
 class CircleHistoryItem {
   const CircleHistoryItem({
@@ -61,6 +75,7 @@ class Recitation {
     required this.completedAt,
     this.grade,
     this.notes,
+    this.isHidden = false,
   });
 
   final String id;
@@ -79,6 +94,10 @@ class Recitation {
   final String? grade;
   final String? notes;
 
+  /// True when the grade or note changed after former staff lost access, which
+  /// hides both from them.
+  final bool isHidden;
+
   factory Recitation.fromJson(Map<String, dynamic> json) => Recitation(
         id: json['id'] as String,
         circleName: json['circle_name'] as String,
@@ -91,6 +110,7 @@ class Recitation {
         completedAt: DateTime.parse(json['completed_at'] as String),
         grade: json['grade'] as String?,
         notes: json['notes'] as String?,
+        isHidden: json['updated_after_access'] == true,
       );
 }
 
@@ -192,6 +212,30 @@ class SurahProgress {
   }
 }
 
+/// All 114 Surahs of one student.
+class QuranMapData {
+  const QuranMapData({
+    required this.surahs,
+    this.canAssess = false,
+    this.accessUntil,
+  });
+
+  final List<SurahProgress> surahs;
+
+  /// True only for a current teacher of a current student, who may also see
+  /// the student's other circles.
+  final bool canAssess;
+
+  /// When former staff lost access, or null for everyone else.
+  final DateTime? accessUntil;
+
+  factory QuranMapData.fromJson(Map<String, dynamic> json) => QuranMapData(
+        surahs: parseProgressList(json['surahs'], SurahProgress.fromJson),
+        canAssess: json['can_assess'] == true,
+        accessUntil: parseOptionalInstant(json['access_until'] as String?),
+      );
+}
+
 /// A teacher's recorded decision on one Surah.
 class SurahAssessment {
   const SurahAssessment({
@@ -227,6 +271,8 @@ class SurahDetail {
     required this.coveredRanges,
     required this.assessments,
     required this.recitations,
+    this.canAssess = false,
+    this.isAssessmentSuggested = false,
   });
 
   final SurahProgress surah;
@@ -235,6 +281,8 @@ class SurahDetail {
   final List<AyahRange> coveredRanges;
   final List<SurahAssessment> assessments;
   final List<Recitation> recitations;
+  final bool canAssess;
+  final bool isAssessmentSuggested;
 
   /// The gaps between [coveredRanges].
   List<AyahRange> get remainingRanges {
@@ -259,8 +307,13 @@ class SurahDetail {
             parseProgressList(json['assessments'], SurahAssessment.fromJson),
         recitations:
             parseProgressList(json['recitations'], Recitation.fromJson),
+        canAssess: json['can_assess'] == true,
+        isAssessmentSuggested: json['assessment_suggested'] == true,
       );
 }
+
+DateTime? parseOptionalInstant(String? instant) =>
+    instant == null ? null : DateTime.parse(instant);
 
 /// Parses a contract array of objects.
 List<T> parseProgressList<T>(

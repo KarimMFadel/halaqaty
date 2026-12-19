@@ -204,6 +204,15 @@ these remediation tasks is complete until its deliverables and verification exis
 
 ---
 
+## Follow-up: no archive during an active session (identified 2026-12-19)
+
+Karim approved on 2026-12-19 that a circle cannot be archived while it has an active session (register row "Archived circle behavior", rule 1). Refusing queue and grade changes after archiving is F-003 T112–T113. No schema change. Not in scope: manager account deletion, which archives owned circles through its own flow.
+
+- [ ] T087 [US5] (senior-golang-developer) Add red tests: archiving a circle with an active session returns 409 `ERR_CIRCLE_SESSION_ACTIVE` and changes nothing, while another circle, a repeated archive, and the 403/404 answers keep their behavior (`backend/tests/contract/circle_retirement_contract_test.go`, `backend/internal/rbac/service_test.go`, `backend/tests/integration/circle_archive_session_guard_test.go`); both orders of the archive/start race never leave an archived circle with an active session (same integration file). Verify: the refusal and race cases fail on the current code.
+- [ ] T088 [US5] (senior-golang-developer) Check for an active session in `ArchiveCircle` under the circle lock, and take the same lock first in session start (`backend/internal/rbac`, `backend/internal/sessions/session_repository.go`). Dep: T087. Verify: T087 green; session end is unchanged.
+- [ ] T089 [US5] (senior-flutter-mobile-engineer) Show "end the session first" in Arabic and English on the retirement screen for that code only, with widget tests and `mobile/integration_test/circle_retirement_flow_test.dart`; update both OpenAPI files, `spec.md`, `data-model.md`, ADR-011 and the error table in `docs/contracts/README.md`. Dep: T088. Verify: Flutter tests, analyze and format pass; Spectral passes.
+- [ ] T090 (tech-lead) Run one independent attack review, with a percentage, of T087–T089 and F-003 T112–T113, then hand it to Karim for the mandatory RBAC review. Dep: T089. Verify: findings closed or reported and applicable gates recorded, with skipped environment-dependent runs named.
+
 ## Dependencies and Execution Order
 
 ### Phase dependencies

@@ -4,12 +4,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:halaqaty_mobile/features/circles/application/circle_detail_controller.dart';
 import 'package:halaqaty_mobile/features/circles/data/circle_api_client.dart';
 
+enum CircleArchiveResult { archived, sessionActive, failed }
+
 class CircleRetirementController {
   CircleRetirementController(this._ref);
 
   final Ref _ref;
 
-  Future<bool> archive(String circleId) async {
+  Future<CircleArchiveResult> archive(String circleId) async {
     try {
       final credentials = await _ref.read(circleCredentialsProvider.future);
       await _ref.read(circleApiClientProvider).archiveCircle(
@@ -19,17 +21,25 @@ class CircleRetirementController {
           );
       _ref.invalidate(circleDetailProvider(circleId));
       _ref.invalidate(circleMembersProvider(circleId));
-      return true;
+      return CircleArchiveResult.archived;
     } on DioException catch (error) {
       if (error.response?.statusCode == 401) {
         await _ref.read(circleSessionLogoutProvider)();
       }
-      return false;
+      return _errorCode(error) == 'ERR_CIRCLE_SESSION_ACTIVE'
+          ? CircleArchiveResult.sessionActive
+          : CircleArchiveResult.failed;
     } on FirebaseAuthException {
-      return false;
+      return CircleArchiveResult.failed;
     } on StateError {
-      return false;
+      return CircleArchiveResult.failed;
     }
+  }
+
+  static Object? _errorCode(DioException error) {
+    final body = error.response?.data;
+    final envelope = body is Map ? body['error'] : null;
+    return envelope is Map ? envelope['code'] : null;
   }
 }
 

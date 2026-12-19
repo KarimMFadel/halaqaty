@@ -147,6 +147,13 @@ const removeCircleMemberQuery = `
 DELETE FROM circle_members WHERE circle_id = $1::uuid AND user_id = $2::uuid
 `
 
+// hasActiveSessionQuery takes no session lock: session start activates only
+// while holding the circle lock, so a caller that already holds it sees every
+// start that committed first (ADR-011).
+const hasActiveSessionQuery = `
+SELECT EXISTS (SELECT 1 FROM sessions WHERE circle_id = $1::uuid AND status = 'active')
+`
+
 const archiveCircleQuery = `
 UPDATE circles SET is_archived = TRUE, updated_at = NOW() WHERE id = $1::uuid
 `

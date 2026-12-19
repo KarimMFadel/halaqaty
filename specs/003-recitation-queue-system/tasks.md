@@ -370,3 +370,10 @@ Review findings left as follow-up work, all older than this change:
 - A logged-out device whose realtime ticket is under 60 seconds old can still connect, subscribe and get `queue.state` and `session.snapshot`, and a logged-out open socket can still send hand commands. Only event delivery checks the backend session.
 - A student removed from the session can still request an opt-out; the response shows only their own entry. Blocking it needs Karim's decision.
 - The event-type routing of push rechecks in `backend/cmd/api/main.go` has no test.
+
+## Follow-up: refuse queue changes in an archived circle (identified 2026-12-19)
+
+Karim approved on 2026-12-19 that queue and grade changes are refused once a circle is archived, while reads stay as they are (register row "Archived circle behavior", rule 3). No schema change. The attack review is F-002 T090.
+
+- [ ] T112 [US1] [US2] [US3] (senior-golang-developer) Add red tests through the production handler in `backend/cmd/api/queue_archived_circle_integration_test.go`: every queue and grade change, and a repeated idempotency key, returns 409 after archiving and writes nothing; role errors still come first; reads and session-end finalization still work. Add the archive/grade-correction race in `backend/tests/integration/circle_archive_session_guard_test.go`. Verify: each refused case fails on the current code.
+- [ ] T113 [US1] [US2] [US3] (senior-golang-developer) Lock the circle in share mode before the session in every queue command and refuse when it is archived (`backend/internal/queue`), and let attendance correction share the same circle lock (`backend/internal/attendance/attendance_queries.go`) so the two cannot deadlock. Update FR-007 and both OpenAPI files. Dep: T112. Verify: T112 green; all Go gates and Spectral pass.

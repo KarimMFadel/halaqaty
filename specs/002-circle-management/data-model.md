@@ -53,7 +53,7 @@ Reuse the table created by Feature 001 and migration `000014`:
 4. A user may have at most five active memberships; circle capacity counts student memberships and excludes manager roles unless the architecture confirms otherwise during implementation.
 5. Role changes lock the target circle membership set; actor and target are distinct active members, actor is teacher/supervisor, and the result retains at least one teacher.
 6. Invite refresh updates the code atomically and invalidates the previous code before returning success.
-7. Archive sets `is_archived = TRUE`; archived circles remain queryable for authorized reads but reject joins, settings mutations, membership mutations, and future activity.
+7. Archive locks the circle, refuses while it has an active session, then sets `is_archived = TRUE`; session start takes the same circle lock first; archived circles remain queryable for authorized reads but reject joins, settings mutations, membership mutations, and future activity.
 8. No circle hard-delete repository method, SQL statement, route, or cascade may be introduced.
 
 ## Conceptual entities

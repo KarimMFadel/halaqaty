@@ -14,6 +14,7 @@ class _RetirementFlowApiClient extends CircleApiClient {
   _RetirementFlowApiClient() : super(Dio());
 
   bool archived = false;
+  bool sessionActive = true;
 
   @override
   Future<CircleResponse> getCircle({
@@ -51,6 +52,22 @@ class _RetirementFlowApiClient extends CircleApiClient {
     required String sessionId,
     required String circleId,
   }) async {
+    if (sessionActive) {
+      final request = RequestOptions(path: '/circles/$circleId');
+      throw DioException(
+        requestOptions: request,
+        response: Response(
+          requestOptions: request,
+          statusCode: 409,
+          data: {
+            'error': {
+              'code': 'ERR_CIRCLE_SESSION_ACTIVE',
+              'message': 'end the active session before archiving the circle',
+            },
+          },
+        ),
+      );
+    }
     archived = true;
   }
 }
@@ -58,7 +75,8 @@ class _RetirementFlowApiClient extends CircleApiClient {
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
-  testWidgets('Circle retirement flow: confirms archive then becomes read-only',
+  testWidgets(
+      'Circle retirement flow: waits for the session, then becomes read-only',
       (tester) async {
     final apiClient = _RetirementFlowApiClient();
     await tester.pumpWidget(
@@ -95,6 +113,14 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('confirmCircleArchive')), findsOneWidget);
 
+    await tester.tap(find.byKey(const Key('confirmCircleArchive')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('circleArchiveSessionActive')), findsOneWidget);
+    expect(find.byKey(const Key('confirmCircleArchive')), findsNothing);
+
+    apiClient.sessionActive = false;
+    await tester.tap(find.byKey(const Key('archiveCircleButton')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('confirmCircleArchive')));
     await tester.pumpAndSettle();
 

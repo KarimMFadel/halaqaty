@@ -54,6 +54,7 @@ var (
 	// ErrAlreadyMember is returned when a user joins a circle they already belong to.
 	ErrAlreadyMember             = errors.New("user is already a circle member")
 	ErrCircleArchived            = errors.New("circle is archived")
+	ErrCircleSessionActive       = errors.New("circle has an active session")
 	ErrCircleFull                = errors.New("circle is full")
 	ErrCircleLimit               = errors.New("user has reached the circle limit")
 	ErrCirclePrivate             = errors.New("circle is private")
@@ -93,6 +94,7 @@ type Store interface {
 	UpdateCircle(ctx context.Context, circleID, name string, settings CircleSettings) (Circle, error)
 	RefreshInviteCode(ctx context.Context, circleID, inviteCode string) error
 	RemoveMember(ctx context.Context, circleID, userID string) error
+	HasActiveSession(ctx context.Context, circleID string) (bool, error)
 	ArchiveCircle(ctx context.Context, circleID string) error
 	ListMembers(ctx context.Context, circleID string) ([]CircleMember, error)
 	IsMember(ctx context.Context, circleID, userID string) (bool, error)
@@ -1105,6 +1107,8 @@ func lockTeacherCandidates(ctx context.Context, tx Store, circleID, targetID str
 }
 
 // ArchiveCircle retires a circle without deleting its memberships or history.
+// It is refused while the circle has an active session; archiving an archived
+// circle again is a no-op.
 func (s *Service) ArchiveCircle(ctx context.Context, actorID, circleID string) error {
 	if !isUUID(circleID) {
 		return ErrCircleNotFound
@@ -1128,6 +1132,13 @@ func (s *Service) ArchiveCircle(ctx context.Context, actorID, circleID string) e
 		}
 		if circle.IsArchived {
 			return nil
+		}
+		active, err := tx.HasActiveSession(ctx, circleID)
+		if err != nil {
+			return err
+		}
+		if active {
+			return ErrCircleSessionActive
 		}
 		if err := tx.ArchiveCircle(ctx, circleID); err != nil {
 			return err

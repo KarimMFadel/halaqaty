@@ -71,6 +71,53 @@ func TestCircleRetirementContract_ArchiveOnlyDelete(t *testing.T) {
 	}
 }
 
+func TestCircleRetirementContract_ActiveSessionRefusesArchive(t *testing.T) {
+	for _, tc := range []struct {
+		name, circleID, role, wantCode, wantMessage string
+		archived                                    bool
+		wantStatus                                  int
+	}{
+		{name: "teacher", circleID: contractCircleID, role: rbac.RoleTeacher, wantStatus: http.StatusConflict,
+			wantCode: httpconst.ErrorCodeCircleSessionActive, wantMessage: httpconst.ErrorMessageCircleSessionActive},
+		{name: "already archived stays idempotent", circleID: contractCircleID, role: rbac.RoleTeacher, archived: true,
+			wantStatus: http.StatusNoContent},
+		{name: "supervisor learns nothing about the session", circleID: contractCircleID, role: rbac.RoleSupervisor,
+			wantStatus: http.StatusForbidden, wantCode: httpconst.ErrorCodeForbidden, wantMessage: httpconst.ErrorMessageForbidden},
+		{name: "missing circle", circleID: "00000000-0000-0000-0000-00000000dead", role: rbac.RoleTeacher,
+			wantStatus: http.StatusNotFound, wantCode: httpconst.ErrorCodeNotFound, wantMessage: httpconst.ErrorMessageCircleNotFound},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			store := newCircleStoreStub()
+			store.activeSession = true
+			store.circles[contractCircleID] = rbac.Circle{ID: contractCircleID, Name: "Live Circle", IsArchived: tc.archived, CreatedAt: time.Now().UTC()}
+			store.members[contractCircleID] = map[string]string{testLocalUserID: tc.role}
+
+			req := httptest.NewRequest(http.MethodDelete, "/circles/"+tc.circleID, nil)
+			req.Header.Set(httpconst.HeaderAuthorization, bearerValid)
+			req.Header.Set(httpconst.HeaderSessionID, testSessionID)
+			rec := httptest.NewRecorder()
+			buildCircleRetirementRoute(store).ServeHTTP(rec, req)
+
+			if rec.Code != tc.wantStatus {
+				t.Fatalf("status: got %d, want %d body=%s", rec.Code, tc.wantStatus, rec.Body.String())
+			}
+			if got := store.circles[contractCircleID].IsArchived; got != tc.archived {
+				t.Fatalf("is_archived after request: got %t, want %t", got, tc.archived)
+			}
+			if tc.wantCode == "" {
+				return
+			}
+			var env phttp.ErrorEnvelope
+			if err := json.NewDecoder(rec.Body).Decode(&env); err != nil {
+				t.Fatalf("decode error envelope: %v", err)
+			}
+			if env.Error.Code != tc.wantCode || env.Error.Message != tc.wantMessage {
+				t.Fatalf("error: got %q %q, want %q %q", env.Error.Code, env.Error.Message, tc.wantCode, tc.wantMessage)
+			}
+		})
+	}
+}
+
 func TestCircleRetirementContract_NonTeacherCannotArchive(t *testing.T) {
 	store := newCircleStoreStub()
 	store.circles[contractCircleID] = rbac.Circle{ID: contractCircleID, Name: "Active Circle", CreatedAt: time.Now().UTC()}

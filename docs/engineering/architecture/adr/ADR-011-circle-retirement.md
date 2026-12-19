@@ -15,6 +15,11 @@ reporting, while new joins and other activity are rejected.
 
 - Foreign keys and history remain intact after retirement.
 - Archive operations must be teacher-authorized and idempotent.
+- A circle with an active session cannot be archived through this operation
+  (Karim, 2026-12-19). Archive and session start lock the circle row before any
+  session row, so they cannot leave an archived circle with an active session.
+- Queue and grade changes are refused after archiving; they lock the circle row
+  in share mode before the session row. Members keep read access.
 - API documentation uses `DELETE /circles/{circleId}` only as the archive action;
   its description must explicitly prohibit hard deletion.
 

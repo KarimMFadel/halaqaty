@@ -35,19 +35,34 @@ class CircleRetirementScreen extends ConsumerWidget {
             FilledButton(
               key: const Key('confirmCircleArchive'),
               onPressed: () async {
-                final succeeded = await ref
+                final result = await ref
                     .read(circleRetirementControllerProvider)
                     .archive(circleId);
                 if (!context.mounted) return;
-                if (succeeded) {
-                  Navigator.pop(context);
-                } else {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      key: Key('circleMutationError'),
-                      content: Text(circleMutationErrorLabel),
-                    ),
-                  );
+                final messenger = ScaffoldMessenger.of(context);
+                switch (result) {
+                  case CircleArchiveResult.archived:
+                    Navigator.pop(context);
+                  case CircleArchiveResult.sessionActive:
+                    // Retrying here cannot help, so close the dialog and leave
+                    // the message unobstructed.
+                    final rtl = Directionality.of(context) == TextDirection.rtl;
+                    Navigator.pop(context);
+                    messenger.showSnackBar(
+                      SnackBar(
+                        key: const Key('circleArchiveSessionActive'),
+                        content: Text(rtl
+                            ? CircleDetailLabels.archiveSessionActiveAr
+                            : CircleDetailLabels.archiveSessionActiveEn),
+                      ),
+                    );
+                  case CircleArchiveResult.failed:
+                    messenger.showSnackBar(
+                      const SnackBar(
+                        key: Key('circleMutationError'),
+                        content: Text(circleMutationErrorLabel),
+                      ),
+                    );
                 }
               },
               child: const Text(_archiveLabel),

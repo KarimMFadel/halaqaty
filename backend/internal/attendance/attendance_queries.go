@@ -83,12 +83,16 @@ UPDATE sessions SET updated_at = NOW()
 WHERE id = $1::uuid AND status = 'ended'
 `
 
+// lockAttendanceCorrectionScopeQuery locks the circle before the session, as
+// session start and queue changes do. Sharing the circle lock is enough to keep
+// archiving out.
 const lockAttendanceCorrectionScopeQuery = `
 SELECT s.circle_id::text, s.status, c.is_archived
 FROM sessions s
 JOIN circles c ON c.id = s.circle_id
 WHERE s.id = $1::uuid
-FOR UPDATE OF s, c
+FOR SHARE OF c
+FOR UPDATE OF s
 `
 
 const lockAttendanceCorrectionMemberQuery = `

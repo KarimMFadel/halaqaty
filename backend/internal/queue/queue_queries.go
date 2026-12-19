@@ -90,6 +90,16 @@ WHERE id = $1::uuid`
 const lockSessionQueuePolicyQuery = findSessionQueuePolicyQuery + `
 FOR UPDATE`
 
+// findSessionCircleArchivedQuery reads whether the session's circle is archived.
+const findSessionCircleArchivedQuery = `
+SELECT c.is_archived
+FROM sessions s
+JOIN circles c ON c.id = s.circle_id
+WHERE s.id = $1::uuid`
+
+const lockSessionCircleQuery = findSessionCircleArchivedQuery + `
+FOR SHARE OF c`
+
 // findSessionCircleIDQuery derives durable progress ownership from the
 // authoritative session instead of a caller-provided field.
 const findSessionCircleIDQuery = `

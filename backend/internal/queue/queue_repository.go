@@ -48,6 +48,35 @@ func (r *Repository) WithTx(ctx context.Context, fn func(*Tx) error) error {
 	return withQueueTx(ctx, r.pool.Begin, fn)
 }
 
+// withOpenCircleTx runs one member's queue or grade change atomically, refusing
+// it when the session's circle is archived. The shared circle lock makes a
+// concurrent archive wait for the change, and comes before every session lock
+// because session start takes them in that order. Automatic work such as
+// session-end finalization uses WithTx: it must finish in an archived circle.
+func (r *Repository) withOpenCircleTx(ctx context.Context, sessionID string, fn func(*Tx) error) error {
+	return r.WithTx(ctx, func(tx *Tx) error {
+		if err := tx.lockOpenCircle(ctx, sessionID); err != nil {
+			return err
+		}
+		return fn(tx)
+	})
+}
+
+func (t *Tx) lockOpenCircle(ctx context.Context, sessionID string) error {
+	return requireOpenCircle(t.tx.QueryRow(ctx, lockSessionCircleQuery, sessionID))
+}
+
+func requireOpenCircle(row pgx.Row) error {
+	var archived bool
+	if err := row.Scan(&archived); err != nil {
+		return fmt.Errorf("load session circle state: %w", err)
+	}
+	if archived {
+		return &QueueError{Code: QueueErrorCodeCircleArchived, Message: "circle is archived"}
+	}
+	return nil
+}
+
 func contextWithQueueTx(ctx context.Context, tx *Tx) context.Context {
 	return context.WithValue(ctx, queueTxContextKey{}, tx)
 }

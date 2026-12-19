@@ -269,6 +269,9 @@ func (r *Repository) ListCircleSessions(ctx context.Context, circleID string) ([
 func (r *Repository) StartSession(ctx context.Context, sessionID string, roomRef MediaRoomRef) (Session, error) {
 	var started Session
 	err := r.withTx(ctx, func(q querier) error {
+		if err := lockStartCircle(ctx, q, sessionID); err != nil {
+			return err
+		}
 		if err := lockSessionAdvisory(ctx, q, sessionID); err != nil {
 			return err
 		}
@@ -315,6 +318,9 @@ func (r *Repository) StartSessionWithConnectionInTx(ctx context.Context, tx pgx.
 }
 
 func (r *Repository) startSessionWithConnectionInTx(ctx context.Context, q querier, sessionID, userID string, roomRef MediaRoomRef, grants MediaGrants, ensure func(context.Context, MediaRoomRef, MediaMode) error, issue func(context.Context, MediaRoomRef, MediaGrants) (MediaConnection, error)) (Session, MediaConnection, error) {
+	if err := lockStartCircle(ctx, q, sessionID); err != nil {
+		return Session{}, MediaConnection{}, err
+	}
 	if err := lockPlannedStart(ctx, q, sessionID); err != nil {
 		return Session{}, MediaConnection{}, err
 	}
@@ -415,6 +421,25 @@ func (r *Repository) startSessionWithConnectionInTx(ctx context.Context, q queri
 		}
 	}
 	return started, connection, nil
+}
+
+// lockStartCircle keeps a circle from being archived while one of its sessions
+// starts, and refuses the start when the archive committed first (ADR-011).
+// It runs before every schedule and session lock: scheduling, queue changes,
+// and archiving also take the circle first.
+func lockStartCircle(ctx context.Context, q querier, sessionID string) error {
+	var archived bool
+	err := q.QueryRow(ctx, lockStartCircleQuery, sessionID).Scan(&archived)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("lock session start circle: %w", err)
+	}
+	if archived {
+		return ErrCircleArchived
+	}
+	return nil
 }
 
 func lockPlannedStart(ctx context.Context, q querier, sessionID string) error {

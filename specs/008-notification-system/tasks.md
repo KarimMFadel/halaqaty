@@ -144,3 +144,10 @@ Build the durable recipient history/token/dispatcher foundation first, then add 
 ## Cross-feature follow-up
 
 - After F-008 reminder delivery is implemented and verified across the required app states, return to `specs/006-schedule-calendar-attendance/tasks.md` and complete T066. Record real 1hr/30min/15min/5min foreground/background/closed-app delivery and stale-reminder suppression evidence in the F-006 quickstart. F-008 completion alone does not satisfy F-006's SC-009 acceptance; leave T066 open if any required evidence is unavailable.
+
+## Follow-up: recheck grade push recipients (identified 2026-12-19)
+
+- [X] T067 (senior-golang-developer) `grade_posted` is pushed without rechecking the recipient, so a student removed after grading can still get it (FR-020). Recheck before every attempt that the recipient is the graded student, is still a current circle member, and was not removed from the session, using the dispatcher's existing eligibility seam. A failed lookup retries; a denial suppresses the push only and keeps the history item. Write red tests first. Verify: removed cases are suppressed, disconnected and unaffected students still get the push, and a failed lookup is an error. The matching "your turn" rule is F-003 T107. Reviewed under F-003 T110.
+- [X] T068 (senior-golang-developer) Karim decided on 2026-12-19 that after a circle is archived its members get no push except the circle-archive notice. Add the archive condition to the dispatch-time eligibility of `queue.your_turn`, `queue.next_soon`, `grade_posted`, `session_started`, `session_ended`, `student_joined_circle` and `group_message`; invitations, direct messages and session reminders already have it. Write red tests first. Verify: each type is ineligible while the circle is archived and eligible otherwise, history is kept, and the `circle_archived` notice is not rechecked. Refusing to archive during an active session and refusing queue and grade changes after archiving are separate work. Reviewed under F-003 T110.
+
+Evidence: F-003 `tasks.md`, 2026-12-19 entry for T105–T109 and T111.

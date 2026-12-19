@@ -15,6 +15,7 @@ SELECT EXISTS (
 const studentJoinedCircleNotificationEligibleQuery = `
 SELECT EXISTS (
  SELECT 1 FROM circle_members cm
+ JOIN circles c ON c.id = cm.circle_id AND NOT c.is_archived
  JOIN users u ON u.id = cm.user_id AND u.deleted_at IS NULL
  WHERE cm.circle_id = $1 AND cm.user_id = $2 AND cm.role = 'teacher'
 )`

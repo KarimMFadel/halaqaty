@@ -1187,7 +1187,9 @@ paths:
       description: |
         Get the PostgreSQL-authoritative current queue snapshot. Grade and note
         fields are filtered by the session queue policy. Clients re-fetch this
-        operation after reconnect or a realtime version gap.
+        operation after reconnect or a realtime version gap. A student removed
+        from the session gets 403 even while still a circle member; losing the
+        connection is not a removal.
       tags: [Queue]
       summary: Get current queue state
       responses:

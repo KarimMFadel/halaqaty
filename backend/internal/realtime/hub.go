@@ -68,6 +68,10 @@ type SessionSnapshotProvider func(context.Context, string, string) (map[string]a
 // deduplication ID plus an already-redacted event envelope.
 type SessionCommandHandler func(context.Context, string, string, string) (string, map[string]any, error)
 
+// SessionEventAuthorizer returns the check for one event of the given session.
+// It is called once per event, so it may cache what it reads for that event.
+type SessionEventAuthorizer func(sessionID string) DeliveryAuthorizer
+
 // AuthorizationError lets a domain command preserve its cause while the hub
 // projects its canonical authorization-denial code without importing domains.
 type AuthorizationError struct{ Err error }
@@ -87,7 +91,7 @@ func isAuthorizationError(err error) bool {
 }
 
 // Hub is the authenticated, generic WebSocket transport. Domain handlers
-// publish already-redacted events through Broadcast; the hub owns topic
+// publish already-redacted events through BroadcastAuthorized; the hub owns topic
 // authorization, connection limits, heartbeats, and delivery deduplication.
 type Hub struct {
 	tickets  *TicketService
@@ -95,8 +99,10 @@ type Hub struct {
 	upgrader websocket.Upgrader
 	snapshot SessionSnapshotProvider
 	command  SessionCommandHandler
-	chat     ChatCommandHandler
-	events   []SessionEventProvider
+	// commandRecipients authorizes the recipients of session command events.
+	commandRecipients SessionEventAuthorizer
+	chat              ChatCommandHandler
+	events            []SessionEventProvider
 
 	mu           sync.Mutex
 	clients      map[*hubClient]struct{}
@@ -132,10 +138,11 @@ func (h *Hub) SetSessionSnapshotProvider(provider SessionSnapshotProvider) {
 	}
 }
 
-// SetSessionCommandHandler configures the sessions-owned command callback.
-func (h *Hub) SetSessionCommandHandler(handler SessionCommandHandler) {
+// SetSessionCommandHandler configures the sessions-owned command callback and
+// the recipient check applied when each resulting event is delivered.
+func (h *Hub) SetSessionCommandHandler(handler SessionCommandHandler, authorize SessionEventAuthorizer) {
 	if h != nil {
-		h.command = handler
+		h.command, h.commandRecipients = handler, authorize
 	}
 }
 
@@ -295,7 +302,7 @@ func chatCommandErrorCode(err error) string {
 func (h *Hub) handleCommand(ctx context.Context, client *hubClient, command string, payload map[string]any) {
 	sessionID, _ := payload["session_id"].(string)
 	topic, err := NewSessionTopic(sessionID)
-	if err != nil || h.command == nil {
+	if err != nil || h.command == nil || h.commandRecipients == nil {
 		writeRealtimeError(client, realtimeErrorInvalid, "invalid session command")
 		return
 	}
@@ -311,7 +318,8 @@ func (h *Hub) handleCommand(ctx context.Context, client *hubClient, command stri
 		writeRealtimeError(client, realtimeErrorInvalid, "session command rejected")
 		return
 	}
-	if err := h.Broadcast(topic, eventID, event); err != nil {
+	delivery := AuthorizedDelivery{EventID: eventID, Payload: event, Authorize: h.commandRecipients(sessionID)}
+	if err := h.BroadcastAuthorized(ctx, topic, delivery); err != nil {
 		writeRealtimeError(client, realtimeErrorInvalid, "realtime event unavailable")
 	}
 }
@@ -413,21 +421,6 @@ func (h *Hub) remove(client *hubClient) {
 	h.userCounts[client.userID]--
 }
 
-// Broadcast sends one redacted event to subscribed clients. Duplicate event
-// IDs are ignored per topic; empty IDs disable deduplication.
-func (h *Hub) Broadcast(topic Topic, eventID string, payload any) error {
-	return h.broadcast(context.Background(), topic, eventID, payload, nil)
-}
-
-// BroadcastAuthorized sends one redacted event to currently subscribed
-// clients that pass the injected authorization immediately before delivery.
-func (h *Hub) BroadcastAuthorized(ctx context.Context, topic Topic, delivery AuthorizedDelivery) error {
-	if delivery.Authorize == nil {
-		return errors.New("realtime delivery authorizer is not configured")
-	}
-	return h.broadcast(ctx, topic, delivery.EventID, delivery.Payload, delivery.Authorize)
-}
-
 // subscribedTargets snapshots the clients currently subscribed to the topic
 // under the hub mutex, without holding it across any delivery work.
 func (h *Hub) subscribedTargets(topic Topic) []*hubClient {
@@ -468,11 +461,18 @@ func authorizeTargets(ctx context.Context, targets []*hubClient, authorize Deliv
 	return verified, nil
 }
 
-func (h *Hub) broadcast(ctx context.Context, topic Topic, eventID string, payload any, authorize DeliveryAuthorizer) error {
+// BroadcastAuthorized sends one redacted event to currently subscribed
+// clients that pass the injected authorization immediately before delivery.
+// Duplicate event IDs are ignored per topic; empty IDs disable deduplication.
+func (h *Hub) BroadcastAuthorized(ctx context.Context, topic Topic, delivery AuthorizedDelivery) error {
 	if h == nil {
 		return errors.New("realtime hub is not configured")
 	}
-	encoded, err := json.Marshal(payload)
+	if delivery.Authorize == nil {
+		return errors.New("realtime delivery authorizer is not configured")
+	}
+	eventID := delivery.EventID
+	encoded, err := json.Marshal(delivery.Payload)
 	if err != nil {
 		return err
 	}
@@ -512,11 +512,9 @@ func (h *Hub) broadcast(ctx context.Context, topic Topic, eventID string, payloa
 	}
 	targets := h.subscribedTargets(topic)
 	h.mu.Unlock()
-	if authorize != nil {
-		targets, err = authorizeTargets(ctx, targets, authorize)
-		if err != nil {
-			return err
-		}
+	targets, err = authorizeTargets(ctx, targets, delivery.Authorize)
+	if err != nil {
+		return err
 	}
 	deliver(targets)
 	return nil
@@ -590,44 +588,6 @@ func (h *Hub) SendToUsers(ctx context.Context, userIDs []string, delivery Author
 	if delivery.EventID != "" {
 		for userID := range targets {
 			rememberEvent(h.seenEvents["direct:"+userID], delivery.EventID)
-		}
-	}
-	return nil
-}
-
-// SendToUser sends one redacted event to every subscribed device of one user.
-// Duplicate IDs are ignored per topic and recipient.
-func (h *Hub) SendToUser(topic Topic, userID, eventID string, payload any) error {
-	if h == nil {
-		return errors.New("realtime hub is not configured")
-	}
-	encoded, err := json.Marshal(payload)
-	if err != nil {
-		return err
-	}
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	if eventID != "" {
-		key := topic.String() + ":" + userID
-		seen := h.seenEvents[key]
-		if seen == nil {
-			seen = map[string]struct{}{}
-			h.seenEvents[key] = seen
-		}
-		if _, ok := seen[eventID]; ok {
-			return nil
-		}
-		rememberEvent(seen, eventID)
-	}
-	for client := range h.clients {
-		if client.userID != userID {
-			continue
-		}
-		client.mu.Lock()
-		_, subscribed := client.topics[topic.String()]
-		client.mu.Unlock()
-		if subscribed {
-			client.enqueue(encoded)
 		}
 	}
 	return nil

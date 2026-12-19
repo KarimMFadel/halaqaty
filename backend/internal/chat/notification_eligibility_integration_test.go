@@ -32,6 +32,13 @@ func TestNotificationEligibilityRecheck(t *testing.T) {
 	directRef := notifications.SourceRef{Type: notifications.SourceMessage, ID: direct}
 	check(notifications.EventGroupMessage, groupRef, true)
 	check(notifications.EventPrivateMessage, directRef, true)
+	for _, archived := range []bool{true, false} {
+		if _, err := repo.pool.Exec(ctx, `UPDATE circles SET is_archived = $2 WHERE id = $1`, circle, archived); err != nil {
+			t.Fatal(err)
+		}
+		check(notifications.EventGroupMessage, groupRef, !archived)
+		check(notifications.EventPrivateMessage, directRef, !archived)
+	}
 	if _, err := repo.pool.Exec(ctx, `UPDATE circle_members SET joined_at = $1 WHERE circle_id = $2 AND user_id = $3`, sent.Add(time.Second), circle, student); err != nil {
 		t.Fatal(err)
 	}

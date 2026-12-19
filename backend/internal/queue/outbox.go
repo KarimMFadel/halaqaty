@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"math/rand"
+	"slices"
 	"strconv"
 	"time"
 
@@ -178,7 +179,7 @@ func (p *RealtimeOutboxProjector) QueueState(ctx context.Context, actorID, sessi
 	if p == nil || p.repo == nil {
 		return nil, errors.New("queue realtime projector is not configured")
 	}
-	role, err := p.repo.SessionRole(ctx, sessionID, actorID)
+	role, err := p.repo.QueueReaderRole(ctx, sessionID, actorID)
 	if err != nil {
 		return nil, err
 	}
@@ -240,7 +241,7 @@ func (p *RealtimeOutboxProjector) ProjectAndDeliver(ctx context.Context, event O
 	case realtime.EventQueueOptOutRequested:
 		err = p.deliverToRecipients(ctx, topic, event.SessionID, envelope, isManagerViewer)
 	case realtime.EventQueueGradeSubmitted:
-		err = p.deliverGradeSubmitted(ctx, topic, event, state, metadata)
+		err = p.deliverGradeSubmitted(ctx, topic, event, state, envelope)
 	case realtime.EventQueueReordered:
 		if metadataString(metadata, "order_kind") == "preorder_students" {
 			err = p.deliverToRecipients(ctx, topic, event.SessionID, envelope, isManagerViewer)
@@ -330,57 +331,75 @@ func stringOrEmpty(value *string) string {
 	return *value
 }
 
-func (p *RealtimeOutboxProjector) deliverGradeSubmitted(ctx context.Context, topic realtime.Topic, event OutboxEvent, state QueueState, metadata map[string]any) error {
-	policy, err := p.repo.SessionPolicy(ctx, event.SessionID)
-	if err != nil {
-		return fmt.Errorf("load grade visibility policy: %w", err)
-	}
-	payload, err := p.eventPayload(ctx, event, state, metadata)
-	if err != nil {
-		return err
-	}
-	envelope := realtimeEnvelope(event.EventType, event.EventID, payload)
+func (p *RealtimeOutboxProjector) deliverGradeSubmitted(ctx context.Context, topic realtime.Topic, event OutboxEvent, state QueueState, envelope map[string]any) error {
 	entry, ok := queueEntry(state, event.ResourceID)
 	if !ok {
 		return errors.New("queue grade submitted resource is unavailable")
 	}
-	return p.deliverToRecipients(ctx, topic, event.SessionID, envelope, func(viewer Viewer) bool {
-		return canViewEntryDetails(policy.Policy.GradeVisibility, viewer, entry.StudentID)
+	return p.deliverToRecipients(ctx, topic, event.SessionID, envelope, func(viewer Viewer, visibility GradeVisibility) bool {
+		return canViewEntryDetails(visibility, viewer, entry.StudentID)
 	})
 }
 
-func anyViewer(Viewer) bool { return true }
+// recipientFilter narrows the session's current recipients for one event, using
+// the grade visibility read in the same snapshot.
+type recipientFilter func(Viewer, GradeVisibility) bool
 
-func isManagerViewer(viewer Viewer) bool { return viewer.IsManager }
+func anyViewer(Viewer, GradeVisibility) bool { return true }
+
+func isManagerViewer(viewer Viewer, _ GradeVisibility) bool { return viewer.IsManager }
 
 // deliverToRecipients sends one event to the topic's connections whose user is
-// still a circle member, was not removed from the session, and satisfies allow.
-// The hub checks a topic only at subscribe time, so this is what stops a
-// removed user from receiving later events.
-func (p *RealtimeOutboxProjector) deliverToRecipients(ctx context.Context, topic realtime.Topic, sessionID string, envelope map[string]any, allow func(Viewer) bool) error {
+// still a circle member, was not removed from the session, and satisfies allow,
+// on a device that is still signed in. An archived circle has no recipients. The
+// hub checks a topic only at subscribe time, so this is what stops later events
+// on sockets that are already open.
+func (p *RealtimeOutboxProjector) deliverToRecipients(ctx context.Context, topic realtime.Topic, sessionID string, envelope map[string]any, allow recipientFilter) error {
 	eventID, _ := envelope["event_id"].(string)
 	return p.hub.BroadcastAuthorized(ctx, topic, realtime.AuthorizedDelivery{
 		EventID: eventID, Payload: envelope, Authorize: p.authorizeCurrentRecipients(sessionID, allow),
 	})
 }
 
-// authorizeCurrentRecipients builds the authorizer for one delivery. Roles load
-// once, on the first check, so they are read after the hub picks its targets
-// and the cost does not grow with the audience. A failed read is an error,
-// never a denial, so the outbox retries the whole delivery.
-func (p *RealtimeOutboxProjector) authorizeCurrentRecipients(sessionID string, allow func(Viewer) bool) realtime.DeliveryAuthorizer {
-	var roles map[string]string
+// AuthorizeSessionRecipients builds the authorizer for one live session event
+// that every current recipient may see, such as a raised hand.
+func (p *RealtimeOutboxProjector) AuthorizeSessionRecipients(sessionID string) realtime.DeliveryAuthorizer {
+	return p.authorizeCurrentRecipients(sessionID, anyViewer)
+}
+
+// authorizeCurrentRecipients builds the authorizer for one delivery. Recipients
+// load once, on the first check, so they are read after the hub picks its
+// targets and the query count does not grow with the audience. A failed read is
+// an error, never a denial, so the delivery can be retried.
+func (p *RealtimeOutboxProjector) authorizeCurrentRecipients(sessionID string, allow recipientFilter) realtime.DeliveryAuthorizer {
+	var recipients *SessionRecipients
 	return func(ctx context.Context, connection realtime.ConnectionIdentity) (bool, error) {
-		if roles == nil {
-			current, err := p.repo.SessionRecipientRoles(ctx, sessionID)
+		if recipients == nil {
+			current, err := p.repo.SessionRecipients(ctx, sessionID)
 			if err != nil {
-				return false, fmt.Errorf("reauthorize queue delivery: %w", err)
+				return false, fmt.Errorf("reauthorize session delivery: %w", err)
 			}
-			roles = current
+			recipients = &current
 		}
-		role, eligible := roles[connection.UserID]
-		return eligible && allow(Viewer{UserID: connection.UserID, IsManager: role == "teacher" || role == "supervisor"}), nil
+		viewer, eligible := recipients.viewer(connection)
+		return eligible && allow(viewer, recipients.GradeVisibility), nil
 	}
+}
+
+// viewer returns the connection's current viewer. It reports false when the user
+// may no longer receive the session's events or the connection's own backend
+// session is not active.
+func (r SessionRecipients) viewer(connection realtime.ConnectionIdentity) (Viewer, bool) {
+	member, ok := r.members[connection.UserID]
+	if !ok {
+		return Viewer{}, false
+	}
+	// The identity carries the client's header value, so compare canonical IDs.
+	backendSession, err := uuid.Parse(connection.SessionID)
+	if err != nil || !slices.Contains(member.backendSessions, backendSession.String()) {
+		return Viewer{}, false
+	}
+	return Viewer{UserID: connection.UserID, IsManager: member.role == "teacher" || member.role == "supervisor"}, true
 }
 
 func (p *RealtimeOutboxProjector) deliverCapturedPrompts(ctx context.Context, topic realtime.Topic, event OutboxEvent) error {
@@ -435,7 +454,7 @@ func (p *RealtimeOutboxProjector) deliverCapturedPrompts(ctx context.Context, to
 		}
 		envelope := realtimeEnvelope(fact.EventType, id, payload)
 		envelope["occurred_at"] = fact.SourceEventAt.Format(time.RFC3339Nano)
-		isRecipient := func(viewer Viewer) bool { return viewer.UserID == fact.RecipientID }
+		isRecipient := func(viewer Viewer, _ GradeVisibility) bool { return viewer.UserID == fact.RecipientID }
 		if err := p.deliverToRecipients(ctx, topic, fact.SessionID, envelope, isRecipient); err != nil {
 			return err
 		}

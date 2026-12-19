@@ -22,6 +22,7 @@
 ## Commands and delivery
 
 - `cmd.raise_hand` and `cmd.lower_hand` carry `session_id`; any active participant may issue them.
-- Events are at-least-once. Clients deduplicate by event ID when supplied, otherwise by `session_id`, type, affected user, and monotonic state version.
+- `session.hand_raised` and `session.hand_lowered` recipients are checked again at delivery: current circle member, not removed from the session, an active backend session on that connection, and a circle that is not archived. If the check itself fails, nobody receives the event and the sender gets an `error`. The hand state is already saved by then, and repeating the command delivers the event.
+- Events other than hand events, which are best effort, are at-least-once. Clients deduplicate by event ID when supplied, otherwise by `session_id`, type, affected user, and monotonic state version.
 - The client sends `ping` every 30 seconds; three missed pongs make the connection dead.
 - On reconnect, the client obtains a new ticket if required and retrieves the F-005 participant snapshot. Media reconnect uses the current connection only while it remains usable; otherwise it repeats authenticated start/join. WebSocket transport retries at 1s, 2s, and 4s, then stops automatic retries and offers “Tap to rejoin.”

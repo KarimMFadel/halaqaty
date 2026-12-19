@@ -45,12 +45,20 @@ FROM sessions s
 LEFT JOIN circle_members cm ON cm.circle_id = s.circle_id AND cm.user_id = $2::uuid AND EXISTS (SELECT 1 FROM users actor WHERE actor.id = cm.user_id AND actor.deleted_at IS NULL)
 WHERE s.id = $1::uuid`
 
-const findSessionManagerIDsQuery = `
-SELECT cm.user_id::text
+// listSessionRecipientRolesQuery reads the current roles of every non-deleted
+// circle member who was not removed from this session. removed_at is the rule
+// sessions.Service.AuthorizeSessionTopic applies to new subscriptions; absence
+// alone (a lost connection) does not exclude anyone.
+const listSessionRecipientRolesQuery = `
+SELECT cm.user_id::text, cm.role
 FROM sessions s
 JOIN circle_members cm ON cm.circle_id = s.circle_id
-WHERE s.id = $1::uuid AND cm.role IN ('teacher', 'supervisor')
-ORDER BY cm.user_id`
+JOIN users member ON member.id = cm.user_id AND member.deleted_at IS NULL
+WHERE s.id = $1::uuid
+  AND NOT EXISTS (
+    SELECT 1 FROM session_participant_presence p
+    WHERE p.session_id = s.id AND p.user_id = cm.user_id AND p.removed_at IS NOT NULL
+  )`
 
 // findSessionQueuePolicyQuery reads the five policy dimensions with their
 // version plus the session status and owning circle needed by authorization

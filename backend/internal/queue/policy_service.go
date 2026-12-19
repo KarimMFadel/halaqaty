@@ -21,7 +21,8 @@ type PolicyService struct {
 	audit PolicyAuditSink
 }
 
-// NewPolicyService constructs a policy service over the queue repository.
+// NewPolicyService constructs an unaudited policy service; production wiring
+// must use NewPolicyServiceWithAudit.
 func NewPolicyService(repo *Repository) *PolicyService {
 	return NewPolicyServiceWithAudit(repo, nil)
 }

@@ -88,6 +88,26 @@ func TestTurnServiceCorrect_AuditsFirstGradeOnUngradedEntry(t *testing.T) {
 	}
 }
 
+func TestTurnServiceCorrect_ClearingEmptyNoteIsNotAudited(t *testing.T) {
+	repo, teacherID, sessionID, students, _, _ := createTurnServiceFixture(t, 1)
+	audit := &queueAuditCapture{}
+	service := NewTurnServiceWithAudit(repo, audit)
+	_, entry := createTurnServiceActiveRound(t, repo, sessionID, teacherID, students[0], true)
+	grade, empty := GradeGood, ""
+	completed, err := service.Complete(context.Background(), entry.ID, entry.Version, teacherID, &grade, &empty)
+	if err != nil {
+		t.Fatalf("complete with empty note: %v", err)
+	}
+
+	if _, err := service.Correct(context.Background(), entry.ID, completed.Version, teacherID, nil, &empty); err != nil {
+		t.Fatalf("clear empty note: %v", err)
+	}
+
+	if len(audit.corrections) != 0 {
+		t.Fatalf("clearing an empty note was audited: %+v", audit.corrections)
+	}
+}
+
 func TestTurnServiceCorrect_RejectedCorrectionIsNotAudited(t *testing.T) {
 	repo, teacherID, sessionID, students, _, _ := createTurnServiceFixture(t, 1)
 	audit := &queueAuditCapture{}

@@ -19,7 +19,8 @@ type TurnService struct {
 	audit GradeCorrectionAuditSink
 }
 
-// NewTurnService constructs a turn service over the durable queue repository.
+// NewTurnService constructs a turn service that does not audit corrections;
+// production wiring must use NewTurnServiceWithAudit.
 func NewTurnService(repo *Repository) *TurnService {
 	return NewTurnServiceWithAudit(repo, nil)
 }
@@ -252,9 +253,9 @@ func (s *TurnService) Complete(ctx context.Context, entryID string, expectedEntr
 
 // Correct replaces the grade and/or note of a completed entry under the
 // session's grade-correction policy. It updates the same queue entry and the
-// same single memorization_progress row atomically and, when a value changed,
-// emits one redacted audit event after commit. A nil notes pointer leaves the note unchanged; a non-nil empty string
-// clears it.
+// same single memorization_progress row atomically and, when a value
+// changed, emits one redacted audit event after commit. A nil notes pointer
+// leaves the note unchanged; a non-nil empty string clears it.
 func (s *TurnService) Correct(ctx context.Context, entryID string, expectedEntryVersion int64, resolvedBy string, grade *Grade, notes *string) (QueueEntry, error) {
 	if err := ValidateExpectedVersion(expectedEntryVersion); err != nil {
 		return QueueEntry{}, err

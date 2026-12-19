@@ -747,8 +747,8 @@ func validateVersion(w http.ResponseWriter, version int64) bool {
 	return true
 }
 
-// pathUUID returns the canonical form so receipts and audit records for one
-// resource always carry the same ID.
+// pathUUID returns the canonical form so audit records and session lock keys
+// for one resource always use the same ID.
 func pathUUID(w http.ResponseWriter, r *http.Request, name, field string) (string, bool) {
 	id, err := uuid.Parse(r.PathValue(name))
 	if err != nil {

@@ -21,25 +21,27 @@ func (noopGradeCorrectionAuditSink) GradeCorrected(context.Context, string, stri
 // gradeCorrectionShape describes which fields differ, never their values.
 func gradeCorrectionShape(before, after QueueEntry) logging.GradeCorrectionShape {
 	shape := logging.GradeCorrectionShape{
-		GradeChanged:      !equalOptional(before.Grade, after.Grade),
+		GradeChanged:      valueOrZero(before.Grade) != valueOrZero(after.Grade),
 		PriorGradePresent: before.Grade != nil,
 	}
 	if shape.GradeChanged {
 		shape.FieldsChanged = append(shape.FieldsChanged, "grade")
 	}
-	if !equalOptional(before.TeacherNotes, after.TeacherNotes) {
-		shape.NoteCleared = after.TeacherNotes == nil
+	// A stored empty note and NULL both mean "no note".
+	if note := valueOrZero(after.TeacherNotes); valueOrZero(before.TeacherNotes) != note {
+		shape.NoteCleared = note == ""
 		shape.NoteChanged = !shape.NoteCleared
 		shape.FieldsChanged = append(shape.FieldsChanged, "note")
 	}
 	return shape
 }
 
-func equalOptional[T comparable](a, b *T) bool {
-	if a == nil || b == nil {
-		return a == b
+func valueOrZero[T any](value *T) T {
+	if value == nil {
+		var zero T
+		return zero
 	}
-	return *a == *b
+	return *value
 }
 
 // LogAuditSink writes queue audit facts to the shared structured audit logger,

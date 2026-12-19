@@ -127,6 +127,7 @@ func newSessionQueueConvergenceFixture(t *testing.T) *sessionQueueConvergenceFix
 	runMigrationFile(t, conn, ctx, migration018Up)
 	runMigrationFile(t, conn, ctx, migration019Up)
 	runMigrationFile(t, conn, ctx, "000023_queue_prompt_occurrences.up.sql")
+	runMigrationFile(t, conn, ctx, migration024Up)
 	conn.Release()
 
 	teacher := seedCompletionUser(t, pool, "teacher")
@@ -137,8 +138,8 @@ func newSessionQueueConvergenceFixture(t *testing.T) *sessionQueueConvergenceFix
 
 	var sessionID string
 	if err := pool.QueryRow(ctx, `
-		INSERT INTO sessions (circle_id, created_by, queue_grade_visibility)
-		VALUES ($1::uuid, $2::uuid, 'managers_only')
+		INSERT INTO sessions (circle_id, created_by)
+		VALUES ($1::uuid, $2::uuid)
 		RETURNING id::text
 	`, circleID, teacher).Scan(&sessionID); err != nil {
 		t.Fatalf("insert session: %v", err)

@@ -159,15 +159,11 @@ Group violations by file. If a file has no violations, don't mention it.
 - **Sacred:** Rule 6 — never delete, always allow
 - **Worth noting:** Rule 9 — test architecture; flag it, but don't block small changes on it
 
-## Flutter pre-commit execution gate
+## Flutter execution gates
 
-Test Guard approval is not completion evidence by itself. Before any commit containing Flutter production or test changes, require fresh successful output from `mobile/` for:
+Test Guard approval is not execution evidence. At a coherent development boundary for Flutter changes, run the relevant unit/widget tests, `flutter analyze`, Dart format, and integration test files affected by the changed flow from `mobile/`. Use one emulator and one integration test process at a time. If the emulator or backend is unavailable, explicitly record the focused integration run as skipped and continue independent work; never report it as passing.
 
-1. `flutter test test` — the complete unit and widget suite.
-2. `flutter test integration_test/` — the complete integration suite with its required device/emulator and backend environment.
-3. `flutter analyze` and `dart format --set-exit-if-changed .`.
-
-If Flutter, a required target device, or the integration environment is unavailable, the commit is blocked. Report the missing prerequisite; do not call the suite skipped, passing, or verified. Focused tests may be used during development but do not replace these full pre-commit suites.
+At the final PR/completion gate, run the unfiltered full unit/widget suite (`flutter test test`), full integration suite (`flutter test integration_test/`), analyzer, formatter, and other applicable gates. After changes, rerun affected focused checks and any full gate invalidated by those changes. Missing prerequisites leave the relevant gate unmet. Honor stricter explicit user or task gates; none of these instructions waive mandatory gates.
 
 ## References
 
@@ -176,7 +172,7 @@ If Flutter, a required target device, or the integration environment is unavaila
 
 ## What this skill does NOT do
 
-- Replace test execution. Use `make coverage` (combined unit+contract+integration profile that enforces ≥80% aggregate over `backend/internal/`). For focused development only, use `make test` (unit) or `make test-integration` (integration with `DATABASE_URL`); never quote a unit-only profile as coverage evidence, because contract/integration suites sit behind build tags. For Flutter changes, satisfy the full pre-commit execution gate above.
+- Replace test execution. Use `make coverage` (combined unit+contract+integration profile that enforces ≥80% aggregate over `backend/internal/`). For focused development only, use `make test` (unit) or `make test-integration` (integration with `DATABASE_URL`); never quote a unit-only profile as coverage evidence, because contract/integration suites sit behind build tags. For Flutter changes, satisfy the execution gates above.
 - Enforce code style — that is `make lint` and `dart format`.
 - Decide *what* to test — only *how* to test it.
 - Flag pre-existing violations in files you are not touching, unless asked to audit.

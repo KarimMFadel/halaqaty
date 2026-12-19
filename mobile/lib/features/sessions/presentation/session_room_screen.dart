@@ -678,15 +678,6 @@ const _roundTypeValues = [
   'test',
 ];
 
-String _roundTypeLabel(String value, bool rtl) => switch (value) {
-      'new_memorization' =>
-        rtl ? SessionUiLabels.roundTypeNewMemorization : 'New memorization',
-      'revision' => rtl ? SessionUiLabels.roundTypeRevision : 'Revision',
-      'old_revision' =>
-        rtl ? SessionUiLabels.roundTypeOldRevision : 'Old revision',
-      _ => rtl ? SessionUiLabels.roundTypeTest : 'Test',
-    };
-
 /// Contract grade values always render localized (FR-028), never raw.
 const gradeValues = [
   'excellent',
@@ -1158,7 +1149,7 @@ class _RoundDetailsDialogState extends State<_RoundDetailsDialog> {
                     for (final value in _roundTypeValues)
                       DropdownMenuItem(
                         value: value,
-                        child: Text(_roundTypeLabel(value, rtl)),
+                        child: Text(SessionUiLabels.roundTypeLabel(value, rtl)),
                       ),
                   ],
                   onChanged: (value) =>

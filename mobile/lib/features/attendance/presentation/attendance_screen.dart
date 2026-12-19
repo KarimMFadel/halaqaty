@@ -116,7 +116,7 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
         subtitle: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(_statusLabel(record.status, rtl)),
+            Text(attendanceStatusLabel(record.status, rtl)),
             if (record.correction case final correction?)
               Text(rtl
                   ? 'تم التصحيح: ${correction.reason}'
@@ -160,7 +160,7 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
                   for (final value in AttendanceStatus.values)
                     DropdownMenuItem(
                       value: value,
-                      child: Text(_statusLabel(value, rtl)),
+                      child: Text(attendanceStatusLabel(value, rtl)),
                     ),
                 ],
                 onChanged: (value) {
@@ -207,7 +207,9 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
   }
 }
 
-String _statusLabel(AttendanceStatus status, bool rtl) => switch (status) {
+/// Localized name of an attendance status.
+String attendanceStatusLabel(AttendanceStatus status, bool rtl) =>
+    switch (status) {
       AttendanceStatus.present => rtl ? 'حاضر' : 'Present',
       AttendanceStatus.late => rtl ? 'متأخر' : 'Late',
       AttendanceStatus.absent => rtl ? 'غائب' : 'Absent',

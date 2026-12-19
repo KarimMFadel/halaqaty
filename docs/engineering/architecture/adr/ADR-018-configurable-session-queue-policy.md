@@ -67,9 +67,11 @@ and must not expose provider or credential material.
 
 Students always see their own grades and notes. The former `managers_only` value
 is removed because it contradicted the student's right to view their own grades
-(ROLES) and had no recorded rationale. A paired migration converts existing
+(ROLES) and had no recorded rationale. Migration `000024` converts existing
 `managers_only` sessions to `managers_and_student`, which reveals past grades and
-notes to the graded student. Implementation is pending; running code and contracts still accept `managers_only`.
+notes to the graded student, and removes the value from the CHECK constraint.
+Policy requests with `managers_only` are rejected with HTTP 422. The down
+migration restores the old constraint but cannot restore converted values.
 
 ## Consequences
 

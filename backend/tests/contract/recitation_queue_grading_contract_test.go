@@ -83,6 +83,45 @@ func TestRecitationQueueGrading_CompleteRecitingEntry(t *testing.T) {
 	}
 }
 
+func TestRecitationQueueGrading_StudentSeesOwnGradeAndOthersFollowPolicy(t *testing.T) {
+	env := setupRqcEnv(t)
+	sessionID, entry, entryVersion := selectAndStartFirstEntry(t, env)
+	completeEntry(t, env, sessionID, entry, entryVersion,
+		fmt.Sprintf(`{"status":"completed","grade":"good","notes":"well done","expected_entry_version":%d}`, entryVersion))
+	gradedID := rqcStr(t, entry, "student_id")
+	otherID := env.students[1]
+	if otherID == gradedID {
+		t.Fatal("fixture must provide a second, ungraded student")
+	}
+
+	assertDetails := func(viewerID string, wantVisible bool) {
+		t.Helper()
+		rec := env.req(t, viewerID, http.MethodGet, "/api/v1/sessions/"+sessionID+"/queue", "", "")
+		if rec.Code != http.StatusOK {
+			t.Fatalf("get queue: got %d want 200 body=%s", rec.Code, rec.Body.String())
+		}
+		got := findEntryInState(t, rqcDecode(t, rec), entry)
+		var wantGrade, wantNotes any
+		if wantVisible {
+			wantGrade, wantNotes = "good", "well done"
+		}
+		if got["grade"] != wantGrade || got["grade_notes"] != wantNotes {
+			t.Fatalf("viewer %s: grade=%v notes=%v, want %v and %v", viewerID, got["grade"], got["grade_notes"], wantGrade, wantNotes)
+		}
+	}
+
+	assertDetails(gradedID, true)
+	assertDetails(otherID, false)
+
+	rec := env.req(t, env.teacherID, http.MethodPatch, "/api/v1/sessions/"+sessionID+"/queue/policy",
+		`{"grade_visibility":"all_participants","expected_version":1}`, "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("patch policy: got %d want 200 body=%s", rec.Code, rec.Body.String())
+	}
+	assertDetails(gradedID, true)
+	assertDetails(otherID, true)
+}
+
 func TestRecitationQueueGrading_GradingRequiredMissingGradeReturns422(t *testing.T) {
 	env := setupRqcEnv(t)
 	sessionID, entry, entryVersion := selectAndStartFirstEntry(t, env)

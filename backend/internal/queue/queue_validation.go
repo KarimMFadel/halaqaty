@@ -93,11 +93,11 @@ func (p OptOutPolicy) Validate() error {
 	}
 }
 
-// Validate reports whether v holds one of the three closed grade-visibility
+// Validate reports whether v holds one of the two closed grade-visibility
 // values; any other value is a validation error.
 func (v GradeVisibility) Validate() error {
 	switch v {
-	case GradeVisibilityManagersAndStudent, GradeVisibilityManagersOnly, GradeVisibilityAllParticipants:
+	case GradeVisibilityManagersAndStudent, GradeVisibilityAllParticipants:
 		return nil
 	default:
 		return validationError("invalid grade visibility")

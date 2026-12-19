@@ -74,8 +74,8 @@ func TestClosedEnums(t *testing.T) {
 		{
 			name:     "grade visibility",
 			validate: func(s string) error { return GradeVisibility(s).Validate() },
-			valid:    []string{"managers_and_student", "managers_only", "all_participants"},
-			invalid:  []string{"", "managers", "everyone", "student_only", "public"},
+			valid:    []string{"managers_and_student", "all_participants"},
+			invalid:  []string{"", "managers_only", "managers", "everyone", "student_only", "public"},
 		},
 		{
 			name:     "grade correction",

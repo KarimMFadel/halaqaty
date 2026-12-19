@@ -308,6 +308,89 @@ func TestPolicyUpdate_CommitsQueuePolicyChangedOutboxEventForActiveRound(t *test
 	}
 }
 
+// The graded student always receives their own grade and note; another student
+// receives them only under all_participants (ADR-018).
+func TestRealtimeOutboxProjector_GradeSubmittedRecipients(t *testing.T) {
+	for _, tc := range []struct {
+		policy    GradeVisibility
+		otherSees bool
+	}{
+		{GradeVisibilityManagersAndStudent, false},
+		{GradeVisibilityAllParticipants, true},
+	} {
+		t.Run(string(tc.policy), func(t *testing.T) {
+			ctx := context.Background()
+			repo := newQueueRepository(t)
+			teacherID := qSeedUser(t, repo, "grade-teacher")
+			gradedID := qSeedUser(t, repo, "grade-graded")
+			otherID := qSeedUser(t, repo, "grade-other")
+			circleID := qSeedCircle(t, repo, teacherID)
+			qSeedMember(t, repo, circleID, teacherID, "teacher", time.Now().UTC())
+			qSeedMember(t, repo, circleID, gradedID, "student", time.Now().UTC())
+			qSeedMember(t, repo, circleID, otherID, "student", time.Now().UTC())
+			sessionID := qInsertSession(t, repo, circleID, teacherID, string(tc.policy))
+			round := qCreateRound(t, repo, sessionID, teacherID, "active", []string{gradedID, otherID})
+			qCompleteEntry(t, repo, round, teacherID, GradeGood, "well done")
+			state, err := repo.LoadQueueState(ctx, round.ID, Viewer{IsManager: true})
+			if err != nil {
+				t.Fatalf("load queue state: %v", err)
+			}
+			entry := state.Entries[0]
+			if entry.StudentID != gradedID {
+				t.Fatalf("first entry student = %s, want graded student %s", entry.StudentID, gradedID)
+			}
+
+			tickets := realtime.NewTicketService(outboxRealtimeTicketReader{circleID: circleID})
+			hub := realtime.NewHub(tickets, outboxRealtimeAuthorizer{allowed: map[string]bool{
+				teacherID: true, gradedID: true, otherID: true,
+			}})
+			projector := NewRealtimeOutboxProjector(repo, hub)
+			hub.RegisterSessionEventProvider(projector.QueueState)
+			server := httptest.NewServer(hub)
+			defer server.Close()
+			teacher := outboxRealtimeConnect(t, server, tickets, teacherID, sessionID)
+			defer func() { _ = teacher.Close() }()
+			graded := outboxRealtimeConnect(t, server, tickets, gradedID, sessionID)
+			defer func() { _ = graded.Close() }()
+			other := outboxRealtimeConnect(t, server, tickets, otherID, sessionID)
+			defer func() { _ = other.Close() }()
+
+			// Metadata names no student: the committed entry decides who was graded.
+			event := OutboxEvent{
+				EventID: uuid.NewString(), SessionID: sessionID, RoundID: round.ID, ResourceID: &entry.ID,
+				EventType: realtime.EventQueueGradeSubmitted, RoundVersion: state.Round.Version, EventMetadata: json.RawMessage(`{}`),
+			}
+			if err := projector.ProjectAndDeliver(ctx, event); err != nil {
+				t.Fatalf("deliver grade: %v", err)
+			}
+
+			recipients := []*websocket.Conn{teacher, graded}
+			if tc.otherSees {
+				recipients = append(recipients, other)
+			}
+			for _, conn := range recipients {
+				got := outboxRealtimeRead(t, conn)
+				payload, _ := got["payload"].(map[string]any)
+				if got["type"] != realtime.EventQueueGradeSubmitted || payload["student_id"] != gradedID ||
+					payload["grade"] != string(GradeGood) || payload["notes"] != "well done" {
+					t.Fatalf("grade event = %v, want grade and note of the graded student", got)
+				}
+			}
+			if tc.otherSees {
+				return
+			}
+			if err := other.SetReadDeadline(time.Now().Add(100 * time.Millisecond)); err != nil {
+				t.Fatal(err)
+			}
+			_, _, err = other.ReadMessage()
+			var timeout net.Error
+			if !errors.As(err, &timeout) || !timeout.Timeout() {
+				t.Fatalf("other student read: got err=%v, want timeout (no grade event)", err)
+			}
+		})
+	}
+}
+
 type outboxRealtimeTicketReader struct{ circleID string }
 
 func (r outboxRealtimeTicketReader) ListCircleIDs(context.Context, string) ([]string, error) {

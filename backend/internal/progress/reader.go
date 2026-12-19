@@ -20,15 +20,21 @@ func NewReader(pool *pgxpool.Pool) *Reader { return &Reader{pool: pool} }
 
 // Map returns all 114 Surahs with their derived status and coverage.
 func (r *Reader) Map(ctx context.Context, scope Scope) (QuranMap, error) {
-	passes, err := r.passes(ctx, scope, nil)
-	if err != nil {
-		return QuranMap{}, err
-	}
-	assessments, err := r.assessments(ctx, scope, nil)
-	if err != nil {
-		return QuranMap{}, err
-	}
-	surahs, err := r.surahs(ctx)
+	var (
+		passes      map[int][]pass
+		assessments []Assessment
+		surahs      []Surah
+	)
+	err := r.snapshot(ctx, scope, func(tx pgx.Tx) (err error) {
+		if passes, err = listPasses(ctx, tx, scope, nil); err != nil {
+			return err
+		}
+		if assessments, err = listAssessments(ctx, tx, scope, nil); err != nil {
+			return err
+		}
+		surahs, err = listSurahs(ctx, tx)
+		return err
+	})
 	if err != nil {
 		return QuranMap{}, err
 	}
@@ -47,20 +53,26 @@ func (r *Reader) Map(ctx context.Context, scope Scope) (QuranMap, error) {
 // SurahDetail returns one Surah's summary, every assessment, and one page of
 // recitations, newest first.
 func (r *Reader) SurahDetail(ctx context.Context, scope Scope, surahID int, page Page) (SurahDetail, error) {
-	passes, err := r.passes(ctx, scope, &surahID)
-	if err != nil {
-		return SurahDetail{}, err
-	}
-	assessments, err := r.assessments(ctx, scope, &surahID)
-	if err != nil {
-		return SurahDetail{}, err
-	}
-	surah, err := r.surah(ctx, surahID)
-	if err != nil {
-		return SurahDetail{}, err
-	}
-	afterAt, afterID := page.args()
-	rows, err := r.recitations(ctx, scope, listSurahRecitationsQuery, surahID, afterAt, afterID, page.Limit+1)
+	var (
+		passes      map[int][]pass
+		assessments []Assessment
+		surah       Surah
+		rows        []Recitation
+	)
+	err := r.snapshot(ctx, scope, func(tx pgx.Tx) (err error) {
+		if passes, err = listPasses(ctx, tx, scope, &surahID); err != nil {
+			return err
+		}
+		if assessments, err = listAssessments(ctx, tx, scope, &surahID); err != nil {
+			return err
+		}
+		if surah, err = getSurah(ctx, tx, surahID); err != nil {
+			return err
+		}
+		afterAt, afterID := page.args()
+		rows, err = listRecitations(ctx, tx, scope, listSurahRecitationsQuery, surahID, afterAt, afterID, page.Limit+1)
+		return err
+	})
 	if err != nil {
 		return SurahDetail{}, err
 	}
@@ -80,7 +92,11 @@ func (r *Reader) SurahDetail(ctx context.Context, scope Scope, surahID int, page
 
 // Recitation returns one recitation inside the scope, or ErrNotFound.
 func (r *Reader) Recitation(ctx context.Context, scope Scope, id string) (Recitation, error) {
-	rows, err := r.recitations(ctx, scope, getRecitationQuery, id)
+	var rows []Recitation
+	err := r.snapshot(ctx, scope, func(tx pgx.Tx) (err error) {
+		rows, err = listRecitations(ctx, tx, scope, getRecitationQuery, id)
+		return err
+	})
 	if err != nil {
 		return Recitation{}, err
 	}
@@ -92,26 +108,37 @@ func (r *Reader) Recitation(ctx context.Context, scope Scope, id string) (Recita
 
 // SessionHistory returns one page of sessions with their recitations.
 func (r *Reader) SessionHistory(ctx context.Context, scope Scope, filter SessionFilter, page Page) (SessionHistoryPage, error) {
-	afterAt, afterID := page.args()
-	rows, err := queryRows(ctx, r, scope, listSessionsQuery, scanSession,
-		filter.PracticedOnly, filter.FromDate, filter.ToDate, afterAt, afterID, page.Limit+1)
-	if err != nil {
-		return SessionHistoryPage{}, fmt.Errorf("list progress sessions: %w", err)
-	}
 	var history SessionHistoryPage
-	history.Data, history.NextCursor = paginate(rows, page.Limit, func(row SessionHistoryItem) Cursor {
-		return Cursor{At: row.StartedAt, ID: row.SessionID}
+	err := r.snapshot(ctx, scope, func(tx pgx.Tx) error {
+		afterAt, afterID := page.args()
+		rows, err := queryRows(ctx, tx, scope, listSessionsQuery, scanSession,
+			filter.PracticedOnly, filter.FromDate, filter.ToDate, afterAt, afterID, page.Limit+1)
+		if err != nil {
+			return fmt.Errorf("list progress sessions: %w", err)
+		}
+		history.Data, history.NextCursor = paginate(rows, page.Limit, func(row SessionHistoryItem) Cursor {
+			return Cursor{At: row.StartedAt, ID: row.SessionID}
+		})
+		return attachRecitations(ctx, tx, scope, history.Data)
 	})
-	if err := r.attachRecitations(ctx, scope, history.Data); err != nil {
+	if err != nil {
 		return SessionHistoryPage{}, err
 	}
 	return history, nil
 }
 
 // CircleHistory returns one page of the student's current and former circles.
+// It accepts only the student's own scope: memberships are not shared with staff.
 func (r *Reader) CircleHistory(ctx context.Context, scope Scope, activeOnly bool, page Page) (CircleHistoryPage, error) {
-	afterAt, afterID := page.args()
-	rows, err := queryRows(ctx, r, scope, listCirclesQuery, pgx.RowToStructByPos[CircleHistoryItem], activeOnly, afterAt, afterID, page.Limit+1)
+	if !scope.own {
+		return CircleHistoryPage{}, ErrForbidden
+	}
+	var rows []CircleHistoryItem
+	err := r.snapshot(ctx, scope, func(tx pgx.Tx) (err error) {
+		afterAt, afterID := page.args()
+		rows, err = queryRows(ctx, tx, scope, listCirclesQuery, pgx.RowToStructByPos[CircleHistoryItem], activeOnly, afterAt, afterID, page.Limit+1)
+		return err
+	})
 	if err != nil {
 		return CircleHistoryPage{}, fmt.Errorf("list progress circles: %w", err)
 	}
@@ -127,14 +154,34 @@ func (r *Reader) CircleHistory(ctx context.Context, scope Scope, activeOnly bool
 	return history, nil
 }
 
-func (r *Reader) attachRecitations(ctx context.Context, scope Scope, sessions []SessionHistoryItem) error {
+// snapshot runs one read's queries against a single state of the data, so a
+// concurrent grade or assessment cannot make parts of a response disagree.
+func (r *Reader) snapshot(ctx context.Context, scope Scope, read func(tx pgx.Tx) error) error {
+	if _, err := scope.args(); err != nil {
+		return err
+	}
+	tx, err := r.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
+	if err != nil {
+		return fmt.Errorf("begin progress read: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if err := read(tx); err != nil {
+		return err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("finish progress read: %w", err)
+	}
+	return nil
+}
+
+func attachRecitations(ctx context.Context, tx pgx.Tx, scope Scope, sessions []SessionHistoryItem) error {
 	ids := make([]string, len(sessions))
 	position := make(map[string]int, len(sessions))
 	for i := range sessions {
 		ids[i] = sessions[i].SessionID
 		position[sessions[i].SessionID] = i
 	}
-	rows, err := r.recitations(ctx, scope, listSessionRecitationsQuery, ids)
+	rows, err := listRecitations(ctx, tx, scope, listSessionRecitationsQuery, ids)
 	if err != nil {
 		return err
 	}
@@ -145,8 +192,8 @@ func (r *Reader) attachRecitations(ctx context.Context, scope Scope, sessions []
 	return nil
 }
 
-func (r *Reader) surahs(ctx context.Context) ([]Surah, error) {
-	rows, err := r.pool.Query(ctx, listSurahsQuery)
+func listSurahs(ctx context.Context, tx pgx.Tx) ([]Surah, error) {
+	rows, err := tx.Query(ctx, listSurahsQuery)
 	if err != nil {
 		return nil, fmt.Errorf("list surahs: %w", err)
 	}
@@ -157,9 +204,9 @@ func (r *Reader) surahs(ctx context.Context) ([]Surah, error) {
 	return surahs, nil
 }
 
-func (r *Reader) surah(ctx context.Context, id int) (Surah, error) {
+func getSurah(ctx context.Context, tx pgx.Tx, id int) (Surah, error) {
 	var surah Surah
-	err := r.pool.QueryRow(ctx, getSurahQuery, id).Scan(&surah.ID, &surah.NameArabic, &surah.NameTransliterated, &surah.AyahCount)
+	err := tx.QueryRow(ctx, getSurahQuery, id).Scan(&surah.ID, &surah.NameArabic, &surah.NameTransliterated, &surah.AyahCount)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Surah{}, ErrNotFound
 	}
@@ -169,13 +216,13 @@ func (r *Reader) surah(ctx context.Context, id int) (Surah, error) {
 	return surah, nil
 }
 
-// passes groups the scope's recitations by Surah, newest first.
-func (r *Reader) passes(ctx context.Context, scope Scope, surahID *int) (map[int][]pass, error) {
+// listPasses groups the scope's recitations by Surah, newest first.
+func listPasses(ctx context.Context, tx pgx.Tx, scope Scope, surahID *int) (map[int][]pass, error) {
 	type surahPass struct {
 		surahID int
 		pass
 	}
-	rows, err := queryRows(ctx, r, scope, listPassesQuery, func(row pgx.CollectableRow) (surahPass, error) {
+	rows, err := queryRows(ctx, tx, scope, listPassesQuery, func(row pgx.CollectableRow) (surahPass, error) {
 		var p surahPass
 		err := row.Scan(&p.surahID, &p.Range.FromAyah, &p.Range.ToAyah, &p.Type, &p.Grade, &p.CompletedAt)
 		return p, err
@@ -190,16 +237,16 @@ func (r *Reader) passes(ctx context.Context, scope Scope, surahID *int) (map[int
 	return grouped, nil
 }
 
-func (r *Reader) assessments(ctx context.Context, scope Scope, surahID *int) ([]Assessment, error) {
-	rows, err := queryRows(ctx, r, scope, listAssessmentsQuery, pgx.RowToStructByPos[Assessment], surahID)
+func listAssessments(ctx context.Context, tx pgx.Tx, scope Scope, surahID *int) ([]Assessment, error) {
+	rows, err := queryRows(ctx, tx, scope, listAssessmentsQuery, pgx.RowToStructByPos[Assessment], surahID)
 	if err != nil {
 		return nil, fmt.Errorf("list surah assessments: %w", err)
 	}
 	return rows, nil
 }
 
-func (r *Reader) recitations(ctx context.Context, scope Scope, query string, args ...any) ([]Recitation, error) {
-	rows, err := queryRows(ctx, r, scope, query, pgx.RowToStructByPos[Recitation], args...)
+func listRecitations(ctx context.Context, tx pgx.Tx, scope Scope, query string, args ...any) ([]Recitation, error) {
+	rows, err := queryRows(ctx, tx, scope, query, pgx.RowToStructByPos[Recitation], args...)
 	if err != nil {
 		return nil, fmt.Errorf("list recitations: %w", err)
 	}
@@ -217,12 +264,12 @@ func decisionsBySurah(assessments []Assessment) map[int][]decision {
 
 // queryRows is the only path from the reader to student data, so no query can
 // run without a scope.
-func queryRows[T any](ctx context.Context, r *Reader, scope Scope, query string, scan pgx.RowToFunc[T], extra ...any) ([]T, error) {
+func queryRows[T any](ctx context.Context, tx pgx.Tx, scope Scope, query string, scan pgx.RowToFunc[T], extra ...any) ([]T, error) {
 	args, err := scope.args(extra...)
 	if err != nil {
 		return nil, err
 	}
-	rows, err := r.pool.Query(ctx, query, args...)
+	rows, err := tx.Query(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}

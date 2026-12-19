@@ -3,13 +3,16 @@
 package contract
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
 	"sort"
+	"strings"
 	"testing"
 	"time"
 
@@ -148,6 +151,7 @@ func TestStudentProgress_ResponsesCarryEveryContractField(t *testing.T) {
 
 func TestStudentProgress_ForwardsFiltersForTheCallerOnly(t *testing.T) {
 	circle := progressTestUUID
+	after := progress.Cursor{At: time.Date(2026, 3, 5, 20, 30, 0, 123456000, time.UTC), ID: progressTestUUID}
 	day := func(d int) *time.Time {
 		at := time.Date(2026, 3, d, 0, 0, 0, 0, time.UTC)
 		return &at
@@ -159,6 +163,7 @@ func TestStudentProgress_ForwardsFiltersForTheCallerOnly(t *testing.T) {
 		{"/progress", progressReaderStub{scope: progress.Self(testLocalUserID, nil)}},
 		{"/progress?circle_id=" + circle, progressReaderStub{scope: progress.Self(testLocalUserID, &circle)}},
 		{"/progress/surahs/114?limit=5", progressReaderStub{scope: progress.Self(testLocalUserID, nil), requestedSura: 114, page: progress.Page{Limit: 5}}},
+		{"/sessions/history?cursor=" + after.String(), progressReaderStub{scope: progress.Self(testLocalUserID, nil), page: progress.Page{Limit: 20, After: &after}}},
 		{"/recitations/" + circle, progressReaderStub{scope: progress.Self(testLocalUserID, nil), requestedID: circle}},
 		{"/circles/history?active_only=true", progressReaderStub{scope: progress.Self(testLocalUserID, nil), activeOnly: true, page: progress.Page{Limit: 20}}},
 		{"/sessions/history?practiced_only=true&from_date=2026-03-01&to_date=2026-03-31&circle_id=" + circle, progressReaderStub{
@@ -211,6 +216,10 @@ func TestStudentProgress_RejectsInvalidParameters(t *testing.T) {
 }
 
 func TestStudentProgress_MapsFailures(t *testing.T) {
+	var logs bytes.Buffer
+	previous := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+	t.Cleanup(func() { slog.SetDefault(previous) })
 	paths := []string{"/progress", "/progress/surahs/1", "/recitations/" + progressTestUUID, "/sessions/history", "/circles/history"}
 	for _, path := range paths {
 		if rec := serveProgress(&progressReaderStub{}, path, false); rec.Code != http.StatusUnauthorized {
@@ -218,6 +227,13 @@ func TestStudentProgress_MapsFailures(t *testing.T) {
 		}
 		if rec := serveProgress(&progressReaderStub{err: errors.New("database down")}, path, true); rec.Code != http.StatusInternalServerError {
 			t.Errorf("%s with a failing store: status %d, want 500", path, rec.Code)
+		}
+		if !strings.Contains(logs.String(), "database down") {
+			t.Errorf("%s with a failing store: cause not logged", path)
+		}
+		logs.Reset()
+		if rec := serveProgress(&progressReaderStub{err: progress.ErrForbidden}, path, true); rec.Code != http.StatusForbidden {
+			t.Errorf("%s outside the scope: status %d, want 403", path, rec.Code)
 		}
 	}
 	if rec := serveProgress(&progressReaderStub{err: progress.ErrNotFound}, "/recitations/"+progressTestUUID, true); rec.Code != http.StatusNotFound {

@@ -4,9 +4,11 @@ package integration
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -95,6 +97,81 @@ func TestSessionHistory_ClassifiesAttendanceAndPractice(t *testing.T) {
 				t.Fatalf("practiced %v with %d recitations, want practiced %v", got.Practiced, len(got.Recitations), tc.recited)
 			}
 		})
+	}
+}
+
+func TestSessionHistory_ShowsEachRecitationOfASession(t *testing.T) {
+	f := testsupport.NewProgressFixture(t)
+	teacher, student := f.User("Teacher"), f.User("Student")
+	start := time.Date(2026, 2, 1, 18, 0, 0, 0, time.UTC)
+	session := f.Session(f.Circle("Circle", teacher), start)
+	f.Recite(testsupport.Recitation{SessionID: session, StudentID: student, Surah: 2, From: 1, To: 5, Type: "new_memorization", CompletedAt: start.Add(5 * time.Minute)})
+	f.Recite(testsupport.Recitation{SessionID: session, StudentID: student, Surah: 1, From: 1, To: 7, Type: "revision", CompletedAt: start.Add(20 * time.Minute)})
+
+	page := readSessions(t, progress.NewReader(f.Pool), progress.Self(student, nil), progress.SessionFilter{}, progress.Page{Limit: 20})
+	got := []string{}
+	for _, item := range page.Data {
+		for _, r := range item.Recitations {
+			got = append(got, fmt.Sprintf("%s %d:%d-%d", r.Type, r.SurahID, r.FromAyah, r.ToAyah))
+		}
+	}
+	if want := []string{"revision 1:1-7", "new_memorization 2:1-5"}; len(page.Data) != 1 || !reflect.DeepEqual(got, want) {
+		t.Fatalf("%d sessions with recitations %v, want one with %v", len(page.Data), got, want)
+	}
+}
+
+func TestSessionHistory_FormerStudentSeesSkippedTurnAsAttendedOnly(t *testing.T) {
+	f := testsupport.NewProgressFixture(t)
+	teacher, student := f.User("Teacher"), f.User("Student")
+	circle := f.Circle("Circle", teacher)
+	f.Join(circle, student, "student")
+	session := f.Session(circle, time.Date(2026, 2, 1, 18, 0, 0, 0, time.UTC))
+	f.Attend(session, student, "present")
+	f.Exec(`WITH round AS (
+			INSERT INTO recitation_queue (session_id, round_number, round_type, surah_id, from_ayah, to_ayah, grading_required, lifecycle, created_by)
+			VALUES ($1::uuid, 1, 'revision', 1, 1, 7, FALSE, 'finalized', $3::uuid) RETURNING id)
+		INSERT INTO recitation_queue_entries (queue_id, student_id, position, status, resolved_by)
+		SELECT id, $2::uuid, 1, 'skipped', $3::uuid FROM round`, session, student, teacher)
+	f.Leave(circle, student)
+
+	page := readSessions(t, progress.NewReader(f.Pool), progress.Self(student, nil), progress.SessionFilter{}, progress.Page{Limit: 20})
+	if len(page.Data) != 1 {
+		t.Fatalf("sessions = %d, want the former circle's one", len(page.Data))
+	}
+	got := page.Data[0]
+	if got.AttendanceStatus == nil || *got.AttendanceStatus != "present" || got.Practiced || len(got.Recitations) != 0 {
+		t.Fatalf("session = %+v, want present and not practiced", got)
+	}
+}
+
+func TestProgressReads_EmptyListsAreArrays(t *testing.T) {
+	f := testsupport.NewProgressFixture(t)
+	ctx, reader, scope, page := context.Background(), progress.NewReader(f.Pool), progress.Self(f.User("New student"), nil), progress.Page{Limit: 20}
+	sessions, sessionsErr := reader.SessionHistory(ctx, scope, progress.SessionFilter{}, page)
+	circles, circlesErr := reader.CircleHistory(ctx, scope, false, page)
+	detail, detailErr := reader.SurahDetail(ctx, scope, 1, page)
+	if err := errors.Join(sessionsErr, circlesErr, detailErr); err != nil {
+		t.Fatalf("read empty progress: %v", err)
+	}
+	cases := []struct {
+		name   string
+		value  any
+		fields []string
+	}{
+		{"sessions", sessions, []string{"data"}},
+		{"circles", circles, []string{"data"}},
+		{"Surah detail", detail, []string{"covered_ranges", "assessments", "recitations"}},
+	}
+	for _, tc := range cases {
+		body, err := json.Marshal(tc.value)
+		if err != nil {
+			t.Fatalf("encode %s: %v", tc.name, err)
+		}
+		for _, field := range tc.fields {
+			if !strings.Contains(string(body), `"`+field+`":[]`) {
+				t.Errorf("%s: %s is not an empty array in %s", tc.name, field, body)
+			}
+		}
 	}
 }
 
@@ -319,6 +396,9 @@ func TestSurahDetail_PagesRecitationsAndRepeatsAssessments(t *testing.T) {
 	for _, ayahs := range [][2]int{{1, 2}, {2, 3}, {4, 4}} {
 		f.Recite(testsupport.Recitation{SessionID: session, StudentID: student, Surah: 112, From: ayahs[0], To: ayahs[1], CompletedAt: at})
 	}
+	// Another Surah must not appear in this one.
+	f.Recite(testsupport.Recitation{SessionID: session, StudentID: student, Surah: 2, From: 5, To: 9, CompletedAt: at})
+	f.Assess(circle, student, teacher, 2, "memorized", at)
 	f.Assess(circle, student, teacher, 112, "needs_revision", at.AddDate(0, 0, -2))
 	f.Assess(circle, student, teacher, 112, "deferred", at.AddDate(0, 0, -1))
 
@@ -341,7 +421,7 @@ func TestSurahDetail_PagesRecitationsAndRepeatsAssessments(t *testing.T) {
 		for _, recitation := range detail.Recitations {
 			seen[recitation.ID] = true
 		}
-		if detail.Surah.CoveragePercent != 100 || !reflect.DeepEqual(detail.CoveredRanges, []progress.AyahRange{{FromAyah: 1, ToAyah: 4}}) {
+		if detail.Surah.RecitationCount != 3 || detail.Surah.CoveragePercent != 100 || !reflect.DeepEqual(detail.CoveredRanges, []progress.AyahRange{{FromAyah: 1, ToAyah: 4}}) {
 			t.Fatalf("coverage = %v%% in %v, want the whole Surah on every page", detail.Surah.CoveragePercent, detail.CoveredRanges)
 		}
 		if len(detail.Assessments) != 2 || detail.Assessments[0].Outcome != progress.OutcomeDeferred || detail.Assessments[0].TeacherName != "Teacher" {

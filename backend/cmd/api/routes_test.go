@@ -75,11 +75,6 @@ func TestF004RouteConstantsMatchContract(t *testing.T) {
 	}
 }
 
-// TestF006RouteConstantsMatchContract pins every F-006 route constant to the
-// method and path of its operation in the canonical OpenAPI contract
-// (docs/contracts/openapi.yaml, server base /api/v1 — the feature-local
-// specs/ copy is synchronized at path/method parity by T004). Wiring arrives
-// with T021/T034/T045/T052; Phase 2 registers no F-006 handlers.
 func TestF007RouteConstantsMatchContract(t *testing.T) {
 	tests := []struct{ operationID, route, want string }{
 		{"getMyProgress", routeMyProgressGet, "GET /api/v1/students/me/progress"},
@@ -95,6 +90,11 @@ func TestF007RouteConstantsMatchContract(t *testing.T) {
 	}
 }
 
+// TestF006RouteConstantsMatchContract pins every F-006 route constant to the
+// method and path of its operation in the canonical OpenAPI contract
+// (docs/contracts/openapi.yaml, server base /api/v1 — the feature-local
+// specs/ copy is synchronized at path/method parity by T004). Wiring arrives
+// with T021/T034/T045/T052; Phase 2 registers no F-006 handlers.
 func TestF006RouteConstantsMatchContract(t *testing.T) {
 	tests := []struct {
 		operationID string

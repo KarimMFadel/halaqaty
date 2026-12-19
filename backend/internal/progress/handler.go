@@ -3,6 +3,7 @@ package progress
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -112,7 +113,10 @@ func serveOwn[T any](w http.ResponseWriter, r *http.Request, read func(params *p
 		phttp.WriteValidationError(w, httpconst.ErrorMessageValidationFailed, params.errors)
 	case errors.Is(err, ErrNotFound):
 		phttp.WriteError(w, httpconst.ErrorCodeNotFound, httpconst.ErrorMessageProgressNotFound, http.StatusNotFound)
+	case errors.Is(err, ErrForbidden):
+		phttp.WriteError(w, httpconst.ErrorCodeForbidden, httpconst.ErrorMessageForbidden, http.StatusForbidden)
 	default:
+		slog.ErrorContext(r.Context(), "progress read failed", "route", r.Pattern, "error", err)
 		phttp.WriteError(w, httpconst.ErrorCodeInternalServerError, httpconst.ErrorMessageInternalServerError, http.StatusInternalServerError)
 	}
 }

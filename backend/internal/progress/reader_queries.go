@@ -71,6 +71,7 @@ current_circles AS (
     SELECT m.circle_id
     FROM scope
     JOIN circle_members m ON m.user_id = scope.student_id AND m.role = 'student'
+    WHERE scope.circle_id IS NULL OR m.circle_id = scope.circle_id
 ),
 circle_totals AS (
     SELECT circle_id,

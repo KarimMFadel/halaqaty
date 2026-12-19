@@ -159,6 +159,8 @@ func TestResolveStudent_DeniesEveryoneElse(t *testing.T) {
 		{"teacher, all circles from an archived one", w.teacher, archived, w.student, progress.ViewAll, progress.ErrForbidden},
 		{"circle that does not exist", w.teacher, "00000000-0000-0000-0000-0000000000ff", w.student, progress.ViewCircle, progress.ErrForbidden},
 		{"closed account", closedAccount, w.home, w.student, progress.ViewCircle, progress.ErrForbidden},
+		{"person opening their own record in an unrelated circle", w.stranger, w.home, w.stranger, progress.ViewCircle, progress.ErrForbidden},
+		{"person opening all their records through an unrelated circle", w.stranger, w.home, w.stranger, progress.ViewAll, progress.ErrForbidden},
 		{"unknown view", w.teacher, w.home, w.student, progress.View("everything"), progress.ErrForbidden},
 		{"former staff, later student", w.former, w.home, newcomer, progress.ViewCircle, progress.ErrForbidden},
 		{"former staff, person without a record", w.former, w.home, w.stranger, progress.ViewCircle, progress.ErrForbidden},
@@ -208,6 +210,12 @@ func TestResolveStudent_FollowsMembershipChanges(t *testing.T) {
 		}
 	})
 
+	t.Run("former student still reads their own circle record", func(t *testing.T) {
+		if surahs := recitedSurahs(w.quranMap(t, w.scope(t, w.student, progress.ViewCircle))); !slices.Equal(surahs, []int{1, 2}) {
+			t.Fatalf("surahs %v, want the circle's history", surahs)
+		}
+	})
+
 	t.Run("former staff rejoin, then leave again", func(t *testing.T) {
 		w.Join(w.home, w.former, "supervisor")
 		if got := w.quranMap(t, w.scope(t, w.former, progress.ViewCircle)); got.AccessUntil != nil {
@@ -226,6 +234,36 @@ func TestResolveStudent_FollowsMembershipChanges(t *testing.T) {
 			t.Fatal("demoted supervisor still reads as current staff")
 		}
 	})
+}
+
+// A closed account may keep its membership row; it is still not a current student.
+func TestResolveStudent_ClosedStudentAccountIsHistoryOnly(t *testing.T) {
+	w := newAccessWorld(t)
+	w.Exec(`UPDATE users SET deleted_at = NOW() WHERE id = $1::uuid`, w.student)
+	if _, err := w.resolve(w.teacher, w.home, w.student, progress.ViewAll); !errors.Is(err, progress.ErrForbidden) {
+		t.Fatalf("all-circles error = %v, want ErrForbidden", err)
+	}
+	got := w.quranMap(t, w.scope(t, w.teacher, progress.ViewCircle))
+	if surahs := recitedSurahs(got); !slices.Equal(surahs, []int{1, 2}) || got.CanAssess {
+		t.Fatalf("surahs %v, can assess %v; want the circle's history, read-only", surahs, got.CanAssess)
+	}
+}
+
+func TestCircleHistory_ServesOnlyTheStudentsOwnScope(t *testing.T) {
+	w := newAccessWorld(t)
+	for name, scope := range map[string]progress.Scope{
+		"teacher, all circles": w.scope(t, w.teacher, progress.ViewAll),
+		"teacher, own circle":  w.scope(t, w.teacher, progress.ViewCircle),
+		"former staff":         w.scope(t, w.former, progress.ViewCircle),
+	} {
+		if _, err := w.reader.CircleHistory(context.Background(), scope, false, progress.Page{Limit: 20}); !errors.Is(err, progress.ErrForbidden) {
+			t.Errorf("%s: error = %v, want ErrForbidden", name, err)
+		}
+	}
+	page, err := w.reader.CircleHistory(context.Background(), progress.Self(w.student, &w.home), false, progress.Page{Limit: 20})
+	if err != nil || len(page.Data) != 1 || page.Data[0].CircleID != w.home {
+		t.Fatalf("filtered circles = %+v, %v; want only the home circle", page.Data, err)
+	}
 }
 
 func TestScope_AttendanceNeverCrossesCirclesForStaff(t *testing.T) {
@@ -262,9 +300,15 @@ func TestScope_FormerStaffSeeGradesAsOfTheirDeparture(t *testing.T) {
 		{"corrected before leaving", func(w *accessWorld) { w.Regrade(w.earlyID, "repeat", w.cutoff.Add(-time.Hour)) },
 			"repeat", "early note", false, progress.StatusNeedsRecap, progress.StatusNeedsRecap},
 		{"grade corrected after leaving", func(w *accessWorld) { w.Regrade(w.earlyID, "repeat", w.cutoff.Add(time.Hour)) },
-			"", "early note", true, progress.StatusInProgress, progress.StatusNeedsRecap},
+			"", "", true, progress.StatusInProgress, progress.StatusNeedsRecap},
 		{"changed later without a history row", func(w *accessWorld) {
 			w.Exec(`UPDATE memorization_progress SET grade = 'repeat', updated_at = $2 WHERE id = $1::uuid`, w.earlyID, w.cutoff.Add(time.Hour))
+		}, "", "", true, progress.StatusInProgress, progress.StatusNeedsRecap},
+		{"untracked grade change, then a tracked note correction", func(w *accessWorld) {
+			w.Exec(`UPDATE memorization_progress SET grade = 'repeat' WHERE id = $1::uuid`, w.earlyID)
+			w.Exec(`INSERT INTO recitation_grade_changes (queue_entry_id, previous_grade, new_grade, previous_notes, new_notes, changed_by, changed_at)
+				SELECT queue_entry_id, grade, grade, notes, 'later note', student_id, $2 FROM memorization_progress WHERE id = $1::uuid`, w.earlyID, w.cutoff.Add(time.Hour))
+			w.Exec(`UPDATE memorization_progress SET notes = 'later note', updated_at = $2 WHERE id = $1::uuid`, w.earlyID, w.cutoff.Add(time.Hour))
 		}, "", "", true, progress.StatusInProgress, progress.StatusNeedsRecap},
 	}
 	text := func(value *string) string {

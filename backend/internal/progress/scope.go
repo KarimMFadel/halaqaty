@@ -31,12 +31,14 @@ type Scope struct {
 	// accessUntil is when former staff left; nil means no cutoff.
 	accessUntil *time.Time
 	canAssess   bool
+	// own marks a student's own records, which include their memberships.
+	own bool
 }
 
 // Self is a student's own records, in one circle or in all of them. The caller
 // must pass the authenticated user's ID.
 func Self(studentID string, circleID *string) Scope {
-	return Scope{studentID: studentID, circleID: circleID, attendanceCircleID: circleID}
+	return Scope{studentID: studentID, circleID: circleID, attendanceCircleID: circleID, own: true}
 }
 
 // args returns the parameters of scopeCTE, followed by the query's own.
@@ -88,13 +90,24 @@ func (r *Resolver) ResolveStudent(ctx context.Context, access StudentAccess) (Sc
 		circleID = nil
 	}
 	if access.CallerID == access.StudentID {
-		return Self(access.StudentID, circleID), nil
+		return r.selfScope(ctx, access, Self(access.StudentID, circleID), relation)
 	}
 	scope := Scope{studentID: access.StudentID, circleID: circleID, attendanceCircleID: &access.CircleID}
 	if relation.staffRole != nil {
 		return r.currentStaffScope(ctx, scope, relation)
 	}
 	return r.formerStaffScope(ctx, scope, relation)
+}
+
+// selfScope treats an unrelated circle like a missing one, so that the answer
+// does not reveal whether the circle exists.
+func (r *Resolver) selfScope(ctx context.Context, access StudentAccess, scope Scope, relation circleRelation) (Scope, error) {
+	if relation.staffRole == nil && !relation.isCurrentStudent {
+		if _, err := r.requireRecord(ctx, Self(access.StudentID, &access.CircleID), ErrForbidden); err != nil {
+			return Scope{}, err
+		}
+	}
+	return scope, nil
 }
 
 func (r *Resolver) currentStaffScope(ctx context.Context, scope Scope, relation circleRelation) (Scope, error) {

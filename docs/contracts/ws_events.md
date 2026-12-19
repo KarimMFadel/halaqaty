@@ -77,11 +77,14 @@ provider identifier, or URL containing media material.
 
 Subscribing to the topic does not by itself authorize later `queue.*` delivery.
 For every event projected from the queue outbox, the server checks at delivery
-that the recipient is still a circle member and was not removed from the
-session, and checks current grade visibility for `queue.grade_submitted`. Once a
-removal from the circle or the session commits, later checks deny that user,
-even on an open connection. Losing the media connection is not a removal. If the
-check itself fails, delivery is retried through the outbox.
+that the recipient is still a circle member, was not removed from the session,
+and still has an active backend session on that connection, and checks current
+grade visibility for `queue.grade_submitted`. Once a removal from the circle or
+the session, or a logout, commits, later checks deny that user or device, even
+on an open connection. The user's other signed-in devices are unaffected. Losing
+the media connection is not a removal. Once the circle is archived, nobody
+receives these events, managers included; REST reads are unchanged. If the check itself fails, delivery is
+retried through the outbox.
 
 ### `queue.state` (Server → Client)
 
@@ -468,6 +471,13 @@ Broadcast to all session participants.
 
 ### `session.hand_raised` (Server → Client)
 
+`session.hand_raised` and `session.hand_lowered` use the same recipient check at
+delivery as `queue.*` events: current circle member, not removed from the
+session, an active backend session on that connection, and a circle that is not
+archived. If the check itself fails, nobody receives the event and the sender
+gets an `error`. The hand state is already saved by then, and repeating the
+command delivers the event.
+
 ```json
 {
   "type": "session.hand_raised",
@@ -719,7 +729,8 @@ alert.
 | Event | Delivery | Deduplication |
 |-------|----------|---------------|
 | `queue.*` | At-least-once (authorized broadcast or targeted delivery) | Client deduplicates by `event_id`, ignores stale versions, and re-fetches on gaps |
-| `session.*` | At-least-once | Client deduplicates by event ID when supplied, otherwise by `session_id`, type, affected user, and monotonic state version |
+| `session.hand_raised`, `session.hand_lowered` | Best effort; recipients are rechecked at delivery, and a failed check returns an `error` to the sender | Same as other `session.*` events; `session.snapshot` carries the saved hand state |
+| Other `session.*` | At-least-once | Client deduplicates by event ID when supplied, otherwise by `session_id`, type, affected user, and monotonic state version |
 | `chat.message`, `chat.message_deleted`, `chat.message_read` | At-least-once via transactional chat outbox; per-client session/authorization recheck immediately before delivery (recheck failure aborts delivery and retries through the outbox) | Client deduplicates by `event_id` and re-fetches REST state on gaps |
 | `notification.updated` | User-targeted state hint; may be duplicated or missed | Replace unread count and reconcile history through REST |
 | `chat.typing` | Best effort; expires after 5 seconds | Latest state per user and chat context wins |

@@ -141,3 +141,9 @@ panic remains outside this batch.
 - After T004, T008 and T009 may run in parallel with T005 because they own separate files and have no schema dependency.
 - Within each story, only the explicitly marked test tasks may run in parallel; implementation tasks deliberately remain sequential where they share services, adapters, controllers, or routes.
 - T048 and T049 can run in parallel after all story work is complete.
+
+## Follow-up: recheck access when delivering hand events (identified 2026-12-19)
+
+- [X] T060 (senior-golang-developer) `session.hand_raised` and `session.hand_lowered` are broadcast to every subscribed socket with no recheck, so a member removed from the circle or the session, or a logged-out device, keeps receiving them. Deliver them through `Hub.BroadcastAuthorized` with the same per-delivery check as F-003 queue events (F-003 T106); a failed lookup must return an error to the sender, never count as a denial. Write red tests first. Verify: denied recipients get nothing, current ones get the event once, a failed lookup can be retried, and the canonical and feature-local WebSocket text agree. Reviewed under F-003 T110. These events also stop once the circle is archived (F-003 T111).
+
+Evidence: F-003 `tasks.md`, 2026-12-19 entry for T105–T109 and T111.

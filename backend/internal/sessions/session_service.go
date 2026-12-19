@@ -584,8 +584,9 @@ func realtimeParticipant(p ParticipantPresence) map[string]any {
 // AuthorizeSessionTopic revalidates active-circle membership and current
 // presence before a WebSocket session-topic subscription is accepted. An
 // archived circle denies subscription so its members stop acquiring session
-// topics (ADR-011); already-subscribed clients and the media room are closed
-// down by the moderators' still-authorized EndSession.
+// topics (ADR-011). Already-subscribed clients get no further queue or hand
+// events, because delivery rechecks the circle; the media room is closed down by
+// the moderators' still-authorized EndSession.
 func (s *Service) AuthorizeSessionTopic(ctx context.Context, actorID, sessionID string) error {
 	sess, err := s.store.GetSession(ctx, sessionID)
 	if err != nil {

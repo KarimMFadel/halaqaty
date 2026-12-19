@@ -10,6 +10,8 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+
+	"github.com/KarimMFadel/halaqaty/backend/internal/notifications"
 )
 
 // ErrUnverifiablePrompt identifies missing, legacy, or inconsistent prompt facts.
@@ -115,6 +117,20 @@ func (r *Repository) PromptOccurrenceEligible(ctx context.Context, id, recipient
 	var eligible bool
 	if err := r.pool.QueryRow(ctx, promptOccurrenceEligibleQuery, id, recipient, session, kind).Scan(&eligible); err != nil {
 		return false, fmt.Errorf("check queue prompt eligibility: %w", err)
+	}
+	return eligible, nil
+}
+
+// GradeNotificationEligible rechecks, before a grade push is sent, that the
+// recipient is the graded student, is still a member of a circle that is not
+// archived, and was not removed from the session.
+func (r *Repository) GradeNotificationEligible(ctx context.Context, intent notifications.DispatchIntent) (bool, error) {
+	if intent.SourceRef.Type != notifications.SourceRecitation || intent.SourceRef.ID == uuid.Nil {
+		return false, nil
+	}
+	var eligible bool
+	if err := r.pool.QueryRow(ctx, gradeNotificationEligibleQuery, intent.SourceRef.ID, intent.UserID).Scan(&eligible); err != nil {
+		return false, fmt.Errorf("check grade notification eligibility: %w", err)
 	}
 	return eligible, nil
 }

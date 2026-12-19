@@ -407,7 +407,7 @@ func TestModerationSpeakRequestContract(t *testing.T) {
 	_, gw, svc, handler := newModerationFixture()
 	created := startModeratedSession(t, svc)
 	var asked []string
-	svc.SetSpeakRequestNotifier(func(_, userID string, _ map[string]any) error {
+	svc.SetSpeakRequestNotifier(func(_ context.Context, _, userID string, _ map[string]any) error {
 		asked = append(asked, userID)
 		return nil
 	})

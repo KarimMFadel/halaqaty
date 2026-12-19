@@ -34,7 +34,7 @@ func newSpeakRequestFixture(t *testing.T) (*Service, string, *time.Time, *[]sent
 	now := time.Date(2026, 12, 19, 18, 0, 0, 0, time.UTC)
 	sent := &[]sentSpeakRequest{}
 	svc.speakRequests.now = func() time.Time { return now }
-	svc.SetSpeakRequestNotifier(func(sessionID, userID string, payload map[string]any) error {
+	svc.SetSpeakRequestNotifier(func(_ context.Context, sessionID, userID string, payload map[string]any) error {
 		*sent = append(*sent, sentSpeakRequest{sessionID, userID, payload})
 		return nil
 	})
@@ -121,7 +121,7 @@ func TestRequestToSpeak_LimitsRepeatsPerTargetAcrossManagers(t *testing.T) {
 func TestRequestToSpeak_FailedDeliveryCanBeRetried(t *testing.T) {
 	svc, sessionID, _, _ := newSpeakRequestFixture(t)
 	failure := errors.New("hub unavailable")
-	svc.SetSpeakRequestNotifier(func(string, string, map[string]any) error { return failure })
+	svc.SetSpeakRequestNotifier(func(context.Context, string, string, map[string]any) error { return failure })
 	for attempt := 1; attempt <= 2; attempt++ {
 		if err := svc.RequestToSpeak(context.Background(), us1Teacher, sessionID, us1Student); !errors.Is(err, failure) {
 			t.Fatalf("attempt %d error = %v, want the delivery failure", attempt, err)

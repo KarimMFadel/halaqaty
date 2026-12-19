@@ -586,9 +586,14 @@ type rqoConn struct {
 	ch   chan map[string]any
 }
 
-func rqoConnect(t *testing.T, server *httptest.Server, tickets *realtime.TicketService, userID, sessionID string) *rqoConn {
+func rqoConnect(t *testing.T, pool *pgxpool.Pool, server *httptest.Server, tickets *realtime.TicketService, userID, sessionID string) *rqoConn {
 	t.Helper()
-	ticket, err := tickets.Issue(context.Background(), userID)
+	var backendSessionID string
+	if err := pool.QueryRow(context.Background(), `INSERT INTO user_sessions (user_id, last_activity_at, expires_at)
+		VALUES ($1::uuid, NOW(), NOW() + INTERVAL '1 hour') RETURNING session_id::text`, userID).Scan(&backendSessionID); err != nil {
+		t.Fatalf("seed backend session: %v", err)
+	}
+	ticket, err := tickets.IssueForSession(context.Background(), userID, backendSessionID)
 	if err != nil {
 		t.Fatalf("issue ticket: %v", err)
 	}
@@ -705,13 +710,13 @@ func TestRecitationQueueOptOut_TargetedManagerEventDelivery(t *testing.T) {
 	}
 	drain()
 
-	teacher := rqoConnect(t, server, tickets, env.teacherID, sessionID)
+	teacher := rqoConnect(t, env.pool, server, tickets, env.teacherID, sessionID)
 	defer func() { _ = teacher.conn.Close() }()
-	supervisor := rqoConnect(t, server, tickets, env.superID, sessionID)
+	supervisor := rqoConnect(t, env.pool, server, tickets, env.superID, sessionID)
 	defer func() { _ = supervisor.conn.Close() }()
-	requester := rqoConnect(t, server, tickets, env.students[0], sessionID)
+	requester := rqoConnect(t, env.pool, server, tickets, env.students[0], sessionID)
 	defer func() { _ = requester.conn.Close() }()
-	other := rqoConnect(t, server, tickets, env.students[1], sessionID)
+	other := rqoConnect(t, env.pool, server, tickets, env.students[1], sessionID)
 	defer func() { _ = other.conn.Close() }()
 
 	// Approval-required request: one targeted manager event, nothing for

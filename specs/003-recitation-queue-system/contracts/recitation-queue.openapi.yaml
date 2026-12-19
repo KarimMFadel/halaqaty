@@ -33,6 +33,8 @@ paths:
         Grade/note fields follow `queue_grade_visibility`; the `preorder` projection is
         manager-surface only (non-managers receive an empty array). This is the sole
         F-003 read surface — no history-listing endpoints exist in F-003 (F-007 scope).
+        A student removed from the session gets 403 even while still a circle member;
+        losing the connection is not a removal.
       responses:
         '200':
           description: Visibility-filtered queue snapshot

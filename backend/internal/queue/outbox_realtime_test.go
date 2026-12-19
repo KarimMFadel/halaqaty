@@ -44,11 +44,11 @@ func TestRealtimeOutboxProjector_DeliversVersionedRedactedEventsToAuthorizedReci
 	server := httptest.NewServer(hub)
 	defer server.Close()
 
-	teacher := outboxRealtimeConnect(t, server, tickets, teacherID, sessionID)
+	teacher := outboxRealtimeConnect(t, repo, server, tickets, teacherID, sessionID)
 	defer func() { _ = teacher.Close() }()
-	selected := outboxRealtimeConnect(t, server, tickets, selectedStudentID, sessionID)
+	selected := outboxRealtimeConnect(t, repo, server, tickets, selectedStudentID, sessionID)
 	defer func() { _ = selected.Close() }()
-	next := outboxRealtimeConnect(t, server, tickets, nextStudentID, sessionID)
+	next := outboxRealtimeConnect(t, repo, server, tickets, nextStudentID, sessionID)
 	defer func() { _ = next.Close() }()
 
 	turns := NewTurnService(repo)
@@ -132,11 +132,11 @@ func TestRealtimeOutboxProjector_DeliversVersionedRedactedEventsToAuthorizedReci
 	replayHub.RegisterSessionEventProvider(replayProjector.QueueState)
 	replayServer := httptest.NewServer(replayHub)
 	defer replayServer.Close()
-	replayTeacher := outboxRealtimeConnect(t, replayServer, tickets, teacherID, sessionID)
+	replayTeacher := outboxRealtimeConnect(t, repo, replayServer, tickets, teacherID, sessionID)
 	defer func() { _ = replayTeacher.Close() }()
-	replaySelected := outboxRealtimeConnect(t, replayServer, tickets, selectedStudentID, sessionID)
+	replaySelected := outboxRealtimeConnect(t, repo, replayServer, tickets, selectedStudentID, sessionID)
 	defer func() { _ = replaySelected.Close() }()
-	replayNext := outboxRealtimeConnect(t, replayServer, tickets, nextStudentID, sessionID)
+	replayNext := outboxRealtimeConnect(t, repo, replayServer, tickets, nextStudentID, sessionID)
 	defer func() { _ = replayNext.Close() }()
 	for _, event := range events {
 		if err := replayProjector.deliverCapturedPrompts(ctx, topic, event); err != nil {
@@ -348,11 +348,11 @@ func TestRealtimeOutboxProjector_GradeSubmittedRecipients(t *testing.T) {
 			hub.RegisterSessionEventProvider(projector.QueueState)
 			server := httptest.NewServer(hub)
 			defer server.Close()
-			teacher := outboxRealtimeConnect(t, server, tickets, teacherID, sessionID)
+			teacher := outboxRealtimeConnect(t, repo, server, tickets, teacherID, sessionID)
 			defer func() { _ = teacher.Close() }()
-			graded := outboxRealtimeConnect(t, server, tickets, gradedID, sessionID)
+			graded := outboxRealtimeConnect(t, repo, server, tickets, gradedID, sessionID)
 			defer func() { _ = graded.Close() }()
-			other := outboxRealtimeConnect(t, server, tickets, otherID, sessionID)
+			other := outboxRealtimeConnect(t, repo, server, tickets, otherID, sessionID)
 			defer func() { _ = other.Close() }()
 
 			// Metadata names no student: the committed entry decides who was graded.
@@ -406,9 +406,27 @@ func (a outboxRealtimeAuthorizer) AuthorizeSessionTopic(_ context.Context, userI
 	return nil
 }
 
-func outboxRealtimeConnect(t *testing.T, server *httptest.Server, tickets *realtime.TicketService, userID, sessionID string) *websocket.Conn {
+// qInsertBackendSession seeds the active device session a production realtime
+// ticket is always issued for.
+func qInsertBackendSession(t *testing.T, repo *Repository, userID string) string {
 	t.Helper()
-	ticket, err := tickets.Issue(context.Background(), userID)
+	var id string
+	if err := repo.pool.QueryRow(context.Background(), `
+		INSERT INTO user_sessions (user_id, last_activity_at, expires_at)
+		VALUES ($1::uuid, NOW(), NOW() + INTERVAL '1 hour') RETURNING session_id::text`, userID).Scan(&id); err != nil {
+		t.Fatalf("seed backend session: %v", err)
+	}
+	return id
+}
+
+func outboxRealtimeConnect(t *testing.T, repo *Repository, server *httptest.Server, tickets *realtime.TicketService, userID, sessionID string) *websocket.Conn {
+	t.Helper()
+	return outboxRealtimeConnectDevice(t, server, tickets, userID, sessionID, qInsertBackendSession(t, repo, userID))
+}
+
+func outboxRealtimeConnectDevice(t *testing.T, server *httptest.Server, tickets *realtime.TicketService, userID, sessionID, backendSessionID string) *websocket.Conn {
+	t.Helper()
+	ticket, err := tickets.IssueForSession(context.Background(), userID, backendSessionID)
 	if err != nil {
 		t.Fatalf("issue ticket: %v", err)
 	}

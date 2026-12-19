@@ -1082,6 +1082,12 @@ func TestStudentJoinedCircleNotificationEligibility(t *testing.T) {
 		}
 	}
 	check(true)
+	for _, archived := range []bool{true, false} {
+		if _, err := repo.pool.Exec(ctx, `UPDATE circles SET is_archived=$2 WHERE id=$1`, circle, archived); err != nil {
+			t.Fatal(err)
+		}
+		check(!archived)
+	}
 	if _, err := repo.pool.Exec(ctx, `UPDATE circle_members SET role='student' WHERE circle_id=$1 AND user_id=$2`, circle, teacher); err != nil {
 		t.Fatal(err)
 	}

@@ -793,10 +793,53 @@ func TestDispatchReminderRecheckErrorRetriesNextCycle(t *testing.T) {
 	}
 }
 
+// A grade push is rechecked on every attempt, including retries: a student
+// removed after grading gets no push, and a failed lookup is retried.
+func TestDispatchGradeRecheckSuppressesOrRetries(t *testing.T) {
+	for _, tc := range []struct {
+		name           string
+		seam           recheckSeam
+		hasAttempts    bool
+		wantErr        bool
+		wantSuppressed int
+		wantSent       int
+	}{
+		{name: "ineligible", seam: recheckSeam{}, wantSuppressed: 1},
+		{name: "ineligible on retry", seam: recheckSeam{}, hasAttempts: true, wantSuppressed: 1},
+		{name: "failed lookup", seam: recheckSeam{resultErr: errors.New("database unavailable")}, wantErr: true},
+		{name: "eligible", seam: recheckSeam{eligible: true}, wantSent: 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			intent := testIntent()
+			intent.Type = notifications.EventGradePosted
+			store := &fakeDispatchStore{
+				intents:     []notifications.DispatchIntent{intent},
+				claimable:   true,
+				hasAttempts: tc.hasAttempts,
+				gates: notifications.DispatchGates{
+					PreferenceEnabled: true,
+					QuietHours:        notifications.QuietHours{Enabled: false, StartLocal: "22:00", EndLocal: "07:00", Timezone: "UTC"},
+				},
+				targets:     []notifications.DeviceTarget{{DeviceTokenID: uuid.New(), Token: "raw-token"}},
+				settleState: notifications.DeliveryAccepted,
+			}
+			sender := &fakePushSender{}
+			d := newTestDispatcher(store, sender, &fakeTokenRemover{}, &notifications.NotificationMetrics{}, time.Now())
+			d.EligibilityRecheck = tc.seam.recheck
+			if err := d.DispatchDue(context.Background(), 10); (err != nil) != tc.wantErr {
+				t.Fatalf("dispatch error = %v, want error %v", err, tc.wantErr)
+			}
+			if len(store.suppressed) != tc.wantSuppressed || len(sender.sent) != tc.wantSent {
+				t.Fatalf("suppressed=%v sent=%d, want %d suppressed and %d sent", store.suppressed, len(sender.sent), tc.wantSuppressed, tc.wantSent)
+			}
+		})
+	}
+}
+
 // Other event types and an unset seam keep their previous dispatch behavior.
 func TestDispatchRecheckSkipsOtherTypesAndAllowsNilSeam(t *testing.T) {
 	intent := testIntent()
-	intent.Type = notifications.EventGradePosted
+	intent.Type = notifications.EventCircleArchived
 	store := &fakeDispatchStore{
 		intents:   []notifications.DispatchIntent{intent},
 		claimable: true,
@@ -820,7 +863,7 @@ func TestDispatchRecheckSkipsOtherTypesAndAllowsNilSeam(t *testing.T) {
 		t.Fatalf("other intents must not reach the recheck seam: %v", seam.calls)
 	}
 	if len(sender.sent) != 1 {
-		t.Fatalf("sent=%d, want the grade notification dispatched unchanged", len(sender.sent))
+		t.Fatalf("sent=%d, want the archive notification dispatched unchanged", len(sender.sent))
 	}
 
 	// Nil seam: a session reminder still dispatches through the plain gates.

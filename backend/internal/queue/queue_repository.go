@@ -15,6 +15,8 @@ import (
 
 const queuePositionStageOffset = 1_000_000
 
+const queueCommitTimeout = 5 * time.Second
+
 // Repository persists F-003 queue truth in PostgreSQL.
 type Repository struct{ pool *pgxpool.Pool }
 
@@ -22,7 +24,14 @@ type Repository struct{ pool *pgxpool.Pool }
 type Tx struct {
 	tx           pgx.Tx
 	promptBefore map[string]*PromptOccurrence
+	afterCommit  []func()
 }
+
+// onCommit runs fn after the outermost queue transaction commits. Nothing runs
+// on rollback, including when a handler joins services to its own transaction.
+// Delivery is best effort: losing the process or the database connection during
+// COMMIT can lose the hook (ADR-012).
+func (t *Tx) onCommit(fn func()) { t.afterCommit = append(t.afterCommit, fn) }
 
 type queueTxRunner func(context.Context, func(*Tx) error) error
 
@@ -56,11 +65,22 @@ func withQueueTx(ctx context.Context, begin func(context.Context) (pgx.Tx, error
 		return fmt.Errorf("begin queue transaction: %w", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	if err := fn(&Tx{tx: tx}); err != nil {
+	queueTx := &Tx{tx: tx}
+	if err := fn(queueTx); err != nil {
 		return err
 	}
-	if err := tx.Commit(ctx); err != nil {
+	if err := ctx.Err(); err != nil {
 		return fmt.Errorf("commit queue transaction: %w", err)
+	}
+	// A client disconnecting mid-COMMIT must not turn a durable change into a
+	// reported failure that skips the after-commit hooks.
+	commitCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), queueCommitTimeout)
+	defer cancel()
+	if err := tx.Commit(commitCtx); err != nil {
+		return fmt.Errorf("commit queue transaction: %w", err)
+	}
+	for _, run := range queueTx.afterCommit {
+		run()
 	}
 	return nil
 }

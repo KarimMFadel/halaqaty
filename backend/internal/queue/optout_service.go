@@ -19,8 +19,8 @@ type OptOutResult struct {
 	Entry   QueueEntry
 }
 
-// OptOutAuditSink receives redacted opt-out lifecycle facts after a successful
-// database update. ADR-012 keeps the MVP audit sink operational/structured;
+// OptOutAuditSink receives redacted opt-out lifecycle facts after the database
+// transaction commits. ADR-012 keeps the MVP audit sink operational/structured;
 // durable queryable audit storage is intentionally deferred.
 type OptOutAuditSink interface {
 	OptOutRequested(ctx context.Context, actorID, sessionID, entryID string)
@@ -39,7 +39,8 @@ type OptOutService struct {
 	audit OptOutAuditSink
 }
 
-// NewOptOutService constructs an opt-out service over the queue repository.
+// NewOptOutService constructs an unaudited opt-out service; production wiring
+// must use NewOptOutServiceWithAudit.
 func NewOptOutService(repo *Repository) *OptOutService {
 	return NewOptOutServiceWithAudit(repo, nil)
 }
@@ -117,7 +118,7 @@ func (s *OptOutService) requestApprovalRequired(ctx context.Context, tx *Tx, ses
 	if err != nil {
 		return OptOutResult{}, err
 	}
-	s.audit.OptOutRequested(ctx, studentID, sessionID, entry.ID)
+	tx.onCommit(func() { s.audit.OptOutRequested(ctx, studentID, sessionID, entry.ID) })
 
 	metadata := map[string]string{
 		"request_id":     request.ID,
@@ -177,7 +178,9 @@ func (s *OptOutService) requestAutoApprove(ctx context.Context, tx *Tx, sessionI
 			return OptOutResult{}, err
 		}
 	}
-	s.audit.OptOutDecided(ctx, studentID, sessionID, request.ID, string(OptOutRequestStatusApproved))
+	tx.onCommit(func() {
+		s.audit.OptOutDecided(ctx, studentID, sessionID, request.ID, string(OptOutRequestStatusApproved))
+	})
 
 	if err := tx.InsertOutboxEvent(ctx, OutboxEvent{
 		EventID:       uuid.NewString(),
@@ -260,7 +263,7 @@ func (s *OptOutService) decide(ctx context.Context, sessionID, requestID, manage
 		if err != nil {
 			return err
 		}
-		s.audit.OptOutDecided(ctx, managerID, round.SessionID, requestID, string(decision))
+		tx.onCommit(func() { s.audit.OptOutDecided(ctx, managerID, round.SessionID, requestID, string(decision)) })
 
 		var roundVersion int64
 		if decision == OptOutRequestStatusApproved {

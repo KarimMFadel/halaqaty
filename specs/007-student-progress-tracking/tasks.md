@@ -87,7 +87,7 @@
 
 **Independent test**: QS 14–20, 32–39, 46, 49, 61.
 
-- [ ] T070 [EXC] Before T046, merge the phase 5 contract into `docs/contracts/openapi.yaml`: excuse paths and schemas, attendance `display_name` and supervisor correction, the calendar fields, and the two notification types; run `make api-lint`
+- [X] T070 [EXC] Before T046, merge the phase 5 contract into `docs/contracts/openapi.yaml`: excuse paths and schemas, attendance `display_name` and supervisor correction, the calendar fields, and the two notification types; run `make api-lint`
 - [ ] T046 [P] [EXC] Write failing tests for supervisor correction, self-correction, and names in `backend/internal/attendance/`
 - [ ] T047 [P] [EXC] Write failing tests for every excuse transition, target, race, and deadlock retry in `backend/internal/attendance/excuse_test.go` and `backend/tests/integration/`
 - [ ] T048 [EXC] Add `backend/migrations/000026_attendance_excuses.up.sql` and `.down.sql`, including the account-closure trigger and notification checks

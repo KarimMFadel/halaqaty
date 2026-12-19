@@ -174,8 +174,21 @@ func (r *Repository) List(ctx context.Context, sessionID, actorID string) ([]Rec
 	return records, nil
 }
 
-// CorrectAttendance serializes a teacher correction and its retry record in one transaction.
+// canReviewAttendance reports whether a circle role may correct attendance and
+// decide excuses.
+func canReviewAttendance(role string) bool { return role == "teacher" || role == "supervisor" }
+
+// CorrectAttendance serializes a staff correction and its idempotency record in
+// one transaction, and retries once after a deadlock. Nobody corrects their own
+// attendance, whatever their current role.
 func (r *Repository) CorrectAttendance(ctx context.Context, command CorrectionCommand, fingerprint string) (Record, error) {
+	if command.ActorID == command.UserID {
+		return Record{}, ErrAttendanceForbidden
+	}
+	return retryDeadlock(func() (Record, error) { return r.correctAttendanceOnce(ctx, command, fingerprint) })
+}
+
+func (r *Repository) correctAttendanceOnce(ctx context.Context, command CorrectionCommand, fingerprint string) (Record, error) {
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
 		return Record{}, fmt.Errorf("begin attendance correction: %w", err)
@@ -198,7 +211,7 @@ func (r *Repository) CorrectAttendance(ctx context.Context, command CorrectionCo
 	}
 	var role string
 	err = tx.QueryRow(ctx, lockAttendanceCorrectionMemberQuery, circleID, command.ActorID).Scan(&role)
-	if errors.Is(err, pgx.ErrNoRows) || (err == nil && role != "teacher") {
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && !canReviewAttendance(role)) {
 		return Record{}, ErrAttendanceForbidden
 	}
 	if err != nil {
@@ -260,7 +273,7 @@ func scanAttendanceRecord(row attendanceRowScanner) (Record, error) {
 	var status, source string
 	var firstPresence, correctionAt sql.NullTime
 	var correctionID, correctionActor, reason, previous, next sql.NullString
-	if err := row.Scan(&record.SessionID, &record.UserID, &status, &source, &firstPresence, &correctionID, &correctionActor, &correctionAt, &reason, &previous, &next); err != nil {
+	if err := row.Scan(&record.SessionID, &record.UserID, &record.DisplayName, &status, &source, &firstPresence, &correctionID, &correctionActor, &correctionAt, &reason, &previous, &next); err != nil {
 		return Record{}, err
 	}
 	record.Status = Status(status)

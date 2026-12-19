@@ -95,7 +95,7 @@ const lockAttendanceCorrectionMemberQuery = `
 SELECT cm.role FROM circle_members cm
 JOIN users actor ON actor.id = cm.user_id AND actor.deleted_at IS NULL
 WHERE cm.circle_id = $1::uuid AND cm.user_id = $2::uuid
-FOR KEY SHARE OF cm
+FOR SHARE OF cm
 `
 
 const lockAttendanceCorrectionReplayQuery = `
@@ -131,11 +131,13 @@ WHERE session_id = $1::uuid AND user_id = $2::uuid AND finalized_at IS NOT NULL
 `
 
 const getAttendanceCorrectionByIDQuery = `
-SELECT a.session_id::text, a.user_id::text, c.new_status,
+SELECT a.session_id::text, a.user_id::text,
+       COALESCE(NULLIF(BTRIM(p.display_name), ''), NULLIF(BTRIM(p.full_name), ''), 'Member'), c.new_status,
        'manual', a.first_presence_at, c.id::text, c.actor_id::text, c.at,
        c.reason, c.previous_status, c.new_status
 FROM attendance_corrections c
 JOIN session_attendance a ON a.session_id = c.session_id AND a.user_id = c.user_id
+LEFT JOIN profiles p ON p.user_id = a.user_id
 WHERE c.id = $1::uuid
 `
 
@@ -150,11 +152,13 @@ FOR KEY SHARE OF cm
 `
 
 const listAttendanceQuery = `
-SELECT a.session_id::text, a.user_id::text, a.effective_status,
+SELECT a.session_id::text, a.user_id::text,
+       COALESCE(NULLIF(BTRIM(p.display_name), ''), NULLIF(BTRIM(p.full_name), ''), 'Member'), a.effective_status,
        CASE WHEN correction.id IS NULL THEN 'automatic' ELSE 'manual' END,
        a.first_presence_at, correction.id::text, correction.actor_id::text,
        correction.at, correction.reason, correction.previous_status, correction.new_status
 FROM session_attendance a
+LEFT JOIN profiles p ON p.user_id = a.user_id
 LEFT JOIN LATERAL (
     SELECT id, actor_id, at, reason, previous_status, new_status
     FROM attendance_corrections

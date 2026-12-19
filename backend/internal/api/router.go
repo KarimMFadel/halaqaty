@@ -508,7 +508,8 @@ func (r *Router) registerRoutes() {
 			r.mux.Handle(routeSessionAttendanceGet, r.requireWithUserLimit(http.HandlerFunc(attendanceH.GetAttendance)))
 			r.mux.Handle(routeSessionAttendanceCorrect, r.requireWithUserLimit(http.HandlerFunc(attendanceH.CorrectAttendance)))
 		}
-		// Own progress needs no role: the handler reads only the caller's records.
+		// Progress routes need no role middleware: the progress access resolver
+		// also covers former staff, who have no membership row.
 		if r.mw.ProgressHandler != nil {
 			progressH := r.mw.ProgressHandler
 			r.mux.Handle(routeMyProgressGet, r.requireWithUserLimit(http.HandlerFunc(progressH.GetMyProgress)))
@@ -516,6 +517,15 @@ func (r *Router) registerRoutes() {
 			r.mux.Handle(routeMyRecitationGet, r.requireWithUserLimit(http.HandlerFunc(progressH.GetMyRecitation)))
 			r.mux.Handle(routeMySessionsHistoryGet, r.requireWithUserLimit(http.HandlerFunc(progressH.GetMySessionsHistory)))
 			r.mux.Handle(routeMyCirclesHistoryGet, r.requireWithUserLimit(http.HandlerFunc(progressH.GetMyCirclesHistory)))
+			r.mux.Handle(routeMyProgressStatsGet, r.requireWithUserLimit(http.HandlerFunc(progressH.GetMyProgressStats)))
+			r.mux.Handle(routeFormerStaffCirclesGet, r.requireWithUserLimit(http.HandlerFunc(progressH.ListFormerStaffCircles)))
+			r.mux.Handle(routeCircleProgressGet, r.requireWithUserLimit(http.HandlerFunc(progressH.GetCircleProgress)))
+			r.mux.Handle(routeCircleSurahInsightsGet, r.requireWithUserLimit(http.HandlerFunc(progressH.GetCircleSurahInsights)))
+			r.mux.Handle(routeCircleUserProgressGet, r.requireWithUserLimit(http.HandlerFunc(progressH.GetCircleUserProgress)))
+			r.mux.Handle(routeCircleUserSessionsGet, r.requireWithUserLimit(http.HandlerFunc(progressH.GetCircleUserSessions)))
+			r.mux.Handle(routeCircleUserSurahGet, r.requireWithUserLimit(http.HandlerFunc(progressH.GetCircleUserSurahProgress)))
+			r.mux.Handle(routeCircleUserStatsGet, r.requireWithUserLimit(http.HandlerFunc(progressH.GetCircleUserStats)))
+			r.mux.Handle(routeSurahAssessmentCreate, r.requireWithUserLimit(http.HandlerFunc(progressH.CreateSurahAssessment)))
 		}
 	}
 	if r.mw.SessionHandler != nil {

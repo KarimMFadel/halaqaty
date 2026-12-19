@@ -148,21 +148,39 @@ const (
 
 // F-007 student progress routes.
 const (
-	routeMyProgressGet        = "GET /api/v1/students/me/progress"
-	routeMySurahProgressGet   = "GET /api/v1/students/me/progress/surahs/{surahId}"
-	routeMyRecitationGet      = "GET /api/v1/students/me/recitations/{recitationId}"
-	routeMySessionsHistoryGet = "GET /api/v1/students/me/sessions/history"
-	routeMyCirclesHistoryGet  = "GET /api/v1/students/me/circles/history"
+	routeMyProgressGet          = "GET /api/v1/students/me/progress"
+	routeMySurahProgressGet     = "GET /api/v1/students/me/progress/surahs/{surahId}"
+	routeMyRecitationGet        = "GET /api/v1/students/me/recitations/{recitationId}"
+	routeMySessionsHistoryGet   = "GET /api/v1/students/me/sessions/history"
+	routeMyCirclesHistoryGet    = "GET /api/v1/students/me/circles/history"
+	routeMyProgressStatsGet     = "GET /api/v1/students/me/progress/stats"
+	routeFormerStaffCirclesGet  = "GET /api/v1/progress/former-circles"
+	routeCircleProgressGet      = "GET /api/v1/circles/{circleId}/progress"
+	routeCircleSurahInsightsGet = "GET /api/v1/circles/{circleId}/surah-insights"
+	routeCircleUserProgressGet  = "GET /api/v1/circles/{circleId}/progress/{userId}"
+	routeCircleUserSessionsGet  = "GET /api/v1/circles/{circleId}/progress/{userId}/sessions"
+	routeCircleUserSurahGet     = "GET /api/v1/circles/{circleId}/progress/{userId}/surahs/{surahId}"
+	routeCircleUserStatsGet     = "GET /api/v1/circles/{circleId}/progress/{userId}/stats"
+	routeSurahAssessmentCreate  = "POST /api/v1/circles/{circleId}/progress/{userId}/surahs/{surahId}/assessments"
 )
 
 // Exported F-007 progress route aliases consumed by the cmd/api route-parity
 // composition tests.
 const (
-	RouteMyProgressGet        = routeMyProgressGet
-	RouteMySurahProgressGet   = routeMySurahProgressGet
-	RouteMyRecitationGet      = routeMyRecitationGet
-	RouteMySessionsHistoryGet = routeMySessionsHistoryGet
-	RouteMyCirclesHistoryGet  = routeMyCirclesHistoryGet
+	RouteMyProgressGet          = routeMyProgressGet
+	RouteMySurahProgressGet     = routeMySurahProgressGet
+	RouteMyRecitationGet        = routeMyRecitationGet
+	RouteMySessionsHistoryGet   = routeMySessionsHistoryGet
+	RouteMyCirclesHistoryGet    = routeMyCirclesHistoryGet
+	RouteMyProgressStatsGet     = routeMyProgressStatsGet
+	RouteFormerStaffCirclesGet  = routeFormerStaffCirclesGet
+	RouteCircleProgressGet      = routeCircleProgressGet
+	RouteCircleSurahInsightsGet = routeCircleSurahInsightsGet
+	RouteCircleUserProgressGet  = routeCircleUserProgressGet
+	RouteCircleUserSessionsGet  = routeCircleUserSessionsGet
+	RouteCircleUserSurahGet     = routeCircleUserSurahGet
+	RouteCircleUserStatsGet     = routeCircleUserStatsGet
+	RouteSurahAssessmentCreate  = routeSurahAssessmentCreate
 )
 
 // Exported F-006 schedule/calendar/attendance route aliases consumed by the

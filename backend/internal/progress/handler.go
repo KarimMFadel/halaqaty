@@ -7,7 +7,9 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/KarimMFadel/halaqaty/backend/internal/auth"
 	phttp "github.com/KarimMFadel/halaqaty/backend/internal/platform/http"
@@ -19,28 +21,50 @@ const (
 	surahCount       = 114
 	defaultPageLimit = 20
 	maxPageLimit     = 100
+
+	maxIdempotencyKeyLength = 128
 )
 
-// StudentReader is the read surface behind a student's own progress screens.
-type StudentReader interface {
+// ScopedReader is the read surface behind the progress screens.
+type ScopedReader interface {
 	Map(ctx context.Context, scope Scope) (QuranMap, error)
 	SurahDetail(ctx context.Context, scope Scope, surahID int, page Page) (SurahDetail, error)
 	Recitation(ctx context.Context, scope Scope, id string) (Recitation, error)
 	SessionHistory(ctx context.Context, scope Scope, filter SessionFilter, page Page) (SessionHistoryPage, error)
 	CircleHistory(ctx context.Context, scope Scope, activeOnly bool, page Page) (CircleHistoryPage, error)
+	Stats(ctx context.Context, scope Scope, filter StatsFilter) (Stats, error)
+	CircleSummary(ctx context.Context, circle CircleScope) (CircleSummary, error)
+	SurahInsights(ctx context.Context, circle CircleScope) (SurahInsights, error)
 }
 
-// Handler serves the authenticated student's own progress.
+// AccessResolver decides what a caller may read through a circle.
+type AccessResolver interface {
+	ResolveStudent(ctx context.Context, access StudentAccess) (Scope, error)
+	ResolveCircle(ctx context.Context, callerID, circleID string) (CircleScope, error)
+	FormerCircles(ctx context.Context, callerID string) (FormerCircleList, error)
+}
+
+// AssessmentRecorder stores a teacher's decisions.
+type AssessmentRecorder interface {
+	Assess(ctx context.Context, command AssessmentCommand) (Assessment, error)
+}
+
+// Handler serves the student's own progress and the staff view of a circle. It
+// makes no access decision itself.
 type Handler struct {
-	reader StudentReader
+	reader   ScopedReader
+	access   AccessResolver
+	assessor AssessmentRecorder
 }
 
 // NewHandler constructs the progress HTTP handler.
-func NewHandler(reader StudentReader) *Handler { return &Handler{reader: reader} }
+func NewHandler(reader ScopedReader, access AccessResolver, assessor AssessmentRecorder) *Handler {
+	return &Handler{reader: reader, access: access, assessor: assessor}
+}
 
 // GetMyProgress serves GET /api/v1/students/me/progress.
 func (h *Handler) GetMyProgress(w http.ResponseWriter, r *http.Request) {
-	serveOwn(w, r, func(params *params, studentID string) (QuranMap, error) {
+	serve(w, r, http.StatusOK, func(params *params, studentID string) (QuranMap, error) {
 		scope := Self(studentID, params.circleID())
 		if params.invalid() {
 			return QuranMap{}, errInvalidParams
@@ -49,9 +73,20 @@ func (h *Handler) GetMyProgress(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// GetMyProgressStats serves GET /api/v1/students/me/progress/stats.
+func (h *Handler) GetMyProgressStats(w http.ResponseWriter, r *http.Request) {
+	serve(w, r, http.StatusOK, func(params *params, studentID string) (Stats, error) {
+		scope, filter := Self(studentID, params.circleID()), params.statsFilter()
+		if params.invalid() {
+			return Stats{}, errInvalidParams
+		}
+		return h.reader.Stats(r.Context(), scope, filter)
+	})
+}
+
 // GetMySurahProgress serves GET /api/v1/students/me/progress/surahs/{surahId}.
 func (h *Handler) GetMySurahProgress(w http.ResponseWriter, r *http.Request) {
-	serveOwn(w, r, func(params *params, studentID string) (SurahDetail, error) {
+	serve(w, r, http.StatusOK, func(params *params, studentID string) (SurahDetail, error) {
 		scope, surahID, page := Self(studentID, params.circleID()), params.surahID(r.PathValue("surahId")), params.page()
 		if params.invalid() {
 			return SurahDetail{}, errInvalidParams
@@ -63,7 +98,7 @@ func (h *Handler) GetMySurahProgress(w http.ResponseWriter, r *http.Request) {
 // GetMyRecitation serves GET /api/v1/students/me/recitations/{recitationId}.
 // A malformed ID reads as missing, since the contract defines no 400 here.
 func (h *Handler) GetMyRecitation(w http.ResponseWriter, r *http.Request) {
-	serveOwn(w, r, func(_ *params, studentID string) (Recitation, error) {
+	serve(w, r, http.StatusOK, func(_ *params, studentID string) (Recitation, error) {
 		id, err := uuid.Parse(r.PathValue("recitationId"))
 		if err != nil {
 			return Recitation{}, ErrNotFound
@@ -74,7 +109,7 @@ func (h *Handler) GetMyRecitation(w http.ResponseWriter, r *http.Request) {
 
 // GetMySessionsHistory serves GET /api/v1/students/me/sessions/history.
 func (h *Handler) GetMySessionsHistory(w http.ResponseWriter, r *http.Request) {
-	serveOwn(w, r, func(params *params, studentID string) (SessionHistoryPage, error) {
+	serve(w, r, http.StatusOK, func(params *params, studentID string) (SessionHistoryPage, error) {
 		scope, filter, page := Self(studentID, params.circleID()), params.sessionFilter(), params.page()
 		if params.invalid() {
 			return SessionHistoryPage{}, errInvalidParams
@@ -85,7 +120,7 @@ func (h *Handler) GetMySessionsHistory(w http.ResponseWriter, r *http.Request) {
 
 // GetMyCirclesHistory serves GET /api/v1/students/me/circles/history.
 func (h *Handler) GetMyCirclesHistory(w http.ResponseWriter, r *http.Request) {
-	serveOwn(w, r, func(params *params, studentID string) (CircleHistoryPage, error) {
+	serve(w, r, http.StatusOK, func(params *params, studentID string) (CircleHistoryPage, error) {
 		activeOnly, page := params.boolean(httpconst.FieldActiveOnly), params.page()
 		if params.invalid() {
 			return CircleHistoryPage{}, errInvalidParams
@@ -94,31 +129,46 @@ func (h *Handler) GetMyCirclesHistory(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// errInvalidParams tells serveOwn to answer with the collected field errors.
+// errInvalidParams tells serve to answer with the collected field errors.
 var errInvalidParams = errors.New("invalid progress parameters")
 
-// serveOwn authenticates the student, runs one read, and writes its result.
-func serveOwn[T any](w http.ResponseWriter, r *http.Request, read func(params *params, studentID string) (T, error)) {
+// serve authenticates the caller, runs one operation, and writes its result.
+func serve[T any](w http.ResponseWriter, r *http.Request, status int, run func(params *params, callerID string) (T, error)) {
 	principal, ok := auth.CurrentPrincipal(r.Context())
 	if !ok || principal.UserID == "" {
 		phttp.WriteError(w, httpconst.ErrorCodeUnauthorized, httpconst.ErrorMessageUnauthorized, http.StatusUnauthorized)
 		return
 	}
 	params := &params{query: r.URL.Query(), errors: map[string]string{}}
-	result, err := read(params, principal.UserID)
+	result, err := run(params, principal.UserID)
 	switch {
 	case err == nil:
-		phttp.WriteJSON(w, http.StatusOK, result)
+		phttp.WriteJSON(w, status, result)
 	case errors.Is(err, errInvalidParams):
 		phttp.WriteValidationError(w, httpconst.ErrorMessageValidationFailed, params.errors)
+	case errors.Is(err, errDateRangeInverted):
+		writeFieldError(w, httpconst.FieldFromDate, httpconst.ErrorMessageProgressDateRangeInvalid)
+	case errors.Is(err, errDateRangeTooLong):
+		writeFieldError(w, httpconst.FieldFromDate, httpconst.ErrorMessageProgressDateRangeTooLong)
+	case errors.Is(err, ErrInvalidOutcome):
+		phttp.WriteJSON(w, http.StatusUnprocessableEntity, phttp.ErrorEnvelope{Error: phttp.ErrorBody{
+			Code: httpconst.ErrorCodeValidationFailed, Message: httpconst.ErrorMessageValidationFailed,
+			Fields: map[string]string{httpconst.FieldOutcome: httpconst.ErrorMessageProgressOutcomeInvalid},
+		}})
+	case errors.Is(err, ErrConflict):
+		phttp.WriteError(w, httpconst.ErrorCodeConflict, httpconst.ErrorMessageProgressIdempotencyConflict, http.StatusConflict)
 	case errors.Is(err, ErrNotFound):
 		phttp.WriteError(w, httpconst.ErrorCodeNotFound, httpconst.ErrorMessageProgressNotFound, http.StatusNotFound)
 	case errors.Is(err, ErrForbidden):
 		phttp.WriteError(w, httpconst.ErrorCodeForbidden, httpconst.ErrorMessageForbidden, http.StatusForbidden)
 	default:
-		slog.ErrorContext(r.Context(), "progress read failed", "route", r.Pattern, "error", err)
+		slog.ErrorContext(r.Context(), "progress request failed", "route", r.Pattern, "error", err)
 		phttp.WriteError(w, httpconst.ErrorCodeInternalServerError, httpconst.ErrorMessageInternalServerError, http.StatusInternalServerError)
 	}
+}
+
+func writeFieldError(w http.ResponseWriter, field, message string) {
+	phttp.WriteValidationError(w, httpconst.ErrorMessageValidationFailed, map[string]string{field: message})
 }
 
 // params parses request parameters and collects one message per bad field.
@@ -134,13 +184,58 @@ func (p *params) circleID() *string {
 	if raw == "" {
 		return nil
 	}
+	id := p.uuid(raw, httpconst.FieldCircleID, httpconst.ErrorMessageCircleIDInvalid)
+	return &id
+}
+
+func (p *params) pathCircleID(r *http.Request) string {
+	return p.uuid(r.PathValue("circleId"), httpconst.FieldCircleID, httpconst.ErrorMessageCircleIDInvalid)
+}
+
+func (p *params) pathUserID(r *http.Request) string {
+	return p.uuid(r.PathValue("userId"), httpconst.FieldUserID, httpconst.ErrorMessageProgressUserIDInvalid)
+}
+
+func (p *params) uuid(raw, field, message string) string {
 	id, err := uuid.Parse(raw)
 	if err != nil {
-		p.errors[httpconst.FieldCircleID] = httpconst.ErrorMessageCircleIDInvalid
-		return nil
+		p.errors[field] = message
+		return ""
 	}
-	canonical := id.String()
-	return &canonical
+	return id.String()
+}
+
+func (p *params) idempotencyKey(key string) string {
+	if key == "" || len(key) > maxIdempotencyKeyLength || strings.TrimSpace(key) != key || !utf8.ValidString(key) {
+		p.errors[httpconst.FieldIdempotencyKey] = httpconst.ErrorMessageProgressIdempotencyKeyInvalid
+	}
+	return key
+}
+
+func (p *params) view() View {
+	switch view := View(p.query.Get(httpconst.FieldScope)); view {
+	case "":
+		return ViewCircle
+	case ViewCircle, ViewAll:
+		return view
+	default:
+		p.errors[httpconst.FieldScope] = httpconst.ErrorMessageProgressScopeInvalid
+		return ""
+	}
+}
+
+// statsFilter leaves the range itself to the reader, because the defaults
+// depend on the student's current day.
+func (p *params) statsFilter() StatsFilter {
+	filter := StatsFilter{Period: PeriodWeek, FromDate: p.date(httpconst.FieldFromDate), ToDate: p.date(httpconst.FieldToDate)}
+	switch period := Period(p.query.Get(httpconst.FieldPeriod)); period {
+	case "":
+	case PeriodWeek, PeriodMonth:
+		filter.Period = period
+	default:
+		p.errors[httpconst.FieldPeriod] = httpconst.ErrorMessageProgressPeriodInvalid
+	}
+	return filter
 }
 
 func (p *params) surahID(raw string) int {

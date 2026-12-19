@@ -18,6 +18,33 @@ LEFT JOIN circle_members staff
     ON staff.circle_id = c.id AND staff.user_id = caller.id AND staff.role IN ('teacher', 'supervisor')
 WHERE caller.id = $1::uuid AND caller.deleted_at IS NULL`
 
+// listFormerCirclesQuery must agree with circleRelationQuery on who is former staff.
+const listFormerCirclesQuery = `
+SELECT c.id::text, c.name, MAX(p.ended_at) AS access_until
+FROM users caller
+JOIN circle_staff_periods p ON p.user_id = caller.id AND p.ended_at IS NOT NULL
+JOIN circles c ON c.id = p.circle_id
+WHERE caller.id = $1::uuid AND caller.deleted_at IS NULL
+  AND NOT EXISTS (
+      SELECT 1
+      FROM circle_members staff
+      WHERE staff.circle_id = c.id AND staff.user_id = caller.id AND staff.role IN ('teacher', 'supervisor')
+  )
+GROUP BY c.id, c.name
+ORDER BY access_until DESC, c.id DESC`
+
+// circleStudentIDsQuery lists everyone who is or may have been a student of the
+// circle. It grants nothing: listStudentSessionsQuery shows only those whom the
+// scope allows.
+const circleStudentIDsQuery = `
+SELECT user_id::text FROM circle_members WHERE circle_id = $1::uuid AND role = 'student'
+UNION
+SELECT student_id::text FROM memorization_progress WHERE circle_id = $1::uuid
+UNION
+SELECT student_id::text FROM surah_assessments WHERE circle_id = $1::uuid
+UNION
+SELECT a.user_id::text FROM session_attendance a JOIN sessions s ON s.id = a.session_id WHERE s.circle_id = $1::uuid`
+
 // scopedCTEs holds the access rules as SQL. Every progress query starts with it
 // and reads only from the scoped_* sets, so the cutoff applies before any
 // filter, total, or page. Parameters $1 to $4 come from Scope.args.
@@ -27,11 +54,12 @@ WHERE caller.id = $1::uuid AND caller.deleted_at IS NULL`
 // which value they knew. created_at separates a change from the first write.
 const scopedCTEs = `
 WITH scope AS (
-    SELECT $1::uuid AS student_id, $2::uuid AS circle_id,
+    SELECT student_id, $2::uuid AS circle_id,
            $3::uuid AS attendance_circle_id, $4::timestamptz AS access_until
+    FROM unnest($1::uuid[]) AS student_id
 ),
 scoped_recitations AS (
-    SELECT mp.id, mp.queue_entry_id, mp.session_id, mp.circle_id, mp.surah_id, mp.from_ayah, mp.to_ayah, mp.type, e.completed_at,
+    SELECT mp.id, mp.student_id, mp.queue_entry_id, mp.session_id, mp.circle_id, mp.surah_id, mp.from_ayah, mp.to_ayah, mp.type, e.completed_at,
            CASE WHEN NOT later.changed THEN mp.grade END AS grade,
            CASE WHEN NOT later.changed THEN mp.notes END AS notes,
            later.changed AS updated_after_access
@@ -60,7 +88,7 @@ scoped_assessments AS (
       AND (scope.access_until IS NULL OR a.assessed_at <= scope.access_until)
 ),
 scoped_attendance AS (
-    SELECT sa.session_id,
+    SELECT sa.user_id AS student_id, sa.session_id,
            CASE WHEN scope.access_until IS NULL THEN sa.effective_status
                 ELSE COALESCE((
                     SELECT ac.new_status
@@ -78,11 +106,17 @@ scoped_attendance AS (
       AND (scope.access_until IS NULL OR sa.finalized_at <= scope.access_until)
 ),
 student_sessions AS (
-    SELECT s.id AS session_id, s.circle_id, s.actual_start, a.status,
+    SELECT COALESCE(a.student_id, p.student_id) AS student_id, s.id AS session_id, s.circle_id, s.actual_start,
+           s.status = 'ended' AS ended, a.status,
            a.status IN ('present', 'late') OR (a.status = 'excused' AND p.session_id IS NOT NULL) AS attended,
-           p.session_id IS NOT NULL AS practiced
+           p.session_id IS NOT NULL AS practiced,
+           COALESCE(p.recitation_count, 0) AS recitation_count, COALESCE(p.recited_ayahs, 0) AS recited_ayahs
     FROM scoped_attendance a
-    FULL JOIN (SELECT DISTINCT session_id FROM scoped_recitations) p ON p.session_id = a.session_id
+    FULL JOIN (
+        SELECT student_id, session_id, COUNT(*) AS recitation_count, SUM(to_ayah - from_ayah + 1) AS recited_ayahs
+        FROM scoped_recitations
+        GROUP BY student_id, session_id
+    ) p ON p.session_id = a.session_id AND p.student_id = a.student_id
     JOIN sessions s ON s.id = COALESCE(a.session_id, p.session_id)
     WHERE s.actual_start IS NOT NULL
 )`

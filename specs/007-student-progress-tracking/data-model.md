@@ -50,9 +50,9 @@ Never use `updated_at` for a completed turn: a later correction by someone else 
 
 Cross-circle results never include attendance or excuses. Assessing requires a current teacher, a current student, and an unarchived circle.
 
-Former staff see a recitation when `completed_at`, an attendance row when `finalized_at`, and an assessment when `assessed_at` is at or before the cutoff. Their attendance status is the latest correction up to the cutoff, otherwise the base status. If either the grade or the note changed after the cutoff, both are null with `updated_after_access = true`. The support flag is for current staff only, so it is null for them. Derived values use only what they can see.
+Former staff see a recitation when `completed_at`, an attendance row when `finalized_at`, and an assessment when `assessed_at` is at or before the cutoff. `assessed_at` is taken after the assessment holds its locks, so staff who left while it waited do not see it. Their attendance status is the latest correction up to the cutoff, otherwise the base status. If either the grade or the note changed after the cutoff, both are null with `updated_after_access = true`. The support flag is for current staff only, so it is null for them. Derived values use only what they can see.
 
-**Former staff see only students with at least one visible record up to the cutoff.** Any other student gets the same `403`. `is_active_member` is null for them, because it would reveal later joins and departures.
+**Former staff see only students with at least one visible record up to the cutoff.** Any other student gets the same `403`. `is_active_member` is null for them, because it would reveal later joins and departures. Current staff also see former students who have a record in the circle, with `is_active_member = false`; a closed account counts as former.
 
 `updated_at` and `changed_at` use the same transaction time. A recitation counts as changed after the cutoff when a change row is later than the cutoff, or when `updated_at` is later than both the cutoff and `created_at`. Both values are hidden because older code, also after a rollback, can edit either one without a change row; a later recorded correction must not reveal that edit. Comparing with `created_at` keeps a recitation visible when it was only saved, never changed.
 
@@ -76,7 +76,7 @@ Former staff see a recitation when `completed_at`, an attendance row when `final
 **Support count:** walk the student's ended sessions in one circle by `(actual_start, session_id)`. A completed recitation or Absent sets 0; Present or Late without one adds 1; Excused without one changes nothing. Flag at 7 or more.
 
 **Time basis:** statistics and date filters place a session and all its recitations by the session's `actual_start`, so one session never splits across two weeks. Recency, staleness, and 30-day insights use `completed_at`.
-**Statistics range:** dates are inclusive. The default is the last 12 weeks or 12 months ending today. `from_date` after `to_date`, or a span over 366 days, returns `400`; any past year can be requested. First and last buckets cover only the requested days.
+**Statistics range:** dates are inclusive. The default is 12 calendar weeks (from Saturday) or months, including the current partial one, and ends today in the student's timezone. For former staff it ends on the day they left; a range they request is used as given, but still shows nothing after the cutoff. `from_date` after `to_date`, or a span over 366 days, returns `400`; any past year can be requested. First and last buckets cover only the requested days. `bucket_start` is the first day of the calendar week or month, so the first one can be before `from_date`.
 **Pagination:** sessions order by `(actual_start, session_id)` and recitations by `(completed_at, id)`, newest first.
 
 Sessions that predate F-006 attendance may have recitations without an attendance row. They appear in history with a null attendance status and stay out of both rates.

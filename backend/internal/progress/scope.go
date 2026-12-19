@@ -33,7 +33,13 @@ type Scope struct {
 	canAssess   bool
 	// own marks a student's own records, which include their memberships.
 	own bool
+	// circleStudents replaces studentID inside a CircleScope.
+	circleStudents []string
 }
+
+// CircleScope is what one staff member may read about the students of one
+// circle. It is a separate type so that it cannot reach a student's reads.
+type CircleScope struct{ scope Scope }
 
 // Self is a student's own records, in one circle or in all of them. The caller
 // must pass the authenticated user's ID.
@@ -43,10 +49,14 @@ func Self(studentID string, circleID *string) Scope {
 
 // args returns the parameters of scopeCTE, followed by the query's own.
 func (s Scope) args(extra ...any) ([]any, error) {
-	if s.studentID == "" {
+	students := s.circleStudents
+	if s.studentID != "" {
+		students = []string{s.studentID}
+	}
+	if students == nil {
 		return nil, ErrForbidden
 	}
-	return append([]any{s.studentID, s.circleID, s.attendanceCircleID, s.accessUntil}, extra...), nil
+	return append([]any{students, s.circleID, s.attendanceCircleID, s.accessUntil}, extra...), nil
 }
 
 // StudentAccess asks to read one student's progress through a circle.
@@ -81,7 +91,7 @@ func (r *Resolver) ResolveStudent(ctx context.Context, access StudentAccess) (Sc
 	if access.View != ViewCircle && access.View != ViewAll {
 		return Scope{}, ErrForbidden
 	}
-	relation, err := r.relation(ctx, access)
+	relation, err := r.relation(ctx, access.CallerID, access.CircleID, &access.StudentID)
 	if err != nil {
 		return Scope{}, err
 	}
@@ -130,6 +140,44 @@ func (r *Resolver) formerStaffScope(ctx context.Context, scope Scope, relation c
 	return r.requireRecord(ctx, scope, ErrForbidden)
 }
 
+// ResolveCircle decides whether the caller may read a circle's lists: current
+// staff without a cutoff, former staff up to when they left, and nobody else.
+func (r *Resolver) ResolveCircle(ctx context.Context, callerID, circleID string) (CircleScope, error) {
+	relation, err := r.relation(ctx, callerID, circleID, nil)
+	if err != nil {
+		return CircleScope{}, err
+	}
+	if relation.staffRole == nil && relation.leftStaffAt == nil {
+		return CircleScope{}, ErrForbidden
+	}
+	scope := Scope{circleID: &circleID, attendanceCircleID: &circleID}
+	if relation.staffRole == nil {
+		scope.accessUntil = relation.leftStaffAt
+	}
+	rows, err := r.pool.Query(ctx, circleStudentIDsQuery, circleID)
+	if err != nil {
+		return CircleScope{}, fmt.Errorf("list progress circle students: %w", err)
+	}
+	if scope.circleStudents, err = pgx.CollectRows(rows, pgx.RowTo[string]); err != nil {
+		return CircleScope{}, fmt.Errorf("read progress circle students: %w", err)
+	}
+	return CircleScope{scope: scope}, nil
+}
+
+// FormerCircles lists the circles where the caller keeps former-staff access,
+// under the same condition as a former-staff scope.
+func (r *Resolver) FormerCircles(ctx context.Context, callerID string) (FormerCircleList, error) {
+	rows, err := r.pool.Query(ctx, listFormerCirclesQuery, callerID)
+	if err != nil {
+		return FormerCircleList{}, fmt.Errorf("list former circles: %w", err)
+	}
+	circles, err := pgx.CollectRows(rows, pgx.RowToStructByPos[FormerCircle])
+	if err != nil {
+		return FormerCircleList{}, fmt.Errorf("read former circles: %w", err)
+	}
+	return FormerCircleList{Data: circles}, nil
+}
+
 // requireRecord returns the scope only when it reveals something, so that a
 // student's existence is not disclosed by an empty result.
 func (r *Resolver) requireRecord(ctx context.Context, scope Scope, missing error) (Scope, error) {
@@ -147,9 +195,11 @@ func (r *Resolver) requireRecord(ctx context.Context, scope Scope, missing error
 	return scope, nil
 }
 
-func (r *Resolver) relation(ctx context.Context, access StudentAccess) (circleRelation, error) {
+// relation loads how the caller relates to a circle, and to one student when
+// studentID is set.
+func (r *Resolver) relation(ctx context.Context, callerID, circleID string, studentID *string) (circleRelation, error) {
 	var relation circleRelation
-	err := r.pool.QueryRow(ctx, circleRelationQuery, access.CallerID, access.CircleID, access.StudentID).
+	err := r.pool.QueryRow(ctx, circleRelationQuery, callerID, circleID, studentID).
 		Scan(&relation.staffRole, &relation.leftStaffAt, &relation.isCurrentStudent, &relation.isArchived)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return circleRelation{}, ErrForbidden

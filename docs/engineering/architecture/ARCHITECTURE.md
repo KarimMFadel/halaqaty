@@ -1474,12 +1474,17 @@ does not expose separate add/delete entry controls.
 | GET | `/students/me/progress/surahs/{surahId}` | ✅ | One Surah: coverage, recitations, and assessments |
 | GET | `/students/me/recitations/{recitationId}` | ✅ | One of my recitations; destination of a grade notification |
 | GET | `/students/me/sessions/history` | ✅ | My sessions with attendance and completed recitations |
-| GET | `/students/me/progress/stats` | 🔲 | My analytics — Ayahs/week, attendance %, practice % |
-| GET | `/circles/{id}/progress` | 🔲 | Each student's 30-day summary (current and former staff) |
-| GET | `/circles/{id}/progress/{userId}` | 🔲 | One student's Quran map; `scope=all` only for a current teacher of a current student |
-| GET | `/circles/{id}/surah-insights` | 🔲 | Surahs ranked by weak grades over 30 days (current and former staff) |
+| GET | `/students/me/progress/stats` | ✅ | My analytics — Ayahs per week or month, attendance %, practice % |
+| GET | `/progress/former-circles` | ✅ | Circles I once taught or supervised, with the access end date |
+| GET | `/circles/{id}/progress` | ✅ | Each student's 30-day summary (current and former staff) |
+| GET | `/circles/{id}/progress/{userId}` | ✅ | One student's Quran map; `scope=all` only for a current teacher of a current student |
+| GET | `/circles/{id}/progress/{userId}/sessions` | ✅ | One student's sessions and recitations; `scope=all` never adds other circles' attendance |
+| GET | `/circles/{id}/progress/{userId}/surahs/{surahId}` | ✅ | One student's Surah detail |
+| GET | `/circles/{id}/progress/{userId}/stats` | ✅ | One student's statistics in this circle only |
+| POST | `/circles/{id}/progress/{userId}/surahs/{surahId}/assessments` | ✅ | Record a memorization assessment (current teacher of a current student, unarchived circle; idempotency key required) |
+| GET | `/circles/{id}/surah-insights` | ✅ | Surahs ranked by weak grades over 30 days (current and former staff) |
 
-**Access (ADR-029).** One resolver in `backend/internal/progress/` decides every progress read, and each query takes the resulting scope. Access is denied by default.
+**Access (ADR-029).** One resolver in `backend/internal/progress/` decides every progress read, for one student or for a whole circle, and each query takes the resulting scope. Access is denied by default.
 
 | Caller | Scope |
 |--------|-------|

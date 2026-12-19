@@ -154,6 +154,67 @@ func (r *Reader) CircleHistory(ctx context.Context, scope Scope, activeOnly bool
 	return history, nil
 }
 
+// Stats returns one student's rates and recited Ayahs by week or month.
+func (r *Reader) Stats(ctx context.Context, scope Scope, filter StatsFilter) (Stats, error) {
+	var (
+		zones    []string
+		sessions []sessionFacts
+	)
+	err := r.snapshot(ctx, scope, func(tx pgx.Tx) (err error) {
+		if zones, err = queryRows(ctx, tx, scope, studentTimezoneQuery, pgx.RowTo[string]); err != nil {
+			return fmt.Errorf("load student timezone: %w", err)
+		}
+		sessions, err = listSessionFacts(ctx, tx, scope)
+		return err
+	})
+	if err != nil {
+		return Stats{}, err
+	}
+	zone, err := time.LoadLocation(zones[0])
+	if err != nil {
+		return Stats{}, fmt.Errorf("load student timezone: %w", err)
+	}
+	days, err := resolveDateRange(filter, localDate(scope.latest(time.Now()), zone))
+	if err != nil {
+		return Stats{}, err
+	}
+	return summarizePeriod(filter.Period, days, zone, sessions), nil
+}
+
+// CircleSummary returns each visible student's rates over the last 30 days and,
+// for current staff, the support flag.
+func (r *Reader) CircleSummary(ctx context.Context, circle CircleScope) (CircleSummary, error) {
+	scope := circle.scope
+	since := scope.recentSince(time.Now())
+	var rows []studentSession
+	err := r.snapshot(ctx, scope, func(tx pgx.Tx) (err error) {
+		rows, err = queryRows(ctx, tx, scope, listStudentSessionsQuery, scanStudentSession, since)
+		return err
+	})
+	if err != nil {
+		return CircleSummary{}, fmt.Errorf("list progress students: %w", err)
+	}
+	return CircleSummary{
+		CircleID: *scope.circleID, AccessUntil: scope.accessUntil,
+		Data: summarizeStudents(rows),
+	}, nil
+}
+
+// SurahInsights ranks the circle's Surahs by visible weak grades over the last
+// 30 days.
+func (r *Reader) SurahInsights(ctx context.Context, circle CircleScope) (SurahInsights, error) {
+	scope := circle.scope
+	var insights []SurahInsight
+	err := r.snapshot(ctx, scope, func(tx pgx.Tx) (err error) {
+		insights, err = queryRows(ctx, tx, scope, listSurahInsightsQuery, pgx.RowToStructByPos[SurahInsight], scope.recentSince(time.Now()))
+		return err
+	})
+	if err != nil {
+		return SurahInsights{}, fmt.Errorf("list surah insights: %w", err)
+	}
+	return SurahInsights{CircleID: *scope.circleID, Data: insights}, nil
+}
+
 // snapshot runs one read's queries against a single state of the data, so a
 // concurrent grade or assessment cannot make parts of a response disagree.
 func (r *Reader) snapshot(ctx context.Context, scope Scope, read func(tx pgx.Tx) error) error {
@@ -245,6 +306,15 @@ func listAssessments(ctx context.Context, tx pgx.Tx, scope Scope, surahID *int) 
 	return rows, nil
 }
 
+// listSessionFacts returns one student's sessions, oldest first.
+func listSessionFacts(ctx context.Context, tx pgx.Tx, scope Scope) ([]sessionFacts, error) {
+	rows, err := queryRows(ctx, tx, scope, listSessionFactsQuery, pgx.RowToStructByPos[sessionFacts])
+	if err != nil {
+		return nil, fmt.Errorf("list progress session facts: %w", err)
+	}
+	return rows, nil
+}
+
 func listRecitations(ctx context.Context, tx pgx.Tx, scope Scope, query string, args ...any) ([]Recitation, error) {
 	rows, err := queryRows(ctx, tx, scope, query, pgx.RowToStructByPos[Recitation], args...)
 	if err != nil {
@@ -274,6 +344,20 @@ func queryRows[T any](ctx context.Context, tx pgx.Tx, scope Scope, query string,
 		return nil, err
 	}
 	return pgx.CollectRows(rows, scan)
+}
+
+func scanStudentSession(row pgx.CollectableRow) (studentSession, error) {
+	var (
+		scanned   studentSession
+		startedAt *time.Time
+	)
+	student, facts := &scanned.student, &scanned.facts
+	err := row.Scan(&student.StudentID, &student.DisplayName, &student.IsActiveMember, &student.LastPracticedAt,
+		&student.SessionsWithoutRecitation, &startedAt, &facts.Status, &facts.Attended, &facts.RecitationCount, &facts.RecitedAyahs)
+	if startedAt != nil {
+		facts.StartedAt = *startedAt
+	}
+	return scanned, err
 }
 
 func scanSession(row pgx.CollectableRow) (SessionHistoryItem, error) {

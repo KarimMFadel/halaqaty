@@ -82,6 +82,15 @@ func TestF007RouteConstantsMatchContract(t *testing.T) {
 		{"getMyRecitation", routeMyRecitationGet, "GET /api/v1/students/me/recitations/{recitationId}"},
 		{"getMySessionsHistory", routeMySessionsHistoryGet, "GET /api/v1/students/me/sessions/history"},
 		{"getMyCirclesHistory", routeMyCirclesHistoryGet, "GET /api/v1/students/me/circles/history"},
+		{"getMyProgressStats", routeMyProgressStatsGet, "GET /api/v1/students/me/progress/stats"},
+		{"listFormerStaffCircles", routeFormerStaffCirclesGet, "GET /api/v1/progress/former-circles"},
+		{"getCircleProgress", routeCircleProgressGet, "GET /api/v1/circles/{circleId}/progress"},
+		{"getCircleSurahInsights", routeCircleSurahInsightsGet, "GET /api/v1/circles/{circleId}/surah-insights"},
+		{"getCircleUserProgress", routeCircleUserProgressGet, "GET /api/v1/circles/{circleId}/progress/{userId}"},
+		{"getCircleUserSessions", routeCircleUserSessionsGet, "GET /api/v1/circles/{circleId}/progress/{userId}/sessions"},
+		{"getCircleUserSurahProgress", routeCircleUserSurahGet, "GET /api/v1/circles/{circleId}/progress/{userId}/surahs/{surahId}"},
+		{"getCircleUserStats", routeCircleUserStatsGet, "GET /api/v1/circles/{circleId}/progress/{userId}/stats"},
+		{"createSurahAssessment", routeSurahAssessmentCreate, "POST /api/v1/circles/{circleId}/progress/{userId}/surahs/{surahId}/assessments"},
 	}
 	for _, tt := range tests {
 		if tt.route != tt.want {

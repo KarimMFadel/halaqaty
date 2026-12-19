@@ -17,6 +17,10 @@ var (
 	ErrForbidden = errors.New("progress access forbidden")
 	// ErrNotFound means an allowed caller asked for something that is not there.
 	ErrNotFound = errors.New("progress record not found")
+	// ErrInvalidOutcome means the assessment outcome is not one of the three.
+	ErrInvalidOutcome = errors.New("invalid assessment outcome")
+	// ErrConflict means an idempotency key was reused for a different assessment.
+	ErrConflict = errors.New("idempotency key reused for a different assessment")
 )
 
 // SurahStatus is the derived state of one Surah on the map.
@@ -178,4 +182,111 @@ type CircleHistoryItem struct {
 type CircleHistoryPage struct {
 	Data       []CircleHistoryItem `json:"data"`
 	NextCursor *string             `json:"next_cursor"`
+}
+
+// Period is the bucket size of statistics. Weeks start on Saturday.
+type Period string
+
+// Bucket sizes.
+const (
+	PeriodWeek  Period = "week"
+	PeriodMonth Period = "month"
+)
+
+// StatsFilter selects statistics. Dates are inclusive calendar days in the
+// student's timezone; a missing one takes its default.
+type StatsFilter struct {
+	Period   Period
+	FromDate *time.Time
+	ToDate   *time.Time
+}
+
+// Rate is a share with its counts. Percent is null when the denominator is zero.
+type Rate struct {
+	Numerator   int      `json:"numerator"`
+	Denominator int      `json:"denominator"`
+	Percent     *float64 `json:"percent"`
+}
+
+// AttendanceCounts counts sessions by effective attendance status.
+type AttendanceCounts struct {
+	Present                  int `json:"present"`
+	Late                     int `json:"late"`
+	Absent                   int `json:"absent"`
+	ExcusedWithRecitation    int `json:"excused_with_recitation"`
+	ExcusedWithoutRecitation int `json:"excused_without_recitation"`
+}
+
+// StatsTotals summarizes a set of sessions. RecitedAyahs counts repeats.
+type StatsTotals struct {
+	Attendance       Rate             `json:"attendance"`
+	AttendanceCounts AttendanceCounts `json:"attendance_counts"`
+	Practice         Rate             `json:"practice"`
+	RecitedAyahs     int              `json:"recited_ayahs"`
+	RecitationCount  int              `json:"recitation_count"`
+}
+
+// StatsBucket is one week or month. BucketStart is its first calendar day,
+// which may be before the requested range.
+type StatsBucket struct {
+	BucketStart string `json:"bucket_start"`
+	StatsTotals
+}
+
+// Stats is one student's attendance, practice, and recitation volume.
+type Stats struct {
+	Period   Period        `json:"period"`
+	Timezone string        `json:"timezone"`
+	FromDate string        `json:"from_date"`
+	ToDate   string        `json:"to_date"`
+	Totals   StatsTotals   `json:"totals"`
+	Buckets  []StatsBucket `json:"buckets"`
+}
+
+// CircleStudent is one student in a circle summary. The nullable fields are
+// null for former staff.
+type CircleStudent struct {
+	StudentID                 string     `json:"student_id"`
+	DisplayName               string     `json:"display_name"`
+	IsActiveMember            *bool      `json:"is_active_member"`
+	Attendance                Rate       `json:"attendance"`
+	Practice                  Rate       `json:"practice"`
+	LastPracticedAt           *time.Time `json:"last_practiced_at"`
+	SupportFlag               *bool      `json:"support_flag"`
+	SessionsWithoutRecitation *int       `json:"sessions_without_recitation"`
+}
+
+// CircleSummary lists a circle's students with their rates over the last 30
+// days, ending when former staff left.
+type CircleSummary struct {
+	CircleID    string          `json:"circle_id"`
+	AccessUntil *time.Time      `json:"access_until"`
+	Data        []CircleStudent `json:"data"`
+}
+
+// SurahInsight counts one Surah's weak grades and the distinct students behind them.
+type SurahInsight struct {
+	SurahID                 int    `json:"surah_id"`
+	SurahNameArabic         string `json:"surah_name_arabic"`
+	SurahNameTransliterated string `json:"surah_name_transliterated"`
+	WeakGradeCount          int    `json:"weak_grade_count"`
+	StudentCount            int    `json:"student_count"`
+}
+
+// SurahInsights ranks a circle's Surahs by weak grades, highest first.
+type SurahInsights struct {
+	CircleID string         `json:"circle_id"`
+	Data     []SurahInsight `json:"data"`
+}
+
+// FormerCircle is a circle the caller once taught or supervised.
+type FormerCircle struct {
+	CircleID    string    `json:"circle_id"`
+	CircleName  string    `json:"circle_name"`
+	AccessUntil time.Time `json:"access_until"`
+}
+
+// FormerCircleList holds every circle where the caller keeps former-staff access.
+type FormerCircleList struct {
+	Data []FormerCircle `json:"data"`
 }

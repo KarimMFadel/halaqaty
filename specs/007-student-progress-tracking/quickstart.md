@@ -1,6 +1,12 @@
 # Quickstart: Verify F-007
 
-**Status:** Planned checks. Nothing here has been run, because F-007 is not implemented.
+**Status (2026-12-19):** Partly implemented; `tasks.md` is the source for what is done.
+
+- Microphone and request to speak: implemented. The gates (T014) and device checks (T015) are still open.
+- Backend for history, the Quran Map, statistics, the staff view, and assessments: implemented, with automated tests. The performance results are under T045.
+- Progress screens in the app, excuses, and Quran divisions: not implemented.
+
+The checks below have not been run end to end (T065).
 
 ## Setup
 

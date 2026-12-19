@@ -2408,6 +2408,34 @@ paths:
         "429": { $ref: "#/components/responses/TooManyRequests" }
         "500": { $ref: "#/components/responses/InternalServerError" }
 
+  /progress/former-circles:
+    get:
+      operationId: listFormerStaffCircles
+      tags: [Progress]
+      summary: List circles where the caller keeps former-staff access
+      description: "Excludes circles where the caller is currently a teacher or supervisor."
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      required: [circle_id, circle_name, access_until]
+                      properties:
+                        circle_id: { type: string, format: uuid }
+                        circle_name: { type: string }
+                        access_until: { type: string, format: date-time }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+
   "/circles/{circleId}/progress":
     parameters: [{ $ref: "#/components/parameters/CircleId" }]
     get:
@@ -2439,6 +2467,113 @@ paths:
         "200":
           description: Success
           content: { application/json: { schema: { $ref: "#/components/schemas/QuranMap" } } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+
+  "/circles/{circleId}/progress/{userId}/sessions":
+    parameters:
+      - { $ref: "#/components/parameters/CircleId" }
+      - { $ref: "#/components/parameters/UserId" }
+    get:
+      operationId: getCircleUserSessions
+      tags: [Progress]
+      summary: "List one student's sessions and recitations"
+      description: "With `scope=all`, other circles show recited sessions only, without attendance."
+      parameters:
+        - { $ref: "#/components/parameters/Scope" }
+        - { $ref: "#/components/parameters/Limit" }
+        - { $ref: "#/components/parameters/Cursor" }
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json: { schema: { $ref: "#/components/schemas/SessionHistoryPage" } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+
+  "/circles/{circleId}/progress/{userId}/surahs/{surahId}":
+    parameters:
+      - { $ref: "#/components/parameters/CircleId" }
+      - { $ref: "#/components/parameters/UserId" }
+      - { $ref: "#/components/parameters/SurahId" }
+    get:
+      operationId: getCircleUserSurahProgress
+      tags: [Progress]
+      summary: "Get one student's detail for a Surah"
+      description: "Uses the same access rules as the map."
+      parameters:
+        - { $ref: "#/components/parameters/Scope" }
+        - { $ref: "#/components/parameters/Limit" }
+        - { $ref: "#/components/parameters/Cursor" }
+      responses:
+        "200":
+          description: Success
+          content: { application/json: { schema: { $ref: "#/components/schemas/SurahDetail" } } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+
+  "/circles/{circleId}/progress/{userId}/surahs/{surahId}/assessments":
+    parameters:
+      - { $ref: "#/components/parameters/CircleId" }
+      - { $ref: "#/components/parameters/UserId" }
+      - { $ref: "#/components/parameters/SurahId" }
+    post:
+      operationId: createSurahAssessment
+      tags: [Progress]
+      summary: Record a memorization assessment
+      description: "Current teacher only, at any coverage. Never changes recitations or grades. A replay returns the original."
+      parameters: [{ $ref: "#/components/parameters/RequiredIdempotencyKey" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [outcome]
+              properties: { outcome: { $ref: "#/components/schemas/AssessmentOutcome" } }
+      responses:
+        "201":
+          description: Recorded assessment
+          content: { application/json: { schema: { $ref: "#/components/schemas/Assessment" } } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/UnprocessableEntity" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+
+  "/circles/{circleId}/progress/{userId}/stats":
+    parameters:
+      - { $ref: "#/components/parameters/CircleId" }
+      - { $ref: "#/components/parameters/UserId" }
+    get:
+      operationId: getCircleUserStats
+      tags: [Progress]
+      summary: "Get one student's statistics in this circle"
+      description: "Never includes other circles. Boundaries use the student's timezone."
+      parameters:
+        - { $ref: "#/components/parameters/Bucket" }
+        - { $ref: "#/components/parameters/FromDate" }
+        - { $ref: "#/components/parameters/ToDate" }
+      responses:
+        "200":
+          description: Success
+          content: { application/json: { schema: { $ref: "#/components/schemas/ProgressStats" } } }
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
@@ -2995,7 +3130,7 @@ components:
       name: Idempotency-Key
       in: header
       required: true
-      description: Opaque retry key required for F-004 chat and F-006 scheduling mutations; replaying different input returns 409.
+      description: Opaque retry key required for F-004 chat, F-006 scheduling, and F-007 assessment mutations; replaying different input returns 409.
       schema:
         type: string
         minLength: 1
@@ -3021,12 +3156,12 @@ components:
     FromDate:
       name: from_date
       in: query
-      description: "Inclusive. Statistics default to the last 12 weeks or months."
+      description: "Inclusive. Statistics default to 12 calendar weeks (from Saturday) or months, including the last, possibly partial one."
       schema: { type: string, format: date }
     ToDate:
       name: to_date
       in: query
-      description: "Inclusive, today by default. Statistics accept at most 366 days; an inverted range returns `400`."
+      description: "Inclusive. Defaults to today, or for former staff to the day they left, in the student's timezone. Statistics accept at most 366 days; an inverted range returns `400`."
       schema: { type: string, format: date }
     Limit:
       name: limit
@@ -4627,7 +4762,10 @@ components:
               - recited_ayahs
               - recitation_count
             properties:
-              bucket_start: { type: string, format: date }
+              bucket_start:
+                type: string
+                format: date
+                description: First day of the calendar week (Saturday) or month. The first bucket can start before `from_date` but counts only the requested days.
               attendance: { $ref: "#/components/schemas/Rate" }
               attendance_counts: { $ref: "#/components/schemas/AttendanceCounts" }
               practice: { $ref: "#/components/schemas/Rate" }

@@ -138,13 +138,20 @@ const (
 
 	// Progress messages (F-007). User-safe: no grade, note, or identifier
 	// appears in these strings.
-	ErrorMessageProgressNotFound         = "progress record not found"
-	ErrorMessageProgressSurahIDInvalid   = "surah_id must be between 1 and 114"
-	ErrorMessageProgressLimitInvalid     = "limit must be between 1 and 100"
-	ErrorMessageProgressCursorInvalid    = "cursor is not a valid progress cursor"
-	ErrorMessageProgressBooleanInvalid   = "must be true or false"
-	ErrorMessageProgressDateInvalid      = "must be a date in YYYY-MM-DD format"
-	ErrorMessageProgressDateRangeInvalid = "from_date must not be after to_date"
+	ErrorMessageProgressNotFound              = "progress record not found"
+	ErrorMessageProgressSurahIDInvalid        = "surah_id must be between 1 and 114"
+	ErrorMessageProgressLimitInvalid          = "limit must be between 1 and 100"
+	ErrorMessageProgressCursorInvalid         = "cursor is not a valid progress cursor"
+	ErrorMessageProgressBooleanInvalid        = "must be true or false"
+	ErrorMessageProgressDateInvalid           = "must be a date in YYYY-MM-DD format"
+	ErrorMessageProgressDateRangeInvalid      = "from_date must not be after to_date"
+	ErrorMessageProgressDateRangeTooLong      = "the date range must not exceed 366 days"
+	ErrorMessageProgressUserIDInvalid         = "user_id must be a valid UUID"
+	ErrorMessageProgressScopeInvalid          = "scope must be circle or all"
+	ErrorMessageProgressPeriodInvalid         = "period must be week or month"
+	ErrorMessageProgressOutcomeInvalid        = "outcome must be memorized, needs_revision, or deferred"
+	ErrorMessageProgressIdempotencyKeyInvalid = "Idempotency-Key header is required and must be at most 128 characters"
+	ErrorMessageProgressIdempotencyConflict   = "idempotency key was already used for a different assessment"
 )
 
 // ErrorMessageChatIdempotencyConflict describes a conflicting chat retry.

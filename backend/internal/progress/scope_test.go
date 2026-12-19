@@ -194,6 +194,9 @@ func TestScope_ZeroValueIsDenied(t *testing.T) {
 	if _, err := reader.SessionHistory(context.Background(), progress.Scope{}, progress.SessionFilter{}, progress.Page{Limit: 1}); !errors.Is(err, progress.ErrForbidden) {
 		t.Fatalf("session history error = %v, want ErrForbidden", err)
 	}
+	if _, err := reader.CircleSummary(context.Background(), progress.CircleScope{}); !errors.Is(err, progress.ErrForbidden) {
+		t.Fatalf("circle summary error = %v, want ErrForbidden", err)
+	}
 }
 
 func TestResolveStudent_FollowsMembershipChanges(t *testing.T) {

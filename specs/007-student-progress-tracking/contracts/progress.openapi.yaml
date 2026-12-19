@@ -520,12 +520,12 @@ components:
     FromDate:
       name: from_date
       in: query
-      description: "Inclusive. Statistics default to the last 12 weeks or months."
+      description: "Inclusive. Statistics default to 12 calendar weeks (from Saturday) or months, including the last, possibly partial one."
       schema: { type: string, format: date }
     ToDate:
       name: to_date
       in: query
-      description: "Inclusive, today by default. Statistics accept at most 366 days; an inverted range returns `400`."
+      description: "Inclusive. Defaults to today, or for former staff to the day they left, in the student's timezone. Statistics accept at most 366 days; an inverted range returns `400`."
       schema: { type: string, format: date }
     Limit:
       name: limit
@@ -847,7 +847,10 @@ components:
               - recited_ayahs
               - recitation_count
             properties:
-              bucket_start: { type: string, format: date }
+              bucket_start:
+                type: string
+                format: date
+                description: First day of the calendar week (Saturday) or month. The first bucket can start before `from_date` but counts only the requested days.
               attendance: { $ref: "#/components/schemas/Rate" }
               attendance_counts: { $ref: "#/components/schemas/AttendanceCounts" }
               practice: { $ref: "#/components/schemas/Rate" }

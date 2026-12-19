@@ -417,7 +417,7 @@ func main() {
 		OverlapHandler:      overlapHandler,
 		CalendarHandler:     calendarHandler,
 		AttendanceHandler:   attendanceHandler,
-		ProgressHandler:     progress.NewHandler(progress.NewReader(pool)),
+		ProgressHandler:     progress.NewHandler(progress.NewReader(pool), progress.NewResolver(pool), progress.NewAssessor(pool)),
 		NotificationHandler: notificationHandler,
 		Timeout:             cfg.RequestTimeout,
 		Logger:              logger,

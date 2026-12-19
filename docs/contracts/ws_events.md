@@ -75,12 +75,12 @@ re-fetch `GET /sessions/{id}/queue` after reconnect, an unknown event, or a
 version gap. Events never carry a media credential, endpoint, room reference,
 provider identifier, or URL containing media material.
 
-Subscribing to the topic never grants later delivery. For every event projected
-from the queue outbox, the server checks the recipient's current circle
-membership at delivery, and current grade visibility for `queue.grade_submitted`.
-A member removed from the circle receives no further queue events, even on an
-open connection. If the check itself fails, delivery is retried through the
-outbox.
+Subscribing to the topic does not by itself authorize later `queue.*` delivery.
+For every event projected from the queue outbox, the server checks the
+recipient's current circle membership at delivery, and current grade visibility
+for `queue.grade_submitted`. Once a removal commits, later checks deny that
+member, even on an open connection. If the check itself fails, delivery is
+retried through the outbox.
 
 ### `queue.state` (Server → Client)
 

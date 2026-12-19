@@ -73,6 +73,23 @@ func (f *membershipDeliveryFixture) removeMember(t *testing.T, userID string) {
 	}
 }
 
+func (f *membershipDeliveryFixture) setRole(t *testing.T, userID, role string) {
+	t.Helper()
+	tag, err := f.repo.pool.Exec(context.Background(),
+		`UPDATE circle_members SET role = $3 WHERE circle_id = $1::uuid AND user_id = $2::uuid`, f.circleID, userID, role)
+	if err != nil || tag.RowsAffected() != 1 {
+		t.Fatalf("set role: rows=%d err=%v", tag.RowsAffected(), err)
+	}
+}
+
+func (f *membershipDeliveryFixture) deleteUser(t *testing.T, userID string) {
+	t.Helper()
+	tag, err := f.repo.pool.Exec(context.Background(), `UPDATE users SET deleted_at = NOW() WHERE id = $1::uuid`, userID)
+	if err != nil || tag.RowsAffected() != 1 {
+		t.Fatalf("delete user: rows=%d err=%v", tag.RowsAffected(), err)
+	}
+}
+
 // receivedTypes returns the event types queued for userID, in order. A marker
 // sent last on the same FIFO connection bounds the read without a timeout.
 func (f *membershipDeliveryFixture) receivedTypes(t *testing.T, userID string) []string {
@@ -138,21 +155,38 @@ func TestRealtimeOutboxProjector_GradeSubmittedRequiresCurrentMembership(t *test
 	for _, tc := range []struct {
 		name   string
 		policy GradeVisibility
-		remove func(*membershipDeliveryFixture) string
+		change func(*testing.T, *membershipDeliveryFixture)
 		want   func(*membershipDeliveryFixture) map[string][]string
 	}{
 		{
 			name: "removed graded student under managers_and_student", policy: GradeVisibilityManagersAndStudent,
-			remove: func(f *membershipDeliveryFixture) string { return f.gradedID },
+			change: func(t *testing.T, f *membershipDeliveryFixture) { f.removeMember(t, f.gradedID) },
 			want: func(f *membershipDeliveryFixture) map[string][]string {
 				return map[string][]string{f.teacherID: grade, f.gradedID: nil, f.otherID: nil}
 			},
 		},
 		{
 			name: "removed other student under all_participants", policy: GradeVisibilityAllParticipants,
-			remove: func(f *membershipDeliveryFixture) string { return f.otherID },
+			change: func(t *testing.T, f *membershipDeliveryFixture) { f.removeMember(t, f.otherID) },
 			want: func(f *membershipDeliveryFixture) map[string][]string {
 				return map[string][]string{f.teacherID: grade, f.gradedID: grade, f.otherID: nil}
+			},
+		},
+		{
+			name: "deleted graded student", policy: GradeVisibilityManagersAndStudent,
+			change: func(t *testing.T, f *membershipDeliveryFixture) { f.deleteUser(t, f.gradedID) },
+			want: func(f *membershipDeliveryFixture) map[string][]string {
+				return map[string][]string{f.teacherID: grade, f.gradedID: nil, f.otherID: nil}
+			},
+		},
+		{
+			name: "demoted teacher and promoted supervisor", policy: GradeVisibilityManagersAndStudent,
+			change: func(t *testing.T, f *membershipDeliveryFixture) {
+				f.setRole(t, f.teacherID, "student")
+				f.setRole(t, f.otherID, "supervisor")
+			},
+			want: func(f *membershipDeliveryFixture) map[string][]string {
+				return map[string][]string{f.teacherID: nil, f.gradedID: grade, f.otherID: grade}
 			},
 		},
 		{
@@ -165,8 +199,8 @@ func TestRealtimeOutboxProjector_GradeSubmittedRequiresCurrentMembership(t *test
 		t.Run(tc.name, func(t *testing.T) {
 			f := newMembershipDeliveryFixture(t, tc.policy)
 			event := f.gradeEvent(t)
-			if tc.remove != nil {
-				f.removeMember(t, tc.remove(f))
+			if tc.change != nil {
+				tc.change(t, f)
 			}
 			for attempt := 1; attempt <= 2; attempt++ {
 				if err := f.projector.ProjectAndDeliver(context.Background(), event); err != nil {
@@ -208,13 +242,36 @@ func TestRealtimeOutboxProjector_QueueEventsRequireCurrentMembership(t *testing.
 	})
 }
 
+// Manager-only events follow current managers: a deleted manager with an open
+// socket is excluded, a current supervisor is included, students never are.
+func TestRealtimeOutboxProjector_ManagerEventsRequireCurrentManager(t *testing.T) {
+	for _, tc := range []struct{ eventType, metadata string }{
+		{realtime.EventQueueOptOutRequested, `{}`},
+		{realtime.EventQueueReordered, `{"order_kind":"preorder_students"}`},
+	} {
+		t.Run(tc.eventType, func(t *testing.T) {
+			f := newMembershipDeliveryFixture(t, GradeVisibilityManagersAndStudent)
+			f.setRole(t, f.otherID, "supervisor")
+			f.deleteUser(t, f.teacherID)
+			event := OutboxEvent{
+				EventID: uuid.NewString(), SessionID: f.sessionID, RoundID: f.round.ID,
+				EventType: tc.eventType, RoundVersion: f.round.Version, EventMetadata: json.RawMessage(tc.metadata),
+			}
+			if err := f.projector.ProjectAndDeliver(context.Background(), event); err != nil {
+				t.Fatalf("deliver: %v", err)
+			}
+			f.assertReceived(t, map[string][]string{f.teacherID: nil, f.gradedID: nil, f.otherID: {tc.eventType}})
+		})
+	}
+}
+
 // A failed membership read must surface as an error so the outbox retries; if
 // it were treated as a denial, the event would be marked delivered and lost.
 func TestRealtimeOutboxProjector_MembershipReadFailureIsNotADenial(t *testing.T) {
 	f := newMembershipDeliveryFixture(t, GradeVisibilityManagersAndStudent)
 	canceled, cancel := context.WithCancel(context.Background())
 	cancel()
-	authorize := f.projector.authorizeCurrentMember(f.sessionID, func(Viewer) bool { return true })
+	authorize := f.projector.authorizeCurrentMembers(f.sessionID, anyViewer)
 	delivery := realtime.AuthorizedDelivery{EventID: uuid.NewString(), Payload: map[string]any{"type": "test.event"}, Authorize: authorize}
 	if err := f.hub.BroadcastAuthorized(canceled, f.topic, delivery); err == nil {
 		t.Fatal("membership read failure: got nil error, want retryable error")

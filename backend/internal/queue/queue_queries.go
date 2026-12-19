@@ -45,12 +45,14 @@ FROM sessions s
 LEFT JOIN circle_members cm ON cm.circle_id = s.circle_id AND cm.user_id = $2::uuid AND EXISTS (SELECT 1 FROM users actor WHERE actor.id = cm.user_id AND actor.deleted_at IS NULL)
 WHERE s.id = $1::uuid`
 
-const findSessionManagerIDsQuery = `
-SELECT cm.user_id::text
+// listSessionMemberRolesQuery reads the current roles of every non-deleted
+// member of the session's circle.
+const listSessionMemberRolesQuery = `
+SELECT cm.user_id::text, cm.role
 FROM sessions s
 JOIN circle_members cm ON cm.circle_id = s.circle_id
-WHERE s.id = $1::uuid AND cm.role IN ('teacher', 'supervisor')
-ORDER BY cm.user_id`
+JOIN users member ON member.id = cm.user_id AND member.deleted_at IS NULL
+WHERE s.id = $1::uuid`
 
 // findSessionQueuePolicyQuery reads the five policy dimensions with their
 // version plus the session status and owning circle needed by authorization

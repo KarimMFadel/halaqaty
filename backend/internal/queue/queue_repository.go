@@ -769,25 +769,26 @@ func (r *Repository) SessionRole(ctx context.Context, sessionID, userID string) 
 	return role, nil
 }
 
-// SessionManagerIDs returns the current teachers and supervisors for a session.
-func (r *Repository) SessionManagerIDs(ctx context.Context, sessionID string) ([]string, error) {
-	rows, err := r.pool.Query(ctx, findSessionManagerIDsQuery, sessionID)
+// SessionMemberRoles returns the current circle role of every active member of
+// the session's circle, keyed by user ID.
+func (r *Repository) SessionMemberRoles(ctx context.Context, sessionID string) (map[string]string, error) {
+	rows, err := r.pool.Query(ctx, listSessionMemberRolesQuery, sessionID)
 	if err != nil {
-		return nil, fmt.Errorf("list session queue managers: %w", err)
+		return nil, fmt.Errorf("list session member roles: %w", err)
 	}
 	defer rows.Close()
-	var ids []string
+	roles := map[string]string{}
 	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err != nil {
-			return nil, fmt.Errorf("scan session queue manager: %w", err)
+		var userID, role string
+		if err := rows.Scan(&userID, &role); err != nil {
+			return nil, fmt.Errorf("scan session member role: %w", err)
 		}
-		ids = append(ids, id)
+		roles[userID] = role
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("iterate session queue managers: %w", err)
+		return nil, fmt.Errorf("iterate session member roles: %w", err)
 	}
-	return ids, nil
+	return roles, nil
 }
 
 // SessionPolicy reads the five queue-policy dimensions for a session.

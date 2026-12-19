@@ -20,8 +20,8 @@ const (
 	endingSideEffectsTimeout = 10 * time.Second
 	// endedNoticeTimeout keeps slow delivery from using up the time to close the room.
 	endedNoticeTimeout = 3 * time.Second
-	// departureDisconnectTimeout is below the time the app waits for a departure,
-	// so it cannot disconnect someone who already came back.
+	// departureDisconnectTimeout is below the time the app waits for a departure
+	// before coming back.
 	departureDisconnectTimeout = 2 * time.Second
 )
 
@@ -75,18 +75,22 @@ func (s *Service) LeaveSession(ctx context.Context, actorID, sessionID string, a
 	if err != nil || !departure.Left {
 		return departure, err
 	}
-	s.disconnectDeparted(ctx, sessionID, actorID)
+	s.disconnectDeparted(ctx, store, sessionID, actorID)
 	return departure, nil
 }
 
 // disconnectDeparted drops the media connection of someone who left. Their app
 // is disconnecting too, but until it has, a sync would count them as present
-// again. Best effort: the next sync settles whatever this misses.
-func (s *Service) disconnectDeparted(ctx context.Context, sessionID, userID string) {
+// again. Best effort: the next sync settles whatever this misses, and someone
+// disconnected while coming back can retry.
+func (s *Service) disconnectDeparted(ctx context.Context, store presenceStore, sessionID, userID string) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), departureDisconnectTimeout)
 	defer cancel()
 	sess, err := s.store.GetSession(ctx, sessionID)
 	if err != nil || sess.Status != SessionStatusActive || sess.MediaRoomRef == "" {
+		return
+	}
+	if _, returned, err := store.FindRoomPresence(ctx, sess.MediaRoomRef, userID); err != nil || returned {
 		return
 	}
 	_ = s.gateway.RemoveParticipant(ctx, sess.MediaRoomRef, userID)

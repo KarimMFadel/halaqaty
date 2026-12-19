@@ -272,6 +272,13 @@ func TestLeaveSession_DisconnectsOnlyWhoLeft(t *testing.T) {
 	if !reflect.DeepEqual(gateway.removed, []string{us1Teacher}) {
 		t.Fatalf("disconnected = %v, want the person who left", gateway.removed)
 	}
+	store.room.present = true
+	if _, err := svc.LeaveSession(context.Background(), us1Teacher, sess.ID, false); err != nil {
+		t.Fatal(err)
+	}
+	if len(gateway.removed) != 1 {
+		t.Fatal("someone who already came back must stay connected")
+	}
 }
 
 // Past sessions are revisited forever; one slow cleanup must not stop active

@@ -202,6 +202,42 @@ void main() {
     expect(api.departures.last, isFalse);
   });
 
+  testWidgets('audio lost during the check shows only if the manager stays',
+      (tester) async {
+    api
+      ..othersWithoutManager = 2
+      ..leaveGate = Completer<void>();
+    await enter(tester);
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+
+    await media.disconnect();
+    await tester.pump();
+    expect(find.text('Connection was interrupted'), findsNothing);
+    api.leaveGate!.complete();
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(_dialog), findsOneWidget);
+    expect(find.text('Connection was interrupted'), findsOneWidget);
+  });
+
+  testWidgets('audio lost during a failed ending is shown', (tester) async {
+    api
+      ..endError = Exception('offline')
+      ..endGate = Completer<void>();
+    await enter(tester);
+    await tester.ensureVisible(find.byKey(const Key('sessionRoomEndSession')));
+    await tester.tap(find.byKey(const Key('sessionRoomEndSession')));
+    await tester.pump();
+
+    await media.disconnect();
+    await tester.pump();
+    expect(find.text('Connection was interrupted'), findsNothing);
+    api.endGate!.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('Connection was interrupted'), findsOneWidget);
+  });
+
   testWidgets('coming back does not wait forever for a silent departure',
       (tester) async {
     final room = fakeRoomController(

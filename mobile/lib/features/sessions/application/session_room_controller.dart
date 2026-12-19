@@ -713,9 +713,9 @@ class SessionRoomController extends StateNotifier<SessionRoomState> {
       });
 
   Future<void> endSession() => _runModeration(() async {
-        final credentials = await _credentials();
         state = state.copyWith(isDeparting: true);
         try {
+          final credentials = await _credentials();
           await _api.end(
               token: credentials.token,
               sessionId: credentials.sessionId,

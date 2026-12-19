@@ -53,6 +53,9 @@ class FakeRoomApi extends SessionApiClient {
   Completer<void>? leaveGate;
   Object? leaveError;
   Object? endError;
+
+  /// Holds an ending open when set.
+  Completer<void>? endGate;
   int ends = 0;
   String listedStatus = 'active';
 
@@ -124,6 +127,7 @@ class FakeRoomApi extends SessionApiClient {
     required String liveSessionId,
   }) async {
     ends++;
+    await endGate?.future;
     final error = endError;
     if (error != null) throw error;
     return _session('ended');

@@ -747,13 +747,15 @@ func validateVersion(w http.ResponseWriter, version int64) bool {
 	return true
 }
 
+// pathUUID returns the canonical form so receipts and audit records for one
+// resource always carry the same ID.
 func pathUUID(w http.ResponseWriter, r *http.Request, name, field string) (string, bool) {
-	value := r.PathValue(name)
-	if _, err := uuid.Parse(value); err != nil {
+	id, err := uuid.Parse(r.PathValue(name))
+	if err != nil {
 		writeQueueValidation(w, httpconst.ErrorCodeValidationFailed, httpconst.ErrorMessageValidationFailed, field)
 		return "", false
 	}
-	return value, true
+	return id.String(), true
 }
 
 func writeQueueValidation(w http.ResponseWriter, code, message, field string) {

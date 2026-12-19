@@ -4,8 +4,8 @@ import "context"
 
 const queueEventPolicyChanged = "queue.policy_changed"
 
-// PolicyAuditSink receives redacted policy-change facts after a successful
-// database update. ADR-012 keeps the MVP audit sink operational/structured;
+// PolicyAuditSink receives redacted policy-change facts after the database
+// transaction commits. ADR-012 keeps the MVP audit sink operational/structured;
 // durable queryable audit storage is intentionally deferred.
 type PolicyAuditSink interface {
 	PolicyChanged(ctx context.Context, actorID, sessionID string, changes map[string][2]string)
@@ -55,12 +55,20 @@ func (s *PolicyService) Update(ctx context.Context, sessionID, actorID string, e
 	if err := next.GradeCorrection.Validate(); err != nil {
 		return QueuePolicy{}, err
 	}
-	before, updated, err := s.repo.UpdateSessionPolicyForManager(ctx, sessionID, actorID, expectedVersion, next)
+	var updated QueuePolicy
+	err := s.repo.WithTx(ctx, func(tx *Tx) error {
+		before, after, err := s.repo.UpdateSessionPolicyForManager(contextWithQueueTx(ctx, tx), sessionID, actorID, expectedVersion, next)
+		if err != nil {
+			return err
+		}
+		updated = after
+		if after.Version != before.Version {
+			tx.onCommit(func() { s.audit.PolicyChanged(ctx, actorID, sessionID, policyChanges(before, after)) })
+		}
+		return nil
+	})
 	if err != nil {
 		return QueuePolicy{}, err
-	}
-	if updated.Version != before.Version {
-		s.audit.PolicyChanged(ctx, actorID, sessionID, policyChanges(before, updated))
 	}
 	return updated, nil
 }

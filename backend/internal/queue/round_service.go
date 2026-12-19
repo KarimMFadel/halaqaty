@@ -46,7 +46,7 @@ func (s *RoundService) Prepare(ctx context.Context, in PrepareRoundInput) (Round
 		return Round{}, err
 	}
 	var created Round
-	err := s.repo.WithTx(ctx, func(tx *Tx) error {
+	err := s.repo.withOpenCircleTx(ctx, in.SessionID, func(tx *Tx) error {
 		if err := tx.LockRoundAllocation(ctx, in.SessionID); err != nil {
 			return err
 		}
@@ -183,8 +183,12 @@ func (s *RoundService) Reorder(ctx context.Context, roundID, actorID string, exp
 	if err := validatePreorderIDs(studentIDs); err != nil {
 		return Round{}, err
 	}
+	sessionID, err := s.repo.RoundSessionID(ctx, roundID)
+	if err != nil {
+		return Round{}, err
+	}
 	var updated Round
-	err := s.repo.WithTx(ctx, func(tx *Tx) error {
+	err = s.repo.withOpenCircleTx(ctx, sessionID, func(tx *Tx) error {
 		round, err := tx.LockRound(ctx, roundID)
 		if err != nil {
 			return err
@@ -225,7 +229,7 @@ func (s *RoundService) Move(ctx context.Context, entryID string, expectedVersion
 	if err != nil {
 		return QueueEntry{}, err
 	}
-	err = s.repo.WithTx(ctx, func(tx *Tx) error {
+	err = s.repo.withOpenCircleTx(ctx, sessionID, func(tx *Tx) error {
 		if err := tx.LockSession(ctx, sessionID); err != nil {
 			return err
 		}
@@ -359,6 +363,12 @@ func (s *RoundService) FinalizeActiveRound(ctx context.Context, sessionID, resol
 // normal activation invariant without changing participant audio permission.
 func (s *RoundService) Reset(ctx context.Context, in PrepareRoundInput) (Round, error) {
 	if err := validatePrepareInput(in); err != nil {
+		return Round{}, err
+	}
+	// Reset holds its session lock across two transactions, so the archive lock
+	// would come too late in the lock order. An unlocked check is enough: reset needs an
+	// active session, which already keeps the circle from being archived.
+	if err := requireOpenCircle(s.repo.queryRow(ctx, findSessionCircleArchivedQuery, in.SessionID)); err != nil {
 		return Round{}, err
 	}
 	var next Round

@@ -324,7 +324,7 @@ type SessionPolicyContext struct {
 // HTTP statuses without matching on messages.
 type QueueErrorCode string
 
-// Queue error classes; stale_version through duplicate_command are command
+// Queue error classes; stale_version through circle_archived are command
 // conflicts (HTTP 409) and validation is a request-value failure (HTTP 422).
 const (
 	// QueueErrorCodeValidation means a request value failed a closed-enum,
@@ -350,6 +350,9 @@ const (
 	// QueueErrorCodeDuplicateCommand means an idempotency key was reused
 	// with another command.
 	QueueErrorCodeDuplicateCommand QueueErrorCode = "duplicate_command"
+	// QueueErrorCodeCircleArchived means the session's circle is archived, so
+	// its queue and grades are read-only.
+	QueueErrorCodeCircleArchived QueueErrorCode = "circle_archived"
 )
 
 // QueueError is the queue-domain error classification. Message is safe for

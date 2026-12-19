@@ -16,6 +16,8 @@ NotificationItem _item({
   required String id,
   required String type,
   bool isRead = false,
+  NotificationSourceRef source =
+      const NotificationSourceRef(type: 'session', id: 'session-1'),
 }) =>
     NotificationItem(
       id: id,
@@ -24,7 +26,7 @@ NotificationItem _item({
       // never sees these unless the type is unknown.
       title: 'server title $id',
       body: 'server body $id',
-      source: const NotificationSourceRef(type: 'session', id: 'session-1'),
+      source: source,
       createdAt: DateTime.utc(2026, 10, 25, 18, 30),
       isRead: isRead,
     );
@@ -329,21 +331,51 @@ void main() {
     expect(find.byKey(const Key('myInvitationsRoute')), findsOneWidget);
   });
 
-  testWidgets(
-      'grade notice marks read without navigating while F-007 is postponed',
-      (tester) async {
-    final hub = _SeededHubController(_seed(
-      items: [_item(id: 'grade-1', type: 'grade_posted')],
-      unreadCount: 1,
-    ));
-    await _pumpScreen(tester, hub);
+  for (final (sourceType, opensRecitation) in [
+    ('recitation_log', true),
+    ('session', false),
+  ]) {
+    testWidgets(
+        'a grade notice about a $sourceType opens a recitation: '
+        '$opensRecitation', (tester) async {
+      final hub = _SeededHubController(_seed(
+        items: [
+          _item(
+            id: 'grade-1',
+            type: 'grade_posted',
+            source: NotificationSourceRef(type: sourceType, id: 'recitation-9'),
+          ),
+        ],
+        unreadCount: 1,
+      ));
+      final router = GoRouter(initialLocation: '/notifications', routes: [
+        GoRoute(
+            path: '/notifications',
+            builder: (_, __) => const NotificationHistoryScreen()),
+        GoRoute(
+            path: '/progress/recitations/:id',
+            builder: (_, state) =>
+                Scaffold(body: Text('opened ${state.pathParameters['id']}'))),
+      ]);
+      await tester.pumpWidget(ProviderScope(overrides: [
+        notificationHistoryControllerProvider.overrideWith((_) => hub),
+        authControllerProvider.overrideWith((_) => StubAuthNotifier(
+            initialState: const AuthState(
+                status: AuthStatus.authenticated, sessionId: 'account-a'))),
+      ], child: MaterialApp.router(routerConfig: router)));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('notificationItem-grade-1')));
+      await tester.pumpAndSettle();
 
-    await tester.tap(find.byKey(const Key('notificationItem-grade-1')));
-    await tester.pumpAndSettle();
-
-    expect(hub.markedReadIds, ['grade-1']);
-    expect(find.byKey(const Key('notificationItem-grade-1')), findsOneWidget);
-  });
+      expect(hub.markedReadIds, ['grade-1']);
+      expect(find.text('opened recitation-9'),
+          opensRecitation ? findsOneWidget : findsNothing);
+      if (opensRecitation) router.pop();
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('notificationItem-grade-1')), findsOneWidget,
+          reason: 'Back returns to the list');
+    });
+  }
 
   testWidgets('read all is an explicit action', (tester) async {
     final hub = _SeededHubController(_seed(

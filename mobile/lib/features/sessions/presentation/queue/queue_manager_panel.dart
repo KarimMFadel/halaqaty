@@ -318,16 +318,8 @@ class _QueueLabels {
   String get reset => rtl ? SessionUiLabels.resetQueue : 'Reset round';
   String get policy => rtl ? SessionUiLabels.queuePolicy : 'Queue policy';
 
-  String roundTypeName(String value) => switch (value) {
-        'new_memorization' =>
-          rtl ? SessionUiLabels.roundTypeNewMemorization : 'New memorization',
-        'revision' => rtl ? SessionUiLabels.roundTypeRevision : 'Revision',
-        'old_revision' =>
-          rtl ? SessionUiLabels.roundTypeOldRevision : 'Old revision',
-        'test' => rtl ? SessionUiLabels.roundTypeTest : 'Test',
-        // Unknown round types render raw rather than borrowing the test label.
-        _ => value,
-      };
+  String roundTypeName(String value) =>
+      SessionUiLabels.roundTypeLabel(value, rtl);
 
   String roundSummary(QueueState queue) => rtl
       ? 'الجولة ${queue.roundNumber} · ${roundTypeName(queue.roundType)} · سورة ${queue.surahId} · الآيات ${queue.fromAyah}–${queue.toAyah}'

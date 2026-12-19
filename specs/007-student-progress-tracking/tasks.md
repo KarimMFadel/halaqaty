@@ -56,10 +56,10 @@
 - [X] T030 [US2] Implement the map and Surah detail queries and handlers in `backend/internal/progress/`
 - [X] T031 [US1] Register routes in `backend/internal/api/` and `backend/cmd/api/`
 - [X] T032 [US1] Write the UX and UI briefs for the progress screens and get Karim's visual approval
-- [ ] T033 [P] [US1] Write failing Flutter tests for My Progress, Surah detail, and Recitation detail under `mobile/test/widget/progress/`
-- [ ] T034 [US1] Build the API client, controllers, and history and log tabs in `mobile/lib/features/progress/`
-- [ ] T035 [US2] Build the Quran Map and Surah detail in `mobile/lib/features/progress/`
-- [ ] T036 [US1] Add the profile and home entries and one shared notification destination resolver for `mobile/lib/main.dart` and `notification_history_screen.dart`
+- [X] T033 [P] [US1] Write failing Flutter tests for My Progress, Surah detail, and Recitation detail under `mobile/test/widget/progress/`
+- [X] T034 [US1] Build the API client, controllers, and history and log tabs in `mobile/lib/features/progress/`
+- [X] T035 [US2] Build the Quran Map and Surah detail in `mobile/lib/features/progress/`
+- [X] T036 [US1] Add the profile and home entries and one shared notification destination resolver for `mobile/lib/main.dart` and `notification_history_screen.dart`
 
 ## Phase 4: US3 statistics and US4 staff view (P2)
 

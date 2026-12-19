@@ -59,6 +59,9 @@ abstract final class HalaqatyColors {
   static const Color surfaceDark = Color(0xFF25282C);
   static const Color surfaceVariantLight = Color(0xFFF5F5F5);
   static const Color surfaceVariantDark = Color(0xFF303439);
+
+  /// Soft green fill for icons, chips, and progress tracks in light mode.
+  static const Color softGreenLight = Color(0xFFE3EFE6);
   static const Color backgroundLight = Color(0xFFF8F6F0);
   static const Color backgroundDark = Color(0xFF191B1E);
   static const Color neutralLight = Color(0xFF616161);
@@ -70,6 +73,14 @@ abstract final class HalaqatyColors {
 
   static const Color onSurfaceLight = Color(0xFF1C1C1E);
   static const Color onSurfaceDark = Color(0xFFF4F5F6);
+}
+
+/// Brand fills that Material's color roles do not cover.
+extension HalaqatyFills on ColorScheme {
+  /// Quiet fill behind icons, chips, and progress tracks.
+  Color get softFill => brightness == Brightness.light
+      ? HalaqatyColors.softGreenLight
+      : surfaceContainerHighest;
 }
 
 /// Font family names declared in `pubspec.yaml`.

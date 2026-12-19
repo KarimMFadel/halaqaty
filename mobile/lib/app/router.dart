@@ -11,6 +11,7 @@ import 'package:halaqaty_mobile/features/circles/presentation/circle_invitation_
 import 'package:halaqaty_mobile/features/notifications/presentation/notification_history_screen.dart';
 import 'package:halaqaty_mobile/features/notifications/presentation/notification_preferences_screen.dart';
 import 'package:halaqaty_mobile/features/profile/presentation/profile_screen.dart';
+import 'package:halaqaty_mobile/features/progress/presentation/progress_routes.dart';
 import 'package:halaqaty_mobile/features/scheduling/presentation/calendar_screen.dart';
 
 final _homeNavigatorKey =
@@ -74,6 +75,9 @@ GoRouter buildHalaqatyRouter(AuthStatus status) {
         path: '/my-invitations',
         builder: (context, state) => const CircleInvitationInboxScreen(),
       ),
+      // A notification opens a recitation over whatever is on screen, so Back
+      // returns there.
+      progressRoute(notificationProgressPath),
       StatefulShellRoute.indexedStack(
         builder: (context, state, navigationShell) =>
             HalaqatyShell(navigationShell: navigationShell),
@@ -89,6 +93,7 @@ GoRouter buildHalaqatyRouter(AuthStatus status) {
                 path: '/calendar',
                 builder: (context, state) => const CalendarScreen(),
               ),
+              progressRoute(homeProgressPath),
             ],
           ),
           StatefulShellBranch(routes: [
@@ -108,6 +113,7 @@ GoRouter buildHalaqatyRouter(AuthStatus status) {
               path: '/profile',
               builder: (context, state) => const ProfileScreen(),
             ),
+            progressRoute(profileProgressPath),
           ]),
         ],
       ),

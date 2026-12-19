@@ -441,8 +441,9 @@ void main() {
         platformLocale: platformLocale,
       );
       await tester.pumpAndSettle();
-      return _trailingIcon(tester, find.byKey(const Key('homeCircle-circle-1')))
-          .icon!;
+      final card = find.byKey(const Key('homeCircle-circle-1'));
+      await tester.scrollUntilVisible(card, 250);
+      return _trailingIcon(tester, card).icon!;
     }
 
     Future<IconData> chatsChevron(
@@ -619,7 +620,10 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      await tester.tap(find.byKey(const Key('homeCircle-circle-1')));
+      final card = find.byKey(const Key('homeCircle-circle-1'));
+      await tester.scrollUntilVisible(card, 250);
+      await tester.pumpAndSettle();
+      await tester.tap(card);
       await tester.pumpAndSettle();
 
       final backButton = find.byType(BackButton);

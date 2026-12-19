@@ -175,6 +175,17 @@ class SessionUiLabels {
   static String askToSpeakNamed(String name, bool rtl) =>
       rtl ? 'اطلب من $name التحدث' : 'Ask $name to speak';
 
+  /// Localized label for a contract recitation type. An unknown type renders
+  /// raw rather than borrowing another label.
+  static String roundTypeLabel(String value, bool rtl) => switch (value) {
+        'new_memorization' =>
+          rtl ? roundTypeNewMemorization : 'New memorization',
+        'revision' => rtl ? roundTypeRevision : 'Revision',
+        'old_revision' => rtl ? roundTypeOldRevision : 'Old revision',
+        'test' => rtl ? roundTypeTest : 'Test',
+        _ => value,
+      };
+
   /// Localized label for a contract grade value (FR-028); never render the
   /// raw enum copy.
   static String gradeLabel(String value, bool rtl) => switch (value) {

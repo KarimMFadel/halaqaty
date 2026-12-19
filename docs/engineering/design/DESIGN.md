@@ -110,6 +110,7 @@ light-role changes.
 |------|-------|------|-------|
 | **Surface** | `#FFFFFF` | `#25282C` | Card backgrounds, main content |
 | **Surface Variant** | `#F5F5F5` | `#303439` | Secondary surfaces, sections |
+| **Soft Fill** | `#E3EFE6` | `#303439` | Quiet fill behind icons, chips, and progress tracks (`ColorScheme.softFill`; approved for F-007 on 2026-12-19) |
 | **Background** | `#F8F6F0` | `#191B1E` | App background (light token approved 2026-09-30; dark direction accepted 2026-12-05) |
 | **Outline** | `#79747E` | `#899097` | Borders, dividers |
 | **Outline Variant** | `#CAC7D0` | `#454A50` | Secondary borders |

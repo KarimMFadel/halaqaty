@@ -14,6 +14,8 @@ import 'package:halaqaty_mobile/app/router.dart';
 import 'package:halaqaty_mobile/app/welcome_screen.dart';
 import 'package:halaqaty_mobile/core/design/halaqaty_components.dart';
 import 'package:halaqaty_mobile/core/theme/halaqaty_theme.dart';
+import 'package:halaqaty_mobile/features/attendance/presentation/excuse_review_screen.dart';
+import 'package:halaqaty_mobile/features/attendance/presentation/student_excuse_screen.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 import 'package:halaqaty_mobile/features/auth/data/auth_api_client.dart';
 import 'package:halaqaty_mobile/features/circles/application/circle_discovery_controller.dart';
@@ -445,6 +447,48 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(HomeScreen), findsOneWidget);
   });
+
+  for (final (type, screen) in [
+    ('excuse_decided', StudentExcuseScreen),
+    ('excuse_requested', ExcuseReviewScreen),
+  ]) {
+    testWidgets('an $type push opens the request, and Back returns Home',
+        (tester) async {
+      const id = '11111111-1111-1111-1111-111111111111';
+      final taps = StreamController<RemoteMessage>.broadcast();
+      addTearDown(taps.close);
+      final fcm = NotificationFcmController(
+        foregroundMessages: const Stream.empty(),
+        openTaps: taps.stream,
+        initialMessage: () async => null,
+      );
+      final history = _TestNotificationHistory()
+        ..lookupItem = NotificationItem(
+            id: id,
+            type: type,
+            title: '',
+            body: '',
+            source: const NotificationSourceRef(
+                type: 'excuse_request', id: 'request-9'),
+            createdAt: DateTime.utc(2026),
+            isRead: false)
+        ..barrier.complete(true);
+      await _pumpApp(
+          tester,
+          _TestAuthController(const AuthState(
+              status: AuthStatus.authenticated, sessionId: 'account-a')),
+          notificationFcm: fcm,
+          notificationHistory: history);
+      await tester.pumpAndSettle();
+      taps.add(const RemoteMessage(data: {'notification_id': id}));
+      await tester.pumpAndSettle();
+      expect(find.byType(screen), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('progressBack')));
+      await tester.pumpAndSettle();
+      expect(find.byType(HomeScreen), findsOneWidget);
+    });
+  }
 
   testWidgets('a grade push stays in a live room, and opens once it is left',
       (tester) async {

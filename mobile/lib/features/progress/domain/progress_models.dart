@@ -118,6 +118,7 @@ class Recitation {
 class SessionHistoryItem {
   const SessionHistoryItem({
     required this.sessionId,
+    required this.circleId,
     required this.circleName,
     required this.startedAt,
     required this.recitations,
@@ -126,6 +127,7 @@ class SessionHistoryItem {
   });
 
   final String sessionId;
+  final String circleId;
   final String circleName;
   final DateTime startedAt;
   final List<Recitation> recitations;
@@ -139,6 +141,7 @@ class SessionHistoryItem {
     final status = json['attendance_status'] as String?;
     return SessionHistoryItem(
       sessionId: json['session_id'] as String,
+      circleId: json['circle_id'] as String,
       circleName: json['circle_name'] as String,
       startedAt: DateTime.parse(json['started_at'] as String),
       recitations: parseProgressList(json['recitations'], Recitation.fromJson),

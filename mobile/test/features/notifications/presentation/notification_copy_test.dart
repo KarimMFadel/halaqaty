@@ -19,6 +19,8 @@ void main() {
       'circle_archived',
       'session_started',
       'session_ended',
+      'excuse_requested',
+      'excuse_decided',
     ]) {
       final copy = resolveNotificationCopy(
         type: type,
@@ -55,6 +57,31 @@ void main() {
       ).title,
       'انضم عضو جديد إلى حلقتك',
     );
+  });
+
+  test('an excuse notice tells neither the name, the reason nor the decision',
+      () {
+    for (final (type, arabic, english) in [
+      ('excuse_requested', 'تم إرسال عذر', 'An excuse was submitted'),
+      (
+        'excuse_decided',
+        'هناك تحديث على طلب العذر',
+        'Your excuse request was updated'
+      ),
+    ]) {
+      for (final isArabic in [true, false]) {
+        final copy = resolveNotificationCopy(
+          type: type,
+          sourceRefType: 'excuse_request',
+          fallbackTitle: fallbackTitle,
+          fallbackBody: fallbackBody,
+          isArabic: isArabic,
+        );
+        expect(copy.title, isArabic ? arabic : english);
+        expect('${copy.title} ${copy.body}',
+            isNot(matches('مقبول|مرفوض|[Aa]ccepted|[Rr]ejected')));
+      }
+    }
   });
 
   test('English rendering uses the English fallback strings', () {

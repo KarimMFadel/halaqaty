@@ -187,6 +187,7 @@ Map<String, dynamic> _recordJson({
     {
       'session_id': 'session-1',
       'user_id': 'student-1',
+      'display_name': 'Amina',
       'status': status,
       'source': source,
       'first_presence_at': '2026-09-29T10:05:00Z',

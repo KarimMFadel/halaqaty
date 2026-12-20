@@ -383,6 +383,54 @@ void main() {
     });
   }
 
+  for (final (type, path) in [
+    ('excuse_requested', '/excuses/request-9/review'),
+    ('excuse_decided', '/excuses/request-9'),
+  ]) {
+    for (final isInLiveRoom in [false, true]) {
+      testWidgets('$type opens its screen (live room: $isInLiveRoom)',
+          (tester) async {
+        final hub = _SeededHubController(_seed(
+          items: [
+            _item(
+              id: 'excuse-1',
+              type: type,
+              source: const NotificationSourceRef(
+                  type: 'excuse_request', id: 'request-9'),
+            ),
+          ],
+          unreadCount: 1,
+        ));
+        final router = GoRouter(initialLocation: '/notifications', routes: [
+          GoRoute(
+              path: '/notifications',
+              builder: (_, __) => const NotificationHistoryScreen()),
+          for (final route in ['/excuses/:id', '/excuses/:id/review'])
+            GoRoute(
+                path: route,
+                builder: (_, state) =>
+                    Scaffold(body: Text('opened ${state.matchedLocation}'))),
+        ]);
+        await tester.pumpWidget(ProviderScope(overrides: [
+          notificationHistoryControllerProvider.overrideWith((_) => hub),
+          isInLiveRoomProvider.overrideWithValue(() => isInLiveRoom),
+          authControllerProvider.overrideWith((_) => StubAuthNotifier(
+              initialState: const AuthState(
+                  status: AuthStatus.authenticated, sessionId: 'account-a'))),
+        ], child: MaterialApp.router(routerConfig: router)));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('notificationItem-excuse-1')));
+        await tester.pumpAndSettle();
+
+        expect(hub.markedReadIds, ['excuse-1']);
+        expect(find.text('opened $path'),
+            isInLiveRoom ? findsNothing : findsOneWidget);
+        expect(find.text('You can open it after leaving the session'),
+            isInLiveRoom ? findsOneWidget : findsNothing);
+      });
+    }
+  }
+
   testWidgets('read all is an explicit action', (tester) async {
     final hub = _SeededHubController(_seed(
       items: [_item(id: 'n-1', type: 'session_started')],

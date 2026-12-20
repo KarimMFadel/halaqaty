@@ -1,4 +1,5 @@
 import 'package:go_router/go_router.dart';
+import 'package:halaqaty_mobile/features/attendance/presentation/excuse_routes.dart';
 import 'package:halaqaty_mobile/features/notifications/domain/notification_models.dart';
 import 'package:halaqaty_mobile/features/progress/presentation/progress_routes.dart';
 
@@ -22,20 +23,29 @@ NotificationOpening openNotificationDestination(
   NotificationItem notification, {
   required bool isInLiveRoom,
 }) {
-  final source = notification.source;
-  switch (notification.type) {
-    case 'circle_invitation':
-      router.go('/my-invitations');
-      return NotificationOpening.opened;
-    case 'grade_posted' when source.type == 'recitation_log':
-      // Covering a live room would close its microphone and hide a request to
-      // speak until it expires. The grade stays in the notification list.
-      if (isInLiveRoom) return NotificationOpening.heldByLiveRoom;
-      // Pushed, so Back returns to the notification list or whatever the push
-      // notice interrupted.
-      router.push(recitationPath(notificationProgressPath, source.id));
-      return NotificationOpening.opened;
-    default:
-      return NotificationOpening.noDestination;
+  if (notification.type == 'circle_invitation') {
+    router.go('/my-invitations');
+    return NotificationOpening.opened;
   }
+  final path = _recordPath(notification);
+  if (path == null) return NotificationOpening.noDestination;
+  // Covering a live room would close its microphone and hide a request to
+  // speak until it expires. The notice stays in the notification list.
+  if (isInLiveRoom) return NotificationOpening.heldByLiveRoom;
+  // Pushed, so Back returns to the notification list or whatever the push
+  // notice interrupted.
+  router.push(path);
+  return NotificationOpening.opened;
+}
+
+/// Where the one record named by [notification] is shown.
+String? _recordPath(NotificationItem notification) {
+  final source = notification.source;
+  return switch ((notification.type, source.type)) {
+    ('grade_posted', 'recitation_log') =>
+      recitationPath(notificationProgressPath, source.id),
+    ('excuse_requested', 'excuse_request') => excuseReviewPath(source.id),
+    ('excuse_decided', 'excuse_request') => excusePath(source.id),
+    _ => null,
+  };
 }

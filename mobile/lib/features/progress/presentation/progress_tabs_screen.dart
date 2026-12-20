@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:halaqaty_mobile/features/attendance/application/excuse_providers.dart';
 import 'package:halaqaty_mobile/features/progress/application/progress_load_controller.dart';
 import 'package:halaqaty_mobile/features/progress/application/progress_providers.dart';
 import 'package:halaqaty_mobile/features/progress/domain/progress_models.dart';
@@ -58,6 +59,8 @@ class _ProgressTabsScreenState extends ConsumerState<ProgressTabsScreen> {
         if (_scroll.hasClients) _scroll.jumpTo(0);
       },
     );
+    // Like the tabs' data, so that a tab switch does not repeat the look-ups.
+    if (widget.student == null) ref.listen(sessionExcusesProvider, (_, __) {});
     for (final tab in view.openedTabs) {
       _keepLoaded(tab, view);
     }
@@ -79,7 +82,11 @@ class _ProgressTabsScreenState extends ConsumerState<ProgressTabsScreen> {
       slivers: [
         SliverToBoxAdapter(child: widget.filter),
         ...switch (view.tab) {
-          ProgressTab.attendance => [_attendance(view, labels)],
+          ProgressTab.attendance => [
+              if (widget.student == null)
+                SliverToBoxAdapter(child: SessionExcusesFailed(labels: labels)),
+              _attendance(view, labels),
+            ],
           ProgressTab.map => _map(view, controller, labels),
           ProgressTab.recitations => [_recitations(view, labels)],
           ProgressTab.statistics => [
@@ -129,11 +136,12 @@ class _ProgressTabsScreenState extends ConsumerState<ProgressTabsScreen> {
         hint: labels.text('ستظهر الجلسات هنا بعد انتهائها.',
             'Sessions will appear here once they end.'),
       ),
-      rowBuilder: (session) => SessionHistoryCard(
-        key: Key('progressSession-${session.sessionId}'),
-        session: session,
-        labels: labels,
-      ),
+      rowBuilder: (session) {
+        final key = Key('progressSession-${session.sessionId}');
+        return widget.student == null
+            ? MySessionCard(key: key, session: session, labels: labels)
+            : SessionHistoryCard(key: key, session: session, labels: labels);
+      },
     );
   }
 

@@ -28,11 +28,15 @@ class SessionRoomScreen extends ConsumerWidget {
       required this.sessionId,
       this.canStart = false,
       this.canCorrectAttendance = false,
-      this.isEnded = false});
+      this.isEnded = false,
+      this.startedAt});
   final String sessionId;
   final bool canStart;
   final bool canCorrectAttendance;
   final bool isEnded;
+
+  /// When the session started, if the caller knows. Joining tells it too.
+  final DateTime? startedAt;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -199,12 +203,8 @@ class SessionRoomScreen extends ConsumerWidget {
                                     builder: (_) => AttendanceScreen(
                                       sessionId: sessionId,
                                       canCorrect: canCorrectAttendance,
-                                      participantNames: {
-                                        for (final participant
-                                            in state.participants)
-                                          participant.userId:
-                                              participant.displayName,
-                                      },
+                                      startedAt: startedAt ??
+                                          state.connection?.session.actualStart,
                                     ),
                                   ),
                                 ),

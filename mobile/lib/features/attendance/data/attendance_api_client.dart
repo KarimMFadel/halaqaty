@@ -41,6 +41,7 @@ class AttendanceRecord {
   const AttendanceRecord({
     required this.sessionId,
     required this.userId,
+    required this.displayName,
     required this.status,
     required this.source,
     this.firstPresenceAt,
@@ -50,6 +51,7 @@ class AttendanceRecord {
 
   final String sessionId;
   final String userId;
+  final String displayName;
   final AttendanceStatus status;
   final String source;
   final DateTime? firstPresenceAt;
@@ -61,6 +63,7 @@ class AttendanceRecord {
     return AttendanceRecord(
       sessionId: json['session_id'] as String,
       userId: json['user_id'] as String,
+      displayName: json['display_name'] as String,
       status: AttendanceStatusWire.parse(json['status'] as String),
       source: json['source'] as String,
       firstPresenceAt: json['first_presence_at'] == null

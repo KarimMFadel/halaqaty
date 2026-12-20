@@ -102,9 +102,12 @@
 - [X] Follow-up to T050: retry account closure once when a deadlock (`40P01`) with an excuse, correction, or session start cancels it. Member removal and role changes need no retry since PR 34 weakened their user lock; `TestExcuseRace_WritesDoNotWaitForMembershipUserLocks` covers it.
   - Evidence: `backend/tests/integration/account_closure_deadlock_test.go` fails with `40P01` without the retry. Today only manager closure, whose route is not registered, can meet this deadlock; student closure never locks a circle.
 - [ ] Release rule for T048: run `000026` before deploying this backend, because ending a session reads the excuse tables
-- [ ] T054 [P] [EXC] Write failing Flutter tests for the excuse form, review screen, calendar action, and named attendance rows under `mobile/test/widget/`
-- [ ] T055 [EXC] Build the excuse form and review screens in `mobile/lib/features/attendance/`, with calendar, circle, and notification entries
-- [ ] T056 [EXC] Open attendance correction to supervisors and show names and session dates in `mobile/lib/features/attendance/` and `mobile/lib/features/circles/`
+- [X] T054 [P] [EXC] Write failing Flutter tests for the excuse form, review screen, calendar action, and named attendance rows under `mobile/test/widget/`
+- [X] T055 [EXC] Build the excuse form and review screens in `mobile/lib/features/attendance/`, with calendar, circle, and notification entries
+- [X] T056 [EXC] Open attendance correction to supervisors and show names and session dates in `mobile/lib/features/attendance/` and `mobile/lib/features/circles/`
+  - Evidence for T054–T056, 2026-12-20: the full `flutter test test` run passes (1,354 tests) and `flutter analyze` is clean. The excuse tests are in `mobile/test/widget/attendance/`, and the fake-backed journey is `mobile/integration_test/excuse_flow_test.dart`.
+  - The server refuses a reason without a visible character, and the app applies the same rule in `mobile/lib/features/attendance/domain/excuse_reason.dart`.
+  - Not run: checks on a device or emulator, and the journey against a real backend. They belong to T065 and T066.
 
 ## Phase 6: Quran divisions (FR-013)
 

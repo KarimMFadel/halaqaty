@@ -13,9 +13,10 @@ import 'package:halaqaty_mobile/features/progress/presentation/circle_progress_s
 import 'package:halaqaty_mobile/features/progress/presentation/former_circles_screen.dart';
 import 'package:halaqaty_mobile/features/progress/presentation/progress_routes.dart';
 
+import '../../helpers/fake_excuse_server.dart';
 import '../../helpers/stub_auth_notifier.dart';
 
-typedef Json = Map<String, dynamic>;
+export '../../helpers/fake_excuse_server.dart';
 
 /// Stands in for the progress API at the HTTP boundary.
 class FakeProgressServer {
@@ -50,6 +51,9 @@ class FakeProgressServer {
   /// The student's current day, or the day former staff left.
   String lastDay = '2026-12-19';
 
+  /// The student's private requests, which share this app's connection.
+  final excuses = FakeExcuseServer();
+
   Iterable<RequestOptions> requestsTo(String path) =>
       requests.where((request) => request.path == path);
 
@@ -58,7 +62,10 @@ class FakeProgressServer {
       requests.add(options);
       final Object body;
       try {
-        body = await onRequest?.call(options) ?? _defaultResponse(options);
+        body = await onRequest?.call(options) ??
+            (options.path.contains('excuse-requests')
+                ? excuses.answer(options)
+                : _defaultResponse(options));
       } on Exception {
         handler.reject(DioException.connectionError(
             requestOptions: options, reason: 'offline'));

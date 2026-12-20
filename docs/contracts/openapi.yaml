@@ -2572,7 +2572,7 @@ paths:
       operationId: getMyDivisionProgress
       tags: [Progress]
       summary: "Get coverage by Juz, Hizb, or Rub'"
-      description: "Divisions follow the Medina Mushaf."
+      description: "Divisions follow the Medina Mushaf. An empty `data` means that the server has no division boundaries loaded: treat it as a failed load, not as zero coverage."
       parameters:
         - { $ref: "#/components/parameters/DivisionLevel" }
         - { $ref: "#/components/parameters/CircleFilter" }
@@ -2763,7 +2763,7 @@ paths:
       operationId: getCircleUserDivisionProgress
       tags: [Progress]
       summary: "Get one student's coverage by Juz, Hizb, or Rub'"
-      description: "Uses the same access rules as the map."
+      description: "Uses the same access rules as the map. An empty `data` means that the server has no division boundaries loaded: treat it as a failed load, not as zero coverage."
       parameters:
         - { $ref: "#/components/parameters/DivisionLevel" }
         - { $ref: "#/components/parameters/Scope" }
@@ -2824,7 +2824,7 @@ paths:
       operationId: listQuranDivisions
       tags: [Progress]
       summary: List Medina Mushaf division segments and Juz names
-      description: "Static reference data for the range picker."
+      description: "Static reference data for the range picker. Empty `segments` mean that the server has no division boundaries loaded: treat it as a failed load and offer manual entry."
       responses:
         "200":
           description: Success

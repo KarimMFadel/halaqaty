@@ -4,7 +4,9 @@ package integration
 
 import (
 	"context"
+	"os"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -75,11 +77,24 @@ func newDivisionsMigrationFixture(t *testing.T) *staffPeriodFixture {
 	return f
 }
 
-func TestQuranDivisionsMigration_SeedCoversEveryAyahOnce(t *testing.T) {
-	f := newDivisionsMigrationFixture(t)
+// releaseCheckEnv turns a skip for missing release data into a failure. Run it
+// with "make release-check".
+const releaseCheckEnv = "RELEASE_CHECK"
+
+// Every migration runs, because the boundaries arrive in one after 000027.
+func TestQuranDivisionsRelease_BoundariesCoverEveryAyahOnce(t *testing.T) {
+	releasing := os.Getenv(releaseCheckEnv) == "1"
+	if releasing && os.Getenv("DATABASE_URL") == "" {
+		t.Fatal("the release check requires DATABASE_URL")
+	}
+	f := &staffPeriodFixture{pool: testsupport.NewProgressFixture(t).Pool}
 	got := f.divisionFacts(t)
 	if got == (divisionFacts{}) {
-		t.Skip("T058 is open: migration 000027 has no seed yet. Remove this skip with the seed.")
+		const missing = "quran_divisions is empty: the verified boundaries have no migration yet (T058)"
+		if releasing {
+			t.Fatal("do not release: " + missing)
+		}
+		t.Skip(missing)
 	}
 	if got != completeDivisions {
 		t.Fatalf("segments = %+v, want %+v", got, completeDivisions)
@@ -118,6 +133,20 @@ func TestQuranDivisionsMigration_UpDownUp(t *testing.T) {
 	}
 	f.migrate(t, migration027Up)
 	f.exec(t, syntheticDivisions)
+}
+
+// The app treats an empty list as a failed load, so it must be a list, not null.
+func TestQuranDivisions_MissingBoundariesAreEmptyLists(t *testing.T) {
+	a := newProgressAPI(t)
+	a.Exec(`DELETE FROM quran_divisions`)
+	student := a.User("Student")
+	for path, want := range map[string]string{
+		"/quran/divisions": `"segments":[]`, "/students/me/progress/divisions": `"data":[]`,
+	} {
+		if rec := a.get(student, path); rec.Code != 200 || !strings.Contains(rec.Body.String(), want) {
+			t.Errorf("GET %s = %d %s, want 200 with %s", path, rec.Code, rec.Body, want)
+		}
+	}
 }
 
 func TestQuranDivisions_ListsSegmentsInMushafOrder(t *testing.T) {

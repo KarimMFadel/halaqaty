@@ -20,7 +20,8 @@ const (
 )
 
 // juzNames holds the well-known name of each Juz, in order. A name is not always
-// the Juz's opening words in the Medina Mushaf. Pending Karim's review (T058).
+// the Juz's opening words in the Medina Mushaf. These are placeholders until T058
+// records a citable source.
 var juzNames = [30]string{
 	"الم",
 	"سيقول السفهاء",

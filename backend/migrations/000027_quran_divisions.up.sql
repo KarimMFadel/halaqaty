@@ -23,5 +23,6 @@ CREATE TABLE quran_divisions (
     CONSTRAINT uq_quran_divisions_surah_from UNIQUE (surah_id, from_ayah)
 );
 
--- T058, NOT DONE: the seed goes here once its source is approved. Do not release
--- this migration without it.
+-- The table stays empty here. The verified boundaries arrive in a later migration
+-- of their own, so that a database already past 27 receives them too. Until then,
+-- "make release-check" fails.

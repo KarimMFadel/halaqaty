@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:halaqaty_mobile/core/design/halaqaty_components.dart';
+import 'package:halaqaty_mobile/features/progress/presentation/progress_labels.dart';
 import 'package:halaqaty_mobile/features/sessions/application/circle_sessions_controller.dart';
 import 'package:halaqaty_mobile/features/sessions/data/session_api_client.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/circle_session_ui_labels.dart';
@@ -170,7 +171,7 @@ class _CircleSessionsSectionState extends ConsumerState<CircleSessionsSection> {
   }
 }
 
-class _SessionTile extends StatelessWidget {
+class _SessionTile extends ConsumerWidget {
   const _SessionTile({
     required this.session,
     required this.rtl,
@@ -186,7 +187,11 @@ class _SessionTile extends StatelessWidget {
   final bool canCorrectAttendance;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final startedAt = session.actualStart;
+    final participants = rtl
+        ? CircleSessionUiLabels.participantsAr(session.participantCount)
+        : CircleSessionUiLabels.participantsEn(session.participantCount);
     final active = session.status == 'active';
     final ended = session.status == 'ended';
     return Card(
@@ -209,11 +214,10 @@ class _SessionTile extends StatelessWidget {
                       ? CircleSessionUiLabels.scheduledAr
                       : CircleSessionUiLabels.scheduledEn),
         ),
-        subtitle: Text(
-          rtl
-              ? CircleSessionUiLabels.participantsAr(session.participantCount)
-              : CircleSessionUiLabels.participantsEn(session.participantCount),
-        ),
+        subtitle: Text(startedAt == null
+            ? participants
+            : '${watchMyProgressLabels(context, ref).dateTime(startedAt)}\n'
+                '$participants'),
         trailing: const Icon(Icons.chevron_right),
         onTap: enabled
             ? () => Navigator.of(context).push(
@@ -223,6 +227,7 @@ class _SessionTile extends StatelessWidget {
                       canStart: canStart,
                       canCorrectAttendance: canCorrectAttendance,
                       isEnded: session.status == 'ended',
+                      startedAt: startedAt,
                     ),
                   ),
                 )

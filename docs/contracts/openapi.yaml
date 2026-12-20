@@ -2567,6 +2567,25 @@ paths:
         "429": { $ref: "#/components/responses/TooManyRequests" }
         "500": { $ref: "#/components/responses/InternalServerError" }
 
+  /students/me/progress/divisions:
+    get:
+      operationId: getMyDivisionProgress
+      tags: [Progress]
+      summary: "Get coverage by Juz, Hizb, or Rub'"
+      description: "Divisions follow the Medina Mushaf."
+      parameters:
+        - { $ref: "#/components/parameters/DivisionLevel" }
+        - { $ref: "#/components/parameters/CircleFilter" }
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json: { schema: { $ref: "#/components/schemas/DivisionCoverageList" } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+
   /students/me/progress/stats:
     get:
       operationId: getMyProgressStats
@@ -2736,6 +2755,30 @@ paths:
         "429": { $ref: "#/components/responses/TooManyRequests" }
         "500": { $ref: "#/components/responses/InternalServerError" }
 
+  "/circles/{circleId}/progress/{userId}/divisions":
+    parameters:
+      - { $ref: "#/components/parameters/CircleId" }
+      - { $ref: "#/components/parameters/UserId" }
+    get:
+      operationId: getCircleUserDivisionProgress
+      tags: [Progress]
+      summary: "Get one student's coverage by Juz, Hizb, or Rub'"
+      description: "Uses the same access rules as the map."
+      parameters:
+        - { $ref: "#/components/parameters/DivisionLevel" }
+        - { $ref: "#/components/parameters/Scope" }
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json: { schema: { $ref: "#/components/schemas/DivisionCoverageList" } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+
   "/circles/{circleId}/progress/{userId}/stats":
     parameters:
       - { $ref: "#/components/parameters/CircleId" }
@@ -2773,6 +2816,20 @@ paths:
           content: { application/json: { schema: { $ref: "#/components/schemas/SurahInsights" } } }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+
+  /quran/divisions:
+    get:
+      operationId: listQuranDivisions
+      tags: [Progress]
+      summary: List Medina Mushaf division segments and Juz names
+      description: "Static reference data for the range picker."
+      responses:
+        "200":
+          description: Success
+          content: { application/json: { schema: { $ref: "#/components/schemas/QuranDivisions" } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
         "429": { $ref: "#/components/responses/TooManyRequests" }
         "500": { $ref: "#/components/responses/InternalServerError" }
 
@@ -3327,6 +3384,10 @@ components:
       required: true
     CircleFilter: { name: circle_id, in: query, schema: { type: string, format: uuid } }
     Scope: { name: scope, in: query, schema: { type: string, enum: [circle, all], default: circle } }
+    DivisionLevel:
+      name: level
+      in: query
+      schema: { type: string, enum: [juz, hizb, rub], default: juz }
     Bucket:
       name: period
       in: query
@@ -5024,6 +5085,23 @@ components:
         recited_ayahs: { type: integer, minimum: 0 }
         recitation_count: { type: integer, minimum: 0 }
 
+    DivisionCoverageList:
+      type: object
+      required: [level, data]
+      properties:
+        level: { type: string, enum: [juz, hizb, rub] }
+        data:
+          type: array
+          items:
+            type: object
+            required: [number, name_arabic, ayah_count, covered_ayahs, coverage_percent]
+            properties:
+              number: { type: integer }
+              name_arabic: { type: string, nullable: true, description: Juz only }
+              ayah_count: { type: integer }
+              covered_ayahs: { type: integer, minimum: 0 }
+              coverage_percent: { type: number, minimum: 0, maximum: 100 }
+
     ProgressStats:
       type: object
       required: [period, timezone, from_date, to_date, totals, buckets]
@@ -5109,6 +5187,34 @@ components:
               surah_name_transliterated: { type: string }
               weak_grade_count: { type: integer, minimum: 0 }
               student_count: { type: integer, minimum: 0 }
+
+    QuranDivisions:
+      type: object
+      required: [juz_names, segments]
+      properties:
+        juz_names: { type: array, minItems: 30, maxItems: 30, items: { type: string } }
+        segments:
+          type: array
+          items:
+            type: object
+            required:
+              - surah_id
+              - surah_name_arabic
+              - surah_name_transliterated
+              - from_ayah
+              - to_ayah
+              - juz
+              - hizb
+              - rub
+            properties:
+              surah_id: { type: integer }
+              surah_name_arabic: { type: string }
+              surah_name_transliterated: { type: string }
+              from_ayah: { type: integer }
+              to_ayah: { type: integer }
+              juz: { type: integer, minimum: 1, maximum: 30 }
+              hizb: { type: integer, minimum: 1, maximum: 60 }
+              rub: { type: integer, minimum: 1, maximum: 240 }
 
     # ── Errors ─────────────────────────────────────────────
     ErrorResponse:

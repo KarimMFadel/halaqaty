@@ -44,6 +44,9 @@ CREATE UNIQUE INDEX uq_attendance_excuse_requests_occurrence
     WHERE schedule_id IS NOT NULL;
 CREATE INDEX idx_attendance_excuse_requests_circle_status
     ON attendance_excuse_requests (circle_id, status, submitted_at DESC);
+-- Account closure finds a student's requests; the unique indexes are partial.
+CREATE INDEX idx_attendance_excuse_requests_student
+    ON attendance_excuse_requests (student_id);
 
 -- Append-only: the newest row is the decision in effect unless the student has
 -- explained again since.

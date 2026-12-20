@@ -92,6 +92,29 @@ func TestAttendanceExcusesMigration_UpDownUpKeepsExistingRows(t *testing.T) {
 	f.request(t)
 }
 
+// Closing an account erases its excuse reasons, which must not scan every request.
+func TestAttendanceExcusesMigration_FindsAStudentsRequestsByIndex(t *testing.T) {
+	ctx := context.Background()
+	f := newExcuseMigrationFixture(t)
+	f.migrate(t, migration026Up)
+	tx, err := f.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	// An empty table is always cheaper to scan, so ask for an index if one fits.
+	if _, err := tx.Exec(ctx, `SET LOCAL enable_seqscan = off`); err != nil {
+		t.Fatal(err)
+	}
+	var plan string
+	if err := tx.QueryRow(ctx, `EXPLAIN (FORMAT JSON) SELECT 1 FROM attendance_excuse_requests WHERE student_id = '`+f.student+`'::uuid`).Scan(&plan); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(plan, "idx_attendance_excuse_requests_student") {
+		t.Fatalf("no index finds a student's requests: %s", plan)
+	}
+}
+
 func TestAttendanceExcusesMigration_DownRefusesToDiscardExcuses(t *testing.T) {
 	f := newExcuseMigrationFixture(t)
 	f.migrate(t, migration026Up)

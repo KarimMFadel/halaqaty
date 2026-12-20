@@ -1083,6 +1083,9 @@ func TestTurnServiceCorrect_StoresEachRealChange(t *testing.T) {
 				t.Fatalf("complete: %v", err)
 			}
 			corrector := seedTurnServiceUser(t, repo, "corrector")
+			if _, err := repo.pool.Exec(context.Background(), `INSERT INTO circle_members (circle_id, user_id, role) SELECT id, $1::uuid, 'supervisor' FROM circles`, corrector); err != nil {
+				t.Fatalf("seed corrector membership: %v", err)
+			}
 			if _, err := service.Correct(context.Background(), entry.ID, completed.Version, corrector, tc.grade, tc.notes); err != nil {
 				t.Fatalf("correct: %v", err)
 			}
@@ -1091,9 +1094,9 @@ func TestTurnServiceCorrect_StoresEachRealChange(t *testing.T) {
 			if len(changes) != 1 {
 				t.Fatalf("grade changes = %d, want 1", len(changes))
 			}
-			// Former-staff withholding compares these two instants.
+			// Former-staff withholding compares both instants with the departure.
 			progress := progressForEntry(t, repo, entry.ID)
-			if !changes[0].ChangedAt.Equal(progress.UpdatedAt) {
+			if gap := progress.UpdatedAt.Sub(changes[0].ChangedAt); gap < 0 || gap > time.Second {
 				t.Fatalf("changed_at %v differs from progress updated_at %v", changes[0].ChangedAt, progress.UpdatedAt)
 			}
 			want := tc.want

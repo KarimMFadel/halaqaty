@@ -294,9 +294,13 @@ func (s *TurnService) Correct(ctx context.Context, entryID string, expectedEntry
 		return QueueEntry{}, err
 	}
 	err = s.repo.withOpenCircleTx(ctx, sessionID, func(tx *Tx) error {
-		policy, err := tx.LockSessionPolicy(ctx, sessionID)
+		// The command may have waited for this lock while its author left.
+		policy, role, err := tx.LockSessionPolicyForManager(ctx, sessionID, resolvedBy)
 		if err != nil {
 			return err
+		}
+		if role != "teacher" && role != "supervisor" {
+			return &QueueError{Code: QueueErrorCodeInvalidTransition, Message: "manager role is required"}
 		}
 		round, err = tx.LockRound(ctx, roundID)
 		if err != nil {

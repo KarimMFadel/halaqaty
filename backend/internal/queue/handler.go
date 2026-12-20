@@ -331,7 +331,7 @@ func (h *Handler) UpdateEntryStatus(w http.ResponseWriter, r *http.Request) {
 		if req.RecitedRange != nil && !validateRange(w, *req.RecitedRange, httpconst.FieldRecitedRange) {
 			return
 		}
-		if req.Notes.value != nil && len(*req.Notes.value) > 500 {
+		if req.Notes.value != nil && ValidateNoteLength(*req.Notes.value) != nil {
 			writeQueueValidation(w, httpconst.ErrorCodeQueueInvalidRange, httpconst.ErrorMessageQueueInvalidRange, httpconst.FieldNote)
 			return
 		}
@@ -393,7 +393,7 @@ func (h *Handler) GradeEntry(w http.ResponseWriter, r *http.Request) {
 		writeQueueValidation(w, httpconst.ErrorCodeQueueInvalidGrade, httpconst.ErrorMessageQueueInvalidGrade, httpconst.FieldGrade)
 		return
 	}
-	if req.Notes.value != nil && len(*req.Notes.value) > 500 {
+	if req.Notes.value != nil && ValidateNoteLength(*req.Notes.value) != nil {
 		writeQueueValidation(w, httpconst.ErrorCodeQueueInvalidRange, httpconst.ErrorMessageQueueInvalidRange, httpconst.FieldNote)
 		return
 	}

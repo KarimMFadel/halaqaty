@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:halaqaty_mobile/core/text/ascii_digits.dart';
 
 /// A number field with a visible caption and one spoken label.
 class LabeledNumberField extends StatelessWidget {
@@ -33,6 +35,11 @@ class LabeledNumberField extends StatelessWidget {
             TextFormField(
               controller: controller,
               keyboardType: TextInputType.number,
+              inputFormatters: [
+                // Arabic keyboards type Arabic digits; the app shows Western.
+                TextInputFormatter.withFunction((_, value) =>
+                    value.copyWith(text: withAsciiDigits(value.text))),
+              ],
               decoration: InputDecoration(helperText: helper),
               onChanged: onChanged,
             ),

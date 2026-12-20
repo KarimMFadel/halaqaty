@@ -1,3 +1,5 @@
+import 'package:halaqaty_mobile/core/text/ascii_digits.dart';
+
 /// Whether [query] matches a Surah by number, Arabic name, or transliteration.
 /// An empty query matches every Surah.
 bool matchesSurah(
@@ -52,7 +54,5 @@ String _searchKey(String text) => _foldLetters(text)
 String _nameKey(String name) => _foldLetters(name)
     .replaceAll(RegExp(r'[^\p{L}\p{N}]|ـ', unicode: true), '');
 
-String _foldLetters(String text) => text
-    .toLowerCase()
-    .replaceAllMapped(RegExp('[٠-٩۰-۹]'), (m) => '${m[0]!.runes.single & 0xF}')
+String _foldLetters(String text) => withAsciiDigits(text.toLowerCase())
     .replaceAllMapped(RegExp('[أإآٱةىئؤ]'), (m) => _letterForms[m[0]]!);

@@ -522,7 +522,7 @@ Future<ProgressTestAuth> pumpProgress(
 
 /// Text as a reader sees it, without the invisible direction marks.
 String withoutIsolates(String text) =>
-    text.replaceAll(RegExp('[\u2066-\u2069]'), '');
+    text.replaceAll(RegExp('[\u2060\u2066-\u2069]'), '');
 
 /// Finds a text widget containing [text], ignoring direction marks.
 Finder visibleText(String text) => find.byWidgetPredicate(

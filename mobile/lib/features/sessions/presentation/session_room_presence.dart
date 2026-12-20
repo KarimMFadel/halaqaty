@@ -22,11 +22,13 @@ final isInLiveRoomProvider = Provider<bool Function()>((ref) {
 class SessionRoomPresence extends ConsumerStatefulWidget {
   const SessionRoomPresence({
     super.key,
+    required this.sessionId,
     required this.controller,
     required this.managesRoom,
     required this.child,
   });
 
+  final String sessionId;
   final SessionRoomController controller;
 
   /// Whether this person runs the open room, so going back first checks if
@@ -90,7 +92,8 @@ class _SessionRoomPresenceState extends ConsumerState<SessionRoomPresence> {
       );
 
   Future<void> _checkThenPop() async {
-    final mayLeave = await confirmManagerLeaving(context, widget.controller);
+    final mayLeave = await confirmManagerLeaving(
+        context, widget.sessionId, widget.controller);
     if (mayLeave && mounted) Navigator.of(context).pop();
   }
 }

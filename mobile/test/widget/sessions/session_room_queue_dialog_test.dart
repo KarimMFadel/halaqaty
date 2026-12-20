@@ -850,6 +850,53 @@ void main() {
           [(surahId: 78, fromAyah: 30, toSurahId: 79, toAyah: 20)]);
     });
 
+    testWidgets('a typed end stays when only the start Surah changes',
+        (tester) async {
+      await openForm(tester);
+      Future<void> type(String label, String text) async {
+        await tester.enterText(_editableWithin(label), text);
+        await tester.pump();
+      }
+
+      await type(SessionUiLabels.surahNumber, '78');
+      await type(SessionUiLabels.fromAyah, '5');
+      await type(SessionUiLabels.endSurahNumber, '79');
+      await type(SessionUiLabels.toAyah, '20');
+      for (final start in ['79', '77']) {
+        await type(SessionUiLabels.surahNumber, start);
+        expect(fieldText(tester, SessionUiLabels.fromAyah), '5');
+        expect(fieldText(tester, SessionUiLabels.endSurahNumber), '79');
+        expect(fieldText(tester, SessionUiLabels.toAyah), '20');
+      }
+    });
+
+    testWidgets('filling the other fields keeps the cursor where it was',
+        (tester) async {
+      await openForm(tester);
+      await tester.enterText(_editableWithin(SessionUiLabels.surahNumber), '٧');
+      await tester.pump();
+
+      final surah = tester
+          .widget<EditableText>(_editableWithin(SessionUiLabels.surahNumber))
+          .controller;
+      expect(surah.text, '7');
+      expect(surah.selection, const TextSelection.collapsed(offset: 1));
+    });
+
+    testWidgets('Arabic digits are accepted', (tester) async {
+      final fixture = await openForm(tester);
+      await tester.enterText(
+          _editableWithin(SessionUiLabels.surahNumber), '٧٨');
+      await tester.enterText(_editableWithin(SessionUiLabels.toAyah), '٢٠');
+      await tester.pump();
+      expect(fieldText(tester, SessionUiLabels.toAyah), '20');
+      await tester.tap(find.bySemanticsLabel(SessionUiLabels.confirm));
+      await tester.pumpAndSettle();
+
+      expect(fixture.api.preparedRanges,
+          [(surahId: 78, fromAyah: 1, toSurahId: 78, toAyah: 20)]);
+    });
+
     testWidgets('explains a range that cannot exist', (tester) async {
       await openForm(tester, direction: TextDirection.ltr);
       await tester.enterText(_editableWithin('Surah number'), '78');
@@ -918,6 +965,45 @@ void main() {
 
       expect(fixture.api.completions.single.recited,
           (surahId: 78, fromAyah: 1, toSurahId: 79, toAyah: 20));
+    });
+
+    testWidgets('changing the recited start never moves the recited end',
+        (tester) async {
+      final fixture = await openCompletion(tester);
+      await tester.tap(inDialog(find.byKey(const Key('recitedRangeEdit'))));
+      await tester.pumpAndSettle();
+      Future<void> type(String label, String text) async {
+        await tester.enterText(inDialog(_editableWithin(label)), text);
+        await tester.pump();
+      }
+
+      await type(SessionUiLabels.endSurahNumber, '78');
+      await type(SessionUiLabels.toAyah, '20');
+      await type(SessionUiLabels.surahNumber, '79');
+      expect(inDialog(find.bySemanticsLabel(SessionUiLabels.invalidSurahOrder)),
+          findsOneWidget);
+      final button = inDialog(find.widgetWithText(FilledButton, 'حفظ'));
+      expect(tester.widget<FilledButton>(button).onPressed, isNull);
+
+      await type(SessionUiLabels.surahNumber, '77');
+      await save(tester);
+      expect(fixture.api.completions.single.recited,
+          (surahId: 77, fromAyah: 1, toSurahId: 78, toAyah: 20));
+    });
+
+    testWidgets('the keyboard can close while the dialog closes',
+        (tester) async {
+      tester.view.viewInsets = const FakeViewPadding(bottom: 900);
+      addTearDown(tester.view.resetViewInsets);
+      await openCompletion(tester);
+      await tester.tap(inDialog(find.text('إلغاء')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 20));
+      tester.view.resetViewInsets();
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(find.byType(AlertDialog), findsNothing);
     });
 
     testWidgets('an impossible range cannot be saved', (tester) async {

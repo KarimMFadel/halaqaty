@@ -4,13 +4,13 @@ import 'package:halaqaty_mobile/core/quran/recitation_range.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/labeled_number_field.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/session_ui_labels.dart';
 
-/// Both ends of a range, typed by hand. For one Surah the end Surah follows
-/// the start, so the teacher types nothing extra.
+/// Both ends of a range, typed by hand.
 class RecitationRangeFields extends StatefulWidget {
   const RecitationRangeFields({
     super.key,
     required this.initialRange,
     required this.onChanged,
+    this.fillsWholeSurah = false,
     this.onPickDivision,
   });
 
@@ -18,6 +18,11 @@ class RecitationRangeFields extends StatefulWidget {
 
   /// Receives null while the fields do not hold a possible range.
   final ValueChanged<RecitationRange?> onChanged;
+
+  /// Whether choosing a Surah also fills its Ayahs, so assigning one Surah
+  /// takes one number. Leave it off when recording what was recited, where a
+  /// filled end would claim Ayahs nobody read.
+  final bool fillsWholeSurah;
 
   /// Offers the optional division picker, which fills both ends.
   final Future<RecitationRange?> Function()? onPickDivision;
@@ -32,8 +37,8 @@ class _RecitationRangeFieldsState extends State<RecitationRangeFields> {
   final _endSurah = TextEditingController();
   final _toAyah = TextEditingController();
 
-  /// The last possible start, to know whether the end Surah still follows it.
-  late int _startSurah;
+  /// True until the teacher chooses another end Surah.
+  late bool _endFollowsStart;
 
   @override
   void initState() {
@@ -50,7 +55,7 @@ class _RecitationRangeFieldsState extends State<RecitationRangeFields> {
   }
 
   void _fill(RecitationRange range) {
-    _startSurah = range.surahId;
+    _endFollowsStart = range.surahId == range.toSurahId;
     _surah.text = '${range.surahId}';
     _fromAyah.text = '${range.fromAyah}';
     _endSurah.text = '${range.toSurahId}';
@@ -66,21 +71,25 @@ class _RecitationRangeFieldsState extends State<RecitationRangeFields> {
 
   void _startSurahChanged() {
     final start = _surahIn(_surah);
-    if (start != null) {
-      final end = _surahIn(_endSurah);
-      if (end == null || end == _startSurah || end <= start) {
-        _endSurah.text = '$start';
-        _toAyah.text = '${_ayahCount(start)}';
-      }
+    final end = _surahIn(_endSurah);
+    if (widget.fillsWholeSurah &&
+        start != null &&
+        (_endFollowsStart || end == null || end < start)) {
+      // Not the start Surah itself: setting a field loses its cursor.
       _fromAyah.text = '1';
-      _startSurah = start;
+      _endSurah.text = '$start';
+      _toAyah.text = '${_ayahCount(start)}';
+      _endFollowsStart = true;
     }
     _report();
   }
 
   void _endSurahChanged() {
     final end = _surahIn(_endSurah);
-    if (end != null) _toAyah.text = '${_ayahCount(end)}';
+    if (widget.fillsWholeSurah && end != null) {
+      _endFollowsStart = end == _surahIn(_surah);
+      _toAyah.text = '${_ayahCount(end)}';
+    }
     _report();
   }
 

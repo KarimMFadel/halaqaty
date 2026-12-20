@@ -84,10 +84,21 @@ void main() {
     await save();
     expect(recited.last, (surahId: 78, fromAyah: 1, toSurahId: 79, toAyah: 20));
 
+    await tester.enterText(field('Surah number'), '79');
+    await tester.pump();
+    await save();
+    expect(recited.last, (surahId: 79, fromAyah: 1, toSurahId: 79, toAyah: 20),
+        reason: 'a new start leaves the recited end alone');
+    await tester.enterText(field('Surah number'), '80');
+    await tester.pump();
+    await save();
+    expect(recited, hasLength(3), reason: 'the end now comes before the start');
+    await tester.enterText(field('Surah number'), '78');
+
     await tester.enterText(field('To ayah'), '47');
     await tester.pump();
     await save();
-    expect(recited, hasLength(2), reason: "An-Nazi'at has 46 Ayahs");
+    expect(recited, hasLength(3), reason: "An-Nazi'at has 46 Ayahs");
   });
 
   testWidgets('correction does not offer the recited range', (tester) async {

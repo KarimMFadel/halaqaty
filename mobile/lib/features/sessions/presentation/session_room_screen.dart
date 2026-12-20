@@ -49,6 +49,7 @@ class SessionRoomScreen extends ConsumerWidget {
     final managesRoom = ref.watch(
         sessionRoomControllerProvider(sessionId).select(_managesOpenRoom));
     return SessionRoomPresence(
+      sessionId: sessionId,
       controller: controller,
       managesRoom: managesRoom,
       child: SpeakRequestHost(
@@ -127,7 +128,7 @@ class SessionRoomScreen extends ConsumerWidget {
                               onLeave: () async {
                                 if (_managesOpenRoom(state) &&
                                     !await confirmManagerLeaving(
-                                        context, controller)) {
+                                        context, sessionId, controller)) {
                                   return;
                                 }
                                 await controller.leave();
@@ -1003,89 +1004,128 @@ Future<void> _showGradeDialog(
   required String title,
   String? initialGrade,
   String? initialNotes,
-
-  /// The round's range when completing a turn; null when correcting a grade.
   RecitationRange? assignedRange,
   required _GradeAction onConfirm,
 }) async {
   if (entryId == null) return;
-  final recited = ValueNotifier<RecitationRange?>(assignedRange);
-  final gradeController = ValueNotifier<String?>(initialGrade);
-  final notesController = TextEditingController(text: initialNotes ?? '');
-  try {
-    await showDialog<void>(
-      context: context,
-      builder: (_) => RoomDialog(
-        sessionId: sessionId,
-        title: title,
-        slivers: [
-          SliverToBoxAdapter(
-              child: ValueListenableBuilder<String?>(
-            valueListenable: gradeController,
-            builder: (context, grade, _) => Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (assignedRange != null)
-                  RecitedRangeEditor(
-                    assignedRange: assignedRange,
-                    onChanged: (range) => recited.value = range,
-                  ),
-                DropdownButton<String>(
-                  value: grade,
-                  hint: Text(rtl ? 'اختر التقييم' : 'Select grade'),
-                  isExpanded: true,
-                  items: [
-                    for (final value in gradeValues)
-                      DropdownMenuItem(
-                        value: value,
-                        child: Text(SessionUiLabels.gradeLabel(value, rtl)),
-                      ),
-                  ],
-                  onChanged: (value) => gradeController.value = value,
-                ),
-                TextField(
-                  controller: notesController,
-                  maxLength: 500,
-                  maxLines: 3,
-                  decoration: InputDecoration(
-                    labelText: rtl ? 'ملاحظات' : 'Notes',
-                  ),
-                ),
-              ],
-            ),
-          ))
-        ],
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: Text(rtl ? 'إلغاء' : 'Cancel'),
-          ),
-          ValueListenableBuilder(
-            valueListenable: recited,
-            builder: (context, range, _) => FilledButton(
-              onPressed: assignedRange != null && range == null
-                  ? null
-                  : () {
-                      Navigator.of(context).pop();
-                      onConfirm(
-                        entryId: entryId,
-                        grade: gradeController.value,
-                        notes: notesController.text,
-                        recitedRange: range == assignedRange ? null : range,
-                        clearNotes: initialGrade != null &&
-                            notesController.text.isEmpty,
-                      );
-                    },
-              child: Text(rtl ? 'حفظ' : 'Save'),
-            ),
-          ),
-        ],
-      ),
+  await showDialog<void>(
+    context: context,
+    builder: (_) => _GradeDialog(
+      sessionId: sessionId,
+      rtl: rtl,
+      entryId: entryId,
+      title: title,
+      initialGrade: initialGrade,
+      initialNotes: initialNotes,
+      assignedRange: assignedRange,
+      onConfirm: onConfirm,
+    ),
+  );
+}
+
+/// Records a completed turn, or corrects its grade.
+class _GradeDialog extends StatefulWidget {
+  const _GradeDialog({
+    required this.sessionId,
+    required this.rtl,
+    required this.entryId,
+    required this.title,
+    required this.initialGrade,
+    required this.initialNotes,
+    required this.assignedRange,
+    required this.onConfirm,
+  });
+
+  final String sessionId;
+  final bool rtl;
+  final String entryId;
+  final String title;
+  final String? initialGrade;
+  final String? initialNotes;
+
+  /// The round's range when completing a turn; null when correcting a grade.
+  final RecitationRange? assignedRange;
+  final _GradeAction onConfirm;
+
+  @override
+  State<_GradeDialog> createState() => _GradeDialogState();
+}
+
+class _GradeDialogState extends State<_GradeDialog> {
+  late final _notes = TextEditingController(text: widget.initialNotes);
+  late String? _grade = widget.initialGrade;
+  late RecitationRange? _recited = widget.assignedRange;
+
+  @override
+  void dispose() {
+    _notes.dispose();
+    super.dispose();
+  }
+
+  void _save() {
+    Navigator.of(context).pop();
+    widget.onConfirm(
+      entryId: widget.entryId,
+      grade: _grade,
+      notes: _notes.text,
+      recitedRange: _recited == widget.assignedRange ? null : _recited,
+      clearNotes: widget.initialGrade != null && _notes.text.isEmpty,
     );
-  } finally {
-    recited.dispose();
-    gradeController.dispose();
-    notesController.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final rtl = widget.rtl;
+    final assignedRange = widget.assignedRange;
+    return RoomDialog(
+      sessionId: widget.sessionId,
+      title: widget.title,
+      slivers: [
+        SliverToBoxAdapter(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (assignedRange != null)
+                RecitedRangeEditor(
+                  assignedRange: assignedRange,
+                  onChanged: (range) => setState(() => _recited = range),
+                ),
+              DropdownButton<String>(
+                value: _grade,
+                hint: Text(rtl ? 'اختر التقييم' : 'Select grade'),
+                isExpanded: true,
+                items: [
+                  for (final value in gradeValues)
+                    DropdownMenuItem(
+                      value: value,
+                      child: Text(SessionUiLabels.gradeLabel(value, rtl)),
+                    ),
+                ],
+                onChanged: (value) => setState(() => _grade = value),
+              ),
+              TextField(
+                controller: _notes,
+                maxLength: 500,
+                maxLines: 3,
+                decoration: InputDecoration(
+                  labelText: rtl ? 'ملاحظات' : 'Notes',
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text(rtl ? 'إلغاء' : 'Cancel'),
+        ),
+        FilledButton(
+          onPressed: assignedRange != null && _recited == null ? null : _save,
+          child: Text(rtl ? 'حفظ' : 'Save'),
+        ),
+      ],
+    );
   }
 }
 
@@ -1198,6 +1238,7 @@ class _RoundDetailsDialogState extends State<_RoundDetailsDialog> {
               ),
               RecitationRangeFields(
                 initialRange: _initialRange,
+                fillsWholeSurah: true,
                 onChanged: (range) => setState(() => _range = range),
                 onPickDivision: () =>
                     pickDivisionRange(context, widget.sessionId),

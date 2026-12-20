@@ -27,7 +27,9 @@ reporting, while new joins and other activity are rejected.
   changes lock users before the circle row. They cannot deadlock because
   membership changes lock users `FOR NO KEY UPDATE` and session admission locks
   the account `FOR KEY SHARE`. Account closure locks `FOR UPDATE` and excludes
-  both. Do not strengthen the first two.
+  both. Do not strengthen the first two. Manager account closure (route not
+  registered) still locks users before circles and can deadlock with a start;
+  fix that before enabling the route.
 - Archiving checks the caller's role before it takes the archive lock, and again
   under it, so a refused request cannot delay queue changes.
 - API documentation uses `DELETE /circles/{circleId}` only as the archive action;

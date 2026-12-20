@@ -345,6 +345,7 @@ void main() {
         tester.getSize(find.byKey(const Key('registerToLoginLink'))).height,
         greaterThanOrEqualTo(48),
       );
+      await tester.ensureVisible(find.text('Already registered? Sign in'));
       await tester.tap(find.text('Already registered? Sign in'));
       await tester.pumpAndSettle();
 
@@ -693,4 +694,22 @@ void main() {
       expect(stub.signInCalled, isFalse);
     });
   });
+
+  for (final (direction, text) in [
+    (TextDirection.rtl, 'فسنسألك هل يبقى اسمك على سجلاتهم'),
+    (TextDirection.ltr, 'we will ask whether it may stay on their records'),
+  ]) {
+    testWidgets('sign-up explains the teacher name in ${direction.name}',
+        (tester) async {
+      await tester.pumpWidget(
+          _buildRegisterScreen(_StubAuthNotifier(), direction: direction));
+      final notice = find.textContaining(text);
+      expect(notice, findsOneWidget);
+      expect(
+          tester.getBottomLeft(notice).dy,
+          lessThan(
+              tester.getTopLeft(find.byKey(const Key('submitButton'))).dy));
+      expect(find.byType(Checkbox), findsNothing);
+    });
+  }
 }

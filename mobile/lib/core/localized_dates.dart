@@ -62,3 +62,15 @@ String localizedDayMonth(DateTime date, bool rtl) {
   final month = localizedMonthName(date.month, rtl);
   return rtl ? '${date.day} $month' : '$month ${date.day}';
 }
+
+/// Day, month, and year of [date], such as `17 ديسمبر 2026`.
+String localizedFullDate(DateTime date, bool rtl) =>
+    '${localizedDayMonth(date, rtl)}${rtl ? '' : ','} ${date.year}';
+
+/// 12-hour clock time of [date]. The parts stay on one line.
+String localizedTime(DateTime date, bool rtl) {
+  final hour = date.hour % 12 == 0 ? 12 : date.hour % 12;
+  final minute = date.minute.toString().padLeft(2, '0');
+  final half = date.hour < 12 ? (rtl ? 'ص' : 'AM') : (rtl ? 'م' : 'PM');
+  return '$hour:$minute\u00A0$half';
+}

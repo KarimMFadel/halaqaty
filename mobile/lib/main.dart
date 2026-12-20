@@ -18,6 +18,7 @@ import 'package:halaqaty_mobile/features/notifications/application/notification_
 import 'package:halaqaty_mobile/features/notifications/domain/notification_models.dart';
 import 'package:halaqaty_mobile/features/notifications/presentation/notification_destination.dart';
 import 'package:halaqaty_mobile/features/notifications/presentation/notification_foreground_alert.dart';
+import 'package:halaqaty_mobile/features/profile/application/account_closure_controller.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/session_room_presence.dart';
 
 import 'firebase_options.dart';
@@ -183,6 +184,12 @@ class _MyAppState extends ConsumerState<MyApp> {
       if (previous?.status == AuthStatus.authenticated &&
           (next.status != AuthStatus.authenticated ||
               next.sessionId != previous?.sessionId)) {
+        final unanswered = ref.read(unansweredClosureProvider);
+        if (unanswered != null && unanswered.sessionId == previous?.sessionId) {
+          ref.read(closedAccountProvider.notifier).state =
+              ClosedAccount(unanswered.kind, isCertain: false);
+          ref.read(unansweredClosureProvider.notifier).state = null;
+        }
         final hadPendingOpen =
             ref.read(notificationFcmControllerProvider).pendingOpen != null;
         ref.read(notificationFcmControllerProvider.notifier).consumeOpen();
@@ -224,7 +231,8 @@ class _MyAppState extends ConsumerState<MyApp> {
     );
     // Logout/session loss drops the locale back to the platform fallback.
     ref.listen(authControllerProvider.select((s) => s.status), (_, next) {
-      if (next == AuthStatus.unauthenticated) {
+      if (next == AuthStatus.unauthenticated &&
+          ref.read(closedAccountProvider) == null) {
         ref
             .read(appLocaleControllerProvider.notifier)
             .restorePlatformFallback();
@@ -241,11 +249,22 @@ class _MyAppState extends ConsumerState<MyApp> {
             .ensurePermissionRequested();
       }
     });
+    // The result of a closure stays in the person's language until they leave.
+    ref.listen(closedAccountProvider, (_, closed) {
+      if (closed == null) {
+        ref
+            .read(appLocaleControllerProvider.notifier)
+            .restorePlatformFallback();
+      }
+    });
     // Rebuild the router only on auth-status change (login/logout clears the
     // protected stack); locale changes must not reset navigation.
     if (_router == null || _routerStatus != authStatus) {
       _routerStatus = authStatus;
-      _router = buildHalaqatyRouter(authStatus);
+      _router = buildHalaqatyRouter(
+        authStatus,
+        isAccountClosed: () => ref.read(closedAccountProvider) != null,
+      );
     }
     // F-008 T027 notification-center routing: cold starts and in-app taps
     // open the notice's own screen, or the notification center when it has

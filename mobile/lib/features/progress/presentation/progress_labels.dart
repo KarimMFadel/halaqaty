@@ -76,19 +76,16 @@ class ProgressLabels {
     final isThisYear =
         day.year == calendarTimeInZone(DateTime.now(), timezone).year;
     if (isThisYear && !withYear) return dayMonth;
-    return '$dayMonth${rtl ? '' : ','} ${day.year}';
+    return localizedFullDate(day, rtl);
   }
 
   /// Weekday, day, and time of a session or a decision. The time stays on one
   /// line.
   String dateTime(DateTime instant) {
     final local = calendarTimeInZone(instant, timezone);
-    final hour = local.hour % 12 == 0 ? 12 : local.hour % 12;
-    final minute = local.minute.toString().padLeft(2, '0');
-    final half = local.hour < 12 ? text('ص', 'AM') : text('م', 'PM');
     final weekday = localizedWeekday(local.weekday, rtl);
     return '$weekday${text('', ',')} ${date(instant)}${text('،', ',')} '
-        '$hour:$minute\u00A0$half';
+        '${localizedTime(local, rtl)}';
   }
 
   String get tooManyRequests => text(

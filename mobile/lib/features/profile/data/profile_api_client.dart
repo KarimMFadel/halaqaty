@@ -83,6 +83,29 @@ class UpdateProfileRequest {
       };
 }
 
+/// The two ways to close an account.
+enum AccountClosureKind { deactivation, deletion }
+
+/// What stands between the person and closing their account.
+class AccountClosureStatus {
+  const AccountClosureStatus({
+    required this.isAvailable,
+    required this.isInLiveSession,
+    required this.askKeepName,
+  });
+
+  final bool isAvailable;
+  final bool isInLiveSession;
+  final bool askKeepName;
+
+  factory AccountClosureStatus.fromJson(Map<String, dynamic> json) =>
+      AccountClosureStatus(
+        isAvailable: json['available'] as bool,
+        isInLiveSession: json['in_live_session'] as bool,
+        askKeepName: json['ask_keep_name'] as bool,
+      );
+}
+
 class ProfileApiClient {
   ProfileApiClient(this._dio);
 
@@ -122,17 +145,44 @@ class ProfileApiClient {
     return ProfileUser.fromJson(response.data as Map<String, dynamic>);
   }
 
-  Future<bool> deleteMe(
-      {required String firebaseIdToken, required String sessionId}) async {
-    final response = await _dio.delete<Map<String, dynamic>>(
-      '/auth/me',
-      data: const {'confirm': true},
+  /// Closes the account and returns the erasure date, which is null after a
+  /// deactivation.
+  Future<DateTime?> closeAccount(
+    AccountClosureKind kind, {
+    required String firebaseIdToken,
+    required String sessionId,
+    bool? keepName,
+  }) async {
+    final isDeletion = kind == AccountClosureKind.deletion;
+    final response = await _dio.request<Map<String, dynamic>>(
+      isDeletion ? '/auth/me' : '/auth/me/deactivation',
+      data: {
+        'confirm': true,
+        'archive_circle_ids': const <String>[],
+        if (isDeletion && keepName != null) 'keep_name': keepName,
+      },
+      options: Options(method: isDeletion ? 'DELETE' : 'POST', headers: {
+        ..._bearerHeader(firebaseIdToken),
+        'X-Halaqaty-Session-ID': sessionId,
+      }),
+    );
+    return isDeletion
+        ? DateTime.parse(response.data!['erase_after'] as String)
+        : null;
+  }
+
+  Future<AccountClosureStatus> closureStatus({
+    required String firebaseIdToken,
+    required String sessionId,
+  }) async {
+    final response = await _dio.get<Map<String, dynamic>>(
+      '/auth/me/closure',
       options: Options(headers: {
         ..._bearerHeader(firebaseIdToken),
         'X-Halaqaty-Session-ID': sessionId,
       }),
     );
-    return response.statusCode == 202;
+    return AccountClosureStatus.fromJson(response.data!);
   }
 
   Map<String, String> _bearerHeader(String token) =>

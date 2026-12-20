@@ -868,11 +868,6 @@ class _CaptureProfile extends StateNotifier<ProfileState>
   @override
   Future<bool> updateProfile({required UpdateProfileRequest request}) async =>
       true;
-
-  @override
-  Future<AccountDeletionOutcome?> deleteAccount(
-          {required String password}) async =>
-      null;
 }
 
 class _CaptureCircleApi extends CircleApiClient {

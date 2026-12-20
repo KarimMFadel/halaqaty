@@ -41,6 +41,7 @@ import 'package:halaqaty_mobile/features/notifications/presentation/notification
 import 'package:halaqaty_mobile/features/notifications/domain/notification_models.dart';
 import 'package:halaqaty_mobile/features/circles/presentation/circle_invitation_inbox_screen.dart';
 
+import 'helpers/account_closure_fakes.dart';
 import 'helpers/fake_session_media.dart';
 import 'helpers/fake_session_room.dart';
 
@@ -148,7 +149,6 @@ class _TestProfileController extends StateNotifier<ProfileState>
   bool isDisposed = false;
   ProfileUser? profileToLoad;
   bool updateResult = false;
-  AccountDeletionOutcome? deletionOutcome;
 
   @override
   void dispose() {
@@ -167,11 +167,6 @@ class _TestProfileController extends StateNotifier<ProfileState>
   @override
   Future<bool> updateProfile({required UpdateProfileRequest request}) async =>
       updateResult;
-
-  @override
-  Future<AccountDeletionOutcome?> deleteAccount(
-          {required String password}) async =>
-      deletionOutcome;
 }
 
 class _TestCircleApiClient extends CircleApiClient {
@@ -1189,35 +1184,70 @@ void main() {
     expect(find.byType(ProfileScreen), findsNothing);
   });
 
-  testWidgets('account deletion outcome survives the real logout route change',
-      (tester) async {
-    tester.view.physicalSize = const Size(800, 1600);
-    tester.view.devicePixelRatio = 1.0;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-    final profiles = <_TestProfileController>[];
-    await _pumpApp(
-      tester,
-      _TestAuthController(const AuthState(
-          status: AuthStatus.authenticated, sessionId: 'session-1')),
-      profileControllers: profiles,
-      platformLocale: const Locale('en'),
-    );
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Profile'));
-    await tester.pumpAndSettle();
-    profiles.single.deletionOutcome = AccountDeletionOutcome.complete;
-    await tester.ensureVisible(find.byKey(const Key('deleteAccountTile')));
-    await tester.tap(find.byKey(const Key('deleteAccountTile')));
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField).last, 'password123');
-    await tester.tap(find.widgetWithText(FilledButton, 'Delete account'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
+  group('closing the account', () {
+    Future<_TestAuthController> close(
+        WidgetTester tester, FakeClosureApi api) async {
+      tester.view.physicalSize = const Size(800, 1600);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+      final auth = _TestAuthController(const AuthState(
+          status: AuthStatus.authenticated, sessionId: 'session-1'));
+      await _pumpApp(
+        tester,
+        auth,
+        // The phone is English and the person reads Arabic.
+        platformLocale: const Locale('en'),
+        profileToLoad: ProfileUser(
+          id: 'user-1',
+          firebaseUid: 'firebase-1',
+          displayName: 'Ali',
+          preferredLanguage: 'ar',
+          createdAt: DateTime.utc(2026),
+        ),
+        overrides: [
+          firebaseAuthProvider
+              .overrideWithValue(FakeFirebaseAuth(FakePasswordUser())),
+          profileApiClientProvider.overrideWithValue(api),
+        ],
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Profile'));
+      await tester.pumpAndSettle();
+      for (final key in ['deleteAccountTile', 'closureChoice_deactivation']) {
+        await tester.ensureVisible(find.byKey(Key(key)));
+        await tester.tap(find.byKey(Key(key)));
+        await tester.pumpAndSettle();
+      }
+      await tester.enterText(
+          find.byKey(const Key('closurePasswordField')), 'secret');
+      await tester.tap(find.byKey(const Key('closureConfirmButton')));
+      await tester.pumpAndSettle();
+      return auth;
+    }
 
-    expect(find.byType(ProfileScreen), findsNothing);
-    expect(find.byType(WelcomeScreen), findsOneWidget);
-    expect(find.text('Account deleted.'), findsOneWidget);
+    testWidgets('shows the result in their language, then the welcome screen',
+        (tester) async {
+      await close(tester, FakeClosureApi());
+      expect(find.byType(ProfileScreen), findsNothing);
+      expect(find.text('حسابك متوقف مؤقتًا'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('accountClosedDone')));
+      await tester.pumpAndSettle();
+      expect(find.byType(WelcomeScreen), findsOneWidget);
+      expect(Directionality.of(tester.element(find.byType(WelcomeScreen))),
+          TextDirection.ltr);
+    });
+
+    testWidgets('a session that ends after a lost answer says to check',
+        (tester) async {
+      final auth = await close(
+          tester,
+          FakeClosureApi()
+            ..answers.add(connectionFailure(DioExceptionType.receiveTimeout)));
+      auth.becomeUnauthenticated();
+      await tester.pumpAndSettle();
+      expect(find.text('تحقق من حسابك'), findsOneWidget);
+    });
   });
 
   testWidgets('auth loss clears the protected route stack',

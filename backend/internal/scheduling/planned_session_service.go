@@ -58,6 +58,8 @@ type PlannedSessionView struct {
 	Version                         int
 	Status                          string
 	Cancelled                       bool
+	// ViewerRole is the current role of the person who changed the plan.
+	ViewerRole string
 }
 
 // PlannedSessionService persists one-off plans without changing F-005 status semantics.
@@ -102,7 +104,8 @@ func (s *PlannedSessionService) Change(ctx context.Context, cmd ChangePlannedSes
 func (s *PlannedSessionService) create(ctx context.Context, cmd CreatePlannedSessionCommand, fingerprint string) (PlannedSessionView, error) {
 	var view PlannedSessionView
 	err := s.repo.withSerializableTx(ctx, func(q dbQuerier) error {
-		if _, err := RequireCircleManage(ctx, q, cmd.CircleID, cmd.ActorID); err != nil {
+		access, err := RequireCircleManage(ctx, q, cmd.CircleID, cmd.ActorID)
+		if err != nil {
 			return err
 		}
 		record, _, err := ReplayOrExecute(ctx, q, cmd.ActorID, cmd.IdempotencyKey, fingerprint,
@@ -114,6 +117,7 @@ func (s *PlannedSessionService) create(ctx context.Context, cmd CreatePlannedSes
 			return fmt.Errorf("missing replay resource: %w", ErrInvalidScheduleCommand)
 		}
 		view, err = loadOneOffPlannedSession(ctx, q, *record.ResponseResourceID)
+		view.ViewerRole = access.Role
 		return err
 	})
 	return view, err
@@ -161,7 +165,8 @@ func (s *PlannedSessionService) changeInTransaction(ctx context.Context, q dbQue
 	if _, err := q.Exec(ctx, lockOneOffSessionAdvisoryQuery, cmd.SessionID); err != nil {
 		return PlannedSessionView{}, fmt.Errorf("lock planned session start: %w", err)
 	}
-	if _, err := RequireCircleManage(ctx, q, circleID, cmd.ActorID); err != nil {
+	access, err := RequireCircleManage(ctx, q, circleID, cmd.ActorID)
+	if err != nil {
 		return PlannedSessionView{}, err
 	}
 	record, _, err := ReplayOrExecute(ctx, q, cmd.ActorID, cmd.IdempotencyKey, fingerprint,
@@ -172,7 +177,9 @@ func (s *PlannedSessionService) changeInTransaction(ctx context.Context, q dbQue
 	if record.ResponseResourceID == nil {
 		return PlannedSessionView{}, fmt.Errorf("missing replay resource: %w", ErrInvalidScheduleCommand)
 	}
-	return loadOneOffPlannedSession(ctx, q, *record.ResponseResourceID)
+	view, err := loadOneOffPlannedSession(ctx, q, *record.ResponseResourceID)
+	view.ViewerRole = access.Role
+	return view, err
 }
 
 func oneOffCircle(ctx context.Context, q dbQuerier, sessionID string) (string, error) {

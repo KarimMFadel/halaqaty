@@ -848,6 +848,26 @@ erDiagram
         uuid actor_id FK
         varchar new_status
         timestamptz at
+        uuid excuse_decision_id FK
+    }
+    attendance_excuse_requests {
+        uuid id PK
+        uuid circle_id FK
+        uuid student_id FK
+        uuid session_id FK
+        uuid schedule_id FK
+        date original_local_date
+        text reason
+        varchar status
+        bigint version
+        timestamptz submitted_at
+    }
+    attendance_excuse_decisions {
+        uuid id PK
+        uuid request_id FK
+        varchar decision
+        uuid decided_by FK
+        timestamptz decided_at
     }
     schedule_request_replays {
         uuid actor_id PK,FK
@@ -895,6 +915,12 @@ erDiagram
     sessions ||--o| planned_session_details : "has planned details"
     sessions ||--o{ session_attendance : "classifies roster"
     session_attendance ||--o{ attendance_corrections : "has corrections"
+    users ||--o{ attendance_excuse_requests : "asks to be excused"
+    circles ||--o{ attendance_excuse_requests : "reviews"
+    sessions |o--o{ attendance_excuse_requests : "one-off or ad hoc target"
+    schedules |o--o{ attendance_excuse_requests : "recurring target"
+    attendance_excuse_requests ||--o{ attendance_excuse_decisions : "has decisions"
+    attendance_excuse_decisions |o--o| attendance_corrections : "may change attendance"
     sessions ||--o{ session_participant_presence : "tracks live presence"
     sessions ||--o{ recitation_queue : "has rounds"
     recitation_queue ||--o{ recitation_queue_entries : "has entries"
@@ -1054,7 +1080,10 @@ active students; a later-enrolled student's authorized join transaction persists
 eligibility immediately, so subsequent membership removal cannot rewrite history.
 End/recovery finalizes Present through `actual_start + 10m`, Late afterward, and
 Absent for eligible nonparticipants. Append-only `attendance_corrections` stores
-teacher, time, reason, previous and new status; latest correction survives replay.
+the teacher or supervisor, time, reason, previous and new status; latest
+correction survives replay. Nobody corrects their own attendance. When an excuse
+decision changes a status, the reason is the fixed code `excuse_approved` or
+`excuse_withdrawn` and `excuse_decision_id` links the decision.
 
 #### `recitation_queue`
 | Column | Type | Constraints | Description |
@@ -1272,6 +1301,14 @@ All foreign keys use `NO ACTION`. The [F-007 data model](../../../specs/007-stud
 - `surah_assessments` is append-only and holds a teacher's `memorized`, `needs_revision`, or `deferred` decision. `(assessed_by, idempotency_key)` is unique.
 
 Surah status, coverage, and rates are computed on read; nothing stores them. The down migration refuses to run while assessments, grade changes, or closed `membership` periods exist.
+
+#### F-007 excuses (ADR-029; migration `000026`)
+
+- `attendance_excuse_requests` holds one request per student and occurrence: a schedule with its original date for recurring occurrences, or a session for one-off and ad hoc ones. `version` protects edits and decisions. `reason` is private to the student and the circle's current staff. A trigger on `users.deleted_at` erases it in the transaction that closes the account.
+- `attendance_excuse_decisions` is append-only. Approval changes only an Absent status. Rejecting an approved request restores the status recorded before Excused. The first finalization of a session applies earlier approvals; recovery passes never do.
+- Excuse transactions lock in this order: circle (shared), session, users by ID, memberships, request, attendance. Session start and attendance correction also lock the circle before the session (ADR-011). Member removal and account closure lock users before the circle, so attendance and excuse transactions retry once after a deadlock.
+
+The down migration refuses to run while excuse requests, or notifications and preferences of the two excuse types, exist.
 
 #### `quran_divisions` *(Reference — Static Seed Data; planned for migration `000027`)*
 | Column | Type | Constraints | Description |
@@ -1517,7 +1554,12 @@ receive warnings for their own calendar only. Current membership gates all reads
 | PATCH | `/sessions/{sessionId}/planned-details` | 🔲 | Edit or cancel an unstarted one-off |
 | GET | `/calendar/me` | 🔲 | One month in the viewer's stored timezone |
 | GET | `/sessions/{sessionId}/attendance` | 🔲 | Role-filtered attendance |
-| PATCH | `/sessions/{sessionId}/attendance/{userId}` | 🔲 | Teacher correction with audit |
+| PATCH | `/sessions/{sessionId}/attendance/{userId}` | ✅ | Teacher or supervisor correction with audit, never of their own attendance |
+| GET | `/circles/{circleId}/excuse-requests` | ✅ | Every request for current staff; only their own for a student, also after leaving (F-007) |
+| POST | `/circles/{circleId}/excuse-requests` | ✅ | Ask to be excused from one session (current student, unarchived circle) |
+| GET | `/excuse-requests/{requestId}` | ✅ | One request, for its student or current staff |
+| PATCH | `/excuse-requests/{requestId}` | ✅ | Edit a pending reason, or explain again after a rejection |
+| POST | `/excuse-requests/{requestId}/decisions` | ✅ | Approve or reject another person's request (current teacher or supervisor) |
 
 ### `/config`
 | Method | Path | Status | Description |
@@ -1566,6 +1608,8 @@ All rows below require `Authorization: Bearer <firebase-jwt>` and `X-Halaqaty-Se
 | Update circle settings, archive circle, remove member | teacher | `401` invalid credentials, `403` non-teacher, `404` missing circle/member, `409` archiving a circle that has an active session |
 | Create/start/end ad-hoc session; manage F-006 schedules and planned sessions | teacher or supervisor for F-005 ad-hoc lifecycle and F-006 planning; only current active circle managers may act | `401` invalid credentials, `403` unauthorized role, `404` missing circle/session |
 | Join live session, list members, read queue/chat | active member | `401` invalid credentials, `403` non-member, `404` missing resource |
+| Correct attendance, decide an excuse request | teacher or supervisor, never for themselves | `401` invalid credentials, `403` own record or unauthorized role, `404` missing or hidden record |
+| Submit or edit an excuse request | active student, own requests only | `401` invalid credentials, `403` other role, former member or archived circle, `404` missing session or request |
 | Grade recitation | teacher or supervisor | `401` invalid credentials, `403` student/non-member, `404` missing queue entry, `409` archived circle |
 | Change another member role | teacher or supervisor | `401` invalid credentials, `403` self-change/final-teacher/student/non-member/cross-circle, `404` missing member |
 
@@ -1653,7 +1697,7 @@ idx_<table>_<col>_partial_<condition>   -- partial (e.g., idx_messages_circle_id
 - Reference data (quran_surahs, quran_divisions) — immutable
 - Audit logs (session_participant_presence) — append-only
 - Event logs — append-only
-- Progress history (circle_staff_periods, recitation_grade_changes, surah_assessments) — trigger-maintained or append-only
+- Progress history (circle_staff_periods, recitation_grade_changes, surah_assessments, attendance_excuse_decisions) — trigger-maintained or append-only
 
 **Migration plan:** Create migration to add `updated_at` to missing tables; update repository methods to set `updated_at = NOW()` on all UPDATEs.
 

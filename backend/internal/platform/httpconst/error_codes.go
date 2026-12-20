@@ -152,4 +152,9 @@ const (
 	FieldScope         = "scope"
 	FieldPeriod        = "period"
 	FieldOutcome       = "outcome"
+
+	// Excuse request fields (F-007), named as in the canonical contract.
+	FieldReason            = "reason"
+	FieldTarget            = "target"
+	FieldOriginalLocalDate = "original_local_date"
 )

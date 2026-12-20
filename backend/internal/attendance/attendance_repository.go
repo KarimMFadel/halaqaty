@@ -70,7 +70,8 @@ func (r *Repository) RecordStudentJoin(ctx context.Context, tx pgx.Tx, sessionID
 	return nil
 }
 
-// FinalizeSession classifies every eligible roster row from its first presence.
+// FinalizeSession classifies every eligible roster row from its first presence
+// and applies excuses that were approved before the session ended.
 func (r *Repository) FinalizeSession(ctx context.Context, tx pgx.Tx, sessionID string) error {
 	var actualStart, actualEnd *time.Time
 	var sessionStatus string
@@ -91,24 +92,36 @@ func (r *Repository) FinalizeSession(ctx context.Context, tx pgx.Tx, sessionID s
 		return fmt.Errorf("load attendance roster: %w", err)
 	}
 	entries := make([]RosterEntry, 0)
+	finalizedBefore := make(map[string]bool)
 	for rows.Next() {
 		var entry RosterEntry
-		if err := rows.Scan(&entry.UserID, &entry.FirstPresenceAt); err != nil {
+		var finalized bool
+		if err := rows.Scan(&entry.UserID, &entry.FirstPresenceAt, &finalized); err != nil {
 			rows.Close()
 			return fmt.Errorf("scan attendance roster: %w", err)
 		}
 		entries = append(entries, entry)
+		finalizedBefore[entry.UserID] = finalized
 	}
 	if err := rows.Err(); err != nil {
 		rows.Close()
 		return fmt.Errorf("iterate attendance roster: %w", err)
 	}
 	rows.Close()
+	newlyAbsent := make([]string, 0)
 	for _, entry := range entries {
 		status := ClassifyEndedSession(FinalizationInput{ActualStart: actualStart, Ended: true, Roster: []RosterEntry{entry}})[entry.UserID]
 		if _, err := tx.Exec(ctx, finalizeAttendanceRowQuery, sessionID, entry.UserID, entry.FirstPresenceAt, status, *actualEnd); err != nil {
 			return fmt.Errorf("finalize attendance row: %w", err)
 		}
+		if status == StatusAbsent && !finalizedBefore[entry.UserID] {
+			newlyAbsent = append(newlyAbsent, entry.UserID)
+		}
+	}
+	// Recovery finalizes ended sessions again and again. Only the first time
+	// may apply an earlier approval, or it would undo a later correction.
+	if _, err := tx.Exec(ctx, applyEarlierApprovalsQuery, sessionID, newlyAbsent); err != nil {
+		return fmt.Errorf("apply earlier excuse approvals: %w", err)
 	}
 	if _, err := tx.Exec(ctx, refreshEndedSessionRecoveryOrderQuery, sessionID); err != nil {
 		return fmt.Errorf("refresh ended attendance recovery order: %w", err)
@@ -174,8 +187,21 @@ func (r *Repository) List(ctx context.Context, sessionID, actorID string) ([]Rec
 	return records, nil
 }
 
-// CorrectAttendance serializes a teacher correction and its retry record in one transaction.
+// canReviewAttendance reports whether a circle role may correct attendance and
+// decide excuses.
+func canReviewAttendance(role string) bool { return role == "teacher" || role == "supervisor" }
+
+// CorrectAttendance serializes a staff correction and its idempotency record in
+// one transaction, and retries once after a deadlock. Nobody corrects their own
+// attendance, whatever their current role.
 func (r *Repository) CorrectAttendance(ctx context.Context, command CorrectionCommand, fingerprint string) (Record, error) {
+	if command.ActorID == command.UserID {
+		return Record{}, ErrAttendanceForbidden
+	}
+	return retryDeadlock(func() (Record, error) { return r.correctAttendanceOnce(ctx, command, fingerprint) })
+}
+
+func (r *Repository) correctAttendanceOnce(ctx context.Context, command CorrectionCommand, fingerprint string) (Record, error) {
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
 		return Record{}, fmt.Errorf("begin attendance correction: %w", err)
@@ -198,7 +224,7 @@ func (r *Repository) CorrectAttendance(ctx context.Context, command CorrectionCo
 	}
 	var role string
 	err = tx.QueryRow(ctx, lockAttendanceCorrectionMemberQuery, circleID, command.ActorID).Scan(&role)
-	if errors.Is(err, pgx.ErrNoRows) || (err == nil && role != "teacher") {
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && !canReviewAttendance(role)) {
 		return Record{}, ErrAttendanceForbidden
 	}
 	if err != nil {
@@ -260,7 +286,7 @@ func scanAttendanceRecord(row attendanceRowScanner) (Record, error) {
 	var status, source string
 	var firstPresence, correctionAt sql.NullTime
 	var correctionID, correctionActor, reason, previous, next sql.NullString
-	if err := row.Scan(&record.SessionID, &record.UserID, &status, &source, &firstPresence, &correctionID, &correctionActor, &correctionAt, &reason, &previous, &next); err != nil {
+	if err := row.Scan(&record.SessionID, &record.UserID, &record.DisplayName, &status, &source, &firstPresence, &correctionID, &correctionActor, &correctionAt, &reason, &previous, &next); err != nil {
 		return Record{}, err
 	}
 	record.Status = Status(status)

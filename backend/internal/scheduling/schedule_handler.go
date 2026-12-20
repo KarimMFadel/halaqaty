@@ -534,7 +534,8 @@ func planProjection(plan RevisionRecord) map[string]any {
 
 // occurrenceCalendarItem projects the contract CalendarItem schema for one
 // changed occurrence. Only unstarted occurrences reach this point, so the
-// lifecycle state is either scheduled or cancelled.
+// lifecycle state is either scheduled or cancelled. Only staff change plans,
+// so there is no excuse request of their own to show.
 func occurrenceCalendarItem(view OccurrenceView) map[string]any {
 	state := "scheduled"
 	if view.Cancelled {
@@ -545,15 +546,19 @@ func occurrenceCalendarItem(view OccurrenceView) map[string]any {
 		sessionID = *view.SessionID
 	}
 	return map[string]any{
-		"occurrence_key":    OccurrenceKey(view.ScheduleID, view.OriginalLocalDate),
-		"session_id":        sessionID,
-		"circle_id":         view.CircleID,
-		"circle_name":       view.CircleName,
-		"title":             view.Title,
-		"starts_at":         view.StartsAt.UTC().Format(time.RFC3339),
-		"ends_at":           view.EndsAt.UTC().Format(time.RFC3339),
-		"planning_timezone": view.Timezone,
-		"state":             state,
+		"occurrence_key":      OccurrenceKey(view.ScheduleID, view.OriginalLocalDate),
+		"session_id":          sessionID,
+		"circle_id":           view.CircleID,
+		"circle_name":         view.CircleName,
+		"title":               view.Title,
+		"starts_at":           view.StartsAt.UTC().Format(time.RFC3339),
+		"ends_at":             view.EndsAt.UTC().Format(time.RFC3339),
+		"planning_timezone":   view.Timezone,
+		"state":               state,
+		"viewer_role":         view.ViewerRole,
+		"schedule_id":         view.ScheduleID,
+		"original_local_date": civilOf(view.OriginalLocalDate).Format(time.DateOnly),
+		"excuse_request":      nil,
 	}
 }
 

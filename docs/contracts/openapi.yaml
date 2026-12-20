@@ -2300,8 +2300,8 @@ paths:
   /sessions/{sessionId}/attendance/{userId}:
     patch:
       operationId: correctSessionAttendance
-      summary: Teacher-only audited correction of one student's completed attendance
-      description: Adds an append-only correction without changing F-005 presence.
+      summary: Audited correction of one student's completed attendance
+      description: Current circle teachers and supervisors only, and never on their own attendance. Adds an append-only correction without changing F-005 presence.
       tags: [Schedules]
       parameters:
         - $ref: '#/components/parameters/SessionId'
@@ -2334,6 +2334,142 @@ paths:
         '422': { $ref: '#/components/responses/UnprocessableEntity' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
         '500': { $ref: '#/components/responses/InternalServerError' }
+
+  # ── Attendance excuses (F-007, XF-002) ────────────────────
+  "/circles/{circleId}/excuse-requests":
+    parameters: [{ $ref: "#/components/parameters/CircleId" }]
+    get:
+      operationId: listExcuseRequests
+      tags: [Schedules]
+      summary: List excuse requests
+      description: "Current staff see the circle's requests. A student sees their own, also after leaving."
+      parameters:
+        - { name: status, in: query, schema: { $ref: "#/components/schemas/ExcuseStatus" } }
+        - { name: session_id, in: query, schema: { type: string, format: uuid } }
+        - name: schedule_id
+          in: query
+          description: "Use with `original_local_date`"
+          schema: { type: string, format: uuid }
+        - { name: original_local_date, in: query, schema: { type: string, format: date } }
+        - { $ref: "#/components/parameters/Limit" }
+        - { $ref: "#/components/parameters/Cursor" }
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, next_cursor]
+                properties:
+                  data: { type: array, items: { $ref: "#/components/schemas/ExcuseRequest" } }
+                  next_cursor: { type: string, nullable: true }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+    post:
+      operationId: createExcuseRequest
+      tags: [Schedules]
+      summary: Submit a private excuse for one session or planned occurrence
+      description: "Current student only. One request per session or occurrence, with no deadline, also while the session is live. Sending the same reason again returns the existing request; a different reason returns `409`, so edit the existing request instead."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [target, reason]
+              properties:
+                target: { $ref: "#/components/schemas/ExcuseTarget" }
+                reason: { type: string, minLength: 1, maxLength: 500 }
+      responses:
+        "201":
+          description: Submitted request
+          content: { application/json: { schema: { $ref: "#/components/schemas/ExcuseRequest" } } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/UnprocessableEntity" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+  "/excuse-requests/{requestId}":
+    parameters: [{ $ref: "#/components/parameters/RequestId" }]
+    get:
+      operationId: getExcuseRequest
+      tags: [Schedules]
+      summary: Get one excuse request
+      description: "The student or current circle staff. Everyone else receives `404`."
+      responses:
+        "200":
+          description: Success
+          content: { application/json: { schema: { $ref: "#/components/schemas/ExcuseRequest" } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+    patch:
+      operationId: updateExcuseRequest
+      tags: [Schedules]
+      summary: Edit my excuse or explain again
+      description: "The student only, while current in an unarchived circle. Replaces a pending reason. After a rejection, returns the request to pending and notifies reviewers. `409` means approved, stale, or no longer applicable."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [reason, expected_version]
+              properties:
+                reason: { type: string, minLength: 1, maxLength: 500 }
+                expected_version: { type: integer, format: int64, minimum: 1 }
+      responses:
+        "200":
+          description: Success
+          content: { application/json: { schema: { $ref: "#/components/schemas/ExcuseRequest" } } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/UnprocessableEntity" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+  "/excuse-requests/{requestId}/decisions":
+    parameters: [{ $ref: "#/components/parameters/RequestId" }]
+    post:
+      operationId: decideExcuseRequest
+      tags: [Schedules]
+      summary: "Approve or reject a request, or change an earlier decision"
+      description: "Current teacher or supervisor, except on their own request (`403`). Repeating a decision that is already in effect returns the request unchanged, whatever the version. Otherwise `409` means a stale version, an archived circle, or a request that no longer applies."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [decision, expected_version]
+              properties:
+                decision: { type: string, enum: [approved, rejected] }
+                expected_version: { type: integer, format: int64, minimum: 1 }
+      responses:
+        "200":
+          description: Success
+          content: { application/json: { schema: { $ref: "#/components/schemas/ExcuseRequest" } } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/UnprocessableEntity" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
 
   # ── Progress (F-007) ──────────────────────────────────────
   /students/me/circles/history:
@@ -3303,7 +3439,7 @@ components:
           format: uuid
         type:
           type: string
-          enum: [session_reminder, group_message, private_message, grade_posted, circle_invitation, queue_next_soon, queue_your_turn, student_joined_session, student_joined_circle, circle_archived, session_started, session_ended]
+          enum: [session_reminder, group_message, private_message, grade_posted, circle_invitation, queue_next_soon, queue_your_turn, student_joined_session, student_joined_circle, circle_archived, session_started, session_ended, excuse_requested, excuse_decided]
         title:
           type: string
           description: Generic, lock-screen-safe display title.
@@ -3324,7 +3460,7 @@ components:
       properties:
         type:
           type: string
-          enum: [session, message, recitation_log, circle, invitation, queue]
+          enum: [session, message, recitation_log, circle, invitation, queue, excuse_request]
         id:
           type: string
           format: uuid
@@ -3355,7 +3491,7 @@ components:
       properties:
         type:
           type: string
-          enum: [session_reminder, group_message, private_message, grade_posted, circle_invitation, queue_next_soon, queue_your_turn, student_joined_session, student_joined_circle, circle_archived, session_started, session_ended]
+          enum: [session_reminder, group_message, private_message, grade_posted, circle_invitation, queue_next_soon, queue_your_turn, student_joined_session, student_joined_circle, circle_archived, session_started, session_ended, excuse_requested, excuse_decided]
         enabled:
           type: boolean
         configurable:
@@ -3393,7 +3529,7 @@ components:
             properties:
               type:
                 type: string
-                enum: [session_reminder, group_message, private_message, grade_posted, circle_invitation, queue_next_soon, queue_your_turn, student_joined_session, student_joined_circle, circle_archived, session_started, session_ended]
+                enum: [session_reminder, group_message, private_message, grade_posted, circle_invitation, queue_next_soon, queue_your_turn, student_joined_session, student_joined_circle, circle_archived, session_started, session_ended, excuse_requested, excuse_decided]
               enabled:
                 type: boolean
         quiet_hours:
@@ -4502,7 +4638,7 @@ components:
           additionalProperties: { type: integer, minimum: 1 }
     CalendarItem:
       type: object
-      required: [occurrence_key, circle_id, circle_name, title, starts_at, ends_at, planning_timezone, state]
+      required: [occurrence_key, circle_id, circle_name, title, starts_at, ends_at, planning_timezone, state, viewer_role]
       properties:
         occurrence_key: { type: string, description: 'Stable schedule UUID plus original local date, or one-off session UUID' }
         session_id: { type: string, format: uuid, nullable: true }
@@ -4514,6 +4650,17 @@ components:
         planning_timezone: { type: string }
         state: { type: string, enum: [scheduled, active, completed, cancelled] }
         version: { type: integer, minimum: 1, nullable: true, description: 'One-off planned-session version to send as expected_version on edits; null for recurring occurrences' }
+        viewer_role: { type: string, enum: [student, teacher, supervisor], description: "The caller's current role in the circle" }
+        schedule_id: { type: string, format: uuid, nullable: true, description: Null for one-off sessions }
+        original_local_date: { type: string, format: date, nullable: true, description: 'Original planned local date, stable after a move; null for one-off sessions' }
+        excuse_request:
+          type: object
+          nullable: true
+          description: "The caller's own excuse request, only when the caller is a student"
+          required: [id, status]
+          properties:
+            id: { type: string, format: uuid }
+            status: { $ref: '#/components/schemas/ExcuseStatus' }
     WarningResult:
       type: object
       required: [warnings]
@@ -4533,10 +4680,11 @@ components:
               overlap_ends_at: { type: string, format: date-time, description: UTC overlap end }
     Attendance:
       type: object
-      required: [session_id, user_id, status, source]
+      required: [session_id, user_id, display_name, status, source]
       properties:
         session_id: { type: string, format: uuid }
         user_id: { type: string, format: uuid }
+        display_name: { type: string }
         status: { type: string, enum: [present, late, absent, excused] }
         source: { type: string, enum: [automatic, manual] }
         first_presence_at: { type: string, format: date-time, nullable: true }
@@ -4547,9 +4695,78 @@ components:
           properties:
             actor_id: { type: string, format: uuid }
             at: { type: string, format: date-time }
-            reason: { type: string }
+            reason: { type: string, description: 'Text from a direct correction, or `excuse_approved` / `excuse_withdrawn` when an excuse decision changed the status; clients translate these codes' }
             previous_status: { type: string, enum: [present, late, absent, excused] }
             new_status: { type: string, enum: [present, late, absent, excused] }
+
+    # ── Attendance excuses (F-007, XF-002) ─────────────────
+
+    ExcuseStatus: { type: string, enum: [pending, approved, rejected] }
+
+    ExcuseTarget:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [session_id]
+          properties: { session_id: { type: string, format: uuid } }
+        - type: object
+          additionalProperties: false
+          required: [schedule_id, original_local_date]
+          properties:
+            schedule_id: { type: string, format: uuid }
+            original_local_date: { type: string, format: date }
+
+    ExcuseRequest:
+      type: object
+      required:
+        - id
+        - circle_id
+        - circle_name
+        - session_title
+        - starts_at
+        - is_applicable
+        - attendance_status
+        - student_id
+        - student_name
+        - target
+        - reason
+        - status
+        - version
+        - submitted_at
+        - decisions
+      properties:
+        id: { type: string, format: uuid }
+        circle_id: { type: string, format: uuid }
+        circle_name: { type: string }
+        session_title: { type: string, nullable: true }
+        starts_at:
+          type: string
+          format: date-time
+          nullable: true
+          description: Null for an ad hoc session that has not started
+        is_applicable:
+          type: boolean
+          description: False when the occurrence was cancelled or removed by a schedule edit
+        attendance_status:
+          nullable: true
+          allOf: [{ $ref: "#/components/schemas/AttendanceStatus" }]
+          description: Null until the session is finalized
+        student_id: { type: string, format: uuid }
+        student_name: { type: string }
+        target: { $ref: "#/components/schemas/ExcuseTarget" }
+        reason: { type: string, nullable: true, description: Null after account closure }
+        status: { $ref: "#/components/schemas/ExcuseStatus" }
+        version: { type: integer, format: int64 }
+        submitted_at: { type: string, format: date-time }
+        decisions:
+          type: array
+          items:
+            type: object
+            required: [decision, decided_at, decided_by_name]
+            properties:
+              decision: { type: string, enum: [approved, rejected] }
+              decided_at: { type: string, format: date-time }
+              decided_by_name: { type: string }
 
     # ── Progress (F-007) ───────────────────────────────────
 

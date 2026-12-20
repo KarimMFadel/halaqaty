@@ -21,7 +21,7 @@ var (
 	ErrCorrectionReplay      = errors.New("idempotency key reused for different attendance correction")
 )
 
-// CorrectionCommand is one teacher's audited attendance override.
+// CorrectionCommand is one teacher's or supervisor's audited attendance override.
 type CorrectionCommand struct {
 	ActorID        string
 	SessionID      string
@@ -42,6 +42,7 @@ type CorrectionAudit struct {
 
 // Record is the role-filtered API projection of one student's attendance.
 type Record struct {
+	DisplayName   string           `json:"display_name"`
 	SessionID     string           `json:"session_id"`
 	UserID        string           `json:"user_id"`
 	Status        Status           `json:"status"`
@@ -51,7 +52,7 @@ type Record struct {
 	Correction    *CorrectionAudit `json:"correction"`
 }
 
-// CorrectionService validates teacher correction commands before persistence.
+// CorrectionService validates staff correction commands before persistence.
 type CorrectionService struct {
 	repository *Repository
 }

@@ -20,7 +20,7 @@ type AttendanceCommands interface {
 	Correct(context.Context, CorrectionCommand) (Record, error)
 }
 
-// Handler exposes role-filtered attendance review and teacher corrections.
+// Handler exposes role-filtered attendance review and staff corrections.
 type Handler struct {
 	commands AttendanceCommands
 }

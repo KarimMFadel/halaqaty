@@ -87,15 +87,20 @@
 
 **Independent test**: QS 14–20, 32–39, 46, 49, 61.
 
-- [ ] T070 [EXC] Before T046, merge the phase 5 contract into `docs/contracts/openapi.yaml`: excuse paths and schemas, attendance `display_name` and supervisor correction, the calendar fields, and the two notification types; run `make api-lint`
-- [ ] T046 [P] [EXC] Write failing tests for supervisor correction, self-correction, and names in `backend/internal/attendance/`
-- [ ] T047 [P] [EXC] Write failing tests for every excuse transition, target, race, and deadlock retry in `backend/internal/attendance/excuse_test.go` and `backend/tests/integration/`
-- [ ] T048 [EXC] Add `backend/migrations/000026_attendance_excuses.up.sql` and `.down.sql`, including the account-closure trigger and notification checks
-- [ ] T049 [EXC] Allow supervisors, forbid self-correction, and return `display_name` in `backend/internal/attendance/`
-- [ ] T050 [EXC] Implement submit, edit, list, read, and decide in `backend/internal/attendance/excuse_service.go`, its repository, queries, and handler
-- [ ] T051 [EXC] Apply earlier approvals on the first finalization only in `backend/internal/attendance/`
-- [ ] T052 [EXC] Add both notification types, eligibility checks, and transaction wrapping in `backend/internal/notifications/` and `backend/cmd/api/main.go`
-- [ ] T053 [EXC] Add the caller's role, schedule identity, and excuse status to calendar items in `backend/internal/scheduling/`
+- [X] T070 [EXC] Before T046, merge the phase 5 contract into `docs/contracts/openapi.yaml`: excuse paths and schemas, attendance `display_name` and supervisor correction, the calendar fields, and the two notification types; run `make api-lint`
+- [X] T046 [P] [EXC] Write failing tests for supervisor correction, self-correction, and names in `backend/internal/attendance/`
+- [X] T047 [P] [EXC] Write failing tests for every excuse transition, target, race, and deadlock retry in `backend/internal/attendance/excuse_test.go` and `backend/tests/integration/`
+- [X] T048 [EXC] Add `backend/migrations/000026_attendance_excuses.up.sql` and `.down.sql`, including the account-closure trigger and notification checks
+- [X] T049 [EXC] Allow supervisors, forbid self-correction, and return `display_name` in `backend/internal/attendance/`
+- [X] T050 [EXC] Implement submit, edit, list, read, and decide in `backend/internal/attendance/excuse_service.go`, its repository, queries, and handler
+- [X] T051 [EXC] Apply earlier approvals on the first finalization only in `backend/internal/attendance/`
+- [X] T052 [EXC] Add both notification types, eligibility checks, and transaction wrapping in `backend/internal/notifications/` and `backend/cmd/api/main.go`
+- [X] T053 [EXC] Add the caller's role, schedule identity, and excuse status to calendar items in `backend/internal/scheduling/`
+  - Evidence for T046–T053, local PostgreSQL 16, 2026-12-20: unit, contract, and integration suites pass; `make coverage` reports 81.76%. Migration `000026` goes up, down, and up on an empty schema and on one with data.
+  - The excuse tests are in `backend/tests/integration/attendance_excuses_*_test.go`. Each key access, state, and lock rule was broken once, and a test failed each time.
+  - Excuse writes lock the circle before the session, as ADR-011 now requires for session start.
+- [ ] Follow-up to T050, after this branch and the session lock changes (`claude/archive-live-followup`) meet: retry member removal, role change, and account closure once when a deadlock (`40P01`) cancels them
+- [ ] Release rule for T048: run `000026` before deploying this backend, because ending a session reads the excuse tables
 - [ ] T054 [P] [EXC] Write failing Flutter tests for the excuse form, review screen, calendar action, and named attendance rows under `mobile/test/widget/`
 - [ ] T055 [EXC] Build the excuse form and review screens in `mobile/lib/features/attendance/`, with calendar, circle, and notification entries
 - [ ] T056 [EXC] Open attendance correction to supervisors and show names and session dates in `mobile/lib/features/attendance/` and `mobile/lib/features/circles/`

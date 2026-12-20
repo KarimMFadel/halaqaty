@@ -52,6 +52,12 @@ FROM schedules
 WHERE circle_id = $1::uuid
 ORDER BY created_at, id`
 
+const listSchedulesByIDQuery = `
+SELECT id::text, circle_id::text, created_by::text, current_version,
+	stopped_from_local_date, created_at, updated_at
+FROM schedules
+WHERE id = ANY($1::uuid[])`
+
 const bumpScheduleVersionQuery = `
 UPDATE schedules
 SET current_version = current_version + 1, updated_at = NOW()

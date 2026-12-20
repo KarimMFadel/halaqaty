@@ -665,6 +665,7 @@ func TestScheduleHandler_ChangeScheduleOccurrence(t *testing.T) {
 					EndsAt:            start.Add(30 * time.Minute),
 					Timezone:          "Asia/Riyadh",
 					Cancelled:         true,
+					ViewerRole:        "supervisor",
 				}, nil
 			},
 		}
@@ -684,6 +685,7 @@ func TestScheduleHandler_ChangeScheduleOccurrence(t *testing.T) {
 		if captured.Cancelled == nil || !*captured.Cancelled {
 			t.Fatalf("cancel flag: %+v", captured.Cancelled)
 		}
+		calendarContractItemFields(t, rec.Body.Bytes(), "supervisor", contractScheduleID)
 		body := decodeContractBody(t, rec)
 		if body["occurrence_key"] != contractScheduleID+":2030-01-02" {
 			t.Fatalf("occurrence_key: %v", body["occurrence_key"])

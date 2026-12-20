@@ -288,6 +288,7 @@ type OccurrenceView struct {
 	Timezone          string
 	SessionID         *string
 	Cancelled         bool
+	ViewerRole        string
 }
 
 // OccurrenceView returns the calendar projection of one logical occurrence to
@@ -297,7 +298,8 @@ type OccurrenceView struct {
 func (s *ScheduleService) OccurrenceView(ctx context.Context, circleID, scheduleID, actorID string, original time.Time) (OccurrenceView, error) {
 	var view OccurrenceView
 	err := s.repo.withTx(ctx, func(q dbQuerier) error {
-		if _, err := RequireCircleRead(ctx, q, circleID, actorID); err != nil {
+		access, err := RequireCircleRead(ctx, q, circleID, actorID)
+		if err != nil {
 			return err
 		}
 		repo := &Repository{tx: q}
@@ -362,6 +364,7 @@ func (s *ScheduleService) OccurrenceView(ctx context.Context, circleID, schedule
 			Timezone:          resolved.Timezone,
 			SessionID:         sessionID,
 			Cancelled:         exception.CancelledAt != nil,
+			ViewerRole:        access.Role,
 		}
 		return nil
 	})

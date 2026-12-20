@@ -40,7 +40,7 @@ The new paired migration must have a down path that refuses to restore `NOT NULL
 
 ## Account-closure amendment (2026-12-20)
 
-Proposed in [ADR-035](../../docs/engineering/architecture/adr/ADR-035-account-closure-states-and-circle-transfer.md). One new migration pair takes the next free number, `000030` today. It replaces the state rules of the amendment above.
+Accepted in [ADR-035](../../docs/engineering/architecture/adr/ADR-035-account-closure-states-and-circle-transfer.md). One new migration pair takes the next free number, `000030` today. It replaces the state rules of the amendment above.
 
 ### `users`
 

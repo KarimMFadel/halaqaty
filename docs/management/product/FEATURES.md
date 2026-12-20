@@ -105,7 +105,7 @@ and final gate/review evidence; see the [validation report](../../../specs/001-a
 - [ ] User profile: display name, avatar (stored in MinIO), bio (optional), preferred language
 - [ ] Password reset via email (not built; OQ-059)
 - [ ] Account deletion after recent Firebase reauthentication: invalidate every backend session, remove the Firebase identity and non-retained personal profile data, and preserve authorized teaching history with display-name attribution. This batch serves accounts with no active teacher/supervisor role or owned active circle. Manager deletion waits for the circle transfer-or-archive flow (OQ-006) and F-008 member notifications.
-- [ ] Account deactivation without a time limit, and 30 days to undo a deletion before personal data, the person's messages, and their name are erased, unless a teacher chooses to leave their name for the isnad (OQ-056). Includes circle transfer or archiving for owners (OQ-006). Planned as Phases 9–14 of [F-001](../../../specs/001-auth-roles-profile/tasks.md); waits for approval of ADR-035
+- [ ] Account deactivation without a time limit, and 30 days to undo a deletion before personal data, the person's messages, and their name are erased, unless a teacher chooses to leave their name for the isnad (OQ-056). Includes circle transfer or archiving for owners (OQ-006). Planned as Phases 9–14 of [F-001](../../../specs/001-auth-roles-profile/tasks.md), under ADR-035; not built yet
 - [ ] Device token registration for FCM push notifications
 
 

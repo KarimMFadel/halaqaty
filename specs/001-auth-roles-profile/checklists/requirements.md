@@ -59,9 +59,9 @@ This review covers US4–US8, FR-014–FR-059, and SC-005–SC-011. It replaces 
 - [x] Store rules were checked on the official pages. Gaps are release conditions RC-001–RC-005.
 - [x] No clarification markers remain.
 - [x] Every requirement maps to a task, and every task names a file, document, or gate.
-- [ ] Karim accepts ADR-035 and the constitution change (T091).
+- [x] Karim accepted ADR-035 and the constitution change on 2026-12-20 (T091).
 - [ ] Karim approves the screen briefs (T092).
 
-**Readiness**: Planned. Implementation must not start before T091.
+**Readiness**: Ready for implementation. Screens wait for T092.
 
-**Analysis (2026-12-20)**: FR-014–FR-059, SC-005–SC-011, and CQ1–CQ32 all map to tasks T091–T144, and the dependencies have no cycle. The contract passes the Spectral error check and internal links resolve. Open conflict: the constitution's account-deletion rule contradicts OQ-006 until T091. The lock design is unproved until T113.
+**Analysis (2026-12-20)**: FR-014–FR-059, SC-005–SC-011, and CQ1–CQ32 all map to tasks T091–T144, and the dependencies have no cycle. The contract passes the Spectral error check and internal links resolve. The lock design is unproved until T113.

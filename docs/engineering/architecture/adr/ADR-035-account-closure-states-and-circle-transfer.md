@@ -1,8 +1,8 @@
 # ADR-035: Account Closure States and Circle Ownership Transfer
 
-**Status:** Proposed. Karim approved the product rules on 2026-12-20 (OQ-006, OQ-056). The schema, the constitution change, and implementation wait for his acceptance of this ADR.
+**Status:** Accepted by Karim on 2026-12-20, with the constitution change (1.5.0). Not implemented yet.
 **Date:** 2026-12-20
-**Amends when accepted:** ADR-024, ADR-027, ADR-011, ADR-021, ADR-029, and one frozen rule in the constitution
+**Amends:** ADR-024, ADR-027, ADR-011, ADR-021, ADR-029, and one frozen rule in the constitution
 
 ## Context
 
@@ -28,7 +28,7 @@ The [F-001 plan](../../../../specs/001-auth-roles-profile/plan.md) and [data mod
 
 ## Constitution change
 
-The frozen rule "Circle on account deletion: Archived. Members notified. Teacher must designate supervisor first." becomes: "Each owned active circle is transferred to a teacher or supervisor who accepts, or archived with its members notified. No closure while one has an active session." This raises the constitution to the next minor version.
+The frozen rule "Circle on account deletion: Archived. Members notified. Teacher must designate supervisor first." becomes: "Each owned active circle is transferred to a teacher or supervisor who accepts, or archived with its members notified. No closure while one has an active session." The constitution becomes version 1.5.0.
 
 ## Consequences
 

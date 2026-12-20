@@ -258,7 +258,7 @@ Run in parallel: `T062`, `T063`, `T064`, `T066`, `T067`, `T068`
 
 **Checkpoint**: The schema is upgraded, and no worker can erase a deactivated account.
 
-- [ ] T091 Get Karim's acceptance of ADR-035 and its constitution change. Then set ADR-035 to Accepted and amend the frozen rule in `.specify/memory/constitution.md`. **Blocks every task below.**
+- [X] T091 Get Karim's acceptance of ADR-035 and its constitution change. Then set ADR-035 to Accepted and amend the frozen rule in `.specify/memory/constitution.md`. **Blocks every task below.** Evidence (2026-12-20): Karim accepted both; constitution 1.5.0.
 - [ ] T092 Write UX and UI briefs for the closure, settle, restore, and transfer-request screens, the name question, the sign-up notice, and the "deleted user" label, in Arabic and English, and get Karim's approval. Save them in `specs/001-auth-roles-profile/evidence/`. Blocks T106, T111, T121, T122, T141, T143, T144.
 - [ ] T093 Write migration tests in `backend/migrations/`: fresh schema, upgrade with old closed accounts, the four allowed states, the excuse trigger, message, note, reason, and transfer constraints, the dropped digest, and refusal of the down migration (CQ23).
 - [ ] T094 Add the next free migration pair in `backend/migrations/` as specified in `data-model.md`. Do not edit `000026_attendance_excuses.up.sql`. Dep: T091, T093.

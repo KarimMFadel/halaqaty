@@ -105,7 +105,7 @@ The original plan above remains the record for US1–US3. This additive design i
 
 ## Account-closure amendment (2026-12-20)
 
-**Spec**: US4–US8, FR-014–FR-059. **Design record**: [ADR-035](../../docs/engineering/architecture/adr/ADR-035-account-closure-states-and-circle-transfer.md) (proposed). **Status**: planned, not implemented.
+**Spec**: US4–US8, FR-014–FR-059. **Design record**: [ADR-035](../../docs/engineering/architecture/adr/ADR-035-account-closure-states-and-circle-transfer.md) (accepted). **Status**: planned, not implemented.
 
 This section replaces the closure, manager, and retry design of the 2026-09-26 amendment above. That text still describes the running code.
 
@@ -126,7 +126,7 @@ Go 1.26, PostgreSQL through `pgx`, Firebase Admin SDK, MinIO behind the F-018 st
 | IV Security | Pass. Firebase proves identity only. PostgreSQL decides state, ownership, and roles. |
 | VI Tests | Pass. Tests come first; migrations run on a fresh schema and an upgraded one. |
 | VII Scope | Pass. One table and a few columns. No job table and no flag mechanism. |
-| Frozen rule "Circle on account deletion" | **Open gate.** The constitution still says "Archived. Members notified. Teacher must designate supervisor first." OQ-006 replaced this. T091 amends it after Karim accepts ADR-035. No implementation starts before that. |
+| Frozen rule on circles at account closure | Pass. Constitution 1.5.0 matches OQ-006. Karim accepted it with ADR-035 on 2026-12-20. |
 
 ### Closing transaction
 

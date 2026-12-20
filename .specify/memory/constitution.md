@@ -161,7 +161,7 @@ These are final decisions. Do not re-open or work around them during implementat
 | Mushaf audio playback | No in MVP. Mushaf is reading-only. Deferred to P2. |
 | Monthly email reports | No in MVP. Manual PDF export only. |
 | AI / Tajweed analysis | Fully deferred. Not until recording is unblocked. |
-| Circle on account deletion | Archived. Members notified. Teacher must designate supervisor first. |
+| Circle on account closure | Each owned active circle is transferred to a teacher or supervisor who accepts, or archived with its members notified. No closure while one has an active session (ADR-035). |
 
 For full rationale, see `docs/management/product/MVP_DECISION_REGISTER.md`.
 
@@ -183,4 +183,6 @@ All Copilot agents must verify constitutional compliance before generating code.
 
 **Amendment 1.4.0 (2026-12-20)**: Deferred building the feature flag mechanism until the first feature that needs it. Accepted through ADR-032 by Karim.
 
-**Version**: 1.4.0 | **Ratified**: 2026-04-26 | **Last Amended**: 2026-12-20
+**Amendment 1.5.0 (2026-12-20)**: Replaced naming a supervisor before account deletion with an accepted ownership transfer or archiving. Accepted through ADR-035 by Karim.
+
+**Version**: 1.5.0 | **Ratified**: 2026-04-26 | **Last Amended**: 2026-12-20

@@ -146,8 +146,10 @@ void main() {
     ));
     await tester.runAsync(() async {
       final deadline = DateTime.now().add(const Duration(seconds: 30));
-      while (container.read(authControllerProvider).status !=
-              AuthStatus.unauthenticated &&
+      // The app shows the signed-out state first, then signs out of Firebase.
+      while ((container.read(authControllerProvider).status !=
+                  AuthStatus.unauthenticated ||
+              FirebaseAuth.instance.currentUser != null) &&
           container.read(profileControllerProvider).errorMessage == null &&
           DateTime.now().isBefore(deadline)) {
         await Future<void>.delayed(const Duration(milliseconds: 100));

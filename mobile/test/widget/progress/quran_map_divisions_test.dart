@@ -41,7 +41,7 @@ void main() {
 
     expect(
         server.requestsTo(_divisions).single.queryParameters, {'level': 'juz'});
-    expect(_in(1, 'جزء 1، الم'), findsOneWidget);
+    expect(_in(1, 'جزء 1، الفاتحة'), findsOneWidget);
     expect(_in(1, '50 من 200 آية، 25%'), findsOneWidget);
     expect(_in(2, '199 من 200 آية، 99%'), findsOneWidget);
     expect(find.byKey(const Key('surahTile-1')), findsNothing);
@@ -58,7 +58,7 @@ void main() {
     expect(
       tester.getSemantics(_row(1)),
       isSemantics(
-        label: 'Juz 1 · \u2068الم\u2069\n50 of 200 Ayahs · 25%',
+        label: 'Juz 1 · \u2068الفاتحة\u2069\n50 of 200 Ayahs · 25%',
         isButton: false,
         hasTapAction: false,
       ),

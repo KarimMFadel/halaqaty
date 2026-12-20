@@ -11,7 +11,7 @@ void main() {
       final first = divisions.at(DivisionLevel.juz).first;
 
       expect(first.number, 1);
-      expect(first.nameArabic, 'الم');
+      expect(first.nameArabic, 'الفاتحة');
       expect(first.range, (surahId: 1, fromAyah: 1, toSurahId: 2, toAyah: 141));
     });
 

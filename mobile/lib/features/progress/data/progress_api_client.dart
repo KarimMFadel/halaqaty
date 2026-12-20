@@ -80,8 +80,8 @@ class ProgressApiClient {
     return QuranDivisions.fromJson(body);
   }
 
-  /// The server sends an empty list until its division boundaries are added.
-  /// That is a failure to load, not a Quran without divisions.
+  /// An empty list means that the server's boundaries are missing. That is a
+  /// failure to load, not a Quran without divisions.
   static void _requireDivisions(Object? divisions) {
     if (divisions case []) {
       throw const FormatException('The server has no division boundaries.');

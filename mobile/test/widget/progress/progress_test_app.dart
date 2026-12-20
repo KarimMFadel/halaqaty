@@ -369,7 +369,7 @@ int _lastJuzRub(int surah) => switch (surah) {
 final juzNames = [
   for (var number = 1; number <= 30; number++)
     switch (number) {
-      1 => 'الم',
+      1 => 'الفاتحة',
       30 => 'عم',
       _ => 'اسم الجزء $number',
     }

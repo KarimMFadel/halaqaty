@@ -645,7 +645,7 @@ void main() {
       final fixture = await openDivisions(tester, FakeProgressServer());
       await tester.enterText(find.byKey(const Key('menuSearch')), '30');
       await tester.pumpAndSettle();
-      expect(visibleText('جزء 1، الم'), findsNothing);
+      expect(visibleText('جزء 1، الفاتحة'), findsNothing);
       expect(visibleText('النبأ 1 – الناس 6'), findsOneWidget);
       await chooseInOpenMenu(tester, 'جزء 30، عم');
 
@@ -685,7 +685,7 @@ void main() {
 
       works = true;
       await tap(tester, find.byKey(const Key('progressRetry')));
-      expect(visibleText('جزء 1، الم'), findsOneWidget);
+      expect(visibleText('جزء 1، الفاتحة'), findsOneWidget);
       expect(find.text('يمكنك اختيار السورة والآيات.'), findsNothing);
 
       await tap(tester, unit('surah'));
@@ -709,7 +709,7 @@ void main() {
 
       hasBoundaries = true;
       await tap(tester, find.byKey(const Key('progressRetry')));
-      expect(visibleText('جزء 1، الم'), findsOneWidget);
+      expect(visibleText('جزء 1، الفاتحة'), findsOneWidget);
     });
 
     testWidgets('loaded divisions open again without a connection',
@@ -723,7 +723,7 @@ void main() {
       online = false;
       await tap(tester, unit('juz'));
 
-      expect(visibleText('جزء 1، الم'), findsOneWidget);
+      expect(visibleText('جزء 1، الفاتحة'), findsOneWidget);
     });
 
     for (final direction in TextDirection.values) {

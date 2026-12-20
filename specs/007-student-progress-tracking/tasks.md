@@ -139,7 +139,8 @@
 - [X] T079 [RNG] Add the Surah list, the end Surah, the whole-division choice, and the shared dialog frame with the microphone control in `mobile/lib/features/sessions/`
 - [X] T080 [RNG] Add the editable recited range to both completion forms: the dialog in `session_room_screen.dart` and `QueueGradingPanel`
 - [X] T081 [RNG] Show both ends in the queue, history, and details in `mobile/lib/features/sessions/` and `mobile/lib/features/progress/`
-- [ ] T082 [RNG] Get Karim's approval of the updated screens. `JOURNEY.md` and `JOURNEY_AR.md` need no change: T-13 already records the recited Surah and Ayah range
+- [X] T082 [RNG] Get Karim's approval of the updated screens. `JOURNEY.md` and `JOURNEY_AR.md` need no change: T-13 already records the recited Surah and Ayah range
+  - Evidence: Karim approved the new menus on 2026-12-20. The screens still need a check on a device with the real backend
 
 ## Phase 7: Final verification
 

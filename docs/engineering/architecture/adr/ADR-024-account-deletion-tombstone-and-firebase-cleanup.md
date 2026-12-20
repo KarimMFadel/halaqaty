@@ -33,12 +33,13 @@ Karim explicitly replaced his personal manual review for the F-008 manager-closu
 
 ### Amendment 2026-12-20: reactivation period and circle transfer
 
-Karim approved two changes. The decision register holds the rules (OQ-056 and OQ-006).
+Karim approved three changes. The decision register holds the rules (OQ-056 and OQ-006).
 
 - Personal data and the Firebase identity are erased 30 days after closure instead of at once, and the person can reactivate the account before then.
+- Deactivation is a separate choice with no time limit and no erasure.
 - A manager settles every owned active circle by an accepted ownership transfer or by archiving it. This replaces the 2026-11-29 supervisor selection.
 
-Neither is implemented or designed. Until a later amendment designs them, the immediate erasure above describes the running system and manager closure stays disabled.
+None is implemented or designed. Until a later amendment designs them, the immediate erasure above describes the running system and manager closure stays disabled.
 
 ## Schema and rollout
 

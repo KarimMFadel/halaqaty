@@ -104,7 +104,7 @@ and final gate/review evidence; see the [validation report](../../../specs/001-a
 - [ ] User profile: display name, avatar (stored in MinIO), bio (optional), preferred language
 - [ ] Password reset via email
 - [ ] Account deletion after recent Firebase reauthentication: invalidate every backend session, remove the Firebase identity and non-retained personal profile data, and preserve authorized teaching history with display-name attribution. This batch serves accounts with no active teacher/supervisor role or owned active circle. Manager deletion waits for the circle transfer-or-archive flow (OQ-006) and F-008 member notifications.
-- [ ] 30-day reactivation after account closure, with personal data erased afterwards (OQ-056)
+- [ ] Account deactivation without a time limit, and 30 days to undo a deletion before personal data is erased (OQ-056)
 - [ ] Device token registration for FCM push notifications
 
 

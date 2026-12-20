@@ -13,7 +13,7 @@ WHERE id = $1`
 // listPassesQuery orders by queue entry, not record ID, because data-model.md
 // breaks status ties that way.
 const listPassesQuery = scopedCTEs + `
-SELECT surah_id, from_ayah, to_ayah, type, grade, completed_at
+SELECT surah_id, from_ayah, to_ayah, type, completed_at
 FROM recitation_parts
 WHERE $5::int IS NULL OR surah_id = $5
 ORDER BY completed_at DESC, queue_entry_id DESC`

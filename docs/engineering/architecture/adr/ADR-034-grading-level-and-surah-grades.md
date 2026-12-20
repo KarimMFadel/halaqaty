@@ -34,7 +34,7 @@ The migration takes the next free number. Its down migration refuses to run whil
 
 ## Surah status
 
-Karim decided on 2026-12-20 that a grade never sets a Surah's status to "needs revision"; only a current teacher's assessment does. So a Surah finished over several turns with different grades needs no combined grade: each grade stays on its recitation, the Surah shows its coverage, and at 100% the app suggests an assessment. The change is one condition in `surahStatus` (`backend/internal/progress/calculations.go`) and does not depend on the new table.
+Karim decided on 2026-12-20 that a grade never sets a Surah's status to "needs revision"; only a current teacher's assessment does. So a Surah finished over several turns with different grades needs no combined grade: each grade stays on its recitation, the Surah shows its coverage, and at 100% the app suggests an assessment. This is built, in `surahStatus` (`backend/internal/progress/calculations.go`), and does not depend on the new table.
 
 ## Open point (Karim)
 

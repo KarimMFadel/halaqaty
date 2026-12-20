@@ -575,6 +575,7 @@ components:
     RecitationType: { type: string, enum: [new_memorization, revision, old_revision, test] }
     SurahStatus:
       type: string
+      description: "`needs_recap` comes only from a teacher's assessment; a weak grade does not change the status."
       enum: [memorized, in_revision, needs_recap, in_progress, not_started]
     AssessmentOutcome: { type: string, enum: [memorized, needs_revision, deferred] }
     AttendanceStatus: { type: string, enum: [present, late, absent, excused] }

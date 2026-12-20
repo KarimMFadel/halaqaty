@@ -349,7 +349,7 @@ func TestQuranMap_CombinesAndFiltersCircles(t *testing.T) {
 	recite(one, 2, 10, "revision", january.Add(time.Minute))
 	recite(one, 114, 6, "test", january)
 	// Corrected in April, but still older than the March recitation.
-	old := recite(one, 3, 5, "revision", january)
+	old := recite(one, 3, 5, "new_memorization", january)
 	recite(two, 3, 5, "revision", march)
 	f.Regrade(old, "repeat", march.AddDate(0, 1, 0))
 	f.Assess(first, student, teacher, 1, "memorized", march)
@@ -370,7 +370,7 @@ func TestQuranMap_CombinesAndFiltersCircles(t *testing.T) {
 	if want := []progress.SurahStatus{progress.StatusNeedsRecap, progress.StatusMemorized, progress.StatusNeedsRecap}; !reflect.DeepEqual(statuses, want) {
 		t.Fatalf("assessed Surah combined/first/second = %v, want %v", statuses, want)
 	}
-	if combined[2].Status != progress.StatusInRevision || inFirst[2].Status != progress.StatusNeedsRecap {
+	if combined[2].Status != progress.StatusInRevision || inFirst[2].Status != progress.StatusInProgress {
 		t.Fatalf("corrected January grade: combined %s, first circle %s", combined[2].Status, inFirst[2].Status)
 	}
 }

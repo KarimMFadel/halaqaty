@@ -14,7 +14,6 @@ const staleAfter = 30 * 24 * time.Hour
 type pass struct {
 	Range       AyahRange
 	Type        queue.RoundType
-	Grade       *queue.Grade
 	CompletedAt time.Time
 }
 
@@ -95,7 +94,8 @@ func latestRevision(passes []pass) *pass {
 }
 
 // surahStatus lets a teacher's decision stand until a newer decision, whatever
-// the student recites afterwards.
+// the student recites afterwards. A weak grade describes only its recitation, so
+// only a teacher marks a Surah as needing revision.
 func surahStatus(standing *decision, revision *pass) SurahStatus {
 	if standing != nil {
 		if standing.Outcome == OutcomeMemorized {
@@ -105,9 +105,6 @@ func surahStatus(standing *decision, revision *pass) SurahStatus {
 	}
 	if revision == nil {
 		return StatusNotStarted
-	}
-	if revision.Grade != nil && (*revision.Grade == queue.GradeNeedsReview || *revision.Grade == queue.GradeRepeat) {
-		return StatusNeedsRecap
 	}
 	if revision.Type == queue.RoundTypeRevision || revision.Type == queue.RoundTypeOldRevision {
 		return StatusInRevision

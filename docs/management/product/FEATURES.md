@@ -535,7 +535,7 @@ Owns student session history, recitation history, the Quran Map, progress summar
 | 🟢 | `memorized` | محفوظ | A current teacher explicitly approved memorization; never derived from grades or coverage |
 | 🟢⚠️ | `memorized_stale` | محفوظ · يحتاج مراجعة | `memorized` + no revision in last **30 days** |
 | 🔵 | `in_revision` | قيد المراجعة | Not teacher-approved as memorized; latest record = `revision` or `old_revision` |
-| 🟡 | `needs_recap` | يحتاج مراجعة | A current teacher marked needs revision (Karim, 2026-12-20; the code still also uses a weak latest grade) |
+| 🟡 | `needs_recap` | يحتاج مراجعة | A current teacher marked needs revision (Karim, 2026-12-20); never derived from a grade |
 | 🟠 | `in_progress` | جزئي / قيد الحفظ | Has records but none match above |
 | ⚪ | `not_started` | لم يُبدأ | No records |
 

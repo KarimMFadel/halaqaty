@@ -285,7 +285,7 @@ func listPasses(ctx context.Context, tx pgx.Tx, scope Scope, surahID *int) (map[
 	}
 	rows, err := queryRows(ctx, tx, scope, listPassesQuery, func(row pgx.CollectableRow) (surahPass, error) {
 		var p surahPass
-		err := row.Scan(&p.surahID, &p.Range.FromAyah, &p.Range.ToAyah, &p.Type, &p.Grade, &p.CompletedAt)
+		err := row.Scan(&p.surahID, &p.Range.FromAyah, &p.Range.ToAyah, &p.Type, &p.CompletedAt)
 		return p, err
 	}, surahID)
 	if err != nil {

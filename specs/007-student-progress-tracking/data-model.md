@@ -72,7 +72,7 @@ Former staff see a recitation when `completed_at`, an attendance row when `final
 **Surah status**, first match wins:
 
 1. Latest `memorized` or `needs_revision` assessment in scope: `memorized`, or `needs_recap` for needs revision. `deferred` is kept in history but does not change status. A teacher's decision stands until a newer assessment; later recitations do not replace it.
-2. Latest non-`test` recitation by `(completed_at, queue_entry_id)`: `needs_recap` for `needs_review` or `repeat`; `in_revision` for `revision` or `old_revision`; otherwise `in_progress`.
+2. Latest non-`test` recitation by `(completed_at, queue_entry_id)`: `in_revision` for `revision` or `old_revision`; otherwise `in_progress`. Its grade does not matter: a weak grade stays on its recitation.
 3. `not_started`. Coverage can still be above zero when only `test` recitations exist.
 
 **Last revision:** for a memorized Surah, the later of its approval and its latest non-`test` recitation, with which one it was. With no recitation, the approval date decides alone.

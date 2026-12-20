@@ -148,7 +148,7 @@ func TestLongRange_LaterTurnDecidesOnlyItsOwnSurahs(t *testing.T) {
 	w.recite(5, testsupport.Recitation{Surah: 78, From: 1, ToSurah: 80, To: 42, Type: "revision", Grade: "repeat"})
 	w.recite(4, testsupport.Recitation{Surah: 79, From: 1, To: 5, Type: "new_memorization", Grade: "good"})
 	got := describeSurahs(readProgress[progress.QuranMap](t, w.progressAPI, w.student, "/students/me/progress"))
-	if want := []string{"78 needs_recap 40/40 x1", "79 in_progress 46/46 x2", "80 needs_recap 42/42 x1"}; !reflect.DeepEqual(got, want) {
+	if want := []string{"78 in_revision 40/40 x1", "79 in_progress 46/46 x2", "80 in_revision 42/42 x1"}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("map = %v, want %v", got, want)
 	}
 }
@@ -174,7 +174,7 @@ func TestLongRange_FormerStaffCutoffAppliesBeforeTheSplit(t *testing.T) {
 	w.recite(5, testsupport.Recitation{Surah: 79, From: 1, ToSurah: 82, To: 19, Type: "revision", Grade: "good"})
 	w.Regrade(early, "repeat", w.daysBefore(2))
 
-	// The later turn is hidden in every Surah, and the later grade moves none.
+	// The later turn is hidden in every Surah.
 	got := describeSurahs(readProgress[progress.QuranMap](t, w.progressAPI, former, w.path("")))
 	if want := []string{"78 in_revision 40/40 x1", "79 in_revision 46/46 x1", "80 in_revision 42/42 x1"}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("former staff map = %v, want %v", got, want)
@@ -187,7 +187,7 @@ func TestLongRange_FormerStaffCutoffAppliesBeforeTheSplit(t *testing.T) {
 		t.Fatalf("former staff insights = %+v, want none", rows)
 	}
 	got = describeSurahs(readProgress[progress.QuranMap](t, w.progressAPI, w.teacher, w.path("")))
-	if want := []string{"78 needs_recap 40/40 x1", "79 in_revision 46/46 x2", "80 in_revision 42/42 x2", "81 in_revision 29/29 x1", "82 in_revision 19/19 x1"}; !reflect.DeepEqual(got, want) {
+	if want := []string{"78 in_revision 40/40 x1", "79 in_revision 46/46 x2", "80 in_revision 42/42 x2", "81 in_revision 29/29 x1", "82 in_revision 19/19 x1"}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("teacher map = %v, want %v", got, want)
 	}
 }

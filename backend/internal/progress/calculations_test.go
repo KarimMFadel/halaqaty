@@ -12,8 +12,6 @@ var testNow = time.Date(2026, 4, 1, 12, 0, 0, 0, time.UTC)
 
 func daysAgo(days int) time.Time { return testNow.AddDate(0, 0, -days) }
 
-func gradePtr(grade queue.Grade) *queue.Grade { return &grade }
-
 func TestMergeRanges(t *testing.T) {
 	cases := []struct {
 		name string
@@ -38,8 +36,8 @@ func TestMergeRanges(t *testing.T) {
 
 // Passes and decisions are newest first, as the queries return them.
 func TestSummarizeSurah_Status(t *testing.T) {
-	recited := func(days int, kind queue.RoundType, grade *queue.Grade) pass {
-		return pass{Range: AyahRange{1, 3}, Type: kind, Grade: grade, CompletedAt: daysAgo(days)}
+	recited := func(days int, kind queue.RoundType) pass {
+		return pass{Range: AyahRange{1, 3}, Type: kind, CompletedAt: daysAgo(days)}
 	}
 	decided := func(days int, outcome AssessmentOutcome) decision {
 		return decision{Outcome: outcome, AssessedAt: daysAgo(days)}
@@ -51,19 +49,17 @@ func TestSummarizeSurah_Status(t *testing.T) {
 		want      SurahStatus
 	}{
 		{"no records", nil, nil, StatusNotStarted},
-		{"only a test recitation", []pass{recited(1, queue.RoundTypeTest, gradePtr(queue.GradeExcellent))}, nil, StatusNotStarted},
-		{"new memorization", []pass{recited(1, queue.RoundTypeNewMemorization, gradePtr(queue.GradeGood))}, nil, StatusInProgress},
-		{"ungraded revision", []pass{recited(1, queue.RoundTypeRevision, nil)}, nil, StatusInRevision},
-		{"old revision", []pass{recited(1, queue.RoundTypeOldRevision, nil)}, nil, StatusInRevision},
-		{"needs review", []pass{recited(1, queue.RoundTypeRevision, gradePtr(queue.GradeNeedsReview))}, nil, StatusNeedsRecap},
-		{"repeat", []pass{recited(1, queue.RoundTypeNewMemorization, gradePtr(queue.GradeRepeat))}, nil, StatusNeedsRecap},
-		{"newest recitation decides", []pass{recited(1, queue.RoundTypeRevision, gradePtr(queue.GradeGood)), recited(9, queue.RoundTypeRevision, gradePtr(queue.GradeRepeat))}, nil, StatusInRevision},
-		{"newest test is ignored", []pass{recited(1, queue.RoundTypeTest, gradePtr(queue.GradeRepeat)), recited(9, queue.RoundTypeRevision, nil)}, nil, StatusInRevision},
-		{"memorized survives a repeat grade", []pass{recited(1, queue.RoundTypeRevision, gradePtr(queue.GradeRepeat))}, []decision{decided(5, OutcomeMemorized)}, StatusMemorized},
-		{"needs revision survives a good recitation", []pass{recited(1, queue.RoundTypeRevision, gradePtr(queue.GradeExcellent))}, []decision{decided(5, OutcomeNeedsRevision)}, StatusNeedsRecap},
+		{"only a test recitation", []pass{recited(1, queue.RoundTypeTest)}, nil, StatusNotStarted},
+		{"new memorization", []pass{recited(1, queue.RoundTypeNewMemorization)}, nil, StatusInProgress},
+		{"revision", []pass{recited(1, queue.RoundTypeRevision)}, nil, StatusInRevision},
+		{"old revision", []pass{recited(1, queue.RoundTypeOldRevision)}, nil, StatusInRevision},
+		{"newest recitation decides", []pass{recited(1, queue.RoundTypeRevision), recited(9, queue.RoundTypeNewMemorization)}, nil, StatusInRevision},
+		{"newest test is ignored", []pass{recited(1, queue.RoundTypeTest), recited(9, queue.RoundTypeRevision)}, nil, StatusInRevision},
+		{"memorized survives a later recitation", []pass{recited(1, queue.RoundTypeRevision)}, []decision{decided(5, OutcomeMemorized)}, StatusMemorized},
+		{"needs revision survives a later recitation", []pass{recited(1, queue.RoundTypeRevision)}, []decision{decided(5, OutcomeNeedsRevision)}, StatusNeedsRecap},
 		{"newest decision wins", nil, []decision{decided(2, OutcomeNeedsRevision), decided(5, OutcomeMemorized)}, StatusNeedsRecap},
 		{"deferred keeps the earlier decision", nil, []decision{decided(1, OutcomeDeferred), decided(5, OutcomeMemorized)}, StatusMemorized},
-		{"deferred alone changes nothing", []pass{recited(1, queue.RoundTypeRevision, nil)}, []decision{decided(0, OutcomeDeferred)}, StatusInRevision},
+		{"deferred alone changes nothing", []pass{recited(1, queue.RoundTypeRevision)}, []decision{decided(0, OutcomeDeferred)}, StatusInRevision},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

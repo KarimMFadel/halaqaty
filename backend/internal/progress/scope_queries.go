@@ -56,10 +56,10 @@ SELECT a.user_id::text FROM session_attendance a JOIN sessions s ON s.id = a.ses
 // them, for a circle with Juz-long turns, are too many to total. That is why
 // recited Ayahs come from surah_offsets, the Ayahs before each Surah, instead.
 //
-// Each part carries the turn's grade until Karim decides how a weak grade on a
-// long range affects each Surah. To exclude it, make r.grade null in the second
-// half of recitation_parts; to exclude it only from the circle's insight, add
-// "r.to_surah_id IS NULL" to listSurahInsightsQuery over scoped_recitations.
+// Each part carries the turn's grade, which only the circle's weak-Surah insight
+// uses. Karim has not decided whether a weak grade on a long range counts there.
+// To exclude it, add "r.to_surah_id IS NULL" to listSurahInsightsQuery over
+// scoped_recitations.
 //
 // Any change after former staff left hides both the grade and the note: code
 // that keeps no history may have edited either one, so the row cannot prove

@@ -41,7 +41,10 @@
 ### Session 2026-12-20
 
 - Q: Must a round stay inside one Surah? → A: No. A teacher may choose a Surah, Juz, Hizb, Rub', or any start and end Ayah, including in different Surahs. Delivered in the F-007 cycle (XF-007).
-- Q: How is a turn across several Surahs graded? → A: One grade for the student's performance in that turn, not one per Surah. Still open: how a weak grade affects each Surah, whether a recorded range can be corrected later, and confirmation that progress covers only what was recited when the student stops early.
+- Q: How is a turn across several Surahs graded? → A: One grade for the student's performance in that turn, not one per Surah. Progress covers only what was recited when the student stops early.
+- Q: Does a weak grade mark a Surah as needing revision? → A: No. The grade stays on its recitation and Ayahs; only a current teacher's assessment marks the Surah.
+- Q: Can a wrongly recorded range be corrected later? → A: Not in this feature; deferred.
+- Still open: whether a weak grade on a range across Surahs counts for each of them in the circle's Surah insights. Grading by Juz, Hizb, or selected Surahs is approved but designed separately in ADR-034.
 
 ## User Scenarios & Testing *(mandatory)*
 

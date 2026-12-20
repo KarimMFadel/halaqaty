@@ -293,26 +293,24 @@ func TestScope_AttendanceNeverCrossesCirclesForStaff(t *testing.T) {
 
 func TestScope_FormerStaffSeeGradesAsOfTheirDeparture(t *testing.T) {
 	cases := []struct {
-		name          string
-		change        func(w *accessWorld)
-		grade, notes  string
-		updatedAfter  bool
-		formerStatus  progress.SurahStatus
-		currentStatus progress.SurahStatus
+		name         string
+		change       func(w *accessWorld)
+		grade, notes string
+		updatedAfter bool
 	}{
 		{"corrected before leaving", func(w *accessWorld) { w.Regrade(w.earlyID, "repeat", w.cutoff.Add(-time.Hour)) },
-			"repeat", "early note", false, progress.StatusNeedsRecap, progress.StatusNeedsRecap},
+			"repeat", "early note", false},
 		{"grade corrected after leaving", func(w *accessWorld) { w.Regrade(w.earlyID, "repeat", w.cutoff.Add(time.Hour)) },
-			"", "", true, progress.StatusInProgress, progress.StatusNeedsRecap},
+			"", "", true},
 		{"changed later without a history row", func(w *accessWorld) {
 			w.Exec(`UPDATE memorization_progress SET grade = 'repeat', updated_at = $2 WHERE id = $1::uuid`, w.earlyID, w.cutoff.Add(time.Hour))
-		}, "", "", true, progress.StatusInProgress, progress.StatusNeedsRecap},
+		}, "", "", true},
 		{"untracked grade change, then a tracked note correction", func(w *accessWorld) {
 			w.Exec(`UPDATE memorization_progress SET grade = 'repeat' WHERE id = $1::uuid`, w.earlyID)
 			w.Exec(`INSERT INTO recitation_grade_changes (queue_entry_id, previous_grade, new_grade, previous_notes, new_notes, changed_by, changed_at)
 				SELECT queue_entry_id, grade, grade, notes, 'later note', student_id, $2 FROM memorization_progress WHERE id = $1::uuid`, w.earlyID, w.cutoff.Add(time.Hour))
 			w.Exec(`UPDATE memorization_progress SET notes = 'later note', updated_at = $2 WHERE id = $1::uuid`, w.earlyID, w.cutoff.Add(time.Hour))
-		}, "", "", true, progress.StatusInProgress, progress.StatusNeedsRecap},
+		}, "", "", true},
 	}
 	text := func(value *string) string {
 		if value == nil {
@@ -335,13 +333,6 @@ func TestScope_FormerStaffSeeGradesAsOfTheirDeparture(t *testing.T) {
 			}
 			if grade != tc.grade || text(got.Notes) != tc.notes || got.UpdatedAfterAccess != tc.updatedAfter {
 				t.Fatalf("grade %q, notes %q, updated after access %v; want %q, %q, %v", grade, text(got.Notes), got.UpdatedAfterAccess, tc.grade, tc.notes, tc.updatedAfter)
-			}
-			// The status must not reveal a withheld grade.
-			if detail.Surah.Status != tc.formerStatus {
-				t.Fatalf("former staff status = %s, want %s", detail.Surah.Status, tc.formerStatus)
-			}
-			if current := w.quranMap(t, w.scope(t, w.teacher, progress.ViewCircle)).Surahs[0].Status; current != tc.currentStatus {
-				t.Fatalf("current teacher status = %s, want %s", current, tc.currentStatus)
 			}
 		})
 	}

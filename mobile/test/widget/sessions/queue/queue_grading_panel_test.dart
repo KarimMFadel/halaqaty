@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:halaqaty_mobile/core/quran/recitation_range.dart';
 import 'package:halaqaty_mobile/features/sessions/data/queue_api_client.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/queue/queue_grading_panel.dart';
 
@@ -52,6 +53,51 @@ void main() {
     ));
     expect(find.text('Round finalized; grading is read-only'), findsOneWidget);
     expect(find.bySemanticsLabel('Save correction'), findsNothing);
+  });
+
+  testWidgets('completion keeps the round range unless the teacher changes it',
+      (tester) async {
+    final recited = <RecitationRange?>[];
+    await tester.pumpWidget(_panel(
+      direction: TextDirection.ltr,
+      onComplete: (_, __) {},
+      onRecited: recited.add,
+      onCorrect: (_, __, ___) {},
+    ));
+    Future<void> save() async {
+      await tester.ensureVisible(find.bySemanticsLabel('Save grade'));
+      await tester.tap(find.bySemanticsLabel('Save grade'));
+    }
+
+    await tester.tap(find.bySemanticsLabel('Good'));
+    await tester.pump();
+    await save();
+    expect(recited, [null]);
+
+    await tester.tap(find.byKey(const Key('recitedRangeEdit')));
+    await tester.pump();
+    Finder field(String label) => find.descendant(
+        of: find.bySemanticsLabel(label), matching: find.byType(EditableText));
+    await tester.enterText(field('End surah number'), '79');
+    await tester.enterText(field('To ayah'), '20');
+    await tester.pump();
+    await save();
+    expect(recited.last, (surahId: 78, fromAyah: 1, toSurahId: 79, toAyah: 20));
+
+    await tester.enterText(field('To ayah'), '47');
+    await tester.pump();
+    await save();
+    expect(recited, hasLength(2), reason: "An-Nazi'at has 46 Ayahs");
+  });
+
+  testWidgets('correction does not offer the recited range', (tester) async {
+    await tester.pumpWidget(_panel(
+      direction: TextDirection.ltr,
+      entryStatus: 'completed',
+      onComplete: (_, __) {},
+      onCorrect: (_, __, ___) {},
+    ));
+    expect(find.byKey(const Key('recitedRangeEdit')), findsNothing);
   });
 
   testWidgets('correction allows a note without a grade', (tester) async {
@@ -185,6 +231,7 @@ void main() {
 }
 
 Widget _panel({
+  void Function(RecitationRange? recited)? onRecited,
   required TextDirection direction,
   required void Function(String? grade, String? notes) onComplete,
   required void Function(String? grade, String? notes, bool clearNotes)
@@ -199,7 +246,8 @@ Widget _panel({
       home: Directionality(
         textDirection: direction,
         child: Scaffold(
-          body: QueueGradingPanel(
+          body: SingleChildScrollView(
+              child: QueueGradingPanel(
             entry: QueueEntry.fromJson({
               'id': 'entry-1',
               'student_id': 'student-1',
@@ -212,9 +260,18 @@ Widget _panel({
             }),
             gradingRequired: gradingRequired,
             lifecycle: lifecycle,
-            onComplete: onComplete,
+            assignedRange: const (
+              surahId: 78,
+              fromAyah: 1,
+              toSurahId: 114,
+              toAyah: 6
+            ),
+            onComplete: (grade, notes, recited) {
+              onComplete(grade, notes);
+              onRecited?.call(recited);
+            },
             onCorrect: onCorrect,
-          ),
+          )),
         ),
       ),
     );

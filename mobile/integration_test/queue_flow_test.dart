@@ -4,6 +4,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:halaqaty_mobile/core/quran/recitation_range.dart';
 import 'package:halaqaty_mobile/features/circles/data/circle_api_client.dart';
 import 'package:halaqaty_mobile/features/sessions/application/media_session.dart';
 import 'package:halaqaty_mobile/features/sessions/application/microphone_permission.dart';
@@ -15,10 +16,11 @@ import 'package:halaqaty_mobile/features/sessions/data/session_api_client.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/session_room_screen.dart';
 import 'package:integration_test/integration_test.dart';
 
+import '../test/widget/progress/progress_test_app.dart';
+
 const _liveSessionId = 'live-session-1';
 
 /// Bounded wait for dialog/dropdown open-close transitions to finish.
-const _dialogSettle = Duration(milliseconds: 300);
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
@@ -83,7 +85,7 @@ void main() {
 
       // Prepare goes through the round-details dialog, not the controller.
       await tester.tap(find.bySemanticsLabel('Prepare round'));
-      await tester.pump(_dialogSettle);
+      await tester.pumpAndSettle();
       await tester.enterText(_editableWithin('Surah number'), '2');
       await tester.enterText(_editableWithin('To ayah'), '5');
       await tester.pump();
@@ -106,7 +108,7 @@ void main() {
       // Move entry-2 to position 1 through the move dialog while entry-1
       // keeps reciting.
       await _tapVisible(tester, find.bySemanticsLabel('Move student'));
-      await tester.pump(_dialogSettle);
+      await tester.pumpAndSettle();
       expect(find.text('Student B'), findsWidgets);
       await tester.enterText(_editableWithin('New position'), '1');
       await tester.pump();
@@ -120,7 +122,7 @@ void main() {
 
       // Reset goes through the round-details dialog prefilled from the queue.
       await _tapVisible(tester, find.bySemanticsLabel('Reset round'));
-      await tester.pump(_dialogSettle);
+      await tester.pumpAndSettle();
       await tester.tap(find.bySemanticsLabel('Confirm'));
       await _pumpUntil(tester, () => queue.state.queue?.roundNumber == 2);
       expect(queue.state.queue?.lifecycle, 'active');
@@ -170,9 +172,7 @@ void main() {
     await room.join(_liveSessionId);
     await queueController.prepareRound(
       roundType: 'revision',
-      surahId: 2,
-      fromAyah: 1,
-      toAyah: 5,
+      range: (surahId: 2, fromAyah: 1, toSurahId: 2, toAyah: 5),
       gradingRequired: false,
     );
     await queueController.advance();
@@ -192,14 +192,80 @@ void main() {
 
     await queueController.reset(
       roundType: 'revision',
-      surahId: 2,
-      fromAyah: 1,
-      toAyah: 5,
+      range: (surahId: 2, fromAyah: 1, toSurahId: 2, toAyah: 5),
       gradingRequired: false,
     );
     expect(queueController.state.queue!.roundNumber, 2);
     await room.endSession();
     expect(room.state.status, SessionRoomStatus.ended);
+  });
+
+  testWidgets('a round across Surahs, completed where the student stopped',
+      (tester) async {
+    final backend = _QueueFlowBackend();
+    final realtime = _StreamingRealtimeClient();
+    final queue = QueueController(
+      backend,
+      () async => (token: 'token', sessionId: 'backend-session'),
+      realtime: realtime,
+      isManager: true,
+    );
+    final room = SessionRoomController(
+      _QueueFlowSessionApi(),
+      () async => (token: 'token', sessionId: 'backend-session'),
+      _RecordingMediaSession(),
+      realtime: realtime,
+      isModerator: true,
+      queue: queue,
+    );
+    addTearDown(queue.dispose);
+    await room.join(_liveSessionId);
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        sessionRoomControllerProvider(_liveSessionId).overrideWith((_) => room),
+      ],
+      child:
+          const MaterialApp(home: SessionRoomScreen(sessionId: _liveSessionId)),
+    ));
+    await tester.pumpAndSettle();
+    final dialog = find.byType(AlertDialog);
+    Future<void> tap(Finder target) async {
+      await tester.ensureVisible(target);
+      await tester.pumpAndSettle();
+      await tester.tap(target);
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> type(String label, String text) async {
+      final field = find.descendant(
+          of: find.descendant(
+              of: dialog, matching: find.bySemanticsLabel(label)),
+          matching: find.byType(EditableText));
+      await tester.ensureVisible(field);
+      await tester.enterText(field, text);
+      await tester.pumpAndSettle();
+    }
+
+    await tap(find.bySemanticsLabel('Prepare round'));
+    await type('Surah number', '78');
+    await type('End surah number', '114');
+    await tap(find.bySemanticsLabel('Confirm'));
+    expect(visibleText('Round 1 · Revision · An-Naba 1 – An-Nas 6'),
+        findsOneWidget);
+
+    await queue.advance();
+    await queue.startEntry('entry-1');
+    await tester.pumpAndSettle();
+    await tap(find.bySemanticsLabel('Complete turn'));
+    await tap(find.descendant(
+        of: dialog, matching: find.byKey(const Key('recitedRangeEdit'))));
+    await type('End surah number', '79');
+    await type('To ayah', '20');
+    await tap(find.descendant(of: dialog, matching: find.text('Save')));
+
+    expect(backend.completedRanges,
+        [(surahId: 78, fromAyah: 1, toSurahId: 79, toAyah: 20)]);
+    expect(dialog, findsNothing);
   });
 
   testWidgets('prepared queue reorder and policy save update the room snapshot',
@@ -224,9 +290,7 @@ void main() {
     await room.join(_liveSessionId);
     await queue.prepareRound(
       roundType: 'revision',
-      surahId: 2,
-      fromAyah: 1,
-      toAyah: 5,
+      range: (surahId: 2, fromAyah: 1, toSurahId: 2, toAyah: 5),
       gradingRequired: false,
     );
     await tester.pumpWidget(ProviderScope(
@@ -239,7 +303,7 @@ void main() {
     await tester.pump();
 
     await tester.tap(find.bySemanticsLabel('Reorder queue'));
-    await tester.pump(_dialogSettle);
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('queueMoveDown-student-1')));
     await tester.pump();
     await tester.tap(find.text('Save'));
@@ -249,11 +313,11 @@ void main() {
     await tester.ensureVisible(find.text('Queue policy'));
     await tester.pumpAndSettle();
     await tester.tap(find.bySemanticsLabel('Queue policy'));
-    await tester.pump(_dialogSettle);
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('queuePolicyOptOut')));
-    await tester.pump(_dialogSettle);
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Auto approve').last);
-    await tester.pump(_dialogSettle);
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Save'));
     await _pumpUntil(
         tester, () => queue.state.queue!.policy.optOut == 'auto_approve');
@@ -304,6 +368,8 @@ class _QueueFlowBackend extends QueueApiClient {
   int _queueVersion = 0;
   String? _selectedEntryId;
   List<_BackendEntry> _entries = const [];
+  final completedRanges = <RecitationRange?>[];
+  RecitationRange _range = (surahId: 2, fromAyah: 1, toSurahId: 2, toAyah: 5);
   String? correctedGrade;
   String? correctedNotes;
 
@@ -328,13 +394,12 @@ class _QueueFlowBackend extends QueueApiClient {
     required String sessionId,
     required String liveSessionId,
     required String roundType,
-    required int surahId,
-    required int fromAyah,
-    required int toAyah,
+    required RecitationRange range,
     required bool gradingRequired,
     List<String>? studentOrder,
     String? idempotencyKey,
   }) async {
+    _range = range;
     _roundNumber++;
     _queueVersion++;
     _selectedEntryId = null;
@@ -452,17 +517,20 @@ class _QueueFlowBackend extends QueueApiClient {
     required int expectedEntryVersion,
     String? grade,
     String? notes,
+    RecitationRange? recitedRange,
     String? idempotencyKey,
-  }) =>
-      updateEntryStatus(
-        token: token,
-        sessionId: sessionId,
-        liveSessionId: liveSessionId,
-        entryId: entryId,
-        status: 'completed',
-        expectedEntryVersion: expectedEntryVersion,
-        idempotencyKey: idempotencyKey,
-      );
+  }) {
+    completedRanges.add(recitedRange);
+    return updateEntryStatus(
+      token: token,
+      sessionId: sessionId,
+      liveSessionId: liveSessionId,
+      entryId: entryId,
+      status: 'completed',
+      expectedEntryVersion: expectedEntryVersion,
+      idempotencyKey: idempotencyKey,
+    );
+  }
 
   @override
   Future<QueueEntry> correctEntry({
@@ -497,9 +565,7 @@ class _QueueFlowBackend extends QueueApiClient {
     required String sessionId,
     required String liveSessionId,
     required String roundType,
-    required int surahId,
-    required int fromAyah,
-    required int toAyah,
+    required RecitationRange range,
     required bool gradingRequired,
     required int expectedVersion,
     List<String>? studentOrder,
@@ -510,9 +576,7 @@ class _QueueFlowBackend extends QueueApiClient {
         sessionId: sessionId,
         liveSessionId: liveSessionId,
         roundType: roundType,
-        surahId: surahId,
-        fromAyah: fromAyah,
-        toAyah: toAyah,
+        range: range,
         gradingRequired: gradingRequired,
         studentOrder: studentOrder,
         idempotencyKey: idempotencyKey,
@@ -524,9 +588,7 @@ class _QueueFlowBackend extends QueueApiClient {
         'round_number': _roundNumber,
         'round_type': 'revision',
         'lifecycle': preparedMode ? 'prepared' : 'active',
-        'surah_id': 2,
-        'from_ayah': 1,
-        'to_ayah': 5,
+        ..._range.toJson(),
         'grading_required': false,
         'selected_entry_id': _selectedEntryId,
         'version': _queueVersion,

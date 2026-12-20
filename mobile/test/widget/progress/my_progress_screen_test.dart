@@ -507,6 +507,25 @@ void main() {
   });
 
   group('My Progress recitations', () {
+    testWidgets('names both ends of a recitation across Surahs',
+        (tester) async {
+      final long =
+          recitationJson('r1', surah: 78, from: 1, to: 20, toSurah: 79);
+      final server = FakeProgressServer()
+        ..recitations = [long]
+        ..sessions = [
+          sessionJson('s1', recitations: [long]),
+        ];
+      await pumpProgress(tester, server);
+      await _openTab(tester, 'recitations');
+      expect(visibleText('النبأ 1 – النازعات 20'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('recitation-r1')));
+      await tester.pumpAndSettle();
+      expect(visibleText('النبأ 1 – النازعات 20'), findsOneWidget);
+      expect(visibleText('عرض سورة النبأ'), findsOneWidget);
+    });
+
     testWidgets('lists every recitation with its grade and opens one',
         (tester) async {
       final ungraded = recitationJson('r1', grade: null);

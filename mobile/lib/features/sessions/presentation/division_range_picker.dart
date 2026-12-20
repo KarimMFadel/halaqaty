@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:halaqaty_mobile/core/quran/recitation_range.dart';
 import 'package:halaqaty_mobile/features/progress/application/progress_providers.dart';
 import 'package:halaqaty_mobile/features/progress/domain/quran_divisions.dart';
 import 'package:halaqaty_mobile/features/progress/domain/surah_search.dart';
@@ -7,13 +8,15 @@ import 'package:halaqaty_mobile/features/progress/presentation/division_list.dar
 import 'package:halaqaty_mobile/features/progress/presentation/progress_labels.dart';
 import 'package:halaqaty_mobile/features/progress/presentation/progress_layout.dart';
 import 'package:halaqaty_mobile/features/progress/presentation/progress_search_field.dart';
+import 'package:halaqaty_mobile/features/sessions/presentation/room_dialog.dart';
 
-/// Asks for one Surah's range inside a Juz, Hizb, or Rub'. Returns null when
-/// the teacher closes it, for example to type the range instead.
-Future<SurahRange?> pickDivisionRange(BuildContext context) =>
-    showDialog<SurahRange>(
+/// Asks for a whole Juz, Hizb, or Rub'. Returns null when the teacher closes
+/// it, for example to type the range instead.
+Future<RecitationRange?> pickDivisionRange(
+        BuildContext context, String sessionId) =>
+    showDialog<RecitationRange>(
       context: context,
-      builder: (_) => const _DivisionRangePicker(),
+      builder: (_) => _DivisionRangePicker(sessionId),
     );
 
 final _pickerFilterProvider =
@@ -21,7 +24,9 @@ final _pickerFilterProvider =
         (ref) => (level: DivisionLevel.juz, query: ''));
 
 class _DivisionRangePicker extends ConsumerWidget {
-  const _DivisionRangePicker();
+  const _DivisionRangePicker(this.sessionId);
+
+  final String sessionId;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -31,65 +36,57 @@ class _DivisionRangePicker extends ConsumerWidget {
     final divisions = ref.watch(quranDivisionsProvider);
     void search(String query) => filter.state = (level: level, query: query);
 
-    return AlertDialog(
+    return RoomDialog(
       key: const Key('divisionPicker'),
-      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
-      contentPadding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-      title: Text(labels.text('اختيار النطاق', 'Choose a range')),
-      content: SizedBox(
-        width: double.maxFinite,
-        child: CustomScrollView(
-          slivers: [
-            SliverToBoxAdapter(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                spacing: 12,
-                children: [
-                  ProgressSegments(
-                    name: labels.text('تقسيم المصحف', 'Mushaf division'),
-                    keyPrefix: 'pickerLevel',
-                    labels: {
-                      for (final level in DivisionLevel.values)
-                        level: labels.divisionLevel(level),
-                    },
-                    selected: level,
-                    onSelected: (level) =>
-                        filter.state = (level: level, query: ''),
-                    largeTextColumns: 2,
-                  ),
-                  ProgressSearchField(
-                    fieldKey: const Key('pickerSearch'),
-                    label: labels.text('ابحث بالرقم', 'Search by number'),
-                    query: query,
-                    onChanged: search,
-                    keyboardType: TextInputType.number,
-                  ),
-                  if (divisions.failure != null)
-                    ProgressNote(labels.text(
-                        'يمكنك كتابة السورة والآيات بنفسك.',
-                        'You can type the Surah and Ayahs yourself.')),
-                  const SizedBox.shrink(),
-                ],
+      sessionId: sessionId,
+      title: labels.text('اختيار النطاق', 'Choose a range'),
+      slivers: [
+        SliverToBoxAdapter(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 12,
+            children: [
+              ProgressSegments(
+                name: labels.text('تقسيم المصحف', 'Mushaf division'),
+                keyPrefix: 'pickerLevel',
+                labels: {
+                  for (final level in DivisionLevel.values)
+                    level: labels.divisionLevel(level),
+                },
+                selected: level,
+                onSelected: (level) => filter.state = (level: level, query: ''),
+                largeTextColumns: 2,
               ),
-            ),
-            ProgressLoadSliver(
-              key: const ValueKey('pickerDivisions'),
-              state: divisions,
-              labels: labels,
-              onRetry: ref.read(quranDivisionsProvider.notifier).load,
-              builder: (pages) => _DivisionChoices(
-                level: level,
-                divisions: [
-                  for (final division in pages.single.at(level))
-                    if (matchesNumber(query, division.number)) division,
-                ],
-                labels: labels,
-                onClearSearch: () => search(''),
+              ProgressSearchField(
+                fieldKey: const Key('pickerSearch'),
+                label: labels.text('ابحث بالرقم', 'Search by number'),
+                query: query,
+                onChanged: search,
+                keyboardType: TextInputType.number,
               ),
-            ),
-          ],
+              if (divisions.failure != null)
+                ProgressNote(labels.text('يمكنك كتابة السورة والآيات بنفسك.',
+                    'You can type the Surah and Ayahs yourself.')),
+              const SizedBox.shrink(),
+            ],
+          ),
         ),
-      ),
+        ProgressLoadSliver(
+          key: const ValueKey('pickerDivisions'),
+          state: divisions,
+          labels: labels,
+          onRetry: ref.read(quranDivisionsProvider.notifier).load,
+          builder: (pages) => _DivisionChoices(
+            level: level,
+            divisions: [
+              for (final division in pages.single.at(level))
+                if (matchesNumber(query, division.number)) division,
+            ],
+            labels: labels,
+            onClearSearch: () => search(''),
+          ),
+        ),
+      ],
       actions: [
         OutlinedButton(
           key: const Key('divisionPickerClose'),
@@ -101,8 +98,7 @@ class _DivisionRangePicker extends ConsumerWidget {
   }
 }
 
-/// Lazily built divisions. One inside a single Surah is chosen directly; any
-/// other opens its Surahs, because a round covers one Surah.
+/// Lazily built divisions, each chosen whole in one tap.
 class _DivisionChoices extends StatelessWidget {
   const _DivisionChoices({
     required this.level,
@@ -125,43 +121,15 @@ class _DivisionChoices extends StatelessWidget {
     }
     return SliverList.builder(
       itemCount: divisions.length,
-      itemBuilder: (context, index) => _choice(context, divisions[index]),
+      itemBuilder: (context, index) {
+        final (:number, :nameArabic, :range) = divisions[index];
+        return ListTile(
+          key: Key('pickDivision-$number'),
+          title: Text(labels.division(level, number, nameArabic)),
+          subtitle: ProgressNote(range.text(rtl: labels.rtl)),
+          onTap: () => Navigator.of(context).pop(range),
+        );
+      },
     );
   }
-
-  Widget _choice(BuildContext context, QuranDivision division) {
-    final (:number, :nameArabic, :ranges) = division;
-    final key = Key('pickDivision-$number');
-    final title = Text(labels.division(level, number, nameArabic));
-    if (ranges case [final range]) {
-      return ListTile(
-        key: key,
-        title: title,
-        subtitle: ProgressNote(labels.surahRange(range)),
-        onTap: () => Navigator.of(context).pop(range),
-      );
-    }
-    final first = _surahName(ranges.first);
-    final last = _surahName(ranges.last);
-    return ExpansionTile(
-      // An open Juz does not leave the Hizb of the same number open.
-      key: ValueKey((level, number)),
-      title: KeyedSubtree(key: key, child: title),
-      subtitle:
-          ProgressNote(labels.text('من $first إلى $last', '$first to $last')),
-      children: [
-        for (final range in ranges)
-          ListTile(
-            key: Key('pickRange-${range.surahId}'),
-            contentPadding:
-                const EdgeInsetsDirectional.only(start: 32, end: 16),
-            title: Text(labels.surahRange(range)),
-            onTap: () => Navigator.of(context).pop(range),
-          ),
-      ],
-    );
-  }
-
-  String _surahName(SurahRange range) =>
-      labels.surah(range.nameArabic, range.nameTransliterated);
 }

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:halaqaty_mobile/core/quran/quran_surahs.dart';
 import 'package:halaqaty_mobile/core/theme/halaqaty_theme.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 import 'package:halaqaty_mobile/features/auth/data/auth_api_client.dart';
@@ -215,6 +216,7 @@ Json recitationJson(
   int surah = 67,
   int from = 1,
   int to = 30,
+  int? toSurah,
   String type = 'revision',
   String? grade = 'excellent',
   String? notes,
@@ -232,6 +234,12 @@ Json recitationJson(
       'surah_name_transliterated': surahNames[surah - 1].$2,
       'from_ayah': from,
       'to_ayah': to,
+      if (toSurah != null) ...{
+        'to_surah_id': toSurah,
+        'to_surah_name_arabic': quranSurahs[toSurah - 1].nameArabic,
+        'to_surah_name_transliterated':
+            quranSurahs[toSurah - 1].nameTransliterated,
+      },
       'type': type,
       'grade': grade,
       'notes': notes,
@@ -513,11 +521,13 @@ Future<ProgressTestAuth> pumpProgress(
 }
 
 /// Text as a reader sees it, without the invisible direction marks.
-String _visible(String text) => text.replaceAll(RegExp('[\u2066-\u2069]'), '');
+String withoutIsolates(String text) =>
+    text.replaceAll(RegExp('[\u2066-\u2069]'), '');
 
 /// Finds a text widget containing [text], ignoring direction marks.
 Finder visibleText(String text) => find.byWidgetPredicate(
-      (widget) => widget is Text && _visible(widget.data ?? '').contains(text),
+      (widget) =>
+          widget is Text && withoutIsolates(widget.data ?? '').contains(text),
       description: 'text containing "$text"',
     );
 

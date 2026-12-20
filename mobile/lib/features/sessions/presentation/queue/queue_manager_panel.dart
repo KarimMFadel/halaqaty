@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:halaqaty_mobile/core/quran/recitation_range.dart';
 import 'package:halaqaty_mobile/features/sessions/data/queue_api_client.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/session_ui_labels.dart';
 
@@ -321,9 +322,11 @@ class _QueueLabels {
   String roundTypeName(String value) =>
       SessionUiLabels.roundTypeLabel(value, rtl);
 
-  String roundSummary(QueueState queue) => rtl
-      ? 'الجولة ${queue.roundNumber} · ${roundTypeName(queue.roundType)} · سورة ${queue.surahId} · الآيات ${queue.fromAyah}–${queue.toAyah}'
-      : 'Round ${queue.roundNumber} · ${roundTypeName(queue.roundType)} · Surah ${queue.surahId} · Ayahs ${queue.fromAyah}–${queue.toAyah}';
+  String roundSummary(QueueState queue) => [
+        rtl ? 'الجولة ${queue.roundNumber}' : 'Round ${queue.roundNumber}',
+        roundTypeName(queue.roundType),
+        queue.range.text(rtl: rtl),
+      ].join(' · ');
 
   String entryLabel(int position) =>
       rtl ? 'الموضع $position' : 'Position $position';

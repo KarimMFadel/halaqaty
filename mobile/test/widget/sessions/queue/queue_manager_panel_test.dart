@@ -4,6 +4,8 @@ import 'package:halaqaty_mobile/core/theme/halaqaty_theme.dart';
 import 'package:halaqaty_mobile/features/sessions/data/queue_api_client.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/queue/queue_manager_panel.dart';
 
+import '../../progress/progress_test_app.dart';
+
 void main() {
   testWidgets('dark queue positions use the green accent', (tester) async {
     await tester.pumpWidget(_panel(
@@ -176,8 +178,7 @@ void main() {
       actions: <String>[],
     ));
 
-    expect(
-        find.text('Round 1 · Revision · Surah 2 · Ayahs 1–5'), findsOneWidget);
+    expect(visibleText('Round 1 · Revision · Al-Baqarah 1–5'), findsOneWidget);
     expect(
       find.descendant(
         of: find.bySemanticsLabel('Start recitation'),

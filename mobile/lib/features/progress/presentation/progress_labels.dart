@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:halaqaty_mobile/core/quran/recitation_range.dart';
 import 'package:halaqaty_mobile/core/localized_dates.dart';
 import 'package:halaqaty_mobile/features/attendance/data/attendance_api_client.dart';
 import 'package:halaqaty_mobile/features/attendance/presentation/attendance_screen.dart';
@@ -34,28 +35,29 @@ class ProgressLabels {
   String facts(Iterable<String> parts) => parts.join(rtl ? '، ' : ' · ');
 
   /// Keeps a name written in the other script from reordering its neighbours.
-  String name(String value) => '\u2068$value\u2069';
+  String name(String value) => isolatedName(value);
 
   String surah(String arabic, String transliterated) =>
       name(rtl ? arabic : transliterated);
 
-  String ayahs(int from, int to) =>
-      _inReadingOrder(from == to ? '$from' : '$from–$to');
+  String ayahs(int from, int to) => ayahNumbers(from, to, rtl: rtl);
 
-  String ranges(List<AyahRange> ranges) => _inReadingOrder([
+  String ranges(List<AyahRange> ranges) => inReadingOrder(
+      [
         for (final range in ranges) ayahs(range.from, range.to),
-      ].join(rtl ? '، ' : ', '));
+      ].join(rtl ? '، ' : ', '),
+      rtl: rtl);
 
-  String _inReadingOrder(String numbers) =>
-      '${rtl ? '\u2067' : '\u2066'}$numbers\u2069';
-
-  String surahRange(SurahRange range) =>
-      '${surah(range.nameArabic, range.nameTransliterated)}'
-      ' ${ayahs(range.ayahs.from, range.ayahs.to)}';
-
-  String recitationTitle(Recitation recitation) =>
-      '${surah(recitation.surahNameArabic, recitation.surahNameTransliterated)}'
-      ' ${ayahs(recitation.fromAyah, recitation.toAyah)}';
+  String recitationTitle(Recitation recitation) => recitationRangeText(
+        rtl: rtl,
+        surah: text(
+            recitation.surahNameArabic, recitation.surahNameTransliterated),
+        fromAyah: recitation.fromAyah,
+        endSurah: rtl
+            ? recitation.toSurahNameArabic
+            : recitation.toSurahNameTransliterated,
+        toAyah: recitation.toAyah,
+      );
 
   String recitationFacts(Recitation recitation) => facts([
         SessionUiLabels.roundTypeLabel(recitation.type, rtl),

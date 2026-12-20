@@ -1,3 +1,4 @@
+import 'package:halaqaty_mobile/core/quran/recitation_range.dart';
 import 'package:halaqaty_mobile/features/progress/domain/progress_models.dart';
 
 /// Divisions of the Medina Mushaf. The names are the contract's `level` values.
@@ -31,39 +32,20 @@ class DivisionCoverage {
       );
 }
 
-/// Consecutive Ayahs of one Surah.
-class SurahRange {
-  const SurahRange({
-    required this.surahId,
-    required this.nameArabic,
-    required this.nameTransliterated,
-    required this.ayahs,
-  });
-
-  final int surahId;
-  final String nameArabic;
-  final String nameTransliterated;
-  final AyahRange ayahs;
-
-  bool _isFollowedBy(SurahRange next) =>
-      next.surahId == surahId && next.ayahs.from == ayahs.to + 1;
-
-  SurahRange _through(int lastAyah) => SurahRange(
-        surahId: surahId,
-        nameArabic: nameArabic,
-        nameTransliterated: nameTransliterated,
-        ayahs: (from: ayahs.from, to: lastAyah),
-      );
-}
-
-/// One division with the range it covers in each of its Surahs.
+/// One division, from its first Ayah to its last.
 typedef QuranDivision = ({
   int number,
   String? nameArabic,
-  List<SurahRange> ranges,
+  RecitationRange range,
 });
 
-typedef _Segment = ({SurahRange range, Map<DivisionLevel, int> numbers});
+/// Consecutive Ayahs of one Surah, inside one Rub'.
+typedef _Segment = ({
+  int surahId,
+  int fromAyah,
+  int toAyah,
+  Map<DivisionLevel, int> numbers,
+});
 
 /// Where every division starts and ends.
 class QuranDivisions {
@@ -74,23 +56,23 @@ class QuranDivisions {
   /// In Mushaf order.
   final List<_Segment> _segments;
 
-  /// The divisions of [level], with adjacent segments of a Surah joined.
   List<QuranDivision> at(DivisionLevel level) {
-    final rangesByNumber = <int, List<SurahRange>>{};
-    for (final (:range, :numbers) in _segments) {
-      final ranges = rangesByNumber.putIfAbsent(numbers[level]!, () => []);
-      if (ranges.isNotEmpty && ranges.last._isFollowedBy(range)) {
-        ranges.last = ranges.last._through(range.ayahs.to);
-      } else {
-        ranges.add(range);
-      }
+    final ends = <int, ({_Segment first, _Segment last})>{};
+    for (final segment in _segments) {
+      final number = segment.numbers[level]!;
+      ends[number] = (first: ends[number]?.first ?? segment, last: segment);
     }
     return [
-      for (final MapEntry(key: number, value: ranges) in rangesByNumber.entries)
+      for (final MapEntry(key: number, value: (:first, :last)) in ends.entries)
         (
           number: number,
           nameArabic: level == DivisionLevel.juz ? _juzNames[number - 1] : null,
-          ranges: ranges,
+          range: (
+            surahId: first.surahId,
+            fromAyah: first.fromAyah,
+            toSurahId: last.surahId,
+            toAyah: last.toAyah,
+          ),
         ),
     ];
   }
@@ -99,19 +81,16 @@ class QuranDivisions {
       QuranDivisions._(
         (json['juz_names'] as List<dynamic>).cast<String>(),
         parseProgressList(json['segments'], _segmentFromJson)
-          ..sort((a, b) => switch (a.range.surahId - b.range.surahId) {
-                0 => a.range.ayahs.from - b.range.ayahs.from,
+          ..sort((a, b) => switch (a.surahId - b.surahId) {
+                0 => a.fromAyah - b.fromAyah,
                 final surahs => surahs,
               }),
       );
 
   static _Segment _segmentFromJson(Map<String, dynamic> json) => (
-        range: SurahRange(
-          surahId: json['surah_id'] as int,
-          nameArabic: json['surah_name_arabic'] as String,
-          nameTransliterated: json['surah_name_transliterated'] as String,
-          ayahs: (from: json['from_ayah'] as int, to: json['to_ayah'] as int),
-        ),
+        surahId: json['surah_id'] as int,
+        fromAyah: json['from_ayah'] as int,
+        toAyah: json['to_ayah'] as int,
         numbers: {
           for (final level in DivisionLevel.values)
             level: json[level.name] as int,

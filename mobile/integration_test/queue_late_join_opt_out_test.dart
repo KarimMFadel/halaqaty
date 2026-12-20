@@ -108,9 +108,7 @@ void main() {
         sessionId: teacher.sessionId,
         liveSessionId: liveSessionId,
         roundType: 'revision',
-        surahId: 1,
-        fromAyah: 1,
-        toAyah: 7,
+        range: (surahId: 1, fromAyah: 1, toSurahId: 1, toAyah: 7),
         gradingRequired: false,
       );
       expect(initialQueue.lifecycle, 'active');
@@ -357,9 +355,7 @@ void main() {
         sessionId: teacher.sessionId,
         liveSessionId: liveSessionId,
         roundType: 'revision',
-        surahId: 1,
-        fromAyah: 1,
-        toAyah: 7,
+        range: (surahId: 1, fromAyah: 1, toSurahId: 1, toAyah: 7),
         gradingRequired: false,
         expectedVersion: studentQueue.state.queue!.version,
       );

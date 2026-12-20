@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:halaqaty_mobile/core/quran/recitation_range.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 import 'package:halaqaty_mobile/features/sessions/data/queue_api_client.dart';
 import 'package:halaqaty_mobile/features/sessions/data/realtime_session_client.dart';
@@ -165,9 +166,7 @@ class QueueController extends StateNotifier<QueueControllerState> {
 
   Future<void> prepareRound({
     required String roundType,
-    required int surahId,
-    required int fromAyah,
-    required int toAyah,
+    required RecitationRange range,
     required bool gradingRequired,
     List<String>? studentOrder,
   }) =>
@@ -176,9 +175,7 @@ class QueueController extends StateNotifier<QueueControllerState> {
             sessionId: credentials.sessionId,
             liveSessionId: _liveSessionId!,
             roundType: roundType,
-            surahId: surahId,
-            fromAyah: fromAyah,
-            toAyah: toAyah,
+            range: range,
             gradingRequired: gradingRequired,
             studentOrder: studentOrder,
           ));
@@ -242,6 +239,7 @@ class QueueController extends StateNotifier<QueueControllerState> {
     String entryId, {
     String? grade,
     String? notes,
+    RecitationRange? recitedRange,
   }) =>
       _runManager((credentials, queue) {
         final entry = _entry(queue, entryId);
@@ -253,6 +251,7 @@ class QueueController extends StateNotifier<QueueControllerState> {
           expectedEntryVersion: entry.version,
           grade: grade,
           notes: notes,
+          recitedRange: recitedRange,
           idempotencyKey: _newIdempotencyKey(),
         );
       });
@@ -261,8 +260,10 @@ class QueueController extends StateNotifier<QueueControllerState> {
     required String entryId,
     String? grade,
     String? notes,
+    RecitationRange? recitedRange,
   }) =>
-      completeQueueEntry(entryId, grade: grade, notes: notes);
+      completeQueueEntry(entryId,
+          grade: grade, notes: notes, recitedRange: recitedRange);
 
   Future<void> correctQueueEntry(
     String entryId, {
@@ -307,9 +308,7 @@ class QueueController extends StateNotifier<QueueControllerState> {
 
   Future<void> reset({
     required String roundType,
-    required int surahId,
-    required int fromAyah,
-    required int toAyah,
+    required RecitationRange range,
     required bool gradingRequired,
     List<String>? studentOrder,
   }) =>
@@ -318,9 +317,7 @@ class QueueController extends StateNotifier<QueueControllerState> {
             sessionId: credentials.sessionId,
             liveSessionId: _liveSessionId!,
             roundType: roundType,
-            surahId: surahId,
-            fromAyah: fromAyah,
-            toAyah: toAyah,
+            range: range,
             gradingRequired: gradingRequired,
             expectedVersion: queue.version,
             studentOrder: studentOrder,

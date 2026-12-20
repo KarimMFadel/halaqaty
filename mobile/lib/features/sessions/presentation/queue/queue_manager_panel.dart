@@ -295,21 +295,17 @@ class _QueueAction extends StatelessWidget {
   final bool filled;
 
   @override
-  Widget build(BuildContext context) => Semantics(
-        button: true,
-        label: label,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-          child: filled
-              ? FilledButton(
-                  onPressed: onPressed,
-                  child: ExcludeSemantics(child: Text(label)),
-                )
-              : OutlinedButton(
-                  onPressed: onPressed,
-                  child: ExcludeSemantics(child: Text(label)),
-                ),
-        ),
+  Widget build(BuildContext context) => ConstrainedBox(
+        constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+        child: filled
+            ? FilledButton(
+                onPressed: onPressed,
+                child: Text(label),
+              )
+            : OutlinedButton(
+                onPressed: onPressed,
+                child: Text(label),
+              ),
       );
 }
 

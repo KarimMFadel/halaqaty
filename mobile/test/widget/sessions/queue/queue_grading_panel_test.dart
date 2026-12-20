@@ -7,6 +7,26 @@ import 'package:halaqaty_mobile/features/sessions/presentation/queue/queue_gradi
 import '../../../helpers/floating_menu.dart';
 
 void main() {
+  testWidgets('a screen reader hears each grade on its own button',
+      (tester) async {
+    final semantics = tester.ensureSemantics();
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: GradeChoices(selected: 'good', onSelected: (_) {}),
+      ),
+    ));
+    for (final (label, selected) in [('Good', true), ('Excellent', false)]) {
+      expect(
+          tester.getSemantics(find.text(label)),
+          isSemantics(
+              label: label,
+              isButton: true,
+              hasTapAction: true,
+              isSelected: selected));
+    }
+    semantics.dispose();
+  });
+
   testWidgets('shows Arabic grading controls and submits a grade with a note',
       (tester) async {
     final calls = <String>[];
@@ -153,10 +173,7 @@ void main() {
 
     // Grades start as outlined options...
     expect(
-      find.descendant(
-        of: find.bySemanticsLabel('Excellent'),
-        matching: find.byType(OutlinedButton),
-      ),
+      find.widgetWithText(OutlinedButton, 'Excellent'),
       findsOneWidget,
     );
 
@@ -164,18 +181,12 @@ void main() {
     await tester.pump();
 
     // ...and the selected grade becomes solid primary, not a tonal fill.
-    final selected = find.descendant(
-      of: find.bySemanticsLabel('Excellent'),
-      matching: find.byType(FilledButton),
-    );
+    final selected = find.widgetWithText(FilledButton, 'Excellent');
     final fill = tester.widget<Material>(
         find.descendant(of: selected, matching: find.byType(Material)).first);
     expect(fill.color, Theme.of(tester.element(selected)).colorScheme.primary);
     expect(
-      find.descendant(
-        of: find.bySemanticsLabel('Good'),
-        matching: find.byType(OutlinedButton),
-      ),
+      find.widgetWithText(OutlinedButton, 'Good'),
       findsOneWidget,
     );
   });

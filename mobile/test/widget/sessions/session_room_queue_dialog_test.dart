@@ -105,10 +105,7 @@ void main() {
 
     await tester.enterText(_editableWithin('New position'), '3');
     await tester.pump();
-    final confirm = find.descendant(
-      of: find.bySemanticsLabel('Confirm'),
-      matching: find.byType(FilledButton),
-    );
+    final confirm = find.widgetWithText(FilledButton, 'Confirm');
     expect(tester.widget<FilledButton>(confirm).onPressed, isNotNull);
     semantics.dispose();
   });
@@ -472,10 +469,7 @@ void main() {
     final fixture = await _pumpManagerRoom(tester);
     addTearDown(fixture.queue.dispose);
 
-    final reorder = find.descendant(
-      of: find.bySemanticsLabel('Reorder queue'),
-      matching: find.byType(OutlinedButton),
-    );
+    final reorder = find.widgetWithText(OutlinedButton, 'Reorder queue');
     expect(tester.widget<OutlinedButton>(reorder).onPressed, isNull);
   });
 
@@ -489,10 +483,7 @@ void main() {
     addTearDown(manager.queue.dispose);
     manager.realtime.emit(const SessionEndedEvent(sessionId: _sessionId));
     await tester.pump();
-    final policy = find.descendant(
-      of: find.bySemanticsLabel('Queue policy'),
-      matching: find.byType(OutlinedButton),
-    );
+    final policy = find.widgetWithText(OutlinedButton, 'Queue policy');
     if (policy.evaluate().isNotEmpty) {
       expect(tester.widget<OutlinedButton>(policy).onPressed, isNull);
     } else {
@@ -587,10 +578,7 @@ void main() {
     // ...and the manager can still end the session.
     final endSession = find.widgetWithText(FilledButton, 'End session');
     expect(tester.widget<FilledButton>(endSession).onPressed, isNotNull);
-    final policy = find.descendant(
-      of: find.bySemanticsLabel('Queue policy'),
-      matching: find.byType(OutlinedButton),
-    );
+    final policy = find.widgetWithText(OutlinedButton, 'Queue policy');
     expect(tester.widget<OutlinedButton>(policy).onPressed, isNull);
     semantics.dispose();
   });
@@ -1266,10 +1254,7 @@ Finder _editableWithin(String label) => find.descendant(
     );
 
 void _expectConfirmDisabled(WidgetTester tester, String label) {
-  final confirm = find.descendant(
-    of: find.bySemanticsLabel(label),
-    matching: find.byType(FilledButton),
-  );
+  final confirm = find.widgetWithText(FilledButton, label);
   expect(tester.widget<FilledButton>(confirm).onPressed, isNull);
 }
 

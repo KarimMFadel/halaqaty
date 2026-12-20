@@ -58,10 +58,7 @@ void main() {
     }
 
     await tester.tap(find.bySemanticsLabel('إعداد الجولة'));
-    final reorder = find.descendant(
-      of: find.bySemanticsLabel('إعادة ترتيب الدور'),
-      matching: find.byType(OutlinedButton),
-    );
+    final reorder = find.widgetWithText(OutlinedButton, 'إعادة ترتيب الدور');
     expect(tester.widget<OutlinedButton>(reorder).onPressed, isNull);
     await tester.tap(find.bySemanticsLabel('نقل الطالب'));
     await tester.tap(find.bySemanticsLabel('اختيار التالي'));
@@ -180,17 +177,11 @@ void main() {
 
     expect(visibleText('Round 1 · Revision · Al-Baqarah 1–5'), findsOneWidget);
     expect(
-      find.descendant(
-        of: find.bySemanticsLabel('Start recitation'),
-        matching: find.byType(FilledButton),
-      ),
+      find.widgetWithText(FilledButton, 'Start recitation'),
       findsOneWidget,
     );
     expect(
-      find.descendant(
-        of: find.bySemanticsLabel('Reorder queue'),
-        matching: find.byType(OutlinedButton),
-      ),
+      find.widgetWithText(OutlinedButton, 'Reorder queue'),
       findsOneWidget,
     );
     semantics.dispose();

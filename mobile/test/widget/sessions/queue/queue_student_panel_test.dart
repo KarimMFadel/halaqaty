@@ -51,6 +51,17 @@ void main() {
     });
   }
 
+  testWidgets('a screen reader hears the name of the only button in the card',
+      (tester) async {
+    final semantics = tester.ensureSemantics();
+    await tester.pumpWidget(_panel(direction: TextDirection.rtl));
+    expect(
+        tester.getSemantics(find.byType(OutlinedButton)),
+        isSemantics(
+            label: 'الاعتذار عن الدور', isButton: true, hasTapAction: true));
+    semantics.dispose();
+  });
+
   testWidgets('dark queue positions use the green accent', (tester) async {
     await tester.pumpWidget(
         _panel(direction: TextDirection.ltr, theme: halaqatyDarkTheme()));
@@ -161,10 +172,8 @@ void main() {
         status: status,
       ));
 
-      final button = tester.widget<OutlinedButton>(find.descendant(
-        of: find.bySemanticsLabel('Opt out of turn'),
-        matching: find.byType(OutlinedButton),
-      ));
+      final button = tester.widget<OutlinedButton>(
+          find.widgetWithText(OutlinedButton, 'Opt out of turn'));
       expect(button.onPressed, isNull, reason: '$status must stay read-only');
       await tester.tap(
         find.bySemanticsLabel('Opt out of turn'),
@@ -294,14 +303,16 @@ Widget _panel({
     home: Directionality(
       textDirection: direction,
       child: Scaffold(
-        // The room scrolls the panel too.
+        // The room scrolls the panel too, inside a card.
         body: SingleChildScrollView(
-          child: QueueStudentPanel(
-            queue: queue,
-            myEntry: myEntry,
-            status: status,
-            optOutStatus: optOutStatus,
-            onRequestOptOut: () => actions.add('opt-out'),
+          child: Card(
+            child: QueueStudentPanel(
+              queue: queue,
+              myEntry: myEntry,
+              status: status,
+              optOutStatus: optOutStatus,
+              onRequestOptOut: () => actions.add('opt-out'),
+            ),
           ),
         ),
       ),

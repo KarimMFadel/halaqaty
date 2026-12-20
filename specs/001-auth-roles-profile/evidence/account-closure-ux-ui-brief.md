@@ -1,14 +1,14 @@
 # Account closure: UX and UI brief (T092)
 
-**Status:** Waiting for Karim's approval. Blocks T106, T111, T121, T122, T141, T143, and T144.
+**Status:** Approved by Karim on 2026-12-20.
 
 **Sample:** open [account-closure-screens.html](account-closure-screens.html) in a browser. It shows every screen and its main states in Arabic and English, light and dark, at normal and 200% text. The tables below also cover states that the sample leaves out. The sample shows the planned look; it is not evidence that the app works. All names and dates in it are invented.
 
 The rules come from [spec.md](../spec.md) (US4–US8, FR-014–FR-059) and the [contract](../contracts/account-closure.openapi.yaml). Colors, type, and spacing come from [DESIGN.md](../../../docs/engineering/design/DESIGN.md), and screen rules from [UI_UX_GOVERNANCE.md](../../../docs/engineering/design/UI_UX_GOVERNANCE.md). This brief adds no rule, endpoint, or design token.
 
-## What Karim is approving
+## Choices Karim approved
 
-These are my choices where the spec leaves room. Approving the brief approves them.
+The spec left room for these choices.
 
 1. **Wording.** Arabic uses «إيقاف مؤقت» for deactivate and «حذف الحساب» for delete. English uses "Deactivate" and "Delete".
 2. **Both choices look the same.** Two cards of equal size and weight. Only the last delete button is red.

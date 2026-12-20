@@ -164,7 +164,7 @@ function draw(focus){
  const s=screens[st.screen];if(!s.v[st.variant])st.variant='normal';
  document.documentElement.lang=st.lang;document.documentElement.dir=ar()?'rtl':'ltr';
  document.getElementById('pageTitle').textContent=t('شاشات إغلاق الحساب','Account closure screens');
- document.getElementById('pageIntro').textContent=t('نموذج للموافقة (T092). الأسماء والتواريخ غير حقيقية، ولا يُرسل شيء. يمكنك الضغط داخل الهاتف.','Sample for approval (T092). Names and dates are invented, and nothing is sent. You can tap inside the phone.');
+ document.getElementById('pageIntro').textContent=t('نموذج وافق عليه كريم (T092). الأسماء والتواريخ غير حقيقية، ولا يُرسل شيء. يمكنك الضغط داخل الهاتف.','Sample approved by Karim (T092). Names and dates are invented, and nothing is sent. You can tap inside the phone.');
  const i=ar()?0:1;
  controls.innerHTML=chips(t('اللغة','Language'),[['ar','العربية'],['en','English']],st.lang,'lang')+chips(t('المظهر','Appearance'),[['light',t('فاتح','Light')],['dark',t('داكن','Dark')]],st.theme,'theme')+chips(t('حجم الخط','Text size'),[['1','100%'],['2','200%']],st.scale,'scale')+chips(t('الشاشة','Screen'),Object.entries(screens).map(([k,x])=>[k,x.n[i]]),st.screen,'screen')+(Object.keys(s.v).length>1?chips(t('الحالة','State'),Object.entries(s.v).map(([k,x])=>[k,x[i]]),st.variant,'variant'):'');
  phone.className='phone '+st.theme;phone.style.setProperty('--scale',st.scale);

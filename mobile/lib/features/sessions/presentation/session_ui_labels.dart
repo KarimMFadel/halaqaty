@@ -59,6 +59,7 @@ class SessionUiLabels {
   static const surahNumber = 'رقم السورة';
   static const fromAyah = 'من الآية';
   static const toAyah = 'إلى الآية';
+  static const pickDivision = 'اختر من جزء أو حزب أو ربع';
   static const gradingRequired = 'التقييم مطلوب';
   static const student = 'الطالب';
   static const newPosition = 'الموضع الجديد';

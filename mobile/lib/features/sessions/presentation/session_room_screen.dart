@@ -13,6 +13,7 @@ import 'package:halaqaty_mobile/features/sessions/application/queue_controller.d
 import 'package:halaqaty_mobile/features/sessions/application/session_room_controller.dart';
 import 'package:halaqaty_mobile/features/sessions/data/queue_api_client.dart';
 import 'package:halaqaty_mobile/features/sessions/domain/session_models.dart';
+import 'package:halaqaty_mobile/features/sessions/presentation/division_range_picker.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/last_manager_dialog.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/microphone_control.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/queue/queue_manager_panel.dart';
@@ -1149,6 +1150,17 @@ class _RoundDetailsDialogState extends State<_RoundDetailsDialog> {
     super.dispose();
   }
 
+  /// Fills the fields below, which stay open to change by hand.
+  Future<void> _fillFromDivision() async {
+    final range = await pickDivisionRange(context);
+    if (range == null || !mounted) return;
+    setState(() {
+      _surahController.text = '${range.surahId}';
+      _fromAyahController.text = '${range.ayahs.from}';
+      _toAyahController.text = '${range.ayahs.to}';
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final rtl = widget.rtl;
@@ -1191,6 +1203,17 @@ class _RoundDetailsDialogState extends State<_RoundDetailsDialog> {
                   onChanged: (value) =>
                       setState(() => _roundType = value ?? _roundType),
                 ),
+              ),
+            ),
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: TextButton.icon(
+                key: const Key('roundDivisionPicker'),
+                onPressed: _fillFromDivision,
+                icon: const Icon(Icons.menu_book_outlined),
+                label: Text(rtl
+                    ? SessionUiLabels.pickDivision
+                    : "Pick by Juz, Hizb, or Rub'"),
               ),
             ),
             _LabeledNumberField(

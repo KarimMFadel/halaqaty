@@ -3,8 +3,13 @@ import 'dart:async';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:halaqaty_mobile/core/theme/halaqaty_theme.dart';
+import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
+import 'package:halaqaty_mobile/features/auth/data/auth_api_client.dart';
+import 'package:halaqaty_mobile/features/progress/application/progress_providers.dart';
 import 'package:halaqaty_mobile/features/sessions/application/media_session.dart';
 import 'package:halaqaty_mobile/features/sessions/application/queue_controller.dart';
 import 'package:halaqaty_mobile/features/sessions/application/session_room_controller.dart';
@@ -13,6 +18,8 @@ import 'package:halaqaty_mobile/features/sessions/data/realtime_session_client.d
 import 'package:halaqaty_mobile/features/sessions/data/session_api_client.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/session_room_screen.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/session_ui_labels.dart';
+
+import '../progress/progress_test_app.dart';
 
 const _sessionId = 'queue-dialog-session';
 
@@ -624,6 +631,162 @@ void main() {
     expect(find.text('Recitation queue'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  group('round division picker', () {
+    Finder division(int number) => find.byKey(Key('pickDivision-$number'));
+    Finder range(int surah) => find.byKey(Key('pickRange-$surah'));
+    final picker = find.byKey(const Key('divisionPicker'));
+    final search = find.byKey(const Key('pickerSearch'));
+
+    Future<void> tap(WidgetTester tester, Finder target) async {
+      await tester.ensureVisible(target);
+      await tester.pumpAndSettle();
+      await tester.tap(target);
+      await tester.pumpAndSettle();
+    }
+
+    Future<_ManagerRoomFixture> openPicker(
+      WidgetTester tester,
+      FakeProgressServer server, {
+      TextDirection direction = TextDirection.rtl,
+      Size surfaceSize = const Size(390, 844),
+      double textScale = 1,
+    }) async {
+      final fixture = await _pumpManagerRoom(tester,
+          direction: direction,
+          surfaceSize: surfaceSize,
+          textScale: textScale,
+          server: server);
+      addTearDown(fixture.queue.dispose);
+      final rtl = direction == TextDirection.rtl;
+      await tap(
+          tester,
+          find.bySemanticsLabel(
+              rtl ? SessionUiLabels.prepareRound : 'Prepare round'));
+      expect(server.requestsTo('/quran/divisions'), isEmpty,
+          reason: 'the picker is optional');
+      await tap(tester, find.byKey(const Key('roundDivisionPicker')));
+      return fixture;
+    }
+
+    String fieldText(WidgetTester tester, String label) =>
+        tester.widget<EditableText>(_editableWithin(label)).controller.text;
+
+    testWidgets('a Juz lists its Surahs, and one fills the round',
+        (tester) async {
+      final fixture = await openPicker(tester, FakeProgressServer());
+      await tester.enterText(search, '30');
+      await tester.pumpAndSettle();
+      expect(division(1), findsNothing);
+      expect(visibleText('جزء 30، عم'), findsOneWidget);
+      expect(visibleText('من النبأ إلى الناس'), findsOneWidget);
+
+      await tap(tester, division(30));
+      expect(
+          find.descendant(of: range(78), matching: visibleText('النبأ 1–40')),
+          findsOneWidget);
+      await tap(tester, range(100));
+
+      expect(picker, findsNothing);
+      expect(fieldText(tester, SessionUiLabels.surahNumber), '100');
+      expect(fieldText(tester, SessionUiLabels.fromAyah), '1');
+      expect(fieldText(tester, SessionUiLabels.toAyah), '11');
+      await tap(tester, find.bySemanticsLabel(SessionUiLabels.confirm));
+      expect(fixture.api.preparedRanges, [(100, 1, 11)]);
+    });
+
+    testWidgets('a division inside one Surah fills the round at once',
+        (tester) async {
+      await openPicker(tester, FakeProgressServer(),
+          direction: TextDirection.ltr);
+      await tap(tester, find.byKey(const Key('pickerLevel-rub')));
+      expect(visibleText('Al-Baqarah 26–43'), findsOneWidget);
+      await tap(tester, division(2));
+
+      expect(picker, findsNothing);
+      expect(fieldText(tester, 'Surah number'), '2');
+      expect(fieldText(tester, 'From ayah'), '26');
+      expect(fieldText(tester, 'To ayah'), '43');
+    });
+
+    testWidgets('a filled range can still be changed by hand', (tester) async {
+      final fixture = await openPicker(tester, FakeProgressServer());
+      await tap(tester, find.byKey(const Key('pickerLevel-rub')));
+      await tap(tester, division(2));
+      await tester.enterText(_editableWithin(SessionUiLabels.toAyah), '30');
+      await tester.pump();
+      await tap(tester, find.bySemanticsLabel(SessionUiLabels.confirm));
+
+      expect(fixture.api.preparedRanges, [(2, 26, 30)]);
+    });
+
+    testWidgets('manual entry works when divisions fail to load',
+        (tester) async {
+      var works = false;
+      final server = FakeProgressServer();
+      server.onRequest =
+          (_) => works ? null : throw Exception('connection lost');
+      final fixture = await openPicker(tester, server);
+      expect(find.text('لا يوجد اتصال'), findsOneWidget);
+      expect(find.text('يمكنك كتابة السورة والآيات بنفسك.'), findsOneWidget);
+
+      works = true;
+      await tap(tester, find.byKey(const Key('progressRetry')));
+      expect(division(1), findsOneWidget);
+      expect(find.text('يمكنك كتابة السورة والآيات بنفسك.'), findsNothing);
+
+      await tap(tester, find.byKey(const Key('divisionPickerClose')));
+      expect(fieldText(tester, SessionUiLabels.surahNumber), '1',
+          reason: 'closing without a choice changes nothing');
+      await tester.enterText(
+          _editableWithin(SessionUiLabels.surahNumber), '67');
+      await tester.enterText(_editableWithin(SessionUiLabels.toAyah), '30');
+      await tester.pump();
+      await tap(tester, find.bySemanticsLabel(SessionUiLabels.confirm));
+      expect(fixture.api.preparedRanges, [(67, 1, 30)]);
+    });
+
+    testWidgets('loaded divisions open again without a connection',
+        (tester) async {
+      var online = true;
+      final server = FakeProgressServer();
+      server.onRequest =
+          (_) => online ? null : throw Exception('connection lost');
+      await openPicker(tester, server);
+      await tap(tester, find.byKey(const Key('divisionPickerClose')));
+      online = false;
+      await tap(tester, find.byKey(const Key('roundDivisionPicker')));
+
+      expect(division(1), findsOneWidget);
+    });
+
+    for (final direction in TextDirection.values) {
+      testWidgets('fits a small phone at 200% text (${direction.name})',
+          (tester) async {
+        // The test font is much wider than the app's.
+        for (final font in ['Cairo', 'Poppins']) {
+          await (FontLoader(font)
+                ..addFont(rootBundle.load('assets/fonts/$font-Regular.ttf'))
+                ..addFont(rootBundle.load('assets/fonts/$font-Bold.ttf')))
+              .load();
+        }
+        await openPicker(tester, FakeProgressServer(),
+            direction: direction,
+            surfaceSize: const Size(320, 640),
+            textScale: 2);
+        expect(tester.takeException(), isNull);
+        await tester.scrollUntilVisible(division(30), 100,
+            scrollable: find
+                .descendant(of: picker, matching: find.byType(Scrollable))
+                .first);
+        await tap(tester, division(30));
+        await tap(tester, range(78));
+
+        expect(tester.takeException(), isNull);
+        expect(picker, findsNothing);
+      });
+    }
+  });
 }
 
 Finder _editableWithin(String label) => find.descendant(
@@ -646,6 +809,8 @@ Future<_ManagerRoomFixture> _pumpManagerRoom(
   bool prepared = false,
   bool isManager = true,
   String visibilityPolicy = 'managers_and_student',
+  double textScale = 1,
+  FakeProgressServer? server,
 }) async {
   await tester.binding.setSurfaceSize(surfaceSize);
   addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -670,12 +835,22 @@ Future<_ManagerRoomFixture> _pumpManagerRoom(
     ProviderScope(
       overrides: [
         sessionRoomControllerProvider(_sessionId).overrideWith((_) => room),
+        if (server != null) ...[
+          dioProvider.overrideWithValue(server.dio),
+          authControllerProvider.overrideWith((_) => ProgressTestAuth()),
+          progressCredentialsProvider.overrideWithValue(
+              () async => (token: 'token', sessionId: 'backend-session')),
+        ],
       ],
       child: MaterialApp(
-        home: Directionality(
-          textDirection: direction,
-          child: const SessionRoomScreen(sessionId: _sessionId),
+        theme: server == null ? null : halaqatyLightTheme(),
+        // Above the navigator, as in the app, so dialogs follow it too.
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context)
+              .copyWith(textScaler: TextScaler.linear(textScale)),
+          child: Directionality(textDirection: direction, child: child!),
         ),
+        home: const SessionRoomScreen(sessionId: _sessionId),
       ),
     ),
   );
@@ -702,6 +877,25 @@ class _DialogQueueApi extends QueueApiClient {
   bool rejectPolicy = false;
   int queueVersion = 1;
   int policyVersion = 1;
+  final preparedRanges = <(int, int, int)>[];
+
+  @override
+  Future<QueueState> prepareRound({
+    required String token,
+    required String sessionId,
+    required String liveSessionId,
+    required String roundType,
+    required int surahId,
+    required int fromAyah,
+    required int toAyah,
+    required bool gradingRequired,
+    List<String>? studentOrder,
+    String? idempotencyKey,
+  }) {
+    preparedRanges.add((surahId, fromAyah, toAyah));
+    return getQueue(
+        token: token, sessionId: sessionId, liveSessionId: liveSessionId);
+  }
 
   @override
   Future<OptOutResult> optOut({

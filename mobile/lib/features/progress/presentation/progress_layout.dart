@@ -248,7 +248,8 @@ class _ProgressTabButton extends StatelessWidget {
   }
 }
 
-/// One choice out of a few, side by side or stacked at large text sizes.
+/// One choice out of a few, side by side, or in [largeTextColumns] at large
+/// text sizes.
 class ProgressSegments<T extends Enum> extends StatelessWidget {
   const ProgressSegments({
     super.key,
@@ -257,6 +258,7 @@ class ProgressSegments<T extends Enum> extends StatelessWidget {
     required this.labels,
     required this.selected,
     required this.onSelected,
+    this.largeTextColumns = 1,
   });
 
   /// Names the group for screen readers.
@@ -265,10 +267,11 @@ class ProgressSegments<T extends Enum> extends StatelessWidget {
   final Map<T, String> labels;
   final T selected;
   final ValueChanged<T> onSelected;
+  final int largeTextColumns;
 
   @override
   Widget build(BuildContext context) {
-    final stacked = usesLargeText(context);
+    final columns = usesLargeText(context) ? largeTextColumns : labels.length;
     final buttons = [
       for (final MapEntry(key: value, value: label) in labels.entries)
         _button(context, value, label),
@@ -277,37 +280,42 @@ class ProgressSegments<T extends Enum> extends StatelessWidget {
       container: true,
       explicitChildNodes: true,
       label: name,
-      child: stacked
-          ? Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: 8,
-              children: buttons,
-            )
-          : Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 8,
+        children: [
+          for (var start = 0; start < buttons.length; start += columns)
+            Row(
               spacing: 8,
               children: [
-                for (final button in buttons) Expanded(child: button),
+                for (final button in buttons.skip(start).take(columns))
+                  Expanded(child: button),
               ],
             ),
+        ],
+      ),
     );
   }
 
   Widget _button(BuildContext context, T value, String label) {
     final scheme = Theme.of(context).colorScheme;
     final isSelected = value == selected;
-    return Semantics(
-      inMutuallyExclusiveGroup: true,
-      selected: isSelected,
-      child: OutlinedButton(
-        key: Key('$keyPrefix-${value.name}'),
-        onPressed: () => onSelected(value),
-        style: OutlinedButton.styleFrom(
-          minimumSize: const Size(48, 48),
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-          backgroundColor: isSelected ? scheme.primary : null,
-          foregroundColor: isSelected ? scheme.onPrimary : scheme.onSurface,
+    // Merged, so the selected state is spoken with the button's name.
+    return MergeSemantics(
+      child: Semantics(
+        inMutuallyExclusiveGroup: true,
+        selected: isSelected,
+        child: OutlinedButton(
+          key: Key('$keyPrefix-${value.name}'),
+          onPressed: () => onSelected(value),
+          style: OutlinedButton.styleFrom(
+            minimumSize: const Size(48, 48),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            backgroundColor: isSelected ? scheme.primary : null,
+            foregroundColor: isSelected ? scheme.onPrimary : scheme.onSurface,
+          ),
+          child: Text(label, textAlign: TextAlign.center),
         ),
-        child: Text(label, textAlign: TextAlign.center),
       ),
     );
   }

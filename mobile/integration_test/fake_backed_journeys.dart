@@ -17,6 +17,7 @@ import 'excuse_flow_test.dart' as excuse_flow;
 import 'notification_history_flow_test.dart' as notification_history_flow;
 import 'profile_flow_test.dart' as profile_flow;
 import 'queue_flow_test.dart' as queue_flow;
+import 'quran_divisions_flow_test.dart' as quran_divisions_flow;
 import 'role_access_test.dart' as role_access;
 
 const fakeBackedJourneys = <String, void Function()>{
@@ -34,6 +35,7 @@ const fakeBackedJourneys = <String, void Function()>{
   'notification_history_flow_test.dart': notification_history_flow.main,
   'profile_flow_test.dart': profile_flow.main,
   'queue_flow_test.dart': queue_flow.main,
+  'quran_divisions_flow_test.dart': quran_divisions_flow.main,
   'role_access_test.dart': role_access.main,
 };
 

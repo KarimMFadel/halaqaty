@@ -4,7 +4,7 @@
 
 **Tests**: Required. Write each test first and see it fail. `QS` numbers are the scenarios in quickstart.md.
 
-**Format**: `- [ ] ID [P?] [Story?] Description`. `[P]` means different files and no unfinished dependency. Stories: US1 history, US2 Quran progress, US3 statistics, US4 staff view, MIC microphone, EXC excuses and attendance, DIV divisions.
+**Format**: `- [ ] ID [P?] [Story?] Description`. `[P]` means different files and no unfinished dependency. Stories: US1 history, US2 Quran progress, US3 statistics, US4 staff view, MIC microphone, EXC excuses and attendance, DIV divisions, RNG ranges across Surahs.
 
 **Pull requests**: one per phase. Mark a task `[X]` only with current evidence.
 
@@ -115,12 +115,30 @@
 
 - [X] T071 [DIV] Before T057, merge the phase 6 contract into `docs/contracts/openapi.yaml`: `/students/me/progress/divisions`, the circle `divisions` path, and `/quran/divisions`; run `make api-lint`
 - [X] T057 [P] [DIV] Write failing tests that segments cover 6,236 Ayahs once and contain 30 Juz, 60 Hizb, and 240 Rub' in `backend/tests/integration/quran_divisions_test.go`
-- [ ] T058 [DIV] Generate the segments from Tanzil metadata, check samples against a printed Medina Mushaf, and get Karim's review of the 30 Juz names
-- [ ] T059 [DIV] Add `backend/migrations/000027_quran_divisions.up.sql` and `.down.sql`
+- [ ] T058 [DIV] Add the verified boundaries as their own migration, and replace the Juz names from a citable source. Done when `make release-check` passes and the names have a source
+- [X] T059 [DIV] Add the empty table in `backend/migrations/000027_quran_divisions.up.sql` and `.down.sql`; T058 adds the boundaries
 - [X] T060 [DIV] Implement the division list and coverage endpoints in `backend/internal/progress/divisions.go`
-- [ ] T061 [P] [DIV] Write failing Flutter tests for the map switch and range picker under `mobile/test/widget/`
-- [ ] T062 [DIV] Add the Surah/Juz/Hizb/Rub' switch in `mobile/lib/features/progress/`
-- [ ] T063 [DIV] Add the range picker, with manual fallback, to the round dialog in `mobile/lib/features/sessions/`
+- [X] T061 [P] [DIV] Write failing Flutter tests for the map switch and range picker under `mobile/test/widget/`
+- [X] T062 [DIV] Add the Surah/Juz/Hizb/Rub' switch in `mobile/lib/features/progress/`
+- [X] T063 [DIV] Add the range picker, with manual fallback, to the round dialog in `mobile/lib/features/sessions/`
+  - Evidence for T061–T063, 2026-12-20: the full `flutter test test` run passes (1,355 tests) and `flutter analyze` is clean. The tests use a fake server: `quran_map_divisions_test.dart`, `session_room_queue_dialog_test.dart`, and the journey `mobile/integration_test/quran_divisions_flow_test.dart`.
+  - Not done: checks on a device, and a run against the real backend. Phase 6b replaces the picker's one-Surah-per-round choice.
+
+## Phase 6b: Ranges across Surahs (XF-007)
+
+**Independent test**: assign Juz Amma as one round, complete one turn at its end and one at An-Nazi'at 20. Each is one recitation with one grade, and coverage matches what was recited. Merge after phase 6.
+
+- [ ] T072 [RNG] Finish the attack review of ADR-033 and this phase, and record Karim's answers to its open points; then mark ADR-033 accepted. T073–T081 were built first; release waits for it
+- [X] T073 [RNG] Update the canonical contracts from `contracts/cross-feature-changes.md` in `docs/contracts/openapi.yaml` and `docs/contracts/ws_events.md`; the schema and the `quran_surahs` range-validation note in `ARCHITECTURE.md`; and the decision in `FEATURES.md`, `FEATURES_AR.md`, and `DECISIONS_AR.md`. Run `make api-lint`
+- [X] T074 [P] [RNG] Write failing backend tests under `backend/tests/` and `backend/internal/`: range checks at both ends; rows with a null end; payloads unchanged for one Surah; prompt facts with and without the end Surah; a repeated request with and without the end Surah; a recited range shorter and longer than the round; a grade correction that keeps it; one count per turn; coverage and status by Surah; a middle Surah's recitation list; former-staff cutoffs; and the migration up and down, including the refusal
+- [X] T075 [RNG] Add `backend/migrations/000028_recitation_range_across_surahs.up.sql` and `.down.sql`
+- [X] T076 [RNG] Store, validate, compare, and publish the range with its Surah names, accept the recited range, and keep it on correction, in `backend/internal/queue/`
+- [X] T077 [RNG] Split long ranges by Surah in one shared query in `backend/internal/progress/`, match every covered Surah in `listSurahRecitationsQuery`, return both ends, and repeat the T045 performance check with many Juz-long turns
+- [X] T078 [P] [RNG] Write failing Flutter tests in `mobile/test/` and `mobile/integration_test/`: manual entry across Surahs with divisions failing; the one-tap division; the recited range in both completion forms; the range text; the Surah list against the `quran_surahs` seed; and the microphone control in the round form, completion form, and picker
+- [X] T079 [RNG] Add the Surah list, the end Surah, the whole-division choice, and the shared dialog frame with the microphone control in `mobile/lib/features/sessions/`
+- [X] T080 [RNG] Add the editable recited range to both completion forms: the dialog in `session_room_screen.dart` and `QueueGradingPanel`
+- [X] T081 [RNG] Show both ends in the queue, history, and details in `mobile/lib/features/sessions/` and `mobile/lib/features/progress/`
+- [ ] T082 [RNG] Get Karim's approval of the updated screens. `JOURNEY.md` and `JOURNEY_AR.md` need no change: T-13 already records the recited Surah and Ayah range
 
 ## Phase 7: Final verification
 
@@ -134,7 +152,7 @@
 ## Dependencies
 
 - Phase 1 needs only T001. It does not wait for PR 29.
-- Phase 2 blocks phases 3–6. Phase 4 needs phase 3. Phase 6 merges after phase 5, because migration numbers must land in order.
+- Phase 2 blocks phases 3–6. Phase 4 needs phase 3. Phase 6 merges after phase 5, and phase 6b after phase 6, because migration numbers must land in order. Phase 7 follows phase 6b.
 - Within a phase: failing tests, then migration, backend, and mobile.
 
 ## Parallel work

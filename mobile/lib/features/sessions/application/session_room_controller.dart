@@ -4,6 +4,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:halaqaty_mobile/core/quran/recitation_range.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 import 'package:halaqaty_mobile/features/sessions/application/media_session.dart';
 import 'package:halaqaty_mobile/features/sessions/application/media_session_provider.dart';
@@ -548,16 +549,12 @@ class SessionRoomController extends StateNotifier<SessionRoomState> {
 
   Future<void> prepareQueueRound({
     required String roundType,
-    required int surahId,
-    required int fromAyah,
-    required int toAyah,
+    required RecitationRange range,
     required bool gradingRequired,
   }) =>
       _queue?.prepareRound(
         roundType: roundType,
-        surahId: surahId,
-        fromAyah: fromAyah,
-        toAyah: toAyah,
+        range: range,
         gradingRequired: gradingRequired,
       ) ??
       Future.value();
@@ -590,16 +587,12 @@ class SessionRoomController extends StateNotifier<SessionRoomState> {
 
   Future<void> resetQueueRound({
     required String roundType,
-    required int surahId,
-    required int fromAyah,
-    required int toAyah,
+    required RecitationRange range,
     required bool gradingRequired,
   }) =>
       _queue?.reset(
         roundType: roundType,
-        surahId: surahId,
-        fromAyah: fromAyah,
-        toAyah: toAyah,
+        range: range,
         gradingRequired: gradingRequired,
       ) ??
       Future.value();
@@ -622,8 +615,13 @@ class SessionRoomController extends StateNotifier<SessionRoomState> {
     required String entryId,
     String? grade,
     String? notes,
+    RecitationRange? recitedRange,
   }) =>
-      _queue?.completeEntry(entryId: entryId, grade: grade, notes: notes) ??
+      _queue?.completeEntry(
+          entryId: entryId,
+          grade: grade,
+          notes: notes,
+          recitedRange: recitedRange) ??
       Future.value();
 
   Future<void> correctQueueGrade({

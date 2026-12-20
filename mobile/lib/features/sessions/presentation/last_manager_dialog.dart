@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:halaqaty_mobile/features/sessions/application/session_room_controller.dart';
+import 'package:halaqaty_mobile/features/sessions/presentation/room_dialog.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/session_ui_labels.dart';
 
 enum _Choice { endForEveryone, leaveOnly }
@@ -9,8 +10,8 @@ enum _Choice { endForEveryone, leaveOnly }
 /// Asks the last present teacher or supervisor whether to end the session for
 /// everyone. Returns whether this person should leave now; ending keeps them
 /// on the room, which then shows that the session ended.
-Future<bool> confirmManagerLeaving(
-    BuildContext context, SessionRoomController controller) async {
+Future<bool> confirmManagerLeaving(BuildContext context, String sessionId,
+    SessionRoomController controller) async {
   final others = await controller.othersLeftWithoutManager();
   // Left, or covered by another screen, while the server was answering.
   if (!context.mounted || ModalRoute.of(context)?.isCurrent != true) {
@@ -37,11 +38,15 @@ Future<bool> confirmManagerLeaving(
     builder: (context) {
       dialog = context;
       final scheme = Theme.of(context).colorScheme;
-      return AlertDialog(
+      return RoomDialog(
         key: const Key('lastManagerDialog'),
-        scrollable: true,
-        title: Text(SessionUiLabels.lastManagerTitle(rtl)),
-        content: Text(SessionUiLabels.lastManagerMessage(others, rtl)),
+        sessionId: sessionId,
+        title: SessionUiLabels.lastManagerTitle(rtl),
+        slivers: [
+          SliverToBoxAdapter(
+            child: Text(SessionUiLabels.lastManagerMessage(others, rtl)),
+          ),
+        ],
         actions: [
           TextButton(
             key: const Key('lastManagerStay'),

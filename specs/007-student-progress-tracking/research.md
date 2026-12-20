@@ -21,7 +21,7 @@ Findings come from the repository at `bd45280` plus the uncommitted 2026-12-19 d
 | Excuse effect | Append to `attendance_corrections` | "Latest human decision applies" becomes a single ordering. | A second precedence rule |
 | Week start | `date_trunc('week', local_ts + interval '2 days') - interval '2 days'` | PostgreSQL weeks start on Monday; this shifts them to Saturday. | Client-side grouping |
 | Division data | Tanzil metadata (CC BY 3.0), checked against the Medina Mushaf | Tanzil is the approved text source. The seeded Surahs already total 6,236 Ayahs. | Typing boundaries by hand |
-| Choosing a range by division | The picker fills the existing single-Surah round fields | F-003 rounds hold one Surah. A division spanning Surahs lists its segments, and the teacher picks one per round. | Multi-Surah rounds, which would redesign F-003 |
+| Choosing a range by division | The picker fills the round's start and end, also across Surahs (Karim, 2026-12-20) | Every choice is one continuous range, so an end Surah is enough. It replaces the one-Surah-per-round rule of 2026-12-19. | A table of ranges; one progress row per Surah (ADR-033) |
 | New dependencies | None | Go, pgx, Riverpod, go_router, and dio cover the work. | Chart or interval libraries |
 
 No `NEEDS CLARIFICATION` items remain.

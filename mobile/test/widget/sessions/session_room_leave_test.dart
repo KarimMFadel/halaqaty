@@ -110,6 +110,32 @@ void main() {
     expect(api.departures.last, isFalse);
   });
 
+  for (final direction in TextDirection.values) {
+    testWidgets(
+        'the last manager reaches the microphone over the question '
+        '(${direction.name})', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(320, 568));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      api.othersWithoutManager = 3;
+      await enter(tester, direction: direction, textScale: 2);
+      await goBack(tester);
+
+      final microphone = find.descendant(
+          of: find.byKey(_dialog),
+          matching: find.byKey(const Key('sessionRoomMicrophone')));
+      await tester.tap(microphone);
+      await tester.pumpAndSettle();
+      expect(media.microphoneEnabled.value, isTrue);
+      expect(tester.takeException(), isNull);
+
+      await tester.ensureVisible(find.byKey(_stay));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(_stay));
+      await tester.pumpAndSettle();
+      expectInRoom();
+    });
+  }
+
   testWidgets('the last manager ends the session for everyone', (tester) async {
     api.othersWithoutManager = 0;
     await enter(tester);

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:halaqaty_mobile/core/quran/recitation_range.dart';
 import 'package:halaqaty_mobile/core/design/halaqaty_components.dart';
 import 'package:halaqaty_mobile/core/theme/halaqaty_theme.dart';
 import 'package:halaqaty_mobile/features/circles/data/circle_api_client.dart';
@@ -13,11 +14,14 @@ import 'package:halaqaty_mobile/features/sessions/application/queue_controller.d
 import 'package:halaqaty_mobile/features/sessions/application/session_room_controller.dart';
 import 'package:halaqaty_mobile/features/sessions/data/queue_api_client.dart';
 import 'package:halaqaty_mobile/features/sessions/domain/session_models.dart';
+import 'package:halaqaty_mobile/features/sessions/presentation/division_range_picker.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/last_manager_dialog.dart';
-import 'package:halaqaty_mobile/features/sessions/presentation/microphone_control.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/queue/queue_manager_panel.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/queue/queue_student_panel.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/queue/queue_grading_panel.dart';
+import 'package:halaqaty_mobile/features/sessions/presentation/labeled_number_field.dart';
+import 'package:halaqaty_mobile/features/sessions/presentation/recitation_range_fields.dart';
+import 'package:halaqaty_mobile/features/sessions/presentation/room_dialog.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/session_room_presence.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/session_ui_labels.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/speak_request_banner.dart';
@@ -45,6 +49,7 @@ class SessionRoomScreen extends ConsumerWidget {
     final managesRoom = ref.watch(
         sessionRoomControllerProvider(sessionId).select(_managesOpenRoom));
     return SessionRoomPresence(
+      sessionId: sessionId,
       controller: controller,
       managesRoom: managesRoom,
       child: SpeakRequestHost(
@@ -123,7 +128,7 @@ class SessionRoomScreen extends ConsumerWidget {
                               onLeave: () async {
                                 if (_managesOpenRoom(state) &&
                                     !await confirmManagerLeaving(
-                                        context, controller)) {
+                                        context, sessionId, controller)) {
                                   return;
                                 }
                                 await controller.leave();
@@ -215,20 +220,13 @@ class SessionRoomScreen extends ConsumerWidget {
                           ],
                         ),
                       )),
-                  // Follows live audio, not the connection status: audio can outlive
-                  // the realtime socket.
-                  if (state.isAudioLive)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
-                      child: MicrophoneControl(
-                        state: state,
-                        rtl: rtl,
-                        maxNoticeHeight: constraints.maxHeight * 0.25,
-                        onOpen: controller.openMicrophone,
-                        onClose: controller.closeMicrophone,
-                        onOpenSettings: controller.openMicrophoneSettings,
-                      ),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: SessionRoomMicrophone(
+                      sessionId: sessionId,
+                      maxNoticeHeight: constraints.maxHeight * 0.25,
                     ),
+                  ),
                   Expanded(
                     child: SingleChildScrollView(
                       padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
@@ -242,6 +240,7 @@ class SessionRoomScreen extends ConsumerWidget {
                               status: _queuePanelStatus(state),
                               onPrepare: () => _showRoundDetailsDialog(
                                 context,
+                                sessionId: sessionId,
                                 rtl: rtl,
                                 title: rtl
                                     ? SessionUiLabels.prepareRound
@@ -254,6 +253,7 @@ class SessionRoomScreen extends ConsumerWidget {
                                     queue.lifecycle == 'prepared') {
                                   _showQueueReorderDialog(
                                     context,
+                                    sessionId: sessionId,
                                     rtl: rtl,
                                     preorder: queue.preorder,
                                     onConfirm: (order) =>
@@ -266,6 +266,7 @@ class SessionRoomScreen extends ConsumerWidget {
                               },
                               onMove: () => _showMoveEntryDialog(
                                 context,
+                                sessionId: sessionId,
                                 rtl: rtl,
                                 entries: queueState.queue?.entries ??
                                     const <QueueEntry>[],
@@ -276,8 +277,10 @@ class SessionRoomScreen extends ConsumerWidget {
                               onSkip: controller.skipSelectedQueueEntry,
                               onComplete: () => _showGradeDialog(
                                 context,
+                                sessionId: sessionId,
                                 rtl: rtl,
                                 entryId: queueState.queue?.selectedEntryId,
+                                assignedRange: queueState.queue?.range,
                                 title: rtl
                                     ? 'تسجيل إتمام التلاوة'
                                     : 'Complete recitation',
@@ -285,11 +288,15 @@ class SessionRoomScreen extends ConsumerWidget {
                                         {required entryId,
                                         grade,
                                         notes,
+                                        recitedRange,
                                         required clearNotes}) =>
                                     controller.completeQueueEntry(
                                   entryId: entryId,
                                   grade: grade,
-                                  notes: notes,
+                                  // A round without grading refuses any note,
+                                  // also an empty one.
+                                  notes: notes == '' ? null : notes,
+                                  recitedRange: recitedRange,
                                 ),
                               ),
                               onCorrect: (entryId) {
@@ -302,6 +309,7 @@ class SessionRoomScreen extends ConsumerWidget {
                                 if (entry != null) {
                                   _showGradeDialog(
                                     context,
+                                    sessionId: sessionId,
                                     rtl: rtl,
                                     entryId: entry.id,
                                     initialGrade: entry.grade,
@@ -312,6 +320,7 @@ class SessionRoomScreen extends ConsumerWidget {
                                             {required entryId,
                                             grade,
                                             notes,
+                                            recitedRange,
                                             required clearNotes}) =>
                                         controller.correctQueueGrade(
                                       entryId: entryId,
@@ -324,6 +333,7 @@ class SessionRoomScreen extends ConsumerWidget {
                               },
                               onReset: () => _showRoundDetailsDialog(
                                 context,
+                                sessionId: sessionId,
                                 rtl: rtl,
                                 title: rtl
                                     ? SessionUiLabels.resetQueue
@@ -339,6 +349,7 @@ class SessionRoomScreen extends ConsumerWidget {
                                 if (policy != null) {
                                   _showQueuePolicyDialog(
                                     context,
+                                    sessionId: sessionId,
                                     rtl: rtl,
                                     policy: policy,
                                     onConfirm: (
@@ -377,15 +388,19 @@ class SessionRoomScreen extends ConsumerWidget {
                                 case final entry?)
                               QueueGradingPanel(
                                 entry: entry,
+                                assignedRange: queueState.queue!.range,
                                 gradingRequired:
                                     queueState.queue!.gradingRequired,
                                 lifecycle: queueState.queue!.lifecycle,
-                                onComplete: (grade, notes) => unawaited(
+                                onComplete: (grade, notes, recitedRange) =>
+                                    unawaited(
                                   ref
                                       .read(queueControllerProvider(sessionId)
                                           .notifier)
                                       .completeQueueEntry(entry.id,
-                                          grade: grade, notes: notes),
+                                          grade: grade,
+                                          notes: notes,
+                                          recitedRange: recitedRange),
                                 ),
                                 onCorrect: (grade, notes, clearNotes) =>
                                     unawaited(
@@ -725,49 +740,15 @@ const gradeValues = [
 
 typedef _RoundDetailsAction = Future<void> Function({
   required String roundType,
-  required int surahId,
-  required int fromAyah,
-  required int toAyah,
+  required RecitationRange range,
   required bool gradingRequired,
 });
-
-class _RoundValidationMessage {
-  const _RoundValidationMessage(this.arabic, this.english);
-
-  final String arabic;
-  final String english;
-}
-
-_RoundValidationMessage? _validateRoundDetails(
-  int? surahId,
-  int? fromAyah,
-  int? toAyah,
-) {
-  if (surahId == null || surahId < 1 || surahId > 114) {
-    return const _RoundValidationMessage(
-      SessionUiLabels.invalidSurah,
-      'Surah number must be between 1 and 114',
-    );
-  }
-  if (fromAyah == null || fromAyah <= 0 || toAyah == null || toAyah <= 0) {
-    return const _RoundValidationMessage(
-      SessionUiLabels.invalidAyah,
-      'Ayah numbers must be positive',
-    );
-  }
-  if (fromAyah > toAyah) {
-    return const _RoundValidationMessage(
-      SessionUiLabels.invalidAyahRange,
-      'From ayah must not exceed to ayah',
-    );
-  }
-  return null;
-}
 
 typedef _GradeAction = Future<void> Function({
   required String entryId,
   String? grade,
   String? notes,
+  RecitationRange? recitedRange,
   required bool clearNotes,
 });
 
@@ -781,6 +762,7 @@ typedef _PolicyAction = Future<void> Function({
 
 Future<void> _showQueueReorderDialog(
   BuildContext context, {
+  required String sessionId,
   required bool rtl,
   required List<QueuePreorderItem> preorder,
   required Future<void> Function(List<String>) onConfirm,
@@ -791,50 +773,53 @@ Future<void> _showQueueReorderDialog(
   await showDialog<void>(
     context: context,
     builder: (_) => StatefulBuilder(
-      builder: (context, setDialogState) => AlertDialog(
-        title: Text(rtl ? SessionUiLabels.reorderQueue : 'Reorder queue'),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              for (var index = 0; index < order.length; index++)
-                ListTile(
-                  title: Text(order[index].studentName),
-                  leading: Text('${index + 1}'),
-                  trailing: Wrap(
-                    children: [
-                      IconButton(
-                        key: Key('queueMoveUp-${order[index].studentId}'),
-                        tooltip: rtl
-                            ? 'نقل ${order[index].studentName} للأعلى إلى الموضع $index'
-                            : 'Move ${order[index].studentName} up to position $index',
-                        onPressed: index == 0
-                            ? null
-                            : () => setDialogState(() {
-                                  final item = order.removeAt(index);
-                                  order.insert(index - 1, item);
-                                }),
-                        icon: const Icon(Icons.arrow_upward),
-                      ),
-                      IconButton(
-                        key: Key('queueMoveDown-${order[index].studentId}'),
-                        tooltip: rtl
-                            ? 'نقل ${order[index].studentName} للأسفل إلى الموضع ${index + 2}'
-                            : 'Move ${order[index].studentName} down to position ${index + 2}',
-                        onPressed: index == order.length - 1
-                            ? null
-                            : () => setDialogState(() {
-                                  final item = order.removeAt(index);
-                                  order.insert(index + 1, item);
-                                }),
-                        icon: const Icon(Icons.arrow_downward),
-                      ),
-                    ],
+      builder: (context, setDialogState) => RoomDialog(
+        sessionId: sessionId,
+        title: rtl ? SessionUiLabels.reorderQueue : 'Reorder queue',
+        slivers: [
+          SliverToBoxAdapter(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (var index = 0; index < order.length; index++)
+                  ListTile(
+                    title: Text(order[index].studentName),
+                    leading: Text('${index + 1}'),
+                    trailing: Wrap(
+                      children: [
+                        IconButton(
+                          key: Key('queueMoveUp-${order[index].studentId}'),
+                          tooltip: rtl
+                              ? 'نقل ${order[index].studentName} للأعلى إلى الموضع $index'
+                              : 'Move ${order[index].studentName} up to position $index',
+                          onPressed: index == 0
+                              ? null
+                              : () => setDialogState(() {
+                                    final item = order.removeAt(index);
+                                    order.insert(index - 1, item);
+                                  }),
+                          icon: const Icon(Icons.arrow_upward),
+                        ),
+                        IconButton(
+                          key: Key('queueMoveDown-${order[index].studentId}'),
+                          tooltip: rtl
+                              ? 'نقل ${order[index].studentName} للأسفل إلى الموضع ${index + 2}'
+                              : 'Move ${order[index].studentName} down to position ${index + 2}',
+                          onPressed: index == order.length - 1
+                              ? null
+                              : () => setDialogState(() {
+                                    final item = order.removeAt(index);
+                                    order.insert(index + 1, item);
+                                  }),
+                          icon: const Icon(Icons.arrow_downward),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-            ],
-          ),
-        ),
+              ],
+            ),
+          )
+        ],
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(),
@@ -860,6 +845,7 @@ Future<void> _showQueueReorderDialog(
 
 Future<void> _showQueuePolicyDialog(
   BuildContext context, {
+  required String sessionId,
   required bool rtl,
   required QueuePolicy policy,
   required _PolicyAction onConfirm,
@@ -901,51 +887,54 @@ Future<void> _showQueuePolicyDialog(
               },
             );
 
-        return AlertDialog(
-          title: Text(rtl ? SessionUiLabels.queuePolicy : 'Queue policy'),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                choice(
-                    'Population',
-                    rtl ? 'المشاركون' : 'Population',
-                    population,
-                    const ['present_at_activation', 'all_active_students'],
-                    (value) => population = value),
-                choice(
-                    'Finalization',
-                    rtl ? 'إنهاء الجولة' : 'Unfinished turns',
-                    finalization,
-                    const ['mark_unfinished_skipped', 'preserve_last_state'],
-                    (value) => finalization = value),
-                choice(
-                    'OptOut',
-                    rtl ? 'الاعتذار' : 'Opt-out',
-                    optOut,
-                    const ['approval_required', 'auto_approve'],
-                    (value) => optOut = value),
-                choice(
-                    'Visibility',
-                    rtl
-                        ? 'ظهور التقييم والملاحظات'
-                        : 'Grade and note visibility',
-                    visibility,
-                    const ['managers_and_student', 'all_participants'],
-                    (value) => visibility = value),
-                choice(
-                    'Correction',
-                    rtl ? 'تصحيح التقييم' : 'Grade correction',
-                    correction,
-                    const [
-                      'audited_any_time',
-                      'before_round_finalization',
-                      'immutable'
-                    ],
-                    (value) => correction = value),
-              ],
-            ),
-          ),
+        return RoomDialog(
+          sessionId: sessionId,
+          title: rtl ? SessionUiLabels.queuePolicy : 'Queue policy',
+          slivers: [
+            SliverToBoxAdapter(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  choice(
+                      'Population',
+                      rtl ? 'المشاركون' : 'Population',
+                      population,
+                      const ['present_at_activation', 'all_active_students'],
+                      (value) => population = value),
+                  choice(
+                      'Finalization',
+                      rtl ? 'إنهاء الجولة' : 'Unfinished turns',
+                      finalization,
+                      const ['mark_unfinished_skipped', 'preserve_last_state'],
+                      (value) => finalization = value),
+                  choice(
+                      'OptOut',
+                      rtl ? 'الاعتذار' : 'Opt-out',
+                      optOut,
+                      const ['approval_required', 'auto_approve'],
+                      (value) => optOut = value),
+                  choice(
+                      'Visibility',
+                      rtl
+                          ? 'ظهور التقييم والملاحظات'
+                          : 'Grade and note visibility',
+                      visibility,
+                      const ['managers_and_student', 'all_participants'],
+                      (value) => visibility = value),
+                  choice(
+                      'Correction',
+                      rtl ? 'تصحيح التقييم' : 'Grade correction',
+                      correction,
+                      const [
+                        'audited_any_time',
+                        'before_round_finalization',
+                        'immutable'
+                      ],
+                      (value) => correction = value),
+                ],
+              ),
+            )
+          ],
           actions: [
             TextButton(
               onPressed: () => Navigator.of(context).pop(),
@@ -1009,28 +998,100 @@ String _queuePolicyValueLabel(String value, bool rtl) => switch (value) {
 
 Future<void> _showGradeDialog(
   BuildContext context, {
+  required String sessionId,
   required bool rtl,
   required String? entryId,
   required String title,
   String? initialGrade,
   String? initialNotes,
+  RecitationRange? assignedRange,
   required _GradeAction onConfirm,
 }) async {
   if (entryId == null) return;
-  final gradeController = ValueNotifier<String?>(initialGrade);
-  final notesController = TextEditingController(text: initialNotes ?? '');
-  try {
-    await showDialog<void>(
-      context: context,
-      builder: (_) => AlertDialog(
-        title: Text(title),
-        content: ValueListenableBuilder<String?>(
-          valueListenable: gradeController,
-          builder: (context, grade, _) => Column(
+  await showDialog<void>(
+    context: context,
+    builder: (_) => _GradeDialog(
+      sessionId: sessionId,
+      rtl: rtl,
+      entryId: entryId,
+      title: title,
+      initialGrade: initialGrade,
+      initialNotes: initialNotes,
+      assignedRange: assignedRange,
+      onConfirm: onConfirm,
+    ),
+  );
+}
+
+/// Records a completed turn, or corrects its grade.
+class _GradeDialog extends StatefulWidget {
+  const _GradeDialog({
+    required this.sessionId,
+    required this.rtl,
+    required this.entryId,
+    required this.title,
+    required this.initialGrade,
+    required this.initialNotes,
+    required this.assignedRange,
+    required this.onConfirm,
+  });
+
+  final String sessionId;
+  final bool rtl;
+  final String entryId;
+  final String title;
+  final String? initialGrade;
+  final String? initialNotes;
+
+  /// The round's range when completing a turn; null when correcting a grade.
+  final RecitationRange? assignedRange;
+  final _GradeAction onConfirm;
+
+  @override
+  State<_GradeDialog> createState() => _GradeDialogState();
+}
+
+class _GradeDialogState extends State<_GradeDialog> {
+  late final _notes = TextEditingController(text: widget.initialNotes);
+  late String? _grade = widget.initialGrade;
+  late RecitationRange? _recited = widget.assignedRange;
+
+  @override
+  void dispose() {
+    _notes.dispose();
+    super.dispose();
+  }
+
+  void _save() {
+    Navigator.of(context).pop();
+    widget.onConfirm(
+      entryId: widget.entryId,
+      grade: _grade,
+      notes: _notes.text,
+      recitedRange: _recited == widget.assignedRange ? null : _recited,
+      clearNotes: widget.initialGrade != null && _notes.text.isEmpty,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final rtl = widget.rtl;
+    final assignedRange = widget.assignedRange;
+    return RoomDialog(
+      sessionId: widget.sessionId,
+      title: widget.title,
+      slivers: [
+        SliverToBoxAdapter(
+          child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
+              if (assignedRange != null)
+                RecitedRangeEditor(
+                  assignedRange: assignedRange,
+                  onChanged: (range) => setState(() => _recited = range),
+                ),
               DropdownButton<String>(
-                value: grade,
+                value: _grade,
                 hint: Text(rtl ? 'اختر التقييم' : 'Select grade'),
                 isExpanded: true,
                 items: [
@@ -1040,10 +1101,10 @@ Future<void> _showGradeDialog(
                       child: Text(SessionUiLabels.gradeLabel(value, rtl)),
                     ),
                 ],
-                onChanged: (value) => gradeController.value = value,
+                onChanged: (value) => setState(() => _grade = value),
               ),
               TextField(
-                controller: notesController,
+                controller: _notes,
                 maxLength: 500,
                 maxLines: 3,
                 decoration: InputDecoration(
@@ -1053,35 +1114,24 @@ Future<void> _showGradeDialog(
             ],
           ),
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: Text(rtl ? 'إلغاء' : 'Cancel'),
-          ),
-          FilledButton(
-            onPressed: () {
-              Navigator.of(context).pop();
-              onConfirm(
-                entryId: entryId,
-                grade: gradeController.value,
-                notes: notesController.text,
-                clearNotes:
-                    initialGrade != null && notesController.text.isEmpty,
-              );
-            },
-            child: Text(rtl ? 'حفظ' : 'Save'),
-          ),
-        ],
-      ),
+      ],
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text(rtl ? 'إلغاء' : 'Cancel'),
+        ),
+        FilledButton(
+          onPressed: assignedRange != null && _recited == null ? null : _save,
+          child: Text(rtl ? 'حفظ' : 'Save'),
+        ),
+      ],
     );
-  } finally {
-    gradeController.dispose();
-    notesController.dispose();
   }
 }
 
 Future<void> _showRoundDetailsDialog(
   BuildContext context, {
+  required String sessionId,
   required bool rtl,
   required String title,
   String? consequence,
@@ -1091,6 +1141,7 @@ Future<void> _showRoundDetailsDialog(
     showDialog<void>(
       context: context,
       builder: (_) => _RoundDetailsDialog(
+        sessionId: sessionId,
         rtl: rtl,
         title: title,
         consequence: consequence,
@@ -1103,6 +1154,7 @@ Future<void> _showRoundDetailsDialog(
 /// [initialQueue] prefills the current round when resetting.
 class _RoundDetailsDialog extends StatefulWidget {
   const _RoundDetailsDialog({
+    required this.sessionId,
     required this.rtl,
     required this.title,
     this.consequence,
@@ -1110,6 +1162,7 @@ class _RoundDetailsDialog extends StatefulWidget {
     required this.onConfirm,
   });
 
+  final String sessionId;
   final bool rtl;
   final String title;
 
@@ -1123,11 +1176,13 @@ class _RoundDetailsDialog extends StatefulWidget {
 }
 
 class _RoundDetailsDialogState extends State<_RoundDetailsDialog> {
-  final _surahController = TextEditingController();
-  final _fromAyahController = TextEditingController();
-  final _toAyahController = TextEditingController();
+  late RecitationRange? _range = _initialRange;
   late String _roundType;
   late bool _gradingRequired;
+
+  RecitationRange get _initialRange =>
+      widget.initialQueue?.range ??
+      (surahId: 1, fromAyah: 1, toSurahId: 1, toAyah: 7);
 
   @override
   void initState() {
@@ -1135,103 +1190,70 @@ class _RoundDetailsDialogState extends State<_RoundDetailsDialog> {
     final queue = widget.initialQueue;
     final roundType = queue?.roundType;
     _roundType = _roundTypeValues.contains(roundType) ? roundType! : 'revision';
-    _surahController.text = (queue?.surahId ?? 1).toString();
-    _fromAyahController.text = (queue?.fromAyah ?? 1).toString();
-    _toAyahController.text = (queue?.toAyah ?? 7).toString();
     _gradingRequired = queue?.gradingRequired ?? false;
-  }
-
-  @override
-  void dispose() {
-    _surahController.dispose();
-    _fromAyahController.dispose();
-    _toAyahController.dispose();
-    super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     final rtl = widget.rtl;
-    final surahId = int.tryParse(_surahController.text);
-    final fromAyah = int.tryParse(_fromAyahController.text);
-    final toAyah = int.tryParse(_toAyahController.text);
-    final validation = _validateRoundDetails(surahId, fromAyah, toAyah);
-    final canConfirm = validation == null;
-    return AlertDialog(
-      title: Text(widget.title),
-      content: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (widget.consequence != null)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: Text(
-                  widget.consequence!,
-                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: Theme.of(context).colorScheme.onSurfaceVariant),
-                ),
-              ),
-            // The closed button's item text would merge into this label, so
-            // descendant semantics stay excluded; popup items still announce.
-            MergeSemantics(
-              child: Semantics(
-                label: rtl ? SessionUiLabels.roundType : 'Round type',
-                child: DropdownButton<String>(
-                  value: _roundType,
-                  isExpanded: true,
-                  items: [
-                    for (final value in _roundTypeValues)
-                      DropdownMenuItem(
-                        value: value,
-                        child: Text(SessionUiLabels.roundTypeLabel(value, rtl)),
-                      ),
-                  ],
-                  onChanged: (value) =>
-                      setState(() => _roundType = value ?? _roundType),
-                ),
-              ),
-            ),
-            _LabeledNumberField(
-              label: rtl ? SessionUiLabels.surahNumber : 'Surah number',
-              controller: _surahController,
-              onChanged: (_) => setState(() {}),
-            ),
-            _LabeledNumberField(
-              label: rtl ? SessionUiLabels.fromAyah : 'From ayah',
-              controller: _fromAyahController,
-              onChanged: (_) => setState(() {}),
-            ),
-            _LabeledNumberField(
-              label: rtl ? SessionUiLabels.toAyah : 'To ayah',
-              controller: _toAyahController,
-              onChanged: (_) => setState(() {}),
-            ),
-            if (validation != null)
-              Semantics(
-                container: true,
-                excludeSemantics: true,
-                liveRegion: true,
-                label: rtl ? validation.arabic : validation.english,
-                child: ExcludeSemantics(
+    final range = _range;
+    return RoomDialog(
+      sessionId: widget.sessionId,
+      title: widget.title,
+      slivers: [
+        SliverToBoxAdapter(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (widget.consequence != null)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
                   child: Text(
-                    rtl ? validation.arabic : validation.english,
-                    style:
-                        TextStyle(color: Theme.of(context).colorScheme.error),
+                    widget.consequence!,
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant),
+                  ),
+                ),
+              // The closed button's item text would merge into this label, so
+              // descendant semantics stay excluded; popup items still announce.
+              MergeSemantics(
+                child: Semantics(
+                  label: rtl ? SessionUiLabels.roundType : 'Round type',
+                  child: DropdownButton<String>(
+                    value: _roundType,
+                    isExpanded: true,
+                    items: [
+                      for (final value in _roundTypeValues)
+                        DropdownMenuItem(
+                          value: value,
+                          child:
+                              Text(SessionUiLabels.roundTypeLabel(value, rtl)),
+                        ),
+                    ],
+                    onChanged: (value) =>
+                        setState(() => _roundType = value ?? _roundType),
                   ),
                 ),
               ),
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              value: _gradingRequired,
-              onChanged: (value) => setState(() => _gradingRequired = value),
-              title: Text(
-                  rtl ? SessionUiLabels.gradingRequired : 'Grading required'),
-            ),
-          ],
-        ),
-      ),
+              RecitationRangeFields(
+                initialRange: _initialRange,
+                fillsWholeSurah: true,
+                onChanged: (range) => setState(() => _range = range),
+                onPickDivision: () =>
+                    pickDivisionRange(context, widget.sessionId),
+              ),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                value: _gradingRequired,
+                onChanged: (value) => setState(() => _gradingRequired = value),
+                title: Text(
+                    rtl ? SessionUiLabels.gradingRequired : 'Grading required'),
+              ),
+            ],
+          ),
+        )
+      ],
       actions: [
         _DialogAction(
           label: rtl ? SessionUiLabels.cancel : 'Cancel',
@@ -1240,14 +1262,12 @@ class _RoundDetailsDialogState extends State<_RoundDetailsDialog> {
         _DialogAction(
           label: rtl ? SessionUiLabels.confirm : 'Confirm',
           filled: true,
-          onPressed: canConfirm
+          onPressed: range != null
               ? () {
                   Navigator.of(context).pop();
                   widget.onConfirm(
                     roundType: _roundType,
-                    surahId: surahId!,
-                    fromAyah: fromAyah!,
-                    toAyah: toAyah!,
+                    range: range,
                     gradingRequired: _gradingRequired,
                   );
                 }
@@ -1260,6 +1280,7 @@ class _RoundDetailsDialogState extends State<_RoundDetailsDialog> {
 
 Future<void> _showMoveEntryDialog(
   BuildContext context, {
+  required String sessionId,
   required bool rtl,
   required List<QueueEntry> entries,
   required Future<void> Function(String entryId, int newPosition) onConfirm,
@@ -1267,6 +1288,7 @@ Future<void> _showMoveEntryDialog(
     showDialog<void>(
       context: context,
       builder: (_) => _MoveEntryDialog(
+        sessionId: sessionId,
         rtl: rtl,
         entries: entries,
         onConfirm: onConfirm,
@@ -1275,11 +1297,13 @@ Future<void> _showMoveEntryDialog(
 
 class _MoveEntryDialog extends StatefulWidget {
   const _MoveEntryDialog({
+    required this.sessionId,
     required this.rtl,
     required this.entries,
     required this.onConfirm,
   });
 
+  final String sessionId;
   final bool rtl;
   final List<QueueEntry> entries;
   final Future<void> Function(String entryId, int newPosition) onConfirm;
@@ -1318,38 +1342,42 @@ class _MoveEntryDialogState extends State<_MoveEntryDialog> {
         position != null &&
         position >= 1 &&
         position <= widget.entries.length;
-    return AlertDialog(
-      title: Text(rtl ? SessionUiLabels.moveStudent : 'Move student'),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          MergeSemantics(
-            child: Semantics(
-              label: rtl ? SessionUiLabels.student : 'Student',
-              child: DropdownButton<String>(
-                value: entryId,
-                isExpanded: true,
-                items: [
-                  for (final entry in entries)
-                    DropdownMenuItem(
-                      value: entry.id,
-                      child: Text(entry.studentName),
-                    ),
-                ],
-                onChanged: entries.isEmpty
-                    ? null
-                    : (value) => setState(() => _entryId = value),
+    return RoomDialog(
+      sessionId: widget.sessionId,
+      title: rtl ? SessionUiLabels.moveStudent : 'Move student',
+      slivers: [
+        SliverToBoxAdapter(
+            child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            MergeSemantics(
+              child: Semantics(
+                label: rtl ? SessionUiLabels.student : 'Student',
+                child: DropdownButton<String>(
+                  value: entryId,
+                  isExpanded: true,
+                  items: [
+                    for (final entry in entries)
+                      DropdownMenuItem(
+                        value: entry.id,
+                        child: Text(entry.studentName),
+                      ),
+                  ],
+                  onChanged: entries.isEmpty
+                      ? null
+                      : (value) => setState(() => _entryId = value),
+                ),
               ),
             ),
-          ),
-          _LabeledNumberField(
-            label: rtl ? SessionUiLabels.newPosition : 'New position',
-            controller: _positionController,
-            onChanged: (_) => setState(() {}),
-          ),
-        ],
-      ),
+            LabeledNumberField(
+              label: rtl ? SessionUiLabels.newPosition : 'New position',
+              controller: _positionController,
+              onChanged: (_) => setState(() {}),
+            ),
+          ],
+        ))
+      ],
       actions: [
         _DialogAction(
           label: rtl ? SessionUiLabels.cancel : 'Cancel',
@@ -1372,40 +1400,6 @@ class _MoveEntryDialogState extends State<_MoveEntryDialog> {
   List<QueueEntry> get _waitingEntries => widget.entries
       .where((entry) => entry.status == 'waiting')
       .toList(growable: false);
-}
-
-class _LabeledNumberField extends StatelessWidget {
-  const _LabeledNumberField({
-    required this.label,
-    required this.controller,
-    this.onChanged,
-  });
-
-  final String label;
-  final TextEditingController controller;
-  final ValueChanged<String>? onChanged;
-
-  @override
-  Widget build(BuildContext context) => Semantics(
-        container: true,
-        label: label,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            // Visible caption; the accessible name stays on the wrapper so the
-            // label is never announced twice.
-            ExcludeSemantics(
-              child: Text(label, style: Theme.of(context).textTheme.bodySmall),
-            ),
-            TextFormField(
-              controller: controller,
-              keyboardType: TextInputType.number,
-              onChanged: onChanged,
-            ),
-          ],
-        ),
-      );
 }
 
 class _DialogAction extends StatelessWidget {

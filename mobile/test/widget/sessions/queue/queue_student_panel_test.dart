@@ -4,7 +4,23 @@ import 'package:halaqaty_mobile/core/theme/halaqaty_theme.dart';
 import 'package:halaqaty_mobile/features/sessions/data/queue_api_client.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/queue/queue_student_panel.dart';
 
+import '../../progress/progress_test_app.dart';
+
 void main() {
+  testWidgets('the student sees the assigned range at both ends',
+      (tester) async {
+    await tester.pumpWidget(_panel(
+      direction: TextDirection.rtl,
+      queue: QueueState.fromJson({
+        ..._queueStateJson(),
+        'surah_id': 78,
+        'to_surah_id': 114,
+        'to_ayah': 6,
+      }),
+    ));
+    expect(visibleText('المطلوب: النبأ 1 – الناس 6'), findsOneWidget);
+  });
+
   testWidgets('dark queue positions use the green accent', (tester) async {
     await tester.pumpWidget(
         _panel(direction: TextDirection.ltr, theme: halaqatyDarkTheme()));
@@ -259,7 +275,12 @@ Widget _panel({
 }
 
 QueueState _queueState({String myStatus = 'waiting', int myPosition = 2}) =>
-    QueueState.fromJson({
+    QueueState.fromJson(
+        _queueStateJson(myStatus: myStatus, myPosition: myPosition));
+
+Map<String, dynamic> _queueStateJson(
+        {String myStatus = 'waiting', int myPosition = 2}) =>
+    {
       'session_id': 'session-1',
       'round_id': 'round-1',
       'round_number': 1,
@@ -296,7 +317,7 @@ QueueState _queueState({String myStatus = 'waiting', int myPosition = 2}) =>
           status: myStatus,
         ),
       ],
-    });
+    };
 
 QueueEntry _myEntry({String status = 'waiting', int position = 2}) =>
     QueueEntry.fromJson(_entryJson(

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:halaqaty_mobile/core/quran/recitation_range.dart';
 import 'package:halaqaty_mobile/features/sessions/application/media_session.dart';
 import 'package:halaqaty_mobile/features/sessions/application/queue_controller.dart';
 import 'package:halaqaty_mobile/features/sessions/application/session_room_controller.dart';
@@ -214,6 +215,7 @@ class _ResilienceQueueApi extends QueueApiClient {
     required int expectedEntryVersion,
     String? grade,
     String? notes,
+    RecitationRange? recitedRange,
     String? idempotencyKey,
   }) async =>
       completeResult ?? snapshots.last;

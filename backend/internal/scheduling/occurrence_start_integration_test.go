@@ -14,6 +14,7 @@ import (
 
 	"github.com/KarimMFadel/halaqaty/backend/internal/rbac"
 	"github.com/KarimMFadel/halaqaty/backend/internal/sessions"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -255,6 +256,75 @@ func TestOccurrenceStart_OneOffStartAndChangeDoNotDeadlock(t *testing.T) {
 		t.Errorf("cancellation = %v, want ErrOccurrenceStarted", err)
 	}
 	assertOneOffStartState(t, ctx, pool, oneOff.ID, "active", false)
+}
+
+// Someone in a live session holds the session and then needs the circle or a
+// membership. A change holds those, so it must never wait for a live session.
+func TestOccurrenceStart_ChangeRefusesALiveSessionWithoutWaitingForIt(t *testing.T) {
+	ctx := context.Background()
+	for _, tc := range []struct {
+		name string
+		// startedMeanwhile starts the session while the change waits for the circle.
+		startedMeanwhile bool
+	}{{"already live", false}, {"started while the change waits", true}} {
+		t.Run(tc.name, func(t *testing.T) {
+			pool := openRepoTestPool(t, ctx)
+			fx := newOccurrenceStartFixture(t, ctx, pool)
+			oneOffs := NewPlannedSessionService(fx.repo)
+			plan := plannedSessionTestPlan(fx.date, 60, "Live one-off")
+			oneOff, err := oneOffs.Create(ctx, CreatePlannedSessionCommand{ActorID: fx.teacher, CircleID: fx.circle, IdempotencyKey: "create-live", Plan: plan})
+			if err != nil {
+				t.Fatal(err)
+			}
+			starter, live := beginTestTx(t, pool), beginTestTx(t, pool)
+			mustExec(t, starter, `SELECT 1 FROM circles WHERE id=$1::uuid FOR UPDATE`, fx.circle)
+			mustExec(t, starter, `UPDATE sessions SET status='active', actual_start=NOW(), media_room_ref='live-room' WHERE id=$1::uuid`, oneOff.ID)
+			if !tc.startedMeanwhile {
+				if err := starter.Commit(ctx); err != nil {
+					t.Fatal(err)
+				}
+			}
+			mustExec(t, live, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, oneOff.ID)
+
+			plan.Title = "Renamed"
+			changed := make(chan error, 1)
+			go func() {
+				_, err := oneOffs.Change(ctx, ChangePlannedSessionCommand{ActorID: fx.teacher, SessionID: oneOff.ID, IdempotencyKey: "edit-live", ExpectedVersion: oneOff.Version, Plan: &plan})
+				changed <- err
+			}()
+			if tc.startedMeanwhile {
+				waitForOccurrenceLockWaiter(t, pool, "SELECT cm.role, c.is_archived")
+				if err := starter.Commit(ctx); err != nil {
+					t.Fatal(err)
+				}
+			}
+			select {
+			case err := <-changed:
+				if !errors.Is(err, ErrOccurrenceStarted) {
+					t.Fatalf("change = %v, want ErrOccurrenceStarted", err)
+				}
+			case <-time.After(10 * time.Second):
+				t.Fatal("the change waits for a live session while it holds the circle")
+			}
+		})
+	}
+}
+
+func beginTestTx(t *testing.T, pool *pgxpool.Pool) pgx.Tx {
+	t.Helper()
+	tx, err := pool.Begin(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = tx.Rollback(context.Background()) })
+	return tx
+}
+
+func mustExec(t *testing.T, tx pgx.Tx, sql string, args ...any) {
+	t.Helper()
+	if _, err := tx.Exec(context.Background(), sql, args...); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func TestOccurrenceStart_DuplicateRecurringStartsConvergeOnOneSession(t *testing.T) {

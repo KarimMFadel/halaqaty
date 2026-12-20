@@ -17,8 +17,10 @@ SELECT s.circle_id::text
 FROM sessions s JOIN planned_session_details d ON d.session_id = s.id
 WHERE s.id = $1::uuid AND d.schedule_id IS NULL`
 
+const getOneOffStatusQuery = `SELECT status FROM sessions WHERE id = $1::uuid`
+
 // One-off edits and starts share the F-005 per-session transaction lock.
-const lockOneOffSessionAdvisoryQuery = `SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))`
+const tryLockOneOffSessionAdvisoryQuery = `SELECT pg_try_advisory_xact_lock(hashtextextended($1::text, 0))`
 
 const lockOneOffPlannedSessionQuery = `
 SELECT s.circle_id::text, s.status, s.actual_start, d.version

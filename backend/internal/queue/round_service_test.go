@@ -28,6 +28,7 @@ var roundServiceMigrations = []string{
 	"000015_circle_management.up.sql",
 	"000016_live_sessions.up.sql",
 	"000017_recitation_queue_system.up.sql",
+	"000019_account_deletion_tombstone.up.sql",
 	"000023_queue_prompt_occurrences.up.sql",
 	"000024_remove_managers_only_grade_visibility.up.sql",
 	"000028_recitation_range_across_surahs.up.sql",

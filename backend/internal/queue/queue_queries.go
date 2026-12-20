@@ -311,11 +311,12 @@ SET grade = $3, teacher_notes = $4, version = version + 1, updated_at = NOW()
 WHERE id = $1::uuid AND version = $2 AND status = 'completed'
 RETURNING ` + entryColumns
 
-// insertGradeChangeQuery relies on changed_at defaulting to NOW(), the same
-// transaction time the correction writes to memorization_progress.updated_at.
+// insertGradeChangeQuery dates the change when it is written. NOW() is the start
+// of the transaction, which may wait for a lock while a manager leaves; former
+// staff would then read a change made after their departure.
 const insertGradeChangeQuery = `
-INSERT INTO recitation_grade_changes (queue_entry_id, previous_grade, new_grade, previous_notes, new_notes, changed_by)
-VALUES ($1::uuid, $2, $3, $4, $5, $6::uuid)`
+INSERT INTO recitation_grade_changes (queue_entry_id, previous_grade, new_grade, previous_notes, new_notes, changed_by, changed_at)
+VALUES ($1::uuid, $2, $3, $4, $5, $6::uuid, clock_timestamp())`
 
 // updateEntryPositionQuery moves one entry to a new slot; the caller holds
 // the round lock and rewrites the affected positions inside one transaction
@@ -345,6 +346,7 @@ SELECT COUNT(*)
 FROM recitation_queue q
 JOIN sessions s ON s.id = q.session_id
 JOIN circle_members cm ON cm.circle_id = s.circle_id
+JOIN users u ON u.id = cm.user_id AND u.deleted_at IS NULL
 WHERE q.id = $1::uuid
   AND cm.role = 'student'
   AND cm.user_id = ANY($2::uuid[])`
@@ -372,6 +374,7 @@ SELECT student_id::text FROM (
     FROM recitation_queue_preorder po
     JOIN sessions s ON s.id = $1::uuid
     JOIN circle_members pcm ON pcm.circle_id = s.circle_id AND pcm.user_id = po.student_id AND pcm.role = 'student'
+    JOIN users u ON u.id = po.student_id AND u.deleted_at IS NULL
     JOIN session_participant_presence p
       ON p.session_id = $1::uuid AND p.user_id = po.student_id AND p.is_currently_present
     WHERE po.queue_id = $2::uuid
@@ -379,6 +382,7 @@ SELECT student_id::text FROM (
     SELECT cm.user_id, 1, NULL::bigint, p.first_joined_at, cm.user_id
     FROM circle_members cm
     JOIN sessions s ON s.id = $1::uuid AND s.circle_id = cm.circle_id
+    JOIN users u ON u.id = cm.user_id AND u.deleted_at IS NULL
     JOIN session_participant_presence p
       ON p.session_id = $1::uuid AND p.user_id = cm.user_id AND p.is_currently_present
     WHERE cm.role = 'student'
@@ -399,11 +403,13 @@ SELECT student_id::text FROM (
     FROM recitation_queue_preorder po
     JOIN sessions s ON s.id = $1::uuid
     JOIN circle_members pcm ON pcm.circle_id = s.circle_id AND pcm.user_id = po.student_id AND pcm.role = 'student'
+    JOIN users u ON u.id = po.student_id AND u.deleted_at IS NULL
     WHERE po.queue_id = $2::uuid
     UNION ALL
     SELECT cm.user_id, 1, NULL::bigint, cm.joined_at, cm.user_id
     FROM circle_members cm
     JOIN sessions s ON s.id = $1::uuid AND s.circle_id = cm.circle_id
+    JOIN users u ON u.id = cm.user_id AND u.deleted_at IS NULL
     WHERE cm.role = 'student'
       AND NOT EXISTS (
           SELECT 1 FROM recitation_queue_preorder po
@@ -519,12 +525,13 @@ WHERE session_id = $1::uuid`
 // queue_entry_id: the first completion inserts, later corrections update
 // grade/notes/updated_at on the same row (CHK035 — corrections converge to
 // one record state). The recited range and the other turn facts never change.
+// updated_at uses the write time for the reason given at insertGradeChangeQuery.
 const upsertProgressQuery = `
 INSERT INTO memorization_progress (student_id, circle_id, session_id, queue_entry_id, surah_id,
                                    surah_name, from_ayah, to_ayah, type, grade, notes, date, to_surah_id)
 VALUES ($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5, $6, $7, $8, $9, $10, $11, $12, $13)
 ON CONFLICT (queue_entry_id) DO UPDATE
-SET grade = EXCLUDED.grade, notes = EXCLUDED.notes, updated_at = NOW()`
+SET grade = EXCLUDED.grade, notes = EXCLUDED.notes, updated_at = clock_timestamp()`
 
 const findProgressIDByQueueEntryQuery = `
 SELECT id

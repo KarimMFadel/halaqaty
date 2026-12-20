@@ -128,7 +128,7 @@ Focused targets exist for fast iteration only — they apply `-run` filters and 
 | Go contract | `make test-contract` (in `backend/`; runs ALL contract tests unfiltered) |
 | Go integration | `go test -tags=integration ./...` (needs `DATABASE_URL`) |
 | Go coverage floor | `make coverage` (in `backend/`; needs `DATABASE_URL`) — ≥80% aggregate over `internal/`, measured from the combined unit+contract+integration profile |
-| Go lint | `golangci-lint run ./...` (v1.64.x, zero violations) |
+| Go lint | `golangci-lint run ./...` (v2.12.2, the CI version; zero violations). If `golangci-lint --version` differs, use the Docker command under "Tool versions: local and CI" in `docs/engineering/development/LOCAL_ENVIRONMENT_RUNBOOKS.md` |
 | Go fmt | `gofmt -l .` (empty output) |
 | Flutter test | `flutter test test` (in `mobile/`) |
 | Flutter integration | `flutter test integration_test/` (in `mobile/`; requires a connected device/emulator and configured backend environment) |

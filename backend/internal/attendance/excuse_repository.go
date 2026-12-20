@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/KarimMFadel/halaqaty/backend/internal/platform/pgtx"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -25,7 +26,7 @@ func (r *ExcuseRepository) SetNotificationTransactionWrapper(wrap func(pgx.Tx) p
 
 // transact commits one excuse command, and runs it again once after a deadlock.
 func (r *ExcuseRepository) transact(ctx context.Context, command func(pgx.Tx) (ExcuseRequest, error)) (ExcuseRequest, error) {
-	return retryDeadlock(func() (ExcuseRequest, error) { return r.transactOnce(ctx, command) })
+	return pgtx.RetryDeadlock(func() (ExcuseRequest, error) { return r.transactOnce(ctx, command) })
 }
 
 func (r *ExcuseRepository) transactOnce(ctx context.Context, command func(pgx.Tx) (ExcuseRequest, error)) (ExcuseRequest, error) {

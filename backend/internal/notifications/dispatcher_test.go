@@ -972,8 +972,15 @@ func TestDispatchIneligibleSourcesAreNotSent(t *testing.T) {
 	}
 }
 
-func TestQueueDispatchRechecksEachDeviceAndFailsClosed(t *testing.T) {
-	for _, eventType := range []notifications.EventType{notifications.EventQueueNextSoon, notifications.EventQueueYourTurn} {
+// Every rechecked type is checked again before each device, so a removal or an
+// archive between two devices stops the remaining sends.
+func TestDispatchRechecksEachDeviceAndFailsClosed(t *testing.T) {
+	for _, eventType := range []notifications.EventType{
+		notifications.EventQueueNextSoon, notifications.EventQueueYourTurn, notifications.EventGradePosted,
+		notifications.EventGroupMessage, notifications.EventPrivateMessage, notifications.EventCircleInvitation,
+		notifications.EventStudentJoinedCircle, notifications.EventSessionStarted, notifications.EventSessionEnded,
+		notifications.EventSessionReminder,
+	} {
 		t.Run(string(eventType), func(t *testing.T) {
 			intent := testIntent()
 			intent.Type = eventType

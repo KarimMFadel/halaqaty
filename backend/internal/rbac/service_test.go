@@ -32,6 +32,8 @@ type stubStore struct {
 	isMemberErr      error
 	listMembersErr   error
 	activeSessionErr error
+	archiveLocks     int
+	onArchiveLock    func()
 	nextID           int
 	insertErrors     []error
 	searchQuery      string
@@ -310,7 +312,13 @@ func (s *stubStore) RemoveMember(_ context.Context, circleID, userID string) err
 	delete(s.members[circleID], userID)
 	return nil
 }
-func (s *stubStore) LockArchive(context.Context, string) error { return nil }
+func (s *stubStore) LockArchive(context.Context, string) error {
+	s.archiveLocks++
+	if s.onArchiveLock != nil {
+		s.onArchiveLock()
+	}
+	return nil
+}
 
 func (s *stubStore) HasActiveSession(context.Context, string) (bool, error) {
 	return false, s.activeSessionErr
@@ -1085,6 +1093,42 @@ func TestArchiveCircle_NonTeacherIsForbidden(t *testing.T) {
 	}
 	if store.circles[unitCircleID].IsArchived {
 		t.Fatal("forbidden archive must not change the circle")
+	}
+}
+
+func TestArchiveCircle_RefusedCallerNeverTakesTheArchiveLock(t *testing.T) {
+	for _, tc := range []struct {
+		name, actor, circle string
+		want                error
+	}{
+		{name: "supervisor", actor: unitSupervisorID, circle: unitCircleID, want: ErrForbidden},
+		{name: "outsider", actor: unitStudentID, circle: unitCircleID, want: ErrForbidden},
+		{name: "unknown circle", actor: unitTeacherAID, circle: unitCreatorID, want: ErrCircleNotFound},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			store := newStubStore()
+			store.circles[unitCircleID] = Circle{ID: unitCircleID}
+			store.members[unitCircleID] = map[string]string{unitTeacherAID: RoleTeacher, unitSupervisorID: RoleSupervisor}
+			if err := NewService(store, nil).ArchiveCircle(context.Background(), tc.actor, tc.circle); !errors.Is(err, tc.want) {
+				t.Fatalf("ArchiveCircle: got %v want %v", err, tc.want)
+			}
+			if store.archiveLocks != 0 {
+				t.Fatalf("archive locks taken: got %d want 0", store.archiveLocks)
+			}
+		})
+	}
+}
+
+func TestArchiveCircle_RechecksTheRoleUnderTheLock(t *testing.T) {
+	store := newStubStore()
+	store.circles[unitCircleID] = Circle{ID: unitCircleID}
+	store.members[unitCircleID] = map[string]string{unitTeacherAID: RoleTeacher, unitTeacherBID: RoleTeacher}
+	store.onArchiveLock = func() { store.members[unitCircleID][unitTeacherAID] = RoleSupervisor }
+	if err := NewService(store, nil).ArchiveCircle(context.Background(), unitTeacherAID, unitCircleID); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("ArchiveCircle after a demotion: got %v want ErrForbidden", err)
+	}
+	if store.circles[unitCircleID].IsArchived {
+		t.Fatal("a demoted teacher must not archive the circle")
 	}
 }
 

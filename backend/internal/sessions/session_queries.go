@@ -98,11 +98,14 @@ LIMIT $3
 const lockSessionAdvisoryQuery = `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`
 const tryLockSessionAdvisoryQuery = `SELECT pg_try_advisory_xact_lock(hashtextextended($1, 0))`
 
+// lockActiveParticipantAccountQuery keeps the account open until admission
+// commits: account closure locks the user FOR UPDATE first. A stronger lock
+// would deadlock with membership changes, which lock users before the circle.
 const lockActiveParticipantAccountQuery = `
 SELECT id
 FROM users
 WHERE id = $1::uuid AND deleted_at IS NULL
-FOR UPDATE
+FOR KEY SHARE
 `
 
 // lockSessionByIDQuery loads one session holding its row lock so join,

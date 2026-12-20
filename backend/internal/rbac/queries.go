@@ -72,11 +72,15 @@ ORDER BY COALESCE(p.display_name, p.full_name), u.id
 LIMIT $2
 `
 
+// lockUserQuery serializes membership changes of one user with each other and
+// with account closure. It must not be stronger than FOR NO KEY UPDATE: session
+// start holds the circle while its foreign keys reference users, and FOR UPDATE
+// would block those checks and deadlock.
 const lockUserQuery = `
 SELECT id::text
 FROM users
 WHERE id = $1::uuid AND deleted_at IS NULL
-FOR UPDATE
+FOR NO KEY UPDATE
 `
 
 const lockInviterQuery = `

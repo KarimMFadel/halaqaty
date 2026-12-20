@@ -170,8 +170,8 @@ type Dispatcher struct {
 
 	// EligibilityRecheck is an optional volatile-source gate: when claimed,
 	// session reminders, circle invitations, chat messages, and grades (among
-	// others; see dispatchIntent) are rechecked against their source on every
-	// attempt before the gates are evaluated, so a cancellation, removal, or
+	// others; see rechecksEligibility) are rechecked against their source on every
+	// attempt before the gates are evaluated and again before each device, so a cancellation, removal, or
 	// supersession arriving between backoff attempts still suppresses the
 	// occurrence. Returning false suppresses the intent terminally with
 	// DeliveryExpired; an error leaves the intent for a later retry while
@@ -261,6 +261,18 @@ func (d *Dispatcher) Run(ctx context.Context, limit int, interval time.Duration)
 	}
 }
 
+// rechecksEligibility reports whether a push of this type depends on its source
+// still being eligible when it is sent. The circle-archive notice does not.
+func rechecksEligibility(eventType EventType) bool {
+	switch eventType {
+	case EventQueueNextSoon, EventQueueYourTurn, EventGradePosted, EventSessionReminder, EventSessionStarted, EventSessionEnded,
+		EventCircleInvitation, EventStudentJoinedCircle, EventGroupMessage, EventPrivateMessage:
+		return true
+	default:
+		return false
+	}
+}
+
 // dispatchIntent applies the source-eligibility and first-attempt gates,
 // sends to due devices, and settles the aggregate state from per-device
 // outcomes.
@@ -281,7 +293,8 @@ func (d *Dispatcher) dispatchIntent(ctx context.Context, intent DispatchIntent) 
 	// supersession arriving between backoff attempts still suppresses the
 	// occurrence before its next stale send. Suppression is terminal and is
 	// never replayed by later changes.
-	if d.EligibilityRecheck != nil && (queuePrompt || intent.Type == EventSessionReminder || intent.Type == EventCircleInvitation || intent.Type == EventGroupMessage || intent.Type == EventPrivateMessage || intent.Type == EventStudentJoinedCircle || intent.Type == EventSessionStarted || intent.Type == EventSessionEnded || intent.Type == EventGradePosted) {
+	recheck := d.EligibilityRecheck != nil && rechecksEligibility(intent.Type)
+	if recheck {
 		eligible, err := d.EligibilityRecheck(ctx, intent)
 		if err != nil {
 			return fmt.Errorf("recheck source eligibility: %w", err)
@@ -330,10 +343,10 @@ func (d *Dispatcher) dispatchIntent(ctx context.Context, intent DispatchIntent) 
 		if quiet {
 			return d.suppress(ctx, intent, DeliverySuppressedQuietHours)
 		}
-		if queuePrompt {
+		if recheck {
 			eligible, err := d.EligibilityRecheck(ctx, intent)
 			if err != nil {
-				return fmt.Errorf("recheck queue source eligibility: %w", err)
+				return fmt.Errorf("recheck source eligibility before device send: %w", err)
 			}
 			if !eligible {
 				return d.suppress(ctx, intent, DeliveryExpired)

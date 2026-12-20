@@ -43,7 +43,7 @@ func (s *TurnService) Advance(ctx context.Context, roundID string, expectedVersi
 		return Round{}, err
 	}
 	var selected Round
-	err = s.repo.WithTx(ctx, func(tx *Tx) error {
+	err = s.repo.withOpenCircleTx(ctx, sessionID, func(tx *Tx) error {
 		if err := tx.LockSession(ctx, sessionID); err != nil {
 			return err
 		}
@@ -102,7 +102,7 @@ func (s *TurnService) Start(ctx context.Context, entryID string, expectedEntryVe
 	if err != nil {
 		return QueueEntry{}, err
 	}
-	err = s.repo.WithTx(ctx, func(tx *Tx) error {
+	err = s.repo.withOpenCircleTx(ctx, sessionID, func(tx *Tx) error {
 		if err := tx.LockSession(ctx, sessionID); err != nil {
 			return err
 		}
@@ -171,7 +171,7 @@ func (s *TurnService) Complete(ctx context.Context, entryID string, expectedEntr
 	if err != nil {
 		return QueueEntry{}, err
 	}
-	err = s.repo.WithTx(ctx, func(tx *Tx) error {
+	err = s.repo.withOpenCircleTx(ctx, sessionID, func(tx *Tx) error {
 		if err := tx.LockSession(ctx, sessionID); err != nil {
 			return err
 		}
@@ -281,7 +281,7 @@ func (s *TurnService) Correct(ctx context.Context, entryID string, expectedEntry
 	if err != nil {
 		return QueueEntry{}, err
 	}
-	err = s.repo.WithTx(ctx, func(tx *Tx) error {
+	err = s.repo.withOpenCircleTx(ctx, sessionID, func(tx *Tx) error {
 		policy, err := tx.LockSessionPolicy(ctx, sessionID)
 		if err != nil {
 			return err
@@ -376,7 +376,7 @@ func (s *TurnService) Skip(ctx context.Context, entryID string, expectedEntryVer
 	if err != nil {
 		return QueueEntry{}, err
 	}
-	err = s.repo.WithTx(ctx, func(tx *Tx) error {
+	err = s.repo.withOpenCircleTx(ctx, sessionID, func(tx *Tx) error {
 		if err := tx.LockSession(ctx, sessionID); err != nil {
 			return err
 		}

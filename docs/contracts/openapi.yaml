@@ -435,7 +435,10 @@ paths:
           $ref: '#/components/responses/Conflict'
     delete:
       operationId: archiveCircle
-      description: Archive a circle (teacher only). This is soft-state retirement; hard deletion is prohibited.
+      description: |
+        Archive a circle (teacher only). This is soft-state retirement; hard deletion is prohibited.
+        A circle with an active session cannot be archived; end the session first. Archiving an already
+        archived circle returns 204 again.
       tags: [Circles]
       summary: Archive a circle (teacher only)
       responses:
@@ -447,6 +450,12 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          description: The circle has an active session (ERR_CIRCLE_SESSION_ACTIVE) and stays unarchived
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
 
   /circles/{circleId}/join:
     parameters:
@@ -3075,7 +3084,9 @@ components:
           schema:
             $ref: '#/components/schemas/ErrorResponse'
     Conflict:
-      description: Request conflicts with the current circle state
+      description: |
+        Request conflicts with the current circle state. Queue and grade changes in an archived circle
+        return this response with ERR_CONFLICT, including a repeated Idempotency-Key.
       content:
         application/json:
           schema:

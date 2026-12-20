@@ -376,6 +376,8 @@ func writeServiceError(w http.ResponseWriter, err error) {
 		phttp.WriteError(w, httpconst.ErrorCodeConflict, httpconst.ErrorMessageCircleAlreadyMember, http.StatusConflict)
 	case errors.Is(err, ErrCircleArchived):
 		phttp.WriteError(w, httpconst.ErrorCodeConflict, httpconst.ErrorMessageCircleArchived, http.StatusConflict)
+	case errors.Is(err, ErrCircleSessionActive):
+		phttp.WriteError(w, httpconst.ErrorCodeCircleSessionActive, httpconst.ErrorMessageCircleSessionActive, http.StatusConflict)
 	case errors.Is(err, ErrCirclePrivate):
 		phttp.WriteError(w, httpconst.ErrorCodeConflict, httpconst.ErrorMessageCirclePrivate, http.StatusConflict)
 	case errors.Is(err, ErrCircleFull):

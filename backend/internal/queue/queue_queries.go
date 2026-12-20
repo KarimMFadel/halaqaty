@@ -90,6 +90,22 @@ WHERE id = $1::uuid`
 const lockSessionQueuePolicyQuery = findSessionQueuePolicyQuery + `
 FOR UPDATE`
 
+// lockSessionCircleOpenQuery keeps the session's circle from being archived
+// until commit. It must stay a separate statement from the archive check: after
+// a wait, only a new statement sees the archive that was just committed. The
+// exclusive side is lockCircleArchiveQuery in the rbac package.
+const lockSessionCircleOpenQuery = `
+SELECT pg_advisory_xact_lock_shared(hashtextextended('circle-archive:' || circle_id::text, 0))
+FROM sessions
+WHERE id = $1::uuid`
+
+// findSessionCircleArchivedQuery reads whether the session's circle is archived.
+const findSessionCircleArchivedQuery = `
+SELECT c.is_archived
+FROM sessions s
+JOIN circles c ON c.id = s.circle_id
+WHERE s.id = $1::uuid`
+
 // findSessionCircleIDQuery derives durable progress ownership from the
 // authoritative session instead of a caller-provided field.
 const findSessionCircleIDQuery = `

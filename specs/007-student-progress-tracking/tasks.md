@@ -133,10 +133,10 @@
 - [ ] T075 [RNG] Add `backend/migrations/000028_recitation_range_across_surahs.up.sql` and `.down.sql`
 - [ ] T076 [RNG] Store, validate, compare, and publish the range with its Surah names, accept the recited range, and keep it on correction, in `backend/internal/queue/`
 - [ ] T077 [RNG] Split long ranges by Surah in one shared query in `backend/internal/progress/`, match every covered Surah in `listSurahRecitationsQuery`, return both ends, and repeat the T045 performance check with many Juz-long turns
-- [ ] T078 [P] [RNG] Write failing Flutter tests in `mobile/test/` and `mobile/integration_test/`: manual entry across Surahs with divisions failing; the one-tap division; the recited range in both completion forms; the range text; the Surah list against the `quran_surahs` seed; and the microphone control in the round form, completion form, and picker
-- [ ] T079 [RNG] Add the Surah list, the end Surah, the whole-division choice, and the shared dialog frame with the microphone control in `mobile/lib/features/sessions/`
-- [ ] T080 [RNG] Add the editable recited range to both completion forms: the dialog in `session_room_screen.dart` and `QueueGradingPanel`
-- [ ] T081 [RNG] Show both ends in the queue, history, and details in `mobile/lib/features/sessions/` and `mobile/lib/features/progress/`
+- [X] T078 [P] [RNG] Write failing Flutter tests in `mobile/test/` and `mobile/integration_test/`: manual entry across Surahs with divisions failing; the one-tap division; the recited range in both completion forms; the range text; the Surah list against the `quran_surahs` seed; and the microphone control in the round form, completion form, and picker
+- [X] T079 [RNG] Add the Surah list, the end Surah, the whole-division choice, and the shared dialog frame with the microphone control in `mobile/lib/features/sessions/`
+- [X] T080 [RNG] Add the editable recited range to both completion forms: the dialog in `session_room_screen.dart` and `QueueGradingPanel`
+- [X] T081 [RNG] Show both ends in the queue, history, and details in `mobile/lib/features/sessions/` and `mobile/lib/features/progress/`
 - [ ] T082 [RNG] Get Karim's approval of the updated screens. `JOURNEY.md` and `JOURNEY_AR.md` need no change: T-13 already records the recited Surah and Ayah range
 
 ## Phase 7: Final verification

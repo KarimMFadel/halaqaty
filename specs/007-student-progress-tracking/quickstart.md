@@ -8,6 +8,7 @@
 - Statistics tab, Circle progress, Student progress for staff, assessments, and Former circles in the app: implemented, with automated tests. Device checks have not been run.
 - Excuses and attendance correction by supervisors: implemented in the backend and the app, with automated tests. Device checks have not been run.
 - Quran divisions in the app (map switch and round picker): implemented against a fake server, with automated tests. Not yet checked against the real backend or on a device.
+- Recitation ranges across Surahs in the app (round form, picker, completion forms, queue, and history): implemented against a fake server, with automated tests. Not yet checked against the real backend or on a device.
 
 The checks below have not been run end to end (T065).
 

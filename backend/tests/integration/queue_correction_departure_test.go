@@ -16,6 +16,7 @@ import (
 	"github.com/KarimMFadel/halaqaty/backend/internal/auth"
 	"github.com/KarimMFadel/halaqaty/backend/internal/queue"
 	"github.com/KarimMFadel/halaqaty/backend/internal/testsupport"
+	"github.com/google/uuid"
 )
 
 // gradedTurn seeds one completed An-Naba-An-Nas turn in an ended session whose
@@ -96,6 +97,47 @@ func TestGradeCorrection_SupervisorRemovedWhileWaiting_ChangesNothing(t *testing
 	}
 }
 
+func TestGrade_StudentWhoBecameSupervisor_CannotSetTheirOwn(t *testing.T) {
+	ctx := context.Background()
+
+	t.Run("correction", func(t *testing.T) {
+		a := newExcuseAPI(t)
+		session, entry, version := gradedTurn(t, a)
+		a.Exec(`UPDATE circle_members SET role = 'supervisor' WHERE circle_id = $1::uuid AND user_id = $2::uuid`, a.circle, a.student)
+		for _, change := range []string{`"grade":"excellent"`, `"notes":"MINE"`} {
+			if rec := gradeEntry(a, a.student, session, entry, `{`+change+`,"expected_entry_version":`+strconv.FormatInt(version, 10)+`}`); rec.Code != http.StatusForbidden {
+				t.Fatalf("own correction %s = %d %s, want 403", change, rec.Code, rec.Body.String())
+			}
+		}
+		if got := a.count(`SELECT count(*) FROM recitation_grade_changes WHERE queue_entry_id = $1::uuid`, entry); got != 0 {
+			t.Fatalf("grade changes = %d, want 0", got)
+		}
+	})
+
+	t.Run("completion", func(t *testing.T) {
+		a := newExcuseAPI(t)
+		session := a.startAdHoc()
+		turns, entry := recitingTurn(a, session)
+		a.Exec(`UPDATE circle_members SET role = 'supervisor' WHERE circle_id = $1::uuid AND user_id = $2::uuid`, a.circle, entry.StudentID)
+		repo := queue.NewQueueRepository(a.Pool)
+		mux := http.NewServeMux()
+		mux.HandleFunc("PUT /s/{sessionId}/{entryId}", queue.NewHandler(repo, queue.NewRoundService(repo), turns, nil, nil).UpdateEntryStatus)
+		req := httptest.NewRequest(http.MethodPut, "/s/"+session+"/"+entry.ID, strings.NewReader(`{"status":"completed","grade":"excellent","expected_entry_version":`+strconv.FormatInt(entry.Version, 10)+`}`))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Idempotency-Key", uuid.NewString())
+		req = req.WithContext(auth.WithPrincipal(req.Context(), auth.AuthPrincipal{UserID: entry.StudentID}))
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+		if rec.Code != http.StatusForbidden {
+			t.Fatalf("own completion = %d %s, want 403", rec.Code, rec.Body.String())
+		}
+		grade := queue.Grade("excellent")
+		if _, err := turns.Complete(ctx, entry.ID, entry.Version, a.teacher, &grade, nil, nil); err != nil {
+			t.Fatalf("the teacher completes the same turn: %v", err)
+		}
+	})
+}
+
 func TestGradeCorrection_NoteLimitCountsCharacters(t *testing.T) {
 	a := newExcuseAPI(t)
 	session, entry, version := gradedTurn(t, a)
@@ -153,21 +195,29 @@ func prepareRound(a *excuseAPI, session string, preorder ...string) queue.Round 
 	return round
 }
 
-func TestTurnCompletion_SupervisorRemovedWhileWaiting_RecordsNothing(t *testing.T) {
+// recitingTurn starts the first turn of a graded round in an active session.
+func recitingTurn(a *excuseAPI, session string) (*queue.TurnService, queue.QueueEntry) {
+	a.t.Helper()
 	ctx := context.Background()
-	a := newExcuseAPI(t)
-	session := a.startAdHoc()
 	a.Exec(`UPDATE sessions SET queue_population_policy = 'all_active_students' WHERE id = $1::uuid`, session)
 	round := prepareRound(a, session)
 	turns := queue.NewTurnService(queue.NewQueueRepository(a.Pool))
 	selected, err := turns.Advance(ctx, round.ID, round.Version)
 	if err != nil {
-		t.Fatalf("advance: %v", err)
+		a.t.Fatalf("advance: %v", err)
 	}
 	entry, err := turns.Start(ctx, *selected.SelectedEntryID, 1)
 	if err != nil {
-		t.Fatalf("start turn: %v", err)
+		a.t.Fatalf("start turn: %v", err)
 	}
+	return turns, entry
+}
+
+func TestTurnCompletion_SupervisorRemovedWhileWaiting_RecordsNothing(t *testing.T) {
+	ctx := context.Background()
+	a := newExcuseAPI(t)
+	session := a.startAdHoc()
+	turns, entry := recitingTurn(a, session)
 	tx, pid := lockRow(t, a.Pool, `SELECT pg_backend_pid() FROM sessions WHERE id = $1::uuid FOR UPDATE`, session)
 	done := make(chan error, 1)
 	go func() {

@@ -239,6 +239,7 @@ class SessionRoomScreen extends ConsumerWidget {
                                 child: QueueManagerPanel(
                               queue: queueState.queue,
                               status: _queuePanelStatus(state),
+                              currentUserId: state.currentUserId,
                               onPrepare: () => _showRoundDetailsDialog(
                                 context,
                                 sessionId: sessionId,
@@ -385,7 +386,8 @@ class SessionRoomScreen extends ConsumerWidget {
                                             .colorScheme
                                             .error),
                               ),
-                            if (_gradingEntry(queueState.queue)
+                            if (queueGradingEntry(
+                                    queueState.queue, state.currentUserId)
                                 case final entry?)
                               _RoomCard(
                                   child: QueueGradingPanel(
@@ -641,15 +643,21 @@ class _StatusAnnouncement extends StatelessWidget {
       );
 }
 
-QueueEntry? _gradingEntry(QueueState? queue) {
+/// The turn to grade or correct. Nobody grades their own recitation, so a
+/// manager who was its student does not get it.
+@visibleForTesting
+QueueEntry? queueGradingEntry(QueueState? queue, String? currentUserId) {
   if (queue == null) return null;
+  bool ownGrade(QueueEntry entry) =>
+      entry.studentId == currentUserId &&
+      (queue.gradingRequired || entry.status == 'completed');
   for (final entry in queue.entries) {
     if (entry.id == queue.selectedEntryId || entry.status == 'reciting') {
-      return entry;
+      return ownGrade(entry) ? null : entry;
     }
   }
   for (final entry in queue.entries) {
-    if (entry.status == 'completed') return entry;
+    if (entry.status == 'completed' && !ownGrade(entry)) return entry;
   }
   return null;
 }

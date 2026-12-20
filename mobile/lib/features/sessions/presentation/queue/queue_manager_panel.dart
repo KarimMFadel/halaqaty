@@ -20,6 +20,7 @@ class QueueManagerPanel extends StatelessWidget {
     super.key,
     required this.queue,
     required this.status,
+    this.currentUserId,
     required this.onPrepare,
     required this.onReorder,
     required this.onMove,
@@ -34,6 +35,9 @@ class QueueManagerPanel extends StatelessWidget {
 
   final QueueState? queue;
   final QueueManagerPanelStatus status;
+
+  /// Nobody grades their own recitation, for example after a change of role.
+  final String? currentUserId;
   final VoidCallback onPrepare;
   final VoidCallback onReorder;
   final VoidCallback onMove;
@@ -57,6 +61,9 @@ class QueueManagerPanel extends StatelessWidget {
       ..sort((a, b) => a.position.compareTo(b.position));
     final selected = _selectedEntry(entries);
     final dominant = _dominantAction(entries, selected);
+    final gradesSelf = queue?.gradingRequired == true &&
+        selected != null &&
+        selected.studentId == currentUserId;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -139,7 +146,9 @@ class QueueManagerPanel extends StatelessWidget {
                           child: Text(
                               SessionUiLabels.gradeLabel(entry.grade!, rtl))),
                     ),
-                  if (entry.status == 'completed' && onCorrect != null)
+                  if (entry.status == 'completed' &&
+                      entry.studentId != currentUserId &&
+                      onCorrect != null)
                     IconButton(
                       tooltip: labels.correct,
                       onPressed: isTerminal ? null : () => onCorrect!(entry.id),
@@ -192,7 +201,7 @@ class QueueManagerPanel extends StatelessWidget {
           _QueueAction(
             label: labels.complete,
             filled: dominant == _DominantAction.complete,
-            onPressed: isTerminal ? null : onComplete,
+            onPressed: isTerminal || gradesSelf ? null : onComplete,
           ),
           _QueueAction(
             label: labels.reset,

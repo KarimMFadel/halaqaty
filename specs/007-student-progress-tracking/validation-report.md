@@ -33,6 +33,10 @@ Independent review of `467e879`, with no must-fix findings. Before the fixes it 
 
 Two small limits remain. A role is read without locking the membership, so a removal that commits at the same moment can follow the last action. Starting or advancing a turn does not recheck the role after waiting.
 
+## Decided after the review
+
+Karim decided on 2026-12-20 that nobody gives or changes the grade or note of their own recitation, for example after becoming a supervisor. The server returns `403`, and the app offers neither action on one's own turn. A turn in a round without grades can still be finished. A second attack review found no way around it.
+
 ## Not checked
 
 - Real phones: scenarios 24, 28, 29, 30, and 65, which cover what others hear, the permission prompts, sound quality, a network drop, and leaving the room (T015).

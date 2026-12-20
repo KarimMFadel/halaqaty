@@ -1474,7 +1474,7 @@ token remains valid.
 | PUT | `/sessions/{id}/queue/entries/{entryId}/status` | ✅ | Start, skip, or atomically complete |
 | POST | `/sessions/{id}/queue/entries/{entryId}/move` | ✅ | Move one waiting entry |
 | PUT | `/sessions/{id}/queue/order` | ✅ | Reorder waiting entries/pre-set candidates |
-| POST | `/sessions/{id}/queue/entries/{entryId}/grade` | ✅ | Audited completed-entry correction |
+| POST | `/sessions/{id}/queue/entries/{entryId}/grade` | ✅ | Audited completed-entry correction, never of the caller's own turn |
 | POST | `/sessions/{id}/queue/opt-out` | ✅ | Request or auto-approve student opt-out |
 | POST | `/sessions/{id}/queue/opt-out-requests/{requestId}/decision` | ✅ | Approve/decline pending opt-out |
 | PATCH | `/sessions/{id}/queue/policy` | ✅ | Change closed policy values prospectively |

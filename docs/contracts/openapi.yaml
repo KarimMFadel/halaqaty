@@ -1316,7 +1316,8 @@ paths:
       description: |
         Correct the grade or note of a completed recitation turn when the
         session correction policy permits. Updates the existing progress record
-        atomically and never creates another one.
+        atomically and never creates another one. Nobody changes the grade or
+        note of their own recitation, whatever their role (`403`).
       tags: [Queue]
       summary: Correct a completed entry grade or note
       parameters:
@@ -1529,7 +1530,7 @@ paths:
       operationId: updateQueueEntryStatus
       tags: [Queue]
       summary: Start, skip, or atomically complete an entry
-      description: Applies only the documented state transitions; completed-only progress is written in the same transaction.
+      description: Applies only the documented state transitions; completed-only progress is written in the same transaction. Completing one's own turn with a grade returns `403`.
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:

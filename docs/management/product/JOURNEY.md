@@ -392,7 +392,7 @@ Cross-Cutting: Offline Behavior
 3. **System:** An approved absence becomes Excused. Present or Late never changes because of an approval. The student is notified.
 4. Attendance can also be corrected directly, with a recorded reason.
 
-**Decision from MVP Register:** The latest human decision applies, except that approving an excuse never replaces Present or Late. Nobody decides their own excuse or corrects their own attendance (§7).
+**Decision from MVP Register:** The latest human decision applies, except that approving an excuse never replaces Present or Late. Nobody decides their own excuse, corrects their own attendance, or grades their own recitation (§7).
 
 ---
 

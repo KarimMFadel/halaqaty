@@ -198,6 +198,9 @@ func (s *TurnService) Complete(ctx context.Context, entryID string, expectedEntr
 		if entry.Status != EntryStatusReciting {
 			return &QueueError{Code: QueueErrorCodeInvalidTransition, Message: "only the reciting entry can be completed"}
 		}
+		if grade != nil && entry.StudentID == resolvedBy {
+			return ownGradeError()
+		}
 		if round.GradingRequired {
 			if grade == nil {
 				return validationError("grade is required for this round")
@@ -262,6 +265,12 @@ func (s *TurnService) Complete(ctx context.Context, entryID string, expectedEntr
 	return completed, nil
 }
 
+// ownGradeError refuses a manager who was the student of the turn, for example
+// after a change of role.
+func ownGradeError() error {
+	return &QueueError{Code: QueueErrorCodeOwnGrade, Message: "nobody grades their own recitation"}
+}
+
 // Correct replaces the grade and/or note of a completed entry under the
 // session's grade-correction policy. It updates the same queue entry and the
 // same single memorization_progress row atomically. When a value changed, it
@@ -311,6 +320,9 @@ func (s *TurnService) Correct(ctx context.Context, entryID string, expectedEntry
 		}
 		if entry.Status != EntryStatusCompleted {
 			return &QueueError{Code: QueueErrorCodeInvalidTransition, Message: "only completed entries can be corrected"}
+		}
+		if entry.StudentID == resolvedBy {
+			return ownGradeError()
 		}
 		switch policy.Policy.GradeCorrection {
 		case GradeCorrectionImmutable:

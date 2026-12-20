@@ -1,11 +1,135 @@
 # Local Environment Runbooks (on-demand recipes)
 
-Step-by-step commands for environments where SDKs are not installed locally.
+The local Docker services, images, and emulator this project uses, and
+step-by-step commands for running tests with them.
 This file is read on demand — it is deliberately NOT part of the always-injected
 agent instructions (token budget; see `AGENT_WORKFLOW_HARNESS.md` §6A).
 
 Read the section you need before running the command for the first time in a
 session.
+
+## Environment inventory: what exists, reuse it
+
+Checked against the running machine on 2026-12-20. Use these names. Do not
+create another emulator, database container, image tag, or cache volume when
+one below does the job. If you change one, update this section in the same
+commit. Ports, default credentials, and volumes come from
+[`docker-compose.yml`](../../../docker-compose.yml) and `.env.example`; those
+files win if this table disagrees.
+
+### Emulator
+
+There is one project emulator. Android Studio shows it as "Halaqaty API 35";
+started from a terminal it is the same device, not a second one.
+
+| Item | Value |
+|---|---|
+| AVD name | `Halaqaty_API35` |
+| ADB serial | `emulator-5554` |
+| System | Android 15 (`system-images;android-35;google_apis_playstore;x86_64`) |
+| Screen | 1080 x 2400, 420 dpi (`medium_phone`) |
+| Resources | 4 cores, 4 GB RAM, host GPU, quick boot |
+| NDK for builds | 28.2.13676358 (Flutter's default) |
+| Host address from the app | `10.0.2.2` |
+
+See [Start the project emulator](#start-the-project-emulator). Older evidence
+files name `emulator-5556` or `FcmAndroid35`; that emulator no longer exists.
+
+### Long-lived services (Compose project `halaqaty-dev`)
+
+| Service | Container | Image | Host ports | Data volume | Used for |
+|---|---|---|---|---|---|
+| `postgres` | `halaqaty-postgres` | `postgres:16-alpine` | 5432 | `halaqaty-dev_halaqaty-postgres-data` | Development database `halaqaty`, Go integration tests |
+| `minio` | `halaqaty-minio` | `halaqaty-minio:local` | 9000 API, 9001 console | `halaqaty-dev_halaqaty-minio-data` | Chat media |
+| `minio-init` | `halaqaty-minio-init` | `minio/mc:latest` | none | none | Creates the `halaqaty-chat` bucket, then exits. `Exited (0)` is normal |
+| `livekit` (profile `media`) | `halaqaty-livekit` | `livekit/livekit-server:v1.8.3` | 7880, 7881, 7882/udp | none | Live sessions, development keys |
+| `flutter-tools` | `halaqaty-dev-tools` | `halaqaty-flutter-tools:local` | none | `halaqaty-dev_halaqaty-pub-cache`, `halaqaty-dev_halaqaty-firebase-cli` | Firebase and FlutterFire CLI |
+
+```powershell
+docker compose up -d                          # everything except LiveKit (same as: make dev)
+docker compose --profile media up -d livekit  # LiveKit
+docker compose --profile media ps -a          # status
+docker compose --profile media stop           # stop and keep all data
+```
+
+Never run `docker compose down -v`, `docker volume prune`, or
+`docker system prune --volumes`: they can delete the development database.
+
+The API is not a Compose service. It runs on the host at port 8080 with
+`go run ./cmd/api` from `backend/`. It reads environment variables only and does
+not load `.env` by itself.
+
+### Temporary test stack (one per Android run)
+
+[ANDROID_DISPOSABLE_STACK.md](ANDROID_DISPOSABLE_STACK.md) creates containers
+named `hlq-android-<id>-pg`, `-minio`, `-lk`, and `-api`, on host ports 15438,
+8080, and 19000. They belong to the session that started them and are removed
+by its cleanup step. If they are running, a test is probably in progress: do
+not stop them or Docker.
+
+The temporary MinIO container also appears in `docker compose ps`, because its
+image carries Compose labels. `docker compose stop` or `down` can therefore
+stop it in the middle of a test. Check `docker ps --filter name=hlq-android`
+first.
+
+### Images used by the recipes
+
+| Image | Used for | If it is missing |
+|---|---|---|
+| `halaqaty/api:phase11` | API runtime in the temporary stack (ffmpeg, qpdf). The recipe mounts a fresh binary over the old one | `docker build -f docker/api.Dockerfile -t halaqaty/api:phase11 .` |
+| `halaqaty-minio:local` | MinIO, Compose and temporary stack | `docker compose build minio` |
+| `halaqaty-flutter-ci:local` | Linux integration tests; base of `flutter-tools` | See the build command below |
+| `halaqaty-flutter-tools:local` | `halaqaty-dev-tools` | `docker compose build flutter-tools` |
+| `ghcr.io/cirruslabs/flutter:stable` | Flutter fallback | Pulled automatically |
+| `golangci/golangci-lint:v2.12.2` | Go lint at the CI version | Pulled automatically |
+| `node:22-alpine` | Spectral | Pulled automatically |
+
+`halaqaty-flutter-ci:local` has no Dockerfile in the repository. Build it with:
+
+```powershell
+@'
+FROM ghcr.io/cirruslabs/flutter:stable
+RUN apt-get update && apt-get install -y --no-install-recommends clang cmake ninja-build pkg-config libgtk-3-dev libsecret-1-dev xvfb && rm -rf /var/lib/apt/lists/*
+'@ | docker build -t halaqaty-flutter-ci:local -
+```
+
+### Cache volumes used by the recipes
+
+| Volume | Used for |
+|---|---|
+| `halaqaty-pub-cache` | Dart packages for `docker run` Flutter commands |
+| `halaqaty-npm-cache` | Spectral |
+| `halaqaty-go-mod-cache`, `halaqaty-go-build-cache` | Go lint in Docker |
+
+### Tool versions: local and CI
+
+| Tool | Local | CI |
+|---|---|---|
+| Flutter | 3.47.4 | 3.47.4 |
+| Flutter in the Docker images | 3.44.0 | not used |
+| golangci-lint | 1.64.8 | 2.12.2 |
+| PostgreSQL | 16-alpine | 16-alpine |
+
+The local golangci-lint is older than CI, so a local pass does not prove that
+the CI lint job passes. To run the CI version from the repository root:
+
+```powershell
+docker run --rm -v "${PWD}/backend:/app" -v halaqaty-go-mod-cache:/go/pkg/mod -v halaqaty-go-build-cache:/root/.cache -w /app golangci/golangci-lint:v2.12.2 golangci-lint run ./...
+```
+
+### Check the environment
+
+```powershell
+docker compose --profile media ps -a
+docker exec halaqaty-postgres pg_isready -U postgres -d halaqaty
+(Invoke-WebRequest http://localhost:9000/minio/health/live -UseBasicParsing).StatusCode
+(Invoke-WebRequest http://localhost:7880 -UseBasicParsing).StatusCode
+& "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" -s emulator-5554 emu avd name
+```
+
+Expected: the four services are up and `halaqaty-minio-init` shows
+`Exited (0)`; PostgreSQL accepts connections; both requests return 200; the
+last command prints `Halaqaty_API35`.
 
 ## Authorized disposable Firebase Android integration
 
@@ -100,15 +224,15 @@ On success, verify cleanup using Firebase Admin in the pinned project, restricte
 
 A local Flutter SDK exists (`C:\myPersonalData\programs\flutterSDK\flutter`,
 3.47.4) with the Android SDK at `C:\Users\karim.fadel\AppData\Local\Android\Sdk`
-— prefer it for daily builds, tests, and emulator runs. The Docker fallback
-below remains for matching CI's pinned Flutter (3.44.0) exactly:
+— use it for builds, tests, and emulator runs. It is the same version CI uses.
+The Docker fallback below has an older Flutter (3.44.0). Use it only when the
+local SDK is unavailable, and do not treat it as a match for CI:
 
 ```powershell
 docker run --rm -e FLUTTER_SUPPRESS_ANALYTICS=true -v "<repo-root>:/workspace" -v halaqaty-pub-cache:/root/.pub-cache -w /workspace/mobile ghcr.io/cirruslabs/flutter:stable <cmd>
 ```
 
-- Image: `ghcr.io/cirruslabs/flutter:stable` (Flutter 3.44.0 / Dart 3.12.0;
-  `gmeligio/flutter-web:3.44.9` also present).
+- Image: `ghcr.io/cirruslabs/flutter:stable` (Flutter 3.44.0 / Dart 3.12.0).
 - Run `flutter pub get` first. `build_runner` is currently a no-op (no
   `@riverpod` annotations).
 - Wrap `<repo-root>` in quotes; keep the `halaqaty-pub-cache` volume so
@@ -255,15 +379,14 @@ See [GitHub Actions test workflows](../deployment/GITHUB_ACTIONS.md) for the
 suite list and exact local commands.
 
 Use this path when no healthy Android emulator is available, when the test
-needs a deterministic Linux runner, or when matching the CI Flutter image is
-more important than Android rendering. It validates integration behavior but
+needs a deterministic Linux runner. It validates integration behavior but
 does not validate Android-specific rendering, Android back navigation, or
 emulator network routing.
 
 1. Use the locally built image `halaqaty-flutter-ci:local`
    (cirruslabs/flutter:stable + `clang cmake ninja-build pkg-config
-   libgtk-3-dev libsecret-1-dev xvfb`; rebuild via the Dockerfile in this
-   repo's CI docs if absent).
+   libgtk-3-dev libsecret-1-dev xvfb`; build command in
+   [Images used by the recipes](#images-used-by-the-recipes)).
 2. Copy `mobile/` into a temporary directory outside the checkout. In that
    copy, run `flutter create --platforms=linux --project-name halaqaty_mobile .`.
    Restore any overwritten application/configuration files from the checkout

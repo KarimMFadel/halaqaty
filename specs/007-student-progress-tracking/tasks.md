@@ -127,17 +127,17 @@
 
 **Independent test**: assign Juz Amma as one round, complete one turn at its end and one at An-Nazi'at 20. Each is one recitation with one grade, and coverage matches what was recited. Merge after phase 6.
 
-- [ ] T072 [RNG] Attack review of ADR-033 and this phase, and Karim's decision on its open point; then mark ADR-033 accepted. Blocks T073–T082
-- [ ] T073 [RNG] Update the canonical contracts from `contracts/cross-feature-changes.md` in `docs/contracts/openapi.yaml` and `docs/contracts/ws_events.md`, and the schema in `ARCHITECTURE.md`; run `make api-lint`
-- [ ] T074 [P] [RNG] Write failing backend tests: range checks at both ends, old rows with a null end, recorded end, correction keeping one row, one count per turn, coverage and status split by Surah, and former-staff cutoffs, under `backend/tests/` and `backend/internal/`
+- [ ] T072 [RNG] Finish the attack review of ADR-033 and this phase, and record Karim's answers to its open points; then mark ADR-033 accepted. Blocks T073–T082
+- [ ] T073 [RNG] Update the canonical contracts from `contracts/cross-feature-changes.md` in `docs/contracts/openapi.yaml` and `docs/contracts/ws_events.md`; the schema and the `quran_surahs` range-validation note in `ARCHITECTURE.md`; and the decision in `FEATURES.md`, `FEATURES_AR.md`, and `DECISIONS_AR.md`. Run `make api-lint`
+- [ ] T074 [P] [RNG] Write failing backend tests under `backend/tests/` and `backend/internal/`: range checks at both ends; rows with a null end; payloads unchanged for one Surah; prompt facts with and without the end Surah; a repeated request with and without the end Surah; a recited range shorter and longer than the round; a grade correction that keeps it; one count per turn; coverage and status by Surah; a middle Surah's recitation list; former-staff cutoffs; and the migration up and down, including the refusal
 - [ ] T075 [RNG] Add `backend/migrations/000028_recitation_range_across_surahs.up.sql` and `.down.sql`
-- [ ] T076 [RNG] Store, validate, and publish the range, and accept the recorded end, in `backend/internal/queue/`
-- [ ] T077 [RNG] Split ranges by Surah in one shared query in `backend/internal/progress/`, return both ends, and repeat the T045 performance check with Juz-long turns
-- [ ] T078 [P] [RNG] Write failing Flutter tests for both ends in the round form, the one-tap division, the recorded end, the range text, and the microphone button with the picker open, in `mobile/test/` and `mobile/integration_test/`
-- [ ] T079 [RNG] Add the end Surah and the whole-division choice to the round form and picker in `mobile/lib/features/sessions/`, and keep the microphone button visible
-- [ ] T080 [RNG] Add the recorded end to the completion form in `mobile/lib/features/sessions/`
-- [ ] T081 [RNG] Show both ends in the queue, history, details, and notices in `mobile/lib/features/sessions/` and `mobile/lib/features/progress/`
-- [ ] T082 [RNG] Get Karim's approval of the updated screens, and correct the one-Surah wording in `FEATURES.md`. In `JOURNEY.md` T-13, replace the "Surah + Ayah range" line with "Where the student stopped, prefilled with the round's end". `JOURNEY_AR.md` has no such step
+- [ ] T076 [RNG] Store, validate, compare, and publish the range with its Surah names, accept the recited range, and keep it on correction, in `backend/internal/queue/`
+- [ ] T077 [RNG] Split long ranges by Surah in one shared query in `backend/internal/progress/`, match every covered Surah in `listSurahRecitationsQuery`, return both ends, and repeat the T045 performance check with many Juz-long turns
+- [ ] T078 [P] [RNG] Write failing Flutter tests in `mobile/test/` and `mobile/integration_test/`: manual entry across Surahs with divisions failing; the one-tap division; the recited range in both completion forms; the range text; the Surah list against the `quran_surahs` seed; and the microphone control in the round form, completion form, and picker
+- [ ] T079 [RNG] Add the Surah list, the end Surah, the whole-division choice, and the shared dialog frame with the microphone control in `mobile/lib/features/sessions/`
+- [ ] T080 [RNG] Add the editable recited range to both completion forms: the dialog in `session_room_screen.dart` and `QueueGradingPanel`
+- [ ] T081 [RNG] Show both ends in the queue, history, and details in `mobile/lib/features/sessions/` and `mobile/lib/features/progress/`
+- [ ] T082 [RNG] Get Karim's approval of the updated screens. `JOURNEY.md` and `JOURNEY_AR.md` need no change: T-13 already records the recited Surah and Ayah range
 
 ## Phase 7: Final verification
 

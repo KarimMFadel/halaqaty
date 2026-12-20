@@ -55,11 +55,13 @@ Show students their attendance, recitations, and Quran progress, and let circle 
     - **Participant:** a banner over the room, and over chat opened from it: "المعلم يطلب منك التحدث" / "The teacher is asking you to speak", or the supervisor wording. Buttons: "فتح الميكروفون" / "Turn on microphone" and "ليس الآن" / "Not now". Opening uses the normal microphone action, including its permission steps. If the microphone is already on, the banner only informs. It closes after 20 seconds, or when the session ends.
     - **Look:** a soft pulse, still when the device asks for reduced motion, with one screen-reader announcement and no sound, so a recitation is not disturbed.
     - **Manager:** "اطلب منه التحدث" / "Ask to speak" on each participant row, then "تم إرسال الطلب" / "Request sent" while it is limited. It does not claim that the person saw it.
-13. **Ranges across Surahs (XF-007).** Follow [ADR-033](../../docs/engineering/architecture/adr/ADR-033-recitation-range-across-surahs.md): add a nullable `to_surah_id` to rounds and progress rows, keep one progress row and one grade per turn, and split a range by Surah only when reading. `Complete` accepts an optional recorded end inside the round's range.
+13. **Ranges across Surahs (XF-007).** Follow [ADR-033](../../docs/engineering/architecture/adr/ADR-033-recitation-range-across-surahs.md): add a nullable `to_surah_id` to rounds and progress rows, keep one progress row and one grade per turn, and split only long ranges by Surah, when reading.
+    - **Queue code:** `sameRoundRequest` compares the end Surah, with null equal to the start Surah. `Correct` currently passes the round's range to the progress write; it must keep the recited range.
     - **Round form:** start Surah and Ayah, end Surah and Ayah. Choosing a Surah fills its whole range. The picker fills both ends in one tap; the per-Surah choice inside a division is removed.
-    - **Completing a turn:** the end is prefilled with the round's end, so nothing extra is needed when the student finishes. The teacher changes it only when the student stopped earlier.
-    - **Range text:** one shared formatter for the queue, history, details, and notices. One Surah reads as today; otherwise it shows both ends, for example "النبأ 1 – الناس 6".
-    - **Microphone (XF-005):** the room's microphone button stays visible and usable while the picker is open. The current picker covers it.
+    - **Completing a turn:** there are two forms, the dialog opened by `_showGradeDialog` in `session_room_screen.dart` and `QueueGradingPanel`. Both show the recited start and end, prefilled from the round and editable, through one shared field group. The app sends the range only when the teacher changed it. Correcting a grade does not show it.
+    - **Names and counts:** `QueueState` returns the Surah names. The forms use a constant list of the 114 Surahs for names and Ayah counts, so they do not depend on divisions.
+    - **Range text:** one shared formatter for the queue, history, and details. One Surah reads as today; otherwise it shows both ends, for example "النبأ 1 – الناس 6". Notifications carry no range, and that does not change.
+    - **Microphone (XF-005):** every dialog in the room covers the microphone button today, including the round form, the completion form, and the picker. One shared dialog frame shows the same microphone control inside each of them.
 
 ## Mobile and UX
 
@@ -96,7 +98,7 @@ Add `mobile/lib/features/progress/`; extend `attendance/` for excuses and `sessi
 5. Supervisor attendance correction with student names, then excuses, calendar fields, and notifications (`000026`).
 6. Quran divisions, progress by division, and the range picker (`000027`).
 7. Microphone control (XF-005) and request to speak (XF-006). **Ships first** (Karim, 2026-12-19): today the app opens microphones on entry. It depends only on its own contract and `ARCHITECTURE.md` edits, not on step 1.
-8. Ranges across Surahs (XF-007, `000028`), after step 6. Release its app and backend together.
+8. Ranges across Surahs (XF-007, `000028`), after step 6. Replace every server before releasing the app, and follow the rollback steps in ADR-033.
 
 Step 5 merges before step 6, because migrations must land in number order: a lower number added later is skipped silently. Each step is one reviewable pull request and ships its backend tests before its screens.
 

@@ -13,25 +13,41 @@ An F-003 round stores one `surah_id` with `from_ayah` and `to_ayah`, so a teache
 ## Decision
 
 1. **One continuous range.** A round runs from a start Surah and Ayah to an end Surah and Ayah. Every choice above is such a range. A round made of separate pieces is out of scope.
-2. **One nullable column per table.** Migration `000028` adds `to_surah_id` to `recitation_queue` and `memorization_progress`, with a foreign key to `quran_surahs`. `surah_id` and `from_ayah` are the start; `to_surah_id` and `to_ayah` are the end. Null means the same Surah, so existing rows and code rolled back to the previous version stay valid without a backfill.
-3. **Checks.** Both tables require `from_ayah > 0`, `to_ayah > 0`, and either a later end Surah or the same Surah with `to_ayah >= from_ayah`. The service checks each end against its own Surah's length and returns `422` otherwise.
+2. **One nullable column per table.** Migration `000028` adds `to_surah_id` to `recitation_queue` and `memorization_progress`, with a foreign key to `quran_surahs`. `surah_id` and `from_ayah` are the start; `to_surah_id` and `to_ayah` are the end. It is null whenever the range stays in one Surah, and the service stores null if a client sends the same Surah twice. Existing rows need no backfill.
+3. **Checks.** Both tables require `from_ayah > 0`, `to_ayah > 0`, and either `to_surah_id > surah_id`, or a null `to_surah_id` with `to_ayah >= from_ayah`. The service checks each end against its own Surah's length and returns `422` otherwise.
 4. **One progress row and one grade per turn.** The unique key, correction, and `recitation_grade_changes` are unchanged. A turn across 37 Surahs is one recitation.
-5. **Recorded end.** When completing a turn, the teacher may record the Ayah where the student stopped. The progress row then ends there; the round does not change. Without it, the turn ends at the round's end, as today. The end cannot be changed after completion.
-6. **Expand when reading.** Progress queries join `quran_surahs` to split a range into one part per Surah, for coverage, Surah status, and recited Ayahs. Recitation lists and counts use the unsplit row. The split exists in one shared query only, taken from `scoped_recitations`, so the former-staff cutoff and withheld grades apply before it.
-7. **Contract.** Requests accept an optional `to_surah_id`. Responses and events always return it, with the end Surah's name wherever they already return the start Surah's name. The your-turn prompt facts gain it too, which amends ADR-028.
-8. **Unchanged rules.** Memorization assessments stay per Surah. A correction changes only the grade and note, never the range or recorded end. Access stays tied to the turn: all of its Surahs are visible or none.
-9. **`surah_name`.** This deprecated column keeps the start Surah's name. Reads take both names from `quran_surahs`, so no end-name column is added.
+5. **Recited range.** When completing a turn, the teacher can change both the start and the end, prefilled from the round, as `JOURNEY.md` T-13 already says. Any valid range is accepted, because a student may recite less or more than assigned. It is stored on the progress row only; the round does not change. Without it, the row takes the round's range, as today.
+6. **Split when reading.** Progress queries split a range into one part per Surah for coverage, Surah status, and recited Ayahs. Only rows with a `to_surah_id` are split; the others take today's path. Recitation lists and counts use the unsplit row. One shared query does this, taken from `scoped_recitations`, so the former-staff cutoff and withheld grades apply before it.
+7. **Contract.** The new fields appear in requests, responses, events, and prompt facts only when the range ends in another Surah. A range in one Surah keeps today's payload, apart from the Surah names below. The optional prompt field amends ADR-028; facts without it stay valid.
+8. **Names and Ayah counts.** `QueueState` returns Arabic and transliterated names for the start Surah, and for the end Surah when it differs. The round and completion forms take names and Ayah counts from a constant list of the 114 Surahs in the app, so manual entry works when divisions fail to load. A test compares that list with the `quran_surahs` seed. The server still validates every range.
+9. **Unchanged rules.** Memorization assessments stay per Surah. A grade correction changes only the grade and note; it never replaces the recited range with the round's. Access stays tied to the turn: all of its Surahs are visible or none.
+10. **`surah_name`.** This deprecated column keeps the start Surah's name. Reads take both names from `quran_surahs`, so no end-name column is added.
 
 ## Consequences
 
-- The turn's grade applies to every Surah it covers. A weak grade on a Juz marks each of those Surahs as needing review until a newer recitation or a teacher's assessment changes it.
-- An app version without `to_surah_id` can still create rounds inside one Surah, but shows a wrong range for the others: An-Naba 1 to An-Nas 6 reads as An-Naba 1–6. Release the app and backend together, and do not create ranges across Surahs before the app supports them.
-- A rollback after such ranges exist leaves the old code reading them incorrectly. The down migration refuses to run while any exist.
-- The 500 ms target must be measured again with ranges that cover many Surahs.
+**Old app, new server.** It can still create and complete rounds inside one Surah. It would show a long round as a wrong range: An-Naba 1 to An-Nas 6 reads as An-Naba 1–6. Completing one from it records the whole round.
 
-## Open point
+**New app, old server.** The old server rejects requests with the new fields, so a long round cannot be created. Rounds inside one Surah still work.
 
-The circle's weak-Surah insight would list up to 37 Surahs from one weak grade. Recommended: count only grades from turns inside one Surah there. Karim has not decided this.
+**Old server, long rounds in the database.** This is unsafe, not only a display problem:
+
+- Completing a Juz Amma turn would record An-Naba 1–6 permanently.
+- Completing An-Naba 30 to An-Nazi'at 20 would fail, because the old code writes a start after the end.
+- It drops your-turn prompts that carry the new field.
+
+**Rollout.** Apply the migration, replace every server, then release the app. Never run old and new servers together once long rounds can be created.
+
+**Rollback.** First block new long rounds, then finalize every active or prepared long round, and let pending prompts be delivered. Only then roll back the server. Long rows already recorded stay stored, but old code shows and counts them wrongly until the new version returns. The down migration refuses to run while any long range exists, because the old columns cannot hold it.
+
+**Performance.** The 500 ms target is measured again with many Juz-long turns. If it is missed, phase 6b is not released: improve the query and indexes first. A cache needs a new decision, as ADR-029 says.
+
+## Open points (Karim)
+
+The lead session is asking these. Nothing above depends on them.
+
+1. How one weak grade on a long range affects each Surah it covers, in the student's map and in the circle's weak-Surah insight. Until decided, the split carries the turn's grade, so either rule is a change to one condition. Recommended for the insight: count only turns inside one Surah.
+2. Whether a wrongly recorded range can be corrected later. Until decided, it cannot; a later correction would update the same row.
+3. That progress covers only what the student recited when they stop early.
 
 ## Alternatives considered
 

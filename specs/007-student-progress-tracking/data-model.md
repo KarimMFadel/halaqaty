@@ -1,6 +1,6 @@
 # Data Model: F-007 Student Progress Tracking
 
-**Status:** Approved design under [ADR-029](../../docs/engineering/architecture/adr/ADR-029-student-progress-access-and-history.md). No migration exists yet. Instants are UTC `TIMESTAMPTZ`. Foreign keys use `NO ACTION`. The `to_surah_id` columns and recorded end are proposed under [ADR-033](../../docs/engineering/architecture/adr/ADR-033-recitation-range-across-surahs.md).
+**Status:** Approved design under [ADR-029](../../docs/engineering/architecture/adr/ADR-029-student-progress-access-and-history.md). No migration exists yet. Instants are UTC `TIMESTAMPTZ`. Foreign keys use `NO ACTION`. The `to_surah_id` columns and recited range are proposed under [ADR-033](../../docs/engineering/architecture/adr/ADR-033-recitation-range-across-surahs.md).
 
 ## New tables
 
@@ -19,11 +19,11 @@
 |---|---|
 | `attendance_corrections` | Add nullable `excuse_decision_id` (unique). Excuse rows use the fixed reason `excuse_approved` or `excuse_withdrawn`, never the student's text. |
 | `notifications`, `notification_preferences` | Allow types `excuse_requested` and `excuse_decided`; allow source reference `excuse_request`. |
-| `memorization_progress` | Add indexes `(student_id, surah_id)` and `(circle_id, student_id)`. Add nullable `to_surah_id` (FK `quran_surahs`); the row ends where the student stopped. Still one row per turn. |
+| `memorization_progress` | Add indexes `(student_id, surah_id)` and `(circle_id, student_id)`. Add nullable `to_surah_id` (FK `quran_surahs`); the row holds the recited range. Still one row per turn. |
 | `recitation_queue` | Add nullable `to_surah_id` (FK `quran_surahs`). |
 | `session_attendance` | Add index `(user_id, session_id)`. |
 
-**Range rule for both tables:** `surah_id` and `from_ayah` are the start, `to_surah_id` and `to_ayah` the end. A null `to_surah_id` means the same Surah. `from_ayah > 0`, `to_ayah > 0`, and the end is a later Surah, or the same Surah with `to_ayah >= from_ayah`. The service also checks each end against its Surah's Ayah count, and that a recorded end lies inside the round.
+**Range rule for both tables:** `surah_id` and `from_ayah` are the start, `to_surah_id` and `to_ayah` the end. `to_surah_id` is null whenever the range stays in one Surah. `from_ayah > 0`, `to_ayah > 0`, and either `to_surah_id > surah_id`, or it is null and `to_ayah >= from_ayah`. The service also checks each end against its Surah's Ayah count.
 
 ## Staff period writes
 
@@ -61,7 +61,7 @@ Former staff see a recitation when `completed_at`, an attendance row when `final
 
 ## Derived values
 
-**Range across Surahs:** split by Surah before any per-Surah rule below. The first part runs from `from_ayah` to that Surah's end, middle Surahs count in full, and the last part ends at `to_ayah`. Each part carries the turn's type, grade, and time. The turn itself counts once in recitation counts and history. It is the latest recitation of each Surah it covers when no later turn covers that Surah. A Surah past the recorded end is not affected. Assessments stay per Surah, and full coverage from such a turn can suggest one for each Surah.
+**Range across Surahs:** only rows with a `to_surah_id` are split by Surah, before any per-Surah rule below. The first part runs from `from_ayah` to that Surah's end, middle Surahs count in full, and the last part ends at `to_ayah`. Each part carries the turn's type, grade, and time. The turn itself counts once in recitation counts and history. It is the latest recitation of each Surah it covers when no later turn covers that Surah. A Surah outside the recited range is not affected. A Surah's recitation list includes every turn whose range covers it, not only those that start in it. Assessments stay per Surah, and full coverage from such a turn can suggest one for each Surah.
 
 **Attended:** Present, Late, or Excused with a completed recitation.
 **Attendance rate:** attended ÷ (attended + Absent). Null when the denominator is zero.

@@ -41,7 +41,7 @@
 ### Session 2026-12-20
 
 - Q: Must a round stay inside one Surah? → A: No. A teacher may choose a Surah, Juz, Hizb, Rub', or any start and end Ayah, including in different Surahs. Delivered in the F-007 cycle (XF-007).
-- Q: How is a turn across several Surahs graded? → A: One grade for the student's performance in that turn, not one per Surah. If the student stops before the end of the round, progress and the grade cover only what was recited.
+- Q: How is a turn across several Surahs graded? → A: One grade for the student's performance in that turn, not one per Surah. Still open: how a weak grade affects each Surah, whether a recorded range can be corrected later, and confirmation that progress covers only what was recited when the student stops early.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -134,7 +134,7 @@ As a teacher, I can review progress for students I teach and see those who repea
 - A January grade corrected in April does not outrank a March recitation of the same range.
 - A Juz, Hizb, or Rub' that spans several Surahs reports coverage across all of its Surahs.
 - A turn across several Surahs is one recitation with one grade, and adds coverage to each Surah it includes.
-- A student who stops before the end of the round gets coverage only up to the Ayah recorded by the teacher.
+- A student who stops before the end of the round gets coverage only for the range recorded by the teacher (to be confirmed by Karim).
 - A grade correction updates the derived current status without creating a second pass, and never changes a teacher-approved memorized status.
 - Former teacher and supervisor access ends at the recorded or provable time they left; old links MUST NOT grant access beyond it. Someone who rejoins has current access.
 - Arabic RTL and English LTR layouts remain usable, and status is never conveyed by color alone.
@@ -168,7 +168,7 @@ These approved changes touch earlier features but are planned, tasked, implement
 - **XF-004 (F-006 attendance history)**: A former member's own attendance MUST be readable only through F-007 progress history; the F-006 session attendance access rules for former members are unchanged.
 - **XF-005 (F-005 microphone control)**: Every participant MUST enter a live session with the microphone off, including after leaving and rejoining. Each participant MUST have a visible control to turn their own microphone on and off at any time, independent of the queue. Current teachers and supervisors MUST be able to mute any participant, including each other, and to mute everyone; muting never removes the participant's permission to reopen their microphone. The control MUST show the real state, including when a manager changes it, and MUST explain a denied device permission. No one may unmute another person, whatever their role and even if that microphone was open earlier; the existing unmute capability MUST be removed from the API, backend, and app. Recitation audio MUST follow constitution section V: no noise suppression, automatic gain control, or echo cancellation where possible, with no setting to enable them. Processing inside a person's headset or phone is out of scope. Microphone permission MUST follow the iOS and Android platform rules, and be requested only when the participant first opens the microphone. An automatic reconnect keeps the microphone as it was. Leaving the session screen by any route MUST stop the microphone, and it MUST never be open in the application without its control visible. A personal join setting is out of scope.
 - **XF-006 (F-005 request to speak)**: Current teachers and supervisors MUST be able to ask any other participant in a live session to speak. Only that participant receives the request. It MUST name the asker's role, offer to open their microphone or dismiss, and disappear on its own. It MUST NOT open a microphone, change the queue, or count as a turn. Repeated requests to the same person MUST be limited. It MUST work in Arabic RTL and English LTR, be announced to screen readers, and not depend on color or flashing.
-- **XF-007 (F-003 recitation range)**: A round MUST accept one continuous range from any start Ayah to any later end Ayah, in the same Surah or across Surahs. The teacher MUST be able to choose a Surah, Juz, Hizb, or Rub', or enter both ends by hand. A completed turn MUST remain one recitation with at most one grade, whatever the number of Surahs. When completing a turn, the teacher MUST be able to record the Ayah where the student stopped; otherwise the turn ends at the round's end. Queue screens, history, and notices MUST show both ends of the range.
+- **XF-007 (F-003 recitation range)**: A round MUST accept one continuous range from any start Ayah to any later end Ayah, in the same Surah or across Surahs. The teacher MUST be able to choose a Surah, Juz, Hizb, or Rub', or enter both ends by hand. A completed turn MUST remain one recitation with at most one grade, whatever the number of Surahs. When completing a turn, the teacher MUST be able to change the recited start and end, prefilled from the round. Queue screens, history, and details MUST name both ends of a range across Surahs. Manual entry MUST allow an end Surah, also when divisions fail to load.
 
 The F-003 removal of `managers_only` grade visibility is delivered separately and MUST be merged before F-007 release.
 

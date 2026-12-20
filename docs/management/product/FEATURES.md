@@ -183,27 +183,9 @@ Current pain point: In a typical online Quran circle, the teacher verbally says 
 
 #### Queue States
 
-```mermaid
-stateDiagram-v2
-    direction LR
-    [*] --> empty : Teacher starts\nnew round
+Each student has one entry per round. It starts as `waiting` and ends as `completed`, `skipped`, or `opted_out`; only one entry can be `reciting` at a time. These states are for display and never change audio. A new round creates new entries and keeps the old ones.
 
-    empty --> waiting : Students added\nto queue
-
-    waiting --> reciting : Teacher calls\nstudent's turn 🎙️
-    reciting --> completed : Turn finished\n✅ grade recorded
-    reciting --> skipped : Teacher skips\nstudent ⏭️
-    waiting --> opted_out : Student opts out\n🚫 (teacher approval)
-
-    completed --> waiting : Next student up
-    skipped --> waiting : Next student up
-    opted_out --> waiting : Next student up
-
-    completed --> empty : Queue reset\n(new round)
-    skipped --> empty : Queue reset\n(new round)
-
-    note right of reciting : Only one student\nreciting at a time\nDisplay state only, no audio change
-```
+The allowed transitions are drawn once, in the [queue entry state machine](../../engineering/architecture/ARCHITECTURE.md#queue-entry-state-machine).
 
 #### Round System — Detailed Specification
 

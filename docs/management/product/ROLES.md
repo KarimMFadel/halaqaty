@@ -31,7 +31,7 @@ The primary power user of Halaqaty.
 - Invite a person to an active circle as a teacher or student
 - Conduct live audio sessions (video is post-MVP behind feature flag)
 - Manage the recitation queue during sessions (order, skip, grade)
-- Assign another member as teacher, supervisor, or student, while retaining at least one teacher
+- Change another member's role to supervisor or student, while retaining at least one teacher; making someone a teacher requires an invitation they accept
 - Grade students' recitations (5-grade scale: Excellent → Good → Acceptable → Needs Review → Repeat)
 - Send private messages and voice notes to students
 - View session-level progress per student in MVP (comprehensive analytics post-MVP)
@@ -64,16 +64,18 @@ A trusted member appointed during circle creation or by a circle manager to help
 
 **Capabilities (granted by a circle manager):**
 
+- Start and end live sessions
 - Manage the recitation queue (reorder, skip, add late joiners)
+- Grade students' recitations
+- Set and manage circle schedules
 - Invite a person to an active circle as a teacher or student
-- Mute/unmute participants in live sessions
+- Mute participants in live sessions, including teachers; never unmute anyone else
 - Track attendance
-- Change another member's teacher, supervisor, or student assignment
+- Change another member's role to supervisor or student; making someone a teacher requires an invitation they accept
 - Pin messages in circle chat
 
 **Explicit restrictions — enforced by authorization middleware:**
 
-- **Cannot grade students** — grading is teacher-only
 - **Cannot change their own role** or leave the circle without a teacher
 
 > **Decision reference:** Co-teacher / Supervisor boundary — see [MVP_DECISION_REGISTER.md](./MVP_DECISION_REGISTER.md) entry PRD-4.
@@ -99,9 +101,9 @@ A trusted member appointed during circle creation or by a circle manager to help
 | Circle-scoped | All roles (Teacher, Student, Supervisor) are scoped per circle, not globally |
 | Circle creation | Any authenticated user may create a circle; their role in an existing circle does not restrict it |
 | Multi-circle participation | A user can be a Teacher in one circle and a Student in another |
-| Initial assignments | Creator may select existing registered users as one or more teachers and one optional backup supervisor; without a selected teacher, the creator becomes teacher |
+| Initial assignments | The creator becomes the circle's teacher and may select one existing registered user as an optional backup supervisor. Other teachers join by accepting a teacher invitation |
 | Invitations | In an active circle, teachers and supervisors may invite a teacher or student; students may invite a student only. The invitation's role cannot be altered during acceptance |
-| Role management | A teacher or supervisor may change another member's role among teacher, supervisor, and student; they cannot change their own role or remove the final teacher |
+| Role management | A teacher or supervisor may change another member's role to supervisor or student. Promotion to teacher requires a named invitation accepted by that person. They cannot change their own role or remove the final teacher |
 | Supervisor timing | Can be assigned before session creation, before session start, or during a live session |
 | Teacher count | A circle may have multiple teachers and must always retain at least one |
 
@@ -113,15 +115,16 @@ A trusted member appointed during circle creation or by a circle manager to help
 |-----------|---------|---------|------------|
 | Create circle | Account-level (any authenticated user) | Account-level (any authenticated user) | Account-level (any authenticated user) |
 | Invite members | ✅ Teacher/student | ✅ Student only | ✅ Teacher/student |
-| Start live session | ✅ | ❌ | ❌ |
+| Start live session | ✅ | ❌ | ✅ |
 | Manage queue (reorder/skip) | ✅ | ❌ | ✅ |
-| Grade recitation | ✅ | ❌ | ❌ |
-| Mute/unmute participants | ✅ | ❌ | ✅ |
+| Grade recitation | ✅ | ❌ | ✅ |
+| Mute other participants | ✅ | ❌ | ✅ |
+| Open another person's microphone | ❌ | ❌ | ❌ |
 | Pin messages | ✅ | ❌ | ✅ |
 | Track attendance | ✅ | ❌ | ✅ |
 | View own grades | ✅ (as teacher) | ✅ | ✅ |
 | Manage another member's role | ✅ | ❌ | ✅ |
 | Change own role / remove final teacher | ❌ | ❌ | ❌ |
-| Set schedule | ✅ | ❌ | ❌ |
+| Set schedule | ✅ | ❌ | ✅ |
 | Send messages | ✅ | ✅ | ✅ |
 | Send voice notes | ✅ | ✅ | ✅ |

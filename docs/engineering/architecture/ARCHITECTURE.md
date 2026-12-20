@@ -485,8 +485,8 @@ Halaqaty sessions are hosted on **Hetzner Nuremberg (EU)**. Target audience is p
 
 **Bandwidth requirements per session:**
 - Audio only (Opus 48 kbps per participant): ~50 kbps upstream per student
-- 30-student circle: ~1.5 Mbps total downstream at the server
-- LiveKit SFU handles fan-out; individual student only sends ~50 kbps and receives the teacher stream (~50 kbps)
+- 30-student circle: ~1.5 Mbps total downstream at the server per open microphone
+- LiveKit SFU handles fan-out; a participant sends ~50 kbps only while their microphone is open, and receives ~50 kbps for each other open microphone
 
 **Decision:** Stay with Hetzner Nuremberg for Phase 1. 60 ms RTT is within LiveKit's acceptable threshold for voice (< 150 ms). Revisit geographic expansion (Hetzner Ashburn or Singapore) at 500+ concurrent users.
 
@@ -494,38 +494,31 @@ Halaqaty sessions are hosted on **Hetzner Nuremberg (EU)**. Target audience is p
 
 ### 3.7 LiveKit SFU Audio Routing
 
-LiveKit uses a **Selective Forwarding Unit (SFU)** architecture. Each participant uploads one audio stream; LiveKit fans it out to all others without mixing or re-encoding. This is why it scales beyond 4 participants (the ceiling for P2P WebRTC).
+LiveKit uses a **Selective Forwarding Unit (SFU)** architecture. Each participant with an open microphone uploads one audio stream; LiveKit fans it out to all others without mixing or re-encoding. This is why it scales beyond 4 participants (the ceiling for P2P WebRTC).
+
+Everyone enters with the microphone off and opens it themselves. The recitation queue never decides who can speak ([ADR-020](adr/ADR-020-voluntary-recitation-queue.md)).
 
 ```mermaid
-graph TD
-    subgraph Reciter["🎙️ Current Reciter"]
-        R["Active Student\n1× upload — 48kbps Opus"]
-    end
-
-    subgraph Teacher["👨‍🏫 Teacher"]
-        T["Teacher\n1× upload + receives all"]
+graph LR
+    subgraph Open["🎙️ Microphone open (any role)"]
+        T["Teacher or supervisor\n1× upload, receives others"]
+        S1["Student\n1× upload, receives others"]
     end
 
     subgraph SFU["⚡ LiveKit SFU"]
         FWD["Selective Forwarding Unit\nno mixing · no re-encoding\n1 stream in → N copies out"]
     end
 
-    subgraph Listeners["👨‍🎓 Listening Students"]
-        S1["Student 1\n🎧 receive only"]
-        S2["Student 2\n🎧 receive only"]
-        SN["Student N...\n🎧 receive only"]
+    subgraph Off["🔇 Microphone off (any role)"]
+        S2["Participant\nreceives now\ncan open own microphone any time"]
     end
 
-    R -->|"48kbps"| SFU
-    T -->|"48kbps"| SFU
-    SFU -->|"48kbps"| S1
-    SFU -->|"48kbps"| S2
-    SFU -->|"48kbps"| SN
-    SFU -->|"48kbps"| T
-    SFU -->|"48kbps"| R
+    T <-->|"48kbps per stream"| FWD
+    S1 <-->|"48kbps per stream"| FWD
+    FWD -->|"48kbps per open microphone"| S2
 
-    note1["❌ P2P WebRTC: N² connections\n30 students = 870 streams\nimpractical above 4 participants"]
-    note2["✅ SFU: each client sends 1 stream\nregardless of audience size\n30 students = 31 upstream streams total"]
+    note1["❌ P2P WebRTC: N² connections\n30 participants = 870 streams\nimpractical above 4 participants"]
+    note2["✅ SFU: each open microphone sends 1 stream\nregardless of audience size"]
 ```
 
 > **Migration tool:** [golang-migrate v4](https://github.com/golang-migrate/migrate) — sequential SQL files in `backend/migrations/`. See [ADR-006](adr/ADR-006-db-migrations.md) for rationale.
@@ -559,8 +552,8 @@ stateDiagram-v2
     direction LR
     [*] --> waiting : Student added to round
 
-    waiting --> reciting : Teacher records student's current turn
-    reciting --> completed : Grade submitted
+    waiting --> reciting : Manager starts student's turn
+    reciting --> completed : Manager completes turn
     waiting --> skipped : Manager skips student
     reciting --> skipped : Manager skips student
     waiting --> opted_out : Student opts out\n(per session approval policy)
@@ -571,7 +564,7 @@ stateDiagram-v2
     opted_out --> [*]
 
     note right of reciting : Only ONE entry\ncan be 'reciting'\nper round at a time
-    note right of completed : grade stored:\nexcellent · good\nacceptable · needs_review · repeat
+    note right of completed : grade optional unless\nthe round requires it\n(excellent · good · acceptable\nneeds_review · repeat)
 ```
 
 #### Session Lifecycle State Machine

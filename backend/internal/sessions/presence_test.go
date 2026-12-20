@@ -23,6 +23,7 @@ type presenceFakeStore struct {
 	reconciled    [][]string
 	reconcileErr  error
 	restored      []string
+	barred        []string
 	expiredReason EndReason
 	checkedIdle   []bool
 	askedLast     []bool
@@ -41,6 +42,10 @@ func (p *presenceFakeStore) FindRoomPresence(context.Context, MediaRoomRef, stri
 func (p *presenceFakeStore) ReconcilePresence(_ context.Context, _ string, connected []string, _ time.Time) ([]string, error) {
 	p.reconciled = append(p.reconciled, connected)
 	return p.restored, p.reconcileErr
+}
+
+func (p *presenceFakeStore) BarredParticipants(context.Context, string, []string) ([]string, error) {
+	return p.barred, nil
 }
 
 func (p *presenceFakeStore) EndExpiredSession(_ context.Context, sessionID string, checkIdle bool) (Session, bool, error) {
@@ -253,6 +258,20 @@ func TestSyncPresence_RestoredPersonRejoinsTheQueueRound(t *testing.T) {
 	}
 	if !reflect.DeepEqual(gateway.joined, []string{us1Student}) {
 		t.Fatalf("queue joins = %v, want the restored student", gateway.joined)
+	}
+}
+
+// A media credential outlives a closed account or a removal, so someone can
+// connect with it again.
+func TestApplyMediaEvent_DisconnectsWhoMayNoLongerBeThere(t *testing.T) {
+	svc, store, gateway, sess := newPresenceService(t)
+	store.barred = []string{us1Student}
+	err := svc.ApplyMediaEvent(context.Background(), MediaWebhookEvent{Type: EventParticipantJoined, RoomRef: sess.MediaRoomRef, Identity: us1Student})
+	if err != nil {
+		t.Fatalf("a provider failure must not fail the sync: %v", err)
+	}
+	if !reflect.DeepEqual(gateway.removed, []string{us1Student}) {
+		t.Fatalf("disconnected = %v, want the barred student", gateway.removed)
 	}
 }
 

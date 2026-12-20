@@ -5,6 +5,7 @@ package sessions
 import (
 	"context"
 	"errors"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -181,6 +182,28 @@ func TestReconcilePresence_NeverRestoresSomeoneWhoLeftTheCircle(t *testing.T) {
 	f.exec(t, `DELETE FROM circle_members WHERE user_id = $1::uuid`, f.student)
 	f.reconcile(t, f.teacher, f.student, f.student2)
 	f.assertPresent(t, f.teacher, f.student2)
+}
+
+func TestBarredParticipants_ClosedAccountsAndRemovedPeople(t *testing.T) {
+	f := newPresenceFixture(t)
+	if _, err := f.repo.RemoveParticipant(context.Background(), f.session.ID, f.student); err != nil {
+		t.Fatal(err)
+	}
+	f.exec(t, `UPDATE users SET deleted_at = NOW(), email = NULL WHERE id = $1::uuid`, f.student2)
+	connected := []string{f.teacher, f.supervisor, f.student, f.student2, "not-a-user"}
+	barred, err := f.repo.BarredParticipants(context.Background(), f.session.ID, connected)
+	if err != nil {
+		t.Fatal(err)
+	}
+	slices.Sort(barred)
+	want := []string{f.student, f.student2}
+	slices.Sort(want)
+	if !slices.Equal(barred, want) {
+		t.Fatalf("barred = %v, want the removed student and the closed account %v", barred, want)
+	}
+	if barred, err = f.repo.BarredParticipants(context.Background(), f.session.ID, []string{f.teacher}); err != nil || len(barred) != 0 {
+		t.Fatalf("barred = %v (%v), want only people who are connected", barred, err)
+	}
 }
 
 func TestFindRoomPresence(t *testing.T) {

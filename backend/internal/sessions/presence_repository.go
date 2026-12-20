@@ -82,6 +82,23 @@ func (r *Repository) ReconcilePresence(ctx context.Context, sessionID string, co
 	return restored, nil
 }
 
+// BarredParticipants returns the connected people who may no longer be in the
+// session because their account was closed or a manager removed them.
+func (r *Repository) BarredParticipants(ctx context.Context, sessionID string, connected []string) ([]string, error) {
+	if len(connected) == 0 {
+		return nil, nil
+	}
+	rows, err := r.pool.Query(ctx, barredParticipantsQuery, sessionID, connected)
+	if err != nil {
+		return nil, fmt.Errorf("find barred participants: %w", err)
+	}
+	barred, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, fmt.Errorf("read barred participants: %w", err)
+	}
+	return barred, nil
+}
+
 // EndExpiredSession ends an active session that reached the duration limit or,
 // when checkIdle allows it, has been empty for IdleTimeout. The limits are
 // evaluated under the session advisory lock, so an ending cannot race a join. A

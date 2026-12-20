@@ -45,6 +45,7 @@ type presenceStore interface {
 	DatabaseTime(context.Context) (time.Time, error)
 	FindRoomPresence(context.Context, MediaRoomRef, string) (string, bool, error)
 	ReconcilePresence(context.Context, string, []string, time.Time) ([]string, error)
+	BarredParticipants(context.Context, string, []string) ([]string, error)
 	EndExpiredSession(context.Context, string, bool) (Session, bool, error)
 	DepartSession(context.Context, string, string, bool) (Departure, error)
 }
@@ -161,6 +162,22 @@ func (s *Service) syncPresence(ctx context.Context, store presenceStore, session
 			// Like a join: a round that started while they were away adds them.
 			_ = s.queueObserver.OnParticipantJoined(ctx, sessionID, userID)
 		}
+	}
+	return s.disconnectBarred(ctx, store, sessionID, roomRef, connected)
+}
+
+// disconnectBarred drops connected people whose account was closed or who were
+// removed: their media credential stays valid for up to an hour (ADR-024). The
+// next sync retries whatever the provider refuses.
+func (s *Service) disconnectBarred(ctx context.Context, store presenceStore, sessionID string, roomRef MediaRoomRef, connected []string) error {
+	barred, err := store.BarredParticipants(ctx, sessionID, connected)
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(ctx, RecoveryProviderTimeout)
+	defer cancel()
+	for _, userID := range barred {
+		_ = s.gateway.RemoveParticipant(ctx, roomRef, userID)
 	}
 	return nil
 }

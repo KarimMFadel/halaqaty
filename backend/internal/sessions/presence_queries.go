@@ -48,6 +48,15 @@ WHERE id IN (
 RETURNING user_id::text
 `
 
+// barredParticipantsQuery finds connected people ($2) whose account was closed
+// or who were removed from the session.
+const barredParticipantsQuery = `
+SELECT u.id::text
+FROM users u
+LEFT JOIN session_participant_presence p ON p.session_id = $1::uuid AND p.user_id = u.id
+WHERE u.id::text = ANY($2::text[]) AND (u.deleted_at IS NOT NULL OR p.removed_at IS NOT NULL)
+`
+
 const recountParticipantsQuery = `
 UPDATE sessions
 SET participant_count = (

@@ -236,6 +236,30 @@ func TestOccurrenceStart_DuplicateRecurringStartsConvergeOnOneSession(t *testing
 	}
 }
 
+// A recurring start holds the circle while membership changes hold users, so it
+// must not wait for their user lock (the other half of a deadlock).
+func TestOccurrenceStart_DoesNotWaitForMembershipUserLocks(t *testing.T) {
+	ctx := context.Background()
+	pool := openRepoTestPool(t, ctx)
+	fx := newOccurrenceStartFixture(t, ctx, pool)
+	gate := newOccurrenceStartGateway()
+	close(gate.release)
+	starts := fx.occurrenceStartService(gate)
+
+	err := rbac.NewRepository(pool).WithinTransaction(ctx, func(tx rbac.Store) error {
+		if err := tx.LockUser(ctx, fx.teacher); err != nil {
+			return err
+		}
+		startCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+		defer cancel()
+		_, _, err := starts.StartOccurrence(startCtx, occurrenceStartCommand(fx, "start-during-role-change"))
+		return err
+	})
+	if err != nil {
+		t.Fatalf("start while a membership change holds the teacher: %v", err)
+	}
+}
+
 type occurrenceStartFixture struct {
 	pool      *pgxpool.Pool
 	repo      *Repository

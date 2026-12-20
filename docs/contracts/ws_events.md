@@ -550,7 +550,7 @@ F-004 reuses this authenticated socket and the authorized `circle.{circle_id}` t
 
 ### `chat.message` (Server → Client)
 
-Emitted after durable acceptance. Group messages go only to currently authorized circle-topic subscribers. Direct messages go to the currently eligible pair's authenticated user connections without selecting or disclosing one qualifying circle. Immediately before every write, the server revalidates the connection's backend session and current PostgreSQL group/DM authorization; a stale audience snapshot never grants delivery. The payload is a redacted subset of the REST `Message` projection — identifiers, type, server timestamps, delivery state, and `content` for text messages only. Media URLs, read receipts, and sender names are REST-only and never broadcast (SR-006).
+Emitted after durable acceptance. Group messages go only to currently authorized circle-topic subscribers. Once the circle is archived, no group event is delivered, including a delayed or retried one; retained history stays readable over REST. This also covers `chat.message_deleted` and `chat.message_read` for group messages. Direct messages go to the currently eligible pair's authenticated user connections without selecting or disclosing one qualifying circle. Immediately before every write, the server revalidates the connection's backend session and current PostgreSQL group/DM authorization; a stale audience snapshot never grants delivery. The payload is a redacted subset of the REST `Message` projection — identifiers, type, server timestamps, delivery state, and `content` for text messages only. Media URLs, read receipts, and sender names are REST-only and never broadcast (SR-006).
 
 ```json
 {

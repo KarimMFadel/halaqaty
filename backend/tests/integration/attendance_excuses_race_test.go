@@ -4,6 +4,7 @@ package integration
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"sync"
@@ -11,6 +12,7 @@ import (
 	"time"
 
 	"github.com/KarimMFadel/halaqaty/backend/internal/attendance"
+	"github.com/KarimMFadel/halaqaty/backend/internal/rbac"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -297,8 +299,39 @@ func TestExcuseRace_WritesLockTheCircleBeforeTheSession(t *testing.T) {
 	}
 }
 
-// Removing a member locks the user before the circle, the opposite of a
-// decision. PostgreSQL cancels the decision, which must succeed on its retry.
+// Membership changes lock users before the circle, the opposite of an excuse or
+// a correction. These writes must never wait for that user lock: the wait is one
+// half of a deadlock.
+func TestExcuseRace_WritesDoNotWaitForMembershipUserLocks(t *testing.T) {
+	a := newExcuseAPI(t)
+	session := a.endedSession()
+	err := rbac.NewRepository(a.Pool).WithinTransaction(context.Background(), func(tx rbac.Store) error {
+		for _, user := range []string{a.teacher, a.student} {
+			if err := tx.LockUser(context.Background(), user); err != nil {
+				return err
+			}
+		}
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			request := a.submit(sessionTarget(session))
+			a.expect(a.tryDecide(a.teacher, request.ID, "approved", request.Version), http.StatusOK)
+			a.expect(a.send(a.teacher, http.MethodPatch, "/sessions/"+session+"/attendance/"+a.student, map[string]any{"status": "late", "reason": "Late"}), http.StatusOK)
+		}()
+		select {
+		case <-done:
+			return nil
+		case <-time.After(10 * time.Second):
+			return errors.New("the write waits for a membership change")
+		}
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Closing an account locks the user exclusively before the circle. PostgreSQL
+// cancels the decision, which must succeed on its retry.
 func TestExcuseRace_DecisionsRetryOnceAfterADeadlock(t *testing.T) {
 	ctx := context.Background()
 	for _, write := range []string{"decision", "correction"} {

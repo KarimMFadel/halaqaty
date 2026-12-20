@@ -1114,8 +1114,20 @@ func (s *Service) ArchiveCircle(ctx context.Context, actorID, circleID string) e
 	if !isUUID(circleID) {
 		return ErrCircleNotFound
 	}
+	// Authorize before taking the archive lock so a refused caller cannot delay
+	// the circle's queue changes. The role is checked again under the locks.
+	if _, err := s.store.FindCircleByID(ctx, circleID); err != nil {
+		return fmt.Errorf("archive circle: %w", err)
+	}
+	actorRole, err := s.store.RoleInCircle(ctx, circleID, actorID)
+	if err != nil {
+		return fmt.Errorf("read archive actor: %w", err)
+	}
+	if actorRole != RoleTeacher {
+		return ErrForbidden
+	}
 	archived := false
-	err := s.store.WithinTransaction(ctx, func(tx Store) error {
+	err = s.store.WithinTransaction(ctx, func(tx Store) error {
 		if err := tx.LockArchive(ctx, circleID); err != nil {
 			return err
 		}

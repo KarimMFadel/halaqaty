@@ -42,8 +42,8 @@ const (
 )
 
 type queueAuditEnv struct {
-	router http.Handler
 	pool   *pgxpool.Pool
+	router http.Handler
 	logs   *bytes.Buffer
 	// actorID is the authenticated user; tests switch it between requests.
 	actorID string

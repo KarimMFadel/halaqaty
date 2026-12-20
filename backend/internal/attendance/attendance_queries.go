@@ -8,6 +8,21 @@ WHERE s.id = $1::uuid AND s.status = 'scheduled'
 FOR UPDATE OF c
 `
 
+// lockStartRosterStudentsQuery waits for account closures of the circle's
+// students, so the snapshot cannot add a closed account.
+const lockStartRosterStudentsQuery = `
+SELECT u.id
+FROM users u
+WHERE u.id IN (
+    SELECT cm.user_id
+    FROM sessions s
+    JOIN circle_members cm ON cm.circle_id = s.circle_id AND cm.role = 'student'
+    WHERE s.id = $1::uuid
+)
+ORDER BY u.id
+FOR KEY SHARE OF u
+`
+
 const lockStartRosterMembersQuery = `
 SELECT cm.user_id::text
 FROM sessions s

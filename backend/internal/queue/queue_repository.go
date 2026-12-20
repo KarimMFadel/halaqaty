@@ -517,6 +517,9 @@ func (t *Tx) RepositionEntry(ctx context.Context, roundID, entryID string, newPo
 
 // PopulationOrder returns the deterministic activation order for one policy.
 func (t *Tx) PopulationOrder(ctx context.Context, sessionID, roundID string, policy PopulationPolicy) ([]string, error) {
+	if _, err := t.tx.Exec(ctx, lockPopulationStudentsQuery, sessionID); err != nil {
+		return nil, fmt.Errorf("lock activation population: %w", err)
+	}
 	query := listPresentAtActivationPopulationQuery
 	if policy == PopulationPolicyAllActiveStudents {
 		query = listAllActiveStudentsPopulationQuery
@@ -998,17 +1001,27 @@ func (t *Tx) LockSessionPolicyForManager(ctx context.Context, sessionID, actorID
 	return policy, role, nil
 }
 
+// lockSessionAsManager locks the session, then refuses an actor who stopped
+// managing its circle while the command waited for that lock.
+func (t *Tx) lockSessionAsManager(ctx context.Context, sessionID, actorID string) (SessionPolicyContext, error) {
+	policy, role, err := t.LockSessionPolicyForManager(ctx, sessionID, actorID)
+	if err != nil {
+		return SessionPolicyContext{}, err
+	}
+	if role != "teacher" && role != "supervisor" {
+		return SessionPolicyContext{}, &QueueError{Code: QueueErrorCodeInvalidTransition, Message: "manager role is required"}
+	}
+	return policy, nil
+}
+
 // UpdateSessionPolicyForManager applies an optimistic policy change only when
 // the actor is a current manager in the same transaction as the session lock.
 func (r *Repository) UpdateSessionPolicyForManager(ctx context.Context, sessionID, actorID string, expectedVersion int64, next QueuePolicy) (QueuePolicy, QueuePolicy, error) {
 	var before, updated QueuePolicy
 	err := r.WithTx(ctx, func(tx *Tx) error {
-		current, role, err := tx.LockSessionPolicyForManager(ctx, sessionID, actorID)
+		current, err := tx.lockSessionAsManager(ctx, sessionID, actorID)
 		if err != nil {
 			return err
-		}
-		if role != "teacher" && role != "supervisor" {
-			return &QueueError{Code: QueueErrorCodeInvalidTransition, Message: "manager role is required"}
 		}
 		if current.Status != "scheduled" && current.Status != "active" {
 			return &QueueError{Code: QueueErrorCodeRoundFinalized, Message: "session policy is no longer editable"}

@@ -178,7 +178,7 @@ func (s *TurnService) Complete(ctx context.Context, entryID string, expectedEntr
 		return QueueEntry{}, err
 	}
 	err = s.repo.withOpenCircleTx(ctx, sessionID, func(tx *Tx) error {
-		if err := tx.LockSession(ctx, sessionID); err != nil {
+		if _, err := tx.lockSessionAsManager(ctx, sessionID, resolvedBy); err != nil {
 			return err
 		}
 		round, err = tx.LockRound(ctx, roundID)
@@ -294,13 +294,9 @@ func (s *TurnService) Correct(ctx context.Context, entryID string, expectedEntry
 		return QueueEntry{}, err
 	}
 	err = s.repo.withOpenCircleTx(ctx, sessionID, func(tx *Tx) error {
-		// The command may have waited for this lock while its author left.
-		policy, role, err := tx.LockSessionPolicyForManager(ctx, sessionID, resolvedBy)
+		policy, err := tx.lockSessionAsManager(ctx, sessionID, resolvedBy)
 		if err != nil {
 			return err
-		}
-		if role != "teacher" && role != "supervisor" {
-			return &QueueError{Code: QueueErrorCodeInvalidTransition, Message: "manager role is required"}
 		}
 		round, err = tx.LockRound(ctx, roundID)
 		if err != nil {
@@ -405,7 +401,7 @@ func (s *TurnService) Skip(ctx context.Context, entryID string, expectedEntryVer
 		return QueueEntry{}, err
 	}
 	err = s.repo.withOpenCircleTx(ctx, sessionID, func(tx *Tx) error {
-		if err := tx.LockSession(ctx, sessionID); err != nil {
+		if _, err := tx.lockSessionAsManager(ctx, sessionID, resolvedBy); err != nil {
 			return err
 		}
 		round, err = tx.LockRound(ctx, roundID)

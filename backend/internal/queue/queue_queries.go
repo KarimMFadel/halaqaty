@@ -363,6 +363,20 @@ UPDATE recitation_queue_entries SET position = position + 1000000 WHERE queue_id
 
 // --- Population (activation materialization) --------------------------------
 
+// lockPopulationStudentsQuery waits for account closures of the circle's
+// students, so the population read after it cannot add a closed account.
+const lockPopulationStudentsQuery = `
+SELECT u.id
+FROM users u
+WHERE u.id IN (
+    SELECT cm.user_id
+    FROM sessions s
+    JOIN circle_members cm ON cm.circle_id = s.circle_id AND cm.role = 'student'
+    WHERE s.id = $1::uuid
+)
+ORDER BY u.id
+FOR KEY SHARE OF u`
+
 // listPresentAtActivationPopulationQuery yields the activation order under
 // present_at_activation: pre-ordered students who are currently present keep
 // their relative order first; then currently-present student members without
@@ -660,11 +674,17 @@ ORDER BY position`
 
 // listPreorderCandidatesQuery loads the manager-only pre-activation
 // candidate list (CHK008 — non-managers receive an empty array).
+// listPreorderCandidatesQuery leaves out students who left the circle or closed
+// their account: a reorder that names them is refused.
 const listPreorderCandidatesQuery = `
-SELECT queue_id::text, student_id::text, position, added_by::text, created_at
-FROM recitation_queue_preorder
-WHERE queue_id = $1::uuid
-ORDER BY position`
+SELECT po.queue_id::text, po.student_id::text, po.position, po.added_by::text, po.created_at
+FROM recitation_queue_preorder po
+JOIN recitation_queue q ON q.id = po.queue_id
+JOIN sessions s ON s.id = q.session_id
+JOIN circle_members cm ON cm.circle_id = s.circle_id AND cm.user_id = po.student_id AND cm.role = 'student'
+JOIN users u ON u.id = po.student_id AND u.deleted_at IS NULL
+WHERE po.queue_id = $1::uuid
+ORDER BY po.position`
 
 // --- Session-end convergence ------------------------------------------------
 

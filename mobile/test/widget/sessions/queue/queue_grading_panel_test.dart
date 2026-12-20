@@ -163,14 +163,14 @@ void main() {
     await tester.tap(find.bySemanticsLabel('Excellent'));
     await tester.pump();
 
-    // ...and the selected grade becomes visually selected (filled).
-    expect(
-      find.descendant(
-        of: find.bySemanticsLabel('Excellent'),
-        matching: find.byType(FilledButton),
-      ),
-      findsOneWidget,
+    // ...and the selected grade becomes solid primary, not a tonal fill.
+    final selected = find.descendant(
+      of: find.bySemanticsLabel('Excellent'),
+      matching: find.byType(FilledButton),
     );
+    final fill = tester.widget<Material>(
+        find.descendant(of: selected, matching: find.byType(Material)).first);
+    expect(fill.color, Theme.of(tester.element(selected)).colorScheme.primary);
     expect(
       find.descendant(
         of: find.bySemanticsLabel('Good'),

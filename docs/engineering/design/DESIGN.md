@@ -204,7 +204,7 @@ The families are declared in `mobile/pubspec.yaml` and applied in `mobile/lib/co
 
 ### Input Fields
 - **Border Radius:** 8px
-- **Fill:** `Surface`, so a field stands out from the page background
+- **Fill:** `Surface`, so a field stands out from the page background; its resting edge is `Outline`, the same as outlined buttons
 - **Focus State:** Green border (`#1B7E3C`), error red for validation
 - **Helper Text:** `Body Small`, `Outline` color
 - **Placeholder:** Gray (70% opacity)

@@ -123,9 +123,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                             Card(
                               key: const Key('profileIdentitySummary'),
                               margin: EdgeInsets.zero,
-                              color: Theme.of(context)
-                                  .colorScheme
-                                  .surfaceContainerHighest,
                               child: ListTile(
                                 leading: const HalaqatyBadge.icon(
                                     Icons.person_outline),
@@ -189,6 +186,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                 ? 'تفاصيل الملف الشخصي'
                                 : 'Profile details',
                           ),
+                          const SizedBox(height: 8),
                           TextFormField(
                             key: const Key('profileFullNameField'),
                             controller: _fullNameController,

@@ -244,6 +244,11 @@ ThemeData _buildTheme(ColorScheme scheme) {
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(8),
       ),
+      // Filled fields otherwise take a heavier edge than the buttons.
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(8),
+        borderSide: BorderSide(color: scheme.outline),
+      ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(8),
         borderSide: BorderSide(color: scheme.primary, width: 2),

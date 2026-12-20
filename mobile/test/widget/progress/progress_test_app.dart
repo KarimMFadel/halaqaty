@@ -6,7 +6,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:halaqaty_mobile/core/quran/quran_surahs.dart';
-import 'package:halaqaty_mobile/core/theme/halaqaty_theme.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 import 'package:halaqaty_mobile/features/auth/data/auth_api_client.dart';
 import 'package:halaqaty_mobile/features/progress/application/progress_providers.dart';
@@ -15,6 +14,7 @@ import 'package:halaqaty_mobile/features/progress/presentation/former_circles_sc
 import 'package:halaqaty_mobile/features/progress/presentation/progress_routes.dart';
 
 import '../../helpers/fake_excuse_server.dart';
+import '../../helpers/halaqaty_test_app.dart';
 import '../../helpers/stub_auth_notifier.dart';
 
 export '../../helpers/fake_excuse_server.dart';
@@ -493,11 +493,8 @@ Future<ProgressTestAuth> pumpProgress(
             sessionId: ref.read(authControllerProvider).sessionId!,
           )),
     ],
-    child: MaterialApp.router(
-      debugShowCheckedModeBanner: false,
-      theme: brightness == Brightness.light
-          ? halaqatyLightTheme()
-          : halaqatyDarkTheme(),
+    child: HalaqatyTestApp.router(
+      brightness: brightness,
       routerConfig: router,
       builder: (context, child) => MediaQuery(
         data: MediaQuery.of(context)

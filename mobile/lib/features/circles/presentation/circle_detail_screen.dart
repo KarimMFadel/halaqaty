@@ -92,7 +92,6 @@ class CircleDetailScreen extends ConsumerWidget {
               Card(
                 key: const Key('circleIdentityHeader'),
                 margin: EdgeInsets.zero,
-                color: scheme.surfaceContainerHighest,
                 child: Padding(
                   padding: const EdgeInsets.all(16),
                   child: Row(
@@ -114,6 +113,7 @@ class CircleDetailScreen extends ConsumerWidget {
                 const SizedBox(height: 8),
                 Text(circle.description!),
               ],
+              const SizedBox(height: 24),
               // FR-030: keep current and available sessions prominent before
               // secondary circle metadata and management actions.
               CircleSessionsSection(

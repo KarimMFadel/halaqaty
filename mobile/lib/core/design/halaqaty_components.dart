@@ -134,22 +134,26 @@ class HalaqatyBadge extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    return Container(
-      width: 40,
-      height: 40,
+    return DecoratedBox(
       decoration: BoxDecoration(
         color: scheme.softFill,
         borderRadius: BorderRadius.circular(12),
       ),
-      alignment: Alignment.center,
-      child: switch (name) {
-        null => Icon(icon, color: scheme.onSoftFill),
-        final name => Text(
-            name.characters.firstOrNull ?? '?',
-            style:
-                theme.textTheme.titleMedium?.copyWith(color: scheme.onSoftFill),
-          ),
-      },
+      child: SizedBox.square(
+        dimension: 40,
+        child: Center(
+            child: switch (name) {
+          null => Icon(icon, color: scheme.onSoftFill),
+          // The tile has a fixed size, so a scaled letter would be cut off.
+          final name => MediaQuery.withNoTextScaling(
+              child: Text(
+                name.characters.firstOrNull ?? '?',
+                style: theme.textTheme.titleMedium
+                    ?.copyWith(color: scheme.onSoftFill),
+              ),
+            ),
+        }),
+      ),
     );
   }
 }

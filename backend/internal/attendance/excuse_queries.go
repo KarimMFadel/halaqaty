@@ -77,8 +77,8 @@ ORDER BY cm.user_id
 const findExcuseByTargetQuery = `
 SELECT id::text, COALESCE(reason, '')
 FROM attendance_excuse_requests
-WHERE student_id = $1::uuid
-  AND (session_id = $2::uuid OR (schedule_id = $3::uuid AND original_local_date = $4::date))
+WHERE student_id = $1::uuid AND circle_id = $2::uuid
+  AND (session_id = $3::uuid OR (schedule_id = $4::uuid AND original_local_date = $5::date))
 `
 
 const statusBeforeExcusedQuery = `

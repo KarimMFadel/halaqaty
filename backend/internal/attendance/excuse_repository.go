@@ -149,7 +149,7 @@ func (s *excuseScope) findOrCreateRequest(ctx context.Context, tx pgx.Tx, reason
 func (s *excuseScope) findRequest(ctx context.Context, tx pgx.Tx, reason string) (string, error) {
 	sessionID, scheduleID, date := s.key.args()
 	var requestID, storedReason string
-	if err := tx.QueryRow(ctx, findExcuseByTargetQuery, s.studentID, sessionID, scheduleID, date).Scan(&requestID, &storedReason); err != nil {
+	if err := tx.QueryRow(ctx, findExcuseByTargetQuery, s.studentID, s.circleID, sessionID, scheduleID, date).Scan(&requestID, &storedReason); err != nil {
 		return "", fmt.Errorf("find excuse request: %w", err)
 	}
 	if storedReason != reason {

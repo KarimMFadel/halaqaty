@@ -233,6 +233,43 @@ func TestExcuse_OneRequestPerOccurrence(t *testing.T) {
 	a.decode(a.trySubmit(a.classmate, sessionTarget(other), "PRIVATE-CANARY"), http.StatusCreated)
 }
 
+// A student in two circles may explain an absence only to the circle it belongs
+// to. Otherwise the other circle's teacher could change attendance here.
+func TestExcuse_TargetsStayInTheirOwnCircle(t *testing.T) {
+	a := newExcuseAPI(t)
+	elsewhere := a.Circle("Elsewhere", a.User("Other teacher"))
+	a.Join(elsewhere, a.student, "student")
+	schedule := a.mondays()
+	started := excuseMonday.AddDate(0, 0, 7)
+	a.end(a.startOccurrence(schedule, started))
+	targets := []struct {
+		name   string
+		target map[string]any
+	}{
+		{"ended session", sessionTarget(a.endedSession())},
+		{"planned session", sessionTarget(a.oneOff())},
+		{"schedule date", dateTarget(schedule, excuseMonday)},
+		{"schedule date that started", dateTarget(schedule, started)},
+	}
+	for _, tc := range targets {
+		t.Run(tc.name, func(t *testing.T) {
+			a.t = t
+			throughElsewhere := func(reason string) {
+				t.Helper()
+				a.expect(a.send(a.student, http.MethodPost, "/circles/"+elsewhere+"/excuse-requests", map[string]any{"target": tc.target, "reason": reason}), http.StatusNotFound)
+			}
+			throughElsewhere("Reason")
+			a.expect(a.trySubmit(a.student, tc.target, "Reason"), http.StatusCreated)
+			// The other circle must not learn that the request exists.
+			throughElsewhere("Reason")
+			throughElsewhere("Another reason")
+		})
+	}
+	if got := a.count(`SELECT count(*) FROM attendance_excuse_requests WHERE circle_id = $1::uuid`, elsewhere); got != 0 {
+		t.Fatalf("the other circle holds %d requests", got)
+	}
+}
+
 func TestExcuse_TargetsThatCannotBeExcused(t *testing.T) {
 	ctx := context.Background()
 	a := newExcuseAPI(t)

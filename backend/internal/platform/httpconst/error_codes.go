@@ -151,6 +151,7 @@ const (
 	FieldToDate        = "to_date"
 	FieldScope         = "scope"
 	FieldPeriod        = "period"
+	FieldLevel         = "level"
 	FieldOutcome       = "outcome"
 
 	// Excuse request fields (F-007), named as in the canonical contract.

@@ -49,12 +49,15 @@ const (
 	routeMySessionsHistoryGet   = apirouter.RouteMySessionsHistoryGet
 	routeMyCirclesHistoryGet    = apirouter.RouteMyCirclesHistoryGet
 	routeMyProgressStatsGet     = apirouter.RouteMyProgressStatsGet
+	routeMyDivisionProgressGet  = apirouter.RouteMyDivisionProgressGet
+	routeQuranDivisionsList     = apirouter.RouteQuranDivisionsList
 	routeFormerStaffCirclesGet  = apirouter.RouteFormerStaffCirclesGet
 	routeCircleProgressGet      = apirouter.RouteCircleProgressGet
 	routeCircleSurahInsightsGet = apirouter.RouteCircleSurahInsightsGet
 	routeCircleUserProgressGet  = apirouter.RouteCircleUserProgressGet
 	routeCircleUserSessionsGet  = apirouter.RouteCircleUserSessionsGet
 	routeCircleUserSurahGet     = apirouter.RouteCircleUserSurahGet
+	routeCircleUserDivisionsGet = apirouter.RouteCircleUserDivisionsGet
 	routeCircleUserStatsGet     = apirouter.RouteCircleUserStatsGet
 	routeSurahAssessmentCreate  = apirouter.RouteSurahAssessmentCreate
 

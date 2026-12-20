@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	phttp "github.com/KarimMFadel/halaqaty/backend/internal/platform/http"
@@ -53,20 +54,109 @@ func (h *Handler) SetDeviceTokenStore(store DeviceTokenStore) { h.tokens = store
 // SetLogger uses the API's structured logger for deletion stage events.
 func (h *Handler) SetLogger(logger *slog.Logger) { h.logger = logger }
 
-// DeleteMe handles DELETE /auth/me. The caller must explicitly confirm.
+// DeleteMe handles DELETE /auth/me: it closes the account and starts the wait
+// before erasure.
 func (h *Handler) DeleteMe(w http.ResponseWriter, r *http.Request) {
 	principal, ok := h.requireAccountDeletionPrincipal(w, r)
 	if !ok {
 		return
 	}
 	var req struct {
-		Confirm bool `json:"confirm"`
+		closeAccountRequest
+		KeepName *bool `json:"keep_name"`
 	}
-	if !phttp.DecodeJSONBody(w, r, &req) || !confirmAccountDeletion(w, req.Confirm) {
+	if !phttp.DecodeJSONBody(w, r, &req) || !req.validate(w) {
 		return
 	}
-	result, err := h.deletion.Delete(r.Context(), principal.UserID, principal.AuthTime)
-	h.writeAccountDeletionResult(w, r, result, err)
+	eraseAfter, err := h.deletion.Close(r.Context(), principal.UserID, principal.AuthTime,
+		AccountClosure{Kind: ClosureDeletion, ArchiveCircleIDs: *req.ArchiveCircleIDs, KeepName: req.KeepName})
+	if err != nil {
+		writeAccountClosureError(w, err)
+		return
+	}
+	phttp.WriteJSON(w, http.StatusAccepted, accountDeletionResponse{Status: accountPendingDeletion, EraseAfter: eraseAfter.UTC()})
+}
+
+// DeactivateMe handles POST /auth/me/deactivation.
+func (h *Handler) DeactivateMe(w http.ResponseWriter, r *http.Request) {
+	principal, ok := h.requireAccountDeletionPrincipal(w, r)
+	if !ok {
+		return
+	}
+	var req closeAccountRequest
+	if !phttp.DecodeJSONBody(w, r, &req) || !req.validate(w) {
+		return
+	}
+	if _, err := h.deletion.Close(r.Context(), principal.UserID, principal.AuthTime,
+		AccountClosure{Kind: ClosureDeactivation, ArchiveCircleIDs: *req.ArchiveCircleIDs}); err != nil {
+		writeAccountClosureError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// ClosureStatus handles GET /auth/me/closure.
+func (h *Handler) ClosureStatus(w http.ResponseWriter, r *http.Request) {
+	principal, ok := h.requireAccountDeletionPrincipal(w, r)
+	if !ok {
+		return
+	}
+	status, err := h.deletion.Status(r.Context(), principal.UserID)
+	if err != nil {
+		writeAccountClosureError(w, err)
+		return
+	}
+	phttp.WriteJSON(w, http.StatusOK, status)
+}
+
+const accountPendingDeletion = "pending_deletion"
+
+type accountDeletionResponse struct {
+	Status     string    `json:"status"`
+	EraseAfter time.Time `json:"erase_after"`
+}
+
+// closeAccountRequest names every owned active circle to archive. The list is
+// required even when empty, so that a person with circles never closes blindly.
+type closeAccountRequest struct {
+	Confirm          bool         `json:"confirm"`
+	ArchiveCircleIDs *[]uuid.UUID `json:"archive_circle_ids"`
+}
+
+func (req closeAccountRequest) validate(w http.ResponseWriter) bool {
+	if !confirmAccountDeletion(w, req.Confirm) {
+		return false
+	}
+	if req.ArchiveCircleIDs == nil || hasDuplicates(*req.ArchiveCircleIDs) {
+		phttp.WriteValidationError(w, httpconst.ErrorMessageValidationFailed, map[string]string{"archive_circle_ids": "must list each owned active circle once"})
+		return false
+	}
+	return true
+}
+
+func hasDuplicates(ids []uuid.UUID) bool {
+	seen := make(map[uuid.UUID]struct{}, len(ids))
+	for _, id := range ids {
+		seen[id] = struct{}{}
+	}
+	return len(seen) != len(ids)
+}
+
+func writeAccountClosureError(w http.ResponseWriter, err error) {
+	switch {
+	case errors.Is(err, ErrRecentReauthentication), errors.Is(err, ErrAccountDeleted):
+		phttp.WriteError(w, httpconst.ErrorCodeUnauthorized, httpconst.ErrorMessageUnauthorized, http.StatusUnauthorized)
+	case errors.Is(err, ErrNameAnswerRequired):
+		phttp.WriteValidationError(w, httpconst.ErrorMessageValidationFailed, map[string]string{"keep_name": "is required"})
+	case errors.Is(err, ErrAccountActiveSession):
+		phttp.WriteError(w, httpconst.ErrorCodeAccountInSession, httpconst.ErrorMessageAccountInSession, http.StatusConflict)
+	case errors.Is(err, ErrCirclesUnsettled):
+		phttp.WriteError(w, httpconst.ErrorCodeCirclesUnsettled, httpconst.ErrorMessageCirclesUnsettled, http.StatusConflict)
+	case errors.Is(err, ErrAccountIneligible):
+		phttp.WriteError(w, httpconst.ErrorCodeConflict, httpconst.ErrorMessageAccountDeletionBlocked, http.StatusConflict)
+	default:
+		phttp.WriteError(w, httpconst.ErrorCodeServiceUnavailable, httpconst.ErrorMessageServiceUnavailable, http.StatusServiceUnavailable)
+	}
 }
 
 // DeleteManagerMe handles the approved manager request once the release gates allow route registration.

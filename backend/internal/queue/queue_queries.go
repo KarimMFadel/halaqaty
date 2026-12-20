@@ -272,6 +272,14 @@ UPDATE recitation_queue_entries
 SET status = 'skipped', resolved_by = NULLIF($2, '')::uuid, version = version + 1, updated_at = NOW()
 WHERE queue_id = $1::uuid AND status IN ('waiting', 'reciting')`
 
+// studentAccountOpen is false for a student whose account closed while they
+// waited. Their turn is passed over, but finished entries stay as history.
+const studentAccountOpen = `EXISTS (
+      SELECT 1 FROM users account WHERE account.id = student_id AND account.deleted_at IS NULL)`
+
+// accountOpenQuery reports whether a person may still receive notices.
+const accountOpenQuery = `SELECT EXISTS (SELECT 1 FROM users WHERE id = $1::uuid AND deleted_at IS NULL)`
+
 // selectNextWaitingEntryQuery claims the next waiting entry of a round in
 // position order, holding its row lock for the advance transaction.
 const selectNextWaitingEntryQuery = `
@@ -280,6 +288,7 @@ FROM recitation_queue_entries
 WHERE queue_id = $1::uuid
   AND status = 'waiting'
   AND id IS DISTINCT FROM (SELECT selected_entry_id FROM recitation_queue WHERE id = $1::uuid)
+  AND ` + studentAccountOpen + `
 ORDER BY position
 LIMIT 1
 FOR UPDATE`
@@ -656,6 +665,7 @@ const listQueueEntriesQuery = `
 SELECT ` + entryColumns + `
 FROM recitation_queue_entries
 WHERE queue_id = $1::uuid
+  AND (status <> 'waiting' OR ` + studentAccountOpen + `)
 ORDER BY position`
 
 // listPreorderCandidatesQuery loads the manager-only pre-activation
@@ -664,6 +674,7 @@ const listPreorderCandidatesQuery = `
 SELECT queue_id::text, student_id::text, position, added_by::text, created_at
 FROM recitation_queue_preorder
 WHERE queue_id = $1::uuid
+  AND ` + studentAccountOpen + `
 ORDER BY position`
 
 // --- Session-end convergence ------------------------------------------------
@@ -714,6 +725,7 @@ SELECT EXISTS (
          AND e.id = (SELECT candidate.id FROM recitation_queue_entries candidate
                      WHERE candidate.queue_id = q.id AND candidate.status = 'waiting'
                        AND candidate.id IS DISTINCT FROM q.selected_entry_id
+                       AND ` + studentAccountOpen + `
                      ORDER BY candidate.position LIMIT 1)))
 )`
 
@@ -736,6 +748,7 @@ FROM recitation_queue q
 JOIN recitation_queue_entries e ON e.queue_id = q.id
 WHERE q.id = $1::uuid AND q.lifecycle = 'active' AND e.status = 'waiting'
   AND e.id IS DISTINCT FROM q.selected_entry_id
+  AND ` + studentAccountOpen + `
 ORDER BY e.position LIMIT 1`
 
 const promptEntryFactsQuery = `

@@ -1262,7 +1262,7 @@ func countTeachers(members []Member) int {
 func countStudents(members []Member) int {
 	count := 0
 	for _, member := range members {
-		if member.Role == RoleStudent {
+		if member.Role == RoleStudent && !member.Closed {
 			count++
 		}
 	}

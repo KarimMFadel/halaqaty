@@ -225,3 +225,30 @@ func TestGroupMessageNotificationTargetsOnlyEligibleCurrentMembers(t *testing.T)
 		}
 	}
 }
+
+// A message that was sent just before its recipient closed their account must
+// not leave them a notice.
+func TestDirectMessageNotificationSkipsARecipientWhoClosed(t *testing.T) {
+	repo, noticeRepo, projector := newDirectNotificationFixture(t)
+	ctx := context.Background()
+	teacher := seedUser(t, repo, "dm-closed-notice-teacher")
+	student := seedUser(t, repo, "dm-closed-notice-student")
+	circle := seedCircle(t, repo, "Closed Notice Circle", teacher)
+	joined := time.Now().UTC().Add(-time.Hour)
+	seedMember(t, repo, circle, teacher, "teacher", joined)
+	seedMember(t, repo, circle, student, "student", joined)
+	sent, err := NewDirectService(repo, nil).SendText(ctx, teacher, student, "Salam", "dm-closed-notice")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := repo.pool.Exec(ctx, `UPDATE users SET deleted_at = NOW() WHERE id = $1`, student); err != nil {
+		t.Fatal(err)
+	}
+
+	deliverDirectOutboxEvents(t, repo, ctx, projector, sent.ID)
+
+	page, err := noticeRepo.List(ctx, student.String(), nil, 10)
+	if err != nil || len(page.Items) != 0 {
+		t.Fatalf("closed recipient notices = %+v, error=%v; want none", page.Items, err)
+	}
+}

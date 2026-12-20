@@ -451,7 +451,7 @@ func (p *RealtimeOutboxProjector) deliverCapturedPrompts(ctx context.Context, to
 			}
 			input := queueTurnNoticeInput(id, fact.EventType, recipient, session, fact.SourceEventAt)
 			input.SuppressPush = !eligible
-			if _, _, err := p.notifications.Create(ctx, input); err != nil {
+			if err := p.notifyOpenAccount(ctx, input); err != nil {
 				return fmt.Errorf("create captured queue notification: %w", err)
 			}
 		}
@@ -490,10 +490,21 @@ func (p *RealtimeOutboxProjector) projectGradeNotification(ctx context.Context, 
 		return fmt.Errorf("load grade notification source reference: %w", err)
 	}
 	input := gradePostedNoticeInput(event.EventID, studentID, progressID, time.Now().UTC())
-	if _, _, err := p.notifications.Create(ctx, input); err != nil {
+	if err := p.notifyOpenAccount(ctx, input); err != nil {
 		return fmt.Errorf("create grade notification: %w", err)
 	}
 	return nil
+}
+
+// notifyOpenAccount stores a notice unless the recipient closed their account
+// after the event.
+func (p *RealtimeOutboxProjector) notifyOpenAccount(ctx context.Context, input notifications.CreateInput) error {
+	open, err := p.repo.AccountOpen(ctx, input.RecipientID)
+	if err != nil || !open {
+		return err
+	}
+	_, _, err = p.notifications.Create(ctx, input)
+	return err
 }
 
 func queueTurnNoticeInput(sourceEventID, eventType string, recipientID, sessionID uuid.UUID, now time.Time) notifications.CreateInput {

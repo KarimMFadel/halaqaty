@@ -113,7 +113,7 @@ func TestClosedStudent_TakesNoPartInLaterSessions(t *testing.T) {
 	for _, policy := range []string{"all_active_students", "present_at_activation"} {
 		t.Run(policy, func(t *testing.T) {
 			a := newExcuseAPI(t)
-			if _, err := auth.NewSessionRepository(a.Pool).CloseStudentAccount(ctx, a.student); err != nil {
+			if _, err := auth.NewSessionRepository(a.Pool).CloseAccount(ctx, a.student, auth.AccountClosure{Kind: auth.ClosureDeactivation}); err != nil {
 				t.Fatalf("close account: %v", err)
 			}
 			session := a.startAdHoc()

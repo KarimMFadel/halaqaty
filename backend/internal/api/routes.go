@@ -12,6 +12,8 @@ const (
 	routeAuthMeGet          = "GET /api/v1/auth/me"
 	routeAuthMePut          = "PUT /api/v1/auth/me"
 	routeAuthMeDelete       = "DELETE /api/v1/auth/me"
+	routeAuthMeDeactivation = "POST /api/v1/auth/me/deactivation"
+	routeAuthMeClosure      = "GET /api/v1/auth/me/closure"
 	routeAuthFcmTokenPost   = "POST /api/v1/auth/fcm-token"
 	routeAuthFcmTokenDelete = "DELETE /api/v1/auth/fcm-token"
 )

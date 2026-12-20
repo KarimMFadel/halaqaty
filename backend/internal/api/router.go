@@ -181,6 +181,15 @@ func (r *Router) requireWithUserLimit(next http.Handler) http.Handler {
 	return r.mw.Auth.Require(r.mw.RateLimit.Limit(next))
 }
 
+// closeAccountRoute asks Firebase whether the token was revoked, because closing
+// an account needs a fresh sign-in.
+func (r *Router) closeAccountRoute(next http.Handler) http.Handler {
+	if r.mw.RateLimit != nil {
+		next = r.mw.RateLimit.Limit(next)
+	}
+	return r.mw.Auth.RequireRevocationChecked(next)
+}
+
 func (r *Router) registerRoutes() {
 	r.mux.Handle(routeHealth, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
@@ -243,16 +252,16 @@ func (r *Router) registerRoutes() {
 		}
 		r.mux.Handle(routeAuthMeGet, r.requireWithUserLimit(profileGetHandler))
 		r.mux.Handle(routeAuthMePut, r.requireWithUserLimit(profilePutHandler))
-		var deleteAccountHandler http.Handler = http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		closureUnavailable := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 			phttp.WriteError(w, httpconst.ErrorCodeInternalServerError, httpconst.ErrorMessageAuthHandlerNotConfigured, http.StatusInternalServerError)
 		})
+		deleteAccountHandler, deactivateAccountHandler, closureStatusHandler := closureUnavailable, closureUnavailable, closureUnavailable
 		if authH != nil {
-			deleteAccountHandler = http.HandlerFunc(authH.DeleteMe)
+			deleteAccountHandler, deactivateAccountHandler, closureStatusHandler = authH.DeleteMe, authH.DeactivateMe, authH.ClosureStatus
 		}
-		if r.mw.RateLimit != nil {
-			deleteAccountHandler = r.mw.RateLimit.Limit(deleteAccountHandler)
-		}
-		r.mux.Handle(routeAuthMeDelete, r.mw.Auth.RequireRevocationChecked(deleteAccountHandler))
+		r.mux.Handle(routeAuthMeDelete, r.closeAccountRoute(deleteAccountHandler))
+		r.mux.Handle(routeAuthMeDeactivation, r.closeAccountRoute(deactivateAccountHandler))
+		r.mux.Handle(routeAuthMeClosure, r.requireWithUserLimit(closureStatusHandler))
 	}
 
 	if r.mw.Auth != nil {

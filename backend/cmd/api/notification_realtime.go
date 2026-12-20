@@ -8,7 +8,7 @@ import (
 	"github.com/KarimMFadel/halaqaty/backend/internal/auth"
 )
 
-func notificationSessionValidator(repo *auth.SessionRepository) func(context.Context, string, string) (bool, error) {
+func realtimeSessionValidator(repo *auth.SessionRepository) func(context.Context, string, string) (bool, error) {
 	return func(ctx context.Context, sessionID, userID string) (bool, error) {
 		session, err := repo.GetByIDAndUserID(ctx, sessionID, userID)
 		if errors.Is(err, auth.ErrSessionNotFound) {

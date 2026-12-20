@@ -179,23 +179,25 @@ func TestAccountClosure_ManagerRetriesOnceAfterADeadlock(t *testing.T) {
 }
 
 // A student's closure never locks a circle, so no current write closes the cycle.
-// The other side here is artificial: it takes the student's request before the
-// account, the opposite of every excuse write.
+// The other side here is artificial: it takes the student's device session before
+// the account.
 func TestAccountClosure_StudentRetriesOnceAfterADeadlock(t *testing.T) {
 	ctx := context.Background()
 	a := newExcuseAPI(t)
-	request := a.submit(sessionTarget(a.endedSession()))
-	firebase := &identityRemovals{pool: a.Pool}
 	accounts := auth.NewSessionRepository(a.poolWithDeadlockTimeout("3s"))
-	other, backend := lockRow(t, a.poolWithDeadlockTimeout("10min"), `SELECT pg_backend_pid() FROM attendance_excuse_requests WHERE id=$1::uuid FOR UPDATE`, request.ID)
+	device := auth.Session{ID: uuid.NewString(), UserID: a.student, LastActivityAt: time.Now(), ExpiresAt: time.Now().Add(time.Hour)}
+	if err := accounts.CreateSession(ctx, device); err != nil {
+		t.Fatal(err)
+	}
+	other, backend := lockRow(t, a.poolWithDeadlockTimeout("10min"), `SELECT pg_backend_pid() FROM user_sessions WHERE session_id=$1::uuid FOR UPDATE`, device.ID)
 	closed := make(chan error, 1)
 	go func() {
-		_, err := auth.NewAccountDeletionService(accounts, firebase).Delete(ctx, a.student, time.Now())
+		_, err := accounts.CloseAccount(ctx, a.student, auth.AccountClosure{Kind: auth.ClosureDeletion})
 		closed <- err
 	}()
 	a.waiterOn(backend)
-	// The closure holds the account and waits for the request, so this lock is
-	// granted only after PostgreSQL cancels the closure.
+	// The closure holds the account and waits for the device session, so this
+	// lock is granted only after PostgreSQL cancels the closure.
 	if _, err := other.Exec(ctx, `SELECT 1 FROM users WHERE id=$1::uuid FOR KEY SHARE`, a.student); err != nil {
 		t.Fatal(err)
 	}
@@ -205,8 +207,8 @@ func TestAccountClosure_StudentRetriesOnceAfterADeadlock(t *testing.T) {
 	if err := <-closed; err != nil {
 		t.Fatalf("closure after the deadlock: %v", err)
 	}
-	firebase.expectOneAfterCommit(t)
-	if got := a.count(`SELECT count(*) FROM attendance_excuse_requests WHERE reason IS NOT NULL`); got != 0 {
-		t.Fatalf("%d reasons survive the closure", got)
+	if got := a.count(`SELECT count(*) FROM users u WHERE u.id=$1::uuid AND u.erase_after IS NOT NULL
+		AND NOT EXISTS (SELECT 1 FROM user_sessions s WHERE s.user_id = u.id)`, a.student); got != 1 {
+		t.Fatal("the retried closure did not close the account and end its sessions")
 	}
 }

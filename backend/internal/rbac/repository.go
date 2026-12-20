@@ -423,7 +423,7 @@ func (r *Repository) LockMembers(ctx context.Context, circleID string) ([]Member
 	var members []Member
 	for rows.Next() {
 		var member Member
-		if err := rows.Scan(&member.UserID, &member.Role); err != nil {
+		if err := rows.Scan(&member.UserID, &member.Role, &member.Closed); err != nil {
 			return nil, fmt.Errorf("scan circle member: %w", err)
 		}
 		members = append(members, member)

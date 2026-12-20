@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/KarimMFadel/halaqaty/backend/internal/platform/pgtx"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -213,70 +212,6 @@ func (r *SessionRepository) DeleteDeviceToken(ctx context.Context, userID, token
 		return fmt.Errorf("delete device token: %w", err)
 	}
 	return nil
-}
-
-// CloseStudentAccount irreversibly tombstones an eligible student, erases
-// non-retained account data, and revokes every backend session atomically.
-// It returns the Firebase UID for post-commit identity cleanup, and retries once
-// after a deadlock.
-func (r *SessionRepository) CloseStudentAccount(ctx context.Context, userID string) (string, error) {
-	return pgtx.RetryDeadlock(func() (string, error) { return r.closeStudentAccountOnce(ctx, userID) })
-}
-
-func (r *SessionRepository) closeStudentAccountOnce(ctx context.Context, userID string) (string, error) {
-	tx, err := r.pool.Begin(ctx)
-	if err != nil {
-		return "", fmt.Errorf("begin account closure transaction: %w", err)
-	}
-	defer func() { _ = tx.Rollback(ctx) }()
-
-	var firebaseUID string
-	if err := tx.QueryRow(ctx, getFirebaseUIDForActiveAccountQuery, userID).Scan(&firebaseUID); err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return "", ErrAccountDeleted
-		}
-		return "", fmt.Errorf("close account: load user identity: %w", err)
-	}
-	if _, err := tx.Exec(ctx, lockFirebaseUIDQuery, firebaseUID); err != nil {
-		return "", fmt.Errorf("close account: lock Firebase identity: %w", err)
-	}
-	var lockedFirebaseUID string
-	if err := tx.QueryRow(ctx, lockActiveAccountQuery, userID).Scan(&lockedFirebaseUID); err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return "", ErrAccountDeleted
-		}
-		return "", fmt.Errorf("close account: lock user: %w", err)
-	}
-	if lockedFirebaseUID != firebaseUID {
-		return "", errors.New("close account: Firebase identity changed while locking")
-	}
-	var managerOrOwner bool
-	if err := tx.QueryRow(ctx, hasActiveManagerCircleQuery, userID).Scan(&managerOrOwner); err != nil {
-		return "", fmt.Errorf("close account: check manager circles: %w", err)
-	}
-	if managerOrOwner {
-		return "", ErrAccountIneligible
-	}
-	var activeParticipant bool
-	if err := tx.QueryRow(ctx, hasActiveSessionParticipantQuery, userID).Scan(&activeParticipant); err != nil {
-		return "", fmt.Errorf("close account: check active sessions: %w", err)
-	}
-	if activeParticipant {
-		return "", ErrAccountActiveSession
-	}
-	if _, err := tx.Exec(ctx, closeAccountQuery, userID); err != nil {
-		return "", fmt.Errorf("close account: tombstone user: %w", err)
-	}
-	if _, err := tx.Exec(ctx, scrubClosedProfileQuery, userID); err != nil {
-		return "", fmt.Errorf("close account: scrub profile: %w", err)
-	}
-	if _, err := tx.Exec(ctx, deleteUserSessionsQuery, userID); err != nil {
-		return "", fmt.Errorf("close account: revoke sessions: %w", err)
-	}
-	if err := tx.Commit(ctx); err != nil {
-		return "", fmt.Errorf("commit account closure: %w", err)
-	}
-	return firebaseUID, nil
 }
 
 // ClearDeletedAccountFirebaseUID removes the Firebase UID of an erased account

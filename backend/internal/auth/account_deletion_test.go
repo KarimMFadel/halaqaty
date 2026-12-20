@@ -13,7 +13,10 @@ import (
 	"time"
 
 	firebase "firebase.google.com/go/v4"
+	"github.com/KarimMFadel/halaqaty/backend/internal/platform/logging"
 )
+
+var stubEraseAfter = time.Date(2026, 10, 26, 12, 0, 0, 0, time.UTC)
 
 type accountDeletionStoreStub struct {
 	mu              sync.Mutex
@@ -27,11 +30,16 @@ type accountDeletionStoreStub struct {
 	managerHandoffs []SupervisorHandoff
 }
 
-func (s *accountDeletionStoreStub) CloseStudentAccount(_ context.Context, userID string) (string, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+func (s *accountDeletionStoreStub) CloseAccount(_ context.Context, userID string, closure AccountClosure) (*time.Time, error) {
 	s.closed = append(s.closed, userID)
-	return s.uid, s.closeErr
+	if s.closeErr != nil || closure.Kind == ClosureDeactivation {
+		return nil, s.closeErr
+	}
+	return &stubEraseAfter, nil
+}
+
+func (s *accountDeletionStoreStub) AccountClosureStatus(context.Context, string) (AccountClosureStatus, error) {
+	return AccountClosureStatus{}, nil
 }
 
 func (s *accountDeletionStoreStub) CloseManagerAccount(_ context.Context, userID string, handoffs []SupervisorHandoff) (string, error) {
@@ -100,26 +108,6 @@ func TestAccountDeletionServiceRetryLogsSanitizedStage(t *testing.T) {
 	}
 }
 
-func TestAccountDeletionServicePropagatesStoreFailureBeforeClosure(t *testing.T) {
-	store := &accountDeletionStoreStub{closeErr: errors.New("db unavailable")}
-	admin := &accountAdminStub{}
-	service := NewAccountDeletionService(store, admin)
-	_, err := service.Delete(context.Background(), "user-id", time.Now().UTC())
-	if err == nil || !strings.Contains(err.Error(), "close student account") || len(admin.uids) != 0 {
-		t.Fatalf("pre-closure failure: err=%v Firebase calls=%v", err, admin.uids)
-	}
-}
-
-func TestAccountDeletionServiceRejectsAlreadyTombstonedReplay(t *testing.T) {
-	store := &accountDeletionStoreStub{closeErr: ErrAccountDeleted}
-	admin := &accountAdminStub{}
-	service := NewAccountDeletionService(store, admin)
-	result, err := service.Delete(context.Background(), "user-id", time.Now().UTC())
-	if !errors.Is(err, ErrAccountDeleted) || result != "" || len(admin.uids) != 0 {
-		t.Fatalf("tombstone replay: result=%q err=%v Firebase calls=%v", result, err, admin.uids)
-	}
-}
-
 func TestAccountDeletionServiceReconcileCountsFailures(t *testing.T) {
 	store := &accountDeletionStoreStub{pending: []PendingFirebaseDeletion{
 		{UserID: "first", FirebaseUID: "first-uid"},
@@ -168,9 +156,9 @@ func TestAccountDeletionServiceRequiresVerifiedRecentAuthTime(t *testing.T) {
 			admin := &accountAdminStub{}
 			service := NewAccountDeletionService(store, admin)
 			service.nowFn = func() time.Time { return now }
-			_, err := service.Delete(context.Background(), "user-id", tc.authTime)
+			_, err := service.Close(context.Background(), "user-id", tc.authTime, AccountClosure{Kind: ClosureDeletion})
 			if tc.wantError != errors.Is(err, ErrRecentReauthentication) {
-				t.Fatalf("Delete error = %v, want recent-auth error=%v", err, tc.wantError)
+				t.Fatalf("Close error = %v, want recent-auth error=%v", err, tc.wantError)
 			}
 			if tc.wantError && (len(store.closed) != 0 || len(admin.uids) != 0) {
 				t.Fatalf("stale or missing auth_time reached mutation: closed=%v firebase=%v", store.closed, admin.uids)
@@ -179,18 +167,44 @@ func TestAccountDeletionServiceRequiresVerifiedRecentAuthTime(t *testing.T) {
 	}
 }
 
-func TestAccountDeletionServiceReturnsPendingOnFirebaseFailure(t *testing.T) {
-	store := &accountDeletionStoreStub{uid: "firebase-user"}
-	admin := &accountAdminStub{err: errors.New("firebase unavailable")}
-	service := NewAccountDeletionService(store, admin)
-	service.nowFn = func() time.Time { return time.Now().UTC() }
+type auditRecorder struct{ events []logging.AuditEvent }
 
-	result, err := service.Delete(context.Background(), "user-id", service.nowFn())
-	if err != nil || result != AccountDeletionPending {
-		t.Fatalf("Delete: got (%q, %v), want pending", result, err)
-	}
-	if len(store.closed) != 1 || len(admin.uids) != 1 || len(store.cleared) != 0 {
-		t.Fatalf("pending cleanup calls: closed=%v firebase=%v cleared=%v", store.closed, admin.uids, store.cleared)
+func (r *auditRecorder) Log(_ context.Context, event logging.AuditEvent) {
+	r.events = append(r.events, event)
+}
+
+// The identity must survive a closure, because the person may return.
+func TestAccountDeletionServiceCloseAuditsOnlyCommittedClosures(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		kind       ClosureKind
+		closeErr   error
+		wantAction string
+	}{
+		{name: "deactivation", kind: ClosureDeactivation, wantAction: "account.deactivate"},
+		{name: "deletion", kind: ClosureDeletion, wantAction: "account.delete_request"},
+		{name: "refused", kind: ClosureDeletion, closeErr: ErrAccountActiveSession},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			admin, audit := &accountAdminStub{}, &auditRecorder{}
+			service := NewAccountDeletionService(&accountDeletionStoreStub{closeErr: tc.closeErr}, admin)
+			service.SetAuditLogger(audit)
+			if _, err := service.Close(context.Background(), "user-id", time.Now(), AccountClosure{Kind: tc.kind}); !errors.Is(err, tc.closeErr) {
+				t.Fatalf("Close = %v, want %v", err, tc.closeErr)
+			}
+			if len(admin.uids) != 0 {
+				t.Fatalf("closing removed the sign-in identity: %v", admin.uids)
+			}
+			if tc.wantAction == "" {
+				if len(audit.events) != 0 {
+					t.Fatalf("a refused closure was audited: %v", audit.events)
+				}
+				return
+			}
+			if len(audit.events) != 1 || audit.events[0].Action != tc.wantAction || audit.events[0].ActorUserID != "user-id" || audit.events[0].Metadata != nil {
+				t.Fatalf("audit events = %+v, want one %s with only the user ID", audit.events, tc.wantAction)
+			}
+		})
 	}
 }
 
@@ -222,9 +236,9 @@ func TestAccountDeletionServiceKeepsFirebaseUIDWhenRemovalJustHappened(t *testin
 	service := NewAccountDeletionService(store, admin)
 	service.nowFn = func() time.Time { return time.Now().UTC() }
 
-	result, err := service.Delete(context.Background(), "user-id", service.nowFn())
+	result, err := service.DeleteManager(context.Background(), "user-id", service.nowFn(), []SupervisorHandoff{})
 	if err != nil || result != AccountDeletionComplete {
-		t.Fatalf("Delete: got (%q, %v), want complete", result, err)
+		t.Fatalf("DeleteManager: got (%q, %v), want complete", result, err)
 	}
 	if len(admin.uids) != 1 || len(store.cleared) != 0 {
 		t.Fatalf("calls after removal: firebase=%v cleared=%v, want one removal and the UID kept", admin.uids, store.cleared)

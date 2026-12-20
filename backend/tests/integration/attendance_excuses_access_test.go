@@ -201,16 +201,16 @@ func TestExcuseNotifications_PushEligibility(t *testing.T) {
 	}
 }
 
-func TestExcuse_AccountClosureErasesTheReason(t *testing.T) {
+func TestExcuse_AccountClosureKeepsTheReason(t *testing.T) {
 	a := newExcuseAPI(t)
 	session := a.endedSession()
 	request := a.submit(sessionTarget(session))
-	if _, err := auth.NewSessionRepository(a.Pool).CloseStudentAccount(context.Background(), a.student); err != nil {
+	if _, err := auth.NewSessionRepository(a.Pool).CloseAccount(context.Background(), a.student, auth.AccountClosure{Kind: auth.ClosureDeletion}); err != nil {
 		t.Fatalf("close account: %v", err)
 	}
 	closed := a.read(a.teacher, request.ID)
-	if closed.Reason != nil {
-		t.Fatal("the reason survived account closure")
+	if closed.Reason == nil {
+		t.Fatal("closing the account erased the reason before the 30 days passed")
 	}
 	a.expect(a.tryEdit(a.student, request.ID, "Again", request.Version), http.StatusForbidden)
 	a.expect(a.trySubmit(a.student, sessionTarget(a.endedSession()), "Again"), http.StatusForbidden)

@@ -211,7 +211,7 @@ func (r *SessionRepository) closeManagerAccountOnce(ctx context.Context, userID 
 			return "", ErrSupervisorHandoffRequired
 		}
 	}
-	if _, err := tx.Exec(ctx, closeAccountQuery, userID); err != nil {
+	if _, err := tx.Exec(ctx, closeManagerAccountQuery, userID); err != nil {
 		return "", fmt.Errorf("tombstone manager: %w", err)
 	}
 	if _, err := tx.Exec(ctx, scrubClosedProfileQuery, userID); err != nil {

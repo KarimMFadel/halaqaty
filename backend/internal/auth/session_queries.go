@@ -87,8 +87,9 @@ SELECT EXISTS (
 )
 `
 
-// closeAccountQuery still erases at once. The 30-day wait replaces it in T101.
-const closeAccountQuery = `
+// closeManagerAccountQuery erases at once. Only the unwired CloseManagerAccount
+// uses it, until T119 removes both.
+const closeManagerAccountQuery = `
 UPDATE users
 SET deleted_at = NOW(), erase_after = NOW(), erased_at = NOW(), email = NULL, updated_at = NOW()
 WHERE id = $1::uuid AND deleted_at IS NULL

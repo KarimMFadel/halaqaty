@@ -402,7 +402,7 @@ paths:
               required: [target, reason]
               properties:
                 target: { $ref: "#/components/schemas/ExcuseTarget" }
-                reason: { type: string, minLength: 1, maxLength: 500 }
+                reason: { type: string, minLength: 1, maxLength: 500, description: Must contain a visible character. Spaces around it are removed before counting. }
       responses:
         "201":
           description: Submitted request
@@ -444,7 +444,7 @@ paths:
               additionalProperties: false
               required: [reason, expected_version]
               properties:
-                reason: { type: string, minLength: 1, maxLength: 500 }
+                reason: { type: string, minLength: 1, maxLength: 500, description: Must contain a visible character. Spaces around it are removed before counting. }
                 expected_version: { type: integer, format: int64, minimum: 1 }
       responses:
         "200":

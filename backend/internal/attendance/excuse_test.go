@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -82,5 +83,49 @@ func TestExcuseCursor(t *testing.T) {
 		if _, err := ParseExcuseCursor(token); err == nil {
 			t.Errorf("cursor %q was accepted", token)
 		}
+	}
+}
+
+// The app applies the same rule: see excuse_reason_test.dart.
+func TestNormalizeExcuseReason(t *testing.T) {
+	for _, tc := range []struct{ name, reason, want string }{
+		{"surrounding spaces", " \u00a0Ill\n", "Ill"},
+		{"one letter", "ع", "ع"},
+		{"digits only", "39", "39"},
+		{"punctuation only", "؟", "؟"},
+		{"a zero width non-joiner inside a word", "می\u200cروم", "می\u200cروم"},
+		{"Arabic marks", "مَرِضْتُ", "مَرِضْتُ"},
+		{"a joined emoji", "👨\u200d👩\u200d👧", "👨\u200d👩\u200d👧"},
+		{"an emoji with a variation selector", "❤\ufe0f", "❤\ufe0f"},
+		{"a direction mark before text", "\u200fعذر", "\u200fعذر"},
+		{"500 code points", strings.Repeat("😀", 500), strings.Repeat("😀", 500)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got, err := normalizeExcuseReason(tc.reason); err != nil || got != tc.want {
+				t.Fatalf("normalized = %+q, %v, want %+q", got, err, tc.want)
+			}
+		})
+	}
+	for _, tc := range []struct{ name, reason string }{
+		{"empty", ""},
+		{"spaces", " \t\n\u00a0\u3000"},
+		{"zero width space", "\u200b"},
+		{"direction mark", "\u200f"},
+		{"word joiner", "\u2060"},
+		{"byte order mark", "\ufeff"},
+		{"joiners between spaces", "\u200d \u200c"},
+		{"soft hyphen", "\u00ad"},
+		{"variation selector", "\ufe0f"},
+		{"Hangul filler", "\u3164"},
+		{"blank Braille pattern", "\u2800"},
+		{"null character", "a\x00b"},
+		{"501 code points", strings.Repeat("😀", 501)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var invalid *InvalidExcuseError
+			if _, err := normalizeExcuseReason(tc.reason); !errors.As(err, &invalid) || invalid.Field != "reason" {
+				t.Fatalf("error = %v, want an invalid reason", err)
+			}
+		})
 	}
 }

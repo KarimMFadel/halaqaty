@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/KarimMFadel/halaqaty/backend/internal/platform/httpconst"
@@ -188,12 +189,26 @@ func (s *ExcuseService) List(ctx context.Context, callerID, circleID string, fil
 	return s.repository.List(ctx, callerID, circleID, filter)
 }
 
+// normalizeExcuseReason trims the reason and requires a visible character. The
+// app applies the same rule in excuse_reason.dart.
 func normalizeExcuseReason(reason string) (string, error) {
 	trimmed := strings.TrimSpace(reason)
-	if trimmed == "" || utf8.RuneCountInString(trimmed) > maxExcuseReasonLength || strings.ContainsRune(trimmed, 0) {
+	if !strings.ContainsFunc(trimmed, isVisible) || utf8.RuneCountInString(trimmed) > maxExcuseReasonLength || strings.ContainsRune(trimmed, 0) {
 		return "", &InvalidExcuseError{Field: httpconst.FieldReason, Message: httpconst.ErrorMessageExcuseReasonInvalid}
 	}
 	return trimmed, nil
+}
+
+// isVisible reports whether a character shows something by itself. Spaces,
+// joiners, direction marks, and combining marks do not.
+func isVisible(r rune) bool {
+	switch r {
+	case '\u115f', '\u1160', '\u3164', '\uffa0', '\u2800':
+		// Hangul fillers and the empty Braille pattern are letters and a symbol
+		// to Unicode, but blank on screen.
+		return false
+	}
+	return unicode.In(r, unicode.L, unicode.N, unicode.P, unicode.S)
 }
 
 func validateExcuseVersion(version int64) error {

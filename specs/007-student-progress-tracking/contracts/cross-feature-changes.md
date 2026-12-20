@@ -11,7 +11,7 @@ Proposed changes to existing contracts, applied with their implementation tasks.
 | F-005 microphone (XF-005) | Remove `POST /sessions/{sessionId}/participants/{userId}/unmute` (`unmuteSessionParticipant`) from the canonical and F-005 contracts; only a participant can open their own microphone. The adapter keeps a mute-only call, with no flag that could unmute. Mute and mute-all keep their routes. No WebSocket change. The client joins with the microphone off. Update the same route in `ARCHITECTURE.md`. |
 | F-005 request to speak (XF-006) | Add `POST /sessions/{sessionId}/participants/{userId}/speak-request` (`requestParticipantToSpeak`), no body, `204` when accepted. `403` not a current teacher or supervisor, `404` target not present, `409` session not active, `422` target is the caller, `429` asked less than 15 seconds ago. Add the targeted event `session.speak_requested` to `ws_events.md`. |
 | F-008 notification types | Add `excuse_requested` and `excuse_decided`, configurable and on by default, with source reference `excuse_request`. |
-| F-001 account closure | No code change. A trigger on `users.deleted_at` nulls the person's excuse reasons in the closure transaction. |
+| F-001 account closure | The closure transaction runs again once after a deadlock. A trigger on `users.deleted_at` nulls the person's excuse reasons in the closure transaction. |
 
 ## `session.speak_requested` (Server → Client, targeted)
 

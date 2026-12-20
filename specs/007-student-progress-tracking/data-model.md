@@ -61,7 +61,7 @@ Former staff see a recitation when `completed_at`, an attendance row when `final
 
 ## Derived values
 
-**Range across Surahs:** split by Surah before any per-Surah rule below. The first part runs from `from_ayah` to that Surah's end, middle Surahs count in full, and the last part ends at `to_ayah`. Each part carries the turn's type, grade, and time. The turn itself counts once in recitation counts and history.
+**Range across Surahs:** split by Surah before any per-Surah rule below. The first part runs from `from_ayah` to that Surah's end, middle Surahs count in full, and the last part ends at `to_ayah`. Each part carries the turn's type, grade, and time. The turn itself counts once in recitation counts and history. It is the latest recitation of each Surah it covers when no later turn covers that Surah. A Surah past the recorded end is not affected. Assessments stay per Surah, and full coverage from such a turn can suggest one for each Surah.
 
 **Attended:** Present, Late, or Excused with a completed recitation.
 **Attendance rate:** attended ÷ (attended + Absent). Null when the denominator is zero.

@@ -137,7 +137,7 @@
 - [ ] T079 [RNG] Add the end Surah and the whole-division choice to the round form and picker in `mobile/lib/features/sessions/`, and keep the microphone button visible
 - [ ] T080 [RNG] Add the recorded end to the completion form in `mobile/lib/features/sessions/`
 - [ ] T081 [RNG] Show both ends in the queue, history, details, and notices in `mobile/lib/features/sessions/` and `mobile/lib/features/progress/`
-- [ ] T082 [RNG] Get Karim's approval of the updated screens, and correct the one-Surah wording in `FEATURES.md` and `JOURNEY.md`
+- [ ] T082 [RNG] Get Karim's approval of the updated screens, and correct the one-Surah wording in `FEATURES.md`. In `JOURNEY.md` T-13, replace the "Surah + Ayah range" line with "Where the student stopped, prefilled with the round's end". `JOURNEY_AR.md` has no such step
 
 ## Phase 7: Final verification
 

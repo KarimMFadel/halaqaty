@@ -4173,14 +4173,22 @@ components:
           type: integer
           minimum: 1
           maximum: 114
-          description: Surah number (1–114)
+          description: The Surah where the range starts
         from_ayah:
           type: integer
           minimum: 1
+        to_surah_id:
+          type: integer
+          minimum: 1
+          maximum: 114
+          description: The Surah where the range ends; omitted means `surah_id`
         to_ayah:
           type: integer
           minimum: 1
-          description: Validated against quran_surahs.ayah_count; returns 422 if exceeded
+          description: |
+            An Ayah of the Surah where the range ends. Each end is validated against its
+            own Surah's quran_surahs.ayah_count; returns 422 if exceeded or if the range
+            ends before it starts.
         grading_required:
           type: boolean
         student_order:
@@ -4207,9 +4215,15 @@ components:
         from_ayah:
           type: integer
           minimum: 1
+        to_surah_id:
+          type: integer
+          minimum: 1
+          maximum: 114
+          description: The Surah where the range ends; omitted means `surah_id`
         to_ayah:
           type: integer
           minimum: 1
+          description: An Ayah of the Surah where the range ends
         grading_required:
           type: boolean
         student_order:
@@ -4275,7 +4289,7 @@ components:
         Grade is required with `completed` when the round requires grading, and invalid
         otherwise (grading-optional completion carries no grade and no note; add later
         via the correction path). `reciting` applies only to the selected entry.
-        Grade/notes are invalid for `reciting` or `skipped`.
+        Grade, notes, and `recited_range` are invalid for `reciting` or `skipped`.
       properties:
         status:
           type: string
@@ -4292,6 +4306,34 @@ components:
           type: string
           maxLength: 500
           nullable: true
+        recited_range:
+          $ref: '#/components/schemas/RecitedRange'
+
+    RecitedRange:
+      type: object
+      additionalProperties: false
+      required: [surah_id, from_ayah, to_ayah]
+      description: |
+        What the student actually recited. It may be shorter or longer than the round's
+        range, and is validated the same way. Omitted means the round's range.
+      properties:
+        surah_id:
+          type: integer
+          minimum: 1
+          maximum: 114
+          description: The Surah where the range starts
+        from_ayah:
+          type: integer
+          minimum: 1
+        to_surah_id:
+          type: integer
+          minimum: 1
+          maximum: 114
+          description: The Surah where the range ends; omitted means `surah_id`
+        to_ayah:
+          type: integer
+          minimum: 1
+          description: An Ayah of the Surah where the range ends
 
     GradeRequest:
       type: object
@@ -4428,7 +4470,7 @@ components:
 
     QueueState:
       type: object
-      required: [session_id, round_id, round_number, round_type, lifecycle, surah_id, from_ayah, to_ayah, grading_required, version, policy, preorder, entries]
+      required: [session_id, round_id, round_number, round_type, lifecycle, surah_id, surah_name_arabic, surah_name_transliterated, from_ayah, to_ayah, grading_required, version, policy, preorder, entries]
       properties:
         session_id:
           type: string
@@ -4449,12 +4491,27 @@ components:
           type: integer
           minimum: 1
           maximum: 114
+          description: The Surah where the range starts
+        surah_name_arabic: { type: string }
+        surah_name_transliterated: { type: string }
         from_ayah:
           type: integer
           minimum: 1
+        to_surah_id:
+          type: integer
+          minimum: 1
+          maximum: 114
+          description: The Surah where the range ends; present only when it differs from `surah_id`
+        to_surah_name_arabic:
+          type: string
+          description: Present only with `to_surah_id`
+        to_surah_name_transliterated:
+          type: string
+          description: Present only with `to_surah_id`
         to_ayah:
           type: integer
           minimum: 1
+          description: An Ayah of the Surah where the range ends
         grading_required:
           type: boolean
         selected_entry_id:
@@ -4918,7 +4975,12 @@ components:
         surah_name_arabic: { type: string }
         surah_name_transliterated: { type: string }
         from_ayah: { type: integer }
-        to_ayah: { type: integer }
+        to_surah_id:
+          type: integer
+          description: The Surah where the range ends; present only when it differs from `surah_id`
+        to_surah_name_arabic: { type: string, description: Present only with `to_surah_id` }
+        to_surah_name_transliterated: { type: string, description: Present only with `to_surah_id` }
+        to_ayah: { type: integer, description: An Ayah of the Surah where the range ends }
         type: { $ref: "#/components/schemas/RecitationType" }
         grade: { nullable: true, allOf: [{ $ref: "#/components/schemas/Grade" }] }
         notes: { type: string, nullable: true }

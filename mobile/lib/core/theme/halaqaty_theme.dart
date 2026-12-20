@@ -21,7 +21,7 @@ abstract final class HalaqatyColors {
   /// Dark-mode green primary and its readable foreground.
   static const Color darkPrimary = Color(0xFF75CE8D);
   static const Color darkOnPrimary = Color(0xFF102419);
-  static const Color darkPrimaryContainer = Color(0xFF303439);
+  static const Color darkPrimaryContainer = Color(0xFF383F47);
   static const Color darkOnPrimaryContainer = Color(0xFFF4F5F6);
 
   /// Secondary — Quranic Gold (accent only, never large fills).
@@ -50,15 +50,15 @@ abstract final class HalaqatyColors {
   static const Color warningLight = Color(0xFFF57C00);
   static const Color warningDark = Color(0xFFD6B27B);
   static const Color errorLight = Color(0xFFC62828);
-  static const Color errorDark = Color(0xFFD97970);
+  static const Color errorDark = Color(0xFFF0958C);
   static const Color infoLight = Color(0xFF0277BD);
   static const Color infoDark = Color(0xFF91B9C2);
 
   // Neutrals (light, dark) per DESIGN.md.
   static const Color surfaceLight = Color(0xFFFFFFFF);
-  static const Color surfaceDark = Color(0xFF25282C);
+  static const Color surfaceDark = Color(0xFF2A2F35);
   static const Color surfaceVariantLight = Color(0xFFF5F5F5);
-  static const Color surfaceVariantDark = Color(0xFF303439);
+  static const Color surfaceVariantDark = Color(0xFF383F47);
 
   /// Soft green fill for icons, chips, and progress tracks in light mode.
   static const Color softGreenLight = Color(0xFFE3EFE6);
@@ -67,9 +67,9 @@ abstract final class HalaqatyColors {
   static const Color neutralLight = Color(0xFF616161);
   static const Color neutralDark = Color(0xFFC5C9CE);
   static const Color outlineLight = Color(0xFF79747E);
-  static const Color outlineDark = Color(0xFF899097);
+  static const Color outlineDark = Color(0xFF9AA3AC);
   static const Color outlineVariantLight = Color(0xFFCAC7D0);
-  static const Color outlineVariantDark = Color(0xFF454A50);
+  static const Color outlineVariantDark = Color(0xFF6A737D);
 
   static const Color onSurfaceLight = Color(0xFF1C1C1E);
   static const Color onSurfaceDark = Color(0xFFF4F5F6);
@@ -82,7 +82,7 @@ extension HalaqatyFills on ColorScheme {
       ? HalaqatyColors.softGreenLight
       : surfaceContainerHighest;
 
-  /// Icons and letters on [softFill]: 7.46:1 in light mode, 6.55:1 in dark.
+  /// Icons and letters on [softFill]: 7.46:1 in light mode, 5.57:1 in dark.
   Color get onSoftFill =>
       brightness == Brightness.light ? HalaqatyColors.primaryDark : primary;
 
@@ -234,7 +234,11 @@ ThemeData _buildTheme(ColorScheme scheme) {
       centerTitle: false,
     ),
     dialogTheme: DialogThemeData(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+      shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(24),
+          side: isLight
+              ? BorderSide.none
+              : BorderSide(color: scheme.outlineVariant)),
       titleTextStyle:
           textTheme.titleLarge?.copyWith(fontSize: 20, color: scheme.pageTitle),
     ),
@@ -255,9 +259,11 @@ ThemeData _buildTheme(ColorScheme scheme) {
       ),
     ),
     cardTheme: CardThemeData(
-      elevation: 1,
+      elevation: 0,
       color: scheme.surface,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+          side: BorderSide(color: scheme.outlineVariant)),
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(

@@ -1674,10 +1674,10 @@ void main() {
         (WidgetTester tester) async {
       final dark = halaqatyDarkTheme();
       expect(dark.scaffoldBackgroundColor, const Color(0xFF191B1E));
-      expect(dark.colorScheme.surface, const Color(0xFF25282C));
+      expect(dark.colorScheme.surface, const Color(0xFF2A2F35));
       expect(
         dark.colorScheme.surfaceContainerHighest,
-        const Color(0xFF303439),
+        const Color(0xFF383F47),
       );
       expect(dark.colorScheme.primary, const Color(0xFF75CE8D));
       expect(dark.colorScheme.secondary, const Color(0xFFD6C08A));

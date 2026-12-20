@@ -157,56 +157,52 @@ class QueueManagerPanel extends StatelessWidget {
             ),
         ],
         const SizedBox(height: 8),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            _QueueAction(
-              label: labels.prepare,
-              filled: dominant == _DominantAction.prepare,
-              onPressed: isTerminal ? null : onPrepare,
-            ),
-            _QueueAction(
-              label: labels.reorder,
-              onPressed: isTerminal ||
-                      queue?.lifecycle != 'prepared' ||
-                      (queue?.preorder.length ?? 0) < 2
-                  ? null
-                  : onReorder,
-            ),
-            _QueueAction(
-              label: labels.move,
-              onPressed: isTerminal ? null : onMove,
-            ),
-            _QueueAction(
-              label: labels.advance,
-              filled: dominant == _DominantAction.advance,
-              onPressed: isTerminal ? null : onAdvance,
-            ),
-            _QueueAction(
-              label: labels.start,
-              filled: dominant == _DominantAction.start,
-              onPressed: isTerminal ? null : onStart,
-            ),
-            _QueueAction(
-              label: labels.skip,
-              onPressed: isTerminal ? null : onSkip,
-            ),
-            _QueueAction(
-              label: labels.complete,
-              filled: dominant == _DominantAction.complete,
-              onPressed: isTerminal ? null : onComplete,
-            ),
-            _QueueAction(
-              label: labels.reset,
-              onPressed: isTerminal ? null : onReset,
-            ),
-            _QueueAction(
-              label: labels.policy,
-              onPressed: isTerminal ? null : onEditPolicy,
-            ),
-          ],
-        ),
+        _ActionGrid(actions: [
+          _QueueAction(
+            label: labels.prepare,
+            filled: dominant == _DominantAction.prepare,
+            onPressed: isTerminal ? null : onPrepare,
+          ),
+          _QueueAction(
+            label: labels.reorder,
+            onPressed: isTerminal ||
+                    queue?.lifecycle != 'prepared' ||
+                    (queue?.preorder.length ?? 0) < 2
+                ? null
+                : onReorder,
+          ),
+          _QueueAction(
+            label: labels.move,
+            onPressed: isTerminal ? null : onMove,
+          ),
+          _QueueAction(
+            label: labels.advance,
+            filled: dominant == _DominantAction.advance,
+            onPressed: isTerminal ? null : onAdvance,
+          ),
+          _QueueAction(
+            label: labels.start,
+            filled: dominant == _DominantAction.start,
+            onPressed: isTerminal ? null : onStart,
+          ),
+          _QueueAction(
+            label: labels.skip,
+            onPressed: isTerminal ? null : onSkip,
+          ),
+          _QueueAction(
+            label: labels.complete,
+            filled: dominant == _DominantAction.complete,
+            onPressed: isTerminal ? null : onComplete,
+          ),
+          _QueueAction(
+            label: labels.reset,
+            onPressed: isTerminal ? null : onReset,
+          ),
+          _QueueAction(
+            label: labels.policy,
+            onPressed: isTerminal ? null : onEditPolicy,
+          ),
+        ]),
       ],
     );
   }
@@ -259,6 +255,30 @@ class _StatusMessage extends StatelessWidget {
       style: status == QueueManagerPanelStatus.recoverableError
           ? TextStyle(color: Theme.of(context).colorScheme.error)
           : null,
+    );
+  }
+}
+
+/// The next step on its own line, the rest in two even columns.
+class _ActionGrid extends StatelessWidget {
+  const _ActionGrid({required this.actions});
+
+  final List<_QueueAction> actions;
+
+  @override
+  Widget build(BuildContext context) {
+    final next = actions.where((a) => a.filled);
+    final rest = actions.where((a) => !a.filled);
+    // Large text needs the whole row for each action.
+    final oneColumn = MediaQuery.textScalerOf(context).scale(1) >= 1.5;
+    return LayoutBuilder(
+      builder: (context, box) => Wrap(spacing: 8, runSpacing: 8, children: [
+        for (final a in next) SizedBox(width: box.maxWidth, child: a),
+        for (final a in rest)
+          SizedBox(
+              width: oneColumn ? box.maxWidth : (box.maxWidth - 8) / 2,
+              child: a),
+      ]),
     );
   }
 }

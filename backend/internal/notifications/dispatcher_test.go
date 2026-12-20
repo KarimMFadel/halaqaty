@@ -803,15 +803,21 @@ func TestDispatchGradeRecheckSuppressesOrRetries(t *testing.T) {
 		wantErr        bool
 		wantSuppressed int
 		wantSent       int
+		eventType      notifications.EventType
 	}{
 		{name: "ineligible", seam: recheckSeam{}, wantSuppressed: 1},
 		{name: "ineligible on retry", seam: recheckSeam{}, hasAttempts: true, wantSuppressed: 1},
 		{name: "failed lookup", seam: recheckSeam{resultErr: errors.New("database unavailable")}, wantErr: true},
 		{name: "eligible", seam: recheckSeam{eligible: true}, wantSent: 1},
+		{name: "ineligible excuse request", eventType: notifications.EventExcuseRequested, wantSuppressed: 1},
+		{name: "ineligible excuse decision", eventType: notifications.EventExcuseDecided, wantSuppressed: 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			intent := testIntent()
 			intent.Type = notifications.EventGradePosted
+			if tc.eventType != "" {
+				intent.Type = tc.eventType
+			}
 			store := &fakeDispatchStore{
 				intents:     []notifications.DispatchIntent{intent},
 				claimable:   true,
@@ -972,8 +978,15 @@ func TestDispatchIneligibleSourcesAreNotSent(t *testing.T) {
 	}
 }
 
-func TestQueueDispatchRechecksEachDeviceAndFailsClosed(t *testing.T) {
-	for _, eventType := range []notifications.EventType{notifications.EventQueueNextSoon, notifications.EventQueueYourTurn} {
+// Every rechecked type is checked again before each device, so a removal or an
+// archive between two devices stops the remaining sends.
+func TestDispatchRechecksEachDeviceAndFailsClosed(t *testing.T) {
+	for _, eventType := range []notifications.EventType{
+		notifications.EventQueueNextSoon, notifications.EventQueueYourTurn, notifications.EventGradePosted,
+		notifications.EventGroupMessage, notifications.EventPrivateMessage, notifications.EventCircleInvitation,
+		notifications.EventStudentJoinedCircle, notifications.EventSessionStarted, notifications.EventSessionEnded,
+		notifications.EventSessionReminder,
+	} {
 		t.Run(string(eventType), func(t *testing.T) {
 			intent := testIntent()
 			intent.Type = eventType

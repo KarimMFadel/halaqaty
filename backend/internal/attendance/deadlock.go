@@ -9,8 +9,8 @@ import (
 const sqlStateDeadlockDetected = "40P01"
 
 // retryDeadlock runs a whole transaction again, once, when PostgreSQL cancelled
-// it to break a deadlock. Removing a member and closing an account lock the user
-// before the circle, the opposite of attendance corrections and excuses.
+// it to break a deadlock. Closing an account locks the user exclusively before
+// the circle, the opposite of attendance corrections and excuses.
 func retryDeadlock[T any](transact func() (T, error)) (T, error) {
 	outcome, err := transact()
 	var pgErr *pgconn.PgError

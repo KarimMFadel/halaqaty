@@ -151,3 +151,9 @@ Build the durable recipient history/token/dispatcher foundation first, then add 
 - [X] T068 (senior-golang-developer) Karim decided on 2026-12-19 that after a circle is archived its members get no push except the circle-archive notice. Add the archive condition to the dispatch-time eligibility of `queue.your_turn`, `queue.next_soon`, `grade_posted`, `session_started`, `session_ended`, `student_joined_circle` and `group_message`; invitations, direct messages and session reminders already have it. Write red tests first. Verify: each type is ineligible while the circle is archived and eligible otherwise, history is kept, and the `circle_archived` notice is not rechecked. Refusing to archive during an active session and refusing queue and grade changes after archiving are separate work. Reviewed under F-003 T110.
 
 Evidence: F-003 `tasks.md`, 2026-12-19 entry for T105–T109 and T111.
+
+## Follow-up: recheck pushes before each device (identified 2026-12-19)
+
+- [X] T069 (senior-golang-developer) Run the eligibility recheck before each device for every rechecked push type, not only queue prompts (`backend/internal/notifications/dispatcher.go`), so a removal or an archive between two devices stops the remaining sends. Keep `circle_archived` unchecked. Write red tests first. Also cover the event-type routing (`backend/cmd/api/push_eligibility.go`) and the recipient check on hand commands (`backend/cmd/api/session_realtime.go`) with tests through the functions `main.go` uses, which closes the routing follow-up listed in F-003 `tasks.md`.
+
+Evidence: F-004 `tasks.md`, 2026-12-19 entry for T097.

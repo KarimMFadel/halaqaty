@@ -111,5 +111,6 @@ Receivers clear the indicator at `expires_at` (five seconds) even if a stop even
 - Durable message, deletion, and read events are written to `chat_event_outbox` in the same PostgreSQL transaction as their authoritative state and retried with bounded exponential backoff and jitter.
 - The worker parks an event after five failed deliveries and exposes retry, parking, and lag metrics without message content or participant identifiers.
 - Every delivery attempt rebuilds its audience and reauthorizes each client/session immediately before write; a stale snapshot never authorizes delivery. Group events use circle topics, while DM events target authenticated eligible-user connections directly.
+- Once the circle is archived, no group event is delivered, including a delayed or retried one; retained history stays readable over REST.
 - Reconnects re-authorize subscriptions and reconcile by REST cursor; revoked sessions, removed members, and newly ineligible DM peers receive no subsequent event.
 - F-004 creates no Firebase/FCM trigger. F-008 owns every background or closed-app notification projection.

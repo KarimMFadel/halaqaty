@@ -282,7 +282,7 @@ Run in parallel: `T062`, `T063`, `T064`, `T066`, `T067`, `T068`
 - [X] T141 [US4] Write tests, then add the name question: detection and validation in `backend/internal/auth/`, and the screen in `mobile/lib/features/profile/` with no preselected answer (CQ28). Dep: T101, T102, T106. (FR-054) Evidence (2026-12-20): the server refuses a missing answer, and the screen selects none. The "Later" sentence waits for the support contact (T139).
 - [X] T144 [US4] Write widget tests, then add the notice to registration in `mobile/lib/features/auth/presentation/auth_screens.dart` (CQ32). Dep: T092. (FR-059) Evidence (2026-12-20): shown above the Register button, with tests in Arabic and English.
 
-**Phase 10 checks (2026-12-20)**: the tests were written after the code, so twelve deliberate breakages were tried, and the tests caught each one. Two independent reviews found faults in the lost-connection messages, live chat delivery, waiting turns, and late notices; they were fixed and tested. Unit, contract, integration, and performance suites pass, coverage is 82.67%, and 1470 Flutter tests pass. Lint, format, and secret checks pass. Not run: device tests.
+**Phase 10 checks (2026-12-20)**: the tests were written after the code, so thirteen deliberate breakages were tried, and the tests caught each one. Two independent reviews found faults in the lost-connection messages, live chat delivery, waiting turns, and late notices; they were fixed and tested. Unit, contract, integration, and performance suites pass, coverage is 82.67%, and 1470 Flutter tests pass. Lint, format, and secret checks pass. Not run: device tests.
 
 ## Phase 11: US6 — Return (P1)
 

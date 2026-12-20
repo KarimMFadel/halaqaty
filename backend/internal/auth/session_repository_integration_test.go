@@ -38,6 +38,12 @@ var authRepoMigrations = []string{
 	"000019_account_deletion_tombstone.up.sql",
 	"000020_schedule_calendar_attendance.up.sql",
 	"000021_notification_system.up.sql",
+	"000022_circle_invitations.up.sql",
+	"000023_queue_prompt_occurrences.up.sql",
+	"000024_remove_managers_only_grade_visibility.up.sql",
+	"000025_progress_history.up.sql",
+	"000026_attendance_excuses.up.sql",
+	"000030_account_closure_states.up.sql",
 }
 
 func TestSessionRepository_CloseManagerAccountRequiresHandoffAndAtomicNotices(t *testing.T) {
@@ -392,9 +398,6 @@ func TestSessionRepository_CloseStudentAccountPreservesHistoryAndErasesPrivateDa
 	if err := repo.ClearDeletedAccountFirebaseUID(ctx, userID, firebaseUID); err != nil {
 		t.Fatalf("clear deleted Firebase UID: %v", err)
 	}
-	if _, _, err := repo.UpsertUserByFirebaseUID(ctx, firebaseUID, "resurrect@example.com"); !errors.Is(err, ErrAccountDeleted) {
-		t.Fatalf("registration after Firebase UID cleanup: got %v, want %v", err, ErrAccountDeleted)
-	}
 	if err := repo.CreateSession(ctx, Session{ID: uuid.NewString(), UserID: userID, LastActivityAt: time.Now(), ExpiresAt: time.Now().Add(time.Hour)}); !errors.Is(err, ErrAccountDeleted) {
 		t.Fatalf("closed account session creation: got %v, want %v", err, ErrAccountDeleted)
 	}
@@ -538,11 +541,44 @@ func TestSessionRepository_CloseStudentAccountSerializesSessionCreation(t *testi
 	if err := repo.pool.QueryRow(ctx, `SELECT COUNT(*) FROM user_sessions WHERE user_id = $1::uuid`, userID).Scan(&sessions); err != nil || sessions != 0 {
 		t.Fatalf("sessions after closure race: count=%d err=%v", sessions, err)
 	}
-	if err := repo.ClearDeletedAccountFirebaseUID(ctx, userID, "firebase-auth-closure-race"); err != nil {
-		t.Fatalf("clear deleted UID after race: %v", err)
-	}
 	if _, _, err := repo.UpsertUserByFirebaseUID(ctx, "firebase-auth-closure-race", "closure-race@example.com"); !errors.Is(err, ErrAccountDeleted) {
-		t.Fatalf("registration after closure race and Firebase cleanup: got %v, want %v", err, ErrAccountDeleted)
+		t.Fatalf("registration after closure race: got %v, want %v", err, ErrAccountDeleted)
+	}
+}
+
+// Removing the identity of a deactivated or waiting account would make the
+// promised return impossible.
+func TestSessionRepository_FirebaseCleanupTouchesOnlyErasedAccounts(t *testing.T) {
+	repo := newSessionRepo(t)
+	ctx := context.Background()
+	account := func(label, state string) string {
+		t.Helper()
+		id := seedAuthUser(t, repo, label)
+		if _, err := repo.pool.Exec(ctx, `UPDATE users SET `+state+` WHERE id = $1::uuid`, id); err != nil {
+			t.Fatalf("set %s: %v", label, err)
+		}
+		return id
+	}
+	protected := map[string]string{
+		"open":        account("open", `updated_at = NOW()`),
+		"deactivated": account("deactivated", `deleted_at = NOW() - INTERVAL '1 year'`),
+		"waiting":     account("waiting", `deleted_at = NOW(), erase_after = NOW() + INTERVAL '30 days'`),
+		"due":         account("due", `deleted_at = NOW() - INTERVAL '31 days', erase_after = NOW() - INTERVAL '1 day'`),
+	}
+	erased := account("erased", `deleted_at = NOW(), erase_after = NOW(), erased_at = NOW()`)
+
+	pending, err := repo.ListPendingFirebaseDeletions(ctx, nil, 10)
+	if err != nil || len(pending) != 1 || pending[0].UserID != erased {
+		t.Fatalf("accounts listed for identity removal = %v, err=%v, want only the erased one", pending, err)
+	}
+	for label, id := range protected {
+		if err := repo.ClearDeletedAccountFirebaseUID(ctx, id, "firebase-auth-"+label); err != nil {
+			t.Fatalf("clear %s: %v", label, err)
+		}
+		var kept bool
+		if err := repo.pool.QueryRow(ctx, `SELECT firebase_uid IS NOT NULL FROM users WHERE id = $1::uuid`, id).Scan(&kept); err != nil || !kept {
+			t.Errorf("%s account lost its sign-in identity (err=%v)", label, err)
+		}
 	}
 }
 

@@ -111,15 +111,15 @@ func TestExcuseRace_EveryWriteWaitsForAccessChanges(t *testing.T) {
 	}
 }
 
-func TestExcuseRace_ClosureDuringAnEditLeavesNoReason(t *testing.T) {
+func TestExcuseRace_ErasureDuringAnEditLeavesNoReason(t *testing.T) {
 	a := newExcuseAPI(t)
 	request := a.submit(sessionTarget(a.endedSession()))
 	a.whileBlocked(a.changeIn(`WITH closing AS (SELECT id FROM users WHERE id=$1::uuid FOR UPDATE)
-		UPDATE users SET deleted_at=NOW() FROM closing WHERE users.id=closing.id`, a.student), func() *httptest.ResponseRecorder {
+		UPDATE users SET deleted_at=NOW(), erase_after=NOW(), erased_at=NOW() FROM closing WHERE users.id=closing.id`, a.student), func() *httptest.ResponseRecorder {
 		return a.tryEdit(a.student, request.ID, "Too late", request.Version)
 	})
 	if got := a.count(`SELECT count(*) FROM attendance_excuse_requests WHERE reason IS NOT NULL`); got != 0 {
-		t.Fatalf("%d reasons survive the closure", got)
+		t.Fatalf("%d reasons survive the erasure", got)
 	}
 }
 

@@ -2,7 +2,6 @@ package auth
 
 import (
 	"context"
-	"crypto/sha256"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -66,8 +65,7 @@ func (r *SessionRepository) UpsertUserByFirebaseUID(ctx context.Context, firebas
 	}
 	var user User
 	var inserted bool
-	uidHash := sha256.Sum256([]byte(firebaseUID))
-	row := tx.QueryRow(ctx, upsertUserByFirebaseUIDQuery, firebaseUID, email, uidHash[:])
+	row := tx.QueryRow(ctx, upsertUserByFirebaseUIDQuery, firebaseUID, email)
 	if err := row.Scan(&user.ID, &user.FirebaseUID, &user.Email, &user.CreatedAt, &user.UpdatedAt, &inserted); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return User{}, false, ErrAccountDeleted
@@ -266,8 +264,7 @@ func (r *SessionRepository) closeStudentAccountOnce(ctx context.Context, userID 
 	if activeParticipant {
 		return "", ErrAccountActiveSession
 	}
-	uidHash := sha256.Sum256([]byte(firebaseUID))
-	if _, err := tx.Exec(ctx, closeAccountQuery, userID, uidHash[:]); err != nil {
+	if _, err := tx.Exec(ctx, closeAccountQuery, userID); err != nil {
 		return "", fmt.Errorf("close account: tombstone user: %w", err)
 	}
 	if _, err := tx.Exec(ctx, scrubClosedProfileQuery, userID); err != nil {
@@ -282,7 +279,8 @@ func (r *SessionRepository) closeStudentAccountOnce(ctx context.Context, userID 
 	return firebaseUID, nil
 }
 
-// ClearDeletedAccountFirebaseUID removes the Firebase UID after identity deletion.
+// ClearDeletedAccountFirebaseUID removes the Firebase UID of an erased account
+// after Firebase reported the identity as gone.
 func (r *SessionRepository) ClearDeletedAccountFirebaseUID(ctx context.Context, userID, firebaseUID string) error {
 	if _, err := r.pool.Exec(ctx, clearDeletedAccountFirebaseUIDQuery, userID, firebaseUID); err != nil {
 		return fmt.Errorf("clear deleted account Firebase UID: %w", err)
@@ -290,7 +288,7 @@ func (r *SessionRepository) ClearDeletedAccountFirebaseUID(ctx context.Context, 
 	return nil
 }
 
-// ListPendingFirebaseDeletions pages tombstones by user ID for fair retries.
+// ListPendingFirebaseDeletions pages erased accounts by user ID for fair retries.
 func (r *SessionRepository) ListPendingFirebaseDeletions(ctx context.Context, afterID *string, limit int) ([]PendingFirebaseDeletion, error) {
 	rows, err := r.pool.Query(ctx, listPendingFirebaseDeletionsQuery, afterID, limit)
 	if err != nil {

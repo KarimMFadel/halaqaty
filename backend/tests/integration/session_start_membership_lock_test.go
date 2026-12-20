@@ -71,10 +71,10 @@ func TestSessionAdmission_WaitsForAccountClosure(t *testing.T) {
 				t.Fatalf("begin closure: %v", err)
 			}
 			defer func() { _ = tx.Rollback(context.Background()) }()
-			// The same two statements as account closure in the auth package.
+			// The same locks as account closure in the auth package.
 			for _, statement := range []string{
 				`SELECT firebase_uid FROM users WHERE id = $1::uuid AND deleted_at IS NULL FOR UPDATE`,
-				`UPDATE users SET deleted_at = NOW(), email = NULL, deleted_firebase_uid_hash = 'closed', updated_at = NOW() WHERE id = $1::uuid`,
+				`UPDATE users SET deleted_at = NOW(), email = NULL, updated_at = NOW() WHERE id = $1::uuid`,
 			} {
 				if _, err := tx.Exec(ctx, statement, env.userIDs[tc.user]); err != nil {
 					t.Fatalf("close account: %v", err)

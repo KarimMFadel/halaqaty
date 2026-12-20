@@ -214,7 +214,9 @@ func TestAccountDeletionServiceManagerRequiresExplicitHandoffs(t *testing.T) {
 	}
 }
 
-func TestAccountDeletionServiceClearsFirebaseUIDAfterRemoval(t *testing.T) {
+// The stored UID refuses a registration whose token was checked just before the
+// identity was deleted, so only a later "not found" answer may clear it.
+func TestAccountDeletionServiceKeepsFirebaseUIDWhenRemovalJustHappened(t *testing.T) {
 	store := &accountDeletionStoreStub{uid: "firebase-user"}
 	admin := &accountAdminStub{}
 	service := NewAccountDeletionService(store, admin)
@@ -224,8 +226,8 @@ func TestAccountDeletionServiceClearsFirebaseUIDAfterRemoval(t *testing.T) {
 	if err != nil || result != AccountDeletionComplete {
 		t.Fatalf("Delete: got (%q, %v), want complete", result, err)
 	}
-	if len(store.cleared) != 1 || store.cleared[0] != (PendingFirebaseDeletion{UserID: "user-id", FirebaseUID: "firebase-user"}) {
-		t.Fatalf("cleared Firebase identity: %v", store.cleared)
+	if len(admin.uids) != 1 || len(store.cleared) != 0 {
+		t.Fatalf("calls after removal: firebase=%v cleared=%v, want one removal and the UID kept", admin.uids, store.cleared)
 	}
 }
 
@@ -238,7 +240,7 @@ func TestAccountDeletionServiceReconcilesPendingIdentityRemoval(t *testing.T) {
 	if err != nil || pending != 0 {
 		t.Fatalf("ReconcilePending: got (%d, %v), want no pending failures", pending, err)
 	}
-	if len(admin.uids) != 1 || len(store.cleared) != 1 {
+	if len(admin.uids) != 1 || len(store.cleared) != 0 {
 		t.Fatalf("reconciliation calls: firebase=%v cleared=%v", admin.uids, store.cleared)
 	}
 }

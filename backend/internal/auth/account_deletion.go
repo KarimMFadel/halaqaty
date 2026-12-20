@@ -147,11 +147,17 @@ func (s *AccountDeletionService) ReconcilePending(ctx context.Context, limit int
 	return stillPending, nil
 }
 
+// removeFirebaseIdentity deletes the identity, and clears the stored UID only
+// when Firebase already reports it as gone. That is normally the next hourly
+// run, after any registration that had checked its token earlier has finished.
 func (s *AccountDeletionService) removeFirebaseIdentity(ctx context.Context, userID, firebaseUID string) error {
 	adminCtx, cancel := context.WithTimeout(ctx, firebaseDeletionTimeout)
 	defer cancel()
 	err := s.admin.DeleteUser(adminCtx, firebaseUID)
-	if err != nil && !firebaseauth.IsUserNotFound(err) {
+	if err == nil {
+		return nil
+	}
+	if !firebaseauth.IsUserNotFound(err) {
 		s.logCleanupFailure(ctx, userID, "firebase_identity_removal", "provider")
 		return err
 	}

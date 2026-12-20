@@ -1,6 +1,6 @@
 # ADR-035: Account Closure States and Circle Ownership Transfer
 
-**Status:** Accepted by Karim on 2026-12-20, with the constitution change (1.5.0). Not implemented yet.
+**Status:** Accepted by Karim on 2026-12-20, with the constitution change (1.5.0). The schema is built (migration `000030`); the behavior is not.
 **Date:** 2026-12-20
 **Amends:** ADR-024, ADR-027, ADR-011, ADR-021, ADR-029, and one frozen rule in the constitution
 

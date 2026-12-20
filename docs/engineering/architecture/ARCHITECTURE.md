@@ -591,8 +591,10 @@ erDiagram
     users {
         uuid id PK
         varchar firebase_uid UK
-        bytea deleted_firebase_uid_hash UK
         timestamptz deleted_at
+        timestamptz erase_after
+        timestamptz erased_at
+        bool keep_name
         varchar email UK
         timestamptz created_at
         timestamptz updated_at
@@ -707,6 +709,7 @@ erDiagram
         varchar mime_type
         bigint size_bytes
         varchar state
+        timestamptz purged_at
     }
     message_reads {
         uuid message_id PK,FK
@@ -763,6 +766,7 @@ erDiagram
         varchar new_grade
         varchar previous_notes
         varchar new_notes
+        bool notes_erased
         uuid changed_by FK
         timestamptz changed_at
     }
@@ -888,11 +892,23 @@ erDiagram
         bool is_read
         timestamptz created_at
     }
+    circle_ownership_transfers {
+        uuid id PK
+        uuid circle_id FK
+        uuid from_user_id FK
+        uuid to_user_id FK
+        varchar state
+        timestamptz created_at
+        timestamptz expires_at
+        timestamptz resolved_at
+    }
 
     users ||--o{ circle_members : "joins circles"
     users ||--o| profiles : "has profile"
     circles ||--o{ circle_members : "has members"
     users ||--o{ circles : "teaches (teacher_id)"
+    circles ||--o{ circle_ownership_transfers : "may change owner"
+    users ||--o{ circle_ownership_transfers : "is asked to own"
     circles ||--o{ sessions : "hosts"
     circles ||--o{ messages : "has messages"
     messages ||--o| chat_uploads : "attaches upload"
@@ -956,13 +972,26 @@ its down migration refuses to discard invitation history.
 |--------|------|-------------|-------------|
 | id | UUID | PK, DEFAULT gen_random_uuid() | Unique user identifier |
 | firebase_uid | TEXT | UNIQUE; nullable after F-001 deletion migration | Firebase UID while active or pending backend-owned identity cleanup; NULL after removal |
-| email | TEXT | UNIQUE; nullable after F-001 deletion migration | Erased at account closure |
-| deleted_at | TIMESTAMPTZ | NULL; F-001 deletion migration | Irreversible backend closure; never an active principal after set |
-| deleted_firebase_uid_hash | BYTEA | UNIQUE when present; F-001 deletion migration | SHA-256 tombstone of the former Firebase UID, preventing registration replay after UID cleanup |
+| email | TEXT | UNIQUE; nullable after F-001 deletion migration | Erased with the other personal data |
+| deleted_at | TIMESTAMPTZ | NULL; F-001 deletion migration | Access is closed since this time; never an active principal while set |
+| erase_after | TIMESTAMPTZ | NULL; migration `000030` | Erasure date of a deletion request; NULL for a deactivated account |
+| erased_at | TIMESTAMPTZ | NULL; migration `000030` | Database erasure finished. Only now may the worker delete the Firebase identity |
+| keep_name | BOOLEAN | NOT NULL DEFAULT FALSE; migration `000030` | The person agreed at deletion to leave their display name |
 | created_at | TIMESTAMPTZ | NOT NULL DEFAULT NOW() | |
 | updated_at | TIMESTAMPTZ | NOT NULL DEFAULT NOW() | |
 
 `profiles` (created by F-001 migrations) is the 1:1 extension keyed by `user_id` with `display_name`, `full_name`, `country`, `phone`, `bio`, `avatar_url`, `preferred_language`, and completion/audit timestamps. F-006 adds a stored IANA `timezone` there, with `UTC` backfill for existing profiles and additive `/auth/me` read/update; the viewer's stored zone determines the calendar month and local display. Account deletion retains `display_name` for authorized history attribution, clears all non-retained profile fields, resets the language preference, and resets timezone to `UTC`. `users.id` remains for historical foreign keys. The deletion migration/worker protocol is defined by [ADR-024](adr/ADR-024-account-deletion-tombstone-and-firebase-cleanup.md); `DELETE /auth/me` is implemented for eligible student accounts.
+
+#### Account closure (F-001; ADR-035; migration `000030`)
+
+- `users` allows four states: open, deactivated (`deleted_at`), waiting for erasure (`erase_after`), and erased (`erased_at`). Check constraints refuse any other combination. Accounts closed before the migration become due at once.
+- `circle_ownership_transfers` holds requests to take over a circle, with one pending row per circle. A request expires by its `expires_at` when it is read; no job updates it.
+- `chat_uploads.purged_at` records that every stored version of a file is gone. `messages.content` may be null in a deleted text message.
+- A null `attendance_corrections.reason`, or `recitation_grade_changes.notes_erased`, means that the text was erased.
+
+The cleanup worker selects on `erased_at`, so a backend older than this migration must not run after it. The down migration refuses to run while a closed account or a transfer exists.
+
+**In progress:** the schema and the worker rule are built. Until F-001 tasks T101–T130 are done, `DELETE /auth/me` still erases at once, and deactivation, transfers, and file removal do not run.
 
 #### `device_tokens` (F-008 / ADR-027; schema in migration 000021)
 | Column | Type | Constraints | Description |
@@ -1298,7 +1327,7 @@ Surah status, coverage, and rates are computed on read; nothing stores them. The
 
 #### F-007 excuses (ADR-029; migration `000026`)
 
-- `attendance_excuse_requests` holds one request per student and occurrence: a schedule with its original date for recurring occurrences, or a session for one-off and ad hoc ones. `version` protects edits and decisions. `reason` is private to the student and the circle's current staff. A trigger on `users.deleted_at` erases it in the transaction that closes the account.
+- `attendance_excuse_requests` holds one request per student and occurrence: a schedule with its original date for recurring occurrences, or a session for one-off and ad hoc ones. `version` protects edits and decisions. `reason` is private to the student and the circle's current staff. A trigger on `users.erased_at` erases it in the transaction that erases the account (migration `000030`).
 - `attendance_excuse_decisions` is append-only. Approval changes only an Absent status. Rejecting an approved request restores the status recorded before Excused. The first finalization of a session applies earlier approvals; recovery passes never do.
 - Excuse transactions lock in this order: circle (shared), session, users by ID, memberships, request, attendance. Session start and attendance correction also lock the circle before the session (ADR-011). Member removal and account closure lock users before the circle, so attendance and excuse transactions retry once after a deadlock.
 

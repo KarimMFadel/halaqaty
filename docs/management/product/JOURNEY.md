@@ -34,6 +34,7 @@ T-18  Post-Session: Progress Review
 T-19  Circle Management (ongoing)
 T-20  Assess Memorization
 T-21  Review Excuses & Correct Attendance
+T-22  Settle Circles & Take Over a Circle
 
 Student Journey (abbreviated)
 S-01  App Install & Join Circle
@@ -41,6 +42,7 @@ S-02  View My Progress
 S-03  Join a Live Session (Student)
 S-04  Request an Excuse
 S-05  Leave a Circle
+S-06  Deactivate or Delete My Account
 
 Cross-Cutting: Error States
 Cross-Cutting: Offline Behavior
@@ -396,6 +398,22 @@ Cross-Cutting: Offline Behavior
 
 ---
 
+## T-22 — Settle Circles & Take Over a Circle
+
+**Actor:** Circle owner, then the teacher or supervisor they ask
+**Entry:** Profile → "Deactivate or delete account" (S-06)
+**Status:** Approved 2026-12-20, not built yet
+
+1. The owner sees each active circle they own and chooses for each: transfer it, or archive it when the account closes.
+2. To transfer, the owner picks a current teacher or supervisor. The request waits 7 days and the owner can cancel it.
+3. The recipient is notified, sees that they will own the circle and be a teacher in it, and accepts or refuses.
+4. **System:** Acceptance moves ownership at once. After a refusal, a cancellation, or 7 days, the owner chooses again.
+5. When every circle is settled and none has an active session, the owner confirms (S-06). The chosen circles are archived and their members are notified.
+
+**Decision from MVP Register:** OQ-006.
+
+---
+
 ## Student Journey (Abbreviated)
 
 ### S-01 — App Install & Join Circle
@@ -435,6 +453,22 @@ Cross-Cutting: Offline Behavior
 3. Recitation and attendance history is kept; the member keeps read-only access to their own (S-02).
 
 **Decision from MVP Register:** OQ-067.
+
+---
+
+### S-06 — Deactivate or Delete My Account
+
+Applies to every user. Owners settle their circles first (T-22). Approved 2026-12-20; today deletion erases at once and serves students only.
+
+1. Profile → "Deactivate or delete account" → choose one.
+   - **Deactivate:** no time limit, nothing is erased.
+   - **Delete:** the app shows what is erased, what is kept, and the date, 30 days later.
+2. Enters the password and confirms. Access ends on every device. Not possible while in a live session.
+3. While closed, the person is absent from member lists and search. Old history keeps their display name.
+4. **Return:** signing in restores a deactivated account. After a delete request, the app shows the date and asks: "Restore account" or "Sign out".
+5. **System:** After the date, personal data and the person's messages and voice notes are erased. Recitation and attendance history stays with the display name.
+
+**Decision from MVP Register:** OQ-056.
 
 ---
 

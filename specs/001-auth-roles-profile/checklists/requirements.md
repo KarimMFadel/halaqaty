@@ -45,3 +45,23 @@ The completed checks above describe the original F-001 scope and remain historic
 - [x] Complete cross-artifact analysis from the Spec-Kit analyze agent brief using Codex inline fallback; no critical/high findings remain.
 
 **Amendment readiness**: Ready for student-only implementation under Phase 8. This readiness does not approve teacher/supervisor deletion, other unchecked F-001 controls, commit, or merge.
+
+## Account-closure amendment review (2026-12-20)
+
+This review covers US4–US8, FR-014–FR-053, and SC-005–SC-011. It replaces the 2026-09-26 review for closure.
+
+- [x] Ownership is settled: an amendment to F-001 (Karim, 2026-12-20).
+- [x] Deactivate and Delete are separate in every story, requirement, and success criterion.
+- [x] The spec says what members and the closed person see while the account is closed.
+- [x] Sign-in, restore, the exact date, and what returns are testable.
+- [x] Transfer expiry, refusal, cancellation, an ineligible recipient, an owner change, and supervisor promotion each have one outcome.
+- [x] Erased and kept data are listed. Failure, retry, and visibility to the operator are covered.
+- [x] Store rules were checked on the official pages. Gaps are release conditions RC-001–RC-005.
+- [x] No clarification markers remain.
+- [x] Every requirement maps to a task, and every task names a file, document, or gate.
+- [ ] Karim accepts ADR-035 and the constitution change (T091).
+- [ ] Karim approves the screen briefs (T092).
+
+**Readiness**: Planned. Implementation must not start before T091.
+
+**Analysis (2026-12-20)**: FR-014–FR-053, SC-005–SC-011, and CQ1–CQ27 all map to tasks T091–T140, and no task depends on a later one. The contract passes the Spectral error check and internal links resolve. Open conflict: the constitution's account-deletion rule contradicts OQ-006 until T091. The lock design is unproved until T113.

@@ -1,0 +1,46 @@
+# ADR-035: Account Closure States and Circle Ownership Transfer
+
+**Status:** Proposed. Karim approved the product rules on 2026-12-20 (OQ-006, OQ-056). The schema, the constitution change, and implementation wait for his acceptance of this ADR.
+**Date:** 2026-12-20
+**Amends when accepted:** ADR-024, ADR-027, ADR-011, ADR-021, ADR-029, and one frozen rule in the constitution
+
+## Context
+
+Closing an account erases personal data at once and cannot be undone. Owners cannot close at all. The approved rules add deactivation with no time limit, 30 days to undo a deletion, erasure of the person's chat messages, and circle transfer by acceptance.
+
+## Decision
+
+1. `users.deleted_at` keeps meaning "access is closed". Add `erase_after` and `erased_at`, with a check constraint that allows four states: open, deactivated, waiting for erasure, and erased.
+2. Add `circle_ownership_transfers`, with a 7-day expiry and one pending request per circle.
+3. Add `chat_uploads.purged_at`, and allow null text in a deleted message. Erasure removes every stored version of a file. This is the account retention policy that F-004 left for later.
+4. Move excuse-reason erasure from `deleted_at` to `erased_at`.
+5. One closing transaction serves every account. It takes the archive advisory locks in circle ID order, then the user `FOR NO KEY UPDATE`, then the circles, and upgrades the user lock to `FOR UPDATE` last. This replaces the order that can deadlock with session start (ADR-011).
+6. An account is restored only by a sign-in later than its closure.
+7. Firebase identities are deleted only after `erased_at` is set.
+8. Owner and staff closure stays unwired until a new independent security review is recorded and Karim approves it.
+
+The [F-001 plan](../../../../specs/001-auth-roles-profile/plan.md) and [data model](../../../../specs/001-auth-roles-profile/data-model.md) hold the details.
+
+## Constitution change
+
+The frozen rule "Circle on account deletion: Archived. Members notified. Teacher must designate supervisor first." becomes: "Each owned active circle is transferred to a teacher or supervisor who accepts, or archived with its members notified. No closure while one has an active session." This raises the constitution to the next minor version.
+
+## Consequences
+
+- Existing access guards stay correct without edits. Three member and roster paths that never checked `deleted_at` must start to.
+- Going back to the old backend is unsafe after the first new closure, because its worker deletes the Firebase identity of every closed account.
+- Deactivated accounts keep personal data for an unlimited time. The privacy policy must say so.
+- Backups keep erased data until they expire, up to 12 months today. A restore must erase those accounts again.
+- Apple expects confirmation of completed deletion, which needs an email service and its own ADR. Google Play needs a web page. Both are release conditions.
+- The display name, staff notes, and correction reasons are kept and may be questioned in store review.
+
+## Alternatives considered
+
+| Option | Rejected because |
+|---|---|
+| A single status column | Every existing guard would have to learn it |
+| Disable the Firebase user while closed | The person could not sign in to return |
+| Store transfers as invitations | Different expiry, sender rules, and effect |
+| Archive circles before closing | Archiving cannot be undone if the person changes their mind |
+| Weaken the closure user lock | Media credentials could be issued after closure |
+| A job table | The state columns already show what is unfinished |

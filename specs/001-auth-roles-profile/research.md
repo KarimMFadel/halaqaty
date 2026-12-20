@@ -43,3 +43,21 @@
 - **Verification boundary**: Firebase Admin `VerifyIDToken` checks the JWT but does not check revocation; use `VerifyIDTokenAndCheckRevoked` on registration/session creation so a pre-deletion token cannot reprovision after UID scrubbing. This makes those operations dependent on Firebase availability and fail closed. [Firebase Admin Go reference](https://pkg.go.dev/firebase.google.com/go/v4/auth), [Firebase session guidance](https://firebase.google.com/docs/auth/admin/manage-sessions).
 - **Retention**: Only display name remains as human-readable attribution in the profile/history projection. Historical chat and educational records retain their content and FKs under existing authorization. The email, full name, phone, avatar reference, and other profile data are erased. This is a product data-retention decision, not a legal-compliance claim.
 - **Teacher dependency**: Until F-008 can deliver member notifications, teacher deletion must be blocked before any mutation. The archive and notification step belongs in a later F-008-integrated amendment; it cannot be simulated by a local notice.
+
+## Account-closure amendment (2026-12-20)
+
+| Decision | Reason | Rejected |
+|---|---|---|
+| Keep `deleted_at` as "access closed" and add two dates | Guards across the whole backend already read it. Changing its meaning could reopen access somewhere | A status column that every guard must learn; renaming the column |
+| Restore needs a sign-in after the closure (`auth_time > deleted_at`) | A phone that stayed signed in cannot undo a closure, and no Firebase call is needed at closure | Revoking Firebase tokens at closure, which can fail after commit; disabling the Firebase user, which blocks the return |
+| A separate transfer table | Transfers expire, need the current owner, and carry no role | Adding a type and expiry to invitations, whose rules differ |
+| Check transfer validity when used | No hooks in leave, remove, role change, or closure, and no job | Updating transfers from every membership change |
+| Archive inside the closing transaction | A person who stops half way has lost nothing, since archiving cannot be undone | Archiving each circle as it is chosen |
+| Two-step user lock | Removes the deadlock without weakening the admission guard | Locking circles before users, which conflicts with membership changes |
+| Durable rows as the retry queue | Each unfinished step is visible in a column | A job table |
+| Delete every file version | F-004 deletion only hides a file behind a marker | Relying on the marker |
+| No new flag for owner closure | ADR-032 defers flags. Leaving it unwired is today's method | An environment variable |
+
+**Store rules.** Both pages were read on 2026-12-20. Apple accepts a delay when the person is told how long it takes, rejects deactivation as the only choice, and expects shared content to be deleted. Google Play requires a path in the app and a web link, and allows retention for security, fraud prevention, or regulation when disclosed. Neither gives a maximum number of days. This is not legal advice.
+
+**Not proved yet.** The lock design comes from reading the code and PostgreSQL's lock rules. T113 must first reproduce today's deadlock and then show that it is gone.

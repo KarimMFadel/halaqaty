@@ -3,7 +3,8 @@
 **Feature Branch**: `[001-auth-roles-profile]`  
 **Created**: 2026-07-25  
 **Status**: Approved  
-**Account-deletion amendment**: Approved for student-account deletion; teacher-account deletion depends on F-008 notification delivery
+**Account-deletion amendment (2026-09-26)**: Implemented for student accounts; erases at once
+**Account-closure amendment (2026-12-20)**: Specified, not implemented. Covers deactivation, a 30-day deletion period, circle transfer, and erasure (US4–US8, FR-014–FR-053)
 **Input**: User description: "Authentication, Roles, and User Profile"
 
 ## Clarifications
@@ -28,6 +29,27 @@
 - Q: Can teacher-owned circles be archived and members notified now? → A: Wait for F-008 delivery; teacher-account deletion stays unavailable until then.
 - Implementation boundary for the student-only slice: accounts with an active teacher or supervisor membership or an owned active circle are excluded until the F-008-dependent manager path is specified and delivered.
 - Q: Does this batch include other unchecked F-001 account controls? → A: No; implement deletion and directly related privacy controls only.
+
+### Session 2026-12-20 — account closure
+
+Karim's decisions, recorded in OQ-006 and OQ-056:
+
+- Q: Which feature owns this work? → A: F-001, as an amendment.
+- Q: What can a person choose? → A: Deactivate (paused with no time limit, nothing erased) or delete (30 days to change their mind, then erasure). Uninstalling the app changes nothing.
+- Q: What happens to chat messages after final deletion? → A: The person's messages and attachments, including voice notes, are erased in circles and private chats. Recitation, grade, and attendance history stays with the display name.
+- Q: What do members see while an account is closed? → A: The person disappears from member lists and search. Older history keeps the display name. Nobody is told that the account was closed.
+- Q: How long does a transfer request wait? → A: 7 days. The owner can cancel it earlier.
+- Q: What does a returning owner get back? → A: Their membership as an ordinary teacher. A transferred circle stays with its new owner, and an archived circle stays archived.
+- Q: What happens when someone signs in during the 30 days? → A: The app shows the erasure date and asks whether to restore the account. A deactivated account is restored by signing in.
+- Q: May an owner of active circles deactivate? → A: Only after settling them, by the same rule as deletion.
+- Q: Is the web page for deletion requests part of this work? → A: No. It is a release condition for Google Play.
+- Q: How is the final erasure confirmed? → A: The app shows the exact date when the account is closed and again at sign-in. A confirmation email is a release condition for the App Store.
+
+Derived from existing decisions, without a new question:
+
+- One acceptance covers both ownership and the teacher role. A supervisor who accepts becomes a teacher, and the app says so before they accept (OQ-036).
+- A teacher or supervisor who owns no active circle has nothing to settle. The circle keeps its owner, who is always a teacher.
+- Circles marked for archiving are archived together with the closure, not before, so a person who changes their mind loses nothing.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -81,21 +103,94 @@ As a system owner, I need protected endpoints to enforce per-circle authorizatio
 
 ---
 
-### User Story 4 - Delete My Account (Priority: P2; amendment approved for student deletion)
+### User Story 4 - Delete My Account (Priority: P1)
 
-As a user, I can irreversibly close my account after confirming my identity so that my account and eligible personal data are removed while agreed teaching history remains intact.
+As a user, I can ask for my account to be deleted, lose access at once, and know the exact date when my personal data will be erased.
 
-**Why this priority**: The F-001 feature board promises account deletion, but the approved original specification and running application do not implement it.
+**Why this priority**: Both app stores require in-app deletion, and today's deletion cannot be undone.
 
-**Independent Test**: A user with no active teacher or supervisor membership reauthenticates, confirms deletion, loses access from every signed-in device, and cannot sign in again with the deleted identity. Historical records retain only the approved attribution. A circle manager cannot complete deletion until the F-008-dependent circle consequences are available.
+**Independent Test**: A student reauthenticates, reads what will be erased and kept, and confirms. Every device loses access, the app shows the erasure date, and the stored data is unchanged.
 
 **Acceptance Scenarios**:
 
-1. **Given** an authenticated student who recently reauthenticated, **When** they explicitly confirm deletion, **Then** the account becomes inaccessible, all backend sessions are revoked, the Firebase identity is removed, and the app shows a truthful completion outcome.
-2. **Given** a missing or stale reauthentication, **When** deletion is requested, **Then** no deletion occurs and the user is guided to reauthenticate.
-3. **Given** an active teacher or supervisor membership or an owned active circle, **When** deletion is requested before F-008 member notification exists, **Then** deletion is blocked with a clear reason and no circle is partly archived.
-4. **Given** the user has an active participant record in an active live session, **When** deletion is requested, **Then** it is blocked before mutation and the user can retry after leaving or the session ends.
-5. **Given** a partial failure between backend closure and Firebase identity removal, **When** the operation is retried, **Then** it resumes safely without restoring access or deleting extra history.
+1. **Given** a user who owns no active circle and reauthenticated within five minutes, **When** they confirm deletion, **Then** every session ends, the erasure date is 30 days later, and the app shows that date.
+2. **Given** a missing or stale reauthentication, **When** deletion is requested, **Then** nothing changes and the user is asked to reauthenticate.
+3. **Given** the user is present in an active live session, **When** deletion is requested, **Then** it is refused and nothing changes.
+4. **Given** a closed account, **When** a member opens the member list or searches, **Then** the person is absent, and older recitation and chat history still shows the display name.
+5. **Given** a closed account, **When** an old session, token, or media credential is used, **Then** access is refused.
+
+---
+
+### User Story 5 - Deactivate My Account (Priority: P2)
+
+As a user, I can pause my account for as long as I want without losing anything, and return by signing in.
+
+**Why this priority**: People leave for long periods and come back. Without this choice they would delete an account they want to keep.
+
+**Independent Test**: Deactivate, move the clock forward one year, run every background job, sign in, and find the account as it was.
+
+**Acceptance Scenarios**:
+
+1. **Given** a user who owns no active circle, **When** they confirm deactivation, **Then** access ends on every device and no erasure date is set.
+2. **Given** an account deactivated for any length of time, **When** background jobs run, **Then** no personal data and no sign-in identity is erased.
+3. **Given** a deactivated account, **When** the person signs in with their credentials, **Then** the account is restored and they enter the app.
+4. **Given** a device that stayed signed in to the identity provider, **When** the app opens after deactivation, **Then** the account is not restored until the person signs in again.
+
+---
+
+### User Story 6 - Return Within 30 Days (Priority: P1)
+
+As a person who asked for deletion, I can restore my account before the erasure date.
+
+**Why this priority**: This is the reason for the 30-day period.
+
+**Independent Test**: Delete an account, sign in on day 29, confirm, and compare the profile, memberships, messages, and excuse reasons with their earlier state.
+
+**Acceptance Scenarios**:
+
+1. **Given** an account waiting for erasure, **When** the person signs in, **Then** the app shows the erasure date and offers "Restore account" and "Sign out". Nothing changes until they choose.
+2. **Given** that screen, **When** they choose to restore, **Then** the erasure date is removed, a new session starts, and the profile, remaining memberships, messages, settings, and excuse reasons are as before.
+3. **Given** circles transferred or archived at closure, **When** the former owner returns, **Then** they are an ordinary teacher in the transferred circles and the archived circles stay archived.
+4. **Given** the erasure date has passed, **When** the person tries to restore, **Then** it is refused, even if erasure has not run yet.
+5. **Given** restore and erasure happen at the same moment, **When** both finish, **Then** exactly one took effect and no account is partly erased and active.
+
+---
+
+### User Story 7 - Settle My Circles First (Priority: P1)
+
+As the owner of active circles, I hand each one to someone who accepts, or archive it, and then close my account.
+
+**Why this priority**: An owner cannot close their account today, and a circle must not lose its responsible person.
+
+**Independent Test**: An owner of two circles transfers one and marks the other for archiving. Closure succeeds only after the transfer is accepted. Members of the archived circle receive one notice.
+
+**Acceptance Scenarios**:
+
+1. **Given** an owner of active circles, **When** they choose to deactivate or delete, **Then** the app lists every owned active circle with its state and the choices for it.
+2. **Given** an owned circle with an active session, **When** closure is confirmed, **Then** it is refused, whoever leads the session, and nothing changes.
+3. **Given** a current teacher or supervisor chosen as the new owner, **When** they accept within 7 days, **Then** they own the circle at once and are a teacher in it. The former owner stays a teacher.
+4. **Given** a request that was refused, cancelled, or expired, **When** the owner returns, **Then** the circle is unsettled again and they can choose someone else or archive it.
+5. **Given** a recipient who left the circle, became a student, or closed their account, **When** the request is viewed or accepted, **Then** it is no longer valid and the owner must choose again.
+6. **Given** every owned circle is transferred or marked for archiving, **When** closure is confirmed, **Then** the marked circles are archived, their members are notified, and the account closes, all together or not at all.
+7. **Given** the set of owned circles changed after the owner confirmed, **When** closure runs, **Then** it is refused and the app shows the current list.
+
+---
+
+### User Story 8 - Erase After 30 Days (Priority: P1)
+
+As a person who asked for deletion, my personal data is really erased after the 30 days, even if a step fails the first time.
+
+**Why this priority**: Deletion that never finishes breaks the promise to the person and the store rules.
+
+**Independent Test**: Move the clock past the erasure date with the identity provider and file storage failing. Data in the database is erased, the failed steps are retried until they succeed, and nothing is erased early.
+
+**Acceptance Scenarios**:
+
+1. **Given** the erasure date has passed, **When** the job runs, **Then** the personal data listed in FR-045 is erased, and recitation, grade, and attendance history remains with the display name.
+2. **Given** the person sent messages or voice notes, **When** erasure completes, **Then** their text and files no longer exist, and the conversation shows them as it shows any deleted message.
+3. **Given** the identity provider or file storage is unavailable, **When** the job runs, **Then** the remaining steps are retried and the account stays closed.
+4. **Given** one account fails repeatedly, **When** the job runs, **Then** other due accounts are still erased and the overdue account is visible to the operator.
+5. **Given** erasure is complete, **When** the person signs up again with the same email, **Then** they get a new, empty account with no link to the old one.
 
 ---
 
@@ -109,8 +204,18 @@ As a user, I can irreversibly close my account after confirming my identity so t
 - Backend authentication endpoints never accept passwords or return Firebase ID or refresh tokens.
 - A deleted account must not be able to create a new backend session using an old token, even if Firebase identity removal is delayed or fails.
 - Retained teaching, chat, and recitation history must remain accessible only to users who were already authorized for that history.
-- User-authored historical content remains intact; deletion erases account/profile identity fields other than the display name, not the contents of past messages or recitation records.
-- Account deletion is blocked without mutation while the user has an active participant record in an active live session; an already-issued media credential must not remain usable after deletion.
+- Recitation, grade, attendance, and correction records written by or about the person remain after erasure. Their own chat messages and attachments do not.
+- Text written by staff about the person, such as grade notes and correction reasons, is kept.
+- A student who returns keeps their place even if the circle is full. New joins are refused until the count falls below capacity.
+- A closed account does not count toward circle capacity and is not added to new attendance rosters, queues, or reminders.
+- A person removed from a circle while closed is not returned to it.
+- Deleting again after a return starts a new 30-day period.
+- A request to transfer a circle to its own owner, to a student, or to a non-member is refused.
+- If the owner of a circle changes while a request is pending, the request is no longer valid.
+- Two owners closing at the same time, each a member of the other's circle, must both finish or be told to retry. Neither may hang.
+- A restored backup may contain data that was already erased. It must be erased again before the service returns to use.
+- Accounts deleted before this amendment cannot be restored. Their remaining messages are erased by the same job.
+- Account closure is blocked without mutation while the user has an active participant record in an active live session; an already-issued media credential must not remain usable after deletion.
 
 ## Requirements *(mandatory)*
 
@@ -129,14 +234,67 @@ As a user, I can irreversibly close my account after confirming my identity so t
 - **FR-011**: System MUST return standardized error responses as `{ "error": { "code", "message", "fields?" } }` with documented codes for auth/profile/authorization failures.
 - **FR-012**: System MUST require `full_name` and `country` for first-time profile completion.
 - **FR-013**: System MUST enforce rate limits for REST requests per IP and per user, and WebSocket limits of max 3 active connections per user and max 30 messages/min/user/circle.
-- **FR-014**: The system MUST require explicit irreversible-deletion confirmation and a verified Firebase `auth_time` within five minutes before accepting an account-deletion request. The ID token's issue time MUST NOT substitute for `auth_time`.
-- **FR-015**: The system MUST make a deleted account non-authenticatable and revoke every backend session for that account before attempting Firebase identity removal.
-- **FR-016**: The system MUST erase the user's email, full name, phone, avatar reference, and other non-retained profile data while preserving existing circle, session, chat, and recitation history. History retains the user's display name only as human-readable identity attribution.
-- **FR-017**: The system MUST preserve historical records without hard-deleting referenced circle or user records, and MUST prevent a deleted identity from viewing or changing them.
-- **FR-018**: This student-only deletion batch MUST reject an account with any active teacher or supervisor membership or owned active circle before mutation. The future teacher-account path MUST require a designated supervisor for every owned active circle, archive those circles without automatic teacher transfer, and notify their members through F-008. Until that notification delivery exists, manager-account deletion MUST be unavailable.
-- **FR-019**: A deletion operation MUST be safely retryable across backend and Firebase steps, with a truthful pending or failure outcome and no restoration of backend access after a committed closure.
-- **FR-020**: The system MUST not represent a partly completed deletion as a successful 204 response or success screen.
-- **FR-021**: Before closing a student account, the system MUST reject deletion while the account has an active participant record in an active live session. Session admission and account closure MUST serialize on the user row so no media credential is issued after closure commits. The user may retry after leaving or after the live session ends.
+#### Account closure (amended 2026-12-20)
+
+FR-014 to FR-021 are rewritten here. The 2026-09-26 versions describe the running code until this amendment is implemented.
+
+**Closing**
+
+- **FR-014**: Deactivation and deletion MUST each require explicit confirmation and a verified Firebase `auth_time` no more than five minutes old. Token issue time MUST NOT substitute for it.
+- **FR-015**: Closing MUST end access on every device at once: all backend sessions and device tokens are removed, and every authenticated entry point refuses the account.
+- **FR-016**: Closing MUST NOT erase personal data, excuse reasons, messages, or the sign-in identity.
+- **FR-017**: Historical circle, session, recitation, grade, and attendance records MUST never be hard-deleted by closure or erasure. A closed or erased person MUST NOT read or change them.
+- **FR-018**: A person who owns an active circle MUST settle every one by an accepted transfer or by archiving before closing. A person who owns none may close, whatever their role in other circles.
+- **FR-019**: A closure MUST take effect completely or not at all. Repeating a closure request MUST NOT move the erasure date.
+- **FR-020**: The app MUST say that the account is closed and when data will be erased. It MUST NOT say that the account has been deleted before erasure completes.
+- **FR-021**: Closure MUST be refused while the person is present in an active live session. Session admission and closure MUST serialize so that no media credential is issued after closure.
+- **FR-022**: Before confirming, the app MUST show what will be erased, what will be kept and why, and the erasure date. Deactivation MUST state that nothing is erased.
+- **FR-023**: Deletion MUST set the erasure date to exactly 30 days after closure, stored in UTC and shown in the person's time zone. Deactivation MUST NOT set one.
+- **FR-024**: Deactivate and Delete MUST be separate, clearly named choices, with Delete as easy to find as Deactivate.
+
+**While closed**
+
+- **FR-025**: A closed account MUST be absent from member lists, people search, transfer recipients, new rosters, queues, reminders, and notifications, and MUST NOT count toward capacity.
+- **FR-026**: Existing history MUST keep the display name. The app MUST NOT tell members that an account was closed.
+- **FR-027**: Nobody may send a private message to a closed account. Existing conversations stay readable for the other person under the F-004 rules.
+
+**Returning**
+
+- **FR-028**: Only a sign-in that happened after the closure may restore an account. An identity token or device that was signed in earlier MUST NOT.
+- **FR-029**: A valid sign-in to a deactivated account MUST restore it and start a session in one step.
+- **FR-030**: A valid sign-in to an account waiting for erasure MUST NOT restore it. It MUST report the erasure date, and restoring MUST need a separate confirmation.
+- **FR-031**: Restoring MUST be refused at and after the erasure date.
+- **FR-032**: Restoring MUST bring back the profile, messages, settings, excuse reasons, notification history still within its retention, and every membership that still exists with its current role. It MUST NOT bring back circle ownership, archived circles, old sessions, or old device tokens.
+- **FR-033**: The closed state and erasure date MUST be reported only to a caller with a verified, unrevoked identity token for that account.
+
+**Circle transfer**
+
+- **FR-034**: The owner of an active circle MUST be able to ask one current teacher or supervisor of that circle, with an open account, to take ownership. A circle has at most one pending request.
+- **FR-035**: A request MUST expire 7 days after it was sent. The owner may cancel it and the recipient may refuse it. The owner can then send a new one.
+- **FR-036**: Only the named recipient may accept, once. Acceptance MUST recheck that the request is pending and unexpired, the circle is active, the sender still owns it, and the recipient is still an eligible teacher or supervisor.
+- **FR-037**: Acceptance MUST move ownership at once and make the recipient a teacher if they were a supervisor. The former owner stays a teacher. The app MUST state both effects before the recipient accepts.
+- **FR-038**: Ownership MUST NOT move without acceptance. An accepted transfer stands even if the former owner does not close the account.
+- **FR-039**: The recipient MUST be notified of a request and the owner of its acceptance or refusal. Notification text MUST NOT name the circle or a person, or say that an account is closing.
+
+**Owner closure**
+
+- **FR-040**: Closure MUST be refused while any owned active circle has an active session, whoever leads it.
+- **FR-041**: The closure request MUST name every owned active circle to be archived. If the list differs from the circles still owned, closure MUST be refused and change nothing.
+- **FR-042**: Archiving, member notices, and closure MUST commit together. Notices bypass the ordinary circle-archive preference and follow quiet hours (OQ-064). A later push failure MUST NOT undo closure.
+- **FR-043**: Each archived circle, each ownership change, and each account state change MUST produce an audit event without email, name, or token.
+- **FR-044**: Closure for owners, teachers, and supervisors MUST stay unavailable until a new independent security review of this design's implementation is recorded and Karim approves enabling it.
+
+**Erasure**
+
+- **FR-045**: After the erasure date, the system MUST erase: email, full name, country, phone, bio, avatar reference, time zone and language choice, excuse reasons, notification history and preferences, pending invitations and transfer requests, the text of the person's messages, the files and file names of their uploads, and the sign-in identity. The display name and attendance-correction reasons remain.
+- **FR-046**: Erased message text and files MUST NOT be recoverable through the app, the API, search, reply previews, or stored file versions.
+- **FR-047**: Each erasure step MUST be repeatable and MUST be retried until it succeeds. A failure in one account MUST NOT delay others. The account stays closed throughout.
+- **FR-048**: Erasure MUST NOT touch a deactivated, restored, or open account.
+- **FR-049**: Restore and erasure MUST serialize so that only one takes effect.
+- **FR-050**: An operator MUST be able to see how many accounts are overdue, the age of the oldest, and which step is failing, without personal data.
+- **FR-051**: An old identity token MUST NOT recreate or reopen an erased account.
+- **FR-052**: Accounts closed before this amendment MUST be treated as past their erasure date.
+- **FR-053**: After a database restore, due erasures MUST run before the service accepts users. Accounts erased after the backup was taken MUST be erased again.
 
 ### Key Entities *(include if feature involves data)*
 
@@ -144,7 +302,9 @@ As a user, I can irreversibly close my account after confirming my identity so t
 - **Profile**: User-managed personal details including full_name, display_name, bio, country, avatar_url, and updated_at. `full_name` and `country` are mandatory on first completion.
 - **CircleMember**: Per-circle authorization record mapping user_id + circle_id to role (student/teacher/supervisor) and membership status.
 - **UserSession**: Backend session activity record used for inactivity timeout enforcement, including last_activity_at and revoked_at.
-- **Deleted account record**: A non-authenticatable reference retained solely to preserve authorized historical attribution and referential integrity, with personal fields limited by the approved retention decision.
+- **Account state**: One of open, deactivated, waiting for erasure (with a date), or erased.
+- **Circle ownership transfer**: A request from a circle's owner to one teacher or supervisor. It is pending, accepted, refused, cancelled, or expired.
+- **Erased account record**: A reference with a display name, kept only so that history stays attributable. It can never sign in.
 
 ## Success Criteria *(mandatory)*
 
@@ -154,9 +314,23 @@ As a user, I can irreversibly close my account after confirming my identity so t
 - **SC-002**: 100% of requests to protected endpoints with missing, invalid, or unauthorized credentials are rejected.
 - **SC-003**: At least 90% of users complete registration and first profile update without support assistance.
 - **SC-004**: 0 confirmed cases of plaintext password exposure in stored records or API responses.
-- **SC-005**: In acceptance tests, 100% of deleted-account backend sessions and subsequent sign-in attempts are rejected, including when Firebase cleanup is temporarily unavailable.
-- **SC-006**: In acceptance tests, 100% of manager deletions and deletions during active live sessions are blocked before mutation; student deletion preserves all historical circle, session, chat, and recitation rows.
-- **SC-007**: Retrying deletion after each simulated failure point never creates a new account session or removes additional teaching history.
+- **SC-005**: In acceptance tests, 100% of requests from a closed account are refused on every entry point except sign-in and restore.
+- **SC-006**: In acceptance tests, every refused closure leaves all accounts, circles, transfers, and notices unchanged.
+- **SC-007**: An account restored on day 29 matches its state before closure in every item of FR-032.
+- **SC-008**: With all services available, every due account is fully erased within 24 hours of its erasure date, and none before it.
+- **SC-009**: After erasure, a search of every user-linked stored field finds none of the test person's email, name fields other than display name, phone, message text, file names, or excuse reasons.
+- **SC-010**: 100 concurrent runs each of closure against session start, membership change, transfer acceptance, restore, and another owner's closure end without a hang or a mixed state.
+- **SC-011**: An owner can see what blocks closure, and act on it, without leaving the closure flow.
+
+## Release Conditions
+
+These are outside this implementation and must be complete before a public store release:
+
+- **RC-001 (Google Play)**: A public web page where a person can ask for deletion without the app, named in the Data safety form. Deferred by Karim on 2026-12-20.
+- **RC-002 (App Store)**: A confirmation to the person when erasure completes. This needs an email service and an ADR.
+- **RC-003 (both)**: A published privacy policy that lists what is erased, what is kept and why, the 30 days, and how long backups keep data. Monthly database backups are kept for 12 months today, so Karim must decide whether to shorten that or disclose it.
+- **RC-004 (App Store)**: When Sign in with Apple is added, erasure must also revoke the person's Apple tokens.
+- **RC-005 (both)**: The retained display name, staff notes, and correction reasons are a known review risk. Karim must confirm the published justification before submission.
 
 ## Assumptions
 
@@ -165,5 +339,9 @@ As a user, I can irreversibly close my account after confirming my identity so t
 - Basic profile fields are limited to onboarding-relevant identity data and exclude advanced settings.
 - API changes remain backward-compatible and contract-first through `docs/contracts/openapi.yaml`.
 - Full admin dashboard remains out of scope for this feature.
-- F-008 owns member notification delivery for manager-account deletion. This student-only amendment does not implement teacher/supervisor deletion; that path requires a later approved amendment after F-008 delivery exists.
-- This amendment covers deletion and directly related privacy controls. Avatar upload, email verification, Google/Apple sign-in, and password reset remain separate unchecked F-001 work and are not part of this batch.
+- F-008 stores and delivers the notices. Its 30-day history rule is unchanged.
+- The 30 days are counted as 30 × 24 hours from closure.
+- Ownership transfer is offered only inside the closure flow. A general "transfer my circle" screen is not part of this work.
+- Email/password is the only sign-in method in the app, so reauthentication uses the password.
+- Avatar upload does not exist. Whoever adds it must add its files to erasure.
+- Avatar upload, email verification, Google/Apple sign-in, and password reset remain separate F-001 work.

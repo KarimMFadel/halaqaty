@@ -38,7 +38,7 @@ The manager must explicitly name one active supervisor per owned active circle i
 
 ### Amendment 2026-12-20: circle transfer replaces supervisor selection
 
-Karim replaced the supervisor selection above with an accepted ownership transfer or archiving for each owned active circle (OQ-006). See the same-day amendment in ADR-024. It is not implemented.
+Karim replaced the supervisor selection above with an accepted ownership transfer or archiving for each owned active circle (OQ-006). The design is in [ADR-035](ADR-035-account-closure-states-and-circle-transfer.md) (proposed). It is not implemented.
 
 ### Amendment 2026-12-02: independent security review for manager deletion
 

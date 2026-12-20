@@ -39,7 +39,7 @@ Karim approved three changes. The decision register holds the rules (OQ-056 and 
 - Deactivation is a separate choice with no time limit and no erasure.
 - A manager settles every owned active circle by an accepted ownership transfer or by archiving it. This replaces the 2026-11-29 supervisor selection.
 
-None is implemented or designed. Until a later amendment designs them, the immediate erasure above describes the running system and manager closure stays disabled.
+The design is in [ADR-035](ADR-035-account-closure-states-and-circle-transfer.md) (proposed). It is not implemented, so the immediate erasure above describes the running system and manager closure stays disabled.
 
 ## Schema and rollout
 

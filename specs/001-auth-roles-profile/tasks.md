@@ -240,3 +240,118 @@ Run in parallel: `T062`, `T063`, `T064`, `T066`, `T067`, `T068`
 - [X] T088 [US4] Add backend integration coverage for deletion persistence, historical access, auth races, active-session blocking, and Firebase cleanup failure/retry. Dep: T081–T086. Evidence (2026-09-26): migration, auth/session, profile, RBAC integration packages and full Go contract suite passed with PostgreSQL; Firebase outage and retry behavior covered by service unit tests.
 - [ ] T089 [US4] Add the mobile end-to-end deletion journey using a configured Firebase/backend fixture and run required Flutter gates on Android. Dep: T087. Verify: device result includes the eligibility and pending-cleanup outcomes; missing live credentials/device leaves the task open. Evidence (2026-09-27): a disposable Firebase/backend student completed the 204 deletion journey on `emulator-5554`, including visible completion and local sign-out. The full Android suite passed 36 tests with 5 fixture-dependent skips; the live pending-cleanup outcome remains unverified on device.
 - [ ] T090 [US4] Run F-001 Go, database, OpenAPI, Flutter, security, and manual deletion-review gates; record exact results and limitations in `specs/001-auth-roles-profile/validation-report.md`. Dep: T081–T089. Verify: every applicable gate has fresh green evidence; Karim's required auth/deletion review is recorded before commit. Evidence (2026-09-27): Karim explicitly approved the security review and requested the commit; T089's live 202 pending-cleanup device outcome remains open.
+
+---
+
+# Account-closure amendment (2026-12-20)
+
+**Input**: US4–US8, FR-014–FR-053, the 2026-12-20 sections of `plan.md`, `data-model.md`, and `quickstart.md`, and `contracts/account-closure.openapi.yaml`.
+
+**Rules**
+
+- Write each test task first and see it fail for the expected reason.
+- Phases 9–13 ship in one release. Between phases the schema and the closure code do not match, so deploy nothing.
+- Owner and staff closure stays refused with `409` until T140.
+- "Contract" means both `docs/contracts/openapi.yaml` and `contracts/auth-roles-profile.openapi.yaml`.
+
+## Phase 9: Approval and foundation
+
+**Checkpoint**: The schema is upgraded, and no worker can erase a deactivated account.
+
+- [ ] T091 Get Karim's acceptance of ADR-035 and its constitution change. Then set ADR-035 to Accepted and amend the frozen rule in `.specify/memory/constitution.md`. **Blocks every task below.**
+- [ ] T092 Write UX and UI briefs for the closure, settle, restore, and transfer-request screens in Arabic and English, and get Karim's approval. Save them in `specs/001-auth-roles-profile/evidence/`. Blocks T106, T111, T121, T122.
+- [ ] T093 Write migration tests in `backend/migrations/`: fresh schema, upgrade with old closed accounts, the four allowed states, the excuse trigger, message and transfer constraints, and refusal of the down migration (CQ23).
+- [ ] T094 Add the next free migration pair in `backend/migrations/` as specified in `data-model.md`. Do not edit `000026_attendance_excuses.up.sql`. Dep: T091, T093.
+- [ ] T095 [P] Update the schema in `docs/engineering/architecture/ARCHITECTURE.md`. Dep: T094.
+- [ ] T096 Test that the worker never selects a deactivated or waiting account. Then change `listPendingFirebaseDeletionsQuery` in `backend/internal/auth/session_queries.go` to use `erased_at`. Dep: T094. (FR-048)
+- [ ] T097 [P] Add the new error codes and messages to `backend/internal/platform/httpconst/`.
+
+## Phase 10: US4 and US5 — Delete or deactivate (P1, P2)
+
+**Independent test**: CQ1–CQ5 pass for a student.
+
+- [ ] T098 [P] [US4] [US5] Write contract tests for `DELETE /auth/me`, `POST /auth/me/deactivation`, and `GET /auth/me/closure` in `backend/tests/contract/account_closure_contract_test.go` (CQ1, CQ2, CQ24).
+- [ ] T099 [P] [US4] [US5] Write integration tests in `backend/internal/auth/`: access ends, data is unchanged, the date is exact, a repeat does not move it, and live presence blocks closure (CQ1, CQ3).
+- [ ] T100 [P] [US4] Write visibility tests for member lists, search, rosters, queues, reminders, notifications, private messages, and capacity in `backend/tests/integration/closed_account_visibility_test.go` (CQ4).
+- [ ] T101 [US4] [US5] Replace `CloseStudentAccount` with the closing transaction in `backend/internal/auth/session_repository.go`, for accounts with no staff role or owned circle. Dep: T096, T099. (FR-014–FR-019, FR-021, FR-023)
+- [ ] T102 [US4] [US5] Add the handlers in `backend/internal/auth/handler.go` and routes in `backend/internal/api/routes.go`. Merge these paths into the contract and run `make api-lint`. Dep: T097, T098, T101.
+- [ ] T103 [US4] Exclude closed accounts in `listCircleMembersQuery` (`backend/internal/rbac/queries.go`), the count in `backend/internal/rbac/service.go`, `snapshotStartRosterQuery` (`backend/internal/attendance/attendance_queries.go`), and any other gap T100 finds. Dep: T100. (FR-025–FR-027)
+- [ ] T104 [US4] [US5] Add account audit events in `backend/internal/platform/logging/audit_logger.go`, emitted after commit, with tests. Dep: T101. (FR-043)
+- [ ] T105 [P] [US4] [US5] Write widget tests in `mobile/test/widget/profile/`: separate choices, what is erased and kept, exact date, cancel, wrong password, each conflict, and wording that never claims early deletion.
+- [ ] T106 [US4] [US5] Build the closure flow in `mobile/lib/features/profile/`, replacing the current deletion dialog. Dep: T092, T102, T105. (FR-020, FR-022, FR-024)
+
+## Phase 11: US6 — Return (P1)
+
+**Independent test**: CQ6–CQ10 pass.
+
+- [ ] T107 [P] [US5] [US6] Write contract and integration tests for session creation and registration with each account state and token age (CQ6–CQ8, CQ10).
+- [ ] T108 [P] [US6] Write restore tests in `backend/internal/auth/` that compare every FR-032 item before and after, at day 29 and at the exact date (CQ9, CQ10).
+- [ ] T109 [US5] [US6] Implement restore in `backend/internal/auth/session_repository.go` under one user-row lock. Dep: T101, T107, T108. (FR-028–FR-032)
+- [ ] T110 [US5] [US6] Change `POST /auth/sessions` and `POST /auth/register`, add `POST /auth/reactivation` with the sign-in rate limit, and wire them with the revocation-checked verifier in `backend/internal/api/router.go`. Merge these paths into the contract. Dep: T109. (FR-033)
+- [ ] T111 [US6] Write widget tests, then add the restore screen and the `403` handling in `mobile/lib/features/auth/`. Dep: T092, T110.
+
+## Phase 12: US7 — Settle circles (P1)
+
+**Independent test**: CQ11–CQ18 pass with the owner route wired only in tests.
+
+- [ ] T112 [P] [US7] Write transfer contract and integration tests in `backend/tests/contract/ownership_transfer_contract_test.go` and `backend/internal/rbac/` (CQ11–CQ14).
+- [ ] T113 [US7] Extend `backend/tests/integration/account_closure_deadlock_test.go`. First reproduce today's deadlock between manager closure and session start. Then cover 100 runs each of closure against session start, membership change, acceptance, and a second owner (CQ18). (SC-010)
+- [ ] T114 [P] [US7] Write owner-closure tests in `backend/internal/auth/`: mixed transfer and archive, active session led by someone else, stale list, rollback at each step, and one notice per member (CQ15–CQ17).
+- [ ] T115 [US7] Implement transfer requests in `backend/internal/rbac/`, with SQL in the package query file and an audit event for each ownership change. Dep: T094, T112. (FR-034–FR-038, FR-043)
+- [ ] T116 [US7] Add the transfer handlers and routes, and merge these paths into the contract. Dep: T115.
+- [ ] T117 [US7] Add both notification types in `backend/internal/notifications/` and `backend/internal/rbac/notification_projection.go`, with tests for generic text, quiet hours, and no opt-out. List them in `docs/contracts/ws_events.md` if it names notification types. Dep: T115. (FR-039)
+- [ ] T118 [US7] Extend the closing transaction to owners and staff, in the lock order of `plan.md`: archive advisory locks in circle ID order before user locks, active-session check, notices, archive, and one `circle.archive` audit event per circle. Dep: T101, T113, T114, T115. (FR-018, FR-040–FR-043)
+- [ ] T119 [US7] Remove `CloseManagerAccount`, `supervisor_handoffs`, the `NOWAIT` recipient lock, and `ErrManagerClosureBusy`. Update the tests that used them. Dep: T118.
+- [ ] T120 [P] [US7] Write widget tests for the settle screen and the recipient's request screen in `mobile/test/widget/circles/`.
+- [ ] T121 [US7] Build the settle screen and connect it to the closure flow in `mobile/lib/features/circles/` and `mobile/lib/features/profile/`. Dep: T092, T106, T116, T120. (SC-011)
+- [ ] T122 [US7] Show transfer requests in `circle_invitation_inbox_screen.dart` and open them from `notification_destination.dart`, stating both effects before acceptance. Dep: T092, T116, T117, T120. (FR-037)
+
+## Phase 13: US8 — Erase after 30 days (P1)
+
+**Independent test**: CQ5 and CQ19–CQ23 pass.
+
+- [ ] T123 [P] [US8] Write database-erasure tests in `backend/internal/auth/`: every FR-045 item, kept history, idempotence, and old closed accounts (CQ19, CQ23).
+- [ ] T124 [P] [US8] Write failure tests: Firebase down, storage down, crash after each step, one account always failing, old token, and new registration with the same email (CQ20–CQ22).
+- [ ] T125 [P] [US8] Write 100-run tests of restore against erasure, and a one-year deactivation test (CQ5, CQ18). (FR-048, FR-049)
+- [ ] T126 [US8] Write a test that lists every table column linked to a user and fails when a new one has no recorded "erase" or "keep" rule. Check `message_reads`, moderation audits, and idempotency rows for personal text, and correct `data-model.md` if needed. (SC-009)
+- [ ] T127 [US8] Add an operation that deletes every version of an object to the storage boundary in `backend/internal/chat/media_store.go` and `backend/internal/chat/minio/adapter.go`, with tests against a versioned bucket. (FR-046)
+- [ ] T128 [US8] Add the chat erasure function in `backend/internal/chat/` for messages, uploads, and pins. It runs in the caller's transaction. Test history, search, and reply previews. Dep: T094. (FR-045, FR-046)
+- [ ] T129 [US8] Implement the database erasure step in `backend/internal/auth/`. Dep: T109, T123, T125, T126, T128. (FR-045, FR-047–FR-049, FR-051, FR-052)
+- [ ] T130 [US8] Add the file and Firebase steps and wire all three into the hourly worker in `backend/cmd/api/main.go`, with bounded, fair pages. Dep: T124, T127, T129. (FR-047)
+- [ ] T131 [US8] Add the overdue count, oldest age, and failures by step in `backend/internal/platform/metrics/`, with an alert rule in the operations docs. Dep: T130. (FR-050, SC-008)
+
+## Phase 14: Release gates
+
+- [ ] T132 Add the erased-account list to the backup step and the repeat-erasure step to the restore runbook in `docs/engineering/architecture/DEPLOYMENT.md`. Rehearse one restore (CQ27). Dep: T130. (FR-053)
+- [ ] T133 Write the rollout runbook: stop the old backend, migrate, start the new one, and fix forward only. Rehearse it on an upgraded copy. Dep: T130.
+- [ ] T134 Check logs, metrics, audit events, and push text for personal data in every case (CQ25).
+- [ ] T135 Run the full mobile journey on a device in Arabic and English, with large text and a screen reader (CQ26). Update the three Flutter test layers for changed screens. Dep: T106, T111, T121, T122.
+- [ ] T136 Run every quality gate in `AGENTS.md` unfiltered, and record results and skipped checks in `validation-report.md`. Dep: T091–T135.
+- [ ] T137 Get a new independent security review of the scope listed in `plan.md`, saved in `docs/engineering/security/`. Fix its findings and repeat T136. The 2026-12-03 review does not count. Dep: T136. (FR-044)
+- [ ] T138 Update `FEATURES.md`, `MVP_DECISION_REGISTER.md`, `JOURNEY.md`, ADR-024, ADR-027, and the Arabic copies from "not implemented" to the verified state. Dep: T137.
+- [ ] T139 Give Karim the open release conditions RC-001–RC-005 with a decision needed for backup retention and the kept display name, notes, and reasons. Dep: T137.
+- [ ] T140 Wire owner and staff closure in `backend/cmd/api/main.go` and rerun CQ15–CQ18 and CQ24 against the wired server. Dep: T137, F-008 running in the target environment, and **Karim's explicit approval**. (FR-044)
+
+## Order and parallel work
+
+`T091 → T094 → T096 → T101 → T109 → T129 → T130 → T136 → T137 → T140`
+
+- US7 backend work (T112, T115–T117) can run beside US6 after T094.
+- US8 tests and T126–T128 can run beside US7.
+- One writer at a time for `backend/internal/auth/session_repository.go` (T101, T109, T118, T129) and for the contract (T102, T110, T116).
+
+## Coverage
+
+| Requirements | Tasks |
+|---|---|
+| FR-014–FR-024 | T098, T099, T101, T102, T105, T106, T118 |
+| FR-025–FR-027 | T100, T103 |
+| FR-028–FR-033 | T107–T111 |
+| FR-034–FR-039 | T112, T115–T117, T120–T122 |
+| FR-040–FR-044 | T104, T113, T114, T115, T118, T119, T137, T140 |
+| FR-045–FR-053 | T093, T096, T123–T133 |
+| SC-005, SC-006 | T099, T107, T114 |
+| SC-007 | T108 |
+| SC-008, SC-009 | T123, T126, T130, T131 |
+| SC-010 | T113, T125 |
+| SC-011 | T120, T121, T135 |

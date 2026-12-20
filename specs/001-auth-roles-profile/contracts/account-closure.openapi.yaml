@@ -1,0 +1,455 @@
+openapi: 3.0.3
+info:
+  title: Halaqaty account closure (F-001 amendment, proposed)
+  version: 0.1.0
+  description: |
+    Proposed 2026-12-20; not implemented. Each implementation phase merges its
+    part into docs/contracts/openapi.yaml. Errors use the standard envelope.
+    Bodies described as unchanged are defined in the canonical contract.
+  contact:
+    name: Halaqaty
+servers:
+  - url: https://api.halaqaty.app/api/v1
+tags:
+  - name: Auth
+    description: Account state and sessions
+  - name: Circles
+    description: Circle ownership
+security:
+  - BearerAuth: []
+    SessionAuth: []
+paths:
+  /auth/sessions:
+    post:
+      operationId: createBackendSession
+      tags: [Auth]
+      summary: Create a session, restoring a deactivated account
+      description: |
+        Existing operation with a changed closed-account result. Requires an
+        unrevoked Firebase token. A deactivated account is restored when the
+        token's auth_time is later than the closure. An account waiting for
+        erasure is never restored here.
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: Unchanged CreateBackendSessionRequest.
+      responses:
+        '200':
+          description: Session created. Body is the unchanged BackendSessionResponse.
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/NotSignedIn'
+        '403':
+          $ref: '#/components/responses/PendingDeletion'
+  /auth/register:
+    post:
+      operationId: registerUser
+      tags: [Auth]
+      summary: Register; never reopen a closed account
+      description: |
+        Existing operation. A closed account is never restored here. Other
+        results, including the 409 session replay, are unchanged.
+      security:
+        - BearerAuth: []
+      responses:
+        '201':
+          description: Unchanged.
+        '401':
+          $ref: '#/components/responses/NotSignedIn'
+        '403':
+          $ref: '#/components/responses/PendingDeletion'
+        '409':
+          description: Unchanged.
+  /auth/reactivation:
+    post:
+      operationId: reactivateAccount
+      tags: [Auth]
+      summary: Cancel a pending deletion
+      description: |
+        Requires an unrevoked Firebase token whose auth_time is later than the
+        closure. Clears the erasure date and creates a session. Circle
+        ownership and archived circles do not return.
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [confirm]
+              additionalProperties: false
+              properties:
+                confirm:
+                  type: boolean
+                  enum: [true]
+                device_name:
+                  type: string
+                  maxLength: 100
+      responses:
+        '200':
+          description: Account restored. Body is the unchanged BackendSessionResponse.
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/NotSignedIn'
+        '409':
+          description: The account is not waiting for erasure (ERR_CONFLICT)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /auth/me:
+    delete:
+      operationId: deleteCurrentUser
+      tags: [Auth]
+      summary: Close my account and erase it after 30 days
+      description: |
+        Replaces immediate erasure and supervisor_handoffs. Needs Firebase
+        reauthentication within five minutes. Archives the listed circles,
+        notifies their members, and closes the account in one transaction.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CloseAccountRequest'
+      responses:
+        '202':
+          description: Account closed and waiting for erasure
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, erase_after]
+                additionalProperties: false
+                properties:
+                  status:
+                    type: string
+                    enum: [pending_deletion]
+                  erase_after:
+                    type: string
+                    format: date-time
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/ClosureBlocked'
+        '503':
+          $ref: '#/components/responses/Error'
+  /auth/me/deactivation:
+    post:
+      operationId: deactivateCurrentUser
+      tags: [Auth]
+      summary: Pause my account with no time limit
+      description: Same checks and circle rules as deletion. Nothing is erased.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CloseAccountRequest'
+      responses:
+        '204':
+          description: Account deactivated
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/ClosureBlocked'
+        '503':
+          $ref: '#/components/responses/Error'
+  /auth/me/closure:
+    get:
+      operationId: getAccountClosureStatus
+      tags: [Auth]
+      summary: List what I must settle before closing
+      description: Returns every active circle I own, with its session and transfer state.
+      responses:
+        '200':
+          description: Closure status
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [available, in_live_session, owned_circles]
+                additionalProperties: false
+                properties:
+                  available:
+                    type: boolean
+                    description: False while closure is not enabled for this account's roles.
+                  in_live_session:
+                    type: boolean
+                  owned_circles:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/OwnedCircle'
+        '401':
+          $ref: '#/components/responses/Error'
+  /circles/{circleId}/ownership-transfer:
+    parameters:
+      - name: circleId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      operationId: createOwnershipTransfer
+      tags: [Circles]
+      summary: Ask a teacher or supervisor to take ownership
+      description: |
+        Owner only. Expires after 7 days. Refused while another valid request
+        is pending for this circle.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [recipient_user_id]
+              additionalProperties: false
+              properties:
+                recipient_user_id:
+                  type: string
+                  format: uuid
+      responses:
+        '201':
+          description: Request sent
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OwnershipTransfer'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '422':
+          description: The recipient is the owner, or is not an eligible teacher or supervisor
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    delete:
+      operationId: cancelOwnershipTransfer
+      tags: [Circles]
+      summary: Cancel my pending request
+      description: Owner only. Returns 404 when no request is pending.
+      responses:
+        '204':
+          description: Request cancelled
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+  /users/me/ownership-transfers:
+    get:
+      operationId: listMyOwnershipTransfers
+      tags: [Circles]
+      summary: List valid requests waiting for my answer
+      description: Newest first. Requests that can no longer be accepted are left out.
+      responses:
+        '200':
+          description: Pending requests
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/OwnershipTransfer'
+        '401':
+          $ref: '#/components/responses/Error'
+  /ownership-transfers/{transferId}/accept:
+    parameters:
+      - $ref: '#/components/parameters/TransferId'
+    post:
+      operationId: acceptOwnershipTransfer
+      tags: [Circles]
+      summary: Accept ownership and the teacher role
+      description: |
+        Named recipient only; others get 404. Rechecks every validity rule
+        and takes effect at once.
+      responses:
+        '200':
+          description: Ownership moved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OwnershipTransfer'
+        '401':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+  /ownership-transfers/{transferId}/refuse:
+    parameters:
+      - $ref: '#/components/parameters/TransferId'
+    post:
+      operationId: refuseOwnershipTransfer
+      tags: [Circles]
+      summary: Refuse ownership
+      description: Named recipient only; others get 404.
+      responses:
+        '204':
+          description: Request refused
+        '401':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+    SessionAuth:
+      type: apiKey
+      in: header
+      name: X-Halaqaty-Session-ID
+  parameters:
+    TransferId:
+      name: transferId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+  responses:
+    Error:
+      description: Standard error
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    NotSignedIn:
+      description: |
+        Invalid token, unknown or erased account, erasure date passed, or a
+        closed account with a sign-in older than its closure. The answer does
+        not say which.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    PendingDeletion:
+      description: ERR_ACCOUNT_PENDING_DELETION. Only for a sign-in later than the closure.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [error, erase_after]
+            properties:
+              error:
+                $ref: '#/components/schemas/ErrorBody'
+              erase_after:
+                type: string
+                format: date-time
+    ClosureBlocked:
+      description: |
+        Nothing changed. ERR_CIRCLE_SESSION_ACTIVE when an owned circle has an
+        active session; ERR_ACCOUNT_IN_SESSION when the person is in a live
+        session; ERR_CIRCLES_UNSETTLED when the archive list differs from the
+        owned circles; ERR_CONFLICT when closure is not enabled for this role.
+        Read /auth/me/closure for the current list.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+  schemas:
+    CloseAccountRequest:
+      type: object
+      required: [confirm, archive_circle_ids]
+      additionalProperties: false
+      properties:
+        confirm:
+          type: boolean
+          enum: [true]
+        archive_circle_ids:
+          type: array
+          uniqueItems: true
+          description: Exactly the active circles the person still owns. Empty when there are none.
+          items:
+            type: string
+            format: uuid
+    OwnedCircle:
+      type: object
+      required: [circle_id, name, has_active_session]
+      additionalProperties: false
+      properties:
+        circle_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        has_active_session:
+          type: boolean
+        transfer:
+          $ref: '#/components/schemas/OwnershipTransfer'
+    OwnershipTransfer:
+      type: object
+      required: [id, circle_id, circle_name, from_user_id, from_display_name, to_user_id, to_display_name, state, created_at, expires_at]
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          format: uuid
+        circle_id:
+          type: string
+          format: uuid
+        circle_name:
+          type: string
+        from_user_id:
+          type: string
+          format: uuid
+        from_display_name:
+          type: string
+        to_user_id:
+          type: string
+          format: uuid
+        to_display_name:
+          type: string
+        state:
+          type: string
+          enum: [pending, accepted, refused, cancelled, expired, unavailable]
+          description: unavailable means an unexpired request that can no longer be accepted.
+        created_at:
+          type: string
+          format: date-time
+        expires_at:
+          type: string
+          format: date-time
+    ErrorBody:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          $ref: '#/components/schemas/ErrorBody'

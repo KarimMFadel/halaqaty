@@ -144,7 +144,7 @@ func (w *matrixWorld) callEndpoints(callerID, circleID, studentID string) map[st
 		"stats":    w.get(callerID, student+"/stats").Code,
 		"assess":   w.request(http.MethodPost, callerID, student+"/surahs/1/assessments", `{"outcome":"deferred"}`, "matrix").Code,
 	}
-	for name, path := range map[string]string{"map": "", "sessions": "/sessions", "surah": "/surahs/1"} {
+	for name, path := range map[string]string{"map": "", "sessions": "/sessions", "surah": "/surahs/1", "divisions": "/divisions"} {
 		got[name] = w.get(callerID, student+path).Code
 		got[name+" all"] = w.get(callerID, student+path+"?scope=all").Code
 	}
@@ -155,8 +155,8 @@ func (w *matrixWorld) callEndpoints(callerID, circleID, studentID string) map[st
 // in one circle and in all circles, and the assessment.
 func matrixRow(lists, circle, all, assess int) map[string]int {
 	return map[string]int{
-		"summary": lists, "insights": lists, "map": circle, "sessions": circle, "surah": circle, "stats": circle,
-		"map all": all, "sessions all": all, "surah all": all, "assess": assess,
+		"summary": lists, "insights": lists, "map": circle, "sessions": circle, "surah": circle, "divisions": circle, "stats": circle,
+		"map all": all, "sessions all": all, "surah all": all, "divisions all": all, "assess": assess,
 	}
 }
 
@@ -221,7 +221,7 @@ func TestProgressAccess_FormerStaffResponsesHoldNothingLater(t *testing.T) {
 	later := []string{"Newcomer", w.newcomer, w.late, "late note", "fixture", `"absent":1`, `"attendance_status":"absent"`, `"status":"memorized"`, `"outcome"`}
 	for _, path := range []string{
 		"/circles/" + w.home + "/progress", "/circles/" + w.home + "/surah-insights",
-		student, student + "/sessions", student + "/surahs/1", student + "/surahs/2", student + "/stats",
+		student, student + "/sessions", student + "/surahs/1", student + "/surahs/2", student + "/divisions", student + "/stats",
 	} {
 		rec := w.get(w.former, path)
 		if rec.Code != http.StatusOK {

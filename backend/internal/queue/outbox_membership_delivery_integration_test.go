@@ -314,7 +314,7 @@ func (f *membershipDeliveryFixture) gradeIntent(t *testing.T) notifications.Disp
 		t.Fatalf("start: %v", err)
 	}
 	grade := GradeGood
-	if _, err := turns.Complete(ctx, *advanced.SelectedEntryID, 2, f.teacherID, &grade, nil); err != nil {
+	if _, err := turns.Complete(ctx, *advanced.SelectedEntryID, 2, f.teacherID, &grade, nil, nil); err != nil {
 		t.Fatalf("complete: %v", err)
 	}
 	progressID, err := f.repo.ProgressIDForEntry(ctx, *advanced.SelectedEntryID)

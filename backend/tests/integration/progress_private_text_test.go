@@ -66,7 +66,7 @@ func TestPrivateText_StaysOutOfLogsNotificationsPushesAndErrors(t *testing.T) {
 	_, entry := turns.activeRecitingEntry(t, a.student, true)
 	grading := queue.NewTurnServiceWithAudit(turns.repo, queue.NewLogAuditSink(logging.NewAuditLogger(nil)))
 	firstGrade, newGrade, firstNote, newNote := queue.GradeNeedsReview, queue.GradeAcceptable, "NOTE-CANARY", "NEW-NOTE-CANARY"
-	entry, err := grading.Complete(ctx, entry.ID, entry.Version, a.teacher, &firstGrade, &firstNote)
+	entry, err := grading.Complete(ctx, entry.ID, entry.Version, a.teacher, &firstGrade, &firstNote, nil)
 	succeed("grade", err)
 	_, err = grading.Correct(ctx, entry.ID, entry.Version, a.teacher, &newGrade, &newNote)
 	succeed("correct the grade", err)

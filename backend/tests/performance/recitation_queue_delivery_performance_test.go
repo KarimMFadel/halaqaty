@@ -135,7 +135,7 @@ func newSC008Fixture(t *testing.T) *sc008Fixture {
 	}
 	_, file, _, _ := runtime.Caller(0)
 	migrations := filepath.Join(filepath.Dir(file), "..", "..", "migrations")
-	for _, name := range []string{"000010_auth_roles_profile.up.sql", "000011_auth_roles_profile_alignment.up.sql", "000012_auth_profiles_display_name.up.sql", "000013_create_circles.up.sql", "000014_circle_members_circle_fk.up.sql", "000015_circle_management.up.sql", "000016_live_sessions.up.sql", "000017_recitation_queue_system.up.sql", "000018_real_time_chat.up.sql", "000019_account_deletion_tombstone.up.sql", "000023_queue_prompt_occurrences.up.sql"} {
+	for _, name := range []string{"000010_auth_roles_profile.up.sql", "000011_auth_roles_profile_alignment.up.sql", "000012_auth_profiles_display_name.up.sql", "000013_create_circles.up.sql", "000014_circle_members_circle_fk.up.sql", "000015_circle_management.up.sql", "000016_live_sessions.up.sql", "000017_recitation_queue_system.up.sql", "000018_real_time_chat.up.sql", "000019_account_deletion_tombstone.up.sql", "000023_queue_prompt_occurrences.up.sql", "000028_recitation_range_across_surahs.up.sql"} {
 		sql, readErr := os.ReadFile(filepath.Join(migrations, name))
 		if readErr != nil {
 			conn.Release()
@@ -187,7 +187,7 @@ func newSC008Fixture(t *testing.T) *sc008Fixture {
 		}
 	}
 	repo := queue.NewQueueRepository(pool)
-	round, err := queue.NewRoundService(repo).Prepare(ctx, queue.PrepareRoundInput{SessionID: sessionID, Type: queue.RoundTypeRevision, SurahID: 1, FromAyah: 1, ToAyah: 7, SurahAyahCount: 7, CreatedBy: teacher, Preorder: []string{student, peer}})
+	round, err := queue.NewRoundService(repo).Prepare(ctx, queue.PrepareRoundInput{SessionID: sessionID, Type: queue.RoundTypeRevision, SurahID: 1, FromAyah: 1, ToAyah: 7, CreatedBy: teacher, Preorder: []string{student, peer}})
 	if err != nil {
 		t.Fatalf("prepare and activate queue: %v", err)
 	}

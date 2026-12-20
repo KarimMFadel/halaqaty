@@ -2567,6 +2567,25 @@ paths:
         "429": { $ref: "#/components/responses/TooManyRequests" }
         "500": { $ref: "#/components/responses/InternalServerError" }
 
+  /students/me/progress/divisions:
+    get:
+      operationId: getMyDivisionProgress
+      tags: [Progress]
+      summary: "Get coverage by Juz, Hizb, or Rub'"
+      description: "Divisions follow the Medina Mushaf. An empty `data` means that the server has no division boundaries loaded: treat it as a failed load, not as zero coverage."
+      parameters:
+        - { $ref: "#/components/parameters/DivisionLevel" }
+        - { $ref: "#/components/parameters/CircleFilter" }
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json: { schema: { $ref: "#/components/schemas/DivisionCoverageList" } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+
   /students/me/progress/stats:
     get:
       operationId: getMyProgressStats
@@ -2736,6 +2755,30 @@ paths:
         "429": { $ref: "#/components/responses/TooManyRequests" }
         "500": { $ref: "#/components/responses/InternalServerError" }
 
+  "/circles/{circleId}/progress/{userId}/divisions":
+    parameters:
+      - { $ref: "#/components/parameters/CircleId" }
+      - { $ref: "#/components/parameters/UserId" }
+    get:
+      operationId: getCircleUserDivisionProgress
+      tags: [Progress]
+      summary: "Get one student's coverage by Juz, Hizb, or Rub'"
+      description: "Uses the same access rules as the map. An empty `data` means that the server has no division boundaries loaded: treat it as a failed load, not as zero coverage."
+      parameters:
+        - { $ref: "#/components/parameters/DivisionLevel" }
+        - { $ref: "#/components/parameters/Scope" }
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json: { schema: { $ref: "#/components/schemas/DivisionCoverageList" } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+
   "/circles/{circleId}/progress/{userId}/stats":
     parameters:
       - { $ref: "#/components/parameters/CircleId" }
@@ -2773,6 +2816,20 @@ paths:
           content: { application/json: { schema: { $ref: "#/components/schemas/SurahInsights" } } }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+
+  /quran/divisions:
+    get:
+      operationId: listQuranDivisions
+      tags: [Progress]
+      summary: List Medina Mushaf division segments and Juz names
+      description: "Static reference data for the range picker. Empty `segments` mean that the server has no division boundaries loaded: treat it as a failed load and offer manual entry."
+      responses:
+        "200":
+          description: Success
+          content: { application/json: { schema: { $ref: "#/components/schemas/QuranDivisions" } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
         "429": { $ref: "#/components/responses/TooManyRequests" }
         "500": { $ref: "#/components/responses/InternalServerError" }
 
@@ -3330,6 +3387,10 @@ components:
       required: true
     CircleFilter: { name: circle_id, in: query, schema: { type: string, format: uuid } }
     Scope: { name: scope, in: query, schema: { type: string, enum: [circle, all], default: circle } }
+    DivisionLevel:
+      name: level
+      in: query
+      schema: { type: string, enum: [juz, hizb, rub], default: juz }
     Bucket:
       name: period
       in: query
@@ -4115,14 +4176,22 @@ components:
           type: integer
           minimum: 1
           maximum: 114
-          description: Surah number (1–114)
+          description: The Surah where the range starts
         from_ayah:
           type: integer
           minimum: 1
+        to_surah_id:
+          type: integer
+          minimum: 1
+          maximum: 114
+          description: The Surah where the range ends; omitted means `surah_id`
         to_ayah:
           type: integer
           minimum: 1
-          description: Validated against quran_surahs.ayah_count; returns 422 if exceeded
+          description: |
+            An Ayah of the Surah where the range ends. Each end is validated against its
+            own Surah's quran_surahs.ayah_count; returns 422 if exceeded or if the range
+            ends before it starts.
         grading_required:
           type: boolean
         student_order:
@@ -4149,9 +4218,15 @@ components:
         from_ayah:
           type: integer
           minimum: 1
+        to_surah_id:
+          type: integer
+          minimum: 1
+          maximum: 114
+          description: The Surah where the range ends; omitted means `surah_id`
         to_ayah:
           type: integer
           minimum: 1
+          description: An Ayah of the Surah where the range ends
         grading_required:
           type: boolean
         student_order:
@@ -4217,7 +4292,7 @@ components:
         Grade is required with `completed` when the round requires grading, and invalid
         otherwise (grading-optional completion carries no grade and no note; add later
         via the correction path). `reciting` applies only to the selected entry.
-        Grade/notes are invalid for `reciting` or `skipped`.
+        Grade, notes, and `recited_range` are invalid for `reciting` or `skipped`.
       properties:
         status:
           type: string
@@ -4234,6 +4309,34 @@ components:
           type: string
           maxLength: 500
           nullable: true
+        recited_range:
+          $ref: '#/components/schemas/RecitedRange'
+
+    RecitedRange:
+      type: object
+      additionalProperties: false
+      required: [surah_id, from_ayah, to_ayah]
+      description: |
+        What the student actually recited. It may be shorter or longer than the round's
+        range, and is validated the same way. Omitted means the round's range.
+      properties:
+        surah_id:
+          type: integer
+          minimum: 1
+          maximum: 114
+          description: The Surah where the range starts
+        from_ayah:
+          type: integer
+          minimum: 1
+        to_surah_id:
+          type: integer
+          minimum: 1
+          maximum: 114
+          description: The Surah where the range ends; omitted means `surah_id`
+        to_ayah:
+          type: integer
+          minimum: 1
+          description: An Ayah of the Surah where the range ends
 
     GradeRequest:
       type: object
@@ -4370,7 +4473,7 @@ components:
 
     QueueState:
       type: object
-      required: [session_id, round_id, round_number, round_type, lifecycle, surah_id, from_ayah, to_ayah, grading_required, version, policy, preorder, entries]
+      required: [session_id, round_id, round_number, round_type, lifecycle, surah_id, surah_name_arabic, surah_name_transliterated, from_ayah, to_ayah, grading_required, version, policy, preorder, entries]
       properties:
         session_id:
           type: string
@@ -4391,12 +4494,27 @@ components:
           type: integer
           minimum: 1
           maximum: 114
+          description: The Surah where the range starts
+        surah_name_arabic: { type: string }
+        surah_name_transliterated: { type: string }
         from_ayah:
           type: integer
           minimum: 1
+        to_surah_id:
+          type: integer
+          minimum: 1
+          maximum: 114
+          description: The Surah where the range ends; present only when it differs from `surah_id`
+        to_surah_name_arabic:
+          type: string
+          description: Present only with `to_surah_id`
+        to_surah_name_transliterated:
+          type: string
+          description: Present only with `to_surah_id`
         to_ayah:
           type: integer
           minimum: 1
+          description: An Ayah of the Surah where the range ends
         grading_required:
           type: boolean
         selected_entry_id:
@@ -4860,7 +4978,12 @@ components:
         surah_name_arabic: { type: string }
         surah_name_transliterated: { type: string }
         from_ayah: { type: integer }
-        to_ayah: { type: integer }
+        to_surah_id:
+          type: integer
+          description: The Surah where the range ends; present only when it differs from `surah_id`
+        to_surah_name_arabic: { type: string, description: Present only with `to_surah_id` }
+        to_surah_name_transliterated: { type: string, description: Present only with `to_surah_id` }
+        to_ayah: { type: integer, description: An Ayah of the Surah where the range ends }
         type: { $ref: "#/components/schemas/RecitationType" }
         grade: { nullable: true, allOf: [{ $ref: "#/components/schemas/Grade" }] }
         notes: { type: string, nullable: true }
@@ -5027,6 +5150,23 @@ components:
         recited_ayahs: { type: integer, minimum: 0 }
         recitation_count: { type: integer, minimum: 0 }
 
+    DivisionCoverageList:
+      type: object
+      required: [level, data]
+      properties:
+        level: { type: string, enum: [juz, hizb, rub] }
+        data:
+          type: array
+          items:
+            type: object
+            required: [number, name_arabic, ayah_count, covered_ayahs, coverage_percent]
+            properties:
+              number: { type: integer }
+              name_arabic: { type: string, nullable: true, description: Juz only }
+              ayah_count: { type: integer }
+              covered_ayahs: { type: integer, minimum: 0 }
+              coverage_percent: { type: number, minimum: 0, maximum: 100 }
+
     ProgressStats:
       type: object
       required: [period, timezone, from_date, to_date, totals, buckets]
@@ -5112,6 +5252,34 @@ components:
               surah_name_transliterated: { type: string }
               weak_grade_count: { type: integer, minimum: 0 }
               student_count: { type: integer, minimum: 0 }
+
+    QuranDivisions:
+      type: object
+      required: [juz_names, segments]
+      properties:
+        juz_names: { type: array, minItems: 30, maxItems: 30, items: { type: string } }
+        segments:
+          type: array
+          items:
+            type: object
+            required:
+              - surah_id
+              - surah_name_arabic
+              - surah_name_transliterated
+              - from_ayah
+              - to_ayah
+              - juz
+              - hizb
+              - rub
+            properties:
+              surah_id: { type: integer }
+              surah_name_arabic: { type: string }
+              surah_name_transliterated: { type: string }
+              from_ayah: { type: integer }
+              to_ayah: { type: integer }
+              juz: { type: integer, minimum: 1, maximum: 30 }
+              hizb: { type: integer, minimum: 1, maximum: 60 }
+              rub: { type: integer, minimum: 1, maximum: 240 }
 
     # ── Errors ─────────────────────────────────────────────
     ErrorResponse:

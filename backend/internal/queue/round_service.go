@@ -32,11 +32,15 @@ type PrepareRoundInput struct {
 	Type            RoundType
 	SurahID         int
 	FromAyah        int
+	ToSurahID       *int // nil when the range ends in SurahID
 	ToAyah          int
-	SurahAyahCount  int
 	GradingRequired bool
 	CreatedBy       string
 	Preorder        []string
+}
+
+func (in PrepareRoundInput) quranRange() QuranRange {
+	return QuranRange{SurahID: in.SurahID, FromAyah: in.FromAyah, ToSurahID: in.ToSurahID, ToAyah: in.ToAyah}.normalized()
 }
 
 // Prepare creates a prepared round and restores the activation invariant when
@@ -62,7 +66,7 @@ func (s *RoundService) Prepare(ctx context.Context, in PrepareRoundInput) (Round
 			return err
 		}
 		created, err = tx.CreateRound(ctx, NewRound{SessionID: in.SessionID, RoundNumber: number,
-			Type: in.Type, SurahID: in.SurahID, FromAyah: in.FromAyah, ToAyah: in.ToAyah,
+			Type: in.Type, SurahID: in.SurahID, FromAyah: in.FromAyah, ToSurahID: in.quranRange().ToSurahID, ToAyah: in.ToAyah,
 			GradingRequired: in.GradingRequired, Lifecycle: RoundLifecyclePrepared, CreatedBy: in.CreatedBy})
 		if err != nil {
 			return err
@@ -94,7 +98,7 @@ func validatePrepareInput(in PrepareRoundInput) error {
 	if err := in.Type.Validate(); err != nil {
 		return err
 	}
-	if err := ValidateQuranRange(in.SurahID, in.FromAyah, in.ToAyah, in.SurahAyahCount); err != nil {
+	if err := in.quranRange().Validate(); err != nil {
 		return err
 	}
 	if in.CreatedBy == "" || in.SessionID == "" {
@@ -398,7 +402,7 @@ func (s *RoundService) Reset(ctx context.Context, in PrepareRoundInput) (Round, 
 				return err
 			}
 			next, err = tx.CreateRound(ctx, NewRound{SessionID: in.SessionID, RoundNumber: number, Type: in.Type, SurahID: in.SurahID,
-				FromAyah: in.FromAyah, ToAyah: in.ToAyah, GradingRequired: in.GradingRequired, Lifecycle: RoundLifecyclePrepared, CreatedBy: in.CreatedBy})
+				FromAyah: in.FromAyah, ToSurahID: in.quranRange().ToSurahID, ToAyah: in.ToAyah, GradingRequired: in.GradingRequired, Lifecycle: RoundLifecyclePrepared, CreatedBy: in.CreatedBy})
 			if err != nil {
 				return err
 			}

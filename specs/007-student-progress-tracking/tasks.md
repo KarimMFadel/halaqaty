@@ -113,11 +113,11 @@
 
 **Independent test**: QS 54, 55, and the division data check. Merge after phase 5.
 
-- [ ] T071 [DIV] Before T057, merge the phase 6 contract into `docs/contracts/openapi.yaml`: `/students/me/progress/divisions`, the circle `divisions` path, and `/quran/divisions`; run `make api-lint`
-- [ ] T057 [P] [DIV] Write failing tests that segments cover 6,236 Ayahs once and contain 30 Juz, 60 Hizb, and 240 Rub' in `backend/tests/integration/quran_divisions_test.go`
+- [X] T071 [DIV] Before T057, merge the phase 6 contract into `docs/contracts/openapi.yaml`: `/students/me/progress/divisions`, the circle `divisions` path, and `/quran/divisions`; run `make api-lint`
+- [X] T057 [P] [DIV] Write failing tests that segments cover 6,236 Ayahs once and contain 30 Juz, 60 Hizb, and 240 Rub' in `backend/tests/integration/quran_divisions_test.go`
 - [ ] T058 [DIV] Generate the segments from Tanzil metadata, check samples against a printed Medina Mushaf, and get Karim's review of the 30 Juz names
 - [ ] T059 [DIV] Add `backend/migrations/000027_quran_divisions.up.sql` and `.down.sql`
-- [ ] T060 [DIV] Implement the division list and coverage endpoints in `backend/internal/progress/divisions.go`
+- [X] T060 [DIV] Implement the division list and coverage endpoints in `backend/internal/progress/divisions.go`
 - [ ] T061 [P] [DIV] Write failing Flutter tests for the map switch and range picker under `mobile/test/widget/`
 - [ ] T062 [DIV] Add the Surah/Juz/Hizb/Rub' switch in `mobile/lib/features/progress/`
 - [ ] T063 [DIV] Add the range picker, with manual fallback, to the round dialog in `mobile/lib/features/sessions/`

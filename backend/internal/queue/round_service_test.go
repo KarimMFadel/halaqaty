@@ -30,6 +30,7 @@ var roundServiceMigrations = []string{
 	"000017_recitation_queue_system.up.sql",
 	"000023_queue_prompt_occurrences.up.sql",
 	"000024_remove_managers_only_grade_visibility.up.sql",
+	"000028_recitation_range_across_surahs.up.sql",
 }
 
 func newRoundServiceRepository(t *testing.T) *Repository {
@@ -291,7 +292,6 @@ func TestRoundServicePrepareScheduledAndLive(t *testing.T) {
 			SurahID:         2,
 			FromAyah:        1,
 			ToAyah:          5,
-			SurahAyahCount:  286,
 			GradingRequired: true,
 			CreatedBy:       teacher,
 		})
@@ -304,7 +304,6 @@ func TestRoundServicePrepareScheduledAndLive(t *testing.T) {
 			SurahID:         2,
 			FromAyah:        6,
 			ToAyah:          10,
-			SurahAyahCount:  286,
 			GradingRequired: false,
 			CreatedBy:       teacher,
 		})
@@ -346,7 +345,6 @@ func TestRoundServicePrepareScheduledAndLive(t *testing.T) {
 			SurahID:         1,
 			FromAyah:        1,
 			ToAyah:          7,
-			SurahAyahCount:  7,
 			GradingRequired: true,
 			CreatedBy:       teacher,
 			Preorder:        []string{studentB},
@@ -360,7 +358,6 @@ func TestRoundServicePrepareScheduledAndLive(t *testing.T) {
 			SurahID:         2,
 			FromAyah:        1,
 			ToAyah:          3,
-			SurahAyahCount:  286,
 			GradingRequired: false,
 			CreatedBy:       teacher,
 		})
@@ -398,7 +395,7 @@ func TestRoundServicePrepareRejectsEndedSessionAfterLifecycleRace(t *testing.T) 
 	go func() {
 		_, err := service.Prepare(context.Background(), PrepareRoundInput{
 			SessionID: session, Type: RoundTypeRevision, SurahID: 1, FromAyah: 1,
-			ToAyah: 7, SurahAyahCount: 7, GradingRequired: true, CreatedBy: teacher,
+			ToAyah: 7, GradingRequired: true, CreatedBy: teacher,
 		})
 		result <- err
 	}()
@@ -431,13 +428,13 @@ func TestRoundServiceResetAndActivationRejectEndedSessionWithoutMutation(t *test
 			name: "reset",
 			run: func(t *testing.T, repo *Repository, service *RoundService, session, teacher string) {
 				rsSetSessionStatus(t, repo, session, "active")
-				if _, err := service.Prepare(context.Background(), PrepareRoundInput{SessionID: session, Type: RoundTypeRevision, SurahID: 1, FromAyah: 1, ToAyah: 7, SurahAyahCount: 7, GradingRequired: true, CreatedBy: teacher}); err != nil {
+				if _, err := service.Prepare(context.Background(), PrepareRoundInput{SessionID: session, Type: RoundTypeRevision, SurahID: 1, FromAyah: 1, ToAyah: 7, GradingRequired: true, CreatedBy: teacher}); err != nil {
 					t.Fatalf("prepare active round: %v", err)
 				}
 				lock := rsLockSession(t, repo, session)
 				result := make(chan error, 1)
 				go func() {
-					_, err := service.Reset(context.Background(), PrepareRoundInput{SessionID: session, Type: RoundTypeTest, SurahID: 2, FromAyah: 1, ToAyah: 3, SurahAyahCount: 286, GradingRequired: false, CreatedBy: teacher})
+					_, err := service.Reset(context.Background(), PrepareRoundInput{SessionID: session, Type: RoundTypeTest, SurahID: 2, FromAyah: 1, ToAyah: 3, GradingRequired: false, CreatedBy: teacher})
 					result <- err
 				}()
 				rsWaitForQueueTransaction(t, repo)
@@ -462,7 +459,7 @@ func TestRoundServiceResetAndActivationRejectEndedSessionWithoutMutation(t *test
 		{
 			name: "activation",
 			run: func(t *testing.T, repo *Repository, service *RoundService, session, teacher string) {
-				round, err := service.Prepare(context.Background(), PrepareRoundInput{SessionID: session, Type: RoundTypeRevision, SurahID: 1, FromAyah: 1, ToAyah: 7, SurahAyahCount: 7, GradingRequired: true, CreatedBy: teacher})
+				round, err := service.Prepare(context.Background(), PrepareRoundInput{SessionID: session, Type: RoundTypeRevision, SurahID: 1, FromAyah: 1, ToAyah: 7, GradingRequired: true, CreatedBy: teacher})
 				if err != nil {
 					t.Fatalf("prepare scheduled round: %v", err)
 				}
@@ -500,11 +497,11 @@ func TestRoundServicePreorderRequiresActiveCircleStudent(t *testing.T) {
 	rsSeedMember(t, repo, circle, supervisor, "supervisor", now.Add(2*time.Minute))
 	session := rsInsertSession(t, repo, circle, teacher)
 
-	if _, err := service.Prepare(context.Background(), PrepareRoundInput{SessionID: session, Type: RoundTypeRevision, SurahID: 1, FromAyah: 1, ToAyah: 7, SurahAyahCount: 7, GradingRequired: true, CreatedBy: teacher, Preorder: []string{supervisor}}); roundServiceQueueErrCode(t, err) != QueueErrorCodeValidation {
+	if _, err := service.Prepare(context.Background(), PrepareRoundInput{SessionID: session, Type: RoundTypeRevision, SurahID: 1, FromAyah: 1, ToAyah: 7, GradingRequired: true, CreatedBy: teacher, Preorder: []string{supervisor}}); roundServiceQueueErrCode(t, err) != QueueErrorCodeValidation {
 		t.Fatalf("manager preorder error = %v, want validation", err)
 	}
 
-	round, err := service.Prepare(context.Background(), PrepareRoundInput{SessionID: session, Type: RoundTypeRevision, SurahID: 1, FromAyah: 1, ToAyah: 7, SurahAyahCount: 7, GradingRequired: true, CreatedBy: teacher, Preorder: []string{student}})
+	round, err := service.Prepare(context.Background(), PrepareRoundInput{SessionID: session, Type: RoundTypeRevision, SurahID: 1, FromAyah: 1, ToAyah: 7, GradingRequired: true, CreatedBy: teacher, Preorder: []string{student}})
 	if err != nil {
 		t.Fatalf("prepare valid preorder: %v", err)
 	}
@@ -538,7 +535,6 @@ func TestRoundServicePrepareUsesStackedMaxPlusOneNumbering(t *testing.T) {
 				SurahID:         2,
 				FromAyah:        i + 1,
 				ToAyah:          i + 1,
-				SurahAyahCount:  286,
 				GradingRequired: true,
 				CreatedBy:       teacher,
 			})
@@ -603,7 +599,6 @@ func TestRoundServiceActivationInvariantAndPopulationPolicies(t *testing.T) {
 			SurahID:         1,
 			FromAyah:        1,
 			ToAyah:          7,
-			SurahAyahCount:  7,
 			GradingRequired: true,
 			CreatedBy:       teacher,
 			Preorder:        []string{s3, absentPreset},
@@ -661,7 +656,6 @@ func TestRoundServiceActivationInvariantAndPopulationPolicies(t *testing.T) {
 			SurahID:         1,
 			FromAyah:        1,
 			ToAyah:          7,
-			SurahAyahCount:  7,
 			GradingRequired: true,
 			CreatedBy:       teacher,
 			Preorder:        []string{s3},
@@ -705,7 +699,6 @@ func TestRoundServiceActivationInvariantAndPopulationPolicies(t *testing.T) {
 			SurahID:         1,
 			FromAyah:        1,
 			ToAyah:          7,
-			SurahAyahCount:  7,
 			GradingRequired: true,
 			CreatedBy:       teacher,
 		})
@@ -752,7 +745,6 @@ func TestRoundServiceReorderAndMoveConstraints(t *testing.T) {
 		SurahID:         1,
 		FromAyah:        1,
 		ToAyah:          7,
-		SurahAyahCount:  7,
 		GradingRequired: true,
 		CreatedBy:       teacher,
 		Preorder:        []string{s1, s2, s3},
@@ -827,7 +819,6 @@ func TestRoundServiceResetChainActivatesPreparedRoundsInRoundNumberOrder(t *test
 		SurahID:         1,
 		FromAyah:        1,
 		ToAyah:          7,
-		SurahAyahCount:  7,
 		GradingRequired: true,
 		CreatedBy:       teacher,
 	})
@@ -840,7 +831,6 @@ func TestRoundServiceResetChainActivatesPreparedRoundsInRoundNumberOrder(t *test
 		SurahID:         2,
 		FromAyah:        1,
 		ToAyah:          2,
-		SurahAyahCount:  286,
 		GradingRequired: false,
 		CreatedBy:       teacher,
 	})
@@ -853,7 +843,6 @@ func TestRoundServiceResetChainActivatesPreparedRoundsInRoundNumberOrder(t *test
 		SurahID:         2,
 		FromAyah:        3,
 		ToAyah:          4,
-		SurahAyahCount:  286,
 		GradingRequired: false,
 		CreatedBy:       teacher,
 	})
@@ -867,7 +856,6 @@ func TestRoundServiceResetChainActivatesPreparedRoundsInRoundNumberOrder(t *test
 		SurahID:         3,
 		FromAyah:        1,
 		ToAyah:          2,
-		SurahAyahCount:  200,
 		GradingRequired: true,
 		CreatedBy:       teacher,
 	})
@@ -897,7 +885,6 @@ func TestRoundServiceResetChainActivatesPreparedRoundsInRoundNumberOrder(t *test
 		SurahID:         4,
 		FromAyah:        1,
 		ToAyah:          2,
-		SurahAyahCount:  176,
 		GradingRequired: true,
 		CreatedBy:       teacher,
 	})
@@ -940,7 +927,7 @@ func TestRoundServiceResetActivatesSuccessorImmediately(t *testing.T) {
 
 	first, err := rounds.Prepare(context.Background(), PrepareRoundInput{
 		SessionID: session, Type: RoundTypeRevision, SurahID: 1, FromAyah: 1,
-		ToAyah: 7, SurahAyahCount: 7, GradingRequired: true, CreatedBy: teacher,
+		ToAyah: 7, GradingRequired: true, CreatedBy: teacher,
 	})
 	if err != nil {
 		t.Fatalf("prepare round: %v", err)
@@ -956,7 +943,7 @@ func TestRoundServiceResetActivatesSuccessorImmediately(t *testing.T) {
 
 	reset, err := rounds.Reset(context.Background(), PrepareRoundInput{
 		SessionID: session, Type: RoundTypeTest, SurahID: 2, FromAyah: 1,
-		ToAyah: 2, SurahAyahCount: 286, GradingRequired: false, CreatedBy: teacher,
+		ToAyah: 2, GradingRequired: false, CreatedBy: teacher,
 	})
 	if err != nil {
 		t.Fatalf("reset round: %v", err)

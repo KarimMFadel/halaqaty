@@ -74,7 +74,7 @@ func TestGradeNotificationProjectionIsRecipientScopedAndIdempotent(t *testing.T)
 		t.Fatalf("turn prompt eligibility after start = %v: %v", eligible, err)
 	}
 	grade := GradeExcellent
-	if _, err := turns.Complete(ctx, *advanced.SelectedEntryID, 2, teacherID, &grade, nil); err != nil {
+	if _, err := turns.Complete(ctx, *advanced.SelectedEntryID, 2, teacherID, &grade, nil, nil); err != nil {
 		t.Fatalf("complete graded entry: %v", err)
 	}
 	eligible, err = repo.PromptOccurrenceEligible(ctx, turnSourceID, studentID, sessionID, "queue.your_turn")

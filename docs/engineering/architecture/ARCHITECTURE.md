@@ -1300,7 +1300,7 @@ Surah status, coverage, and rates are computed on read; nothing stores them. The
 
 The down migration refuses to run while excuse requests, or notifications and preferences of the two excuse types, exist.
 
-#### `quran_divisions` *(Reference — Static Seed Data; planned for migration `000027`)*
+#### `quran_divisions` *(Reference — Static Seed Data; migration `000027`, seed pending T058)*
 | Column | Type | Constraints | Description |
 |--------|------|-------------|-------------|
 | id | SERIAL | PK | |

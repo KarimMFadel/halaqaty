@@ -265,17 +265,12 @@ func (p *RealtimeOutboxProjector) eventPayload(ctx context.Context, event Outbox
 	base := map[string]any{"session_id": event.SessionID, "round_id": event.RoundID, "version": event.RoundVersion}
 	switch event.EventType {
 	case realtime.EventQueueRoundStarted:
-		name, err := p.repo.SurahName(ctx, round.SurahID)
-		if err != nil {
+		if err := p.addRange(ctx, base, round.quranRange()); err != nil {
 			return nil, err
 		}
 		base["round_number"] = round.RoundNumber
 		base["round_type"] = round.Type
 		base["lifecycle"] = round.Lifecycle
-		base["surah_id"] = round.SurahID
-		base["surah_name"] = name
-		base["from_ayah"] = round.FromAyah
-		base["to_ayah"] = round.ToAyah
 		base["grading_required"] = round.GradingRequired
 	case realtime.EventQueueReordered:
 		kind := metadataString(metadata, "order_kind")
@@ -322,6 +317,25 @@ func (p *RealtimeOutboxProjector) eventPayload(ctx context.Context, event Outbox
 		return nil, errors.New("unsupported queue event")
 	}
 	return base, nil
+}
+
+// addRange names the end Surah only when the range ends in another Surah.
+func (p *RealtimeOutboxProjector) addRange(ctx context.Context, payload map[string]any, quranRange QuranRange) error {
+	start, err := p.repo.SurahNames(ctx, quranRange.SurahID)
+	if err != nil {
+		return err
+	}
+	payload["surah_id"], payload["surah_name"] = quranRange.SurahID, start.Transliterated
+	payload["from_ayah"], payload["to_ayah"] = quranRange.FromAyah, quranRange.ToAyah
+	if quranRange.ToSurahID == nil {
+		return nil
+	}
+	end, err := p.repo.SurahNames(ctx, *quranRange.ToSurahID)
+	if err != nil {
+		return err
+	}
+	payload["to_surah_id"], payload["to_surah_name"] = *quranRange.ToSurahID, end.Transliterated
+	return nil
 }
 
 func stringOrEmpty(value *string) string {
@@ -445,12 +459,10 @@ func (p *RealtimeOutboxProjector) deliverCapturedPrompts(ctx context.Context, to
 		if fact.EventType == realtime.EventQueueNextSoon {
 			payload["position"] = fact.Position
 		} else {
-			name, err := p.repo.SurahName(ctx, fact.SurahID)
-			if err != nil {
+			payload["round_type"] = fact.RoundType
+			if err := p.addRange(ctx, payload, fact.quranRange()); err != nil {
 				return err
 			}
-			payload["round_type"], payload["surah_id"], payload["surah_name"] = fact.RoundType, fact.SurahID, name
-			payload["from_ayah"], payload["to_ayah"] = fact.FromAyah, fact.ToAyah
 		}
 		envelope := realtimeEnvelope(fact.EventType, id, payload)
 		envelope["occurred_at"] = fact.SourceEventAt.Format(time.RFC3339Nano)

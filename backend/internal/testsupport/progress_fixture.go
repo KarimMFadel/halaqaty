@@ -143,10 +143,12 @@ func (f *ProgressFixture) Session(circleID string, start time.Time) string {
 		SELECT id, teacher_id, 'ended', $2, $3, $2 FROM circles WHERE id = $1::uuid`, circleID, start, start.Add(time.Hour))
 }
 
-// Recitation describes one completed turn. Grade may be empty.
+// Recitation describes one completed turn. Grade may be empty. ToSurah is zero
+// for a range in one Surah; otherwise To is an Ayah of that Surah.
 type Recitation struct {
 	SessionID, StudentID string
 	Surah, From, To      int
+	ToSurah              int
 	Type, Grade, Notes   string
 	CompletedAt          time.Time
 }
@@ -157,16 +159,16 @@ func (f *ProgressFixture) Recite(r Recitation) string {
 	if r.Type == "" {
 		r.Type = "new_memorization"
 	}
-	round := f.insert(`INSERT INTO recitation_queue (session_id, round_number, round_type, surah_id, from_ayah, to_ayah, grading_required, lifecycle, created_by)
-		SELECT id, $2, $3, $4, $5, $6, $7::text <> '', 'finalized', created_by FROM sessions WHERE id = $1::uuid`,
-		r.SessionID, f.next(), r.Type, r.Surah, r.From, r.To, r.Grade)
+	round := f.insert(`INSERT INTO recitation_queue (session_id, round_number, round_type, surah_id, from_ayah, to_ayah, grading_required, lifecycle, created_by, to_surah_id)
+		SELECT id, $2, $3, $4, $5, $6, $7::text <> '', 'finalized', created_by, NULLIF($8::int, 0) FROM sessions WHERE id = $1::uuid`,
+		r.SessionID, f.next(), r.Type, r.Surah, r.From, r.To, r.Grade, r.ToSurah)
 	entry := f.insert(`INSERT INTO recitation_queue_entries (queue_id, student_id, position, status, grade, teacher_notes, completed_at, resolved_by, created_at, updated_at)
 		SELECT id, $2::uuid, 1, 'completed', NULLIF($3, ''), NULLIF($4, ''), $5, created_by, $5, $5 FROM recitation_queue WHERE id = $1::uuid`,
 		round, r.StudentID, r.Grade, r.Notes, r.CompletedAt)
-	return f.insert(`INSERT INTO memorization_progress (student_id, circle_id, session_id, queue_entry_id, surah_id, surah_name, from_ayah, to_ayah, type, grade, notes, date, created_at, updated_at)
-		SELECT $2::uuid, s.circle_id, s.id, $3::uuid, q.id, q.name_arabic, $5, $6, $7, NULLIF($8, ''), NULLIF($9, ''), $10::timestamptz::date, $10, $10
+	return f.insert(`INSERT INTO memorization_progress (student_id, circle_id, session_id, queue_entry_id, surah_id, surah_name, from_ayah, to_ayah, type, grade, notes, date, created_at, updated_at, to_surah_id)
+		SELECT $2::uuid, s.circle_id, s.id, $3::uuid, q.id, q.name_arabic, $5, $6, $7, NULLIF($8, ''), NULLIF($9, ''), $10::timestamptz::date, $10, $10, NULLIF($11::int, 0)
 		FROM sessions s, quran_surahs q WHERE s.id = $1::uuid AND q.id = $4`,
-		r.SessionID, r.StudentID, entry, r.Surah, r.From, r.To, r.Type, r.Grade, r.Notes, r.CompletedAt)
+		r.SessionID, r.StudentID, entry, r.Surah, r.From, r.To, r.Type, r.Grade, r.Notes, r.CompletedAt, r.ToSurah)
 }
 
 // Regrade applies a grade correction with its history row at the given instant.

@@ -4,6 +4,7 @@ import 'package:halaqaty_mobile/app/chats_screen.dart';
 import 'package:halaqaty_mobile/app/home_screen.dart';
 import 'package:halaqaty_mobile/app/welcome_screen.dart';
 import 'package:halaqaty_mobile/core/design/halaqaty_components.dart';
+import 'package:halaqaty_mobile/features/attendance/presentation/excuse_routes.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 import 'package:halaqaty_mobile/features/auth/presentation/auth_screens.dart';
 import 'package:halaqaty_mobile/features/circles/presentation/circle_discovery_screen.dart';
@@ -75,9 +76,10 @@ GoRouter buildHalaqatyRouter(AuthStatus status) {
         path: '/my-invitations',
         builder: (context, state) => const CircleInvitationInboxScreen(),
       ),
-      // A notification opens a recitation over whatever is on screen, so Back
-      // returns there.
+      // A notification opens a recitation or an excuse over whatever is on
+      // screen, so Back returns there.
       progressRoute(notificationProgressPath),
+      ...excuseRoutes(),
       StatefulShellRoute.indexedStack(
         builder: (context, state, navigationShell) =>
             HalaqatyShell(navigationShell: navigationShell),

@@ -1304,7 +1304,7 @@ Surah status, coverage, and rates are computed on read; nothing stores them. The
 
 The down migration refuses to run while excuse requests, or notifications and preferences of the two excuse types, exist.
 
-#### `quran_divisions` *(Reference — Static Seed Data; table in migration `000027`, boundaries in a later migration, pending T058)*
+#### `quran_divisions` *(Reference — Static Seed Data; table in migration `000027`, boundaries in `000029`)*
 | Column | Type | Constraints | Description |
 |--------|------|-------------|-------------|
 | id | SERIAL | PK | |
@@ -1316,7 +1316,7 @@ The down migration refuses to run while excuse requests, or notifications and pr
 | rub_number | INTEGER | NOT NULL CHECK 1–240 | Rub' (quarter-hizb) number — 240 total |
 | UNIQUE | (surah_id, from_ayah) | | |
 
-> **Usage:** One row per Surah segment of each of the 240 Medina Mushaf Rub', so a Rub' that crosses Surahs has several rows (ADR-029). Never modified by the application. Enables teacher grading UI to offer a Rub'/Hizb/Juz picker and powers Surah coverage segment bars for long Surahs (e.g., Al-Baqarah spans 3 Juz and 6 Hizb).
+> **Usage:** One row per Surah segment of each of the 240 Medina Mushaf Rub', so a Rub' that crosses Surahs has several rows (ADR-029). Never modified by the application. The boundaries come from Tanzil's Quran Metadata 1.0 (CC BY 3.0) with one correction: Rub' 106 starts at 15:49, as in the Medina Mushaf, not 15:50. `backend/scripts/quran_divisions` generates the migration from that file. Enables teacher grading UI to offer a Rub'/Hizb/Juz picker and powers Surah coverage segment bars for long Surahs (e.g., Al-Baqarah spans 3 Juz and 6 Hizb).
 
 #### `notifications` (F-008 / ADR-027; schema in migration 000021)
 One row is the recipient-scoped history item and durable push intent for one approved source event. It has a UUID, recipient FK, allowlisted event type, stable source-event ID and typed source reference, generic lock-screen-safe display projection, created/read timestamps, preference-override marker, and bounded dispatch state. Unique `(user_id, type, source_event_id)` prevents duplicate history on replay. Source content is loaded only after normal source authorization; FCM acceptance is not delivery/read proof. A rolling 30-day history view is enforced independently from pending required dispatch retention.
@@ -1508,8 +1508,8 @@ does not expose separate add/delete entry controls.
 | GET | `/students/me/recitations/{recitationId}` | ✅ | One of my recitations; destination of a grade notification |
 | GET | `/students/me/sessions/history` | ✅ | My sessions with attendance and completed recitations |
 | GET | `/students/me/progress/stats` | ✅ | My analytics — Ayahs per week or month, attendance %, practice % |
-| GET | `/students/me/progress/divisions` | ✅ | My coverage by Juz, Hizb, or Rub'; empty until the boundaries are loaded |
-| GET | `/quran/divisions` | ✅ | Medina Mushaf division segments and Juz names; empty until the boundaries are loaded |
+| GET | `/students/me/progress/divisions` | ✅ | My coverage by Juz, Hizb, or Rub' |
+| GET | `/quran/divisions` | ✅ | Medina Mushaf division segments and Juz names |
 | GET | `/progress/former-circles` | ✅ | Circles I once taught or supervised, with the access end date |
 | GET | `/circles/{id}/progress` | ✅ | Each student's 30-day summary (current and former staff) |
 | GET | `/circles/{id}/progress/{userId}` | ✅ | One student's Quran map; `scope=all` only for a current teacher of a current student |

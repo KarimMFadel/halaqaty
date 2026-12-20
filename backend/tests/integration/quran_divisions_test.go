@@ -77,25 +77,17 @@ func newDivisionsMigrationFixture(t *testing.T) *staffPeriodFixture {
 	return f
 }
 
-// releaseCheckEnv turns a skip for missing release data into a failure. Run it
+// releaseCheckEnv turns a skip for a missing database into a failure. Run it
 // with "make release-check".
 const releaseCheckEnv = "RELEASE_CHECK"
 
 // Every migration runs, because the boundaries arrive in one after 000027.
 func TestQuranDivisionsRelease_BoundariesCoverEveryAyahOnce(t *testing.T) {
-	releasing := os.Getenv(releaseCheckEnv) == "1"
-	if releasing && os.Getenv("DATABASE_URL") == "" {
+	if os.Getenv(releaseCheckEnv) == "1" && os.Getenv("DATABASE_URL") == "" {
 		t.Fatal("the release check requires DATABASE_URL")
 	}
 	f := &staffPeriodFixture{pool: testsupport.NewProgressFixture(t).Pool}
 	got := f.divisionFacts(t)
-	if got == (divisionFacts{}) {
-		const missing = "quran_divisions is empty: the verified boundaries have no migration yet (T058)"
-		if releasing {
-			t.Fatal("do not release: " + missing)
-		}
-		t.Skip(missing)
-	}
 	if got != completeDivisions {
 		t.Fatalf("segments = %+v, want %+v", got, completeDivisions)
 	}

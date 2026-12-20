@@ -20,7 +20,8 @@ Findings come from the repository at `bd45280` plus the uncommitted 2026-12-19 d
 | Microphone | Nothing published until the participant taps | A muted track on entry would let the server open it. | Join muted |
 | Excuse effect | Append to `attendance_corrections` | "Latest human decision applies" becomes a single ordering. | A second precedence rule |
 | Week start | `date_trunc('week', local_ts + interval '2 days') - interval '2 days'` | PostgreSQL weeks start on Monday; this shifts them to Saturday. | Client-side grouping |
-| Division data | Tanzil metadata (CC BY 3.0), checked against the Medina Mushaf | Tanzil is the approved text source. The seeded Surahs already total 6,236 Ayahs. | Typing boundaries by hand |
+| Division data | Tanzil Quran Metadata 1.0 (CC BY 3.0) with one correction: Rub' 106 starts at 15:49, not 15:50. Approved by Karim on 2026-12-20 | All 240 starts were checked against the King Fahd Complex digital Medina Mushaf (Hafs); only Rub' 106 differed. The seeded Surahs already total 6,236 Ayahs. | Typing boundaries by hand |
+| Juz names | The opening words of each Juz, as listed in [معجم المصطلحات القرآنية](https://shamela.ws/book/2915/6). Approved by Karim on 2026-12-20 | No official list exists; a Juz is usually [named by its first words](https://consquran.com/q/7125) | Presenting any list as official |
 | Choosing a range by division | The picker fills the round's start and end, also across Surahs (Karim, 2026-12-20) | Every choice is one continuous range, so an end Surah is enough. It replaces the one-Surah-per-round rule of 2026-12-19. | A table of ranges; one progress row per Surah (ADR-033) |
 | New dependencies | None | Go, pgx, Riverpod, go_router, and dio cover the work. | Chart or interval libraries |
 

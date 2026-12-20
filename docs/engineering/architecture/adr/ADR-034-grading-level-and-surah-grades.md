@@ -28,7 +28,7 @@ After [ADR-033](ADR-033-recitation-range-across-surahs.md), a turn may cover sev
 7. **Reading.** `recitation_parts` uses the Surah's own grade, otherwise the turn's. The Surah detail follows from that; the insight also needs the open point below. Recitation counts stay one per turn.
 8. **Access.** Surah grades follow the turn's grade everywhere: queue visibility, the student's own view, and former staff, for whom any later change to the turn hides all of its grades.
 9. **Contract.** Completion and correction accept an optional `surah_grades` list, and the turn and the recitation return it. Omitted means unchanged, so an older app cannot erase Surah grades; an empty list clears them. A list is refused when the range stays in one Surah, where the turn's grade is enough. Events keep carrying only the turn's grade; clients re-fetch the rest.
-10. **Juz and Hizb choices need the division boundaries** (T058). Until they are loaded, the form offers everything recited and selected Surahs, which already cover a round of exactly one Juz or Hizb.
+10. **Juz and Hizb choices need the division boundaries**, which migration `000029` adds. If the app cannot load them, the form offers everything recited and selected Surahs, which already cover a round of exactly one Juz or Hizb.
 
 The migration takes the next free number. Its down migration refuses to run while Surah grades exist, because the old schema cannot hold them.
 

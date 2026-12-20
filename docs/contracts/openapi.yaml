@@ -3010,6 +3010,9 @@ paths:
       tags: [Config]
       summary: Get feature flags for the authenticated user
       description: |
+        Not implemented. Deferred until the first feature that needs a flag
+        (ADR-032); the design below stays for that feature.
+
         Returns the set of feature flags active for the authenticated user.
         Flutter clients fetch this at startup and store the result in a
         `featuresProvider` (Riverpod). All feature-gated UI watches this

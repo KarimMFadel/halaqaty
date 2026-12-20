@@ -237,7 +237,7 @@ The statistics and circle endpoints are contracts only until F-007 phase 4.
 
 | Method | Path | Auth | Description |
 |--------|------|------|-------------|
-| `GET` | `/config/features` | Bearer + Session ID | Get active feature flags for the authenticated user (per-tier filtering server-side) |
+| `GET` | `/config/features` | Bearer + Session ID | Not implemented; deferred until the first feature that needs a flag (ADR-032) |
 
 > **Note on `/healthz`:** a health-check endpoint is not part of the versioned `/api/v1` contract in `openapi.yaml` and is therefore not listed here. Operational/liveness probes live outside the product API surface.
 

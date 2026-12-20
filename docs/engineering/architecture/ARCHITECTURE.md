@@ -35,7 +35,7 @@ graph TD
     end
 
     subgraph BACKEND["⚙️ Backend Layer"]
-        subgraph GoServer["Go Backend (Echo v4)"]
+        subgraph GoServer["Go Backend (net/http)"]
             REST["REST API\n/api/v1/*"]
             WSHub["WebSocket Hub\n(Chat · Queue · Presence)"]
             LKMgr["Media Adapter\n(LiveKit in MVP)"]
@@ -1557,7 +1557,7 @@ receive warnings for their own calendar only. Current membership gates all reads
 ### `/config`
 | Method | Path | Status | Description |
 |--------|------|--------|-------------|
-| GET | `/config/features` | ✅ | Get feature flags for the authenticated user |
+| GET | `/config/features` | 🔲 | Get feature flags for the authenticated user; deferred until the first feature that needs a flag (ADR-032) |
 
 ### `/uploads`
 | Method | Path | Status | Description |
@@ -1775,7 +1775,7 @@ Pin versions here. Update this table when bumping a dependency.
 
 | Module | Pinned Version | Notes |
 |--------|---------------|-------|
-| `labstack/echo/v4` | `v4.13.x` | HTTP framework (ADR-002) |
+| `net/http` | Go 1.26 standard library | HTTP server and routing (ADR-031) |
 | `livekit/server-sdk-go` | `v1.7.x` | LiveKit room + token management |
 | `golang-jwt/jwt/v5` | `v5.2.x` | JWT validation |
 | `jackc/pgx/v5` | `v5.7.x` | PostgreSQL driver |

@@ -1,6 +1,6 @@
 # ADR-002: Go Web Framework — Echo v4
 
-**Status:** Accepted  
+**Status:** Superseded by [ADR-031](ADR-031-go-standard-library-http.md) (2026-12-20); Echo was never adopted  
 **Date:** 2026-04-26  
 **Deciders:** Karim (product owner)
 

@@ -1,6 +1,6 @@
 # ADR-005: Feature Flag Strategy
 
-**Status:** Accepted  
+**Status:** Accepted; implementation deferred until the first feature that needs a flag ([ADR-032](ADR-032-defer-feature-flags.md), 2026-12-20)  
 **Date:** 2026-04-26  
 **Deciders:** Karim (product owner)
 

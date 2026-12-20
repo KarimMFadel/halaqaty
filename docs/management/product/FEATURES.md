@@ -135,13 +135,14 @@ retention review task T078 remains open in the [F-002 task record](../../../spec
 
 #### Acceptance Criteria
 
-- [ ] Create circle: name (required, max 100 chars), description (optional, max 500 chars), circle rules (optional, max 1000 chars), max capacity (default 50, max 200)
+- [ ] Create circle: name (required, max 100 chars), description (optional, max 500 chars), circle rules (optional, max 1000 chars), max capacity (at most **30 students**; approved 2026-12-20, code still uses default 50 and max 200)
 - [ ] Auto-generate unique 8-character invite code on creation
 - [ ] Shareable deep link: `halaqaty.app/join/{code}`
 - [ ] In an active circle, teachers and supervisors can invite a person as teacher or student; students can invite a person as student only
 - [ ] The selected role is bound to the invitation and cannot be changed during acceptance
 - [ ] Invite code can be regenerated (old code invalidated) by teacher
-- [ ] Student can join up to **5 circles** simultaneously (configurable limit)
+- [ ] A user can be in up to **10 circles** (approved 2026-12-20; code still uses 5)
+- [ ] Every member can leave a circle; the last teacher first needs an accepted replacement teacher, or archives the circle; history is kept (OQ-067; not built yet)
 - [ ] Teacher can assign Supervisor role to any circle member at any time (before session, during session, after session)
 - [ ] Supervisor role can be revoked by teacher at any time
 - [ ] Circle privacy: **Public** (discoverable in explore/search) vs **Private** (invite-only)
@@ -292,6 +293,7 @@ closed in the [F-004 task record](../../../specs/004-real-time-chat/tasks.md).
 - [ ] Image attachments: JPEG, PNG; max 5MB per image
 - [ ] File attachments: PDF only (for Mushaf pages, exercises); max 10MB
 - [ ] Message delivery status: sent ✓ / delivered ✓✓ / read ✓✓ (blue)
+- [ ] The sender can tap their own message to see who read it and when (OQ-068; app screen not built yet)
 - [ ] Typing indicators ("Ali is typing...")
 - [ ] Full-text message search within a circle's chat history
 - [ ] Pin messages: teacher/supervisor only; max 5 pinned per circle; pinned bar shown above chat

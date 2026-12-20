@@ -89,6 +89,7 @@ Quran recitation demands pristine, unprocessed audio. Every LiveKit room configu
 - All timestamps in API payloads are UTC ISO 8601. Clients convert to local timezone using the user's stored IANA timezone string.
 
 ### Feature Flags
+- The flag mechanism is deferred until the first feature that needs it (ADR-032). Until then these capabilities are absent, which counts as `false`.
 - Post-MVP capabilities live behind boolean feature flags in Go configuration (environment variables):
   - `FEATURE_VIDEO_ENABLED` (default: `false`)
   - `FEATURE_RECORDING_ENABLED` (default: `false`; live-session recording only, not chat voice notes)
@@ -180,4 +181,6 @@ All Copilot agents must verify constitutional compliance before generating code.
 
 **Amendment 1.3.0 (2026-12-20)**: Set the idle session timeout to 5 minutes and limited progress records to completed turns, matching decisions Karim had already approved. Accepted through ADR-030 by Karim.
 
-**Version**: 1.3.0 | **Ratified**: 2026-04-26 | **Last Amended**: 2026-12-20
+**Amendment 1.4.0 (2026-12-20)**: Deferred building the feature flag mechanism until the first feature that needs it. Accepted through ADR-032 by Karim.
+
+**Version**: 1.4.0 | **Ratified**: 2026-04-26 | **Last Amended**: 2026-12-20

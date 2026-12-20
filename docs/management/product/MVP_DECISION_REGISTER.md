@@ -2,7 +2,7 @@
 
 > All frozen decisions for the Halaqaty MVP. Binding on all implementation. To change a decision, create an ADR in [`../../engineering/architecture/adr/`](../../engineering/architecture/adr/) and update this file with an entry in the Amendment Log.
 
-**Last updated:** 2026-11-22
+**Last updated:** 2026-12-20
 
 ---
 
@@ -29,6 +29,7 @@
 |---|---|---|---|
 | OQ-005 | Cross-circle role combinations? | **Yes.** Roles are fully independent per circle. A user can be teacher in one circle and student in another. | This is real-world reality for a sheikh who teaches and also studies. |
 | OQ-006 | Circle ownership on account deletion? | When enabled, the manager must name one active supervisor for each owned active circle in the deletion request. Validate every selection in the closure transaction, archive each circle, and atomically create durable member history/notification intents with account closure; no automatic transfer. Required notices bypass ordinary circle-archive preferences but follow quiet hours. A post-commit FCM outage is retried and does not undo closure. **Manager deletion stays blocked until F-008 is deployed and operational, its independent attack/security review is evidenced, and any separate release requirements are met.** | Prevents silent data loss and requires a conscious handoff; the current F-001 batch remains student-only. See ADR-024/027. |
+| OQ-067 | Can a member leave a circle? | **Yes, every member.** The last teacher must first have a replacement teacher accept an invitation, or archive the circle. Recitation and attendance history is kept. Approved 2026-12-20; not built yet. Leaving a live session is a separate decision (F-005 leaving and ending). | Members control their own participation, and no circle is left without a teacher. |
 | PRD-3 | Institution onboarding model? | **Self-serve in MVP.** Admin receives invite code, manages own school. Assisted onboarding deferred. | Reduces operational overhead; pilot scale doesn't need white-glove onboarding. |
 
 ---
@@ -54,6 +55,7 @@
 | OQ-012 | Announcement-only channels? | **No.** Use pinned messages for circle-wide announcements. | Reduces schema complexity; pinning serves the same purpose at MVP scale. |
 | OQ-013 | Voice message maximum length? | **5 minutes (300 seconds).** Max file size: 20 MB. | Covers all practical recitation feedback; prevents storage abuse. |
 | OQ-014 | Emoji reactions? | **Deferred to P2.** Not in MVP scope. | Nice-to-have; adds implementation complexity without core value at launch. |
+| OQ-068 | Who sees who read a message? | **The sender.** Tapping their own message shows who read it and when. Approved 2026-12-20; the app screen is not built yet. | The read data already reaches the app. |
 | OQ-055 | Which feature owns background chat notifications? | **F-008 owns trigger creation, preferences, FCM transport, and all background/closed-state delivery.** F-004 owns durable chat messages and foreground WebSocket delivery only. | Keeps chat independently usable and avoids building a partial notification pipeline twice. |
 
 ---
@@ -144,7 +146,7 @@ provider registry, job framework, or new lifecycle end reason.
 |---|---|---|---|
 | OQ-020 | Student self-logging outside sessions? | **No in MVP.** Progress records generated from session recitations only. | Simplifies data model; teacher-verified progress has higher trust. |
 | OQ-021 | Multiple passes on same section? | **Yes.** Each completed turn creates a new progress record; skipped and opted-out turns do not (OQ-028). Full history retained. | Quran memorization is iterative; history is pedagogically valuable. |
-| PRD-1 | Free tier caps? | **3 circles, 30 students per circle.** Pro tier removes all caps. | Small enough to protect server costs; large enough to prove value in pilot. |
+| PRD-1 | Free tier caps? | **10 circles per user, 30 students per circle**, as starting limits. Pro tier removes all caps. Approved 2026-12-20; the code still enforces the old limits until the F-002 change is delivered. | Small enough to protect server costs; large enough to prove value in pilot. |
 | PRD-2 | Premium packaging after recording returns? | **Recording before analytics.** Recording is higher-value, privacy-framework-dependent. | Recording directly serves teacher workflow; analytics can follow. |
 
 ---
@@ -261,5 +263,10 @@ retaining each wave as a coherent implementation and review batch.
 | 2026-12-19 | OQ-037, OQ-038 / F-005 microphone control | The app opened every participant's microphone on entry, with no personal control; moderators could restore an existing publisher's audio | Everyone enters with the microphone off and turns it on or off themselves, independent of the queue. Teachers and supervisors can mute students and each other but can never unmute anyone; the unmute capability is removed. A personal join setting is deferred. Implemented in F-007 phase 1 (XF-005); checks on real devices are still open. | Opening a microphone is a privacy matter for its owner; muting still lets managers stop noise. Approved by Karim. | ADR-020 |
 | 2026-12-19 | OQ-016 / F-005 session ending | 30-minute idle timeout, approved but not implemented; leaving was not recorded, so sessions stayed open | 5-minute idle timeout; departures are recorded; the 4-hour and idle endings run automatically; the last present teacher or supervisor chooses between ending for everyone and leaving only. | Sessions must not stay open with nobody inside, and a short network drop must not end a class. Approved by Karim. | No schema change |
 | 2026-12-20 | OQ-021, OQ-016 / constitution alignment | OQ-021 and the constitution said each queue entry creates a progress record; the constitution still had a 30-minute idle timeout | Only completed turns create progress records; the constitution now states the 5-minute idle timeout | Removes conflicts with OQ-028 and the amended OQ-016. Approved by Karim. | ADR-030 |
+| 2026-12-20 | PRD-1 / F-002 limits | 3 circles and 30 students on the free tier; F-002 used 5 circles, default 50 and maximum 200 students | 10 circles per user and at most 30 students per circle | Karim set one starting limit for each. The F-002 change must also decide what happens to existing circles above 30. | — |
+| 2026-12-20 | OQ-067 / leaving a circle | No way for a member to leave by themselves | Every member may leave; the last teacher needs an accepted replacement or archives the circle; history is kept | Goes through F-002 Spec-Kit work and Karim's permission review. | — |
+| 2026-12-20 | OQ-068 / read receipts | The app received read data without showing it | The sender can open who read a message and when | App screen only. | — |
+| 2026-12-20 | Feature flags | Flags and their endpoint described as existing | Deferred until the first feature that needs a flag | Nothing shipped needs one. | ADR-032 |
+| 2026-12-20 | Backend HTTP library | Echo v4 | Go standard library `net/http` | Matches the built service. | ADR-031 |
 
 *Any change requires: (1) a new or updated ADR in `../../engineering/architecture/adr/`, (2) an entry in the Amendment Log above, (3) approval from Karim.*

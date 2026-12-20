@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:halaqaty_mobile/core/quran/recitation_range.dart';
 import 'package:halaqaty_mobile/features/sessions/data/queue_api_client.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/session_ui_labels.dart';
 
@@ -42,11 +43,17 @@ class QueueStudentPanel extends StatelessWidget {
     final labels = _QueueLabels(rtl);
     final isTerminal = status == QueueStudentPanelStatus.terminal;
     final entries = _orderedEntries();
+    final queue = this.queue;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(labels.title, style: Theme.of(context).textTheme.titleMedium),
+        if (queue != null && !isTerminal) ...[
+          const SizedBox(height: 4),
+          Text(labels.assigned(queue.range),
+              style: Theme.of(context).textTheme.bodyLarge),
+        ],
         const SizedBox(height: 8),
         _StatusMessage(status: status, labels: labels),
         if (entries.isNotEmpty) ...[
@@ -291,6 +298,9 @@ class _QueueLabels {
   const _QueueLabels(this.rtl);
 
   final bool rtl;
+
+  String assigned(RecitationRange range) =>
+      '${rtl ? 'المطلوب' : 'Assigned'}: ${range.text(rtl: rtl)}';
 
   String get title => rtl ? SessionUiLabels.queueTitle : 'Recitation queue';
   String get loading => rtl ? SessionUiLabels.queueLoading : 'Loading queue...';

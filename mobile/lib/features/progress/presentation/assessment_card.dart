@@ -127,6 +127,7 @@ class _AssessmentCardState extends State<AssessmentCard> {
         ProgressFailure.conflict => _labels.text(
             'تغيّرت بيانات هذا القرار. راجع السورة ثم أكّده مرة أخرى.',
             'This decision changed. Review the Surah, then confirm again.'),
+        ProgressFailure.rateLimited => _labels.tooManyRequests,
         ProgressFailure.unavailable || ProgressFailure.unknown => _labels.text(
             'تعذر تسجيل القرار. حاول مرة أخرى.',
             'Could not record the decision. Try again.'),

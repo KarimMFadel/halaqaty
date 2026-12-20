@@ -3,18 +3,24 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:halaqaty_mobile/core/design/halaqaty_components.dart';
 import 'package:halaqaty_mobile/features/attendance/application/attendance_controller.dart';
 import 'package:halaqaty_mobile/features/attendance/data/attendance_api_client.dart';
+import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
+import 'package:halaqaty_mobile/features/progress/presentation/progress_labels.dart';
 
 class AttendanceScreen extends ConsumerStatefulWidget {
   const AttendanceScreen({
     super.key,
     required this.sessionId,
     this.canCorrect = false,
-    this.participantNames = const {},
+    this.startedAt,
   });
 
   final String sessionId;
+
+  /// For current staff, who may correct everyone's attendance but their own.
   final bool canCorrect;
-  final Map<String, String> participantNames;
+
+  /// When the session started, if the caller knows.
+  final DateTime? startedAt;
 
   @override
   ConsumerState<AttendanceScreen> createState() => _AttendanceScreenState();
@@ -64,6 +70,15 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
         _ => ListView(
             padding: const EdgeInsets.all(16),
             children: [
+              if (widget.startedAt case final startedAt?)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Text(
+                    watchMyProgressLabels(context, ref).dateTime(startedAt),
+                    key: const Key('attendanceSessionDate'),
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                ),
               for (var index = 0; index < state.records.length; index++)
                 _attendanceCard(
                   context,
@@ -92,10 +107,12 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
     AttendanceState state,
     bool rtl,
   ) {
-    final memberName = widget.participantNames[record.userId];
-    final name = memberName == null || memberName.isEmpty
+    final name = record.displayName.isEmpty
         ? (rtl ? 'العضو ${index + 1}' : 'Member ${index + 1}')
-        : memberName;
+        : record.displayName;
+    final canCorrect = widget.canCorrect &&
+        record.userId !=
+            ref.watch(authControllerProvider.select((auth) => auth.user?.id));
     final scheme = Theme.of(context).colorScheme;
     return Card(
       key: Key('attendance-${record.userId}'),
@@ -118,12 +135,10 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
           children: [
             Text(attendanceStatusLabel(record.status, rtl)),
             if (record.correction case final correction?)
-              Text(rtl
-                  ? 'تم التصحيح: ${correction.reason}'
-                  : 'Corrected: ${correction.reason}'),
+              Text(_correctionLabel(correction.reason, rtl)),
           ],
         ),
-        trailing: widget.canCorrect
+        trailing: canCorrect
             ? IconButton(
                 key: Key('attendanceCorrect-${record.userId}'),
                 tooltip:
@@ -214,6 +229,15 @@ String attendanceStatusLabel(AttendanceStatus status, bool rtl) =>
       AttendanceStatus.late => rtl ? 'متأخر' : 'Late',
       AttendanceStatus.absent => rtl ? 'غائب' : 'Absent',
       AttendanceStatus.excused => rtl ? 'بعذر' : 'Excused',
+    };
+
+/// An excuse decision corrects attendance with a code in place of a typed
+/// reason.
+String _correctionLabel(String reason, bool rtl) => switch (reason) {
+      'excuse_approved' => rtl ? 'قُبل عذر الطالب' : 'Excuse accepted',
+      'excuse_withdrawn' =>
+        rtl ? 'لم يعد العذر مقبولًا' : 'Excuse no longer accepted',
+      _ => rtl ? 'تم التصحيح: $reason' : 'Corrected: $reason',
     };
 
 String _errorLabel(AttendanceFailure? failure, bool rtl) => switch (failure) {

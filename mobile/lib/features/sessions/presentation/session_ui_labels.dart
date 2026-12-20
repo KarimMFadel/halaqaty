@@ -57,8 +57,10 @@ class SessionUiLabels {
   static const cancel = 'إلغاء';
   static const roundType = 'نوع الجولة';
   static const surahNumber = 'رقم السورة';
+  static const endSurahNumber = 'رقم سورة النهاية';
   static const fromAyah = 'من الآية';
   static const toAyah = 'إلى الآية';
+  static const pickDivision = 'اختر من جزء أو حزب أو ربع';
   static const gradingRequired = 'التقييم مطلوب';
   static const student = 'الطالب';
   static const newPosition = 'الموضع الجديد';
@@ -69,6 +71,7 @@ class SessionUiLabels {
   static const invalidSurah = 'رقم السورة يجب أن يكون بين 1 و114';
   static const invalidAyah = 'رقم الآية يجب أن يكون رقمًا موجبًا';
   static const invalidAyahRange = 'يجب ألا تتجاوز آية البداية آية النهاية';
+  static const invalidSurahOrder = 'سورة النهاية لا تسبق سورة البداية';
   static const reciting = 'يتلو الآن';
   static const waiting = 'بانتظار الدور';
   static const selected = 'تم اختيار الدور';

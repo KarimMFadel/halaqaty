@@ -325,7 +325,7 @@ func TestPromptOccurrenceResetFinalizesBeforeSuccessorActivation(t *testing.T) {
 	if err := repo.pool.QueryRow(ctx, `SELECT projected_event_id::text FROM queue_prompt_occurrence_index WHERE recipient_id=$1::uuid AND invalidated_at IS NULL`, second).Scan(&oldID); err != nil {
 		t.Fatal(err)
 	}
-	successor, err := NewRoundService(repo).Reset(ctx, PrepareRoundInput{SessionID: session, Type: RoundTypeRevision, SurahID: 1, FromAyah: 1, ToAyah: 7, SurahAyahCount: 7, CreatedBy: teacher})
+	successor, err := NewRoundService(repo).Reset(ctx, PrepareRoundInput{SessionID: session, Type: RoundTypeRevision, SurahID: 1, FromAyah: 1, ToAyah: 7, CreatedBy: teacher})
 	if err != nil {
 		t.Fatal(err)
 	}

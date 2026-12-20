@@ -5,6 +5,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:halaqaty_mobile/features/attendance/application/attendance_controller.dart';
 import 'package:halaqaty_mobile/features/attendance/data/attendance_api_client.dart';
 import 'package:halaqaty_mobile/features/attendance/presentation/attendance_screen.dart';
+import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
+
+import '../../helpers/fake_excuse_server.dart';
+import '../../helpers/stub_auth_notifier.dart';
 
 void main() {
   testWidgets('student reads own attendance without correction controls',
@@ -55,6 +59,57 @@ void main() {
     expect(find.text('حاضر'), findsOneWidget);
   });
 
+  testWidgets('shows when the session was', (tester) async {
+    await tester
+        .pumpWidget(_app(_controller(canCorrect: false), canCorrect: false));
+    await tester.pumpAndSettle();
+    expect(find.text('Thursday, December 17, 7:00\u00A0PM'), findsOneWidget);
+  });
+
+  testWidgets('staff cannot correct their own attendance', (tester) async {
+    final controller = _controller(canCorrect: true, records: [
+      _recordJson,
+      {..._recordJson, 'user_id': 'supervisor-1', 'display_name': 'Salem'},
+    ]);
+    await tester.pumpWidget(
+        _app(controller, canCorrect: true, viewerId: 'supervisor-1'));
+    await tester.pumpAndSettle();
+    expect(find.text('Salem'), findsOneWidget);
+    expect(
+        find.byKey(const Key('attendanceCorrect-student-1')), findsOneWidget);
+    expect(
+        find.byKey(const Key('attendanceCorrect-supervisor-1')), findsNothing);
+  });
+
+  for (final (reason, arabic, english) in [
+    ('excuse_approved', 'قُبل عذر الطالب', 'Excuse accepted'),
+    ('excuse_withdrawn', 'لم يعد العذر مقبولًا', 'Excuse no longer accepted'),
+    ('Verified', 'تم التصحيح: Verified', 'Corrected: Verified'),
+  ]) {
+    testWidgets('explains a correction because of $reason', (tester) async {
+      for (final rtl in [true, false]) {
+        final controller = _controller(canCorrect: false, records: [
+          {
+            ..._recordJson,
+            'correction_id': 'correction-1',
+            'correction': {
+              'actor_id': 'teacher-1',
+              'at': '2026-12-18T10:00:00Z',
+              'reason': reason,
+              'previous_status': 'absent',
+              'new_status': 'excused',
+            },
+          },
+        ]);
+        await tester.pumpWidget(KeyedSubtree(
+            key: ValueKey(rtl),
+            child: _app(controller, canCorrect: false, rtl: rtl)));
+        await tester.pumpAndSettle();
+        expect(find.text(rtl ? arabic : english), findsOneWidget);
+      }
+    });
+  }
+
   testWidgets('empty attendance has explicit empty state', (tester) async {
     final controller = _controller(canCorrect: false, records: const []);
     await tester.pumpWidget(_app(controller, canCorrect: false));
@@ -72,13 +127,17 @@ void main() {
 }
 
 Widget _app(AttendanceController controller,
-        {required bool canCorrect, bool rtl = false}) =>
+        {required bool canCorrect,
+        bool rtl = false,
+        String viewerId = 'teacher-1'}) =>
     ProviderScope(
       overrides: [
         attendanceControllerProvider((
           sessionId: 'session-1',
           canCorrect: canCorrect,
         )).overrideWith((_) => controller),
+        authControllerProvider.overrideWith(
+            (_) => StubAuthNotifier(initialState: signedInAs(viewerId))),
       ],
       child: MaterialApp(
         home: Directionality(
@@ -86,7 +145,7 @@ Widget _app(AttendanceController controller,
           child: AttendanceScreen(
             sessionId: 'session-1',
             canCorrect: canCorrect,
-            participantNames: const {'student-1': 'Amina'},
+            startedAt: DateTime.utc(2026, 12, 17, 17),
           ),
         ),
       ),
@@ -126,6 +185,7 @@ AttendanceController _controller({
 final _recordJson = <String, dynamic>{
   'session_id': 'session-1',
   'user_id': 'student-1',
+  'display_name': 'Amina',
   'status': 'present',
   'source': 'automatic',
   'first_presence_at': null,

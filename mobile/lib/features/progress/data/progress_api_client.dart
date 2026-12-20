@@ -4,6 +4,7 @@ import 'package:halaqaty_mobile/features/auth/data/auth_api_client.dart';
 import 'package:halaqaty_mobile/features/progress/domain/circle_progress.dart';
 import 'package:halaqaty_mobile/features/progress/domain/progress_models.dart';
 import 'package:halaqaty_mobile/features/progress/domain/progress_statistics.dart';
+import 'package:halaqaty_mobile/features/progress/domain/quran_divisions.dart';
 
 typedef ProgressCredentials = ({String token, String sessionId});
 
@@ -61,6 +62,31 @@ class ProgressApiClient {
   ) async =>
       QuranMapData.fromJson(
           await _get(_studentPath(scope), credentials, _scopeQuery(scope)));
+
+  Future<List<DivisionCoverage>> divisionCoverage(
+    ProgressCredentials credentials,
+    ProgressScope scope,
+    DivisionLevel level,
+  ) async {
+    final body = await _get('${_studentPath(scope)}/divisions', credentials,
+        {..._scopeQuery(scope), 'level': level.name});
+    _requireDivisions(body['data']);
+    return parseProgressList(body['data'], DivisionCoverage.fromJson);
+  }
+
+  Future<QuranDivisions> quranDivisions(ProgressCredentials credentials) async {
+    final body = await _get('/quran/divisions', credentials);
+    _requireDivisions(body['segments']);
+    return QuranDivisions.fromJson(body);
+  }
+
+  /// The server sends an empty list until its division boundaries are added.
+  /// That is a failure to load, not a Quran without divisions.
+  static void _requireDivisions(Object? divisions) {
+    if (divisions case []) {
+      throw const FormatException('The server has no division boundaries.');
+    }
+  }
 
   Future<ProgressPage<SurahDetail>> surah(
     ProgressCredentials credentials,

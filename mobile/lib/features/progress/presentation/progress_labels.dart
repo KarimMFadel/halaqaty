@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:halaqaty_mobile/core/quran/recitation_range.dart';
 import 'package:halaqaty_mobile/core/localized_dates.dart';
 import 'package:halaqaty_mobile/features/attendance/data/attendance_api_client.dart';
 import 'package:halaqaty_mobile/features/attendance/presentation/attendance_screen.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 import 'package:halaqaty_mobile/features/progress/domain/progress_models.dart';
 import 'package:halaqaty_mobile/features/progress/domain/progress_statistics.dart';
+import 'package:halaqaty_mobile/features/progress/domain/quran_divisions.dart';
 import 'package:halaqaty_mobile/features/scheduling/application/calendar_controller.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/session_ui_labels.dart';
 
@@ -33,24 +35,29 @@ class ProgressLabels {
   String facts(Iterable<String> parts) => parts.join(rtl ? '، ' : ' · ');
 
   /// Keeps a name written in the other script from reordering its neighbours.
-  String name(String value) => '\u2068$value\u2069';
+  String name(String value) => isolatedName(value);
 
   String surah(String arabic, String transliterated) =>
       name(rtl ? arabic : transliterated);
 
-  String ayahs(int from, int to) =>
-      _inReadingOrder(from == to ? '$from' : '$from–$to');
+  String ayahs(int from, int to) => ayahNumbers(from, to, rtl: rtl);
 
-  String ranges(List<AyahRange> ranges) => _inReadingOrder([
+  String ranges(List<AyahRange> ranges) => inReadingOrder(
+      [
         for (final range in ranges) ayahs(range.from, range.to),
-      ].join(rtl ? '، ' : ', '));
+      ].join(rtl ? '، ' : ', '),
+      rtl: rtl);
 
-  String _inReadingOrder(String numbers) =>
-      '${rtl ? '\u2067' : '\u2066'}$numbers\u2069';
-
-  String recitationTitle(Recitation recitation) =>
-      '${surah(recitation.surahNameArabic, recitation.surahNameTransliterated)}'
-      ' ${ayahs(recitation.fromAyah, recitation.toAyah)}';
+  String recitationTitle(Recitation recitation) => recitationRangeText(
+        rtl: rtl,
+        surah: text(
+            recitation.surahNameArabic, recitation.surahNameTransliterated),
+        fromAyah: recitation.fromAyah,
+        endSurah: rtl
+            ? recitation.toSurahNameArabic
+            : recitation.toSurahNameTransliterated,
+        toAyah: recitation.toAyah,
+      );
 
   String recitationFacts(Recitation recitation) => facts([
         SessionUiLabels.roundTypeLabel(recitation.type, rtl),
@@ -71,6 +78,22 @@ class ProgressLabels {
     if (isThisYear && !withYear) return dayMonth;
     return '$dayMonth${rtl ? '' : ','} ${day.year}';
   }
+
+  /// Weekday, day, and time of a session or a decision. The time stays on one
+  /// line.
+  String dateTime(DateTime instant) {
+    final local = calendarTimeInZone(instant, timezone);
+    final hour = local.hour % 12 == 0 ? 12 : local.hour % 12;
+    final minute = local.minute.toString().padLeft(2, '0');
+    final half = local.hour < 12 ? text('ص', 'AM') : text('م', 'PM');
+    final weekday = localizedWeekday(local.weekday, rtl);
+    return '$weekday${text('', ',')} ${date(instant)}${text('،', ',')} '
+        '$hour:$minute\u00A0$half';
+  }
+
+  String get tooManyRequests => text(
+      'محاولات كثيرة. انتظر دقيقة ثم حاول مرة أخرى.',
+      'Too many attempts. Wait a minute, then try again.');
 
   /// An inclusive range of calendar days, which have no timezone.
   String dayRange(DayRange days) {
@@ -120,15 +143,30 @@ class ProgressLabels {
     return '${value.round().clamp(1, 99)}%';
   }
 
-  String coverage(SurahProgress surah) {
-    final ayahWord =
-        _counted(surah.ayahCount, few: 'آيات', many: 'آية', other: 'آية');
+  String coverage({
+    required int covered,
+    required int total,
+    required double percent,
+  }) {
+    final ayahWord = _counted(total, few: 'آيات', many: 'آية', other: 'آية');
     return facts([
-      text('${surah.coveredAyahs} من ${surah.ayahCount} $ayahWord',
-          '${surah.coveredAyahs} of ${surah.ayahCount} Ayahs'),
-      percent(surah.coveragePercent),
+      text('$covered من $total $ayahWord', '$covered of $total Ayahs'),
+      this.percent(percent),
     ]);
   }
+
+  String divisionLevel(DivisionLevel level) => switch (level) {
+        DivisionLevel.juz => text('جزء', 'Juz'),
+        DivisionLevel.hizb => text('حزب', 'Hizb'),
+        DivisionLevel.rub => text('ربع', "Rub'"),
+      };
+
+  /// A division's number, and its Arabic name in both languages if it has one.
+  String division(DivisionLevel level, int number, String? nameArabic) =>
+      facts([
+        '${divisionLevel(level)} $number',
+        if (nameArabic != null) name(nameArabic),
+      ]);
 
   String lastRevision(LastRevision revision) =>
       '${revision.isAssessment ? text('اعتُمد الحفظ', 'Approved') : text('آخر مراجعة', 'Last revised')}'

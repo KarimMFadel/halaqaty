@@ -9,9 +9,22 @@ import 'package:halaqaty_mobile/features/progress/data/progress_api_client.dart'
 import 'package:halaqaty_mobile/features/progress/domain/circle_progress.dart';
 import 'package:halaqaty_mobile/features/progress/domain/progress_models.dart';
 import 'package:halaqaty_mobile/features/progress/domain/progress_statistics.dart';
+import 'package:halaqaty_mobile/features/progress/domain/quran_divisions.dart';
 
 /// Sections of a progress screen, in tab order.
 enum ProgressTab { attendance, map, recitations, statistics }
+
+/// What the Quran map lists: the Surahs, or the divisions of one level.
+enum MapDivision {
+  surah(null),
+  juz(DivisionLevel.juz),
+  hizb(DivisionLevel.hizb),
+  rub(DivisionLevel.rub);
+
+  const MapDivision(this.level);
+
+  final DivisionLevel? level;
+}
 
 /// Periods of the Statistics tab.
 enum StatisticsPeriod { lastWeek, thisMonth }
@@ -22,6 +35,8 @@ class ProgressView {
     required ProgressScope scope,
     this.tab = ProgressTab.attendance,
     this.surahQuery = '',
+    this.mapDivision = MapDivision.surah,
+    this.divisionQuery = '',
     this.period = StatisticsPeriod.thisMonth,
     this.openedTabs = const {ProgressTab.attendance},
   }) : _scope = scope;
@@ -29,6 +44,8 @@ class ProgressView {
   final ProgressScope _scope;
   final ProgressTab tab;
   final String surahQuery;
+  final MapDivision mapDivision;
+  final String divisionQuery;
   final StatisticsPeriod period;
 
   /// Tabs whose data stays loaded while this circle is selected.
@@ -56,6 +73,8 @@ class ProgressView {
     ProgressScope? scope,
     ProgressTab? tab,
     String? surahQuery,
+    MapDivision? mapDivision,
+    String? divisionQuery,
     StatisticsPeriod? period,
     Set<ProgressTab>? openedTabs,
   }) =>
@@ -63,6 +82,8 @@ class ProgressView {
         scope: scope ?? _scope,
         tab: tab ?? this.tab,
         surahQuery: surahQuery ?? this.surahQuery,
+        mapDivision: mapDivision ?? this.mapDivision,
+        divisionQuery: divisionQuery ?? this.divisionQuery,
         period: period ?? this.period,
         openedTabs: openedTabs ?? this.openedTabs,
       );
@@ -93,6 +114,13 @@ class ProgressViewController extends StateNotifier<ProgressView> {
 
   void searchSurahs(String query) => state = state._with(surahQuery: query);
 
+  /// A number means another place at every level, so its search starts over.
+  void chooseMapDivision(MapDivision division) =>
+      state = state._with(mapDivision: division, divisionQuery: '');
+
+  void searchDivisions(String query) =>
+      state = state._with(divisionQuery: query);
+
   void choosePeriod(StatisticsPeriod period) =>
       state = state._with(period: period);
 }
@@ -115,18 +143,17 @@ final progressCredentialsProvider =
         });
 
 /// Sends one request for the signed-in user. An expired session signs out.
-typedef _ProgressRequest = Future<T> Function<T>(
-  Future<T> Function(ProgressApiClient api, ProgressCredentials credentials)
-      send,
+typedef SignedInRequest = Future<T> Function<T>(
+  Future<T> Function(ProgressCredentials credentials) send,
 );
 
-final _requestProvider = Provider.autoDispose<_ProgressRequest>((ref) {
+/// Whatever is built on this is discarded when the account changes.
+final signedInRequestProvider = Provider.autoDispose<SignedInRequest>((ref) {
   ref.watch(_accountProvider);
-  final api = ref.watch(progressApiClientProvider);
   return <T>(send) async {
     final credentials = await ref.read(progressCredentialsProvider)();
     try {
-      return await send(api, credentials);
+      return await send(credentials);
     } on DioException catch (error) {
       final isCurrentAccount =
           ref.read(authControllerProvider).sessionId == credentials.sessionId;
@@ -136,6 +163,17 @@ final _requestProvider = Provider.autoDispose<_ProgressRequest>((ref) {
       rethrow;
     }
   };
+});
+
+typedef _ProgressRequest = Future<T> Function<T>(
+  Future<T> Function(ProgressApiClient api, ProgressCredentials credentials)
+      send,
+);
+
+final _requestProvider = Provider.autoDispose<_ProgressRequest>((ref) {
+  final request = ref.watch(signedInRequestProvider);
+  final api = ref.watch(progressApiClientProvider);
+  return <T>(send) => request((credentials) => send(api, credentials));
 });
 
 /// The choices on one student's progress, or on the signed-in student's own.
@@ -259,6 +297,33 @@ final quranMapProvider = StateNotifierProvider.autoDispose.family<
     }
   }, fireImmediately: false);
   return controller;
+});
+
+typedef DivisionsRequest = ({ProgressScope scope, DivisionLevel level});
+
+final divisionCoverageProvider = StateNotifierProvider.autoDispose.family<
+    ProgressLoadController<List<DivisionCoverage>>,
+    ProgressLoadState<List<DivisionCoverage>>,
+    DivisionsRequest>(
+  (ref, divisions) => _loadSection(
+    ref,
+    divisions.scope,
+    (api, credentials, _) => _single(
+        api.divisionCoverage(credentials, divisions.scope, divisions.level)),
+  ),
+);
+
+/// Where the divisions start and end. This never changes, so one answer serves
+/// until the account does.
+final quranDivisionsProvider = StateNotifierProvider.autoDispose<
+    ProgressLoadController<QuranDivisions>,
+    ProgressLoadState<QuranDivisions>>((ref) {
+  final request = ref.watch(_requestProvider);
+  return ProgressLoadController((_) => request((api, credentials) async {
+        final divisions = await api.quranDivisions(credentials);
+        ref.keepAlive();
+        return (content: divisions, nextCursor: null);
+      }));
 });
 
 typedef SurahRequest = ({ProgressScope scope, int surahId});

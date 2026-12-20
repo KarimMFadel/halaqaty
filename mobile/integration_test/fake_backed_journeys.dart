@@ -13,9 +13,11 @@ import 'chat_presence_flow_test.dart' as chat_presence_flow;
 import 'circle_join_flow_test.dart' as circle_join_flow;
 import 'circle_retirement_flow_test.dart' as circle_retirement_flow;
 import 'circle_role_invite_flow_test.dart' as circle_role_invite_flow;
+import 'excuse_flow_test.dart' as excuse_flow;
 import 'notification_history_flow_test.dart' as notification_history_flow;
 import 'profile_flow_test.dart' as profile_flow;
 import 'queue_flow_test.dart' as queue_flow;
+import 'quran_divisions_flow_test.dart' as quran_divisions_flow;
 import 'role_access_test.dart' as role_access;
 
 const fakeBackedJourneys = <String, void Function()>{
@@ -29,9 +31,11 @@ const fakeBackedJourneys = <String, void Function()>{
   'circle_join_flow_test.dart': circle_join_flow.main,
   'circle_retirement_flow_test.dart': circle_retirement_flow.main,
   'circle_role_invite_flow_test.dart': circle_role_invite_flow.main,
+  'excuse_flow_test.dart': excuse_flow.main,
   'notification_history_flow_test.dart': notification_history_flow.main,
   'profile_flow_test.dart': profile_flow.main,
   'queue_flow_test.dart': queue_flow.main,
+  'quran_divisions_flow_test.dart': quran_divisions_flow.main,
   'role_access_test.dart': role_access.main,
 };
 

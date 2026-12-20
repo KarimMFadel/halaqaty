@@ -150,6 +150,7 @@ const (
 	ErrorMessageProgressUserIDInvalid         = "user_id must be a valid UUID"
 	ErrorMessageProgressScopeInvalid          = "scope must be circle or all"
 	ErrorMessageProgressPeriodInvalid         = "period must be week or month"
+	ErrorMessageProgressLevelInvalid          = "level must be juz, hizb, or rub"
 	ErrorMessageProgressOutcomeInvalid        = "outcome must be memorized, needs_revision, or deferred"
 	ErrorMessageProgressIdempotencyKeyInvalid = "Idempotency-Key header is required and must be at most 128 characters"
 	ErrorMessageProgressIdempotencyConflict   = "idempotency key was already used for a different assessment"

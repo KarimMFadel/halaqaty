@@ -7,7 +7,7 @@ Real-time communication in Halaqaty uses a persistent WebSocket connection per a
 ### Handshake
 
 1. Client fetches a short-lived realtime ticket via `POST /api/v1/realtime/tickets` (valid for 60 seconds).
-2. Client connects: `wss://api.halaqaty.app/ws?token=<ticket>`
+2. Client connects: `wss://api.halaqaty.app/api/v1/ws?token=<ticket>`
 3. Server validates the ticket, revalidates the user's authorized circle topics, upgrades the connection, and adds a session topic only after a successful authorized join.
 
 The generic ticket establishes shared transport only. It never authorizes a media-room join; the caller must still use the authenticated session start/join REST operation to obtain their own media connection. Circle chat may reuse circle topics without an active session.
@@ -104,6 +104,8 @@ IDs use `queue_entry_id` for event-catalog clarity.
     "round_type": "revision",
     "lifecycle": "active",
     "surah_id": 2,
+    "surah_name_arabic": "البقرة",
+    "surah_name_transliterated": "Al-Baqarah",
     "from_ayah": 1,
     "to_ayah": 10,
     "grading_required": true,
@@ -191,6 +193,9 @@ Sent only to the student whose turn it is. Triggers the "Your turn!" notificatio
 }
 ```
 
+Only when the range ends in another Surah, the payload adds `to_surah_id` and
+`to_surah_name`, and `to_ayah` is an Ayah of that Surah.
+
 ---
 
 ### `queue.next_soon` (Server → Client, targeted)
@@ -269,6 +274,9 @@ audio permission. No manager activate action exists.
   }
 }
 ```
+
+Only when the range ends in another Surah, the payload adds `to_surah_id` and
+`to_surah_name`, and `to_ayah` is an Ayah of that Surah.
 
 ---
 

@@ -128,6 +128,7 @@ func setupQueueRBACEnv(t *testing.T) *queueRBACEnv {
 		"000019_account_deletion_tombstone.up.sql",
 		"000020_schedule_calendar_attendance.up.sql",
 		"000023_queue_prompt_occurrences.up.sql",
+		migration028Up,
 	} {
 		runMigrationFile(t, conn, ctx, file)
 	}
@@ -259,7 +260,7 @@ func setupQueueRBACEnv(t *testing.T) *queueRBACEnv {
 	rounds := queue.NewRoundService(repo)
 	activeRound, err := rounds.Prepare(ctx, queue.PrepareRoundInput{
 		SessionID: env.sessionID, Type: queue.RoundTypeRevision, SurahID: 1,
-		FromAyah: 1, ToAyah: 7, SurahAyahCount: 7, GradingRequired: true,
+		FromAyah: 1, ToAyah: 7, GradingRequired: true,
 		CreatedBy: env.userIDs["teacher"],
 		Preorder:  []string{env.userIDs["student"], fillers[0], fillers[1]},
 	})
@@ -268,7 +269,7 @@ func setupQueueRBACEnv(t *testing.T) *queueRBACEnv {
 	}
 	if _, err := rounds.Prepare(ctx, queue.PrepareRoundInput{
 		SessionID: env.sessionID, Type: queue.RoundTypeTest, SurahID: 2,
-		FromAyah: 1, ToAyah: 3, SurahAyahCount: 286, GradingRequired: false,
+		FromAyah: 1, ToAyah: 3, GradingRequired: false,
 		CreatedBy: env.userIDs["teacher"],
 		Preorder:  []string{fillers[1], fillers[0]},
 	}); err != nil {
@@ -295,7 +296,7 @@ func setupQueueRBACEnv(t *testing.T) *queueRBACEnv {
 	}
 	if _, err := rounds.Prepare(ctx, queue.PrepareRoundInput{
 		SessionID: env.creatorSession, Type: queue.RoundTypeRevision, SurahID: 1,
-		FromAyah: 1, ToAyah: 7, SurahAyahCount: 7, GradingRequired: false,
+		FromAyah: 1, ToAyah: 7, GradingRequired: false,
 		CreatedBy: env.userIDs["creator"],
 		Preorder:  []string{env.userIDs["student"], fillers[0]},
 	}); err != nil {
@@ -338,7 +339,7 @@ func setupQueueRBACEnv(t *testing.T) *queueRBACEnv {
 	}
 	if _, err := rounds.Prepare(ctx, queue.PrepareRoundInput{
 		SessionID: env.foreignSession, Type: queue.RoundTypeRevision, SurahID: 1,
-		FromAyah: 1, ToAyah: 7, SurahAyahCount: 7, GradingRequired: false,
+		FromAyah: 1, ToAyah: 7, GradingRequired: false,
 		CreatedBy: env.userIDs["outsider"], Preorder: fillers,
 	}); err != nil {
 		t.Fatalf("prepare foreign round: %v", err)

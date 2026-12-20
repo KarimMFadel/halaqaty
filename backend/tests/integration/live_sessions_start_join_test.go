@@ -144,6 +144,7 @@ func setupSessionIntegEnv(t *testing.T) *sessionIntegEnv {
 		"000024_remove_managers_only_grade_visibility.up.sql",
 		"000025_progress_history.up.sql",
 		"000026_attendance_excuses.up.sql",
+		"000028_recitation_range_across_surahs.up.sql",
 	}
 	for _, m := range migrations {
 		runMigrationFile(t, conn, ctx, m)

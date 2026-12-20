@@ -145,8 +145,9 @@ func (s *TurnService) Start(ctx context.Context, entryID string, expectedEntryVe
 
 // Complete transitions a reciting entry to completed, atomically writing the
 // single memorization_progress record for the turn. Grading-required rounds
-// require a grade (optional note); grading-optional rounds reject both.
-func (s *TurnService) Complete(ctx context.Context, entryID string, expectedEntryVersion int64, resolvedBy string, grade *Grade, notes *string) (QueueEntry, error) {
+// require a grade (optional note); grading-optional rounds reject both. A nil
+// recited range means that the student recited the round's range.
+func (s *TurnService) Complete(ctx context.Context, entryID string, expectedEntryVersion int64, resolvedBy string, grade *Grade, notes *string, recited *QuranRange) (QueueEntry, error) {
 	if err := ValidateExpectedVersion(expectedEntryVersion); err != nil {
 		return QueueEntry{}, err
 	}
@@ -157,6 +158,11 @@ func (s *TurnService) Complete(ctx context.Context, entryID string, expectedEntr
 	}
 	if notes != nil {
 		if err := ValidateNoteLength(*notes); err != nil {
+			return QueueEntry{}, err
+		}
+	}
+	if recited != nil {
+		if err := recited.Validate(); err != nil {
 			return QueueEntry{}, err
 		}
 	}
@@ -207,14 +213,19 @@ func (s *TurnService) Complete(ctx context.Context, entryID string, expectedEntr
 			return err
 		}
 
+		practiced := round.quranRange()
+		if recited != nil {
+			practiced = recited.normalized()
+		}
 		if err := tx.UpsertProgress(ctx, NewProgress{
 			StudentID:    entry.StudentID,
 			SessionID:    round.SessionID,
 			QueueEntryID: entry.ID,
-			SurahID:      round.SurahID,
+			SurahID:      practiced.SurahID,
 			SurahName:    "", // derived by UpsertProgress from session circle
-			FromAyah:     round.FromAyah,
-			ToAyah:       round.ToAyah,
+			FromAyah:     practiced.FromAyah,
+			ToSurahID:    practiced.ToSurahID,
+			ToAyah:       practiced.ToAyah,
 			Type:         round.Type,
 			Grade:        grade,
 			Notes:        notes,
@@ -337,6 +348,8 @@ func (s *TurnService) Correct(ctx context.Context, entryID string, expectedEntry
 			if err := tx.InsertGradeChange(ctx, entry, corrected, resolvedBy); err != nil {
 				return err
 			}
+			// The upsert keeps the recited range of an existing row; the round's
+			// range is only for a missing one.
 			if err := tx.UpsertProgress(ctx, NewProgress{
 				StudentID:    entry.StudentID,
 				SessionID:    round.SessionID,
@@ -344,6 +357,7 @@ func (s *TurnService) Correct(ctx context.Context, entryID string, expectedEntry
 				SurahID:      round.SurahID,
 				SurahName:    "",
 				FromAyah:     round.FromAyah,
+				ToSurahID:    round.ToSurahID,
 				ToAyah:       round.ToAyah,
 				Type:         round.Type,
 				Grade:        corrected.Grade,

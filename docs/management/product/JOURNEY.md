@@ -40,6 +40,7 @@ S-01  App Install & Join Circle
 S-02  View My Progress
 S-03  Join a Live Session (Student)
 S-04  Request an Excuse
+S-05  Leave a Circle
 
 Cross-Cutting: Error States
 Cross-Cutting: Offline Behavior
@@ -114,7 +115,7 @@ Cross-Cutting: Offline Behavior
    - Circle name (required, 2–100 chars)
    - Description (optional, max 500 chars)
    - Curriculum (dropdown: Quran memorization / Revision / Tajweed rules / Custom)
-   - Max students (default 50, maximum 200)
+   - Max students (up to 30)
    - Privacy: Public (discoverable/joinable) / Private (invite-only); both retain invite links
    - Backup supervisor (optional, an existing registered user)
 2. Tap **"Create Circle"**.
@@ -123,7 +124,7 @@ Cross-Cutting: Offline Behavior
 
 **Error cases:**
 - Name already used by this teacher → inline error.
-- Free tier cap (3 circles) reached → "Upgrade to Pro to create more circles" modal.
+- Free tier cap (10 circles) reached → "Upgrade to Pro to create more circles" modal.
 
 ---
 
@@ -291,6 +292,7 @@ Cross-Cutting: Offline Behavior
 3. Compose area: text input + voice note button + send.
 4. Messages sent via `POST /api/v1/circles/:id/messages`.
 5. Real-time delivery via WebSocket subscription on the circle channel.
+6. Sender taps their own message → sees who read it and when (OQ-068).
 
 ---
 
@@ -425,6 +427,14 @@ Cross-Cutting: Offline Behavior
 2. Writes a short reason, visible only to the student and the circle's current teachers and supervisors. It can be edited until a decision is made.
 3. Is notified of the decision (T-21). After a rejection, can send a new explanation.
 4. A pending or rejected request does not change attendance.
+
+### S-05 — Leave a Circle
+
+1. Any member: Circle → "Leave circle" → confirmation.
+2. The last teacher cannot leave yet: they invite a replacement teacher and wait for acceptance (T-06), or archive the circle (T-19).
+3. Recitation and attendance history is kept; the member keeps read-only access to their own (S-02).
+
+**Decision from MVP Register:** OQ-067.
 
 ---
 

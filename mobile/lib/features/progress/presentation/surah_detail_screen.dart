@@ -239,7 +239,11 @@ class _CoverageCard extends StatelessWidget {
                 children: [
                   Text(labels.text('التغطية المسجلة', 'Recorded coverage'),
                       style: Theme.of(context).textTheme.titleSmall),
-                  ProgressNote(labels.coverage(surah)),
+                  ProgressNote(labels.coverage(
+                    covered: surah.coveredAyahs,
+                    total: surah.ayahCount,
+                    percent: surah.coveragePercent,
+                  )),
                 ],
               ),
               ProgressStatusChip(icon: status.icon, label: status.label),

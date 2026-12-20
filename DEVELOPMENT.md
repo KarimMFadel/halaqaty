@@ -194,15 +194,15 @@ Constitution: .specify/memory/constitution.md
 ```
 
 This creates:
-- `specs/001-auth/plan.md` — implementation plan
-- `specs/001-auth/data-model.md` — entity definitions and DB migrations
-- `specs/001-auth/contracts/` — REST endpoints and WebSocket events
-- `specs/001-auth/quickstart.md` — key validation scenarios
+- `specs/001-auth-roles-profile/plan.md` — implementation plan
+- `specs/001-auth-roles-profile/data-model.md` — entity definitions and DB migrations
+- `specs/001-auth-roles-profile/contracts/` — REST endpoints and WebSocket events
+- `specs/001-auth-roles-profile/quickstart.md` — key validation scenarios
 
 **Review the plan.** Check:
 - DB migration matches `docs/engineering/architecture/ARCHITECTURE.md` schema exactly
 - No new tables or columns invented without an ADR
-- API endpoints match planned contract in `specs/001-auth/contracts/openapi.yaml`
+- API endpoints match planned contract in `specs/001-auth-roles-profile/contracts/auth-roles-profile.openapi.yaml`
 
 ---
 
@@ -212,7 +212,7 @@ This creates:
 /speckit.tasks
 ```
 
-Creates `specs/001-auth/tasks.md` with tasks annotated `[P]` for parallelizable work.
+Creates `specs/001-auth-roles-profile/tasks.md` with tasks annotated `[P]` for parallelizable work.
 
 Review it — confirm parallel tasks are genuinely independent.
 

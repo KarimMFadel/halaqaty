@@ -1,5 +1,6 @@
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:halaqaty_mobile/features/attendance/domain/excuse_models.dart';
 import 'package:halaqaty_mobile/features/auth/data/auth_api_client.dart';
 import 'package:halaqaty_mobile/features/scheduling/data/schedule_api_client.dart';
 
@@ -15,6 +16,10 @@ class CalendarItem {
     required this.state,
     this.sessionId,
     this.version,
+    this.viewerRole,
+    this.scheduleId,
+    this.originalLocalDate,
+    this.excuse,
   });
 
   final String occurrenceKey;
@@ -31,6 +36,17 @@ class CalendarItem {
   /// recurring occurrences.
   final int? version;
 
+  /// The reader's current role in the circle: `student`, `teacher`, or
+  /// `supervisor`.
+  final String? viewerRole;
+
+  /// Both are null for a one-off session.
+  final String? scheduleId;
+  final String? originalLocalDate;
+
+  /// The student's own excuse request. Staff never receive one here.
+  final ExcuseSummary? excuse;
+
   factory CalendarItem.fromJson(Map<String, dynamic> json) => CalendarItem(
         occurrenceKey: json['occurrence_key'] as String,
         sessionId: json['session_id'] as String?,
@@ -42,7 +58,21 @@ class CalendarItem {
         planningTimezone: json['planning_timezone'] as String,
         state: json['state'] as String,
         version: json['version'] as int?,
+        viewerRole: json['viewer_role'] as String?,
+        scheduleId: json['schedule_id'] as String?,
+        originalLocalDate: json['original_local_date'] as String?,
+        excuse: _excuse(json),
       );
+
+  static ExcuseSummary? _excuse(Map<String, dynamic> json) {
+    final request = json['excuse_request'] as Map<String, dynamic>?;
+    if (request == null) return null;
+    return (
+      id: request['id'] as String,
+      status: ExcuseStatus.values.byName(request['status'] as String),
+      isApplicable: json['state'] != 'cancelled',
+    );
+  }
 }
 
 class CalendarWarning {

@@ -49,7 +49,7 @@ func TestRecitationQueueRoundFlow_ResetActivatesSuccessorImmediately(t *testing.
 	rounds := queue.NewRoundService(fixture.repo)
 	first, err := rounds.Prepare(ctx, queue.PrepareRoundInput{
 		SessionID: fixture.sessionID, Type: queue.RoundTypeRevision, SurahID: 1,
-		FromAyah: 1, ToAyah: 7, SurahAyahCount: 7, GradingRequired: true,
+		FromAyah: 1, ToAyah: 7, GradingRequired: true,
 		CreatedBy: fixture.teacherID,
 	})
 	if err != nil {
@@ -61,7 +61,7 @@ func TestRecitationQueueRoundFlow_ResetActivatesSuccessorImmediately(t *testing.
 
 	next, err := rounds.Reset(ctx, queue.PrepareRoundInput{
 		SessionID: fixture.sessionID, Type: queue.RoundTypeTest, SurahID: 2,
-		FromAyah: 1, ToAyah: 3, SurahAyahCount: 286, GradingRequired: false,
+		FromAyah: 1, ToAyah: 3, GradingRequired: false,
 		CreatedBy: fixture.teacherID,
 	})
 	if err != nil {
@@ -95,7 +95,7 @@ func runRecitationQueueRoundFlow(t *testing.T, population queue.PopulationPolicy
 
 	first, err := service.Prepare(ctx, queue.PrepareRoundInput{
 		SessionID: fixture.sessionID, Type: queue.RoundTypeRevision, SurahID: 1,
-		FromAyah: 1, ToAyah: 7, SurahAyahCount: 7, GradingRequired: true,
+		FromAyah: 1, ToAyah: 7, GradingRequired: true,
 		CreatedBy: fixture.teacherID, Preorder: []string{fixture.students[2], fixture.students[3], fixture.students[1]},
 	})
 	if err != nil {
@@ -103,7 +103,7 @@ func runRecitationQueueRoundFlow(t *testing.T, population queue.PopulationPolicy
 	}
 	second, err := service.Prepare(ctx, queue.PrepareRoundInput{
 		SessionID: fixture.sessionID, Type: queue.RoundTypeTest, SurahID: 2,
-		FromAyah: 1, ToAyah: 3, SurahAyahCount: 286, GradingRequired: false,
+		FromAyah: 1, ToAyah: 3, GradingRequired: false,
 		CreatedBy: fixture.teacherID, Preorder: []string{fixture.students[0], fixture.students[2], fixture.students[3]},
 	})
 	if err != nil {
@@ -235,7 +235,7 @@ func runRecitationQueueRoundFlow(t *testing.T, population queue.PopulationPolicy
 	historyIDs := queueFlowEntryIDs(beforeReset)
 	resetRound, err := service.Reset(ctx, queue.PrepareRoundInput{
 		SessionID: fixture.sessionID, Type: queue.RoundTypeOldRevision, SurahID: 2,
-		FromAyah: 4, ToAyah: 8, SurahAyahCount: 286, GradingRequired: false,
+		FromAyah: 4, ToAyah: 8, GradingRequired: false,
 		CreatedBy: fixture.teacherID,
 	})
 	if err != nil {
@@ -327,6 +327,7 @@ func newRoundFlowFixture(t *testing.T, population queue.PopulationPolicy) roundF
 		"000019_account_deletion_tombstone.up.sql",
 		"000020_schedule_calendar_attendance.up.sql",
 		"000023_queue_prompt_occurrences.up.sql",
+		migration028Up,
 	} {
 		runMigrationFile(t, conn, ctx, migration)
 	}

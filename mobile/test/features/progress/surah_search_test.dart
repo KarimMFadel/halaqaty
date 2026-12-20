@@ -29,4 +29,20 @@ void main() {
       });
     }
   });
+
+  group('matchesNumber', () {
+    for (final (query, matches) in [
+      ('', true),
+      ('30', true),
+      ('٣٠', true),
+      (' 3 ', true),
+      ('31', false),
+      ('عم', false),
+      ('!', false),
+    ]) {
+      test('"$query" against 30 is $matches', () {
+        expect(matchesNumber(query, 30), matches);
+      });
+    }
+  });
 }

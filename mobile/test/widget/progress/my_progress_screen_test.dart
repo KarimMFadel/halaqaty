@@ -12,6 +12,7 @@ const _circles = '/students/me/circles/history';
 
 Finder _tab(String name) => find.byKey(Key('progressTab-$name'));
 Finder _session(String id) => find.byKey(Key('progressSession-$id'));
+Finder _excuse(String id) => find.byKey(Key('excuseEntry-$id'));
 Finder _tile(int surah) => find.byKey(Key('surahTile-$surah'));
 final _circleFilter = find.byKey(const Key('progressCircleFilter'));
 final _search = find.byKey(const Key('surahSearch'));
@@ -25,6 +26,37 @@ Future<void> _chooseCircle(WidgetTester tester, String label) async {
   await tester.tap(_circleFilter);
   await tester.pumpAndSettle();
   await tester.tap(visibleText(label).last);
+  await tester.pumpAndSettle();
+}
+
+Finder _excuseChip(String id, String text) =>
+    find.descendant(of: _excuse(id), matching: find.text(text));
+
+final _retry = find.byKey(const Key('progressRefresh'));
+
+Future<void> _retryExcuses(WidgetTester tester) async {
+  await tester.tap(_retry);
+  await tester.pumpAndSettle();
+}
+
+int _excuseCalls(FakeProgressServer server) => server.requests
+    .where((request) => request.path.contains('excuse-requests'))
+    .length;
+
+/// Opens the excuse of session `s1`, sends [reason] if any, and goes back
+/// without a connection.
+Future<void> _leaveExcuseOffline(WidgetTester tester, FakeProgressServer server,
+    {String? reason}) async {
+  await tester.tap(_excuse('s1'));
+  await tester.pumpAndSettle();
+  if (reason != null) {
+    await tester.enterText(find.byKey(const Key('excuseReason')), reason);
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('excuseSend')));
+    await tester.pumpAndSettle();
+  }
+  server.onRequest = (_) => throw Exception('offline');
+  await tester.tap(find.byKey(const Key('progressBack')));
   await tester.pumpAndSettle();
 }
 
@@ -54,6 +86,307 @@ void main() {
           reason: '22:30 UTC on 31 December is already January in Cairo');
       expect(visibleText('·'), findsNothing,
           reason: 'a middle dot reads as an Arabic zero');
+    });
+
+    testWidgets('offers an excuse for a missed session only', (tester) async {
+      final server = FakeProgressServer()
+        ..sessions = [
+          for (final status in ['absent', 'excused', 'present', 'late', null])
+            sessionJson('$status', status: status),
+          {...sessionJson('left', status: 'absent'), 'circle_id': 'rahma'},
+        ];
+      await pumpProgress(tester, server, size: const Size(390, 1600));
+      for (final (id, isOffered) in [
+        ('absent', true),
+        ('excused', true),
+        ('present', false),
+        ('late', false),
+        ('null', false),
+        ('left', false),
+      ]) {
+        expect(_excuse(id), isOffered ? findsOneWidget : findsNothing,
+            reason: id);
+      }
+      expect(
+          server.requests
+              .where((request) => request.path.contains('excuse-requests')),
+          hasLength(2),
+          reason: 'a circle without requests costs one look-up');
+    });
+
+    testWidgets('an existing request shows its status, even when they attended',
+        (tester) async {
+      final server = FakeProgressServer()
+        ..sessions = [
+          sessionJson('s1', status: 'late'),
+          sessionJson('s2', status: 'absent'),
+        ];
+      server.excuses.requests.add(
+          excuseJson('r1', status: 'approved', target: {'session_id': 's1'}));
+      await pumpProgress(tester, server);
+      expect(
+          find.descendant(of: _excuse('s1'), matching: find.text('عذر مقبول')),
+          findsOneWidget);
+      expect(find.descendant(of: _excuse('s2'), matching: find.text('اعتذار')),
+          findsOneWidget);
+
+      await tester.tap(_excuse('s1'));
+      await tester.pumpAndSettle();
+      expect(find.text('عندي امتحان في المدرسة.'), findsOneWidget);
+    });
+
+    testWidgets('an excuse sent from a row replaces its action with a status',
+        (tester) async {
+      final server = FakeProgressServer()
+        ..sessions = [sessionJson('s1', status: 'absent')];
+      await pumpProgress(tester, server);
+      await tester.tap(_excuse('s1'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('excuseReason')), 'مرض');
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('excuseSend')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('progressBack')));
+      await tester.pumpAndSettle();
+      expect(
+          find.descendant(
+              of: _excuse('s1'), matching: find.text('عذر قيد المراجعة')),
+          findsOneWidget);
+    });
+
+    testWidgets('the excuse is a separate 48dp button that adds no row',
+        (tester) async {
+      final semantics = tester.ensureSemantics();
+      final server = FakeProgressServer()
+        ..sessions = [
+          sessionJson('s1', status: 'absent'),
+          sessionJson('s2', status: 'present'),
+        ];
+      await pumpProgress(tester, server);
+      expect(tester.getSize(_excuse('s1')).height, 48);
+      expect(tester.getSize(_excuse('s1')).width, greaterThanOrEqualTo(48));
+      expect(
+          tester.getSize(_session('s1')).height -
+              tester.getSize(_session('s2')).height,
+          lessThan(48),
+          reason: 'at most a wrapped line, never a row for the button');
+      expect(tester.getSemantics(_excuse('s1')),
+          isSemantics(label: 'اعتذار', isButton: true, hasTapAction: true));
+      expect(tester.getSemantics(_excuse('s1')).hint,
+          allOf(contains('حلقة الفجر'), contains('17 ديسمبر')));
+      expect(tester.getSemantics(_session('s1')).label, contains('غائب'));
+      expect(
+          tester.getSemantics(_session('s1')).label, isNot(contains('اعتذار')));
+      semantics.dispose();
+    });
+
+    for (final (status, isApplicable, arabic, english) in [
+      ('pending', true, 'عذر قيد المراجعة', 'Excuse under review'),
+      ('approved', true, 'عذر مقبول', 'Excuse accepted'),
+      ('rejected', true, 'عذر غير مقبول', 'Excuse not accepted'),
+      ('rejected', false, 'عذر مغلق', 'Excuse closed'),
+    ]) {
+      for (final rtl in [true, false]) {
+        testWidgets(
+            'beside the attendance, "$english" names the excuse, rtl: $rtl',
+            (tester) async {
+          final server = FakeProgressServer()
+            ..sessions = [sessionJson('s1', status: 'absent')];
+          server.excuses.requests.add(excuseJson('r1',
+              status: status,
+              isApplicable: isApplicable,
+              target: {'session_id': 's1'}));
+          await pumpProgress(tester, server, rtl: rtl);
+          expect(_excuseChip('s1', rtl ? arabic : english), findsOneWidget);
+        });
+      }
+    }
+
+    testWidgets('an excuse goes below the date where both would not fit',
+        (tester) async {
+      final server = FakeProgressServer()
+        ..sessions = [sessionJson('s1', status: 'absent')];
+      server.excuses.requests.add(
+          excuseJson('r1', status: 'rejected', target: {'session_id': 's1'}));
+      await pumpProgress(tester, server,
+          rtl: false, textScale: 1.3, size: const Size(320, 800));
+      expect(
+          tester.getTopLeft(_excuse('s1')).dy,
+          greaterThan(
+              tester.getBottomLeft(visibleText('No completed recitation')).dy));
+    });
+
+    testWidgets('looks up each session once while the screen is open',
+        (tester) async {
+      final server = FakeProgressServer()
+        ..sessions = [
+          for (var i = 0; i < 40; i++) sessionJson('s$i', status: 'absent'),
+        ];
+      server.excuses.requests
+          .add(excuseJson('r1', target: {'session_id': 's0'}));
+      await pumpProgress(tester, server, size: const Size(390, 8000));
+      expect(_excuseCalls(server), 41, reason: 'one for the circle first');
+
+      await _openTab(tester, 'map');
+      await _openTab(tester, 'attendance');
+      expect(_excuseCalls(server), 41);
+      expect(_excuseChip('s0', 'عذر قيد المراجعة'), findsOneWidget);
+    });
+
+    testWidgets('offers nothing before the look-up ends', (tester) async {
+      final answer = Completer<Object?>();
+      final server = FakeProgressServer()
+        ..sessions = [sessionJson('s1', status: 'absent')]
+        ..onRequest = (request) =>
+            request.path.contains('excuse-requests') ? answer.future : null;
+      await pumpProgress(tester, server);
+      expect(_session('s1'), findsOneWidget);
+      expect(_excuse('s1'), findsNothing);
+      answer.complete(pageJson([]));
+      await tester.pumpAndSettle();
+      expect(_excuse('s1'), findsOneWidget);
+    });
+
+    testWidgets('offers no excuse until an active membership is loaded',
+        (tester) async {
+      final answer = Completer<Object?>();
+      final server = FakeProgressServer()
+        ..sessions = [sessionJson('s1', status: 'absent')]
+        ..onRequest =
+            (request) => request.path == _circles ? answer.future : null;
+      await pumpProgress(tester, server, settle: false);
+      await tester.pump(const Duration(seconds: 1));
+      expect(_excuseCalls(server), 1);
+      expect(_excuse('s1'), findsNothing);
+      answer.complete(pageJson([circleJson('fajr', 'حلقة الفجر')]));
+      await tester.pumpAndSettle();
+      expect(_excuse('s1'), findsOneWidget);
+    });
+
+    for (final (name, failure) in [
+      ('offline', Exception('offline')),
+      ('429', 429),
+      ('500', 500),
+    ]) {
+      testWidgets('after $name offers nothing until a retry finds the request',
+          (tester) async {
+        final server = FakeProgressServer()
+          ..sessions = [sessionJson('s1', status: 'absent')]
+          ..onRequest = (request) => !request.path.contains('excuse-requests')
+              ? null
+              : failure is Exception
+                  ? throw failure
+                  : failure;
+        server.excuses.requests
+            .add(excuseJson('r1', target: {'session_id': 's1'}));
+        await pumpProgress(tester, server);
+        expect(_excuse('s1'), findsNothing);
+        expect(find.text('تعذر تحميل بعض الأعذار.'), findsOneWidget);
+
+        server.onRequest = null;
+        await _retryExcuses(tester);
+        expect(_excuseChip('s1', 'عذر قيد المراجعة'), findsOneWidget);
+        expect(_retry, findsNothing);
+      });
+    }
+
+    testWidgets('after 429, sends one request per Retry until one succeeds',
+        (tester) async {
+      final server = FakeProgressServer()
+        ..sessions = [
+          for (var i = 0; i < 40; i++) sessionJson('s$i', status: 'absent'),
+        ]
+        ..onRequest =
+            (request) => request.path.contains('excuse-requests') ? 429 : null;
+      await pumpProgress(tester, server);
+      expect(_excuseCalls(server), 1);
+
+      await scrollProgressTo(tester, _session('s30'));
+      await _openTab(tester, 'map');
+      await _openTab(tester, 'attendance');
+      expect(_excuseCalls(server), 1, reason: 'new rows wait as well');
+
+      await _retryExcuses(tester);
+      expect(_excuseCalls(server), 2);
+
+      server.onRequest = null;
+      await _retryExcuses(tester);
+      expect(_excuse('s0'), findsOneWidget);
+      expect(_retry, findsNothing);
+    });
+
+    testWidgets('a circle the student cannot read asks for no retry',
+        (tester) async {
+      final server = FakeProgressServer()
+        ..sessions = [sessionJson('s1', status: 'absent')]
+        ..onRequest =
+            (request) => request.path.contains('excuse-requests') ? 403 : null;
+      await pumpProgress(tester, server);
+      expect(_excuse('s1'), findsNothing);
+      expect(_retry, findsNothing);
+    });
+
+    testWidgets('a failed refresh keeps a known status', (tester) async {
+      final server = FakeProgressServer()
+        ..sessions = [sessionJson('s1', status: 'absent')];
+      server.excuses.requests
+          .add(excuseJson('r1', target: {'session_id': 's1'}));
+      await pumpProgress(tester, server);
+      await _leaveExcuseOffline(tester, server);
+      expect(_excuseChip('s1', 'عذر قيد المراجعة'), findsOneWidget);
+      expect(_retry, findsOneWidget);
+    });
+
+    testWidgets('a failed refresh after sending does not offer it again',
+        (tester) async {
+      final server = FakeProgressServer()
+        ..sessions = [sessionJson('s1', status: 'absent')];
+      await pumpProgress(tester, server);
+      await _leaveExcuseOffline(tester, server, reason: 'مرض');
+      expect(_excuse('s1'), findsNothing);
+
+      server.onRequest = null;
+      await _retryExcuses(tester);
+      expect(_excuseChip('s1', 'عذر قيد المراجعة'), findsOneWidget);
+    });
+
+    testWidgets('switching account discards the excuses in the list',
+        (tester) async {
+      final server = FakeProgressServer()
+        ..sessions = [sessionJson('s1', status: 'absent')];
+      server.excuses.requests
+          .add(excuseJson('r1', target: {'session_id': 's1'}));
+      final auth = await pumpProgress(tester, server);
+      expect(_excuseChip('s1', 'عذر قيد المراجعة'), findsOneWidget);
+      server.excuses.requests.clear();
+      auth.switchTo('account-b');
+      await tester.pumpAndSettle();
+      expect(_excuseChip('s1', 'اعتذار'), findsOneWidget);
+    });
+
+    testWidgets('switching account discards an open excuse and typed text',
+        (tester) async {
+      final server = FakeProgressServer()
+        ..sessions = [sessionJson('s1', status: 'absent')];
+      server.excuses.requests
+          .add(excuseJson('r1', target: {'session_id': 's1'}));
+      final auth = await pumpProgress(tester, server);
+      await tester.tap(_excuse('s1'));
+      await tester.pumpAndSettle();
+      expect(find.text('عندي امتحان في المدرسة.'), findsOneWidget);
+
+      server.excuses.requests.clear();
+      auth.switchTo('account-b');
+      await tester.pumpAndSettle();
+      expect(find.text('عندي امتحان في المدرسة.'), findsNothing);
+
+      await tester.enterText(find.byKey(const Key('excuseReason')), 'سر');
+      await tester.pumpAndSettle();
+      auth.switchTo('account-c');
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('excuseReason')), findsOneWidget);
+      expect(find.text('سر'), findsNothing);
+      expect(find.text('0 / 500'), findsOneWidget);
     });
 
     testWidgets('an unknown status is neutral and leaves other rows alone',
@@ -278,7 +611,6 @@ void main() {
       expect(visibleText('آخر مراجعة منذ 34 يومًا'), findsOneWidget);
       expect(visibleText('آخر مراجعة'), findsOneWidget,
           reason: 'only a Surah the server calls stale carries the reminder');
-      expect(find.text('جزء'), findsNothing);
     });
 
     testWidgets('a Surah approved without a recitation says approved',
@@ -418,6 +750,25 @@ void main() {
   });
 
   group('My Progress recitations', () {
+    testWidgets('names both ends of a recitation across Surahs',
+        (tester) async {
+      final long =
+          recitationJson('r1', surah: 78, from: 1, to: 20, toSurah: 79);
+      final server = FakeProgressServer()
+        ..recitations = [long]
+        ..sessions = [
+          sessionJson('s1', recitations: [long]),
+        ];
+      await pumpProgress(tester, server);
+      await _openTab(tester, 'recitations');
+      expect(visibleText('النبأ 1 – النازعات 20'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('recitation-r1')));
+      await tester.pumpAndSettle();
+      expect(visibleText('النبأ 1 – النازعات 20'), findsOneWidget);
+      expect(visibleText('عرض سورة النبأ'), findsOneWidget);
+    });
+
     testWidgets('lists every recitation with its grade and opens one',
         (tester) async {
       final ungraded = recitationJson('r1', grade: null);

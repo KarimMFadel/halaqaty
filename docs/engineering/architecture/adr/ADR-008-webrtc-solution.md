@@ -4,6 +4,9 @@
 **Date:** 2026-07-25  
 **Deciders:** Karim (product owner)
 
+> **Amended by [ADR-020](ADR-020-voluntary-recitation-queue.md):** the queue never changes audio permissions.
+> The turn-based publishing described below was not adopted; the LiveKit choice stands.
+>
 > **Implementation boundary:** [ADR-015](ADR-015-session-media-provider-boundary.md)
 > refines the package, contract, and mobile integration sketches in this ADR.
 > LiveKit remains the sole MVP provider, but provider SDK types and credentials are

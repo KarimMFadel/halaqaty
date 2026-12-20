@@ -89,6 +89,7 @@ Quran recitation demands pristine, unprocessed audio. Every LiveKit room configu
 - All timestamps in API payloads are UTC ISO 8601. Clients convert to local timezone using the user's stored IANA timezone string.
 
 ### Feature Flags
+- The flag mechanism is deferred until the first feature that needs it (ADR-032). Until then these capabilities are absent, which counts as `false`.
 - Post-MVP capabilities live behind boolean feature flags in Go configuration (environment variables):
   - `FEATURE_VIDEO_ENABLED` (default: `false`)
   - `FEATURE_RECORDING_ENABLED` (default: `false`; live-session recording only, not chat voice notes)
@@ -151,11 +152,11 @@ These are final decisions. Do not re-open or work around them during implementat
 | Announcements | No announcement channel. Pinned messages serve this purpose. |
 | Voice max length | 5 minutes (300s). Max file size: 20 MB. |
 | Emoji reactions | Deferred to P2. Not in MVP. |
-| Session max duration | 4 hours. 30-minute idle room timeout after last participant leaves. |
+| Session max duration | 4 hours. A session that is empty for 5 minutes ends automatically (ADR-030). |
 | One-off sessions | Allowed. Not required to link to a recurring schedule. |
 | Timezone storage | UTC in DB. IANA timezone string per user profile. Display in local tz. |
 | Student self-log | Not allowed in MVP. Progress comes from session recitations only. |
-| Multiple passes | Allowed. Each queue entry creates a new progress record. Full history kept. |
+| Multiple passes | Allowed. Each completed turn creates a new progress record; skipped and opted-out turns do not (ADR-030). Full history kept. |
 | Mushaf text | Tanzil.net (CC BY 3.0). No licensing cost. |
 | Mushaf audio playback | No in MVP. Mushaf is reading-only. Deferred to P2. |
 | Monthly email reports | No in MVP. Manual PDF export only. |
@@ -178,4 +179,8 @@ All Copilot agents must verify constitutional compliance before generating code.
 
 **Amendment 1.2.0 (2026-09-06)**: Clarified that the recording prohibition and `FEATURE_RECORDING_ENABLED` apply to live-session capture/storage, while explicitly initiated F-004 chat voice notes remain permitted message attachments. Accepted through ADR-021 by Karim.
 
-**Version**: 1.2.0 | **Ratified**: 2026-04-26 | **Last Amended**: 2026-09-06
+**Amendment 1.3.0 (2026-12-20)**: Set the idle session timeout to 5 minutes and limited progress records to completed turns, matching decisions Karim had already approved. Accepted through ADR-030 by Karim.
+
+**Amendment 1.4.0 (2026-12-20)**: Deferred building the feature flag mechanism until the first feature that needs it. Accepted through ADR-032 by Karim.
+
+**Version**: 1.4.0 | **Ratified**: 2026-04-26 | **Last Amended**: 2026-12-20

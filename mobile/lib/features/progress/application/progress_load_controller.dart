@@ -14,6 +14,9 @@ enum ProgressFailure {
   /// Something changed since the request was prepared: review, then resend.
   conflict,
 
+  /// Too many requests: wait, then retry.
+  rateLimited,
+
   /// Anything else: retry.
   unknown,
 }
@@ -62,6 +65,12 @@ class ProgressLoadController<T> extends StateNotifier<ProgressLoadState<T>> {
   /// arrives.
   Future<void> reload() => _request(null, keep: const []);
 
+  /// Shows [content], which a write just returned, instead of the loaded pages.
+  void replace(T content) {
+    _latestRequest++;
+    state = ProgressLoadState(pages: [content]);
+  }
+
   /// Drops everything, for a reader who lost access.
   void clear() {
     _latestRequest++;
@@ -98,6 +107,8 @@ ProgressFailure progressFailureOf(Object error) => switch (error) {
         ProgressFailure.unavailable,
       DioException(response: Response(statusCode: 409)) =>
         ProgressFailure.conflict,
+      DioException(response: Response(statusCode: 429)) =>
+        ProgressFailure.rateLimited,
       FirebaseException(code: 'network-request-failed') =>
         ProgressFailure.network,
       _ => ProgressFailure.unknown,

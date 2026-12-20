@@ -141,7 +141,7 @@ func (r *Repository) withSessionRoundLock(ctx context.Context, sessionID string,
 
 func scanRound(row pgx.Row) (Round, error) {
 	var r Round
-	err := row.Scan(&r.ID, &r.SessionID, &r.RoundNumber, &r.Type, &r.SurahID, &r.FromAyah, &r.ToAyah,
+	err := row.Scan(&r.ID, &r.SessionID, &r.RoundNumber, &r.Type, &r.SurahID, &r.FromAyah, &r.ToSurahID, &r.ToAyah,
 		&r.GradingRequired, &r.Lifecycle, &r.SelectedEntryID, &r.Version, &r.CreatedBy, &r.CreatedAt,
 		&r.ActivatedAt, &r.FinalizedAt)
 	return r, err
@@ -223,7 +223,7 @@ func (t *Tx) NextRoundNumber(ctx context.Context, sessionID string) (int, error)
 // CreateRound persists one round.
 func (t *Tx) CreateRound(ctx context.Context, in NewRound) (Round, error) {
 	round, err := scanRound(t.tx.QueryRow(ctx, insertRoundQuery, in.SessionID, in.RoundNumber, in.Type, in.SurahID,
-		in.FromAyah, in.ToAyah, in.GradingRequired, in.Lifecycle, in.CreatedBy))
+		in.FromAyah, in.ToAyah, in.GradingRequired, in.Lifecycle, in.CreatedBy, in.ToSurahID))
 	if err != nil {
 		return Round{}, fmt.Errorf("create queue round: %w", err)
 	}
@@ -633,11 +633,13 @@ func (t *Tx) UpsertProgress(ctx context.Context, record NewProgress) error {
 	}
 	surahName := record.SurahName
 	if surahName == "" {
-		if err := t.tx.QueryRow(ctx, findSurahNameQuery, record.SurahID).Scan(&surahName); err != nil {
+		names, err := surahNames(t.tx.QueryRow(ctx, findSurahNamesQuery, record.SurahID))
+		if err != nil {
 			return fmt.Errorf("derive progress surah name: %w", err)
 		}
+		surahName = names.Transliterated
 	}
-	if _, err := t.tx.Exec(ctx, upsertProgressQuery, record.StudentID, circleID, record.SessionID, record.QueueEntryID, record.SurahID, surahName, record.FromAyah, record.ToAyah, record.Type, gradeOrNil(record.Grade), stringOrNil(record.Notes), record.Date); err != nil {
+	if _, err := t.tx.Exec(ctx, upsertProgressQuery, record.StudentID, circleID, record.SessionID, record.QueueEntryID, record.SurahID, surahName, record.FromAyah, record.ToAyah, record.Type, gradeOrNil(record.Grade), stringOrNil(record.Notes), record.Date, record.ToSurahID); err != nil {
 		return fmt.Errorf("upsert queue progress: %w", err)
 	}
 	return nil
@@ -732,13 +734,25 @@ func (r *Repository) Round(ctx context.Context, roundID string) (Round, error) {
 	return round, nil
 }
 
-// SurahName returns the canonical transliterated name for an immutable Surah ID.
-func (r *Repository) SurahName(ctx context.Context, surahID int) (string, error) {
-	var name string
-	if err := r.pool.QueryRow(ctx, findSurahNameQuery, surahID).Scan(&name); err != nil {
-		return "", fmt.Errorf("load Surah name: %w", err)
+// SurahNames holds one Surah's names from the immutable Surah reference.
+type SurahNames struct {
+	Arabic         string
+	Transliterated string
+}
+
+// SurahNames returns the canonical names for an immutable Surah ID.
+func (r *Repository) SurahNames(ctx context.Context, surahID int) (SurahNames, error) {
+	names, err := surahNames(r.pool.QueryRow(ctx, findSurahNamesQuery, surahID))
+	if err != nil {
+		return SurahNames{}, fmt.Errorf("load Surah names: %w", err)
 	}
-	return name, nil
+	return names, nil
+}
+
+func surahNames(row pgx.Row) (SurahNames, error) {
+	var names SurahNames
+	err := row.Scan(&names.Arabic, &names.Transliterated)
+	return names, err
 }
 
 // DisplayNames returns the profile display names needed by public queue

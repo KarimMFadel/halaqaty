@@ -21,7 +21,7 @@ The `adr/` subdirectory records the key architectural decisions made for Halaqat
 | ADR | Title | Status | Date |
 |---|---|---|---|
 | [ADR-001](adr/ADR-001-modular-monolith.md) | Modular Monolith Architecture for MVP | Accepted | 2026-04-26 |
-| [ADR-002](adr/ADR-002-go-framework.md) | Go Web Framework — Echo v4 | Accepted | 2026-04-26 |
+| [ADR-002](adr/ADR-002-go-framework.md) | Go Web Framework — Echo v4 | Superseded by ADR-031 | 2026-04-26 |
 | [ADR-003](adr/ADR-003-flutter-state-management.md) | Flutter State Management — Riverpod 2.x | Accepted | 2026-04-26 |
 | [ADR-004](adr/ADR-004-auth-boundary.md) | Authentication and Authorization Boundary | Accepted | 2026-04-26 |
 | [ADR-005](adr/ADR-005-feature-flags.md) | Feature Flag Strategy | Accepted | 2026-04-26 |
@@ -47,6 +47,11 @@ The `adr/` subdirectory records the key architectural decisions made for Halaqat
 | [ADR-025](adr/ADR-025-schedule-policy-and-session-lifecycle-boundary.md) | F-006 Schedule Policy and Session Lifecycle Boundary | Accepted | 2026-09-27 |
 | [ADR-026](adr/ADR-026-schedule-occurrence-and-attendance-persistence.md) | Schedule Occurrence and Attendance Persistence | Accepted | 2026-09-27 |
 | [ADR-027](adr/ADR-027-notification-history-and-fcm-delivery.md) | F-008 Notification History and FCM Delivery | Accepted | 2026-10-17 |
+| [ADR-028](adr/ADR-028-f003-queue-prompt-occurrence-handoff.md) | F-003 Queue Prompt Occurrence Handoff | Accepted | 2026-12-02 |
+| [ADR-029](adr/ADR-029-student-progress-access-and-history.md) | Student Progress Access, Assessment, and History | Accepted | 2026-12-19 |
+| [ADR-030](adr/ADR-030-constitution-idle-timeout-and-progress-records.md) | Align the Constitution With Approved Session and Progress Rules | Accepted | 2026-12-20 |
+| [ADR-031](adr/ADR-031-go-standard-library-http.md) | Go Standard Library HTTP Server | Accepted | 2026-12-20 |
+| [ADR-032](adr/ADR-032-defer-feature-flags.md) | Defer the Feature Flag Mechanism | Accepted | 2026-12-20 |
 
 ---
 

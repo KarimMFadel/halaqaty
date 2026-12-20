@@ -91,7 +91,11 @@ class _RecitationBody extends StatelessWidget {
         RecitationFacts(recitation: recitation, labels: labels),
         OutlinedButton(
           onPressed: () => onOpenSurah(recitation.surahId),
-          child: Text(labels.text('عرض السورة', 'View Surah')),
+          child: Text(switch (recitation.toSurahNameArabic) {
+            null => labels.text('عرض السورة', 'View Surah'),
+            _ => labels.text('عرض سورة ${recitation.surahNameArabic}',
+                'View ${recitation.surahNameTransliterated}'),
+          }),
         ),
       ]);
 }

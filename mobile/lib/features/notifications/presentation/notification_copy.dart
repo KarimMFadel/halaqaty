@@ -62,6 +62,14 @@ const _arabicByType = {
   ),
   'session_started': ('بدأت الجلسة', 'بدأت جلسة الحلقة الآن؛ يمكنك الانضمام.'),
   'session_ended': ('انتهت الجلسة', 'انتهت جلسة الحلقة.'),
+  'excuse_requested': (
+    'تم إرسال عذر',
+    'يوجد عذر في إحدى حلقاتك يحتاج إلى مراجعة.'
+  ),
+  'excuse_decided': (
+    'هناك تحديث على طلب العذر',
+    'افتح الإشعار لمعرفة التفاصيل.'
+  ),
 };
 
 const _englishByType = {
@@ -107,6 +115,14 @@ const _englishByType = {
     'The circle session has started; you can join.'
   ),
   'session_ended': ('The session ended', 'The circle session has ended.'),
+  'excuse_requested': (
+    'An excuse was submitted',
+    'An excuse in one of your circles needs a review.'
+  ),
+  'excuse_decided': (
+    'Your excuse request was updated',
+    'Open this to see the details.'
+  ),
 };
 
 /// Resolves display copy for one history row.

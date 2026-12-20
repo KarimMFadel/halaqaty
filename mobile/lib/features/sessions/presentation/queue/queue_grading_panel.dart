@@ -1,12 +1,15 @@
 import 'package:flutter/material.dart';
+import 'package:halaqaty_mobile/core/quran/recitation_range.dart';
 import 'package:halaqaty_mobile/core/theme/halaqaty_theme.dart';
 import 'package:halaqaty_mobile/features/sessions/data/queue_api_client.dart';
+import 'package:halaqaty_mobile/features/sessions/presentation/recitation_range_fields.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/session_ui_labels.dart';
 
 class QueueGradingPanel extends StatefulWidget {
   const QueueGradingPanel({
     super.key,
     required this.entry,
+    required this.assignedRange,
     required this.gradingRequired,
     required this.lifecycle,
     required this.onComplete,
@@ -14,9 +17,15 @@ class QueueGradingPanel extends StatefulWidget {
   });
 
   final QueueEntry entry;
+
+  /// The round's range, which a completed turn takes unless it is changed.
+  final RecitationRange assignedRange;
   final bool gradingRequired;
   final String lifecycle;
-  final void Function(String? grade, String? notes) onComplete;
+
+  /// The recited range is null when the student recited the round's range.
+  final void Function(
+      String? grade, String? notes, RecitationRange? recitedRange) onComplete;
   final void Function(String? grade, String? notes, bool clearNotes) onCorrect;
 
   @override
@@ -25,6 +34,7 @@ class QueueGradingPanel extends StatefulWidget {
 
 class _QueueGradingPanelState extends State<QueueGradingPanel> {
   late String? _grade = widget.entry.grade;
+  late RecitationRange? _recited = widget.assignedRange;
   late final TextEditingController _notes =
       TextEditingController(text: widget.entry.gradeNotes ?? '');
 
@@ -44,6 +54,7 @@ class _QueueGradingPanelState extends State<QueueGradingPanel> {
         oldWidget.entry.version != widget.entry.version) {
       _grade = widget.entry.grade;
       _notes.text = widget.entry.gradeNotes ?? '';
+      _recited = widget.assignedRange;
     }
   }
 
@@ -69,13 +80,23 @@ class _QueueGradingPanelState extends State<QueueGradingPanel> {
     final hasNoteChange = _notes.text.isNotEmpty ||
         (widget.entry.gradeNotes?.isNotEmpty ?? false);
     final canSave = _completion
-        ? !widget.gradingRequired || _grade != null
+        ? _recited != null && (!widget.gradingRequired || _grade != null)
         : _grade != null || hasNoteChange;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(title, style: Theme.of(context).textTheme.titleSmall),
-        if (!_completion) _VisibleGrade(entry: widget.entry, labels: labels),
+        if (_completion)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: RecitedRangeEditor(
+              key: ValueKey((widget.entry.id, widget.entry.version)),
+              assignedRange: widget.assignedRange,
+              onChanged: (range) => setState(() => _recited = range),
+            ),
+          )
+        else
+          _VisibleGrade(entry: widget.entry, labels: labels),
         const SizedBox(height: 8),
         Wrap(
           spacing: 8,
@@ -127,7 +148,12 @@ class _QueueGradingPanelState extends State<QueueGradingPanel> {
                     ? () {
                         final note = _notes.text.isEmpty ? null : _notes.text;
                         if (_completion) {
-                          widget.onComplete(_grade, note);
+                          widget.onComplete(
+                              _grade,
+                              note,
+                              _recited == widget.assignedRange
+                                  ? null
+                                  : _recited);
                         } else {
                           final clearNotes = note == null &&
                               (widget.entry.gradeNotes?.isNotEmpty ?? false);

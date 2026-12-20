@@ -29,6 +29,30 @@ const _arabicMonths = [
   'ديسمبر',
 ];
 
+const _englishWeekdays = [
+  'Monday',
+  'Tuesday',
+  'Wednesday',
+  'Thursday',
+  'Friday',
+  'Saturday',
+  'Sunday',
+];
+
+const _arabicWeekdays = [
+  'الاثنين',
+  'الثلاثاء',
+  'الأربعاء',
+  'الخميس',
+  'الجمعة',
+  'السبت',
+  'الأحد',
+];
+
+/// Name of [weekday], numbered as in [DateTime.weekday].
+String localizedWeekday(int weekday, bool rtl) =>
+    (rtl ? _arabicWeekdays : _englishWeekdays)[weekday - 1];
+
 /// Name of the 1-based [month] in Arabic when [rtl], otherwise in English.
 String localizedMonthName(int month, bool rtl) =>
     (rtl ? _arabicMonths : _englishMonths)[month - 1];

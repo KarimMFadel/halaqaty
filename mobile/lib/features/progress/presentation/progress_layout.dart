@@ -248,7 +248,8 @@ class _ProgressTabButton extends StatelessWidget {
   }
 }
 
-/// One choice out of a few, side by side or stacked at large text sizes.
+/// One choice out of a few, side by side, or in [largeTextColumns] at large
+/// text sizes.
 class ProgressSegments<T extends Enum> extends StatelessWidget {
   const ProgressSegments({
     super.key,
@@ -257,6 +258,7 @@ class ProgressSegments<T extends Enum> extends StatelessWidget {
     required this.labels,
     required this.selected,
     required this.onSelected,
+    this.largeTextColumns = 1,
   });
 
   /// Names the group for screen readers.
@@ -265,10 +267,11 @@ class ProgressSegments<T extends Enum> extends StatelessWidget {
   final Map<T, String> labels;
   final T selected;
   final ValueChanged<T> onSelected;
+  final int largeTextColumns;
 
   @override
   Widget build(BuildContext context) {
-    final stacked = usesLargeText(context);
+    final columns = usesLargeText(context) ? largeTextColumns : labels.length;
     final buttons = [
       for (final MapEntry(key: value, value: label) in labels.entries)
         _button(context, value, label),
@@ -277,37 +280,42 @@ class ProgressSegments<T extends Enum> extends StatelessWidget {
       container: true,
       explicitChildNodes: true,
       label: name,
-      child: stacked
-          ? Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: 8,
-              children: buttons,
-            )
-          : Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 8,
+        children: [
+          for (var start = 0; start < buttons.length; start += columns)
+            Row(
               spacing: 8,
               children: [
-                for (final button in buttons) Expanded(child: button),
+                for (final button in buttons.skip(start).take(columns))
+                  Expanded(child: button),
               ],
             ),
+        ],
+      ),
     );
   }
 
   Widget _button(BuildContext context, T value, String label) {
     final scheme = Theme.of(context).colorScheme;
     final isSelected = value == selected;
-    return Semantics(
-      inMutuallyExclusiveGroup: true,
-      selected: isSelected,
-      child: OutlinedButton(
-        key: Key('$keyPrefix-${value.name}'),
-        onPressed: () => onSelected(value),
-        style: OutlinedButton.styleFrom(
-          minimumSize: const Size(48, 48),
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-          backgroundColor: isSelected ? scheme.primary : null,
-          foregroundColor: isSelected ? scheme.onPrimary : scheme.onSurface,
+    // Merged, so the selected state is spoken with the button's name.
+    return MergeSemantics(
+      child: Semantics(
+        inMutuallyExclusiveGroup: true,
+        selected: isSelected,
+        child: OutlinedButton(
+          key: Key('$keyPrefix-${value.name}'),
+          onPressed: () => onSelected(value),
+          style: OutlinedButton.styleFrom(
+            minimumSize: const Size(48, 48),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            backgroundColor: isSelected ? scheme.primary : null,
+            foregroundColor: isSelected ? scheme.onPrimary : scheme.onSurface,
+          ),
+          child: Text(label, textAlign: TextAlign.center),
         ),
-        child: Text(label, textAlign: TextAlign.center),
       ),
     );
   }
@@ -381,11 +389,14 @@ class _ProgressLoadSliverState<T> extends State<ProgressLoadSliver<T>> {
       title: isOffline
           ? labels.text('لا يوجد اتصال', 'No connection')
           : labels.text('تعذر تحميل البيانات', 'Could not load data'),
-      hint: isOffline
-          ? labels.text('تحقق من الاتصال وحاول مرة أخرى.',
-              'Check your connection and try again.')
-          : labels.text(
-              'حدث خطأ. حاول مرة أخرى.', 'Something went wrong. Try again.'),
+      hint: switch (failure) {
+        ProgressFailure.network => labels.text(
+            'تحقق من الاتصال وحاول مرة أخرى.',
+            'Check your connection and try again.'),
+        ProgressFailure.rateLimited => labels.tooManyRequests,
+        _ => labels.text(
+            'حدث خطأ. حاول مرة أخرى.', 'Something went wrong. Try again.'),
+      },
       action: FilledButton(
         key: const Key('progressRetry'),
         onPressed: widget.onRetry,
@@ -637,27 +648,41 @@ class ProgressRowIcon extends StatelessWidget {
 
 /// Status shown as an icon with its name, never by color alone.
 class ProgressStatusChip extends StatelessWidget {
-  const ProgressStatusChip(
-      {super.key, required this.icon, required this.label});
+  const ProgressStatusChip({
+    super.key,
+    required this.icon,
+    required this.label,
+    this.isWaiting = false,
+  });
 
   final IconData icon;
   final String label;
 
+  /// Uses the gold fill of something that still needs a decision.
+  final bool isWaiting;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final foreground =
+        isWaiting ? scheme.onSecondaryContainer : scheme.onSurface;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
       decoration: BoxDecoration(
-        color: theme.colorScheme.softFill,
+        color: isWaiting ? scheme.secondaryContainer : scheme.softFill,
         borderRadius: BorderRadius.circular(99),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 14, applyTextScaling: true),
+          Icon(icon, size: 14, applyTextScaling: true, color: foreground),
           const SizedBox(width: 4),
-          Flexible(child: Text(label, style: theme.textTheme.labelMedium)),
+          Flexible(
+            child: Text(label,
+                style:
+                    theme.textTheme.labelMedium?.copyWith(color: foreground)),
+          ),
         ],
       ),
     );

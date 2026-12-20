@@ -46,7 +46,7 @@ The primary power user of Halaqaty.
 
 **Capabilities:**
 
-- Join multiple circles with different teachers
+- Join multiple circles with different teachers, and leave any of them
 - Invite another person to an active circle as a student only
 - Participate in live sessions; join recitation queue
 - Send and receive messages (group and private)
@@ -106,6 +106,7 @@ A trusted member appointed during circle creation or by a circle manager to help
 | Role management | A teacher or supervisor may change another member's role to supervisor or student. Promotion to teacher requires a named invitation accepted by that person. They cannot change their own role or remove the final teacher |
 | Supervisor timing | Can be assigned before session creation, before session start, or during a live session |
 | Teacher count | A circle may have multiple teachers and must always retain at least one |
+| Leaving | Every member may leave a circle. The last teacher first needs a replacement who accepted a teacher invitation, or archives the circle (OQ-067) |
 
 ---
 

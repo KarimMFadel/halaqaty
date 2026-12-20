@@ -1,10 +1,30 @@
+import 'dart:async';
+
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:halaqaty_mobile/core/theme/halaqaty_theme.dart';
+import 'package:halaqaty_mobile/features/attendance/presentation/session_card.dart';
+import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
+import 'package:halaqaty_mobile/features/auth/data/auth_api_client.dart';
+import 'package:halaqaty_mobile/features/circles/application/circle_detail_controller.dart';
+import 'package:halaqaty_mobile/features/circles/data/circle_api_client.dart';
+import 'package:halaqaty_mobile/features/circles/presentation/circle_detail_screen.dart';
+import 'package:halaqaty_mobile/features/progress/application/progress_providers.dart';
 import 'package:halaqaty_mobile/features/scheduling/application/calendar_controller.dart';
 import 'package:halaqaty_mobile/features/scheduling/data/calendar_api_client.dart';
 import 'package:halaqaty_mobile/features/scheduling/presentation/calendar_screen.dart';
+import 'package:halaqaty_mobile/features/sessions/application/session_room_controller.dart';
+import 'package:halaqaty_mobile/features/sessions/presentation/session_room_presence.dart';
+import 'package:halaqaty_mobile/features/sessions/presentation/session_room_screen.dart';
+
+import '../../helpers/fake_excuse_server.dart';
+import '../../helpers/stub_auth_notifier.dart';
+import '../../helpers/fake_session_media.dart';
+import '../../helpers/fake_session_room.dart';
+
+final _entry = find.byWidgetPredicate((widget) => widget is ExcuseEntry);
 
 void main() {
   testWidgets('shows informational overlap details without hiding sessions',
@@ -68,8 +88,10 @@ void main() {
 
     expect(find.text('Tajweed Circle'), findsOneWidget);
     expect(find.text('Hifz Circle'), findsOneWidget);
-    expect(find.bySemanticsLabel('Circle: Tajweed Circle'), findsOneWidget);
-    expect(find.bySemanticsLabel('Circle: Hifz Circle'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('^Circle: Tajweed Circle')),
+        findsOneWidget);
+    expect(
+        find.bySemanticsLabel(RegExp('^Circle: Hifz Circle')), findsOneWidget);
   });
 
   testWidgets('labels completed and cancelled sessions distinctly',
@@ -179,6 +201,142 @@ void main() {
     });
   }
 
+  for (final (state, sessionId, opensRoom) in [
+    ('active', 'live-1', true),
+    ('scheduled', null, false),
+    ('completed', 'ended-1', false),
+    ('cancelled', null, false),
+  ]) {
+    for (final role in ['student', 'supervisor']) {
+      testWidgets('a $state card opens its session to a $role', (tester) async {
+        await tester.pumpWidget(_buildScreen(_calendarDio(
+            [_item(state: state, sessionId: sessionId, role: role)])));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Tajweed Circle'));
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 1));
+        if (opensRoom) {
+          final room =
+              tester.widget<SessionRoomScreen>(find.byType(SessionRoomScreen));
+          expect(room.sessionId, sessionId);
+          expect(room.canStart, isFalse);
+          expect(room.canCorrectAttendance, role == 'supervisor');
+        } else {
+          expect(
+              tester
+                  .widget<CircleDetailScreen>(find.byType(CircleDetailScreen))
+                  .circleId,
+              'circle-1');
+        }
+      });
+    }
+  }
+
+  testWidgets('a live card does not open a second room', (tester) async {
+    await tester.pumpWidget(_buildScreen(
+        _calendarDio([_item(state: 'active', sessionId: 'live-1')]),
+        isInLiveRoom: true));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Tajweed Circle'));
+    await tester.pumpAndSettle();
+    expect(find.byType(SessionRoomScreen), findsNothing);
+    expect(find.byKey(const Key('calendarAlreadyInRoom')), findsOneWidget);
+  });
+
+  for (final (name, item, label) in [
+    ('a planned session', _item(), 'Excuse'),
+    ('a live session', _item(state: 'active', sessionId: 's1'), 'Excuse'),
+    ('a completed session', _item(state: 'completed'), null),
+    ('a cancelled session', _item(state: 'cancelled'), null),
+    ('a planned session of staff', _item(role: 'teacher'), null),
+    ('a request under review', _item(excuse: 'pending'), 'Under review'),
+    (
+      'a completed session with a request',
+      _item(state: 'completed', excuse: 'approved'),
+      'Accepted'
+    ),
+    ('a refused request', _item(excuse: 'rejected'), 'Not accepted'),
+    (
+      'a cancelled session with a request',
+      _item(state: 'cancelled', excuse: 'pending'),
+      'Closed'
+    ),
+  ]) {
+    testWidgets('$name shows ${label ?? 'no excuse entry'}', (tester) async {
+      await tester.pumpWidget(_buildScreen(_calendarDio([item])));
+      await tester.pumpAndSettle();
+      expect(_entry, label == null ? findsNothing : findsOneWidget);
+      if (label == null) return;
+      expect(find.descendant(of: _entry, matching: find.text(label)),
+          findsOneWidget);
+      expect(tester.getSize(_entry).height, greaterThanOrEqualTo(48));
+    });
+  }
+
+  testWidgets('sends an excuse and then shows its status on the card',
+      (tester) async {
+    final excuses = FakeExcuseServer();
+    final dio = _calendarDio(const [], onRequest: (options, handler) {
+      final body = options.path.contains('excuse-requests')
+          ? excuses.answer(options) as Json
+          : {
+              'items': [
+                _item(excuse: excuses.requests.isEmpty ? null : 'pending')
+              ],
+              'warnings': {'warnings': <Json>[]},
+            };
+      handler.resolve(
+          Response<Json>(requestOptions: options, statusCode: 200, data: body));
+    });
+    await tester.pumpWidget(_buildScreen(dio));
+    await tester.pumpAndSettle();
+    await tester.tap(_entry);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('excuseReason')), 'Ill');
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('excuseSend')));
+    await tester.pumpAndSettle();
+    expect(excuses.requests.single['target'],
+        {'schedule_id': 'sched-1', 'original_local_date': '2026-10-06'});
+
+    await tester.tap(find.byKey(const Key('progressBack')));
+    await tester.pumpAndSettle();
+    expect(find.descendant(of: _entry, matching: find.text('Under review')),
+        findsOneWidget);
+  });
+
+  testWidgets('the excuse action is level with the date and adds no row',
+      (tester) async {
+    await tester.pumpWidget(_buildScreen(_calendarDio([
+      _item(),
+      _item(key: 'staff', circleName: 'Other', role: 'teacher'),
+    ])));
+    await tester.pumpAndSettle();
+    double height(String key) =>
+        tester.getSize(find.byKey(Key('calendarItem-$key'))).height;
+    expect(height('sched-1:2026-10-06'), height('staff'));
+    expect(
+        tester.getTopLeft(find.text('Excuse')).dy,
+        moreOrLessEquals(
+            tester.getTopLeft(find.textContaining('18:00').first).dy,
+            epsilon: 4));
+  });
+
+  for (final rtl in [false, true]) {
+    testWidgets('fits 320dp at 200% text, rtl: $rtl', (tester) async {
+      tester.view.physicalSize = const Size(320, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(_buildScreen(
+          _calendarDio([_item(), _item(key: 'two', excuse: 'pending')]),
+          rtl: rtl,
+          textScale: 2));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      if (rtl) expect(find.textContaining('·'), findsNothing);
+    });
+  }
+
   testWidgets('navigates to earlier and later months', (tester) async {
     final requestedMonths = <String>[];
     final dio = _calendarDio([_item()], onRequest: (options, handler) {
@@ -205,8 +363,30 @@ void main() {
   });
 }
 
-Widget _buildScreen(Dio dio, {bool rtl = false}) => ProviderScope(
+Widget _buildScreen(
+  Dio dio, {
+  bool rtl = false,
+  bool isInLiveRoom = false,
+  double textScale = 1,
+}) =>
+    ProviderScope(
       overrides: [
+        dioProvider.overrideWithValue(dio),
+        authControllerProvider.overrideWith(
+            (_) => StubAuthNotifier(initialState: signedInAs('student-1'))),
+        progressCredentialsProvider.overrideWithValue(
+            () async => (token: 'token', sessionId: 'session-1')),
+        isInLiveRoomProvider.overrideWithValue(() => isInLiveRoom),
+        circleDetailProvider
+            .overrideWith((_, __) => Completer<CircleResponse>().future),
+        circleMembersProvider
+            .overrideWith((_, __) => Completer<List<CircleMember>>().future),
+        sessionRoomControllerProvider.overrideWith((_, __) =>
+            fakeRoomController(
+                api: FakeRoomApi(),
+                media: FakeMicrophoneMedia(),
+                permission: FakeMicrophonePermission(),
+                realtime: FakeRoomRealtime())),
         calendarApiClientProvider.overrideWithValue(CalendarApiClient(dio)),
         calendarControllerProvider.overrideWith((ref) => CalendarController(
               ref.watch(calendarApiClientProvider),
@@ -216,9 +396,15 @@ Widget _buildScreen(Dio dio, {bool rtl = false}) => ProviderScope(
             )),
       ],
       child: MaterialApp(
-        home: Directionality(
-          textDirection: rtl ? TextDirection.rtl : TextDirection.ltr,
-          child: const CalendarScreen(),
+        theme: halaqatyLightTheme(),
+        home: const CalendarScreen(),
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context)
+              .copyWith(textScaler: TextScaler.linear(textScale)),
+          child: Directionality(
+            textDirection: rtl ? TextDirection.rtl : TextDirection.ltr,
+            child: child!,
+          ),
         ),
       ),
     );
@@ -254,10 +440,17 @@ Map<String, dynamic> _item({
   String circleName = 'Tajweed Circle',
   String title = 'Circle Session',
   String state = 'scheduled',
+  String? sessionId,
+  String role = 'student',
+  String? excuse,
 }) =>
     {
       'occurrence_key': key,
-      'session_id': null,
+      'session_id': sessionId,
+      'viewer_role': role,
+      'schedule_id': 'sched-1',
+      'original_local_date': '2026-10-06',
+      'excuse_request': excuse == null ? null : {'id': 'r1', 'status': excuse},
       'circle_id': circleId,
       'circle_name': circleName,
       'title': title,

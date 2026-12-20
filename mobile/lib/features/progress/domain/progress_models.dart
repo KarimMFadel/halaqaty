@@ -73,6 +73,8 @@ class Recitation {
     required this.toAyah,
     required this.type,
     required this.completedAt,
+    this.toSurahNameArabic,
+    this.toSurahNameTransliterated,
     this.grade,
     this.notes,
     this.isHidden = false,
@@ -84,6 +86,11 @@ class Recitation {
   final String surahNameArabic;
   final String surahNameTransliterated;
   final int fromAyah;
+
+  /// Set only when the recitation ended in another Surah, which [toAyah]
+  /// then belongs to.
+  final String? toSurahNameArabic;
+  final String? toSurahNameTransliterated;
   final int toAyah;
 
   /// Contract recitation type, labelled by `SessionUiLabels.roundTypeLabel`.
@@ -105,6 +112,9 @@ class Recitation {
         surahNameArabic: json['surah_name_arabic'] as String,
         surahNameTransliterated: json['surah_name_transliterated'] as String,
         fromAyah: json['from_ayah'] as int,
+        toSurahNameArabic: json['to_surah_name_arabic'] as String?,
+        toSurahNameTransliterated:
+            json['to_surah_name_transliterated'] as String?,
         toAyah: json['to_ayah'] as int,
         type: json['type'] as String,
         completedAt: DateTime.parse(json['completed_at'] as String),
@@ -118,6 +128,7 @@ class Recitation {
 class SessionHistoryItem {
   const SessionHistoryItem({
     required this.sessionId,
+    required this.circleId,
     required this.circleName,
     required this.startedAt,
     required this.recitations,
@@ -126,6 +137,7 @@ class SessionHistoryItem {
   });
 
   final String sessionId;
+  final String circleId;
   final String circleName;
   final DateTime startedAt;
   final List<Recitation> recitations;
@@ -139,6 +151,7 @@ class SessionHistoryItem {
     final status = json['attendance_status'] as String?;
     return SessionHistoryItem(
       sessionId: json['session_id'] as String,
+      circleId: json['circle_id'] as String,
       circleName: json['circle_name'] as String,
       startedAt: DateTime.parse(json['started_at'] as String),
       recitations: parseProgressList(json['recitations'], Recitation.fromJson),

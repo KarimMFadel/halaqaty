@@ -101,7 +101,7 @@ func TestRealtimeOutboxProjector_DeliversVersionedRedactedEventsToAuthorizedReci
 	if nextEvents[1]["occurred_at"] != events[0].SourceEventAt.UTC().Format(time.RFC3339Nano) || nextEvents[1]["payload"].(map[string]any)["position"] != float64(2) {
 		t.Fatalf("replay changed captured time or position: %v", nextEvents[1])
 	}
-	surahName, err := repo.SurahName(ctx, 1)
+	surahNames, err := repo.SurahNames(ctx, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -112,7 +112,7 @@ func TestRealtimeOutboxProjector_DeliversVersionedRedactedEventsToAuthorizedReci
 		payload         map[string]any
 	}{
 		{nextEvents[1], events[0], "queue.next_soon", nextStudentID, map[string]any{"session_id": sessionID, "round_id": round.ID, "queue_entry_id": nextEntryID, "position": float64(2), "version": float64(2)}},
-		{selectedEvents[2], events[1], "queue.your_turn", selectedStudentID, map[string]any{"session_id": sessionID, "round_id": round.ID, "queue_entry_id": *advanced.SelectedEntryID, "round_type": "revision", "surah_id": float64(1), "surah_name": surahName, "from_ayah": float64(1), "to_ayah": float64(7), "version": float64(3)}},
+		{selectedEvents[2], events[1], "queue.your_turn", selectedStudentID, map[string]any{"session_id": sessionID, "round_id": round.ID, "queue_entry_id": *advanced.SelectedEntryID, "round_type": "revision", "surah_id": float64(1), "surah_name": surahNames.Transliterated, "from_ayah": float64(1), "to_ayah": float64(7), "version": float64(3)}},
 	} {
 		id := uuid.NewSHA1(uuid.NameSpaceURL, []byte(tc.parent.EventID+"|"+tc.kind+"|"+tc.recipient)).String()
 		want := map[string]any{"type": tc.kind, "event_id": id, "occurred_at": tc.parent.SourceEventAt.UTC().Format(time.RFC3339Nano), "payload": tc.payload}

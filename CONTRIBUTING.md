@@ -184,7 +184,7 @@ For security vulnerabilities, **do not open a public issue**. Email: security@ha
 
 We follow responsible disclosure: we will acknowledge within 48 hours and aim to patch critical issues within 7 days.
 
-See the [Security section in ARCHITECTURE.md](docs/engineering/architecture/ARCHITECTURE.md#6-security--authorization-model) for the current security model.
+See the [Security section in ARCHITECTURE.md](docs/engineering/architecture/ARCHITECTURE.md#6-security-considerations) for the current security model.
 
 ---
 

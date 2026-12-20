@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:halaqaty_mobile/features/attendance/application/excuse_providers.dart';
 import 'package:halaqaty_mobile/features/progress/application/progress_load_controller.dart';
 import 'package:halaqaty_mobile/features/progress/application/progress_providers.dart';
 import 'package:halaqaty_mobile/features/progress/domain/progress_models.dart';
+import 'package:halaqaty_mobile/features/progress/domain/quran_divisions.dart';
+import 'package:halaqaty_mobile/features/progress/presentation/division_list.dart';
 import 'package:halaqaty_mobile/features/progress/presentation/progress_labels.dart';
 import 'package:halaqaty_mobile/features/progress/presentation/progress_layout.dart';
 import 'package:halaqaty_mobile/features/progress/presentation/progress_records.dart';
@@ -58,6 +61,8 @@ class _ProgressTabsScreenState extends ConsumerState<ProgressTabsScreen> {
         if (_scroll.hasClients) _scroll.jumpTo(0);
       },
     );
+    // Like the tabs' data, so that a tab switch does not repeat the look-ups.
+    if (widget.student == null) ref.listen(sessionExcusesProvider, (_, __) {});
     for (final tab in view.openedTabs) {
       _keepLoaded(tab, view);
     }
@@ -79,7 +84,11 @@ class _ProgressTabsScreenState extends ConsumerState<ProgressTabsScreen> {
       slivers: [
         SliverToBoxAdapter(child: widget.filter),
         ...switch (view.tab) {
-          ProgressTab.attendance => [_attendance(view, labels)],
+          ProgressTab.attendance => [
+              if (widget.student == null)
+                SliverToBoxAdapter(child: SessionExcusesFailed(labels: labels)),
+              _attendance(view, labels),
+            ],
           ProgressTab.map => _map(view, controller, labels),
           ProgressTab.recitations => [_recitations(view, labels)],
           ProgressTab.statistics => [
@@ -102,6 +111,10 @@ class _ProgressTabsScreenState extends ConsumerState<ProgressTabsScreen> {
     switch (tab) {
       case ProgressTab.map:
         ref.listen(quranMapProvider(scope), (_, __) {});
+        if (view.mapDivision.level case final level?) {
+          ref.listen(divisionCoverageProvider((scope: scope, level: level)),
+              (_, __) {});
+        }
       case ProgressTab.statistics:
         ref.listen(statisticsProvider(scope), (_, __) {});
       case ProgressTab.attendance || ProgressTab.recitations:
@@ -129,11 +142,12 @@ class _ProgressTabsScreenState extends ConsumerState<ProgressTabsScreen> {
         hint: labels.text('ستظهر الجلسات هنا بعد انتهائها.',
             'Sessions will appear here once they end.'),
       ),
-      rowBuilder: (session) => SessionHistoryCard(
-        key: Key('progressSession-${session.sessionId}'),
-        session: session,
-        labels: labels,
-      ),
+      rowBuilder: (session) {
+        final key = Key('progressSession-${session.sessionId}');
+        return widget.student == null
+            ? MySessionCard(key: key, session: session, labels: labels)
+            : SessionHistoryCard(key: key, session: session, labels: labels);
+      },
     );
   }
 
@@ -191,6 +205,74 @@ class _ProgressTabsScreenState extends ConsumerState<ProgressTabsScreen> {
       );
 
   List<Widget> _map(
+    ProgressView view,
+    ProgressViewController controller,
+    ProgressLabels labels,
+  ) =>
+      [
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: ProgressSegments(
+              name: labels.text('تقسيم الخريطة', 'Map division'),
+              keyPrefix: 'mapDivision',
+              labels: {
+                for (final division in MapDivision.values)
+                  division: switch (division.level) {
+                    null => labels.text('سورة', 'Surah'),
+                    final level => labels.divisionLevel(level),
+                  },
+              },
+              selected: view.mapDivision,
+              onSelected: controller.chooseMapDivision,
+              largeTextColumns: 2,
+            ),
+          ),
+        ),
+        ...switch (view.mapDivision.level) {
+          null => _surahs(view, controller, labels),
+          final level => _divisions(level, view, controller, labels),
+        },
+      ];
+
+  List<Widget> _divisions(
+    DivisionLevel level,
+    ProgressView view,
+    ProgressViewController controller,
+    ProgressLabels labels,
+  ) {
+    final provider = divisionCoverageProvider(
+        (scope: view.scopeOf(ProgressTab.map), level: level));
+    return [
+      SliverToBoxAdapter(
+        child: Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: ProgressSearchField(
+            fieldKey: const Key('divisionSearch'),
+            label: labels.text('ابحث بالرقم', 'Search by number'),
+            query: view.divisionQuery,
+            onChanged: controller.searchDivisions,
+            keyboardType: TextInputType.number,
+          ),
+        ),
+      ),
+      ProgressLoadSliver(
+        key: ValueKey(provider),
+        state: ref.watch(provider),
+        labels: labels,
+        onRetry: ref.read(provider.notifier).load,
+        builder: (pages) => DivisionList(
+          level: level,
+          divisions: pages.single,
+          query: view.divisionQuery,
+          labels: labels,
+          onClearSearch: () => controller.searchDivisions(''),
+        ),
+      ),
+    ];
+  }
+
+  List<Widget> _surahs(
     ProgressView view,
     ProgressViewController controller,
     ProgressLabels labels,

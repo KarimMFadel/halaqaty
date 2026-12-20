@@ -119,6 +119,7 @@ func TestExcuseRequests_RejectInvalidInput(t *testing.T) {
 		{"unknown field", http.MethodPost, excuseCollected, `{"student_id":"x"}`, http.StatusBadRequest, ""},
 		{"malformed circle", http.MethodPost, "/circles/x/excuse-requests", submission(session, "Ill"), http.StatusBadRequest, "circle_id"},
 		{"blank reason", http.MethodPost, excuseCollected, submission(session, "  "), http.StatusUnprocessableEntity, "reason"},
+		{"invisible reason", http.MethodPost, excuseCollected, submission(session, `\u200b\u200f\u2060`), http.StatusUnprocessableEntity, "reason"},
 		{"long reason", http.MethodPost, excuseCollected, submission(session, long), http.StatusUnprocessableEntity, "reason"},
 		{"reason with a null character", http.MethodPost, excuseCollected, submission(session, `a\u0000b`), http.StatusUnprocessableEntity, "reason"},
 		{"no target", http.MethodPost, excuseCollected, submission(`{}`, "Ill"), http.StatusUnprocessableEntity, "target"},

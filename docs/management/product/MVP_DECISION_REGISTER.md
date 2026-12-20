@@ -130,17 +130,17 @@ provider registry, job framework, or new lifecycle end reason.
 
 **F-007 progress calculation (Karim, 2026-12-19):** Each recitation keeps its own grade and original date. The latest recitation represents current performance, earlier ones stay in history, and correcting an old grade does not make that recitation the latest. Completed `test` recitations count in recited-Ayah totals and unique coverage but do not change Surah status. Weeks start on Saturday for everyone, with days and weeks following the student's timezone. Rub', Hizb, and Juz divisions (Medina Mushaf), including well-known Juz names such as Juz Amma, are in scope alongside Ayah ranges.
 
-**F-007 recitation range (Karim, 2026-12-20):** A round may be a Surah, Juz, Hizb, Rub', or any start and end Ayah, also across Surahs; the one-Surah limit is removed. Delivered in the F-007 cycle. The same-day rule of one grade per turn is replaced by the next decision.
+**F-007 recitation range (Karim, 2026-12-20):** A round may be a Surah, Juz, Hizb, Rub', or any start and end Ayah, also across Surahs; the one-Surah limit is removed. Delivered in the F-007 cycle. One grade for the whole turn stays possible; the next decision says how it reaches each Surah.
 
-**F-007 grades per Surah (Karim, 2026-12-20):** The Surah is the basis of grading, so that students, especially those memorizing short Surahs, are encouraged to finish one Surah at a time.
+**F-007 flexible grading, counted per Surah (Karim, 2026-12-20):** Grading must be easy for the teacher or supervisor. They choose the level, and the application works out the Surahs. This organizes the one-grade-per-turn rule; it does not cancel it.
 
-- When a turn covers several Surahs, the teacher or supervisor may grade each Surah, or give one overall grade and change it for chosen Surahs.
-- The overall grade is saved on every covered Surah that has no grade of its own. The screen tells the grader this before saving.
-- A weak grade therefore affects only the Surahs that received it, not automatically the whole Juz.
-- A Surah that spans several Juz, such as Al-Baqarah, is graded as a Surah. Juz boundaries do not affect its grade.
-- An overall grade for a Juz is optional and secondary. It may also be recorded as a Juz grade; how is a design question.
+- **The grader chooses.** One grade may cover everything recited, a Juz, a Hizb, several selected Surahs, or one Surah. Grading every Surah separately is never required.
+- **The choice is recorded.** The application keeps what the grader graded (for example, a Juz), as well as the result for each Surah.
+- **Progress is counted per Surah.** A grade given to a larger part applies to every Surah recited in it, and the grader may change it for chosen Surahs. A weak grade on one Surah does not affect the others.
+- **Changing a larger grade later.** Before saving, the application warns that this will change the Surah grades given earlier.
+- **Partly recited Surahs.** When only part of a Surah was recited, as when a Juz contains part of Al-Baqarah, its grade is preliminary. It is shown with how much of the Surah has been recited, and is not the grade of the whole Surah.
 
-Approved; not built yet. The code still stores one grade per turn.
+Approved; not built yet. The code still stores one grade per turn and counts it for every covered Surah.
 
 **F-007 circle access (Karim, 2026-12-19; supersedes the same-day supervisor-summary and former-teacher limits):** In their own circle, a current teacher (including a substitute added as a teacher) sees everything, including what happened before they joined. A current supervisor sees the same recitations, grades, attendance, statistics, and memorization assessments, but cannot assess memorization. A former teacher or supervisor keeps read-only access to everything that happened in the circle until they left, except private excuse reasons. If either the grade or the note changed after they left, both are withheld and labelled as updated later. Other circles' recitations and the cross-circle map are visible only to the student and the student's current teachers. For people who left before F-007 is released, access ends at their last recorded activity in the circle (a session they created, a turn they resolved, or an audited correction); with no recorded activity, historical access is denied.
 
@@ -280,6 +280,6 @@ retaining each wave as a coherent implementation and review batch.
 | 2026-12-20 | OQ-068 / read receipts | The app received read data without showing it | The sender can open who read a message and when | App screen only. | — |
 | 2026-12-20 | Feature flags | Flags and their endpoint described as existing | Deferred until the first feature that needs a flag | Nothing shipped needs one. | ADR-032 |
 | 2026-12-20 | Backend HTTP library | Echo v4 | Go standard library `net/http` | Matches the built service. | ADR-031 |
-| 2026-12-20 | F-007 grading of ranges across Surahs | One grade per turn, not one per Surah (decided earlier the same day) | Grades are per Surah. An overall grade is optional, fills the Surahs without their own grade, and can be changed for chosen Surahs | Finishing one Surah at a time encourages students, especially with short Surahs. Approved by Karim; not built yet. | ADR-033, to be revised |
+| 2026-12-20 | F-007 grading of ranges across Surahs | One grade per turn; its effect on each Surah was undecided | The grader chooses the level (everything recited, Juz, Hizb, or Surahs) and may change chosen Surahs. The choice is recorded, and progress is counted per Surah. A partly recited Surah gets a preliminary grade | Keeps grading quick for teachers and encourages students to finish one Surah at a time. Approved by Karim; not built yet. | ADR-033, to be revised |
 
 *Any change requires: (1) a new or updated ADR in `../../engineering/architecture/adr/`, (2) an entry in the Amendment Log above, (3) approval from Karim.*

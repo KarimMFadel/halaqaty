@@ -1,6 +1,6 @@
 # ADR-033: Recitation Range Across Surahs
 
-**Status:** Proposed. Karim decided the product rule on 2026-12-20. The design passed its attack review and is built, but not released. Later the same day Karim replaced the single grade per turn with grades per Surah (see the [decision register](../../../management/product/MVP_DECISION_REGISTER.md)). The grading parts of this ADR, mainly decision points 4, 6, and 9, must be revised before it is accepted.
+**Status:** Proposed. Karim decided the product rule on 2026-12-20. The design passed its attack review and is built, but not released. Later the same day Karim decided that the grader chooses the grading level and progress is counted per Surah (see the [decision register](../../../management/product/MVP_DECISION_REGISTER.md)). The grading parts of this ADR, mainly decision points 4, 6, and 9, must be revised before it is accepted.
 **Date:** 2026-12-20
 **Decider:** Karim (product owner)
 
@@ -45,7 +45,7 @@ An F-003 round stores one `surah_id` with `from_ayah` and `to_ayah`, so a teache
 
 The lead session is asking these. The first one changes the grading rules above.
 
-1. **Answered 2026-12-20:** grades are per Surah, so a weak grade affects only the Surahs that received it. Still to design: how Surah grades and an optional Juz grade are stored, corrected, and kept in history. Until that is built, the split carries the turn's single grade to every Surah.
+1. **Answered 2026-12-20:** the grader chooses the level, the choice is recorded, and progress is counted per Surah, so a weak grade on one Surah does not affect the others. A partly recited Surah gets a preliminary grade. Still to design: how both levels are stored, corrected, and kept in history. Until that is built, the split carries the turn's single grade to every Surah.
 2. Whether a wrongly recorded range can be corrected later. Until decided, it cannot; a later correction would update the same row.
 3. That progress covers only what the student recited when they stop early.
 

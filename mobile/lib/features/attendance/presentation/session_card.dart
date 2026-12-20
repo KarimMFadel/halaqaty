@@ -65,10 +65,28 @@ class SessionCard extends StatelessWidget {
     );
   }
 
-  static Widget _line(Widget start, Widget end) => Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: 8,
-        children: [Expanded(child: start), end],
+  /// A long [end] wraps instead of squeezing [start] out, or goes below it
+  /// where words would break.
+  static Widget _line(Widget start, Widget end) => LayoutBuilder(
+        builder: (context, constraints) => constraints.maxWidth <
+                MediaQuery.textScalerOf(context).scale(200)
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: 4,
+                children: [start, end],
+              )
+            : Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: 8,
+                children: [
+                  Expanded(child: start),
+                  ConstrainedBox(
+                    constraints:
+                        BoxConstraints(maxWidth: constraints.maxWidth * 0.6),
+                    child: end,
+                  ),
+                ],
+              ),
       );
 }
 
@@ -84,6 +102,7 @@ class ExcuseEntry extends StatelessWidget {
     required this.session,
     required this.labels,
     required this.onOpen,
+    this.isBesideAttendance = false,
   });
 
   /// Null before the student sends one.
@@ -93,6 +112,10 @@ class ExcuseEntry extends StatelessWidget {
   final String session;
   final ProgressLabels labels;
   final VoidCallback onOpen;
+
+  /// Whether the card's status is an attendance, which the excuse's own status
+  /// could be mistaken for.
+  final bool isBesideAttendance;
 
   @override
   Widget build(BuildContext context) {
@@ -116,7 +139,13 @@ class ExcuseEntry extends StatelessWidget {
                   style: theme.textTheme.labelMedium
                       ?.copyWith(color: theme.colorScheme.primary),
                 ),
-              final excuse => ExcuseChip(excuse: excuse, labels: labels),
+              final excuse => ExcuseChip(
+                  excuse: excuse,
+                  labels: labels,
+                  label: isBesideAttendance
+                      ? labels.excuseBesideAttendance(excuse)
+                      : null,
+                ),
             },
           ),
         ),
@@ -127,15 +156,23 @@ class ExcuseEntry extends StatelessWidget {
 
 /// Where a request stands.
 class ExcuseChip extends StatelessWidget {
-  const ExcuseChip({super.key, required this.excuse, required this.labels});
+  const ExcuseChip({
+    super.key,
+    required this.excuse,
+    required this.labels,
+    this.label,
+  });
 
   final ExcuseSummary excuse;
   final ProgressLabels labels;
+
+  /// Replaces the plain status.
+  final String? label;
 
   @override
   Widget build(BuildContext context) {
     final chip = labels.excuseChip(excuse);
     return ProgressStatusChip(
-        icon: chip.icon, label: chip.label, isWaiting: chip.isWaiting);
+        icon: chip.icon, label: label ?? chip.label, isWaiting: chip.isWaiting);
   }
 }

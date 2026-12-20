@@ -104,7 +104,7 @@
 - [X] T054 [P] [EXC] Write failing Flutter tests for the excuse form, review screen, calendar action, and named attendance rows under `mobile/test/widget/`
 - [X] T055 [EXC] Build the excuse form and review screens in `mobile/lib/features/attendance/`, with calendar, circle, and notification entries
 - [X] T056 [EXC] Open attendance correction to supervisors and show names and session dates in `mobile/lib/features/attendance/` and `mobile/lib/features/circles/`
-  - Evidence for T054–T056, 2026-12-20: the full `flutter test test` run passes (1,325 tests) and `flutter analyze` is clean. The excuse tests are in `mobile/test/widget/attendance/`, and the fake-backed journey is `mobile/integration_test/excuse_flow_test.dart`.
+  - Evidence for T054–T056, 2026-12-20: the full `flutter test test` run passes (1,354 tests) and `flutter analyze` is clean. The excuse tests are in `mobile/test/widget/attendance/`, and the fake-backed journey is `mobile/integration_test/excuse_flow_test.dart`.
   - The server refuses a reason without a visible character, and the app applies the same rule in `mobile/lib/features/attendance/domain/excuse_reason.dart`.
   - Not run: checks on a device or emulator, and the journey against a real backend. They belong to T065 and T066.
 

@@ -99,8 +99,9 @@ final excuseTabProvider =
 });
 
 /// The student's requests for the sessions in My Progress, by session.
-final sessionExcusesProvider = StateNotifierProvider.autoDispose<
-    SessionExcusesController, Map<String, ExcuseSummary?>>((ref) {
+final sessionExcusesProvider =
+    StateNotifierProvider.autoDispose<SessionExcusesController, SessionExcuses>(
+        (ref) {
   final request = ref.watch(signedInRequestProvider);
   final api = ref.watch(excuseApiClientProvider);
   return SessionExcusesController(

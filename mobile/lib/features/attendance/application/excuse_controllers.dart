@@ -212,49 +212,114 @@ class ExcuseReviewController extends StateNotifier<ExcuseReviewState> {
 }
 
 /// The student's requests for the sessions on screen, without their reasons.
-///
-/// A missing key is a session not looked up yet, and null is one without a
-/// request. A failed look-up also counts as none, because the excuse screen
-/// looks again before it offers the form.
-class SessionExcusesController
-    extends StateNotifier<Map<String, ExcuseSummary?>> {
+class SessionExcuses {
+  const SessionExcuses({this.known = const {}, this.hasFailure = false});
+
+  /// By session. Null is a session without a request, and a missing key is one
+  /// whose request is unknown: not looked up yet, or the look-up failed.
+  final Map<String, ExcuseSummary?> known;
+
+  /// Whether some look-ups wait for [SessionExcusesController.retry].
+  final bool hasFailure;
+}
+
+class SessionExcusesController extends StateNotifier<SessionExcuses> {
   SessionExcusesController({
     required Future<bool> Function(String circleId) hasAny,
     required Future<ExcuseRequest?> Function(ExcuseOccurrence occurrence) find,
   })  : _hasAny = hasAny,
         _find = find,
-        super(const {});
+        super(const SessionExcuses());
 
   final Future<bool> Function(String circleId) _hasAny;
   final Future<ExcuseRequest?> Function(ExcuseOccurrence occurrence) _find;
   final _requested = <String>{};
   final _hasAnyByCircle = <String, Future<bool>>{};
 
+  /// Failed or postponed look-ups, by session.
+  final _waiting = <String, ExcuseOccurrence>{};
+
+  /// Set while the server cannot answer, so that new rows do not add requests.
+  bool _isPaused = false;
+  bool _isRetrying = false;
+
   /// Looks up a session the first time it is shown. Most students have no
   /// requests, so a circle without any costs one request, not one per session.
   Future<void> lookUpOnce(ExcuseOccurrence occurrence) async {
     if (!_requested.add(occurrence.sessionId!)) return;
-    final circleId = occurrence.circleId;
-    await _store(occurrence, () async {
-      final hasAny = _hasAnyByCircle[circleId] ??= _hasAny(circleId);
-      return await hasAny ? _find(occurrence) : null;
-    });
+    if (_isPaused) {
+      _waiting[occurrence.sessionId!] = occurrence;
+      return;
+    }
+    if (_stops(await _lookUp(occurrence))) _isPaused = true;
   }
 
   /// Looks up a session again after its excuse was open.
-  Future<void> refresh(ExcuseOccurrence occurrence) =>
-      _store(occurrence, () => _find(occurrence));
+  Future<void> refresh(ExcuseOccurrence occurrence) async {
+    // The student may just have sent their first request in the circle.
+    _hasAnyByCircle.remove(occurrence.circleId);
+    await _store(occurrence, () => _find(occurrence));
+  }
 
-  Future<void> _store(ExcuseOccurrence occurrence,
+  /// Repeats the failed look-ups one at a time, until the server stops
+  /// answering again.
+  Future<void> retry() async {
+    if (_isRetrying) return;
+    _isRetrying = true;
+    for (final occurrence in [..._waiting.values]) {
+      _isPaused = _stops(await _lookUp(occurrence));
+      if (_isPaused || !mounted) break;
+    }
+    _isRetrying = false;
+  }
+
+  static bool _stops(ExcuseFailure? failure) =>
+      failure == ExcuseFailure.network || failure == ExcuseFailure.rateLimited;
+
+  Future<ExcuseFailure?> _lookUp(ExcuseOccurrence occurrence) => _store(
+      occurrence,
+      () async =>
+          await _hasAnyIn(occurrence.circleId) ? _find(occurrence) : null);
+
+  Future<bool> _hasAnyIn(String circleId) async {
+    final answer = _hasAnyByCircle[circleId] ??= _hasAny(circleId);
+    try {
+      return await answer;
+    } catch (_) {
+      // Only an answer is worth keeping.
+      if (identical(_hasAnyByCircle[circleId], answer)) {
+        _hasAnyByCircle.remove(circleId);
+      }
+      rethrow;
+    }
+  }
+
+  Future<ExcuseFailure?> _store(ExcuseOccurrence occurrence,
       Future<ExcuseRequest?> Function() lookUp) async {
     final sessionId = occurrence.sessionId!;
     ExcuseSummary? summary;
+    ExcuseFailure? failure;
     try {
       summary = (await lookUp())?.summary;
-    } catch (_) {
-      // Quiet on purpose: see the class comment.
-      if (mounted) summary = state[sessionId];
+    } catch (error) {
+      failure = excuseFailureOf(error);
     }
-    if (mounted) state = {...state, sessionId: summary};
+    if (!mounted) return failure;
+    final known = {...state.known};
+    switch (failure) {
+      case null:
+        _waiting.remove(sessionId);
+        known[sessionId] = summary;
+      case ExcuseFailure.forbidden || ExcuseFailure.missing:
+        // No access, so neither an old status nor a retry helps.
+        _waiting.remove(sessionId);
+        known.remove(sessionId);
+      default:
+        _waiting[sessionId] = occurrence;
+        // A known request stays, but "none" may no longer be true.
+        if (known[sessionId] == null) known.remove(sessionId);
+    }
+    state = SessionExcuses(known: known, hasFailure: _waiting.isNotEmpty);
+    return failure;
   }
 }

@@ -17,7 +17,7 @@ Tests move the clock by setting `deleted_at` and `erase_after`, never by waiting
 | CQ1 | Student deletes after reauthentication | All devices lose access; date is closure + 30 days; data unchanged |
 | CQ2 | Missing confirmation, stale, future, or missing `auth_time` | `400` or `401`; nothing changes |
 | CQ3 | Closing while present in a live session, in any circle | `409`; nothing changes |
-| CQ4 | Member list, search, roster, queue, reminders, private message, and capacity with a closed student | Absent, not reachable, and not counted; history keeps the display name |
+| CQ4 | Member list, search, roster, queue, reminders, private message, and capacity with a closed student | Absent, not reachable, and not counted; history keeps the display name until erasure |
 | CQ5 | Deactivate, move one year, run the worker | Nothing erased; Firebase is never called |
 | CQ6 | New sign-in to a deactivated account | Restored, with a session |
 | CQ7 | Session request with a token from before the closure | Refused; still closed |
@@ -40,4 +40,9 @@ Tests move the clock by setting `deleted_at` and `erase_after`, never by waiting
 | CQ24 | Owner or staff closure before the gate opens | `409`, as today |
 | CQ25 | Logs, metrics, audit, and push text for every case | No email, name, token, message, or circle name |
 | CQ26 | Full mobile journey in Arabic and English, large text, screen reader | Date, kept data, and choices are clear; nothing is said to be deleted early |
-| CQ27 | Restore a backup taken before an erasure | The erased account is erased again before opening |
+| CQ27 | Restore a backup taken before an erasure | The erased account is erased again before opening, with the same answer about the name |
+| CQ28 | A person who graded others deletes without answering the name question; a person who graded nobody deletes | `400`, nothing changes; no question |
+| CQ29 | Erasure after agreeing | Students still see the display name; nothing else in FR-045 remains |
+| CQ30 | Erasure after refusing, for a student, and for an old closed account | "Deleted user" everywhere; no user ID in any response; absent from staff lists; the notes they wrote remain; notes about them are gone |
+| CQ31 | Register with a token checked just before the identity was deleted | Refused; no account is created |
+| CQ32 | Sign-up in Arabic and English | The notice about a teacher's name is shown before submitting |

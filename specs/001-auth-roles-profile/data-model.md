@@ -49,7 +49,8 @@ Proposed in [ADR-035](../../docs/engineering/architecture/adr/ADR-035-account-cl
 | `deleted_at` | existing | Access is closed since this time. Null when open |
 | `erase_after` | `TIMESTAMPTZ NULL` | Erasure date. Set only for deletion |
 | `erased_at` | `TIMESTAMPTZ NULL` | Database erasure finished |
-| `deleted_firebase_uid_hash` | existing | Now written at erasure, not at closure |
+| `keep_name` | `BOOLEAN NOT NULL DEFAULT FALSE` | The person agreed to leave their display name. Set only at deletion, reset on restore |
+| `deleted_firebase_uid_hash` | dropped | A digest can link back to the person |
 
 | State | `deleted_at` | `erase_after` | `erased_at` |
 |---|---|---|---|
@@ -100,19 +101,24 @@ A pending row is **valid** only while all of these hold: `expires_at` is in the 
 | Data | At erasure |
 |---|---|
 | `users.email`, `firebase_uid` | Null. The UID is cleared after Firebase removal |
-| `profiles`: full name, country, phone, bio, avatar reference, completion, language, time zone | Null or default |
-| `profiles.display_name` | Kept |
+| `profiles` | Row deleted. With `keep_name`, keep `display_name` and set the rest to null or default |
 | Excuse reasons | Null, by the new trigger on `erased_at` |
 | Own messages and uploads | As above |
 | `notifications`, attempts, and `notification_preferences` of the person | Deleted |
 | Pending `circle_invitations` to or from the person | `revoked` |
 | Pending transfers to or from the person | `cancelled` |
 | `user_sessions`, `device_tokens` | Already removed at closure |
-| Recitation, grades, notes by staff, assessments, attendance, correction reasons, staff periods, circle text | Kept |
+| Notes about the person in `memorization_progress`, `recitation_queue_entries`, and `recitation_grade_changes` | Null, unless `keep_name` |
+| `attendance_corrections.reason` about the person | Null, unless `keep_name` |
+| Recitation, grades, assessments, attendance, staff periods, circle text | Kept, with the random user ID only |
+| Notes and correction reasons the person wrote about others | Kept |
 | `message_reads`, moderation audits, idempotency rows | Kept, if T126 confirms that they hold no personal text |
 
 ### Triggers and constraints
 
+- `attendance_corrections.reason` becomes nullable. Null means erased; new corrections still need a reason.
+- Add `recitation_grade_changes.notes_erased BOOLEAN NOT NULL DEFAULT FALSE`. `ck_recitation_grade_changes_differs` accepts equal values when it is true.
+- If ADR-034 adds note columns before this migration, they follow the same rule.
 - Drop `trg_erase_closed_account_excuse_reasons` and its function. Add `trg_erase_account_excuse_reasons` on `erased_at`.
 - `trg_remove_closed_account_device_tokens` is unchanged.
 - `ck_notifications_type` and `ck_notifications_source_ref_type` gain the two transfer types and `ownership_transfer`.
@@ -120,5 +126,6 @@ A pending row is **valid** only while all of these hold: `expires_at` is in the 
 ### Migration rules
 
 - Existing closed accounts get `erase_after = deleted_at` and no `erased_at`. They cannot be restored, and the worker finishes them.
-- The worker keeps an existing identity hash when the UID is already null.
+- Their `keep_name` is false, so their display name is erased too.
+- Dropping the digest is safe for closed accounts: the Firebase identity is gone, or the UID is still stored.
 - The down migration refuses to run while any closed account, transfer row, or transfer notification exists.

@@ -37,6 +37,7 @@ Karim approved three changes. The decision register holds the rules (OQ-056 and 
 
 - Personal data and the Firebase identity are erased 30 days after closure instead of at once, and the person can reactivate the account before then.
 - Deactivation is a separate choice with no time limit and no erasure.
+- Final erasure also removes the display name, messages, sent files, and what staff wrote about the person. A person who graded others may choose to leave their display name. ADR-035 settles the Firebase UID digest, stable user IDs, logs, and backups.
 - A manager settles every owned active circle by an accepted ownership transfer or by archiving it. This replaces the 2026-11-29 supervisor selection.
 
 The design is in [ADR-035](ADR-035-account-closure-states-and-circle-transfer.md) (proposed). It is not implemented, so the immediate erasure above describes the running system and manager closure stays disabled.

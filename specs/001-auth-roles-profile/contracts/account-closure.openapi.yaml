@@ -118,12 +118,13 @@ paths:
         Replaces immediate erasure and supervisor_handoffs. Needs Firebase
         reauthentication within five minutes. Archives the listed circles,
         notifies their members, and closes the account in one transaction.
+        Returns 400 when ask_keep_name is true and keep_name is missing.
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/CloseAccountRequest'
+              $ref: '#/components/schemas/DeleteAccountRequest'
       responses:
         '202':
           description: Account closed and waiting for erasure
@@ -184,7 +185,7 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [available, in_live_session, owned_circles]
+                required: [available, in_live_session, ask_keep_name, owned_circles]
                 additionalProperties: false
                 properties:
                   available:
@@ -192,6 +193,9 @@ paths:
                     description: False while closure is not enabled for this account's roles.
                   in_live_session:
                     type: boolean
+                  ask_keep_name:
+                    type: boolean
+                    description: True when the person graded, assessed, or wrote a note on another person's record.
                   owned_circles:
                     type: array
                     items:
@@ -392,6 +396,26 @@ components:
           items:
             type: string
             format: uuid
+    DeleteAccountRequest:
+      type: object
+      required: [confirm, archive_circle_ids]
+      additionalProperties: false
+      properties:
+        confirm:
+          type: boolean
+          enum: [true]
+        archive_circle_ids:
+          type: array
+          uniqueItems: true
+          description: Exactly the active circles the person still owns. Empty when there are none.
+          items:
+            type: string
+            format: uuid
+        keep_name:
+          type: boolean
+          description: |
+            The answer to the name question. Required when ask_keep_name is
+            true, and stored as false otherwise.
     OwnedCircle:
       type: object
       required: [circle_id, name, has_active_session]

@@ -462,11 +462,11 @@ Applies to every user. Owners settle their circles first (T-22). Approved 2026-1
 
 1. Profile → "Deactivate or delete account" → choose one.
    - **Deactivate:** no time limit, nothing is erased.
-   - **Delete:** the app shows what is erased, what is kept, and the date, 30 days later.
+   - **Delete:** the app shows what is erased, what is kept, and the date, 30 days later. A person who graded others is also asked whether their name may stay on their students' records.
 2. Enters the password and confirms. Access ends on every device. Not possible while in a live session.
-3. While closed, the person is absent from member lists and search. Old history keeps their display name.
+3. While closed, the person is absent from member lists and search. Old history keeps their display name until erasure.
 4. **Return:** signing in restores a deactivated account. After a delete request, the app shows the date and asks: "Restore account" or "Sign out".
-5. **System:** After the date, personal data and the person's messages and voice notes are erased. Recitation and attendance history stays with the display name.
+5. **System:** After the date, personal data and the person's messages and voice notes are erased. Recitation and attendance history stays under "deleted user", or under the teacher's name if they chose to leave it.
 
 **Decision from MVP Register:** OQ-056.
 

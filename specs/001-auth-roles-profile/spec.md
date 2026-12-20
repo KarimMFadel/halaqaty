@@ -36,7 +36,10 @@ Karim's decisions, recorded in OQ-006 and OQ-056:
 
 - Q: Which feature owns this work? → A: F-001, as an amendment.
 - Q: What can a person choose? → A: Deactivate (paused with no time limit, nothing erased) or delete (30 days to change their mind, then erasure). Uninstalling the app changes nothing.
-- Q: What happens to chat messages after final deletion? → A: The person's messages and attachments, including voice notes, are erased in circles and private chats. Recitation, grade, and attendance history stays with the display name.
+- Q: What happens to chat messages after final deletion? → A: The person's messages and attachments, including voice notes, are erased in circles and private chats.
+- Q: What identity stays on recitation, grade, and attendance history after final deletion? → A: None. The display name is erased too, and the person appears as "deleted user". This replaces the 2026-09-26 answer.
+- Q: What about a teacher's name, which is part of the isnad? → A: The app asks at deletion whether the name may stay, says why, and explains it at sign-up.
+- Q: What happens to notes? → A: Notes a deleted teacher wrote stay with their students. Notes staff wrote about a deleted student are erased, unless that person also taught others and left their name.
 - Q: What do members see while an account is closed? → A: The person disappears from member lists and search. Older history keeps the display name. Nobody is told that the account was closed.
 - Q: How long does a transfer request wait? → A: 7 days. The owner can cancel it earlier.
 - Q: What does a returning owner get back? → A: Their membership as an ordinary teacher. A transferred circle stays with its new owner, and an archived circle stays archived.
@@ -50,6 +53,8 @@ Derived from existing decisions, without a new question:
 - One acceptance covers both ownership and the teacher role. A supervisor who accepts becomes a teacher, and the app says so before they accept (OQ-036).
 - A teacher or supervisor who owns no active circle has nothing to settle. The circle keeps its owner, who is always a teacher.
 - Circles marked for archiving are archived together with the closure, not before, so a person who changes their mind loses nothing.
+- The question about the name is for anyone whose grade, note, or assessment is on another person's record, whatever their role today.
+- An attendance-correction reason follows the same rule as a note.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -186,11 +191,13 @@ As a person who asked for deletion, my personal data is really erased after the 
 
 **Acceptance Scenarios**:
 
-1. **Given** the erasure date has passed, **When** the job runs, **Then** the personal data listed in FR-045 is erased, and recitation, grade, and attendance history remains with the display name.
+1. **Given** the erasure date has passed, **When** the job runs, **Then** the personal data listed in FR-045 is erased, and recitation, grade, and attendance history remains under "deleted user".
 2. **Given** the person sent messages or voice notes, **When** erasure completes, **Then** their text and files no longer exist, and the conversation shows them as it shows any deleted message.
 3. **Given** the identity provider or file storage is unavailable, **When** the job runs, **Then** the remaining steps are retried and the account stays closed.
 4. **Given** one account fails repeatedly, **When** the job runs, **Then** other due accounts are still erased and the overdue account is visible to the operator.
-5. **Given** erasure is complete, **When** the person signs up again with the same email, **Then** they get a new, empty account with no link to the old one.
+5. **Given** a person who graded others agreed to leave their name, **When** erasure completes, **Then** their students still see that name on their grades and notes, and every other personal item is erased.
+6. **Given** a person who graded others did not agree, **When** erasure completes, **Then** their students keep the grades and notes, given by "deleted user".
+7. **Given** erasure is complete, **When** the person signs up again with the same email, **Then** they get a new, empty account with no link to the old one.
 
 ---
 
@@ -205,7 +212,9 @@ As a person who asked for deletion, my personal data is really erased after the 
 - A deleted account must not be able to create a new backend session using an old token, even if Firebase identity removal is delayed or fails.
 - Retained teaching, chat, and recitation history must remain accessible only to users who were already authorized for that history.
 - Recitation, grade, attendance, and correction records written by or about the person remain after erasure. Their own chat messages and attachments do not.
-- Text written by staff about the person, such as grade notes and correction reasons, is kept.
+- A circle's name and description, and other people's messages, are kept even if they mention the person.
+- A person who leaves their name and later wants it removed must use the support contact in the privacy policy.
+- A restored account forgets the earlier answer about the name. The question is asked again at the next deletion.
 - A student who returns keeps their place even if the circle is full. New joins are refused until the count falls below capacity.
 - A closed account does not count toward circle capacity and is not added to new attendance rosters, queues, or reminders.
 - A person removed from a circle while closed is not returned to it.
@@ -255,7 +264,7 @@ FR-014 to FR-021 are rewritten here. The 2026-09-26 versions describe the runnin
 **While closed**
 
 - **FR-025**: A closed account MUST be absent from member lists, people search, transfer recipients, new rosters, queues, reminders, and notifications, and MUST NOT count toward capacity.
-- **FR-026**: Existing history MUST keep the display name. The app MUST NOT tell members that an account was closed.
+- **FR-026**: Until erasure, existing history MUST keep the display name. The app MUST NOT tell members that an account was closed.
 - **FR-027**: Nobody may send a private message to a closed account. Existing conversations stay readable for the other person under the F-004 rules.
 
 **Returning**
@@ -286,7 +295,7 @@ FR-014 to FR-021 are rewritten here. The 2026-09-26 versions describe the runnin
 
 **Erasure**
 
-- **FR-045**: After the erasure date, the system MUST erase: email, full name, country, phone, bio, avatar reference, time zone and language choice, excuse reasons, notification history and preferences, pending invitations and transfer requests, the text of the person's messages, the files and file names of their uploads, and the sign-in identity. The display name and attendance-correction reasons remain.
+- **FR-045**: After the erasure date, the system MUST erase: email, full name, country, phone, bio, avatar reference, time zone and language choice, excuse reasons, notification history and preferences, pending invitations and transfer requests, the text of the person's messages, the files and file names of their uploads, and the sign-in identity. It MUST also erase the display name, recitation notes about the person, and attendance-correction reasons about the person, unless FR-055 applies.
 - **FR-046**: Erased message text and files MUST NOT be recoverable through the app, the API, search, reply previews, or stored file versions.
 - **FR-047**: Each erasure step MUST be repeatable and MUST be retried until it succeeds. A failure in one account MUST NOT delay others. The account stays closed throughout.
 - **FR-048**: Erasure MUST NOT touch a deactivated, restored, or open account.
@@ -296,6 +305,15 @@ FR-014 to FR-021 are rewritten here. The 2026-09-26 versions describe the runnin
 - **FR-052**: Accounts closed before this amendment MUST be treated as past their erasure date.
 - **FR-053**: After a database restore, due erasures MUST run before the service accepts users. Accounts erased after the backup was taken MUST be erased again.
 
+**Identity after erasure**
+
+- **FR-054**: When a person whose grade, note, or assessment is on another person's record deletes their account, the app MUST ask whether their display name may stay. It MUST explain the isnad reason and what stays, with no answer preselected. Deletion MUST NOT depend on the answer, and the request MUST be refused if the answer is missing.
+- **FR-055**: If they agree, only the display name and staff notes and correction reasons about them stay. Everything else in FR-045 is erased.
+- **FR-056**: In every other case, including accounts closed before this amendment, the person MUST appear as "deleted user". Their former user ID MUST NOT be returned by the API, and they MUST NOT appear in per-student lists or pages.
+- **FR-057**: Grades, notes, and correction reasons that the erased person wrote about others MUST stay on those people's records.
+- **FR-058**: No stored digest of the sign-in identity may remain after erasure.
+- **FR-059**: Sign-up MUST say that a person who teaches may be asked to leave their name on their students' records, and why. This notice does not replace the question in FR-054.
+
 ### Key Entities *(include if feature involves data)*
 
 - **User**: Authenticated account identity with Firebase UID, email, status, and audit timestamps.
@@ -304,7 +322,7 @@ FR-014 to FR-021 are rewritten here. The 2026-09-26 versions describe the runnin
 - **UserSession**: Backend session activity record used for inactivity timeout enforcement, including last_activity_at and revoked_at.
 - **Account state**: One of open, deactivated, waiting for erasure (with a date), or erased.
 - **Circle ownership transfer**: A request from a circle's owner to one teacher or supervisor. It is pending, accepted, refused, cancelled, or expired.
-- **Erased account record**: A reference with a display name, kept only so that history stays attributable. It can never sign in.
+- **Erased account record**: A random reference that holds history together. It has a display name only if the person chose to leave it. It can never sign in.
 
 ## Success Criteria *(mandatory)*
 
@@ -318,7 +336,7 @@ FR-014 to FR-021 are rewritten here. The 2026-09-26 versions describe the runnin
 - **SC-006**: In acceptance tests, every refused closure leaves all accounts, circles, transfers, and notices unchanged.
 - **SC-007**: An account restored on day 29 matches its state before closure in every item of FR-032.
 - **SC-008**: With all services available, every due account is fully erased within 24 hours of its erasure date, and none before it.
-- **SC-009**: After erasure, a search of every user-linked stored field finds none of the test person's email, name fields other than display name, phone, message text, file names, or excuse reasons.
+- **SC-009**: After erasure, a search of every user-linked stored field finds none of the test person's email, names, phone, message text, file names, excuse reasons, staff notes about them, or identity digest. If they left their name, only the items in FR-055 are found.
 - **SC-010**: 100 concurrent runs each of closure against session start, membership change, transfer acceptance, restore, and another owner's closure end without a hang or a mixed state.
 - **SC-011**: An owner can see what blocks closure, and act on it, without leaving the closure flow.
 
@@ -328,9 +346,9 @@ These are outside this implementation and must be complete before a public store
 
 - **RC-001 (Google Play)**: A public web page where a person can ask for deletion without the app, named in the Data safety form. Deferred by Karim on 2026-12-20.
 - **RC-002 (App Store)**: A confirmation to the person when erasure completes. This needs an email service and an ADR.
-- **RC-003 (both)**: A published privacy policy that lists what is erased, what is kept and why, the 30 days, and how long backups keep data. Monthly database backups are kept for 12 months today, so Karim must decide whether to shorten that or disclose it.
+- **RC-003 (both)**: A published privacy policy that lists what is erased, what is kept and why, the 30 days, the isnad choice, and how long backups and logs keep data. It must not call the remaining history anonymous. Monthly database backups are kept for 12 months today and archived logs have no limit, so Karim must decide both periods. It also needs a contact for removing a name that was left.
 - **RC-004 (App Store)**: When Sign in with Apple is added, erasure must also revoke the person's Apple tokens.
-- **RC-005 (both)**: The retained display name, staff notes, and correction reasons are a known review risk. Karim must confirm the published justification before submission.
+- **RC-005 (both)**: A name left by choice, notes written by a deleted teacher, and history without a name are a known review risk. Karim must confirm the published justification before submission.
 
 ## Assumptions
 

@@ -55,9 +55,12 @@
 | Archive inside the closing transaction | A person who stops half way has lost nothing, since archiving cannot be undone | Archiving each circle as it is chosen |
 | Two-step user lock | Removes the deadlock without weakening the admission guard | Locking circles before users, which conflicts with membership changes |
 | Durable rows as the retry queue | Each unfinished step is visible in a column | A job table |
+| Erase the display name, and ask people who taught | Karim's rule: history without identity, while protecting the isnad by choice | Keeping every display name; erasing every teacher's name |
+| Remove the UID digest and clear the UID one run later | The digest can be linked to a person | Keeping the digest; a salted digest, which still links |
+| Keep the random user ID but stop returning it | History needs one reference. The ID means nothing without a backup | Changing about 35 foreign keys |
 | Delete every file version | F-004 deletion only hides a file behind a marker | Relying on the marker |
 | No new flag for owner closure | ADR-032 defers flags. Leaving it unwired is today's method | An environment variable |
 
-**Store rules.** Both pages were read on 2026-12-20. Apple accepts a delay when the person is told how long it takes, rejects deactivation as the only choice, and expects shared content to be deleted. Google Play requires a path in the app and a web link, and allows retention for security, fraud prevention, or regulation when disclosed. Neither gives a maximum number of days. This is not legal advice.
+**Store rules.** Both pages were read on 2026-12-20. Apple accepts a delay when the person is told how long it takes, rejects deactivation as the only choice, and expects shared content to be deleted. Google Play requires a path in the app and a web link, and allows retention for security, fraud prevention, or regulation when disclosed. Google Play treats data as anonymous only when it can no longer be associated with a person. Apple does not mention anonymized records, and neither store mentions isnad. Neither gives a maximum number of days. This is not legal advice.
 
 **Not proved yet.** The lock design comes from reading the code and PostgreSQL's lock rules. T113 must first reproduce today's deadlock and then show that it is gone.

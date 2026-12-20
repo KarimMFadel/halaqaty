@@ -99,22 +99,27 @@ type QuranMap struct {
 }
 
 // Recitation is one completed turn. Grade and notes are null when absent, or
-// when UpdatedAfterAccess withholds a value changed after the caller left.
+// when UpdatedAfterAccess withholds a value changed after the caller left. The
+// end Surah's fields are set only when the range ends in another Surah, and
+// ToAyah is then an Ayah of that Surah.
 type Recitation struct {
-	ID                      string          `json:"id"`
-	SessionID               string          `json:"session_id"`
-	CircleID                string          `json:"circle_id"`
-	CircleName              string          `json:"circle_name"`
-	SurahID                 int             `json:"surah_id"`
-	SurahNameArabic         string          `json:"surah_name_arabic"`
-	SurahNameTransliterated string          `json:"surah_name_transliterated"`
-	FromAyah                int             `json:"from_ayah"`
-	ToAyah                  int             `json:"to_ayah"`
-	Type                    queue.RoundType `json:"type"`
-	Grade                   *queue.Grade    `json:"grade"`
-	Notes                   *string         `json:"notes"`
-	CompletedAt             time.Time       `json:"completed_at"`
-	UpdatedAfterAccess      bool            `json:"updated_after_access"`
+	ID                        string          `json:"id"`
+	SessionID                 string          `json:"session_id"`
+	CircleID                  string          `json:"circle_id"`
+	CircleName                string          `json:"circle_name"`
+	SurahID                   int             `json:"surah_id"`
+	SurahNameArabic           string          `json:"surah_name_arabic"`
+	SurahNameTransliterated   string          `json:"surah_name_transliterated"`
+	FromAyah                  int             `json:"from_ayah"`
+	ToSurahID                 *int            `json:"to_surah_id,omitempty"`
+	ToSurahNameArabic         *string         `json:"to_surah_name_arabic,omitempty"`
+	ToSurahNameTransliterated *string         `json:"to_surah_name_transliterated,omitempty"`
+	ToAyah                    int             `json:"to_ayah"`
+	Type                      queue.RoundType `json:"type"`
+	Grade                     *queue.Grade    `json:"grade"`
+	Notes                     *string         `json:"notes"`
+	CompletedAt               time.Time       `json:"completed_at"`
+	UpdatedAfterAccess        bool            `json:"updated_after_access"`
 }
 
 // Assessment is one stored teacher decision.

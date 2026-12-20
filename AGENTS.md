@@ -168,6 +168,17 @@ From `.github/copilot-instructions.md` — these are not obvious from filenames:
 - Per-feature contract overrides live in `specs/NNN-feature/contracts/` (generated).
 - Technical docs (ARCHITECTURE, ADRs) stay English; only business/product docs are mirrored to Arabic (see `docs/management/arabic/SYNC_GUIDE.md`).
 
+### Business flow and diagrams (Karim, 2026-12-20)
+
+There is no Business Flow Atlas: existing docs went stale faster than new ones were needed. Correct what exists instead.
+
+- One source per fact, all under `docs/management/product/`: journey steps in `JOURNEY.md`, decisions in `MVP_DECISION_REGISTER.md`, permissions in `ROLES.md`, feature status in `FEATURES.md`. Task status stays in `specs/*/tasks.md`.
+- Diagrams show sequence and cite decision IDs. They do not restate rules or show delivery status.
+- Update an existing diagram or section before adding one. Add a diagram only for a specific question the current docs cannot answer, as Mermaid inside the owning document. Archify output is for temporary explanation; do not commit new Archify files unless Karim asks.
+- When a decision changes a journey step, role, or outcome, update `JOURNEY.md`, `JOURNEY_AR.md`, and any affected diagram in the same PR.
+- During `/speckit.clarify`, ask which journey steps change and what is affected before and after them.
+- If Karim asks for an atlas or a new set of diagrams, first recall this decision, ask which question the current docs do not answer, and propose the smallest edit. Proceed once Karim confirms.
+
 ## Gotchas
 
 - `go.mod` lives in `backend/`, `pubspec.yaml` in `mobile/` — there is no root `go.mod`/`pubspec.yaml`. Run Go/Flutter commands from those subdirs (or use the root Makefile, which sets `working-directory` correctly). The unit/integration CI workflow detects stacks at `backend/go.mod` and `mobile/pubspec.yaml`; check the actual job results and run applicable local gates before relying on green CI.

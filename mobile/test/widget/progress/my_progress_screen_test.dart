@@ -12,6 +12,7 @@ const _circles = '/students/me/circles/history';
 
 Finder _tab(String name) => find.byKey(Key('progressTab-$name'));
 Finder _session(String id) => find.byKey(Key('progressSession-$id'));
+Finder _excuse(String id) => find.byKey(Key('excuseEntry-$id'));
 Finder _tile(int surah) => find.byKey(Key('surahTile-$surah'));
 final _circleFilter = find.byKey(const Key('progressCircleFilter'));
 final _search = find.byKey(const Key('surahSearch'));
@@ -54,6 +55,95 @@ void main() {
           reason: '22:30 UTC on 31 December is already January in Cairo');
       expect(visibleText('·'), findsNothing,
           reason: 'a middle dot reads as an Arabic zero');
+    });
+
+    testWidgets('offers an excuse for a missed session only', (tester) async {
+      final server = FakeProgressServer()
+        ..sessions = [
+          for (final status in ['absent', 'excused', 'present', 'late', null])
+            sessionJson('$status', status: status),
+          {...sessionJson('left', status: 'absent'), 'circle_id': 'rahma'},
+        ];
+      await pumpProgress(tester, server, size: const Size(390, 1600));
+      for (final (id, isOffered) in [
+        ('absent', true),
+        ('excused', true),
+        ('present', false),
+        ('late', false),
+        ('null', false),
+        ('left', false),
+      ]) {
+        expect(_excuse(id), isOffered ? findsOneWidget : findsNothing,
+            reason: id);
+      }
+      expect(
+          server.requests
+              .where((request) => request.path.contains('excuse-requests')),
+          hasLength(2),
+          reason: 'a circle without requests costs one look-up');
+    });
+
+    testWidgets('an existing request shows its status, even when they attended',
+        (tester) async {
+      final server = FakeProgressServer()
+        ..sessions = [
+          sessionJson('s1', status: 'late'),
+          sessionJson('s2', status: 'absent'),
+        ];
+      server.excuses.requests.add(
+          excuseJson('r1', status: 'approved', target: {'session_id': 's1'}));
+      await pumpProgress(tester, server);
+      expect(find.descendant(of: _excuse('s1'), matching: find.text('مقبول')),
+          findsOneWidget);
+      expect(find.descendant(of: _excuse('s2'), matching: find.text('اعتذار')),
+          findsOneWidget);
+
+      await tester.tap(_excuse('s1'));
+      await tester.pumpAndSettle();
+      expect(find.text('عندي امتحان في المدرسة.'), findsOneWidget);
+    });
+
+    testWidgets('an excuse sent from a row replaces its action with a status',
+        (tester) async {
+      final server = FakeProgressServer()
+        ..sessions = [sessionJson('s1', status: 'absent')];
+      await pumpProgress(tester, server);
+      await tester.tap(_excuse('s1'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('excuseReason')), 'مرض');
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('excuseSend')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('progressBack')));
+      await tester.pumpAndSettle();
+      expect(
+          find.descendant(
+              of: _excuse('s1'), matching: find.text('قيد المراجعة')),
+          findsOneWidget);
+    });
+
+    testWidgets('the excuse is a separate 48dp button that adds no row',
+        (tester) async {
+      final semantics = tester.ensureSemantics();
+      final server = FakeProgressServer()
+        ..sessions = [
+          sessionJson('s1', status: 'absent'),
+          sessionJson('s2', status: 'present'),
+        ];
+      await pumpProgress(tester, server);
+      expect(tester.getSize(_excuse('s1')).height, 48);
+      expect(tester.getSize(_excuse('s1')).width, greaterThanOrEqualTo(48));
+      expect(
+          tester.getSize(_session('s1')).height -
+              tester.getSize(_session('s2')).height,
+          lessThan(48),
+          reason: 'at most a wrapped line, never a row for the button');
+      expect(tester.getSemantics(_excuse('s1')),
+          isSemantics(label: 'اعتذار', isButton: true, hasTapAction: true));
+      expect(tester.getSemantics(_session('s1')).label, contains('غائب'));
+      expect(
+          tester.getSemantics(_session('s1')).label, isNot(contains('اعتذار')));
+      semantics.dispose();
     });
 
     testWidgets('an unknown status is neutral and leaves other rows alone',

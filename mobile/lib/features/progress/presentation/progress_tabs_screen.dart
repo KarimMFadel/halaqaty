@@ -129,11 +129,12 @@ class _ProgressTabsScreenState extends ConsumerState<ProgressTabsScreen> {
         hint: labels.text('ستظهر الجلسات هنا بعد انتهائها.',
             'Sessions will appear here once they end.'),
       ),
-      rowBuilder: (session) => SessionHistoryCard(
-        key: Key('progressSession-${session.sessionId}'),
-        session: session,
-        labels: labels,
-      ),
+      rowBuilder: (session) {
+        final key = Key('progressSession-${session.sessionId}');
+        return widget.student == null
+            ? MySessionCard(key: key, session: session, labels: labels)
+            : SessionHistoryCard(key: key, session: session, labels: labels);
+      },
     );
   }
 

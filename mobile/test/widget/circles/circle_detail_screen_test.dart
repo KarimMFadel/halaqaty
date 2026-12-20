@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:halaqaty_mobile/core/design/halaqaty_components.dart';
+import 'package:halaqaty_mobile/features/attendance/presentation/circle_excuses_screen.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 import 'package:halaqaty_mobile/features/circles/application/circle_detail_controller.dart';
 import 'package:halaqaty_mobile/features/circles/data/circle_api_client.dart';
@@ -397,8 +398,8 @@ void main() {
     (CircleRole.student, false, false),
   ]) {
     testWidgets(
-        'CircleDetailScreen: progress is open to ${role.name}: $opensProgress',
-        (tester) async {
+        'CircleDetailScreen: progress and excuses are open to ${role.name}: '
+        '$opensProgress', (tester) async {
       tester.view.physicalSize = const Size(800, 1600);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.reset);
@@ -428,7 +429,9 @@ void main() {
       await tester.pumpAndSettle();
 
       final entry = find.byKey(const Key('openCircleProgress'));
+      final excuses = find.byKey(const Key('openCircleExcuses'));
       expect(entry, opensProgress ? findsOneWidget : findsNothing);
+      expect(excuses, opensProgress ? findsOneWidget : findsNothing);
       if (!opensProgress) return;
       await tester.tap(entry);
       await tester.pump();
@@ -436,6 +439,17 @@ void main() {
       final screen = tester
           .widget<CircleProgressScreen>(find.byType(CircleProgressScreen));
       expect((screen.circleId, screen.circleName), ('circle-1', 'Circle'));
+
+      Navigator.of(tester.element(find.byType(CircleProgressScreen))).pop();
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      await tester.tap(excuses);
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      final list =
+          tester.widget<CircleExcusesScreen>(find.byType(CircleExcusesScreen));
+      expect((list.circleId, list.circleName, list.isArchived),
+          ('circle-1', 'Circle', isArchived));
     });
   }
 

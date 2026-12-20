@@ -381,11 +381,14 @@ class _ProgressLoadSliverState<T> extends State<ProgressLoadSliver<T>> {
       title: isOffline
           ? labels.text('لا يوجد اتصال', 'No connection')
           : labels.text('تعذر تحميل البيانات', 'Could not load data'),
-      hint: isOffline
-          ? labels.text('تحقق من الاتصال وحاول مرة أخرى.',
-              'Check your connection and try again.')
-          : labels.text(
-              'حدث خطأ. حاول مرة أخرى.', 'Something went wrong. Try again.'),
+      hint: switch (failure) {
+        ProgressFailure.network => labels.text(
+            'تحقق من الاتصال وحاول مرة أخرى.',
+            'Check your connection and try again.'),
+        ProgressFailure.rateLimited => labels.tooManyRequests,
+        _ => labels.text(
+            'حدث خطأ. حاول مرة أخرى.', 'Something went wrong. Try again.'),
+      },
       action: FilledButton(
         key: const Key('progressRetry'),
         onPressed: widget.onRetry,
@@ -637,27 +640,41 @@ class ProgressRowIcon extends StatelessWidget {
 
 /// Status shown as an icon with its name, never by color alone.
 class ProgressStatusChip extends StatelessWidget {
-  const ProgressStatusChip(
-      {super.key, required this.icon, required this.label});
+  const ProgressStatusChip({
+    super.key,
+    required this.icon,
+    required this.label,
+    this.isWaiting = false,
+  });
 
   final IconData icon;
   final String label;
 
+  /// Uses the gold fill of something that still needs a decision.
+  final bool isWaiting;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final foreground =
+        isWaiting ? scheme.onSecondaryContainer : scheme.onSurface;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
       decoration: BoxDecoration(
-        color: theme.colorScheme.softFill,
+        color: isWaiting ? scheme.secondaryContainer : scheme.softFill,
         borderRadius: BorderRadius.circular(99),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 14, applyTextScaling: true),
+          Icon(icon, size: 14, applyTextScaling: true, color: foreground),
           const SizedBox(width: 4),
-          Flexible(child: Text(label, style: theme.textTheme.labelMedium)),
+          Flexible(
+            child: Text(label,
+                style:
+                    theme.textTheme.labelMedium?.copyWith(color: foreground)),
+          ),
         ],
       ),
     );

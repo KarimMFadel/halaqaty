@@ -4,6 +4,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 import 'package:halaqaty_mobile/features/circles/application/circle_detail_controller.dart';
 import 'package:halaqaty_mobile/features/circles/data/circle_api_client.dart';
 import 'package:halaqaty_mobile/features/circles/presentation/circle_detail_screen.dart';
@@ -13,6 +14,9 @@ import 'package:halaqaty_mobile/features/sessions/application/session_room_contr
 import 'package:halaqaty_mobile/features/sessions/data/realtime_session_client.dart';
 import 'package:halaqaty_mobile/features/sessions/data/session_api_client.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/session_room_screen.dart';
+
+import '../../helpers/fake_excuse_server.dart';
+import '../../helpers/stub_auth_notifier.dart';
 
 void main() {
   test('session-card discovery reuses the canonical circle sessions path',
@@ -108,6 +112,8 @@ void main() {
         find.byKey(const Key('openCircleRetirement')),
         200,
       );
+      await tester.ensureVisible(find.byKey(const Key('openCircleRetirement')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('openCircleRetirement')));
       await tester.pumpAndSettle();
 
@@ -141,6 +147,48 @@ void main() {
       expect(room.canStart, isFalse);
       expect(room.isEnded, isFalse);
     });
+
+    for (final (role, archived, canCorrect) in [
+      (CircleRole.teacher, false, true),
+      (CircleRole.supervisor, false, true),
+      (CircleRole.supervisor, true, false),
+      (CircleRole.student, false, false),
+    ]) {
+      testWidgets(
+          'an ended session shows its date; ${role.name} may correct its '
+          'attendance (archived: $archived): $canCorrect', (tester) async {
+        final startedAt = DateTime.utc(2026, 12, 17, 17);
+        await _pumpDetail(
+          tester,
+          role: role,
+          archived: archived,
+          sessions: _FakeCircleSessionsController([
+            CircleSessionsState(
+              status: CircleSessionsStatus.ready,
+              sessions: [
+                _session('session-1', status: 'ended', startedAt: startedAt)
+              ],
+            ),
+          ]),
+          extraOverrides: [
+            authControllerProvider.overrideWith(
+                (_) => StubAuthNotifier(initialState: signedInAs('student-1'))),
+          ],
+        );
+        await _revealSessions(tester);
+        expect(find.textContaining('Thursday, December 17, 7:00\u00A0PM'),
+            findsOneWidget);
+        final tile = find.byKey(const Key('circleSession-session-1'));
+        await tester.ensureVisible(tile);
+        await tester.pumpAndSettle();
+        await tester.tap(tile);
+        await tester.pumpAndSettle();
+        final room =
+            tester.widget<SessionRoomScreen>(find.byType(SessionRoomScreen));
+        expect(room.canCorrectAttendance, canCorrect);
+        expect(room.startedAt, startedAt);
+      });
+    }
 
     testWidgets(
         'preserved room behavior: join from the pushed room still connects',
@@ -444,13 +492,19 @@ CircleResponse _circle({bool isArchived = false}) => CircleResponse(
       createdAt: DateTime.utc(2026, 8, 1),
     );
 
-SessionModel _session(String id, {String status = 'active'}) => SessionModel(
+SessionModel _session(
+  String id, {
+  String status = 'active',
+  DateTime? startedAt,
+}) =>
+    SessionModel(
       id: id,
       circleId: 'circle-1',
       status: status,
       mediaMode: 'audio',
       participantCount: 2,
       isLocked: false,
+      actualStart: startedAt,
     );
 
 Future<void> _pumpDetail(

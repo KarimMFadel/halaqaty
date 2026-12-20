@@ -70,12 +70,23 @@ class ProgressApiClient {
   ) async {
     final body = await _get('${_studentPath(scope)}/divisions', credentials,
         {..._scopeQuery(scope), 'level': level.name});
+    _requireDivisions(body['data']);
     return parseProgressList(body['data'], DivisionCoverage.fromJson);
   }
 
-  Future<QuranDivisions> quranDivisions(
-          ProgressCredentials credentials) async =>
-      QuranDivisions.fromJson(await _get('/quran/divisions', credentials));
+  Future<QuranDivisions> quranDivisions(ProgressCredentials credentials) async {
+    final body = await _get('/quran/divisions', credentials);
+    _requireDivisions(body['segments']);
+    return QuranDivisions.fromJson(body);
+  }
+
+  /// The server sends an empty list until its division boundaries are added.
+  /// That is a failure to load, not a Quran without divisions.
+  static void _requireDivisions(Object? divisions) {
+    if (divisions case []) {
+      throw const FormatException('The server has no division boundaries.');
+    }
+  }
 
   Future<ProgressPage<SurahDetail>> surah(
     ProgressCredentials credentials,

@@ -146,6 +146,27 @@ void main() {
     expect(_row(1), findsOneWidget);
   });
 
+  testWidgets('a server without division boundaries yet counts as a failure',
+      (tester) async {
+    var hasBoundaries = false;
+    final server = FakeProgressServer();
+    server.onRequest = (request) => request.path == _divisions && !hasBoundaries
+        ? <String, dynamic>{'level': 'juz', 'data': <Object>[]}
+        : null;
+    await _openMap(tester, server);
+    await _choose(tester, 'juz');
+    expect(find.text('تعذر تحميل البيانات'), findsOneWidget);
+
+    await _choose(tester, 'surah');
+    expect(find.byKey(const Key('surahTile-1')), findsOneWidget);
+
+    await _choose(tester, 'juz');
+    hasBoundaries = true;
+    await tester.tap(find.byKey(const Key('progressRetry')));
+    await tester.pumpAndSettle();
+    expect(_row(1), findsOneWidget);
+  });
+
   testWidgets('a teacher sees divisions of the chosen scope', (tester) async {
     final server = FakeProgressServer()..canAssess = true;
     await pumpProgress(tester, server, location: '/circle');

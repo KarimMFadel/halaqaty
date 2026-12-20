@@ -111,7 +111,32 @@ These decisions settle the open implementation points above:
 - **Offline:** the app keeps no progress cache, so these screens show the connection message and Retry. The dated snapshot banner is not built.
 - **Map divisions:** the Surah view comes first. Juz, Hizb and Rub’ appear when phase 6 delivers verified boundaries; until then the switch is not shown.
 - **Statistics tab:** it is added with T043. It requests each period with `from_date` and `to_date`, and shows the server's numbers.
-- **Excuse requests:** they need their own design before phase 5.
+- **Excuse requests:** approved separately on 2026-12-20, below.
+
+## Excuse screens: approval and implementation decisions (2026-12-20)
+
+Karim approved [`previews/f007-excuse-screens-v2.html`](previews/f007-excuse-screens-v2.html) with the changes below. Where the preview and this section differ, this section applies. `previews/f007-excuse-screens.html` is the earlier draft.
+
+**Calendar and attendance record**
+
+- Tapping a session card opens the session: the live room when it is live, otherwise the circle page. Calendar cards open nothing today.
+- The excuse is an exception. Its action, "اعتذار" / "Excuse", is small text on the date line at the trailing edge. It adds no row of its own and keeps a 48x48 target.
+- After a request exists, its status chip replaces the action and opens the request.
+- Do not offer the action where the student was Present or Late. An existing request still shows its chip.
+- Only students see the action or the chip.
+- A cancelled session is labelled cancelled, offers no excuse, and shows an existing request as closed.
+
+**Excuse and review**
+
+- The student sees the reason, when it was sent, each decision with its decider and time, and who can read the reason. They can edit while pending and explain again after a rejection.
+- Staff filter by under review, accepted and not accepted. Requests that no longer apply sit under "Closed requests", without decision buttons.
+- Accept and Do not accept have the same weight. After a decision, show its effect on attendance and "Change decision". Repeating the decision already in effect announces nothing new.
+- A reason that contains only spaces or invisible characters is refused by the app and the server. Both count characters the same way, up to 500.
+- When the reason was erased by account closure, show "السبب لم يعد متاحًا" / "The reason is no longer available".
+- Late is always shown with its existing label. Notifications show their real date.
+- Wording is "غير مقبول" / "Not accepted", never "مرفوض". No reason, name or decision appears in a notification.
+
+The size, color, offline and digit decisions above also apply here.
 
 ## Remaining design and contract decisions
 

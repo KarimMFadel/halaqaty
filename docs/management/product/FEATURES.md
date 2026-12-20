@@ -103,7 +103,8 @@ and final gate/review evidence; see the [validation report](../../../specs/001-a
 - [ ] Firebase Auth registration/sign-in and ID-token refresh in the Flutter client; backend-validated per-device sessions with 30-day inactivity expiry and current-device logout
 - [ ] User profile: display name, avatar (stored in MinIO), bio (optional), preferred language
 - [ ] Password reset via email
-- [ ] Account deletion after recent Firebase reauthentication: invalidate every backend session, remove the Firebase identity and non-retained personal profile data, and preserve authorized teaching history with display-name attribution. This batch serves accounts with no active teacher/supervisor role or owned active circle. Manager deletion and circle archival wait for F-008 member notifications and the required supervisor handoff.
+- [ ] Account deletion after recent Firebase reauthentication: invalidate every backend session, remove the Firebase identity and non-retained personal profile data, and preserve authorized teaching history with display-name attribution. This batch serves accounts with no active teacher/supervisor role or owned active circle. Manager deletion waits for the circle transfer-or-archive flow (OQ-006) and F-008 member notifications.
+- [ ] 30-day reactivation after account closure, with personal data erased afterwards (OQ-056)
 - [ ] Device token registration for FCM push notifications
 
 
@@ -985,7 +986,7 @@ All open questions from feature discussions, consolidated:
 | OQ-003 | Session token expiry policy? | F-001 | Decided | Firebase default 1hr auto-refresh. Backend enforces 30-day inactivity logout. |
 | OQ-004 | Co-teacher role distinct from supervisor? | F-002 | Decided | Deferred post-pilot. MVP uses teacher + supervisor only. No co-teacher role in MVP. |
 | OQ-005 | Cross-circle role combinations? | F-002 | Decided | Yes — roles are fully independent per circle. A user can be teacher in one circle and student in another. |
-| OQ-006 | Circle ownership transfer on account deletion? | F-002 | Decided | Circle is archived on teacher account deletion; members are notified. The manager must name one active supervisor per owned active circle in the deletion request. No automatic transfer. |
+| OQ-006 | Circle ownership transfer on account deletion? | F-002 | Decided | For each owned active circle, the manager transfers ownership to a teacher or supervisor who accepts, or archives it and members are notified. No closure during an active session. No automatic transfer. |
 | OQ-007 | Student "opt-out" of a round? | F-003 | Decided | Allowed for temporary issues with teacher/supervisor approval |
 | OQ-008 | Per-student recitation timer? | F-003 | Decided | No timer in MVP. Teacher manages timing verbally. |
 | OQ-009 | Pre-set queue before session starts? | F-003 | Decided | Yes — teacher can pre-order the queue before starting the session. |

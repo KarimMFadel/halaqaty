@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:halaqaty_mobile/features/attendance/presentation/student_excuse_screen.dart';
@@ -265,6 +267,70 @@ void main() {
         _screen);
     expect(find.text('عندي امتحان في المدرسة.'), findsNothing);
     expect(_reason, findsOneWidget);
+  });
+
+  testWidgets('sends once when tapped twice', (tester) async {
+    final server = FakeExcuseServer();
+    final answer = Completer<Object?>();
+    server.onCall = (call) => call.method == 'POST' ? answer.future : null;
+    await pumpExcuse(tester, server, _screen);
+    await tester.enterText(_reason, 'مرض');
+    await tester.pump();
+    await tester.tap(_send);
+    await tester.tap(_send);
+    await tester.pumpAndSettle();
+    expect(server.callsWith('POST'), hasLength(1));
+
+    answer.complete(null);
+    await tester.pumpAndSettle();
+    expect(find.text('قيد المراجعة'), findsOneWidget);
+  });
+
+  testWidgets('a failed send is read out', (tester) async {
+    final semantics = tester.ensureSemantics();
+    final server = FakeExcuseServer()
+      ..onCall = (call) => call.method == 'POST' ? 500 : null;
+    await pumpExcuse(tester, server, _screen);
+    await _sendText(tester, 'مرض');
+    expect(tester.getSemantics(find.byKey(const Key('excuseFailure'))),
+        isSemantics(isLiveRegion: true));
+    semantics.dispose();
+  });
+
+  testWidgets('opening a request that is already open loads it again',
+      (tester) async {
+    final server = FakeExcuseServer([excuseJson('r1')]);
+    const screen = StudentExcuseScreen.request('r1');
+    await pumpExcuse(tester, server, screen);
+    server.requests.single
+      ..['status'] = 'approved'
+      ..['version'] = 2;
+    await openExcuse(tester, screen);
+    expect(find.text('مقبول'), findsOneWidget);
+    expect(find.text('قيد المراجعة'), findsNothing);
+    expect(server.calls, hasLength(2));
+  });
+
+  testWidgets('says when an open request could not be loaded again',
+      (tester) async {
+    final server = FakeExcuseServer([excuseJson('r1')]);
+    const screen = StudentExcuseScreen.request('r1');
+    await pumpExcuse(tester, server, screen);
+    server.onCall = (_) => throw Exception('offline');
+    await openExcuse(tester, screen);
+    expect(find.text('تعذر تحديث العذر.'), findsOneWidget);
+    expect(find.text('قيد المراجعة'), findsOneWidget);
+
+    server.onCall = null;
+    await _tap(tester, find.text('إعادة المحاولة'));
+    expect(find.text('تعذر تحديث العذر.'), findsNothing);
+  });
+
+  testWidgets('too many requests on loading asks to wait', (tester) async {
+    await pumpExcuse(tester, FakeExcuseServer()..onCall = (_) => 429, _screen);
+    expect(find.text('محاولات كثيرة. انتظر دقيقة ثم حاول مرة أخرى.'),
+        findsOneWidget);
+    expect(find.byKey(const Key('progressRetry')), findsOneWidget);
   });
 
   testWidgets('loading offline offers a retry', (tester) async {

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:halaqaty_mobile/features/attendance/presentation/circle_excuses_screen.dart';
@@ -139,6 +141,46 @@ void main() {
       await _tap(tester, _accept);
       expect(_said(tester), isNot(contains('تم تسجيل القرار')));
       expect(_change, findsOneWidget);
+    });
+
+    testWidgets('decides once when tapped twice', (tester) async {
+      final server = FakeExcuseServer([excuseJson('r1')]);
+      final answer = Completer<Object?>();
+      server.onCall = (call) => call.method == 'POST' ? answer.future : null;
+      await _pump(tester, server, _review);
+      await tester.tap(_accept);
+      await tester.tap(_refuse);
+      await tester.pumpAndSettle();
+      expect(server.callsWith('POST'), hasLength(1));
+
+      answer.complete(null);
+      await tester.pumpAndSettle();
+      expect(_change, findsOneWidget);
+    });
+
+    testWidgets('another reviewer’s decision closes the choices being changed',
+        (tester) async {
+      final server = FakeExcuseServer([excuseJson('r1', status: 'approved')]);
+      await _pump(tester, server, _review, rtl: false);
+      await _tap(tester, _change);
+      server.requests.single['version'] = 2;
+      await _tap(tester, _refuse);
+      expect(
+          find.textContaining('changed since you opened it'), findsOneWidget);
+      expect(_refuse, findsNothing);
+      expect(_change, findsOneWidget);
+    });
+
+    testWidgets('opening a request that is already open loads it again',
+        (tester) async {
+      final server = FakeExcuseServer([excuseJson('r1')]);
+      await _pump(tester, server, _review);
+      server.requests.single
+        ..['reason'] = 'سبب جديد'
+        ..['version'] = 2;
+      await openExcuse(tester, _review);
+      expect(find.text('سبب جديد'), findsOneWidget);
+      expect(find.text('عندي امتحان في المدرسة.'), findsNothing);
     });
 
     testWidgets('a stale version shows the newer request before deciding',

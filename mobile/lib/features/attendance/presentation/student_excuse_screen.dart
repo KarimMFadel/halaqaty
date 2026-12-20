@@ -40,10 +40,10 @@ class StudentExcuseScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final labels = watchMyProgressLabels(context, ref);
-    final provider = excuseRequestProvider(_lookup);
     final form = excuseFormProvider(_lookup);
     final formState = ref.watch(form);
-    final controller = ref.read(form.notifier);
+    // A new account's form starts in an equal state, so only this notices it.
+    final controller = ref.watch(form.notifier);
     ref.listen(form, (before, after) {
       final hasSent = before != null &&
           before.isSending &&
@@ -59,32 +59,21 @@ class StudentExcuseScreen extends ConsumerWidget {
     return ProgressScaffold(
       title: labels.text('العذر', 'Excuse'),
       slivers: [
-        ProgressLoadSliver(
-          key: ValueKey(provider),
-          state: ref.watch(provider),
+        ExcuseRequestSliver(
+          lookup: _lookup,
           labels: labels,
-          onRetry: ref.read(provider.notifier).load,
-          builder: (pages) {
-            final request = pages.last;
-            return SliverToBoxAdapter(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                spacing: excuseSpacing,
-                children: [
-                  _sessionCard(context, request, labels),
-                  if (request == null || formState.isEditing && request.canEdit)
-                    _ExcuseForm(
-                      state: formState,
-                      request: request,
-                      controller: controller,
-                      labels: labels,
-                    )
-                  else
-                    ..._status(request, formState, controller, labels),
-                ],
-              ),
-            );
-          },
+          partsOf: (request) => [
+            _sessionCard(context, request, labels),
+            if (request == null || formState.isEditing && request.canEdit)
+              _ExcuseForm(
+                state: formState,
+                request: request,
+                controller: controller,
+                labels: labels,
+              )
+            else
+              ..._status(request, formState, controller, labels),
+          ],
         ),
       ],
     );

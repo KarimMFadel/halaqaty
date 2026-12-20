@@ -8,6 +8,8 @@ import 'package:halaqaty_mobile/features/attendance/presentation/attendance_scre
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 
 import '../../helpers/fake_excuse_server.dart';
+import '../../helpers/halaqaty_test_app.dart';
+import '../../helpers/small_phone.dart';
 import '../../helpers/stub_auth_notifier.dart';
 
 void main() {
@@ -124,12 +126,76 @@ void main() {
     expect(find.text('Unable to load attendance'), findsOneWidget);
     expect(find.byKey(const Key('attendanceRetry')), findsOneWidget);
   });
+
+  for (final direction in TextDirection.values) {
+    testWidgets(
+        'list and correction dialog fit 320dp at 200% text (${direction.name})',
+        (tester) async {
+      await useSmallPhone(tester);
+      final corrections = <Object?>[];
+      final controller =
+          _controller(canCorrect: true, corrections: corrections, records: [
+        {
+          ..._recordJson,
+          'display_name': 'عبد الرحمن بن محمد الأنصاري',
+          'status': 'excused',
+          'correction': {
+            'actor_id': 'teacher-1',
+            'at': '2026-12-18T10:00:00Z',
+            'reason': 'excuse_approved',
+            'previous_status': 'absent',
+            'new_status': 'excused',
+          },
+        },
+      ]);
+      await tester.pumpWidget(
+          _app(controller, canCorrect: true, builder: largeText(direction)));
+      await tester.pumpAndSettle();
+
+      await tapReachable(
+          tester, find.byKey(const Key('attendanceCorrect-student-1')));
+      await openKeyboard(tester);
+      await tester.enterText(
+          find.byKey(const Key('attendanceReason')), 'Arrived\nlate\ntoday');
+      await tester.pumpAndSettle();
+      await expectReachable(tester, find.byKey(const Key('attendanceStatus')));
+      await tapReachable(
+          tester, find.byKey(const Key('attendanceSaveCorrection')));
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(corrections, [
+        {
+          'status': 'excused',
+          'reason': 'Arrived\nlate\ntoday',
+        },
+      ]);
+    });
+  }
+
+  testWidgets('the keyboard can close while the correction dialog closes',
+      (tester) async {
+    await tester.pumpWidget(
+        _app(_controller(canCorrect: true), canCorrect: true, rtl: true));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('attendanceCorrect-student-1')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('attendanceReason')));
+    await openKeyboard(tester);
+    await tester.tap(find.text('إلغاء'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 20));
+    tester.view.resetViewInsets();
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    expect(find.byType(AlertDialog), findsNothing);
+  });
 }
 
 Widget _app(AttendanceController controller,
         {required bool canCorrect,
         bool rtl = false,
-        String viewerId = 'teacher-1'}) =>
+        String viewerId = 'teacher-1',
+        TransitionBuilder? builder}) =>
     ProviderScope(
       overrides: [
         attendanceControllerProvider((
@@ -139,14 +205,15 @@ Widget _app(AttendanceController controller,
         authControllerProvider.overrideWith(
             (_) => StubAuthNotifier(initialState: signedInAs(viewerId))),
       ],
-      child: MaterialApp(
-        home: Directionality(
-          textDirection: rtl ? TextDirection.rtl : TextDirection.ltr,
-          child: AttendanceScreen(
-            sessionId: 'session-1',
-            canCorrect: canCorrect,
-            startedAt: DateTime.utc(2026, 12, 17, 17),
-          ),
+      child: HalaqatyTestApp(
+        builder: builder ??
+            (_, child) => Directionality(
+                textDirection: rtl ? TextDirection.rtl : TextDirection.ltr,
+                child: child!),
+        home: AttendanceScreen(
+          sessionId: 'session-1',
+          canCorrect: canCorrect,
+          startedAt: DateTime.utc(2026, 12, 17, 17),
         ),
       ),
     );
@@ -154,6 +221,7 @@ Widget _app(AttendanceController controller,
 AttendanceController _controller({
   required bool canCorrect,
   List<Map<String, dynamic>>? records,
+  List<Object?>? corrections,
   bool fail = false,
 }) {
   final dio = Dio(BaseOptions(baseUrl: 'http://localhost'))
@@ -164,6 +232,7 @@ AttendanceController _controller({
           response: Response<dynamic>(requestOptions: options, statusCode: 500),
         ));
       } else {
+        if (options.method != 'GET') corrections?.add(options.data);
         handler.resolve(Response<List<dynamic>>(
           requestOptions: options,
           statusCode: 200,

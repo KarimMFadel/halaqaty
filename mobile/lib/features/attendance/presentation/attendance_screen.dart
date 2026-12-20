@@ -146,67 +146,88 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
     AttendanceRecord record,
     bool rtl,
   ) async {
-    final reason = TextEditingController();
-    var status = record.status;
-    try {
-      final result = await showDialog<(AttendanceStatus, String)?>(
-        context: context,
-        builder: (context) => StatefulBuilder(
-          builder: (context, setDialogState) => AlertDialog(
-            title: Text(rtl ? 'تصحيح الحضور' : 'Correct attendance'),
-            content: Column(mainAxisSize: MainAxisSize.min, children: [
-              DropdownButton<AttendanceStatus>(
-                key: const Key('attendanceStatus'),
-                value: status,
-                isExpanded: true,
-                items: [
-                  for (final value in AttendanceStatus.values)
-                    DropdownMenuItem(
-                      value: value,
-                      child: Text(attendanceStatusLabel(value, rtl)),
-                    ),
-                ],
-                onChanged: (value) {
-                  if (value != null) setDialogState(() => status = value);
-                },
+    final correction = await showDialog<(AttendanceStatus, String)>(
+      context: context,
+      builder: (_) => _CorrectionDialog(initialStatus: record.status, rtl: rtl),
+    );
+    if (correction == null || !mounted) return;
+    await ref.read(attendanceControllerProvider(_args).notifier).correct(
+          userId: record.userId,
+          status: correction.$1,
+          reason: correction.$2,
+        );
+  }
+}
+
+/// Closes with the corrected status and its reason, or with nothing.
+class _CorrectionDialog extends StatefulWidget {
+  const _CorrectionDialog({required this.initialStatus, required this.rtl});
+
+  final AttendanceStatus initialStatus;
+  final bool rtl;
+
+  @override
+  State<_CorrectionDialog> createState() => _CorrectionDialogState();
+}
+
+class _CorrectionDialogState extends State<_CorrectionDialog> {
+  // Owned here because the field still builds while the dialog closes.
+  final _reason = TextEditingController();
+  late var _status = widget.initialStatus;
+
+  @override
+  void dispose() {
+    _reason.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final rtl = widget.rtl;
+    return AlertDialog(
+      scrollable: true,
+      title: Text(rtl ? 'تصحيح الحضور' : 'Correct attendance'),
+      content: Column(mainAxisSize: MainAxisSize.min, children: [
+        DropdownButton<AttendanceStatus>(
+          key: const Key('attendanceStatus'),
+          value: _status,
+          isExpanded: true,
+          items: [
+            for (final value in AttendanceStatus.values)
+              DropdownMenuItem(
+                value: value,
+                child: Text(attendanceStatusLabel(value, rtl)),
               ),
-              TextField(
-                key: const Key('attendanceReason'),
-                controller: reason,
-                maxLength: 1000,
-                maxLines: 3,
-                onChanged: (_) => setDialogState(() {}),
-                decoration: InputDecoration(
-                  labelText: rtl ? 'سبب التصحيح' : 'Reason for correction',
-                ),
-              ),
-            ]),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.of(context).pop(),
-                child: Text(rtl ? 'إلغاء' : 'Cancel'),
-              ),
-              FilledButton(
-                key: const Key('attendanceSaveCorrection'),
-                onPressed: reason.text.trim().isEmpty
-                    ? null
-                    : () => Navigator.of(context).pop((status, reason.text)),
-                child: Text(rtl ? 'حفظ' : 'Save'),
-              ),
-            ],
+          ],
+          onChanged: (value) {
+            if (value != null) setState(() => _status = value);
+          },
+        ),
+        TextField(
+          key: const Key('attendanceReason'),
+          controller: _reason,
+          maxLength: 1000,
+          maxLines: 3,
+          onChanged: (_) => setState(() {}),
+          decoration: InputDecoration(
+            labelText: rtl ? 'سبب التصحيح' : 'Reason for correction',
           ),
         ),
-      );
-      if (result != null && mounted) {
-        await ref.read(attendanceControllerProvider(_args).notifier).correct(
-              userId: record.userId,
-              status: result.$1,
-              reason: result.$2,
-            );
-      }
-    } finally {
-      reason.dispose();
-    }
+      ]),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text(rtl ? 'إلغاء' : 'Cancel'),
+        ),
+        FilledButton(
+          key: const Key('attendanceSaveCorrection'),
+          onPressed: _reason.text.trim().isEmpty
+              ? null
+              : () => Navigator.of(context).pop((_status, _reason.text)),
+          child: Text(rtl ? 'حفظ' : 'Save'),
+        ),
+      ],
+    );
   }
 }
 

@@ -7,12 +7,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:halaqaty_mobile/app/app_locale_controller.dart';
-import 'package:halaqaty_mobile/core/theme/halaqaty_theme.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 import 'package:halaqaty_mobile/features/profile/application/profile_controller.dart';
 import 'package:halaqaty_mobile/features/profile/presentation/profile_screen.dart';
 import 'package:halaqaty_mobile/firebase_options.dart';
 import 'package:integration_test/integration_test.dart';
+
+import '../test/helpers/halaqaty_test_app.dart';
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
@@ -123,8 +124,8 @@ void main() {
 
     await tester.pumpWidget(UncontrolledProviderScope(
       container: container,
-      child: MaterialApp(
-        theme: halaqatyLightTheme(),
+      child: HalaqatyTestApp(
+        brightness: Brightness.light,
         home: const ProfileScreen(),
       ),
     ));

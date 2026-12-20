@@ -20,6 +20,7 @@ import 'package:halaqaty_mobile/features/chat/presentation/chat_status_widgets.d
 import 'package:integration_test/integration_test.dart';
 
 import '../test/helpers/stub_auth_notifier.dart';
+import '../test/helpers/halaqaty_test_app.dart';
 
 /// T071 acceptance: local client projections remain truthful while the
 /// backend owns durable delivery and presence authorization.
@@ -35,7 +36,7 @@ void main() {
     );
     addTearDown(presence.dispose);
 
-    await tester.pumpWidget(MaterialApp(
+    await tester.pumpWidget(HalaqatyTestApp(
       home: Column(
         children: ChatDeliveryStatus.values
             .map((status) => ChatDeliveryStatusView(status: status))
@@ -195,7 +196,7 @@ void main() {
             )),
         groupChatControllerProvider('circle-1').overrideWith((_) => group),
       ],
-      child: const MaterialApp(home: GroupChatScreen(circleId: 'circle-1')),
+      child: const HalaqatyTestApp(home: GroupChatScreen(circleId: 'circle-1')),
     ));
     await tester.pumpAndSettle();
     expect(api.groupReads, ['circle-1:incoming']);
@@ -235,7 +236,7 @@ void main() {
             )),
         directChatControllerProvider('peer-1').overrideWith((_) => direct),
       ],
-      child: const MaterialApp(home: DirectChatScreen(peerId: 'peer-1')),
+      child: const HalaqatyTestApp(home: DirectChatScreen(peerId: 'peer-1')),
     ));
     await tester.pumpAndSettle();
     expect(api.directReads, ['peer-1:direct-incoming']);

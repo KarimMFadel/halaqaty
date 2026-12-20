@@ -18,6 +18,7 @@ import 'package:integration_test/integration_test.dart';
 
 import '../test/helpers/floating_menu.dart';
 import '../test/widget/progress/progress_test_app.dart';
+import '../test/helpers/halaqaty_test_app.dart';
 
 const _liveSessionId = 'live-session-1';
 
@@ -67,7 +68,7 @@ void main() {
               (_) => room,
             ),
           ],
-          child: MaterialApp(
+          child: HalaqatyTestApp(
             initialRoute: '/session',
             routes: {
               '/session': (_) => const SessionRoomScreen(
@@ -224,8 +225,8 @@ void main() {
       overrides: [
         sessionRoomControllerProvider(_liveSessionId).overrideWith((_) => room),
       ],
-      child:
-          const MaterialApp(home: SessionRoomScreen(sessionId: _liveSessionId)),
+      child: const HalaqatyTestApp(
+          home: SessionRoomScreen(sessionId: _liveSessionId)),
     ));
     await tester.pumpAndSettle();
     final dialog = find.byType(AlertDialog);
@@ -289,8 +290,8 @@ void main() {
       overrides: [
         sessionRoomControllerProvider(_liveSessionId).overrideWith((_) => room),
       ],
-      child:
-          const MaterialApp(home: SessionRoomScreen(sessionId: _liveSessionId)),
+      child: const HalaqatyTestApp(
+          home: SessionRoomScreen(sessionId: _liveSessionId)),
     ));
     await tester.pump();
 

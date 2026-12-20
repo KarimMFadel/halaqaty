@@ -12,6 +12,7 @@ import 'package:halaqaty_mobile/features/chat/data/chat_api_client.dart';
 import 'package:halaqaty_mobile/features/chat/data/chat_realtime_client.dart';
 import 'package:halaqaty_mobile/features/chat/presentation/group_chat_screen.dart';
 import 'package:halaqaty_mobile/features/chat/presentation/chat_ui_labels.dart';
+import '../test/helpers/halaqaty_test_app.dart';
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
@@ -28,7 +29,7 @@ void main() {
         authControllerProvider.overrideWith((_) => _Auth()),
         groupChatControllerProvider('circle').overrideWith((_) => chat),
       ],
-      child: const MaterialApp(
+      child: const HalaqatyTestApp(
         home: Directionality(
           textDirection: TextDirection.rtl,
           child: GroupChatScreen(circleId: 'circle', readOnly: false),

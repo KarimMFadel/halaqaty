@@ -18,6 +18,7 @@ import 'package:halaqaty_mobile/features/sessions/presentation/session_room_scre
 import 'package:integration_test/integration_test.dart';
 
 import 'helpers/disposable_accounts.dart';
+import '../test/helpers/halaqaty_test_app.dart';
 
 const _poll = Duration(milliseconds: 100);
 
@@ -491,7 +492,7 @@ Widget _studentApp({
       sessionRoomControllerProvider(liveSessionId).overrideWith((_) => room),
       queueControllerProvider(liveSessionId).overrideWith((_) => queue),
     ],
-    child: MaterialApp(
+    child: HalaqatyTestApp(
       home: Directionality(
         textDirection: TextDirection.rtl,
         child: SessionRoomScreen(

@@ -8,6 +8,7 @@ import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 import 'package:halaqaty_mobile/features/auth/presentation/auth_screens.dart';
 import 'package:halaqaty_mobile/features/profile/application/profile_controller.dart';
 import 'package:halaqaty_mobile/features/profile/data/profile_api_client.dart';
+import 'package:halaqaty_mobile/features/profile/presentation/data_sources_screen.dart';
 import 'package:halaqaty_mobile/features/progress/presentation/former_circles_screen.dart';
 import 'package:halaqaty_mobile/features/progress/presentation/progress_routes.dart';
 
@@ -406,6 +407,20 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                           _NoticeTile(
                             icon: Icons.help_outline,
                             label: isRtl ? 'المساعدة والدعم' : 'Help & support',
+                          ),
+                          ListTile(
+                            key: const Key('profileDataSourcesEntry'),
+                            contentPadding: EdgeInsets.zero,
+                            leading: const Icon(Icons.menu_book_outlined),
+                            title:
+                                Text(isRtl ? 'مصادر البيانات' : 'Data sources'),
+                            trailing:
+                                const Icon(Icons.arrow_forward_ios, size: 16),
+                            onTap: () => Navigator.of(context).push(
+                              MaterialPageRoute<void>(
+                                builder: (_) => const DataSourcesScreen(),
+                              ),
+                            ),
                           ),
                           ListTile(
                             key: const Key('deleteAccountTile'),

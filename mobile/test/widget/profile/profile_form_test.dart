@@ -8,6 +8,7 @@ import 'package:halaqaty_mobile/core/design/halaqaty_components.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 import 'package:halaqaty_mobile/features/profile/application/profile_controller.dart';
 import 'package:halaqaty_mobile/features/profile/data/profile_api_client.dart';
+import 'package:halaqaty_mobile/features/profile/presentation/data_sources_screen.dart';
 import 'package:halaqaty_mobile/features/profile/presentation/profile_screen.dart';
 import '../../helpers/stub_auth_notifier.dart';
 
@@ -208,6 +209,23 @@ TextField _field(WidgetTester tester, Key key) => tester.widget<TextField>(
     );
 
 void main() {
+  for (final direction in TextDirection.values) {
+    testWidgets('data sources fit 200% text (${direction.name})',
+        (tester) async {
+      await tester.binding.setSurfaceSize(const Size(320, 640));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(MaterialApp(
+        home: MediaQuery(
+          data: const MediaQueryData(textScaler: TextScaler.linear(2)),
+          child: Directionality(
+              textDirection: direction, child: const DataSourcesScreen()),
+        ),
+      ));
+
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   group('ProfileScreen form behavior', () {
     testWidgets('shows a profile summary before editable fields',
         (tester) async {

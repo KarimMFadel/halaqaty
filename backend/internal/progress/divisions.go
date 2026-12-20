@@ -19,40 +19,41 @@ const (
 	DivisionRub  DivisionLevel = "rub"
 )
 
-// juzNames holds the well-known name of each Juz, in order. A name is not always
-// the Juz's opening words in the Medina Mushaf. These are placeholders until T058
-// records a citable source.
+// juzNames holds the opening words of each Juz, in order. No official list of
+// names exists: naming a Juz by its first words follows
+// https://consquran.com/q/7125, and the openings are those in
+// https://shamela.ws/book/2915/6. Karim approved these forms on 2026-12-20.
 var juzNames = [30]string{
-	"الم",
+	"الفاتحة",
 	"سيقول السفهاء",
 	"تلك الرسل",
-	"لن تنالوا",
+	"كل الطعام",
 	"والمحصنات",
 	"لا يحب الله",
-	"وإذا سمعوا",
-	"ولو أننا",
+	"لتجدن أشد الناس",
+	"ولو أننا نزلنا",
 	"قال الملأ",
 	"واعلموا",
-	"يعتذرون",
+	"إنما السبيل",
 	"وما من دابة",
-	"وما أبرئ",
-	"ربما",
-	"سبحان الذي",
-	"قال ألم",
+	"وما أبرئ نفسي",
+	"الر",
+	"سبحان",
+	"قال ألم أقل لك",
 	"اقترب للناس",
 	"قد أفلح",
-	"وقال الذين",
-	"أمن خلق",
-	"اتل ما أوحي",
+	"وقال الذين لا يرجون",
+	"فما كان جواب قومه",
+	"ولا تجادلوا",
 	"ومن يقنت",
-	"وما لي",
+	"وما أنزلنا",
 	"فمن أظلم",
 	"إليه يرد",
 	"حم",
 	"قال فما خطبكم",
-	"قد سمع الله",
-	"تبارك الذي",
-	"عمّ",
+	"قد سمع",
+	"تبارك",
+	"عم",
 }
 
 // DivisionSegment is the part of one Rub' that lies in one Surah.

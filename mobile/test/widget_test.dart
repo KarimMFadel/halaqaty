@@ -591,6 +591,17 @@ void main() {
     await openAndReturn('profileProgressEntry', ProfileScreen);
     await openAndReturn('profileFormerCirclesEntry', ProfileScreen,
         screen: FormerCirclesScreen);
+
+    final sources = find.byKey(const Key('profileDataSourcesEntry'));
+    await tester.ensureVisible(sources);
+    await tester.pumpAndSettle();
+    await tester.tap(sources);
+    await tester.pumpAndSettle();
+    // The licence requires the credit and the note of the change.
+    expect(find.textContaining('https://tanzil.net'), findsOneWidget);
+    expect(find.textContaining('creativecommons.org/licenses/by/3.0'),
+        findsOneWidget);
+    expect(find.textContaining("Rub' 106 was corrected"), findsOneWidget);
   });
 
   testWidgets(
@@ -1537,6 +1548,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(appLocaleOf(tester), const Locale('ar'));
 
+      await tester.ensureVisible(find.byKey(const Key('logoutButton')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('logoutButton')));
       await tester.pumpAndSettle();
 

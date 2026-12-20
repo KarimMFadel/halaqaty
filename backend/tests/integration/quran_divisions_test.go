@@ -99,6 +99,17 @@ func TestQuranDivisionsRelease_BoundariesCoverEveryAyahOnce(t *testing.T) {
 	if got != completeDivisions {
 		t.Fatalf("segments = %+v, want %+v", got, completeDivisions)
 	}
+	// The Medina Mushaf starts Rub' 106 one Ayah before the Tanzil file does.
+	var endOf105, startOf106 string
+	if err := f.pool.QueryRow(context.Background(), `
+		SELECT (SELECT surah_id || ':' || to_ayah FROM quran_divisions WHERE rub_number = 105 ORDER BY surah_id DESC, to_ayah DESC LIMIT 1),
+		       (SELECT surah_id || ':' || from_ayah FROM quran_divisions WHERE rub_number = 106 ORDER BY surah_id, from_ayah LIMIT 1)`).
+		Scan(&endOf105, &startOf106); err != nil {
+		t.Fatal(err)
+	}
+	if endOf105 != "15:48" || startOf106 != "15:49" {
+		t.Fatalf("Rub' 105 ends at %s and Rub' 106 starts at %s, want 15:48 and 15:49", endOf105, startOf106)
+	}
 }
 
 // The completeness check above must accept a full split and notice a broken one.

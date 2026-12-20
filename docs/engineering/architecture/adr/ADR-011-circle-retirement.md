@@ -23,6 +23,13 @@ reporting, while new joins and other activity are rejected.
   exclusively first, so neither can deadlock with membership changes, which lock
   users before the circle row. Any other archive path must take the same lock.
   Members keep read access.
+- Session start holds the circle row while it references users, and membership
+  changes lock users before the circle row. They cannot deadlock because
+  membership changes lock users `FOR NO KEY UPDATE` and session admission locks
+  the account `FOR KEY SHARE`. Account closure locks `FOR UPDATE` and excludes
+  both. Do not strengthen the first two.
+- Archiving checks the caller's role before it takes the archive lock, and again
+  under it, so a refused request cannot delay queue changes.
 - API documentation uses `DELETE /circles/{circleId}` only as the archive action;
   its description must explicitly prohibit hard deletion.
 

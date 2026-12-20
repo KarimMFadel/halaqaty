@@ -5,6 +5,7 @@
 **Related Documents:** [PRD.md](./PRD.md) · [FEATURES.md](./FEATURES.md) · [../../../DEVELOPMENT.md](../../../DEVELOPMENT.md)
 
 **Scope:** MVP only. Post-MVP features (recording, AI Tajweed, video) are noted but not detailed.  
+**Status:** This is the approved journey, not delivery status. For status, see [FEATURES.md](./FEATURES.md) and the feature's `tasks.md`. Rules live in the [decision register](./MVP_DECISION_REGISTER.md); if a step here disagrees with it, the register wins.  
 **Format:** `[Screen / Event] → Actor: action → System: response → Outcome`
 
 ---
@@ -13,11 +14,11 @@
 
 ```
 T-01  App Install & Onboarding
-T-02  Teacher Registration
+T-02  Registration
 T-03  Email Verification
 T-04  Teacher Profile Setup
 T-05  Create a Circle
-T-06  Invite Students
+T-06  Invite Members
 T-07  Student Joins Circle (Student side)
 T-08  Schedule a Session
 T-09  Pre-Session: Build Queue
@@ -31,11 +32,15 @@ T-16  Voice Note in Chat
 T-17  End Session
 T-18  Post-Session: Progress Review
 T-19  Circle Management (ongoing)
+T-20  Assess Memorization
+T-21  Review Excuses & Correct Attendance
 
 Student Journey (abbreviated)
 S-01  App Install & Join Circle
 S-02  View My Progress
 S-03  Join a Live Session (Student)
+S-04  Request an Excuse
+S-05  Leave a Circle
 
 Cross-Cutting: Error States
 Cross-Cutting: Offline Behavior
@@ -57,16 +62,17 @@ Cross-Cutting: Offline Behavior
 
 ---
 
-## T-02 — Teacher Registration
+## T-02 — Registration
 
-**Actor:** Teacher  
+**Actor:** New user (teacher or student)  
 **Entry:** "Get Started" → "Create Account"
 
-1. User selects **"I'm a Teacher"** (vs "I'm a Student").
-2. Fills: full name, email, password (8+ chars, 1 uppercase, 1 digit).
-3. Taps **"Create Account"**.
-4. **System:** Creates Firebase account → calls `POST /api/v1/auth/register` with Firebase UID and profile data → creates `users` row with `role=teacher`.
-5. Navigate to T-03 (Email Verification).
+1. Fills: full name, email, password (8+ chars, 1 uppercase, 1 digit).
+2. Taps **"Create Account"**.
+3. **System:** Creates Firebase account → calls `POST /api/v1/auth/register` with the verified Firebase token and display name → creates the user without a role.
+4. Navigate to T-03 (Email Verification).
+
+**Decision from MVP Register:** Roles belong to a circle, not to an account (OQ-005, OQ-036). The same person may teach in one circle and study in another.
 
 **Error cases:**
 - Email already registered → "This email is already in use. Sign in instead?" with link.
@@ -109,27 +115,32 @@ Cross-Cutting: Offline Behavior
    - Circle name (required, 2–100 chars)
    - Description (optional, max 500 chars)
    - Curriculum (dropdown: Quran memorization / Revision / Tajweed rules / Custom)
-   - Max students (default 50, maximum 200)
+   - Max students (up to 30)
    - Privacy: Public (discoverable/joinable) / Private (invite-only); both retain invite links
+   - Backup supervisor (optional, an existing registered user)
 2. Tap **"Create Circle"**.
 3. **System:** `POST /api/v1/circles` → creates `circles` row + `circle_members` row (teacher role) → returns circle with invite code.
 4. Navigate to Circle Dashboard (empty member list, invite code displayed prominently).
 
 **Error cases:**
 - Name already used by this teacher → inline error.
-- Free tier cap (3 circles) reached → "Upgrade to Pro to create more circles" modal.
+- Free tier cap (10 circles) reached → "Upgrade to Pro to create more circles" modal.
 
 ---
 
-## T-06 — Invite Students
+## T-06 — Invite Members
 
-**Actor:** Teacher  
+**Actor:** Teacher or supervisor; a student may invite students by name only (step 5)  
 **Entry:** Circle Dashboard → "Invite" button
 
 1. Teacher sees: **Invite link** (halaqaty.app/join/[code]) and **QR code**. Public circles are also discoverable and joinable without an invite.
 2. "Copy link" and "Share" (native share sheet) buttons.
 3. Optionally: "Send invite by email" (enters email → system sends invite email).
 4. Teacher can revoke and regenerate the invite code at any time.
+5. **Named invitation:** the inviter picks a registered person and a role. Teachers and supervisors may invite a teacher or a student; students may invite a student only.
+6. The recipient is notified, opens **My Invitations**, and accepts. The role cannot change on acceptance, and nobody becomes a teacher without accepting.
+
+**Decision from MVP Register:** Named invitations do not expire; a current teacher or supervisor may revoke a pending one (OQ-036).
 
 ---
 
@@ -164,7 +175,7 @@ Cross-Cutting: Offline Behavior
    - Duration estimate (30 min / 1h / 2h / custom — informational only, no auto-end)
    - Recurring: pattern or selected dates + optional inclusive local end date or "no end date"
 3. Tap **"Schedule"**.
-4. **System:** Warns about detected same- or cross-circle overlaps using only details the manager may view; the manager may still choose to save. F-006 creates the planned occurrence through its contract once designed. F-005 ad-hoc creation remains separate; F-008 owns push reminder delivery.
+4. **System:** Warns about detected same- or cross-circle overlaps using only details the manager may view; the manager may still choose to save. F-006 creates the planned occurrence. F-005 ad-hoc creation remains separate; F-008 owns push reminder delivery.
 5. The occurrence appears on the circle calendar and in each eligible member's unified calendar. The calendar initially shows the current month and allows navigation to earlier and later months; completed and cancelled occurrences remain visible to authorized members.
 
 **Decision from MVP Register:** UTC stored in DB, IANA timezone per user for display (OQ-019). One-off sessions supported (OQ-018); teacher/supervisor planning, advisory overlaps, and separate cancellation recorded in OQ-060 and ADR-025.
@@ -173,10 +184,10 @@ Cross-Cutting: Offline Behavior
 
 ## T-09 — Pre-Session: Build Queue
 
-**Actor:** Teacher  
+**Actor:** Teacher or Supervisor  
 **Entry:** Upcoming session card → "Prepare Queue" (available up to 30 min before session start)
 
-1. Teacher sees student list with drag handles.
+1. The teacher or supervisor sees the student list with drag handles.
 2. Drag to reorder → saves the pre-set relative order automatically.
 3. Long-press a student → options: "Remove from queue", "Move to top".
 4. Tap **"Save Queue"**.
@@ -198,7 +209,7 @@ Cross-Cutting: Offline Behavior
    - Session status → `active`
    - Broadcasts metadata-only `session.started { session_id, circle_id }`; it never contains endpoint, credential, or room reference
 3. Teacher or supervisor enters the **Session Room** screen: participant list, audio state, hand state, and moderation controls. Queue and chat panels are composed later by F-003 and F-004.
-4. Teacher microphone is **muted by default** at session start.
+4. The starting manager's microphone is **off** on entry; they turn it on themselves.
 
 **Decision from MVP Register:** Audio-only, video disabled (OQ-015). Max session 4 hours (OQ-016). Participant media credentials come from the backend only; LiveKit is the MVP adapter (constitution security invariant).
 
@@ -211,10 +222,12 @@ Cross-Cutting: Offline Behavior
 
 1. Tap **"Join Session"**.
 2. **System:**
-   - `POST /api/v1/sessions/:id/join` → returns the student's required `MediaConnection`; the LiveKit MVP adapter maps it to `CanPublishAudio: false` until called and `CanSubscribe: true`
+   - `POST /api/v1/sessions/:id/join` → returns the student's required `MediaConnection`; the LiveKit MVP adapter maps it to `CanPublishAudio: true` and `CanSubscribe: true`
    - Student added to participant list
 3. Participant enters Session Room: sees participant presence, audio state, and hand controls. Queue and chat are provided by F-003/F-004 later.
-4. Student microphone is muted and **disabled** until the teacher calls them.
+4. The student's microphone is **off** on entry. They can turn it on or off at any time; the queue does not control audio (ADR-020). A teacher or supervisor can mute any participant or everyone, but can never open someone else's microphone.
+
+**Request to speak:** A teacher or supervisor can ask a participant to speak. Only that person sees the prompt, and only they can open their microphone. The queue does not change.
 
 ---
 
@@ -225,33 +238,30 @@ Cross-Cutting: Offline Behavior
 
 1. **System:**
    - Executes the canonical F-003 start-turn operation defined during contract planning
-   - Calls the sessions-owned reciter-audio control to set effective audio publishing; the LiveKit MVP adapter maps it to `CanPublishAudio: true`
    - Broadcasts queue state update to all session participants
    - Persists the queue entry's recitation start
-2. Student's microphone becomes active automatically.
-3. All other students' microphones remain disabled.
-4. No per-student timer is shown or enforced; the teacher manages timing verbally.
+2. No microphone changes: marking a student `reciting` only updates the displayed queue state (ADR-020).
+3. No per-student timer is shown or enforced; the teacher manages timing verbally.
 
 ---
 
 ## T-13 — Queue: Rate / Complete Recitation
 
-**Actor:** Teacher  
+**Actor:** Teacher or Supervisor  
 **Entry:** Session Room → Queue panel → active student → "Complete"
 
-1. Teacher sees recitation rating panel:
-   - **Outcome:** Passed / Needs Review / Repeat
+1. The teacher or supervisor sees the recitation rating panel:
+   - **Grade:** Excellent / Good / Acceptable / Needs Review / Repeat (optional unless the round requires it)
    - **Surah + Ayah range** (from Mushaf picker or manual entry)
    - **Notes** (optional, free text, max 500 chars)
 2. Tap **"Save & Advance"**.
 3. **System:**
    - Executes the canonical F-003 grade-and-complete operation defined during contract planning
    - Creates or idempotently updates the completed turn's progress/practice record
-   - Revokes student's `CanPublishAudio` permission
    - Advances queue pointer to next student
    - Notifies next student: "You're next — get ready"
 
-**Decision from MVP Register:** Multiple passes allowed, full history retained (OQ-021). No self-logging (OQ-020).
+**Decision from MVP Register:** Multiple passes allowed, full history retained (OQ-021). No self-logging (OQ-020). Five-grade scale (GRADE-ENUM, ADR-013).
 
 ---
 
@@ -282,6 +292,7 @@ Cross-Cutting: Offline Behavior
 3. Compose area: text input + voice note button + send.
 4. Messages sent via `POST /api/v1/circles/:id/messages`.
 5. Real-time delivery via WebSocket subscription on the circle channel.
+6. Sender taps their own message → sees who read it and when (OQ-068).
 
 ---
 
@@ -303,7 +314,7 @@ Cross-Cutting: Offline Behavior
 
 ## T-17 — End Session
 
-**Actor:** Teacher  
+**Actor:** Teacher or Supervisor  
 **Entry:** Session Room → "End Session" button
 
 1. Confirmation dialog: "End session for all participants? This cannot be undone."
@@ -313,7 +324,7 @@ Cross-Cutting: Offline Behavior
    - Persists session status → `ended` first, then closes the session media room through the configured adapter (LiveKit in MVP; all participants disconnected)
    - A provider-close failure does not undo the committed end; background reconciliation retries it
    - All joined participants receive the metadata-only `session.ended` event with `end_reason`; general push delivery belongs to F-008.
-4. Teacher navigates to Session Summary screen (T-18).
+4. The teacher or supervisor navigates to the Session Summary screen (T-18).
 5. Students return to Circle view.
 
 **Leaving without ending:** The last present teacher or supervisor who leaves chooses "End for everyone" or "Leave only" and sees how many students are present. If they only leave, or lose connection, students continue.
@@ -324,16 +335,18 @@ Cross-Cutting: Offline Behavior
 
 ## T-18 — Post-Session: Progress Review
 
-**Actor:** Teacher  
+**Actor:** Teacher or Supervisor  
 **Entry:** Session Summary screen (auto-navigate after T-17)
 
 1. Screen shows:
-   - Students recited: count and list with outcomes (Passed / Needs Review / Repeat)
+   - Students recited: count and list with grades when given
    - Students skipped: list with reasons
    - Duration: session start to end time
    - Juz/Surah coverage across all students
-2. "View full progress" → navigates to Circle Progress view (per-student Juz tracker).
+2. "View full progress" → navigates to Circle Progress: attendance and practice rates per student, last practice date, and a support flag for students who keep attending without reciting. It is a prompt to help, never a penalty.
 3. "Export" → PDF summary (P2 feature, not MVP).
+
+**Decision from MVP Register:** Attendance and recitation are separate facts. A completed recitation is always kept, whatever the attendance status; §7 of the register holds the counting rules.
 
 ---
 
@@ -343,16 +356,43 @@ Cross-Cutting: Offline Behavior
 **Entry:** Circle Dashboard → Settings gear
 
 1. **Member management:**
-   - Promote student to Supervisor (one tap)
+   - Change another member's role to supervisor or student (teacher or supervisor). Making someone a teacher needs an accepted named invitation (T-06)
    - Remove member (confirmation + reason optional)
    - View join history
 2. **Circle settings:**
    - Edit name, description, curriculum
    - Regenerate invite code
-   - Archive circle (all sessions preserved as read-only)
+   - Archive circle (all sessions preserved as read-only); not possible while a session is active
 3. **Notifications:**
    - Toggle: "Notify me when a student joins"
    - Toggle: "Notify students 15 min before session"
+
+---
+
+## T-20 — Assess Memorization
+
+**Actor:** Current teacher of the student  
+**Entry:** Circle Progress → student → Surah
+
+1. Teacher sees recorded coverage, past recitations, and earlier assessments.
+2. Teacher approves the Surah as memorized, marks it as needing revision, or defers.
+3. **System:** Saves the assessment with the teacher and date. Recorded coverage does not change.
+
+**Decision from MVP Register:** The teacher decides mastery, at any coverage; the application only suggests an assessment. Supervisors can see assessments but cannot make them (§7).
+
+---
+
+## T-21 — Review Excuses & Correct Attendance
+
+**Actor:** Current teacher or supervisor  
+**Entry:** Excuse notification, Circle Dashboard, or the session's attendance list
+
+1. Reviewer opens a request and sees the private reason and when it was sent.
+2. Reviewer approves or rejects. One decision is enough, and it can be changed later.
+3. **System:** An approved absence becomes Excused. Present or Late never changes because of an approval. The student is notified.
+4. Attendance can also be corrected directly, with a recorded reason.
+
+**Decision from MVP Register:** The latest human decision applies, except that approving an excuse never replaces Present or Late. Nobody decides their own excuse or corrects their own attendance (§7).
 
 ---
 
@@ -360,25 +400,41 @@ Cross-Cutting: Offline Behavior
 
 ### S-01 — App Install & Join Circle
 
-1. Download app → "I'm a Student" → register (email or Google/Apple).
-2. Tap invite link or enter circle code manually.
+1. Download app → register (T-02; email or Google/Apple).
+2. Tap invite link, enter circle code manually, or accept a named invitation in My Invitations.
 3. Land on Circle view: upcoming sessions, member list.
 
 ### S-02 — View My Progress
 
 1. Home screen → "My Progress" tab.
-2. Shows Juz tracker (which Juz have been recited, how many times, latest outcome).
-3. Tap a session → see all recitation records for that session.
+2. Four views: attendance history, Quran Map, recitation log, and statistics, for all circles or one.
+3. Tap a session or Surah → see its recitations with their own grades and teacher notes.
 4. **Cannot** edit own progress (no self-logging — OQ-020).
+5. After leaving a circle, keeps read-only access to their own history from it.
 
 ### S-03 — Join a Live Session (Student)
 
 1. Push notification or session card → "Join".
 2. Completes T-11: authorized `POST /sessions/:id/join` returns only their participant-specific `MediaConnection`.
-3. Enters Session Room (muted, subscribed to audio).
+3. Enters Session Room with the microphone off, subscribed to audio.
 4. Sees their queue position highlighted.
-5. When called (T-12): microphone activates automatically.
-6. When done (T-13): microphone deactivates. They stay in the room and hear others.
+5. When called (T-12): their queue entry shows as reciting; the microphone does not change.
+6. When done (T-13): the entry shows as completed. They stay in the room and can still speak and hear others.
+
+### S-04 — Request an Excuse
+
+1. Calendar session or own attendance row → "Request excuse", before or after the session.
+2. Writes a short reason, visible only to the student and the circle's current teachers and supervisors. It can be edited until a decision is made.
+3. Is notified of the decision (T-21). After a rejection, can send a new explanation.
+4. A pending or rejected request does not change attendance.
+
+### S-05 — Leave a Circle
+
+1. Any member: Circle → "Leave circle" → confirmation.
+2. The last teacher cannot leave yet: they invite a replacement teacher and wait for acceptance (T-06), or archive the circle (T-19).
+3. Recitation and attendance history is kept; the member keeps read-only access to their own (S-02).
+
+**Decision from MVP Register:** OQ-067.
 
 ---
 

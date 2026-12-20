@@ -14,6 +14,16 @@ extension ExcuseLabels on ProgressLabels {
         ExcuseStatus.rejected => text('غير مقبول', 'Not accepted'),
       };
 
+  /// The status beside an attendance status, where it must name the excuse.
+  String excuseBesideAttendance(ExcuseSummary excuse) => !excuse.isApplicable
+      ? text('عذر مغلق', 'Excuse closed')
+      : switch (excuse.status) {
+          ExcuseStatus.pending =>
+            text('عذر قيد المراجعة', 'Excuse under review'),
+          ExcuseStatus.approved => text('عذر مقبول', 'Excuse accepted'),
+          ExcuseStatus.rejected => text('عذر غير مقبول', 'Excuse not accepted'),
+        };
+
   /// A request about a cancelled or moved session is closed in any status.
   ({IconData icon, String label, bool isWaiting}) excuseChip(
           ExcuseSummary excuse) =>

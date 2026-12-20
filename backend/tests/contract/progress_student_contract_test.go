@@ -35,6 +35,7 @@ type progressReaderStub struct {
 	filter        progress.SessionFilter
 	page          progress.Page
 	stats         progress.StatsFilter
+	level         progress.DivisionLevel
 	activeOnly    bool
 	requestedID   string
 	requestedSura int
@@ -77,6 +78,15 @@ func (s *progressReaderStub) CircleHistory(_ context.Context, scope progress.Sco
 func (s *progressReaderStub) Stats(_ context.Context, scope progress.Scope, filter progress.StatsFilter) (progress.Stats, error) {
 	s.scope, s.stats = scope, filter
 	return progress.Stats{Buckets: []progress.StatsBucket{{}}}, s.err
+}
+
+func (s *progressReaderStub) DivisionCoverage(_ context.Context, scope progress.Scope, level progress.DivisionLevel) (progress.DivisionCoverageList, error) {
+	s.scope, s.level = scope, level
+	return progress.DivisionCoverageList{Level: level, Data: []progress.DivisionCoverage{{Number: 1}}}, s.err
+}
+
+func (s *progressReaderStub) QuranDivisions(context.Context) (progress.QuranDivisions, error) {
+	return progress.QuranDivisions{JuzNames: []string{"name"}, Segments: []progress.DivisionSegment{{SurahID: 1}}}, s.err
 }
 
 func (s *progressReaderStub) CircleSummary(context.Context, progress.CircleScope) (progress.CircleSummary, error) {
@@ -155,6 +165,7 @@ func TestStudentProgress_ResponsesCarryEveryContractField(t *testing.T) {
 			"surah": surah, "recitations": recitation, "covered_ranges": {"from_ayah", "to_ayah"},
 			"assessments": {"assessed_at", "circle_id", "circle_name", "id", "outcome", "surah_id", "surah_name_arabic", "surah_name_transliterated", "teacher_name"},
 		}},
+		{"/progress/divisions", []string{"data", "level"}, map[string][]string{"data": {"ayah_count", "coverage_percent", "covered_ayahs", "name_arabic", "number"}}},
 		{"/recitations/" + progressTestUUID, recitation, nil},
 		{"/sessions/history", []string{"data", "next_cursor"}, map[string][]string{
 			"data": {"attendance_status", "attended", "circle_id", "circle_name", "practiced", "recitations", "session_id", "started_at"},
@@ -195,6 +206,8 @@ func TestStudentProgress_ForwardsFiltersForTheCallerOnly(t *testing.T) {
 	}{
 		{"/progress", progressReaderStub{scope: progress.Self(testLocalUserID, nil)}},
 		{"/progress?circle_id=" + circle, progressReaderStub{scope: progress.Self(testLocalUserID, &circle)}},
+		{"/progress/divisions", progressReaderStub{scope: progress.Self(testLocalUserID, nil), level: progress.DivisionJuz}},
+		{"/progress/divisions?level=rub&circle_id=" + circle, progressReaderStub{scope: progress.Self(testLocalUserID, &circle), level: progress.DivisionRub}},
 		{"/progress/surahs/114?limit=5", progressReaderStub{scope: progress.Self(testLocalUserID, nil), requestedSura: 114, page: progress.Page{Limit: 5}}},
 		{"/sessions/history?cursor=" + after.String(), progressReaderStub{scope: progress.Self(testLocalUserID, nil), page: progress.Page{Limit: 20, After: &after}}},
 		{"/recitations/" + circle, progressReaderStub{scope: progress.Self(testLocalUserID, nil), requestedID: circle}},
@@ -220,6 +233,8 @@ func TestStudentProgress_ForwardsFiltersForTheCallerOnly(t *testing.T) {
 func TestStudentProgress_RejectsInvalidParameters(t *testing.T) {
 	cases := []struct{ path, field string }{
 		{"/progress?circle_id=nope", "circle_id"},
+		{"/progress/divisions?level=surah", "level"},
+		{"/progress/divisions?circle_id=nope", "circle_id"},
 		{"/progress/surahs/0", "surah_id"},
 		{"/progress/surahs/115", "surah_id"},
 		{"/progress/surahs/fatiha", "surah_id"},
@@ -253,7 +268,7 @@ func TestStudentProgress_MapsFailures(t *testing.T) {
 	previous := slog.Default()
 	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
 	t.Cleanup(func() { slog.SetDefault(previous) })
-	paths := []string{"/progress", "/progress/surahs/1", "/recitations/" + progressTestUUID, "/sessions/history", "/circles/history", "/progress/stats"}
+	paths := []string{"/progress", "/progress/surahs/1", "/recitations/" + progressTestUUID, "/sessions/history", "/circles/history", "/progress/stats", "/progress/divisions"}
 	for _, path := range paths {
 		if rec := serveProgress(&progressReaderStub{}, path, false); rec.Code != http.StatusUnauthorized {
 			t.Errorf("%s without a session: status %d, want 401", path, rec.Code)

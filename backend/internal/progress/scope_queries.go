@@ -46,8 +46,20 @@ UNION
 SELECT a.user_id::text FROM session_attendance a JOIN sessions s ON s.id = a.session_id WHERE s.circle_id = $1::uuid`
 
 // scopedCTEs holds the access rules as SQL. Every progress query starts with it
-// and reads only from the scoped_* sets, so the cutoff applies before any
-// filter, total, or page. Parameters $1 to $4 come from Scope.args.
+// and reads only from the scoped_* sets, and from recitation_parts, so the
+// cutoff applies before any filter, total, or page. Parameters $1 to $4 come
+// from Scope.args.
+//
+// recitation_parts splits a range across Surahs into one row per Surah, for
+// rules about a single Surah; scoped_recitations keeps one row per turn, for
+// lists and counts (ADR-033). Filter the parts by Surah, time, or grade: all of
+// them, for a circle with Juz-long turns, are too many to total. That is why
+// recited Ayahs come from surah_offsets, the Ayahs before each Surah, instead.
+//
+// Each part carries the turn's grade until Karim decides how a weak grade on a
+// long range affects each Surah. To exclude it, make r.grade null in the second
+// half of recitation_parts; to exclude it only from the circle's insight, add
+// "r.to_surah_id IS NULL" to listSurahInsightsQuery over scoped_recitations.
 //
 // Any change after former staff left hides both the grade and the note: code
 // that keeps no history may have edited either one, so the row cannot prove
@@ -59,7 +71,7 @@ WITH scope AS (
     FROM unnest($1::uuid[]) AS student_id
 ),
 scoped_recitations AS (
-    SELECT mp.id, mp.student_id, mp.queue_entry_id, mp.session_id, mp.circle_id, mp.surah_id, mp.from_ayah, mp.to_ayah, mp.type, e.completed_at,
+    SELECT mp.id, mp.student_id, mp.queue_entry_id, mp.session_id, mp.circle_id, mp.surah_id, mp.from_ayah, mp.to_surah_id, mp.to_ayah, mp.type, e.completed_at,
            CASE WHEN NOT later.changed THEN mp.grade END AS grade,
            CASE WHEN NOT later.changed THEN mp.notes END AS notes,
            later.changed AS updated_after_access
@@ -79,6 +91,21 @@ scoped_recitations AS (
     WHERE e.completed_at IS NOT NULL
       AND (scope.circle_id IS NULL OR mp.circle_id = scope.circle_id)
       AND (scope.access_until IS NULL OR e.completed_at <= scope.access_until)
+),
+recitation_parts AS (
+    SELECT student_id, queue_entry_id, surah_id, from_ayah, to_ayah, type, grade, completed_at
+    FROM scoped_recitations
+    WHERE to_surah_id IS NULL
+    UNION ALL
+    SELECT r.student_id, r.queue_entry_id, s.id,
+           CASE WHEN s.id = r.surah_id THEN r.from_ayah ELSE 1 END,
+           CASE WHEN s.id = r.to_surah_id THEN r.to_ayah ELSE s.ayah_count END,
+           r.type, r.grade, r.completed_at
+    FROM scoped_recitations r
+    JOIN quran_surahs s ON s.id BETWEEN r.surah_id AND r.to_surah_id
+),
+surah_offsets AS (
+    SELECT id, SUM(ayah_count) OVER (ORDER BY id) - ayah_count AS ayahs_before FROM quran_surahs
 ),
 scoped_assessments AS (
     SELECT a.*
@@ -113,9 +140,12 @@ student_sessions AS (
            COALESCE(p.recitation_count, 0) AS recitation_count, COALESCE(p.recited_ayahs, 0) AS recited_ayahs
     FROM scoped_attendance a
     FULL JOIN (
-        SELECT student_id, session_id, COUNT(*) AS recitation_count, SUM(to_ayah - from_ayah + 1) AS recited_ayahs
-        FROM scoped_recitations
-        GROUP BY student_id, session_id
+        SELECT r.student_id, r.session_id, COUNT(*) AS recitation_count,
+               SUM(r.to_ayah - r.from_ayah + 1 + COALESCE(last.ayahs_before - first.ayahs_before, 0)) AS recited_ayahs
+        FROM scoped_recitations r
+        LEFT JOIN surah_offsets first ON first.id = r.surah_id AND r.to_surah_id IS NOT NULL
+        LEFT JOIN surah_offsets last ON last.id = r.to_surah_id
+        GROUP BY r.student_id, r.session_id
     ) p ON p.session_id = a.session_id AND p.student_id = a.student_id
     JOIN sessions s ON s.id = COALESCE(a.session_id, p.session_id)
     WHERE s.actual_start IS NOT NULL

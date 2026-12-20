@@ -6,6 +6,8 @@
 
 ---
 
+> **Current layout:** the package list and workflow names below are the original plan. The packages are the folders in `backend/internal/`; the workflows are `lint.yml`, `tests-unit-integration.yml`, and `pr-title-ticket-check.yml`.
+
 ## Context
 
 Halaqaty has two primary codebases — a Go backend and a Flutter mobile application — that must evolve together during the MVP phase. API contracts, database migrations, and mobile client implementations are tightly coupled in these early iterations: a single feature commonly spans a new endpoint, a migration, and a Flutter screen in the same unit of work.

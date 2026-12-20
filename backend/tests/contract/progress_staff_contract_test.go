@@ -89,6 +89,10 @@ func TestStaffProgress_ResponsesCarryEveryContractField(t *testing.T) {
 		{progressCircle + "/surah-insights", []string{"circle_id", "data"}, map[string][]string{
 			"data": {"student_count", "surah_id", "surah_name_arabic", "surah_name_transliterated", "weak_grade_count"},
 		}},
+		{progressStudent + "/divisions", []string{"data", "level"}, map[string][]string{"data": {"ayah_count", "coverage_percent", "covered_ayahs", "name_arabic", "number"}}},
+		{"/quran/divisions", []string{"juz_names", "segments"}, map[string][]string{
+			"segments": {"from_ayah", "hizb", "juz", "rub", "surah_id", "surah_name_arabic", "surah_name_transliterated", "to_ayah"},
+		}},
 		{"/students/me/progress/stats", statsFields, stats},
 		{progressStudent + "/stats", statsFields, stats},
 	}
@@ -137,6 +141,8 @@ func TestStaffProgress_AsksTheResolverAsTheCaller(t *testing.T) {
 		{progressStudent + "/sessions?scope=circle", student(progress.ViewCircle)},
 		{progressStudent + "/sessions?scope=all", student(progress.ViewAll)},
 		{progressStudent + "/surahs/2?scope=all", student(progress.ViewAll)},
+		{progressStudent + "/divisions", student(progress.ViewCircle)},
+		{progressStudent + "/divisions?scope=all", student(progress.ViewAll)},
 		{progressStudent + "/stats?scope=all", student(progress.ViewCircle)},
 	}
 	for _, tc := range cases {
@@ -163,6 +169,7 @@ func TestStaffProgress_ForwardsPagesAndPeriods(t *testing.T) {
 	}{
 		{progressStudent + "/sessions?limit=5&cursor=" + after.String(), progressReaderStub{scope: resolved, page: page}},
 		{progressStudent + "/surahs/114?limit=5&cursor=" + after.String(), progressReaderStub{scope: resolved, page: page, requestedSura: 114}},
+		{progressStudent + "/divisions?level=hizb", progressReaderStub{scope: resolved, level: progress.DivisionHizb}},
 		{progressStudent + "/stats", progressReaderStub{scope: resolved, stats: progress.StatsFilter{Period: progress.PeriodWeek}}},
 		{"/students/me/progress/stats?period=month&from_date=2026-03-01&to_date=2026-03-31", progressReaderStub{
 			scope: progress.Self(testLocalUserID, nil), stats: progress.StatsFilter{Period: progress.PeriodMonth, FromDate: &from, ToDate: &to},
@@ -189,6 +196,8 @@ func TestStaffProgress_RejectsInvalidParameters(t *testing.T) {
 		{progressStudent + "/sessions?limit=0", "limit"},
 		{progressStudent + "/sessions?cursor=broken", "cursor"},
 		{progressStudent + "/surahs/115", "surah_id"},
+		{progressStudent + "/divisions?level=page", "level"},
+		{progressStudent + "/divisions?scope=everything", "scope"},
 		{progressStudent + "/stats?period=year", "period"},
 		{progressStudent + "/stats?from_date=2026-02-30", "from_date"},
 		{"/students/me/progress/stats?to_date=tomorrow", "to_date"},
@@ -213,7 +222,7 @@ func TestStaffProgress_RejectsInvalidParameters(t *testing.T) {
 }
 
 func TestStaffProgress_MapsResolverRefusals(t *testing.T) {
-	paths := []string{progressCircle + "/progress", progressCircle + "/surah-insights", progressStudent, progressStudent + "/sessions", progressStudent + "/surahs/1", progressStudent + "/stats"}
+	paths := []string{progressCircle + "/progress", progressCircle + "/surah-insights", progressStudent, progressStudent + "/sessions", progressStudent + "/surahs/1", progressStudent + "/divisions", progressStudent + "/stats"}
 	for err, want := range map[error]int{progress.ErrForbidden: http.StatusForbidden, progress.ErrNotFound: http.StatusNotFound, errors.New("database down"): http.StatusInternalServerError} {
 		for _, path := range paths {
 			reader := &progressReaderStub{}
@@ -225,6 +234,17 @@ func TestStaffProgress_MapsResolverRefusals(t *testing.T) {
 				t.Errorf("%s with %q: refused request reached the reader", path, err)
 			}
 		}
+	}
+}
+
+func TestQuranDivisions_NeedsOnlyASignedInCaller(t *testing.T) {
+	const path = "/api/v1/quran/divisions"
+	if rec := serveProgressRequest(progressDeps{}, httptest.NewRequest(http.MethodGet, path, nil), false); rec.Code != http.StatusUnauthorized {
+		t.Errorf("without a session: status %d, want 401", rec.Code)
+	}
+	failing := progressDeps{reader: &progressReaderStub{err: errors.New("database down")}}
+	if rec := serveProgressRequest(failing, httptest.NewRequest(http.MethodGet, path, nil), true); rec.Code != http.StatusInternalServerError || strings.Contains(rec.Body.String(), "database") {
+		t.Errorf("failing store: status %d, body %s; want a plain 500", rec.Code, rec.Body.String())
 	}
 }
 

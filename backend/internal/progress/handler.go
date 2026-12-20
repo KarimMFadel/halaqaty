@@ -32,6 +32,8 @@ type ScopedReader interface {
 	Recitation(ctx context.Context, scope Scope, id string) (Recitation, error)
 	SessionHistory(ctx context.Context, scope Scope, filter SessionFilter, page Page) (SessionHistoryPage, error)
 	CircleHistory(ctx context.Context, scope Scope, activeOnly bool, page Page) (CircleHistoryPage, error)
+	DivisionCoverage(ctx context.Context, scope Scope, level DivisionLevel) (DivisionCoverageList, error)
+	QuranDivisions(ctx context.Context) (QuranDivisions, error)
 	Stats(ctx context.Context, scope Scope, filter StatsFilter) (Stats, error)
 	CircleSummary(ctx context.Context, circle CircleScope) (CircleSummary, error)
 	SurahInsights(ctx context.Context, circle CircleScope) (SurahInsights, error)

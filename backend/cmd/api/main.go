@@ -224,8 +224,7 @@ func main() {
 	realtimeHub.RegisterSessionEventProvider(queueProjector.QueueState)
 	if liveSessionService != nil {
 		liveSessionService.SetQueueObserver(sessions.NewBoundedQueueObserver(queue.NewSessionObserver(queueRounds, queueConvergence), 0))
-		realtimeHub.SetSessionSnapshotProvider(liveSessionService.RealtimeSnapshot)
-		realtimeHub.SetSessionCommandHandler(liveSessionService.HandleRealtimeCommand, queueProjector.AuthorizeSessionRecipients)
+		wireSessionRealtime(realtimeHub, liveSessionService, queueProjector)
 		liveSessionService.SetSpeakRequestNotifier(speakRequestNotifier(realtimeHub, queueProjector.AuthorizeSessionRecipients))
 		liveSessionService.SetSessionEndedNotifier(sessionEndedNotifier(realtimeHub, queueProjector.AuthorizeSessionRecipients))
 	}

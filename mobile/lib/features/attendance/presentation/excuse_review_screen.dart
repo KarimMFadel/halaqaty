@@ -31,7 +31,6 @@ class ExcuseReviewScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final labels = watchMyProgressLabels(context, ref);
     final ExcuseLookup lookup = (requestId: requestId, occurrence: null);
-    final provider = excuseRequestProvider(lookup);
     final review = excuseReviewProvider(lookup);
     final reviewState = ref.watch(review);
     final viewerId =
@@ -47,44 +46,41 @@ class ExcuseReviewScreen extends ConsumerWidget {
     return ProgressScaffold(
       title: labels.text('مراجعة العذر', 'Review excuse'),
       slivers: [
-        ProgressLoadSliver(
-          key: ValueKey(provider),
-          state: ref.watch(provider),
+        ExcuseRequestSliver(
+          lookup: lookup,
           labels: labels,
-          onRetry: ref.read(provider.notifier).load,
-          builder: (pages) {
-            final request = pages.last!;
-            return SliverToBoxAdapter(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                spacing: excuseSpacing,
-                children: [
-                  _StudentCard(request: request, labels: labels),
-                  ExcuseReasonCard(
-                    request: request,
-                    privacy: labels.text(
-                        'خاص، ولا يظهر في التقدم ولا في الإشعارات.',
-                        'Private. It does not appear in progress or notifications.'),
-                    labels: labels,
-                  ),
-                  if (_readOnlyNote(request, viewerId, labels) case final note?)
-                    Text(note, key: const Key('excuseReadOnly'))
-                  else
-                    _Decision(
-                      request: request,
-                      state: reviewState,
-                      controller: ref.read(review.notifier),
-                      labels: labels,
-                    ),
-                  ExcuseDecisions(decisions: request.decisions, labels: labels),
-                ],
-              ),
-            );
-          },
+          partsOf: (request) => _parts(request!, viewerId, reviewState,
+              ref.watch(review.notifier), labels),
         ),
       ],
     );
   }
+
+  List<Widget> _parts(
+          ExcuseRequest request,
+          String? viewerId,
+          ExcuseReviewState state,
+          ExcuseReviewController controller,
+          ProgressLabels labels) =>
+      [
+        _StudentCard(request: request, labels: labels),
+        ExcuseReasonCard(
+          request: request,
+          privacy: labels.text('خاص، ولا يظهر في التقدم ولا في الإشعارات.',
+              'Private. It does not appear in progress or notifications.'),
+          labels: labels,
+        ),
+        if (_readOnlyNote(request, viewerId, labels) case final note?)
+          Text(note, key: const Key('excuseReadOnly'))
+        else
+          _Decision(
+            request: request,
+            state: state,
+            controller: controller,
+            labels: labels,
+          ),
+        ExcuseDecisions(decisions: request.decisions, labels: labels),
+      ];
 
   /// Why this reader gets no decision buttons, or null when they do.
   String? _readOnlyNote(

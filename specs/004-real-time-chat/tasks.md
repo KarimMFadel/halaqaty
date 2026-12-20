@@ -288,3 +288,11 @@
 3. Deliver and review the core US1/T036 checkpoint without treating it as the full product MVP.
 4. Complete every remaining P1 story, then every P2 story; together they are the approved F-004 MVP. No P3 work exists.
 5. Use `/speckit.analyze` before implementation, then `/speckit.implement` with test-first execution and task checkboxes updated only after fresh evidence.
+
+## Follow-up: no live chat after archiving (identified 2026-12-19)
+
+Karim decided on 2026-12-19 that an archived circle gets no live updates and no push except the archive notice. This replaces the earlier choice to keep delivering committed messages live to members of an archived circle.
+
+- [X] T097 (senior-golang-developer) Recheck the archive state before every live write of a group `chat.message`, `chat.message_deleted` or `chat.message_read` (`authorizeCircleDelivery` in `backend/internal/chat/realtime_projector.go`). Write a red test first. Verify: nothing reaches an open socket after archiving, including an event whose first delivery failed; a failed lookup is still retried; direct messages and REST reads are unchanged.
+
+**2026-12-19 evidence for T097 and F-008 T069:** The archived-circle cases and the eight newly covered push types failed before the change and pass after it; the hand-command wiring test fails when the recipient check is replaced by allow-all. On a disposable PostgreSQL 16 migrated through `000024`, the Go unit, contract and integration suites passed (packages run serially), aggregate coverage is 81.3%, SC-006 p95 is 16 ms and SC-008 p95 is 32 ms with one client. `golangci-lint`, gofmt and gitleaks are clean. The contract suite also passed in a Linux container, as the new CI step runs it. Not run: 10 chat-media cases skipped for missing prerequisites, the race detector, many-client load, Flutter and Spectral (no mobile or OpenAPI change). The independent review is recorded with F-002 T091–T092.

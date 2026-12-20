@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:halaqaty_mobile/features/attendance/application/excuse_providers.dart';
 import 'package:halaqaty_mobile/features/attendance/domain/excuse_models.dart';
 import 'package:halaqaty_mobile/features/attendance/presentation/excuse_labels.dart';
 import 'package:halaqaty_mobile/features/progress/presentation/progress_labels.dart';
@@ -6,6 +8,72 @@ import 'package:halaqaty_mobile/features/progress/presentation/progress_layout.d
 
 /// Space between the parts of an excuse screen.
 const excuseSpacing = 12.0;
+
+/// Loads one request and lays out its parts.
+///
+/// Another open screen may already hold the request, such as when a second
+/// notice arrives about it. Then this one shows it and loads it again.
+class ExcuseRequestSliver extends ConsumerStatefulWidget {
+  const ExcuseRequestSliver({
+    super.key,
+    required this.lookup,
+    required this.labels,
+    required this.partsOf,
+  });
+
+  final ExcuseLookup lookup;
+  final ProgressLabels labels;
+
+  /// Null means that the student has no request for the session.
+  final List<Widget> Function(ExcuseRequest? request) partsOf;
+
+  @override
+  ConsumerState<ExcuseRequestSliver> createState() =>
+      _ExcuseRequestSliverState();
+}
+
+class _ExcuseRequestSliverState extends ConsumerState<ExcuseRequestSliver> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final provider = excuseRequestProvider(widget.lookup);
+      // A request first asked for here is still loading.
+      if (!ref.read(provider).isLoading) ref.read(provider.notifier).reload();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ExcuseRequestSliver(:lookup, :labels, :partsOf) = widget;
+    final provider = excuseRequestProvider(lookup);
+    final state = ref.watch(provider);
+    final controller = ref.watch(provider.notifier);
+    return ProgressLoadSliver(
+      key: ValueKey(provider),
+      state: state,
+      labels: labels,
+      onRetry: controller.load,
+      builder: (pages) => SliverToBoxAdapter(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: excuseSpacing,
+          children: [
+            if (state.failure != null)
+              ProgressRefreshFailed(
+                message: labels.text(
+                    'تعذر تحديث العذر.', 'Could not refresh the excuse.'),
+                labels: labels,
+                onRetry: controller.reload,
+              ),
+            ...partsOf(pages.last),
+          ],
+        ),
+      ),
+    );
+  }
+}
 
 /// The private reason, when it was sent, and who can read it.
 class ExcuseReasonCard extends StatelessWidget {

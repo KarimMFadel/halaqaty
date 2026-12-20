@@ -10,7 +10,7 @@
 
 .DEFAULT_GOAL := help
 
-.PHONY: help test test-contract test-integration coverage test-feature-003-coverage \
+.PHONY: help test test-contract test-integration release-check coverage test-feature-003-coverage \
         test-feature-001-auth-roles-profile test-feature-001-unit test-feature-001-contract test-feature-001-integration \
         lint build \
         migrate-up migrate-down migrate-fresh migrate-status migrate-create
@@ -31,6 +31,10 @@ test: ## Run unit tests (no database required)
 test-integration: ## Run integration tests (requires DATABASE_URL and a running PostgreSQL)
 	@test -n "$$DATABASE_URL" || { echo "❌  DATABASE_URL is not set"; exit 1; }
 	go test -tags=integration ./...
+
+release-check: ## Fail when required release data is missing, such as the Quran division boundaries (requires DATABASE_URL)
+	@test -n "$$DATABASE_URL" || { echo "❌  DATABASE_URL is not set"; exit 1; }
+	RELEASE_CHECK=1 go test -count=1 -tags=integration ./tests/integration -run 'Release_'
 
 test-contract: ## Run ALL contract tests, unfiltered (the contract gate; focused subsets: test-feature-001-contract)
 	go test -tags=contract ./tests/contract/...

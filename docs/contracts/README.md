@@ -76,6 +76,22 @@ All error paths, including request timeouts, use the JSON envelope above.
 | `ERR_RATE_LIMIT_EXCEEDED` | 429 | Per-IP or per-user request budget exhausted |
 | `ERR_REQUEST_TIMEOUT` | 503 | Handler exceeded the configured per-request timeout |
 | `ERR_INTERNAL_SERVER_ERROR` | 500 | Unexpected server error |
+| `ERR_UPLOAD_TOO_LARGE` | 413 | Upload exceeds its size limit |
+| `ERR_UNSUPPORTED_MEDIA_TYPE` | 415 | Upload type is not allowed |
+| `ERR_SERVICE_UNAVAILABLE` | 503 | A dependency failed temporarily |
+| `ERR_MEDIA_UNAVAILABLE` | 503 | The session media service is unreachable |
+| `ERR_QUEUE_NO_WAITING_ENTRY` | 409 | Advance found no waiting entry |
+| `ERR_QUEUE_ENTRY_RECITING` | 409 | The entry is currently reciting |
+| `ERR_QUEUE_ENTRY_TERMINAL` | 409 | The entry is already completed, skipped, or opted out |
+| `ERR_QUEUE_ROUND_FINALIZED` | 409 | The round accepts no more changes |
+| `ERR_QUEUE_VERSION_CONFLICT` | 409 | `expected_version` does not match the current queue version |
+| `ERR_QUEUE_INVALID_TRANSITION` | 409 | The status change is not allowed |
+| `ERR_QUEUE_DUPLICATE_COMMAND` | 409 | The idempotency key was used for a different command |
+| `ERR_QUEUE_INVALID_ENUM` | 422 | Unsupported queue option |
+| `ERR_QUEUE_INVALID_RANGE` | 422 | Not a valid Surah and Ayah range |
+| `ERR_QUEUE_INVALID_ORDER` | 422 | The ordered IDs do not match the candidates |
+| `ERR_QUEUE_INVALID_GRADE` | 422 | Not one of the five grades |
+| `ERR_QUEUE_INVALID_NOTE` | 422 | The note is longer than 500 characters |
 
 Registration with an already-provisioned Firebase identity returns **409** with a valid `BackendSessionResponse` body (idempotent replay treated as success by the mobile client). Registration with a different Firebase UID but a conflicting email returns **409** with `ERR_CONFLICT` and no session body.
 

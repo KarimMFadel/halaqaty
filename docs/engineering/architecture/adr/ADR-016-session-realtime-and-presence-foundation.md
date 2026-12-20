@@ -4,6 +4,8 @@
 **Date:** 2026-08-15  
 **Deciders:** Karim (product owner)
 
+> **Amended by [ADR-020](ADR-020-voluntary-recitation-queue.md):** F-003 no longer controls audio. Students may publish throughout the session, and only a participant can open their own microphone.
+
 ## Context
 
 The existing WebSocket design issues a token through a session-scoped endpoint,

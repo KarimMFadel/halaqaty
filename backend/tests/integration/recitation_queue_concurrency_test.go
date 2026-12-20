@@ -57,6 +57,7 @@ func newRecitationQueueConcurrencyFixture(t *testing.T) *recitationQueueConcurre
 	runMigrationFile(t, conn, ctx, migration018Up)
 	runMigrationFile(t, conn, ctx, migration019Up)
 	runMigrationFile(t, conn, ctx, "000023_queue_prompt_occurrences.up.sql")
+	runMigrationFile(t, conn, ctx, migration028Up)
 
 	teacher := cqSeedUser(t, pool, "teacher")
 	circle := cqSeedCircle(t, pool, teacher)
@@ -490,7 +491,6 @@ func TestRecitationQueueConcurrency_ResetAndComplete(t *testing.T) {
 		SurahID:         1,
 		FromAyah:        1,
 		ToAyah:          7,
-		SurahAyahCount:  7,
 		GradingRequired: true,
 		CreatedBy:       f.teacher,
 	}

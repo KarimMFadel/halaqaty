@@ -84,37 +84,38 @@ class _MySessionCardState extends ConsumerState<MySessionCard> {
   @override
   Widget build(BuildContext context) {
     final MySessionCard(:session, :labels) = widget;
-    final excuses = ref.watch(sessionExcusesProvider);
+    final excuses = ref.watch(sessionExcusesProvider).known;
     final excuse = excuses[session.sessionId];
-    // Until the look-up ends, the action could hide an existing request.
-    final isLookedUp = excuses.containsKey(session.sessionId);
+    // While it is unknown, the action could hide an existing request.
+    final isKnown = excuses.containsKey(session.sessionId);
     return SessionHistoryCard(
       session: session,
       labels: labels,
-      entry: excuse != null || isLookedUp && _canSend()
+      entry: excuse != null || isKnown && _canSend()
           ? ExcuseEntry(
               key: Key('excuseEntry-${session.sessionId}'),
               excuse: excuse,
               session: labels
                   .facts([session.circleName, labels.date(session.startedAt)]),
               labels: labels,
+              isBesideAttendance: true,
               onOpen: _open,
             )
           : null,
     );
   }
 
-  /// Only an absence can be excused, and only in a circle the student is
-  /// still in.
+  /// Only an absence can be excused, and only in a circle the student is known
+  /// to be still in.
   bool _canSend() {
     final status = widget.session.attendanceStatus;
     final isMissed =
         status == AttendanceStatus.absent || status == AttendanceStatus.excused;
     return isMissed &&
-        !ref.watch(myCirclesProvider).pages.expand((circles) => circles).any(
+        ref.watch(myCirclesProvider).pages.expand((circles) => circles).any(
             (circle) =>
                 circle.circleId == widget.session.circleId &&
-                !circle.isActiveMember);
+                circle.isActiveMember);
   }
 
   Future<void> _open() async {
@@ -131,6 +132,24 @@ class _MySessionCardState extends ConsumerState<MySessionCard> {
     ));
     if (excuses.mounted) await excuses.refresh(_occurrence);
   }
+}
+
+/// Says that some sessions do not show their excuse. Takes no space otherwise.
+class SessionExcusesFailed extends ConsumerWidget {
+  const SessionExcusesFailed({super.key, required this.labels});
+
+  final ProgressLabels labels;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) =>
+      ref.watch(sessionExcusesProvider.select((state) => state.hasFailure))
+          ? ProgressRefreshFailed(
+              message: labels.text('تعذر تحميل بعض الأعذار.',
+                  'Some excuses could not be loaded.'),
+              labels: labels,
+              onRetry: ref.watch(sessionExcusesProvider.notifier).retry,
+            )
+          : const SizedBox.shrink();
 }
 
 /// One recitation with its grade. The whole row opens its detail.

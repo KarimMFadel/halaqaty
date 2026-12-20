@@ -14,7 +14,7 @@ WHERE id = $1`
 // breaks status ties that way.
 const listPassesQuery = scopedCTEs + `
 SELECT surah_id, from_ayah, to_ayah, type, grade, completed_at
-FROM scoped_recitations
+FROM recitation_parts
 WHERE $5::int IS NULL OR surah_id = $5
 ORDER BY completed_at DESC, queue_entry_id DESC`
 
@@ -32,16 +32,17 @@ ORDER BY a.assessed_at DESC, a.id DESC`
 
 const selectRecitations = scopedCTEs + `
 SELECT r.id::text, r.session_id::text, r.circle_id::text, c.name, r.surah_id, q.name_arabic, q.name_transliterated,
-       r.from_ayah, r.to_ayah, r.type, r.grade, r.notes, r.completed_at, r.updated_after_access
+       r.from_ayah, r.to_surah_id, last.name_arabic, last.name_transliterated, r.to_ayah, r.type, r.grade, r.notes, r.completed_at, r.updated_after_access
 FROM scoped_recitations r
 JOIN circles c ON c.id = r.circle_id
-JOIN quran_surahs q ON q.id = r.surah_id`
+JOIN quran_surahs q ON q.id = r.surah_id
+LEFT JOIN quran_surahs last ON last.id = r.to_surah_id`
 
 const getRecitationQuery = selectRecitations + `
 WHERE r.id = $5::uuid`
 
 const listSurahRecitationsQuery = selectRecitations + `
-WHERE r.surah_id = $5
+WHERE $5 BETWEEN r.surah_id AND COALESCE(r.to_surah_id, r.surah_id)
   AND ($6::timestamptz IS NULL OR (r.completed_at, r.id) < ($6, $7::uuid))
 ORDER BY r.completed_at DESC, r.id DESC
 LIMIT $8`
@@ -176,7 +177,7 @@ ORDER BY display_name, scope.student_id, s.actual_start, s.session_id`
 // listSurahInsightsQuery ignores withheld grades, because they are null.
 const listSurahInsightsQuery = scopedCTEs + `
 SELECT r.surah_id, q.name_arabic, q.name_transliterated, COUNT(*) AS weak_grade_count, COUNT(DISTINCT r.student_id) AS student_count
-FROM scoped_recitations r
+FROM recitation_parts r
 JOIN quran_surahs q ON q.id = r.surah_id
 WHERE r.grade IN ('needs_review', 'repeat') AND r.completed_at > $5
 GROUP BY r.surah_id, q.name_arabic, q.name_transliterated

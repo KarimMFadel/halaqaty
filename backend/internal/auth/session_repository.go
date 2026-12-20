@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/KarimMFadel/halaqaty/backend/internal/platform/pgtx"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -218,8 +219,13 @@ func (r *SessionRepository) DeleteDeviceToken(ctx context.Context, userID, token
 
 // CloseStudentAccount irreversibly tombstones an eligible student, erases
 // non-retained account data, and revokes every backend session atomically.
-// It returns the Firebase UID for post-commit identity cleanup.
+// It returns the Firebase UID for post-commit identity cleanup, and retries once
+// after a deadlock.
 func (r *SessionRepository) CloseStudentAccount(ctx context.Context, userID string) (string, error) {
+	return pgtx.RetryDeadlock(func() (string, error) { return r.closeStudentAccountOnce(ctx, userID) })
+}
+
+func (r *SessionRepository) closeStudentAccountOnce(ctx context.Context, userID string) (string, error) {
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
 		return "", fmt.Errorf("begin account closure transaction: %w", err)

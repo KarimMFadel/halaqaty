@@ -110,7 +110,7 @@ func TestQueuePromptEligibilityChangesDuringSendStopNextDevice(t *testing.T) {
 			sender := &membershipChangingSender{remove: func(ctx context.Context) error {
 				if kind == "queue.your_turn" {
 					grade := GradeExcellent
-					_, err := turns.Complete(ctx, *advanced.SelectedEntryID, 2, f.teacher, &grade, nil)
+					_, err := turns.Complete(ctx, *advanced.SelectedEntryID, 2, f.teacher, &grade, nil, nil)
 					return err
 				}
 				result, err := f.repo.pool.Exec(ctx, `DELETE FROM circle_members WHERE circle_id=$1::uuid AND user_id=$2::uuid`, circle, recipient)

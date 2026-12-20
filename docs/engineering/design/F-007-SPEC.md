@@ -1,6 +1,6 @@
 # F-007 — Enhanced Student Progress Tracking: Technical Specification
 
-> **Version:** 1.0 | **Status:** Approved | **Date:** 2026-06-30
+> **Version:** 1.0 | **Status:** Superseded (2026-12-19) | **Date:** 2026-06-30
 > **Feature:** [FEATURES.md F-007](../../management/product/FEATURES.md#f-007-enhanced-student-progress-tracking)
 > **Architecture:** [ARCHITECTURE.md](../architecture/ARCHITECTURE.md)
 

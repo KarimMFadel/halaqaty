@@ -14,7 +14,7 @@ package queue
 // roundColumns is the canonical round projection shared by reads, RETURNING
 // clauses, and locked claims. Nullable enum-ish values keep their NULL so
 // the domain pointers (SelectedEntryID, ActivatedAt, FinalizedAt) round-trip.
-const roundColumns = `id::text, session_id::text, round_number, round_type, surah_id, from_ayah, to_ayah,
+const roundColumns = `id::text, session_id::text, round_number, round_type, surah_id, from_ayah, to_surah_id, to_ayah,
 	grading_required, lifecycle, selected_entry_id::text, version, created_by::text, created_at, activated_at, finalized_at`
 
 // entryColumns is the canonical entry projection. grade and teacher_notes
@@ -224,8 +224,8 @@ SELECT COALESCE(MAX(round_number), 0) + 1 FROM recitation_queue WHERE session_id
 // active); activated_at is set exactly when the round is born active.
 const insertRoundQuery = `
 INSERT INTO recitation_queue (session_id, round_number, round_type, surah_id, from_ayah, to_ayah,
-                              grading_required, lifecycle, created_by, activated_at)
-VALUES ($1::uuid, $2, $3, $4, $5, $6, $7, $8, $9::uuid, CASE WHEN $8::varchar = 'active' THEN NOW() ELSE NULL END)
+                              grading_required, lifecycle, created_by, to_surah_id, activated_at)
+VALUES ($1::uuid, $2, $3, $4, $5, $6, $7, $8, $9::uuid, $10, CASE WHEN $8::varchar = 'active' THEN NOW() ELSE NULL END)
 RETURNING ` + roundColumns
 
 // updateRoundSelectionQuery replaces the round's selected entry (advance
@@ -515,14 +515,14 @@ WHERE session_id = $1::uuid`
 
 // --- Progress ---------------------------------------------------------------
 
-// upsertProgressQuery is the idempotent completion / re-grade upsert keyed
-// by queue_entry_id: the first completion inserts, later corrections update
+// upsertProgressQuery is the idempotent completion / re-grade upsert keyed by
+// queue_entry_id: the first completion inserts, later corrections update
 // grade/notes/updated_at on the same row (CHK035 — corrections converge to
-// one record state; immutable round facts never change).
+// one record state). The recited range and the other turn facts never change.
 const upsertProgressQuery = `
 INSERT INTO memorization_progress (student_id, circle_id, session_id, queue_entry_id, surah_id,
-                                   surah_name, from_ayah, to_ayah, type, grade, notes, date)
-VALUES ($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5, $6, $7, $8, $9, $10, $11, $12)
+                                   surah_name, from_ayah, to_ayah, type, grade, notes, date, to_surah_id)
+VALUES ($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5, $6, $7, $8, $9, $10, $11, $12, $13)
 ON CONFLICT (queue_entry_id) DO UPDATE
 SET grade = EXCLUDED.grade, notes = EXCLUDED.notes, updated_at = NOW()`
 
@@ -620,7 +620,7 @@ SELECT ` + roundColumns + `
 FROM recitation_queue
 WHERE id = $1::uuid`
 
-const findSurahNameQuery = `SELECT name_transliterated FROM quran_surahs WHERE id = $1`
+const findSurahNamesQuery = `SELECT name_arabic, name_transliterated FROM quran_surahs WHERE id = $1`
 
 const findCurrentQueueRoundQuery = `
 SELECT ` + roundColumns + `
@@ -732,7 +732,7 @@ WHERE q.id = $1::uuid AND q.lifecycle = 'active' AND e.status = 'waiting'
 ORDER BY e.position LIMIT 1`
 
 const promptEntryFactsQuery = `
-SELECT e.id::text, e.student_id::text, q.round_type, q.surah_id, q.from_ayah, q.to_ayah
+SELECT e.id::text, e.student_id::text, q.round_type, q.surah_id, q.from_ayah, q.to_surah_id, q.to_ayah
 FROM recitation_queue_entries e JOIN recitation_queue q ON q.id = e.queue_id
 WHERE e.id = $1::uuid AND q.id = $2::uuid AND e.status = 'reciting'`
 

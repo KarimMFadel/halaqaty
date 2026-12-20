@@ -192,7 +192,6 @@ Future<void> pumpExcuse(
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
-  final navigator = GlobalKey<NavigatorState>();
   await tester.pumpWidget(ProviderScope(
     // A fresh app each time, also when a test changes who is signed in.
     key: UniqueKey(),
@@ -206,7 +205,6 @@ Future<void> pumpExcuse(
     ],
     child: MaterialApp(
       debugShowCheckedModeBanner: false,
-      navigatorKey: navigator,
       theme: brightness == Brightness.light
           ? halaqatyLightTheme()
           : halaqatyDarkTheme(),
@@ -221,7 +219,13 @@ Future<void> pumpExcuse(
       ),
     ),
   ));
-  unawaited(navigator.currentState!
+  await openExcuse(tester, screen);
+}
+
+/// Opens [screen] over whatever [pumpExcuse] already shows.
+Future<void> openExcuse(WidgetTester tester, Widget screen) async {
+  unawaited(tester
+      .state<NavigatorState>(find.byType(Navigator))
       .push(MaterialPageRoute<void>(builder: (_) => screen)));
   await tester.pumpAndSettle();
 }

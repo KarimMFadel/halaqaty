@@ -28,7 +28,7 @@ func TestRecitationQueueCompletion_OneProgressRowPerCompletedEntry(t *testing.T)
 
 	grade := queue.GradeGood
 	note := "retry-safe completion"
-	completed, err := turns.Complete(ctx, entry.ID, entry.Version, f.teacher, &grade, &note)
+	completed, err := turns.Complete(ctx, entry.ID, entry.Version, f.teacher, &grade, &note, nil)
 	if err != nil {
 		t.Fatalf("complete entry: %v", err)
 	}
@@ -52,7 +52,7 @@ func TestRecitationQueueCompletion_OneProgressRowPerCompletedEntry(t *testing.T)
 
 	// Retry the same completion call with the original entry version; it
 	// should be rejected as stale and must not create another progress row.
-	_, err = turns.Complete(ctx, entry.ID, entry.Version, f.teacher, &grade, &note)
+	_, err = turns.Complete(ctx, entry.ID, entry.Version, f.teacher, &grade, &note, nil)
 	var qerr *queue.QueueError
 	if !errors.As(err, &qerr) || qerr.Code != queue.QueueErrorCodeStaleVersion {
 		t.Fatalf("retry completion error = %v, want stale_version", err)
@@ -78,7 +78,7 @@ func TestRecitationQueueCompletion_ConcurrentCompletionConvergesToOneRow(t *test
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			_, err := turns.Complete(ctx, entry.ID, entry.Version, f.teacher, &grade, &note)
+			_, err := turns.Complete(ctx, entry.ID, entry.Version, f.teacher, &grade, &note, nil)
 			results <- err
 		}()
 	}
@@ -115,7 +115,7 @@ func TestRecitationQueueCompletion_GradingOptionalCreatesProgressWithoutGrade(t 
 	_, entry := f.activeRecitingEntry(t, student, false)
 	turns := queue.NewTurnService(f.repo)
 
-	completed, err := turns.Complete(ctx, entry.ID, entry.Version, f.teacher, nil, nil)
+	completed, err := turns.Complete(ctx, entry.ID, entry.Version, f.teacher, nil, nil, nil)
 	if err != nil {
 		t.Fatalf("grading-optional complete: %v", err)
 	}
@@ -212,6 +212,7 @@ func newRecitationQueueCompletionFixture(t *testing.T, gradingRequired bool) *co
 	runMigrationFile(t, conn, ctx, migration019Up)
 	runMigrationFile(t, conn, ctx, "000023_queue_prompt_occurrences.up.sql")
 	runMigrationFile(t, conn, ctx, migration024Up)
+	runMigrationFile(t, conn, ctx, migration028Up)
 	conn.Release()
 
 	teacher := seedCompletionUser(t, pool, "teacher")

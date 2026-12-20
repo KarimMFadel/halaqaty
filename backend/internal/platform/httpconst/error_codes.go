@@ -108,6 +108,7 @@ const (
 	FieldSurahID              = "surah_id"
 	FieldFromAyah             = "from_ayah"
 	FieldToAyah               = "to_ayah"
+	FieldRecitedRange         = "recited_range"
 	FieldGradingRequired      = "grading_required"
 	FieldOrderedIDs           = "ordered_ids"
 	FieldNewPosition          = "new_position"
@@ -151,6 +152,7 @@ const (
 	FieldToDate        = "to_date"
 	FieldScope         = "scope"
 	FieldPeriod        = "period"
+	FieldLevel         = "level"
 	FieldOutcome       = "outcome"
 
 	// Excuse request fields (F-007), named as in the canonical contract.

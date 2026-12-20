@@ -290,15 +290,25 @@ func (p *RealtimeProjector) authorizeTypingCircle(circleID uuid.UUID) realtime.D
 		if err != nil || !allowed {
 			return allowed, err
 		}
-		circle, err := p.membership.FindCircleByID(ctx, circleID.String())
-		if errorsIsCircleNotFound(err) || (err == nil && circle.IsArchived) {
-			return false, nil
-		}
-		if err != nil {
-			return false, fmt.Errorf("reauthorize typing circle: %w", err)
+		active, err := p.circleActive(ctx, circleID)
+		if err != nil || !active {
+			return false, err
 		}
 		return p.membership.IsMember(ctx, circleID.String(), connection.UserID)
 	}
+}
+
+// circleActive reports whether the circle exists and is not archived. Archiving
+// stops its live events; retained history is read over REST.
+func (p *RealtimeProjector) circleActive(ctx context.Context, circleID uuid.UUID) (bool, error) {
+	circle, err := p.membership.FindCircleByID(ctx, circleID.String())
+	if errorsIsCircleNotFound(err) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("reauthorize chat circle: %w", err)
+	}
+	return !circle.IsArchived, nil
 }
 
 func (p *RealtimeProjector) authorizeTypingDirect(peerID uuid.UUID) realtime.DeliveryAuthorizer {
@@ -319,8 +329,8 @@ func (p *RealtimeProjector) authorizeTypingDirect(peerID uuid.UUID) realtime.Del
 }
 
 // authorizeCircleDelivery builds the per-write authorizer for one circle: the
-// connection's realtime ticket must still validate for its user, and the user
-// must remain a current member of the circle. A failed check suppresses the
+// connection's realtime ticket must still validate for its user, the circle must
+// not be archived, and the user must remain a current member of it. A failed check suppresses the
 // write; an authorization error aborts delivery so the outbox retries.
 func (p *RealtimeProjector) authorizeCircleDelivery(circleID uuid.UUID, sentAt time.Time) realtime.DeliveryAuthorizer {
 	return func(ctx context.Context, connection realtime.ConnectionIdentity) (bool, error) {
@@ -343,6 +353,10 @@ func (p *RealtimeProjector) authorizeCircleDelivery(circleID uuid.UUID, sentAt t
 		}
 		if !valid {
 			return false, nil
+		}
+		active, err := p.circleActive(ctx, circleID)
+		if err != nil || !active {
+			return false, err
 		}
 		member, err := p.membership.IsMember(ctx, circleID.String(), connection.UserID)
 		if err != nil {

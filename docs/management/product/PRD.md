@@ -239,7 +239,7 @@ All six open product decisions have been resolved. Full rationale is in [`MVP_DE
 
 | # | Decision | Resolution |
 |---|---|---|
-| 1 | Free tier caps | **3 circles, 30 students/circle.** Pro removes all caps. |
+| 1 | Free tier caps | **10 circles per user, 30 students/circle** as starting limits (2026-12-20). Pro removes all caps. |
 | 2 | Premium packaging sequence | **Recording before analytics** (post-MVP, once privacy framework approved). |
 | 3 | Institution onboarding model | **Self-serve in MVP.** Admin receives invite code, manages own school. |
 | 4 | Co-teacher model | **Deferred post-pilot.** MVP: teacher + supervisor only. |

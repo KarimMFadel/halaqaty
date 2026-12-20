@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/KarimMFadel/halaqaty/backend/internal/platform/pgtx"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -198,7 +199,7 @@ func (r *Repository) CorrectAttendance(ctx context.Context, command CorrectionCo
 	if command.ActorID == command.UserID {
 		return Record{}, ErrAttendanceForbidden
 	}
-	return retryDeadlock(func() (Record, error) { return r.correctAttendanceOnce(ctx, command, fingerprint) })
+	return pgtx.RetryDeadlock(func() (Record, error) { return r.correctAttendanceOnce(ctx, command, fingerprint) })
 }
 
 func (r *Repository) correctAttendanceOnce(ctx context.Context, command CorrectionCommand, fingerprint string) (Record, error) {

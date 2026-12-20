@@ -3,15 +3,18 @@
 ## 2026-11-22 Teacher-consent security remediation
 
 These new tasks are separate from the completed historical F-002 tasks below.
-The current implementation still permits direct teacher assignment; none of
-these remediation tasks is complete until its deliverables and verification exist.
+Reconciled 2026-12-19 against `main`: PR 26 (`182a289`) implemented the
+remediation, and direct teacher assignment is no longer permitted. T080-T084 are
+complete. Still open: T079 (the feature-local OpenAPI has no invitation
+operations), T085 (no Flutter integration test covers named invitations), and
+T086 (no recorded Spec-Kit analysis or manual RBAC/security review by Karim).
 
 - [ ] T079 [US0] Amend ADR-010 and `docs/engineering/architecture/ARCHITECTURE.md` with the durable named-invitation schema, lifecycle and transaction constraints; align feature and canonical OpenAPI through the Spec-Kit workflow.
-- [ ] T080 [US0] Add paired migration and integration tests for pending uniqueness, replacement, rollback and existing-data preservation.
-- [ ] T081 [US1] Remove direct teacher assignment at creation; create the creator as teacher and test compatibility/error behavior.
-- [ ] T082 [US4] Implement recipient-bound send, pending list, replacement, manager revocation and single-use acceptance with atomic authority, archive, capacity and membership rechecks; cover authorization and concurrency races.
-- [ ] T083 [US4] Require accepted invitation for promotion to teacher; preserve self-change and final-teacher safeguards and test creator handoff by another manager.
-- [ ] T084 [US4] Connect the approved F-008 invitation notification handoff at the committed send transition, preserving rollback and replacement semantics.
+- [X] T080 [US0] Add paired migration and integration tests for pending uniqueness, replacement, rollback and existing-data preservation.
+- [X] T081 [US1] Remove direct teacher assignment at creation; create the creator as teacher and test compatibility/error behavior.
+- [X] T082 [US4] Implement recipient-bound send, pending list, replacement, manager revocation and single-use acceptance with atomic authority, archive, capacity and membership rechecks; cover authorization and concurrency races.
+- [X] T083 [US4] Require accepted invitation for promotion to teacher; preserve self-change and final-teacher safeguards and test creator handoff by another manager.
+- [X] T084 [US4] Connect the approved F-008 invitation notification handoff at the committed send transition, preserving rollback and replacement semantics.
 - [ ] T085 [US1] Implement accessible Arabic-first and RTL-aware invitation, acceptance, revocation, role and creation flows with Flutter unit, widget and integration tests.
 - [ ] T086 [US0] Complete contract, fresh/upgrade/rollback migration, Go and Flutter gates, project guards, Spec-Kit cross-artifact analysis and Karim's manual RBAC/security review.
 
@@ -211,14 +214,19 @@ Karim approved on 2026-12-19 that a circle cannot be archived while it has an ac
 - [X] T087 [US5] (senior-golang-developer) Add red tests: archiving a circle with an active session returns 409 `ERR_CIRCLE_SESSION_ACTIVE` and changes nothing, while another circle, a repeated archive, and the 403/404 answers keep their behavior (`backend/tests/contract/circle_retirement_contract_test.go`, `backend/internal/rbac/service_test.go`, `backend/tests/integration/circle_archive_session_guard_test.go`); both orders of the archive/start race never leave an archived circle with an active session (same integration file). Verify: the refusal and race cases fail on the current code.
 - [X] T088 [US5] (senior-golang-developer) Check for an active session in `ArchiveCircle` under the circle lock, and take the same lock first in session start (`backend/internal/rbac`, `backend/internal/sessions/session_repository.go`). Dep: T087. Verify: T087 green; session end is unchanged.
 - [X] T089 [US5] (senior-flutter-mobile-engineer) Show "end the session first" in Arabic and English on the retirement screen for that code only, with a button to the active session, widget tests and `mobile/integration_test/circle_retirement_flow_test.dart`; update both OpenAPI files, `spec.md`, `data-model.md`, ADR-011 and the error table in `docs/contracts/README.md`. Dep: T088. Verify: Flutter tests, analyze and format pass; Spectral passes.
-- [X] T090 (tech-lead) Run one independent attack review, with a percentage, of T087–T089 and F-003 T112–T113, then hand it to Karim for the mandatory RBAC review. Dep: T089. Verify: findings closed or reported and applicable gates recorded, with skipped environment-dependent runs named.
+- [ ] T090 (tech-lead) Run one independent attack review, with a percentage, of T087–T089 and F-003 T112–T113, then hand it to Karim for the mandatory RBAC review. Dep: T089. Verify: findings closed or reported and applicable gates recorded, with skipped environment-dependent runs named.
 
 **2026-12-19 evidence for T087–T089 and F-003 T112–T113:** The refusal, replay and race cases failed before the change and pass after it. On commit `30827c1` with a disposable PostgreSQL 16 migrated through `000024`, the unfiltered Go unit, contract and integration suites passed (packages run serially), aggregate coverage is 81.3%, and `golangci-lint`, gofmt, Spectral (canonical file) and gitleaks are clean. All 952 Flutter unit and widget tests, analyze and format pass, and `circle_retirement_flow_test.dart` passes on the Linux runner. Not run: that flow on the Android emulator (Gradle could not open a loopback connection on this machine), the other Flutter integration files, and Go cases that skip without their chat-media prerequisites. One independent reviewer first returned NOT READY, 86%: queue changes holding the circle row deadlocked with role changes and session joins. The archive advisory lock (ADR-011) fixed it, and the re-review returned READY, 100% (7 of 7 requirements). T090 stays open for Karim's RBAC review.
 
 Found in review and not changed here:
-- Session start locks the circle and then the starter's user row, so it can deadlock with a role change, or with completing a turn in another session of the same circle. Both also happen on the base commit, at a similar rate.
-- Archiving takes its locks before checking the caller's role, so a refused request can briefly delay that circle's queue changes.
-- Manager account deletion (route not registered) can archive a circle while someone else leads its session, and does not take the archive lock.
+- Manager account deletion (route not registered) can archive a circle while someone else leads its session, and does not take the archive lock. It can also deadlock with a session start (review of 2026-12-19: 25 of 25 forced rounds, 24 of 25 before T091).
+
+## Follow-up: session start deadlock and archive role check (identified 2026-12-19)
+
+- [X] T091 [US4] [US5] (senior-golang-developer) Stop session start (manual, scheduled, recurring) from deadlocking with membership and role changes by weakening the two user locks instead of retrying (`lockUserQuery` in `backend/internal/rbac/queries.go`, `lockActiveParticipantAccountQuery` in `backend/internal/sessions/session_queries.go`, ADR-011). Red tests first (`backend/tests/integration/session_start_membership_lock_test.go`, `backend/internal/scheduling/occurrence_start_integration_test.go`). Verify: start does not wait for a membership user lock, and admission still waits for account closure and refuses the closed account.
+- [X] T092 [US5] (senior-golang-developer) Check the caller's role in `ArchiveCircle` before the archive lock and again under it (`backend/internal/rbac/service.go`). Verify: a refused caller takes no archive lock; 403 and 404 still come before 409.
+
+**2026-12-19 evidence for T091–T092:** Start against role change failed with a deadlock in 74 of 80 forced rounds before the change and 0 of 80 after it. On a disposable PostgreSQL 16 migrated through `000024`, the Go unit, contract and integration suites passed on `8956dd2`: every package in one serial run except `cmd/api`, which did not compile after a merge and passed in a separate run once fixed. Aggregate coverage is 81.1%. `golangci-lint`, gofmt and gitleaks are clean, and the contract suite also passed on Linux. One independent attack review of the whole follow-up (with F-004 T097 and F-008 T069) returned READY, 93%. Not run: 10 chat-media cases without their prerequisites, the race detector, Flutter and Spectral. Karim's manual RBAC review is still open.
 
 ## Dependencies and Execution Order
 
@@ -251,5 +259,3 @@ Found in review and not changed here:
 2. Deliver P1 stories US1, US2, and US3 in order with their independent tests and checkpoints.
 3. Deliver P2 governance US4 and P2 retirement US5; both remain in MVP scope because F-002 is P0 approved.
 4. Complete Phase 7 hardening, Tech Lead review, and Karim's manual RBAC/data-retention review before implementation completion.
-
-**2026-12-20 evidence for T090:** Karim replaced the manual RBAC review of PR 33 with one independent security review, for that PR only. It reviewed `edaf9aa`: READY WITH MINOR IMPROVEMENTS, security and RBAC 82%, no must-fix; all 25 temporary rule breaks were caught. Every GitHub check passed on `ad55081`, whose files are identical, and Karim authorised the merge (`9291e21`). Open follow-ups: starting a session deadlocks with a membership change more often than before this PR (74 against 49 of 80 forced near-simultaneous rounds), so one request can fail with 500 until retried; an archive request takes its lock before the role check, so an outsider can briefly delay queue changes; a teacher who never joined the room cannot end the session from the refusal dialog; the session list is not reloaded after returning from the room. Not verified: real LiveKit, Android emulator, several API instances, race detector.

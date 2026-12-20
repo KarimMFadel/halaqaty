@@ -176,12 +176,15 @@ const (
 	routeMySessionsHistoryGet   = "GET /api/v1/students/me/sessions/history"
 	routeMyCirclesHistoryGet    = "GET /api/v1/students/me/circles/history"
 	routeMyProgressStatsGet     = "GET /api/v1/students/me/progress/stats"
+	routeMyDivisionProgressGet  = "GET /api/v1/students/me/progress/divisions"
+	routeQuranDivisionsList     = "GET /api/v1/quran/divisions"
 	routeFormerStaffCirclesGet  = "GET /api/v1/progress/former-circles"
 	routeCircleProgressGet      = "GET /api/v1/circles/{circleId}/progress"
 	routeCircleSurahInsightsGet = "GET /api/v1/circles/{circleId}/surah-insights"
 	routeCircleUserProgressGet  = "GET /api/v1/circles/{circleId}/progress/{userId}"
 	routeCircleUserSessionsGet  = "GET /api/v1/circles/{circleId}/progress/{userId}/sessions"
 	routeCircleUserSurahGet     = "GET /api/v1/circles/{circleId}/progress/{userId}/surahs/{surahId}"
+	routeCircleUserDivisionsGet = "GET /api/v1/circles/{circleId}/progress/{userId}/divisions"
 	routeCircleUserStatsGet     = "GET /api/v1/circles/{circleId}/progress/{userId}/stats"
 	routeSurahAssessmentCreate  = "POST /api/v1/circles/{circleId}/progress/{userId}/surahs/{surahId}/assessments"
 )
@@ -195,12 +198,15 @@ const (
 	RouteMySessionsHistoryGet   = routeMySessionsHistoryGet
 	RouteMyCirclesHistoryGet    = routeMyCirclesHistoryGet
 	RouteMyProgressStatsGet     = routeMyProgressStatsGet
+	RouteMyDivisionProgressGet  = routeMyDivisionProgressGet
+	RouteQuranDivisionsList     = routeQuranDivisionsList
 	RouteFormerStaffCirclesGet  = routeFormerStaffCirclesGet
 	RouteCircleProgressGet      = routeCircleProgressGet
 	RouteCircleSurahInsightsGet = routeCircleSurahInsightsGet
 	RouteCircleUserProgressGet  = routeCircleUserProgressGet
 	RouteCircleUserSessionsGet  = routeCircleUserSessionsGet
 	RouteCircleUserSurahGet     = routeCircleUserSurahGet
+	RouteCircleUserDivisionsGet = routeCircleUserDivisionsGet
 	RouteCircleUserStatsGet     = routeCircleUserStatsGet
 	RouteSurahAssessmentCreate  = routeSurahAssessmentCreate
 )

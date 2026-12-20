@@ -73,8 +73,12 @@ func (f fakeMembershipReader) IsMember(_ context.Context, circleID, userID strin
 	return f.members[circleID+":"+userID], nil
 }
 
-// FindCircleByID implements MembershipReader.
+// FindCircleByID implements MembershipReader. Without configured circles, every
+// circle exists and is active.
 func (f fakeMembershipReader) FindCircleByID(_ context.Context, circleID string) (rbac.Circle, error) {
+	if f.circles == nil {
+		return rbac.Circle{ID: circleID}, nil
+	}
 	circle, ok := f.circles[circleID]
 	if !ok {
 		return rbac.Circle{}, rbac.ErrCircleNotFound
@@ -218,38 +222,57 @@ func TestRealtimeProjector_DuplicateEventIDDeliveredOnce(t *testing.T) {
 	assertNoProjectorEvent(t, conn)
 }
 
-// TestRealtimeProjector_ArchivedCircleDeliveryStaysReadable pins the chat
-// read-intent decision: delivery of an already committed chat.message to a
-// retained member of an archived circle remains authorized (FR-032 retained
-// history reads), while interactive activity such as typing is separately
-// denied after archival (TestTypingCommandHandler_...). The archived flag on
-// the circle lookup must not suppress committed-content delivery.
-func TestRealtimeProjector_ArchivedCircleDeliveryStaysReadable(t *testing.T) {
-	tickets := realtime.NewTicketService(fixedCircleReader{"member-user": {projectorCircleID}})
-	hub := realtime.NewHub(tickets, nil)
-	server := httptest.NewServer(hub)
-	defer server.Close()
+// Archiving a circle stops its live chat on sockets that are already open,
+// including an event whose first delivery failed and is retried afterwards.
+// Retained history stays readable over REST (FR-032).
+func TestRealtimeProjector_ArchivedCircleReceivesNoLiveEvent(t *testing.T) {
+	for _, eventType := range []string{realtime.EventChatMessage, realtime.EventChatMessageDeleted, realtime.EventChatMessageRead} {
+		t.Run(eventType, func(t *testing.T) {
+			userID := uuid.NewString()
+			tickets := realtime.NewTicketService(fixedCircleReader{userID: {projectorCircleID}})
+			hub := realtime.NewHub(tickets, nil)
+			server := httptest.NewServer(hub)
+			defer server.Close()
+			ticket, err := tickets.IssueForSession(context.Background(), userID, "session-1")
+			if err != nil {
+				t.Fatalf("issue ticket: %v", err)
+			}
+			conn := dialProjectorClient(t, server, ticket.Token)
+			defer func() { _ = conn.Close() }()
+			subscribeProjectorCircle(t, conn, projectorCircleID)
 
-	ticket, err := tickets.IssueForSession(context.Background(), "member-user", "session-1")
-	if err != nil {
-		t.Fatalf("issue ticket: %v", err)
-	}
-	conn := dialProjectorClient(t, server, ticket.Token)
-	defer func() { _ = conn.Close() }()
-	subscribeProjectorCircle(t, conn, projectorCircleID)
+			circles := map[string]rbac.Circle{projectorCircleID: {ID: projectorCircleID}}
+			members := map[string]bool{projectorMember(projectorCircleID, userID): true}
+			msg, event := projectorTestMessage(t)
+			deletedAt, readerID := msg.SentAt.Add(time.Minute), uuid.New()
+			msg.SenderID, msg.DeletedAt = uuid.MustParse(userID), &deletedAt
+			event.EventType, event.RecipientID = eventType, &readerID
+			project := func(event OutboxEvent, lookupErr error) error {
+				projector := NewRealtimeProjector(fakeMembershipReader{members: members, circles: circles, err: lookupErr}, hub, tickets, validProjectorSession)
+				projector.SetReadReceiptLoader(func(context.Context, uuid.UUID, uuid.UUID) (MessageRead, error) {
+					return MessageRead{UserID: readerID, ReadAt: deletedAt}, nil
+				})
+				return projector.ProjectMessage(context.Background(), event, msg)
+			}
 
-	projector := NewRealtimeProjector(fakeMembershipReader{
-		members: map[string]bool{projectorMember(projectorCircleID, "member-user"): true},
-		circles: map[string]rbac.Circle{projectorCircleID: {ID: projectorCircleID, IsArchived: true}},
-	}, hub, tickets, validProjectorSession)
-	msg, event := projectorTestMessage(t)
-	if err := projector.ProjectMessage(context.Background(), event, msg); err != nil {
-		t.Fatalf("archived circle projection: %v", err)
+			if err := project(event, nil); err != nil {
+				t.Fatalf("active circle projection: %v", err)
+			}
+			if got := readProjectorJSON(t, conn); got["type"] != eventType {
+				t.Fatalf("active circle event = %v, want %s", got, eventType)
+			}
+
+			event.EventID = uuid.New()
+			if err := project(event, errors.New("database unavailable")); err == nil {
+				t.Fatal("failed lookup must be returned so the outbox retries")
+			}
+			circles[projectorCircleID] = rbac.Circle{ID: projectorCircleID, IsArchived: true}
+			if err := project(event, nil); err != nil {
+				t.Fatalf("archived circle projection: %v", err)
+			}
+			assertNoProjectorEvent(t, conn)
+		})
 	}
-	if got := readProjectorJSON(t, conn); got["type"] != realtime.EventChatMessage {
-		t.Fatalf("archived circle member event = %v, want chat.message", got)
-	}
-	assertNoProjectorEvent(t, conn)
 }
 
 // TestRealtimeProjector_OnlyCurrentlyAuthorizedSubscribersReceive proves the

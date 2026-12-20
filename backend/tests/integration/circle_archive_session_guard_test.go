@@ -205,7 +205,7 @@ func TestCircleArchive_RaceWithSessionStartAndQueueChange(t *testing.T) {
 			func() { _, _, startErr = env.svc.StartSession(ctx, teacher, sessionID) },
 			func() {
 				_, prepareErr = rounds.Prepare(ctx, queue.PrepareRoundInput{SessionID: sessionID, Type: queue.RoundTypeRevision,
-					SurahID: 1, FromAyah: 1, ToAyah: 7, SurahAyahCount: 7, CreatedBy: teacher})
+					SurahID: 1, FromAyah: 1, ToAyah: 7, CreatedBy: teacher})
 			},
 		)
 
@@ -261,7 +261,7 @@ func TestQueueChange_DoesNotDeadlockWithMembershipChanges(t *testing.T) {
 					func() {
 						time.Sleep(time.Duration(i%10) * 300 * time.Microsecond)
 						_, prepareErr = rounds.Prepare(ctx, queue.PrepareRoundInput{SessionID: sessionID, Type: queue.RoundTypeRevision,
-							SurahID: 1, FromAyah: 1, ToAyah: 7, SurahAyahCount: 7, CreatedBy: teacher})
+							SurahID: 1, FromAyah: 1, ToAyah: 7, CreatedBy: teacher})
 					},
 					func() { joinErr = join() },
 				)

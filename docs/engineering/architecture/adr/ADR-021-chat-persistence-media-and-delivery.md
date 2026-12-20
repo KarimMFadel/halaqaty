@@ -5,6 +5,8 @@
 **Accepted:** 2026-09-06  
 **Deciders:** Karim; Architect
 
+> **Amended by [ADR-027](ADR-027-notification-history-and-fcm-delivery.md):** F-004 hands committed messages to F-008, which owns the notifications.
+
 ## Context
 
 F-004 requires durable group and restricted direct messages, offline-safe idempotent sends, membership-period history, reliable WebSocket projection, access-controlled MinIO attachments, and durable teacher-deletion audit facts. The current architecture stores expiring media URLs, has no chat upload binding or chat outbox, and ADR-012 otherwise defers queryable audit storage. Clarification also assigns all background notification behavior to F-008.

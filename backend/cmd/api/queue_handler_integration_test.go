@@ -42,8 +42,8 @@ const (
 )
 
 type queueAuditEnv struct {
-	router http.Handler
 	pool   *pgxpool.Pool
+	router http.Handler
 	logs   *bytes.Buffer
 	// actorID is the authenticated user; tests switch it between requests.
 	actorID string
@@ -101,6 +101,7 @@ func newQueueAuditEnv(t *testing.T) *queueAuditEnv {
 		"000016_live_sessions", "000017_recitation_queue_system", "000019_account_deletion_tombstone",
 		"000020_schedule_calendar_attendance",
 		"000023_queue_prompt_occurrences", "000024_remove_managers_only_grade_visibility", "000025_progress_history",
+		"000028_recitation_range_across_surahs",
 	} {
 		migration, err := os.ReadFile(filepath.Join("..", "..", "migrations", name+".up.sql"))
 		if err != nil {

@@ -389,6 +389,31 @@ func TestModerationMuteAndRemoveContract(t *testing.T) {
 	}
 }
 
+// QS 64: managers are muted like anyone else, by either manager role.
+func TestModerationManagersMuteEachOtherContract(t *testing.T) {
+	for _, tc := range []struct{ name, actor, target string }{
+		{"teacher mutes supervisor", scTeacher, scSuper},
+		{"supervisor mutes teacher", scSuper, scTeacher},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, gw, svc, handler := newModerationFixture()
+			created := startModeratedSession(t, svc)
+			if _, _, err := svc.JoinSession(context.Background(), scSuper, created.ID); err != nil {
+				t.Fatalf("supervisor join: %v", err)
+			}
+
+			rec := doSessionReq(handler, tc.actor, http.MethodPost,
+				"/api/v1/sessions/"+created.ID+"/participants/"+tc.target+"/mute", "")
+			if rec.Code != http.StatusNoContent {
+				t.Fatalf("mute = %d, want 204: %s", rec.Code, rec.Body.String())
+			}
+			if len(gw.muted) != 1 || gw.muted[0] != tc.target {
+				t.Errorf("muted = %v, want [%s]", gw.muted, tc.target)
+			}
+		})
+	}
+}
+
 // Nobody can open another person's microphone (XF-005).
 func TestModerationUnmuteRouteIsGoneContract(t *testing.T) {
 	_, gw, svc, handler := newModerationFixture()

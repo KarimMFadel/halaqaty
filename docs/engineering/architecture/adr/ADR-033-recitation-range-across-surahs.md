@@ -1,6 +1,6 @@
 # ADR-033: Recitation Range Across Surahs
 
-**Status:** Proposed. Karim decided the product rule on 2026-12-20; this design awaits the plan attack review. Not implemented.
+**Status:** Proposed. Karim decided the product rule on 2026-12-20. The design passed its attack review and is built, but not released. Karim's open points below are still open.
 **Date:** 2026-12-20
 **Decider:** Karim (product owner)
 

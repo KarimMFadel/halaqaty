@@ -9,7 +9,7 @@
 | `circle_staff_periods` | `id`, `circle_id`, `user_id`, `role` (`teacher`, `supervisor`, or null when inferred), `started_at`, `ended_at` null, `source` (`membership`, `activity`) | `ended_at >= started_at`. At most one open period per `(circle_id, user_id)` (partial unique index). `activity` rows are closed and have a null role. Index `(user_id, circle_id, ended_at)`. |
 | `recitation_grade_changes` | `id`, `queue_entry_id`, `previous_grade`, `new_grade`, `previous_notes`, `new_notes`, `changed_by`, `changed_at` | Append-only. Written only when the grade or note differs. Grades use the five-value check. Index `(queue_entry_id, changed_at)`. |
 | `surah_assessments` | `id`, `student_id`, `circle_id`, `surah_id`, `outcome` (`memorized`, `needs_revision`, `deferred`), `assessed_by`, `assessed_at`, `idempotency_key` | Append-only. Unique `(assessed_by, idempotency_key)`. Index `(student_id, surah_id, assessed_at DESC, id DESC)`. |
-| `quran_divisions` | `id`, `surah_id`, `from_ayah`, `to_ayah`, `juz_number`, `hizb_number`, `rub_number` | Unique `(surah_id, from_ayah)`. Segments cover all 6,236 Ayahs once. The 30 Juz names are a reviewed Go constant. |
+| `quran_divisions` | `id`, `surah_id`, `from_ayah`, `to_ayah`, `juz_number`, `hizb_number`, `rub_number` | Unique `(surah_id, from_ayah)`. Once T058 adds the boundaries, segments cover all 6,236 Ayahs once. Until then the table is empty, the division endpoints return empty lists, and the app shows a failed load. The 30 Juz names are a Go constant that still needs a citable source (T058). |
 | `attendance_excuse_requests` | `id`, `circle_id`, `student_id`, `session_id` null, `schedule_id` null, `original_local_date` null, `reason` null (1–500 characters on submission), `status` (`pending`, `approved`, `rejected`), `version`, `submitted_at` | Exactly one target: a schedule with a date for recurring occurrences, or a session for one-off and ad hoc ones. A recurring session's `session_id` is converted on submission, so one occurrence has one key. One request per student and target (partial unique indexes). `submitted_at` moves when a student answers a rejection. Indexes `(circle_id, status, submitted_at DESC)` and, for account closure, `(student_id)`. `reason` becomes null only on account closure. |
 | `attendance_excuse_decisions` | `id`, `request_id`, `decision` (`approved`, `rejected`), `decided_by`, `decided_at` | Append-only. Index `(request_id, decided_at DESC, id DESC)`. |
 
@@ -113,7 +113,7 @@ rejected -> approved | pending (the student explains again)
 
 1. `000025_progress_history`: staff periods, trigger, backfill, grade changes, assessments, read indexes.
 2. `000026_attendance_excuses`: requests, decisions, correction link, notification checks, and a trigger that erases excuse reasons when `users.deleted_at` is set. The trigger covers student and manager closure.
-3. `000027_quran_divisions`: table and verified seed.
+3. `000027_quran_divisions`: the empty table. The verified boundaries come in their own later migration (T058), and `make release-check` fails until they exist.
 4. `000028_recitation_range_across_surahs`: `to_surah_id` on both tables and the new range checks. No backfill. The down migration refuses to run while a range across Surahs exists.
 
 They merge in number order, because golang-migrate skips a lower number added later. Down migrations for `000025` and `000026` refuse to run when assessments, grade changes, excuses, or closed `membership` staff periods exist, following `000019`. In production, roll back the code and keep the tables.

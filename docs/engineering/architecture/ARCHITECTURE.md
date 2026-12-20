@@ -665,6 +665,7 @@ erDiagram
         varchar round_type
         int surah_id FK
         int from_ayah
+        int to_surah_id FK "nullable"
         int to_ayah
         bool grading_required
         bool is_active
@@ -737,6 +738,7 @@ erDiagram
         uuid queue_entry_id FK, UK
         int surah_id FK
         int from_ayah
+        int to_surah_id FK "nullable"
         int to_ayah
         varchar type
         varchar grade
@@ -1082,9 +1084,10 @@ decision changes a status, the reason is the fixed code `excuse_approved` or
 | session_id | UUID | FK → sessions.id NOT NULL | |
 | round_number | INTEGER | NOT NULL | Round 1, 2, 3... |
 | round_type | VARCHAR(30) | CHECK IN ('new_memorization','revision','old_revision','test') | |
-| surah_id | INTEGER | FK → quran_surahs.id NOT NULL | Surah number (1–114); name derived via JOIN |
+| surah_id | INTEGER | FK → quran_surahs.id NOT NULL | Surah where the range starts; name derived via JOIN |
+| to_surah_id | INTEGER | FK → quran_surahs.id NULL | Surah where the range ends (ADR-033, migration `000028`); null when it is `surah_id` |
 | from_ayah | INTEGER | NOT NULL | Starting Ayah number (validated ≥ 1) |
-| to_ayah | INTEGER | NOT NULL | Ending Ayah number (validated ≤ quran_surahs.ayah_count) |
+| to_ayah | INTEGER | NOT NULL | Last Ayah of the range, in the Surah where it ends. `ck_recitation_queue_ayah_range`: both Ayahs > 0, and the end never before the start |
 | grading_required | BOOLEAN | NOT NULL | Required for this round |
 | lifecycle | VARCHAR(16) | CHECK IN ('prepared','active','finalized') | Separate from queue-entry state |
 | selected_entry_id | UUID | FK → recitation_queue_entries.id NULL | Manager selection; does not start recitation |
@@ -1269,10 +1272,11 @@ ended session.
 | circle_id | UUID | FK → circles.id NOT NULL | |
 | session_id | UUID | FK → sessions.id NOT NULL | Source session; always known — only the completion transaction inserts |
 | queue_entry_id | UUID | FK → recitation_queue_entries.id NOT NULL UNIQUE | Source queue entry; NOT NULL UNIQUE enables idempotent re-grade upsert |
-| surah_id | INTEGER | FK → quran_surahs.id NOT NULL | Normalized surah reference (replaces deprecated `surah_name`) |
+| surah_id | INTEGER | FK → quran_surahs.id NOT NULL | Surah where the recited range starts (replaces deprecated `surah_name`) |
+| to_surah_id | INTEGER | FK → quran_surahs.id NULL | Surah where the recited range ends (ADR-033, migration `000028`); null when it is `surah_id` |
 | surah_name | VARCHAR(100) | DEPRECATED | Use `surah_id`; retained until v1.1 for in-flight client compat (F-007-SPEC OQ-032) |
 | from_ayah | INTEGER | NOT NULL | Starting Ayah of the recited range |
-| to_ayah | INTEGER | NOT NULL | Ending Ayah of the recited range |
+| to_ayah | INTEGER | NOT NULL | Last recited Ayah, in the Surah where it ends. The recited range may differ from the round's. `ck_progress_ayah_range` applies the same rule as the queue |
 | type | VARCHAR(30) | CHECK IN ('new_memorization','revision','old_revision','test') | Completed `test` records remain practice history but do not change Quran-map memorization/revision status |
 | grade | VARCHAR(30) | CHECK IN ('excellent','good','acceptable','needs_review','repeat') NULLABLE | NULL when `grading_required = false` on the round |
 | notes | VARCHAR(500) | | Teacher notes — same bound as `recitation_queue_entries.teacher_notes` |
@@ -1300,7 +1304,7 @@ Surah status, coverage, and rates are computed on read; nothing stores them. The
 
 The down migration refuses to run while excuse requests, or notifications and preferences of the two excuse types, exist.
 
-#### `quran_divisions` *(Reference — Static Seed Data; migration `000027`, seed pending T058)*
+#### `quran_divisions` *(Reference — Static Seed Data; table in migration `000027`, boundaries in a later migration, pending T058)*
 | Column | Type | Constraints | Description |
 |--------|------|-------------|-------------|
 | id | SERIAL | PK | |
@@ -1383,7 +1387,7 @@ Removed from MVP scope. The product currently supports direct student and teache
 | name_transliterated | VARCHAR(100) | NOT NULL | Latin transliteration (e.g., Al-Baqarah) |
 | ayah_count | INTEGER | NOT NULL | Total Ayahs in this Surah |
 
-> **Usage:** Pre-populated by seed migration (all 114 Surahs). Never modified by the application. Ayah range validation in queue API uses this table: `from_ayah >= 1 AND to_ayah <= surah.ayah_count AND from_ayah <= to_ayah`. Invalid ranges return HTTP 422.
+> **Usage:** Pre-populated by seed migration (all 114 Surahs). Never modified by the application. Ayah range validation in queue API uses this table. Each end of a range is checked against its own Surah: `from_ayah` against `surah_id`, and `to_ayah` against `to_surah_id`, or against `surah_id` when the range stays in one Surah. The end may not come before the start. Invalid ranges return HTTP 422.
 
 ---
 
@@ -1504,11 +1508,14 @@ does not expose separate add/delete entry controls.
 | GET | `/students/me/recitations/{recitationId}` | ✅ | One of my recitations; destination of a grade notification |
 | GET | `/students/me/sessions/history` | ✅ | My sessions with attendance and completed recitations |
 | GET | `/students/me/progress/stats` | ✅ | My analytics — Ayahs per week or month, attendance %, practice % |
+| GET | `/students/me/progress/divisions` | ✅ | My coverage by Juz, Hizb, or Rub'; empty until the boundaries are loaded |
+| GET | `/quran/divisions` | ✅ | Medina Mushaf division segments and Juz names; empty until the boundaries are loaded |
 | GET | `/progress/former-circles` | ✅ | Circles I once taught or supervised, with the access end date |
 | GET | `/circles/{id}/progress` | ✅ | Each student's 30-day summary (current and former staff) |
 | GET | `/circles/{id}/progress/{userId}` | ✅ | One student's Quran map; `scope=all` only for a current teacher of a current student |
 | GET | `/circles/{id}/progress/{userId}/sessions` | ✅ | One student's sessions and recitations; `scope=all` never adds other circles' attendance |
 | GET | `/circles/{id}/progress/{userId}/surahs/{surahId}` | ✅ | One student's Surah detail |
+| GET | `/circles/{id}/progress/{userId}/divisions` | ✅ | One student's coverage by Juz, Hizb, or Rub' (same access as the map) |
 | GET | `/circles/{id}/progress/{userId}/stats` | ✅ | One student's statistics in this circle only |
 | POST | `/circles/{id}/progress/{userId}/surahs/{surahId}/assessments` | ✅ | Record a memorization assessment (current teacher of a current student, unarchived circle; idempotency key required) |
 | GET | `/circles/{id}/surah-insights` | ✅ | Surahs ranked by weak grades over 30 days (current and former staff) |

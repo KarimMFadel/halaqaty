@@ -173,7 +173,7 @@ closed in the [F-003 task record](../../../specs/003-recitation-queue-system/tas
 
 - As a teacher, I can see all students in an ordered queue during a live session
 - As a student, I can see my position in the queue and know when it's my turn
-- As a teacher, I can start a new recitation round specifying Surah and Ayah range
+- As a teacher, I can start a new recitation round for a Surah, Juz, Hizb, Rub', or any start and end Ayah, in one Surah or across Surahs
 - As a teacher, I can reset the queue to start a new round (e.g., switch from new memorization to revision)
 - As a teacher/supervisor, I can reorder, skip, or move students in the queue
 - As a student, I receive a notification when it's my turn to recite

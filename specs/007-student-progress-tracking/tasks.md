@@ -117,9 +117,11 @@
 - [ ] T058 [DIV] Generate the segments from Tanzil metadata, check samples against a printed Medina Mushaf, and get Karim's review of the 30 Juz names
 - [ ] T059 [DIV] Add `backend/migrations/000027_quran_divisions.up.sql` and `.down.sql`
 - [ ] T060 [DIV] Implement the division list and coverage endpoints in `backend/internal/progress/divisions.go`
-- [ ] T061 [P] [DIV] Write failing Flutter tests for the map switch and range picker under `mobile/test/widget/`
-- [ ] T062 [DIV] Add the Surah/Juz/Hizb/Rub' switch in `mobile/lib/features/progress/`
-- [ ] T063 [DIV] Add the range picker, with manual fallback, to the round dialog in `mobile/lib/features/sessions/`
+- [X] T061 [P] [DIV] Write failing Flutter tests for the map switch and range picker under `mobile/test/widget/`
+- [X] T062 [DIV] Add the Surah/Juz/Hizb/Rub' switch in `mobile/lib/features/progress/`
+- [X] T063 [DIV] Add the range picker, with manual fallback, to the round dialog in `mobile/lib/features/sessions/`
+  - Evidence for T061–T063, 2026-12-20: the full `flutter test test` run passes (1,355 tests) and `flutter analyze` is clean. The tests use a fake server: `quran_map_divisions_test.dart`, `session_room_queue_dialog_test.dart`, and the journey `mobile/integration_test/quran_divisions_flow_test.dart`.
+  - Not done: Karim's approval of the picker, checks on a device, and a run against the real backend.
 
 ## Phase 7: Final verification
 

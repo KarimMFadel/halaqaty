@@ -113,22 +113,10 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
     final canCorrect = widget.canCorrect &&
         record.userId !=
             ref.watch(authControllerProvider.select((auth) => auth.user?.id));
-    final scheme = Theme.of(context).colorScheme;
     return Card(
       key: Key('attendance-${record.userId}'),
       child: ListTile(
-        leading: CircleAvatar(
-          backgroundColor: (scheme.brightness == Brightness.dark
-              ? scheme.primaryContainer
-              : scheme.secondaryContainer),
-          foregroundColor: (scheme.brightness == Brightness.dark
-              ? scheme.primary
-              : scheme.onSecondaryContainer),
-          child: Icon(Icons.person_outline,
-              color: (scheme.brightness == Brightness.dark
-                  ? scheme.primary
-                  : scheme.onSecondaryContainer)),
-        ),
+        leading: const HalaqatyBadge.icon(Icons.person_outline),
         title: Text(name),
         subtitle: Column(
           crossAxisAlignment: CrossAxisAlignment.start,

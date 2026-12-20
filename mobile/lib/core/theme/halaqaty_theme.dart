@@ -81,6 +81,13 @@ extension HalaqatyFills on ColorScheme {
   Color get softFill => brightness == Brightness.light
       ? HalaqatyColors.softGreenLight
       : surfaceContainerHighest;
+
+  /// Icons and letters on [softFill]: 7.46:1 in light mode, 6.55:1 in dark.
+  Color get onSoftFill =>
+      brightness == Brightness.light ? HalaqatyColors.primaryDark : primary;
+
+  /// Page and dialog titles.
+  Color get pageTitle => brightness == Brightness.light ? primary : onSurface;
 }
 
 /// Font family names declared in `pubspec.yaml`.
@@ -122,6 +129,7 @@ final ColorScheme _lightScheme = ColorScheme.light(
   onSecondaryContainer: HalaqatyColors.onSecondaryContainerLight,
   error: HalaqatyColors.errorLight,
   surface: HalaqatyColors.surfaceLight,
+  surfaceTint: Colors.transparent,
   onSurface: HalaqatyColors.onSurfaceLight,
   surfaceContainerHighest: HalaqatyColors.surfaceVariantLight,
   onSurfaceVariant: HalaqatyColors.neutralLight,
@@ -220,9 +228,19 @@ ThemeData _buildTheme(ColorScheme scheme) {
           ? HalaqatyColors.backgroundLight
           : HalaqatyColors.backgroundDark,
       foregroundColor: scheme.onSurface,
-      centerTitle: true,
+      // The base text theme has no sizes yet, so titles state theirs.
+      titleTextStyle:
+          textTheme.titleLarge?.copyWith(fontSize: 22, color: scheme.pageTitle),
+      centerTitle: false,
+    ),
+    dialogTheme: DialogThemeData(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+      titleTextStyle:
+          textTheme.titleLarge?.copyWith(fontSize: 20, color: scheme.pageTitle),
     ),
     inputDecorationTheme: InputDecorationTheme(
+      filled: true,
+      fillColor: scheme.surface,
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(8),
       ),
@@ -283,11 +301,9 @@ ThemeData _buildTheme(ColorScheme scheme) {
       labelTextStyle: WidgetStateProperty.resolveWith((states) => TextStyle(
             fontSize: 12,
             fontWeight: FontWeight.w600,
-            color: isLight
-                ? null
-                : states.contains(WidgetState.selected)
-                    ? scheme.onSurface
-                    : scheme.onSurfaceVariant,
+            color: states.contains(WidgetState.selected)
+                ? scheme.onSurface
+                : scheme.onSurfaceVariant,
           )),
     ),
   );

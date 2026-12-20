@@ -1450,17 +1450,9 @@ class _ParticipantList extends StatelessWidget {
                     child: Icon(Icons.pan_tool,
                         color: Theme.of(context).colorScheme.primary),
                   )
-                : Theme.of(context).brightness == Brightness.dark
-                    ? ExcludeSemantics(
-                        child: CircleAvatar(
-                          foregroundColor:
-                              Theme.of(context).colorScheme.primary,
-                          child: Text(participant.displayName.isEmpty
-                              ? '?'
-                              : participant.displayName.characters.first),
-                        ),
-                      )
-                    : null,
+                : ExcludeSemantics(
+                    child: HalaqatyBadge.initial(participant.displayName),
+                  ),
             title: Text(participant.displayName),
             subtitle: Column(
               crossAxisAlignment: CrossAxisAlignment.start,

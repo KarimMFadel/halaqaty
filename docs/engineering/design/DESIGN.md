@@ -204,10 +204,17 @@ The families are declared in `mobile/pubspec.yaml` and applied in `mobile/lib/co
 
 ### Input Fields
 - **Border Radius:** 8px
+- **Fill:** `Surface`, so a field stands out from the page background
 - **Focus State:** Green border (`#1B7E3C`), error red for validation
 - **Helper Text:** `Body Small`, `Outline` color
 - **Placeholder:** Gray (70% opacity)
 - **Label:** Above input, `Title Small` weight
+
+### Titles, Dialogs, and Row Badges
+From the v3 sample; applied once in the theme and `HalaqatyBadge`.
+- **Page and dialog titles:** green (`Primary`) in light mode, `On Surface` in dark mode, aligned to the start. The bar keeps the page background while scrolling.
+- **Dialog corner radius:** 24px
+- **Row badge:** 40px square, 12px radius, `Soft Fill`, with `#0F5627` content in light mode (7.46:1) and `#75CE8D` in dark mode (6.55:1)
 
 ### Navigation
 - **Bottom Navigation Bar** — Up to 5 items (Mobile)

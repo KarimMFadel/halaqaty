@@ -139,7 +139,7 @@ void main() {
     expect(corrections, ['good:null:true']);
   });
 
-  testWidgets('marks the selected grade with a filled tonal treatment',
+  testWidgets('marks the selected grade with a filled treatment',
       (tester) async {
     await tester.pumpWidget(_panel(
       direction: TextDirection.ltr,
@@ -163,7 +163,7 @@ void main() {
     await tester.tap(find.bySemanticsLabel('Excellent'));
     await tester.pump();
 
-    // ...and the selected grade becomes visually selected (filled tonal).
+    // ...and the selected grade becomes visually selected (filled).
     expect(
       find.descendant(
         of: find.bySemanticsLabel('Excellent'),

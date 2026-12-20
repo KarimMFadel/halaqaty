@@ -142,6 +142,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('حلقة عامة'), findsOneWidget);
 
+    await tester
+        .ensureVisible(find.byKey(const Key('joinCircle-public-circle')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('joinCircle-public-circle')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('confirmCircleJoinButton')));

@@ -127,25 +127,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                   .colorScheme
                                   .surfaceContainerHighest,
                               child: ListTile(
-                                leading: CircleAvatar(
-                                  backgroundColor:
-                                      Theme.of(context).brightness ==
-                                              Brightness.dark
-                                          ? Theme.of(context)
-                                              .colorScheme
-                                              .primaryContainer
-                                          : Theme.of(context)
-                                              .colorScheme
-                                              .secondaryContainer,
-                                  foregroundColor: Theme.of(context)
-                                              .brightness ==
-                                          Brightness.dark
-                                      ? Theme.of(context).colorScheme.primary
-                                      : Theme.of(context)
-                                          .colorScheme
-                                          .onSecondaryContainer,
-                                  child: const Icon(Icons.person_outline),
-                                ),
+                                leading: const HalaqatyBadge.icon(
+                                    Icons.person_outline),
                                 title: Text(
                                   profile.fullName?.trim().isNotEmpty == true
                                       ? profile.fullName!.trim()

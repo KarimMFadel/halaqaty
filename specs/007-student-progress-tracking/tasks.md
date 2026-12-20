@@ -99,7 +99,8 @@
   - Evidence for T046–T053, local PostgreSQL 16, 2026-12-20: unit, contract, and integration suites pass; `make coverage` reports 81.76%. Migration `000026` goes up, down, and up on an empty schema and on one with data.
   - The excuse tests are in `backend/tests/integration/attendance_excuses_*_test.go`. Each key access, state, and lock rule was broken once, and a test failed each time.
   - Excuse writes lock the circle before the session, as ADR-011 now requires for session start.
-- [ ] Follow-up to T050: retry account closure once when a deadlock (`40P01`) with an excuse, correction, or session start cancels it. Member removal and role changes need no retry since PR 34 weakened their user lock; `TestExcuseRace_WritesDoNotWaitForMembershipUserLocks` covers it.
+- [X] Follow-up to T050: retry account closure once when a deadlock (`40P01`) with an excuse, correction, or session start cancels it. Member removal and role changes need no retry since PR 34 weakened their user lock; `TestExcuseRace_WritesDoNotWaitForMembershipUserLocks` covers it.
+  - Evidence: `backend/tests/integration/account_closure_deadlock_test.go` fails with `40P01` without the retry. Today only manager closure, whose route is not registered, can meet this deadlock; student closure never locks a circle.
 - [ ] Release rule for T048: run `000026` before deploying this backend, because ending a session reads the excuse tables
 - [ ] T054 [P] [EXC] Write failing Flutter tests for the excuse form, review screen, calendar action, and named attendance rows under `mobile/test/widget/`
 - [ ] T055 [EXC] Build the excuse form and review screens in `mobile/lib/features/attendance/`, with calendar, circle, and notification entries
@@ -120,7 +121,8 @@
 
 ## Phase 7: Final verification
 
-- [ ] T064 Check logs, push text, and notification rows for names, grades, notes, and reasons
+- [X] T064 Check logs, push text, and notification rows for names, grades, notes, and reasons
+  - Evidence: no leak found. `backend/tests/integration/progress_private_text_test.go` also covers error bodies and live events. Metrics accept only fixed categories and numbers.
 - [ ] T065 Run quickstart.md end to end, in Arabic and English, with large text and a screen reader
 - [ ] T066 Run every gate in `AGENTS.md`, including the full mobile integration suite; record skipped checks
 - [ ] T067 Attack review of the remaining phases; then Karim's deep review of access, excuse privacy, supervisor correction, and account closure

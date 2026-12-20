@@ -8,6 +8,7 @@ import (
 	"sort"
 	"time"
 
+	"github.com/KarimMFadel/halaqaty/backend/internal/platform/pgtx"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -43,8 +44,13 @@ var ErrManagerClosureBusy = errors.New("manager closure recipient is busy; retry
 
 // CloseManagerAccount atomically archives owned circles, creates mandatory
 // member notices, and tombstones the account. It is not wired to the HTTP path
-// until operational readiness and security review are complete.
+// until operational readiness and security review are complete. It retries once
+// after a deadlock.
 func (r *SessionRepository) CloseManagerAccount(ctx context.Context, userID string, handoffs []SupervisorHandoff) (string, error) {
+	return pgtx.RetryDeadlock(func() (string, error) { return r.closeManagerAccountOnce(ctx, userID, handoffs) })
+}
+
+func (r *SessionRepository) closeManagerAccountOnce(ctx context.Context, userID string, handoffs []SupervisorHandoff) (string, error) {
 	if r.managerNoticeProjector == nil {
 		return "", errors.New("manager notification handoff is unavailable")
 	}

@@ -188,7 +188,7 @@ func TestOccurrenceStart_OneOffStartWinsConcurrentCancellation(t *testing.T) {
 		})
 		cancelled <- err
 	}()
-	waitForOccurrenceLockWaiter(t, pool, "pg_advisory_xact_lock")
+	waitForOccurrenceLockWaiter(t, pool, "SELECT cm.role, c.is_archived")
 	close(gate.release)
 	startResult := <-started
 	if startResult.err != nil || startResult.session.Status != sessions.SessionStatusActive {
@@ -200,6 +200,59 @@ func TestOccurrenceStart_OneOffStartWinsConcurrentCancellation(t *testing.T) {
 			t.Logf("one-off cancellation PostgreSQL error code=%q detail=%q hint=%q where=%q", pgErr.Code, pgErr.Detail, pgErr.Hint, pgErr.Where)
 		}
 		t.Fatalf("one-off cancellation after start = %v, want ErrOccurrenceStarted", err)
+	}
+	assertOneOffStartState(t, ctx, pool, oneOff.ID, "active", false)
+}
+
+// A start locks the circle before the session. A change that took the session
+// first could not let that start finish, and PostgreSQL cancelled one of them.
+func TestOccurrenceStart_OneOffStartAndChangeDoNotDeadlock(t *testing.T) {
+	ctx := context.Background()
+	pool := openRepoTestPool(t, ctx)
+	fx := newOccurrenceStartFixture(t, ctx, pool)
+	gateway := newOccurrenceStartGateway()
+	close(gateway.release)
+	oneOffs := NewPlannedSessionService(fx.repo)
+	oneOff, err := oneOffs.Create(ctx, CreatePlannedSessionCommand{
+		ActorID: fx.teacher, CircleID: fx.circle, IdempotencyKey: "create-one-off-order",
+		Plan: plannedSessionTestPlan(fx.date, 60, "One-off order"),
+	})
+	if err != nil {
+		t.Fatalf("create one-off: %v", err)
+	}
+	gate, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = gate.Rollback(ctx) }()
+	if _, err := gate.Exec(ctx, `SELECT 1 FROM circles WHERE id=$1::uuid FOR UPDATE`, fx.circle); err != nil {
+		t.Fatal(err)
+	}
+
+	// Both wait for the circle, the start first.
+	started, cancelled := make(chan error, 1), make(chan error, 1)
+	go func() {
+		_, _, err := fx.sessionService(gateway).StartSession(ctx, fx.teacher, oneOff.ID)
+		started <- err
+	}()
+	waitForOccurrenceLockWaiter(t, pool, "SELECT c.is_archived")
+	go func() {
+		_, err := oneOffs.Change(ctx, ChangePlannedSessionCommand{
+			ActorID: fx.teacher, SessionID: oneOff.ID, IdempotencyKey: "cancel-one-off-order",
+			ExpectedVersion: oneOff.Version, Cancelled: boolPtr(true),
+		})
+		cancelled <- err
+	}()
+	waitForOccurrenceLockWaiter(t, pool, "SELECT cm.role, c.is_archived")
+	if err := gate.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := <-started; err != nil {
+		t.Errorf("start = %v, want success", err)
+	}
+	if err := <-cancelled; !errors.Is(err, ErrOccurrenceStarted) {
+		t.Errorf("cancellation = %v, want ErrOccurrenceStarted", err)
 	}
 	assertOneOffStartState(t, ctx, pool, oneOff.ID, "active", false)
 }

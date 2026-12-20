@@ -162,12 +162,13 @@ func (s *PlannedSessionService) changeInTransaction(ctx context.Context, q dbQue
 	if err != nil {
 		return PlannedSessionView{}, err
 	}
-	if _, err := q.Exec(ctx, lockOneOffSessionAdvisoryQuery, cmd.SessionID); err != nil {
-		return PlannedSessionView{}, fmt.Errorf("lock planned session start: %w", err)
-	}
+	// This locks the circle. A start also takes it before the session (ADR-011).
 	access, err := RequireCircleManage(ctx, q, circleID, cmd.ActorID)
 	if err != nil {
 		return PlannedSessionView{}, err
+	}
+	if _, err := q.Exec(ctx, lockOneOffSessionAdvisoryQuery, cmd.SessionID); err != nil {
+		return PlannedSessionView{}, fmt.Errorf("lock planned session start: %w", err)
 	}
 	record, _, err := ReplayOrExecute(ctx, q, cmd.ActorID, cmd.IdempotencyKey, fingerprint,
 		func(context.Context) (int, *string, error) { return s.applyOneOffChange(ctx, q, circleID, cmd) })

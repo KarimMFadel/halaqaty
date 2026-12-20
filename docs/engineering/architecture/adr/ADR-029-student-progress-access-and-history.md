@@ -1,6 +1,6 @@
 # ADR-029: Student Progress Access, Assessment, and History
 
-**Status:** Accepted by Karim (2026-12-19), as matching his approved product rules. Not implemented yet.
+**Status:** Accepted by Karim (2026-12-19), as matching the approved product rules. Built, not released.
 **Date:** 2026-12-19
 **Decider:** Karim (product owner)
 

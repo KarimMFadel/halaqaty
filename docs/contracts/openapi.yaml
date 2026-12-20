@@ -4904,6 +4904,11 @@ components:
 
     Rate:
       type: object
+      description: >-
+        Attendance counts Present, Late, and Excused with a completed recitation,
+        out of those plus Absent. Excused without a completed recitation is in
+        neither. Practice counts attended sessions with a completed recitation,
+        out of attended sessions.
       required: [numerator, denominator, percent]
       properties:
         numerator: { type: integer, minimum: 0 }

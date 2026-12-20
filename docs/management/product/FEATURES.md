@@ -48,7 +48,7 @@ This is a **living document**. It tracks every feature from proposal through del
 | [F-004](#f-004-real-time-chat) | Real-time Chat | P0 | 🟢 Done | 1 | Backend |
 | [F-005](#f-005-live-sessions-livekit) | Live Sessions (Audio-only, LiveKit) | P0 | 🟢 Done† | 2 | Full Stack |
 | [F-006](#f-006-schedule--calendar) | Schedule & Calendar | P0 | 🟢 Done† | 2 | Full Stack |
-| [F-007](#f-007-enhanced-student-progress-tracking) | Enhanced Student Progress Tracking | P1 | 🟡 Approved | 3 | Full Stack |
+| [F-007](#f-007-enhanced-student-progress-tracking) | Enhanced Student Progress Tracking | P1 | 🟠 In Progress | 3 | Full Stack |
 | [F-008](#f-008-notification-system) | Notification System | P1 | 🟢 Done (local scope) | 2 | Backend |
 | [F-009](#f-009-built-in-digital-mushaf) | Built-in Digital Mushaf | P2 | 🔵 Proposed | 4 | Mobile |
 | [F-010](#f-010-student--teacher-dashboards) | Student & Teacher Dashboards | P2 | 🔵 Proposed | 3 | Full Stack |
@@ -497,18 +497,20 @@ stateDiagram-v2
 
 *(Enhancement of: Memorization Progress Tracking | Also delivers: F-010 student-side content)*
 
-**Priority:** P1 | **Status:** 🟡 Approved | **Phase:** 3
+**Priority:** P1 | **Status:** 🟠 In Progress | **Phase:** 3
+
+**Status — 🟠 In Progress:** Built, not released. The real-phone checks and Karim's deep review are open; see the [validation report](../../../specs/007-student-progress-tracking/validation-report.md).
 
 > **Technical specification:** [F-007 spec](../../../specs/007-student-progress-tracking/spec.md), [plan](../../../specs/007-student-progress-tracking/plan.md), and [ADR-029](../../engineering/architecture/adr/ADR-029-student-progress-access-and-history.md).
 
 #### Description
 
-Owns student session history, recitation history, the Quran Map, progress summaries, and teacher insights derived from F-003 completed turns and F-006 attendance. It distinguishes attendance from practice and preserves each completed pass and its Ayah range. F-010 provides only the dashboard shell and navigation for these student views. This feature is description-only in the current gap batch.
+Owns student session history, recitation history, the Quran Map, progress summaries, and teacher insights derived from F-003 completed turns and F-006 attendance. It distinguishes attendance from practice and preserves each completed pass and its Ayah range. F-010 provides only the dashboard shell and navigation for these student views.
 
 **Key insight — Attended ≠ Practiced:**
 - **Attended (حضر):** effective F-006 attendance status is Present or Late, including after corrections; retain the visible Late label.
-- **Attendance percentage (Karim, 2026-12-19):** Use eligible ended planned or ad hoc sessions with effective F-006 Present, Late, or Absent status as the denominator; exclude Excused while retaining its status. The percentage is unavailable when there are no eligible sessions.
-- **Excuse requests (approved direction, Karim, 2026-12-19):** Students may submit a dedicated in-app request before or after a session. The reason is private to the student and current circle teachers and supervisors; reviewer notifications contain no sensitive details. One current teacher or supervisor may approve or reject; notify the student of the decision. Pending or rejected requests leave attendance unchanged; an approved absence becomes Excused, while actual Present or Late takes precedence. F-006 permissions and F-008 notification integration remain pending reconciliation and implementation.
+- **Attendance percentage (Karim, 2026-12-19):** Use eligible ended planned or ad hoc sessions with effective F-006 Present, Late, or Absent status as the denominator; count Excused only with a completed recitation, and keep its status visible either way. The percentage is unavailable when there are no eligible sessions.
+- **Excuse requests (approved direction, Karim, 2026-12-19):** Students may submit a dedicated in-app request before or after a session. The reason is private to the student and current circle teachers and supervisors; reviewer notifications contain no sensitive details. One current teacher or supervisor may approve or reject; notify the student of the decision. Pending or rejected requests leave attendance unchanged; an approved absence becomes Excused, while actual Present or Late takes precedence. F-007 delivers the F-006 permission change and the F-008 notifications.
 - **Practiced (تلا / راجع):** has ≥1 `recitation_queue_entries` with `status = 'completed'` in that session — including ungraded completed turns (skipped/opted_out do NOT count)
 - **Attendance with recitation (Karim, 2026-12-19):** A session counts as attended when the student is Present or Late, or is Excused after a completed recitation (the Excused label stays visible). Excused without a completed recitation is excluded from the attendance percentage. A teacher or supervisor's explicit decision is final: an Absent decision is not attendance even if the student recited. A completed recitation is always kept and always resets the support-flag count, whatever the attendance status. Practice percentage counts only attended sessions and is unavailable when there are none. Attendance is secondary information: no penalty, no ranking, and no split between recitation and full-session attendance. This amends the Excused rules above where a recitation was completed. Current circle supervisors may correct attendance like teachers, with the actor, time, reason, and previous/new status recorded.
 - **Attendance after leaving (Karim, 2026-12-19):** After leaving a circle, a student keeps read-only access to their own attendance from their membership period through My Progress. Other students' records and anything after they left stay hidden, and teachers of other circles still cannot see that attendance.

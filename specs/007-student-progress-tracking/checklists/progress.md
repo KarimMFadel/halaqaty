@@ -17,7 +17,7 @@
 - [X] CHK006 Is former teacher and supervisor access bounded by own circle and departure time, read-only, with later updates, other circles, and excuse reasons excluded? [Clarity, Spec FR-008]
 - [X] CHK007 Are active teacher cross-circle permissions and other-circle attendance and excuse exclusions for simultaneous active and former circles distinguished? [Consistency, Spec US4 scenario 5, FR-008]
 - [X] CHK008 Are the authoritative evidence and boundary rules for verifiable teaching periods specified, given fail-closed handling of missing or uncertain history? [Gap, Spec Assumptions]
-- [ ] CHK009 Are former-teacher permissions reconciled with updated AC-014/AC-016, the ADR and contracts for full versus historical access? [Conflict, Spec Assumptions]
+- [x] CHK009 Are former-teacher permissions reconciled with updated AC-014/AC-016, the ADR and contracts for full versus historical access? [Conflict, Spec Assumptions]
 
 ## Dependencies and acceptance
 
@@ -28,10 +28,15 @@
 
 
 - [X] CHK013 Are correction ordering, ties and precedence for applicable status updates defined? [Gap, Spec FR-005]
-- [ ] CHK014 Are OpenAPI statistics and attendance denominator definitions reconciled with the clarified spec? [Conflict, docs/contracts/openapi.yaml:4642-4678,4692-4695; Spec FR-007]
-- [ ] CHK015 Are F-006 code and contracts reconciled with supervisor attendance correction and excuse decisions, and are F-008 private notification integration requirements reconciled? [Dependency, Spec Assumptions]
-- [ ] CHK016 Is assessment visibility defined, and are the ADR, F-007-SPEC status rules and OpenAPI status descriptions reconciled with teacher-controlled memorization? [Gap, Conflict, Spec FR-004, FR-005, Assumptions]
+- [x] CHK014 Are OpenAPI statistics and attendance denominator definitions reconciled with the clarified spec? [Conflict, docs/contracts/openapi.yaml:4642-4678,4692-4695; Spec FR-007]
+- [x] CHK015 Are F-006 code and contracts reconciled with supervisor attendance correction and excuse decisions, and are F-008 private notification integration requirements reconciled? [Dependency, Spec Assumptions]
+- [x] CHK016 Is assessment visibility defined, and are the ADR, F-007-SPEC status rules and OpenAPI status descriptions reconciled with teacher-controlled memorization? [Gap, Conflict, Spec FR-004, FR-005, Assumptions]
 
-CHK009 and CHK014–CHK016 have an approved rule and a proposed design in `plan.md`, ADR-029, and `contracts/`. Karim accepted ADR-029 on 2026-12-19; they stay open until the canonical contracts change.
+CHK009 and CHK014–CHK016 closed on 2026-12-20:
+
+- CHK009: AC-014, AC-016, ADR-029, and `openapi.yaml` give former staff the same circle-only access, up to the day they left.
+- CHK014: the `Rate` schema in `openapi.yaml` states the numerator and denominator of FR-007.
+- CHK015: `openapi.yaml` lets current teachers and supervisors correct attendance and decide excuses, never their own. Excuse notifications carry no reason.
+- CHK016: only a current teacher's assessment sets memorized or needs revision, in FEATURES.md, ADR-029, and `openapi.yaml`.
 
 Unchecked items identify requirements or governing-contract reconciliation for planning; they do not establish implementation failure or authorize a new product decision.

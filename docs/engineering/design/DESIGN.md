@@ -120,12 +120,11 @@ light-role changes.
 ## 📝 Typography
 
 ### Typefaces
-- **Primary (Body & UI):** `Segoe UI` (Android), `Inter` (fallback for web)
-- **Arabic (Body & UI):** `Cairo` or `Droid Arabic Naskh` (must support Arabic diacritics `ـ ٰ ُ ِ`)
-- **English Headings:** `Poppins` (modern, friendly)
-- **Arabic Headings:** `Cairo Bold` (clear hierarchy)
+- **Latin text:** bundled `Poppins`
+- **Arabic text:** bundled `Cairo`, used as the fallback for Arabic script
+- **Weights:** titles and labels 600, everything else 400; line height 1.5 so diacritics are not clipped
 
-**Why:** Arabic typography must support Quranic diacritics. `Cairo` is widely available and readable at small sizes.
+The families are declared in `mobile/pubspec.yaml` and applied in `mobile/lib/core/theme/halaqaty_theme.dart`.
 
 ### Type Scale
 

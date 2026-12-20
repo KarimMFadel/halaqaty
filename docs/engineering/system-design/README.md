@@ -154,7 +154,7 @@ Client                       Go Backend
   ├─ POST /realtime/tickets ─────────────►│  (requires Firebase bearer + session ID)
   │◄─ { "token": "...", "expires_at": "..." } ─│  (token valid for 60 seconds)
   │                              │
-  ├─ wss://api.halaqaty.app/ws?token=<ticket> ───────────►│
+  ├─ wss://api.halaqaty.app/api/v1/ws?token=<ticket> ────►│
   │◄─ HTTP 101 Switching Protocols ──────────────────────│
   │                              │
   │  [every 30 seconds]          │

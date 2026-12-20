@@ -3040,7 +3040,7 @@ paths:
       description: |
         Issues a short-lived ticket (valid for 60 seconds) used to authenticate
         the persistent WebSocket connection. The client connects to
-        `wss://api.halaqaty.app/ws?token=<ticket>` immediately after receiving it.
+        `wss://api.halaqaty.app/api/v1/ws?token=<ticket>` immediately after receiving it.
 
         The ticket authorizes only the caller's current eligible circle topics.
         Session topics are added only after an authorized session join. The server

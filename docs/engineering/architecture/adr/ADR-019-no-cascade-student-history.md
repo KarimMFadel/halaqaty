@@ -4,6 +4,8 @@
 **Date:** 2026-08-23  
 **Deciders:** Karim (product owner; schema/deletion policy delegated to Architect)
 
+> **Current table names:** `firebase_devices` is now `device_tokens`, and `firebase_auth_sessions` is now `user_sessions`. The rule is unchanged.
+
 ## Context
 
 The `memorization_progress` table definition carried

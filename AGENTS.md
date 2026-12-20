@@ -96,7 +96,7 @@ Usage: reference the skill by name in conversation (e.g., "run `$clean-code-guar
 Run from repo root unless noted:
 
 ```
-make dev                 # start infra (PostgreSQL, MinIO, LiveKit) via docker compose + show status
+make dev                 # start PostgreSQL + MinIO + show status (LiveKit: docker compose --profile media up -d)
 make migrate-up          # apply pending migrations (needs DATABASE_URL)
 make migrate-fresh       # ⚠️ drop schema + re-run all migrations (destroys data)
 make migrate-create NAME=create_foo   # new migration pair

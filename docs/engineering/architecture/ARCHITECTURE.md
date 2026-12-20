@@ -101,7 +101,7 @@ sequenceDiagram
     DB-->>API: authorized circle topics
     API-->>C: { token, expires_at } (60s TTL)
 
-    C->>WS: WSS wss://api.halaqaty.app/ws?token=<ws_token>
+    C->>WS: WSS wss://api.halaqaty.app/api/v1/ws?token=<ws_token>
     WS->>DB: validate ticket and revalidate subscriptions
     DB-->>WS: circle topics, session topics after authorized join
     WS-->>C: connection upgraded ✓
@@ -605,7 +605,7 @@ erDiagram
         varchar timezone
     }
     user_sessions {
-        uuid id PK
+        uuid session_id PK
         uuid user_id FK
         varchar device_name
         timestamptz last_activity_at
@@ -626,9 +626,8 @@ erDiagram
         timestamptz created_at
     }
     circle_members {
-        uuid id PK
-        uuid circle_id FK
-        uuid user_id FK
+        uuid circle_id PK,FK
+        uuid user_id PK,FK
         varchar role
         timestamptz joined_at
     }
@@ -636,7 +635,6 @@ erDiagram
         uuid id PK
         uuid circle_id FK
         uuid created_by FK
-        text notes
         timestamptz scheduled_at
         timestamptz actual_start
         timestamptz actual_end
@@ -872,7 +870,6 @@ erDiagram
         varchar name_arabic
         varchar name_transliterated
         int ayah_count
-        int juz_start
     }
     device_tokens {
         uuid id PK
@@ -935,6 +932,8 @@ erDiagram
     quran_surahs ||--o{ recitation_queue : "referenced by"
 ```
 
+The diagram leaves out supporting tables: `circle_invitations`, `recitation_queue_preorder`, `queue_opt_out_requests`, `queue_command_receipts`, `queue_event_outbox`, `queue_prompt_occurrence_index`, `notification_device_attempts`, and `notification_preferences`. Section 4.2 defines them.
+
 ### 4.2 Table Definitions
 
 #### `circle_invitations` (F-002 remediation; migration `000022`)
@@ -970,7 +969,7 @@ its down migration refuses to discard invitation history.
 | user_id | UUID | FK → users.id NOT NULL | Authenticated token owner |
 | token | TEXT | NOT NULL | FCM registration token; write-only and redacted from logs |
 | platform | VARCHAR(10) | CHECK IN ('ios','android') NOT NULL | Supported mobile target |
-| device_name | VARCHAR(100) | | Optional non-sensitive label |
+| device_label | VARCHAR(100) | | Optional non-sensitive label |
 | created_at | TIMESTAMPTZ | DEFAULT NOW() | |
 | last_seen_at | TIMESTAMPTZ | DEFAULT NOW() | Refreshed on registration/token refresh |
 | UNIQUE | (user_id, token) | | Idempotent registration |
@@ -980,7 +979,7 @@ Invalid/unregistered tokens are removed through the authenticated device-token o
 #### `user_sessions`
 | Column | Type | Constraints | Description |
 |--------|------|-------------|-------------|
-| id | UUID | PK, server-generated | Opaque current-device session identifier; supplied as `X-Halaqaty-Session-ID` |
+| session_id | UUID | PK, server-generated | Opaque current-device session identifier; supplied as `X-Halaqaty-Session-ID` |
 | user_id | UUID | FK → users.id NOT NULL ON DELETE CASCADE | Session owner |
 | device_name | VARCHAR(100) | NULL | Optional user-visible device label; not a credential |
 | last_activity_at | TIMESTAMPTZ | NOT NULL | Updated by authenticated requests; used for the 30-day inactivity rule |
@@ -1010,12 +1009,11 @@ Invalid/unregistered tokens are removed through the authenticated device-token o
 #### `circle_members`
 | Column | Type | Constraints | Description |
 |--------|------|-------------|-------------|
-| id | UUID | PK | |
 | circle_id | UUID | FK → circles.id NOT NULL | |
 | user_id | UUID | FK → users.id NOT NULL | |
 | role | VARCHAR(20) | CHECK IN ('teacher','student','supervisor') | Per-circle role |
 | joined_at | TIMESTAMPTZ | DEFAULT NOW() | |
-| UNIQUE | (circle_id, user_id) | | One membership per user per circle |
+| PK | (circle_id, user_id) | | One membership per user per circle |
 
 #### `sessions`
 
@@ -1035,7 +1033,6 @@ queue cleanup.
 |--------|------|-------------|-------------|
 | id | UUID | PK | |
 | circle_id | UUID | FK → circles.id NOT NULL | |
-| notes | TEXT | maxLength 500 | Optional session notes (visible to members) |
 | scheduled_at | TIMESTAMPTZ | | Planned start time; NULL for ad-hoc sessions |
 | actual_start | TIMESTAMPTZ | | When teacher actually started |
 | actual_end | TIMESTAMPTZ | | When session actually ended |
@@ -1385,8 +1382,6 @@ Removed from MVP scope. The product currently supports direct student and teache
 | name_arabic | VARCHAR(100) | NOT NULL | Arabic name (e.g., البقرة) |
 | name_transliterated | VARCHAR(100) | NOT NULL | Latin transliteration (e.g., Al-Baqarah) |
 | ayah_count | INTEGER | NOT NULL | Total Ayahs in this Surah |
-| juz_start | INTEGER | NOT NULL | Juz number where this Surah begins (1–30) |
-| revelation_type | VARCHAR(10) | CHECK IN ('meccan','medinan') | |
 
 > **Usage:** Pre-populated by seed migration (all 114 Surahs). Never modified by the application. Ayah range validation in queue API uses this table: `from_ayah >= 1 AND to_ayah <= surah.ayah_count AND from_ayah <= to_ayah`. Invalid ranges return HTTP 422.
 
@@ -1394,7 +1389,7 @@ Removed from MVP scope. The product currently supports direct student and teache
 
 ## 5. API Endpoint Planning
 
-> **Legend:** ✅ In `docs/contracts/openapi.yaml` (contracted, MVP) · 🔲 Post-MVP (not yet in contract — must be added to `openapi.yaml` via spec before implementation per Constitution §III)
+> **Legend:** ✅ Built · 🔲 Not built. `docs/contracts/openapi.yaml` is the contract; an endpoint missing there must be added through its spec before implementation (Constitution §III)
 
 ### Base URL: `https://api.halaqaty.app/api/v1`
 
@@ -1433,9 +1428,15 @@ token remains valid.
 | POST | `/circles/join` | ✅ | Join a circle by invite code `{ invite_code }` |
 | GET | `/circles/{id}/members` | ✅ | List members with roles |
 | DELETE | `/circles/{id}/members/{userId}` | ✅ | Remove member from circle (teacher only) |
-| POST | `/circles/{id}/leave` | 🔲 | Leave a circle |
+| POST | `/circles/{id}/leave` | 🔲 | Leave a circle (OQ-067) |
 | PUT | `/circles/{id}/members/{userId}/role` | ✅ | Teacher or supervisor changes another member's circle role |
-| POST | `/circles/{id}/invite-code/refresh` | 🔲 | Generate new invite code |
+| POST | `/circles/{id}/invite-code/refresh` | ✅ | Generate new invite code |
+| GET | `/circles/discover` | ✅ | Discover public circles |
+| POST | `/circles/{id}/join` | ✅ | Join a public circle |
+| GET/POST | `/circles/{id}/invitations` | ✅ | List or send named invitations |
+| DELETE | `/circles/{id}/invitations/{invitationId}` | ✅ | Withdraw a pending invitation |
+| GET | `/users/me/circle-invitations` | ✅ | My invitations |
+| POST | `/circle-invitations/{invitationId}/accept` | ✅ | Accept a named invitation |
 
 ### `/sessions`
 | Method | Path | Status | Description |
@@ -1446,21 +1447,18 @@ token remains valid.
 | POST | `/sessions/{id}/join` | ✅ | Join an active session and receive the caller's media connection (members only) |
 | POST | `/sessions/{id}/end` | ✅ | Teacher or supervisor ends session; duration/idle endings are system-attributed |
 | GET | `/sessions/{id}` | 🔲 | Get session details |
-| POST | `/sessions/{id}/participants/{userId}/mute` | 🔲 | Mute a participant |
+| POST | `/sessions/{id}/leave` | ✅ | Record that the caller left the session |
+| GET | `/sessions/{id}/participants` | ✅ | List session participants |
+| POST | `/sessions/{id}/participants/mute-all` | ✅ | Mute every participant |
+| POST | `/sessions/{id}/participants/{userId}/mute` | ✅ | Mute a participant |
 | POST | `/sessions/{id}/participants/{userId}/speak-request` | ✅ | Ask a participant to open their own microphone; nobody can unmute another person |
-| POST | `/sessions/{id}/participants/{userId}/remove` | 🔲 | Remove participant from session |
-| POST | `/sessions/{id}/lock` | 🔲 | Lock session (no new joiners) |
+| POST | `/sessions/{id}/participants/{userId}/remove` | ✅ | Remove participant from session |
+| POST | `/sessions/{id}/lock` | ✅ | Lock session (no new joiners) |
 
 ### `/realtime`
 | Method | Path | Status | Description |
 |--------|------|--------|-------------|
-| POST | `/realtime/tickets` | 🔲 | Issue a short-lived authenticated ticket for authorized circle and session topics |
-
-### `/sessions/{id}/attendance`
-| Method | Path | Status | Description |
-|--------|------|--------|-------------|
-| GET | `/sessions/{id}/attendance` | 🔲 | List attendance for a session |
-| PUT | `/sessions/{id}/attendance/{userId}` | 🔲 | Manual attendance override |
+| POST | `/realtime/tickets` | ✅ | Issue a short-lived authenticated ticket for authorized circle and session topics |
 
 ### `/queue`
 | Method | Path | Status | Description |
@@ -1470,6 +1468,7 @@ token remains valid.
 | POST | `/sessions/{id}/queue/reset` | ✅ | Finalize current history and create next round |
 | POST | `/sessions/{id}/queue/advance` | ✅ | Select next waiting entry without starting it |
 | PUT | `/sessions/{id}/queue/entries/{entryId}/status` | ✅ | Start, skip, or atomically complete |
+| POST | `/sessions/{id}/queue/entries/{entryId}/move` | ✅ | Move one waiting entry |
 | PUT | `/sessions/{id}/queue/order` | ✅ | Reorder waiting entries/pre-set candidates |
 | POST | `/sessions/{id}/queue/entries/{entryId}/grade` | ✅ | Audited completed-entry correction |
 | POST | `/sessions/{id}/queue/opt-out` | ✅ | Request or auto-approve student opt-out |
@@ -1530,23 +1529,22 @@ Attendance and excuses never cross circles for staff.
 
 ### `/schedule`
 
-These are approved F-006 contract surfaces in `docs/contracts/openapi.yaml`;
-handlers and migration are not yet implemented. Active teachers and supervisors
+F-006 owns these endpoints. Active teachers and supervisors
 manage plans. Same- and cross-circle overlaps warn with authorized circle/time
 details, and newly detected conflicts require renewed confirmation. Students
 receive warnings for their own calendar only. Current membership gates all reads.
 
 | Method | Path | Status | Description |
 |--------|------|--------|-------------|
-| POST | `/circles/{circleId}/planning-preview` | 🔲 | Preview authorized overlap warnings |
-| GET/POST | `/circles/{circleId}/schedules` | 🔲 | List/create versioned circle schedules |
-| PATCH | `/circles/{circleId}/schedules/{scheduleId}` | 🔲 | Change or stop future series occurrences |
-| PATCH | `/circles/{circleId}/schedules/{scheduleId}/occurrences/{localDate}` | 🔲 | Edit or cancel one unstarted occurrence |
-| POST | `/circles/{circleId}/schedules/{scheduleId}/occurrences/{localDate}/start` | 🔲 | Materialize and start through F-005, returning its media response |
-| POST | `/circles/{circleId}/planned-sessions` | 🔲 | Create a one-off planned session |
-| PATCH | `/sessions/{sessionId}/planned-details` | 🔲 | Edit or cancel an unstarted one-off |
-| GET | `/calendar/me` | 🔲 | One month in the viewer's stored timezone |
-| GET | `/sessions/{sessionId}/attendance` | 🔲 | Role-filtered attendance |
+| POST | `/circles/{circleId}/planning-preview` | ✅ | Preview authorized overlap warnings |
+| GET/POST | `/circles/{circleId}/schedules` | ✅ | List/create versioned circle schedules |
+| PATCH | `/circles/{circleId}/schedules/{scheduleId}` | ✅ | Change or stop future series occurrences |
+| PATCH | `/circles/{circleId}/schedules/{scheduleId}/occurrences/{localDate}` | ✅ | Edit or cancel one unstarted occurrence |
+| POST | `/circles/{circleId}/schedules/{scheduleId}/occurrences/{localDate}/start` | ✅ | Materialize and start through F-005, returning its media response |
+| POST | `/circles/{circleId}/planned-sessions` | ✅ | Create a one-off planned session |
+| PATCH | `/sessions/{sessionId}/planned-details` | ✅ | Edit or cancel an unstarted one-off |
+| GET | `/calendar/me` | ✅ | One month in the viewer's stored timezone |
+| GET | `/sessions/{sessionId}/attendance` | ✅ | Role-filtered attendance |
 | PATCH | `/sessions/{sessionId}/attendance/{userId}` | ✅ | Teacher or supervisor correction with audit, never of their own attendance |
 | GET | `/circles/{circleId}/excuse-requests` | ✅ | Every request for current staff; only their own for a student, also after leaving (F-007) |
 | POST | `/circles/{circleId}/excuse-requests` | ✅ | Ask to be excused from one session (current student, unarchived circle) |
@@ -1562,7 +1560,7 @@ receive warnings for their own calendar only. Current membership gates all reads
 ### `/uploads`
 | Method | Path | Status | Description |
 |--------|------|--------|-------------|
-| POST | `/uploads/avatar` | ✅ | Upload user avatar → returns presigned MinIO URL |
+| POST | `/uploads/avatar` | 🔲 | Upload user avatar → returns presigned MinIO URL |
 | POST | `/uploads/voice` | ✅ | Upload voice message → returns MinIO object key |
 | POST | `/uploads/image` | ✅ | Upload image attachment → returns MinIO object key |
 | POST | `/uploads/file` | ✅ | Upload file attachment (PDF) → returns MinIO object key |
@@ -1570,11 +1568,11 @@ receive warnings for their own calendar only. Current membership gates all reads
 ### `/notifications`
 | Method | Path | Status | Description |
 |--------|------|--------|-------------|
-| GET | `/notifications` | 🔲 | List my notifications (paginated) |
-| PUT | `/notifications/{id}/read` | 🔲 | Mark notification as read |
-| PUT | `/notifications/read-all` | 🔲 | Mark all as read |
-| GET | `/notifications/preferences` | 🔲 | Get notification preferences |
-| PUT | `/notifications/preferences` | 🔲 | Update preferences |
+| GET | `/notifications` | ✅ | List my notifications (paginated) |
+| PUT | `/notifications/{id}/read` | ✅ | Mark notification as read |
+| PUT | `/notifications/read-all` | ✅ | Mark all as read |
+| GET | `/notifications/preferences` | ✅ | Get notification preferences |
+| PUT | `/notifications/preferences` | ✅ | Update preferences |
 
 ---
 
@@ -1755,44 +1753,44 @@ The architecture isolates this change to two files: the Go middleware and the Fl
 
 ## 7. Dependency Version Matrix
 
-Pin versions here. Update this table when bumping a dependency.
+`mobile/pubspec.yaml` and `backend/go.mod` are authoritative. Update this table when bumping a dependency listed here.
 
 ### Flutter
 
 | Package | Pinned Version | Notes |
 |---------|---------------|-------|
-| `livekit_client` | `^2.4.0` | Official LiveKit Flutter SDK; breaking changes between major versions |
-| `firebase_auth` | `^5.3.0` | Firebase Auth (FlutterFire) |
-| `firebase_messaging` | `^15.1.0` | FCM push notifications |
+| `livekit_client` | `^2.11.0` | Official LiveKit Flutter SDK; breaking changes between major versions |
+| `firebase_auth` | `^7.1.0` | Firebase Auth (FlutterFire) |
+| `firebase_messaging` | `^17.1.0` | FCM push notifications |
 | `flutter_riverpod` | `^2.6.0` | State management (ADR-003) |
 | `go_router` | `^14.6.0` | Navigation |
 | `record` | `^7.1.1` | User-initiated chat voice-note capture and amplitude samples |
 | `just_audio` | `^0.10.6` | Foreground chat voice-note preview and playback |
 | `image_picker` | `^1.2.3` | Native JPEG/PNG selection |
-| `file_picker` | `^12.2.0` | Native PDF selection |
+| `file_picker` | `^10.3.10` | Native PDF selection |
 
 ### Go Backend
 
 | Module | Pinned Version | Notes |
 |--------|---------------|-------|
 | `net/http` | Go 1.26 standard library | HTTP server and routing (ADR-031) |
-| `livekit/server-sdk-go` | `v1.7.x` | LiveKit room + token management |
-| `golang-jwt/jwt/v5` | `v5.2.x` | JWT validation |
-| `jackc/pgx/v5` | `v5.7.x` | PostgreSQL driver |
-| `golang-migrate/migrate/v4` | `v4.18.x` | Schema migrations (ADR-006) |
-| `firebase.google.com/go/v4` | `v4.14.x` | Firebase Admin SDK (FCM) |
-| `minio/minio-go/v7` | `v7.x` | Narrow S3-compatible chat object/versioning client |
+| `livekit/server-sdk-go/v2` | `v2.18.1` | LiveKit room + token management |
+| `gorilla/websocket` | `v1.5.4` pre-release | WebSocket upgrades |
+| `jackc/pgx/v5` | `v5.7.2` | PostgreSQL driver |
+| `golang-migrate` CLI | Not in `go.mod` | Schema migrations (ADR-006) |
+| `firebase.google.com/go/v4` | `v4.15.1` | Firebase Admin SDK (identity and FCM) |
+| `minio/minio-go/v7` | `v7.3.0` | Narrow S3-compatible chat object/versioning client |
 
 ### Infrastructure
 
 | Component | Minimum Version | Notes |
 |-----------|----------------|-------|
-| LiveKit Server | `v1.8.x` | Must match `server-sdk-go` major version |
+| LiveKit Server | `v1.8.3` | Pinned in `docker-compose.yml` |
 | PostgreSQL | `16.x` | Requires `gen_random_uuid()` (PG 13+) |
 | MinIO Server | `RELEASE.2025-10-15T17-29-55Z` | Built from the official source tag via `docker/minio.Dockerfile`; private chat bucket uses versioning |
 | Docker | `26.x` | Local dev and production |
 
-> **Policy:** Use `^` (caret) pinning in `pubspec.yaml` and `go.mod`. Pin LiveKit Server version explicitly in `docker-compose.yml`. Version bumps require test run and PR description callout.
+> **Policy:** Use `^` (caret) constraints in `pubspec.yaml`; `go.mod` records exact versions. Pin LiveKit Server version explicitly in `docker-compose.yml`. Version bumps require test run and PR description callout.
 
 ---
 

@@ -72,6 +72,8 @@ this status does not claim those checks passed.
 
 ## Detailed Feature Discussions
 
+> The acceptance checkboxes below list scope and are not ticked as work lands. Use the status table above and each feature's `specs/*/tasks.md` for progress.
+
 ---
 
 ### F-001: User Management & Authentication
@@ -89,20 +91,19 @@ and final gate/review evidence; see the [validation report](../../../specs/001-a
 
 #### User Stories
 
-- As a new user, I can register with email/password, Google, or Apple so I can start using Halaqaty quickly; phone may be added as supplementary verification
+- As a new user, I can register with email/password so I can start using Halaqaty quickly (Google and Apple later, OQ-059); phone may be added as supplementary verification
 - As a registered user, I can log in securely from any device
 - As a user, I can set and update my profile (name, avatar, bio)
 - As a teacher, I can optionally complete verification to build trust with students
 
 #### Acceptance Criteria
 
-- [ ] Email/password registration with email verification link
-- [ ] Google Sign-In (OAuth 2.0)
-- [ ] Apple Sign-In (required for iOS App Store policy compliance)
+- [ ] Email/password registration
+- [ ] Not built, outside the approved F-001 batch (OQ-059): email verification, Google Sign-In, Apple Sign-In (required by App Store policy once Google is offered on iOS), and avatar upload
 - [ ] Optional phone OTP verification for an existing email/social account; phone-only accounts are prohibited by OQ-001
 - [ ] Firebase Auth registration/sign-in and ID-token refresh in the Flutter client; backend-validated per-device sessions with 30-day inactivity expiry and current-device logout
 - [ ] User profile: display name, avatar (stored in MinIO), bio (optional), preferred language
-- [ ] Password reset via email
+- [ ] Password reset via email (not built; OQ-059)
 - [ ] Account deletion after recent Firebase reauthentication: invalidate every backend session, remove the Firebase identity and non-retained personal profile data, and preserve authorized teaching history with display-name attribution. This batch serves accounts with no active teacher/supervisor role or owned active circle. Manager deletion and circle archival wait for F-008 member notifications and the required supervisor handoff.
 - [ ] Device token registration for FCM push notifications
 
@@ -130,21 +131,21 @@ retention review task T078 remains open in the [F-002 task record](../../../spec
 - As a teacher, I can generate an invite code/link to share with students
 - As a teacher or supervisor, I can invite a teacher or student; as a student, I can invite another student
 - As a student, I can join multiple circles simultaneously with different teachers
-- As a teacher, I can assign the Supervisor role to a trusted member at any time
+- As a teacher or supervisor, I can assign the Supervisor role to a trusted member at any time
 - As a teacher, I can set circle privacy (public/discoverable vs private/invite-only)
 
 #### Acceptance Criteria
 
 - [ ] Create circle: name (required, max 100 chars), description (optional, max 500 chars), circle rules (optional, max 1000 chars), max capacity (at most **30 students**; approved 2026-12-20, code still uses default 50 and max 200)
-- [ ] Auto-generate unique 8-character invite code on creation
+- [ ] Auto-generate a unique invite code on creation: `HLQ-` followed by 12 characters
 - [ ] Shareable deep link: `halaqaty.app/join/{code}`
 - [ ] In an active circle, teachers and supervisors can invite a person as teacher or student; students can invite a person as student only
 - [ ] The selected role is bound to the invitation and cannot be changed during acceptance
 - [ ] Invite code can be regenerated (old code invalidated) by teacher
 - [ ] A user can be in up to **10 circles** (approved 2026-12-20; code still uses 5)
 - [ ] Every member can leave a circle; the last teacher first needs an accepted replacement teacher, or archives the circle; history is kept (OQ-067; not built yet)
-- [ ] Teacher can assign Supervisor role to any circle member at any time (before session, during session, after session)
-- [ ] Supervisor role can be revoked by teacher at any time
+- [ ] Teacher or supervisor can assign the Supervisor role to another circle member at any time (before session, during session, after session)
+- [ ] A teacher or another supervisor can revoke the Supervisor role at any time
 - [ ] Circle privacy: **Public** (discoverable in explore/search) vs **Private** (invite-only)
 - [ ] Circle settings: language and gender specification (male/female/mixed/unspecified); this describes the circle's student audience and does not restrict the teacher's gender
 - [ ] Teacher can archive a circle (preserves all history, prevents new activity)
@@ -255,7 +256,7 @@ The following **5-grade scale** applies to all recitation entries. This is the c
 - **DD-023:** Temporary student opt-out is allowed for operational issues and is logged in queue history. Approval is required by default; a session manager may configure automatic approval.
 - **DD-024:** Late-joining students append to the active round by default. Session managers may instead pre-populate all active students and preserve their pre-set positions.
 - **DD-025:** A **5-grade** recitation scale was chosen to reflect the nuanced evaluation used in traditional Quranic teaching: `excellent / good / acceptable / needs_review / repeat`. The distinction between "needs targeted revision" (`needs_review`) and "must fully repeat" (`repeat`) is pedagogically significant in tajweed assessment, and aligns with established practice in Quran circles and the ijazah tradition. *(Updated from original 6-grade proposal — `very_good` was merged into `good` to reduce cognitive overhead for teachers while preserving all meaningful distinctions. Decision locked 2026-06-30.)*
-- **DD-026:** Queue population, unfinished-entry finalization, opt-out approval, grade/note visibility, and grade/note correction use closed per-session policies with safe defaults. Changes are prospective and audited; safety and data-integrity invariants are not configurable. Students always see their own grades and notes (Karim, 2026-12-19; implementation pending). See ADR-018.
+- **DD-026:** Queue population, unfinished-entry finalization, opt-out approval, grade/note visibility, and grade/note correction use closed per-session policies with safe defaults. Changes are prospective and audited; safety and data-integrity invariants are not configurable. Students always see their own grades and notes (Karim, 2026-12-19). See ADR-018.
 - **DD-027:** F-003 never blocks F-005 session end. Queue finalization and reciter-audio revocation are idempotent post-end convergence work.
 
 #### Dependencies
@@ -648,7 +649,7 @@ Approved by Karim on 2026-09-30. Owns foreground notification history/preference
 | Circle invitation (role-bound, addressed recipient) | ✅ | ✅ | ❌ |
 | Queue: "You're next!" | ✅ | ✅ | ❌ |
 | Queue: "Your turn!" | ✅ | ✅ | ❌ |
-| Student joined session (→ teacher) | ❌ | ✅ | ✅ |
+| Student joined session (→ teacher) — not built yet; only its preference exists | ❌ | ✅ | ✅ |
 | Student joined circle (→ eligible teacher) | ✅ | ✅ | ✅ (default ON; global) |
 | Circle archived (→ eligible members) | ✅ | ✅ | ✅ (default ON; global) |
 | Session started (→ authorized subscribers) | ✅ | ✅ | ✅ (default ON; global) |
@@ -978,36 +979,7 @@ This records completed implementation and acceptance work; it does not claim a p
 
 ## Open Questions Log
 
-All open questions from feature discussions, consolidated:
-
-| ID | Question | Feature | Status | Decision |
-|----|---------|---------|--------|---------|
-| OQ-001 | Phone-only accounts (no email)? | F-001 | Decided | No phone-only accounts in MVP. Require email or social provider. Phone is supplementary verification only. |
-| OQ-002 | Teacher identity verification? | F-001 | Decided | Optional (not required in MVP) |
-| OQ-003 | Session token expiry policy? | F-001 | Decided | Firebase default 1hr auto-refresh. Backend enforces 30-day inactivity logout. |
-| OQ-004 | Co-teacher role distinct from supervisor? | F-002 | Decided | Deferred post-pilot. MVP uses teacher + supervisor only. No co-teacher role in MVP (PRD-4). |
-| OQ-005 | Cross-circle role combinations? | F-002 | Decided | Yes — roles are fully independent per circle. A user can be teacher in one circle and student in another. |
-| OQ-006 | Circle ownership transfer on account deletion? | F-002 | Decided | Circle is archived on teacher account deletion; members are notified. The manager must name one active supervisor per owned active circle in the deletion request. No automatic transfer. |
-| OQ-007 | Student "opt-out" of a round? | F-003 | Decided | Allowed. Needs teacher/supervisor approval by default; a manager may enable automatic approval for the session. |
-| OQ-008 | Per-student recitation timer? | F-003 | Decided | No timer in MVP. Teacher manages timing verbally. |
-| OQ-009 | Pre-set queue before session starts? | F-003 | Decided | Yes — teacher can pre-order the queue before starting the session. |
-| OQ-010 | Late-joining student added to current round? | F-003 | Decided | Configurable per session. Default: added to the end of the active round. |
-| OQ-011 | Double-queue per student per round? | F-003 | Decided | No. One position per student per round. Use sequential rounds for multiple recitations. |
-| OQ-012 | Announcement-only channels? | F-004 | Decided | No announcement channels in MVP. Use pinned messages for circle-wide announcements. |
-| OQ-013 | Voice message maximum length? | F-004 | Decided | Max 5 minutes (300 seconds). Max file size: 20 MB. |
-| OQ-014 | Emoji reactions? | F-004 | Decided | Deferred to post-MVP (P2). Not in MVP scope. |
-| OQ-015 | Student video permission model? | F-005 | Decided | MVP is audio-only; no video permission in MVP |
-| OQ-016 | Max session duration for server sizing? | F-005 | Decided | Max 4 hours per session. A session empty for 5 minutes ends automatically (amended 2026-12-19). |
-| OQ-017 | Recording visibility (teacher-only vs all)? | F-005 | Deferred | Recording disabled until privacy framework approval; finalize model before activation |
-| OQ-018 | Non-recurring (one-off) sessions? | F-006 | Decided | Yes — active teachers and supervisors can create one-off sessions not linked to a recurring schedule. |
-| OQ-019 | Timezone storage strategy? | F-006 | Decided | UTC stored in DB. IANA timezone string stored per user profile. All display in user's local timezone. |
-| OQ-020 | Student self-logging (outside sessions)? | F-007 | Decided | No in MVP. Progress records are generated from session-based recitations only. |
-| OQ-021 | Multiple passes on same section? | F-007 | Decided | Yes — each completed turn creates a new progress record. Full history of all passes is retained. |
-| OQ-022 | Open-source vs licensed Mushaf text? | F-009 | Decided | Tanzil.net (CC BY 3.0, open-source). No licensing cost. |
-| OQ-023 | Audio recitation playback in Mushaf? | F-009 | Decided | No in MVP. Mushaf viewer is reading-only. Audio playback deferred to P2. |
-| OQ-024 | Auto-generated monthly reports via email? | F-011 | Decided | No in MVP. Manual PDF export only. |
-| OQ-025 | In-house AI model vs licensed for Tajweed? | F-013 | Decided | Fully deferred. No AI architecture decision until recording feature is unblocked and privacy framework is approved. |
-| OQ-026 | Audio privacy/consent for AI processing? | F-013 | Decided | Fully deferred. No AI architecture decision until recording feature is unblocked and privacy framework is approved. |
+Every answer is in the [MVP Decision Register](MVP_DECISION_REGISTER.md), under its `OQ-` number. OQ-004 (co-teacher role) is recorded there as PRD-4.
 
 ---
 

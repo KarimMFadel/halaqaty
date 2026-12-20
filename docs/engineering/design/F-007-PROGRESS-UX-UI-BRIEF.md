@@ -115,7 +115,7 @@ These decisions settle the open implementation points above:
 
 ## Excuse screens: approval and implementation decisions (2026-12-20)
 
-Karim approved [`previews/f007-excuse-screens-v2.html`](previews/f007-excuse-screens-v2.html) with the changes below. Where the preview and this section differ, this section applies. `previews/f007-excuse-screens.html` is the earlier draft.
+Karim approved [`previews/f007-excuse-screens-v2.html`](previews/f007-excuse-screens-v2.html) with the changes below. Where the preview and this section differ, this section applies.
 
 **Calendar and attendance record**
 

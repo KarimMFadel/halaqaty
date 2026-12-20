@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:halaqaty_mobile/features/sessions/application/session_room_controller.dart';
+import 'package:halaqaty_mobile/features/sessions/presentation/floating_menu_field.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/last_manager_dialog.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/session_ui_labels.dart';
 
@@ -82,6 +83,7 @@ class _SessionRoomPresenceState extends ConsumerState<SessionRoomPresence> {
         canPop: !widget.managesRoom,
         onPopInvokedWithResult: (didPop, _) {
           if (!didPop) {
+            if (FloatingMenuField.takesBack) return;
             unawaited(_checkThenPop());
             return;
           }

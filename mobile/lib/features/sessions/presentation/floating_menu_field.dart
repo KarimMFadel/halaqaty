@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:halaqaty_mobile/features/progress/presentation/progress_layout.dart';
 
 /// One choice of a [FloatingMenuField].
@@ -49,6 +50,12 @@ class FloatingMenuField extends StatefulWidget {
   /// Replaces the choices while they cannot be offered.
   final Widget? unavailable;
 
+  /// Whether Back closes an open menu instead of leaving its page.
+  ///
+  /// A blocked pop reaches every [PopScope] on the page, in no promised order,
+  /// so a page that acts on one must ask this first.
+  static bool get takesBack => FloatingMenuFieldState._takesBack;
+
   @override
   State<FloatingMenuField> createState() => FloatingMenuFieldState();
 }
@@ -61,6 +68,10 @@ const _comfortableHeight = 200.0;
 
 class FloatingMenuFieldState extends State<FloatingMenuField>
     with WidgetsBindingObserver {
+  /// The only menu that may be open.
+  static FloatingMenuFieldState? _openField;
+  static bool _takesBack = false;
+
   final _menu = OverlayPortalController();
   final _focus = FocusNode();
   ValueNotifier<bool>? _formScrolling;
@@ -74,7 +85,7 @@ class FloatingMenuFieldState extends State<FloatingMenuField>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    _formScrolling?.removeListener(_close);
+    _release();
     _focus.dispose();
     super.dispose();
   }
@@ -92,6 +103,11 @@ class FloatingMenuFieldState extends State<FloatingMenuField>
 
   void open() {
     if (_menu.isShowing) return;
+    // A screen reader or a keyboard opens this one without a tap outside.
+    _openField?._close();
+    _openField = this;
+    _takesBack = true;
+    HardwareKeyboard.instance.addHandler(_closeOnEscape);
     _makeRoom();
     // A moving form could bring its menu over the microphone button.
     _formScrolling = Scrollable.maybeOf(context)?.position.isScrollingNotifier
@@ -101,10 +117,30 @@ class FloatingMenuFieldState extends State<FloatingMenuField>
 
   void _close({bool returnsFocus = false}) {
     if (!_menu.isShowing) return;
-    _formScrolling?.removeListener(_close);
-    _formScrolling = null;
+    _release();
     setState(_menu.hide);
     if (returnsFocus) _focus.requestFocus();
+  }
+
+  void _release() {
+    _formScrolling?.removeListener(_close);
+    _formScrolling = null;
+    HardwareKeyboard.instance.removeHandler(_closeOnEscape);
+    if (_openField != this) return;
+    _openField = null;
+    // The page may hear about the same Back after this menu has closed.
+    WidgetsBinding.instance
+        .addPostFrameCallback((_) => _takesBack = _openField != null);
+  }
+
+  /// Only dialogs turn Escape into Back, and the focus may be elsewhere.
+  bool _closeOnEscape(KeyEvent event) {
+    if (event is! KeyDownEvent ||
+        event.logicalKey != LogicalKeyboardKey.escape) {
+      return false;
+    }
+    _close(returnsFocus: true);
+    return true;
   }
 
   void _select(int index) {
@@ -195,7 +231,7 @@ class FloatingMenuFieldState extends State<FloatingMenuField>
     final scheme = theme.colorScheme;
     final isOpen = _menu.isShowing;
     return PopScope(
-      // Back, Escape, and a tap beside the dialog close only the menu.
+      // Back and a tap beside the dialog close only the menu.
       canPop: !isOpen,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) _close(returnsFocus: true);

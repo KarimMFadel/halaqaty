@@ -2,7 +2,9 @@ import 'dart:async';
 
 import 'package:dio/dio.dart';
 import 'package:halaqaty_mobile/features/circles/data/circle_api_client.dart';
+import 'package:halaqaty_mobile/features/sessions/application/queue_controller.dart';
 import 'package:halaqaty_mobile/features/sessions/application/session_room_controller.dart';
+import 'package:halaqaty_mobile/features/sessions/data/queue_api_client.dart';
 import 'package:halaqaty_mobile/features/sessions/data/realtime_session_client.dart';
 import 'package:halaqaty_mobile/features/sessions/data/session_api_client.dart';
 
@@ -17,6 +19,7 @@ SessionRoomController fakeRoomController({
   required FakeRoomRealtime realtime,
   bool isModerator = false,
   String currentUserId = 'me',
+  QueueController? queue,
 }) =>
     SessionRoomController(
       api,
@@ -26,6 +29,7 @@ SessionRoomController fakeRoomController({
       microphonePermission: permission,
       isModerator: isModerator,
       currentUserId: currentUserId,
+      queue: queue,
     );
 
 SpeakRequestedEvent speakRequest(String eventId,
@@ -159,6 +163,52 @@ class FakeRoomApi extends SessionApiClient {
         participantCount: 1,
         isLocked: false,
       );
+}
+
+/// A round with one student reciting Al-Baqarah 1–5.
+class FakeRecitingQueueApi extends QueueApiClient {
+  FakeRecitingQueueApi() : super(Dio());
+
+  String entryStatus = 'reciting';
+
+  @override
+  Future<QueueState> getQueue({
+    required String token,
+    required String sessionId,
+    required String liveSessionId,
+  }) async =>
+      QueueState.fromJson({
+        'session_id': liveSessionId,
+        'round_id': 'round-1',
+        'round_number': 1,
+        'round_type': 'revision',
+        'lifecycle': 'active',
+        'surah_id': 2,
+        'from_ayah': 1,
+        'to_ayah': 5,
+        'grading_required': false,
+        'selected_entry_id': entryStatus == 'reciting' ? 'entry-1' : null,
+        'version': 1,
+        'policy': const {
+          'population': 'present_at_activation',
+          'unfinished_finalization': 'mark_unfinished_skipped',
+          'opt_out': 'approval_required',
+          'grade_visibility': 'managers_and_student',
+          'grade_correction': 'audited_any_time',
+          'version': 1,
+        },
+        'preorder': const <Object>[],
+        'entries': [
+          {
+            'id': 'entry-1',
+            'student_id': 'student-1',
+            'student_name': 'Student',
+            'position': 1,
+            'status': entryStatus,
+            'version': 1,
+          },
+        ],
+      });
 }
 
 class FakeRoomRealtime implements RealtimeSessionClient {

@@ -1,15 +1,18 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
+import 'package:halaqaty_mobile/features/sessions/application/queue_controller.dart';
 import 'package:halaqaty_mobile/features/sessions/application/session_room_controller.dart';
 import 'package:halaqaty_mobile/features/sessions/data/realtime_session_client.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/session_room_screen.dart';
 
 import '../../helpers/fake_session_media.dart';
 import '../../helpers/fake_session_room.dart';
+import '../../helpers/floating_menu.dart';
 import '../../helpers/stub_auth_notifier.dart';
 
 const _dialog = Key('lastManagerDialog');
@@ -31,7 +34,8 @@ void main() {
   Future<void> enter(WidgetTester tester,
       {bool isModerator = true,
       TextDirection direction = TextDirection.ltr,
-      double textScale = 1}) async {
+      double textScale = 1,
+      QueueController? queue}) async {
     final navigator = GlobalKey<NavigatorState>();
     await tester.pumpWidget(ProviderScope(
       overrides: [
@@ -42,7 +46,8 @@ void main() {
                 media: media,
                 permission: FakeMicrophonePermission(),
                 realtime: realtime,
-                isModerator: isModerator)),
+                isModerator: isModerator,
+                queue: queue)),
       ],
       child: MaterialApp(
         navigatorKey: navigator,
@@ -71,6 +76,108 @@ void main() {
     expect(find.byType(SessionRoomScreen), findsNothing);
     expect(media.isConnected, isFalse);
   }
+
+  group('a menu open in the grading panel', () {
+    Future<({QueueController queue, FakeRecitingQueueApi queueApi})>
+        openPanelMenu(WidgetTester tester) async {
+      await tester.binding.setSurfaceSize(const Size(1000, 1600));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final queueApi = FakeRecitingQueueApi();
+      final queue = QueueController(
+        queueApi,
+        () async => (token: 'token', sessionId: 'backend-session'),
+        realtime: realtime,
+        isManager: true,
+      );
+      addTearDown(queue.dispose);
+      await enter(tester, queue: queue);
+      final edit = find.byKey(const Key('recitedRangeEdit'));
+      await tester.ensureVisible(edit);
+      await tester.pumpAndSettle();
+      await tester.tap(edit);
+      await tester.pumpAndSettle();
+      expect(openMenu, findsOneWidget, reason: 'editing opens "To Ayah"');
+      return (queue: queue, queueApi: queueApi);
+    }
+
+    void expectOnlyMenuClosed() {
+      expect(openMenu, findsNothing);
+      expect(find.byKey(_dialog), findsNothing);
+      expectInRoom();
+      expect(media.isConnected, isTrue);
+      expect(api.departures, isEmpty);
+    }
+
+    testWidgets('takes Back while another manager is present', (tester) async {
+      await openPanelMenu(tester);
+      await goBack(tester);
+      expectOnlyMenuClosed();
+
+      await goBack(tester);
+      expectLeft();
+    });
+
+    testWidgets('takes Back from the last manager', (tester) async {
+      api.othersWithoutManager = 3;
+      await openPanelMenu(tester);
+      await goBack(tester);
+      expectOnlyMenuClosed();
+
+      await goBack(tester);
+      expect(find.byKey(_dialog), findsOneWidget);
+    });
+
+    testWidgets('takes Back while the server is unreachable', (tester) async {
+      api.leaveError = Exception('offline');
+      await openPanelMenu(tester);
+      await goBack(tester);
+      expectOnlyMenuClosed();
+
+      await goBack(tester);
+      expectLeft();
+    });
+
+    testWidgets('gives Back to the room once its turn is gone', (tester) async {
+      final room = await openPanelMenu(tester);
+      room.queueApi.entryStatus = 'skipped';
+      await room.queue.connect(roomSessionId, listenRealtime: false);
+      await tester.pumpAndSettle();
+      expect(openMenu, findsNothing);
+
+      await goBack(tester);
+      expectLeft();
+    });
+
+    testWidgets('closes with Escape wherever the focus is', (tester) async {
+      await openPanelMenu(tester);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expectOnlyMenuClosed();
+
+      await tester.showKeyboard(find.byType(TextField));
+      await openMenuField(tester, 'To Ayah');
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expectOnlyMenuClosed();
+    });
+
+    testWidgets('gives way to a menu opened by a screen reader',
+        (tester) async {
+      final semantics = tester.ensureSemantics();
+      await openPanelMenu(tester);
+      tester.semantics.tap(find.semantics.byLabel('From Ayah'));
+      await tester.pumpAndSettle();
+
+      expect(openMenu, findsOneWidget);
+      expect(tester.getSemantics(find.bySemanticsLabel('To Ayah')),
+          isSemantics(isExpanded: false));
+      expect(tester.getSemantics(find.bySemanticsLabel('From Ayah')),
+          isSemantics(isExpanded: true));
+      await goBack(tester);
+      expectOnlyMenuClosed();
+      semantics.dispose();
+    });
+  });
 
   testWidgets('a student leaves at once and the server is told',
       (tester) async {

@@ -14,6 +14,7 @@ import 'package:halaqaty_mobile/features/notifications/presentation/notification
 import 'package:integration_test/integration_test.dart';
 
 import '../test/helpers/stub_auth_notifier.dart';
+import '../test/helpers/halaqaty_test_app.dart';
 
 class _HistoryRepository implements NotificationRepository {
   _HistoryRepository(this.items);
@@ -153,7 +154,7 @@ void main() {
           notificationCredentialsProvider.overrideWithValue(_Credentials()),
           notificationRealtimeClientProvider.overrideWithValue(realtime),
         ],
-        child: const MaterialApp(
+        child: const HalaqatyTestApp(
           home: Scaffold(
             appBar: PreferredSize(
               preferredSize: Size.fromHeight(56),
@@ -245,7 +246,7 @@ void main() {
           notificationCredentialsProvider.overrideWithValue(_Credentials()),
           notificationRealtimeClientProvider.overrideWithValue(realtime),
         ],
-        child: MaterialApp.router(routerConfig: router),
+        child: HalaqatyTestApp.router(routerConfig: router),
       ),
     );
     await tester.pumpAndSettle();

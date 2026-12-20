@@ -7,6 +7,7 @@ import 'package:halaqaty_mobile/features/profile/application/profile_controller.
 import 'package:halaqaty_mobile/features/profile/data/profile_api_client.dart';
 import 'package:halaqaty_mobile/features/profile/presentation/profile_screen.dart';
 import 'package:integration_test/integration_test.dart';
+import '../test/helpers/halaqaty_test_app.dart';
 
 class _IntegrationAuthNotifier extends StateNotifier<AuthState>
     implements AuthController {
@@ -128,7 +129,7 @@ void main() {
           authControllerProvider.overrideWith((_) => authNotifier),
           profileControllerProvider.overrideWith((_) => profileNotifier),
         ],
-        child: const MaterialApp(home: _FlowApp()),
+        child: const HalaqatyTestApp(home: _FlowApp()),
       ),
     );
 

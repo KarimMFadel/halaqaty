@@ -284,7 +284,7 @@ class _CircleDiscoveryScreenState extends ConsumerState<CircleDiscoveryScreen> {
     return Card(
       child: ListTile(
         key: Key('openCircle-${circle.id}'),
-        leading: _circleMark(context),
+        leading: const HalaqatyBadge.icon(Icons.auto_stories),
         title: CircleNameText(name: circle.name, maxLines: null),
         subtitle: circle.description == null
             ? null
@@ -320,7 +320,7 @@ class _CircleDiscoveryScreenState extends ConsumerState<CircleDiscoveryScreen> {
             children: [
               Row(
                 children: [
-                  _circleMark(context),
+                  const HalaqatyBadge.icon(Icons.auto_stories),
                   const SizedBox(width: 12),
                   Expanded(
                     child: CircleNameText(
@@ -467,18 +467,5 @@ class _CircleDiscoveryScreenState extends ConsumerState<CircleDiscoveryScreen> {
   String _genderText(String gender, bool rtl) {
     final label = circleAudienceLabel(gender, rtl);
     return rtl ? 'الفئة: $label' : 'Audience: $label';
-  }
-
-  CircleAvatar _circleMark(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return CircleAvatar(
-      backgroundColor: scheme.brightness == Brightness.dark
-          ? scheme.primaryContainer
-          : scheme.secondaryContainer,
-      foregroundColor: scheme.brightness == Brightness.dark
-          ? scheme.primary
-          : scheme.onSecondaryContainer,
-      child: const Icon(Icons.auto_stories),
-    );
   }
 }

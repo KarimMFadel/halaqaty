@@ -53,5 +53,27 @@ void main() {
     expect({...fakeBackedJourneys.keys, ..._deviceOnlyFiles}, files);
   });
 
+  test('every integration file shows the app theme, never a bare app', () {
+    final journeys = Directory('integration_test')
+        .listSync(recursive: true)
+        .whereType<File>()
+        .where((file) => file.path.endsWith('.dart'));
+    // Journeys may also borrow their app from a shared test file.
+    final borrowed = {
+      for (final journey in journeys)
+        for (final import in RegExp(r"import '\.\./(test/[^']+)'")
+            .allMatches(journey.readAsStringSync()))
+          import.group(1)!,
+    }..remove('test/helpers/halaqaty_test_app.dart');
+    expect(borrowed, isNotEmpty);
+
+    final bareApps = [...journeys, ...borrowed.map(File.new)]
+        .where((file) => RegExp(r'\b(Material|Widgets|Cupertino)App\b')
+            .hasMatch(file.readAsStringSync()))
+        .map((file) => file.uri.pathSegments.last);
+
+    expect(bareApps, isEmpty, reason: 'Use HalaqatyTestApp instead.');
+  });
+
   fakeBackedJourneys.forEach(group);
 }

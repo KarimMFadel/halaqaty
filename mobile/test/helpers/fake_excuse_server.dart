@@ -4,11 +4,11 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:halaqaty_mobile/core/theme/halaqaty_theme.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 import 'package:halaqaty_mobile/features/auth/data/auth_api_client.dart';
 import 'package:halaqaty_mobile/features/progress/application/progress_providers.dart';
 
+import 'halaqaty_test_app.dart';
 import 'stub_auth_notifier.dart';
 
 typedef Json = Map<String, dynamic>;
@@ -203,11 +203,8 @@ Future<void> pumpExcuse(
           () async => (token: 'token', sessionId: 'account-a')),
       ...overrides,
     ],
-    child: MaterialApp(
-      debugShowCheckedModeBanner: false,
-      theme: brightness == Brightness.light
-          ? halaqatyLightTheme()
-          : halaqatyDarkTheme(),
+    child: HalaqatyTestApp(
+      brightness: brightness,
       home: const Scaffold(body: Text('origin page')),
       builder: (context, child) => MediaQuery(
         data: MediaQuery.of(context)

@@ -102,9 +102,7 @@ class _ProgressTitle extends StatelessWidget {
                 style: theme.textTheme.titleMedium?.copyWith(
                   fontSize: 18,
                   height: 1.3,
-                  color: scheme.brightness == Brightness.light
-                      ? scheme.primary
-                      : scheme.onSurface,
+                  color: scheme.pageTitle,
                 ),
               ),
               Text(
@@ -620,27 +618,11 @@ class ProgressRowIcon extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (usesLargeText(context)) return const SizedBox.shrink();
-    final scheme = Theme.of(context).colorScheme;
-    return Container(
-      width: 40,
-      height: 40,
-      margin: const EdgeInsetsDirectional.only(end: 12),
-      decoration: BoxDecoration(
-        color: scheme.softFill,
-        borderRadius: BorderRadius.circular(12),
-      ),
-      alignment: Alignment.center,
+    return Padding(
+      padding: const EdgeInsetsDirectional.only(end: 12),
       child: switch (name) {
-        null => Icon(icon, color: scheme.primary),
-        final name => ExcludeSemantics(
-            child: Text(
-              name.characters.firstOrNull ?? '',
-              style: Theme.of(context)
-                  .textTheme
-                  .titleMedium
-                  ?.copyWith(color: scheme.primary),
-            ),
-          ),
+        null => HalaqatyBadge.icon(icon!),
+        final name => ExcludeSemantics(child: HalaqatyBadge.initial(name)),
       },
     );
   }

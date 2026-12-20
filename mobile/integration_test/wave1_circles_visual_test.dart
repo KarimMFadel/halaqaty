@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
-import 'package:halaqaty_mobile/core/theme/halaqaty_theme.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 import 'package:halaqaty_mobile/features/circles/application/circle_detail_controller.dart';
 import 'package:halaqaty_mobile/features/circles/application/circle_discovery_controller.dart';
@@ -17,6 +16,7 @@ import 'package:halaqaty_mobile/features/sessions/application/circle_sessions_co
 import 'package:halaqaty_mobile/features/sessions/data/session_api_client.dart';
 
 import '../test/helpers/stub_auth_notifier.dart';
+import '../test/helpers/halaqaty_test_app.dart';
 
 /// Wave 1 (US2) visual evidence harness: renders the circles surfaces with
 /// stubbed providers and captures discovery (loaded/empty/error), circle
@@ -144,12 +144,8 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: overrides,
-        child: MaterialApp(
-          debugShowCheckedModeBanner: false,
-          theme: halaqatyLightTheme(),
-          darkTheme: halaqatyDarkTheme(),
-          themeMode:
-              brightness == Brightness.dark ? ThemeMode.dark : ThemeMode.light,
+        child: HalaqatyTestApp(
+          brightness: brightness,
           home: Directionality(
             textDirection: locale.languageCode == 'ar'
                 ? TextDirection.rtl

@@ -6,6 +6,7 @@ import 'package:halaqaty_mobile/features/circles/application/circle_detail_contr
 import 'package:halaqaty_mobile/features/circles/data/circle_api_client.dart';
 import 'package:halaqaty_mobile/features/circles/presentation/circle_detail_screen.dart';
 import 'package:integration_test/integration_test.dart';
+import '../test/helpers/halaqaty_test_app.dart';
 
 const _circleID = 'circle-1';
 const _teacherID = 'teacher-1';
@@ -87,7 +88,7 @@ void main() {
             (_) => Future.value((token: 'token', sessionId: 'session')),
           ),
         ],
-        child: const MaterialApp(
+        child: const HalaqatyTestApp(
           home: Directionality(
             textDirection: TextDirection.rtl,
             child: CircleDetailScreen(

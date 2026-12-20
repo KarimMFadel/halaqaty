@@ -79,7 +79,7 @@ class _CircleJoinScreenState extends ConsumerState<CircleJoinScreen> {
   }
 
   Widget _submitButton(CircleDiscoveryState state, bool rtl) {
-    return ElevatedButton(
+    return FilledButton(
       key: const Key('circleInviteSubmitButton'),
       onPressed: state.joiningCircleId == null ? _confirmJoin : null,
       child: state.joiningCircleId == null

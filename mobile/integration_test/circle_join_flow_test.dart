@@ -14,6 +14,7 @@ import 'package:halaqaty_mobile/features/circles/presentation/circle_join_screen
 import 'package:integration_test/integration_test.dart';
 
 import '../test/helpers/stub_auth_notifier.dart';
+import '../test/helpers/halaqaty_test_app.dart';
 
 final _publicCircle = CircleSummary(
   id: 'public-circle',
@@ -110,7 +111,7 @@ Widget _app(CircleDiscoveryController controller, Widget home,
           (_) => Future.value(_response('public-circle', 'حلقة عامة')),
         ),
       ],
-      child: MaterialApp(
+      child: HalaqatyTestApp(
         builder: (context, child) => Directionality(
           textDirection: direction,
           child: child!,
@@ -141,6 +142,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('حلقة عامة'), findsOneWidget);
 
+    await tester
+        .ensureVisible(find.byKey(const Key('joinCircle-public-circle')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('joinCircle-public-circle')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('confirmCircleJoinButton')));

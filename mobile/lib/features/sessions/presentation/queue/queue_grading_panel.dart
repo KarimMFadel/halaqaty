@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:halaqaty_mobile/core/quran/recitation_range.dart';
-import 'package:halaqaty_mobile/core/theme/halaqaty_theme.dart';
 import 'package:halaqaty_mobile/features/sessions/data/queue_api_client.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/recitation_range_fields.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/session_ui_labels.dart';
@@ -179,11 +178,10 @@ class GradeChoices extends StatelessWidget {
       label: label,
       child: ConstrainedBox(
         constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-        // The selected grade gets a filled tonal treatment so the selection is
+        // The selected grade gets a filled treatment so the selection is
         // visible, not semantics-only.
         child: isSelected
-            ? FilledButton.tonal(
-                style: ButtonStyle(side: tonalButtonFocusSide(context)),
+            ? FilledButton(
                 onPressed: () => onSelected(grade),
                 child: ExcludeSemantics(child: Text(label)),
               )

@@ -5,6 +5,7 @@ import 'package:halaqaty_mobile/features/chat/application/chat_discovery_control
 import 'package:halaqaty_mobile/features/chat/data/chat_api_client.dart';
 import 'package:halaqaty_mobile/features/chat/domain/chat_models.dart';
 import 'package:halaqaty_mobile/features/chat/presentation/chat_discovery_widgets.dart';
+import '../test/helpers/halaqaty_test_app.dart';
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
@@ -92,7 +93,7 @@ void main() {
     );
     final preview = ChatReplyPreview.fromMessage(deleted);
 
-    await tester.pumpWidget(MaterialApp(
+    await tester.pumpWidget(HalaqatyTestApp(
       home: Directionality(
         textDirection: TextDirection.rtl,
         child: ChatReplyPreviewView(reply: preview),

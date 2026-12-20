@@ -12,6 +12,7 @@ import 'package:halaqaty_mobile/features/notifications/presentation/notification
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/session_room_presence.dart';
 
+import '../../helpers/small_phone.dart';
 import '../../helpers/stub_auth_notifier.dart';
 
 NotificationItem _item({
@@ -123,6 +124,7 @@ Future<void> _pumpScreen(
   _SeededHubController hub, {
   ThemeData? theme,
   TextDirection direction = TextDirection.rtl,
+  TransitionBuilder? builder,
 }) async {
   await tester.pumpWidget(
     ProviderScope(
@@ -134,8 +136,9 @@ Future<void> _pumpScreen(
       ],
       child: MaterialApp(
         theme: theme,
-        builder: (context, child) =>
-            Directionality(textDirection: direction, child: child!),
+        builder: builder ??
+            (context, child) =>
+                Directionality(textDirection: direction, child: child!),
         home: NotificationHistoryScreen(),
       ),
     ),
@@ -429,6 +432,37 @@ void main() {
             isInLiveRoom ? findsOneWidget : findsNothing);
       });
     }
+  }
+
+  for (final direction in TextDirection.values) {
+    testWidgets(
+        'grade and excuse notices fit 320dp at 200% text (${direction.name})',
+        (tester) async {
+      await useSmallPhone(tester);
+      const types = ['grade_posted', 'excuse_requested', 'excuse_decided'];
+      final hub = _SeededHubController(_seed(
+        items: [for (final type in types) _item(id: type, type: type)],
+        unreadCount: types.length,
+        nextCursor: 'older',
+      ));
+      await _pumpScreen(tester, hub,
+          theme: halaqatyLightTheme(), builder: largeText(direction));
+
+      await expectReachable(
+          tester, find.byKey(const Key('notificationSettingsButton')));
+      await tapReachable(
+          tester, find.byKey(const Key('notificationMarkAllRead')));
+      expect(hub.markAllCalls, 1);
+      for (final type in types) {
+        final row = find.byKey(ValueKey('notificationItem-$type'));
+        await tester.scrollUntilVisible(row, 100);
+        await expectReachable(tester, row);
+      }
+      final loadMore = find.byKey(const Key('notificationHistoryLoadMore'));
+      await tester.scrollUntilVisible(loadMore, 100);
+      await tapReachable(tester, loadMore);
+      expect(hub.loadMoreCalls, 1);
+    });
   }
 
   testWidgets('read all is an explicit action', (tester) async {

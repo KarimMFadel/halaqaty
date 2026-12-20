@@ -167,7 +167,8 @@ class FakeRoomApi extends SessionApiClient {
 
 /// A round with one student reciting Al-Baqarah 1–5.
 class FakeRecitingQueueApi extends QueueApiClient {
-  FakeRecitingQueueApi() : super(Dio());
+  /// Commands go to [dio]; only the state below is answered here.
+  FakeRecitingQueueApi([Dio? dio]) : super(dio ?? Dio());
 
   String entryStatus = 'reciting';
 

@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 
+import '../../helpers/small_phone.dart';
 import 'progress_test_app.dart';
 
 const _surah = '/circles/fajr/progress/ahmad/surahs/2';
@@ -32,12 +33,13 @@ Future<FakeProgressServer> _openSurah(
   WidgetTester tester, {
   bool rtl = true,
   double textScale = 1,
+  Size size = const Size(390, 844),
 }) async {
   final server = FakeProgressServer()
     ..canAssess = true
     ..surahs = {2: surahJson(2, status: 'in_progress', covered: 100)};
   await pumpProgress(tester, server,
-      location: '/circle', rtl: rtl, textScale: textScale);
+      location: '/circle', rtl: rtl, textScale: textScale, size: size);
   await _tap(tester, find.byKey(const Key('circleStudent-ahmad')));
   await _openSurahFromMap(tester);
   return server;
@@ -306,10 +308,18 @@ void main() {
     expect(server.requestsTo(_post), hasLength(1));
   });
 
-  testWidgets('fits 200% text', (tester) async {
-    await _openSurah(tester, rtl: false, textScale: 2);
-    await _tap(tester, _choice('deferred'));
-    expect(tester.takeException(), isNull);
-    await tester.ensureVisible(_confirm);
-  });
+  for (final rtl in [true, false]) {
+    testWidgets('fits 320dp at 200% text, rtl: $rtl', (tester) async {
+      await useSmallPhone(tester);
+      final server =
+          await _openSurah(tester, rtl: rtl, textScale: 2, size: smallPhone);
+      for (final outcome in ['memorized', 'needsRevision', 'deferred']) {
+        await expectReachable(tester, _choice(outcome));
+      }
+      await tapReachable(tester, _choice('deferred'));
+      await tapReachable(tester, _confirm);
+      expect(server.requestsTo(_post), hasLength(1));
+      await expectReachable(tester, find.byKey(const Key('assessmentAgain')));
+    });
+  }
 }

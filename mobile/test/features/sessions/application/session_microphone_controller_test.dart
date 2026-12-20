@@ -4,6 +4,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:halaqaty_mobile/features/circles/data/circle_api_client.dart';
 import 'package:halaqaty_mobile/features/sessions/application/microphone_permission.dart';
+import 'package:halaqaty_mobile/features/sessions/application/queue_controller.dart';
 import 'package:halaqaty_mobile/features/sessions/application/session_room_controller.dart';
 import 'package:halaqaty_mobile/features/sessions/data/realtime_session_client.dart';
 import 'package:halaqaty_mobile/features/sessions/data/session_api_client.dart';
@@ -367,6 +368,65 @@ void main() {
 
       expect(room.state.speakRequest, isNull);
     });
+  });
+
+  group('the queue does not change while someone else recites', () {
+    for (final (name, isAsked, respond) in [
+      (
+        'opening the microphone unasked',
+        false,
+        (WidgetTester _, SessionRoomController room) => room.openMicrophone()
+      ),
+      (
+        'opening it for a request',
+        true,
+        (WidgetTester _, SessionRoomController room) => room.openMicrophone()
+      ),
+      (
+        'dismissing the request',
+        true,
+        (WidgetTester _, SessionRoomController room) async =>
+            room.dismissSpeakRequest()
+      ),
+      (
+        'ignoring the request',
+        true,
+        (WidgetTester tester, SessionRoomController _) =>
+            tester.pump(const Duration(seconds: 20))
+      ),
+    ]) {
+      testWidgets('after $name', (tester) async {
+        final commands = <String>[];
+        final dio = Dio()
+          ..interceptors.add(InterceptorsWrapper(onRequest: (options, handler) {
+            commands.add('${options.method} ${options.path}');
+            handler.reject(DioException(requestOptions: options));
+          }));
+        final queue = QueueController(FakeRecitingQueueApi(dio),
+            () async => (token: 'token', sessionId: 'backend-session'),
+            realtime: realtime);
+        addTearDown(queue.dispose);
+        final student = fakeRoomController(
+            api: api,
+            media: media,
+            permission: permission,
+            realtime: realtime,
+            queue: queue);
+        addTearDown(student.dispose);
+        await student.join(roomSessionId);
+        final before = queue.state.queue;
+        expect(before?.entries.single.status, 'reciting');
+        if (isAsked) realtime.emit(speakRequest('event-1'));
+        expect(student.state.speakRequest, isAsked ? isNotNull : isNull);
+
+        await respond(tester, student);
+
+        expect(student.state.speakRequest, isNull);
+        expect(queue.state.queue, same(before));
+        expect(student.state.queueState?.queue, same(before));
+        expect(commands, isEmpty);
+      });
+    }
   });
 
   group('request to speak, manager', () {

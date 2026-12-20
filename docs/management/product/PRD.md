@@ -40,7 +40,7 @@ Across the Muslim world, tens of thousands of Quran memorization circles operate
 | Drive recurring student usage | Student WAU/MAU | > 60% |
 | Validate core differentiator (queue) | Sessions using queue | > 80% |
 | Build retention moat | 90-day teacher retention | > 55% |
-| Prepare B2B expansion | Pilot institutions | 5+ |
+| Prepare institution expansion | Pilot institutions | 5+ |
 
 ---
 
@@ -68,7 +68,7 @@ Across the Muslim world, tens of thousands of Quran memorization circles operate
 
 One of the most significant long-term growth vectors is the **Institutional Platform**.Quran memorization institutions — schools, centers, mosques, and national organizations — manage dozens or hundreds of circles simultaneously.
 
-The institutional tier of Halaqaty will allow organizations to:
+The Institutional Platform will allow organizations to:
 
 - Register as an institution with centralized admin control
 - Onboard all teachers and students under one roof
@@ -78,7 +78,7 @@ The institutional tier of Halaqaty will allow organizations to:
 - Bulk enrollment of students from spreadsheets
 - Generate reports for students, donors, or regulatory bodies
 
-This opens a **B2B revenue model** that is more predictable and higher-value than individual subscriptions.
+Like the rest of Halaqaty, it is not for profit (see [section 9](#9-funding-model)).
 
 ---
 
@@ -140,10 +140,10 @@ This opens a **B2B revenue model** that is more predictable and higher-value tha
 - students must receive clear turn reminders and session reminders
 - grading policy must be configurable per circle (required vs optional per completed turn)
 
-### BR-3 Monetization Readiness
+### BR-3 Non-Profit and Low Running Cost
 
-- architecture and packaging must support a free tier + paid tier transition
-- premium flags must be definable per feature (recording, advanced analytics, future AI)
+- no profit, no investor, and no paid tiers; money received only covers running costs
+- prefer the cheaper option that meets the requirement
 
 ### BR-4 Trust & Brand Fit
 
@@ -168,24 +168,19 @@ This opens a **B2B revenue model** that is more predictable and higher-value tha
 - queue completion rate per session
 - messages and voice notes per active circle
 - teacher churn rate
-- free → paid conversion (post-monetization)
+- running cost per active circle
 
 ---
 
-## 9) Pricing and Business Model (Future)
+## 9) Funding Model
 
-| Tier | Target | Value | Pricing direction |
-|---|---|---|---|
-| Free | Individual/small circles | core operations | $0 |
-| Premium | Active teachers | video sessions (post-MVP, feature-flagged), recordings (deferred until privacy framework), advanced reports, future AI | subscription |
-| Institutional | schools/centers | centralized management + branding + analytics | annual contract |
+**Halaqaty is charitable work: no profit, no investor, no paid tiers, and no ads** (Karim, 2026-12-20; [ADR-036](../../engineering/architecture/adr/ADR-036-non-profit-funding.md)).
 
-**Policy:** No ads in any tier.
+- The first version is free, on the simplest infrastructure that serves it.
+- If it grows, donations may cover running costs only.
+- The starting limits (10 circles per user, 30 students per circle) protect running costs. They do not sell an upgrade.
 
-**Paywall Activation Decision (TBD):**  
-The free tier is the default through MVP and pilot. The paywall activates when the 300+ MAT target is reached **or** at the public App Store launch (M4), whichever comes later. This trigger must be explicitly confirmed by Karim before M3.
-
-The feature-flag architecture (ADR-005) allows per-user and per-feature activation without deployment.
+**Not decided:** whether the first version is open or limited in users, how donations are collected, and whether a large organization makes a symbolic contribution towards the extra capacity it needs.
 
 ---
 
@@ -217,7 +212,7 @@ The feature-flag architecture (ADR-005) allows per-user and per-feature activati
 | Audio-only perceived as "less than Zoom/Meet" | Medium | message queue-centric value in onboarding and GTM, and position video as intentional post-MVP upgrade |
 | Premature enablement of video/recording | High | keep both behind feature flags off by default; require privacy framework sign-off before rollout |
 | Multi-circle scheduling conflicts | Medium | conflict warnings, unified student calendar |
-| Slow institutional sales cycle | Medium | prove teacher traction first, then package B2B pilots |
+| Slow institutional adoption | Medium | prove teacher traction first, then run institution pilots |
 | App Store / Play Store rejection | High | Pre-submission checklist for audio/video apps; minimum 2-week TestFlight beta before App Store submission; follow Apple HIG for religious/educational apps; avoid keywords that trigger automatic review holds |
 
 ---
@@ -229,7 +224,7 @@ The feature-flag architecture (ADR-005) allows per-user and per-feature activati
 | M1 | MVP scope sign-off + pilot readiness | F-001 through F-006 all `✅ Shipped`; internal alpha APK tested by ≥1 pilot teacher with ≥5 students; zero P0 bugs open; Hetzner server live with all services running |
 | M2 | Pilot launch with queue-centric workflows | Google Play Open Beta deployed; 5–10 active pilot teachers onboarded; queue used in ≥3 real sessions; session audio quality rated ≥4/5 by pilot teachers; error rate <1% on auth + queue + session paths |
 | M3 | Public beta with retention instrumentation | Apple TestFlight deployed; 50+ MAT; student WAU/MAU ≥40%; analytics instrumented (circles, session count, queue completion rate); P0 bug SLA <48 h |
-| M4 | Monetization experiment + institution pilot | 150+ MAT; ≥1 paid tier activated (feature-flagged); 2–3 institution pilots running; teacher churn <15%/month; infrastructure scaled to Phase 2 (DEPLOYMENT.md) |
+| M4 | Institution pilot + running costs covered | 150+ MAT; running costs measured and a way to cover them approved by Karim; 2–3 institution pilots running; teacher churn <15%/month; infrastructure scaled to Phase 2 (DEPLOYMENT.md) |
 
 ---
 
@@ -239,11 +234,11 @@ All six open product decisions have been resolved. Full rationale is in [`MVP_DE
 
 | # | Decision | Resolution |
 |---|---|---|
-| 1 | Free tier caps | **10 circles per user, 30 students/circle** as starting limits (2026-12-20). Pro removes all caps. |
-| 2 | Premium packaging sequence | **Recording before analytics** (post-MVP, once privacy framework approved). |
+| 1 | Starting limits | **10 circles per user, 30 students/circle** (2026-12-20), the same for everyone. |
+| 2 | Order of later features | **Recording before analytics** (post-MVP, once privacy framework approved). |
 | 3 | Institution onboarding model | **Self-serve in MVP.** Admin receives invite code, manages own school. |
 | 4 | Co-teacher model | **Deferred post-pilot.** MVP: teacher + supervisor only. |
-| 5 | Video feature-flag rollout | **Per-tier once enabled.** Free: no video. Pro/Institution: video requires both global master flag AND tier flag = true. |
+| 5 | Video feature-flag rollout | **Not tied to payment** (2026-12-20). Off for everyone until explicitly approved and enabled. |
 | 6 | Recording consent and retention | **Explicit consent screen before every session.** Consent stored per-session. Default retention: 7 days. |
 
 ---

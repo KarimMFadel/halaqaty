@@ -115,18 +115,17 @@ final progressCredentialsProvider =
         });
 
 /// Sends one request for the signed-in user. An expired session signs out.
-typedef _ProgressRequest = Future<T> Function<T>(
-  Future<T> Function(ProgressApiClient api, ProgressCredentials credentials)
-      send,
+typedef SignedInRequest = Future<T> Function<T>(
+  Future<T> Function(ProgressCredentials credentials) send,
 );
 
-final _requestProvider = Provider.autoDispose<_ProgressRequest>((ref) {
+/// Whatever is built on this is discarded when the account changes.
+final signedInRequestProvider = Provider.autoDispose<SignedInRequest>((ref) {
   ref.watch(_accountProvider);
-  final api = ref.watch(progressApiClientProvider);
   return <T>(send) async {
     final credentials = await ref.read(progressCredentialsProvider)();
     try {
-      return await send(api, credentials);
+      return await send(credentials);
     } on DioException catch (error) {
       final isCurrentAccount =
           ref.read(authControllerProvider).sessionId == credentials.sessionId;
@@ -136,6 +135,17 @@ final _requestProvider = Provider.autoDispose<_ProgressRequest>((ref) {
       rethrow;
     }
   };
+});
+
+typedef _ProgressRequest = Future<T> Function<T>(
+  Future<T> Function(ProgressApiClient api, ProgressCredentials credentials)
+      send,
+);
+
+final _requestProvider = Provider.autoDispose<_ProgressRequest>((ref) {
+  final request = ref.watch(signedInRequestProvider);
+  final api = ref.watch(progressApiClientProvider);
+  return <T>(send) => request((credentials) => send(api, credentials));
 });
 
 /// The choices on one student's progress, or on the signed-in student's own.

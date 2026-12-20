@@ -72,6 +72,22 @@ class ProgressLabels {
     return '$dayMonth${rtl ? '' : ','} ${day.year}';
   }
 
+  /// Weekday, day, and time of a session or a decision. The time stays on one
+  /// line.
+  String dateTime(DateTime instant) {
+    final local = calendarTimeInZone(instant, timezone);
+    final hour = local.hour % 12 == 0 ? 12 : local.hour % 12;
+    final minute = local.minute.toString().padLeft(2, '0');
+    final half = local.hour < 12 ? text('ص', 'AM') : text('م', 'PM');
+    final weekday = localizedWeekday(local.weekday, rtl);
+    return '$weekday${text('', ',')} ${date(instant)}${text('،', ',')} '
+        '$hour:$minute\u00A0$half';
+  }
+
+  String get tooManyRequests => text(
+      'محاولات كثيرة. انتظر دقيقة ثم حاول مرة أخرى.',
+      'Too many attempts. Wait a minute, then try again.');
+
   /// An inclusive range of calendar days, which have no timezone.
   String dayRange(DayRange days) {
     final (:from, :to) = days;

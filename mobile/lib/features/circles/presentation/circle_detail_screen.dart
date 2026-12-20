@@ -92,24 +92,11 @@ class CircleDetailScreen extends ConsumerWidget {
               Card(
                 key: const Key('circleIdentityHeader'),
                 margin: EdgeInsets.zero,
-                color: scheme.surfaceContainerHighest,
                 child: Padding(
                   padding: const EdgeInsets.all(16),
                   child: Row(
                     children: [
-                      CircleAvatar(
-                        radius: 24,
-                        backgroundColor: (scheme.brightness == Brightness.dark
-                            ? scheme.primaryContainer
-                            : scheme.secondaryContainer),
-                        foregroundColor: (scheme.brightness == Brightness.dark
-                            ? scheme.primary
-                            : scheme.onSecondaryContainer),
-                        child: Icon(Icons.auto_stories,
-                            color: (scheme.brightness == Brightness.dark
-                                ? scheme.primary
-                                : scheme.onSecondaryContainer)),
-                      ),
+                      const HalaqatyBadge.icon(Icons.auto_stories),
                       const SizedBox(width: 12),
                       Expanded(
                         child: CircleNameText(
@@ -126,6 +113,7 @@ class CircleDetailScreen extends ConsumerWidget {
                 const SizedBox(height: 8),
                 Text(circle.description!),
               ],
+              const SizedBox(height: 24),
               // FR-030: keep current and available sessions prominent before
               // secondary circle metadata and management actions.
               CircleSessionsSection(

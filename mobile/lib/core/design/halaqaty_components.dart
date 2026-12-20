@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
+import 'package:halaqaty_mobile/core/theme/halaqaty_theme.dart';
 
 /// Path of the primary brand logo asset.
 const String halaqatyLogoAsset = 'assets/brand/logo.svg';
@@ -114,6 +115,44 @@ class HalaqatyLogo extends StatelessWidget {
                 BlendMode.srcIn,
               )
             : null,
+      ),
+    );
+  }
+}
+
+/// Soft square tile that leads a row or a header, with an icon or an initial.
+class HalaqatyBadge extends StatelessWidget {
+  const HalaqatyBadge.icon(IconData this.icon, {super.key}) : name = null;
+
+  /// Shows the first character of [name], or a question mark without a name.
+  const HalaqatyBadge.initial(String this.name, {super.key}) : icon = null;
+
+  final IconData? icon;
+  final String? name;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: scheme.softFill,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: SizedBox.square(
+        dimension: 40,
+        child: Center(
+            child: switch (name) {
+          null => Icon(icon, color: scheme.onSoftFill),
+          // The tile has a fixed size, so a scaled letter would be cut off.
+          final name => MediaQuery.withNoTextScaling(
+              child: Text(
+                name.characters.firstOrNull ?? '?',
+                style: theme.textTheme.titleMedium
+                    ?.copyWith(color: scheme.onSoftFill),
+              ),
+            ),
+        }),
       ),
     );
   }

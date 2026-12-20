@@ -3075,9 +3075,7 @@ paths:
         `featuresProvider` (Riverpod). All feature-gated UI watches this
         provider — the app never reads environment variables directly.
 
-        Per-tier filtering is applied server-side: a flag may be globally
-        enabled but returned as `false` for a user whose tier does not include
-        that feature.
+        Flags do not depend on payment: there are no paid tiers (ADR-036).
       responses:
         '200':
           description: Active feature flags for this user

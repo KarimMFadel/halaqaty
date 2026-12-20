@@ -5,6 +5,7 @@ import 'package:integration_test/integration_test.dart';
 
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 import 'package:halaqaty_mobile/features/auth/presentation/auth_screens.dart';
+import '../test/helpers/halaqaty_test_app.dart';
 
 class _IntegrationAuthNotifier extends StateNotifier<AuthState>
     implements AuthController {
@@ -67,7 +68,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [authControllerProvider.overrideWith((_) => notifier)],
-        child: MaterialApp(
+        child: HalaqatyTestApp(
           home: Directionality(
             textDirection: TextDirection.ltr,
             child: RegisterScreen(onSuccess: () => registered = true),
@@ -96,7 +97,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [authControllerProvider.overrideWith((_) => notifier)],
-        child: MaterialApp(
+        child: HalaqatyTestApp(
           home: Directionality(
             textDirection: TextDirection.ltr,
             child: LogoutButton(onLoggedOut: () => loggedOut = true),

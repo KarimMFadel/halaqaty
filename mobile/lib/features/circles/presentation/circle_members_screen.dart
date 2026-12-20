@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:halaqaty_mobile/core/design/halaqaty_components.dart';
 import 'package:halaqaty_mobile/core/theme/halaqaty_theme.dart';
 import 'package:halaqaty_mobile/features/circles/application/circle_detail_controller.dart';
 import 'package:halaqaty_mobile/features/circles/data/circle_api_client.dart';
@@ -110,21 +111,7 @@ class CircleMembersScreen extends ConsumerWidget {
                     }
                     final roleLabel = _getRoleLabel(member.role, rtl);
                     return ListTile(
-                      leading: CircleAvatar(
-                        backgroundColor:
-                            Theme.of(context).brightness == Brightness.dark
-                                ? Theme.of(context).colorScheme.primaryContainer
-                                : null,
-                        foregroundColor:
-                            Theme.of(context).brightness == Brightness.dark
-                                ? Theme.of(context).colorScheme.primary
-                                : null,
-                        child: Text(
-                          member.displayName.isNotEmpty
-                              ? member.displayName.characters.first
-                              : '?',
-                        ),
-                      ),
+                      leading: HalaqatyBadge.initial(member.displayName),
                       title: Text(member.displayName),
                       subtitle: Text(
                         '${rtl ? 'انضم في' : 'Joined'}: ${member.joinedAt.year}/${member.joinedAt.month}/${member.joinedAt.day}',

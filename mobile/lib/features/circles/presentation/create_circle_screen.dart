@@ -62,6 +62,7 @@ class _CreateCircleScreenState extends ConsumerState<CreateCircleScreen> {
                       ? (rtl ? 'اسم الحلقة مطلوب' : 'Circle name is required')
                       : null,
                 ),
+                const SizedBox(height: 12),
                 TextFormField(
                   key: const Key('createCircleUserSearchField'),
                   controller: _userSearch,
@@ -109,6 +110,7 @@ class _CreateCircleScreenState extends ConsumerState<CreateCircleScreen> {
                       )
                     ],
                   ),
+                const SizedBox(height: 12),
                 TextFormField(
                   controller: _description,
                   maxLength: 500,
@@ -117,6 +119,7 @@ class _CreateCircleScreenState extends ConsumerState<CreateCircleScreen> {
                     errorText: state.fieldErrors['description'],
                   ),
                 ),
+                const SizedBox(height: 12),
                 TextFormField(
                   controller: _rules,
                   maxLength: 1000,
@@ -126,6 +129,7 @@ class _CreateCircleScreenState extends ConsumerState<CreateCircleScreen> {
                     errorText: state.fieldErrors['rules'],
                   ),
                 ),
+                const SizedBox(height: 12),
                 TextFormField(
                   key: const Key('createCircleCapacityField'),
                   controller: _capacity,
@@ -141,6 +145,7 @@ class _CreateCircleScreenState extends ConsumerState<CreateCircleScreen> {
                         : null;
                   },
                 ),
+                const SizedBox(height: 12),
                 DropdownButtonFormField<String>(
                   key: const Key('createCircleGenderField'),
                   initialValue: _gender,
@@ -169,6 +174,7 @@ class _CreateCircleScreenState extends ConsumerState<CreateCircleScreen> {
                   onChanged: (value) =>
                       setState(() => _gender = value ?? 'unspecified'),
                 ),
+                const SizedBox(height: 12),
                 DropdownButtonFormField<String>(
                   initialValue: _language,
                   decoration: InputDecoration(
@@ -189,7 +195,7 @@ class _CreateCircleScreenState extends ConsumerState<CreateCircleScreen> {
                   onChanged: (value) => setState(() => _isPrivate = value),
                 ),
                 const SizedBox(height: 16),
-                ElevatedButton(
+                FilledButton(
                   key: const Key('createCircleSubmitButton'),
                   onPressed: state.isSaving ? null : _submit,
                   child: state.isSaving

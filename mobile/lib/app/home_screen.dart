@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:halaqaty_mobile/core/design/halaqaty_components.dart';
+import 'package:halaqaty_mobile/core/theme/halaqaty_theme.dart';
 import 'package:halaqaty_mobile/core/localized_dates.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 import 'package:halaqaty_mobile/features/circles/application/circle_discovery_controller.dart';
@@ -86,7 +87,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               child: FittedBox(
                 fit: BoxFit.scaleDown,
                 alignment: AlignmentDirectional.centerStart,
-                child: Text(isRtl ? 'حِلْقَتي' : 'Halaqaty'),
+                child: Text(
+                  isRtl ? 'حِلْقَتي' : 'Halaqaty',
+                  style: TextStyle(color: scheme.onSurface),
+                ),
               ),
             ),
           ],
@@ -150,7 +154,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                           style: Theme.of(context)
                               .textTheme
                               .headlineSmall
-                              ?.copyWith(color: scheme.primary),
+                              ?.copyWith(color: scheme.pageTitle),
                         ),
                         const SizedBox(height: 4),
                         Text(

@@ -126,7 +126,7 @@ Cross-Cutting: Offline Behavior
 
 **Error cases:**
 - Name already used by this teacher → inline error.
-- Free tier cap (10 circles) reached → "Upgrade to Pro to create more circles" modal.
+- Circle limit (10) reached → message that the limit is reached. No upgrade is sold.
 
 ---
 

@@ -52,9 +52,8 @@ class ChatMessageBubble extends StatelessWidget {
           maxWidth: MediaQuery.sizeOf(context).width * 0.8,
         ),
         decoration: BoxDecoration(
-          color: isOwn
-              ? colorScheme.primaryContainer
-              : colorScheme.surfaceContainerHighest,
+          color: isOwn ? colorScheme.primaryContainer : colorScheme.surface,
+          border: isOwn ? null : Border.all(color: colorScheme.outlineVariant),
           borderRadius: BorderRadius.circular(12),
         ),
         child: Column(

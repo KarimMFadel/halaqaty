@@ -113,6 +113,7 @@ sequenceDiagram
     end
 
     Note over C,WS: On disconnect → Hub removes client<br/>Client reconnects + re-fetches state via REST
+```
 
 ### 2.5 Real-Time Data Flow — End-to-End Example
 
@@ -158,7 +159,6 @@ sequenceDiagram
             Hub-->>T: session.hand_raised { student_id, student_name }
             Hub-->>O: session.hand_raised { student_id, student_name }
         end
-```
 ```
 
 **Event Envelope (all events):**

@@ -98,8 +98,9 @@
 - [X] T053 [EXC] Add the caller's role, schedule identity, and excuse status to calendar items in `backend/internal/scheduling/`
   - Evidence for T046–T053, local PostgreSQL 16, 2026-12-20: unit, contract, and integration suites pass; `make coverage` reports 81.76%. Migration `000026` goes up, down, and up on an empty schema and on one with data.
   - The excuse tests are in `backend/tests/integration/attendance_excuses_*_test.go`. Each key access, state, and lock rule was broken once, and a test failed each time.
-  - Excuse writes lock the circle before the session, as ADR-011 now requires for session start. `data-model.md` still puts the session first.
-  - Deploy `000026` before this backend: ending a session reads the excuse tables.
+  - Excuse writes lock the circle before the session, as ADR-011 now requires for session start.
+- [ ] Follow-up to T050, after this branch and the session lock changes (`claude/archive-live-followup`) meet: retry member removal, role change, and account closure once when a deadlock (`40P01`) cancels them
+- [ ] Release rule for T048: run `000026` before deploying this backend, because ending a session reads the excuse tables
 - [ ] T054 [P] [EXC] Write failing Flutter tests for the excuse form, review screen, calendar action, and named attendance rows under `mobile/test/widget/`
 - [ ] T055 [EXC] Build the excuse form and review screens in `mobile/lib/features/attendance/`, with calendar, circle, and notification entries
 - [ ] T056 [EXC] Open attendance correction to supervisors and show names and session dates in `mobile/lib/features/attendance/` and `mobile/lib/features/circles/`

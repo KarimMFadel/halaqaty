@@ -15,7 +15,7 @@ Findings come from the repository at `bd45280` plus the uncommitted 2026-12-19 d
 | Excuse target | Session, or schedule plus original local date | Recurring occurrences are virtual until started (ADR-026). | Create sessions early |
 | Excuse at finalization | Apply once, on the first finalization | `reconciler.go` finalizes every ended session about every 30 seconds. | Apply on every pass, which would overwrite later human decisions |
 | Excuse edits | Replace the reason in place and raise `version` | Karim's decision. Reviewers cannot decide on unseen text, and less private text is kept. | One request only; storing every reason version |
-| Lock order | Session, student, request, attendance | `session_repository.go` locks the session before the user when joining. | Student first, which can deadlock with a join |
+| Lock order | Circle, session, accounts, memberships, request, attendance | ADR-011 locks the circle first on session start, and `session_repository.go` locks the session before the user when joining. | Student first, which can deadlock with a join |
 | Period of a session | `actual_start` for the session and its recitations | One session never splits across two weeks. | `completed_at` for recitations |
 | Microphone | Nothing published until the participant taps | A muted track on entry would let the server open it. | Join muted |
 | Excuse effect | Append to `attendance_corrections` | "Latest human decision applies" becomes a single ordering. | A second precedence rule |

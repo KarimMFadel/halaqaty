@@ -3,6 +3,7 @@ package attendance
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"net/http"
 	"strings"
 
@@ -40,7 +41,7 @@ func (h *Handler) GetAttendance(w http.ResponseWriter, r *http.Request) {
 	}
 	records, err := h.commands.List(r.Context(), sessionID, actorID)
 	if err != nil {
-		writeAttendanceError(w, err)
+		writeAttendanceError(w, r, err)
 		return
 	}
 	phttp.WriteJSON(w, http.StatusOK, records)
@@ -79,7 +80,7 @@ func (h *Handler) CorrectAttendance(w http.ResponseWriter, r *http.Request) {
 		IdempotencyKey: key, Status: request.Status, Reason: request.Reason,
 	})
 	if err != nil {
-		writeAttendanceError(w, err)
+		writeAttendanceError(w, r, err)
 		return
 	}
 	phttp.WriteJSON(w, http.StatusOK, record)
@@ -104,7 +105,7 @@ func attendancePathUUID(w http.ResponseWriter, r *http.Request, pathName, field 
 	return parsed.String(), true
 }
 
-func writeAttendanceError(w http.ResponseWriter, err error) {
+func writeAttendanceError(w http.ResponseWriter, r *http.Request, err error) {
 	switch {
 	case errors.Is(err, ErrAttendanceForbidden), errors.Is(err, ErrAttendanceArchived):
 		phttp.WriteError(w, httpconst.ErrorCodeForbidden, httpconst.ErrorMessageForbidden, http.StatusForbidden)
@@ -117,6 +118,7 @@ func writeAttendanceError(w http.ResponseWriter, err error) {
 			Code: httpconst.ErrorCodeValidationFailed, Message: httpconst.ErrorMessageValidationFailed,
 		}})
 	default:
+		slog.ErrorContext(r.Context(), "attendance request failed", "route", r.Pattern, "error", err)
 		phttp.WriteError(w, httpconst.ErrorCodeInternalServerError, httpconst.ErrorMessageInternalServerError, http.StatusInternalServerError)
 	}
 }

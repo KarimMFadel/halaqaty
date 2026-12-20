@@ -113,6 +113,12 @@ func (r *Repository) withTx(ctx context.Context, fn func(q dbQuerier) error) err
 	return nil
 }
 
+// errSessionBusy means another writer holds the session. withSerializableTx
+// rolls back, which releases the circle, and tries again.
+var errSessionBusy = errors.New("session is busy")
+
+const busySessionRetryDelay = 50 * time.Millisecond
+
 func (r *Repository) withSerializableTx(ctx context.Context, fn func(q dbQuerier) error) error {
 	if r.tx != nil {
 		return fn(r.tx)
@@ -123,6 +129,15 @@ func (r *Repository) withSerializableTx(ctx context.Context, fn func(q dbQuerier
 			return fmt.Errorf("begin serializable schedule transaction: %w", err)
 		}
 		err = fn(tx)
+		if errors.Is(err, errSessionBusy) {
+			_ = tx.Rollback(ctx)
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-time.After(busySessionRetryDelay):
+			}
+			continue
+		}
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) && pgErr.Code == "40001" {
 			_ = tx.Rollback(ctx)

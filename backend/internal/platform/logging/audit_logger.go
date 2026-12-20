@@ -111,25 +111,21 @@ func sanitizeAuditValue(value any) any {
 	}
 }
 
-// RegisterEvent builds a user registration audit event.
-func RegisterEvent(actorUserID, email string) AuditEvent {
+// RegisterEvent builds a user registration audit event. Logs outlive a closed
+// account, so it names no email.
+func RegisterEvent(actorUserID string) AuditEvent {
 	return AuditEvent{
 		Action:      ActionRegister,
 		ActorUserID: actorUserID,
-		Metadata:    map[string]any{"email": email},
 	}
 }
 
 // SessionCreateEvent builds a backend session creation audit event.
-func SessionCreateEvent(actorUserID, sessionID, deviceName string) AuditEvent {
-	metadata := map[string]any{"session_id": sessionID}
-	if deviceName != "" {
-		metadata["device_name"] = deviceName
-	}
+func SessionCreateEvent(actorUserID, sessionID string) AuditEvent {
 	return AuditEvent{
 		Action:      ActionSessionCreate,
 		ActorUserID: actorUserID,
-		Metadata:    metadata,
+		Metadata:    map[string]any{"session_id": sessionID},
 	}
 }
 

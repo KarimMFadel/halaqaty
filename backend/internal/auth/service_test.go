@@ -1,7 +1,10 @@
 package auth
 
 import (
+	"bytes"
 	"context"
+	"log/slog"
+	"strings"
 	"testing"
 	"time"
 
@@ -13,7 +16,7 @@ func TestNoopAuditLogger_Log_DoesNotPanic(t *testing.T) {
 	// supplied. This guards against a future change that accidentally adds
 	// side effects (or a panic) to the discard implementation.
 	var audit noopAuditLogger
-	audit.Log(context.Background(), logging.RegisterEvent("user-id", "user@example.com"))
+	audit.Log(context.Background(), logging.RegisterEvent("user-id"))
 }
 
 func TestNewService_WithNilAudit_UsesNoopLogger(t *testing.T) {
@@ -24,10 +27,31 @@ func TestNewService_WithNilAudit_UsesNoopLogger(t *testing.T) {
 	}
 }
 
+// Log entries outlive a closed account, so they identify people by ID only.
+func TestService_AuditNamesNoEmailOrDevice(t *testing.T) {
+	var logs bytes.Buffer
+	svc := NewService(stubServiceStore{}, logging.NewAuditLogger(slog.New(slog.NewJSONHandler(&logs, nil))), time.Hour)
+	if _, err := svc.Register(context.Background(), RegisterInput{FirebaseUID: "firebase-secret", Email: "canary@example.com", DisplayName: "Canary Name"}); err != nil {
+		t.Fatal(err)
+	}
+	device := "Canary phone"
+	if _, err := svc.CreateSession(context.Background(), "user-id", &device); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Count(logs.String(), "user-id"); got < 3 {
+		t.Fatalf("audit entries = %d, want one registration and two sessions: %s", got, logs.String())
+	}
+	for _, private := range []string{"canary@example.com", "Canary", "firebase-secret"} {
+		if strings.Contains(logs.String(), private) {
+			t.Errorf("audit log holds %q: %s", private, logs.String())
+		}
+	}
+}
+
 type stubServiceStore struct{}
 
-func (stubServiceStore) UpsertUserByFirebaseUID(context.Context, string, string) (User, bool, error) {
-	return User{ID: "user-id"}, true, nil
+func (stubServiceStore) UpsertUserByFirebaseUID(_ context.Context, _, email string) (User, bool, error) {
+	return User{ID: "user-id", Email: email}, true, nil
 }
 func (stubServiceStore) UpsertProfileOnRegister(context.Context, string, string, string) error {
 	return nil

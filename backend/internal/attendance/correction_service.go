@@ -89,7 +89,8 @@ func validateCorrection(command CorrectionCommand) error {
 	default:
 		return fmt.Errorf("unknown attendance status: %w", ErrInvalidCorrection)
 	}
-	if command.Reason == "" || strings.TrimSpace(command.Reason) != command.Reason || utf8.RuneCountInString(command.Reason) > 1000 {
+	if command.Reason == "" || strings.TrimSpace(command.Reason) != command.Reason ||
+		utf8.RuneCountInString(command.Reason) > 1000 || strings.ContainsRune(command.Reason, 0) {
 		return fmt.Errorf("missing or invalid correction reason: %w", ErrInvalidCorrection)
 	}
 	return nil

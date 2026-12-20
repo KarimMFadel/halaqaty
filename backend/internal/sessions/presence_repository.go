@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -80,6 +81,30 @@ func (r *Repository) ReconcilePresence(ctx context.Context, sessionID string, co
 		return nil, err
 	}
 	return restored, nil
+}
+
+// BarredParticipants returns the connected people who may no longer be in the
+// session: their account was closed, or they were removed from the session or
+// its circle. Identities that are not user IDs are ignored.
+func (r *Repository) BarredParticipants(ctx context.Context, sessionID string, connected []string) ([]string, error) {
+	userIDs := make([]uuid.UUID, 0, len(connected))
+	for _, identity := range connected {
+		if id, err := uuid.Parse(identity); err == nil {
+			userIDs = append(userIDs, id)
+		}
+	}
+	if len(userIDs) == 0 {
+		return nil, nil
+	}
+	rows, err := r.pool.Query(ctx, barredParticipantsQuery, sessionID, userIDs)
+	if err != nil {
+		return nil, fmt.Errorf("find barred participants: %w", err)
+	}
+	barred, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, fmt.Errorf("read barred participants: %w", err)
+	}
+	return barred, nil
 }
 
 // EndExpiredSession ends an active session that reached the duration limit or,

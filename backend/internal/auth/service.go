@@ -88,7 +88,7 @@ func (s *Service) Register(ctx context.Context, in RegisterInput) (RegisterResul
 		if err := s.store.UpsertProfileOnRegister(ctx, user.ID, in.DisplayName, in.PreferredLanguage); err != nil {
 			return RegisterResult{}, fmt.Errorf("register profile: %w", err)
 		}
-		s.audit.Log(ctx, logging.RegisterEvent(user.ID, user.Email))
+		s.audit.Log(ctx, logging.RegisterEvent(user.ID))
 	}
 
 	response, err := s.newDeviceSession(ctx, user.ID, nil)
@@ -131,11 +131,7 @@ func (s *Service) newDeviceSession(ctx context.Context, userID string, deviceNam
 		return BackendSessionResponse{}, fmt.Errorf("load user profile: %w", err)
 	}
 
-	deviceLabel := ""
-	if deviceName != nil {
-		deviceLabel = *deviceName
-	}
-	s.audit.Log(ctx, logging.SessionCreateEvent(userID, session.ID, deviceLabel))
+	s.audit.Log(ctx, logging.SessionCreateEvent(userID, session.ID))
 
 	return BackendSessionResponse{
 		SessionID: session.ID,

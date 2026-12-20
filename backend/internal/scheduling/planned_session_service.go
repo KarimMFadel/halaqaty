@@ -145,11 +145,7 @@ func (s *PlannedSessionService) insertOneOff(ctx context.Context, q dbQuerier, c
 
 func (s *PlannedSessionService) change(ctx context.Context, cmd ChangePlannedSessionCommand, fingerprint string) (PlannedSessionView, error) {
 	var view PlannedSessionView
-	mutate := s.repo.withTx
-	if cmd.Plan != nil || (cmd.Cancelled != nil && !*cmd.Cancelled) {
-		mutate = s.repo.withSerializableTx
-	}
-	err := mutate(ctx, func(q dbQuerier) error {
+	err := s.repo.withSerializableTx(ctx, func(q dbQuerier) error {
 		var err error
 		view, err = s.changeInTransaction(ctx, q, cmd, fingerprint)
 		return err
@@ -162,9 +158,7 @@ func (s *PlannedSessionService) changeInTransaction(ctx context.Context, q dbQue
 	if err != nil {
 		return PlannedSessionView{}, err
 	}
-	if _, err := q.Exec(ctx, lockOneOffSessionAdvisoryQuery, cmd.SessionID); err != nil {
-		return PlannedSessionView{}, fmt.Errorf("lock planned session start: %w", err)
-	}
+	// This locks the circle. A start also takes it before the session (ADR-011).
 	access, err := RequireCircleManage(ctx, q, circleID, cmd.ActorID)
 	if err != nil {
 		return PlannedSessionView{}, err
@@ -194,6 +188,29 @@ func oneOffCircle(ctx context.Context, q dbQuerier, sessionID string) (string, e
 	return circleID, nil
 }
 
+// claimScheduledOneOff refuses a session that already started and takes the
+// lock its writers share. It never waits for that lock: the caller holds the
+// circle, which people in a live session need while they hold the session.
+// The status may be older than the circle lock, so a busy session is read again
+// in a new transaction.
+func claimScheduledOneOff(ctx context.Context, q dbQuerier, sessionID string) error {
+	var status string
+	var claimed bool
+	if err := q.QueryRow(ctx, getOneOffStatusQuery, sessionID).Scan(&status); err != nil {
+		return fmt.Errorf("read planned session status: %w", err)
+	}
+	if status != "scheduled" {
+		return ErrOccurrenceStarted
+	}
+	if err := q.QueryRow(ctx, tryLockOneOffSessionAdvisoryQuery, sessionID).Scan(&claimed); err != nil {
+		return fmt.Errorf("lock planned session: %w", err)
+	}
+	if !claimed {
+		return errSessionBusy
+	}
+	return nil
+}
+
 type oneOffLock struct {
 	circleID, status string
 	actualStart      *time.Time
@@ -214,6 +231,9 @@ func lockOneOff(ctx context.Context, q dbQuerier, sessionID string) (oneOffLock,
 }
 
 func (s *PlannedSessionService) applyOneOffChange(ctx context.Context, q dbQuerier, circleID string, cmd ChangePlannedSessionCommand) (int, *string, error) {
+	if err := claimScheduledOneOff(ctx, q, cmd.SessionID); err != nil {
+		return 0, nil, err
+	}
 	locked, err := lockOneOff(ctx, q, cmd.SessionID)
 	if err != nil {
 		return 0, nil, err

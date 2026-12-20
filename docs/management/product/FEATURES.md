@@ -104,7 +104,8 @@ and final gate/review evidence; see the [validation report](../../../specs/001-a
 - [ ] Firebase Auth registration/sign-in and ID-token refresh in the Flutter client; backend-validated per-device sessions with 30-day inactivity expiry and current-device logout
 - [ ] User profile: display name, avatar (stored in MinIO), bio (optional), preferred language
 - [ ] Password reset via email (not built; OQ-059)
-- [ ] Account deletion after recent Firebase reauthentication: invalidate every backend session, remove the Firebase identity and non-retained personal profile data, and preserve authorized teaching history with display-name attribution. This batch serves accounts with no active teacher/supervisor role or owned active circle. Manager deletion and circle archival wait for F-008 member notifications and the required supervisor handoff.
+- [ ] Account deletion after recent Firebase reauthentication: invalidate every backend session, remove the Firebase identity and non-retained personal profile data, and preserve authorized teaching history with display-name attribution. This batch serves accounts with no active teacher/supervisor role or owned active circle. Manager deletion waits for the circle transfer-or-archive flow (OQ-006) and F-008 member notifications.
+- [ ] Account deactivation without a time limit, and 30 days to undo a deletion before personal data is erased (OQ-056)
 - [ ] Device token registration for FCM push notifications
 
 

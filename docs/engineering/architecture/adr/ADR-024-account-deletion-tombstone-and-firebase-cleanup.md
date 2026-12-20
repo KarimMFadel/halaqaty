@@ -31,6 +31,16 @@ Karim approved requiring the manager to name one active supervisor for each owne
 
 Karim explicitly replaced his personal manual review for the F-008 manager-closure scope with documented independent attack/security-agent review. The review must cover transaction boundaries, complete supervisor validation, atomic notice durability, preference and quiet-hours behavior, post-commit FCM failure, and no automatic ownership transfer. It must be evidenced before the review gate can close; it does not waive dispatcher operational evidence or separate release authorization/requirements, so manager closure remains disabled until every applicable gate is met.
 
+### Amendment 2026-12-20: reactivation period and circle transfer
+
+Karim approved three changes. The decision register holds the rules (OQ-056 and OQ-006).
+
+- Personal data and the Firebase identity are erased 30 days after closure instead of at once, and the person can reactivate the account before then.
+- Deactivation is a separate choice with no time limit and no erasure.
+- A manager settles every owned active circle by an accepted ownership transfer or by archiving it. This replaces the 2026-11-29 supervisor selection.
+
+None is implemented or designed. Until a later amendment designs them, the immediate erasure above describes the running system and manager closure stays disabled.
+
 ## Schema and rollout
 
 The migration adds `users.deleted_at` and a unique SHA-256 digest of a deleted Firebase UID, and relaxes only `users.firebase_uid`/`users.email` nullability; existing unique constraints continue to guard non-null active values. It must be applied before deletion routes are enabled. Do not edit previously applied migrations. The paired down migration may restore prior constraints only if no tombstones exist; otherwise it must fail rather than re-enable or corrupt erased accounts. No new table or external queue is needed at MVP scale. Update `ARCHITECTURE.md` and both OpenAPI contracts before implementation. A separate storage audit must confirm that an avatar URL is not mistaken for deletion of an underlying object.

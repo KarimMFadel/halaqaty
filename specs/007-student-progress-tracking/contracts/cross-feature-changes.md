@@ -16,6 +16,7 @@ Proposed changes to existing contracts, applied with their implementation tasks.
 | F-005 request to speak (XF-006) | Add `POST /sessions/{sessionId}/participants/{userId}/speak-request` (`requestParticipantToSpeak`), no body, `204` when accepted. `403` not a current teacher or supervisor, `404` target not present, `409` session not active, `422` target is the caller, `429` asked less than 15 seconds ago. Add the targeted event `session.speak_requested` to `ws_events.md`. |
 | F-008 notification types | Add `excuse_requested` and `excuse_decided`, configurable and on by default, with source reference `excuse_request`. |
 | F-001 account closure | The closure transaction runs again once after a deadlock. A trigger on `users.deleted_at` nulls the person's excuse reasons in the closure transaction. |
+| F-005 presence sync | Connected people whose account was closed, or who were removed from the session or its circle, are disconnected. No wire change. |
 
 ## `session.speak_requested` (Server → Client, targeted)
 

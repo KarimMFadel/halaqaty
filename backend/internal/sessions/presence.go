@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"time"
 )
 
@@ -167,7 +168,7 @@ func (s *Service) syncPresence(ctx context.Context, store presenceStore, session
 }
 
 // disconnectBarred drops connected people whose account was closed or who were
-// removed: their media credential stays valid for up to an hour (ADR-024). The
+// removed from the session or its circle: their media credential stays valid for up to an hour (ADR-024). The
 // next sync retries whatever the provider refuses.
 func (s *Service) disconnectBarred(ctx context.Context, store presenceStore, sessionID string, roomRef MediaRoomRef, connected []string) error {
 	barred, err := store.BarredParticipants(ctx, sessionID, connected)
@@ -177,7 +178,10 @@ func (s *Service) disconnectBarred(ctx context.Context, store presenceStore, ses
 	ctx, cancel := context.WithTimeout(ctx, RecoveryProviderTimeout)
 	defer cancel()
 	for _, userID := range barred {
-		_ = s.gateway.RemoveParticipant(ctx, roomRef, userID)
+		if err := s.gateway.RemoveParticipant(ctx, roomRef, userID); err != nil {
+			// IDs only: a provider error can name the media room.
+			slog.WarnContext(ctx, "barred participant not disconnected", "session_id", sessionID, "user_id", userID)
+		}
 	}
 	return nil
 }

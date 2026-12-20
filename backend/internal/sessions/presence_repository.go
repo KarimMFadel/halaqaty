@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -83,12 +84,19 @@ func (r *Repository) ReconcilePresence(ctx context.Context, sessionID string, co
 }
 
 // BarredParticipants returns the connected people who may no longer be in the
-// session because their account was closed or a manager removed them.
+// session: their account was closed, or they were removed from the session or
+// its circle. Identities that are not user IDs are ignored.
 func (r *Repository) BarredParticipants(ctx context.Context, sessionID string, connected []string) ([]string, error) {
-	if len(connected) == 0 {
+	userIDs := make([]uuid.UUID, 0, len(connected))
+	for _, identity := range connected {
+		if id, err := uuid.Parse(identity); err == nil {
+			userIDs = append(userIDs, id)
+		}
+	}
+	if len(userIDs) == 0 {
 		return nil, nil
 	}
-	rows, err := r.pool.Query(ctx, barredParticipantsQuery, sessionID, connected)
+	rows, err := r.pool.Query(ctx, barredParticipantsQuery, sessionID, userIDs)
 	if err != nil {
 		return nil, fmt.Errorf("find barred participants: %w", err)
 	}

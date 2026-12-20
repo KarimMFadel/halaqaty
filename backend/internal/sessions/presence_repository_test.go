@@ -184,22 +184,29 @@ func TestReconcilePresence_NeverRestoresSomeoneWhoLeftTheCircle(t *testing.T) {
 	f.assertPresent(t, f.teacher, f.student2)
 }
 
-func TestBarredParticipants_ClosedAccountsAndRemovedPeople(t *testing.T) {
+func TestBarredParticipants_ClosedAccountsRemovedPeopleAndFormerMembers(t *testing.T) {
 	f := newPresenceFixture(t)
 	if _, err := f.repo.RemoveParticipant(context.Background(), f.session.ID, f.student); err != nil {
 		t.Fatal(err)
 	}
 	f.exec(t, `UPDATE users SET deleted_at = NOW(), email = NULL WHERE id = $1::uuid`, f.student2)
-	connected := []string{f.teacher, f.supervisor, f.student, f.student2, "not-a-user"}
+	formerMember, returned := seedRepoUser(t, f.repo, "former"), seedRepoUser(t, f.repo, "returned")
+	for _, userID := range []string{formerMember, returned} {
+		f.exec(t, `INSERT INTO circle_members (circle_id, user_id, role) VALUES ($1::uuid, $2::uuid, 'student')`, f.session.CircleID, userID)
+		f.join(t, userID)
+		f.exec(t, `DELETE FROM circle_members WHERE user_id = $1::uuid`, userID)
+	}
+	f.exec(t, `INSERT INTO circle_members (circle_id, user_id, role) VALUES ($1::uuid, $2::uuid, 'student')`, f.session.CircleID, returned)
+	connected := []string{f.teacher, f.supervisor, f.student, f.student2, formerMember, returned, "not-a-user"}
 	barred, err := f.repo.BarredParticipants(context.Background(), f.session.ID, connected)
 	if err != nil {
 		t.Fatal(err)
 	}
 	slices.Sort(barred)
-	want := []string{f.student, f.student2}
+	want := []string{f.student, f.student2, formerMember}
 	slices.Sort(want)
 	if !slices.Equal(barred, want) {
-		t.Fatalf("barred = %v, want the removed student and the closed account %v", barred, want)
+		t.Fatalf("barred = %v, want the removed student, the closed account, and the former member %v", barred, want)
 	}
 	if barred, err = f.repo.BarredParticipants(context.Background(), f.session.ID, []string{f.teacher}); err != nil || len(barred) != 0 {
 		t.Fatalf("barred = %v (%v), want only people who are connected", barred, err)

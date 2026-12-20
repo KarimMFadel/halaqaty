@@ -1,8 +1,10 @@
 package sessions
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
@@ -266,12 +268,19 @@ func TestSyncPresence_RestoredPersonRejoinsTheQueueRound(t *testing.T) {
 func TestApplyMediaEvent_DisconnectsWhoMayNoLongerBeThere(t *testing.T) {
 	svc, store, gateway, sess := newPresenceService(t)
 	store.barred = []string{us1Student}
+	var logs bytes.Buffer
+	previous := slog.Default()
+	slog.SetDefault(slog.New(slog.NewJSONHandler(&logs, nil)))
+	defer slog.SetDefault(previous)
 	err := svc.ApplyMediaEvent(context.Background(), MediaWebhookEvent{Type: EventParticipantJoined, RoomRef: sess.MediaRoomRef, Identity: us1Student})
 	if err != nil {
 		t.Fatalf("a provider failure must not fail the sync: %v", err)
 	}
 	if !reflect.DeepEqual(gateway.removed, []string{us1Student}) {
 		t.Fatalf("disconnected = %v, want the barred student", gateway.removed)
+	}
+	if got := logs.String(); !strings.Contains(got, sess.ID) || !strings.Contains(got, us1Student) || strings.Contains(got, "already disconnected") {
+		t.Fatalf("log = %q, want the session and person IDs without the provider's text", got)
 	}
 }
 

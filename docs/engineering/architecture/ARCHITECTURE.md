@@ -135,7 +135,7 @@ sequenceDiagram
             API->>DB: INSERT prepared recitation_queue (round 1, surah_id=2)
             DB-->>API: prepared QueueState
             API-->>-T: 201 QueueState { lifecycle: prepared }
-            Note over API,DB: F-005 session becomes live; no active round exists
+            Note over API,DB: F-005 session becomes live, no active round exists
             API->>DB: Activate lowest prepared round and materialize entries per policy
             API->>Hub: emit queue.round_started to session room
             Hub-->>T: queue.round_started { round_number:1, surah_id:2, ... }

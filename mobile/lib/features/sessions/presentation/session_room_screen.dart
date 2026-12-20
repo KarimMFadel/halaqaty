@@ -14,7 +14,7 @@ import 'package:halaqaty_mobile/features/sessions/application/queue_controller.d
 import 'package:halaqaty_mobile/features/sessions/application/session_room_controller.dart';
 import 'package:halaqaty_mobile/features/sessions/data/queue_api_client.dart';
 import 'package:halaqaty_mobile/features/sessions/domain/session_models.dart';
-import 'package:halaqaty_mobile/features/sessions/presentation/division_range_picker.dart';
+import 'package:halaqaty_mobile/features/sessions/presentation/floating_menu_field.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/last_manager_dialog.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/queue/queue_manager_panel.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/queue/queue_student_panel.dart';
@@ -729,15 +729,6 @@ const _roundTypeValues = [
   'test',
 ];
 
-/// Contract grade values always render localized (FR-028), never raw.
-const gradeValues = [
-  'excellent',
-  'good',
-  'acceptable',
-  'needs_review',
-  'repeat',
-];
-
 typedef _RoundDetailsAction = Future<void> Function({
   required String roundType,
   required RecitationRange range,
@@ -1084,25 +1075,23 @@ class _GradeDialogState extends State<_GradeDialog> {
         SliverToBoxAdapter(
           child: Column(
             mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (assignedRange != null)
+              if (assignedRange != null) ...[
                 RecitedRangeEditor(
                   assignedRange: assignedRange,
                   onChanged: (range) => setState(() => _recited = range),
                 ),
-              DropdownButton<String>(
-                value: _grade,
-                hint: Text(rtl ? 'اختر التقييم' : 'Select grade'),
-                isExpanded: true,
-                items: [
-                  for (final value in gradeValues)
-                    DropdownMenuItem(
-                      value: value,
-                      child: Text(SessionUiLabels.gradeLabel(value, rtl)),
-                    ),
-                ],
-                onChanged: (value) => setState(() => _grade = value),
+                const SizedBox(height: 8),
+              ],
+              Text(rtl ? 'اختر التقييم' : 'Select grade',
+                  style: Theme.of(context).textTheme.titleSmall),
+              const SizedBox(height: 8),
+              GradeChoices(
+                selected: _grade,
+                onSelected: (grade) => setState(() => _grade = grade),
               ),
+              const SizedBox(height: 16),
               TextField(
                 controller: _notes,
                 maxLength: 500,
@@ -1215,33 +1204,25 @@ class _RoundDetailsDialogState extends State<_RoundDetailsDialog> {
                         color: Theme.of(context).colorScheme.onSurfaceVariant),
                   ),
                 ),
-              // The closed button's item text would merge into this label, so
-              // descendant semantics stay excluded; popup items still announce.
-              MergeSemantics(
-                child: Semantics(
-                  label: rtl ? SessionUiLabels.roundType : 'Round type',
-                  child: DropdownButton<String>(
-                    value: _roundType,
-                    isExpanded: true,
-                    items: [
-                      for (final value in _roundTypeValues)
-                        DropdownMenuItem(
-                          value: value,
-                          child:
-                              Text(SessionUiLabels.roundTypeLabel(value, rtl)),
-                        ),
-                    ],
-                    onChanged: (value) =>
-                        setState(() => _roundType = value ?? _roundType),
-                  ),
+              FloatingMenuField(
+                key: const Key('roundType'),
+                label: rtl ? SessionUiLabels.roundType : 'Round type',
+                value: SessionUiLabels.roundTypeLabel(_roundType, rtl),
+                itemCount: _roundTypeValues.length,
+                selectedIndex: _roundTypeValues.indexOf(_roundType),
+                choiceAt: (index) => (
+                  title: SessionUiLabels.roundTypeLabel(
+                      _roundTypeValues[index], rtl),
+                  detail: null,
                 ),
+                onSelected: (index) =>
+                    setState(() => _roundType = _roundTypeValues[index]),
               ),
+              const SizedBox(height: 12),
               RecitationRangeFields(
                 initialRange: _initialRange,
-                fillsWholeSurah: true,
+                isAssigning: true,
                 onChanged: (range) => setState(() => _range = range),
-                onPickDivision: () =>
-                    pickDivisionRange(context, widget.sessionId),
               ),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,

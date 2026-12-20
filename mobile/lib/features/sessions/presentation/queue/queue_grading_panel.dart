@@ -98,36 +98,9 @@ class _QueueGradingPanelState extends State<QueueGradingPanel> {
         else
           _VisibleGrade(entry: widget.entry, labels: labels),
         const SizedBox(height: 8),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            for (final grade in _grades)
-              Semantics(
-                button: true,
-                selected: _grade == grade,
-                label: labels.grade(grade),
-                child: ConstrainedBox(
-                  constraints:
-                      const BoxConstraints(minWidth: 48, minHeight: 48),
-                  // The selected grade gets a filled tonal treatment so the
-                  // selection is visible, not semantics-only.
-                  child: _grade == grade
-                      ? FilledButton.tonal(
-                          style:
-                              ButtonStyle(side: tonalButtonFocusSide(context)),
-                          onPressed: () => setState(() => _grade = grade),
-                          child: ExcludeSemantics(
-                              child: Text(labels.grade(grade))),
-                        )
-                      : OutlinedButton(
-                          onPressed: () => setState(() => _grade = grade),
-                          child: ExcludeSemantics(
-                              child: Text(labels.grade(grade))),
-                        ),
-                ),
-              ),
-          ],
+        GradeChoices(
+          selected: _grade,
+          onSelected: (grade) => setState(() => _grade = grade),
         ),
         const SizedBox(height: 8),
         TextField(
@@ -171,7 +144,57 @@ class _QueueGradingPanelState extends State<QueueGradingPanel> {
   }
 }
 
+/// Contract grade values always render localized (FR-028), never raw.
 const _grades = ['excellent', 'good', 'acceptable', 'needs_review', 'repeat'];
+
+/// The grades side by side, so one tap grades a turn.
+class GradeChoices extends StatelessWidget {
+  const GradeChoices({
+    super.key,
+    required this.selected,
+    required this.onSelected,
+  });
+
+  final String? selected;
+  final ValueChanged<String> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final rtl = Directionality.of(context) == TextDirection.rtl;
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        for (final grade in _grades)
+          _choice(context, grade, SessionUiLabels.gradeLabel(grade, rtl)),
+      ],
+    );
+  }
+
+  Widget _choice(BuildContext context, String grade, String label) {
+    final isSelected = grade == selected;
+    return Semantics(
+      button: true,
+      selected: isSelected,
+      label: label,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+        // The selected grade gets a filled tonal treatment so the selection is
+        // visible, not semantics-only.
+        child: isSelected
+            ? FilledButton.tonal(
+                style: ButtonStyle(side: tonalButtonFocusSide(context)),
+                onPressed: () => onSelected(grade),
+                child: ExcludeSemantics(child: Text(label)),
+              )
+            : OutlinedButton(
+                onPressed: () => onSelected(grade),
+                child: ExcludeSemantics(child: Text(label)),
+              ),
+      ),
+    );
+  }
+}
 
 class _Labels {
   const _Labels(this.rtl);

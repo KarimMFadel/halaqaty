@@ -95,7 +95,7 @@ The checks below have not been run end to end (T065).
 | 71 | Juz Amma as one round, completed with one grade | One recitation in history and counts; every Surah in it gains full coverage |
 | 72 | Same round, recited range changed to end at An-Nazi'at 20; then the grade is corrected | History shows An-Naba 1 to An-Nazi'at 20 before and after; later Surahs gain no coverage |
 | 73 | End before the start, or an Ayah beyond its Surah, in the round and in the recited range | `422`; nothing is saved |
-| 74 | Round form, completion form, and division picker open with the microphone on | The microphone control stays visible and works in each |
+| 74 | Round form and completion form, with the microphone on, with and without an open menu | The microphone control stays visible and works in each |
 | 75 | Divisions fail to load; teacher enters An-Naba 30 to An-Nazi'at 20 by hand | The round is created and shows both Surah names |
 
 ## Access matrix

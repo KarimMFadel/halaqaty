@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:dio/dio.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -17,73 +18,46 @@ import 'package:halaqaty_mobile/features/sessions/application/session_room_contr
 import 'package:halaqaty_mobile/features/sessions/data/queue_api_client.dart';
 import 'package:halaqaty_mobile/features/sessions/data/realtime_session_client.dart';
 import 'package:halaqaty_mobile/features/sessions/data/session_api_client.dart';
+import 'package:halaqaty_mobile/features/sessions/presentation/floating_menu_field.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/session_room_screen.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/session_ui_labels.dart';
 
 import '../../helpers/fake_session_media.dart';
+import '../../helpers/floating_menu.dart';
 import '../progress/progress_test_app.dart';
 
 const _sessionId = 'queue-dialog-session';
 
 void main() {
-  testWidgets('prepare validates the round range with English feedback',
+  testWidgets('round menus speak their names, values, and state',
       (tester) async {
     final semantics = tester.ensureSemantics();
     final fixture = await _pumpManagerRoom(tester);
     addTearDown(fixture.queue.dispose);
-
     await tester.tap(find.bySemanticsLabel('Prepare round'));
     await tester.pumpAndSettle();
 
-    final roundTypeSemantics =
-        tester.getSemantics(find.byType(DropdownButton<String>));
-    expect(roundTypeSemantics.getSemanticsData().hasAction(SemanticsAction.tap),
-        isTrue);
-
-    await tester.enterText(_editableWithin('Surah number'), '0');
-    await tester.pump();
-    expect(find.bySemanticsLabel('Surah number must be between 1 and 114'),
-        findsOneWidget);
-    _expectConfirmDisabled(tester, 'Confirm');
-
-    await tester.enterText(_editableWithin('Surah number'), '115');
-    await tester.pump();
-    expect(find.bySemanticsLabel('Surah number must be between 1 and 114'),
-        findsOneWidget);
-
-    await tester.enterText(_editableWithin('Surah number'), '2');
-    await tester.enterText(_editableWithin('From ayah'), '0');
-    await tester.pump();
     expect(
-        find.bySemanticsLabel('Ayah numbers must be positive'), findsOneWidget);
-    _expectConfirmDisabled(tester, 'Confirm');
-
-    await tester.enterText(_editableWithin('From ayah'), '6');
-    await tester.enterText(_editableWithin('To ayah'), '5');
-    await tester.pump();
-    expect(find.bySemanticsLabel('From ayah must not exceed to ayah'),
-        findsOneWidget);
-    _expectConfirmDisabled(tester, 'Confirm');
-    semantics.dispose();
-  });
-
-  testWidgets('reset announces Arabic round validation feedback',
-      (tester) async {
-    final semantics = tester.ensureSemantics();
-    final fixture =
-        await _pumpManagerRoom(tester, direction: TextDirection.rtl);
-    addTearDown(fixture.queue.dispose);
-
-    await tester.tap(find.bySemanticsLabel(SessionUiLabels.resetQueue));
-    await tester.pumpAndSettle();
-    await tester.enterText(_editableWithin(SessionUiLabels.toAyah), '0');
-    await tester.pump();
-
+        tester.getSemantics(find.bySemanticsLabel('To Ayah')),
+        isSemantics(
+            label: 'To Ayah',
+            value: '7',
+            isButton: true,
+            hasTapAction: true,
+            hasExpandedState: true,
+            isExpanded: false));
+    await openMenuField(tester, 'To Ayah');
+    expect(tester.getSemantics(find.bySemanticsLabel('To Ayah')),
+        isSemantics(hasExpandedState: true, isExpanded: true));
     expect(
-      find.bySemanticsLabel('رقم الآية يجب أن يكون رقمًا موجبًا'),
-      findsOneWidget,
-    );
-    _expectConfirmDisabled(tester, SessionUiLabels.confirm);
+        tester.getSemantics(find.byKey(const Key('menuChoice-6'))),
+        isSemantics(
+            label: '7',
+            isButton: true,
+            hasTapAction: true,
+            hasSelectedState: true,
+            isSelected: true,
+            isInMutuallyExclusiveGroup: true));
     semantics.dispose();
   });
 
@@ -144,8 +118,6 @@ void main() {
     addTearDown(fixture.queue.dispose);
 
     await tester.tap(find.bySemanticsLabel('Complete turn'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byType(DropdownButton<String>));
     await tester.pumpAndSettle();
 
     expect(find.text('Acceptable'), findsWidgets);
@@ -634,11 +606,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  group('round division picker', () {
-    Finder division(int number) => find.byKey(Key('pickDivision-$number'));
-    final picker = find.byKey(const Key('divisionPicker'));
-    final search = find.byKey(const Key('pickerSearch'));
-
+  group('round divisions', () {
     Future<void> tap(WidgetTester tester, Finder target) async {
       await tester.ensureVisible(target);
       await tester.pumpAndSettle();
@@ -646,9 +614,11 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    Future<_ManagerRoomFixture> openPicker(
+    Finder unit(String name) => find.byKey(Key('rangeUnit-$name'));
+    Future<_ManagerRoomFixture> openDivisions(
       WidgetTester tester,
       FakeProgressServer server, {
+      String level = 'juz',
       TextDirection direction = TextDirection.rtl,
       Size surfaceSize = const Size(390, 844),
       double textScale = 1,
@@ -665,82 +635,63 @@ void main() {
           find.bySemanticsLabel(
               rtl ? SessionUiLabels.prepareRound : 'Prepare round'));
       expect(server.requestsTo('/quran/divisions'), isEmpty,
-          reason: 'the picker is optional');
-      await tap(tester, find.byKey(const Key('roundDivisionPicker')));
+          reason: 'divisions are optional');
+      await tap(tester, unit(level));
       return fixture;
     }
 
-    String fieldText(WidgetTester tester, String label) =>
-        tester.widget<EditableText>(_editableWithin(label)).controller.text;
-
-    testWidgets('one tap takes a whole Juz across its Surahs', (tester) async {
-      final fixture = await openPicker(tester, FakeProgressServer());
-      await tester.enterText(search, '30');
+    testWidgets('one choice takes a whole Juz across its Surahs',
+        (tester) async {
+      final fixture = await openDivisions(tester, FakeProgressServer());
+      await tester.enterText(find.byKey(const Key('menuSearch')), '30');
       await tester.pumpAndSettle();
-      expect(division(1), findsNothing);
-      expect(visibleText('جزء 30، عم'), findsOneWidget);
+      expect(visibleText('جزء 1، الم'), findsNothing);
       expect(visibleText('النبأ 1 – الناس 6'), findsOneWidget);
+      await chooseInOpenMenu(tester, 'جزء 30، عم');
 
-      await tap(tester, division(30));
-
-      expect(picker, findsNothing);
-      expect(fieldText(tester, SessionUiLabels.surahNumber), '78');
-      expect(fieldText(tester, SessionUiLabels.fromAyah), '1');
-      expect(fieldText(tester, SessionUiLabels.endSurahNumber), '114');
-      expect(fieldText(tester, SessionUiLabels.toAyah), '6');
+      expect(openMenu, findsNothing);
+      expect(menuValue(tester, 'جزء'), 'جزء 30، عم');
+      expect(visibleText('النطاق: النبأ 1 – الناس 6'), findsOneWidget);
       await tap(tester, find.bySemanticsLabel(SessionUiLabels.confirm));
       expect(fixture.api.preparedRanges,
           [(surahId: 78, fromAyah: 1, toSurahId: 114, toAyah: 6)]);
     });
 
-    testWidgets('a division inside one Surah fills the round at once',
-        (tester) async {
-      await openPicker(tester, FakeProgressServer(),
-          direction: TextDirection.ltr);
-      await tap(tester, find.byKey(const Key('pickerLevel-rub')));
+    testWidgets("a Rub' can be changed by Surah and Ayah", (tester) async {
+      final fixture = await openDivisions(tester, FakeProgressServer(),
+          level: 'rub', direction: TextDirection.ltr);
       expect(visibleText('Al-Baqarah 26–43'), findsOneWidget);
-      await tap(tester, division(2));
+      await chooseInOpenMenu(tester, "Rub' 2");
+      await tap(tester, unit('surah'));
+      expect(menuValue(tester, 'Surah'), '2. Al-Baqarah');
+      expect(menuValue(tester, 'From Ayah'), '26');
+      expect(menuValue(tester, 'To Ayah'), '43');
 
-      expect(picker, findsNothing);
-      expect(fieldText(tester, 'Surah number'), '2');
-      expect(fieldText(tester, 'From ayah'), '26');
-      expect(fieldText(tester, 'To ayah'), '43');
-    });
-
-    testWidgets('a filled range can still be changed by hand', (tester) async {
-      final fixture = await openPicker(tester, FakeProgressServer());
-      await tap(tester, find.byKey(const Key('pickerLevel-rub')));
-      await tap(tester, division(2));
-      await tester.enterText(_editableWithin(SessionUiLabels.toAyah), '30');
-      await tester.pump();
-      await tap(tester, find.bySemanticsLabel(SessionUiLabels.confirm));
-
+      await chooseInMenu(tester, 'To Ayah', '30');
+      await tap(tester, find.bySemanticsLabel('Confirm'));
       expect(fixture.api.preparedRanges,
           [(surahId: 2, fromAyah: 26, toSurahId: 2, toAyah: 30)]);
     });
 
-    testWidgets('manual entry works when divisions fail to load',
+    testWidgets('Surahs can be chosen when divisions fail to load',
         (tester) async {
       var works = false;
       final server = FakeProgressServer();
       server.onRequest =
           (_) => works ? null : throw Exception('connection lost');
-      final fixture = await openPicker(tester, server);
+      final fixture = await openDivisions(tester, server);
       expect(find.text('لا يوجد اتصال'), findsOneWidget);
-      expect(find.text('يمكنك كتابة السورة والآيات بنفسك.'), findsOneWidget);
+      expect(find.text('يمكنك اختيار السورة والآيات.'), findsOneWidget);
 
       works = true;
       await tap(tester, find.byKey(const Key('progressRetry')));
-      expect(division(1), findsOneWidget);
-      expect(find.text('يمكنك كتابة السورة والآيات بنفسك.'), findsNothing);
+      expect(visibleText('جزء 1، الم'), findsOneWidget);
+      expect(find.text('يمكنك اختيار السورة والآيات.'), findsNothing);
 
-      await tap(tester, find.byKey(const Key('divisionPickerClose')));
-      expect(fieldText(tester, SessionUiLabels.surahNumber), '1',
-          reason: 'closing without a choice changes nothing');
-      await tester.enterText(
-          _editableWithin(SessionUiLabels.surahNumber), '67');
-      await tester.enterText(_editableWithin(SessionUiLabels.toAyah), '30');
-      await tester.pump();
+      await tap(tester, unit('surah'));
+      expect(menuValue(tester, SessionUiLabels.surah), '1. الفاتحة',
+          reason: 'leaving without a choice changes nothing');
+      await chooseInMenu(tester, SessionUiLabels.surah, '67. الملك');
       await tap(tester, find.bySemanticsLabel(SessionUiLabels.confirm));
       expect(fixture.api.preparedRanges,
           [(surahId: 67, fromAyah: 1, toSurahId: 67, toAyah: 30)]);
@@ -753,13 +704,12 @@ void main() {
       server.onRequest = (_) => hasBoundaries
           ? null
           : <String, dynamic>{'juz_names': <Object>[], 'segments': <Object>[]};
-      await openPicker(tester, server);
+      await openDivisions(tester, server);
       expect(find.text('تعذر تحميل البيانات'), findsOneWidget);
-      expect(find.text('يمكنك كتابة السورة والآيات بنفسك.'), findsOneWidget);
 
       hasBoundaries = true;
       await tap(tester, find.byKey(const Key('progressRetry')));
-      expect(division(1), findsOneWidget);
+      expect(visibleText('جزء 1، الم'), findsOneWidget);
     });
 
     testWidgets('loaded divisions open again without a connection',
@@ -768,16 +718,16 @@ void main() {
       final server = FakeProgressServer();
       server.onRequest =
           (_) => online ? null : throw Exception('connection lost');
-      await openPicker(tester, server);
-      await tap(tester, find.byKey(const Key('divisionPickerClose')));
+      await openDivisions(tester, server);
+      await tap(tester, unit('surah'));
       online = false;
-      await tap(tester, find.byKey(const Key('roundDivisionPicker')));
+      await tap(tester, unit('juz'));
 
-      expect(division(1), findsOneWidget);
+      expect(visibleText('جزء 1، الم'), findsOneWidget);
     });
 
     for (final direction in TextDirection.values) {
-      testWidgets('fits a small phone at 200% text (${direction.name})',
+      testWidgets('menus fit a small phone at 200% text (${direction.name})',
           (tester) async {
         // The test font is much wider than the app's.
         for (final font in ['Cairo', 'Poppins']) {
@@ -786,28 +736,33 @@ void main() {
                 ..addFont(rootBundle.load('assets/fonts/$font-Bold.ttf')))
               .load();
         }
-        await openPicker(tester, FakeProgressServer(),
+        final rtl = direction == TextDirection.rtl;
+        await openDivisions(tester, FakeProgressServer(),
             direction: direction,
             surfaceSize: const Size(320, 640),
             textScale: 2);
         expect(tester.takeException(), isNull);
-        await tester.scrollUntilVisible(division(30), 100,
-            scrollable: find
-                .descendant(of: picker, matching: find.byType(Scrollable))
-                .first);
-        await tap(tester, division(30));
-
+        await chooseInOpenMenu(tester, rtl ? 'جزء 30، عم' : 'Juz 30 · عم');
+        await tap(tester, unit('surah'));
+        for (final label in rtl
+            ? ['من سورة', SessionUiLabels.fromAyah, 'إلى سورة']
+            : ['From Surah', 'From Ayah', 'To Surah']) {
+          await openMenuField(tester, label);
+          final menu = tester.getRect(openMenu);
+          expect(menu.height, greaterThanOrEqualTo(48));
+          expect(const Rect.fromLTWH(0, 0, 320, 640).expandToInclude(menu),
+              const Rect.fromLTWH(0, 0, 320, 640));
+          expect(menu.overlaps(tester.getRect(menuField(label))), isFalse);
+          await tester.tap(menuField(label));
+          await tester.pumpAndSettle();
+        }
         expect(tester.takeException(), isNull);
-        expect(picker, findsNothing);
       });
     }
   });
 
-  group('round range across Surahs', () {
+  group('round range from Surah menus', () {
     const rtl = TextDirection.rtl;
-    String fieldText(WidgetTester tester, String label) =>
-        tester.widget<EditableText>(_editableWithin(label)).controller.text;
-
     Future<_ManagerRoomFixture> openForm(WidgetTester tester,
         {TextDirection direction = rtl}) async {
       final fixture = await _pumpManagerRoom(tester, direction: direction);
@@ -818,99 +773,103 @@ void main() {
       return fixture;
     }
 
-    testWidgets('a Surah number is enough for one whole Surah', (tester) async {
-      final fixture = await openForm(tester);
-      await tester.enterText(
-          _editableWithin(SessionUiLabels.surahNumber), '78');
-      await tester.pump();
-
-      expect(find.text('النبأ'), findsNWidgets(2));
+    Future<void> confirm(WidgetTester tester) async {
       await tester.tap(find.bySemanticsLabel(SessionUiLabels.confirm));
       await tester.pumpAndSettle();
+    }
+
+    testWidgets('one Surah is one choice', (tester) async {
+      final fixture = await openForm(tester);
+      await openMenuField(tester, SessionUiLabels.surah);
+      expect(visibleText('آخر آية 286'), findsOneWidget);
+      await tester.enterText(find.byKey(const Key('menuSearch')), 'النبا');
+      await tester.pumpAndSettle();
+      await chooseInOpenMenu(tester, '78. النبأ');
+
+      expect(visibleText('النطاق: النبأ 1–40'), findsOneWidget);
+      await confirm(tester);
       expect(fixture.api.preparedRanges,
           [(surahId: 78, fromAyah: 1, toSurahId: 78, toAyah: 40)]);
     });
 
-    testWidgets('both ends can be typed in different Surahs', (tester) async {
-      final fixture = await openForm(tester);
-      await tester.enterText(
-          _editableWithin(SessionUiLabels.surahNumber), '78');
-      await tester.enterText(_editableWithin(SessionUiLabels.fromAyah), '30');
-      await tester.enterText(
-          _editableWithin(SessionUiLabels.endSurahNumber), '79');
-      await tester.pump();
-      expect(fieldText(tester, SessionUiLabels.toAyah), '46',
-          reason: 'the end Surah is taken to its last Ayah');
-      await tester.enterText(_editableWithin(SessionUiLabels.toAyah), '20');
-      await tester.pump();
-      await tester.tap(find.bySemanticsLabel(SessionUiLabels.confirm));
+    testWidgets('a search without results says so', (tester) async {
+      await openForm(tester);
+      await openMenuField(tester, SessionUiLabels.surah);
+      await tester.enterText(find.byKey(const Key('menuSearch')), '115');
       await tester.pumpAndSettle();
+      expect(find.text('لا توجد نتائج'), findsOneWidget);
+      await tester.enterText(find.byKey(const Key('menuSearch')), '');
+      await tester.pumpAndSettle();
+      expect(openMenu, findsOneWidget);
+    });
+
+    testWidgets('a range can end in another Surah', (tester) async {
+      final fixture = await openForm(tester);
+      await chooseInMenu(tester, SessionUiLabels.surah, '78. النبأ');
+      await chooseInMenu(tester, SessionUiLabels.fromAyah, '30');
+      await tester.ensureVisible(find.byKey(const Key('rangeEndsElsewhere')));
+      await tester.tap(find.byKey(const Key('rangeEndsElsewhere')));
+      await tester.pumpAndSettle();
+      expect(visibleText('77. المرسلات'), findsNothing,
+          reason: 'the end cannot come before the start');
+      await chooseInOpenMenu(tester, '79. النازعات');
+      expect(menuValue(tester, SessionUiLabels.toAyah), '46',
+          reason: 'the end Surah is taken to its last Ayah');
+      await chooseInMenu(tester, SessionUiLabels.toAyah, '20');
+      await confirm(tester);
 
       expect(fixture.api.preparedRanges,
           [(surahId: 78, fromAyah: 30, toSurahId: 79, toAyah: 20)]);
     });
 
-    testWidgets('a typed end stays when only the start Surah changes',
+    testWidgets('choosing the start Surah as the end leaves one Surah',
         (tester) async {
       await openForm(tester);
-      Future<void> type(String label, String text) async {
-        await tester.enterText(_editableWithin(label), text);
-        await tester.pump();
-      }
+      await tester.tap(find.byKey(const Key('rangeEndsElsewhere')));
+      await tester.pumpAndSettle();
+      await chooseInOpenMenu(tester, '2. البقرة');
+      await chooseInMenu(tester, 'إلى سورة', '1. الفاتحة');
 
-      await type(SessionUiLabels.surahNumber, '78');
-      await type(SessionUiLabels.fromAyah, '5');
-      await type(SessionUiLabels.endSurahNumber, '79');
-      await type(SessionUiLabels.toAyah, '20');
-      for (final start in ['79', '77']) {
-        await type(SessionUiLabels.surahNumber, start);
-        expect(fieldText(tester, SessionUiLabels.fromAyah), '5');
-        expect(fieldText(tester, SessionUiLabels.endSurahNumber), '79');
-        expect(fieldText(tester, SessionUiLabels.toAyah), '20');
-      }
+      expect(menuField('إلى سورة'), findsNothing);
+      expect(visibleText('النطاق: الفاتحة 1–7'), findsOneWidget);
     });
 
-    testWidgets('filling the other fields keeps the cursor where it was',
+    testWidgets('the last Ayah menu offers only a possible end',
         (tester) async {
       await openForm(tester);
-      await tester.enterText(_editableWithin(SessionUiLabels.surahNumber), '٧');
-      await tester.pump();
+      await chooseInMenu(tester, SessionUiLabels.surah, '2. البقرة');
+      await chooseInMenu(tester, SessionUiLabels.fromAyah, '26');
+      await openMenuField(tester, SessionUiLabels.toAyah);
+      expect(
+          tester.widget<FloatingMenuField>(menuField(SessionUiLabels.toAyah)),
+          isA<FloatingMenuField>()
+              .having((menu) => menu.choiceAt(0).title, 'first', '26')
+              .having((menu) => menu.itemCount, 'count', 261));
+      await chooseInOpenMenu(tester, '43');
+      expect(visibleText('النطاق: البقرة 26–43'), findsOneWidget);
 
-      final surah = tester
-          .widget<EditableText>(_editableWithin(SessionUiLabels.surahNumber))
-          .controller;
-      expect(surah.text, '7');
-      expect(surah.selection, const TextSelection.collapsed(offset: 1));
+      await chooseInMenu(tester, SessionUiLabels.fromAyah, '100');
+      expect(visibleText('النطاق: البقرة 100–286'), findsOneWidget,
+          reason: 'a start after the end takes the rest of the Surah');
     });
 
-    testWidgets('Arabic digits are accepted', (tester) async {
-      final fixture = await openForm(tester);
-      await tester.enterText(
-          _editableWithin(SessionUiLabels.surahNumber), '٧٨');
-      await tester.enterText(_editableWithin(SessionUiLabels.toAyah), '٢٠');
-      await tester.pump();
-      expect(fieldText(tester, SessionUiLabels.toAyah), '20');
-      await tester.tap(find.bySemanticsLabel(SessionUiLabels.confirm));
+    testWidgets('the shortcut takes the last Ayah', (tester) async {
+      await openForm(tester);
+      await chooseInMenu(tester, SessionUiLabels.surah, '2. البقرة');
+      await chooseInMenu(tester, SessionUiLabels.toAyah, '5');
+      await openMenuField(tester, SessionUiLabels.toAyah);
+      await tester.tap(find.text('آخر آية (286)'));
       await tester.pumpAndSettle();
 
-      expect(fixture.api.preparedRanges,
-          [(surahId: 78, fromAyah: 1, toSurahId: 78, toAyah: 20)]);
+      expect(visibleText('النطاق: البقرة 1–286'), findsOneWidget);
     });
 
-    testWidgets('explains a range that cannot exist', (tester) async {
-      await openForm(tester, direction: TextDirection.ltr);
-      await tester.enterText(_editableWithin('Surah number'), '78');
-      await tester.enterText(_editableWithin('To ayah'), '41');
-      await tester.pump();
-      expect(find.bySemanticsLabel('An-Naba has 40 ayahs'), findsOneWidget);
-      _expectConfirmDisabled(tester, 'Confirm');
+    testWidgets('the round type comes from a menu too', (tester) async {
+      final fixture = await openForm(tester);
+      await chooseInMenu(tester, SessionUiLabels.roundType, 'اختبار');
+      await confirm(tester);
 
-      await tester.enterText(_editableWithin('End surah number'), '77');
-      await tester.pump();
-      expect(
-          find.bySemanticsLabel('The end surah must not come before the start'),
-          findsOneWidget);
-      _expectConfirmDisabled(tester, 'Confirm');
+      expect(fixture.api.preparedTypes, ['test']);
     });
 
     testWidgets('a reset starts from the long range of the round',
@@ -921,8 +880,157 @@ void main() {
       await tester.tap(find.bySemanticsLabel(SessionUiLabels.resetQueue));
       await tester.pumpAndSettle();
 
-      expect(fieldText(tester, SessionUiLabels.surahNumber), '78');
-      expect(fieldText(tester, SessionUiLabels.endSurahNumber), '114');
+      expect(menuValue(tester, 'من سورة'), '78. النبأ');
+      expect(menuValue(tester, 'إلى سورة'), '114. الناس');
+    });
+  });
+
+  group('an open menu', () {
+    for (final size in const [Size(320, 568), Size(568, 320)]) {
+      testWidgets('finds a Surah over the keyboard at $size', (tester) async {
+        final fixture = await _pumpManagerRoom(tester,
+            surfaceSize: size,
+            textScale: 2,
+            longRound: true,
+            server: FakeProgressServer());
+        addTearDown(fixture.queue.dispose);
+        await fixture.room.openMicrophone();
+        await tester.pumpAndSettle();
+        final reset = find.bySemanticsLabel('Reset round');
+        await tester.ensureVisible(reset);
+        await tester.pumpAndSettle();
+        await tester.tap(reset);
+        await tester.pumpAndSettle();
+        await openMenuField(tester, 'From Surah');
+        await tester.enterText(find.byKey(const Key('menuSearch')), '67');
+        final keyboard = size.height * 0.45;
+        tester.view.viewInsets =
+            FakeViewPadding(bottom: keyboard * tester.view.devicePixelRatio);
+        addTearDown(tester.view.resetViewInsets);
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        final search = find.descendant(
+            of: find.byKey(const Key('menuSearch')),
+            matching: find.byType(EditableText));
+        expect(tester.widget<EditableText>(search).controller.text, '67');
+        expect(tester.widget<EditableText>(search).focusNode.hasFocus, isTrue,
+            reason: 'or the keyboard would close again');
+        expect(
+            find
+                .descendant(
+                    of: find.byType(AlertDialog),
+                    matching: find.byKey(const Key('sessionRoomMicrophone')))
+                .hitTestable(),
+            findsOneWidget);
+
+        final choice = find.byKey(const Key('menuChoice-66'));
+        await tester.ensureVisible(choice);
+        await tester.pumpAndSettle();
+        expect(tester.getCenter(choice).dy, lessThan(size.height - keyboard));
+        await tester.tap(choice);
+        await tester.pumpAndSettle();
+        expect(menuValue(tester, 'Surah'), '67. Al-Mulk');
+      });
+    }
+
+    Future<_ManagerRoomFixture> openSurahMenu(WidgetTester tester) async {
+      final fixture =
+          await _pumpManagerRoom(tester, direction: TextDirection.rtl);
+      addTearDown(fixture.queue.dispose);
+      await fixture.room.openMicrophone();
+      await tester.pump();
+      await tester.tap(find.bySemanticsLabel(SessionUiLabels.prepareRound));
+      await tester.pumpAndSettle();
+      await openMenuField(tester, SessionUiLabels.surah);
+      expect(openMenu, findsOneWidget);
+      return fixture;
+    }
+
+    testWidgets('closes with a tap elsewhere in the form', (tester) async {
+      await openSurahMenu(tester);
+      await tester.tap(find.text(SessionUiLabels.prepareRound).last);
+      await tester.pumpAndSettle();
+
+      expect(openMenu, findsNothing);
+      expect(find.byType(AlertDialog), findsOneWidget);
+    });
+
+    testWidgets('closes alone with a tap beside the dialog', (tester) async {
+      await openSurahMenu(tester);
+      await tester.tapAt(const Offset(4, 4));
+      await tester.pumpAndSettle();
+      expect(openMenu, findsNothing);
+      expect(find.byType(AlertDialog), findsOneWidget);
+
+      await tester.tapAt(const Offset(4, 4));
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsNothing);
+    });
+
+    testWidgets('closes alone with Back and with Escape', (tester) async {
+      await openSurahMenu(tester);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(openMenu, findsNothing);
+
+      await openMenuField(tester, SessionUiLabels.surah);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(openMenu, findsNothing);
+      expect(find.byType(AlertDialog), findsOneWidget);
+    });
+
+    testWidgets('closes when the form scrolls', (tester) async {
+      final fixture = await _pumpManagerRoom(tester,
+          direction: TextDirection.rtl, surfaceSize: const Size(390, 500));
+      addTearDown(fixture.queue.dispose);
+      final prepare = find.bySemanticsLabel(SessionUiLabels.prepareRound);
+      await tester.ensureVisible(prepare);
+      await tester.pumpAndSettle();
+      await tester.tap(prepare);
+      await tester.pumpAndSettle();
+      await openMenuField(tester, SessionUiLabels.roundType);
+      expect(openMenu, findsOneWidget);
+
+      final form = find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.byType(CustomScrollView));
+      await tester.sendEventToBinding(PointerScrollEvent(
+          position: tester.getTopLeft(form) + const Offset(4, 4),
+          scrollDelta: const Offset(0, 40)));
+      await tester.pumpAndSettle();
+      expect(openMenu, findsNothing);
+    });
+
+    testWidgets('gives way to another menu in one tap', (tester) async {
+      await openSurahMenu(tester);
+      await tester.tap(menuField(SessionUiLabels.roundType));
+      await tester.pumpAndSettle();
+
+      expect(openMenu, findsOneWidget);
+      expect(find.text('اختبار'), findsOneWidget);
+    });
+
+    testWidgets('leaves the microphone its first tap', (tester) async {
+      final fixture = await openSurahMenu(tester);
+      await tester.tap(find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.byKey(const Key('sessionRoomMicrophone'))));
+      await tester.pumpAndSettle();
+
+      expect(fixture.room.state.isMicrophoneOn, isFalse);
+      expect(openMenu, findsNothing);
+    });
+
+    testWidgets('can be chosen from with the keyboard alone', (tester) async {
+      await openSurahMenu(tester);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+
+      expect(menuValue(tester, SessionUiLabels.surah), '2. البقرة');
+      expect(openMenu, findsNothing);
     });
   });
 
@@ -951,18 +1059,29 @@ void main() {
       expect(fixture.api.completions, [(recited: null, notes: null)]);
     });
 
+    Finder saveButton() => inDialog(find.widgetWithText(FilledButton, 'حفظ'));
+    Future<void> edit(WidgetTester tester) async {
+      await tester.tap(inDialog(find.byKey(const Key('recitedRangeEdit'))));
+      await tester.pumpAndSettle();
+    }
+
     testWidgets('a student who stopped early gets the shorter range',
         (tester) async {
       final fixture = await openCompletion(tester);
-      await tester.tap(inDialog(find.byKey(const Key('recitedRangeEdit'))));
+      await edit(tester);
+      expect(openMenu, findsOneWidget,
+          reason: 'the last Ayah is what usually changes');
+      expect(find.text('آخر آية (6)'), findsOneWidget);
+      await tester.tap(menuField('إلى سورة'));
       await tester.pumpAndSettle();
-      await tester.enterText(
-          inDialog(_editableWithin(SessionUiLabels.endSurahNumber)), '79');
-      await tester.enterText(
-          inDialog(_editableWithin(SessionUiLabels.toAyah)), '20');
-      await tester.pump();
-      await save(tester);
+      await chooseInOpenMenu(tester, '79. النازعات');
 
+      expect(inDialog(find.text('اختر الآية التي توقف عندها الطالب')),
+          findsOneWidget);
+      expect(tester.widget<FilledButton>(saveButton()).onPressed, isNull,
+          reason: 'nothing guesses where the student stopped');
+      await chooseInOpenMenu(tester, '20');
+      await save(tester);
       expect(fixture.api.completions.single.recited,
           (surahId: 78, fromAyah: 1, toSurahId: 79, toAyah: 20));
     });
@@ -970,22 +1089,18 @@ void main() {
     testWidgets('changing the recited start never moves the recited end',
         (tester) async {
       final fixture = await openCompletion(tester);
-      await tester.tap(inDialog(find.byKey(const Key('recitedRangeEdit'))));
+      await edit(tester);
+      await tester.tap(menuField('إلى سورة'));
       await tester.pumpAndSettle();
-      Future<void> type(String label, String text) async {
-        await tester.enterText(inDialog(_editableWithin(label)), text);
-        await tester.pump();
-      }
+      await chooseInOpenMenu(tester, '78. النبأ');
+      await chooseInOpenMenu(tester, '20');
 
-      await type(SessionUiLabels.endSurahNumber, '78');
-      await type(SessionUiLabels.toAyah, '20');
-      await type(SessionUiLabels.surahNumber, '79');
-      expect(inDialog(find.bySemanticsLabel(SessionUiLabels.invalidSurahOrder)),
-          findsOneWidget);
-      final button = inDialog(find.widgetWithText(FilledButton, 'حفظ'));
-      expect(tester.widget<FilledButton>(button).onPressed, isNull);
-
-      await type(SessionUiLabels.surahNumber, '77');
+      FloatingMenuField menu(String label) =>
+          tester.widget<FloatingMenuField>(menuField(label));
+      expect(menu(SessionUiLabels.surah).itemCount, 78,
+          reason: 'a later Surah would pass the end');
+      expect(menu(SessionUiLabels.fromAyah).itemCount, 20);
+      await chooseInMenu(tester, SessionUiLabels.surah, '77. المرسلات');
       await save(tester);
       expect(fixture.api.completions.single.recited,
           (surahId: 77, fromAyah: 1, toSurahId: 78, toAyah: 20));
@@ -1004,18 +1119,6 @@ void main() {
 
       expect(tester.takeException(), isNull);
       expect(find.byType(AlertDialog), findsNothing);
-    });
-
-    testWidgets('an impossible range cannot be saved', (tester) async {
-      await openCompletion(tester);
-      await tester.tap(inDialog(find.byKey(const Key('recitedRangeEdit'))));
-      await tester.pumpAndSettle();
-      await tester.enterText(
-          inDialog(_editableWithin(SessionUiLabels.toAyah)), '7');
-      await tester.pump();
-
-      final button = inDialog(find.widgetWithText(FilledButton, 'حفظ'));
-      expect(tester.widget<FilledButton>(button).onPressed, isNull);
     });
 
     testWidgets('correcting a grade does not offer the range', (tester) async {
@@ -1104,23 +1207,6 @@ void main() {
         expect(find.byType(AlertDialog), findsOneWidget);
       });
     }
-
-    testWidgets('the division picker shows it too', (tester) async {
-      final fixture = await _pumpManagerRoom(tester,
-          direction: TextDirection.rtl, server: FakeProgressServer());
-      addTearDown(fixture.queue.dispose);
-      await fixture.room.openMicrophone();
-      await tester.tap(find.bySemanticsLabel(SessionUiLabels.prepareRound));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('roundDivisionPicker')));
-      await tester.pumpAndSettle();
-
-      expect(
-          find.descendant(
-              of: find.byKey(const Key('divisionPicker')),
-              matching: find.text('إغلاق الميكروفون')),
-          findsOneWidget);
-    });
   });
 }
 
@@ -1220,6 +1306,7 @@ class _DialogQueueApi extends QueueApiClient {
   bool longRound = false;
   bool completed = false;
   final preparedRanges = <RecitationRange>[];
+  final preparedTypes = <String>[];
   final completions = <({RecitationRange? recited, String? notes})>[];
 
   @override
@@ -1251,6 +1338,7 @@ class _DialogQueueApi extends QueueApiClient {
     String? idempotencyKey,
   }) {
     preparedRanges.add(range);
+    preparedTypes.add(roundType);
     return getQueue(
         token: token, sessionId: sessionId, liveSessionId: liveSessionId);
   }

@@ -16,6 +16,7 @@ import 'package:halaqaty_mobile/features/sessions/data/session_api_client.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/session_room_screen.dart';
 import 'package:integration_test/integration_test.dart';
 
+import '../test/helpers/floating_menu.dart';
 import '../test/widget/progress/progress_test_app.dart';
 
 const _liveSessionId = 'live-session-1';
@@ -86,9 +87,8 @@ void main() {
       // Prepare goes through the round-details dialog, not the controller.
       await tester.tap(find.bySemanticsLabel('Prepare round'));
       await tester.pumpAndSettle();
-      await tester.enterText(_editableWithin('Surah number'), '2');
-      await tester.enterText(_editableWithin('To ayah'), '5');
-      await tester.pump();
+      await chooseInMenu(tester, 'Surah', '2. Al-Baqarah');
+      await chooseInMenu(tester, 'To Ayah', '5');
       await tester.tap(find.bySemanticsLabel('Confirm'));
       await _pumpUntil(tester, () => queue.state.queue?.roundNumber == 1);
       expect(queue.state.queue?.lifecycle, 'active');
@@ -236,19 +236,10 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    Future<void> type(String label, String text) async {
-      final field = find.descendant(
-          of: find.descendant(
-              of: dialog, matching: find.bySemanticsLabel(label)),
-          matching: find.byType(EditableText));
-      await tester.ensureVisible(field);
-      await tester.enterText(field, text);
-      await tester.pumpAndSettle();
-    }
-
     await tap(find.bySemanticsLabel('Prepare round'));
-    await type('Surah number', '78');
-    await type('End surah number', '114');
+    await chooseInMenu(tester, 'Surah', '78. An-Naba');
+    await tap(find.byKey(const Key('rangeEndsElsewhere')));
+    await chooseInOpenMenu(tester, '114. An-Nas');
     await tap(find.bySemanticsLabel('Confirm'));
     expect(visibleText('Round 1 · Revision · An-Naba 1 – An-Nas 6'),
         findsOneWidget);
@@ -259,8 +250,9 @@ void main() {
     await tap(find.bySemanticsLabel('Complete turn'));
     await tap(find.descendant(
         of: dialog, matching: find.byKey(const Key('recitedRangeEdit'))));
-    await type('End surah number', '79');
-    await type('To ayah', '20');
+    await tap(menuField('To Surah'));
+    await chooseInOpenMenu(tester, '79. An-Naziat');
+    await chooseInOpenMenu(tester, '20');
     await tap(find.descendant(of: dialog, matching: find.text('Save')));
 
     expect(backend.completedRanges,

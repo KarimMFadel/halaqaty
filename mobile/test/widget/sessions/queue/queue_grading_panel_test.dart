@@ -4,6 +4,8 @@ import 'package:halaqaty_mobile/core/quran/recitation_range.dart';
 import 'package:halaqaty_mobile/features/sessions/data/queue_api_client.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/queue/queue_grading_panel.dart';
 
+import '../../../helpers/floating_menu.dart';
+
 void main() {
   testWidgets('shows Arabic grading controls and submits a grade with a note',
       (tester) async {
@@ -75,30 +77,20 @@ void main() {
     expect(recited, [null]);
 
     await tester.tap(find.byKey(const Key('recitedRangeEdit')));
-    await tester.pump();
-    Finder field(String label) => find.descendant(
-        of: find.bySemanticsLabel(label), matching: find.byType(EditableText));
-    await tester.enterText(field('End surah number'), '79');
-    await tester.enterText(field('To ayah'), '20');
-    await tester.pump();
+    await tester.pumpAndSettle();
+    await tester.tap(menuField('To Surah'));
+    await tester.pumpAndSettle();
+    await chooseInOpenMenu(tester, '79. An-Naziat');
+    await save();
+    expect(recited, hasLength(1), reason: 'the last Ayah is not chosen yet');
+    await chooseInMenu(tester, 'To Ayah', '20');
     await save();
     expect(recited.last, (surahId: 78, fromAyah: 1, toSurahId: 79, toAyah: 20));
 
-    await tester.enterText(field('Surah number'), '79');
-    await tester.pump();
+    await chooseInMenu(tester, 'From Surah', '79. An-Naziat');
     await save();
     expect(recited.last, (surahId: 79, fromAyah: 1, toSurahId: 79, toAyah: 20),
         reason: 'a new start leaves the recited end alone');
-    await tester.enterText(field('Surah number'), '80');
-    await tester.pump();
-    await save();
-    expect(recited, hasLength(3), reason: 'the end now comes before the start');
-    await tester.enterText(field('Surah number'), '78');
-
-    await tester.enterText(field('To ayah'), '47');
-    await tester.pump();
-    await save();
-    expect(recited, hasLength(3), reason: "An-Nazi'at has 46 Ayahs");
   });
 
   testWidgets('correction does not offer the recited range', (tester) async {

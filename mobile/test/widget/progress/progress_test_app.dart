@@ -35,6 +35,9 @@ class FakeProgressServer {
   Map<int, Json> surahs = {};
   List<Json> recitations = [];
 
+  /// Covered Ayahs by division number, the same for every level.
+  Map<int, int> coveredInDivision = {};
+
   /// Circle `fajr` as its staff see it.
   List<Json> students = [studentJson('ahmad', 'أحمد محمد')];
   List<Json> insights = [];
@@ -95,6 +98,11 @@ class FakeProgressServer {
               session,
         ]),
       '/students/me/progress' => mapJson(surahs),
+      '/students/me/progress/divisions' ||
+      '$studentPath/divisions' =>
+        divisionsJson(
+            options.queryParameters['level'] as String, coveredInDivision),
+      '/quran/divisions' => quranDivisionsJson(),
       '/students/me/progress/stats' || '$studentPath/stats' => statsJson(
           from: options.queryParameters['from_date'] as String? ?? '2026-10-03',
           to: options.queryParameters['to_date'] as String? ?? lastDay),
@@ -283,6 +291,82 @@ Json mapJson(Map<int, Json> surahs) => {
       'surahs': [for (var id = 1; id <= 114; id++) surahs[id] ?? surahJson(id)],
     };
 
+Json divisionsJson(String level, Map<int, int> covered) => {
+      'level': level,
+      'data': [
+        for (var number = 1;
+            number <= const {'juz': 30, 'hizb': 60, 'rub': 240}[level]!;
+            number++)
+          {
+            'number': number,
+            'name_arabic': level == 'juz' ? juzNames[number - 1] : null,
+            'ayah_count': 200,
+            'covered_ayahs': covered[number] ?? 0,
+            'coverage_percent': (covered[number] ?? 0) / 2,
+          },
+      ],
+    };
+
+/// The first and the last Juz; the tests need no others.
+Json quranDivisionsJson() => {
+      'juz_names': juzNames,
+      'segments': [
+        for (final (surah, from, to, rub) in [
+          (1, 1, 7, 1),
+          (2, 1, 25, 1),
+          (2, 26, 43, 2),
+          (2, 44, 59, 3),
+          (2, 60, 74, 4),
+          (2, 75, 91, 5),
+          (2, 92, 105, 6),
+          (2, 106, 123, 7),
+          (2, 124, 141, 8),
+          for (final (index, ayahs) in _lastJuzAyahCounts.indexed)
+            if (index + 78 == 100) ...[
+              (100, 1, 8, 239),
+              (100, 9, ayahs, 240),
+            ] else
+              (index + 78, 1, ayahs, _lastJuzRub(index + 78)),
+        ])
+          {
+            'surah_id': surah,
+            'surah_name_arabic': surahNames[surah - 1].$1,
+            'surah_name_transliterated': surahNames[surah - 1].$2,
+            'from_ayah': from,
+            'to_ayah': to,
+            'juz': (rub - 1) ~/ 8 + 1,
+            'hizb': (rub - 1) ~/ 4 + 1,
+            'rub': rub,
+          },
+      ],
+    };
+
+/// Ayahs of Surahs 78 to 114.
+const _lastJuzAyahCounts = [
+  40, 46, 42, 29, 19, 36, 25, 22, 17, 19, 26, 30, 20, 15, 21, 11, 8, 8, 19, //
+  5, 8, 8, 11, 11, 8, 3, 9, 5, 4, 7, 3, 6, 3, 5, 4, 5, 6,
+];
+
+int _lastJuzRub(int surah) => switch (surah) {
+      < 80 => 233,
+      < 82 => 234,
+      < 84 => 235,
+      < 87 => 236,
+      < 90 => 237,
+      < 94 => 238,
+      < 100 => 239,
+      _ => 240,
+    };
+
+final juzNames = [
+  for (var number = 1; number <= 30; number++)
+    switch (number) {
+      1 => 'الم',
+      30 => 'عم',
+      _ => 'اسم الجزء $number',
+    }
+];
+
 Json surahDetailJson(
   Json surah, {
   List<Json> covered = const [],
@@ -327,6 +411,8 @@ final surahNames = [
       9 => ('التوبة', 'At-Tawbah'),
       10 => ('يونس', 'Yunus'),
       67 => ('الملك', 'Al-Mulk'),
+      78 => ('النبأ', 'An-Naba'),
+      100 => ('العاديات', 'Al-Adiyat'),
       114 => ('الناس', 'An-Nas'),
       _ => ('سورة رقم $id', 'Chapter $id'),
     }
@@ -449,6 +535,7 @@ double progressScrollOffset(WidgetTester tester) =>
     tester.state<ScrollableState>(_contentScrollable).position.pixels;
 
 Future<void> scrollProgressTo(WidgetTester tester, Finder finder) async {
-  await tester.scrollUntilVisible(finder, 250, scrollable: _contentScrollable);
+  await tester.scrollUntilVisible(finder, 250,
+      scrollable: _contentScrollable, maxScrolls: 120);
   await tester.pumpAndSettle();
 }

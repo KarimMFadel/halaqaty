@@ -368,7 +368,6 @@ void main() {
       expect(visibleText('آخر مراجعة منذ 34 يومًا'), findsOneWidget);
       expect(visibleText('آخر مراجعة'), findsOneWidget,
           reason: 'only a Surah the server calls stale carries the reminder');
-      expect(find.text('جزء'), findsNothing);
     });
 
     testWidgets('a Surah approved without a recitation says approved',

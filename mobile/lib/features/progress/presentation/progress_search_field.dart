@@ -10,12 +10,14 @@ class ProgressSearchField extends StatefulWidget {
     required this.label,
     required this.query,
     required this.onChanged,
+    this.keyboardType,
   });
 
   final Key fieldKey;
   final String label;
   final String query;
   final ValueChanged<String> onChanged;
+  final TextInputType? keyboardType;
 
   @override
   State<ProgressSearchField> createState() => _ProgressSearchFieldState();
@@ -48,6 +50,7 @@ class _ProgressSearchFieldState extends State<ProgressSearchField> {
               key: widget.fieldKey,
               controller: _text,
               onChanged: widget.onChanged,
+              keyboardType: widget.keyboardType,
               // A focused field scrolls itself back into view on Back,
               // which would lose the reader's place.
               onTapOutside: (_) =>

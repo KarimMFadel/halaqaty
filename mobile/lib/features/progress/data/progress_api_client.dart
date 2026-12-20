@@ -4,6 +4,7 @@ import 'package:halaqaty_mobile/features/auth/data/auth_api_client.dart';
 import 'package:halaqaty_mobile/features/progress/domain/circle_progress.dart';
 import 'package:halaqaty_mobile/features/progress/domain/progress_models.dart';
 import 'package:halaqaty_mobile/features/progress/domain/progress_statistics.dart';
+import 'package:halaqaty_mobile/features/progress/domain/quran_divisions.dart';
 
 typedef ProgressCredentials = ({String token, String sessionId});
 
@@ -61,6 +62,20 @@ class ProgressApiClient {
   ) async =>
       QuranMapData.fromJson(
           await _get(_studentPath(scope), credentials, _scopeQuery(scope)));
+
+  Future<List<DivisionCoverage>> divisionCoverage(
+    ProgressCredentials credentials,
+    ProgressScope scope,
+    DivisionLevel level,
+  ) async {
+    final body = await _get('${_studentPath(scope)}/divisions', credentials,
+        {..._scopeQuery(scope), 'level': level.name});
+    return parseProgressList(body['data'], DivisionCoverage.fromJson);
+  }
+
+  Future<QuranDivisions> quranDivisions(
+          ProgressCredentials credentials) async =>
+      QuranDivisions.fromJson(await _get('/quran/divisions', credentials));
 
   Future<ProgressPage<SurahDetail>> surah(
     ProgressCredentials credentials,

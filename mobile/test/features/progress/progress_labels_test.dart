@@ -67,18 +67,7 @@ void main() {
     (206, '0 من 206 آيات، 0%'),
   ]) {
     test('coverage of $ayahs Ayahs reads "$expected"', () {
-      expect(
-          arabic.coverage(SurahProgress(
-            surahId: 1,
-            nameArabic: '',
-            nameTransliterated: '',
-            ayahCount: ayahs,
-            status: SurahStatus.notStarted,
-            isStale: false,
-            coveredAyahs: 0,
-            coveragePercent: 0,
-          )),
-          expected);
+      expect(arabic.coverage(covered: 0, total: ayahs, percent: 0), expected);
     });
   }
 }

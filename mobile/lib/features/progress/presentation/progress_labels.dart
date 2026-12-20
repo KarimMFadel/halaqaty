@@ -6,6 +6,7 @@ import 'package:halaqaty_mobile/features/attendance/presentation/attendance_scre
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 import 'package:halaqaty_mobile/features/progress/domain/progress_models.dart';
 import 'package:halaqaty_mobile/features/progress/domain/progress_statistics.dart';
+import 'package:halaqaty_mobile/features/progress/domain/quran_divisions.dart';
 import 'package:halaqaty_mobile/features/scheduling/application/calendar_controller.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/session_ui_labels.dart';
 
@@ -47,6 +48,10 @@ class ProgressLabels {
 
   String _inReadingOrder(String numbers) =>
       '${rtl ? '\u2067' : '\u2066'}$numbers\u2069';
+
+  String surahRange(SurahRange range) =>
+      '${surah(range.nameArabic, range.nameTransliterated)}'
+      ' ${ayahs(range.ayahs.from, range.ayahs.to)}';
 
   String recitationTitle(Recitation recitation) =>
       '${surah(recitation.surahNameArabic, recitation.surahNameTransliterated)}'
@@ -136,15 +141,30 @@ class ProgressLabels {
     return '${value.round().clamp(1, 99)}%';
   }
 
-  String coverage(SurahProgress surah) {
-    final ayahWord =
-        _counted(surah.ayahCount, few: 'آيات', many: 'آية', other: 'آية');
+  String coverage({
+    required int covered,
+    required int total,
+    required double percent,
+  }) {
+    final ayahWord = _counted(total, few: 'آيات', many: 'آية', other: 'آية');
     return facts([
-      text('${surah.coveredAyahs} من ${surah.ayahCount} $ayahWord',
-          '${surah.coveredAyahs} of ${surah.ayahCount} Ayahs'),
-      percent(surah.coveragePercent),
+      text('$covered من $total $ayahWord', '$covered of $total Ayahs'),
+      this.percent(percent),
     ]);
   }
+
+  String divisionLevel(DivisionLevel level) => switch (level) {
+        DivisionLevel.juz => text('جزء', 'Juz'),
+        DivisionLevel.hizb => text('حزب', 'Hizb'),
+        DivisionLevel.rub => text('ربع', "Rub'"),
+      };
+
+  /// A division's number, and its Arabic name in both languages if it has one.
+  String division(DivisionLevel level, int number, String? nameArabic) =>
+      facts([
+        '${divisionLevel(level)} $number',
+        if (nameArabic != null) name(nameArabic),
+      ]);
 
   String lastRevision(LastRevision revision) =>
       '${revision.isAssessment ? text('اعتُمد الحفظ', 'Approved') : text('آخر مراجعة', 'Last revised')}'

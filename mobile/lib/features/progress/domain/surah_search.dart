@@ -14,6 +14,14 @@ bool matchesSurah(
       _searchKey(nameTransliterated).contains(term);
 }
 
+/// Whether [number] contains the digits of [query], in Arabic or Latin script.
+/// An empty query matches every number.
+bool matchesNumber(String query, int number) {
+  if (query.trim().isEmpty) return true;
+  final term = _searchKey(query);
+  return term.isNotEmpty && '$number'.contains(term);
+}
+
 /// Whether [name] contains [query] in any Arabic spelling. An empty query
 /// matches every name.
 bool matchesName(String query, String name) =>

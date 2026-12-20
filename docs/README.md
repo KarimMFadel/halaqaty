@@ -52,9 +52,9 @@ For engineers, architects, and technical leads.
 
 - **[Diagrams & Explainers](#-visualizations-archify)** — On-demand visualization tooling (below)
 
-- **[System Design](./engineering/system-design/)** *(future)* — Detailed system design docs
-- **[API Documentation](./engineering/api-docs/)** *(future)* — API reference & endpoints
-- **[Guides](./engineering/guides/)** *(future)* — How-to guides & walkthroughs
+- **[System Design](./engineering/system-design/)** — Detailed system design docs
+- **[API Documentation](./engineering/api-docs/)** — API reference & endpoints
+- **[Guides](./engineering/guides/)** — How-to guides & walkthroughs
 
 - **[Plan Review & Quality Audits](./plan_review/)** — Historical reviews and enhancement tracking
   - [`ENHANCEMENT_TRACKER.md`](./plan_review/ENHANCEMENT_TRACKER.md) — Living list of all detected enhancements with priority, status, and amendment history
@@ -100,9 +100,9 @@ docs/
 │   ├── deployment/      ← Infrastructure
 │   ├── development/     ← Execution workflow & testing strategy
 │   ├── collaboration/   ← Agent coordination
-│   ├── system-design/   ← (reserved for future)
-│   ├── api-docs/        ← (reserved for future)
-│   └── guides/          ← (reserved for future)
+│   ├── system-design/   ← Runtime lifecycle flows
+│   ├── api-docs/        ← API auth flow & endpoint reference
+│   └── guides/          ← Troubleshooting & common tasks
 │
 └── plan_review/         ← Quality audits & enhancement tracking
     ├── ENHANCEMENT_TRACKER.md   ← ⭐ Living enhancement tracker

@@ -146,7 +146,7 @@ If any milestone is deferred, the subsequent timeline compresses by 50% (e.g., M
 ### Month 6: Scheduling & Attendance
 - [ ] Weekly schedule per circle
 - [ ] Push notification reminders
-- [ ] Auto-attendance from LiveKit room join events
+- [ ] Attendance classification based on live-session presence (F-006)
 - [ ] Manual attendance override
 
 ### Month 7: Progress Tracking (Session-Level + F-007 Foundation)
@@ -156,7 +156,7 @@ If any milestone is deferred, the subsequent timeline compresses by 50% (e.g., M
 - [ ] `memorization_progress` auto-creation from completed queue entries (F-007 AC-001–AC-003)
 - [ ] Introduce the canonical 5-grade constraints in the F-003/F-007 migrations (ADR-013; F-007 AC-005)
 
-> **Scope note:** F-007 (Enhanced Student Progress Tracking) is now **🟡 Approved** for Phase 3. Full delivery (Quran Map, analytics, teacher dashboard) is planned across Month 7–9. See [FEATURES.md F-007](../../management/product/FEATURES.md#f-007-enhanced-student-progress-tracking) and [F-007-SPEC.md](../../engineering/design/F-007-SPEC.md) for the approved spec. PDF export is F-011 (P2, Month 10).
+> **Scope note:** F-007 (Enhanced Student Progress Tracking) is now **🟡 Approved** for Phase 3. Full delivery (Quran Map, analytics, teacher dashboard) is planned across Month 7–9. See [FEATURES.md F-007](../../management/product/FEATURES.md#f-007-enhanced-student-progress-tracking) and [F-007 spec](../../../specs/007-student-progress-tracking/spec.md) for the approved spec. PDF export is F-011 (P2, Month 10).
 
 ### Month 8: Beta Launch Preparation
 - [ ] Google Play Beta deployment

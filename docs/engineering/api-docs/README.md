@@ -137,7 +137,7 @@ Standard HTTP semantics: `400` bad input · `401` unauthenticated · `403` forbi
 
 ## Endpoint Index
 
-> Full schemas, query parameters, and validation rules are in [`docs/contracts/openapi.yaml`](../../contracts/openapi.yaml) — the authoritative source. This index mirrors that file; if it ever disagrees with the contract, the contract wins.
+> Full schemas, query parameters, and validation rules are in [`docs/contracts/openapi.yaml`](../../contracts/openapi.yaml) — the authoritative source. This index is partial and may lag behind that file; the contract always wins.
 >
 > All paths are relative to the API base URL (`/api/v1`). "Bearer" = `Authorization: Bearer <Firebase ID Token>`; "Session ID" = `X-Halaqaty-Session-ID` header. See the [Authentication Flow](#authentication-flow) above.
 
@@ -158,13 +158,13 @@ Standard HTTP semantics: `400` bad input · `401` unauthenticated · `403` forbi
 | Method | Path | Auth | Description |
 |--------|------|------|-------------|
 | `GET` | `/circles` | Bearer + Session ID | List circles the user is a member of (optional `?role=` filter) |
-| `POST` | `/circles` | Bearer + Session ID | Create a new circle (assigns teachers/supervisor; creator defaults to teacher if none selected) |
+| `POST` | `/circles` | Bearer + Session ID | Create a new circle (creator becomes its teacher; optional backup supervisor; other teachers join by accepting a named invitation) |
 | `GET` | `/circles/{circleId}` | Bearer + Session ID | Get circle details |
 | `PUT` | `/circles/{circleId}` | Bearer (teacher) | Update circle settings |
 | `DELETE` | `/circles/{circleId}` | Bearer (teacher) | Archive a circle |
 | `GET` | `/circles/{circleId}/members` | Bearer + Session ID | List circle members |
 | `DELETE` | `/circles/{circleId}/members/{userId}` | Bearer (teacher) | Remove a member from the circle |
-| `PUT` | `/circles/{circleId}/members/{userId}/role` | Bearer (teacher/supervisor) | Update another active member's role (student/supervisor/teacher) |
+| `PUT` | `/circles/{circleId}/members/{userId}/role` | Bearer (teacher/supervisor) | Change another active member's role to student or supervisor; becoming a teacher requires an accepted invitation |
 | `POST` | `/circles/join` | Bearer + Session ID | Join a circle using an invite code |
 
 ### Sessions
@@ -172,10 +172,10 @@ Standard HTTP semantics: `400` bad input · `401` unauthenticated · `403` forbi
 | Method | Path | Auth | Description |
 |--------|------|------|-------------|
 | `GET` | `/circles/{circleId}/sessions` | Bearer + Session ID | List sessions for a circle (paginated, optional `?status=` filter) |
-| `POST` | `/circles/{circleId}/sessions` | Bearer (teacher) | Create a new session |
-| `POST` | `/sessions/{sessionId}/start` | Bearer (teacher) | Start a session — ensures its media room and returns the teacher's `MediaConnection` |
+| `POST` | `/circles/{circleId}/sessions` | Bearer (teacher/supervisor) | Create a new session |
+| `POST` | `/sessions/{sessionId}/start` | Bearer (teacher/supervisor) | Start a session — ensures its media room and returns the caller's `MediaConnection` |
 | `POST` | `/sessions/{sessionId}/join` | Bearer (member) | Join an active session — returns the caller's `MediaConnection` |
-| `POST` | `/sessions/{sessionId}/end` | Bearer (teacher) | End a session |
+| `POST` | `/sessions/{sessionId}/end` | Bearer (teacher/supervisor) | End a session |
 | `POST` | `/realtime/tickets` | Bearer + Session ID | Issue a short-lived (60 s) ticket for authorized circle and session topics |
 
 ### Queue
@@ -206,7 +206,7 @@ Standard HTTP semantics: `400` bad input · `401` unauthenticated · `403` forbi
 | Method | Path | Auth | Description |
 |--------|------|------|-------------|
 | `GET` | `/circles/{circleId}/schedules` | Bearer + Session ID | List schedules for a circle |
-| `POST` | `/circles/{circleId}/schedules` | Bearer (teacher) | Create a recurring schedule entry |
+| `POST` | `/circles/{circleId}/schedules` | Bearer (teacher/supervisor) | Create a recurring schedule entry |
 
 ### Progress (F-007)
 

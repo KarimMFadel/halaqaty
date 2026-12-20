@@ -435,11 +435,11 @@ Step 5: Media Routing
 
 ### F-006: Schedule & Calendar
 
-**Priority:** P0 | **Status:** 🟡 Approved | **Phase:** 2
+**Priority:** P0 | **Status:** 🟢 Done† | **Phase:** 2
 
 #### Description
 
-Owns circle recurring schedules, one-off planned sessions, each member's combined local-time calendar, and durable attendance classification/correction. Active teachers and supervisors may schedule and cancel unstarted planned occurrences; only teachers correct attendance. Planned duration is 1–44,640 minutes (31 days), with no start-date or time-of-day scheduling cap. Attendance uses F-005 presence facts as evidence; joining a live session alone does not decide attendance. Push reminder delivery is owned by F-008. The approved F-006 product scope is recorded in [ADR-025](../../engineering/architecture/adr/ADR-025-schedule-policy-and-session-lifecycle-boundary.md) and [ADR-026](../../engineering/architecture/adr/ADR-026-schedule-occurrence-and-attendance-persistence.md).
+Owns circle recurring schedules, one-off planned sessions, each member's combined local-time calendar, and durable attendance classification/correction. Active teachers and supervisors may schedule and cancel unstarted planned occurrences and correct attendance, but never their own. Planned duration is 1–44,640 minutes (31 days), with no start-date or time-of-day scheduling cap. Attendance uses F-005 presence facts as evidence; joining a live session alone does not decide attendance. Push reminder delivery is owned by F-008. The approved F-006 product scope is recorded in [ADR-025](../../engineering/architecture/adr/ADR-025-schedule-policy-and-session-lifecycle-boundary.md) and [ADR-026](../../engineering/architecture/adr/ADR-026-schedule-occurrence-and-attendance-persistence.md).
 
 **Status — 🟢 Done (owner-directed administrative closure, 2026-09-30):**
 Karim directed the implemented F-006 feature to be marked Done. The recorded
@@ -463,7 +463,7 @@ exceptions are not represented as passed verification.
 - [ ] A circle can have multiple schedule entries (e.g., Sun + Wed)
 - [ ] Push notifications: configurable reminder intervals (1hr, 30min, 15min, 5min before session)
 - [ ] Attendance policy consumes F-005 `session_participant_presence` facts; it classifies attendance rather than treating a join as an automatic final status
-- [ ] Manual override: teacher or supervisor can mark Present / Late / Absent / Excused for any student (supervisor access approved 2026-12-19; implementation pending)
+- [ ] Manual override: teacher or supervisor can mark Present / Late / Absent / Excused for any student (supervisor access approved 2026-12-19)
 - [ ] Unified calendar: students in multiple circles see all sessions in one color-coded calendar view
 - [ ] Overlap detection: warn the acting teacher or supervisor about same- or cross-circle commitments without blocking their choice; show eligible students their own calendar overlap warnings without restricting participation
 - [ ] Planned-session lifecycle: F-005 `scheduled → active → ended` appears as Scheduled → Live → Completed; an authorized manager may separately cancel an unstarted planned occurrence. Cancelled occurrences cannot start or generate attendance; completed history remains intact
@@ -495,7 +495,7 @@ stateDiagram-v2
 
 **Priority:** P1 | **Status:** 🟡 Approved | **Phase:** 3
 
-> **Design decisions locked 2026-06-30.** See [F-007-SPEC.md](../../engineering/design/F-007-SPEC.md) for the full technical specification.
+> **Technical specification:** [F-007 spec](../../../specs/007-student-progress-tracking/spec.md), [plan](../../../specs/007-student-progress-tracking/plan.md), and [ADR-029](../../engineering/architecture/adr/ADR-029-student-progress-access-and-history.md).
 
 #### Description
 
@@ -983,13 +983,13 @@ All open questions from feature discussions, consolidated:
 | OQ-001 | Phone-only accounts (no email)? | F-001 | Decided | No phone-only accounts in MVP. Require email or social provider. Phone is supplementary verification only. |
 | OQ-002 | Teacher identity verification? | F-001 | Decided | Optional (not required in MVP) |
 | OQ-003 | Session token expiry policy? | F-001 | Decided | Firebase default 1hr auto-refresh. Backend enforces 30-day inactivity logout. |
-| OQ-004 | Co-teacher role distinct from supervisor? | F-002 | Decided | Deferred post-pilot. MVP uses teacher + supervisor only. No co-teacher role in MVP. |
+| OQ-004 | Co-teacher role distinct from supervisor? | F-002 | Decided | Deferred post-pilot. MVP uses teacher + supervisor only. No co-teacher role in MVP (PRD-4). |
 | OQ-005 | Cross-circle role combinations? | F-002 | Decided | Yes — roles are fully independent per circle. A user can be teacher in one circle and student in another. |
 | OQ-006 | Circle ownership transfer on account deletion? | F-002 | Decided | Circle is archived on teacher account deletion; members are notified. The manager must name one active supervisor per owned active circle in the deletion request. No automatic transfer. |
-| OQ-007 | Student "opt-out" of a round? | F-003 | Decided | Allowed for temporary issues with teacher/supervisor approval |
+| OQ-007 | Student "opt-out" of a round? | F-003 | Decided | Allowed. Needs teacher/supervisor approval by default; a manager may enable automatic approval for the session. |
 | OQ-008 | Per-student recitation timer? | F-003 | Decided | No timer in MVP. Teacher manages timing verbally. |
 | OQ-009 | Pre-set queue before session starts? | F-003 | Decided | Yes — teacher can pre-order the queue before starting the session. |
-| OQ-010 | Late-joining student added to current round? | F-003 | Decided | Added to end of current active round |
+| OQ-010 | Late-joining student added to current round? | F-003 | Decided | Configurable per session. Default: added to the end of the active round. |
 | OQ-011 | Double-queue per student per round? | F-003 | Decided | No. One position per student per round. Use sequential rounds for multiple recitations. |
 | OQ-012 | Announcement-only channels? | F-004 | Decided | No announcement channels in MVP. Use pinned messages for circle-wide announcements. |
 | OQ-013 | Voice message maximum length? | F-004 | Decided | Max 5 minutes (300 seconds). Max file size: 20 MB. |
@@ -1000,7 +1000,7 @@ All open questions from feature discussions, consolidated:
 | OQ-018 | Non-recurring (one-off) sessions? | F-006 | Decided | Yes — active teachers and supervisors can create one-off sessions not linked to a recurring schedule. |
 | OQ-019 | Timezone storage strategy? | F-006 | Decided | UTC stored in DB. IANA timezone string stored per user profile. All display in user's local timezone. |
 | OQ-020 | Student self-logging (outside sessions)? | F-007 | Decided | No in MVP. Progress records are generated from session-based recitations only. |
-| OQ-021 | Multiple passes on same section? | F-007 | Decided | Yes — each queue entry creates a new progress record. Full history of all passes is retained. |
+| OQ-021 | Multiple passes on same section? | F-007 | Decided | Yes — each completed turn creates a new progress record. Full history of all passes is retained. |
 | OQ-022 | Open-source vs licensed Mushaf text? | F-009 | Decided | Tanzil.net (CC BY 3.0, open-source). No licensing cost. |
 | OQ-023 | Audio recitation playback in Mushaf? | F-009 | Decided | No in MVP. Mushaf viewer is reading-only. Audio playback deferred to P2. |
 | OQ-024 | Auto-generated monthly reports via email? | F-011 | Decided | No in MVP. Manual PDF export only. |

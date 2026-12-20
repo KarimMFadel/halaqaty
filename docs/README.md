@@ -56,11 +56,6 @@ For engineers, architects, and technical leads.
 - **[API Documentation](./engineering/api-docs/)** — API reference & endpoints
 - **[Guides](./engineering/guides/)** — How-to guides & walkthroughs
 
-- **[Plan Review & Quality Audits](./plan_review/)** — Historical reviews and enhancement tracking
-  - [`ENHANCEMENT_TRACKER.md`](./plan_review/ENHANCEMENT_TRACKER.md) — Living list of all detected enhancements with priority, status, and amendment history
-  - [`project_plan_review.md`](./plan_review/project_plan_review.md) — Original A- plan review (23 findings, 18 resolved)
-  - [`docs_content_audit.md`](./plan_review/docs_content_audit.md) — Docs content audit (18 findings, D-01 through D-18)
-
 ---
 
 ## 🛠 Visualizations (Archify)
@@ -95,19 +90,14 @@ docs/
 │   ├── business/        ← Market analysis
 │   └── arabic/          ← Arabic translations
 │
-├── engineering/         ← Technical docs
-│   ├── architecture/    ← System design & ADRs
-│   ├── deployment/      ← Infrastructure
-│   ├── development/     ← Execution workflow & testing strategy
-│   ├── collaboration/   ← Agent coordination
-│   ├── system-design/   ← Runtime lifecycle flows
-│   ├── api-docs/        ← API auth flow & endpoint reference
-│   └── guides/          ← Troubleshooting & common tasks
-│
-└── plan_review/         ← Quality audits & enhancement tracking
-    ├── ENHANCEMENT_TRACKER.md   ← ⭐ Living enhancement tracker
-    ├── project_plan_review.md   ← Original A- plan review
-    └── docs_content_audit.md   ← Docs content audit
+└── engineering/         ← Technical docs
+    ├── architecture/    ← System design & ADRs
+    ├── deployment/      ← Infrastructure
+    ├── development/     ← Execution workflow & testing strategy
+    ├── collaboration/   ← Agent coordination
+    ├── system-design/   ← Runtime lifecycle flows
+    ├── api-docs/        ← API auth flow & endpoint reference
+    └── guides/          ← Troubleshooting & common tasks
 ```
 
 ## Abbreviation Glossary

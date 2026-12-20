@@ -251,7 +251,7 @@ Cross-Cutting: Offline Behavior
 **Entry:** Session Room → Queue panel → active student → "Complete"
 
 1. The teacher or supervisor sees the recitation rating panel:
-   - **Grade:** Excellent / Good / Acceptable / Needs Review / Repeat (optional unless the round requires it)
+   - **Grade:** Excellent / Good / Acceptable / Needs Review / Repeat (optional unless the round requires it). When the range covers several Surahs: a grade per Surah, or an overall grade that fills every Surah without its own grade (approved 2026-12-20, not built yet)
    - **Surah + Ayah range** (from Mushaf picker or manual entry)
    - **Notes** (optional, free text, max 500 chars)
 2. Tap **"Save & Advance"**.

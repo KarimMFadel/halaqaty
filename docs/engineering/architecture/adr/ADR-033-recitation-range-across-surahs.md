@@ -1,6 +1,6 @@
 # ADR-033: Recitation Range Across Surahs
 
-**Status:** Proposed. Karim decided the product rule on 2026-12-20. The design passed its attack review and is built, but not released. Karim's open points below are still open.
+**Status:** Proposed. Karim decided the product rule on 2026-12-20. The design passed its attack review and is built, but not released. Later the same day Karim replaced the single grade per turn with grades per Surah (see the [decision register](../../../management/product/MVP_DECISION_REGISTER.md)). The grading parts of this ADR, mainly decision points 4, 6, and 9, must be revised before it is accepted.
 **Date:** 2026-12-20
 **Decider:** Karim (product owner)
 
@@ -43,9 +43,9 @@ An F-003 round stores one `surah_id` with `from_ayah` and `to_ayah`, so a teache
 
 ## Open points (Karim)
 
-The lead session is asking these. Nothing above depends on them.
+The lead session is asking these. The first one changes the grading rules above.
 
-1. How one weak grade on a long range affects each Surah it covers, in the student's map and in the circle's weak-Surah insight. Until decided, the split carries the turn's grade, so either rule is a change to one condition. Recommended for the insight: count only turns inside one Surah.
+1. **Answered 2026-12-20:** grades are per Surah, so a weak grade affects only the Surahs that received it. Still to design: how Surah grades and an optional Juz grade are stored, corrected, and kept in history. Until that is built, the split carries the turn's single grade to every Surah.
 2. Whether a wrongly recorded range can be corrected later. Until decided, it cannot; a later correction would update the same row.
 3. That progress covers only what the student recited when they stop early.
 

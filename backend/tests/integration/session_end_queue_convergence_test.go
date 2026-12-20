@@ -128,6 +128,7 @@ func newSessionQueueConvergenceFixture(t *testing.T) *sessionQueueConvergenceFix
 	runMigrationFile(t, conn, ctx, migration019Up)
 	runMigrationFile(t, conn, ctx, "000023_queue_prompt_occurrences.up.sql")
 	runMigrationFile(t, conn, ctx, migration024Up)
+	runMigrationFile(t, conn, ctx, migration028Up)
 	conn.Release()
 
 	teacher := seedCompletionUser(t, pool, "teacher")
@@ -156,7 +157,7 @@ func newSessionQueueConvergenceFixture(t *testing.T) *sessionQueueConvergenceFix
 	roundSvc := queue.NewRoundService(queueRepo)
 	round, err := roundSvc.Prepare(ctx, queue.PrepareRoundInput{
 		SessionID: sessionID, Type: queue.RoundTypeRevision, SurahID: 1, FromAyah: 1, ToAyah: 7,
-		SurahAyahCount: 7, GradingRequired: true, CreatedBy: teacher, Preorder: students,
+		GradingRequired: true, CreatedBy: teacher, Preorder: students,
 	})
 	if err != nil {
 		t.Fatalf("prepare round: %v", err)
@@ -200,7 +201,7 @@ func TestSessionEnd_FinalizesNeverActivatedPreparedRounds(t *testing.T) {
 	roundSvc := queue.NewRoundService(f.repo)
 	prepared, err := roundSvc.Prepare(ctx, queue.PrepareRoundInput{
 		SessionID: f.session, Type: queue.RoundTypeRevision, SurahID: 1, FromAyah: 1, ToAyah: 7,
-		SurahAyahCount: 7, GradingRequired: true, CreatedBy: f.teacher,
+		GradingRequired: true, CreatedBy: f.teacher,
 	})
 	if err != nil {
 		t.Fatalf("prepare second round: %v", err)

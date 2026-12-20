@@ -134,31 +134,41 @@ func TestCanTransitionEntry(t *testing.T) {
 	}
 }
 
-// TestValidateQuranRange covers the injected-bounds range rules: surah
-// 1..114, from_ayah ≥ 1, from_ayah ≤ to_ayah, to_ayah ≤ injected ayah count.
-func TestValidateQuranRange(t *testing.T) {
+// TestQuranRangeValidate checks each end against its own Surah's Ayah count.
+func TestQuranRangeValidate(t *testing.T) {
+	end := func(surahID int) *int { return &surahID }
 	tests := []struct {
-		name                             string
-		surahID, fromAyah, toAyah, count int
-		wantErr                          bool
+		name    string
+		in      QuranRange
+		wantErr bool
 	}{
-		{name: "full surah Al-Fatiha", surahID: 1, fromAyah: 1, toAyah: 7, count: 7},
-		{name: "single ayah", surahID: 36, fromAyah: 1, toAyah: 1, count: 83},
-		{name: "last surah full", surahID: 114, fromAyah: 1, toAyah: 6, count: 6},
-		{name: "mid-range band", surahID: 2, fromAyah: 50, toAyah: 60, count: 286},
-		{name: "to equals count", surahID: 112, fromAyah: 1, toAyah: 4, count: 4},
-		{name: "surah id zero", surahID: 0, fromAyah: 1, toAyah: 1, count: 7, wantErr: true},
-		{name: "surah id above 114", surahID: 115, fromAyah: 1, toAyah: 1, count: 7, wantErr: true},
-		{name: "negative surah id", surahID: -3, fromAyah: 1, toAyah: 1, count: 7, wantErr: true},
-		{name: "from below one", surahID: 1, fromAyah: 0, toAyah: 3, count: 7, wantErr: true},
-		{name: "negative from", surahID: 1, fromAyah: -2, toAyah: 3, count: 7, wantErr: true},
-		{name: "from above to", surahID: 1, fromAyah: 5, toAyah: 4, count: 7, wantErr: true},
-		{name: "to above count", surahID: 1, fromAyah: 1, toAyah: 8, count: 7, wantErr: true},
-		{name: "single ayah above count", surahID: 18, fromAyah: 2, toAyah: 2, count: 1, wantErr: true},
+		{name: "full surah Al-Fatiha", in: QuranRange{SurahID: 1, FromAyah: 1, ToAyah: 7}},
+		{name: "single ayah", in: QuranRange{SurahID: 36, FromAyah: 1, ToAyah: 1}},
+		{name: "last surah full", in: QuranRange{SurahID: 114, FromAyah: 1, ToAyah: 6}},
+		{name: "mid-range band", in: QuranRange{SurahID: 2, FromAyah: 50, ToAyah: 60}},
+		{name: "surah id zero", in: QuranRange{SurahID: 0, FromAyah: 1, ToAyah: 1}, wantErr: true},
+		{name: "surah id above 114", in: QuranRange{SurahID: 115, FromAyah: 1, ToAyah: 1}, wantErr: true},
+		{name: "negative surah id", in: QuranRange{SurahID: -3, FromAyah: 1, ToAyah: 1}, wantErr: true},
+		{name: "from below one", in: QuranRange{SurahID: 1, FromAyah: 0, ToAyah: 3}, wantErr: true},
+		{name: "negative from", in: QuranRange{SurahID: 1, FromAyah: -2, ToAyah: 3}, wantErr: true},
+		{name: "from above to", in: QuranRange{SurahID: 1, FromAyah: 5, ToAyah: 4}, wantErr: true},
+		{name: "to above count", in: QuranRange{SurahID: 1, FromAyah: 1, ToAyah: 8}, wantErr: true},
+
+		{name: "whole Quran", in: QuranRange{SurahID: 1, FromAyah: 1, ToSurahID: end(114), ToAyah: 6}},
+		{name: "end ayah below start ayah", in: QuranRange{SurahID: 78, FromAyah: 30, ToSurahID: end(79), ToAyah: 20}},
+		{name: "last ayah to first ayah", in: QuranRange{SurahID: 78, FromAyah: 40, ToSurahID: end(79), ToAyah: 1}},
+		{name: "same surah twice", in: QuranRange{SurahID: 1, FromAyah: 1, ToSurahID: end(1), ToAyah: 7}},
+		{name: "same surah twice, from above to", in: QuranRange{SurahID: 1, FromAyah: 5, ToSurahID: end(1), ToAyah: 4}, wantErr: true},
+		{name: "start beyond its surah", in: QuranRange{SurahID: 78, FromAyah: 41, ToSurahID: end(79), ToAyah: 5}, wantErr: true},
+		{name: "end beyond its surah", in: QuranRange{SurahID: 2, FromAyah: 1, ToSurahID: end(3), ToAyah: 286}, wantErr: true},
+		{name: "end ayah zero", in: QuranRange{SurahID: 78, FromAyah: 1, ToSurahID: end(79), ToAyah: 0}, wantErr: true},
+		{name: "end surah before start", in: QuranRange{SurahID: 79, FromAyah: 1, ToSurahID: end(78), ToAyah: 5}, wantErr: true},
+		{name: "end surah zero", in: QuranRange{SurahID: 79, FromAyah: 1, ToSurahID: end(0), ToAyah: 5}, wantErr: true},
+		{name: "end surah above 114", in: QuranRange{SurahID: 79, FromAyah: 1, ToSurahID: end(115), ToAyah: 1}, wantErr: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			err := ValidateQuranRange(tt.surahID, tt.fromAyah, tt.toAyah, tt.count)
+			err := tt.in.Validate()
 			if !tt.wantErr {
 				if err != nil {
 					t.Fatalf("valid range rejected: %v", err)

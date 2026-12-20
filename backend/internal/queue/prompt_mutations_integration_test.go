@@ -64,7 +64,7 @@ func TestOccurrenceCompletionKeepsNextAndSkipReplacesIt(t *testing.T) {
 		t.Fatal(err)
 	}
 	grade := GradeExcellent
-	if _, err = turns.Complete(ctx, started.ID, started.Version, f.teacher, &grade, nil); err != nil {
+	if _, err = turns.Complete(ctx, started.ID, started.Version, f.teacher, &grade, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	same, _ := activePrompt(t, f.repo, f.round.ID)
@@ -145,7 +145,7 @@ func TestOccurrenceResetActivationFailurePreservesFirstTransaction(t *testing.T)
 		t.Fatal(err)
 	}
 	rounds := NewRoundService(f.repo)
-	_, err = rounds.Reset(ctx, PrepareRoundInput{SessionID: f.session, Type: RoundTypeRevision, SurahID: 1, FromAyah: 1, ToAyah: 7, SurahAyahCount: 7, CreatedBy: f.teacher})
+	_, err = rounds.Reset(ctx, PrepareRoundInput{SessionID: f.session, Type: RoundTypeRevision, SurahID: 1, FromAyah: 1, ToAyah: 7, CreatedBy: f.teacher})
 	if err == nil {
 		t.Fatal("expected activation failure")
 	}

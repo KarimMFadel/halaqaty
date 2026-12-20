@@ -108,6 +108,7 @@ const (
 	FieldSurahID              = "surah_id"
 	FieldFromAyah             = "from_ayah"
 	FieldToAyah               = "to_ayah"
+	FieldRecitedRange         = "recited_range"
 	FieldGradingRequired      = "grading_required"
 	FieldOrderedIDs           = "ordered_ids"
 	FieldNewPosition          = "new_position"

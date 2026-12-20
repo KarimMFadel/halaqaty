@@ -18,7 +18,7 @@ import (
 func resetTestInput(sessionID, teacher string) queue.PrepareRoundInput {
 	return queue.PrepareRoundInput{
 		SessionID: sessionID, Type: queue.RoundTypeOldRevision, SurahID: 2,
-		FromAyah: 1, ToAyah: 10, SurahAyahCount: 286, GradingRequired: true, CreatedBy: teacher,
+		FromAyah: 1, ToAyah: 10, GradingRequired: true, CreatedBy: teacher,
 	}
 }
 
@@ -91,7 +91,7 @@ func TestRecitationQueueResetHistory_MarkUnfinishedSkippedPreservesHistory(t *te
 	// History immutability: no operation can mutate the finalized round's
 	// entries (no reused positions or states).
 	turns := queue.NewTurnService(f.repo)
-	_, err = turns.Complete(ctx, reciting.ID, reciting.Version, f.teacher, nil, nil)
+	_, err = turns.Complete(ctx, reciting.ID, reciting.Version, f.teacher, nil, nil, nil)
 	if !queueErrorIs(err, queue.QueueErrorCodeRoundFinalized) {
 		t.Fatalf("complete on finalized round error = %v, want round_finalized", err)
 	}

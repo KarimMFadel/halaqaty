@@ -124,7 +124,6 @@ A quick reference for the abbreviations used in this repository:
 | WAU | Weekly Active Users | Weekly recurring usage |
 | MAU | Monthly Active Users | Monthly recurring usage |
 | JTBD | Jobs To Be Done | User goals/tasks the product must solve |
-| B2B | Business to Business | Institution-facing business model |
 | P0 / P1 / P2 / P3 | Priority levels | Launch-now to future backlog |
 | OQ | Open Question | Unresolved product decision |
 | DD | Design Decision | Documented technical/product decision |

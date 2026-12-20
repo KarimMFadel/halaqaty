@@ -699,7 +699,7 @@ jobs:
 | Phase 3 (Months 10–18) | 500–5,000 | $100–200 | Kubernetes cluster |
 | Phase 4 (Month 18+) | 5,000+ | $500–2,000+ | AWS/GCP multi-region |
 
-**Revenue breakeven target:** 100 paying teachers at $5/month = $500/month (covers Phase 3 infrastructure)
+**Funding:** Halaqaty is non-profit and has no paid tiers. Donations may cover these costs if it grows ([ADR-036](../architecture/adr/ADR-036-non-profit-funding.md)).
 
 ---
 

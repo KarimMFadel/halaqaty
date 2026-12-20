@@ -54,6 +54,7 @@ The `adr/` subdirectory records the key architectural decisions made for Halaqat
 | [ADR-032](adr/ADR-032-defer-feature-flags.md) | Defer the Feature Flag Mechanism | Accepted | 2026-12-20 |
 | [ADR-033](adr/ADR-033-recitation-range-across-surahs.md) | Recitation Range Across Surahs | Proposed | 2026-12-20 |
 | [ADR-034](adr/ADR-034-grading-level-and-surah-grades.md) | Grading Level and Surah Grades | Proposed | 2026-12-20 |
+| [ADR-036](adr/ADR-036-non-profit-funding.md) | Non-Profit Project, No Paid Tiers | Accepted | 2026-12-20 |
 
 ---
 

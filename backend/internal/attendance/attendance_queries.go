@@ -22,6 +22,7 @@ SELECT $1::uuid, cm.user_id, 'start_snapshot'
 FROM sessions s
 JOIN circles c ON c.id = s.circle_id AND NOT c.is_archived
 JOIN circle_members cm ON cm.circle_id = s.circle_id AND cm.role = 'student'
+JOIN users u ON u.id = cm.user_id AND u.deleted_at IS NULL
 WHERE s.id = $1::uuid AND s.status = 'scheduled' AND s.actual_start IS NULL
 ON CONFLICT (session_id, user_id) DO NOTHING
 `

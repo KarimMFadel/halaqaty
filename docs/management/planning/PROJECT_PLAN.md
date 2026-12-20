@@ -67,15 +67,15 @@ See [ARCHITECTURE.md](../../engineering/architecture/ARCHITECTURE.md) for the co
 | **Beta** | Month 4–6 | Google Play (Open Beta) + Apple TestFlight | 50–200 early adopters |
 | **iOS Public** | Month 6–8 | Apple App Store | Full iOS launch |
 | **Web** | Month 8–12 | Flutter Web (Progressive Web App) | Desktop users, institutions |
-| **Institutional** | Month 12+ | B2B outreach | Quran schools and centers |
+| **Institutional** | Month 12+ | Outreach to institutions | Quran schools and centers |
 
 **Note on iOS:** Apple Sign-In is **mandatory** when Google Sign-In is offered on iOS. This will be implemented from the start.
 
 ---
 
-## 7. Business Model
+## 7. Funding Model
 
-> **Migrated:** Business model and pricing tiers have been moved to [`product/PRD.md §9`](../product/PRD.md#9-pricing-and-business-model-future).
+> Halaqaty is charitable and non-profit. See [`product/PRD.md §9`](../product/PRD.md#9-funding-model).
 
 ---
 
@@ -104,7 +104,7 @@ See [ARCHITECTURE.md](../../engineering/architecture/ARCHITECTURE.md) for the co
 |-----------|----------|-----------------|---------------|
 | M1 (Month 3) | Any P0 feature fails UAT | Karim + PM | Day before expected ship |
 | M2 (Month 6) | MAT < 5 pilot teachers OR error rate > 2% | Karim + PM | End of Month 5 |
-| M3 (Month 9) | WAU/MAU < 30% OR paywall not approved | Karim + PM | End of Month 8 |
+| M3 (Month 9) | WAU/MAU < 30% | Karim + PM | End of Month 8 |
 | M4 (Month 12) | MAT < 150 OR churn > 20% | CEO + PM | End of Month 11 |
 
 If any milestone is deferred, the subsequent timeline compresses by 50% (e.g., M1 → M1+1, M2 → M3, M3 → M4) or goals are renegotiated with stakeholders.

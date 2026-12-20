@@ -101,7 +101,7 @@ func parse(content []byte) ([]int, []ayah, error) {
 	if start := &source.RubStarts[correctedRub-1]; *start == fileStart {
 		*start = mushafStart
 	} else {
-		return nil, nil, fmt.Errorf("Rub' %d starts at %d:%d, so the correction does not apply", correctedRub, start.Surah, start.Number)
+		return nil, nil, fmt.Errorf("the source starts Rub' %d at %d:%d, so the correction does not apply", correctedRub, start.Surah, start.Number)
 	}
 	ayahCounts := make([]int, len(source.Surahs))
 	for i, surah := range source.Surahs {

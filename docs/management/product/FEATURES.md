@@ -892,11 +892,10 @@ The most significant long-term business feature. Enables Quran memorization inst
 - Custom branding (logo, color scheme, custom subdomain: `al-noor.halaqaty.app`)
 - Academic year management (terms, exams, final assessments)
 - Institution-level certificate templates
-- Billing: institution pays per teacher (B2B model)
 
 #### Business Impact
 
-This single feature could generate more revenue than all individual subscriptions combined, while serving the organizations that most need a solution.
+Serves the organizations that most need a solution. It is not for profit (see [PRD section 9](PRD.md#9-funding-model)).
 
 ---
 

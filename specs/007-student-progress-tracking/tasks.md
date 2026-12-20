@@ -123,6 +123,7 @@
 
 - [X] T064 Check logs, push text, and notification rows for names, grades, notes, and reasons
   - Evidence: no leak found. `backend/tests/integration/progress_private_text_test.go` also covers error bodies and live events. Metrics accept only fixed categories and numbers.
+- [X] Follow-up to T064 from the 2026-12-20 review: registration and sign-in audit entries hold no email or device name; unstorable correction reasons return `422`; unexpected attendance errors log their cause without the reason; people whose account was closed, or who were removed from a session, are disconnected if they reconnect with an old media credential; changing and starting a one-off session no longer deadlock.
 - [ ] T065 Run quickstart.md end to end, in Arabic and English, with large text and a screen reader
 - [ ] T066 Run every gate in `AGENTS.md`, including the full mobile integration suite; record skipped checks
 - [ ] T067 Attack review of the remaining phases; then Karim's deep review of access, excuse privacy, supervisor correction, and account closure

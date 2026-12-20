@@ -103,7 +103,7 @@ sequenceDiagram
 
     C->>WS: WSS wss://api.halaqaty.app/ws?token=<ws_token>
     WS->>DB: validate ticket and revalidate subscriptions
-    DB-->>WS: circle topics; session topics after authorized join
+    DB-->>WS: circle topics, session topics after authorized join
     WS-->>C: connection upgraded ✓
     Note over WS: client registered in Hub rooms<br/>(circle IDs, session IDs)
 
@@ -288,18 +288,18 @@ sequenceDiagram
 
     Note over T,S: Step 1 — Teacher starts session
     T->>API: POST /sessions/{id}/start
-    API->>DB: Lock session; verify scheduled or active replay
+    API->>DB: Lock session, verify scheduled or active replay
     DB-->>API: Session remains non-joinable while provisioning
     API->>Media: EnsureRoom(session_id)
     Media->>LK: CreateRoom(adapter room ref)
     LK-->>Media: room created ✓
     Media-->>API: room ready
     API->>DB: CAS status='active', media_room_ref=ref
-    Note right of API: Activation failure closes the orphan; reconciler repairs crash windows
+    Note right of API: Activation failure closes the orphan, reconciler repairs crash windows
     API-->>T: { session, media_connection [teacher permissions] }
     T->>LK: LiveKitMediaSession.connect(endpoint, credential)
     LK-->>T: Connected ✓ (WebRTC handshake)
-    API--)S: WS session.started { session_id, circle_id } (notification only; no credentials)
+    API--)S: WS session.started { session_id, circle_id } (notification only, no credentials)
 
     Note over T,S: Step 2 — Student joins
     S->>API: POST /sessions/{id}/join
@@ -313,16 +313,16 @@ sequenceDiagram
     LK-->>S: Connected ✓ (publishes/subscribes to audio streams)
 
     Note over T,S: Step 3 — Student's turn (manager advances then starts)
-    T->>API: POST /sessions/{id}/queue/rounds\n{ round_type, surah_id, from_ayah, to_ayah, grading_required }
+    T->>API: POST /sessions/{id}/queue/rounds<br/>{ round_type, surah_id, from_ayah, to_ayah, grading_required }
     API->>DB: INSERT recitation_queue + entries
     T->>API: POST /sessions/{id}/queue/advance
-    T->>API: PUT /sessions/{id}/queue/entries/{id}/status\n{ status: "reciting", expected_entry_version }
+    T->>API: PUT /sessions/{id}/queue/entries/{id}/status<br/>{ status: "reciting", expected_entry_version }
     API--)S: WS queue.your_turn { queue_entry_id, surah_id, from_ayah, to_ayah }
     S->>LK: publishAudioTrack() [48kbps Opus]
     LK-->>T: receives student audio stream ✓
 
     Note over T,S: Step 4 — Turn ends and completion is recorded atomically
-    T->>API: PUT /sessions/{id}/queue/entries/{id}/status\n{ status: "completed", grade: "excellent", expected_entry_version }
+    T->>API: PUT /sessions/{id}/queue/entries/{id}/status<br/>{ status: "completed", grade: "excellent", expected_entry_version }
     API->>DB: UPDATE entry + INSERT one memorization_progress
     API--)S: WS queue.entry_updated { new_status: completed }
     API--)T: WS queue.grade_submitted { grade, student_id }
@@ -354,7 +354,7 @@ sequenceDiagram
     App->>API: POST /sessions/{id}/start
     API->>DB: verify role = teacher in circle_members
     API->>Adapter: IssueConnection(teacher permissions)
-    Adapter->>LK: GenerateToken(uid, RoomAdmin=true,\nCanPublish=true, CanPublishVideo=false)
+    Adapter->>LK: GenerateToken(uid, RoomAdmin=true,<br/>CanPublish=true, CanPublishVideo=false)
     LK-->>Adapter: identity-specific token
     Adapter-->>API: MediaConnection
     API-->>App: { media_connection }
@@ -365,14 +365,14 @@ sequenceDiagram
     App->>API: POST /sessions/{id}/join
     API->>DB: verify role = student/supervisor in circle_members
     API->>Adapter: IssueConnection(student audio permissions)
-    Adapter->>LK: GenerateToken(uid, RoomAdmin=false,\nCanPublish=true, CanPublishVideo=false)
+    Adapter->>LK: GenerateToken(uid, RoomAdmin=false,<br/>CanPublish=true, CanPublishVideo=false)
     LK-->>Adapter: identity-specific token
     Adapter-->>API: MediaConnection
     API-->>App: { media_connection }
     App->>Mobile: connect(media_connection)
     Mobile->>LK: room.connect(endpoint, credential) — audio publish enabled ✓
 
-    Note over App,LK: F-003 queue states communicate voluntary order only;
+    Note over App,LK: F-003 queue states communicate voluntary order only
     Note over App,LK: explicit F-005 moderator actions handle exceptional cases
 ```
 
@@ -556,15 +556,15 @@ stateDiagram-v2
     reciting --> completed : Manager completes turn
     waiting --> skipped : Manager skips student
     reciting --> skipped : Manager skips student
-    waiting --> opted_out : Student opts out\n(per session approval policy)
+    waiting --> opted_out : Student opts out<br/>(per session approval policy)
     reciting --> opted_out : Student opts out
 
     completed --> [*]
     skipped --> [*]
     opted_out --> [*]
 
-    note right of reciting : Only ONE entry\ncan be 'reciting'\nper round at a time
-    note right of completed : grade optional unless\nthe round requires it\n(excellent · good · acceptable\nneeds_review · repeat)
+    note right of reciting : Only ONE entry<br/>can be 'reciting'<br/>per round at a time
+    note right of completed : grade optional unless<br/>the round requires it<br/>(excellent · good · acceptable<br/>needs_review · repeat)
 ```
 
 #### Session Lifecycle State Machine
@@ -572,16 +572,16 @@ stateDiagram-v2
 ```mermaid
 stateDiagram-v2
     direction LR
-    [*] --> scheduled : POST /circles/{id}/sessions\n(teacher or supervisor; ad-hoc F-005 only)
+    [*] --> scheduled : POST /circles/{id}/sessions<br/>(teacher or supervisor, ad-hoc F-005 only)
 
-    scheduled --> active : POST /sessions/{id}/start\n(teacher or supervisor)\nMedia room ready via adapter\nWS → session.started broadcast
+    scheduled --> active : POST /sessions/{id}/start<br/>(teacher or supervisor)<br/>Media room ready via adapter<br/>WS → session.started broadcast
 
-    active --> ended : POST /sessions/{id}/end\n(teacher or supervisor, or automatic timeout)\nMedia room closed via adapter\nWS → session.ended broadcast
+    active --> ended : POST /sessions/{id}/end<br/>(teacher or supervisor, or automatic timeout)<br/>Media room closed via adapter<br/>WS → session.ended broadcast
 
     ended --> [*]
 
-    note right of scheduled : Session stored in DB\nNo ready media room yet\nQueue rounds not yet possible
-    note right of active : Queue rounds active\nWS events flowing\nF-005 presence tracked; F-006 attendance separate
+    note right of scheduled : Session stored in DB<br/>No ready media room yet<br/>Queue rounds not yet possible
+    note right of active : Queue rounds active<br/>WS events flowing<br/>F-005 presence tracked, F-006 attendance separate
 ```
 
 ### 4.1 Entity-Relationship Diagram
@@ -691,7 +691,7 @@ erDiagram
         varchar idempotency_key UK
         text content
         varchar message_type
-        uuid upload_id FK-UK
+        uuid upload_id FK, UK
         uuid reply_to_id FK
         bool is_pinned
         uuid pinned_by FK
@@ -736,7 +736,7 @@ erDiagram
         uuid student_id FK
         uuid circle_id FK
         uuid session_id FK
-        uuid queue_entry_id FK-UK
+        uuid queue_entry_id FK, UK
         int surah_id FK
         int from_ayah
         int to_ayah
@@ -1620,19 +1620,19 @@ sequenceDiagram
     U->>App: Sign in (Google / Apple / Email)
     App->>FB: signInWith(provider)
     FB-->>App: Firebase ID Token (JWT, 1hr expiry)
-    App->>API: POST /auth/register { display_name }\n[Authorization: Bearer firebase_jwt]
+    App->>API: POST /auth/register { display_name }<br/>[Authorization: Bearer firebase_jwt]
     API->>FB: VerifyIDToken(jwt) → uid ✓
     API->>DB: INSERT users + user_sessions (firebase_uid, display_name, ...)
     API-->>App: { user, session_id, expires_at }
 
     Note over U,DB: Phase 2 — Authorization (per-circle role check)
-    App->>API: GET /circles/{id}\n[Authorization: Bearer firebase_jwt; X-Halaqaty-Session-ID]
+    App->>API: GET /circles/{id}<br/>[Authorization: Bearer firebase_jwt, X-Halaqaty-Session-ID]
     API->>FB: VerifyIDToken(jwt) → uid ✓
-    API->>DB: SELECT role FROM circle_members\nWHERE circle_id=$1 AND user_id=$2
+    API->>DB: SELECT role FROM circle_members<br/>WHERE circle_id=$1 AND user_id=$2
     DB-->>API: role = "teacher"
     API-->>App: 200 Circle { ... }
 
-    Note over API,DB: ⚠️ No Firebase custom claims for authz.\nAll roles are per-circle from circle_members.\nRole changes take effect immediately — no cache delay.
+    Note over API,DB: ⚠️ No Firebase custom claims for authz.<br/>All roles are per-circle from circle_members.<br/>Role changes take effect immediately — no cache delay.
 ```
 
 ### 6.3 Media Room Security (MVP LiveKit)

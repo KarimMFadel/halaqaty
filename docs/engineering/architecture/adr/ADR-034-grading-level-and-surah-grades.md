@@ -25,16 +25,20 @@ After [ADR-033](ADR-033-recitation-range-across-surahs.md), a turn may cover sev
 4. **Required grades.** When the round requires a grade, every recited Surah must have a result. The turn's grade may be null if every Surah has its own.
 5. **Corrections.** The correction policy and `recitation_grade_changes` still apply. That table gains a nullable `surah_id`, null for the whole turn, so each changed or removed Surah grade leaves its old and new values, who changed it, and when. Saving a new grade for everything recited removes the Surah grades of that turn; the form warns first. It never changes another turn's grades.
 6. **Preliminary grade.** It is calculated when reading, not stored: a Surah's result is preliminary while the student's recorded coverage of that Surah is below 100%. The app shows it with the recited Ayahs, for example "Good, preliminary, 10 of 19 Ayahs".
-7. **Reading.** `recitation_parts` uses the Surah's own grade, otherwise the turn's. The map, Surah detail, and weak-Surah insight then follow without other rules. Recitation counts stay one per turn.
+7. **Reading.** `recitation_parts` uses the Surah's own grade, otherwise the turn's. The Surah detail follows from that; the insight also needs the open point below. Recitation counts stay one per turn.
 8. **Access.** Surah grades follow the turn's grade everywhere: queue visibility, the student's own view, and former staff, for whom any later change to the turn hides all of its grades.
 9. **Contract.** Completion and correction accept an optional `surah_grades` list, and the turn and the recitation return it. Omitted means unchanged, so an older app cannot erase Surah grades; an empty list clears them. A list is refused when the range stays in one Surah, where the turn's grade is enough. Events keep carrying only the turn's grade; clients re-fetch the rest.
 10. **Juz and Hizb choices need the division boundaries** (T058). Until they are loaded, the form offers everything recited and selected Surahs, which already cover a round of exactly one Juz or Hizb.
 
 The migration takes the next free number. Its down migration refuses to run while Surah grades exist, because the old schema cannot hold them.
 
+## Surah status
+
+Karim decided on 2026-12-20 that a grade never sets a Surah's status to "needs revision"; only a current teacher's assessment does. So a Surah finished over several turns with different grades needs no combined grade: each grade stays on its recitation, the Surah shows its coverage, and at 100% the app suggests an assessment. The change is one condition in `surahStatus` (`backend/internal/progress/calculations.go`) and does not depend on the new table.
+
 ## Open point (Karim)
 
-**Finishing a Surah over several turns with different grades.** Recommended: the latest recitation gives the Surah's current grade, as approved on 2026-12-19; earlier grades stay in its history, and at 100% coverage the app suggests that the teacher assess the whole Surah. The weakness is that an earlier weak part stops showing on the map after a better later turn. The alternative is that the Surah stays "needs review" until the weak part is recited again, which is more exact but needs tracking per Ayah range.
+Whether a weak grade given once for a larger part counts for each of its Surahs in the circle's weak-Surah insight. Recommended: no. Count a weak grade only when the grader graded that Surah itself, or when the turn stayed in one Surah.
 
 ## Alternatives considered
 

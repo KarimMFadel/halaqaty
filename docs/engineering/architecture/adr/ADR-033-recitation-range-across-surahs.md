@@ -45,8 +45,8 @@ An F-003 round stores one `surah_id` with `from_ayah` and `to_ayah`, so a teache
 
 The lead session is asking these. The first one changes the grading rules above.
 
-1. **Answered 2026-12-20:** the grader chooses the level, the choice is recorded, and progress is counted per Surah, so a weak grade on one Surah does not affect the others. A partly recited Surah gets a preliminary grade. The design is in [ADR-034](ADR-034-grading-level-and-surah-grades.md). Until that is built, the split carries the turn's single grade to every Surah.
-2. Whether a wrongly recorded range can be corrected later. Until decided, it cannot; a later correction would update the same row.
+1. **Answered 2026-12-20:** the grader chooses the level, the choice is recorded, and progress is counted per Surah, so a weak grade on one Surah does not affect the others. No grade marks a Surah as needing revision; only a teacher does. A partly recited Surah gets a preliminary grade. The design is in [ADR-034](ADR-034-grading-level-and-surah-grades.md). Until that is built, the split carries the turn's single grade to every Surah.
+2. **Answered 2026-12-20:** correcting a wrongly recorded range is deferred; a later correction would update the same row.
 3. That progress covers only what the student recited when they stop early.
 
 ## Alternatives considered

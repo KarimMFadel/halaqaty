@@ -224,6 +224,8 @@ progress/practice record result; skip and approved opt-out must result in none.
   managers control rounds via prepare, reset, and the existing operations.
   Each round MUST have a number, one of `new_memorization`, `revision`,
   `old_revision`, or `test`, a Surah, an Ayah range, and a grading requirement.
+  **Amended 2026-12-20 (Karim):** the range may end in a later Surah; see XF-007
+  in the F-007 specification.
 - **FR-002**: A round MUST create one durable queue position per eligible
   student selected by the session's population policy. The default
   `present_at_activation` policy includes currently present active student

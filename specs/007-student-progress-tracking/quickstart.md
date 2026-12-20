@@ -75,7 +75,7 @@ The checks below have not been run end to end (T065).
 | 52 | New memorization and revision on the same day | Two separate recitations |
 | 53 | New student with no records | 114 Surahs, all not started; clear empty states |
 | 54 | A Juz spanning several Surahs, partly recited | Right coverage in the app for the student and the teacher |
-| 55 | Teacher chooses Juz Amma in the round form; then divisions fail to load | Surah ranges listed and fields filled; manual entry still works |
+| 55 | Teacher chooses Juz Amma in the round form; then divisions fail to load | Both ends filled in one tap, An-Naba 1 to An-Nas 6; manual entry still works |
 | 56 | Student who joined after a teacher left | That teacher sees neither the name nor the record |
 | 57 | Grade notice opened from a push and from the in-app list | Both open the recitation; a missing one shows a clear message |
 | 58 | Find a recent recitation and its grade from My Progress | At most three actions |
@@ -90,6 +90,10 @@ The checks below have not been run end to end (T065).
 | 67 | Student taps Turn on microphone, or Not now, or ignores it | Opens; closes; closes after 20 seconds. The queue never changes |
 | 68 | Two managers ask the same student within 15 seconds | Second gets `429`; one banner |
 | 69 | Student calls the route, or a manager targets themselves, someone absent, or an ended session | `403`, `422`, `404`, `409`; nothing is sent |
+| 70 | Juz Amma as one round, completed with one grade | One recitation in history and counts; every Surah in it gains full coverage |
+| 71 | Same round, but the student stops at An-Nazi'at 20 | History shows An-Naba 1 to An-Nazi'at 20; later Surahs gain no coverage |
+| 72 | End before the start, an Ayah beyond its Surah, or a recorded end outside the round | `422`; nothing is saved |
+| 73 | Division picker open with the microphone on | The microphone button stays visible and works |
 | 70 | Banner in Arabic and English, large text, reduced motion, screen reader, and with chat open | Readable and announced once; no motion when reduced |
 
 ## Access matrix

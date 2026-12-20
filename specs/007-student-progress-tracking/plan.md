@@ -6,13 +6,13 @@
 
 Show students their attendance, recitations, and Quran progress, and let circle staff review it. F-003 recitations and F-006 attendance remain the sources of truth. F-007 adds the missing history (staff periods, grade changes, memorization assessments), private excuse requests, Quran divisions, and live read queries. It also delivers the F-006, F-008, and F-001 changes it depends on, and one independent F-005 correction: microphones start off and only their owner can open them (XF-005). Managers can ask someone to speak instead (XF-006).
 
-**Status:** Design complete; no code exists. [ADR-029](../../docs/engineering/architecture/adr/ADR-029-student-progress-access-and-history.md) is accepted (Karim, 2026-12-19).
+**Status:** Design complete; no code exists. [ADR-029](../../docs/engineering/architecture/adr/ADR-029-student-progress-access-and-history.md) is accepted (Karim, 2026-12-19). [ADR-033](../../docs/engineering/architecture/adr/ADR-033-recitation-range-across-surahs.md) (ranges across Surahs, added 2026-12-20) is proposed and needs its attack review before code.
 
 ## Technical Context
 
 - **Language/Version**: Go 1.26; Flutter/Dart on the repository's pinned CI image
 - **Dependencies**: existing pgx, Riverpod, go_router, and dio; nothing new
-- **Storage**: PostgreSQL; migrations `000025`–`000027`, after F-003's `000024`
+- **Storage**: PostgreSQL; migrations `000025`–`000028`, after F-003's `000024`
 - **Testing**: Go unit, contract, and integration; Flutter unit, widget, and integration
 - **Platform**: existing Go service and Flutter app, Arabic RTL first
 - **Performance**: each endpoint within 500 ms for a student with 500 recitations (FEATURES AC-027)
@@ -26,7 +26,7 @@ Show students their attendance, recitations, and Quran progress, and let circle 
 | Spec-first and approved scope | Pass: clarifications complete on 2026-12-19 | Pass |
 | Stack | Pass | Pass: no new dependency or service |
 | Authorization from PostgreSQL, per circle | Required | Pass: one scope resolver reads `circle_members` and `circle_staff_periods` |
-| Schema change needs an ADR | Required | Pass: ADR-029 is accepted |
+| Schema change needs an ADR | Required | ADR-029 is accepted; ADR-033 is proposed and blocks phase 6b |
 | Contract before code | Required | Pass: [proposal](contracts/progress.openapi.yaml); the first task merges it into `docs/contracts/openapi.yaml` |
 | Test-first, ≥80% Go coverage | Required | Planned below |
 | YAGNI | Required | Pass: no cache, job, view, or chart library |
@@ -42,7 +42,7 @@ Show students their attendance, recitations, and Quran progress, and let circle 
 7. **Excuses.** Add them to `backend/internal/attendance/`. An effective decision appends an attendance correction. The first finalization applies earlier approvals; repeated passes never do. A student can edit a pending reason and can answer a rejection with a new explanation. Calendar items gain the caller's role and excuse status, so only students see the action.
 8. **Supervisor correction.** Allow the `supervisor` role in `CorrectAttendance` and show the existing dialog to supervisors, including the role check at `circle_detail_screen.dart:133`. Attendance rows must return `display_name`: today names come only from a joined live room, so an ended session opened from the circle reads "Member 1". Ended session tiles also show their date.
 9. **Notifications.** Create both excuse types inside the source transaction. Wire the type catalog, dispatch eligibility, and mobile routing listed in [cross-feature-changes.md](contracts/cross-feature-changes.md). Opening a `grade_posted` notification now leads to its recitation, from a push and from the in-app list, through one shared destination resolver.
-10. **Divisions.** Seed verified Tanzil metadata. The round form gains a Juz/Hizb/Rub' picker that fills Surah and Ayah fields. Adjacent segments in one Surah show as one range; a division spanning Surahs lists one range per Surah, and the teacher picks one per round. Manual entry keeps working if divisions fail to load.
+10. **Divisions.** Seed verified Tanzil metadata. The round form gains a Juz/Hizb/Rub' picker that fills the start and end fields with the whole division, also across Surahs (design item 13). Manual entry keeps working if divisions fail to load.
 11. **Microphone (XF-005).** Today `livekit_media_session.dart` opens the microphone on connect, participants have no control of their own, and an unmute route exists although no screen offers it. Stop opening the microphone on connect, expose the local microphone state through the neutral `MediaSession`, and add the participant toggle. Remove unmuting others completely: the REST route and its contract entries, `UnmuteParticipant` in the service, gateway, and LiveKit adapter, and the mobile client and controller methods, with their tests. Keep manager mute, publish permission, and the queue as they are. Never enable LiveKit's `enable_remote_unmute`, so the media server also refuses it.
     - **Opening:** publish the first track only when the participant taps. Never publish a muted track on entry.
     - **Recitation audio:** the SDK defaults turn on noise suppression, echo cancellation, and gain control, against constitution section V. Turn off every processing option in the adapter's capture options, including voice isolation and typing-noise detection, and set Opus to at least 48 kbps explicitly. On Android this may not be enough: `LiveKitClient.initialize(bypassVoiceProcessing: true)` selects the plain microphone source, must run before WebRTC starts, and changes capture to stereo. Compare both on real Android and iOS devices before choosing, and keep the call in the adapter file. Add no setting for it; processing inside a headset or phone is the owner's responsibility. Compare speakerphone and headset on real devices, and report echo to Karim instead of turning processing back on.
@@ -55,6 +55,11 @@ Show students their attendance, recitations, and Quran progress, and let circle 
     - **Participant:** a banner over the room, and over chat opened from it: "المعلم يطلب منك التحدث" / "The teacher is asking you to speak", or the supervisor wording. Buttons: "فتح الميكروفون" / "Turn on microphone" and "ليس الآن" / "Not now". Opening uses the normal microphone action, including its permission steps. If the microphone is already on, the banner only informs. It closes after 20 seconds, or when the session ends.
     - **Look:** a soft pulse, still when the device asks for reduced motion, with one screen-reader announcement and no sound, so a recitation is not disturbed.
     - **Manager:** "اطلب منه التحدث" / "Ask to speak" on each participant row, then "تم إرسال الطلب" / "Request sent" while it is limited. It does not claim that the person saw it.
+13. **Ranges across Surahs (XF-007).** Follow [ADR-033](../../docs/engineering/architecture/adr/ADR-033-recitation-range-across-surahs.md): add a nullable `to_surah_id` to rounds and progress rows, keep one progress row and one grade per turn, and split a range by Surah only when reading. `Complete` accepts an optional recorded end inside the round's range.
+    - **Round form:** start Surah and Ayah, end Surah and Ayah. Choosing a Surah fills its whole range. The picker fills both ends in one tap; the per-Surah choice inside a division is removed.
+    - **Completing a turn:** the end is prefilled with the round's end, so nothing extra is needed when the student finishes. The teacher changes it only when the student stopped earlier.
+    - **Range text:** one shared formatter for the queue, history, details, and notices. One Surah reads as today; otherwise it shows both ends, for example "النبأ 1 – الناس 6".
+    - **Microphone (XF-005):** the room's microphone button stays visible and usable while the picker is open. The current picker covers it.
 
 ## Mobile and UX
 
@@ -91,6 +96,7 @@ Add `mobile/lib/features/progress/`; extend `attendance/` for excuses and `sessi
 5. Supervisor attendance correction with student names, then excuses, calendar fields, and notifications (`000026`).
 6. Quran divisions, progress by division, and the range picker (`000027`).
 7. Microphone control (XF-005) and request to speak (XF-006). **Ships first** (Karim, 2026-12-19): today the app opens microphones on entry. It depends only on its own contract and `ARCHITECTURE.md` edits, not on step 1.
+8. Ranges across Surahs (XF-007, `000028`), after step 6. Release its app and backend together.
 
 Step 5 merges before step 6, because migrations must land in number order: a lower number added later is skipped silently. Each step is one reviewable pull request and ships its backend tests before its screens.
 

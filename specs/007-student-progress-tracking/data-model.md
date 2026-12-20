@@ -1,6 +1,6 @@
 # Data Model: F-007 Student Progress Tracking
 
-**Status:** Approved design under [ADR-029](../../docs/engineering/architecture/adr/ADR-029-student-progress-access-and-history.md). No migration exists yet. Instants are UTC `TIMESTAMPTZ`. Foreign keys use `NO ACTION`.
+**Status:** Approved design under [ADR-029](../../docs/engineering/architecture/adr/ADR-029-student-progress-access-and-history.md). No migration exists yet. Instants are UTC `TIMESTAMPTZ`. Foreign keys use `NO ACTION`. The `to_surah_id` columns and recorded end are proposed under [ADR-033](../../docs/engineering/architecture/adr/ADR-033-recitation-range-across-surahs.md).
 
 ## New tables
 
@@ -19,8 +19,11 @@
 |---|---|
 | `attendance_corrections` | Add nullable `excuse_decision_id` (unique). Excuse rows use the fixed reason `excuse_approved` or `excuse_withdrawn`, never the student's text. |
 | `notifications`, `notification_preferences` | Allow types `excuse_requested` and `excuse_decided`; allow source reference `excuse_request`. |
-| `memorization_progress` | Add indexes `(student_id, surah_id)` and `(circle_id, student_id)`. No column changes. |
+| `memorization_progress` | Add indexes `(student_id, surah_id)` and `(circle_id, student_id)`. Add nullable `to_surah_id` (FK `quran_surahs`); the row ends where the student stopped. Still one row per turn. |
+| `recitation_queue` | Add nullable `to_surah_id` (FK `quran_surahs`). |
 | `session_attendance` | Add index `(user_id, session_id)`. |
+
+**Range rule for both tables:** `surah_id` and `from_ayah` are the start, `to_surah_id` and `to_ayah` the end. A null `to_surah_id` means the same Surah. `from_ayah > 0`, `to_ayah > 0`, and the end is a later Surah, or the same Surah with `to_ayah >= from_ayah`. The service also checks each end against its Surah's Ayah count, and that a recorded end lies inside the round.
 
 ## Staff period writes
 
@@ -58,10 +61,12 @@ Former staff see a recitation when `completed_at`, an attendance row when `final
 
 ## Derived values
 
+**Range across Surahs:** split by Surah before any per-Surah rule below. The first part runs from `from_ayah` to that Surah's end, middle Surahs count in full, and the last part ends at `to_ayah`. Each part carries the turn's type, grade, and time. The turn itself counts once in recitation counts and history.
+
 **Attended:** Present, Late, or Excused with a completed recitation.
 **Attendance rate:** attended ÷ (attended + Absent). Null when the denominator is zero.
 **Practice rate:** attended sessions with a completed recitation ÷ attended sessions. Null when there are none.
-**Recited Ayahs:** the sum of range lengths, repeats included.
+**Recited Ayahs:** the sum of range lengths across all Surahs in each range, repeats included.
 **Coverage:** distinct Ayahs across all completed recitations, including `test`, ÷ Ayahs in the Surah or division.
 
 **Surah status**, first match wins:
@@ -109,5 +114,6 @@ rejected -> approved | pending (the student explains again)
 1. `000025_progress_history`: staff periods, trigger, backfill, grade changes, assessments, read indexes.
 2. `000026_attendance_excuses`: requests, decisions, correction link, notification checks, and a trigger that erases excuse reasons when `users.deleted_at` is set. The trigger covers student and manager closure.
 3. `000027_quran_divisions`: table and verified seed.
+4. `000028_recitation_range_across_surahs`: `to_surah_id` on both tables and the new range checks. No backfill. The down migration refuses to run while a range across Surahs exists.
 
 They merge in number order, because golang-migrate skips a lower number added later. Down migrations for `000025` and `000026` refuse to run when assessments, grade changes, excuses, or closed `membership` staff periods exist, following `000019`. In production, roll back the code and keep the tables.

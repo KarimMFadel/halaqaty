@@ -4,7 +4,7 @@
 
 **Tests**: Required. Write each test first and see it fail. `QS` numbers are the scenarios in quickstart.md.
 
-**Format**: `- [ ] ID [P?] [Story?] Description`. `[P]` means different files and no unfinished dependency. Stories: US1 history, US2 Quran progress, US3 statistics, US4 staff view, MIC microphone, EXC excuses and attendance, DIV divisions.
+**Format**: `- [ ] ID [P?] [Story?] Description`. `[P]` means different files and no unfinished dependency. Stories: US1 history, US2 Quran progress, US3 statistics, US4 staff view, MIC microphone, EXC excuses and attendance, DIV divisions, RNG ranges across Surahs.
 
 **Pull requests**: one per phase. Mark a task `[X]` only with current evidence.
 
@@ -121,7 +121,23 @@
 - [X] T062 [DIV] Add the Surah/Juz/Hizb/Rub' switch in `mobile/lib/features/progress/`
 - [X] T063 [DIV] Add the range picker, with manual fallback, to the round dialog in `mobile/lib/features/sessions/`
   - Evidence for T061–T063, 2026-12-20: the full `flutter test test` run passes (1,355 tests) and `flutter analyze` is clean. The tests use a fake server: `quran_map_divisions_test.dart`, `session_room_queue_dialog_test.dart`, and the journey `mobile/integration_test/quran_divisions_flow_test.dart`.
-  - Not done: Karim's approval of the picker, checks on a device, and a run against the real backend.
+  - Not done: checks on a device, and a run against the real backend. Phase 6b replaces the picker's one-Surah-per-round choice.
+
+## Phase 6b: Ranges across Surahs (XF-007)
+
+**Independent test**: assign Juz Amma as one round, complete one turn at its end and one at An-Nazi'at 20. Each is one recitation with one grade, and coverage matches what was recited. Merge after phase 6.
+
+- [ ] T072 [RNG] Attack review of ADR-033 and this phase, and Karim's decision on its open point; then mark ADR-033 accepted. Blocks T073–T082
+- [ ] T073 [RNG] Update the canonical contracts from `contracts/cross-feature-changes.md` in `docs/contracts/openapi.yaml` and `docs/contracts/ws_events.md`, and the schema in `ARCHITECTURE.md`; run `make api-lint`
+- [ ] T074 [P] [RNG] Write failing backend tests: range checks at both ends, old rows with a null end, recorded end, correction keeping one row, one count per turn, coverage and status split by Surah, and former-staff cutoffs, under `backend/tests/` and `backend/internal/`
+- [ ] T075 [RNG] Add `backend/migrations/000028_recitation_range_across_surahs.up.sql` and `.down.sql`
+- [ ] T076 [RNG] Store, validate, and publish the range, and accept the recorded end, in `backend/internal/queue/`
+- [ ] T077 [RNG] Split ranges by Surah in one shared query in `backend/internal/progress/`, return both ends, and repeat the T045 performance check with Juz-long turns
+- [ ] T078 [P] [RNG] Write failing Flutter tests for both ends in the round form, the one-tap division, the recorded end, the range text, and the microphone button with the picker open, in `mobile/test/` and `mobile/integration_test/`
+- [ ] T079 [RNG] Add the end Surah and the whole-division choice to the round form and picker in `mobile/lib/features/sessions/`, and keep the microphone button visible
+- [ ] T080 [RNG] Add the recorded end to the completion form in `mobile/lib/features/sessions/`
+- [ ] T081 [RNG] Show both ends in the queue, history, details, and notices in `mobile/lib/features/sessions/` and `mobile/lib/features/progress/`
+- [ ] T082 [RNG] Get Karim's approval of the updated screens, and correct the one-Surah wording in `FEATURES.md` and `JOURNEY.md`
 
 ## Phase 7: Final verification
 
@@ -134,7 +150,7 @@
 ## Dependencies
 
 - Phase 1 needs only T001. It does not wait for PR 29.
-- Phase 2 blocks phases 3–6. Phase 4 needs phase 3. Phase 6 merges after phase 5, because migration numbers must land in order.
+- Phase 2 blocks phases 3–6. Phase 4 needs phase 3. Phase 6 merges after phase 5, and phase 6b after phase 6, because migration numbers must land in order. Phase 7 follows phase 6b.
 - Within a phase: failing tests, then migration, backend, and mobile.
 
 ## Parallel work

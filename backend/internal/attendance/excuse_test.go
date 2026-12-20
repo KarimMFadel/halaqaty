@@ -1,6 +1,7 @@
 package attendance
 
 import (
+	"errors"
 	"reflect"
 	"strings"
 	"testing"

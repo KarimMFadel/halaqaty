@@ -129,9 +129,9 @@ sequenceDiagram
         participant S as Student (Flutter)
         participant O as Other Students
 
-        rect rgb(230,245,255)
+        rect rgba(80,160,255,0.15)
             Note over T,O: Teacher prepares a new recitation round
-            T->>+API: POST /sessions/{id}/queue/rounds\n{ surah_id:2, from_ayah:1, to_ayah:10 }
+            T->>+API: POST /sessions/{id}/queue/rounds<br/>{ surah_id:2, from_ayah:1, to_ayah:10 }
             API->>DB: INSERT prepared recitation_queue (round 1, surah_id=2)
             DB-->>API: prepared QueueState
             API-->>-T: 201 QueueState { lifecycle: prepared }
@@ -143,7 +143,7 @@ sequenceDiagram
             Hub-->>S: queue.round_started { round_number:1, surah_id:2, ... }
         end
 
-        rect rgb(230,255,230)
+        rect rgba(80,200,120,0.15)
             Note over T,O: First student's turn begins
             API->>Hub: emit queue.your_turn to Student S (targeted)
             Hub-->>S: queue.your_turn { queue_entry_id, surah_id:2, from_ayah:1, to_ayah:10 }
@@ -152,7 +152,7 @@ sequenceDiagram
             Hub-->>O: queue.entry_updated { new_status: reciting, student_id: S }
         end
 
-        rect rgb(255,245,230)
+        rect rgba(255,170,60,0.15)
             Note over T,O: Participant raises hand (WS command — no REST round-trip)
             S->>Hub: cmd.raise_hand { session_id }
             Hub->>DB: log raise_hand event

@@ -609,6 +609,29 @@ func TestUploadService_StageCleansUpObjectWhenRowInsertFails(t *testing.T) {
 	}
 }
 
+// TestUploadService_StageCleansUpObjectWhenStorageFails covers a storage call
+// that fails after the object was saved, for example on a lost answer: no row
+// points to it, so every stored version is removed at once.
+func TestUploadService_StageCleansUpObjectWhenStorageFails(t *testing.T) {
+	circle := uuid.New()
+	storageFailure := errors.New("connection reset")
+	fake := &fakeObjectClient{putErr: storageFailure}
+	repo := &fakeUploadStore{}
+
+	_, err := newTestUploadService(repo, memberMembership(t, circle), fake, &metrics.ChatMetrics{}, time.Now()).
+		Stage(context.Background(), groupStageInput(uuid.New(), circle, MessageTypeVoice, oggMagic, 30))
+
+	if !errors.Is(err, storageFailure) {
+		t.Fatalf("Stage() error = %v, want wrapped storage failure", err)
+	}
+	if len(repo.inserts) != 0 || len(fake.puts) != 1 {
+		t.Fatalf("rows %d, puts %d; want no row and one put", len(repo.inserts), len(fake.puts))
+	}
+	if len(fake.purges) != 1 || fake.purges[0].object != fake.puts[0].object {
+		t.Fatalf("a failed put must purge %q, got %v", fake.puts[0].object, fake.purges)
+	}
+}
+
 // TestUploadService_StagePresignFailureLeavesStagedUpload proves a preview
 // presign failure after a successful stage leaves the object and row staged:
 // the upload remains retryable and the 24-hour cleaner owns its fate, so no

@@ -93,6 +93,7 @@ A pending row is **valid** only while all of these hold: `expires_at` is in the 
 ### `chat_uploads` and `messages`
 
 - `chat_uploads.purged_at TIMESTAMPTZ NULL` records that every stored version of the file is gone.
+- Known limit: when saving a new file or its row fails, the server removes every stored version at once. If the server stops after the file is saved and before its row is written, nothing points to the file and erasure cannot find it. There is no bucket sweep.
 - Database erasure sets `state = 'revoked'` and `original_file_name = 'erased'` for the person's uploads. `object_key` stays, because the purge needs it.
 - Database erasure sets `content = NULL`, sets `deleted_at` if it is null, and clears the pin for the person's messages. `ck_messages_payload` then allows null text only when `deleted_at` is set. The generated search vector becomes empty.
 

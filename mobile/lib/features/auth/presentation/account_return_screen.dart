@@ -4,7 +4,7 @@ import 'package:halaqaty_mobile/core/design/halaqaty_components.dart';
 import 'package:halaqaty_mobile/core/localized_dates.dart';
 import 'package:halaqaty_mobile/core/quran/recitation_range.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
-import 'package:halaqaty_mobile/features/profile/presentation/account_closure_screen.dart';
+import 'package:halaqaty_mobile/features/profile/presentation/closure_widgets.dart';
 
 const accountReturnPath = '/account-return';
 

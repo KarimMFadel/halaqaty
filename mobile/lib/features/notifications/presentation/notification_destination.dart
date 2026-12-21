@@ -1,6 +1,8 @@
 import 'package:go_router/go_router.dart';
 import 'package:halaqaty_mobile/features/attendance/presentation/excuse_routes.dart';
+import 'package:halaqaty_mobile/features/circles/presentation/ownership_request_screen.dart';
 import 'package:halaqaty_mobile/features/notifications/domain/notification_models.dart';
+import 'package:halaqaty_mobile/features/profile/presentation/account_closure_screen.dart';
 import 'package:halaqaty_mobile/features/progress/presentation/progress_routes.dart';
 
 /// What happened to a tapped notification.
@@ -46,6 +48,10 @@ String? _recordPath(NotificationItem notification) {
       recitationPath(notificationProgressPath, source.id),
     ('excuse_requested', 'excuse_request') => excuseReviewPath(source.id),
     ('excuse_decided', 'excuse_request') => excusePath(source.id),
+    ('ownership_transfer_requested', 'ownership_transfer') =>
+      ownershipRequestPath(source.id),
+    // The owner's own circles show what the answer was.
+    ('ownership_transfer_decided', 'ownership_transfer') => accountClosurePath,
     _ => null,
   };
 }

@@ -14,6 +14,10 @@ import 'package:halaqaty_mobile/app/router.dart';
 import 'package:halaqaty_mobile/app/welcome_screen.dart';
 import 'package:halaqaty_mobile/core/design/halaqaty_components.dart';
 import 'package:halaqaty_mobile/core/theme/halaqaty_theme.dart';
+import 'package:halaqaty_mobile/features/profile/presentation/account_closure_screen.dart';
+import 'package:halaqaty_mobile/features/profile/application/account_closure_controller.dart';
+import 'package:halaqaty_mobile/features/circles/presentation/ownership_request_screen.dart';
+import 'package:halaqaty_mobile/features/circles/application/circle_detail_controller.dart';
 import 'package:halaqaty_mobile/features/attendance/presentation/excuse_review_screen.dart';
 import 'package:halaqaty_mobile/features/attendance/presentation/student_excuse_screen.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
@@ -525,6 +529,56 @@ void main() {
       expect(find.byType(screen), findsOneWidget);
 
       await tester.tap(find.byKey(const Key('progressBack')));
+      await tester.pumpAndSettle();
+      expect(find.byType(HomeScreen), findsOneWidget);
+    });
+  }
+
+  for (final (type, screen) in [
+    ('ownership_transfer_requested', OwnershipRequestScreen),
+    ('ownership_transfer_decided', AccountClosureScreen),
+  ]) {
+    testWidgets('an $type push opens its screen, and Back returns Home',
+        (tester) async {
+      const id = '11111111-1111-1111-1111-111111111111';
+      final taps = StreamController<RemoteMessage>.broadcast();
+      addTearDown(taps.close);
+      final fcm = NotificationFcmController(
+        foregroundMessages: const Stream.empty(),
+        openTaps: taps.stream,
+        initialMessage: () async => null,
+      );
+      final history = _TestNotificationHistory()
+        ..lookupItem = NotificationItem(
+            id: id,
+            type: type,
+            title: '',
+            body: '',
+            source: const NotificationSourceRef(
+                type: 'ownership_transfer', id: 'request-9'),
+            createdAt: DateTime.utc(2026),
+            isRead: false)
+        ..barrier.complete(true);
+      await _pumpApp(
+          tester,
+          _TestAuthController(const AuthState(
+              status: AuthStatus.authenticated, sessionId: 'account-a')),
+          notificationFcm: fcm,
+          notificationHistory: history,
+          overrides: [
+            myOwnershipTransfersProvider.overrideWith((_) async => const []),
+            accountClosureStatusProvider.overrideWith((_) async =>
+                const AccountClosureStatus(
+                    isAvailable: true,
+                    isInLiveSession: false,
+                    askKeepName: false)),
+          ]);
+      await tester.pumpAndSettle();
+      taps.add(const RemoteMessage(data: {'notification_id': id}));
+      await tester.pumpAndSettle();
+      expect(find.byType(screen), findsOneWidget);
+
+      await tester.pageBack();
       await tester.pumpAndSettle();
       expect(find.byType(HomeScreen), findsOneWidget);
     });

@@ -14,6 +14,51 @@ const _archiveDetail =
     'ستبقى السجلات والتقارير محفوظة، لكن لن تقبل الحلقة نشاطاً جديداً.';
 const _archiveLabel = 'أرشفة';
 
+/// Opens the active session of a circle, or says why it cannot.
+Future<void> openActiveCircleSession(
+    BuildContext context, WidgetRef ref, String circleId) async {
+  final provider = circleSessionsControllerProvider(circleId);
+  await ref.read(provider.notifier).load();
+  if (!context.mounted) return;
+  final state = ref.read(provider);
+  final rtl = Directionality.of(context) == TextDirection.rtl;
+  final active = state.sessions.where((session) => session.status == 'active');
+  if (state.status == CircleSessionsStatus.error) {
+    _showMessage(
+      context,
+      const Key('activeSessionLoadError'),
+      rtl
+          ? CircleSessionUiLabels.loadErrorAr
+          : CircleSessionUiLabels.loadErrorEn,
+    );
+    return;
+  }
+  if (active.isEmpty) {
+    _showMessage(
+      context,
+      const Key('activeSessionEnded'),
+      rtl
+          ? CircleDetailLabels.sessionEndedArchiveAr
+          : CircleDetailLabels.sessionEndedArchiveEn,
+    );
+    return;
+  }
+  // Only a teacher reaches this action, so attendance correction is allowed.
+  await Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      builder: (_) => SessionRoomScreen(
+        sessionId: active.first.id,
+        canCorrectAttendance: true,
+      ),
+    ),
+  );
+}
+
+void _showMessage(BuildContext context, Key key, String message) =>
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(key: key, content: Text(message)),
+    );
+
 class CircleRetirementScreen extends ConsumerWidget {
   const CircleRetirementScreen({
     super.key,
@@ -50,53 +95,9 @@ class CircleRetirementScreen extends ConsumerWidget {
       ),
     );
     if (goToSession == true && context.mounted) {
-      await _openActiveSession(context, ref);
+      await openActiveCircleSession(context, ref, circleId);
     }
   }
-
-  Future<void> _openActiveSession(BuildContext context, WidgetRef ref) async {
-    final provider = circleSessionsControllerProvider(circleId);
-    await ref.read(provider.notifier).load();
-    if (!context.mounted) return;
-    final state = ref.read(provider);
-    final rtl = Directionality.of(context) == TextDirection.rtl;
-    final active =
-        state.sessions.where((session) => session.status == 'active');
-    if (state.status == CircleSessionsStatus.error) {
-      _showMessage(
-        context,
-        const Key('activeSessionLoadError'),
-        rtl
-            ? CircleSessionUiLabels.loadErrorAr
-            : CircleSessionUiLabels.loadErrorEn,
-      );
-      return;
-    }
-    if (active.isEmpty) {
-      _showMessage(
-        context,
-        const Key('activeSessionEnded'),
-        rtl
-            ? CircleDetailLabels.sessionEndedArchiveAr
-            : CircleDetailLabels.sessionEndedArchiveEn,
-      );
-      return;
-    }
-    // Only a teacher reaches this action, so attendance correction is allowed.
-    await Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => SessionRoomScreen(
-          sessionId: active.first.id,
-          canCorrectAttendance: true,
-        ),
-      ),
-    );
-  }
-
-  static void _showMessage(BuildContext context, Key key, String message) =>
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(key: key, content: Text(message)),
-      );
 
   Future<void> _confirmArchive(BuildContext screenContext, WidgetRef ref) =>
       showDialog<void>(

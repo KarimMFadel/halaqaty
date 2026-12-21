@@ -21,6 +21,8 @@ void main() {
       'session_ended',
       'excuse_requested',
       'excuse_decided',
+      'ownership_transfer_requested',
+      'ownership_transfer_decided',
     ]) {
       final copy = resolveNotificationCopy(
         type: type,

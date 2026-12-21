@@ -32,9 +32,11 @@ void main() {
     String password = 'secret',
     bool askKeepName = false,
   }) async {
-    await container
-        .read(accountClosureControllerProvider.notifier)
-        .close(kind: kind, password: password, askKeepName: askKeepName);
+    await container.read(accountClosureControllerProvider.notifier).close(
+        kind: kind,
+        password: password,
+        askKeepName: askKeepName,
+        archiveCircleIds: ['circle-1']);
     return container.read(accountClosureControllerProvider).problem;
   }
 
@@ -47,12 +49,12 @@ void main() {
 
     expect(await close(), isNull);
 
-    expect(api.requests.single, (
-      kind: AccountClosureKind.deletion,
-      token: 'fresh-token',
-      sessionId: 'session-1',
-      keepName: null,
-    ));
+    final request = api.requests.single;
+    expect(request.kind, AccountClosureKind.deletion);
+    expect(request.token, 'fresh-token');
+    expect(request.sessionId, 'session-1');
+    expect(request.keepName, isNull);
+    expect(request.archiveCircleIds, ['circle-1']);
     expect(whenSessionEnded?.eraseAfter, api.eraseAfter);
     expect(whenSessionEnded?.isCertain, isTrue);
     expect(auth.ended, ['closed session-1']);
@@ -234,13 +236,16 @@ void main() {
 
     test('delete', () async {
       final eraseAfter = await client.closeAccount(AccountClosureKind.deletion,
-          firebaseIdToken: 'token', sessionId: 'session', keepName: true);
+          firebaseIdToken: 'token',
+          sessionId: 'session',
+          archiveCircleIds: ['circle-1'],
+          keepName: true);
 
       expect(eraseAfter, DateTime.utc(2027, 1, 19, 13, 5));
       expect('${sent.method} ${sent.path}', 'DELETE /auth/me');
       expect(sent.data, {
         'confirm': true,
-        'archive_circle_ids': <String>[],
+        'archive_circle_ids': ['circle-1'],
         'keep_name': true,
       });
       expect(sent.headers['Authorization'], 'Bearer token');
@@ -252,11 +257,52 @@ void main() {
           AccountClosureKind.deactivation,
           firebaseIdToken: 'token',
           sessionId: 'session',
+          archiveCircleIds: ['circle-1'],
           keepName: true);
 
       expect(eraseAfter, isNull);
       expect('${sent.method} ${sent.path}', 'POST /auth/me/deactivation');
-      expect(sent.data, {'confirm': true, 'archive_circle_ids': <String>[]});
+      expect(sent.data, {
+        'confirm': true,
+        'archive_circle_ids': ['circle-1']
+      });
+    });
+
+    test('the status names each circle and its last request', () {
+      final status = AccountClosureStatus.fromJson(const {
+        'available': true,
+        'in_live_session': false,
+        'ask_keep_name': false,
+        'owned_circles': [
+          {
+            'circle_id': 'circle-1',
+            'name': 'Al-Noor',
+            'has_active_session': true,
+            'transfer': {
+              'id': 'transfer-1',
+              'circle_id': 'circle-1',
+              'circle_name': 'Al-Noor',
+              'from_user_id': 'owner',
+              'from_display_name': 'Ahmed',
+              'to_user_id': 'sara',
+              'to_display_name': 'Sara',
+              'state': 'pending',
+              'created_at': '2026-12-21T09:30:00Z',
+              'expires_at': '2026-12-28T09:30:00Z',
+            },
+          },
+          {
+            'circle_id': 'circle-2',
+            'name': 'Al-Huda',
+            'has_active_session': false,
+          },
+        ],
+      });
+      final [first, second] = status.ownedCircles;
+      expect(first.hasActiveSession, isTrue);
+      expect(first.isWaiting, isTrue);
+      expect(first.transfer!.expiresAt, DateTime.utc(2026, 12, 28, 9, 30));
+      expect(second.isWaiting, isFalse);
     });
   });
 }

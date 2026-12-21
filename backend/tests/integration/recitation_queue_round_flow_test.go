@@ -63,7 +63,7 @@ func TestRecitationQueueRoundFlow_ResetActivatesSuccessorImmediately(t *testing.
 		SessionID: fixture.sessionID, Type: queue.RoundTypeTest, SurahID: 2,
 		FromAyah: 1, ToAyah: 3, GradingRequired: false,
 		CreatedBy: fixture.teacherID,
-	})
+	}, currentRoundVersion(t, fixture.repo, fixture.sessionID))
 	if err != nil {
 		t.Fatalf("reset active round: %v", err)
 	}
@@ -174,7 +174,7 @@ func runRecitationQueueRoundFlow(t *testing.T, population queue.PopulationPolicy
 	}
 	assertStatusCount(t, selectedState, queue.EntryStatusWaiting, len(firstState.Entries))
 
-	started, err := turns.Start(ctx, firstEntry.ID, firstEntry.Version)
+	started, err := turns.Start(ctx, firstEntry.ID, firstEntry.Version, fixture.teacherID)
 	if err != nil {
 		t.Fatalf("start selected turn: %v", err)
 	}
@@ -219,7 +219,7 @@ func runRecitationQueueRoundFlow(t *testing.T, population queue.PopulationPolicy
 	if nextSelected.SelectedEntryID == nil || *nextSelected.SelectedEntryID != movedEntry.ID {
 		t.Fatalf("next selected entry = %v, want moved entry %s", nextSelected.SelectedEntryID, movedEntry.ID)
 	}
-	startedMovedEntry, err := turns.Start(ctx, movedEntry.ID, moved.Version)
+	startedMovedEntry, err := turns.Start(ctx, movedEntry.ID, moved.Version, fixture.teacherID)
 	if err != nil {
 		t.Fatalf("start moved entry: %v", err)
 	}
@@ -237,7 +237,7 @@ func runRecitationQueueRoundFlow(t *testing.T, population queue.PopulationPolicy
 		SessionID: fixture.sessionID, Type: queue.RoundTypeOldRevision, SurahID: 2,
 		FromAyah: 4, ToAyah: 8, GradingRequired: false,
 		CreatedBy: fixture.teacherID,
-	})
+	}, beforeReset.Round.Version)
 	if err != nil {
 		t.Fatalf("reset active round: %v", err)
 	}

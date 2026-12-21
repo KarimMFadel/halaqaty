@@ -53,7 +53,7 @@ func TestRecitationQueueResetHistory_MarkUnfinishedSkippedPreservesHistory(t *te
 	rounds := queue.NewRoundService(f.repo)
 
 	round, reciting := f.activeRecitingEntryWithStudents(t, f.students, true)
-	next, err := rounds.Reset(ctx, resetTestInput(f.session, f.teacher))
+	next, err := rounds.Reset(ctx, resetTestInput(f.session, f.teacher), currentRoundVersion(t, f.repo, f.session))
 	if err != nil {
 		t.Fatalf("reset: %v", err)
 	}
@@ -102,7 +102,7 @@ func TestRecitationQueueResetHistory_MarkUnfinishedSkippedPreservesHistory(t *te
 	}
 
 	// A second reset advances numbering again and leaves round 1 untouched.
-	next2, err := rounds.Reset(ctx, resetTestInput(f.session, f.teacher))
+	next2, err := rounds.Reset(ctx, resetTestInput(f.session, f.teacher), currentRoundVersion(t, f.repo, f.session))
 	if err != nil {
 		t.Fatalf("second reset: %v", err)
 	}
@@ -122,7 +122,7 @@ func TestRecitationQueueResetHistory_PreserveLastStateKeepsEntryStates(t *testin
 	rounds := queue.NewRoundService(f.repo)
 
 	round, _ := f.activeRecitingEntryWithStudents(t, f.students, true)
-	if _, err := rounds.Reset(ctx, resetTestInput(f.session, f.teacher)); err != nil {
+	if _, err := rounds.Reset(ctx, resetTestInput(f.session, f.teacher), currentRoundVersion(t, f.repo, f.session)); err != nil {
 		t.Fatalf("reset under preserve_last_state: %v", err)
 	}
 
@@ -155,6 +155,17 @@ func TestRecitationQueueResetHistory_PreserveLastStateKeepsEntryStates(t *testin
 	if !queueErrorIs(err, queue.QueueErrorCodeRoundFinalized) {
 		t.Fatalf("skip on finalized preserve-state round error = %v, want round_finalized", err)
 	}
+}
+
+// currentRoundVersion is the version a manager sees on the session's current
+// round, which reset and finish name (F-020).
+func currentRoundVersion(t *testing.T, repo *queue.Repository, sessionID string) int64 {
+	t.Helper()
+	round, err := repo.CurrentRound(context.Background(), sessionID)
+	if err != nil {
+		t.Fatalf("load current round: %v", err)
+	}
+	return round.Version
 }
 
 func queueErrorIs(err error, code queue.QueueErrorCode) bool {

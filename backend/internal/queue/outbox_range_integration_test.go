@@ -57,7 +57,7 @@ func TestRealtimeOutboxProjector_RangeFieldsFollowTheEndSurah(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, err := turns.Start(ctx, *advanced.SelectedEntryID, 1); err != nil {
+			if _, err := turns.Start(ctx, *advanced.SelectedEntryID, 1, teacherID); err != nil {
 				t.Fatal(err)
 			}
 

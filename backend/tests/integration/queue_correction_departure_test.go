@@ -206,7 +206,7 @@ func recitingTurn(a *excuseAPI, session string) (*queue.TurnService, queue.Queue
 	if err != nil {
 		a.t.Fatalf("advance: %v", err)
 	}
-	entry, err := turns.Start(ctx, *selected.SelectedEntryID, 1)
+	entry, err := turns.Start(ctx, *selected.SelectedEntryID, 1, a.teacher)
 	if err != nil {
 		a.t.Fatalf("start turn: %v", err)
 	}

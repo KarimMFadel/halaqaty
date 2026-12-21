@@ -602,6 +602,19 @@ JOIN recitation_queue q ON q.id = e.queue_id
 WHERE r.id = $1::uuid`
 
 // lockOptOutRequestByIDQuery locks one opt-out request row for a decision.
+// findOwnOptOutRequestQuery reads one request made by the given student,
+// without a lock, to answer a repeated command.
+const findOwnOptOutRequestQuery = `
+SELECT id::text, queue_entry_id::text, requested_by::text, status, decided_by::text, requested_at, decided_at, idempotency_key
+FROM queue_opt_out_requests
+WHERE id = $1::uuid AND requested_by = $2::uuid`
+
+// findEntryByIDQuery reads one entry without a lock.
+const findEntryByIDQuery = `
+SELECT ` + entryColumns + `
+FROM recitation_queue_entries
+WHERE id = $1::uuid`
+
 const lockOptOutRequestByIDQuery = `
 SELECT id::text, queue_entry_id::text, requested_by::text, status, decided_by::text, requested_at, decided_at, idempotency_key
 FROM queue_opt_out_requests

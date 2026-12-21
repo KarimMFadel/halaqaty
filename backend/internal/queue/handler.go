@@ -53,6 +53,7 @@ type versionRequest struct {
 
 type reorderRequest struct {
 	OrderedIDs      []string `json:"ordered_ids"`
+	RoundID         *string  `json:"round_id"`
 	ExpectedVersion int64    `json:"expected_version"`
 }
 
@@ -184,7 +185,7 @@ func (h *Handler) ResetQueue(w http.ResponseWriter, r *http.Request) {
 	var round Round
 	receipt, replay, ok := h.runCommand(w, r, sessionID, actorID, "queue.reset", func(ctx context.Context) (string, int64, error) {
 		var err error
-		round, err = h.rounds.Reset(ctx, prepareInput(sessionID, actorID, req))
+		round, err = h.rounds.Reset(ctx, prepareInput(sessionID, actorID, req), req.ExpectedVersion)
 		return round.ID, round.Version, err
 	})
 	if !ok {
@@ -195,6 +196,47 @@ func (h *Handler) ResetQueue(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.writeState(w, r, round.ID, Viewer{UserID: actorID, IsManager: true}, http.StatusCreated)
+}
+
+// FinishRound finalizes the named active round and starts the lowest prepared
+// one. A repeat with the same key answers with the current round; the same
+// key for another round is a conflict.
+func (h *Handler) FinishRound(w http.ResponseWriter, r *http.Request) {
+	sessionID, actorID, _, ok := h.authorize(w, r, true)
+	if !ok {
+		return
+	}
+	roundID, ok := pathUUID(w, r, "roundId", httpconst.FieldRoundID)
+	if !ok {
+		return
+	}
+	var req versionRequest
+	if !phttp.DecodeJSONBody(w, r, &req) || !validateVersion(w, req.ExpectedVersion) {
+		return
+	}
+	var current Round
+	receipt, replay, ok := h.runCommand(w, r, sessionID, actorID, "queue.finish", func(ctx context.Context) (string, int64, error) {
+		var err error
+		current, err = h.rounds.Finish(ctx, sessionID, roundID, actorID, req.ExpectedVersion)
+		// The receipt names the finished round, so a replay can tell whether
+		// the key was used for this round.
+		return roundID, current.Version, err
+	})
+	if !ok {
+		return
+	}
+	if replay {
+		if receipt.ResourceID == nil || *receipt.ResourceID != roundID {
+			writeQueueError(w, &QueueError{Code: QueueErrorCodeDuplicateCommand, Message: "idempotency key was used for another round"})
+			return
+		}
+		var err error
+		if current, err = h.repo.CurrentRound(r.Context(), sessionID); err != nil {
+			writeQueueError(w, err)
+			return
+		}
+	}
+	h.writeState(w, r, current.ID, Viewer{UserID: actorID, IsManager: true}, http.StatusOK)
 }
 
 // Advance selects the next waiting entry without changing audio permission.
@@ -236,11 +278,20 @@ func (h *Handler) Reorder(w http.ResponseWriter, r *http.Request) {
 	if !phttp.DecodeJSONBody(w, r, &req) || !validateVersion(w, req.ExpectedVersion) {
 		return
 	}
+	if req.RoundID != nil {
+		if _, err := uuid.Parse(*req.RoundID); err != nil {
+			writeQueueValidation(w, httpconst.ErrorCodeValidationFailed, httpconst.ErrorMessageValidationFailed, httpconst.FieldRoundID)
+			return
+		}
+	}
 	var round Round
 	receipt, replay, ok := h.runCommand(w, r, sessionID, actorID, "queue.reorder", func(ctx context.Context) (string, int64, error) {
 		var err error
 		round, err = h.repo.LowestPreparedRound(ctx, sessionID)
 		if errors.Is(err, pgx.ErrNoRows) {
+			err = &QueueError{Code: QueueErrorCodeInvalidTransition, Message: "queue order is no longer editable"}
+		}
+		if err == nil && req.RoundID != nil && *req.RoundID != round.ID {
 			err = &QueueError{Code: QueueErrorCodeInvalidTransition, Message: "queue order is no longer editable"}
 		}
 		if err == nil {
@@ -344,7 +395,7 @@ func (h *Handler) UpdateEntryStatus(w http.ResponseWriter, r *http.Request) {
 		var err error
 		switch req.Status {
 		case EntryStatusReciting:
-			_, err = h.turns.Start(ctx, entryID, req.ExpectedEntryVersion)
+			_, err = h.turns.Start(ctx, entryID, req.ExpectedEntryVersion, actorID)
 		case EntryStatusSkipped:
 			_, err = h.turns.Skip(ctx, entryID, req.ExpectedEntryVersion, actorID)
 		case EntryStatusCompleted:
@@ -530,7 +581,7 @@ func (h *Handler) RequestOptOut(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var result OptOutResult
-	_, replay, ok := h.runCommand(w, r, sessionID, actorID, "queue.request_opt_out", func(ctx context.Context) (string, int64, error) {
+	receipt, replay, ok := h.runCommand(w, r, sessionID, actorID, "queue.request_opt_out", func(ctx context.Context) (string, int64, error) {
 		var err error
 		result, err = h.optOuts.Request(ctx, sessionID, actorID)
 		return result.Request.ID, result.Entry.Version, err
@@ -539,7 +590,8 @@ func (h *Handler) RequestOptOut(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if replay {
-		result, err := h.optOuts.Request(r.Context(), sessionID, actorID)
+		// The first request, even if it was declined since (F-020 FR-008).
+		result, err := h.repo.OwnOptOutResult(r.Context(), *receipt.ResourceID, actorID)
 		if err != nil {
 			writeQueueError(w, err)
 			return
@@ -680,6 +732,11 @@ func queueStateResponse(ctx context.Context, repo *Repository, state QueueState)
 	for _, candidate := range state.Preorder {
 		ids = append(ids, candidate.StudentID)
 	}
+	if state.NextPrepared != nil {
+		for _, candidate := range state.NextPrepared.Preorder {
+			ids = append(ids, candidate.StudentID)
+		}
+	}
 	names, err := repo.DisplayNames(ctx, ids)
 	if err != nil {
 		return nil, err
@@ -695,25 +752,47 @@ func queueStateResponse(ctx context.Context, repo *Repository, state QueueState)
 		if entry.OptOut != nil {
 			item["opt_out_request"] = map[string]any{"id": entry.OptOut.RequestID, "status": entry.OptOut.Status}
 		}
+		if entry.SkippedByFinish {
+			item["skipped_by_finish"] = true
+		}
 		entries = append(entries, item)
 	}
-	preorder := make([]map[string]any, 0, len(state.Preorder))
-	for _, candidate := range state.Preorder {
-		preorder = append(preorder, map[string]any{"student_id": candidate.StudentID, "student_name": names[candidate.StudentID], "position": candidate.Position})
-	}
-	start, err := repo.SurahNames(ctx, state.Round.SurahID)
-	if err != nil {
+	response := map[string]any{"session_id": state.Round.SessionID, "lifecycle": state.Round.Lifecycle, "selected_entry_id": state.Round.SelectedEntryID, "policy": policyResponse(policy.Policy), "entries": entries}
+	if err := addRoundFields(ctx, repo, response, state.Round, state.Preorder, names); err != nil {
 		return nil, err
 	}
-	response := map[string]any{"session_id": state.Round.SessionID, "round_id": state.Round.ID, "round_number": state.Round.RoundNumber, "round_type": state.Round.Type, "lifecycle": state.Round.Lifecycle, "surah_id": state.Round.SurahID, "surah_name_arabic": start.Arabic, "surah_name_transliterated": start.Transliterated, "from_ayah": state.Round.FromAyah, "to_ayah": state.Round.ToAyah, "grading_required": state.Round.GradingRequired, "selected_entry_id": state.Round.SelectedEntryID, "version": state.Round.Version, "policy": policyResponse(policy.Policy), "preorder": preorder, "entries": entries}
-	if state.Round.ToSurahID != nil {
-		end, err := repo.SurahNames(ctx, *state.Round.ToSurahID)
-		if err != nil {
+	if state.NextPrepared != nil {
+		next := map[string]any{}
+		if err := addRoundFields(ctx, repo, next, state.NextPrepared.Round, state.NextPrepared.Preorder, names); err != nil {
 			return nil, err
 		}
-		response["to_surah_id"], response["to_surah_name_arabic"], response["to_surah_name_transliterated"] = *state.Round.ToSurahID, end.Arabic, end.Transliterated
+		response["next_prepared_round"] = next
 	}
 	return response, nil
+}
+
+// addRoundFields adds what QueueState and NextPreparedRound share: the round's
+// identity, range with Surah names, and candidate order.
+func addRoundFields(ctx context.Context, repo *Repository, target map[string]any, round Round, candidates []PreorderCandidate, names map[string]string) error {
+	preorder := make([]map[string]any, 0, len(candidates))
+	for _, candidate := range candidates {
+		preorder = append(preorder, map[string]any{"student_id": candidate.StudentID, "student_name": names[candidate.StudentID], "position": candidate.Position})
+	}
+	start, err := repo.SurahNames(ctx, round.SurahID)
+	if err != nil {
+		return err
+	}
+	target["round_id"], target["round_number"], target["round_type"], target["version"] = round.ID, round.RoundNumber, round.Type, round.Version
+	target["surah_id"], target["surah_name_arabic"], target["surah_name_transliterated"] = round.SurahID, start.Arabic, start.Transliterated
+	target["from_ayah"], target["to_ayah"], target["grading_required"], target["preorder"] = round.FromAyah, round.ToAyah, round.GradingRequired, preorder
+	if round.ToSurahID != nil {
+		end, err := repo.SurahNames(ctx, *round.ToSurahID)
+		if err != nil {
+			return err
+		}
+		target["to_surah_id"], target["to_surah_name_arabic"], target["to_surah_name_transliterated"] = *round.ToSurahID, end.Arabic, end.Transliterated
+	}
+	return nil
 }
 
 func policyResponse(policy QueuePolicy) map[string]any {

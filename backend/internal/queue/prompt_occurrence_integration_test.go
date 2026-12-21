@@ -53,7 +53,7 @@ func TestPromptOccurrenceReentryAndUnchangedNext(t *testing.T) {
 	if err != nil || !eligible {
 		t.Fatalf("original occurrence eligible = %v: %v", eligible, err)
 	}
-	if _, err := turns.Start(ctx, *advanced.SelectedEntryID, 1); err != nil {
+	if _, err := turns.Start(ctx, *advanced.SelectedEntryID, 1, teacher); err != nil {
 		t.Fatal(err)
 	}
 	var count int
@@ -264,7 +264,7 @@ func TestConcurrentStartCreatesOneTurnOccurrence(t *testing.T) {
 			defer workers.Done()
 			ready <- struct{}{}
 			<-start
-			_, err := turns.Start(ctx, *advanced.SelectedEntryID, 1)
+			_, err := turns.Start(ctx, *advanced.SelectedEntryID, 1, f.teacher)
 			results <- err
 		}()
 	}
@@ -325,7 +325,7 @@ func TestPromptOccurrenceResetFinalizesBeforeSuccessorActivation(t *testing.T) {
 	if err := repo.pool.QueryRow(ctx, `SELECT projected_event_id::text FROM queue_prompt_occurrence_index WHERE recipient_id=$1::uuid AND invalidated_at IS NULL`, second).Scan(&oldID); err != nil {
 		t.Fatal(err)
 	}
-	successor, err := NewRoundService(repo).Reset(ctx, PrepareRoundInput{SessionID: session, Type: RoundTypeRevision, SurahID: 1, FromAyah: 1, ToAyah: 7, CreatedBy: teacher})
+	successor, err := NewRoundService(repo).Reset(ctx, PrepareRoundInput{SessionID: session, Type: RoundTypeRevision, SurahID: 1, FromAyah: 1, ToAyah: 7, CreatedBy: teacher}, rsCurrentVersion(t, repo, session))
 	if err != nil {
 		t.Fatal(err)
 	}

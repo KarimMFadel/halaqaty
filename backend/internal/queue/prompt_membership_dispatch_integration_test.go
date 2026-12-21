@@ -46,7 +46,7 @@ func TestQueuePromptEligibilityChangesDuringSendStopNextDevice(t *testing.T) {
 			}
 			var occurrence, recipient string
 			if kind == "queue.your_turn" {
-				if _, err := turns.Start(ctx, *advanced.SelectedEntryID, 1); err != nil {
+				if _, err := turns.Start(ctx, *advanced.SelectedEntryID, 1, f.teacher); err != nil {
 					t.Fatal(err)
 				}
 				if err := f.repo.pool.QueryRow(ctx, `SELECT projected_event_id::text, recipient_id::text FROM queue_prompt_occurrence_index WHERE prompt_type=$1`, kind).Scan(&occurrence, &recipient); err != nil {

@@ -36,7 +36,7 @@ func TestGradeNotificationProjectionIsRecipientScopedAndIdempotent(t *testing.T)
 	if err != nil {
 		t.Fatalf("advance queue: %v", err)
 	}
-	if _, err := turns.Start(ctx, *advanced.SelectedEntryID, 1); err != nil {
+	if _, err := turns.Start(ctx, *advanced.SelectedEntryID, 1, teacherID); err != nil {
 		t.Fatalf("start queue entry: %v", err)
 	}
 	var turnSourceID string

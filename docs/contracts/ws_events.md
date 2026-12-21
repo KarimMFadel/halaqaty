@@ -361,10 +361,21 @@ not itself change the entry to `reciting`.
 }
 ```
 
-`reason` is `reset` or `session_ended`. Session-end convergence finalizes the
+`reason` is `reset`, `finished` (a manager finished the round without starting a
+new one; the lowest prepared round, if any, then starts), or `session_ended`. Session-end convergence finalizes the
 active round and every never-activated prepared round (permanently inert,
 retained); each emits this event with reason `session_ended`. Finalization never
 means the F-005 session end waited for queue cleanup.
+
+---
+
+### `queue.round_prepared` (Server → Client, targeted)
+
+Sent only to current teachers and supervisors when a round is prepared while
+another is active. Payload: `session_id`, `round_id`, `round_number`, and
+`version`, all of the prepared round. The app then reads the queue state, which
+shows the round as `next_prepared_round`. Students receive neither the event nor
+that field.
 
 ---
 
@@ -389,7 +400,8 @@ A manager who connects later finds the request in the queue state
 ### `queue.opt_out_declined` (Server → Client, targeted)
 
 Sent only to current teachers/supervisors and the requesting student when a
-request is declined and the turn is kept. Same payload as
+request is declined and the turn is kept, including when a manager starts that
+student's recitation while the request is still pending. Same payload as
 `queue.opt_out_requested`; the round `version` does not change. An approval is
 announced by `queue.entry_updated`.
 

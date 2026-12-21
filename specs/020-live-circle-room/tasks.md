@@ -38,16 +38,18 @@ run beside its neighbours. Paths under `room/` are in
 
 **Starts after** the erased-person changes are committed on `007-completion` and merged here.
 
-- [ ] T015 [US3] Merge [the contract changes](contracts/queue-changes.md) into `docs/contracts/openapi.yaml` and `ws_events.md`; run `make api-lint`
-- [ ] T016 [US3] Contract tests: finish `200`, `403` for a student, `404` for another session's round, `409`, an ended session, repeat with the same key, and the key reused for another round; reset with a stale version
-- [ ] T017 [US3] Integration tests: two teachers finish together; 100 repeated and concurrent finishes create no round (SC-003); a late joiner makes a finish stale; both finalization policies keep grades
-- [ ] T018 [US2] Integration tests: a request crossing a start ends in one valid result; start declines a pending request and emits the event; automatic approval is also refused after the start; same key, no key, and asking again after a refusal
-- [ ] T019 [US3] Finish command: route, handler, `RoundService.Finish`, queries in `queue_queries.go`
-- [ ] T020 [US3] Compare the version in `Reset`; update the tests that call it without one; `round_id` for `PUT /queue/order`
-- [ ] T021 [US2] Lock order and waiting-only check in `OptOutService.Request`; decline in `TurnService.Start`, with the acting teacher and its audit record; approval needs a waiting entry
-- [ ] T022 [US3] `next_prepared_round` for managers and `queue.round_prepared`; tests that a student receives neither, and that changing the prepared order works while another round runs
-- [ ] T023 [US2] `skipped_by_finish` in the queue state, with tests for a hand-skipped turn in the same round and for a session that ended
+- [X] T015 [US3] Merge [the contract changes](contracts/queue-changes.md) into `docs/contracts/openapi.yaml` and `ws_events.md`; run `make api-lint`
+- [X] T016 [US3] Contract tests: finish `200`, `403` for a student, `404` for another session's round, `409`, an ended session, repeat with the same key, and the key reused for another round; reset with a stale version
+- [X] T017 [US3] Integration tests: two teachers finish together; 100 repeated and concurrent finishes create no round (SC-003); a late joiner makes a finish stale; both finalization policies keep grades
+- [X] T018 [US2] Integration tests: a request crossing a start ends in one valid result; start declines a pending request and emits the event; automatic approval is also refused after the start; same key, no key, and asking again after a refusal
+- [X] T019 [US3] Finish command: route, handler, `RoundService.Finish`, queries in `queue_queries.go`
+- [X] T020 [US3] Compare the version in `Reset`; update the tests that call it without one; `round_id` for `PUT /queue/order`
+- [X] T021 [US2] Lock order and waiting-only check in `OptOutService.Request`; decline in `TurnService.Start`, with the acting teacher and its audit record; approval needs a waiting entry
+- [X] T022 [US3] `next_prepared_round` for managers and `queue.round_prepared`; tests that a student receives neither, and that changing the prepared order works while another round runs
+- [X] T023 [US2] `skipped_by_finish` in the queue state, with tests for a hand-skipped turn in the same round and for a session that ended
 - [ ] T024 Run Go unit, contract, integration, coverage, lint, and format gates
+
+**Evidence for T015–T023 (2026-12-21):** on a throwaway database, `go test -short ./...`, `go test -tags=contract ./...` and `go test -tags=integration ./...` pass (the first parallel run failed only on memory and a shared schema name; `internal/auth`, `internal/platform/pgtx` and `tests/integration` passed when rerun alone). golangci-lint 2.12.2 reports 0 issues, gofmt is clean, and Spectral reports no errors. New tests: `tests/contract/recitation_queue_finish_contract_test.go`, `internal/queue/finish_integration_test.go`, and `TestRecitationQueueOptOut_RepeatAndAskAgainAfterDecline`. T019 needed no new query: finish reuses the round and outbox queries. Coverage is T024.
 
 ## Phase 4: The teacher has one next step (US3, P1)
 

@@ -1593,8 +1593,11 @@ paths:
     post:
       operationId: optOutOfQueue
       description: |
-        Student requests opt-out. The result is pending under
-        `approval_required` or immediately approved under `auto_approve`.
+        Student requests opt-out of a waiting turn. The result is pending under
+        `approval_required` or immediately approved under `auto_approve`. Once the
+        recitation has started the answer is `409`, also under `auto_approve`. A
+        repeat with the same `Idempotency-Key` returns the first result; a student
+        whose request was declined may ask again while still waiting.
       tags: [Queue]
       summary: Request opt-out under the session policy
       parameters:
@@ -1631,7 +1634,8 @@ paths:
       tags: [Queue]
       summary: Finalize the current round and create the next round
       description: |
-        Requires the session's active round on a live session. Finalizes it under the
+        Requires the session's active round on a live session, at `expected_version`;
+        a stale version is `409` and changes nothing. Finalizes the round under the
         session finalization policy (history retained), creates the next sequential
         round from the request. The automatic activation rule activates the next
         prepared round in round-number order without changing participant audio
@@ -1647,6 +1651,48 @@ paths:
       responses:
         '201':
           description: Prior round finalized and successor created; it activates under the normal round-number rule without changing participant audio permission
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QueueState'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
+  /sessions/{sessionId}/queue/rounds/{roundId}/finish:
+    parameters:
+      - $ref: '#/components/parameters/SessionId'
+      - $ref: '#/components/parameters/RoundId'
+    post:
+      operationId: finishQueueRound
+      tags: [Queue]
+      summary: Finish the active round and start the next prepared one
+      description: |
+        Current teachers and supervisors only. Finalizes the named round under the
+        session finalization policy, with the reason `finished`, and activates the
+        lowest prepared round, if any, without changing participant audio permission.
+        Under `mark_unfinished_skipped`, the turns it closes are reported with
+        `skipped_by_finish`. A repeat with the same `Idempotency-Key` returns the
+        current state. `409`, with nothing changed: the session or round is not
+        active, the version changed, or the key was used for another round. A round
+        of another session is `404`.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VersionRequest'
+      responses:
+        '200':
+          description: >-
+            The round that is now current: the one that started, or the finished
+            round when none was prepared
           content:
             application/json:
               schema:
@@ -1698,7 +1744,9 @@ paths:
       summary: Replace the complete pre-set candidate order (pre-activation only)
       description: |
         Full-list reorder of pre-set candidates; valid only while the round is
-        `prepared` (before activation). After activation the only order mutation is the
+        `prepared` (before activation). With `round_id`, the command applies only when
+        that round is still the lowest prepared one, else `409`; this keeps a reorder
+        from reaching the wrong round when another manager has just started one. After activation the only order mutation is the
         single-entry move operation. Manager-surface only.
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
@@ -3585,6 +3633,13 @@ components:
       schema:
         type: string
         format: uuid
+    RoundId:
+      name: roundId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
     EntryId:
       name: entryId
       in: path
@@ -4597,6 +4652,10 @@ components:
             type: string
             format: uuid
           description: Complete new pre-set candidate order; must contain exactly the current candidates.
+        round_id:
+          type: string
+          format: uuid
+          description: The prepared round being reordered. Optional for older apps.
         expected_version:
           type: integer
           format: int64
@@ -4804,6 +4863,12 @@ components:
             status:
               type: string
               enum: [pending, approved, declined]
+        skipped_by_finish:
+          type: boolean
+          enum: [true]
+          description: >-
+            Present only when true: the turn was still open when a manager finished
+            the round under `mark_unfinished_skipped`.
         version:
           type: integer
           format: int64
@@ -4888,6 +4953,60 @@ components:
           maxItems: 50
           items:
             $ref: '#/components/schemas/QueueEntry'
+        next_prepared_round:
+          $ref: '#/components/schemas/NextPreparedRound'
+
+    NextPreparedRound:
+      type: object
+      description: >-
+        Teachers and supervisors only, and only while another round is active: the
+        lowest prepared round, which starts when the current one finishes. Its order
+        is changed with `PUT /queue/order` and its `round_id`.
+      required: [round_id, round_number, round_type, version, surah_id, surah_name_arabic, surah_name_transliterated, from_ayah, to_ayah, grading_required, preorder]
+      properties:
+        round_id:
+          type: string
+          format: uuid
+        round_number:
+          type: integer
+          minimum: 1
+        round_type:
+          type: string
+          enum: [new_memorization, revision, old_revision, test]
+        version:
+          type: integer
+          format: int64
+          minimum: 1
+        surah_id:
+          type: integer
+          minimum: 1
+          maximum: 114
+        surah_name_arabic: { type: string }
+        surah_name_transliterated: { type: string }
+        from_ayah:
+          type: integer
+          minimum: 1
+        to_surah_id:
+          type: integer
+          minimum: 1
+          maximum: 114
+          description: Present only when it differs from `surah_id`
+        to_surah_name_arabic:
+          type: string
+          description: Present only with `to_surah_id`
+        to_surah_name_transliterated:
+          type: string
+          description: Present only with `to_surah_id`
+        to_ayah:
+          type: integer
+          minimum: 1
+        grading_required:
+          type: boolean
+        preorder:
+          type: array
+          maxItems: 50
+          items:
+            $ref: '#/components/schemas/QueuePreorderItem'
 
     OptOutRequest:
       type: object

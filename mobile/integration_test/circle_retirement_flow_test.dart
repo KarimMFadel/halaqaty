@@ -88,13 +88,13 @@ void main() {
             (_) => Future.value((token: 'token', sessionId: 'session')),
           ),
         ],
-        child: const HalaqatyTestApp(
-          home: Directionality(
-            textDirection: TextDirection.rtl,
-            child: CircleDetailScreen(
-              circleId: _circleID,
-              currentUserId: _teacherID,
-            ),
+        child: HalaqatyTestApp(
+          // Above the navigator, so the archive screen it opens is Arabic too.
+          builder: (_, child) =>
+              Directionality(textDirection: TextDirection.rtl, child: child!),
+          home: const CircleDetailScreen(
+            circleId: _circleID,
+            currentUserId: _teacherID,
           ),
         ),
       ),

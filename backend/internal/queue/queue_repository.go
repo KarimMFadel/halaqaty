@@ -787,7 +787,8 @@ func surahNames(row pgx.Row) (SurahNames, error) {
 }
 
 // DisplayNames returns the profile display names needed by public queue
-// projections. Queue persistence deliberately keeps profile data out of rows.
+// projections. Queue persistence deliberately keeps profile data out of rows. A
+// person missing from the result was erased; see studentIdentity.
 func (r *Repository) DisplayNames(ctx context.Context, userIDs []string) (map[string]string, error) {
 	names := make(map[string]string, len(userIDs))
 	if len(userIDs) == 0 {

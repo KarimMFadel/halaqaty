@@ -459,7 +459,7 @@ components:
       required: [session_id, user_id, status, source]
       properties:
         session_id: { type: string, format: uuid }
-        user_id: { type: string, format: uuid }
+        user_id: { type: string, format: uuid, nullable: true, description: Null for an erased person whose name was not kept }
         status: { type: string, enum: [present, late, absent, excused] }
         source: { type: string, enum: [automatic, manual] }
         first_presence_at: { type: string, format: date-time, nullable: true }
@@ -468,7 +468,7 @@ components:
           type: object
           nullable: true
           properties:
-            actor_id: { type: string, format: uuid }
+            actor_id: { type: string, format: uuid, nullable: true, description: Null for an erased person whose name was not kept }
             at: { type: string, format: date-time }
             reason: { type: string }
             previous_status: { type: string, enum: [present, late, absent, excused] }

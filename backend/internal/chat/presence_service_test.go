@@ -44,7 +44,7 @@ func TestPresenceService_MarkGroupMessageReadIsIdempotent(t *testing.T) {
 	if err != nil {
 		t.Fatalf("load sender read receipts: %v", err)
 	}
-	if len(receipts) != 1 || receipts[0].UserID != readerID || receipts[0].ReadAt.IsZero() {
+	if len(receipts) != 1 || *receipts[0].UserID != readerID || receipts[0].ReadAt.IsZero() {
 		t.Fatalf("sender read receipts = %#v", receipts)
 	}
 }
@@ -234,7 +234,7 @@ func TestPresenceService_RestoredDMEligibilityPreservesReadFacts(t *testing.T) {
 	if err != nil {
 		t.Fatalf("load restored DM receipts: %v", err)
 	}
-	if len(receipts) != 1 || receipts[0].UserID != studentID {
+	if len(receipts) != 1 || *receipts[0].UserID != studentID {
 		t.Fatalf("restored DM receipts = %#v, want retained student fact", receipts)
 	}
 }

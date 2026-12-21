@@ -124,14 +124,10 @@ func setupQueueRBACEnv(t *testing.T) *queueRBACEnv {
 		"000015_circle_management.up.sql",
 		"000016_live_sessions.up.sql",
 		"000017_recitation_queue_system.up.sql",
-		"000018_real_time_chat.up.sql",
-		"000019_account_deletion_tombstone.up.sql",
-		"000020_schedule_calendar_attendance.up.sql",
-		"000023_queue_prompt_occurrences.up.sql",
-		migration028Up,
 	} {
 		runMigrationFile(t, conn, ctx, file)
 	}
+	runMigrationsFrom(t, conn, ctx, "000018_real_time_chat.up.sql")
 	conn.Release()
 
 	poolCfg, err := pgxpool.ParseConfig(dbURL)

@@ -130,7 +130,7 @@ func (p *RealtimeProjector) projectDeletedMessage(ctx context.Context, event Out
 	if msg.DMRecipientID == nil || p.dmEligible == nil {
 		return errors.New("project deleted direct message: invalid context")
 	}
-	payload["dm_peer_id"] = msg.DMRecipientID.String()
+	payload["dm_peer_id"] = shownRecipient(msg)
 	return p.hub.SendToUsers(ctx, []string{msg.SenderID.String(), msg.DMRecipientID.String()}, realtime.AuthorizedDelivery{EventID: eventID, Payload: envelope, Authorize: func(ctx context.Context, connection realtime.ConnectionIdentity) (bool, error) {
 		if connection.UserID != msg.SenderID.String() && connection.UserID != msg.DMRecipientID.String() {
 			return false, nil
@@ -166,7 +166,7 @@ func (p *RealtimeProjector) projectRead(ctx context.Context, event OutboxEvent, 
 		"occurred_at": receipt.ReadAt.UTC().Format(time.RFC3339Nano),
 		"payload": map[string]any{
 			"message_id": msg.ID.String(),
-			"reader_id":  receipt.UserID.String(),
+			"reader_id":  receipt.UserID,
 			"read_at":    receipt.ReadAt.UTC().Format(time.RFC3339Nano),
 		},
 	}
@@ -398,10 +398,18 @@ func chatMessagePayload(msg Message) map[string]any {
 		payload["circle_id"] = msg.CircleID.String()
 	}
 	if msg.DMRecipientID != nil {
-		payload["dm_peer_id"] = msg.DMRecipientID.String()
+		payload["dm_peer_id"] = shownRecipient(msg)
 	}
 	if msg.Type == MessageTypeText {
 		payload["content"] = msg.Content
 	}
 	return payload
+}
+
+// shownRecipient is null for an erased person (FR-056).
+func shownRecipient(msg Message) any {
+	if msg.DMRecipientErased {
+		return nil
+	}
+	return msg.DMRecipientID.String()
 }

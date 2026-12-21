@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -286,6 +287,22 @@ func runMigrationFile(t *testing.T, conn *pgxpool.Conn, ctx context.Context, fil
 	}
 	if _, err := conn.Exec(ctx, string(sql)); err != nil {
 		t.Fatalf("execute migration %s: %v", filename, err)
+	}
+}
+
+// runMigrationsFrom applies every up migration from first onwards, in order, so
+// that a schema built from a partial list still reaches the current one.
+func runMigrationsFrom(t *testing.T, conn *pgxpool.Conn, ctx context.Context, first string) {
+	t.Helper()
+	files, err := filepath.Glob(filepath.Join("..", "..", "migrations", "*.up.sql"))
+	if err != nil {
+		t.Fatalf("list migrations: %v", err)
+	}
+	sort.Strings(files)
+	for _, file := range files {
+		if name := filepath.Base(file); name >= first {
+			runMigrationFile(t, conn, ctx, name)
+		}
 	}
 }
 

@@ -112,7 +112,7 @@ func (wiringAttendanceCommands) List(context.Context, string, string) ([]attenda
 }
 
 func (wiringAttendanceCommands) Correct(_ context.Context, command attendance.CorrectionCommand) (attendance.Record, error) {
-	return attendance.Record{SessionID: command.SessionID, UserID: command.UserID, Status: command.Status}, nil
+	return attendance.Record{SessionID: command.SessionID, UserID: &command.UserID, Status: command.Status}, nil
 }
 
 func (s *wiringModerationService) Delete(context.Context, uuid.UUID, uuid.UUID, uuid.UUID) error {

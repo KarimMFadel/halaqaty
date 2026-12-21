@@ -289,7 +289,8 @@ func scanAttendanceRecord(row attendanceRowScanner) (Record, error) {
 	var record Record
 	var status, source string
 	var firstPresence, correctionAt sql.NullTime
-	var correctionID, correctionActor, reason, previous, next sql.NullString
+	var correctionID, reason, previous, next sql.NullString
+	var correctionActor *string
 	if err := row.Scan(&record.SessionID, &record.UserID, &record.DisplayName, &status, &source, &firstPresence, &correctionID, &correctionActor, &correctionAt, &reason, &previous, &next); err != nil {
 		return Record{}, err
 	}
@@ -300,7 +301,7 @@ func scanAttendanceRecord(row attendanceRowScanner) (Record, error) {
 	}
 	if correctionID.Valid {
 		record.CorrectionID = &correctionID.String
-		record.Correction = &CorrectionAudit{ActorID: correctionActor.String, At: correctionAt.Time, Reason: reason.String, PreviousStatus: Status(previous.String), NewStatus: Status(next.String)}
+		record.Correction = &CorrectionAudit{ActorID: correctionActor, At: correctionAt.Time, Reason: reason.String, PreviousStatus: Status(previous.String), NewStatus: Status(next.String)}
 	}
 	return record, nil
 }

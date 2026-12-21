@@ -1,5 +1,7 @@
 package progress
 
+import "github.com/KarimMFadel/halaqaty/backend/internal/platform/historysql"
+
 const listSurahsQuery = `
 SELECT id, name_arabic, name_transliterated, ayah_count
 FROM quran_surahs
@@ -18,15 +20,14 @@ FROM recitation_parts
 WHERE $5::int IS NULL OR surah_id = $5
 ORDER BY completed_at DESC, queue_entry_id DESC`
 
-const selectAssessments = scopedCTEs + `
+var selectAssessments = scopedCTEs + `
 SELECT a.id::text, a.circle_id::text, c.name, a.surah_id, q.name_arabic, q.name_transliterated, a.outcome,
-       COALESCE(NULLIF(BTRIM(p.display_name), ''), NULLIF(BTRIM(p.full_name), ''), 'Member'), a.assessed_at
+       ` + historysql.PersonName("a.assessed_by") + `, a.assessed_at
 FROM scoped_assessments a
 JOIN circles c ON c.id = a.circle_id
-JOIN quran_surahs q ON q.id = a.surah_id
-LEFT JOIN profiles p ON p.user_id = a.assessed_by`
+JOIN quran_surahs q ON q.id = a.surah_id`
 
-const listAssessmentsQuery = selectAssessments + `
+var listAssessmentsQuery = selectAssessments + `
 WHERE $5::int IS NULL OR a.surah_id = $5
 ORDER BY a.assessed_at DESC, a.id DESC`
 
@@ -125,8 +126,8 @@ const sessionFactColumns = `COALESCE(s.status, ''), COALESCE(s.attended, FALSE),
 //
 // It follows the single-student rules: a person is listed with a visible record,
 // or to current staff as a current student. Former staff never learn who is
-// still a member.
-const listStudentSessionsQuery = scopedCTEs + `,
+// still a member, and an erased person has no identity to list.
+var listStudentSessionsQuery = scopedCTEs + `,
 last_practice AS (
     SELECT student_id, MAX(completed_at) AS at FROM scoped_recitations GROUP BY student_id
 ),
@@ -159,7 +160,7 @@ current_students AS (
     WHERE scope.access_until IS NULL
 )
 SELECT scope.student_id::text,
-       COALESCE(NULLIF(BTRIM(p.display_name), ''), NULLIF(BTRIM(p.full_name), ''), 'Member') AS display_name,
+       ` + historysql.PersonName("scope.student_id") + ` AS display_name,
        CASE WHEN scope.access_until IS NULL THEN c.student_id IS NOT NULL END,
        l.at,
        CASE WHEN scope.access_until IS NULL THEN COALESCE(support.sessions, 0) END,
@@ -170,8 +171,8 @@ LEFT JOIN support_counts support ON support.student_id = scope.student_id
 LEFT JOIN student_sessions s ON s.student_id = scope.student_id AND s.actual_start > $5
 LEFT JOIN current_students c ON c.student_id = scope.student_id
 LEFT JOIN last_practice l ON l.student_id = scope.student_id
-LEFT JOIN profiles p ON p.user_id = scope.student_id
-WHERE r.student_id IS NOT NULL OR c.student_id IS NOT NULL
+WHERE (r.student_id IS NOT NULL OR c.student_id IS NOT NULL)
+  AND ` + historysql.PersonShown("scope.student_id") + `
 ORDER BY display_name, scope.student_id, s.actual_start, s.session_id`
 
 // listSurahInsightsQuery ignores withheld grades, because they are null.

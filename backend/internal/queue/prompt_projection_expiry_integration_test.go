@@ -4,9 +4,6 @@ package queue
 
 import (
 	"context"
-	"os"
-	"path/filepath"
-	"runtime"
 	"testing"
 	"time"
 
@@ -26,17 +23,6 @@ func TestQueuePromptProjectionReplayKeepsSourceDeadline(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
 	defer cancel()
 	repo := newQueueRepository(t)
-	_, file, _, ok := runtime.Caller(0)
-	if !ok {
-		t.Fatal("locate migration")
-	}
-	migration, err := os.ReadFile(filepath.Join(filepath.Dir(file), "..", "..", "migrations", "000021_notification_system.up.sql"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := repo.pool.Exec(ctx, string(migration)); err != nil {
-		t.Fatal(err)
-	}
 	teacher := qSeedUser(t, repo, "expiry-teacher")
 	first := qSeedUser(t, repo, "expiry-first")
 	second := qSeedUser(t, repo, "expiry-second")

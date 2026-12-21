@@ -122,7 +122,8 @@ type Recitation struct {
 	UpdatedAfterAccess        bool            `json:"updated_after_access"`
 }
 
-// Assessment is one stored teacher decision.
+// Assessment is one stored teacher decision. A nil TeacherName is an erased
+// person.
 type Assessment struct {
 	ID                      string            `json:"id"`
 	CircleID                string            `json:"circle_id"`
@@ -131,7 +132,7 @@ type Assessment struct {
 	SurahNameArabic         string            `json:"surah_name_arabic"`
 	SurahNameTransliterated string            `json:"surah_name_transliterated"`
 	Outcome                 AssessmentOutcome `json:"outcome"`
-	TeacherName             string            `json:"teacher_name"`
+	TeacherName             *string           `json:"teacher_name"`
 	AssessedAt              time.Time         `json:"assessed_at"`
 }
 

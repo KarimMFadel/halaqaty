@@ -250,7 +250,7 @@ func TestRealtimeProjector_ArchivedCircleReceivesNoLiveEvent(t *testing.T) {
 			project := func(event OutboxEvent, lookupErr error) error {
 				projector := NewRealtimeProjector(fakeMembershipReader{members: members, circles: circles, err: lookupErr}, hub, tickets, validProjectorSession)
 				projector.SetReadReceiptLoader(func(context.Context, uuid.UUID, uuid.UUID) (MessageRead, error) {
-					return MessageRead{UserID: readerID, ReadAt: deletedAt}, nil
+					return MessageRead{UserID: &readerID, ReadAt: deletedAt}, nil
 				})
 				return projector.ProjectMessage(context.Background(), event, msg)
 			}
@@ -478,7 +478,7 @@ func TestRealtimeProjector_ProjectsReadEventOnlyToSender(t *testing.T) {
 	}, hub, tickets, validProjectorSession)
 	readAt := time.Date(2026, 9, 3, 12, 2, 0, 0, time.UTC)
 	projector.SetReadReceiptLoader(func(context.Context, uuid.UUID, uuid.UUID) (MessageRead, error) {
-		return MessageRead{UserID: readerID, ReadAt: readAt}, nil
+		return MessageRead{UserID: &readerID, ReadAt: readAt}, nil
 	})
 	msg, event := projectorTestMessage(t)
 	msg.SenderID = senderID
@@ -642,5 +642,46 @@ func TestRealtimeProjector_DirectMessageTargetsBothUsersAcrossDifferentCircleSub
 	}
 	if got := readProjectorJSON(t, peer); got["type"] != realtime.EventChatMessage {
 		t.Fatalf("peer direct event = %v", got)
+	}
+}
+
+// FR-056: events about an old private message must not identify a person who
+// was erased since.
+func TestRealtimeProjector_ErasedPersonIsNull(t *testing.T) {
+	senderID, erasedID := uuid.New(), uuid.New()
+	for eventType, field := range map[string]string{
+		realtime.EventChatMessage:        "dm_peer_id",
+		realtime.EventChatMessageDeleted: "dm_peer_id",
+		realtime.EventChatMessageRead:    "reader_id",
+	} {
+		t.Run(eventType, func(t *testing.T) {
+			tickets := realtime.NewTicketService(fixedCircleReader{})
+			hub := realtime.NewHub(tickets, nil)
+			server := httptest.NewServer(hub)
+			defer server.Close()
+			ticket, err := tickets.IssueForSession(context.Background(), senderID.String(), "session-1")
+			if err != nil {
+				t.Fatalf("issue ticket: %v", err)
+			}
+			conn := dialProjectorClient(t, server, ticket.Token)
+			defer func() { _ = conn.Close() }()
+			projector := NewRealtimeProjector(fakeMembershipReader{}, hub, tickets, validProjectorSession)
+			projector.SetDMEligibilityChecker(func(context.Context, uuid.UUID, uuid.UUID) (bool, error) { return true, nil })
+			msg, event := projectorTestMessage(t)
+			projector.SetReadReceiptLoader(func(context.Context, uuid.UUID, uuid.UUID) (MessageRead, error) {
+				return MessageRead{ReadAt: msg.SentAt}, nil
+			})
+			msg.CircleID, msg.SenderID, msg.DeletedAt = nil, senderID, &msg.SentAt
+			msg.DMRecipientID, msg.DMRecipientErased = &erasedID, true
+			event.EventType, event.RecipientID = eventType, &erasedID
+
+			if err := projector.ProjectMessage(context.Background(), event, msg); err != nil {
+				t.Fatalf("project: %v", err)
+			}
+			payload, _ := readProjectorJSON(t, conn)["payload"].(map[string]any)
+			if value, present := payload[field]; !present || value != nil {
+				t.Fatalf("%s = %v (present %t), want an explicit null", field, value, present)
+			}
+		})
 	}
 }

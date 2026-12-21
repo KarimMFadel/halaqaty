@@ -4,9 +4,6 @@ package queue
 
 import (
 	"context"
-	"os"
-	"path/filepath"
-	"runtime"
 	"testing"
 	"time"
 
@@ -29,17 +26,6 @@ func TestUnverifiableQueuePromptSuppressesPushAndPreservesReadHistory(t *testing
 		t.Run(tc.source+"/"+tc.path, func(t *testing.T) {
 			ctx := context.Background()
 			f := newOptOutFixture(t, OptOutPolicyAutoApprove, 3)
-			_, file, _, ok := runtime.Caller(0)
-			if !ok {
-				t.Fatal("locate integration test")
-			}
-			migration, err := os.ReadFile(filepath.Join(filepath.Dir(file), "..", "..", "migrations", "000021_notification_system.up.sql"))
-			if err != nil {
-				t.Fatal(err)
-			}
-			if _, err := f.repo.pool.Exec(ctx, string(migration)); err != nil {
-				t.Fatal(err)
-			}
 			if _, err := NewTurnService(f.repo).Advance(ctx, f.round.ID, f.round.Version); err != nil {
 				t.Fatal(err)
 			}

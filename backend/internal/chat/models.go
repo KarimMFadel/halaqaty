@@ -104,18 +104,21 @@ type Message struct {
 	ID            uuid.UUID
 	CircleID      *uuid.UUID
 	DMRecipientID *uuid.UUID
-	SenderID      uuid.UUID
-	Type          MessageType
-	Content       string
-	UploadID      *uuid.UUID
-	ReplyToID     *uuid.UUID
-	PinnedBy      *uuid.UUID
-	PinnedAt      *time.Time
-	State         MessageState
-	SentAt        time.Time
-	DeletedAt     *time.Time
-	ReadReceipts  []MessageRead
-	ReplyPreview  *ReplyPreview
+	// DMRecipientErased means the recipient may no longer be identified.
+	DMRecipientErased bool
+	SenderID          uuid.UUID
+	Type              MessageType
+	Content           string
+	UploadID          *uuid.UUID
+	ReplyToID         *uuid.UUID
+	// PinnedBy is nil on a pinned message when the person was erased.
+	PinnedBy     *uuid.UUID
+	PinnedAt     *time.Time
+	State        MessageState
+	SentAt       time.Time
+	DeletedAt    *time.Time
+	ReadReceipts []MessageRead
+	ReplyPreview *ReplyPreview
 }
 
 // ReplyPreview is the safe, bounded projection of an accessible reply target.
@@ -145,8 +148,9 @@ type Upload struct {
 // MessageRead records one idempotent recipient read fact.
 type MessageRead struct {
 	MessageID uuid.UUID
-	UserID    uuid.UUID
-	ReadAt    time.Time
+	// UserID is nil when the reader was erased.
+	UserID *uuid.UUID
+	ReadAt time.Time
 }
 
 // OutboxEvent stores only identifiers and delivery state for a chat event.

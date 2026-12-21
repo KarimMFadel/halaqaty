@@ -174,7 +174,7 @@ func TestExcuse_RepeatedDecisionsAreSafe(t *testing.T) {
 	if rejected.Version != approved.Version+1 || a.decisions(request.ID) != 2 || a.notices(a.student, "excuse_decided") != 2 {
 		t.Fatalf("after a change of decision: %+v, %d decisions", rejected, a.decisions(request.ID))
 	}
-	if rejected.Decisions[0].Decision != "rejected" || rejected.Decisions[0].DecidedByName != "Supervisor" || rejected.Decisions[1].DecidedByName != "Teacher" {
+	if rejected.Decisions[0].Decision != "rejected" || *rejected.Decisions[0].DecidedByName != "Supervisor" || *rejected.Decisions[1].DecidedByName != "Teacher" {
 		t.Fatalf("decisions = %+v, want the newest first with names", rejected.Decisions)
 	}
 	a.expect(a.tryDecide(a.teacher, request.ID, "approved", 1), http.StatusConflict)

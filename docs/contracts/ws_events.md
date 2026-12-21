@@ -33,6 +33,13 @@ All events follow this envelope schema:
 }
 ```
 
+**Erased people.** A person who deleted their account without leaving their name
+has no identity in any payload: their ID and name fields are `null`, as in REST.
+Only events about earlier history can carry them: `queue.state`,
+`queue.entry_updated`, `queue.grade_submitted`, the two opt-out events,
+`chat.message`, `chat.message_deleted`, and `chat.message_read`. A `session.*`
+event never does, because it describes a live session.
+
 ## Event Flow Overview
 
 ```mermaid
@@ -136,6 +143,9 @@ IDs use `queue_entry_id` for event-catalog clarity.
 }
 ```
 
+In `entries`, `student_id` and `student_name` are `null` for an erased person.
+`preorder` lists only open accounts.
+
 **Queue entry statuses:** `waiting` | `reciting` | `completed` | `skipped` | `opted_out`
 
 > **Cross-reference:** `queue_entry_id` in WebSocket events corresponds to `QueueEntry.id` in the REST API (`GET /sessions/{id}/queue`). The WS events use the longer name for clarity in event payloads; the REST schema uses `id` following standard JSON API conventions.
@@ -155,7 +165,7 @@ Broadcast to all session participants when a single queue entry changes status.
     "session_id": "uuid",
     "round_id": "uuid",
     "queue_entry_id": "uuid",
-    "student_id": "uuid",
+    "student_id": "uuid-or-null",
     "old_status": "waiting",
     "new_status": "reciting",
     "position": 1,
@@ -297,7 +307,7 @@ members and not removed from the session; other such members receive it only whe
     "session_id": "uuid",
     "round_id": "uuid",
     "queue_entry_id": "uuid",
-    "student_id": "uuid",
+    "student_id": "uuid-or-null",
     "grade": "excellent",
     "notes": "Masha'Allah, strong tajweed",
     "entry_version": 3,
@@ -370,7 +380,7 @@ current `population`, `unfinished_finalization`, `opt_out`, `grade_visibility`,
 
 Sent only to current teachers/supervisors when an `approval_required` request is
 pending. Payload: `session_id`, `round_id`, `request_id`, `queue_entry_id`,
-`student_id`, and round `version`. Auto-approved opt-outs do not emit this event.
+`student_id` (or `null`), and round `version`. Auto-approved opt-outs do not emit this event.
 A manager who connects later finds the request in the queue state
 (`opt_out_request` on the entry).
 
@@ -588,6 +598,9 @@ Emitted after durable acceptance. Group messages go only to currently authorized
 }
 ```
 
+A private message has `circle_id: null` and names its recipient in `dm_peer_id`,
+which is `null` when that person was erased.
+
 **Message types:** `text` | `voice` | `image` | `file`
 
 ---
@@ -608,6 +621,9 @@ Emitted after durable acceptance. Group messages go only to currently authorized
 }
 ```
 
+When both `circle_id` and `dm_peer_id` are `null`, the message was private and its
+recipient was erased; clients match it by `message_id`.
+
 Clients immediately remove message, media, and quoted reply content. Object keys and moderation reasons are never broadcast.
 
 ---
@@ -623,7 +639,7 @@ Targeted to the message sender after the read fact is stored idempotently.
   "occurred_at": "2026-09-03T10:32:00Z",
   "payload": {
     "message_id": "uuid",
-    "reader_id": "uuid",
+    "reader_id": "uuid-or-null",
     "read_at": "2026-09-03T10:32:00Z"
   }
 }

@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http/httptest"
 	"slices"
 	"testing"
@@ -849,4 +850,37 @@ func TestRealtimeOutboxProjector_DeclinedOptOutReachesStudentAndManagers(t *test
 		f.gradedID:  {realtime.EventQueueOptOutDeclined},
 		f.otherID:   nil,
 	})
+}
+
+// FR-056: an event about an old turn must not identify a student who was erased
+// since. A kept name keeps the ID (FR-055).
+func TestRealtimeOutboxProjector_ErasedStudentIsNull(t *testing.T) {
+	for _, keepName := range []bool{false, true} {
+		t.Run(fmt.Sprintf("name kept %t", keepName), func(t *testing.T) {
+			f := newMembershipDeliveryFixture(t, GradeVisibilityManagersAndStudent)
+			event := f.gradeEvent(t)
+			state, err := f.repo.LoadQueueState(context.Background(), f.round.ID, Viewer{IsManager: true})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := f.repo.pool.Exec(context.Background(), `
+				UPDATE users SET deleted_at = NOW(), erase_after = NOW(), erased_at = NOW(), keep_name = $2 WHERE id = $1::uuid`, f.gradedID, keepName); err != nil {
+				t.Fatal(err)
+			}
+			want := any(nil)
+			if keepName {
+				want = f.gradedID
+			}
+			for _, eventType := range []string{realtime.EventQueueEntryUpdated, realtime.EventQueueGradeSubmitted, realtime.EventQueueOptOutRequested, realtime.EventQueueOptOutDeclined} {
+				event.EventType = eventType
+				payload, err := f.projector.eventPayload(context.Background(), event, state, map[string]any{"student_id": f.gradedID})
+				if err != nil {
+					t.Fatalf("%s: %v", eventType, err)
+				}
+				if got, present := payload["student_id"]; !present || got != want {
+					t.Errorf("%s: student_id = %v (present %t), want %v", eventType, got, present, want)
+				}
+			}
+		})
+	}
 }

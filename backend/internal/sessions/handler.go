@@ -323,7 +323,7 @@ func validUUID(value string) bool { _, err := uuid.Parse(value); return err == n
 
 func publicSession(s Session) map[string]any {
 	return map[string]any{
-		"id": s.ID, "circle_id": s.CircleID, "created_by": s.CreatedBy,
+		"id": s.ID, "circle_id": s.CircleID, "created_by": optionalString(s.CreatedBy),
 		"status": s.Status, "media_mode": s.MediaMode,
 		"participant_count": s.ParticipantCount, "is_locked": s.IsLocked,
 		"end_reason":   optionalString(string(s.EndReason)),
@@ -348,7 +348,7 @@ func publicParticipant(p ParticipantPresence) map[string]any {
 		role = roleStudent
 	}
 	return map[string]any{
-		"user_id": p.UserID, "display_name": p.DisplayName, "role": role,
+		"user_id": optionalString(p.UserID), "display_name": optionalString(p.DisplayName), "role": role,
 		"is_currently_present": p.IsCurrentlyPresent, "hand_raised_at": optionalTime(p.HandRaisedAt),
 	}
 }

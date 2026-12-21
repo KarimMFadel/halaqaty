@@ -1,5 +1,7 @@
 package chat
 
+import "github.com/KarimMFadel/halaqaty/backend/internal/platform/historysql"
+
 // This file is the ONLY home of runtime SQL for the chat package
 // (constitution IV.7). Every statement is parameterized; repository methods
 // reference these consts and never inline SQL.
@@ -9,10 +11,14 @@ package chat
 // history queries without ambiguous column references.
 
 // messageColumns is the canonical message projection; state is derived from
-// deleted_at so callers never interpret timestamps to classify visibility.
-const messageColumns = `m.id, m.circle_id, m.dm_recipient_id, m.sender_id, m.message_type, m.content,
+// deleted_at so callers never interpret timestamps to classify visibility. An
+// erased pinner is null while pinned_at stays. The recipient's ID is needed for
+// authorization, so a flag says whether it may be shown. A sender is never
+// erased, because erasure deletes their messages.
+var messageColumns = `m.id, m.circle_id, m.dm_recipient_id,
+	(m.dm_recipient_id IS NOT NULL AND NOT ` + historysql.PersonShown("m.dm_recipient_id") + `), m.sender_id, m.message_type, m.content,
 	m.upload_id, m.reply_to_id,
-	m.pinned_by, m.pinned_at,
+	` + historysql.PersonID("m.pinned_by") + `, m.pinned_at,
 	CASE WHEN m.deleted_at IS NULL THEN 'active' ELSE 'deleted' END AS state,
 	m.sent_at, m.deleted_at`
 
@@ -29,7 +35,7 @@ const outboxColumns = `event_id, message_id, event_type, recipient_id, available
 // insertMessageQuery inserts one message idempotently: a replayed
 // (sender_id, idempotency_key) yields no row so the repository loads the
 // committed original and reports inserted=false.
-const insertMessageQuery = `
+var insertMessageQuery = `
 INSERT INTO messages AS m (circle_id, dm_recipient_id, sender_id, idempotency_key, message_type, content, upload_id, reply_to_id)
 VALUES ($1::uuid, $2::uuid, $3::uuid, $4, $5, $6, $7::uuid, $8::uuid)
 ON CONFLICT (sender_id, idempotency_key) DO NOTHING
@@ -37,7 +43,7 @@ RETURNING ` + messageColumns
 
 // findMessageByIdempotencyQuery loads the committed original for a replayed
 // send in the same transaction as the conflicted insert.
-const findMessageByIdempotencyQuery = `
+var findMessageByIdempotencyQuery = `
 SELECT ` + messageColumns + `
 FROM messages m
 WHERE m.sender_id = $1::uuid AND m.idempotency_key = $2`
@@ -79,7 +85,7 @@ WHERE id = $1::uuid AND circle_id IS NULL
 // The circle_members join is the authorization boundary: non-members match no
 // rows, and membership-period filtering hides messages sent before joined_at.
 // The keyset predicate uses a row comparison on the (sent_at, id) DESC order.
-const groupHistoryPageQuery = `
+var groupHistoryPageQuery = `
 SELECT ` + messageColumns + `
 FROM messages m
 JOIN circle_members cm ON cm.circle_id = m.circle_id AND cm.user_id = $2::uuid
@@ -92,7 +98,7 @@ ORDER BY m.sent_at DESC, m.id DESC
 	LIMIT $5`
 
 // groupSearchPageQuery searches only retained, non-deleted group messages.
-const groupSearchPageQuery = `
+var groupSearchPageQuery = `
 WITH tokens AS (
   SELECT token, ordinal, ordinal = count(*) OVER () AS is_final
   FROM regexp_split_to_table(halaqaty_normalize_arabic($3), '[^[:alnum:]ء-ي]+') WITH ORDINALITY AS t(token, ordinal)
@@ -129,7 +135,7 @@ WHERE m.circle_id = $1::uuid
 ORDER BY ts_rank(m.search_vector, terms.query) DESC, m.sent_at DESC, m.id DESC
 LIMIT $5`
 
-const lockVisibleGroupReplyTargetQuery = `
+var lockVisibleGroupReplyTargetQuery = `
 SELECT ` + messageColumns + `
 FROM messages m
 JOIN circle_members cm ON cm.circle_id = m.circle_id AND cm.user_id = $2::uuid
@@ -138,7 +144,7 @@ WHERE m.circle_id = $1::uuid AND m.id = $3::uuid
   AND m.deleted_at IS NULL AND m.sent_at >= cm.joined_at
 FOR SHARE OF m`
 
-const lockVisibleDirectReplyTargetQuery = `
+var lockVisibleDirectReplyTargetQuery = `
 SELECT ` + messageColumns + `
 FROM messages m
 WHERE m.id = $3::uuid AND m.deleted_at IS NULL AND m.circle_id IS NULL
@@ -147,7 +153,7 @@ WHERE m.id = $3::uuid AND m.deleted_at IS NULL AND m.circle_id IS NULL
     OR (m.sender_id = $2::uuid AND m.dm_recipient_id = $1::uuid))
 FOR SHARE OF m`
 
-const listPinnedMessagesQuery = `
+var listPinnedMessagesQuery = `
 SELECT ` + messageColumns + `
 FROM messages m
 JOIN circle_members cm ON cm.circle_id = m.circle_id AND cm.user_id = $2::uuid
@@ -224,7 +230,7 @@ RETURNING m.id`
 // dmHistoryPageQuery returns one unordered-pair DM history page in
 // (sent_at, id) DESC order, excluding deleted messages. Pair eligibility is
 // recalculated from current shared circles by the service layer.
-const dmHistoryPageQuery = `
+var dmHistoryPageQuery = `
 SELECT ` + messageColumns + `
 FROM messages m
 WHERE m.deleted_at IS NULL
@@ -294,13 +300,13 @@ INSERT INTO message_reads (message_id, user_id)
 VALUES ($1::uuid, $2::uuid)
 ON CONFLICT (message_id, user_id) DO NOTHING`
 
-const findMessageReadQuery = `
-SELECT message_id, user_id, read_at
+var findMessageReadQuery = `
+SELECT message_id, ` + historysql.PersonID("message_reads.user_id") + `, read_at
 FROM message_reads
 WHERE message_id = $1::uuid AND user_id = $2::uuid`
 
-const groupMessageReadReceiptsQuery = `
-SELECT mr.message_id, mr.user_id, mr.read_at
+var groupMessageReadReceiptsQuery = `
+SELECT mr.message_id, ` + historysql.PersonID("mr.user_id") + `, mr.read_at
 FROM message_reads mr
 JOIN messages m ON m.id = mr.message_id
 JOIN circle_members sender ON sender.circle_id = m.circle_id AND sender.user_id = m.sender_id
@@ -311,8 +317,8 @@ WHERE m.id = $1::uuid AND m.sender_id = $2::uuid AND m.circle_id IS NOT NULL
 	AND m.sent_at >= reader.joined_at
 ORDER BY mr.read_at, mr.user_id`
 
-const directMessageReadReceiptsQuery = `
-SELECT mr.message_id, mr.user_id, mr.read_at
+var directMessageReadReceiptsQuery = `
+SELECT mr.message_id, ` + historysql.PersonID("mr.user_id") + `, mr.read_at
 FROM message_reads mr
 JOIN messages m ON m.id = mr.message_id
 WHERE m.id = $1::uuid AND m.sender_id = $2::uuid AND m.circle_id IS NULL
@@ -477,7 +483,7 @@ WHERE id = $1::uuid
   AND circle_id IS NULL
 FOR UPDATE`
 
-const findDirectMessageUploadForDeleteQuery = `
+var findDirectMessageUploadForDeleteQuery = `
 SELECT ` + messageColumns + `, ` + uploadColumns + `
 FROM messages m
 JOIN chat_uploads u ON u.id = m.upload_id
@@ -487,10 +493,10 @@ WHERE m.id = $1::uuid
   AND m.circle_id IS NULL
 FOR UPDATE OF m, u`
 
-const lockMessageForModerationQuery = `
+var lockMessageForModerationQuery = `
 SELECT ` + messageColumns + ` FROM messages m WHERE m.id = $1::uuid FOR UPDATE`
 
-const findMessageUploadForDeleteQuery = `
+var findMessageUploadForDeleteQuery = `
 SELECT ` + messageColumns + `, ` + uploadColumns + `
 FROM messages m JOIN chat_uploads u ON u.id = m.upload_id
 WHERE m.id = $1::uuid FOR UPDATE OF m, u`
@@ -509,7 +515,7 @@ WHERE m.id = $1::uuid AND m.deleted_at IS NULL`
 // findMessageUploadQuery loads one message together with its attached upload
 // for media renewal. Text messages carry no upload row and match nothing, so
 // the caller can deny them non-enumeratingly.
-const findMessageUploadQuery = `
+var findMessageUploadQuery = `
 SELECT ` + messageColumns + `, ` + uploadColumns + `
 FROM messages m
 JOIN chat_uploads u ON u.id = m.upload_id

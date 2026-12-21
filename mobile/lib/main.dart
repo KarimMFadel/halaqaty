@@ -232,6 +232,15 @@ class _MyAppState extends ConsumerState<MyApp> {
       notificationHistoryControllerProvider,
       (_, state) => unawaited(_syncNativeBadge(state.unreadCount ?? 0)),
     );
+    // The account's language applies as soon as the account is known (FR-029).
+    ref.listen(authControllerProvider.select((s) => s.user?.preferredLanguage),
+        (_, language) {
+      if (language != null) {
+        ref
+            .read(appLocaleControllerProvider.notifier)
+            .applyProfileLanguage(language);
+      }
+    });
     // Logout/session loss drops the locale back to the platform fallback.
     ref.listen(authControllerProvider.select((s) => s.status), (_, next) {
       if (next == AuthStatus.unauthenticated &&

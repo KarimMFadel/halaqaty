@@ -8,6 +8,7 @@ import 'package:halaqaty_mobile/features/notifications/application/notification_
 import 'package:halaqaty_mobile/features/notifications/presentation/notification_copy.dart';
 import 'package:halaqaty_mobile/features/notifications/presentation/notification_destination.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/session_room_presence.dart';
+import 'package:halaqaty_mobile/core/localized_dates.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 
 /// Notification center: newest-first 30-day history with the exact server
@@ -207,7 +208,8 @@ class _NotificationHistoryScreenState
           isArabic: isRtl,
         );
         final date = item.createdAt.toLocal();
-        final dateLabel = '${date.day}/${date.month}/${date.year}';
+        final dateLabel = '${date.day}/${date.month}/${date.year}'
+            ' · ${localizedTime(date, isRtl)}';
         return ListTile(
           key: ValueKey('notificationItem-${item.id}'),
           onTap: () async {
@@ -273,7 +275,6 @@ class _NotificationHistoryScreenState
               Text(copy.body),
               Text(
                 dateLabel,
-                textDirection: TextDirection.ltr,
                 style: Theme.of(context).textTheme.labelSmall?.copyWith(
                       color: scheme.onSurfaceVariant,
                     ),

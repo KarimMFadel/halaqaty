@@ -433,6 +433,40 @@ outbox events, causing targeted realtime checks to time out despite successful
 REST requests. Stop only a verified temporary API process before the gate;
 never stop an unrelated service or weaken the realtime assertions.
 
+## Real-server tests on Linux
+
+Runs `teacher_round_journey_test.dart` and `livekit_media_session_test.dart`
+against a real API, database, and LiveKit. Accounts come from the Firebase Auth
+emulator, so nothing touches the real Firebase project. No port of the computer
+is used, so a server already running on 8080 is not disturbed.
+
+It needs `halaqaty-postgres` running and the `halaqaty-flutter-tools:local`
+image. Run from the repository root:
+
+```powershell
+docker exec halaqaty-postgres createdb -U postgres halaqaty_real_tests
+$env:DATABASE_URL = "postgres://postgres:postgres@localhost:5432/halaqaty_real_tests?sslmode=disable"
+migrate -path backend/migrations -database $env:DATABASE_URL up
+$env:CGO_ENABLED = "0"; $env:GOOS = "linux"; go -C backend build -o bin/api-linux ./cmd/api
+Remove-Item Env:GOOS, Env:CGO_ENABLED, Env:DATABASE_URL
+docker run -d --name halaqaty-real-tests --network halaqaty-dev_default -v "${PWD}:/src:ro" -v halaqaty-pub-cache:/root/.pub-cache -e "DATABASE_URL=postgres://postgres:postgres@halaqaty-postgres:5432/halaqaty_real_tests?sslmode=disable" --entrypoint sleep halaqaty-flutter-tools:local infinity
+docker run -d --name halaqaty-real-tests-livekit --network container:halaqaty-real-tests livekit/livekit-server:v1.8.3 --dev --bind 127.0.0.1
+docker exec halaqaty-real-tests sh -c "tr -d '\r' < /src/mobile/tool/real_server_tests.sh > /tmp/run.sh && bash /tmp/run.sh"
+```
+
+The last line also removes Windows line endings. Repeat only that line after changing app code. After changing the server,
+clean up and start again. Clean up:
+
+```powershell
+docker rm -f halaqaty-real-tests-livekit halaqaty-real-tests
+docker exec halaqaty-postgres dropdb -U postgres halaqaty_real_tests
+```
+
+The setup lives in
+[`real_server_tests.sh`](../../../mobile/tool/real_server_tests.sh). The
+`dataChannelCloseFailed` lines during the LiveKit test come from the LiveKit
+client and are harmless.
+
 ## Spectral (OpenAPI lint) via Docker
 
 ```powershell

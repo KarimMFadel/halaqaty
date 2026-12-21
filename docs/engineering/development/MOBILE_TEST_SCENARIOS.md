@@ -20,14 +20,14 @@ rules stay in [JOURNEY.md](../../management/product/JOURNEY.md) and the
 ## Verdict
 
 As of 2026-12-21 the automated tests are **not enough** to make phone testing
-rare. The screens and the server are each tested well, but almost nothing tests
-them together: no test drives the real session screens, through the real
-controllers and the real LiveKit client, against a real server. All five bugs
-fixed after the phone run of 2026-12-21 were in that space.
+rare, but the largest hole is closed. The screens and the server were each
+tested well and almost never together. All five bugs fixed after the phone run
+of 2026-12-21 were in that space, and all five now have a test that fails when
+the bug returns: see [the three tests](#the-three-tests-built-on-2026-12-21).
 
-Proposals 1 to 3 in [Proposed tests](#proposed-tests) close most of it. After
-them, a two-phone session is needed only for the
-[short list below](#checks-that-still-need-a-real-phone).
+Two of those three tests run only when somebody starts them. The proposals still
+open are in [Proposed tests](#proposed-tests), and the checks that always need a
+phone are in the [short list below](#checks-that-still-need-a-real-phone).
 
 ## How to use this file
 
@@ -74,7 +74,7 @@ flowchart TD
     A[New or changed scenario] --> B{Does it depend on sound,<br/>a radio network, or how a phone<br/>maker manages power?}
     B -- Yes --> P[P: real phone]
     B -- No --> C{Does it cross a boundary?<br/>server, LiveKit, Firebase,<br/>or an Android permission}
-    C -- Yes --> S[S: real server on the emulator,<br/>plus the contract check in CI<br/>once proposal 1 is built]
+    C -- Yes --> S[S: real server on the emulator<br/>or Linux, plus the contract<br/>check in CI]
     C -- No --> D{Several screens in a row?}
     D -- Yes --> F[F: journey with a fake server]
     D -- No --> E{Does a person see it?}
@@ -145,11 +145,11 @@ Setup: a session ready to start, a teacher, and one student. Microphone rules:
 
 | ID | Role and steps | Expected | Test | Level | Last result |
 |---|---|---|---|---|---|
-| LIVE-01 | Teacher starts, student joins, first time on each phone | Both connected, microphones off, both listed | `test/features/sessions/data/livekit_media_session_test.dart` (fake room) | **S** | Fixed 12-21, rechecked |
+| LIVE-01 | Teacher starts, student joins, first time on each phone | Both connected, microphones off, both listed | `integration_test/livekit_media_session_test.dart`, `test/features/sessions/data/livekit_media_session_test.dart` (fake room) | **S** | Fixed 12-21, rechecked |
 | LIVE-02 | Student speaks, then the teacher | Each hears the other clearly | None | **P** | Waiting for the two-person check with Karim |
 | LIVE-03 | Listen to a long recitation | No voice processing, no gaps | `test/features/sessions/data/livekit_media_session_test.dart` (settings only) | **P** | Waiting for the two-person check with Karim |
 | LIVE-04 | Student: deny the microphone once, then permanently | Can still listen; message, then a way to settings | `test/widget/sessions/session_room_microphone_test.dart` | **S** | Not on phone |
-| LIVE-05 | Teacher mutes the student; student reopens | Button off with a notice, then on | `test/features/sessions/application/session_microphone_controller_test.dart`, `backend/internal/sessions/session_moderation_service_test.go` | **S** | Not recorded as checked |
+| LIVE-05 | Teacher mutes the student; student reopens | Button off with a notice, then on | `integration_test/livekit_media_session_test.dart`, `test/features/sessions/application/session_microphone_controller_test.dart`, `backend/internal/sessions/session_moderation_service_test.go` | **S** | Not recorded as checked |
 | LIVE-06 | Teacher uses mute all, then lock | Everyone else off; nobody new can enter | `test/widget/sessions/session_room_moderation_test.dart`, `backend/internal/sessions/session_moderation_service_test.go` | **S** | Phones 12-21 for lock; mute all not recorded |
 | LIVE-07 | Teacher asks a student to speak | Only that student sees the banner; microphone opens only on their tap | `test/widget/sessions/session_room_microphone_test.dart` | **S** | Phones 12-21 |
 | LIVE-08 | Student raises and lowers a hand | Teacher sees it change | `test/features/sessions/application/session_room_controller_test.dart` | **S** | Phones 12-21 |
@@ -157,9 +157,9 @@ Setup: a session ready to start, a teacher, and one student. Microphone rules:
 | LIVE-10 | Student: leave the room screen, or lock the phone, for ten minutes while the teacher recites | Sound continues, as the app says it will | None | **P** | Not on phone |
 | LIVE-11 | Last teacher leaves | Asked to end for everyone or only leave | `test/widget/sessions/session_room_leave_test.dart` | **S** | Not on phone |
 | LIVE-12 | Teacher ends the session | Student sees the ending and hears nothing more | `test/widget/sessions/session_room_reconnect_test.dart`, `backend/tests/integration/session_end_queue_convergence_test.go` | **S** | Phones 12-21 for the ending; sound not checked |
-| LIVE-13 | Leave, then join again | Works, microphone off | `test/features/sessions/application/session_microphone_controller_test.dart` (fake media) | **S** | Not on phone |
+| LIVE-13 | Leave, then join again | Works, microphone off | `integration_test/livekit_media_session_test.dart`, `test/features/sessions/application/session_microphone_controller_test.dart` (fake media) | **S** | Not on phone |
 | LIVE-14 | A phone call arrives, or a Bluetooth headset connects, during a session | Sound returns or moves; the microphone button stays true | None | **P** | Not on phone |
-| LIVE-15 | Turn your own microphone on, then off | No message that somebody muted you | `test/features/sessions/data/livekit_media_session_test.dart` (fake room) | **S** | Fixed 12-21 in `f3b4d7e`, rechecked |
+| LIVE-15 | Turn your own microphone on, then off | No message that somebody muted you | `integration_test/livekit_media_session_test.dart`, `test/features/sessions/data/livekit_media_session_test.dart` (fake room) | **S** | Fixed 12-21 in `f3b4d7e`, rechecked |
 | LIVE-16 | Teacher taps End session | Asked to confirm first (JOURNEY T-17) | None | **W** | Open 12-21: ends for everyone in one tap |
 
 ### Recitation round and grading (ROUND)
@@ -169,12 +169,12 @@ Setup: LIVE-01, with no round yet. Grades:
 
 | ID | Role and steps | Expected | Test | Level | Last result |
 |---|---|---|---|---|---|
-| ROUND-01 | Open the room of a session that has no round | Empty queue, no error | `test/features/sessions/application/queue_controller_test.dart` | **S** | Fixed 12-21, rechecked |
-| ROUND-02 | Teacher prepares the first round, from one Surah into the next | Round appears on both phones with both ends | `integration_test/queue_flow_test.dart`, `backend/tests/integration/recitation_queue_round_flow_test.go` | **S** | Fixed 12-21, rechecked |
-| ROUND-03 | Teacher selects next, then starts the turn | Both phones show the student reciting; microphone unchanged | `integration_test/queue_flow_test.dart` | **S** | Fixed 12-21, rechecked |
-| ROUND-04 | Teacher skips a turn | Turn closed as skipped, next can be selected | `test/features/sessions/application/queue_controller_test.dart` | **S** | Fixed 12-21, rechecked |
-| ROUND-05 | Teacher completes with a grade, note, and shorter range | Student sees them; counts use the shorter range | `integration_test/queue_flow_test.dart`, `backend/tests/integration/recitation_queue_completion_test.go` | **S** | Phones 12-21 |
-| ROUND-06 | Teacher corrects the grade | Only the new grade is shown | `integration_test/queue_grading_history_test.dart` (API calls only) | **S** | Phones 12-21 |
+| ROUND-01 | Open the room of a session that has no round | Empty queue, no error | `integration_test/teacher_round_journey_test.dart`, `test/features/sessions/application/queue_controller_test.dart` | **S** | Fixed 12-21, rechecked |
+| ROUND-02 | Teacher prepares the first round, from one Surah into the next | Round appears on both phones with both ends | `integration_test/teacher_round_journey_test.dart`, `integration_test/queue_flow_test.dart`, `backend/tests/integration/recitation_queue_round_flow_test.go` | **S** | Fixed 12-21, rechecked |
+| ROUND-03 | Teacher selects next, then starts the turn | Both phones show the student reciting; microphone unchanged | `integration_test/teacher_round_journey_test.dart`, `integration_test/queue_flow_test.dart` | **S** | Fixed 12-21, rechecked |
+| ROUND-04 | Teacher skips a turn | Turn closed as skipped, next can be selected | `integration_test/teacher_round_journey_test.dart`, `test/features/sessions/application/queue_controller_test.dart` | **S** | Fixed 12-21, rechecked |
+| ROUND-05 | Teacher completes with a grade, note, and shorter range | Student sees them; counts use the shorter range | `integration_test/teacher_round_journey_test.dart`, `integration_test/queue_flow_test.dart`, `backend/tests/integration/recitation_queue_completion_test.go` | **S** | Phones 12-21 |
+| ROUND-06 | Teacher corrects the grade | Only the new grade is shown | `integration_test/teacher_round_journey_test.dart`, `integration_test/queue_grading_history_test.dart` (API calls only) | **S** | Phones 12-21 |
 | ROUND-07 | Student asks to opt out; staff decide | Request pending, then the decision shows | `integration_test/queue_late_join_opt_out_test.dart` (decision sent by API) | **S** | Open 12-21: staff cannot see or answer the request, so it waits forever |
 | ROUND-08 | Student joins after the round started | Added at the end, or as the policy says | `integration_test/queue_late_join_opt_out_test.dart` | S | Not on phone |
 | ROUND-09 | Teacher reorders, moves a student, changes the policy, resets | Both phones show the new state | `integration_test/queue_flow_test.dart`, `test/widget/sessions/session_room_queue_dialog_test.dart` | **S** | Not on phone |
@@ -202,7 +202,7 @@ Setup: LIVE-01, with no round yet. Grades:
 | PROG-02 | Student: map by Surah, Juz, Hizb, and Rub'; open a Surah | Coverage and status agree with the Surah screen | `integration_test/quran_divisions_flow_test.dart`, `test/widget/progress/quran_map_divisions_test.dart` | **S** | Phones 12-21 |
 | PROG-03 | Student: Recitations tab, open one | Range, grade, and note | `test/widget/progress/recitation_detail_screen_test.dart` | **S** | Phones 12-21 |
 | PROG-04 | Student: Insights tab, change period and circle | Rates and counts change together | `test/widget/progress/statistics_test.dart`, `backend/tests/integration/progress_statistics_test.go` | **S** | Phones 12-21 (tab opened) |
-| PROG-05 | Right after ROUND-05, student opens My Progress | The new recitation is there | None | **S** | Phones 12-21 |
+| PROG-05 | Right after ROUND-05, student opens My Progress | The new recitation is there | `integration_test/teacher_round_journey_test.dart` | **S** | Phones 12-21 |
 | PROG-06 | Staff: Circle Progress, open a student | Rates, last practice, support flag | `test/widget/progress/circle_progress_screen_test.dart`, `backend/tests/integration/progress_access_matrix_test.go` | **S** | Phones 12-21 |
 | PROG-07 | Teacher approves a Surah as memorized | Status and teacher shown, coverage unchanged | `test/widget/progress/assessment_test.dart`, `backend/tests/integration/progress_assessments_test.go` | **S** | Phones 12-21 |
 | PROG-08 | Supervisor opens the same Surah | Cannot make an assessment | `test/widget/progress/circle_progress_screen_test.dart`, `backend/tests/integration/progress_access_matrix_test.go` | W | Not on phone |
@@ -229,7 +229,7 @@ The full rule-by-rule list for F-007 is its
 |---|---|---|---|---|---|
 | NOTIF-01 | Open the list, mark one and all read | Badge matches the list | `integration_test/notification_history_flow_test.dart` | F | Phones 12-21 (list opened) |
 | NOTIF-02 | Change settings and quiet hours, reopen | Choices are kept | `test/features/notifications/application/notification_preferences_controller_test.dart` | **S** | Phones 12-21 (screen opened) |
-| NOTIF-03 | Sign in; the app registers the phone for push | Server accepts the registration | `test/features/auth/data/fcm_token_request_test.dart` | **S** | Fixed 12-21, rechecked: the server accepts it |
+| NOTIF-03 | Sign in; the app registers the phone for push | Server accepts the registration | `test/contract/openapi_requests_test.dart` (the request only), `test/features/auth/data/fcm_token_request_test.dart` | **S** | Fixed 12-21, rechecked: the server accepts it |
 | NOTIF-04 | App in the background, then closed: cause a notice, tap it | Notice arrives; tap opens the right screen | `test/widget_test.dart` (starts from a pretend tap) | **S** | Not on phone |
 | NOTIF-05 | Same as NOTIF-04, phone locked and unused for an hour | Notice still arrives in reasonable time | None | **P** | Not on phone |
 | NOTIF-06 | Notice arrives while in a live room, then tap it | Room stays open; the notice opens after leaving it | `test/widget_test.dart` | W | Not on phone |
@@ -287,25 +287,26 @@ adds it.
 | Flutter unit and widget tests | Layout, wording, roles on screen, states, error handling | A wrong idea of the server or the LiveKit client. The fake repeats the same wrong idea |
 | Fake-backed journeys, in CI | Moving between screens, state kept between them | The same. They also run on Linux, so nothing about Android |
 | Go unit, contract, and integration tests | Rules, permissions, races, the database, the published contract | What the app really sends |
+| Contract check of the app's requests, in CI | A wrong path, method, header, field, or word in any request | What the server does with it, and words chosen by a screen, such as a round type |
 | Real-server Flutter files, local | Server behavior through the app's API classes | Most of the app: see below |
 | Visual suites, local | How screens look on Android | Server behavior; they use fakes |
 | Real phones | What the others miss, once and slowly | Regressions, because nobody repeats every row each day |
 
-Of the nine real-server files, six only call API classes and never open a
+Of the eleven real-server files, six only call API classes and never open a
 screen: attendance, direct chat, queue grading, and the three schedule files.
 The late-join file opens the real room, but with a media client that does
-nothing. **No Flutter test, fake or real, connects through the real LiveKit
-client, and no Flutter test reads `docs/contracts/openapi.yaml`.**
+nothing. Only `teacher_round_journey_test.dart` runs a whole round from the
+screens, and only `livekit_media_session_test.dart` uses the real LiveKit client.
 
 ### Why the five fixed bugs passed every test
 
-| Bug | Why tests passed | Proposal that catches it |
+| Bug | Why tests passed | Test that catches it now |
 |---|---|---|
-| First join always failed: the media client waited for a disconnect event on a room that never connected | The fake room did not behave like the real one. The real-server tests use no media | 3 |
-| A session without a round showed an error, and Prepare round did nothing | Fakes always had a round. The real-server tests prepare the round by API, before any screen opens | 2, 4 |
-| Start and Skip sent words the server refuses | The fake accepted any word. The real-server test sent the right word itself, so it skipped the controller that had the wrong one | 1, 2, 4 |
-| Push registration always got `401`: a header was missing | No test looked at the request. The contract does require the header | 1 |
-| Closing your own microphone said somebody had muted you | The real client updates its own flag a moment after the call returns. The fake updated it at once | 3 |
+| First join always failed: the media client waited for a disconnect event on a room that never connected | The fake room did not behave like the real one. The real-server tests use no media | LiveKit |
+| A session without a round showed an error, and Prepare round did nothing | Fakes always had a round. The real-server tests prepare the round by API, before any screen opens | Teacher round |
+| Start and Skip sent words the server refuses | The fake accepted any word. The real-server test sent the right word itself, so it skipped the controller that had the wrong one | Contract, teacher round |
+| Push registration always got `401`: a header was missing | No test looked at the request. The contract does require the header | Contract |
+| Closing your own microphone said somebody had muted you | The real client updates its own flag a moment after the call returns. The fake updated it at once | LiveKit |
 
 The first four were fixed in `8384916`, the last in `f3b4d7e`.
 
@@ -318,8 +319,8 @@ flowchart LR
       GT[Go test requests] --> H[Server] --> DB[(Database)]
     end
     FA -. never compared .- H
-    C ==>|proposals 1 and 2| H
-    C ==>|proposal 3| LK[Real LiveKit server]
+    C ==>|contract and teacher round| H
+    C ==>|LiveKit test| LK[Real LiveKit server]
 ```
 
 This matches published advice. Google's engineering book says a fake should pass
@@ -350,30 +351,58 @@ found on phones only because no lower level looked.
 
 ## Proposed tests
 
-Proposals only. Nothing here is built, and Karim chooses. Effort is relative:
-small is one test file or none, medium is a few files, large also needs setup
-work.
+### The three tests built on 2026-12-21
+
+| Test | File | Runs |
+|---|---|---|
+| **Contract.** Every request the app sends is compared with `docs/contracts/openapi.yaml`: path, method, headers, fields, and allowed words. A new request without a check fails the test | `mobile/test/contract/openapi_requests_test.dart` | In CI |
+| **Teacher round.** The real room screen, controllers, and server: a session with no round, prepare, start, complete with a grade and a shorter range, correct, skip, end. Students join by API, and the test then reads what each student's progress shows | `mobile/integration_test/teacher_round_journey_test.dart` | Locally |
+| **LiveKit.** The app's media client and a real LiveKit: first join, microphone on and off, mute by the teacher, leave, rejoin | `mobile/integration_test/livekit_media_session_test.dart` | Locally, on Linux |
+
+The [runbook](LOCAL_ENVIRONMENT_RUNBOOKS.md#real-server-tests-on-linux) starts
+everything the two local tests need, without the real Firebase project. Run both
+before merging any change to sessions, the queue, or sign-in, and after every
+LiveKit update.
+
+What they do not prove:
+
+- Sound. The LiveKit test proves connection and the microphone's state on Linux.
+- The student's own screens. The teacher round checks the student side by API.
+- Android's microphone question and Android's network behavior.
+
+**The LiveKit client version matters.** Versions 2.11.0 to 2.14.0 wait for an
+event that can be lost; 2.15.0 no longer does. On 2.11.0 the LiveKit test catches
+the first-join bug, and even with today's fix about 1 run in 9 failed and leaving
+usually took ten seconds. On 2.15.0 putting the old code back does no harm.
+`pubspec.yaml` accepts any version from 2.11.0, and `pubspec.lock` is not in git,
+so two computers can build different apps. Check the version before blaming the
+app: `flutter pub deps --style=compact | grep livekit_client`.
+
+The contract check lists two places where `openapi.yaml` and the server
+disagree and the app follows the server: creating a session needs no request
+body, and a voice upload needs `duration_seconds`.
+
+### Still proposed
+
+Nothing below is built, and Karim chooses. Effort is relative: small is one test
+file or none, medium is a few files, large also needs setup work.
 
 | # | Add | Where | Why | Effort |
 |---|---|---|---|---|
-| 1 | **Contract check of every request the app sends.** Call each API class method, capture the request, and compare path, method, headers, required fields, and allowed words with `docs/contracts/openapi.yaml` | `mobile/test/`, runs in CI | Would have caught two of the five bugs without a server or an emulator. The words must come from the controllers, not from the test | Medium |
-| 2 | **One real journey through the screens.** The teacher's side uses the real room, controllers, and server: start a session with no round, prepare, start, complete with a grade, correct, skip, end. The student acts by API, and the test then reads the student's progress | `mobile/integration_test/`, emulator with the disposable stack | Covers ROUND-01 to ROUND-06 and PROG-05, the heart of the product. Would have caught the missing-round and refused-word bugs | Large |
-| 3 | **Real LiveKit connection.** Run the media session tests against the fake room and a real local LiveKit: first join, microphone on and off with no false "muted" notice, leave, rejoin, server mute | Same place. Needs LiveKit's ports reachable from the emulator; the [disposable stack](ANDROID_DISPOSABLE_STACK.md) does not expose them today | Would have caught the first-join and the microphone bugs. Protects every LiveKit upgrade. Proves connection, not sound quality | Medium |
 | 4 | **One strict fake queue server** in place of the six separate ones: starts with no round and refuses words outside the contract | `mobile/test/helpers/` | Stops fakes from agreeing with our mistakes | Medium |
 | 5 | **Push on the emulator.** Register, send one real notice, open it from the background and from closed | Emulator; its system image includes Google Play | Covers NOTIF-03 and NOTIF-04, which no automated test proves today | Medium |
 | 6 | **Oldest and newest Android run.** The existing fake-backed journeys and one visual suite on emulators E1 and E3 | No new test code; two emulators | This page has results for Android 14 to 16 only, while the app installs on Android 7 | Small |
 | 7 | **Permission and background states**, set with `adb` before the test: microphone allowed and refused, app hidden and returned | Emulator | Covers LIVE-04, X-08, X-09, X-10. Tapping Android's own dialog needs another tool, so it stays manual | Medium |
 | 8 | **Release and upgrade smoke test**: install the last release, then the new one over it, and sign in | Emulator, before each release | Covers X-11 and X-12 | Small |
-| 9 | **One test with the fix for each open problem**: PROF-03, PROF-04, PROF-06, LIVE-16, ROUND-07, ROUND-12, ROUND-13, X-01 | Mostly `mobile/test/widget/`; ROUND-13 also in proposal 2 | Stops the same problem from coming back | Small each |
+| 9 | **One test with the fix for each open problem**: PROF-03, PROF-04, PROF-06, LIVE-16, ROUND-07, ROUND-12, ROUND-13, X-01 | Mostly `mobile/test/widget/`; ROUND-13 also in the teacher round | Stops the same problem from coming back | Small each |
 
-**Order:** 1, then 2 and 3 together, then 4. Proposal 9 goes with each fix. Proposals 5 to 8 belong before the
+**Order:** 4 next. Proposal 9 goes with each fix. Proposals 5 to 8 belong before the
 first public release.
 
-Proposals 2, 3, and 5 to 8 run locally, not in CI, because CI has no app server
+Proposals 5 to 8 run locally, not in CI, because CI has no app server
 for Flutter tests, no signed-in accounts, and no emulator
 ([limits](../deployment/GITHUB_ACTIONS.md#test-fixtures-and-limits)). They
-protect only if somebody runs them, so run 2 and 3 before merging any change to
-sessions, the queue, or sign-in.
+protect only if somebody runs them.
 
 **Not recommended now:** a device farm. Firebase Test Lab offers 5 real-device
 and 10 virtual runs a day at no cost ([quotas][ftl-quota]), but its own FAQ does
@@ -384,7 +413,7 @@ different phones are in use.
 
 ## Checks that still need a real phone
 
-After proposals 1 to 3 and 5 to 8, only these need one. Until then, every bold
+After proposals 5 to 8, only these need one. Until then, every bold
 `S` row on a changed journey needs a manual run on the emulator or a phone.
 
 | Check | Rows | When |

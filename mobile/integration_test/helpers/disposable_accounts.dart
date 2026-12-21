@@ -22,7 +22,15 @@ Future<Map<String, String>> integrationFixtureEnvironment(
   String webApiKey = disposableWebApiKey,
   String apiBaseUrl = disposableApiBaseUrl,
 }) async {
-  if (!enabled) return hostEnvironment;
+  final emulatorHost = hostEnvironment['FIREBASE_AUTH_EMULATOR_HOST'];
+  if (!enabled && emulatorHost == null) return hostEnvironment;
+  if (!enabled) {
+    // The Firebase emulator accepts any key and keeps every account local.
+    return _createAccounts(prefix, roles, hostEnvironment, registerCleanup,
+        apiBaseUrl: 'http://localhost:8080/api/v1',
+        identityBaseUrl: 'http://$emulatorHost/identitytoolkit.googleapis.com',
+        webApiKey: 'emulator');
+  }
   if (apiBaseUrl != 'http://10.0.2.2:8080/api/v1') {
     throw StateError(
         'Disposable accounts require the local Android emulator backend');
@@ -34,9 +42,23 @@ Future<Map<String, String>> integrationFixtureEnvironment(
   if (!Platform.isAndroid) {
     throw StateError('Disposable accounts require Android');
   }
+  return _createAccounts(prefix, roles, hostEnvironment, registerCleanup,
+      apiBaseUrl: apiBaseUrl,
+      identityBaseUrl: 'https://identitytoolkit.googleapis.com',
+      webApiKey: webApiKey);
+}
+
+Future<Map<String, String>> _createAccounts(
+  String prefix,
+  List<String> roles,
+  Map<String, String> hostEnvironment,
+  void Function(Future<void> Function()) registerCleanup, {
+  required String apiBaseUrl,
+  required String identityBaseUrl,
+  required String webApiKey,
+}) async {
   final backend = Dio(BaseOptions(baseUrl: apiBaseUrl));
-  final identity =
-      Dio(BaseOptions(baseUrl: 'https://identitytoolkit.googleapis.com'));
+  final identity = Dio(BaseOptions(baseUrl: identityBaseUrl));
   registerCleanup(() async => backend.close());
   registerCleanup(() async => identity.close());
   final accounts = DisposableAccounts(

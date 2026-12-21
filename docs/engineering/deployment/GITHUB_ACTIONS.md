@@ -36,7 +36,7 @@ runs remain the visual evidence gate; CI reports do not imply that they ran.
 ## Test fixtures and limits
 
 CI does not provision the real application backend or authenticated fixtures,
-so it does not run the nine real-backend files. A green workflow is not evidence
+so it does not run the eleven real-backend files. A green workflow is not evidence
 that those journeys passed; run them locally before merge. Follow the
 [local integration runbook](../development/LOCAL_ENVIRONMENT_RUNBOOKS.md) for
 those gates and the complete requirements in [DEVELOPMENT.md](../../../DEVELOPMENT.md).

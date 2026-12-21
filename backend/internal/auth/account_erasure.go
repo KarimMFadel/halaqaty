@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/KarimMFadel/halaqaty/backend/internal/platform/pgtx"
 	"github.com/jackc/pgx/v5"
@@ -27,6 +28,17 @@ func (r *SessionRepository) ListDueErasures(ctx context.Context, afterID *string
 		return nil, fmt.Errorf("read due erasures: %w", err)
 	}
 	return ids, nil
+}
+
+// OverdueErasures counts the accounts past their erasure date that are not
+// finished, and tells how long ago the oldest date was. withFiles lists the
+// erased accounts that still have stored files.
+func (r *SessionRepository) OverdueErasures(ctx context.Context, withFiles []string) (count int, oldest time.Duration, err error) {
+	var seconds int64
+	if err := r.pool.QueryRow(ctx, overdueErasuresQuery, withFiles).Scan(&count, &seconds); err != nil {
+		return 0, 0, fmt.Errorf("count overdue erasures: %w", err)
+	}
+	return count, time.Duration(seconds) * time.Second, nil
 }
 
 // EraseAccount removes a person's data from the database in one transaction, if

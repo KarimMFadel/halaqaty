@@ -1,0 +1,187 @@
+package auth
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"time"
+
+	firebaseauth "firebase.google.com/go/v4/auth"
+	"github.com/KarimMFadel/halaqaty/backend/internal/platform/logging"
+	"github.com/KarimMFadel/halaqaty/backend/internal/platform/metrics"
+)
+
+const (
+	defaultDeletionBatchSize = 50
+	firebaseDeletionTimeout  = 3 * time.Second
+	// erasedFilesPerRun lets one person with thousands of files finish within a
+	// day of hourly runs (SC-008).
+	erasedFilesPerRun = 1000
+	// A step stops at its limit and the next run goes on after the last item, so
+	// a hanging service cannot hold up the other steps.
+	erasureStepTimeout = 5 * time.Minute
+	erasureItemTimeout = time.Minute
+)
+
+// ErasedUploads finds and deletes the stored files of erased accounts. The chat
+// package owns them.
+type ErasedUploads interface {
+	ListErasedUploads(ctx context.Context, afterID *string, limit int) ([]string, error)
+	PurgeUpload(ctx context.Context, uploadID string) error
+	AccountsWithErasedUploads(ctx context.Context) ([]string, error)
+}
+
+// SetErasedUploads configures the files step. Without it every run fails.
+func (s *AccountDeletionService) SetErasedUploads(uploads ErasedUploads) { s.uploads = uploads }
+
+// SetErasureMetrics exposes overdue accounts and failures by step.
+func (s *AccountDeletionService) SetErasureMetrics(m *metrics.ErasureMetrics) { s.metrics = m }
+
+// ReconcilePending runs the three erasure steps for accounts past their erasure
+// date: the database, then the files, then the Firebase identity. Each step
+// takes its own bounded page and goes on after a failure, so neither an account
+// nor a service that keeps failing delays the rest. Whatever is left is retried
+// by the next run. It returns the number of items that failed; limit bounds the
+// accounts in a page.
+func (s *AccountDeletionService) ReconcilePending(ctx context.Context, limit int) (int, error) {
+	if s == nil || s.store == nil || s.admin == nil {
+		return 0, errors.New("account deletion service is not configured")
+	}
+	if limit <= 0 {
+		limit = defaultDeletionBatchSize
+	}
+	s.reconcileMu.Lock()
+	defer s.reconcileMu.Unlock()
+
+	accounts, databaseErr := runErasurePage(ctx, &s.accountCursor, limit, s.store.ListDueErasures, itself, s.eraseAccount)
+	if databaseErr != nil {
+		s.metrics.RecordFailure(metrics.ErasureStepDatabase)
+		databaseErr = fmt.Errorf("list due erasures: %w", databaseErr)
+	}
+	files, filesErr := s.purgeFiles(ctx)
+	if filesErr != nil {
+		s.metrics.RecordFailure(metrics.ErasureStepFiles)
+		filesErr = fmt.Errorf("list erased uploads: %w", filesErr)
+	}
+	identities, identityErr := runErasurePage(ctx, &s.identityCursor, limit, s.store.ListPendingFirebaseDeletions,
+		func(d PendingFirebaseDeletion) string { return d.UserID }, s.removeFirebaseIdentity)
+	if identityErr != nil {
+		s.metrics.RecordFailure(metrics.ErasureStepIdentity)
+		identityErr = fmt.Errorf("list pending Firebase deletions: %w", identityErr)
+	}
+	return accounts + files + identities, errors.Join(databaseErr, filesErr, identityErr, s.measureOverdue(ctx))
+}
+
+func itself(id string) string { return id }
+
+// runErasurePage processes the items after the cursor and moves the cursor past
+// each one, failed or not. After the last item it starts again from the first.
+//
+// ponytail: the cursors are in memory and reset on restart; persist them if
+// restarts repeatedly outpace the hourly runs.
+func runErasurePage[T any](
+	ctx context.Context, cursor **string, limit int,
+	list func(context.Context, *string, int) ([]T, error), id func(T) string, process func(context.Context, T) error,
+) (failed int, err error) {
+	ctx, cancel := context.WithTimeout(ctx, erasureStepTimeout)
+	defer cancel()
+	items, err := list(ctx, *cursor, limit)
+	if err == nil && len(items) == 0 && *cursor != nil {
+		*cursor = nil
+		items, err = list(ctx, nil, limit)
+	}
+	if err != nil {
+		return 0, err
+	}
+	for _, item := range items {
+		if ctx.Err() != nil {
+			return failed, nil
+		}
+		itemCtx, cancelItem := context.WithTimeout(ctx, erasureItemTimeout)
+		if process(itemCtx, item) != nil {
+			failed++
+		}
+		cancelItem()
+		last := id(item)
+		*cursor = &last
+	}
+	if len(items) < limit {
+		*cursor = nil
+	}
+	return failed, nil
+}
+
+func (s *AccountDeletionService) eraseAccount(ctx context.Context, userID string) error {
+	erased, err := s.store.EraseAccount(ctx, userID)
+	if err != nil {
+		s.recordFailure(ctx, metrics.ErasureStepDatabase, userID, "database_erasure", "store")
+		return err
+	}
+	if erased {
+		s.audit.Log(ctx, logging.AccountEraseEvent(userID))
+	}
+	return nil
+}
+
+func (s *AccountDeletionService) purgeFiles(ctx context.Context) (int, error) {
+	if s.uploads == nil {
+		return 0, errors.New("the files step is not configured")
+	}
+	return runErasurePage(ctx, &s.uploadCursor, erasedFilesPerRun, s.uploads.ListErasedUploads, itself, func(ctx context.Context, uploadID string) error {
+		err := s.uploads.PurgeUpload(ctx, uploadID)
+		if err != nil {
+			s.recordFailure(ctx, metrics.ErasureStepFiles, uploadID, "file_purge", "storage")
+		}
+		return err
+	})
+}
+
+// removeFirebaseIdentity deletes the identity, and clears the stored UID only
+// when Firebase already reports it as gone. That is normally the next hourly
+// run, after any registration that had checked its token earlier has finished.
+func (s *AccountDeletionService) removeFirebaseIdentity(ctx context.Context, deletion PendingFirebaseDeletion) error {
+	adminCtx, cancel := context.WithTimeout(ctx, firebaseDeletionTimeout)
+	defer cancel()
+	err := s.admin.DeleteUser(adminCtx, deletion.FirebaseUID)
+	if err == nil {
+		return nil
+	}
+	if !firebaseauth.IsUserNotFound(err) {
+		s.recordFailure(ctx, metrics.ErasureStepIdentity, deletion.UserID, "firebase_identity_removal", "provider")
+		return err
+	}
+	if err := s.store.ClearDeletedAccountFirebaseUID(ctx, deletion.UserID, deletion.FirebaseUID); err != nil {
+		s.recordFailure(ctx, metrics.ErasureStepIdentity, deletion.UserID, "firebase_uid_clear", "store")
+		return fmt.Errorf("clear deleted Firebase identity: %w", err)
+	}
+	return nil
+}
+
+// measureOverdue counts the accounts past their date that any step has left.
+func (s *AccountDeletionService) measureOverdue(ctx context.Context) error {
+	if s.uploads == nil {
+		return nil
+	}
+	withFiles, err := s.uploads.AccountsWithErasedUploads(ctx)
+	if err != nil {
+		return fmt.Errorf("measure overdue erasures: %w", err)
+	}
+	count, oldest, err := s.store.OverdueErasures(ctx, withFiles)
+	if err != nil {
+		return fmt.Errorf("measure overdue erasures: %w", err)
+	}
+	s.metrics.SetOverdue(count, oldest)
+	return nil
+}
+
+// recordFailure counts and logs one failed item. The log names the step and a
+// random ID only: an error from a provider can hold an email or a UID.
+func (s *AccountDeletionService) recordFailure(ctx context.Context, step metrics.ErasureStep, id, stage, failureClass string) {
+	s.metrics.RecordFailure(step)
+	logger := s.logger
+	if logger == nil {
+		logger = slog.Default()
+	}
+	logger.WarnContext(ctx, "account_deletion_cleanup_failed", "operation_id", id, "stage", stage, "failure_class", failureClass)
+}

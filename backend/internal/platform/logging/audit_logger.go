@@ -15,6 +15,7 @@ const (
 	ActionAccountDeactivate        = "account.deactivate"
 	ActionAccountDeleteRequest     = "account.delete_request"
 	ActionAccountRestore           = "account.restore"
+	ActionAccountErase             = "account.erase"
 	ActionProfileUpdate            = "profile.update"
 	ActionCircleCreate             = "circle.create"
 	ActionCircleJoin               = "circle.join"
@@ -137,6 +138,12 @@ func AccountClosureEvent(actorUserID string, deletion bool) AuditEvent {
 // AccountRestoreEvent builds the audit event for an account opened again.
 func AccountRestoreEvent(actorUserID string) AuditEvent {
 	return AuditEvent{Action: ActionAccountRestore, ActorUserID: actorUserID}
+}
+
+// AccountEraseEvent builds the audit event for personal data removed after the
+// waiting period. The worker acts, not a person, so it has no actor.
+func AccountEraseEvent(targetUserID string) AuditEvent {
+	return AuditEvent{Action: ActionAccountErase, TargetUser: targetUserID}
 }
 
 // SessionCreateEvent builds a backend session creation audit event.

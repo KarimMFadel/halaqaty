@@ -19,6 +19,15 @@ ORDER BY id
 LIMIT $2
 `
 
+// overdueErasuresQuery takes the accounts whose files are left, which the chat
+// package knows.
+const overdueErasuresQuery = `
+SELECT count(*), COALESCE(EXTRACT(EPOCH FROM NOW() - min(erase_after)), 0)::bigint
+FROM users
+WHERE erase_after <= NOW()
+  AND (erased_at IS NULL OR firebase_uid IS NOT NULL OR id = ANY($1::uuid[]))
+`
+
 const deleteProfileQuery = `
 DELETE FROM profiles WHERE user_id = $1::uuid
 `
@@ -51,14 +60,16 @@ WHERE (inviter_user_id = $1::uuid OR recipient_user_id = $1::uuid) AND state = '
 
 // The four queries below select on whose record it is, never on who wrote it:
 // what the person wrote about others stays on those people's records (FR-057).
+// They leave updated_at alone: a later time would mark the kept grade as changed
+// and hide it from staff who left the circle earlier.
 
 const eraseProgressNotesQuery = `
-UPDATE memorization_progress SET notes = NULL, updated_at = NOW()
+UPDATE memorization_progress SET notes = NULL
 WHERE student_id = $1::uuid AND notes IS NOT NULL
 `
 
 const eraseQueueNotesQuery = `
-UPDATE recitation_queue_entries SET teacher_notes = NULL, updated_at = NOW()
+UPDATE recitation_queue_entries SET teacher_notes = NULL
 WHERE student_id = $1::uuid AND teacher_notes IS NOT NULL
 `
 

@@ -152,6 +152,9 @@ func TestEraseAccount_LeavesNoTextAboutThePerson(t *testing.T) {
 			t.Errorf("the fixture does not fill %s", column)
 		}
 	}
+	// A later change time would hide the kept grade from staff who have left
+	// (scopedCTEs in the progress package).
+	changedNow := `(SELECT updated_at FROM memorization_progress UNION ALL SELECT updated_at FROM recitation_queue_entries) r WHERE updated_at > NOW() - INTERVAL '1 day'`
 	for _, tc := range []struct {
 		name  string
 		close func(*closureFixture, *testing.T) time.Time
@@ -200,6 +203,9 @@ func TestEraseAccount_LeavesNoTextAboutThePerson(t *testing.T) {
 				if got := f.count(t, query, f.student); got != want {
 					t.Errorf("%s = %d rows, want %d", query, got, want)
 				}
+			}
+			if got := f.count(t, changedNow); got != 0 {
+				t.Errorf("erasure changed the time of %d kept records", got)
 			}
 			if got := f.count(t, `notification_preferences WHERE user_id = $1::uuid`, neighbor); got != 1 {
 				t.Error("erasure changed another person's settings")

@@ -38,3 +38,23 @@ class DeletedUserLabel extends StatelessWidget {
     );
   }
 }
+
+/// [name] as plain text, or the muted deleted-user label without its icon, for
+/// rows whose leading badge already shows a plain person icon.
+class PersonNameText extends StatelessWidget {
+  const PersonNameText(this.name, {super.key, this.style});
+
+  /// Null for a person erased without a kept name.
+  final String? name;
+  final TextStyle? style;
+
+  @override
+  Widget build(BuildContext context) {
+    if (name case final name?) return Text(name, style: style);
+    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
+    return Text(
+      deletedUserName(rtl: Directionality.of(context) == TextDirection.rtl),
+      style: (style ?? const TextStyle()).copyWith(color: muted),
+    );
+  }
+}

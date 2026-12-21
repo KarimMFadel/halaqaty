@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:halaqaty_mobile/core/deleted_user.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:halaqaty_mobile/core/design/halaqaty_components.dart';
 import 'package:halaqaty_mobile/features/attendance/application/attendance_controller.dart';
@@ -107,17 +108,21 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
     AttendanceState state,
     bool rtl,
   ) {
-    final name = record.displayName.isEmpty
-        ? (rtl ? 'العضو ${index + 1}' : 'Member ${index + 1}')
-        : record.displayName;
+    final name = switch (record.displayName) {
+      '' => rtl ? 'العضو ${index + 1}' : 'Member ${index + 1}',
+      final name => name,
+    };
+    final userId = record.userId;
+    // An erased person has no ID, so nobody can correct their record.
     final canCorrect = widget.canCorrect &&
-        record.userId !=
+        userId != null &&
+        userId !=
             ref.watch(authControllerProvider.select((auth) => auth.user?.id));
     return Card(
-      key: Key('attendance-${record.userId}'),
+      key: Key('attendance-${userId ?? 'erased-$index'}'),
       child: ListTile(
         leading: const HalaqatyBadge.icon(Icons.person_outline),
-        title: Text(name),
+        title: PersonNameText(name),
         subtitle: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -128,12 +133,12 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
         ),
         trailing: canCorrect
             ? IconButton(
-                key: Key('attendanceCorrect-${record.userId}'),
+                key: Key('attendanceCorrect-$userId'),
                 tooltip:
                     rtl ? 'تصحيح حضور $name' : 'Correct attendance for $name',
-                onPressed: state.savingUserId == record.userId
+                onPressed: state.savingUserId == userId
                     ? null
-                    : () => _showCorrection(context, record, rtl),
+                    : () => _showCorrection(context, userId, record, rtl),
                 icon: const Icon(Icons.edit_outlined),
               )
             : null,
@@ -143,6 +148,7 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
 
   Future<void> _showCorrection(
     BuildContext context,
+    String userId,
     AttendanceRecord record,
     bool rtl,
   ) async {
@@ -152,7 +158,7 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
     );
     if (correction == null || !mounted) return;
     await ref.read(attendanceControllerProvider(_args).notifier).correct(
-          userId: record.userId,
+          userId: userId,
           status: correction.$1,
           reason: correction.$2,
         );

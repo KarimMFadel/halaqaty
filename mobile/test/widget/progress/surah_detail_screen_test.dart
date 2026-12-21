@@ -44,6 +44,25 @@ void main() {
         reason: 'a student cannot assess');
   });
 
+  for (final (rtl, note) in [
+    (true, 'المعلم: مستخدم محذوف، حلقة الفجر، 9 نوفمبر'),
+    (false, 'Teacher: Deleted user · حلقة الفجر · November 9'),
+  ]) {
+    testWidgets('an erased teacher reads as a deleted user, rtl: $rtl',
+        (tester) async {
+      final server = FakeProgressServer();
+      server.onRequest = (request) => request.path != _path
+          ? null
+          : surahDetailJson(surahJson(2),
+              assessments: [assessmentJson(teacherName: null)]);
+      await pumpProgress(tester, server,
+          location: '/progress/surahs/2', rtl: rtl);
+
+      expect(visibleText(note), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   testWidgets('an untouched Surah shows zero coverage and no ranges',
       (tester) async {
     await pumpProgress(tester, FakeProgressServer(),

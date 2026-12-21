@@ -20,7 +20,8 @@ class AttendanceCorrection {
     required this.newStatus,
   });
 
-  final String actorId;
+  /// Null for an erased person whose name was not kept.
+  final String? actorId;
   final DateTime at;
   final String reason;
   final AttendanceStatus previousStatus;
@@ -28,7 +29,7 @@ class AttendanceCorrection {
 
   factory AttendanceCorrection.fromJson(Map<String, dynamic> json) =>
       AttendanceCorrection(
-        actorId: json['actor_id'] as String,
+        actorId: json['actor_id'] as String?,
         at: DateTime.parse(json['at'] as String),
         reason: json['reason'] as String,
         previousStatus:
@@ -50,8 +51,10 @@ class AttendanceRecord {
   });
 
   final String sessionId;
-  final String userId;
-  final String displayName;
+
+  /// Null, with [displayName], for an erased person whose name was not kept.
+  final String? userId;
+  final String? displayName;
   final AttendanceStatus status;
   final String source;
   final DateTime? firstPresenceAt;
@@ -62,8 +65,8 @@ class AttendanceRecord {
     final correction = json['correction'] as Map<String, dynamic>?;
     return AttendanceRecord(
       sessionId: json['session_id'] as String,
-      userId: json['user_id'] as String,
-      displayName: json['display_name'] as String,
+      userId: json['user_id'] as String?,
+      displayName: json['display_name'] as String?,
       status: AttendanceStatusWire.parse(json['status'] as String),
       source: json['source'] as String,
       firstPresenceAt: json['first_presence_at'] == null

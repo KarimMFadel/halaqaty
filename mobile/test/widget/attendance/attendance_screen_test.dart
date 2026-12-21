@@ -112,6 +112,46 @@ void main() {
     });
   }
 
+  for (final direction in TextDirection.values) {
+    testWidgets(
+        'an erased person is a deleted user nobody can correct '
+        '(${direction.name}, 200% text)', (tester) async {
+      await useSmallPhone(tester);
+      final semantics = tester.ensureSemantics();
+      final controller = _controller(canCorrect: true, records: [
+        _recordJson,
+        {
+          ..._recordJson,
+          'user_id': null,
+          'display_name': null,
+          'status': 'excused',
+          'correction_id': 'correction-1',
+          'correction': {
+            'actor_id': null,
+            'at': '2026-12-18T10:00:00Z',
+            'reason': 'excuse_approved',
+            'previous_status': 'absent',
+            'new_status': 'excused',
+          },
+        },
+      ]);
+      await tester.pumpWidget(
+          _app(controller, canCorrect: true, builder: largeText(direction)));
+      await tester.pumpAndSettle();
+
+      final label =
+          direction == TextDirection.rtl ? 'مستخدم محذوف' : 'Deleted user';
+      expect(find.text(label), findsOneWidget);
+      expect(find.bySemanticsLabel(RegExp(label)), findsOneWidget);
+      expect(find.byType(IconButton), findsOneWidget,
+          reason: 'only Amina can be corrected');
+      expect(
+          find.byKey(const Key('attendanceCorrect-student-1')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      semantics.dispose();
+    });
+  }
+
   testWidgets('empty attendance has explicit empty state', (tester) async {
     final controller = _controller(canCorrect: false, records: const []);
     await tester.pumpWidget(_app(controller, canCorrect: false));

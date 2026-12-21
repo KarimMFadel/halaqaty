@@ -166,7 +166,7 @@ class ExcuseDecisions extends StatelessWidget {
                   Text(labels.excuseStatus(decision.decision),
                       style: text.titleSmall),
                   ProgressNote(labels.facts([
-                    labels.name(decision.decidedByName),
+                    labels.person(decision.decidedByName),
                     labels.dateTime(decision.decidedAt),
                   ])),
                 ],

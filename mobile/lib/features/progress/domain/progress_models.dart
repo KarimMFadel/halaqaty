@@ -260,7 +260,9 @@ class SurahAssessment {
 
   final String circleName;
   final AssessmentOutcome outcome;
-  final String teacherName;
+
+  /// Null for an erased person whose name was not kept.
+  final String? teacherName;
   final DateTime assessedAt;
 
   factory SurahAssessment.fromJson(Map<String, dynamic> json) =>
@@ -269,7 +271,7 @@ class SurahAssessment {
         outcome: AssessmentOutcome.values.firstWhere(
             (outcome) => outcome.wire == json['outcome'],
             orElse: () => AssessmentOutcome.unknown),
-        teacherName: json['teacher_name'] as String,
+        teacherName: json['teacher_name'] as String?,
         assessedAt: DateTime.parse(json['assessed_at'] as String),
       );
 }

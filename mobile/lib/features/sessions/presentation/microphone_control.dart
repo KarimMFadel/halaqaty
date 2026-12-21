@@ -38,6 +38,7 @@ class MicrophoneControl extends StatelessWidget {
     const minimumSize = Size(48, 48);
     final notice = state.microphoneNotice;
     return Column(
+      mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (isOn)

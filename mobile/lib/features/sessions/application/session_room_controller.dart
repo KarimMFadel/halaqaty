@@ -46,7 +46,8 @@ class SessionRoomState {
       this.microphoneNotice,
       this.speakRequest,
       this.askedToSpeakUserIds = const {},
-      this.isDeparting = false});
+      this.isDeparting = false,
+      this.isRemoved = false});
   final SessionRoomStatus status;
   final SessionConnection? connection;
   final String? errorMessage;
@@ -73,6 +74,9 @@ class SessionRoomState {
 
   /// Whether leaving or ending is waiting for the server.
   final bool isDeparting;
+
+  /// Whether a teacher removed this person from the session.
+  final bool isRemoved;
 
   /// See [SessionRoomController.asksBeforeLeaving].
   bool get asksBeforeLeaving =>
@@ -104,7 +108,8 @@ class SessionRoomState {
           SpeakRequestedEvent? speakRequest,
           bool clearSpeakRequest = false,
           Set<String>? askedToSpeakUserIds,
-          bool? isDeparting}) =>
+          bool? isDeparting,
+          bool? isRemoved}) =>
       SessionRoomState(
         status: status ?? this.status,
         connection: connection ?? this.connection,
@@ -128,6 +133,7 @@ class SessionRoomState {
             clearSpeakRequest ? null : (speakRequest ?? this.speakRequest),
         askedToSpeakUserIds: askedToSpeakUserIds ?? this.askedToSpeakUserIds,
         isDeparting: isDeparting ?? this.isDeparting,
+        isRemoved: isRemoved ?? this.isRemoved,
       );
 }
 
@@ -152,6 +158,30 @@ class SessionRoomController extends StateNotifier<SessionRoomState> {
     _queueListener = queue?.addListener(_applyQueueState);
     _mediaSession.microphoneEnabled.addListener(_applyMicrophoneState);
     _mediaSession.connected.addListener(_applyMediaConnection);
+    _mediaSession.participantChanges.addListener(_scheduleParticipantRefresh);
+  }
+
+  /// Arrivals often come together, so the list is read once they settle.
+  static const participantRefreshDelay = Duration(seconds: 1);
+  Timer? _participantRefresh;
+
+  void _scheduleParticipantRefresh() {
+    _participantRefresh?.cancel();
+    _participantRefresh = Timer(participantRefreshDelay, () async {
+      final liveSessionId = _liveSessionId;
+      if (liveSessionId == null ||
+          state.status != SessionRoomStatus.connected) {
+        return;
+      }
+      try {
+        final participants = await _loadParticipants(liveSessionId);
+        if (mounted && _liveSessionId == liveSessionId) {
+          state = state.copyWith(participants: participants);
+        }
+      } catch (error) {
+        debugPrint('Reading who is present failed: ${error.runtimeType}');
+      }
+    });
   }
 
   /// How long a request to speak stays on screen, counted from its arrival so
@@ -528,6 +558,15 @@ class SessionRoomController extends StateNotifier<SessionRoomState> {
     // The server drops the audio of someone who left or ended the session.
     if (state.isDeparting) return;
     if (_mediaSession.connected.value || !state.isAudioLive) return;
+    if (_mediaSession.wasRemoved) {
+      state = state.copyWith(
+          status: SessionRoomStatus.error,
+          errorMessage: 'Removed from the session',
+          recovery: SessionRoomRecovery.terminal,
+          isRemoved: true);
+      unawaited(_stopMedia());
+      return;
+    }
     state = state.copyWith(
         status: SessionRoomStatus.error,
         errorMessage: 'Session audio was lost',
@@ -919,6 +958,9 @@ class SessionRoomController extends StateNotifier<SessionRoomState> {
     }
     _mediaSession.microphoneEnabled.removeListener(_applyMicrophoneState);
     _mediaSession.connected.removeListener(_applyMediaConnection);
+    _mediaSession.participantChanges
+        .removeListener(_scheduleParticipantRefresh);
+    _participantRefresh?.cancel();
     unawaited(_realtime.dispose());
     _mediaSession.disconnect();
     super.dispose();

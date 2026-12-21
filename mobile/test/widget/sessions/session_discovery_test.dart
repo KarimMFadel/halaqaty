@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'dart:async';
 
 import 'package:dio/dio.dart';
@@ -210,7 +211,8 @@ void main() {
       await tester.tap(find.text('Join'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Connected. You can listen now.'), findsOneWidget);
+      expect(find.bySemanticsLabel('Connected. You can listen now.'),
+          findsOneWidget);
     });
 
     testWidgets('manager sees create and starts a scheduled session from it',
@@ -667,6 +669,11 @@ SessionConnection _connection() => SessionConnection(
     );
 
 class _NoopMediaSession implements MediaSession {
+  @override
+  ValueListenable<int> get participantChanges => ValueNotifier(0);
+
+  @override
+  bool get wasRemoved => false;
   @override
   final ValueNotifier<bool> microphoneEnabled = ValueNotifier(false);
 

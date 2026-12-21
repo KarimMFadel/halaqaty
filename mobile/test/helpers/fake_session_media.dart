@@ -9,6 +9,20 @@ import 'package:halaqaty_mobile/features/sessions/domain/media_connection.dart';
 /// connect or disconnect, and changeable from outside like a manager's mute.
 class FakeMicrophoneMedia implements MediaSession {
   @override
+  final ValueNotifier<int> participantChanges = ValueNotifier(0);
+
+  @override
+  bool wasRemoved = false;
+
+  /// Ends the connection as a teacher's removal does.
+  Future<void> remove() async {
+    wasRemoved = true;
+    isConnected = false;
+    connected.value = false;
+    microphoneEnabled.value = false;
+  }
+
+  @override
   final ValueNotifier<bool> microphoneEnabled = ValueNotifier(false);
 
   @override

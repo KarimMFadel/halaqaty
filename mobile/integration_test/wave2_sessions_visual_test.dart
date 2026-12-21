@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'dart:async';
 
 import 'package:dio/dio.dart';
@@ -222,9 +223,7 @@ void main() {
           locale,
           brightness,
           [_roomOverride(studentConnected)],
-          find.text(rtl
-              ? SessionUiLabels.connected
-              : 'Connected. You can listen now.'),
+          find.byKey(const Key('sessionRoomHeader')),
         );
 
         final studentTurn = await _RoomFixture.connected(
@@ -667,6 +666,11 @@ class _VisualQueueApi extends QueueApiClient {
 }
 
 class _VisualMedia implements MediaSession {
+  @override
+  ValueListenable<int> get participantChanges => ValueNotifier(0);
+
+  @override
+  bool get wasRemoved => false;
   @override
   final ValueNotifier<bool> microphoneEnabled = ValueNotifier(false);
 

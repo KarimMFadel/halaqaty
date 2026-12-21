@@ -39,7 +39,8 @@ void main() {
 
     expect(
         find.widgetWithText(OutlinedButton, 'فتح الميكروفون'), findsOneWidget);
-    expect(find.text('تم الاتصال. يمكنك الاستماع الآن.'), findsOneWidget);
+    expect(find.bySemanticsLabel('تم الاتصال. يمكنك الاستماع الآن.'),
+        findsOneWidget);
     expect(room.permission.requests, 0);
     expect(tester.getSize(find.byKey(_microphone)).height,
         greaterThanOrEqualTo(48));
@@ -100,7 +101,8 @@ void main() {
         find.text('Microphone access was not allowed. You can still listen.'),
         findsOneWidget);
     expect(find.text('Open settings'), findsNothing);
-    expect(find.text('Connected. You can listen now.'), findsOneWidget);
+    expect(find.bySemanticsLabel('Connected. You can listen now.'),
+        findsOneWidget);
   });
 
   testWidgets('a permanently denied permission opens the settings',

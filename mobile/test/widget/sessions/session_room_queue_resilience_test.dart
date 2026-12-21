@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'dart:async';
 
 import 'package:dio/dio.dart';
@@ -278,6 +279,11 @@ class _ResilienceSessionApi extends SessionApiClient {
 
 class _NoopMedia implements MediaSession {
   @override
+  ValueListenable<int> get participantChanges => ValueNotifier(0);
+
+  @override
+  bool get wasRemoved => false;
+  @override
   final ValueNotifier<bool> microphoneEnabled = ValueNotifier(false);
 
   @override
@@ -296,6 +302,11 @@ class _NoopMedia implements MediaSession {
 /// Records microphone toggles so the FR-031 regression test can prove queue
 /// transitions never grant, revoke, mute, or unmute authorized audio.
 class _MicRecordingMedia implements MediaSession {
+  @override
+  ValueListenable<int> get participantChanges => ValueNotifier(0);
+
+  @override
+  bool get wasRemoved => false;
   @override
   final ValueNotifier<bool> microphoneEnabled = ValueNotifier(false);
 

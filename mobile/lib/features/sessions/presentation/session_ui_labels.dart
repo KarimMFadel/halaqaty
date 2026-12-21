@@ -133,6 +133,34 @@ class SessionUiLabels {
   }
 
   static String leaveAction(bool rtl) => rtl ? leave : 'Leave';
+  static String chat(bool rtl) => rtl ? 'المحادثة' : 'Chat';
+  static String livePresent(int present, bool rtl) =>
+      rtl ? 'مباشر · $present حاضرون' : 'Live · $present present';
+  static String presentCount(int present, bool rtl) =>
+      rtl ? '$present حاضرون' : '$present present';
+  static String locked(bool rtl) => rtl ? 'الجلسة مقفلة' : 'Session locked';
+  static String notStarted(bool rtl) =>
+      rtl ? 'لم تبدأ الجلسة بعد' : 'The session has not started';
+  static String sessionLive(bool rtl) =>
+      rtl ? 'الجلسة مباشرة الآن' : 'The session is live';
+  static String enterMicrophoneOff(bool rtl) => rtl
+      ? 'تدخل وميكروفونك مغلق حتى تفتحه.'
+      : 'You enter with your microphone off until you turn it on.';
+  static String entering(bool rtl) =>
+      rtl ? 'جارٍ دخول الحلقة...' : 'Entering the circle...';
+  static String microphoneIsOff(bool rtl) =>
+      rtl ? 'ميكروفونك مغلق.' : 'Your microphone is off.';
+  static String checkInternet(bool rtl) => rtl
+      ? 'تحقق من الإنترنت ثم حاول مرة أخرى.'
+      : 'Check your internet, then try again.';
+  static String removedTitle(bool rtl) =>
+      rtl ? 'تمت إزالتك من الجلسة' : 'You were removed from the session';
+  static String removedDetail(bool rtl) => rtl
+      ? 'تواصل مع معلم الحلقة لمعرفة السبب.'
+      : 'Contact the circle teacher to ask why.';
+  static String endedForManager(bool rtl) => rtl
+      ? 'يمكنك الآن مراجعة الحضور وتصحيحه.'
+      : 'You can now review and correct attendance.';
   static String leaveQuestion(bool rtl) =>
       rtl ? 'هل تريد مغادرة الجلسة؟' : 'Leave the session?';
   static String stayInCircle(bool rtl) =>

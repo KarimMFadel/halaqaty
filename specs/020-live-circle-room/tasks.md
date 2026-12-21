@@ -13,13 +13,16 @@ run beside its neighbours. Paths under `room/` are in
 - [X] T003 [US1] Tests: a tapped push, a tapped notice, and an invitation ask first; Stay opens nothing; a second notice during the question; a notice about this session stays, in `notification_history_screen_test.dart` and a new `mobile/test/widget/notifications/live_room_notice_test.dart`
 - [X] T004 [US1] Add `openSessionRoom` on the root navigator and use it in all four entrances
 - [X] T005 [US1] Add `requestLeave()` to the room presence; use it for Leave, Back, `main.dart`, and `notification_destination.dart`
-- [ ] T005a [US1] Keep the people count fresh: the server sends no event when someone comes or goes, so the room reads the list again when media reports a change, through the neutral media interface
-- [ ] T006 [US1] Build the shell in `room/`: header, view, notice area, and fixed bar in the bottom slot, with a test that a floating message does not cover it. Until phase 5, chat stays a page over the room
-- [ ] T007 [US1] Build the states: not started, joining, join failed, ended with Review attendance, removed (from the media disconnect reason); refresh the role on reconnect and after a `403`
-- [ ] T008 [US1] Move the request-to-speak banner into the notice area, so it never covers the microphone
+- [X] T005a [US1] Keep the people count fresh: the server sends no event when someone comes or goes, so the room reads the list again when media reports a change, through the neutral media interface
+- [X] T006 [US1] Build the shell in `room/`: header, view, notice area, and fixed bar in the bottom slot, with a test that a floating message does not cover it. Until phase 5, chat stays a page over the room
+- [X] T007 [US1] Build the states: not started, joining, join failed, ended with Review attendance, removed (from the media disconnect reason)
+- [ ] T007a [US1] Refresh the role on reconnect and after a `403`. Today the room keeps the role it had when it connected
+- [X] T008 [US1] Move the request-to-speak banner into the notice area, so it never covers the microphone
 - [ ] T009 [US1] Update the shell and room tests in all three layers that assumed the bar or the old buttons: `test/widget_test.dart`, `session_discovery_test.dart`, `calendar_screen_test.dart`, `session_room_start_join_test.dart`, `session_room_reconnect_test.dart`, `circle_retirement_test.dart`, `session_room_microphone_test.dart`, `session_room_chat_entry_test.dart`, `session_room_moderation_test.dart`, `session_room_queue_dialog_test.dart`, `queue_flow_test.dart`, `wave2_sessions_visual_test.dart`, `ux_visual_journey_test.dart`
 
 **Evidence for T001–T005 (2026-12-21):** `session_room_leave_test.dart`, `live_room_notice_test.dart`, `notification_history_screen_test.dart`, and `widget_test.dart` pass with the rest of `flutter test test`. The entry test lives in `widget_test.dart` (main bar covered) and in the four existing entrance tests, not in a separate `room_entry_test.dart`.
+
+**Evidence for T005a–T008 (2026-12-21):** `session_room_shell_test.dart` (header, people count, removal, floating message and keyboard at 320 dp and 200% text, state pages) and the updated room tests pass with the rest of `flutter test test`. T009 is done for the widget layer; the integration and picture suites were analyzed but not run, because they need a device.
 
 **Checkpoint**: a person can enter, stay, and leave. The old queue panels still work inside the shell.
 

@@ -183,6 +183,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
       context,
       SessionRoomScreen(
         sessionId: sessionId,
+        circleName: item.circleName,
         canCorrectAttendance:
             item.viewerRole == 'teacher' || item.viewerRole == 'supervisor',
       ),

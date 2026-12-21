@@ -137,14 +137,19 @@ func (s *AccountDeletionService) purgeFiles(ctx context.Context) (int, error) {
 	})
 }
 
-// removeFirebaseIdentity deletes the identity, and clears the stored UID only
-// when Firebase already reports it as gone. That is normally the next hourly
-// run, after any registration that had checked its token earlier has finished.
+// removeFirebaseIdentity deletes the identity and records when. It clears the
+// stored UID only when Firebase reports the identity as gone and the recorded
+// removal is 10 minutes old, so a registration that had checked its token
+// earlier has finished, even when two servers run close together.
 func (s *AccountDeletionService) removeFirebaseIdentity(ctx context.Context, deletion PendingFirebaseDeletion) error {
 	adminCtx, cancel := context.WithTimeout(ctx, firebaseDeletionTimeout)
 	defer cancel()
 	err := s.admin.DeleteUser(adminCtx, deletion.FirebaseUID)
 	if err == nil {
+		if err := s.store.MarkFirebaseIdentityRemoved(ctx, deletion.UserID, deletion.FirebaseUID); err != nil {
+			s.recordFailure(ctx, metrics.ErasureStepIdentity, deletion.UserID, "firebase_identity_removal", "store")
+			return fmt.Errorf("record Firebase identity removal: %w", err)
+		}
 		return nil
 	}
 	if !firebaseauth.IsUserNotFound(err) {

@@ -133,6 +133,30 @@ func (f *workerFixture) oldSignIn(uid string, closed time.Time) auth.SignIn {
 		Session: auth.Session{ID: f.student, LastActivityAt: time.Now(), ExpiresAt: time.Now().Add(time.Hour)}}
 }
 
+// runLater runs the worker as the next hourly run would, after the wait for
+// registrations has passed.
+func (f *workerFixture) runLater(t *testing.T) int {
+	t.Helper()
+	f.identityRemovedLongAgo()
+	return f.run(t)
+}
+
+// identityRemovedAt is when the worker last saw Firebase remove the identity.
+func (f *workerFixture) identityRemovedAt(t *testing.T) time.Time {
+	t.Helper()
+	var at time.Time
+	if err := f.Pool.QueryRow(context.Background(), `SELECT updated_at FROM users WHERE id = $1::uuid AND firebase_uid IS NOT NULL`, f.student).Scan(&at); err != nil {
+		t.Fatalf("read the removal time: %v", err)
+	}
+	return at
+}
+
+// identityRemovedLongAgo moves every removal past the wait for registrations
+// that checked their token before it.
+func (f *workerFixture) identityRemovedLongAgo() {
+	f.Exec(`UPDATE users SET updated_at = NOW() - INTERVAL '11 minutes' WHERE erased_at IS NOT NULL AND firebase_uid IS NOT NULL`)
+}
+
 // finished reports whether nothing of the person is left anywhere.
 func (f *workerFixture) finished(t *testing.T) bool {
 	t.Helper()
@@ -147,7 +171,7 @@ func TestErasureWorker_FinishesInTwoRunsWithoutNamingThePerson(t *testing.T) {
 	uid := f.uid(t)
 	deletionDue(f.closureFixture, t)
 	for run := range 3 {
-		if failures := f.run(t); failures != 0 {
+		if failures := f.runLater(t); failures != 0 {
 			t.Fatalf("run %d: %d failures\n%s", run+1, failures, f.logs)
 		}
 	}
@@ -224,7 +248,7 @@ func TestErasureWorker_RetriesAfterAnOutage(t *testing.T) {
 
 			tc.fix(f)
 			for range 2 {
-				f.run(t)
+				f.runLater(t)
 			}
 			if !f.finished(t) {
 				t.Errorf("after the outage: %v, %+v", f.mentions(t, personalMark), f.metrics.Summary())
@@ -255,7 +279,7 @@ func TestErasureWorker_ContinuesAfterACrash(t *testing.T) {
 			deletionDue(f.closureFixture, t)
 			tc.done(f, t)
 			for range 2 {
-				if failures := f.run(t); failures != 0 {
+				if failures := f.runLater(t); failures != 0 {
 					t.Fatalf("failures = %d\n%s", failures, f.logs)
 				}
 			}
@@ -291,6 +315,7 @@ func TestErasureWorker_OneStuckAccountNeverDelaysOthers(t *testing.T) {
 
 	worker := f.worker(t)
 	for range 20 {
+		f.identityRemovedLongAgo()
 		if _, err := worker.ReconcilePending(context.Background(), 2); err != nil {
 			t.Fatal(err)
 		}
@@ -319,6 +344,13 @@ func TestErasureWorker_OldIdentityCannotReturn(t *testing.T) {
 	if len(f.firebase.identities) != 0 {
 		t.Fatal("the identity was not removed")
 	}
+	removed := f.identityRemovedAt(t)
+	// A second server, or a restart, runs again at once.
+	f.run(t)
+	f.run(t)
+	if got := f.identityRemovedAt(t); !got.Equal(removed) {
+		t.Errorf("Firebase's answer that the identity is gone moved the removal time from %v to %v", removed, got)
+	}
 	// The token was checked just before the removal.
 	if _, _, err := f.repo.UpsertUserByFirebaseUID(ctx, uid, email); !errors.Is(err, auth.ErrAccountDeleted) {
 		t.Errorf("registration with the old identity = %v, want %v", err, auth.ErrAccountDeleted)
@@ -326,6 +358,7 @@ func TestErasureWorker_OldIdentityCannotReturn(t *testing.T) {
 	if _, _, err := f.repo.StartSession(ctx, oldSignIn); !errors.Is(err, auth.ErrAccountDeleted) {
 		t.Errorf("sign-in with the old identity = %v, want %v", err, auth.ErrAccountDeleted)
 	}
+	f.identityRemovedLongAgo()
 	f.run(t)
 	if _, _, err := f.repo.StartSession(ctx, oldSignIn); !errors.Is(err, auth.ErrAccountDeleted) {
 		t.Errorf("sign-in after the UID was cleared = %v, want %v", err, auth.ErrAccountDeleted)

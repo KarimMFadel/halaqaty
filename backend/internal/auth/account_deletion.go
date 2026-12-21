@@ -30,6 +30,7 @@ type AccountDeletionStore interface {
 	AccountClosureStatus(context.Context, string) (AccountClosureStatus, error)
 	ListDueErasures(ctx context.Context, afterID *string, limit int) ([]string, error)
 	EraseAccount(ctx context.Context, userID string) (bool, error)
+	MarkFirebaseIdentityRemoved(context.Context, string, string) error
 	ClearDeletedAccountFirebaseUID(context.Context, string, string) error
 	ListPendingFirebaseDeletions(context.Context, *string, int) ([]PendingFirebaseDeletion, error)
 	OverdueErasures(ctx context.Context, withFiles []string) (count int, oldest time.Duration, err error)

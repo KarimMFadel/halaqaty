@@ -100,7 +100,7 @@ A pending row is **valid** only while all of these hold: `expires_at` is in the 
 
 | Data | At erasure |
 |---|---|
-| `users.email`, `firebase_uid` | Null. The UID is cleared after Firebase removal |
+| `users.email`, `firebase_uid` | Null. When Firebase removes the identity, `updated_at` records the time; a later "not found" clears the UID once that time is 10 minutes old by the database clock |
 | `profiles` | Row deleted. With `keep_name`, keep `display_name` and set the rest to null or default |
 | Excuse reasons | Null, by the new trigger on `erased_at` |
 | Own messages and uploads | As above |

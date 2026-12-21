@@ -489,7 +489,7 @@ graph TD
 **Account erasure:** the worker runs at startup and then every hour. `erasure.OverdueAccounts`
 counts accounts past their erasure date with any step unfinished. A healthy account needs
 two runs, because the Firebase UID is cleared only after Firebase reports the identity as
-gone. Right after the first rollout, accounts closed under the old rule show their old
+gone, at least 10 minutes after it was removed. Right after the first rollout, accounts closed under the old rule show their old
 closing date until those two runs finish.
 
 To find the cause, search the log for `account_deletion_cleanup_failed`. `stage` names the

@@ -41,6 +41,7 @@ class LiveKitMediaSession implements MediaSession {
   final _microphoneEnabled = ValueNotifier(false);
   final _connected = ValueNotifier(false);
   Future<void>? _disconnecting;
+  bool _hasTriedToConnect = false;
 
   @override
   ValueListenable<bool> get microphoneEnabled => _microphoneEnabled;
@@ -51,6 +52,7 @@ class LiveKitMediaSession implements MediaSession {
   @override
   Future<void> connect(MediaConnection connection) async {
     await disconnect();
+    _hasTriedToConnect = true;
     await _room.connect(connection.endpoint, connection.credential);
     _connected.value = true;
   }
@@ -63,12 +65,25 @@ class LiveKitMediaSession implements MediaSession {
   Future<void> _disconnect() async {
     try {
       await _stopCapture();
-      await _room.disconnect();
+      await _disconnectRoom();
     } finally {
       _disconnecting = null;
       _connected.value = false;
       _syncMicrophone();
     }
+  }
+
+  /// Off a live connection, the SDK waits ten seconds for an event it has
+  /// already sent and then fails, which would fail the connect that follows.
+  Future<void> _disconnectRoom() async {
+    if (!_hasTriedToConnect) return;
+    if (_room.connectionState == ConnectionState.connected) {
+      await _room.disconnect();
+      return;
+    }
+    await _room
+        .disconnect()
+        .timeout(const Duration(seconds: 1), onTimeout: () {});
   }
 
   /// The SDK stops the microphone only after the server confirms leaving, which
@@ -90,8 +105,10 @@ class LiveKitMediaSession implements MediaSession {
       if (enabled) throw StateError('Media session is not connected');
       return;
     }
-    await participant.setMicrophoneEnabled(enabled);
-    _syncMicrophone();
+    final publication = await participant.setMicrophoneEnabled(enabled);
+    // The SDK updates its own flag a moment later, which would look like
+    // someone else muting this person.
+    _microphoneEnabled.value = enabled && publication != null;
   }
 
   void _syncMicrophone() => _microphoneEnabled.value =

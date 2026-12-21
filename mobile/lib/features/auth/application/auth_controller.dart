@@ -492,7 +492,9 @@ class AuthController extends StateNotifier<AuthState> {
           }
           if (fcmToken != null && fcmToken.isNotEmpty) {
             await _apiClient.unregisterFcmToken(
-                firebaseIdToken: token, token: fcmToken);
+                firebaseIdToken: token,
+                sessionId: currentSessionID,
+                token: fcmToken);
             detached = true;
           }
         } catch (_) {
@@ -642,9 +644,12 @@ class AuthController extends StateNotifier<AuthState> {
       // ignore: deprecated_member_use
       final fcmToken = await _firebaseMessaging.getToken();
       if (fcmToken == null || fcmToken.isEmpty) return;
+      final sessionId = state.sessionId;
+      if (sessionId == null) return;
       if (!await _markFcmCleanupPending()) return;
       await _apiClient.registerFcmToken(
         firebaseIdToken: idToken,
+        sessionId: sessionId,
         token: fcmToken,
         platform: Platform.isIOS ? 'ios' : 'android',
       );

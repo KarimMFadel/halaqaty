@@ -80,7 +80,7 @@ void main() {
         _queue(4, entryStatus: 'completed', selectedEntryId: 'entry-1');
     final queueApi = _ResilienceQueueApi([_queue(1)])
       ..advanceResult = selected
-      ..statusResults = {'start': reciting}
+      ..statusResults = {'reciting': reciting}
       ..completeResult = completed;
     final queue = _queueController(queueApi, realtime);
     final media = _MicRecordingMedia();

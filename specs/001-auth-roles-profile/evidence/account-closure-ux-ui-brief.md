@@ -222,6 +222,7 @@ The second "kept" line appears only when `ask_keep_name` is true. "Without your 
 | In a session | أنت الآن في جلسة مباشرة. غادرها ثم حاول مرة أخرى. لم يتغير شيء. | You are in a live session. Leave it, then try again. Nothing changed. |
 | Circle session | توجد جلسة نشطة في إحدى حلقاتك. لم يتغير شيء. | One of your circles has a live session. Nothing changed. |
 | Circles changed | تغيّرت حلقاتك. راجع القائمة ثم أكد مرة أخرى. لم يتغير شيء. | Your circles changed. Check the list, then confirm again. Nothing changed. |
+| Button after a change or a live session | مراجعة الحلقات (**pending Karim's approval**) | Review circles (**pending Karim's approval**) |
 | Try again | تعذر إكمال الطلب. لم يتغير شيء. حاول مرة أخرى. | We could not complete this. Nothing changed. Try again. |
 | Not sure | انقطع الاتصال ولا نعرف هل اكتمل الطلب. حاول مرة أخرى. | The connection was lost, and we do not know if this finished. Try again. |
 | Check, delete | ربما أُغلق حسابك. سجّل الدخول لمعرفة ذلك. | Your account may be closed. Sign in to find out. |

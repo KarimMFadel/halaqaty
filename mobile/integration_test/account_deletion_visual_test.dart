@@ -101,6 +101,8 @@ void main() {
   Future<void> openCircleScreen(
     WidgetTester tester,
     String path, {
+    required bool isRtl,
+    required Brightness brightness,
     FakeClosureApi? closure,
     required FakeTransferApi circles,
   }) async {
@@ -117,7 +119,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
-          platformLocaleProvider.overrideWithValue(const Locale('ar')),
+          platformLocaleProvider.overrideWithValue(Locale(isRtl ? 'ar' : 'en')),
           authControllerProvider.overrideWith((_) => ClosureAuthNotifier()),
           firebaseAuthProvider
               .overrideWithValue(FakeFirebaseAuth(FakePasswordUser())),
@@ -126,10 +128,10 @@ void main() {
           circleApiClientProvider.overrideWithValue(circles),
         ],
         child: HalaqatyTestApp.router(
-          brightness: Brightness.light,
+          brightness: brightness,
           routerConfig: router,
           builder: (_, child) => Directionality(
-            textDirection: TextDirection.rtl,
+            textDirection: isRtl ? TextDirection.rtl : TextDirection.ltr,
             child: child!,
           ),
         ),
@@ -138,31 +140,115 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('captures the Arabic settle-circles screen', (tester) async {
-    final closure = FakeClosureApi()
-      ..status = ownerStatus([
-        ownedCircle(name: 'حلقة النور', transfer: ownershipTransfer()),
-        ownedCircle(id: 'circle-2', name: 'حلقة الهدى'),
-        ownedCircle(id: 'circle-3', name: 'حلقة الفجر', hasActiveSession: true),
-      ]);
-    await openCircleScreen(tester, accountClosurePath,
-        closure: closure, circles: FakeTransferApi(closure: closure));
-    await tester.tap(find.byKey(const Key('closureChoice_deletion')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('settleHandOver-circle-2')));
-    await tester.pumpAndSettle();
-    await binding.takeScreenshot('f001_settle_circles_rtl');
-  });
+  for (final isRtl in [true, false]) {
+    for (final brightness in Brightness.values) {
+      final look = '${isRtl ? 'ar' : 'en'}-${brightness.name}';
+      String text(String arabic, String english) => isRtl ? arabic : english;
+      OwnershipTransfer transfer() => OwnershipTransfer(
+            id: 'transfer-1',
+            circleId: 'circle-1',
+            circleName: text('النور', 'Al-Noor'),
+            fromUserId: ownerId,
+            fromDisplayName: text('أحمد علي', 'Ahmed Ali'),
+            toUserId: 'sara',
+            toDisplayName: text('سارة محمود', 'Sara Mahmoud'),
+            state: OwnershipTransferState.pending,
+            expiresAt: DateTime(2026, 12, 28, 12),
+          );
+      final huda = ownedCircle(id: 'circle-2', name: text('الهدى', 'Al-Huda'));
 
-  testWidgets('captures the Arabic ownership request', (tester) async {
-    await openCircleScreen(tester, '/my-invitations',
-        circles: FakeTransferApi()
-          ..received = [ownershipTransfer(circleName: 'النور')]);
-    await binding.takeScreenshot('f001_ownership_inbox_rtl');
-    await tester.tap(find.byKey(const Key('ownershipRequest-transfer-1')));
-    await tester.pumpAndSettle();
-    await binding.takeScreenshot('f001_ownership_request_rtl');
-  });
+      Future<void> tap(WidgetTester tester, String key) async {
+        await tester.ensureVisible(find.byKey(Key(key)));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(Key(key)));
+        await tester.pumpAndSettle();
+      }
+
+      Future<void> capture(WidgetTester tester, String name) async {
+        // The test framework paints each tap for a moment.
+        await tester.pump(const Duration(seconds: 2));
+        await tester.pumpAndSettle();
+        await binding.takeScreenshot('transfer-$name-$look');
+      }
+
+      testWidgets('captures settling circles ($look)', (tester) async {
+        final closure = FakeClosureApi()
+          ..status = ownerStatus([
+            ownedCircle(name: text('النور', 'Al-Noor'), transfer: transfer()),
+            huda,
+            ownedCircle(
+              id: 'circle-3',
+              name: text('الفجر', 'Al-Fajr'),
+              hasActiveSession: true,
+            ),
+          ]);
+        final circles = FakeTransferApi(closure: closure)
+          ..members = [
+            circleMember('sara', text('سارة محمود', 'Sara Mahmoud'),
+                CircleRole.supervisor),
+            circleMember(
+                'omar', text('عمر حسن', 'Omar Hassan'), CircleRole.teacher),
+          ];
+        await openCircleScreen(tester, accountClosurePath,
+            isRtl: isRtl,
+            brightness: brightness,
+            closure: closure,
+            circles: circles);
+        await tap(tester, 'closureChoice_deletion');
+        await capture(tester, 'settle-list');
+
+        await tap(tester, 'settleHandOver-circle-2');
+        await tap(tester, 'settleNewOwner-circle-2');
+        await capture(tester, 'choose-owner');
+        await tester.tap(find.text(text('سارة محمود', 'Sara Mahmoud')).last);
+        await tester.pumpAndSettle();
+        await capture(tester, 'ready-to-send');
+
+        await tap(tester, 'settleArchive-circle-3');
+        await tester.ensureVisible(find.byKey(const Key('settleContinue')));
+        await tester.pumpAndSettle();
+        await capture(tester, 'live-and-archive');
+      });
+
+      testWidgets('captures a refused close ($look)', (tester) async {
+        // The device keyboard would cover the button while it slides.
+        tester.testTextInput.register();
+        addTearDown(tester.testTextInput.unregister);
+        final closure = FakeClosureApi()
+          ..status = ownerStatus([huda])
+          ..answers.add(refusal(409, 'ERR_CIRCLE_SESSION_ACTIVE'));
+        await openCircleScreen(tester, accountClosurePath,
+            isRtl: isRtl,
+            brightness: brightness,
+            closure: closure,
+            circles: FakeTransferApi(closure: closure));
+        await tap(tester, 'closureChoice_deletion');
+        await tap(tester, 'settleArchive-circle-2');
+        await tap(tester, 'settleContinue');
+        await tester
+            .ensureVisible(find.byKey(const Key('closurePasswordField')));
+        await tester.enterText(
+            find.byKey(const Key('closurePasswordField')), 'secret');
+        FocusManager.instance.primaryFocus?.unfocus();
+        await tester.pumpAndSettle();
+        await tap(tester, 'closureConfirmButton');
+        await tester
+            .ensureVisible(find.byKey(const Key('closureReviewCircles')));
+        await tester.pumpAndSettle();
+        await capture(tester, 'refused-close');
+      });
+
+      testWidgets('captures an ownership request ($look)', (tester) async {
+        await openCircleScreen(tester, '/my-invitations',
+            isRtl: isRtl,
+            brightness: brightness,
+            circles: FakeTransferApi()..received = [transfer()]);
+        await capture(tester, 'inbox');
+        await tap(tester, 'ownershipRequest-transfer-1');
+        await capture(tester, 'request');
+      });
+    }
+  }
 
   testWidgets('captures the Arabic restore screen', (tester) async {
     await binding.convertFlutterSurfaceToImage();

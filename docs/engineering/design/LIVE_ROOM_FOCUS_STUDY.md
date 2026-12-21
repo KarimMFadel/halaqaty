@@ -173,7 +173,9 @@ Nothing here was changed.
 **Behaviour changes that come with B** (listed to Karim with the option that was chosen; to be
 frozen in the decision register during `/speckit.clarify`)
 
-- Leaving asks a student first. Today a student leaves at once.
+- Leaving asks a student first, from both the Leave button and Back (confirmed by
+  Karim, 2026-12-21). It needs no reason and no permission. Today a student leaves
+  at once.
 - The microphone may stay open while reading chat inside the room, because its
   button stays visible. Today opening chat closes it (F-007 `plan.md`, item on
   leaving the screen). Recording a voice message would close it first.

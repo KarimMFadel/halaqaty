@@ -11,8 +11,8 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// ProjectManagerDeletionNotice writes one mandatory archive notice in the caller's transaction.
-func ProjectManagerDeletionNotice(ctx context.Context, tx pgx.Tx, recipientID, circleID uuid.UUID, now time.Time) error {
+// ProjectAccountClosureNotice writes one mandatory archive notice in the caller's transaction.
+func ProjectAccountClosureNotice(ctx context.Context, tx pgx.Tx, recipientID, circleID uuid.UUID, now time.Time) error {
 	_, _, err := CreateInTx(ctx, tx, CreateInput{
 		RecipientID: recipientID, Type: EventCircleArchived,
 		SourceEventID: "manager_deletion_circle_archived:" + circleID.String(),
@@ -21,7 +21,7 @@ func ProjectManagerDeletionNotice(ctx context.Context, tx pgx.Tx, recipientID, c
 		CreatedAt: &now, PushExpiresAt: now.Add(30 * 24 * time.Hour), PreferenceOverride: true,
 	})
 	if err != nil {
-		return fmt.Errorf("project manager deletion notice: %w", err)
+		return fmt.Errorf("project account closure notice: %w", err)
 	}
 	return nil
 }
@@ -117,7 +117,7 @@ func knownEventType(eventType EventType) bool {
 
 func knownSourceRefType(sourceRefType SourceRefType) bool {
 	switch sourceRefType {
-	case SourceSession, SourceMessage, SourceRecitation, SourceCircle, SourceInvitation, SourceQueue, SourceExcuseRequest:
+	case SourceSession, SourceMessage, SourceRecitation, SourceCircle, SourceInvitation, SourceQueue, SourceExcuseRequest, SourceOwnershipTransfer:
 		return true
 	default:
 		return false

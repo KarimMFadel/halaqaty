@@ -32,7 +32,7 @@ type CleanupStore interface {
 
 // Cleaner enforces the ADR-027 §6 retention policy: history stays visible for
 // the rolling 30-day window, expired rows and terminal attempt state are
-// deleted in bounded batches, and pending required manager-deletion intents
+// deleted in bounded batches, and pending required account-closure intents
 // survive past the window until terminal handling. Cleanup is independent of
 // the dispatcher and never blocks dispatch.
 type Cleaner struct {

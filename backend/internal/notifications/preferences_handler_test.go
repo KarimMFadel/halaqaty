@@ -56,7 +56,7 @@ func TestPreferencesEndpoints(t *testing.T) {
 
 func TestPreferencesRejectInvalidUpdates(t *testing.T) {
 	handler := any(notifications.NewHandler(&preferencesStoreStub{}, nil)).(preferencesHandler)
-	for _, body := range []string{``, `null`, `{"types":[{"type":"circle_invitation","enabled":false}]}`, `{"types":[{"type":"unknown","enabled":true}]}`, `{"types":[{"type":"group_message"}]}`, `{"quiet_hours":{"enabled":true,"start_local":"24:00","end_local":"07:00"}}`, `{"quiet_hours":{"enabled":true,"start_local":"22:00","end_local":"22:00"}}`, `{"quiet_hours":{"enabled":true,"start_local":"22:00","end_local":"07:00","timezone":"UTC"}}`} {
+	for _, body := range []string{``, `null`, `{"types":[{"type":"circle_invitation","enabled":false}]}`, `{"types":[{"type":"ownership_transfer_requested","enabled":false}]}`, `{"types":[{"type":"ownership_transfer_decided","enabled":false}]}`, `{"types":[{"type":"unknown","enabled":true}]}`, `{"types":[{"type":"group_message"}]}`, `{"quiet_hours":{"enabled":true,"start_local":"24:00","end_local":"07:00"}}`, `{"quiet_hours":{"enabled":true,"start_local":"22:00","end_local":"22:00"}}`, `{"quiet_hours":{"enabled":true,"start_local":"22:00","end_local":"07:00","timezone":"UTC"}}`} {
 		t.Run(body, func(t *testing.T) {
 			req := authenticatedRequest(t, http.MethodPut, "/api/v1/notifications/preferences")
 			req.Body = io.NopCloser(strings.NewReader(body))

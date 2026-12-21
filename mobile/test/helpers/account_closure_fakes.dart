@@ -60,6 +60,7 @@ typedef ClosureRequest = ({
   String token,
   String sessionId,
   bool? keepName,
+  List<String> archiveCircleIds,
 });
 
 class FakeClosureApi implements ProfileApiClient {
@@ -88,12 +89,14 @@ class FakeClosureApi implements ProfileApiClient {
     required String firebaseIdToken,
     required String sessionId,
     bool? keepName,
+    List<String> archiveCircleIds = const [],
   }) async {
     requests.add((
       kind: kind,
       token: firebaseIdToken,
       sessionId: sessionId,
       keepName: keepName,
+      archiveCircleIds: archiveCircleIds,
     ));
     await hold?.future;
     final answer = answers.isEmpty ? null : answers.removeAt(0);

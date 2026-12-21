@@ -344,6 +344,19 @@ func (r *Router) registerRoutes() {
 		r.mux.Handle(routeUserCircleInvitationsGet, r.requireWithUserLimit(myCircleInvitationsHandler))
 		r.mux.Handle(routeCircleInvitationAccept, r.requireWithUserLimit(acceptCircleInvitationHandler))
 
+		var listOwnershipTransfersHandler http.Handler = http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			phttp.WriteError(w, httpconst.ErrorCodeInternalServerError, httpconst.ErrorMessageRBACHandlerNotConfigured, http.StatusInternalServerError)
+		})
+		acceptOwnershipTransferHandler, refuseOwnershipTransferHandler := listOwnershipTransfersHandler, listOwnershipTransfersHandler
+		if rbacH != nil {
+			listOwnershipTransfersHandler = http.HandlerFunc(rbacH.ListMyOwnershipTransfers)
+			acceptOwnershipTransferHandler = http.HandlerFunc(rbacH.AcceptOwnershipTransfer)
+			refuseOwnershipTransferHandler = http.HandlerFunc(rbacH.RefuseOwnershipTransfer)
+		}
+		r.mux.Handle(routeUserOwnershipTransfersGet, r.requireWithUserLimit(listOwnershipTransfersHandler))
+		r.mux.Handle(routeOwnershipTransferAccept, r.requireWithUserLimit(acceptOwnershipTransferHandler))
+		r.mux.Handle(routeOwnershipTransferRefuse, r.requireWithUserLimit(refuseOwnershipTransferHandler))
+
 		// F-008 notification history/read-state routes share one
 		// not-configured fallback, mirroring the profile pair above.
 		var listNotificationsHandler http.Handler = http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -384,16 +397,23 @@ func (r *Router) registerRoutes() {
 		})
 		createCircleInvitationHandler := circleInvitationsListHandler
 		revokeCircleInvitationHandler := circleInvitationsListHandler
+		createOwnershipTransferHandler, cancelOwnershipTransferHandler := circleInvitationsListHandler, circleInvitationsListHandler
 		if rbacH != nil {
 			circleInvitationsListHandler = http.HandlerFunc(rbacH.ListCircleInvitations)
 			createCircleInvitationHandler = http.HandlerFunc(rbacH.CreateCircleInvitation)
 			revokeCircleInvitationHandler = http.HandlerFunc(rbacH.RevokeCircleInvitation)
+			createOwnershipTransferHandler = http.HandlerFunc(rbacH.CreateOwnershipTransfer)
+			cancelOwnershipTransferHandler = http.HandlerFunc(rbacH.CancelOwnershipTransfer)
 		}
 		memberCircleRoles := r.mw.Role.RequireAny(rbac.RoleStudent, rbac.RoleSupervisor, rbac.RoleTeacher)
 		managerCircleRoles := r.mw.Role.RequireAny(rbac.RoleSupervisor, rbac.RoleTeacher)
 		r.mux.Handle(routeCircleInvitationsGet, r.requireWithUserLimit(memberCircleRoles(circleInvitationsListHandler)))
 		r.mux.Handle(routeCircleInvitationsPost, r.requireWithUserLimit(memberCircleRoles(createCircleInvitationHandler)))
 		r.mux.Handle(routeCircleInvitationDelete, r.requireWithUserLimit(managerCircleRoles(revokeCircleInvitationHandler)))
+		// Only the owner, who is always a teacher, may use these; the service checks that.
+		teacherCircleRole := r.mw.Role.RequireAny(rbac.RoleTeacher)
+		r.mux.Handle(routeOwnershipTransferPost, r.requireWithUserLimit(teacherCircleRole(createOwnershipTransferHandler)))
+		r.mux.Handle(routeOwnershipTransferDelete, r.requireWithUserLimit(teacherCircleRole(cancelOwnershipTransferHandler)))
 		var refreshInviteHandler http.Handler = http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 			phttp.WriteError(w, httpconst.ErrorCodeInternalServerError, httpconst.ErrorMessageRBACHandlerNotConfigured, http.StatusInternalServerError)
 		})

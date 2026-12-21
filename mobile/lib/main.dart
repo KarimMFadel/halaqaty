@@ -150,7 +150,8 @@ class _MyAppState extends ConsumerState<MyApp> {
     if (router != null &&
         (notification == null ||
             openNotificationDestination(router, notification,
-                    isInLiveRoom: ref.read(isInLiveRoomProvider)()) ==
+                    isInLiveRoom: ref.read(isInLiveRoomProvider)(),
+                    invalidate: ref.invalidate) ==
                 NotificationOpening.noDestination)) {
       router.go('/notifications');
     }

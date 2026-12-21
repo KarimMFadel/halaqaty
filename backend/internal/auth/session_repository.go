@@ -30,18 +30,18 @@ var (
 	ErrDuplicateEmail = errors.New("email already exists")
 	// ErrAccountDeleted is returned when a tombstoned identity tries to access an account.
 	ErrAccountDeleted = errors.New("account is deleted")
-	// ErrAccountIneligible is returned when a manager account tries student-only closure.
-	ErrAccountIneligible = errors.New("account is not eligible for student deletion")
+	// ErrAccountIneligible is returned to owners and staff while their closure is not enabled.
+	ErrAccountIneligible = errors.New("closing is not enabled for owners and staff")
 	// ErrAccountActiveSession is returned while the user has an active live-session credential.
 	ErrAccountActiveSession = errors.New("account has an active live session")
 )
 
 // SessionRepository persists and invalidates user sessions and identity mappings.
 type SessionRepository struct {
-	pool                   *pgxpool.Pool
-	managerNoticeProjector ManagerNoticeProjector
-	wrapNotificationTx     func(pgx.Tx) pgx.Tx
-	deviceTokenWake        func(context.Context, string)
+	pool               *pgxpool.Pool
+	archiveNotice      ArchiveNoticeProjector
+	wrapNotificationTx func(pgx.Tx) pgx.Tx
+	deviceTokenWake    func(context.Context, string)
 }
 
 // NewSessionRepository constructs a session repository.

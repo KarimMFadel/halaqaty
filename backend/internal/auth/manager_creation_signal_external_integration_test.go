@@ -89,20 +89,20 @@ func TestManagerClosureOwnerSignalsOnlyCommittedNotices(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	handoff := []auth.SupervisorHandoff{{CircleID: uuid.MustParse(circle), SupervisorUserID: uuid.MustParse(supervisor)}}
+	closing := auth.AccountClosure{Kind: auth.ClosureDeletion, ArchiveCircleIDs: []uuid.UUID{uuid.MustParse(circle)}}
 	rejected := errors.New("abort after projection")
-	repo.SetManagerNoticeProjector(func(ctx context.Context, tx pgx.Tx, recipient, circle uuid.UUID, now time.Time) error {
-		if err := notifications.ProjectManagerDeletionNotice(ctx, tx, recipient, circle, now); err != nil {
+	repo.EnableStaffClosure(func(ctx context.Context, tx pgx.Tx, recipient, circle uuid.UUID, now time.Time) error {
+		if err := notifications.ProjectAccountClosureNotice(ctx, tx, recipient, circle, now); err != nil {
 			return err
 		}
 		return rejected
 	})
-	if _, err := repo.CloseManagerAccount(ctx, manager, handoff); !errors.Is(err, rejected) {
+	if _, err := repo.CloseAccount(ctx, manager, closing); !errors.Is(err, rejected) {
 		t.Fatalf("closure rollback=%v", err)
 	}
 	probe.ExpectNone(t)
-	repo.SetManagerNoticeProjector(notifications.ProjectManagerDeletionNotice)
-	if _, err := repo.CloseManagerAccount(ctx, manager, handoff); err != nil {
+	repo.EnableStaffClosure(notifications.ProjectAccountClosureNotice)
+	if _, err := repo.CloseAccount(ctx, manager, closing); err != nil {
 		t.Fatal(err)
 	}
 	for i := 0; i < 2; i++ {
@@ -112,7 +112,7 @@ func TestManagerClosureOwnerSignalsOnlyCommittedNotices(t *testing.T) {
 			t.Fatalf("signal %s:%s committed=%t err=%v", user, id, exists, err)
 		}
 	}
-	if _, err := repo.CloseManagerAccount(ctx, manager, handoff); err == nil {
+	if _, err := repo.CloseAccount(ctx, manager, closing); err == nil {
 		t.Fatal("repeated closure unexpectedly succeeded")
 	}
 	probe.ExpectNone(t)

@@ -138,8 +138,8 @@ One transaction serves students, staff, and owners. It replaces `CloseStudentAcc
 4. Lock the user row `FOR NO KEY UPDATE`.
 5. Lock the owned circle rows `FOR UPDATE`, in ID order. Read the owned set again under the locks. If it changed, roll back and start again from step 1, at most three times, then return `409`.
 6. Refuse if any owned circle has an active session.
-7. Cancel pending transfers sent by the person. Write the member notices. Archive the circles.
-8. Upgrade the user lock to `FOR UPDATE`. Then refuse if the person is present in an active live session.
+7. Write the member notices. Archive the circles.
+8. Upgrade the user lock to `FOR UPDATE`. Then refuse if the person is present in an active live session. Cancel pending transfers sent to or by the person.
 9. Set `deleted_at`, and `erase_after` for deletion only. Delete backend sessions. The existing trigger deletes device tokens.
 10. Commit, then emit `circle.archive` for each circle and `account.deactivate` or `account.delete_request` (ADR-012).
 
@@ -163,7 +163,7 @@ One transaction serves students, staff, and owners. It replaces `CloseStudentAcc
 - `circle_ownership_transfers` is separate from `circle_invitations`. Invitations have no expiry and carry a role. A transfer expires and depends on the current owner.
 - Creating, cancelling, refusing, and accepting lock users in ID order, then the circle, then the transfer row. This is the order invitation acceptance uses.
 - Acceptance sets `circles.teacher_id` and promotes a supervisor in the same transaction. The staff-period trigger records the role change.
-- Validity is checked when a request is read or accepted. Membership code needs no hook, and no job expires requests. An expired row is marked when it is next replaced.
+- Validity is checked when a request is read or accepted. A change that breaks it (the recipient is demoted, removed, or closes the account, or the owner changes) also cancels the request in the same transaction, so undoing that change never revives it. No job expires requests. An expired row is marked when it is next replaced.
 - Two notification types are added: `ownership_transfer_requested` and `ownership_transfer_decided`. They cannot be turned off, like `circle_invitation`. A refusal and an acceptance use the same generic text.
 
 ### Visibility

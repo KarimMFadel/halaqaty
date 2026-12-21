@@ -1,11 +1,19 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:halaqaty_mobile/features/circles/application/settle_circles_controller.dart';
 import 'package:halaqaty_mobile/features/profile/application/account_closure_controller.dart';
 import 'package:halaqaty_mobile/features/profile/data/profile_api_client.dart';
+import 'package:halaqaty_mobile/features/profile/presentation/closure_widgets.dart';
 
 /// Where the person chooses between a pause and deletion.
 const accountClosurePath = '/account-closure';
+
+String closureConfirmPath(AccountClosureKind kind) =>
+    '$accountClosurePath/${kind.name}';
+
+String _settleCirclesPath(AccountClosureKind kind) =>
+    '${closureConfirmPath(kind)}/circles';
 
 /// Deactivate or delete: two choices of equal weight (FR-024).
 class AccountClosureScreen extends ConsumerWidget {
@@ -18,6 +26,22 @@ class AccountClosureScreen extends ConsumerWidget {
     final isReady = !status.isLoading &&
         !status.hasError &&
         (status.valueOrNull?.isAvailable ?? false);
+    // Keeps the owner's choices while any closure screen is open.
+    ref.listen(settleCirclesProvider, (_, __) {});
+
+    Future<void> goOn(AccountClosureKind kind) async {
+      final ownsCircles = status.requireValue.ownedCircles.isNotEmpty;
+      if (!ownsCircles) {
+        final reviewsCircles =
+            await context.push<bool>(closureConfirmPath(kind)) ?? false;
+        if (!context.mounted) return;
+        if (reviewsCircles) await context.push(_settleCirclesPath(kind));
+      } else {
+        await context.push(_settleCirclesPath(kind));
+      }
+      // An answer to a request may have arrived meanwhile.
+      if (context.mounted) ref.invalidate(accountClosureStatusProvider);
+    }
 
     Widget choice(AccountClosureKind kind, IconData icon, String title,
             String text) =>
@@ -27,9 +51,7 @@ class AccountClosureScreen extends ConsumerWidget {
             icon: icon,
             title: title,
             text: text,
-            onTap: isReady
-                ? () => context.push('$accountClosurePath/${kind.name}')
-                : null,
+            onTap: isReady ? () => goOn(kind) : null,
           ),
         );
 
@@ -49,7 +71,7 @@ class AccountClosureScreen extends ConsumerWidget {
               text: isRtl
                   ? 'تعذر تحميل حالة حسابك. تحقق من الاتصال ثم أعد المحاولة.'
                   : 'We could not load your account status. Check your connection, then retry.',
-              onRetry: () => ref.invalidate(accountClosureStatusProvider),
+              onAction: () => ref.invalidate(accountClosureStatusProvider),
             )
           else if (!isReady)
             ClosureMessage(
@@ -122,83 +144,6 @@ class _ChoiceCard extends StatelessWidget {
         // Material mirrors this icon once for RTL.
         trailing: const Icon(Icons.chevron_right),
         onTap: onTap,
-      ),
-    );
-  }
-}
-
-/// One scrolling column, kept readable on wide screens.
-class ClosurePage extends StatelessWidget {
-  const ClosurePage({super.key, required this.children});
-
-  final List<Widget> children;
-
-  @override
-  Widget build(BuildContext context) {
-    return SafeArea(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(24),
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 600),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: 16,
-              children: children,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// A problem beside its cause, announced once to a screen reader.
-class ClosureMessage extends StatelessWidget {
-  const ClosureMessage({super.key, required this.text, this.onRetry});
-
-  final String text;
-  final VoidCallback? onRetry;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final isRtl = Directionality.of(context) == TextDirection.rtl;
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: scheme.errorContainer,
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Icon(Icons.error_outline, color: scheme.onErrorContainer),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Semantics(
-                  liveRegion: true,
-                  child: Text(
-                    text,
-                    style: TextStyle(color: scheme.onErrorContainer),
-                  ),
-                ),
-              ),
-            ],
-          ),
-          if (onRetry != null)
-            TextButton(
-              style: TextButton.styleFrom(
-                foregroundColor: scheme.onErrorContainer,
-                minimumSize: const Size(48, 48),
-              ),
-              onPressed: onRetry,
-              child: Text(isRtl ? 'إعادة المحاولة' : 'Retry'),
-            ),
-        ],
       ),
     );
   }

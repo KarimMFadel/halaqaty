@@ -13,6 +13,7 @@ Future<void> main() async {
         'f001_account_closure_question_rtl' =>
           'account-closure-question-rtl.png',
         'f001_account_return_rtl' => 'account-return-rtl.png',
+        _ when name.startsWith('transfer-') => '$name.png',
         _ => null,
       };
       if (fileName == null) return true;

@@ -387,9 +387,15 @@ void main() {
     });
   }
 
-  for (final (type, path) in [
-    ('excuse_requested', '/excuses/request-9/review'),
-    ('excuse_decided', '/excuses/request-9'),
+  for (final (type, source, path) in [
+    ('excuse_requested', 'excuse_request', '/excuses/request-9/review'),
+    ('excuse_decided', 'excuse_request', '/excuses/request-9'),
+    (
+      'ownership_transfer_requested',
+      'ownership_transfer',
+      '/ownership-requests/request-9'
+    ),
+    ('ownership_transfer_decided', 'ownership_transfer', '/account-closure'),
   ]) {
     for (final isInLiveRoom in [false, true]) {
       testWidgets('$type opens its screen (live room: $isInLiveRoom)',
@@ -399,8 +405,7 @@ void main() {
             _item(
               id: 'excuse-1',
               type: type,
-              source: const NotificationSourceRef(
-                  type: 'excuse_request', id: 'request-9'),
+              source: NotificationSourceRef(type: source, id: 'request-9'),
             ),
           ],
           unreadCount: 1,
@@ -409,7 +414,12 @@ void main() {
           GoRoute(
               path: '/notifications',
               builder: (_, __) => const NotificationHistoryScreen()),
-          for (final route in ['/excuses/:id', '/excuses/:id/review'])
+          for (final route in [
+            '/excuses/:id',
+            '/excuses/:id/review',
+            '/ownership-requests/:id',
+            '/account-closure',
+          ])
             GoRoute(
                 path: route,
                 builder: (_, state) =>
@@ -437,10 +447,16 @@ void main() {
 
   for (final direction in TextDirection.values) {
     testWidgets(
-        'grade and excuse notices fit 320dp at 200% text (${direction.name})',
+        'grade, excuse and ownership notices fit 320dp at 200% text (${direction.name})',
         (tester) async {
       await useSmallPhone(tester);
-      const types = ['grade_posted', 'excuse_requested', 'excuse_decided'];
+      const types = [
+        'grade_posted',
+        'excuse_requested',
+        'excuse_decided',
+        'ownership_transfer_requested',
+        'ownership_transfer_decided',
+      ];
       final hub = _SeededHubController(_seed(
         items: [for (final type in types) _item(id: type, type: type)],
         unreadCount: types.length,

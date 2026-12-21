@@ -56,7 +56,7 @@ One row tracks one notification on one registered device, allowing independent o
 ## Authorization and privacy
 
 - Every query filters by authenticated `user_id`; source eligibility is checked before creation and rechecked for volatile dispatch eligibility.
-- `supervisor_handoffs` is a request-only array of `{circle_id, supervisor_user_id}` objects. Manager deletion validates exactly one active supervisor for each currently owned active circle, with no duplicate or extra selections, inside the closure transaction. These selections are not persisted and do not transfer ownership; they require no new schema.
+- Closing a manager account needs no F-008 schema. The request names the circles to archive, and F-001 stores ownership transfers in `circle_ownership_transfers`.
 - `source_ref` is not authorization. Deep-link resolution performs the source feature's normal permission check.
 - Private message bodies, grade details, credentials, media endpoints, room references, and raw FCM tokens are excluded from push and diagnostic logs.
 

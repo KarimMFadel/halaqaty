@@ -256,7 +256,7 @@ paths:
       operationId: cancelOwnershipTransfer
       tags: [Circles]
       summary: Cancel my pending request
-      description: Owner only. Returns 404 when no request is pending.
+      description: Owner only. Also ends an unexpired request that can no longer be accepted. Returns 404 when no request is waiting.
       responses:
         '204':
           description: Request cancelled

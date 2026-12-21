@@ -390,6 +390,17 @@ func writeServiceError(w http.ResponseWriter, err error) {
 		phttp.WriteError(w, httpconst.ErrorCodeForbidden, httpconst.ErrorMessageFinalTeacherRequired, http.StatusForbidden)
 	case errors.Is(err, ErrInvitationNotFound):
 		phttp.WriteError(w, httpconst.ErrorCodeNotFound, httpconst.ErrorMessageCircleInvitationNotFound, http.StatusNotFound)
+	case errors.Is(err, ErrTransferNotFound):
+		phttp.WriteError(w, httpconst.ErrorCodeNotFound, httpconst.ErrorMessageTransferNotFound, http.StatusNotFound)
+	case errors.Is(err, ErrTransferConflict):
+		phttp.WriteError(w, httpconst.ErrorCodeConflict, httpconst.ErrorMessageTransferConflict, http.StatusConflict)
+	case errors.Is(err, ErrTransferPending):
+		phttp.WriteError(w, httpconst.ErrorCodeConflict, httpconst.ErrorMessageTransferPending, http.StatusConflict)
+	case errors.Is(err, ErrTransferRecipientIneligible):
+		phttp.WriteJSON(w, http.StatusUnprocessableEntity, phttp.ErrorEnvelope{Error: phttp.ErrorBody{
+			Code: httpconst.ErrorCodeValidationFailed, Message: httpconst.ErrorMessageValidationFailed,
+			Fields: map[string]string{httpconst.FieldRecipientUserID: httpconst.ErrorMessageTransferRecipientIneligible},
+		}})
 	case errors.Is(err, ErrTeacherInvitationRequired):
 		phttp.WriteError(w, httpconst.ErrorCodeConflict, httpconst.ErrorMessageTeacherConsentRequired, http.StatusConflict)
 	case errors.Is(err, ErrInvitationConflict):

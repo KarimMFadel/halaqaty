@@ -4,13 +4,14 @@ import 'package:go_router/go_router.dart';
 import 'package:halaqaty_mobile/core/design/halaqaty_components.dart';
 import 'package:halaqaty_mobile/core/localized_dates.dart';
 import 'package:halaqaty_mobile/core/quran/recitation_range.dart';
-import 'package:halaqaty_mobile/core/theme/halaqaty_theme.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
+import 'package:halaqaty_mobile/features/circles/application/settle_circles_controller.dart';
+import 'package:halaqaty_mobile/features/circles/presentation/settle_circles_screen.dart';
 import 'package:halaqaty_mobile/features/profile/application/account_closure_controller.dart';
 import 'package:halaqaty_mobile/features/profile/application/profile_controller.dart';
 import 'package:halaqaty_mobile/features/profile/data/profile_api_client.dart';
 import 'package:halaqaty_mobile/features/profile/presentation/account_closed_screen.dart';
-import 'package:halaqaty_mobile/features/profile/presentation/account_closure_screen.dart';
+import 'package:halaqaty_mobile/features/profile/presentation/closure_widgets.dart';
 
 /// Last step before closing: what happens, the password, and one button.
 class AccountClosureConfirmScreen extends ConsumerStatefulWidget {
@@ -75,10 +76,15 @@ class _AccountClosureConfirmScreenState
             ? ClosureProblem.inLiveSession
             : null);
 
+    final ownedCircles = status?.ownedCircles ?? const <OwnedCircle>[];
+    final archived =
+        circlesToArchive(ownedCircles, ref.watch(settleCirclesProvider));
+
     void submit() => ref.read(accountClosureControllerProvider.notifier).close(
           kind: widget.kind,
           password: _password.text,
           askKeepName: askKeepName,
+          archiveCircleIds: [for (final circle in archived) circle.id],
         );
 
     return PopScope(
@@ -98,7 +104,7 @@ class _AccountClosureConfirmScreenState
                 keepsName: askKeepName && form.keepName == true,
               )
             else
-              _FactList(
+              ClosureFactList(
                 icon: Icons.check,
                 facts: isRtl
                     ? const [
@@ -115,6 +121,13 @@ class _AccountClosureConfirmScreenState
                         'None of your data is erased.',
                         'Come back at any time by signing in.',
                       ],
+              ),
+            if (archived.isNotEmpty)
+              ClosureFactList(
+                title:
+                    isRtl ? 'حلقات ستُؤرشف' : 'Circles that will be archived',
+                icon: Icons.archive_outlined,
+                facts: [for (final circle in archived) circle.name],
               ),
             if (askKeepName)
               _NameQuestion(
@@ -139,7 +152,16 @@ class _AccountClosureConfirmScreenState
                 problem != ClosureProblem.nameAnswerMissing)
               ClosureMessage(
                 key: _messageKey,
-                text: _problemText(problem, isRtl),
+                text: closureProblemText(problem, isRtl),
+              ),
+            if (ownedCircles.isNotEmpty &&
+                (problem == ClosureProblem.circlesChanged ||
+                    problem == ClosureProblem.circleInSession))
+              OutlinedButton(
+                key: const Key('closureReviewCircles'),
+                // Back to the circles, which opened this screen or open next.
+                onPressed: form.isSubmitting ? null : () => context.pop(true),
+                child: Text(isRtl ? 'مراجعة الحلقات' : 'Review circles'),
               ),
             FilledButton(
               key: const Key('closureConfirmButton'),
@@ -151,14 +173,7 @@ class _AccountClosureConfirmScreenState
                   : null,
               onPressed: form.isSubmitting ? null : submit,
               child: form.isSubmitting
-                  ? SizedBox(
-                      height: 20,
-                      width: 20,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        semanticsLabel: isRtl ? 'جارٍ التنفيذ' : 'Working',
-                      ),
-                    )
+                  ? const ClosureProgress()
                   : Text(
                       _isDeletion
                           ? (isRtl ? 'حذف الحساب' : 'Delete account')
@@ -183,12 +198,12 @@ class _AccountClosureConfirmScreenState
     final teacherNotes =
         isRtl ? 'ملاحظات المعلمين عنك' : "Teachers' notes about you";
     return [
-      _DateBlock(
+      ClosureDateBlock(
         text: isRtl
             ? 'إذا أكدت اليوم، يُغلق حسابك الآن وتُمحى بياناتك الشخصية بعد $date. يمكنك التراجع قبل ذلك بتسجيل الدخول.'
             : 'If you confirm today, your account closes now and your personal data is erased after $date. You can change your mind before then by signing in.',
       ),
-      _FactList(
+      ClosureFactList(
         key: const Key('closureErasedList'),
         title: isRtl ? 'ما سيُمحى' : 'What is erased',
         icon: Icons.close,
@@ -210,7 +225,7 @@ class _AccountClosureConfirmScreenState
           if (!keepsName) teacherNotes,
         ],
       ),
-      _FactList(
+      ClosureFactList(
         key: const Key('closureKeptList'),
         title: isRtl ? 'ما سيبقى' : 'What is kept',
         icon: Icons.check,
@@ -231,112 +246,6 @@ class _AccountClosureConfirmScreenState
         ],
       ),
     ];
-  }
-}
-
-String _problemText(ClosureProblem problem, bool isRtl) => switch (problem) {
-      ClosureProblem.passwordMissing =>
-        isRtl ? 'كلمة المرور مطلوبة' : 'Password is required',
-      ClosureProblem.wrongPassword =>
-        isRtl ? 'كلمة المرور غير صحيحة.' : 'The password is not correct.',
-      ClosureProblem.signInTooOld => isRtl
-          ? 'انتهت مهلة التأكيد. أدخل كلمة المرور مرة أخرى.'
-          : 'The confirmation timed out. Enter your password again.',
-      ClosureProblem.nameAnswerMissing =>
-        isRtl ? 'اختر إجابة للمتابعة.' : 'Choose an answer to continue.',
-      ClosureProblem.inLiveSession => isRtl
-          ? 'أنت الآن في جلسة مباشرة. غادرها ثم حاول مرة أخرى. لم يتغير شيء.'
-          : 'You are in a live session. Leave it, then try again. Nothing changed.',
-      ClosureProblem.circlesChanged => isRtl
-          ? 'تغيّرت حلقاتك. راجع القائمة ثم أكد مرة أخرى. لم يتغير شيء.'
-          : 'Your circles changed. Check the list, then confirm again. Nothing changed.',
-      ClosureProblem.unavailable => isRtl
-          ? 'إغلاق الحساب غير متاح حاليًا للمعلمين والمشرفين.'
-          : 'Closing an account is not available to teachers and supervisors yet.',
-      ClosureProblem.offline =>
-        isRtl ? 'لا يوجد اتصال بالإنترنت.' : 'There is no internet connection.',
-      ClosureProblem.notCompleted => isRtl
-          ? 'تعذر إكمال الطلب. لم يتغير شيء. حاول مرة أخرى.'
-          : 'We could not complete this. Nothing changed. Try again.',
-      ClosureProblem.unknownOutcome => isRtl
-          ? 'انقطع الاتصال ولا نعرف هل اكتمل الطلب. حاول مرة أخرى.'
-          : 'The connection was lost, and we do not know if this finished. Try again.',
-    };
-
-class _DateBlock extends StatelessWidget {
-  const _DateBlock({required this.text});
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: scheme.softFill,
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(Icons.event_outlined, color: scheme.onSoftFill),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Text(text, style: TextStyle(color: scheme.onSurface)),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// A list of facts, announced again when an answer changes it.
-class _FactList extends StatelessWidget {
-  const _FactList({
-    super.key,
-    this.title,
-    required this.icon,
-    required this.facts,
-  });
-
-  final String? title;
-  final IconData icon;
-  final List<String> facts;
-
-  @override
-  Widget build(BuildContext context) {
-    final title = this.title;
-    return Card(
-      margin: EdgeInsets.zero,
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          spacing: 12,
-          children: [
-            if (title != null)
-              Semantics(header: true, child: SectionHeader(title: title)),
-            for (final fact in facts)
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Icon(icon,
-                      size: 20,
-                      color: Theme.of(context).colorScheme.onSurfaceVariant),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Semantics(
-                      liveRegion: title != null,
-                      child: Text(fact),
-                    ),
-                  ),
-                ],
-              ),
-          ],
-        ),
-      ),
-    );
   }
 }
 
@@ -413,7 +322,7 @@ class _NameQuestion extends ConsumerWidget {
               Semantics(
                 liveRegion: true,
                 child: Text(
-                  _problemText(ClosureProblem.nameAnswerMissing, isRtl),
+                  closureProblemText(ClosureProblem.nameAnswerMissing, isRtl),
                   style: theme.textTheme.bodyMedium
                       ?.copyWith(color: theme.colorScheme.error),
                 ),
@@ -467,7 +376,7 @@ class _PasswordFieldState extends State<_PasswordField> {
             : 'We ask for it to make sure this is your account.',
         helperMaxLines: 3,
         errorText: problem != null && problem.isAboutPassword
-            ? _problemText(problem, isRtl)
+            ? closureProblemText(problem, isRtl)
             : null,
         errorMaxLines: 3,
         suffixIcon: IconButton(

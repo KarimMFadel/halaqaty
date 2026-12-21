@@ -244,7 +244,8 @@ class _NotificationHistoryScreenState
             }
             final opening = openNotificationDestination(
                 GoRouter.of(context), item,
-                isInLiveRoom: ref.read(isInLiveRoomProvider)());
+                isInLiveRoom: ref.read(isInLiveRoomProvider)(),
+                invalidate: ref.invalidate);
             if (opening == NotificationOpening.heldByLiveRoom) {
               ScaffoldMessenger.of(context).showSnackBar(SnackBar(
                 content: Text(isRtl

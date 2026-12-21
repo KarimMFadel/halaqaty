@@ -7,9 +7,6 @@ import (
 	"errors"
 	"log/slog"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -100,17 +97,6 @@ func TestOutboxIntegration_DispatchDueProjectsToAuthorizedSubscriber(t *testing.
 	joinedAt := time.Now().UTC().Add(-time.Hour)
 	seedMember(t, repo, circle, teacher, "teacher", joinedAt)
 	seedMember(t, repo, circle, student, "student", joinedAt)
-	_, file, _, ok := runtime.Caller(0)
-	if !ok {
-		t.Fatal("locate integration test")
-	}
-	notificationMigration, err := os.ReadFile(filepath.Join(filepath.Dir(file), "..", "..", "migrations", "000021_notification_system.up.sql"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := repo.pool.Exec(ctx, string(notificationMigration)); err != nil {
-		t.Fatalf("apply F-008 migration: %v", err)
-	}
 
 	tickets := realtime.NewTicketService(membership)
 	hub := realtime.NewHub(tickets, nil)

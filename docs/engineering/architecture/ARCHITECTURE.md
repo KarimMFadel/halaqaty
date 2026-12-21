@@ -991,7 +991,7 @@ its down migration refuses to discard invitation history.
 
 The cleanup worker selects on `erased_at`, so a backend older than this migration must not run after it. The down migration refuses to run while a closed account or a transfer exists.
 
-**In progress:** accounts without a staff role or an owned circle can deactivate or ask for deletion, which closes access and erases nothing. Nobody can return yet (T107–T111), and no job erases the data when `erase_after` passes (T123–T131), so a release must not ship before F-001 phase 14. Owners, teachers, and supervisors are refused until T140.
+**In progress:** accounts without a staff role or an owned circle can deactivate or ask for deletion, which closes access and erases nothing. A deactivated person returns by signing in, and a person waiting for erasure can restore the account until `erase_after`. No job erases the data when `erase_after` passes (T123–T131), so a release must not ship before F-001 phase 14. Owners, teachers, and supervisors are refused until T140.
 
 #### `device_tokens` (F-008 / ADR-027; schema in migration 000021)
 | Column | Type | Constraints | Description |
@@ -1448,7 +1448,9 @@ token remains valid.
 | POST | `/auth/fcm-token` | ✅ | Register or update a device FCM token (upsert by user_id + token) |
 | GET | `/auth/me` | ✅ | Get current user profile |
 | PUT | `/auth/me` | ✅ | Update profile (name, avatar, language) |
-| DELETE | `/auth/me` | ✅ | F-001 student closure followed by backend-owned Firebase removal; 202 while identity cleanup is pending, 204 only after completion. Manager deletion remains disabled and unwired pending the separate operational, security, and release activation requirements in ADR-027. |
+| DELETE | `/auth/me` | ✅ | Close my account and set its erasure date 30 days ahead; 202 with the date. Owners and staff get 409 until T140 enables their closure (ADR-035) |
+| POST | `/auth/me/deactivation` | ✅ | Pause my account with no time limit; same checks and the same limit for owners and staff |
+| GET | `/auth/me/closure` | ✅ | What I must settle before closing: my circles, their sessions, and their transfer requests |
 
 ### `/circles`
 | Method | Path | Status | Description |
@@ -1468,6 +1470,9 @@ token remains valid.
 | POST | `/circles/{id}/join` | ✅ | Join a public circle |
 | GET/POST | `/circles/{id}/invitations` | ✅ | List or send named invitations |
 | DELETE | `/circles/{id}/invitations/{invitationId}` | ✅ | Withdraw a pending invitation |
+| POST/DELETE | `/circles/{id}/ownership-transfer` | ✅ | Owner asks a teacher or supervisor to take the circle, or cancels the pending request |
+| GET | `/users/me/ownership-transfers` | ✅ | Requests waiting for my answer |
+| POST | `/ownership-transfers/{transferId}/accept` or `/refuse` | ✅ | The named recipient answers |
 | GET | `/users/me/circle-invitations` | ✅ | My invitations |
 | POST | `/circle-invitations/{invitationId}/accept` | ✅ | Accept a named invitation |
 

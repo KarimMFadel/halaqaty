@@ -12,6 +12,7 @@ enum ClosureProblem {
   signInTooOld,
   nameAnswerMissing,
   inLiveSession,
+  circleInSession,
   circlesChanged,
   unavailable,
   offline,
@@ -91,6 +92,7 @@ class AccountClosureController extends StateNotifier<AccountClosureState> {
     required AccountClosureKind kind,
     required String password,
     required bool askKeepName,
+    required List<String> archiveCircleIds,
   }) async {
     if (state.isSubmitting) return;
     final keepName = state.keepName;
@@ -147,6 +149,7 @@ class AccountClosureController extends StateNotifier<AccountClosureState> {
         firebaseIdToken: token,
         sessionId: sessionId,
         keepName: askKeepName ? keepName : null,
+        archiveCircleIds: archiveCircleIds,
       );
       await finish(ClosedAccount(kind, eraseAfter: eraseAfter));
     } on FirebaseAuthException catch (error) {
@@ -175,6 +178,7 @@ class AccountClosureController extends StateNotifier<AccountClosureState> {
     if (!mounted) return;
     state = AccountClosureState(keepName: state.keepName, problem: problem);
     if (problem == ClosureProblem.circlesChanged ||
+        problem == ClosureProblem.circleInSession ||
         problem == ClosureProblem.unavailable ||
         problem == ClosureProblem.nameAnswerMissing) {
       _ref.invalidate(accountClosureStatusProvider);
@@ -201,6 +205,7 @@ class AccountClosureController extends StateNotifier<AccountClosureState> {
         ClosureProblem.nameAnswerMissing,
       (401, 'ERR_UNAUTHORIZED') => ClosureProblem.signInTooOld,
       (_, 'ERR_ACCOUNT_IN_SESSION') => ClosureProblem.inLiveSession,
+      (_, 'ERR_CIRCLE_SESSION_ACTIVE') => ClosureProblem.circleInSession,
       (_, 'ERR_CIRCLES_UNSETTLED') => ClosureProblem.circlesChanged,
       (_, 'ERR_CONFLICT') => ClosureProblem.unavailable,
       _ => ClosureProblem.notCompleted,

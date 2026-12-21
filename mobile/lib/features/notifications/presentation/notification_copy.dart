@@ -70,6 +70,14 @@ const _arabicByType = {
     'هناك تحديث على طلب العذر',
     'افتح الإشعار لمعرفة التفاصيل.'
   ),
+  'ownership_transfer_requested': (
+    'طلب جديد بخصوص حلقة',
+    'افتح الإشعار للاطلاع عليه والرد.'
+  ),
+  'ownership_transfer_decided': (
+    'رد على طلبك',
+    'افتح الإشعار لمعرفة التفاصيل.'
+  ),
 };
 
 const _englishByType = {
@@ -122,6 +130,14 @@ const _englishByType = {
   'excuse_decided': (
     'Your excuse request was updated',
     'Open this to see the details.'
+  ),
+  'ownership_transfer_requested': (
+    'New circle request',
+    'Open it to read and answer.'
+  ),
+  'ownership_transfer_decided': (
+    'Answer to your request',
+    'Open it for details.'
   ),
 };
 

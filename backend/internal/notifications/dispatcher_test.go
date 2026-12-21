@@ -264,7 +264,7 @@ func TestDispatchPreferenceReEnableDoesNotReplayOccurrence(t *testing.T) {
 
 func TestDispatchQuietHoursSuppressesIncludingPreferenceOverride(t *testing.T) {
 	intent := testIntent()
-	intent.PreferenceOverride = true // manager-deletion notice bypasses preference, not quiet hours
+	intent.PreferenceOverride = true // account-closure notice bypasses preference, not quiet hours
 	store := &fakeDispatchStore{
 		intents:   []notifications.DispatchIntent{intent},
 		claimable: true,
@@ -960,7 +960,7 @@ func TestDispatchExpiryPreservesPriorDeviceAcceptance(t *testing.T) {
 }
 
 func TestDispatchIneligibleSourcesAreNotSent(t *testing.T) {
-	for _, eventType := range []notifications.EventType{notifications.EventGroupMessage, notifications.EventPrivateMessage, notifications.EventStudentJoinedCircle, notifications.EventSessionStarted, notifications.EventSessionEnded, notifications.EventExcuseRequested, notifications.EventExcuseDecided} {
+	for _, eventType := range []notifications.EventType{notifications.EventGroupMessage, notifications.EventPrivateMessage, notifications.EventStudentJoinedCircle, notifications.EventSessionStarted, notifications.EventSessionEnded, notifications.EventExcuseRequested, notifications.EventExcuseDecided, notifications.EventOwnershipTransferRequested} {
 		t.Run(string(eventType), func(t *testing.T) {
 			intent := testIntent()
 			intent.Type = eventType

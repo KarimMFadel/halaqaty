@@ -1,6 +1,11 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:halaqaty_mobile/features/attendance/presentation/excuse_routes.dart';
+import 'package:halaqaty_mobile/features/circles/application/circle_detail_controller.dart';
+import 'package:halaqaty_mobile/features/circles/presentation/ownership_request_screen.dart';
 import 'package:halaqaty_mobile/features/notifications/domain/notification_models.dart';
+import 'package:halaqaty_mobile/features/profile/application/account_closure_controller.dart';
+import 'package:halaqaty_mobile/features/profile/presentation/account_closure_screen.dart';
 import 'package:halaqaty_mobile/features/progress/presentation/progress_routes.dart';
 
 /// What happened to a tapped notification.
@@ -17,11 +22,13 @@ enum NotificationOpening {
 /// Opens the screen [notification] is about.
 ///
 /// The target screen loads its content through the normal API, which checks
-/// access again.
+/// access again. [invalidate] drops what an open screen loaded before the
+/// notice, so that the target does not show it.
 NotificationOpening openNotificationDestination(
   GoRouter router,
   NotificationItem notification, {
   required bool isInLiveRoom,
+  required void Function(ProviderOrFamily provider) invalidate,
 }) {
   if (notification.type == 'circle_invitation') {
     router.go('/my-invitations');
@@ -32,6 +39,12 @@ NotificationOpening openNotificationDestination(
   // Covering a live room would close its microphone and hide a request to
   // speak until it expires. The notice stays in the notification list.
   if (isInLiveRoom) return NotificationOpening.heldByLiveRoom;
+  switch (notification.type) {
+    case 'ownership_transfer_requested':
+      invalidate(myOwnershipTransfersProvider);
+    case 'ownership_transfer_decided':
+      invalidate(accountClosureStatusProvider);
+  }
   // Pushed, so Back returns to the notification list or whatever the push
   // notice interrupted.
   router.push(path);
@@ -46,6 +59,10 @@ String? _recordPath(NotificationItem notification) {
       recitationPath(notificationProgressPath, source.id),
     ('excuse_requested', 'excuse_request') => excuseReviewPath(source.id),
     ('excuse_decided', 'excuse_request') => excusePath(source.id),
+    ('ownership_transfer_requested', 'ownership_transfer') =>
+      ownershipRequestPath(source.id),
+    // The owner's own circles show what the answer was.
+    ('ownership_transfer_decided', 'ownership_transfer') => accountClosurePath,
     _ => null,
   };
 }

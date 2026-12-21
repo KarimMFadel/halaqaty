@@ -34,10 +34,16 @@ const (
 	routeCircleInvitationDelete   = "DELETE /api/v1/circles/{circleId}/invitations/{invitationId}"
 	routeCircleInvitationAccept   = "POST /api/v1/circle-invitations/{invitationId}/accept"
 	routeUserCircleInvitationsGet = "GET /api/v1/users/me/circle-invitations"
-	routeCircleRemoveMember       = "DELETE /api/v1/circles/{circleId}/members/{userId}"
-	routeCircleRefreshInvite      = "POST /api/v1/circles/{circleId}/invite-code/refresh"
-	routeCircleArchive            = "DELETE /api/v1/circles/{circleId}"
-	routeUsersSearch              = "GET /api/v1/users/search"
+
+	routeOwnershipTransferPost     = "POST /api/v1/circles/{circleId}/ownership-transfer"
+	routeOwnershipTransferDelete   = "DELETE /api/v1/circles/{circleId}/ownership-transfer"
+	routeUserOwnershipTransfersGet = "GET /api/v1/users/me/ownership-transfers"
+	routeOwnershipTransferAccept   = "POST /api/v1/ownership-transfers/{transferId}/accept"
+	routeOwnershipTransferRefuse   = "POST /api/v1/ownership-transfers/{transferId}/refuse"
+	routeCircleRemoveMember        = "DELETE /api/v1/circles/{circleId}/members/{userId}"
+	routeCircleRefreshInvite       = "POST /api/v1/circles/{circleId}/invite-code/refresh"
+	routeCircleArchive             = "DELETE /api/v1/circles/{circleId}"
+	routeUsersSearch               = "GET /api/v1/users/search"
 )
 
 // F-005 live-session route patterns. Handler wiring arrives with T021/T034;

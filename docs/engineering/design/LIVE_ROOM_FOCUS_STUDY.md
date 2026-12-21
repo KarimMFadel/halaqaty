@@ -1,12 +1,12 @@
 # Live room focus study
 
-**Status:** Proposal. Karim has not chosen an option yet, and nothing is built.
+**Status:** Karim chose option B on 2026-12-21. Nothing is built; it still needs its own Spec-Kit feature after F-007.
 **Date:** 2026-12-21, read at commit `8384916`
-**Sample:** [live-room-focus-sample.html](live-room-focus-sample.html) (recommended option B)
+**Sample:** [live-room-focus-sample.html](live-room-focus-sample.html) (option B, the chosen one)
 
 Karim's observation: joining a session does not feel like entering the circle.
 The main bar (Home, Circles, Chats, Profile) stays, and people can wander off.
-The chosen option is separate work after F-007 and goes through Spec-Kit.
+Options A and C stay below as the record of what was considered.
 
 ## 1. What Zoom, Teams, and Meet do on phones
 
@@ -84,7 +84,7 @@ Other facts that shape the design:
 
 ## 3. Options
 
-| | A. Hide the bar | **B. Enter the circle (recommended)** | C. B, plus a small returning strip |
+| | A. Hide the bar | **B. Enter the circle (chosen)** | C. B, plus a small returning strip |
 |---|---|---|---|
 | Idea | Today's screen, full screen | A room of its own, showing only what matters at this moment | The person may shrink the room and browse the app |
 | Student view | As today, with Chat, microphone, and hand moved to the bottom | The circle, whose turn it is, how many are before them, the order | As B |
@@ -170,7 +170,8 @@ menu. The last person in charge still gets the approved question.
 
 Nothing here was changed.
 
-**Karim's decisions**
+**Behaviour changes that come with B** (listed to Karim with the option that was chosen; to be
+frozen in the decision register during `/speckit.clarify`)
 
 - Leaving asks a student first. Today a student leaves at once.
 - The microphone may stay open while reading chat inside the room, because its

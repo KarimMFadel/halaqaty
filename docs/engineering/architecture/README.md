@@ -52,7 +52,7 @@ The `adr/` subdirectory records the key architectural decisions made for Halaqat
 | [ADR-030](adr/ADR-030-constitution-idle-timeout-and-progress-records.md) | Align the Constitution With Approved Session and Progress Rules | Accepted | 2026-12-20 |
 | [ADR-031](adr/ADR-031-go-standard-library-http.md) | Go Standard Library HTTP Server | Accepted | 2026-12-20 |
 | [ADR-032](adr/ADR-032-defer-feature-flags.md) | Defer the Feature Flag Mechanism | Accepted | 2026-12-20 |
-| [ADR-033](adr/ADR-033-recitation-range-across-surahs.md) | Recitation Range Across Surahs | Proposed | 2026-12-20 |
+| [ADR-033](adr/ADR-033-recitation-range-across-surahs.md) | Recitation Range Across Surahs | Accepted | 2026-12-20 |
 | [ADR-034](adr/ADR-034-grading-level-and-surah-grades.md) | Grading Level and Surah Grades | Proposed | 2026-12-20 |
 | [ADR-035](adr/ADR-035-account-closure-states-and-circle-transfer.md) | Account Closure States and Circle Ownership Transfer | Accepted | 2026-12-20 |
 | [ADR-036](adr/ADR-036-non-profit-funding.md) | Non-Profit Project, No Paid Tiers | Accepted | 2026-12-20 |

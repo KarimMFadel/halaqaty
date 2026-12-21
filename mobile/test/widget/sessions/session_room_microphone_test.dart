@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:halaqaty_mobile/core/theme/halaqaty_theme.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 import 'package:halaqaty_mobile/features/chat/application/group_chat_controller.dart';
 import 'package:halaqaty_mobile/features/chat/data/chat_api_client.dart';
@@ -19,11 +20,13 @@ import 'package:halaqaty_mobile/features/sessions/presentation/session_room_scre
 
 import '../../helpers/fake_session_media.dart';
 import '../../helpers/fake_session_room.dart';
+import '../../helpers/small_phone.dart';
 import '../../helpers/stub_auth_notifier.dart';
 
 const _microphone = Key('sessionRoomMicrophone');
 const _banner = Key('speakRequestBanner');
 const _openFromBanner = Key('speakRequestOpenMicrophone');
+const _dismissBanner = Key('speakRequestDismiss');
 const _closedSnackBar = Key('sessionMicrophoneClosedSnackBar');
 
 void main() {
@@ -445,37 +448,51 @@ void main() {
   });
 
   for (final direction in TextDirection.values) {
-    testWidgets('fits a phone with double-size text ($direction)',
+    testWidgets('room and banner fit 320dp at 200% text (${direction.name})',
         (tester) async {
-      tester.view.physicalSize = const Size(360, 640);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
+      await useSmallPhone(tester);
+      final rtl = direction == TextDirection.rtl;
       room.permission.access = MicrophoneAccess.permanentlyDenied;
-      // An overflow fails the test by itself.
+      // Still animations, or settling would outlast the banner's 20 seconds.
       await room.enter(tester,
-          direction: direction, textScale: 2, isModerator: true);
+          direction: direction,
+          textScale: 2,
+          isModerator: true,
+          disableAnimations: true);
 
       await _openMenu(tester, 'student-1');
-      await tester.tap(find.text(
-          direction == TextDirection.rtl ? 'اطلب منه التحدث' : 'Ask to speak'));
-      await tester.pumpAndSettle();
+      await tapReachable(
+          tester, find.text(rtl ? 'اطلب منه التحدث' : 'Ask to speak'));
       expect(
-          find.text(direction == TextDirection.rtl
-              ? 'تم إرسال الطلب'
-              : 'Request sent'),
-          findsOneWidget);
+          find.text(rtl ? 'تم إرسال الطلب' : 'Request sent'), findsOneWidget);
 
       room.realtime.emit(speakRequest('event-1'));
-      await tester.pump();
-      await tester.ensureVisible(find.byKey(_openFromBanner));
-      await tester.tap(find.byKey(_openFromBanner));
       await tester.pumpAndSettle();
+      await expectReachable(tester, find.byKey(_dismissBanner));
+      await tapReachable(tester, find.byKey(_openFromBanner));
       expect(find.byKey(const Key('sessionRoomMicrophoneSettings')),
           findsOneWidget);
 
       await room.realtime.drop();
       await tester.pumpAndSettle();
-      expect(find.byKey(_microphone).hitTestable(), findsOneWidget);
+      await expectReachable(tester, find.byKey(_microphone));
+    });
+
+    testWidgets('banner over chat fits 320dp at 200% text (${direction.name})',
+        (tester) async {
+      await useSmallPhone(tester);
+      await room.enter(tester,
+          direction: direction, textScale: 2, disableAnimations: true);
+      await tapReachable(tester,
+          find.text(direction == TextDirection.rtl ? 'المحادثة' : 'Chat'));
+      room.realtime.emit(speakRequest('event-1', role: CircleRole.supervisor));
+      await tester.pumpAndSettle();
+
+      await expectReachable(tester, find.byType(TextField));
+      await expectReachable(tester, find.byKey(_dismissBanner));
+      await tapReachable(tester, find.byKey(_openFromBanner));
+      expect(find.byType(GroupChatScreen), findsNothing);
+      expect(room.media.microphoneEnabled.value, isTrue);
     });
   }
 }
@@ -543,6 +560,7 @@ class _Room {
                 realtime: _SilentChatRealtime())),
       ],
       child: MaterialApp(
+        theme: halaqatyLightTheme(),
         navigatorKey: navigator,
         builder: (context, child) => MediaQuery(
           data: MediaQuery.of(context).copyWith(

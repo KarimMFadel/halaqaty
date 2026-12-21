@@ -110,31 +110,23 @@ class _QueueGradingPanelState extends State<QueueGradingPanel> {
         ),
         Align(
           alignment: rtl ? Alignment.centerLeft : Alignment.centerRight,
-          child: Semantics(
-            button: true,
-            label: saveLabel,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-              child: FilledButton(
-                onPressed: canSave
-                    ? () {
-                        final note = _notes.text.isEmpty ? null : _notes.text;
-                        if (_completion) {
-                          widget.onComplete(
-                              _grade,
-                              note,
-                              _recited == widget.assignedRange
-                                  ? null
-                                  : _recited);
-                        } else {
-                          final clearNotes = note == null &&
-                              (widget.entry.gradeNotes?.isNotEmpty ?? false);
-                          widget.onCorrect(_grade, note, clearNotes);
-                        }
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+            child: FilledButton(
+              onPressed: canSave
+                  ? () {
+                      final note = _notes.text.isEmpty ? null : _notes.text;
+                      if (_completion) {
+                        widget.onComplete(_grade, note,
+                            _recited == widget.assignedRange ? null : _recited);
+                      } else {
+                        final clearNotes = note == null &&
+                            (widget.entry.gradeNotes?.isNotEmpty ?? false);
+                        widget.onCorrect(_grade, note, clearNotes);
                       }
-                    : null,
-                child: ExcludeSemantics(child: Text(saveLabel)),
-              ),
+                    }
+                  : null,
+              child: Text(saveLabel),
             ),
           ),
         ),
@@ -172,23 +164,23 @@ class GradeChoices extends StatelessWidget {
 
   Widget _choice(BuildContext context, String grade, String label) {
     final isSelected = grade == selected;
-    return Semantics(
-      button: true,
-      selected: isSelected,
-      label: label,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-        // The selected grade gets a filled treatment so the selection is
-        // visible, not semantics-only.
-        child: isSelected
-            ? FilledButton(
-                onPressed: () => onSelected(grade),
-                child: ExcludeSemantics(child: Text(label)),
-              )
-            : OutlinedButton(
-                onPressed: () => onSelected(grade),
-                child: ExcludeSemantics(child: Text(label)),
-              ),
+    return MergeSemantics(
+      child: Semantics(
+        selected: isSelected,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+          // The selected grade gets a filled treatment so the selection is
+          // visible, not semantics-only.
+          child: isSelected
+              ? FilledButton(
+                  onPressed: () => onSelected(grade),
+                  child: Text(label),
+                )
+              : OutlinedButton(
+                  onPressed: () => onSelected(grade),
+                  child: Text(label),
+                ),
+        ),
       ),
     );
   }

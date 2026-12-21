@@ -29,6 +29,9 @@ func (r *Repository) SnapshotStartRoster(ctx context.Context, tx pgx.Tx, session
 	if err := tx.QueryRow(ctx, lockStartRosterCircleQuery, sessionID).Scan(new(string)); err != nil {
 		return fmt.Errorf("lock attendance roster circle: %w", err)
 	}
+	if _, err := tx.Exec(ctx, lockStartRosterStudentsQuery, sessionID); err != nil {
+		return fmt.Errorf("lock attendance roster students: %w", err)
+	}
 	rows, err := tx.Query(ctx, lockStartRosterMembersQuery, sessionID)
 	if err != nil {
 		return fmt.Errorf("lock attendance roster members: %w", err)

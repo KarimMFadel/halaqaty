@@ -45,7 +45,7 @@ All errors distinguish retryable failure from access loss: retry preserves filte
 
 ## Layout, components and accessibility
 
-Follow v3 in both modes and languages. Keep its four-item shell, compact top bar with the prepared `logo.svg` / `logo_dark.svg` beside the name, 48dp icon controls, rounded cards and rows, green primary actions and quiet secondary actions. The light canvas/card/ink/primary values are `#F8F6F0` / `#FFFFFF` / `#1C1C1E` / `#1B7E3C`. The dark equivalents are `#191B1E` / `#25282C` / `#F4F5F6` / `#75CE8D`. Light navigation selection uses gold and dark selection uses a green pill. Light tabs use a green underline and dark selected tabs use a green pill. Retain Cairo-led Arabic and mirrored English layout. Use shared components and theme roles in implementation, with no hard-coded screen colors. Preserve 48dp controls and visible focus.
+Follow v3 in both modes and languages. Keep its four-item shell, compact top bar with the prepared `logo.svg` / `logo_dark.svg` beside the name, 48dp icon controls, rounded cards and rows, green primary actions and quiet secondary actions. The light canvas/card/ink/primary values are `#F8F6F0` / `#FFFFFF` / `#1C1C1E` / `#1B7E3C`. The dark equivalents are `#191B1E` / `#2A2F35` / `#F4F5F6` / `#75CE8D`. Light navigation selection uses gold and dark selection uses a green pill. Light tabs use a green underline and dark selected tabs use a green pill. Retain Cairo-led Arabic and mirrored English layout. Use shared components and theme roles in implementation, with no hard-coded screen colors. Preserve 48dp controls and visible focus.
 
 **Implementation signoff.** v3 uses 15px cards and quick rows while DESIGN.md specifies 12dp cards. These also have no matching theme value yet: the soft green fill `#E3EFE6` (the theme surface variant is `#F5F5F5`), the dark pill tabs, the scrollbar, and the 12px division buttons. Progress inputs and action buttons use 8px, as the theme does. Do not silently introduce one-off values. Reconcile these visual differences with the design system and obtain the required token or component approval before implementing them. The prepared logo's similarity screening remains a separate release check. The v3 fixture is not proof of rendered Flutter or accessibility behavior.
 
@@ -115,7 +115,7 @@ These decisions settle the open implementation points above:
 
 ## Excuse screens: approval and implementation decisions (2026-12-20)
 
-Karim approved [`previews/f007-excuse-screens-v2.html`](previews/f007-excuse-screens-v2.html) with the changes below. Where the preview and this section differ, this section applies. `previews/f007-excuse-screens.html` is the earlier draft.
+Karim approved [`previews/f007-excuse-screens-v2.html`](previews/f007-excuse-screens-v2.html) with the changes below. Where the preview and this section differ, this section applies.
 
 **Calendar and attendance record**
 

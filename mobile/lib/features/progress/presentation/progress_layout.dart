@@ -572,7 +572,7 @@ class _NextPageState extends State<_NextPage> {
   }
 }
 
-/// Outlined card in light mode, filled in dark mode.
+/// A card with the padding and tap area that progress rows share.
 class ProgressCard extends StatelessWidget {
   const ProgressCard({
     super.key,
@@ -587,18 +587,10 @@ class ProgressCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     final content = Padding(padding: const EdgeInsets.all(14), child: child);
     return Card(
       margin: margin,
-      elevation: 0,
       clipBehavior: Clip.antiAlias,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-        side: scheme.brightness == Brightness.light
-            ? BorderSide(color: scheme.outlineVariant)
-            : BorderSide.none,
-      ),
       child: onTap == null ? content : InkWell(onTap: onTap, child: content),
     );
   }

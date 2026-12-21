@@ -120,27 +120,32 @@ func TestSessionHistory_ShowsEachRecitationOfASession(t *testing.T) {
 	}
 }
 
-func TestSessionHistory_FormerStudentSeesSkippedTurnAsAttendedOnly(t *testing.T) {
-	f := testsupport.NewProgressFixture(t)
-	teacher, student := f.User("Teacher"), f.User("Student")
-	circle := f.Circle("Circle", teacher)
-	f.Join(circle, student, "student")
-	session := f.Session(circle, time.Date(2026, 2, 1, 18, 0, 0, 0, time.UTC))
-	f.Attend(session, student, "present")
-	f.Exec(`WITH round AS (
-			INSERT INTO recitation_queue (session_id, round_number, round_type, surah_id, from_ayah, to_ayah, grading_required, lifecycle, created_by)
-			VALUES ($1::uuid, 1, 'revision', 1, 1, 7, FALSE, 'finalized', $3::uuid) RETURNING id)
-		INSERT INTO recitation_queue_entries (queue_id, student_id, position, status, resolved_by)
-		SELECT id, $2::uuid, 1, 'skipped', $3::uuid FROM round`, session, student, teacher)
-	f.Leave(circle, student)
+// QS 2 and 50: a turn that ended without reciting is attendance, not practice.
+func TestSessionHistory_FormerStudentSeesUnrecitedTurnAsAttendedOnly(t *testing.T) {
+	for _, turnStatus := range []string{"skipped", "opted_out"} {
+		t.Run(turnStatus, func(t *testing.T) {
+			f := testsupport.NewProgressFixture(t)
+			teacher, student := f.User("Teacher"), f.User("Student")
+			circle := f.Circle("Circle", teacher)
+			f.Join(circle, student, "student")
+			session := f.Session(circle, time.Date(2026, 2, 1, 18, 0, 0, 0, time.UTC))
+			f.Attend(session, student, "present")
+			f.Exec(`WITH round AS (
+					INSERT INTO recitation_queue (session_id, round_number, round_type, surah_id, from_ayah, to_ayah, grading_required, lifecycle, created_by)
+					VALUES ($1::uuid, 1, 'revision', 1, 1, 7, FALSE, 'finalized', $3::uuid) RETURNING id)
+				INSERT INTO recitation_queue_entries (queue_id, student_id, position, status, resolved_by)
+				SELECT id, $2::uuid, 1, $4, $3::uuid FROM round`, session, student, teacher, turnStatus)
+			f.Leave(circle, student)
 
-	page := readSessions(t, progress.NewReader(f.Pool), progress.Self(student, nil), progress.SessionFilter{}, progress.Page{Limit: 20})
-	if len(page.Data) != 1 {
-		t.Fatalf("sessions = %d, want the former circle's one", len(page.Data))
-	}
-	got := page.Data[0]
-	if got.AttendanceStatus == nil || *got.AttendanceStatus != "present" || got.Practiced || len(got.Recitations) != 0 {
-		t.Fatalf("session = %+v, want present and not practiced", got)
+			page := readSessions(t, progress.NewReader(f.Pool), progress.Self(student, nil), progress.SessionFilter{}, progress.Page{Limit: 20})
+			if len(page.Data) != 1 {
+				t.Fatalf("sessions = %d, want the former circle's one", len(page.Data))
+			}
+			got := page.Data[0]
+			if got.AttendanceStatus == nil || *got.AttendanceStatus != "present" || got.Practiced || len(got.Recitations) != 0 {
+				t.Fatalf("session = %+v, want present and not practiced", got)
+			}
+		})
 	}
 }
 

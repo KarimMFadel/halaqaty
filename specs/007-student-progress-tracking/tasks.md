@@ -26,7 +26,8 @@
 - [X] T011 [MIC] Add the header microphone button, pending and failure states, and manager-mute announcement in `mobile/lib/features/sessions/`
 - [X] T012 [MIC] Stop the microphone on Back, session end, and opening chat
 - [X] T013 [MIC] Add the request-to-speak banner and the manager action, and remove the unmute client methods
-- [ ] T014 [MIC] Run the backend and mobile gates in `AGENTS.md`; update affected widget, integration, and visual tests
+- [X] T014 [MIC] Run the backend and mobile gates in `AGENTS.md`; update affected widget, integration, and visual tests
+  - Evidence: `validation-report.md`
 - [ ] T015 [MIC] On real devices and a real LiveKit room, check QS 24–31 and 64–70, compare the Android audio source options, and prove that a server-side unmute is refused
 - [X] T016 [MIC] Attack review of this phase; report each role's percentage to Karim
 
@@ -129,7 +130,8 @@
 
 **Independent test**: assign Juz Amma as one round, complete one turn at its end and one at An-Nazi'at 20. Each is one recitation with one grade, and coverage matches what was recited. Merge after phase 6.
 
-- [ ] T072 [RNG] Finish the attack review of ADR-033 and this phase, and record Karim's answers to its open points; then mark ADR-033 accepted. T073–T081 were built first; release waits for it
+- [X] T072 [RNG] Finish the attack review of ADR-033 and this phase, and record Karim's answers to its open points; then mark ADR-033 accepted. T073–T081 were built first; release waits for it
+  - The attack review is done and Karim's answers are recorded. Karim accepted ADR-033 on 2026-12-21
 - [X] T073 [RNG] Update the canonical contracts from `contracts/cross-feature-changes.md` in `docs/contracts/openapi.yaml` and `docs/contracts/ws_events.md`; the schema and the `quran_surahs` range-validation note in `ARCHITECTURE.md`; and the decision in `FEATURES.md`, `FEATURES_AR.md`, and `DECISIONS_AR.md`. Run `make api-lint`
 - [X] T074 [P] [RNG] Write failing backend tests under `backend/tests/` and `backend/internal/`: range checks at both ends; rows with a null end; payloads unchanged for one Surah; prompt facts with and without the end Surah; a repeated request with and without the end Surah; a recited range shorter and longer than the round; a grade correction that keeps it; one count per turn; coverage and status by Surah; a middle Surah's recitation list; former-staff cutoffs; and the migration up and down, including the refusal
 - [X] T075 [RNG] Add `backend/migrations/000028_recitation_range_across_surahs.up.sql` and `.down.sql`
@@ -148,9 +150,12 @@
   - Evidence: no leak found. `backend/tests/integration/progress_private_text_test.go` also covers error bodies and live events. Metrics accept only fixed categories and numbers.
 - [X] Follow-up to T064 from the 2026-12-20 review: registration and sign-in audit entries hold no email or device name; unstorable correction reasons return `422`; unexpected attendance errors log their cause without the reason; people whose account was closed, or who were removed from a session or its circle, are disconnected at the next presence sync, also when they reconnect with an old media credential; changing a one-off session no longer deadlocks with its start, with people joining it, or with grading.
 - [ ] T065 Run quickstart.md end to end, in Arabic and English, with large text and a screen reader
-- [ ] T066 Run every gate in `AGENTS.md`, including the full mobile integration suite; record skipped checks
+  - Done by automated tests for 70 of 75 scenarios. Open: scenarios 24, 28, 29, 30, and 65 on real phones, and a person using a screen reader
+- [X] T066 Run every gate in `AGENTS.md`, including the full mobile integration suite; record skipped checks
+  - Evidence: `validation-report.md`
 - [ ] T067 Attack review of the remaining phases; then Karim's deep review of access, excuse privacy, supervisor correction, and account closure
-- [ ] T068 Update the status of F-007, close checklist items CHK009 and CHK014–CHK016, and write the validation report
+  - The attack reviews are done and their findings are fixed. Open: Karim's deep review
+- [X] T068 Update the status of F-007, close checklist items CHK009 and CHK014–CHK016, and write the validation report
 
 ## Dependencies
 

@@ -17,6 +17,7 @@
 7. [Business Model](#7-business-model) *(→ PRD.md §9)*
 8. [Timeline — 12-Month Plan](#8-timeline--12-month-plan)
 9. [Sprint Execution Plan](#9-sprint-execution-plan)
+10. [Open Launch Preparation](#10-open-launch-preparation)
 
 ---
 
@@ -207,3 +208,22 @@ If in doubt, extend the timeline — do not cut quality gates.
 ## 9. Sprint Execution Plan
 
 Work is planned per feature, not per sprint. See each feature's `specs/*/tasks.md` for tasks and gates, and [`product/FEATURES.md`](../product/FEATURES.md) for status. The checkboxes in §8 are the original plan and are not updated.
+
+---
+
+## 10. Open Launch Preparation
+
+Gaps that no feature owns. Each still needs a decision or a document; this list does not decide them.
+
+**Before the pilot**
+
+- [ ] **Data retention:** how long messages, voice notes, files, and data from closed accounts are kept. Log and backup periods are already in [DEPLOYMENT.md](../../engineering/deployment/DEPLOYMENT.md).
+- [ ] **Production migration runbook:** backup, apply, check, and roll back on a live database. Current guides cover local development only.
+- [ ] **Pilot feedback:** who collects it, how, and how often.
+- [ ] **Onboarding measures:** what shows that a new teacher or student started successfully.
+- [ ] **Weak-network trial:** real sessions on 3G or EDGE, and server latency from the pilot countries. State a minimum connection speed from the results.
+
+**Before store submission**
+
+- [ ] **Store privacy forms:** Apple App Privacy and Google Play Data safety answers.
+- [ ] **Release notes:** start `CHANGELOG.md` with the first release.

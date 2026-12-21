@@ -86,34 +86,34 @@ light-role changes.
 | Dark role | Hex | Usage |
 |-----------|-----|-------|
 | **Primary / onPrimary** | `#75CE8D` / `#102419` | Green action and selected navigation foreground |
-| **Primary container / onPrimaryContainer** | `#303439` / `#F4F5F6` | Grouped emphasis and text |
+| **Primary container / onPrimaryContainer** | `#383F47` / `#F4F5F6` | Grouped emphasis and text |
 | **Secondary / onSecondary** | `#D6C08A` / `#302A1F` | Restrained warm gold accent |
 | **Secondary container / onSecondaryContainer** | `#493F2C` / `#E8D8B1` | Small highlights |
-| **Surface / onSurface** | `#25282C` / `#F4F5F6` | Cards and primary text |
+| **Surface / onSurface** | `#2A2F35` / `#F4F5F6` | Cards and primary text |
 | **Background** | `#191B1E` | App canvas |
-| **Surface variant / muted text** | `#303439` / `#C5C9CE` | Grouped surfaces and secondary text |
-| **Outline / outline variant** | `#899097` / `#454A50` | Accessible component edges / decorative dividers |
+| **Surface variant / muted text** | `#383F47` / `#C5C9CE` | Grouped surfaces and secondary text |
+| **Outline / outline variant** | `#9AA3AC` / `#6A737D` | Accessible component edges / decorative dividers |
 
-**Calculated opaque color contrast:** primary text on canvas 15.81:1 and card 13.56:1; muted text on card 8.90:1 and grouped surface 7.53:1; selected foreground on green 8.51:1; green focus on canvas 9.01:1 and card 7.73:1; dark filled-button focus border on its green fill 8.51:1; outline on card 4.58:1; error on card 4.88:1; gold on card 8.29:1 and its foreground on gold 7.97:1. The quiet divider on card is 1.66:1 and is decorative only, not a meaningful control boundary. These are token calculations, not evidence for disabled overlays, every component state, elevation, or rendered screenshots; those require separate checks.
+**Calculated opaque color contrast:** primary text on canvas 15.81:1, card 12.36:1 and grouped surface 9.76:1; muted text 10.37:1, 8.11:1 and 6.41:1; green 9.01:1, 7.05:1 and 5.57:1; error 7.71:1, 6.03:1 and 4.76:1; control outline 6.75:1, 5.27:1 and 4.17:1; selected foreground on green 8.51:1. The card line is 3.58:1 on canvas and 2.80:1 on the card, so it outlines groups but must not be the only edge of a control inside a card. These are token calculations; disabled overlays and rendered components need separate checks.
 
 ### Semantic Colors
 | Purpose | Light Mode | Dark Mode | Usage |
 |---------|-----------|----------|-------|
 | **Success** | `#2E7D32` | `#A3C58F` | Completed recitations, passed rounds |
 | **Warning** | `#F57C00` | `#D6B27B` | Attention needed, incomplete tasks |
-| **Error** | `#C62828` | `#D97970` | Failed attempts, connection issues |
+| **Error** | `#C62828` | `#F0958C` | Failed attempts, connection issues |
 | **Info** | `#0277BD` | `#91B9C2` | Session info, helpful tooltips |
 | **Neutral** | `#616161` | `#C5C9CE` | Disabled state, secondary text |
 
 ### Neutral Palette
 | Name | Light | Dark | Usage |
 |------|-------|------|-------|
-| **Surface** | `#FFFFFF` | `#25282C` | Card backgrounds, main content |
-| **Surface Variant** | `#F5F5F5` | `#303439` | Secondary surfaces, sections |
-| **Soft Fill** | `#E3EFE6` | `#303439` | Quiet fill behind icons, chips, and progress tracks (`ColorScheme.softFill`; approved for F-007 on 2026-12-19) |
+| **Surface** | `#FFFFFF` | `#2A2F35` | Card backgrounds, main content |
+| **Surface Variant** | `#F5F5F5` | `#383F47` | Secondary surfaces, sections |
+| **Soft Fill** | `#E3EFE6` | `#383F47` | Quiet fill behind icons, chips, and progress tracks (`ColorScheme.softFill`; approved for F-007 on 2026-12-19) |
 | **Background** | `#F8F6F0` | `#191B1E` | App background (light token approved 2026-09-30; dark direction accepted 2026-12-05) |
-| **Outline** | `#79747E` | `#899097` | Borders, dividers |
-| **Outline Variant** | `#CAC7D0` | `#454A50` | Secondary borders |
+| **Outline** | `#79747E` | `#9AA3AC` | Borders, dividers |
+| **Outline Variant** | `#CAC7D0` | `#6A737D` | Secondary borders |
 
 ---
 
@@ -198,7 +198,7 @@ The families are declared in `mobile/pubspec.yaml` and applied in `mobile/lib/co
 
 ### Card Design
 - **Corner Radius:** 12px (Material Design 3 standard)
-- **Elevation:** 1dp (subtle shadow)
+- **Edge:** 1px `Outline Variant` line in both modes, with no shadow (approved 2026-12-20)
 - **Padding:** 16px
 - **Divider:** `Outline Variant` color when grouping content
 
@@ -210,11 +210,14 @@ The families are declared in `mobile/pubspec.yaml` and applied in `mobile/lib/co
 - **Placeholder:** Gray (70% opacity)
 - **Label:** Above input, `Title Small` weight
 
+### Session Room Groups
+Approved 2026-12-20. The queue, grading, and participants each sit in their own card under the fixed microphone control. The next queue step fills the first line; the other queue actions share two even columns, or one column at large text. Lock and Mute all are outlined. A raised hand shows beside the name.
+
 ### Titles, Dialogs, and Row Badges
 From the v3 sample; applied once in the theme and `HalaqatyBadge`.
 - **Page and dialog titles:** green (`Primary`) in light mode, `On Surface` in dark mode, aligned to the start. The bar keeps the page background while scrolling.
 - **Dialog corner radius:** 24px
-- **Row badge:** 40px square, 12px radius, `Soft Fill`, with `#0F5627` content in light mode (7.46:1) and `#75CE8D` in dark mode (6.55:1)
+- **Row badge:** 40px square, 12px radius, `Soft Fill`, with `#0F5627` content in light mode (7.46:1) and `#75CE8D` in dark mode (5.57:1)
 
 ### Navigation
 - **Bottom Navigation Bar** — Up to 5 items (Mobile)

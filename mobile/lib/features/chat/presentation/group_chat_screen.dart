@@ -445,15 +445,11 @@ class _ErrorStatus extends StatelessWidget {
                   ?.copyWith(color: Theme.of(context).colorScheme.error),
             ),
             const SizedBox(height: 8),
-            Semantics(
-              button: true,
-              label: labels.retry,
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-                child: OutlinedButton(
-                  onPressed: onRetry,
-                  child: ExcludeSemantics(child: Text(labels.retry)),
-                ),
+            ConstrainedBox(
+              constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+              child: OutlinedButton(
+                onPressed: onRetry,
+                child: Text(labels.retry),
               ),
             ),
           ],
@@ -480,15 +476,11 @@ class _AccessLostStatus extends StatelessWidget {
                   ?.copyWith(color: Theme.of(context).colorScheme.error),
             ),
             const SizedBox(height: 8),
-            Semantics(
-              button: true,
-              label: labels.back,
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-                child: OutlinedButton(
-                  onPressed: () => unawaited(Navigator.maybePop(context)),
-                  child: ExcludeSemantics(child: Text(labels.back)),
-                ),
+            ConstrainedBox(
+              constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+              child: OutlinedButton(
+                onPressed: () => unawaited(Navigator.maybePop(context)),
+                child: Text(labels.back),
               ),
             ),
           ],
@@ -581,15 +573,12 @@ class _TerminalFailureActions extends StatelessWidget {
     );
   }
 
-  Widget _terminalAction(String label, VoidCallback onPressed) => Semantics(
-        button: true,
-        label: label,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 48),
-          child: TextButton(
-            onPressed: onPressed,
-            child: ExcludeSemantics(child: Text(label)),
-          ),
+  Widget _terminalAction(String label, VoidCallback onPressed) =>
+      ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 48),
+        child: TextButton(
+          onPressed: onPressed,
+          child: Text(label),
         ),
       );
 }

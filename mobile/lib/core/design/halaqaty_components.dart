@@ -172,14 +172,12 @@ class SectionHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
-      child: Row(
+      // With very large text the action moves below the title.
+      child: OverflowBar(
+        alignment: MainAxisAlignment.spaceBetween,
+        spacing: 8,
         children: [
-          Expanded(
-            child: Text(
-              title,
-              style: Theme.of(context).textTheme.titleLarge,
-            ),
-          ),
+          Text(title, style: Theme.of(context).textTheme.titleLarge),
           if (action != null) action!,
         ],
       ),

@@ -24,6 +24,7 @@ import 'package:halaqaty_mobile/features/sessions/presentation/session_ui_labels
 
 import '../../helpers/fake_session_media.dart';
 import '../../helpers/floating_menu.dart';
+import '../../helpers/small_phone.dart';
 import '../progress/progress_test_app.dart';
 
 const _sessionId = 'queue-dialog-session';
@@ -104,10 +105,7 @@ void main() {
 
     await tester.enterText(_editableWithin('New position'), '3');
     await tester.pump();
-    final confirm = find.descendant(
-      of: find.bySemanticsLabel('Confirm'),
-      matching: find.byType(FilledButton),
-    );
+    final confirm = find.widgetWithText(FilledButton, 'Confirm');
     expect(tester.widget<FilledButton>(confirm).onPressed, isNotNull);
     semantics.dispose();
   });
@@ -471,10 +469,7 @@ void main() {
     final fixture = await _pumpManagerRoom(tester);
     addTearDown(fixture.queue.dispose);
 
-    final reorder = find.descendant(
-      of: find.bySemanticsLabel('Reorder queue'),
-      matching: find.byType(OutlinedButton),
-    );
+    final reorder = find.widgetWithText(OutlinedButton, 'Reorder queue');
     expect(tester.widget<OutlinedButton>(reorder).onPressed, isNull);
   });
 
@@ -488,10 +483,7 @@ void main() {
     addTearDown(manager.queue.dispose);
     manager.realtime.emit(const SessionEndedEvent(sessionId: _sessionId));
     await tester.pump();
-    final policy = find.descendant(
-      of: find.bySemanticsLabel('Queue policy'),
-      matching: find.byType(OutlinedButton),
-    );
+    final policy = find.widgetWithText(OutlinedButton, 'Queue policy');
     if (policy.evaluate().isNotEmpty) {
       expect(tester.widget<OutlinedButton>(policy).onPressed, isNull);
     } else {
@@ -586,10 +578,7 @@ void main() {
     // ...and the manager can still end the session.
     final endSession = find.widgetWithText(FilledButton, 'End session');
     expect(tester.widget<FilledButton>(endSession).onPressed, isNotNull);
-    final policy = find.descendant(
-      of: find.bySemanticsLabel('Queue policy'),
-      matching: find.byType(OutlinedButton),
-    );
+    final policy = find.widgetWithText(OutlinedButton, 'Queue policy');
     expect(tester.widget<OutlinedButton>(policy).onPressed, isNull);
     semantics.dispose();
   });
@@ -729,18 +718,10 @@ void main() {
     for (final direction in TextDirection.values) {
       testWidgets('menus fit a small phone at 200% text (${direction.name})',
           (tester) async {
-        // The test font is much wider than the app's.
-        for (final font in ['Cairo', 'Poppins']) {
-          await (FontLoader(font)
-                ..addFont(rootBundle.load('assets/fonts/$font-Regular.ttf'))
-                ..addFont(rootBundle.load('assets/fonts/$font-Bold.ttf')))
-              .load();
-        }
+        await useSmallPhone(tester);
         final rtl = direction == TextDirection.rtl;
         await openDivisions(tester, FakeProgressServer(),
-            direction: direction,
-            surfaceSize: const Size(320, 640),
-            textScale: 2);
+            direction: direction, surfaceSize: smallPhone, textScale: 2);
         expect(tester.takeException(), isNull);
         await chooseInOpenMenu(tester, rtl ? 'جزء 30، عم' : 'Juz 30 · عم');
         await tap(tester, unit('surah'));
@@ -1121,6 +1102,56 @@ void main() {
       expect(find.byType(AlertDialog), findsNothing);
     });
 
+    testWidgets('an open menu leaves the microphone its first tap',
+        (tester) async {
+      final fixture = await openCompletion(tester);
+      await fixture.room.openMicrophone();
+      await edit(tester);
+      expect(openMenu, findsOneWidget);
+      await tester.tap(inDialog(
+          find.byKey(const Key('sessionRoomMicrophone')).hitTestable()));
+      await tester.pumpAndSettle();
+
+      expect(fixture.room.state.isMicrophoneOn, isFalse);
+      expect(openMenu, findsNothing);
+      expect(find.byType(AlertDialog), findsOneWidget);
+    });
+
+    for (final direction in TextDirection.values) {
+      testWidgets(
+          'the grading form fits 320dp at 200% text (${direction.name})',
+          (tester) async {
+        await useSmallPhone(tester);
+        final rtl = direction == TextDirection.rtl;
+        final fixture = await _pumpManagerRoom(tester,
+            direction: direction,
+            surfaceSize: smallPhone,
+            textScale: 2,
+            longRound: true,
+            server: FakeProgressServer());
+        addTearDown(fixture.queue.dispose);
+        await fixture.room.openMicrophone();
+        await tapReachable(tester,
+            find.bySemanticsLabel(rtl ? 'تسجيل الإتمام' : 'Complete turn'));
+
+        await tapReachable(
+            tester, inDialog(find.byKey(const Key('recitedRangeEdit'))));
+        await chooseInOpenMenu(tester, '5');
+        await tapReachable(tester, inDialog(find.text(rtl ? 'جيد' : 'Good')));
+        await tester.enterText(inDialog(find.byType(TextField)), 'One\nTwo');
+        await openKeyboard(tester);
+        await expectReachable(
+            tester, inDialog(find.byKey(const Key('sessionRoomMicrophone'))));
+        await tapReachable(tester, inDialog(find.text(rtl ? 'حفظ' : 'Save')));
+        expect(fixture.api.completions, [
+          (
+            recited: (surahId: 78, fromAyah: 1, toSurahId: 114, toAyah: 5),
+            notes: 'One\nTwo'
+          )
+        ]);
+      });
+    }
+
     testWidgets('correcting a grade does not offer the range', (tester) async {
       final fixture = await _pumpManagerRoom(tester,
           direction: TextDirection.rtl, longRound: true, completed: true);
@@ -1134,11 +1165,17 @@ void main() {
   });
 
   group('microphone inside room dialogs', () {
-    for (final size in const [Size(320, 568), Size(568, 320)]) {
-      testWidgets('it stays in reach over the keyboard at $size',
+    for (final (size, direction) in const [
+      (Size(320, 568), TextDirection.ltr),
+      (Size(320, 568), TextDirection.rtl),
+      (Size(568, 320), TextDirection.ltr),
+    ]) {
+      testWidgets(
+          'it stays in reach over the keyboard at $size (${direction.name})',
           (tester) async {
+        final rtl = direction == TextDirection.rtl;
         final fixture = await _pumpManagerRoom(tester,
-            direction: TextDirection.ltr,
+            direction: direction,
             surfaceSize: size,
             textScale: 2,
             longRound: true,
@@ -1146,7 +1183,8 @@ void main() {
         addTearDown(fixture.queue.dispose);
         await fixture.room.openMicrophone();
         await tester.pumpAndSettle();
-        final reset = find.bySemanticsLabel('Reset round');
+        final reset = find
+            .bySemanticsLabel(rtl ? SessionUiLabels.resetQueue : 'Reset round');
         await tester.ensureVisible(reset);
         await tester.pumpAndSettle();
         await tester.tap(reset);
@@ -1165,7 +1203,7 @@ void main() {
             findsOneWidget);
 
         // Saving stays possible with the keyboard open.
-        final confirm = find.text('Confirm');
+        final confirm = find.text(rtl ? SessionUiLabels.confirm : 'Confirm');
         await tester.ensureVisible(confirm);
         await tester.pumpAndSettle();
         await tester.tap(confirm);
@@ -1216,10 +1254,7 @@ Finder _editableWithin(String label) => find.descendant(
     );
 
 void _expectConfirmDisabled(WidgetTester tester, String label) {
-  final confirm = find.descendant(
-    of: find.bySemanticsLabel(label),
-    matching: find.byType(FilledButton),
-  );
+  final confirm = find.widgetWithText(FilledButton, label);
   expect(tester.widget<FilledButton>(confirm).onPressed, isNull);
 }
 

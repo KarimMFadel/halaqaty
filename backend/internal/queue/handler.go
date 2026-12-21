@@ -813,8 +813,11 @@ func writeQueueError(w http.ResponseWriter, err error) {
 	if errors.As(err, &queueErr) {
 		code, message := queueErrorResponse(queueErr.Code)
 		status := http.StatusConflict
-		if queueErr.Code == QueueErrorCodeValidation {
+		switch queueErr.Code {
+		case QueueErrorCodeValidation:
 			status = http.StatusUnprocessableEntity
+		case QueueErrorCodeOwnGrade:
+			status = http.StatusForbidden
 		}
 		phttp.WriteError(w, code, message, status)
 		return
@@ -844,6 +847,8 @@ func queueErrorResponse(code QueueErrorCode) (string, string) {
 		return httpconst.ErrorCodeQueueDuplicateCommand, httpconst.ErrorMessageQueueDuplicateCommand
 	case QueueErrorCodeCircleArchived:
 		return httpconst.ErrorCodeConflict, httpconst.ErrorMessageCircleArchived
+	case QueueErrorCodeOwnGrade:
+		return httpconst.ErrorCodeForbidden, httpconst.ErrorMessageForbidden
 	default:
 		return httpconst.ErrorCodeQueueInvalidRange, strings.TrimSpace(httpconst.ErrorMessageQueueInvalidRange)
 	}

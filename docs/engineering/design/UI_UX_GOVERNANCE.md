@@ -57,6 +57,8 @@ unchanged.
 
 **Dark-theme amendment — 2026-12-05:** Karim accepted the v3 neutral-charcoal direction, superseding Garden dusk. Use `#191B1E` canvas, `#25282C` cards, near-white text, and restrained `#75CE8D` green for actions and selection. Gold remains a limited accent. See `DESIGN.md` for role values and contrast limitations. Light mode is unchanged by this amendment. Rendered and device verification remains required.
 
+**Clearer-edges amendment — 2026-12-20:** Karim approved lighter dark cards, because `#25282C` cards blended into the canvas on a phone. The canvas stays `#191B1E`; cards are `#2A2F35`, dialogs and grouped surfaces `#383F47`, card lines `#6A737D`, control outlines `#9AA3AC`, and errors `#F0958C`. Cards take a 1px line instead of a shadow in both modes, and the session room groups its content in cards. These values replace the earlier card values, including in the F-007 previews.
+
 ### 2.1 Token rules
 
 - Screens consume Material 3 `ColorScheme` roles and shared spacing/type tokens.

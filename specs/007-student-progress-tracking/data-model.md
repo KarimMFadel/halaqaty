@@ -101,7 +101,7 @@ rejected -> approved | pending (the student explains again)
 - **Repeats:** a decision that matches the request's status and would change nothing returns the current request, before the version check, with no new decision or notification. Approving again after a direct Absent correction is a new decision, because the latest human decision applies; it needs the current `version`, so an old retry gets `409`.
 - **Changed schedule:** if the occurrence is cancelled or a series edit removes it, the request stays in history as no longer applicable and cannot be decided. The student can submit for the new date. Moving a single occurrence keeps its original date, so its request still applies.
 - **Approval before finalization:** the first finalization applies it when the base status is Absent. The reconciler finalizes ended sessions repeatedly, so a row whose `finalized_at` was already set is never given an excuse again.
-- A person cannot decide their own excuse or correct their own attendance, for example after changing from student to supervisor.
+- A person cannot decide their own excuse, correct their own attendance, or give or change their own grade or note, for example after changing from student to supervisor.
 - Each write rechecks the actor's role with `FOR SHARE`, so a simultaneous role change waits.
 - Submitting the same reason twice returns the existing request; a different reason returns `409`, and the app opens the existing request for editing.
 - **Archived circle:** a decision is refused with `409`; submitting and editing are refused with `403`. Existing requests stay readable.

@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:halaqaty_mobile/core/quran/recitation_range.dart';
 import 'package:halaqaty_mobile/core/design/halaqaty_components.dart';
-import 'package:halaqaty_mobile/core/theme/halaqaty_theme.dart';
 import 'package:halaqaty_mobile/features/circles/data/circle_api_client.dart';
 import 'package:halaqaty_mobile/features/chat/presentation/chat_ui_labels.dart';
 import 'package:halaqaty_mobile/features/chat/presentation/group_chat_screen.dart';
@@ -221,23 +220,26 @@ class SessionRoomScreen extends ConsumerWidget {
                         ),
                       )),
                   Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
                     child: SessionRoomMicrophone(
                       sessionId: sessionId,
                       maxNoticeHeight: constraints.maxHeight * 0.25,
                     ),
                   ),
+                  const Divider(height: 1),
                   Expanded(
                     child: SingleChildScrollView(
-                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                      padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           if (state.isModerator && queueState != null) ...[
                             const SizedBox(height: 8),
-                            QueueManagerPanel(
+                            _RoomCard(
+                                child: QueueManagerPanel(
                               queue: queueState.queue,
                               status: _queuePanelStatus(state),
+                              currentUserId: state.currentUserId,
                               onPrepare: () => _showRoundDetailsDialog(
                                 context,
                                 sessionId: sessionId,
@@ -370,7 +372,7 @@ class SessionRoomScreen extends ConsumerWidget {
                                   );
                                 }
                               },
-                            ),
+                            )),
                             if (queueState.actionErrorMessage != null)
                               Text(
                                 rtl
@@ -384,9 +386,11 @@ class SessionRoomScreen extends ConsumerWidget {
                                             .colorScheme
                                             .error),
                               ),
-                            if (_gradingEntry(queueState.queue)
+                            if (queueGradingEntry(
+                                    queueState.queue, state.currentUserId)
                                 case final entry?)
-                              QueueGradingPanel(
+                              _RoomCard(
+                                  child: QueueGradingPanel(
                                 entry: entry,
                                 assignedRange: queueState.queue!.range,
                                 gradingRequired:
@@ -412,11 +416,12 @@ class SessionRoomScreen extends ConsumerWidget {
                                           notes: notes,
                                           clearNotes: clearNotes),
                                 ),
-                              ),
+                              )),
                           ],
                           if (!state.isModerator && queueState != null) ...[
                             const SizedBox(height: 8),
-                            QueueStudentPanel(
+                            _RoomCard(
+                                child: QueueStudentPanel(
                               queue: queueState.queue,
                               myEntry: _myEntry(queueState.queue?.entries,
                                   state.currentUserId),
@@ -424,7 +429,7 @@ class SessionRoomScreen extends ConsumerWidget {
                               optOutStatus: _studentOptOutStatus(
                                   queueState.optOutFeedback),
                               onRequestOptOut: controller.requestQueueOptOut,
-                            ),
+                            )),
                             if (queueState.actionErrorMessage != null)
                               Semantics(
                                 liveRegion: true,
@@ -443,43 +448,49 @@ class SessionRoomScreen extends ConsumerWidget {
                               ),
                           ],
                           if (showRoomControls) ...[
-                            const SizedBox(height: 8),
-                            SectionHeader(
-                                title: rtl
-                                    ? SessionUiLabels.participantsTitle
-                                    : 'Participants'),
-                            if (!state.participants
-                                .any((p) => p.isCurrentlyPresent))
-                              Text(
-                                rtl
-                                    ? SessionUiLabels.noParticipants
-                                    : 'No participants are present yet',
-                                style: Theme.of(context)
-                                    .textTheme
-                                    .bodyMedium
-                                    ?.copyWith(
-                                        color: Theme.of(context)
-                                            .colorScheme
-                                            .onSurfaceVariant),
-                              ),
-                            _ParticipantList(
-                                participants: state.participants,
-                                isModerator: state.isModerator,
-                                rtl: rtl,
-                                currentUserId: state.currentUserId,
-                                askedToSpeakUserIds: state.askedToSpeakUserIds,
-                                onMute: controller.muteParticipant,
-                                onAskToSpeak: controller.askToSpeak,
-                                onRemove: controller.removeParticipant),
-                            const SizedBox(height: 8),
-                            _RoomControls(
-                                state: state,
-                                rtl: rtl,
-                                onRaiseHand: controller.raiseHand,
-                                onLowerHand: controller.lowerHand,
-                                onToggleLock: () =>
-                                    controller.setLock(!state.isLocked),
-                                onMuteAll: controller.muteAll),
+                            _RoomCard(
+                                child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: [
+                                  SectionHeader(
+                                      title: rtl
+                                          ? SessionUiLabels.participantsTitle
+                                          : 'Participants'),
+                                  if (!state.participants
+                                      .any((p) => p.isCurrentlyPresent))
+                                    Text(
+                                      rtl
+                                          ? SessionUiLabels.noParticipants
+                                          : 'No participants are present yet',
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .bodyMedium
+                                          ?.copyWith(
+                                              color: Theme.of(context)
+                                                  .colorScheme
+                                                  .onSurfaceVariant),
+                                    ),
+                                  _ParticipantList(
+                                      participants: state.participants,
+                                      isModerator: state.isModerator,
+                                      rtl: rtl,
+                                      currentUserId: state.currentUserId,
+                                      askedToSpeakUserIds:
+                                          state.askedToSpeakUserIds,
+                                      onMute: controller.muteParticipant,
+                                      onAskToSpeak: controller.askToSpeak,
+                                      onRemove: controller.removeParticipant),
+                                  const SizedBox(height: 8),
+                                  _RoomControls(
+                                      state: state,
+                                      rtl: rtl,
+                                      onRaiseHand: controller.raiseHand,
+                                      onLowerHand: controller.lowerHand,
+                                      onToggleLock: () =>
+                                          controller.setLock(!state.isLocked),
+                                      onMuteAll: controller.muteAll),
+                                ])),
                             // Destructive session actions are separated from the primary
                             // queue and moderation controls.
                             if (state.isModerator) ...[
@@ -632,15 +643,21 @@ class _StatusAnnouncement extends StatelessWidget {
       );
 }
 
-QueueEntry? _gradingEntry(QueueState? queue) {
+/// The turn to grade or correct. Nobody grades their own recitation, so a
+/// manager who was its student does not get it.
+@visibleForTesting
+QueueEntry? queueGradingEntry(QueueState? queue, String? currentUserId) {
   if (queue == null) return null;
+  bool ownGrade(QueueEntry entry) =>
+      entry.studentId == currentUserId &&
+      (queue.gradingRequired || entry.status == 'completed');
   for (final entry in queue.entries) {
     if (entry.id == queue.selectedEntryId || entry.status == 'reciting') {
-      return entry;
+      return ownGrade(entry) ? null : entry;
     }
   }
   for (final entry in queue.entries) {
-    if (entry.status == 'completed') return entry;
+    if (entry.status == 'completed' && !ownGrade(entry)) return entry;
   }
   return null;
 }
@@ -1395,21 +1412,30 @@ class _DialogAction extends StatelessWidget {
   final bool filled;
 
   @override
-  Widget build(BuildContext context) => Semantics(
-        button: true,
-        label: label,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-          child: filled
-              ? FilledButton(
-                  onPressed: onPressed,
-                  child: ExcludeSemantics(child: Text(label)),
-                )
-              : OutlinedButton(
-                  onPressed: onPressed,
-                  child: ExcludeSemantics(child: Text(label)),
-                ),
-        ),
+  Widget build(BuildContext context) => ConstrainedBox(
+        constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+        child: filled
+            ? FilledButton(
+                onPressed: onPressed,
+                child: Text(label),
+              )
+            : OutlinedButton(
+                onPressed: onPressed,
+                child: Text(label),
+              ),
+      );
+}
+
+/// One group of room content, such as the queue or the participants.
+class _RoomCard extends StatelessWidget {
+  const _RoomCard({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Card(
+        margin: const EdgeInsets.only(bottom: 16),
+        child: Padding(padding: const EdgeInsets.all(16), child: child),
       );
 }
 
@@ -1443,17 +1469,20 @@ class _ParticipantList extends StatelessWidget {
             in participants.where((p) => p.isCurrentlyPresent))
           ListTile(
             contentPadding: EdgeInsets.zero,
-            leading: participant.isHandRaised
-                ? Semantics(
+            leading: ExcludeSemantics(
+                child: HalaqatyBadge.initial(participant.displayName)),
+            title: Row(children: [
+              Flexible(child: Text(participant.displayName)),
+              if (participant.isHandRaised) ...[
+                const SizedBox(width: 8),
+                Semantics(
                     container: true,
                     label: rtl ? SessionUiLabels.handRaised : 'Hand raised',
                     child: Icon(Icons.pan_tool,
-                        color: Theme.of(context).colorScheme.primary),
-                  )
-                : ExcludeSemantics(
-                    child: HalaqatyBadge.initial(participant.displayName),
-                  ),
-            title: Text(participant.displayName),
+                        size: 20,
+                        color: Theme.of(context).colorScheme.primary)),
+              ],
+            ]),
             subtitle: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -1588,15 +1617,13 @@ class _RoomControls extends StatelessWidget {
           child: Text(rtl ? SessionUiLabels.lowerHand : 'Lower hand'),
         ),
         if (state.isModerator) ...[
-          FilledButton.tonal(
-            style: ButtonStyle(side: tonalButtonFocusSide(context)),
+          OutlinedButton(
             onPressed: onToggleLock,
             child: Text(state.isLocked
                 ? (rtl ? SessionUiLabels.unlockSession : 'Unlock session')
                 : (rtl ? SessionUiLabels.lockSession : 'Lock session')),
           ),
-          FilledButton.tonal(
-            style: ButtonStyle(side: tonalButtonFocusSide(context)),
+          OutlinedButton(
             onPressed: onMuteAll,
             child: Text(rtl ? SessionUiLabels.muteAll : 'Mute all'),
           ),

@@ -10,6 +10,8 @@ import 'package:halaqaty_mobile/features/profile/application/profile_controller.
 import 'package:halaqaty_mobile/features/profile/data/profile_api_client.dart';
 import 'package:halaqaty_mobile/features/profile/presentation/data_sources_screen.dart';
 import 'package:halaqaty_mobile/features/profile/presentation/profile_screen.dart';
+import '../../helpers/halaqaty_test_app.dart';
+import '../../helpers/small_phone.dart';
 import '../../helpers/stub_auth_notifier.dart';
 
 class _StubProfileNotifier extends StateNotifier<ProfileState>
@@ -129,7 +131,8 @@ class _RecordingAuthNotifier extends StubAuthNotifier {
   }
 }
 
-Widget _buildScreen(_StubProfileNotifier stub, {StubAuthNotifier? auth}) {
+Widget _buildScreen(_StubProfileNotifier stub,
+    {StubAuthNotifier? auth, TransitionBuilder? builder}) {
   return ProviderScope(
     overrides: [
       profileControllerProvider.overrideWith((_) => stub),
@@ -145,7 +148,7 @@ Widget _buildScreen(_StubProfileNotifier stub, {StubAuthNotifier? auth}) {
             )),
       ),
     ],
-    child: const MaterialApp(home: ProfileScreen()),
+    child: HalaqatyTestApp(builder: builder, home: const ProfileScreen()),
   );
 }
 
@@ -714,28 +717,23 @@ void main() {
       expect(tester.widget<Text>(label).style?.color, isNull);
     });
 
-    testWidgets('large text on a compact width keeps the form usable',
-        (tester) async {
-      tester.view.physicalSize = const Size(320, 720);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
+    for (final direction in TextDirection.values) {
+      testWidgets('entries and form fit 320dp at 200% text (${direction.name})',
+          (tester) async {
+        await useSmallPhone(tester);
+        await tester.pumpWidget(_buildScreen(_StubProfileNotifier(),
+            builder: largeText(direction)));
+        await tester.pump();
 
-      await tester.pumpWidget(
-        MediaQuery(
-          data: const MediaQueryData(textScaler: TextScaler.linear(2)),
-          child: _buildScreen(_StubProfileNotifier()),
-        ),
-      );
-      await tester.pump();
-
-      // Overflow throws in the test framework; reaching the save action and
-      // completing a save proves the layout survives 200% text at 320dp.
-      await tester.ensureVisible(find.byKey(const Key('profileSaveButton')));
-      await tester.tap(find.byKey(const Key('profileSaveButton')));
-      await tester.pumpAndSettle();
-
-      expect(find.byKey(const Key('profileSaveSuccess')), findsOneWidget);
-    });
+        for (final entry in [
+          'profileProgressEntry',
+          'profileFormerCirclesEntry',
+        ]) {
+          await expectReachable(tester, find.byKey(Key(entry)));
+        }
+        await tapReachable(tester, find.byKey(const Key('profileSaveButton')));
+        expect(find.byKey(const Key('profileSaveSuccess')), findsOneWidget);
+      });
+    }
   });
 }

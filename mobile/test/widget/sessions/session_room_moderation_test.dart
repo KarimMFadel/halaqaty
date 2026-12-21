@@ -181,6 +181,37 @@ void main() {
         greaterThanOrEqualTo(48));
   });
 
+  testWidgets('a manager can mute the other managers', (tester) async {
+    final api = ModerationSessionApi()
+      ..participantsOverride = const [
+        SessionParticipant(
+            userId: 'teacher-1',
+            displayName: 'Ahmad',
+            role: CircleRole.teacher,
+            isCurrentlyPresent: true),
+        SessionParticipant(
+            userId: 'supervisor-1',
+            displayName: 'Salem',
+            role: CircleRole.supervisor,
+            isCurrentlyPresent: true),
+      ];
+    await tester.pumpWidget(_app(api,
+        realtime: RecordingRealtimeClient(),
+        canStart: true,
+        isModerator: true,
+        direction: TextDirection.ltr));
+    await tester.tap(find.text('Start session'));
+    await tester.pumpAndSettle();
+
+    for (final name in ['Ahmad', 'Salem']) {
+      final mute = find.bySemanticsLabel('Mute $name');
+      await tester.ensureVisible(mute);
+      await tester.tap(mute);
+      await tester.pumpAndSettle();
+    }
+    expect(api.muted, ['teacher-1', 'supervisor-1']);
+  });
+
   testWidgets('an empty participant list explains the empty state',
       (tester) async {
     await tester.pumpWidget(_app(
@@ -272,6 +303,15 @@ class ModerationSessionApi extends SessionApiClient {
   ModerationSessionApi() : super(Dio());
 
   List<SessionParticipant>? participantsOverride;
+  final muted = <String>[];
+
+  @override
+  Future<void> muteParticipant(
+          {required String token,
+          required String sessionId,
+          required String liveSessionId,
+          required String userId}) async =>
+      muted.add(userId);
 
   @override
   Future<SessionConnection> start(

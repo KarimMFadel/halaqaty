@@ -2,7 +2,7 @@
 
 > الإصدار: 1.0  
 > الحالة: وثيقة أعمال مرجعية بالعربية
-> المالك: إدارة المنتج (**GPT-5.3-Codex بدور مدير المشروع**)  
+> المالك: كريم (مالك المنتج)  
 > وثائق مرتبطة: [PRD.md](../product/PRD.md) · [PLAN_AR.md](PLAN_AR.md) · [FEATURES_AR.md](FEATURES_AR.md) · [DECISIONS_AR.md](DECISIONS_AR.md)
 
 ---

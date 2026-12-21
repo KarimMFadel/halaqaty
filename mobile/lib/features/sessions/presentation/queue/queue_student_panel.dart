@@ -280,15 +280,11 @@ class _OptOutFeedback extends StatelessWidget {
     final isRequesting = status == StudentOptOutStatus.requesting;
     final label = isRequesting ? labels.optOutRequesting : labels.optOutAction;
 
-    return Semantics(
-      button: true,
-      label: label,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-        child: OutlinedButton(
-          onPressed: isRequesting || !interactive ? null : onRequest,
-          child: ExcludeSemantics(child: Text(label)),
-        ),
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+      child: OutlinedButton(
+        onPressed: isRequesting || !interactive ? null : onRequest,
+        child: Text(label),
       ),
     );
   }

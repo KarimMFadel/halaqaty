@@ -709,6 +709,7 @@ func TestQueueRepository_QueueStateVisibilityMatrix(t *testing.T) {
 			circle := qSeedCircle(t, repo, teacher)
 			session := qInsertSession(t, repo, circle, teacher, string(tc.policy))
 			round := qCreateRound(t, repo, session, teacher, "active", []string{viewer, other})
+			qSeedMember(t, repo, circle, viewer, "student", time.Now())
 			qInsertPreorder(t, repo, round.ID, viewer, teacher, 1)
 
 			qCompleteEntry(t, repo, round, teacher, GradeGood, "well done")

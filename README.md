@@ -98,12 +98,11 @@ halaqaty/
     │   ├── system-design/          ← Runtime lifecycle flows (queue, session, WebSocket)
     │   ├── api-docs/               ← API auth flow and endpoint quick-reference index
     │   └── guides/                 ← Troubleshooting runbooks and common dev tasks
-    ├── management/                 ← Business & product strategy
-    │   ├── product/                ← PRD, FEATURES, JOURNEY, ROLES, MVP_DECISION_REGISTER
-    │   ├── planning/               ← Master project plan
-    │   ├── business/               ← Market analysis & competitor research
-    │   └── arabic/                 ← Arabic business/product docs + bilingual sync guide
-    └── plan_review/                ← Historical plan reviews & enhancement tracker
+    └── management/                 ← Business & product strategy
+        ├── product/                ← PRD, FEATURES, JOURNEY, ROLES, MVP_DECISION_REGISTER
+        ├── planning/               ← Master project plan
+        ├── business/               ← Market analysis & competitor research
+        └── arabic/                 ← Arabic business/product docs + bilingual sync guide
 ```
 
 > **Live contents:** this tree shows the stable top-level structure only. Each subdirectory's `README.md` (where present) holds the authoritative file-level index for that area. Run `Get-ChildItem -Recurse <dir>` (PowerShell) or `ls -R <dir>` (bash) for the current filesystem snapshot — the hand-maintained list below the directory level is intentionally omitted to avoid drift.

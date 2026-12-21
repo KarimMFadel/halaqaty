@@ -178,7 +178,7 @@ func (s *TurnService) Complete(ctx context.Context, entryID string, expectedEntr
 		return QueueEntry{}, err
 	}
 	err = s.repo.withOpenCircleTx(ctx, sessionID, func(tx *Tx) error {
-		if err := tx.LockSession(ctx, sessionID); err != nil {
+		if _, err := tx.lockSessionAsManager(ctx, sessionID, resolvedBy); err != nil {
 			return err
 		}
 		round, err = tx.LockRound(ctx, roundID)
@@ -197,6 +197,9 @@ func (s *TurnService) Complete(ctx context.Context, entryID string, expectedEntr
 		}
 		if entry.Status != EntryStatusReciting {
 			return &QueueError{Code: QueueErrorCodeInvalidTransition, Message: "only the reciting entry can be completed"}
+		}
+		if grade != nil && entry.StudentID == resolvedBy {
+			return ownGradeError()
 		}
 		if round.GradingRequired {
 			if grade == nil {
@@ -262,6 +265,12 @@ func (s *TurnService) Complete(ctx context.Context, entryID string, expectedEntr
 	return completed, nil
 }
 
+// ownGradeError refuses a manager who was the student of the turn, for example
+// after a change of role.
+func ownGradeError() error {
+	return &QueueError{Code: QueueErrorCodeOwnGrade, Message: "nobody grades their own recitation"}
+}
+
 // Correct replaces the grade and/or note of a completed entry under the
 // session's grade-correction policy. It updates the same queue entry and the
 // same single memorization_progress row atomically. When a value changed, it
@@ -294,13 +303,9 @@ func (s *TurnService) Correct(ctx context.Context, entryID string, expectedEntry
 		return QueueEntry{}, err
 	}
 	err = s.repo.withOpenCircleTx(ctx, sessionID, func(tx *Tx) error {
-		// The command may have waited for this lock while its author left.
-		policy, role, err := tx.LockSessionPolicyForManager(ctx, sessionID, resolvedBy)
+		policy, err := tx.lockSessionAsManager(ctx, sessionID, resolvedBy)
 		if err != nil {
 			return err
-		}
-		if role != "teacher" && role != "supervisor" {
-			return &QueueError{Code: QueueErrorCodeInvalidTransition, Message: "manager role is required"}
 		}
 		round, err = tx.LockRound(ctx, roundID)
 		if err != nil {
@@ -315,6 +320,9 @@ func (s *TurnService) Correct(ctx context.Context, entryID string, expectedEntry
 		}
 		if entry.Status != EntryStatusCompleted {
 			return &QueueError{Code: QueueErrorCodeInvalidTransition, Message: "only completed entries can be corrected"}
+		}
+		if entry.StudentID == resolvedBy {
+			return ownGradeError()
 		}
 		switch policy.Policy.GradeCorrection {
 		case GradeCorrectionImmutable:
@@ -405,7 +413,7 @@ func (s *TurnService) Skip(ctx context.Context, entryID string, expectedEntryVer
 		return QueueEntry{}, err
 	}
 	err = s.repo.withOpenCircleTx(ctx, sessionID, func(tx *Tx) error {
-		if err := tx.LockSession(ctx, sessionID); err != nil {
+		if _, err := tx.lockSessionAsManager(ctx, sessionID, resolvedBy); err != nil {
 			return err
 		}
 		round, err = tx.LockRound(ctx, roundID)

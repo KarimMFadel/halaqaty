@@ -322,15 +322,11 @@ class ChatLoadOlderButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final labels = _ChatLabels(Directionality.of(context) == TextDirection.rtl);
-    return Semantics(
-      button: true,
-      label: labels.loadOlder,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-        child: OutlinedButton(
-          onPressed: onPressed,
-          child: ExcludeSemantics(child: Text(labels.loadOlder)),
-        ),
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+      child: OutlinedButton(
+        onPressed: onPressed,
+        child: Text(labels.loadOlder),
       ),
     );
   }

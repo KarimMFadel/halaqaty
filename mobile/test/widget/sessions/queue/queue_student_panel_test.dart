@@ -4,6 +4,7 @@ import 'package:halaqaty_mobile/core/theme/halaqaty_theme.dart';
 import 'package:halaqaty_mobile/features/sessions/data/queue_api_client.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/queue/queue_student_panel.dart';
 
+import '../../../helpers/small_phone.dart';
 import '../../progress/progress_test_app.dart';
 
 void main() {
@@ -19,6 +20,46 @@ void main() {
       }),
     ));
     expect(visibleText('المطلوب: النبأ 1 – الناس 6'), findsOneWidget);
+  });
+
+  for (final direction in TextDirection.values) {
+    testWidgets('fits 320dp at 200% text (${direction.name})', (tester) async {
+      await useSmallPhone(tester);
+      final rtl = direction == TextDirection.rtl;
+      final actions = <String>[];
+      await tester.pumpWidget(_panel(
+        direction: direction,
+        theme: halaqatyLightTheme(),
+        builder: largeText(direction),
+        actions: actions,
+        queue: QueueState.fromJson({
+          ..._queueStateJson(peerName: 'عبد الرحمن بن محمد الأنصاري'),
+          'surah_id': 78,
+          'to_surah_id': 114,
+          'to_ayah': 6,
+        }),
+      ));
+
+      await expectReachable(
+          tester,
+          visibleText(rtl
+              ? 'المطلوب: النبأ 1 – الناس 6'
+              : 'Assigned: An-Naba 1 – An-Nas 6'));
+      await tapReachable(
+          tester, find.text(rtl ? 'الاعتذار عن الدور' : 'Opt out of turn'));
+      expect(actions, ['opt-out']);
+    });
+  }
+
+  testWidgets('a screen reader hears the name of the only button in the card',
+      (tester) async {
+    final semantics = tester.ensureSemantics();
+    await tester.pumpWidget(_panel(direction: TextDirection.rtl));
+    expect(
+        tester.getSemantics(find.byType(OutlinedButton)),
+        isSemantics(
+            label: 'الاعتذار عن الدور', isButton: true, hasTapAction: true));
+    semantics.dispose();
   });
 
   testWidgets('dark queue positions use the green accent', (tester) async {
@@ -131,10 +172,8 @@ void main() {
         status: status,
       ));
 
-      final button = tester.widget<OutlinedButton>(find.descendant(
-        of: find.bySemanticsLabel('Opt out of turn'),
-        matching: find.byType(OutlinedButton),
-      ));
+      final button = tester.widget<OutlinedButton>(
+          find.widgetWithText(OutlinedButton, 'Opt out of turn'));
       expect(button.onPressed, isNull, reason: '$status must stay read-only');
       await tester.tap(
         find.bySemanticsLabel('Opt out of turn'),
@@ -249,6 +288,7 @@ void main() {
 Widget _panel({
   required TextDirection direction,
   ThemeData? theme,
+  TransitionBuilder? builder,
   List<String> actions = const [],
   QueueState? queue,
   QueueEntry? myEntry,
@@ -259,15 +299,21 @@ Widget _panel({
   myEntry ??= _myEntry();
   return MaterialApp(
     theme: theme,
+    builder: builder,
     home: Directionality(
       textDirection: direction,
       child: Scaffold(
-        body: QueueStudentPanel(
-          queue: queue,
-          myEntry: myEntry,
-          status: status,
-          optOutStatus: optOutStatus,
-          onRequestOptOut: () => actions.add('opt-out'),
+        // The room scrolls the panel too, inside a card.
+        body: SingleChildScrollView(
+          child: Card(
+            child: QueueStudentPanel(
+              queue: queue,
+              myEntry: myEntry,
+              status: status,
+              optOutStatus: optOutStatus,
+              onRequestOptOut: () => actions.add('opt-out'),
+            ),
+          ),
         ),
       ),
     ),
@@ -279,7 +325,9 @@ QueueState _queueState({String myStatus = 'waiting', int myPosition = 2}) =>
         _queueStateJson(myStatus: myStatus, myPosition: myPosition));
 
 Map<String, dynamic> _queueStateJson(
-        {String myStatus = 'waiting', int myPosition = 2}) =>
+        {String myStatus = 'waiting',
+        int myPosition = 2,
+        String peerName = 'مريم'}) =>
     {
       'session_id': 'session-1',
       'round_id': 'round-1',
@@ -305,7 +353,7 @@ Map<String, dynamic> _queueStateJson(
         _entryJson(
           'entry-1',
           studentId: 'student-1',
-          name: 'مريم',
+          name: peerName,
           position: 1,
           status: 'reciting',
         ),

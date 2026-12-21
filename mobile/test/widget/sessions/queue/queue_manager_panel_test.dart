@@ -7,6 +7,50 @@ import 'package:halaqaty_mobile/features/sessions/presentation/queue/queue_manag
 import '../../progress/progress_test_app.dart';
 
 void main() {
+  group('a manager who was the student of a turn', () {
+    testWidgets('cannot grade it', (tester) async {
+      final actions = <String>[];
+      await tester.pumpWidget(_panel(
+          direction: TextDirection.ltr,
+          currentUserId: 'student-1',
+          queue: _queueState(entryStatus: 'reciting', gradingRequired: true),
+          actions: actions));
+      final complete = find.widgetWithText(FilledButton, 'Complete turn');
+      expect(tester.widget<FilledButton>(complete).onPressed, isNull);
+    });
+
+    testWidgets('cannot correct its grade', (tester) async {
+      await tester.pumpWidget(_panel(
+          direction: TextDirection.ltr,
+          currentUserId: 'student-1',
+          queue: _queueState(entryStatus: 'completed', grade: 'good'),
+          actions: []));
+      expect(find.byIcon(Icons.edit_outlined), findsNothing);
+    });
+
+    testWidgets('can still finish a turn without a grade', (tester) async {
+      final actions = <String>[];
+      await tester.pumpWidget(_panel(
+          direction: TextDirection.ltr,
+          currentUserId: 'student-1',
+          queue: _queueState(entryStatus: 'reciting'),
+          actions: actions));
+      await tester.tap(find.text('Complete turn'));
+      expect(actions, ['complete']);
+    });
+  });
+
+  testWidgets('another manager can correct the grade', (tester) async {
+    final actions = <String>[];
+    await tester.pumpWidget(_panel(
+        direction: TextDirection.ltr,
+        currentUserId: 'teacher-1',
+        queue: _queueState(entryStatus: 'completed', grade: 'good'),
+        actions: actions));
+    await tester.tap(find.byIcon(Icons.edit_outlined));
+    expect(actions, ['correct entry-1']);
+  });
+
   testWidgets('dark queue positions use the green accent', (tester) async {
     await tester.pumpWidget(_panel(
         direction: TextDirection.ltr,
@@ -58,10 +102,7 @@ void main() {
     }
 
     await tester.tap(find.bySemanticsLabel('إعداد الجولة'));
-    final reorder = find.descendant(
-      of: find.bySemanticsLabel('إعادة ترتيب الدور'),
-      matching: find.byType(OutlinedButton),
-    );
+    final reorder = find.widgetWithText(OutlinedButton, 'إعادة ترتيب الدور');
     expect(tester.widget<OutlinedButton>(reorder).onPressed, isNull);
     await tester.tap(find.bySemanticsLabel('نقل الطالب'));
     await tester.tap(find.bySemanticsLabel('اختيار التالي'));
@@ -180,17 +221,11 @@ void main() {
 
     expect(visibleText('Round 1 · Revision · Al-Baqarah 1–5'), findsOneWidget);
     expect(
-      find.descendant(
-        of: find.bySemanticsLabel('Start recitation'),
-        matching: find.byType(FilledButton),
-      ),
+      find.widgetWithText(FilledButton, 'Start recitation'),
       findsOneWidget,
     );
     expect(
-      find.descendant(
-        of: find.bySemanticsLabel('Reorder queue'),
-        matching: find.byType(OutlinedButton),
-      ),
+      find.widgetWithText(OutlinedButton, 'Reorder queue'),
       findsOneWidget,
     );
     semantics.dispose();
@@ -242,6 +277,7 @@ Widget _panel({
   required QueueState? queue,
   required List<String> actions,
   QueueManagerPanelStatus status = QueueManagerPanelStatus.ready,
+  String? currentUserId,
 }) =>
     MaterialApp(
       theme: theme,
@@ -251,7 +287,10 @@ Widget _panel({
           body: QueueManagerPanel(
             queue: queue,
             status: status,
+            currentUserId: currentUserId,
             onPrepare: () => actions.add('prepare'),
+            onComplete: () => actions.add('complete'),
+            onCorrect: (id) => actions.add('correct $id'),
             onReorder: () => actions.add('reorder'),
             onMove: () => actions.add('move'),
             onAdvance: () => actions.add('advance'),
@@ -269,6 +308,7 @@ QueueState _queueState({
   String? grade,
   String lifecycle = 'active',
   List<Map<String, dynamic>> preorder = const [],
+  bool gradingRequired = false,
 }) =>
     QueueState.fromJson({
       'session_id': 'session-1',
@@ -279,7 +319,7 @@ QueueState _queueState({
       'surah_id': 2,
       'from_ayah': 1,
       'to_ayah': 5,
-      'grading_required': false,
+      'grading_required': gradingRequired,
       'selected_entry_id':
           entryStatus == 'reciting' || entryStatus == 'selected'
               ? 'entry-1'

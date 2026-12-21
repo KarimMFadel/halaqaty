@@ -1,16 +1,6 @@
 # Quickstart: Verify F-007
 
-**Status (2026-12-20):** Partly implemented; `tasks.md` is the source for what is done.
-
-- Microphone and request to speak: implemented. The gates (T014) and device checks (T015) are still open.
-- Backend for history, the Quran Map, statistics, the staff view, and assessments: implemented, with automated tests. The performance results are under T045.
-- Student progress screens (attendance, Quran Map, recitations, and details), with entries from Home, Profile, and grade notices: implemented, with automated tests. Device checks have not been run.
-- Statistics tab, Circle progress, Student progress for staff, assessments, and Former circles in the app: implemented, with automated tests. Device checks have not been run.
-- Excuses and attendance correction by supervisors: implemented in the backend and the app, with automated tests. Device checks have not been run.
-- Quran divisions in the app (map switch and round picker): implemented against a fake server, with automated tests. Not yet checked against the real backend or on a device.
-- Recitation ranges across Surahs in the app (round form, picker, completion forms, queue, and history): implemented against a fake server, with automated tests. Not yet checked against the real backend or on a device.
-
-The checks below have not been run end to end (T065).
+**Status (2026-12-20):** Every scenario except 24, 28, 29, 30, and 65 is covered by automated tests. Those five need real phones (T015). Results and limits are in the [validation report](validation-report.md).
 
 ## Setup
 

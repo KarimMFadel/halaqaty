@@ -385,6 +385,9 @@ const (
 	// QueueErrorCodeCircleArchived means the session's circle is archived, so
 	// its queue and grades are read-only.
 	QueueErrorCodeCircleArchived QueueErrorCode = "circle_archived"
+	// QueueErrorCodeOwnGrade means the caller tried to set or change the grade
+	// or note of their own recitation.
+	QueueErrorCodeOwnGrade QueueErrorCode = "own_grade"
 )
 
 // QueueError is the queue-domain error classification. Message is safe for

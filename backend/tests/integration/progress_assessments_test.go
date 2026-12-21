@@ -65,6 +65,21 @@ func TestAssessment_ApprovalKeepsRecordedCoverage(t *testing.T) {
 	}
 }
 
+// QS 43: a weak grade after the approval never takes it back.
+func TestAssessment_MemorizedSurvivesALaterRepeatGrade(t *testing.T) {
+	a := newProgressAPI(t)
+	teacher, student := a.User("Teacher"), a.User("Student")
+	circle := a.Circle("Circle", teacher)
+	a.Join(circle, student, "student")
+	a.Assess(circle, student, teacher, 2, "memorized", a.daysBefore(5))
+	a.Recite(testsupport.Recitation{SessionID: a.Session(circle, a.daysBefore(1)), StudentID: student, Surah: 2, From: 1, To: 70, Grade: "repeat", CompletedAt: a.daysBefore(1)})
+
+	got := readProgress[progress.SurahDetail](t, a, student, "/students/me/progress/surahs/2")
+	if len(got.Recitations) != 1 || *got.Recitations[0].Grade != "repeat" || got.Surah.Status != progress.StatusMemorized {
+		t.Fatalf("status = %s with recitations %+v, want memorized after the repeat grade", got.Surah.Status, got.Recitations)
+	}
+}
+
 // QS 9: the latest decision wins overall, and each circle keeps its own.
 func TestAssessment_CirclesDisagree(t *testing.T) {
 	a := newProgressAPI(t)

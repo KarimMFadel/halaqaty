@@ -20,6 +20,7 @@ class QueueControllerState {
     this.isManager = false,
     this.optOutFeedback,
     this.preparedRoundNumber,
+    this.isAnsweringOptOut = false,
   });
 
   final QueueControllerStatus status;
@@ -31,6 +32,9 @@ class QueueControllerState {
 
   /// The last round prepared to start after the displayed one.
   final int? preparedRoundNumber;
+
+  /// A manager's answer to an opt-out request is being saved.
+  final bool isAnsweringOptOut;
 
   QueueControllerState copyWith({
     QueueControllerStatus? status,
@@ -44,6 +48,7 @@ class QueueControllerState {
     bool clearOptOutFeedback = false,
     int? preparedRoundNumber,
     bool clearPreparedRound = false,
+    bool? isAnsweringOptOut,
   }) =>
       QueueControllerState(
         status: status ?? this.status,
@@ -59,6 +64,7 @@ class QueueControllerState {
         preparedRoundNumber: clearPreparedRound
             ? null
             : (preparedRoundNumber ?? this.preparedRoundNumber),
+        isAnsweringOptOut: isAnsweringOptOut ?? this.isAnsweringOptOut,
       );
 }
 
@@ -152,7 +158,8 @@ class QueueController extends StateNotifier<QueueControllerState> {
     final current = state.queue;
     if (event case QueueStateEvent()) {
       if (current != null && event.queue.roundId == current.roundId) {
-        if (event.queue.version <= current.version) return;
+        // Opt-out requests do not raise the version.
+        if (event.queue.version < current.version) return;
         if (event.queue.version > current.version + 1) {
           unawaited(_refresh());
           return;
@@ -208,7 +215,7 @@ class QueueController extends StateNotifier<QueueControllerState> {
         liveSessionId: _liveSessionId!,
         idempotencyKey: _newIdempotencyKey(),
       );
-      final feedback = _mapOptOutFeedback(result, queue.policy.optOut);
+      final feedback = _feedback(result.request.status, queue.policy.optOut);
       _optOutEntryId = result.entry.id;
       state = state.copyWith(
         optOutFeedback: feedback,
@@ -218,6 +225,27 @@ class QueueController extends StateNotifier<QueueControllerState> {
     } catch (error) {
       state = state.copyWith(actionErrorMessage: error.toString());
     }
+  }
+
+  /// Accepts a student's opt-out, or keeps the turn.
+  Future<void> answerOptOut(String entryId, {required bool approve}) async {
+    if (state.isAnsweringOptOut) return;
+    state = state.copyWith(isAnsweringOptOut: true);
+    await _runManager((credentials, queue) async {
+      final entry = _entry(queue, entryId);
+      final request = entry.optOutRequest;
+      if (request == null) throw StateError('Opt-out request is unavailable');
+      await _api.decideOptOut(
+        token: credentials.token,
+        sessionId: credentials.sessionId,
+        liveSessionId: _liveSessionId!,
+        requestId: request.id,
+        decision: approve ? 'approved' : 'declined',
+        expectedEntryVersion: entry.version,
+      );
+      return _queue(credentials);
+    });
+    if (mounted) state = state.copyWith(isAnsweringOptOut: false);
   }
 
   Future<void> reorder(List<String> orderedIds, {int? expectedVersion}) =>
@@ -464,10 +492,16 @@ class QueueController extends StateNotifier<QueueControllerState> {
     final asked = queue.entries.where((entry) => entry.id == _optOutEntryId);
     final isApproved = state.optOutFeedback == QueueOptOutFeedback.pending &&
         asked.any((entry) => entry.status == 'opted_out');
+    final own = state.isManager
+        ? const <QueueEntry>[]
+        : queue.entries.where((entry) => entry.optOutRequest != null);
+    if (own.isNotEmpty) _optOutEntryId = own.first.id;
     return state.copyWith(
       status: QueueControllerStatus.ready,
       queue: queue,
-      optOutFeedback: isApproved ? QueueOptOutFeedback.approved : null,
+      optOutFeedback: own.isNotEmpty
+          ? _feedback(own.first.optOutRequest!.status, queue.policy.optOut)
+          : (isApproved ? QueueOptOutFeedback.approved : null),
       clearOptOutFeedback: asked.isEmpty,
       clearPreparedRound: queue.roundId != state.queue?.roundId,
       clearError: true,
@@ -483,11 +517,11 @@ class QueueController extends StateNotifier<QueueControllerState> {
         liveSessionId: _liveSessionId!,
       );
 
-  static QueueOptOutFeedback _mapOptOutFeedback(
-    OptOutResult result,
+  static QueueOptOutFeedback _feedback(
+    String requestStatus,
     String optOutPolicy,
   ) =>
-      switch (result.request.status) {
+      switch (requestStatus) {
         'pending' => QueueOptOutFeedback.pending,
         'declined' => QueueOptOutFeedback.declined,
         'approved' when optOutPolicy == 'auto_approve' =>

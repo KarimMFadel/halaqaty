@@ -4613,6 +4613,20 @@ components:
           type: string
           maxLength: 500
           nullable: true
+        opt_out_request:
+          type: object
+          description: >-
+            Present in the queue state only. Managers get a pending request they
+            can still answer; a student gets their own latest request. Absent for
+            everyone else.
+          required: [id, status]
+          properties:
+            id:
+              type: string
+              format: uuid
+            status:
+              type: string
+              enum: [pending, approved, declined]
         version:
           type: integer
           format: int64

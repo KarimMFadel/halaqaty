@@ -19,8 +19,98 @@ Future<bool> confirmManagerLeaving(BuildContext context, String sessionId,
   }
   if (others == null) return true;
   final rtl = Directionality.of(context) == TextDirection.rtl;
+  final choice = await _askWhileOpen<_Choice>(
+    context,
+    controller,
+    (close) => RoomDialog(
+      key: const Key('lastManagerDialog'),
+      sessionId: sessionId,
+      title: SessionUiLabels.lastManagerTitle(rtl),
+      slivers: [
+        SliverToBoxAdapter(
+          child: Text(SessionUiLabels.lastManagerMessage(others, rtl)),
+        ),
+      ],
+      actions: [
+        TextButton(
+          key: const Key('lastManagerStay'),
+          onPressed: close,
+          child: Text(rtl ? SessionUiLabels.cancel : 'Cancel'),
+        ),
+        TextButton(
+          key: const Key('lastManagerLeaveOnly'),
+          onPressed: () => close(_Choice.leaveOnly),
+          child: Text(SessionUiLabels.leaveOnly(rtl)),
+        ),
+        _EndForEveryoneButton(
+          key: const Key('lastManagerEndForEveryone'),
+          onPressed: () => close(_Choice.endForEveryone),
+        ),
+      ],
+    ),
+  );
+  if (choice == _Choice.endForEveryone) await controller.endSession();
+  return choice == _Choice.leaveOnly;
+}
+
+/// Asks before the End session button ends the session for everyone.
+Future<void> confirmEndingSession(BuildContext context, String sessionId,
+    SessionRoomController controller, int presentStudents) async {
+  final rtl = Directionality.of(context) == TextDirection.rtl;
+  final confirmed = await _askWhileOpen<bool>(
+    context,
+    controller,
+    (close) => RoomDialog(
+      key: const Key('endSessionDialog'),
+      sessionId: sessionId,
+      title: SessionUiLabels.endSessionTitle(rtl),
+      slivers: [
+        SliverToBoxAdapter(
+          child: Text(SessionUiLabels.endSessionMessage(presentStudents, rtl)),
+        ),
+      ],
+      actions: [
+        TextButton(
+          key: const Key('endSessionCancel'),
+          onPressed: close,
+          child: Text(rtl ? SessionUiLabels.cancel : 'Cancel'),
+        ),
+        _EndForEveryoneButton(
+          key: const Key('endSessionConfirm'),
+          onPressed: () => close(true),
+        ),
+      ],
+    ),
+  );
+  if (confirmed == true) await controller.endSession();
+}
+
+class _EndForEveryoneButton extends StatelessWidget {
+  const _EndForEveryoneButton({super.key, required this.onPressed});
+
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return FilledButton(
+      style: FilledButton.styleFrom(
+          backgroundColor: scheme.error, foregroundColor: scheme.onError),
+      onPressed: onPressed,
+      child: Text(SessionUiLabels.endForEveryone(
+          Directionality.of(context) == TextDirection.rtl)),
+    );
+  }
+}
+
+/// Shows a question about an open session and closes it if the session ends
+/// some other way, which makes the question pointless.
+Future<T?> _askWhileOpen<T>(
+    BuildContext context,
+    SessionRoomController controller,
+    Widget Function(void Function([T? choice]) close) build) async {
   BuildContext? dialog;
-  void close([_Choice? choice]) {
+  void close([T? choice]) {
     final context = dialog;
     if (context != null &&
         context.mounted &&
@@ -29,47 +119,16 @@ Future<bool> confirmManagerLeaving(BuildContext context, String sessionId,
     }
   }
 
-  // The question is pointless once the session ended some other way.
   final stopListening = controller.addListener((state) {
     if (state.status == SessionRoomStatus.ended) close();
   }, fireImmediately: false);
-  final choice = await showDialog<_Choice>(
+  final choice = await showDialog<T>(
     context: context,
     builder: (context) {
       dialog = context;
-      final scheme = Theme.of(context).colorScheme;
-      return RoomDialog(
-        key: const Key('lastManagerDialog'),
-        sessionId: sessionId,
-        title: SessionUiLabels.lastManagerTitle(rtl),
-        slivers: [
-          SliverToBoxAdapter(
-            child: Text(SessionUiLabels.lastManagerMessage(others, rtl)),
-          ),
-        ],
-        actions: [
-          TextButton(
-            key: const Key('lastManagerStay'),
-            onPressed: close,
-            child: Text(rtl ? SessionUiLabels.cancel : 'Cancel'),
-          ),
-          TextButton(
-            key: const Key('lastManagerLeaveOnly'),
-            onPressed: () => close(_Choice.leaveOnly),
-            child: Text(SessionUiLabels.leaveOnly(rtl)),
-          ),
-          FilledButton(
-            key: const Key('lastManagerEndForEveryone'),
-            style: FilledButton.styleFrom(
-                backgroundColor: scheme.error, foregroundColor: scheme.onError),
-            onPressed: () => close(_Choice.endForEveryone),
-            child: Text(SessionUiLabels.endForEveryone(rtl)),
-          ),
-        ],
-      );
+      return build(close);
     },
   );
   stopListening();
-  if (choice == _Choice.endForEveryone) await controller.endSession();
-  return choice == _Choice.leaveOnly;
+  return choice;
 }

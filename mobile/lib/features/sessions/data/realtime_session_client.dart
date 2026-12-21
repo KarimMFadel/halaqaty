@@ -248,6 +248,7 @@ class QueueRealtimeEventDecoder {
     SessionRealtimeTypes.queueRoundFinalized,
     SessionRealtimeTypes.queuePolicyChanged,
     SessionRealtimeTypes.queueOptOutRequested,
+    SessionRealtimeTypes.queueOptOutDeclined,
   };
 
   static Map<String, dynamic> _queueStatePayload(

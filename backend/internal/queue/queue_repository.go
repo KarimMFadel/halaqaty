@@ -684,6 +684,9 @@ func (r *Repository) LoadQueueState(ctx context.Context, roundID string, viewer 
 	if err := rows.Err(); err != nil {
 		return QueueState{}, fmt.Errorf("iterate queue entries: %w", err)
 	}
+	if err := attachOptOuts(ctx, tx, &state, viewer); err != nil {
+		return QueueState{}, err
+	}
 	if !viewer.IsManager {
 		return state, nil
 	}
@@ -706,6 +709,31 @@ func (r *Repository) LoadQueueState(ctx context.Context, roundID string, viewer 
 		return QueueState{}, fmt.Errorf("commit queue snapshot: %w", err)
 	}
 	return state, nil
+}
+
+// attachOptOuts sets the opt-out request the viewer may see on each entry.
+func attachOptOuts(ctx context.Context, tx pgx.Tx, state *QueueState, viewer Viewer) error {
+	rows, err := tx.Query(ctx, listEntryOptOutsQuery, state.Round.ID, viewer.UserID, viewer.IsManager)
+	if err != nil {
+		return fmt.Errorf("list entry opt-outs: %w", err)
+	}
+	defer rows.Close()
+	optOuts := map[string]*EntryOptOut{}
+	for rows.Next() {
+		var entryID string
+		var optOut EntryOptOut
+		if err := rows.Scan(&entryID, &optOut.RequestID, &optOut.Status); err != nil {
+			return fmt.Errorf("scan entry opt-out: %w", err)
+		}
+		optOuts[entryID] = &optOut
+	}
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("iterate entry opt-outs: %w", err)
+	}
+	for i := range state.Entries {
+		state.Entries[i].OptOut = optOuts[state.Entries[i].ID]
+	}
+	return nil
 }
 
 // CurrentRound returns the displayed active round, the lowest prepared round

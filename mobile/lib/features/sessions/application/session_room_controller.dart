@@ -547,6 +547,9 @@ class SessionRoomController extends StateNotifier<SessionRoomState> {
   Future<void> requestQueueOptOut() =>
       _queue?.requestOptOut() ?? Future.value();
 
+  Future<void> answerQueueOptOut(String entryId, {required bool approve}) =>
+      _queue?.answerOptOut(entryId, approve: approve) ?? Future.value();
+
   Future<void> prepareQueueRound({
     required String roundType,
     required RecitationRange range,

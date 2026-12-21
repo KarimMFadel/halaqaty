@@ -678,7 +678,11 @@ func queueStateResponse(ctx context.Context, repo *Repository, state QueueState)
 	}
 	entries := make([]map[string]any, 0, len(state.Entries))
 	for _, entry := range state.Entries {
-		entries = append(entries, map[string]any{"id": entry.ID, "student_id": entry.StudentID, "student_name": names[entry.StudentID], "position": entry.Position, "status": entry.Status, "grade": entry.Grade, "grade_notes": entry.TeacherNotes, "version": entry.Version})
+		item := map[string]any{"id": entry.ID, "student_id": entry.StudentID, "student_name": names[entry.StudentID], "position": entry.Position, "status": entry.Status, "grade": entry.Grade, "grade_notes": entry.TeacherNotes, "version": entry.Version}
+		if entry.OptOut != nil {
+			item["opt_out_request"] = map[string]any{"id": entry.OptOut.RequestID, "status": entry.OptOut.Status}
+		}
+		entries = append(entries, item)
 	}
 	preorder := make([]map[string]any, 0, len(state.Preorder))
 	for _, candidate := range state.Preorder {

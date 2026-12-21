@@ -280,7 +280,7 @@ class _OptOutFeedback extends StatelessWidget {
     if (message != null) {
       return Semantics(
         container: true,
-        liveRegion: status == StudentOptOutStatus.pending,
+        liveRegion: true,
         label: message,
         child: ExcludeSemantics(
           child: Text(message),

@@ -682,6 +682,21 @@ WHERE queue_id = $1::uuid
   AND (status <> 'waiting' OR ` + studentAccountOpen + `)
 ORDER BY position`
 
+// listEntryOptOutsQuery returns the opt-out request the viewer may see on each
+// entry of a round: the latest one to its own student, and to managers only one
+// they can still answer.
+const listEntryOptOutsQuery = `
+SELECT DISTINCT ON (r.queue_entry_id) r.queue_entry_id::text, r.id::text, r.status
+FROM queue_opt_out_requests r
+JOIN recitation_queue_entries e ON e.id = r.queue_entry_id
+JOIN recitation_queue q ON q.id = e.queue_id
+WHERE e.queue_id = $1::uuid
+  AND CASE WHEN $3::boolean
+      THEN r.status = 'pending' AND e.status IN ('waiting', 'reciting') AND q.lifecycle = 'active'
+      ELSE e.student_id::text = $2::text
+  END
+ORDER BY r.queue_entry_id, r.requested_at DESC`
+
 // listPreorderCandidatesQuery loads the manager-only pre-activation
 // candidate list (CHK008 — non-managers receive an empty array). It
 // leaves out students who left the circle or closed their account: a reorder that

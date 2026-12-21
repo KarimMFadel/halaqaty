@@ -371,6 +371,17 @@ current `population`, `unfinished_finalization`, `opt_out`, `grade_visibility`,
 Sent only to current teachers/supervisors when an `approval_required` request is
 pending. Payload: `session_id`, `round_id`, `request_id`, `queue_entry_id`,
 `student_id`, and round `version`. Auto-approved opt-outs do not emit this event.
+A manager who connects later finds the request in the queue state
+(`opt_out_request` on the entry).
+
+---
+
+### `queue.opt_out_declined` (Server → Client, targeted)
+
+Sent only to current teachers/supervisors and the requesting student when a
+request is declined and the turn is kept. Same payload as
+`queue.opt_out_requested`; the round `version` does not change. An approval is
+announced by `queue.entry_updated`.
 
 ---
 

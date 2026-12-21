@@ -271,6 +271,10 @@ Sent only to current teachers/supervisors when approval is required. Auto-approv
 }
 ```
 
+### `queue.opt_out_declined`
+
+Sent only to current teachers/supervisors and the requesting student when a request is declined. Same payload as `queue.opt_out_requested`; the round version does not change.
+
 ### T056 occurrence storage (internal; no wire-contract change)
 
 `queue.your_turn` and `queue.next_soon` retain the event names, payload fields,

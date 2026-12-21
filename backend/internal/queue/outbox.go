@@ -240,6 +240,11 @@ func (p *RealtimeOutboxProjector) ProjectAndDeliver(ctx context.Context, event O
 	switch event.EventType {
 	case realtime.EventQueueOptOutRequested:
 		err = p.deliverToRecipients(ctx, topic, event.SessionID, envelope, isManagerViewer)
+	case realtime.EventQueueOptOutDeclined:
+		studentID := metadataString(metadata, "student_id")
+		err = p.deliverToRecipients(ctx, topic, event.SessionID, envelope, func(viewer Viewer, _ GradeVisibility) bool {
+			return viewer.IsManager || viewer.UserID == studentID
+		})
 	case realtime.EventQueueGradeSubmitted:
 		err = p.deliverGradeSubmitted(ctx, topic, event, state, envelope)
 	case realtime.EventQueueReordered:
@@ -309,7 +314,7 @@ func (p *RealtimeOutboxProjector) eventPayload(ctx context.Context, event Outbox
 	case realtime.EventQueueRoundFinalized:
 		base["round_id"] = event.RoundID
 		base["reason"] = metadataString(metadata, "reason")
-	case realtime.EventQueueOptOutRequested:
+	case realtime.EventQueueOptOutRequested, realtime.EventQueueOptOutDeclined:
 		base["request_id"] = stringOrEmpty(event.ResourceID)
 		base["queue_entry_id"] = metadataString(metadata, "queue_entry_id")
 		base["student_id"] = metadataString(metadata, "student_id")
@@ -526,7 +531,7 @@ func gradePostedNoticeInput(sourceEventID string, studentID, progressID uuid.UUI
 func isQueueEvent(eventType string) bool {
 	switch eventType {
 	case realtime.EventQueueRoundStarted, realtime.EventQueueReordered, realtime.EventQueueAdvanced,
-		realtime.EventQueueEntryUpdated, realtime.EventQueuePolicyChanged, realtime.EventQueueOptOutRequested,
+		realtime.EventQueueEntryUpdated, realtime.EventQueuePolicyChanged, realtime.EventQueueOptOutRequested, realtime.EventQueueOptOutDeclined,
 		realtime.EventQueueGradeSubmitted, realtime.EventQueueRoundFinalized:
 		return true
 	default:

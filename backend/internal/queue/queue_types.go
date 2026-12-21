@@ -231,6 +231,14 @@ type QueueEntry struct {
 	ResolvedBy   *string    // manager responsible for the terminal transition
 	CreatedAt    time.Time
 	UpdatedAt    time.Time
+	OptOut       *EntryOptOut // set only by LoadQueueState, for viewers who may see it
+}
+
+// EntryOptOut is the opt-out request shown on a queue entry: the pending one to
+// managers, the latest one to its own student.
+type EntryOptOut struct {
+	RequestID string
+	Status    OptOutRequestStatus
 }
 
 // PreorderCandidate is a pre-activation queue candidate; preparation data,

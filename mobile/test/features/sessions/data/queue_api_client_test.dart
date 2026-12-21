@@ -67,6 +67,27 @@ void main() {
     });
   });
 
+  test('sends the answer to an opt-out request', () async {
+    final requests = <RequestOptions>[];
+    final client = QueueApiClient(Dio()
+      ..httpClientAdapter = _QueueAdapter(requests, [_QueuedResponse.ok({})]));
+
+    await client.decideOptOut(
+      token: _token,
+      sessionId: _backendSessionId,
+      liveSessionId: _liveSessionId,
+      requestId: 'request-1',
+      decision: 'declined',
+      expectedEntryVersion: 3,
+    );
+
+    expect(requests.single.method, 'POST');
+    expect(requests.single.path,
+        '/sessions/$_liveSessionId/queue/opt-out-requests/request-1/decision');
+    expect(requests.single.data,
+        {'decision': 'declined', 'expected_entry_version': 3});
+  });
+
   group('QueueApiClient', () {
     test('sends atomic completion and audited correction payloads', () async {
       final requests = <RequestOptions>[];

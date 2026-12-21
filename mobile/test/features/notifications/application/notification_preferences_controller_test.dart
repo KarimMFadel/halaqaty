@@ -9,6 +9,7 @@ import 'package:halaqaty_mobile/features/notifications/application/notification_
 import 'package:halaqaty_mobile/features/notifications/data/notification_repository.dart';
 import 'package:halaqaty_mobile/features/notifications/domain/notification_models.dart';
 import 'package:halaqaty_mobile/features/notifications/presentation/notification_preferences_screen.dart';
+import '../../../helpers/small_phone.dart';
 import '../../../helpers/stub_auth_notifier.dart';
 
 void main() {
@@ -262,20 +263,86 @@ void main() {
 
     expect(find.text('إعدادات الإشعارات'), findsOneWidget);
     expect(find.text('ساعات الهدوء'), findsOneWidget);
-    expect(find.text('Africa/Cairo'), findsOneWidget);
+    expect(find.textContaining('القاهرة'), findsOneWidget);
     expect(find.byKey(const Key('notificationPreference-group_message')),
         findsOneWidget);
-    expect(
-      tester
-          .widget<SwitchListTile>(
-              find.byKey(const Key('notificationPreference-session_reminder')))
-          .onChanged,
-      isNull,
-    );
+    final locked =
+        find.byKey(const Key('notificationPreference-session_reminder'));
+    expect(find.descendant(of: locked, matching: find.text('دائمًا')),
+        findsOneWidget);
+    expect(find.descendant(of: locked, matching: find.byType(Switch)),
+        findsNothing);
     await tester
         .tap(find.byKey(const Key('notificationPreference-group_message')));
     await tester.pump();
     expect(repository.lastRequest?.types?.single.enabled, isFalse);
+  });
+
+  testWidgets('groups the settings and hides an event nobody receives',
+      (tester) async {
+    tester.view.physicalSize = const Size(400, 1800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(_screen(_PreferencesRepository(_types([
+      'student_joined_session',
+      'future_event',
+      'group_message',
+      'circle_archived',
+      'grade_posted',
+      'session_started',
+    ]))));
+    await tester.pumpAndSettle();
+
+    final rows = [
+      'Quiet hours',
+      'Sessions and excuses',
+      'Session started',
+      'My recitation',
+      'My recitation grade',
+      'Circles',
+      'Circle archived',
+      'Messages',
+      'Circle messages',
+      'Other',
+      'future_event',
+    ];
+    final tops = [
+      for (final row in rows) tester.getTopLeft(find.text(row).first).dy
+    ];
+    expect(tops, [...tops]..sort());
+    expect(
+        find.byKey(const Key('notificationPreference-student_joined_session')),
+        findsNothing);
+  });
+
+  testWidgets('a failed save is announced above the list', (tester) async {
+    final repository = _PreferencesRepository(_preferences(enabled: true))
+      ..failsSaves = true;
+    await tester.pumpWidget(_screen(repository));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('quietHoursEnabled')));
+    await tester.pumpAndSettle();
+
+    final error = find.text('Could not save settings. Please retry.');
+    expect(error, findsOneWidget);
+    expect(find.ancestor(of: error, matching: find.byType(ListView)),
+        findsNothing);
+    expect(
+        find.ancestor(
+            of: error,
+            matching: find.byWidgetPredicate((widget) =>
+                widget is Semantics && widget.properties.liveRegion == true)),
+        findsOneWidget);
+  });
+
+  testWidgets('fits 320dp at 200% text', (tester) async {
+    await useSmallPhone(tester);
+    await tester.pumpWidget(_screen(
+        _PreferencesRepository(_types(['student_joined_circle'])),
+        builder: largeText(TextDirection.rtl)));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('انضمام طالب إلى حلقتي'), 200);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('shows quiet-hours controls in English LTR', (tester) async {
@@ -296,6 +363,31 @@ void main() {
     expect(find.text('Time zone'), findsOneWidget);
   });
 }
+
+Widget _screen(_PreferencesRepository repository,
+        {TransitionBuilder? builder}) =>
+    ProviderScope(
+      overrides: [
+        authControllerProvider.overrideWith((_) => StubAuthNotifier()),
+        notificationRepositoryProvider.overrideWithValue(repository),
+        notificationCredentialsProvider.overrideWithValue(_Credentials()),
+      ],
+      child: MaterialApp(
+          builder: builder, home: const NotificationPreferencesScreen()),
+    );
+
+NotificationPreferences _types(List<String> types) => NotificationPreferences(
+      types: [
+        for (final type in types)
+          NotificationTypePreference(
+            type: type,
+            enabled: true,
+            configurable: true,
+            defaultEnabled: true,
+          ),
+      ],
+      quietHours: _preferences(enabled: true).quietHours,
+    );
 
 NotificationPreferences _preferences({
   required bool enabled,
@@ -330,6 +422,7 @@ class _PreferencesRepository implements NotificationRepository {
 
   NotificationPreferences preferences;
   bool failNextLoad = false;
+  bool failsSaves = false;
   Map<String, NotificationPreferences>? bySession;
   Map<String, Completer<NotificationPreferences>>? barriers;
   UpdateNotificationPreferencesRequest? lastRequest;
@@ -359,6 +452,7 @@ class _PreferencesRepository implements NotificationRepository {
     required UpdateNotificationPreferencesRequest request,
   }) async {
     lastRequest = request;
+    if (failsSaves) throw Exception('save failed');
     preferences = _preferences(
       enabled: request.types?.single.enabled ??
           preferences.types

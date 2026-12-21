@@ -8,10 +8,13 @@ const (
 const (
 	routeAuthRegister       = "POST /api/v1/auth/register"
 	routeAuthSessions       = "POST /api/v1/auth/sessions"
+	routeAuthReactivation   = "POST /api/v1/auth/reactivation"
 	routeAuthLogout         = "POST /api/v1/auth/logout"
 	routeAuthMeGet          = "GET /api/v1/auth/me"
 	routeAuthMePut          = "PUT /api/v1/auth/me"
 	routeAuthMeDelete       = "DELETE /api/v1/auth/me"
+	routeAuthMeDeactivation = "POST /api/v1/auth/me/deactivation"
+	routeAuthMeClosure      = "GET /api/v1/auth/me/closure"
 	routeAuthFcmTokenPost   = "POST /api/v1/auth/fcm-token"
 	routeAuthFcmTokenDelete = "DELETE /api/v1/auth/fcm-token"
 )
@@ -31,10 +34,16 @@ const (
 	routeCircleInvitationDelete   = "DELETE /api/v1/circles/{circleId}/invitations/{invitationId}"
 	routeCircleInvitationAccept   = "POST /api/v1/circle-invitations/{invitationId}/accept"
 	routeUserCircleInvitationsGet = "GET /api/v1/users/me/circle-invitations"
-	routeCircleRemoveMember       = "DELETE /api/v1/circles/{circleId}/members/{userId}"
-	routeCircleRefreshInvite      = "POST /api/v1/circles/{circleId}/invite-code/refresh"
-	routeCircleArchive            = "DELETE /api/v1/circles/{circleId}"
-	routeUsersSearch              = "GET /api/v1/users/search"
+
+	routeOwnershipTransferPost     = "POST /api/v1/circles/{circleId}/ownership-transfer"
+	routeOwnershipTransferDelete   = "DELETE /api/v1/circles/{circleId}/ownership-transfer"
+	routeUserOwnershipTransfersGet = "GET /api/v1/users/me/ownership-transfers"
+	routeOwnershipTransferAccept   = "POST /api/v1/ownership-transfers/{transferId}/accept"
+	routeOwnershipTransferRefuse   = "POST /api/v1/ownership-transfers/{transferId}/refuse"
+	routeCircleRemoveMember        = "DELETE /api/v1/circles/{circleId}/members/{userId}"
+	routeCircleRefreshInvite       = "POST /api/v1/circles/{circleId}/invite-code/refresh"
+	routeCircleArchive             = "DELETE /api/v1/circles/{circleId}"
+	routeUsersSearch               = "GET /api/v1/users/search"
 )
 
 // F-005 live-session route patterns. Handler wiring arrives with T021/T034;
@@ -44,15 +53,17 @@ const (
 	routeCircleSessionsCreate     = "POST /api/v1/circles/{circleId}/sessions"
 	routeSessionStart             = "POST /api/v1/sessions/{sessionId}/start"
 	routeSessionJoin              = "POST /api/v1/sessions/{sessionId}/join"
+	routeSessionLeave             = "POST /api/v1/sessions/{sessionId}/leave"
 	routeSessionEnd               = "POST /api/v1/sessions/{sessionId}/end"
 	routeSessionLock              = "POST /api/v1/sessions/{sessionId}/lock"
 	routeSessionParticipantsGet   = "GET /api/v1/sessions/{sessionId}/participants"
 	routeSessionMuteAll           = "POST /api/v1/sessions/{sessionId}/participants/mute-all"
 	routeSessionParticipantMute   = "POST /api/v1/sessions/{sessionId}/participants/{userId}/mute"
-	routeSessionParticipantUnmute = "POST /api/v1/sessions/{sessionId}/participants/{userId}/unmute"
+	routeSessionSpeakRequest      = "POST /api/v1/sessions/{sessionId}/participants/{userId}/speak-request"
 	routeSessionParticipantRemove = "POST /api/v1/sessions/{sessionId}/participants/{userId}/remove"
 	routeRealtimeTicketsCreate    = "POST /api/v1/realtime/tickets"
-	routeWebhookLiveKit           = "POST /api/v1/webhooks/livekit"
+	routeWebhookLiveKit           = "POST " + pathWebhookLiveKit
+	pathWebhookLiveKit            = "/api/v1/webhooks/livekit"
 	routeRealtimeWebSocketPath    = "/api/v1/ws"
 	routeRealtimeWebSocket        = "GET " + routeRealtimeWebSocketPath
 )
@@ -62,12 +73,13 @@ const (
 	RouteCircleSessionsCreate     = routeCircleSessionsCreate
 	RouteSessionStart             = routeSessionStart
 	RouteSessionJoin              = routeSessionJoin
+	RouteSessionLeave             = routeSessionLeave
 	RouteSessionEnd               = routeSessionEnd
 	RouteSessionLock              = routeSessionLock
 	RouteSessionParticipantsGet   = routeSessionParticipantsGet
 	RouteSessionMuteAll           = routeSessionMuteAll
 	RouteSessionParticipantMute   = routeSessionParticipantMute
-	RouteSessionParticipantUnmute = routeSessionParticipantUnmute
+	RouteSessionSpeakRequest      = routeSessionSpeakRequest
 	RouteSessionParticipantRemove = routeSessionParticipantRemove
 	RouteRealtimeTicketsCreate    = routeRealtimeTicketsCreate
 	RouteWebhookLiveKit           = routeWebhookLiveKit
@@ -144,6 +156,68 @@ const (
 	routeCalendarMeGet               = "GET /api/v1/calendar/me"
 	routeSessionAttendanceGet        = "GET /api/v1/sessions/{sessionId}/attendance"
 	routeSessionAttendanceCorrect    = "PATCH /api/v1/sessions/{sessionId}/attendance/{userId}"
+)
+
+// F-007 excuse request routes.
+const (
+	routeExcuseRequestsList  = "GET /api/v1/circles/{circleId}/excuse-requests"
+	routeExcuseRequestCreate = "POST /api/v1/circles/{circleId}/excuse-requests"
+	routeExcuseRequestGet    = "GET /api/v1/excuse-requests/{requestId}"
+	routeExcuseRequestUpdate = "PATCH /api/v1/excuse-requests/{requestId}"
+	routeExcuseRequestDecide = "POST /api/v1/excuse-requests/{requestId}/decisions"
+)
+
+// Exported F-007 excuse route aliases consumed by the cmd/api route-parity
+// composition tests.
+const (
+	RouteExcuseRequestsList  = routeExcuseRequestsList
+	RouteExcuseRequestCreate = routeExcuseRequestCreate
+	RouteExcuseRequestGet    = routeExcuseRequestGet
+	RouteExcuseRequestUpdate = routeExcuseRequestUpdate
+	RouteExcuseRequestDecide = routeExcuseRequestDecide
+)
+
+// F-007 student progress routes.
+const (
+	routeMyProgressGet          = "GET /api/v1/students/me/progress"
+	routeMySurahProgressGet     = "GET /api/v1/students/me/progress/surahs/{surahId}"
+	routeMyRecitationGet        = "GET /api/v1/students/me/recitations/{recitationId}"
+	routeMySessionsHistoryGet   = "GET /api/v1/students/me/sessions/history"
+	routeMyCirclesHistoryGet    = "GET /api/v1/students/me/circles/history"
+	routeMyProgressStatsGet     = "GET /api/v1/students/me/progress/stats"
+	routeMyDivisionProgressGet  = "GET /api/v1/students/me/progress/divisions"
+	routeQuranDivisionsList     = "GET /api/v1/quran/divisions"
+	routeFormerStaffCirclesGet  = "GET /api/v1/progress/former-circles"
+	routeCircleProgressGet      = "GET /api/v1/circles/{circleId}/progress"
+	routeCircleSurahInsightsGet = "GET /api/v1/circles/{circleId}/surah-insights"
+	routeCircleUserProgressGet  = "GET /api/v1/circles/{circleId}/progress/{userId}"
+	routeCircleUserSessionsGet  = "GET /api/v1/circles/{circleId}/progress/{userId}/sessions"
+	routeCircleUserSurahGet     = "GET /api/v1/circles/{circleId}/progress/{userId}/surahs/{surahId}"
+	routeCircleUserDivisionsGet = "GET /api/v1/circles/{circleId}/progress/{userId}/divisions"
+	routeCircleUserStatsGet     = "GET /api/v1/circles/{circleId}/progress/{userId}/stats"
+	routeSurahAssessmentCreate  = "POST /api/v1/circles/{circleId}/progress/{userId}/surahs/{surahId}/assessments"
+)
+
+// Exported F-007 progress route aliases consumed by the cmd/api route-parity
+// composition tests.
+const (
+	RouteMyProgressGet          = routeMyProgressGet
+	RouteMySurahProgressGet     = routeMySurahProgressGet
+	RouteMyRecitationGet        = routeMyRecitationGet
+	RouteMySessionsHistoryGet   = routeMySessionsHistoryGet
+	RouteMyCirclesHistoryGet    = routeMyCirclesHistoryGet
+	RouteMyProgressStatsGet     = routeMyProgressStatsGet
+	RouteMyDivisionProgressGet  = routeMyDivisionProgressGet
+	RouteQuranDivisionsList     = routeQuranDivisionsList
+	RouteFormerStaffCirclesGet  = routeFormerStaffCirclesGet
+	RouteCircleProgressGet      = routeCircleProgressGet
+	RouteCircleSurahInsightsGet = routeCircleSurahInsightsGet
+	RouteCircleUserProgressGet  = routeCircleUserProgressGet
+	RouteCircleUserSessionsGet  = routeCircleUserSessionsGet
+	RouteCircleUserSurahGet     = routeCircleUserSurahGet
+	RouteCircleUserDivisionsGet = routeCircleUserDivisionsGet
+	RouteCircleUserStatsGet     = routeCircleUserStatsGet
+	RouteSurahAssessmentCreate  = routeSurahAssessmentCreate
 )
 
 // Exported F-006 schedule/calendar/attendance route aliases consumed by the

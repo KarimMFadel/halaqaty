@@ -25,6 +25,11 @@ type chatEligibility interface {
 type circleEligibility interface {
 	InvitationEligibilityRecheck(ctx context.Context, intent notifications.DispatchIntent) (bool, error)
 	StudentJoinedCircleEligibilityRecheck(ctx context.Context, intent notifications.DispatchIntent) (bool, error)
+	OwnershipTransferEligibilityRecheck(ctx context.Context, intent notifications.DispatchIntent) (bool, error)
+}
+
+type excuseEligibility interface {
+	NotificationEligible(ctx context.Context, intent notifications.DispatchIntent) (bool, error)
 }
 
 type lifecycleEligibility interface {
@@ -35,7 +40,7 @@ type lifecycleEligibility interface {
 // owns its source. sessions is nil when live sessions are not configured. An
 // unrouted type is an error, so a missing route is logged instead of silently
 // suppressing every push of that type.
-func newPushEligibilityRecheck(prompts queueEligibility, chats chatEligibility, circles circleEligibility, sessions lifecycleEligibility, reminder eligibilityCheck) eligibilityCheck {
+func newPushEligibilityRecheck(prompts queueEligibility, chats chatEligibility, circles circleEligibility, excuses excuseEligibility, sessions lifecycleEligibility, reminder eligibilityCheck) eligibilityCheck {
 	return func(ctx context.Context, intent notifications.DispatchIntent) (bool, error) {
 		switch intent.Type {
 		case notifications.EventQueueNextSoon:
@@ -48,8 +53,12 @@ func newPushEligibilityRecheck(prompts queueEligibility, chats chatEligibility, 
 			return chats.NotificationEligibilityRecheck(ctx, intent)
 		case notifications.EventCircleInvitation:
 			return circles.InvitationEligibilityRecheck(ctx, intent)
+		case notifications.EventOwnershipTransferRequested:
+			return circles.OwnershipTransferEligibilityRecheck(ctx, intent)
 		case notifications.EventStudentJoinedCircle:
 			return circles.StudentJoinedCircleEligibilityRecheck(ctx, intent)
+		case notifications.EventExcuseRequested, notifications.EventExcuseDecided:
+			return excuses.NotificationEligible(ctx, intent)
 		case notifications.EventSessionStarted, notifications.EventSessionEnded:
 			if sessions == nil {
 				return false, errors.New("session eligibility repository unavailable")

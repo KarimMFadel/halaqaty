@@ -58,6 +58,8 @@ type PlannedSessionView struct {
 	Version                         int
 	Status                          string
 	Cancelled                       bool
+	// ViewerRole is the current role of the person who changed the plan.
+	ViewerRole string
 }
 
 // PlannedSessionService persists one-off plans without changing F-005 status semantics.
@@ -102,7 +104,8 @@ func (s *PlannedSessionService) Change(ctx context.Context, cmd ChangePlannedSes
 func (s *PlannedSessionService) create(ctx context.Context, cmd CreatePlannedSessionCommand, fingerprint string) (PlannedSessionView, error) {
 	var view PlannedSessionView
 	err := s.repo.withSerializableTx(ctx, func(q dbQuerier) error {
-		if _, err := RequireCircleManage(ctx, q, cmd.CircleID, cmd.ActorID); err != nil {
+		access, err := RequireCircleManage(ctx, q, cmd.CircleID, cmd.ActorID)
+		if err != nil {
 			return err
 		}
 		record, _, err := ReplayOrExecute(ctx, q, cmd.ActorID, cmd.IdempotencyKey, fingerprint,
@@ -114,6 +117,7 @@ func (s *PlannedSessionService) create(ctx context.Context, cmd CreatePlannedSes
 			return fmt.Errorf("missing replay resource: %w", ErrInvalidScheduleCommand)
 		}
 		view, err = loadOneOffPlannedSession(ctx, q, *record.ResponseResourceID)
+		view.ViewerRole = access.Role
 		return err
 	})
 	return view, err
@@ -141,11 +145,7 @@ func (s *PlannedSessionService) insertOneOff(ctx context.Context, q dbQuerier, c
 
 func (s *PlannedSessionService) change(ctx context.Context, cmd ChangePlannedSessionCommand, fingerprint string) (PlannedSessionView, error) {
 	var view PlannedSessionView
-	mutate := s.repo.withTx
-	if cmd.Plan != nil || (cmd.Cancelled != nil && !*cmd.Cancelled) {
-		mutate = s.repo.withSerializableTx
-	}
-	err := mutate(ctx, func(q dbQuerier) error {
+	err := s.repo.withSerializableTx(ctx, func(q dbQuerier) error {
 		var err error
 		view, err = s.changeInTransaction(ctx, q, cmd, fingerprint)
 		return err
@@ -158,10 +158,9 @@ func (s *PlannedSessionService) changeInTransaction(ctx context.Context, q dbQue
 	if err != nil {
 		return PlannedSessionView{}, err
 	}
-	if _, err := q.Exec(ctx, lockOneOffSessionAdvisoryQuery, cmd.SessionID); err != nil {
-		return PlannedSessionView{}, fmt.Errorf("lock planned session start: %w", err)
-	}
-	if _, err := RequireCircleManage(ctx, q, circleID, cmd.ActorID); err != nil {
+	// This locks the circle. A start also takes it before the session (ADR-011).
+	access, err := RequireCircleManage(ctx, q, circleID, cmd.ActorID)
+	if err != nil {
 		return PlannedSessionView{}, err
 	}
 	record, _, err := ReplayOrExecute(ctx, q, cmd.ActorID, cmd.IdempotencyKey, fingerprint,
@@ -172,7 +171,9 @@ func (s *PlannedSessionService) changeInTransaction(ctx context.Context, q dbQue
 	if record.ResponseResourceID == nil {
 		return PlannedSessionView{}, fmt.Errorf("missing replay resource: %w", ErrInvalidScheduleCommand)
 	}
-	return loadOneOffPlannedSession(ctx, q, *record.ResponseResourceID)
+	view, err := loadOneOffPlannedSession(ctx, q, *record.ResponseResourceID)
+	view.ViewerRole = access.Role
+	return view, err
 }
 
 func oneOffCircle(ctx context.Context, q dbQuerier, sessionID string) (string, error) {
@@ -185,6 +186,29 @@ func oneOffCircle(ctx context.Context, q dbQuerier, sessionID string) (string, e
 		return "", fmt.Errorf("find planned session circle: %w", err)
 	}
 	return circleID, nil
+}
+
+// claimScheduledOneOff refuses a session that already started and takes the
+// lock its writers share. It never waits for that lock: the caller holds the
+// circle, which people in a live session need while they hold the session.
+// The status may be older than the circle lock, so a busy session is read again
+// in a new transaction.
+func claimScheduledOneOff(ctx context.Context, q dbQuerier, sessionID string) error {
+	var status string
+	var claimed bool
+	if err := q.QueryRow(ctx, getOneOffStatusQuery, sessionID).Scan(&status); err != nil {
+		return fmt.Errorf("read planned session status: %w", err)
+	}
+	if status != "scheduled" {
+		return ErrOccurrenceStarted
+	}
+	if err := q.QueryRow(ctx, tryLockOneOffSessionAdvisoryQuery, sessionID).Scan(&claimed); err != nil {
+		return fmt.Errorf("lock planned session: %w", err)
+	}
+	if !claimed {
+		return errSessionBusy
+	}
+	return nil
 }
 
 type oneOffLock struct {
@@ -207,6 +231,9 @@ func lockOneOff(ctx context.Context, q dbQuerier, sessionID string) (oneOffLock,
 }
 
 func (s *PlannedSessionService) applyOneOffChange(ctx context.Context, q dbQuerier, circleID string, cmd ChangePlannedSessionCommand) (int, *string, error) {
+	if err := claimScheduledOneOff(ctx, q, cmd.SessionID); err != nil {
+		return 0, nil, err
+	}
 	locked, err := lockOneOff(ctx, q, cmd.SessionID)
 	if err != nil {
 		return 0, nil, err

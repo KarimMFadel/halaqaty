@@ -48,8 +48,8 @@ func (g *integGateway) IssueConnection(_ context.Context, _ sessions.MediaRoomRe
 func (g *integGateway) MuteParticipant(_ context.Context, _ sessions.MediaRoomRef, _ string) error {
 	return nil
 }
-func (g *integGateway) UnmuteParticipant(_ context.Context, _ sessions.MediaRoomRef, _ string) error {
-	return nil
+func (g *integGateway) ListParticipants(context.Context, sessions.MediaRoomRef) ([]string, error) {
+	return nil, nil
 }
 func (g *integGateway) MuteAll(_ context.Context, _ sessions.MediaRoomRef) error { return nil }
 func (g *integGateway) RemoveParticipant(_ context.Context, _ sessions.MediaRoomRef, _ string) error {
@@ -138,7 +138,16 @@ func setupSessionIntegEnv(t *testing.T) *sessionIntegEnv {
 		"000018_real_time_chat.up.sql",
 		"000019_account_deletion_tombstone.up.sql",
 		"000020_schedule_calendar_attendance.up.sql",
+		"000021_notification_system.up.sql",
+		"000022_circle_invitations.up.sql",
 		"000023_queue_prompt_occurrences.up.sql",
+		"000024_remove_managers_only_grade_visibility.up.sql",
+		"000025_progress_history.up.sql",
+		"000026_attendance_excuses.up.sql",
+		"000027_quran_divisions.up.sql",
+		"000028_recitation_range_across_surahs.up.sql",
+		"000029_quran_division_boundaries.up.sql",
+		"000030_account_closure_states.up.sql",
 	}
 	for _, m := range migrations {
 		runMigrationFile(t, conn, ctx, m)

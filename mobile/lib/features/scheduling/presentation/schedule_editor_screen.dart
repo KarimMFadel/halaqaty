@@ -2,10 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:halaqaty_mobile/core/design/halaqaty_components.dart';
-import 'package:halaqaty_mobile/core/validation.dart';
 import 'package:halaqaty_mobile/features/scheduling/application/schedule_controller.dart';
 import 'package:halaqaty_mobile/features/scheduling/data/schedule_api_client.dart';
 import 'package:halaqaty_mobile/features/scheduling/presentation/overlap_warning.dart';
+import 'package:halaqaty_mobile/features/scheduling/presentation/time_zone_field.dart';
 
 /// F-006 US1 schedule manager: list, create, change/stop series and edit or
 /// cancel one unstarted occurrence. Teachers and supervisors mutate; other
@@ -247,7 +247,7 @@ class _ScheduleCard extends StatelessWidget {
                   Text(circleName),
                   Text(
                     '${plan.localStartTime}–${plan.localEndTime} · '
-                    '${plan.timezone}',
+                    '${timeZoneCity(plan.timezone, rtl)}',
                   ),
                 ],
               ),
@@ -443,7 +443,7 @@ class _SchedulePlanFormState extends ConsumerState<_SchedulePlanForm> {
   final _titleController = TextEditingController();
   final _durationController = TextEditingController(text: '60');
   final _intervalCountController = TextEditingController(text: '1');
-  late final TextEditingController _timezoneController;
+  late String _timezone;
 
   String _mode = ScheduleModes.weekdayPattern;
   int _weekCadence = 1;
@@ -462,8 +462,7 @@ class _SchedulePlanFormState extends ConsumerState<_SchedulePlanForm> {
   void initState() {
     super.initState();
     final plan = widget.existing?.plan;
-    _timezoneController =
-        TextEditingController(text: plan?.timezone ?? widget.initialTimezone);
+    _timezone = plan?.timezone ?? widget.initialTimezone;
     _anchorDate = _tomorrow();
     if (plan != null) {
       // An edit retains the stored anchor (interval/selected-dates modes);
@@ -497,7 +496,6 @@ class _SchedulePlanFormState extends ConsumerState<_SchedulePlanForm> {
     _titleController.dispose();
     _durationController.dispose();
     _intervalCountController.dispose();
-    _timezoneController.dispose();
     super.dispose();
   }
 
@@ -642,13 +640,10 @@ class _SchedulePlanFormState extends ConsumerState<_SchedulePlanForm> {
             ),
           ),
           const SizedBox(height: 16),
-          TextFormField(
+          TimeZoneField(
             key: const Key('scheduleTimezoneField'),
-            controller: _timezoneController,
-            decoration: InputDecoration(
-              labelText: rtl ? _Labels.timezoneAr : _Labels.timezoneEn,
-              hintText: 'Africa/Cairo',
-            ),
+            value: _timezone,
+            onChanged: (zone) => setState(() => _timezone = zone),
           ),
           const SizedBox(height: 16),
           _dateButton(
@@ -875,9 +870,6 @@ class _SchedulePlanFormState extends ConsumerState<_SchedulePlanForm> {
   static int _clockMinutes(TimeOfDay time) => time.hour * 60 + time.minute;
 
   String? _validate(bool rtl) {
-    if (!isValidIanaTimezone(_timezoneController.text)) {
-      return rtl ? _Labels.timezoneInvalidAr : _Labels.timezoneInvalidEn;
-    }
     final duration = int.tryParse(_durationController.text.trim());
     if (duration == null || duration < 1 || duration > 44640) {
       return rtl ? _Labels.durationInvalidAr : _Labels.durationInvalidEn;
@@ -931,7 +923,7 @@ class _SchedulePlanFormState extends ConsumerState<_SchedulePlanForm> {
       localStartTime: _formatClock(_startTime),
       localEndTime: _formatClock(_endTime),
       durationMinutes: int.parse(_durationController.text.trim()),
-      timezone: _timezoneController.text.trim(),
+      timezone: _timezone,
       title: title.isEmpty ? null : title,
       endLocalDate: _endDate == null ? null : _formatDate(_endDate!),
       weekCadence: _mode == ScheduleModes.weekdayPattern ? _weekCadence : null,
@@ -1336,8 +1328,6 @@ abstract final class _Labels {
   static const endTimeEn = 'End';
   static const durationAr = 'المدة (بالدقائق)';
   static const durationEn = 'Duration (minutes)';
-  static const timezoneAr = 'المنطقة الزمنية';
-  static const timezoneEn = 'Time zone';
   static const endDateNoneAr = 'تاريخ الانتهاء (اختياري)';
   static const endDateNoneEn = 'End date (optional)';
   static const endDateAr = 'تاريخ الانتهاء';
@@ -1362,8 +1352,6 @@ abstract final class _Labels {
   static const intervalInvalidEn = 'Enter a positive whole number';
   static const datesRequiredAr = 'أضف تاريخًا واحدًا على الأقل';
   static const datesRequiredEn = 'Add at least one date';
-  static const timezoneInvalidAr = 'أدخل منطقة زمنية صالحة، مثل Africa/Cairo';
-  static const timezoneInvalidEn = 'Enter a valid time zone, e.g. Africa/Cairo';
   static const durationInvalidAr = 'أدخل مدة بين 1 و44640 دقيقة';
   static const durationInvalidEn =
       'Enter a duration between 1 and 44640 minutes';

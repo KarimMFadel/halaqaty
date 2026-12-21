@@ -474,6 +474,21 @@ func (r *Repository) hydrateSenderReadReceipts(ctx context.Context, viewerID uui
 	return nil
 }
 
+// LockDirectSend locks what a new direct message depends on: an open recipient
+// account, then the pair's qualifying circle. A closed recipient gives the same
+// answer as an ineligible pair, so the sender is not told about the closure.
+func (t *Tx) LockDirectSend(ctx context.Context, senderID, peerID uuid.UUID) error {
+	var recipientID uuid.UUID
+	err := t.tx.QueryRow(ctx, lockOpenRecipientQuery, peerID).Scan(&recipientID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrDMNotEligible
+	}
+	if err != nil {
+		return fmt.Errorf("lock direct message recipient: %w", err)
+	}
+	return t.LockQualifyingDMCircle(ctx, senderID, peerID)
+}
+
 // LockQualifyingDMCircle locks one qualifying circle and its pair memberships
 // for a direct-message mutation.
 func (t *Tx) LockQualifyingDMCircle(ctx context.Context, userA, userB uuid.UUID) error {

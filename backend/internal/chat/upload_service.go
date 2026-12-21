@@ -517,7 +517,7 @@ func (s *UploadService) SendDirectMedia(ctx context.Context, in SendDirectMediaI
 
 	var sent Message
 	if err := s.repo.WithTx(ctx, func(tx *Tx) error {
-		if err := tx.LockQualifyingDMCircle(ctx, in.SenderID, in.PeerID); err != nil {
+		if err := tx.LockDirectSend(ctx, in.SenderID, in.PeerID); err != nil {
 			return err
 		}
 		upload, err := tx.LoadUploadForUpdate(ctx, in.UploadID)

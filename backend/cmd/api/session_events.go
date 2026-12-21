@@ -1,0 +1,44 @@
+package main
+
+import (
+	"context"
+
+	"github.com/KarimMFadel/halaqaty/backend/internal/realtime"
+	"github.com/KarimMFadel/halaqaty/backend/internal/sessions"
+)
+
+// speakRequestNotifier delivers a request to speak to one participant, on the
+// devices that may still receive the session's live events.
+func speakRequestNotifier(hub *realtime.Hub, recipients realtime.SessionEventAuthorizer) sessions.SpeakRequestNotifier {
+	return func(ctx context.Context, sessionID, userID string, payload map[string]any) error {
+		topic, err := realtime.NewSessionTopic(sessionID)
+		if err != nil {
+			return err
+		}
+		current := recipients(sessionID)
+		// No event ID: each request is new, so there is nothing to deduplicate.
+		return hub.BroadcastAuthorized(ctx, topic, realtime.AuthorizedDelivery{
+			Payload: payload,
+			Authorize: func(ctx context.Context, connection realtime.ConnectionIdentity) (bool, error) {
+				if connection.UserID != userID {
+					return false, nil
+				}
+				return current(ctx, connection)
+			},
+		})
+	}
+}
+
+// sessionEndedNotifier delivers a session's ending to everyone who may still
+// receive its live events.
+func sessionEndedNotifier(hub *realtime.Hub, recipients realtime.SessionEventAuthorizer) sessions.SessionEndedNotifier {
+	return func(ctx context.Context, sessionID, eventID string, payload map[string]any) error {
+		topic, err := realtime.NewSessionTopic(sessionID)
+		if err != nil {
+			return err
+		}
+		return hub.BroadcastAuthorized(ctx, topic, realtime.AuthorizedDelivery{
+			EventID: eventID, Payload: payload, Authorize: recipients(sessionID),
+		})
+	}
+}

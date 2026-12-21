@@ -8,7 +8,9 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -28,8 +30,11 @@ var turnServiceMigrations = []string{
 	"000016_live_sessions.up.sql",
 	"000017_recitation_queue_system.up.sql",
 	"000019_account_deletion_tombstone.up.sql",
+	"000020_schedule_calendar_attendance.up.sql",
 	"000023_queue_prompt_occurrences.up.sql",
 	"000024_remove_managers_only_grade_visibility.up.sql",
+	"000025_progress_history.up.sql",
+	"000028_recitation_range_across_surahs.up.sql",
 }
 
 func newTurnServiceRepository(t *testing.T) *Repository {
@@ -646,7 +651,7 @@ func TestTurnServiceCompleteAllGrades(t *testing.T) {
 		studentID := students[i]
 		round, entry := createTurnServiceActiveRound(t, repo, sessionID, teacherID, studentID, true)
 		note := fmt.Sprintf("grade note %d", i)
-		completed, err := service.Complete(context.Background(), entry.ID, entry.Version, teacherID, &grade, &note)
+		completed, err := service.Complete(context.Background(), entry.ID, entry.Version, teacherID, &grade, &note, nil)
 		if err != nil {
 			t.Fatalf("complete %s: %v", grade, err)
 		}
@@ -689,7 +694,7 @@ func TestTurnServiceCompleteNoteBoundary(t *testing.T) {
 	_, entry500 := createTurnServiceActiveRound(t, repo, sessionID, teacherID, students[0], true)
 	note500 := repeatChar("a", 500)
 	grade := GradeGood
-	completed, err := service.Complete(context.Background(), entry500.ID, entry500.Version, teacherID, &grade, &note500)
+	completed, err := service.Complete(context.Background(), entry500.ID, entry500.Version, teacherID, &grade, &note500, nil)
 	if err != nil {
 		t.Fatalf("complete with 500-char note: %v", err)
 	}
@@ -700,7 +705,7 @@ func TestTurnServiceCompleteNoteBoundary(t *testing.T) {
 	// 501-character note is rejected before mutation.
 	_, entry501 := createTurnServiceActiveRound(t, repo, sessionID, teacherID, students[1], true)
 	note501 := repeatChar("ب", 501)
-	_, err = service.Complete(context.Background(), entry501.ID, entry501.Version, teacherID, &grade, &note501)
+	_, err = service.Complete(context.Background(), entry501.ID, entry501.Version, teacherID, &grade, &note501, nil)
 	if err == nil {
 		t.Fatal("complete with 501-char note succeeded")
 	}
@@ -717,7 +722,7 @@ func TestTurnServiceCompleteGradingRequiredRejectsMissingGrade(t *testing.T) {
 	repo, teacherID, sessionID, students, _, _ := createTurnServiceFixture(t, 1)
 	service := NewTurnService(repo)
 	_, entry := createTurnServiceActiveRound(t, repo, sessionID, teacherID, students[0], true)
-	_, err := service.Complete(context.Background(), entry.ID, entry.Version, teacherID, nil, nil)
+	_, err := service.Complete(context.Background(), entry.ID, entry.Version, teacherID, nil, nil, nil)
 	if err == nil {
 		t.Fatal("grading-required completion without grade succeeded")
 	}
@@ -737,7 +742,7 @@ func TestTurnServiceCompleteGradingOptionalRejectsGradeAndNote(t *testing.T) {
 	note := "optional note"
 
 	_, entryWithGrade := createTurnServiceActiveRound(t, repo, sessionID, teacherID, students[0], false)
-	_, err := service.Complete(context.Background(), entryWithGrade.ID, entryWithGrade.Version, teacherID, &grade, nil)
+	_, err := service.Complete(context.Background(), entryWithGrade.ID, entryWithGrade.Version, teacherID, &grade, nil, nil)
 	if err == nil {
 		t.Fatal("grading-optional completion with grade succeeded")
 	}
@@ -747,7 +752,7 @@ func TestTurnServiceCompleteGradingOptionalRejectsGradeAndNote(t *testing.T) {
 	}
 
 	_, entryWithNote := createTurnServiceActiveRound(t, repo, sessionID, teacherID, students[1], false)
-	_, err = service.Complete(context.Background(), entryWithNote.ID, entryWithNote.Version, teacherID, nil, &note)
+	_, err = service.Complete(context.Background(), entryWithNote.ID, entryWithNote.Version, teacherID, nil, &note, nil)
 	if err == nil {
 		t.Fatal("grading-optional completion with note succeeded")
 	}
@@ -760,7 +765,7 @@ func TestTurnServiceCompleteGradingOptionalCreatesProgressWithoutGrade(t *testin
 	repo, teacherID, sessionID, students, _, _ := createTurnServiceFixture(t, 1)
 	service := NewTurnService(repo)
 	_, entry := createTurnServiceActiveRound(t, repo, sessionID, teacherID, students[0], false)
-	completed, err := service.Complete(context.Background(), entry.ID, entry.Version, teacherID, nil, nil)
+	completed, err := service.Complete(context.Background(), entry.ID, entry.Version, teacherID, nil, nil, nil)
 	if err != nil {
 		t.Fatalf("grading-optional completion: %v", err)
 	}
@@ -863,7 +868,7 @@ func TestTurnServiceCompleteTestTypeRetained(t *testing.T) {
 	_, entry := createTurnServiceActiveRoundWithType(t, repo, sessionID, teacherID, students[0], RoundTypeTest, 2, 1, 3, true)
 
 	grade := GradeAcceptable
-	completed, err := service.Complete(context.Background(), entry.ID, entry.Version, teacherID, &grade, nil)
+	completed, err := service.Complete(context.Background(), entry.ID, entry.Version, teacherID, &grade, nil, nil)
 	if err != nil {
 		t.Fatalf("complete test entry: %v", err)
 	}
@@ -889,7 +894,7 @@ func TestTurnServiceCorrectBeforeRoundFinalization(t *testing.T) {
 	_, entry := createTurnServiceActiveRound(t, repo, sessionID, teacherID, students[0], true)
 	grade := GradeGood
 	note := "first note"
-	completed, err := service.Complete(context.Background(), entry.ID, entry.Version, teacherID, &grade, &note)
+	completed, err := service.Complete(context.Background(), entry.ID, entry.Version, teacherID, &grade, &note, nil)
 	if err != nil {
 		t.Fatalf("complete: %v", err)
 	}
@@ -921,7 +926,7 @@ func TestTurnServiceCorrectImmutableRejected(t *testing.T) {
 	service := NewTurnService(repo)
 	_, entry := createTurnServiceActiveRound(t, repo, sessionID, teacherID, students[0], true)
 	grade := GradeGood
-	completed, err := service.Complete(context.Background(), entry.ID, entry.Version, teacherID, &grade, nil)
+	completed, err := service.Complete(context.Background(), entry.ID, entry.Version, teacherID, &grade, nil, nil)
 	if err != nil {
 		t.Fatalf("complete: %v", err)
 	}
@@ -947,7 +952,7 @@ func TestTurnServiceCorrectAuditedAnyTimeAfterFinalization(t *testing.T) {
 	service := NewTurnService(repo)
 	_, entry := createTurnServiceActiveRound(t, repo, sessionID, teacherID, students[0], true)
 	grade := GradeGood
-	completed, err := service.Complete(context.Background(), entry.ID, entry.Version, teacherID, &grade, nil)
+	completed, err := service.Complete(context.Background(), entry.ID, entry.Version, teacherID, &grade, nil, nil)
 	if err != nil {
 		t.Fatalf("complete: %v", err)
 	}
@@ -981,7 +986,7 @@ func TestTurnServiceCorrectBeforeFinalizationRejectedAfterFinalize(t *testing.T)
 	service := NewTurnService(repo)
 	_, entry := createTurnServiceActiveRound(t, repo, sessionID, teacherID, students[0], true)
 	grade := GradeGood
-	completed, err := service.Complete(context.Background(), entry.ID, entry.Version, teacherID, &grade, nil)
+	completed, err := service.Complete(context.Background(), entry.ID, entry.Version, teacherID, &grade, nil, nil)
 	if err != nil {
 		t.Fatalf("complete: %v", err)
 	}
@@ -1015,7 +1020,7 @@ func TestTurnServiceCorrectRepeatedIdenticalConverges(t *testing.T) {
 	_, entry := createTurnServiceActiveRound(t, repo, sessionID, teacherID, students[0], true)
 	grade := GradeGood
 	note := "consistent note"
-	completed, err := service.Complete(context.Background(), entry.ID, entry.Version, teacherID, &grade, &note)
+	completed, err := service.Complete(context.Background(), entry.ID, entry.Version, teacherID, &grade, &note, nil)
 	if err != nil {
 		t.Fatalf("complete: %v", err)
 	}
@@ -1034,13 +1039,114 @@ func TestTurnServiceCorrectRepeatedIdenticalConverges(t *testing.T) {
 	}
 }
 
+type gradeChangeRow struct {
+	PreviousGrade, NewGrade, PreviousNotes, NewNotes *string
+	ChangedBy                                        string
+	ChangedAt                                        time.Time
+}
+
+func gradeChangesForEntry(t *testing.T, repo *Repository, entryID string) []gradeChangeRow {
+	t.Helper()
+	rows, err := repo.pool.Query(context.Background(), `
+		SELECT previous_grade, new_grade, previous_notes, new_notes, changed_by::text, changed_at
+		FROM recitation_grade_changes WHERE queue_entry_id = $1::uuid ORDER BY changed_at, id`, entryID)
+	if err != nil {
+		t.Fatalf("list grade changes: %v", err)
+	}
+	changes, err := pgx.CollectRows(rows, pgx.RowToStructByPos[gradeChangeRow])
+	if err != nil {
+		t.Fatalf("read grade changes: %v", err)
+	}
+	return changes
+}
+
+func TestTurnServiceCorrect_StoresEachRealChange(t *testing.T) {
+	text := func(value string) *string { return &value }
+	gradeOf := func(value Grade) *Grade { return &value }
+	cases := []struct {
+		name  string
+		grade *Grade
+		notes *string
+		want  gradeChangeRow
+	}{
+		{"grade and note", gradeOf(GradeExcellent), text("better"), gradeChangeRow{text("good"), text("excellent"), text("first"), text("better"), "", time.Time{}}},
+		{"grade only keeps the note", gradeOf(GradeRepeat), nil, gradeChangeRow{text("good"), text("repeat"), text("first"), text("first"), "", time.Time{}}},
+		{"note cleared", nil, text(""), gradeChangeRow{text("good"), text("good"), text("first"), nil, "", time.Time{}}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			repo, teacherID, sessionID, students, _, _ := createTurnServiceFixture(t, 1)
+			service := NewTurnService(repo)
+			_, entry := createTurnServiceActiveRound(t, repo, sessionID, teacherID, students[0], true)
+			completed, err := service.Complete(context.Background(), entry.ID, entry.Version, teacherID, gradeOf(GradeGood), text("first"), nil)
+			if err != nil {
+				t.Fatalf("complete: %v", err)
+			}
+			corrector := seedTurnServiceUser(t, repo, "corrector")
+			if _, err := repo.pool.Exec(context.Background(), `INSERT INTO circle_members (circle_id, user_id, role) SELECT id, $1::uuid, 'supervisor' FROM circles`, corrector); err != nil {
+				t.Fatalf("seed corrector membership: %v", err)
+			}
+			if _, err := service.Correct(context.Background(), entry.ID, completed.Version, corrector, tc.grade, tc.notes); err != nil {
+				t.Fatalf("correct: %v", err)
+			}
+
+			changes := gradeChangesForEntry(t, repo, entry.ID)
+			if len(changes) != 1 {
+				t.Fatalf("grade changes = %d, want 1", len(changes))
+			}
+			// Former-staff withholding compares both instants with the departure.
+			progress := progressForEntry(t, repo, entry.ID)
+			if gap := progress.UpdatedAt.Sub(changes[0].ChangedAt); gap < 0 || gap > time.Second {
+				t.Fatalf("changed_at %v differs from progress updated_at %v", changes[0].ChangedAt, progress.UpdatedAt)
+			}
+			want := tc.want
+			want.ChangedBy, want.ChangedAt = corrector, changes[0].ChangedAt
+			if !reflect.DeepEqual(changes[0], want) {
+				t.Fatalf("grade change = %+v, want %+v", changes[0], want)
+			}
+		})
+	}
+}
+
+// QS 22: an unchanged resubmission must not look like a later update, or a
+// teacher who already left would lose the grade.
+func TestTurnServiceCorrect_UnchangedResubmissionLeavesHistoryAlone(t *testing.T) {
+	for _, note := range []string{"same", ""} {
+		t.Run("note "+strconv.Quote(note), func(t *testing.T) { assertUnchangedResubmission(t, note) })
+	}
+}
+
+func assertUnchangedResubmission(t *testing.T, note string) {
+	t.Helper()
+	repo, teacherID, sessionID, students, _, _ := createTurnServiceFixture(t, 1)
+	service := NewTurnService(repo)
+	_, entry := createTurnServiceActiveRound(t, repo, sessionID, teacherID, students[0], true)
+	grade := GradeGood
+	completed, err := service.Complete(context.Background(), entry.ID, entry.Version, teacherID, &grade, &note, nil)
+	if err != nil {
+		t.Fatalf("complete: %v", err)
+	}
+	before := progressForEntry(t, repo, entry.ID)
+
+	if _, err := service.Correct(context.Background(), entry.ID, completed.Version, teacherID, &grade, &note); err != nil {
+		t.Fatalf("resubmit: %v", err)
+	}
+
+	if changes := gradeChangesForEntry(t, repo, entry.ID); len(changes) != 0 {
+		t.Fatalf("grade changes = %+v, want none", changes)
+	}
+	if after := progressForEntry(t, repo, entry.ID); !after.UpdatedAt.Equal(before.UpdatedAt) {
+		t.Fatalf("progress updated_at moved from %v to %v", before.UpdatedAt, after.UpdatedAt)
+	}
+}
+
 func TestTurnServiceCorrectClearsNoteToNull(t *testing.T) {
 	repo, teacherID, sessionID, students, _, _ := createTurnServiceFixture(t, 1)
 	service := NewTurnService(repo)
 	_, entry := createTurnServiceActiveRound(t, repo, sessionID, teacherID, students[0], true)
 	grade := GradeGood
 	note := "to be cleared"
-	completed, err := service.Complete(context.Background(), entry.ID, entry.Version, teacherID, &grade, &note)
+	completed, err := service.Complete(context.Background(), entry.ID, entry.Version, teacherID, &grade, &note, nil)
 	if err != nil {
 		t.Fatalf("complete: %v", err)
 	}
@@ -1080,7 +1186,7 @@ func TestTurnServiceCorrectRejectsStaleEntryVersion(t *testing.T) {
 	service := NewTurnService(repo)
 	_, entry := createTurnServiceActiveRound(t, repo, sessionID, teacherID, students[0], true)
 	grade := GradeGood
-	completed, err := service.Complete(context.Background(), entry.ID, entry.Version, teacherID, &grade, nil)
+	completed, err := service.Complete(context.Background(), entry.ID, entry.Version, teacherID, &grade, nil, nil)
 	if err != nil {
 		t.Fatalf("complete: %v", err)
 	}

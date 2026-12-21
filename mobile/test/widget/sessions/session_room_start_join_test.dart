@@ -22,7 +22,7 @@ void main() {
 
     expect(find.byType(CircularProgressIndicator), findsOneWidget);
     await tester.pumpAndSettle();
-    expect(find.text('تم الاتصال. الصوت متاح.'), findsOneWidget);
+    expect(find.text('تم الاتصال. يمكنك الاستماع الآن.'), findsOneWidget);
   });
 
   testWidgets('renders Arabic start/join error', (tester) async {
@@ -60,7 +60,7 @@ void main() {
     await tester.tap(find.text('انضمام'));
     await tester.pumpAndSettle();
 
-    expect(find.text('تم الاتصال. الصوت متاح.'), findsOneWidget);
+    expect(find.text('تم الاتصال. يمكنك الاستماع الآن.'), findsOneWidget);
     expect(find.byKey(const Key('sessionRoomPrimaryAction')), findsNothing);
     expect(find.text('انضمام'), findsNothing);
   });
@@ -106,7 +106,7 @@ void main() {
     await tester.pumpAndSettle();
 
     final status = tester
-        .getSemantics(find.bySemanticsLabel('Connected. Audio is ready.'));
+        .getSemantics(find.bySemanticsLabel('Connected. You can listen now.'));
     expect(status.flagsCollection.isLiveRegion, isTrue);
     semantics.dispose();
   });
@@ -127,7 +127,7 @@ void main() {
 
     // ...and once connected the status alone carries the state (no
     // contradictory re-join action), still without overflow.
-    expect(find.text('تم الاتصال. الصوت متاح.'), findsOneWidget);
+    expect(find.text('تم الاتصال. يمكنك الاستماع الآن.'), findsOneWidget);
     expect(find.byKey(const Key('sessionRoomPrimaryAction')), findsNothing);
     expect(tester.takeException(), isNull);
   });
@@ -184,6 +184,12 @@ Widget _app(SessionApiClient api,
     );
 
 class NoopMediaSession implements MediaSession {
+  @override
+  final ValueNotifier<bool> microphoneEnabled = ValueNotifier(false);
+
+  @override
+  final ValueNotifier<bool> connected = ValueNotifier(false);
+
   @override
   Future<void> connect(MediaConnection connection) async {}
   @override

@@ -23,6 +23,26 @@ type CalendarItem struct {
 	PlanningTimezone string    `json:"planning_timezone"`
 	State            string    `json:"state"`
 	Version          *int      `json:"version"`
+	// ViewerRole is the viewer's current role in the circle.
+	ViewerRole string `json:"viewer_role"`
+	// ScheduleID and OriginalLocalDate identify a recurring occurrence.
+	ScheduleID        *string `json:"schedule_id"`
+	OriginalLocalDate *string `json:"original_local_date"`
+	// ExcuseRequest is the viewer's own request, only where they are a student.
+	ExcuseRequest *CalendarExcuse `json:"excuse_request"`
+}
+
+// CalendarExcuse shows a student the state of their own excuse request.
+type CalendarExcuse struct {
+	ID     string `json:"id"`
+	Status string `json:"status"`
+}
+
+// asOccurrence gives the item the stable identity of a recurring occurrence.
+func (i CalendarItem) asOccurrence(scheduleID string, original time.Time) CalendarItem {
+	date := civilOf(original).Format(time.DateOnly)
+	i.OccurrenceKey, i.ScheduleID, i.OriginalLocalDate = occurrenceKey(scheduleID, original), &scheduleID, &date
+	return i
 }
 
 // CalendarMonth is the response for one requested viewer-local month.
@@ -50,7 +70,16 @@ func NewCalendarService(schedules *Repository) *CalendarService {
 // Month returns authorized one-off and recurring items intersecting a month in the
 // viewer's stored timezone. A local 31-day lookback covers the maximum plan duration.
 func (s *CalendarService) Month(ctx context.Context, actorID, month string) (CalendarMonth, error) {
-	return s.month(ctx, actorID, month, s.pool)
+	result, err := s.month(ctx, actorID, month, s.pool)
+	if err != nil {
+		return CalendarMonth{}, err
+	}
+	// Overlap checks share month() but not this read, so plan changes never
+	// depend on excuse requests.
+	if err := s.addOwnExcuses(ctx, actorID, result.Items); err != nil {
+		return CalendarMonth{}, err
+	}
+	return result, nil
 }
 
 func (s *CalendarService) month(ctx context.Context, actorID, month string, q dbQuerier) (CalendarMonth, error) {
@@ -81,15 +110,15 @@ func (s *CalendarService) month(ctx context.Context, actorID, month string, q db
 	if err != nil {
 		return CalendarMonth{}, fmt.Errorf("list calendar circles: %w", err)
 	}
-	circleNames := map[string]string{}
+	circleNames, roles := map[string]string{}, map[string]string{}
 	var circleIDs []string
 	for rows.Next() {
-		var id, name string
-		if err := rows.Scan(&id, &name); err != nil {
+		var id, name, role string
+		if err := rows.Scan(&id, &name, &role); err != nil {
 			rows.Close()
 			return CalendarMonth{}, fmt.Errorf("scan calendar circle: %w", err)
 		}
-		circleIDs, circleNames[id] = append(circleIDs, id), name
+		circleIDs, circleNames[id], roles[id] = append(circleIDs, id), name, role
 	}
 	if err := rows.Err(); err != nil {
 		rows.Close()
@@ -165,7 +194,7 @@ func (s *CalendarService) month(ctx context.Context, actorID, month string, q db
 				continue
 			}
 			key := occurrenceKey(occurrence.ScheduleID, occurrence.OriginalLocalDate)
-			items[key] = CalendarItem{OccurrenceKey: key, CircleID: schedule.CircleID, CircleName: circleNames[schedule.CircleID], Title: record.Title, StartsAt: start, EndsAt: end, PlanningTimezone: record.Timezone, State: "scheduled"}
+			items[key] = CalendarItem{CircleID: schedule.CircleID, CircleName: circleNames[schedule.CircleID], Title: record.Title, StartsAt: start, EndsAt: end, PlanningTimezone: record.Timezone, State: "scheduled"}.asOccurrence(occurrence.ScheduleID, occurrence.OriginalLocalDate)
 			if dateIsStopped(occurrence.OriginalLocalDate, schedule.StoppedFromLocalDate) {
 				stoppedCandidates[key] = true
 			}
@@ -210,7 +239,7 @@ func (s *CalendarService) month(ctx context.Context, actorID, month string, q db
 					rows.Close()
 					return CalendarMonth{}, err
 				}
-				item = CalendarItem{OccurrenceKey: key, CircleID: schedule.CircleID, CircleName: circleNames[schedule.CircleID], Title: record.Title, StartsAt: start, EndsAt: end, PlanningTimezone: record.Timezone, State: "scheduled"}
+				item = CalendarItem{CircleID: schedule.CircleID, CircleName: circleNames[schedule.CircleID], Title: record.Title, StartsAt: start, EndsAt: end, PlanningTimezone: record.Timezone, State: "scheduled"}.asOccurrence(scheduleID, original)
 				if dateIsStopped(original, schedule.StoppedFromLocalDate) {
 					stoppedCandidates[key] = true
 				}
@@ -297,7 +326,7 @@ func (s *CalendarService) month(ctx context.Context, actorID, month string, q db
 				rows.Close()
 				return CalendarMonth{}, fmt.Errorf("scan materialized calendar item: %w", err)
 			}
-			item.OccurrenceKey = occurrenceKey(scheduleID, original)
+			item = item.asOccurrence(scheduleID, original)
 			item.State = calendarState(status, cancelledAt)
 			items[item.OccurrenceKey] = item
 		}
@@ -309,6 +338,7 @@ func (s *CalendarService) month(ctx context.Context, actorID, month string, q db
 	}
 	result := CalendarMonth{Items: make([]CalendarItem, 0, len(items)), Warnings: WarningResult{Warnings: []OverlapWarning{}}}
 	for _, item := range items {
+		item.ViewerRole = roles[item.CircleID]
 		result.Items = append(result.Items, item)
 	}
 	sort.Slice(result.Items, func(i, j int) bool {
@@ -319,6 +349,34 @@ func (s *CalendarService) month(ctx context.Context, actorID, month string, q db
 	})
 	result.Warnings = WarningResult{Warnings: calendarWarnings(result.Items)}
 	return result, nil
+}
+
+// addOwnExcuses adds the viewer's requests in circles where they are currently
+// a student.
+func (s *CalendarService) addOwnExcuses(ctx context.Context, viewerID string, items []CalendarItem) error {
+	keys := make([]string, 0, len(items))
+	for _, item := range items {
+		keys = append(keys, item.OccurrenceKey)
+	}
+	rows, err := s.pool.Query(ctx, calendarOwnExcusesQuery, viewerID, keys)
+	if err != nil {
+		return fmt.Errorf("query calendar excuses: %w", err)
+	}
+	excuses := map[string]CalendarExcuse{}
+	var key string
+	var excuse CalendarExcuse
+	if _, err := pgx.ForEachRow(rows, []any{&key, &excuse.ID, &excuse.Status}, func() error {
+		excuses[key] = excuse
+		return nil
+	}); err != nil {
+		return fmt.Errorf("query calendar excuses: %w", err)
+	}
+	for i := range items {
+		if own, ok := excuses[items[i].OccurrenceKey]; ok {
+			items[i].ExcuseRequest = &own
+		}
+	}
+	return nil
 }
 
 func calendarWarnings(items []CalendarItem) []OverlapWarning {

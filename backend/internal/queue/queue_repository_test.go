@@ -31,6 +31,7 @@ var queueRepoMigrations = []string{
 	"000019_account_deletion_tombstone.up.sql",
 	"000023_queue_prompt_occurrences.up.sql",
 	"000024_remove_managers_only_grade_visibility.up.sql",
+	"000028_recitation_range_across_surahs.up.sql",
 }
 
 // newQueueRepository opens an isolated schema with the full migration chain
@@ -708,6 +709,7 @@ func TestQueueRepository_QueueStateVisibilityMatrix(t *testing.T) {
 			circle := qSeedCircle(t, repo, teacher)
 			session := qInsertSession(t, repo, circle, teacher, string(tc.policy))
 			round := qCreateRound(t, repo, session, teacher, "active", []string{viewer, other})
+			qSeedMember(t, repo, circle, viewer, "student", time.Now())
 			qInsertPreorder(t, repo, round.ID, viewer, teacher, 1)
 
 			qCompleteEntry(t, repo, round, teacher, GradeGood, "well done")

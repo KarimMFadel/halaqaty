@@ -62,6 +62,22 @@ const _arabicByType = {
   ),
   'session_started': ('بدأت الجلسة', 'بدأت جلسة الحلقة الآن؛ يمكنك الانضمام.'),
   'session_ended': ('انتهت الجلسة', 'انتهت جلسة الحلقة.'),
+  'excuse_requested': (
+    'تم إرسال عذر',
+    'يوجد عذر في إحدى حلقاتك يحتاج إلى مراجعة.'
+  ),
+  'excuse_decided': (
+    'هناك تحديث على طلب العذر',
+    'افتح الإشعار لمعرفة التفاصيل.'
+  ),
+  'ownership_transfer_requested': (
+    'طلب جديد بخصوص حلقة',
+    'افتح الإشعار للاطلاع عليه والرد.'
+  ),
+  'ownership_transfer_decided': (
+    'رد على طلبك',
+    'افتح الإشعار لمعرفة التفاصيل.'
+  ),
 };
 
 const _englishByType = {
@@ -107,6 +123,22 @@ const _englishByType = {
     'The circle session has started; you can join.'
   ),
   'session_ended': ('The session ended', 'The circle session has ended.'),
+  'excuse_requested': (
+    'An excuse was submitted',
+    'An excuse in one of your circles needs a review.'
+  ),
+  'excuse_decided': (
+    'Your excuse request was updated',
+    'Open this to see the details.'
+  ),
+  'ownership_transfer_requested': (
+    'New circle request',
+    'Open it to read and answer.'
+  ),
+  'ownership_transfer_decided': (
+    'Answer to your request',
+    'Open it for details.'
+  ),
 };
 
 /// Resolves display copy for one history row.
@@ -126,3 +158,51 @@ NotificationCopy resolveNotificationCopy({
   }
   return NotificationCopy(title: typed.$1, body: typed.$2);
 }
+
+/// One settings label, in Arabic and English.
+typedef NotificationLabel = (String, String);
+
+/// Notification settings by topic. They name the event instead of announcing
+/// it, unlike the history copy above.
+const notificationSettingGroups =
+    <(NotificationLabel, Map<String, NotificationLabel>)>[
+  (
+    ('الجلسات والأعذار', 'Sessions and excuses'),
+    {
+      'session_reminder': ('تذكير قبل الجلسة', 'Reminder before a session'),
+      'session_started': ('بدء الجلسة', 'Session started'),
+      'session_ended': ('انتهاء الجلسة', 'Session ended'),
+      'excuse_requested': ('أعذار الطلاب', 'Student excuses'),
+      'excuse_decided': ('الرد على عذري', 'Answer to my excuse'),
+    },
+  ),
+  (
+    ('تلاوتي', 'My recitation'),
+    {
+      'queue_next_soon': ('اقتراب دوري', 'My turn is next'),
+      'queue_your_turn': ('حان دوري', 'My turn now'),
+      'grade_posted': ('تقييم تلاوتي', 'My recitation grade'),
+    },
+  ),
+  (
+    ('الحلقات', 'Circles'),
+    {
+      'circle_invitation': ('دعوة إلى حلقة', 'Circle invitation'),
+      'student_joined_circle': (
+        'انضمام طالب إلى حلقتي',
+        'Student joined my circle'
+      ),
+      'circle_archived': ('أرشفة حلقة', 'Circle archived'),
+    },
+  ),
+  (
+    ('الرسائل', 'Messages'),
+    {
+      'private_message': ('الرسائل الخاصة', 'Private messages'),
+      'group_message': ('رسائل الحلقة', 'Circle messages'),
+    },
+  ),
+];
+
+/// Reserved types that no one receives yet (FR-013), so they need no setting.
+const unsentNotificationTypes = {'student_joined_session'};

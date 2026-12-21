@@ -2,6 +2,7 @@ package sessions
 
 import (
 	"errors"
+	"log/slog"
 	"net/http"
 	"strings"
 	"time"
@@ -90,6 +91,8 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			h.start(w, r, principal.UserID, parts[1])
 		case "join":
 			h.join(w, r, principal.UserID, parts[1])
+		case "leave":
+			h.leave(w, r, principal.UserID, parts[1])
 		case "end":
 			h.end(w, r, principal.UserID, parts[1])
 		case "lock":
@@ -154,6 +157,25 @@ func (h *Handler) join(w http.ResponseWriter, r *http.Request, actorID, sessionI
 	h.lifecycle(w, r, actorID, sessionID, false)
 }
 
+// leave records the caller's departure, or reports that they are the last
+// present manager when the request asks for that check.
+func (h *Handler) leave(w http.ResponseWriter, r *http.Request, actorID, sessionID string) {
+	var req struct {
+		AskIfLastManager bool `json:"ask_if_last_manager"`
+	}
+	if !phttp.DecodeJSONBody(w, r, &req) {
+		return
+	}
+	departure, err := h.service.LeaveSession(r.Context(), actorID, sessionID, req.AskIfLastManager)
+	if err != nil {
+		writeSessionError(w, err)
+		return
+	}
+	phttp.WriteJSON(w, http.StatusOK, map[string]any{
+		"left": departure.Left, "others_present": departure.OthersPresent,
+	})
+}
+
 func (h *Handler) end(w http.ResponseWriter, r *http.Request, actorID, sessionID string) {
 	var req struct {
 		EndReason EndReason `json:"end_reason"`
@@ -161,10 +183,9 @@ func (h *Handler) end(w http.ResponseWriter, r *http.Request, actorID, sessionID
 	if !phttp.DecodeJSONBody(w, r, &req) {
 		return
 	}
-	if req.EndReason == "" {
-		req.EndReason = EndReasonManual
-	}
-	sess, err := h.service.EndSession(r.Context(), actorID, sessionID, req.EndReason)
+	// A person's ending is always manual; only the system records the automatic
+	// reasons (OQ-044).
+	sess, err := h.service.EndSession(r.Context(), actorID, sessionID, EndReasonManual)
 	if err != nil {
 		writeSessionError(w, err)
 		return
@@ -223,8 +244,8 @@ func (h *Handler) participantAction(w http.ResponseWriter, r *http.Request, acto
 	switch action {
 	case "mute":
 		err = h.service.MuteParticipant(r.Context(), actorID, sessionID, targetID)
-	case "unmute":
-		err = h.service.UnmuteParticipant(r.Context(), actorID, sessionID, targetID)
+	case "speak-request":
+		err = h.service.RequestToSpeak(r.Context(), actorID, sessionID, targetID)
 	case "remove":
 		_, err = h.service.RemoveParticipant(r.Context(), actorID, sessionID, targetID)
 	default:
@@ -271,21 +292,29 @@ func (h *Handler) lifecycle(w http.ResponseWriter, r *http.Request, actorID, ses
 	})
 }
 
-// HandleMediaWebhook verifies a provider callback and acknowledges it without
-// exposing provider data. Event application is owned by the later moderation
-// and presence tasks.
+// HandleMediaWebhook verifies a provider callback, applies it to recorded
+// presence, and acknowledges it without exposing provider data. A failure asks
+// the provider to deliver it again; the reconciler repairs what never arrives.
 func (h *Handler) HandleMediaWebhook(w http.ResponseWriter, r *http.Request) {
 	if h == nil || h.webhook == nil {
 		phttp.WriteError(w, httpconst.ErrorCodeInternalServerError, httpconst.ErrorMessageInternalServerError, http.StatusInternalServerError)
 		return
 	}
-	if _, err := h.webhook.Verify(r); err != nil {
+	event, err := h.webhook.Verify(r)
+	if err != nil {
 		if errors.Is(err, ErrWebhookSignature) {
 			phttp.WriteError(w, httpconst.ErrorCodeUnauthorized, httpconst.ErrorMessageUnauthorized, http.StatusUnauthorized)
 			return
 		}
 		phttp.WriteError(w, httpconst.ErrorCodeValidationFailed, httpconst.ErrorMessageValidationFailed, http.StatusBadRequest)
 		return
+	}
+	if h.service != nil {
+		if err := h.service.ApplyMediaEvent(r.Context(), event); err != nil {
+			slog.ErrorContext(r.Context(), "media webhook not applied", "event_type", event.Type, "error", err)
+			writeSessionError(w, err)
+			return
+		}
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
@@ -353,6 +382,10 @@ func sessionHTTPError(err error) (string, int) {
 		return httpconst.ErrorCodeConflict, http.StatusConflict
 	case errors.Is(err, ErrNotCircleMember), errors.Is(err, ErrModeratorRoleRequired), errors.Is(err, ErrParticipantRemoved), errors.Is(err, ErrCircleArchived):
 		return httpconst.ErrorCodeForbidden, http.StatusForbidden
+	case errors.Is(err, ErrSpeakRequestSelf):
+		return httpconst.ErrorCodeValidationFailed, http.StatusUnprocessableEntity
+	case errors.Is(err, ErrSpeakRequestLimited):
+		return httpconst.ErrorCodeRateLimitExceeded, http.StatusTooManyRequests
 	case errors.Is(err, ErrMediaUnavailable):
 		return httpconst.ErrorCodeMediaUnavailable, http.StatusServiceUnavailable
 	default:

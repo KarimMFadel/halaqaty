@@ -38,6 +38,15 @@ func (s *perfStore) GetUserProfileByUserID(_ context.Context, _ string) (auth.Us
 
 func (s *perfStore) CreateSession(_ context.Context, _ auth.Session) error { return nil }
 
+func (s *perfStore) StartSession(ctx context.Context, in auth.SignIn) (string, bool, error) {
+	in.Session.UserID = "perf-user-001"
+	return "perf-user-001", false, s.CreateSession(ctx, in.Session)
+}
+
+func (s *perfStore) ClosedAccountAnswer(context.Context, string, time.Time) error {
+	return auth.ErrAccountDeleted
+}
+
 func (s *perfStore) Revoke(_ context.Context, _ string, _ time.Time) error { return nil }
 
 // perfVerifier returns a valid decoded token immediately.
@@ -45,6 +54,10 @@ type perfVerifier struct{}
 
 func (v *perfVerifier) Verify(_ context.Context, _ string) (*auth.DecodedToken, error) {
 	return &auth.DecodedToken{UID: "perf-firebase-001", Email: "perf@halaqaty.app"}, nil
+}
+
+func (v *perfVerifier) VerifyAndCheckRevoked(ctx context.Context, token string) (*auth.DecodedToken, error) {
+	return v.Verify(ctx, token)
 }
 
 // perfMiddlewareStore satisfies middleware.SessionRepository for perf tests.
@@ -73,7 +86,7 @@ func buildPerfSessionHandler() http.Handler {
 	handler := auth.NewHandler(svc)
 	sessionSvc := auth.NewSessionService(24 * time.Hour)
 	mw := middleware.NewAuthMiddleware(&perfVerifier{}, sessionSvc, &perfMiddlewareStore{})
-	return mw.RequireBearer(http.HandlerFunc(handler.CreateSession))
+	return mw.RequireVerifiedFirebase(http.HandlerFunc(handler.CreateSession))
 }
 
 func p95Latency(t *testing.T, h http.Handler, method, path, body string, iterations int) time.Duration {

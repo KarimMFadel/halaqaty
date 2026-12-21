@@ -18,6 +18,7 @@ import 'package:halaqaty_mobile/features/sessions/presentation/session_room_scre
 import 'package:integration_test/integration_test.dart';
 
 import 'helpers/disposable_accounts.dart';
+import '../test/helpers/halaqaty_test_app.dart';
 
 const _poll = Duration(milliseconds: 100);
 
@@ -108,9 +109,7 @@ void main() {
         sessionId: teacher.sessionId,
         liveSessionId: liveSessionId,
         roundType: 'revision',
-        surahId: 1,
-        fromAyah: 1,
-        toAyah: 7,
+        range: (surahId: 1, fromAyah: 1, toSurahId: 1, toAyah: 7),
         gradingRequired: false,
       );
       expect(initialQueue.lifecycle, 'active');
@@ -183,6 +182,9 @@ void main() {
       addTearDown(studentSpySub.cancel);
 
       // ── Approval-required opt-out: pending → declined ─────────────────────
+      // The fixed header can cover queue actions on a short screen.
+      await tester.ensureVisible(find.bySemanticsLabel('الاعتذار عن الدور'));
+      await tester.pump();
       await tester.tap(find.bySemanticsLabel('الاعتذار عن الدور'));
       await tester.pumpAndSettle();
       await _waitFor(
@@ -238,6 +240,9 @@ void main() {
       expect(find.bySemanticsLabel('الاعتذار عن الدور'), findsOneWidget);
 
       // ── Approval-required opt-out: approved ───────────────────────────────
+      // The fixed header can cover queue actions on a short screen.
+      await tester.ensureVisible(find.bySemanticsLabel('الاعتذار عن الدور'));
+      await tester.pump();
       await tester.tap(find.bySemanticsLabel('الاعتذار عن الدور'));
       await tester.pumpAndSettle();
       await _waitFor(
@@ -351,9 +356,7 @@ void main() {
         sessionId: teacher.sessionId,
         liveSessionId: liveSessionId,
         roundType: 'revision',
-        surahId: 1,
-        fromAyah: 1,
-        toAyah: 7,
+        range: (surahId: 1, fromAyah: 1, toSurahId: 1, toAyah: 7),
         gradingRequired: false,
         expectedVersion: studentQueue.state.queue!.version,
       );
@@ -381,6 +384,9 @@ void main() {
           .where((e) => e.type == 'queue.entry_updated')
           .length;
 
+      // The fixed header can cover queue actions on a short screen.
+      await tester.ensureVisible(find.bySemanticsLabel('الاعتذار عن الدور'));
+      await tester.pump();
       await tester.tap(find.bySemanticsLabel('الاعتذار عن الدور'));
       await tester.pumpAndSettle();
 
@@ -472,7 +478,7 @@ Widget _studentApp({
   final room = SessionRoomController(
     sessionApi,
     credentials,
-    const _NoopMediaSession(),
+    _NoopMediaSession(),
     realtime: realtime,
     isModerator: false,
     queue: queue,
@@ -486,7 +492,7 @@ Widget _studentApp({
       sessionRoomControllerProvider(liveSessionId).overrideWith((_) => room),
       queueControllerProvider(liveSessionId).overrideWith((_) => queue),
     ],
-    child: MaterialApp(
+    child: HalaqatyTestApp(
       home: Directionality(
         textDirection: TextDirection.rtl,
         child: SessionRoomScreen(
@@ -499,7 +505,11 @@ Widget _studentApp({
 }
 
 class _NoopMediaSession implements MediaSession {
-  const _NoopMediaSession();
+  @override
+  final ValueNotifier<bool> microphoneEnabled = ValueNotifier(false);
+
+  @override
+  final ValueNotifier<bool> connected = ValueNotifier(false);
 
   @override
   Future<void> connect(MediaConnection connection) async {}

@@ -3,18 +3,24 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:halaqaty_mobile/core/design/halaqaty_components.dart';
 import 'package:halaqaty_mobile/features/attendance/application/attendance_controller.dart';
 import 'package:halaqaty_mobile/features/attendance/data/attendance_api_client.dart';
+import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
+import 'package:halaqaty_mobile/features/progress/presentation/progress_labels.dart';
 
 class AttendanceScreen extends ConsumerStatefulWidget {
   const AttendanceScreen({
     super.key,
     required this.sessionId,
     this.canCorrect = false,
-    this.participantNames = const {},
+    this.startedAt,
   });
 
   final String sessionId;
+
+  /// For current staff, who may correct everyone's attendance but their own.
   final bool canCorrect;
-  final Map<String, String> participantNames;
+
+  /// When the session started, if the caller knows.
+  final DateTime? startedAt;
 
   @override
   ConsumerState<AttendanceScreen> createState() => _AttendanceScreenState();
@@ -64,6 +70,15 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
         _ => ListView(
             padding: const EdgeInsets.all(16),
             children: [
+              if (widget.startedAt case final startedAt?)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Text(
+                    watchMyProgressLabels(context, ref).dateTime(startedAt),
+                    key: const Key('attendanceSessionDate'),
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                ),
               for (var index = 0; index < state.records.length; index++)
                 _attendanceCard(
                   context,
@@ -92,38 +107,26 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
     AttendanceState state,
     bool rtl,
   ) {
-    final memberName = widget.participantNames[record.userId];
-    final name = memberName == null || memberName.isEmpty
+    final name = record.displayName.isEmpty
         ? (rtl ? 'العضو ${index + 1}' : 'Member ${index + 1}')
-        : memberName;
-    final scheme = Theme.of(context).colorScheme;
+        : record.displayName;
+    final canCorrect = widget.canCorrect &&
+        record.userId !=
+            ref.watch(authControllerProvider.select((auth) => auth.user?.id));
     return Card(
       key: Key('attendance-${record.userId}'),
       child: ListTile(
-        leading: CircleAvatar(
-          backgroundColor: (scheme.brightness == Brightness.dark
-              ? scheme.primaryContainer
-              : scheme.secondaryContainer),
-          foregroundColor: (scheme.brightness == Brightness.dark
-              ? scheme.primary
-              : scheme.onSecondaryContainer),
-          child: Icon(Icons.person_outline,
-              color: (scheme.brightness == Brightness.dark
-                  ? scheme.primary
-                  : scheme.onSecondaryContainer)),
-        ),
+        leading: const HalaqatyBadge.icon(Icons.person_outline),
         title: Text(name),
         subtitle: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(_statusLabel(record.status, rtl)),
+            Text(attendanceStatusLabel(record.status, rtl)),
             if (record.correction case final correction?)
-              Text(rtl
-                  ? 'تم التصحيح: ${correction.reason}'
-                  : 'Corrected: ${correction.reason}'),
+              Text(_correctionLabel(correction.reason, rtl)),
           ],
         ),
-        trailing: widget.canCorrect
+        trailing: canCorrect
             ? IconButton(
                 key: Key('attendanceCorrect-${record.userId}'),
                 tooltip:
@@ -143,75 +146,107 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
     AttendanceRecord record,
     bool rtl,
   ) async {
-    final reason = TextEditingController();
-    var status = record.status;
-    try {
-      final result = await showDialog<(AttendanceStatus, String)?>(
-        context: context,
-        builder: (context) => StatefulBuilder(
-          builder: (context, setDialogState) => AlertDialog(
-            title: Text(rtl ? 'تصحيح الحضور' : 'Correct attendance'),
-            content: Column(mainAxisSize: MainAxisSize.min, children: [
-              DropdownButton<AttendanceStatus>(
-                key: const Key('attendanceStatus'),
-                value: status,
-                isExpanded: true,
-                items: [
-                  for (final value in AttendanceStatus.values)
-                    DropdownMenuItem(
-                      value: value,
-                      child: Text(_statusLabel(value, rtl)),
-                    ),
-                ],
-                onChanged: (value) {
-                  if (value != null) setDialogState(() => status = value);
-                },
-              ),
-              TextField(
-                key: const Key('attendanceReason'),
-                controller: reason,
-                maxLength: 1000,
-                maxLines: 3,
-                onChanged: (_) => setDialogState(() {}),
-                decoration: InputDecoration(
-                  labelText: rtl ? 'سبب التصحيح' : 'Reason for correction',
-                ),
-              ),
-            ]),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.of(context).pop(),
-                child: Text(rtl ? 'إلغاء' : 'Cancel'),
-              ),
-              FilledButton(
-                key: const Key('attendanceSaveCorrection'),
-                onPressed: reason.text.trim().isEmpty
-                    ? null
-                    : () => Navigator.of(context).pop((status, reason.text)),
-                child: Text(rtl ? 'حفظ' : 'Save'),
-              ),
-            ],
-          ),
-        ),
-      );
-      if (result != null && mounted) {
-        await ref.read(attendanceControllerProvider(_args).notifier).correct(
-              userId: record.userId,
-              status: result.$1,
-              reason: result.$2,
-            );
-      }
-    } finally {
-      reason.dispose();
-    }
+    final correction = await showDialog<(AttendanceStatus, String)>(
+      context: context,
+      builder: (_) => _CorrectionDialog(initialStatus: record.status, rtl: rtl),
+    );
+    if (correction == null || !mounted) return;
+    await ref.read(attendanceControllerProvider(_args).notifier).correct(
+          userId: record.userId,
+          status: correction.$1,
+          reason: correction.$2,
+        );
   }
 }
 
-String _statusLabel(AttendanceStatus status, bool rtl) => switch (status) {
+/// Closes with the corrected status and its reason, or with nothing.
+class _CorrectionDialog extends StatefulWidget {
+  const _CorrectionDialog({required this.initialStatus, required this.rtl});
+
+  final AttendanceStatus initialStatus;
+  final bool rtl;
+
+  @override
+  State<_CorrectionDialog> createState() => _CorrectionDialogState();
+}
+
+class _CorrectionDialogState extends State<_CorrectionDialog> {
+  // Owned here because the field still builds while the dialog closes.
+  final _reason = TextEditingController();
+  late var _status = widget.initialStatus;
+
+  @override
+  void dispose() {
+    _reason.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final rtl = widget.rtl;
+    return AlertDialog(
+      scrollable: true,
+      title: Text(rtl ? 'تصحيح الحضور' : 'Correct attendance'),
+      content: Column(mainAxisSize: MainAxisSize.min, children: [
+        DropdownButton<AttendanceStatus>(
+          key: const Key('attendanceStatus'),
+          value: _status,
+          isExpanded: true,
+          items: [
+            for (final value in AttendanceStatus.values)
+              DropdownMenuItem(
+                value: value,
+                child: Text(attendanceStatusLabel(value, rtl)),
+              ),
+          ],
+          onChanged: (value) {
+            if (value != null) setState(() => _status = value);
+          },
+        ),
+        TextField(
+          key: const Key('attendanceReason'),
+          controller: _reason,
+          maxLength: 1000,
+          maxLines: 3,
+          onChanged: (_) => setState(() {}),
+          decoration: InputDecoration(
+            labelText: rtl ? 'سبب التصحيح' : 'Reason for correction',
+          ),
+        ),
+      ]),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text(rtl ? 'إلغاء' : 'Cancel'),
+        ),
+        FilledButton(
+          key: const Key('attendanceSaveCorrection'),
+          onPressed: _reason.text.trim().isEmpty
+              ? null
+              : () => Navigator.of(context).pop((_status, _reason.text)),
+          child: Text(rtl ? 'حفظ' : 'Save'),
+        ),
+      ],
+    );
+  }
+}
+
+/// Localized name of an attendance status.
+String attendanceStatusLabel(AttendanceStatus status, bool rtl) =>
+    switch (status) {
       AttendanceStatus.present => rtl ? 'حاضر' : 'Present',
       AttendanceStatus.late => rtl ? 'متأخر' : 'Late',
       AttendanceStatus.absent => rtl ? 'غائب' : 'Absent',
       AttendanceStatus.excused => rtl ? 'بعذر' : 'Excused',
+    };
+
+/// An excuse decision corrects attendance with a code in place of a typed
+/// reason.
+String _correctionLabel(String reason, bool rtl) => switch (reason) {
+      'excuse_approved' => rtl ? 'قُبل عذر الطالب' : 'Excuse accepted',
+      'excuse_withdrawn' =>
+        rtl ? 'لم يعد العذر مقبولًا' : 'Excuse no longer accepted',
+      _ => rtl ? 'تم التصحيح: $reason' : 'Corrected: $reason',
     };
 
 String _errorLabel(AttendanceFailure? failure, bool rtl) => switch (failure) {

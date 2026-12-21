@@ -8,7 +8,11 @@ import 'package:halaqaty_mobile/core/design/halaqaty_components.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 import 'package:halaqaty_mobile/features/profile/application/profile_controller.dart';
 import 'package:halaqaty_mobile/features/profile/data/profile_api_client.dart';
+import 'package:halaqaty_mobile/features/profile/presentation/data_sources_screen.dart';
 import 'package:halaqaty_mobile/features/profile/presentation/profile_screen.dart';
+import '../../helpers/floating_menu.dart';
+import '../../helpers/halaqaty_test_app.dart';
+import '../../helpers/small_phone.dart';
 import '../../helpers/stub_auth_notifier.dart';
 
 class _StubProfileNotifier extends StateNotifier<ProfileState>
@@ -37,11 +41,8 @@ class _StubProfileNotifier extends StateNotifier<ProfileState>
 
   final String _preferredLanguage;
   final String _timezone;
-  AccountDeletionOutcome? deletionOutcome;
-  String? lastDeletionPassword;
 
   bool updateCalled = false;
-  bool deleteCalled = false;
   int loadCalls = 0;
   UpdateProfileRequest? lastRequest;
 
@@ -97,14 +98,6 @@ class _StubProfileNotifier extends StateNotifier<ProfileState>
     return true;
   }
 
-  @override
-  Future<AccountDeletionOutcome?> deleteAccount(
-      {required String password}) async {
-    deleteCalled = true;
-    lastDeletionPassword = password;
-    return deletionOutcome;
-  }
-
   static ProfileUser _profile(String preferredLanguage, String timezone) =>
       ProfileUser(
         id: 'user-1',
@@ -132,12 +125,6 @@ class _RecordingAuthNotifier extends StubAuthNotifier {
         );
 
   bool logoutCalled = false;
-  bool closedCleanupCalled = false;
-
-  @override
-  Future<void> clearClosedAccountSession(String sessionId) async {
-    closedCleanupCalled = true;
-  }
 
   @override
   Future<void> logout() async {
@@ -145,7 +132,8 @@ class _RecordingAuthNotifier extends StubAuthNotifier {
   }
 }
 
-Widget _buildScreen(_StubProfileNotifier stub, {StubAuthNotifier? auth}) {
+Widget _buildScreen(_StubProfileNotifier stub,
+    {StubAuthNotifier? auth, TransitionBuilder? builder}) {
   return ProviderScope(
     overrides: [
       profileControllerProvider.overrideWith((_) => stub),
@@ -161,7 +149,7 @@ Widget _buildScreen(_StubProfileNotifier stub, {StubAuthNotifier? auth}) {
             )),
       ),
     ],
-    child: const MaterialApp(home: ProfileScreen()),
+    child: HalaqatyTestApp(builder: builder, home: const ProfileScreen()),
   );
 }
 
@@ -208,6 +196,23 @@ TextField _field(WidgetTester tester, Key key) => tester.widget<TextField>(
     );
 
 void main() {
+  for (final direction in TextDirection.values) {
+    testWidgets('data sources fit 200% text (${direction.name})',
+        (tester) async {
+      await tester.binding.setSurfaceSize(const Size(320, 640));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(MaterialApp(
+        home: MediaQuery(
+          data: const MediaQueryData(textScaler: TextScaler.linear(2)),
+          child: Directionality(
+              textDirection: direction, child: const DataSourcesScreen()),
+        ),
+      ));
+
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   group('ProfileScreen form behavior', () {
     testWidgets('shows a profile summary before editable fields',
         (tester) async {
@@ -264,6 +269,25 @@ void main() {
       expect(stub.updateCalled, isFalse);
     });
 
+    testWidgets('a refused save shows the first field to complete',
+        (tester) async {
+      await tester.pumpWidget(_buildScreen(_StubProfileNotifier()));
+      await tester.pump();
+      final fullName = find.byKey(const Key('profileFullNameField'));
+      await tester.ensureVisible(fullName);
+      await tester.enterText(fullName, '');
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byKey(const Key('profileSaveButton')));
+      await tester.pumpAndSettle();
+      expect(fullName.hitTestable(), findsNothing);
+
+      await tester.tap(find.byKey(const Key('profileSaveButton')));
+      await tester.pumpAndSettle();
+
+      expect(fullName.hitTestable(), findsOneWidget);
+      expect(find.text('Full name is required').hitTestable(), findsOneWidget);
+    });
+
     testWidgets('maps server error.fields into field-level messages',
         (tester) async {
       final stub = _StubProfileNotifier(
@@ -317,10 +341,7 @@ void main() {
       );
       await tester.pump();
 
-      expect(
-        _field(tester, const Key('profileTimezoneField')).controller?.text,
-        'Africa/Cairo',
-      );
+      expect(menuValue(tester, 'Time zone'), startsWith('Cairo · UTC+'));
     });
 
     testWidgets(
@@ -329,10 +350,7 @@ void main() {
       await tester.pumpWidget(_buildScreen(_StubProfileNotifier()));
       await tester.pump();
 
-      expect(
-        _field(tester, const Key('profileTimezoneField')).controller?.text,
-        'UTC',
-      );
+      expect(menuValue(tester, 'Time zone'), 'Universal time');
     });
 
     testWidgets('an edited timezone is saved with the profile request',
@@ -341,38 +359,13 @@ void main() {
       await tester.pumpWidget(_buildScreen(stub));
       await tester.pump();
 
-      await tester.enterText(
-        find.byKey(const Key('profileTimezoneField')),
-        'Europe/Berlin',
-      );
+      await searchInMenu(tester, 'Time zone', 'berlin', 'Berlin');
       await tester.ensureVisible(find.byKey(const Key('profileSaveButton')));
       await tester.tap(find.byKey(const Key('profileSaveButton')));
       await tester.pumpAndSettle();
 
       expect(stub.updateCalled, isTrue);
       expect(stub.lastRequest?.timezone, 'Europe/Berlin');
-    });
-
-    testWidgets(
-        'an invalid timezone shows a validation message and blocks '
-        'the save', (tester) async {
-      final stub = _StubProfileNotifier();
-      await tester.pumpWidget(_buildScreen(stub));
-      await tester.pump();
-
-      await tester.enterText(
-        find.byKey(const Key('profileTimezoneField')),
-        'nowhere',
-      );
-      await tester.ensureVisible(find.byKey(const Key('profileSaveButton')));
-      await tester.tap(find.byKey(const Key('profileSaveButton')));
-      await tester.pump();
-
-      expect(
-        find.text('Enter a valid time zone, e.g. Africa/Cairo'),
-        findsOneWidget,
-      );
-      expect(stub.updateCalled, isFalse);
     });
 
     testWidgets('a server-side timezone rejection maps to the field',
@@ -388,6 +381,45 @@ void main() {
       await tester.pump();
 
       expect(find.text('unknown IANA timezone'), findsOneWidget);
+    });
+  });
+
+  group('changing the language alone', () {
+    testWidgets('saves only the language and keeps unsaved edits',
+        (tester) async {
+      final stub = _StubProfileNotifier();
+      await tester.pumpWidget(_buildLocalizedScreen(stub));
+      await tester.pump();
+      await tester.enterText(find.byKey(const Key('profileCountryField')), '');
+      await tester.enterText(
+          find.byKey(const Key('profileFullNameField')), 'Ali Hassan');
+      await tester.pumpAndSettle();
+
+      await chooseInMenu(tester, 'اللغة المفضلة', 'English');
+
+      expect(stub.lastRequest?.toJson(), {'preferred_language': 'en'});
+      expect(Directionality.of(tester.element(find.byType(ProfileScreen))),
+          TextDirection.ltr);
+      expect(find.text('Language changed to English.'), findsOneWidget);
+      expect(menuValue(tester, 'Preferred Language'), 'English');
+      expect(_field(tester, const Key('profileFullNameField')).controller?.text,
+          'Ali Hassan');
+      expect(find.text('Country is required'), findsNothing);
+    });
+
+    testWidgets('a failure returns to the old language and says so once',
+        (tester) async {
+      final stub = _StubProfileNotifier(saveErrorMessage: 'offline');
+      await tester.pumpWidget(_buildLocalizedScreen(stub));
+      await tester.pump();
+
+      await chooseInMenu(tester, 'اللغة المفضلة', 'English');
+
+      expect(menuValue(tester, 'اللغة المفضلة'), 'العربية');
+      expect(find.text('تعذر تغيير اللغة. حاول مرة أخرى.'), findsOneWidget);
+      expect(find.text('offline'), findsNothing);
+      expect(Directionality.of(tester.element(find.byType(ProfileScreen))),
+          TextDirection.rtl);
     });
   });
 
@@ -649,7 +681,6 @@ void main() {
 
       for (final label in [
         'Appearance',
-        'Notifications',
         'Help & support',
         'Privacy & security',
       ]) {
@@ -699,127 +730,37 @@ void main() {
       );
     });
 
-    testWidgets('avatar upload stays omitted and account deletion is explicit',
+    testWidgets('avatar upload stays omitted and closing is a neutral entry',
         (tester) async {
       await tester.pumpWidget(_buildScreen(_StubProfileNotifier()));
       await tester.pump();
 
       expect(find.text('Change photo'), findsNothing);
       expect(find.text('تغيير الصورة'), findsNothing);
-      expect(find.byKey(const Key('deleteAccountTile')), findsOneWidget);
-      expect(find.text('Delete account'), findsOneWidget);
-      expect(find.text('حذف الحساب'), findsNothing);
+      final label = find.descendant(
+          of: find.byKey(const Key('deleteAccountTile')),
+          matching: find.text('Deactivate or delete account'));
+      expect(label, findsOneWidget);
+      expect(tester.widget<Text>(label).style?.color, isNull);
     });
 
-    testWidgets('canceling account deletion does not call the controller',
-        (tester) async {
-      final stub = _StubProfileNotifier();
-      await tester.pumpWidget(_buildScreen(stub));
-      await tester.pump();
-      await tester.ensureVisible(find.byKey(const Key('deleteAccountTile')));
-      await tester.tap(find.byKey(const Key('deleteAccountTile')));
-      await tester.pumpAndSettle();
-      expect(find.text('Permanently delete account?'), findsOneWidget);
-      await tester.tap(find.text('Cancel'));
-      await tester.pumpAndSettle();
-      expect(stub.deleteCalled, isFalse);
-    });
+    for (final direction in TextDirection.values) {
+      testWidgets('entries and form fit 320dp at 200% text (${direction.name})',
+          (tester) async {
+        await useSmallPhone(tester);
+        await tester.pumpWidget(_buildScreen(_StubProfileNotifier(),
+            builder: largeText(direction)));
+        await tester.pump();
 
-    testWidgets('confirmed deletion passes password and explains pending state',
-        (tester) async {
-      final stub = _StubProfileNotifier()
-        ..deletionOutcome = AccountDeletionOutcome.pending;
-      final auth = _RecordingAuthNotifier();
-      await tester.pumpWidget(_buildLocalizedScreen(stub, auth: auth));
-      await tester.pump();
-      await tester.ensureVisible(find.byKey(const Key('deleteAccountTile')));
-      await tester.tap(find.byKey(const Key('deleteAccountTile')));
-      await tester.pumpAndSettle();
-      await tester.enterText(find.byType(TextField).last, 'password123');
-      final confirmButton = find.widgetWithText(FilledButton, 'حذف الحساب');
-      final colorScheme = Theme.of(tester.element(confirmButton));
-      expect(
-        tester
-            .widget<FilledButton>(confirmButton)
-            .style
-            ?.backgroundColor
-            ?.resolve({}),
-        colorScheme.colorScheme.error,
-      );
-      await tester.tap(confirmButton);
-      await tester.pumpAndSettle();
-
-      expect(stub.deleteCalled, isTrue);
-      expect(stub.lastDeletionPassword, 'password123');
-      expect(auth.closedCleanupCalled, isTrue);
-      expect(find.text('تم إغلاق الحساب، وسيُحذف تسجيل الدخول بأمان قريباً.'),
-          findsOneWidget);
-    });
-
-    testWidgets('completed deletion shows the English confirmation in LTR',
-        (tester) async {
-      final stub = _StubProfileNotifier(preferredLanguage: 'en')
-        ..deletionOutcome = AccountDeletionOutcome.complete;
-      await tester.pumpWidget(
-        _buildLocalizedScreen(stub, platformLocale: const Locale('en')),
-      );
-      await tester.pump();
-      await tester.ensureVisible(find.byKey(const Key('deleteAccountTile')));
-      await tester.tap(find.byKey(const Key('deleteAccountTile')));
-      await tester.pumpAndSettle();
-      await tester.enterText(find.byType(TextField).last, 'password123');
-      await tester.tap(find.widgetWithText(FilledButton, 'Delete account'));
-      await tester.pumpAndSettle();
-
-      expect(stub.lastDeletionPassword, 'password123');
-      expect(find.text('Account deleted.'), findsOneWidget);
-    });
-
-    testWidgets('delete account action uses the shared destructive theme role',
-        (tester) async {
-      await tester.pumpWidget(_buildScreen(_StubProfileNotifier()));
-      await tester.pump();
-      final context =
-          tester.element(find.byKey(const Key('deleteAccountTile')));
-      final errorColor = Theme.of(context).colorScheme.error;
-
-      expect(
-        tester
-            .widget<Icon>(find.descendant(
-              of: find.byKey(const Key('deleteAccountTile')),
-              matching: find.byIcon(Icons.delete_outline),
-            ))
-            .color,
-        errorColor,
-      );
-      expect(
-        tester.widget<Text>(find.text('Delete account')).style?.color,
-        errorColor,
-      );
-    });
-
-    testWidgets('large text on a compact width keeps the form usable',
-        (tester) async {
-      tester.view.physicalSize = const Size(320, 720);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
-
-      await tester.pumpWidget(
-        MediaQuery(
-          data: const MediaQueryData(textScaler: TextScaler.linear(2)),
-          child: _buildScreen(_StubProfileNotifier()),
-        ),
-      );
-      await tester.pump();
-
-      // Overflow throws in the test framework; reaching the save action and
-      // completing a save proves the layout survives 200% text at 320dp.
-      await tester.ensureVisible(find.byKey(const Key('profileSaveButton')));
-      await tester.tap(find.byKey(const Key('profileSaveButton')));
-      await tester.pumpAndSettle();
-
-      expect(find.byKey(const Key('profileSaveSuccess')), findsOneWidget);
-    });
+        for (final entry in [
+          'profileProgressEntry',
+          'profileFormerCirclesEntry',
+        ]) {
+          await expectReachable(tester, find.byKey(Key(entry)));
+        }
+        await tapReachable(tester, find.byKey(const Key('profileSaveButton')));
+        expect(find.byKey(const Key('profileSaveSuccess')), findsOneWidget);
+      });
+    }
   });
 }

@@ -1,6 +1,6 @@
 # ADR-005: Feature Flag Strategy
 
-**Status:** Accepted  
+**Status:** Accepted; implementation deferred until the first feature that needs a flag ([ADR-032](ADR-032-defer-feature-flags.md), 2026-12-20). Per-tier logic withdrawn ([ADR-036](ADR-036-non-profit-funding.md), 2026-12-20)  
 **Date:** 2026-04-26  
 **Deciders:** Karim (product owner)
 
@@ -78,7 +78,7 @@ flowchart LR
     style UI3 fill:#e8f5e9,stroke:#4CAF50
 ```
 
-**Per-tier logic (post-MVP):**
+**Per-tier logic (withdrawn by ADR-036; kept as history):**
 When video is enabled globally (`FEATURE_VIDEO_ENABLED=true`), the endpoint returns `video: true` only for Pro and Institution tier users. Free users get `video: false` regardless of the global flag.
 
 ---

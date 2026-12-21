@@ -5,11 +5,21 @@ import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 import 'package:halaqaty_mobile/features/auth/presentation/role_guard.dart';
 import 'package:halaqaty_mobile/features/circles/data/circle_api_client.dart';
 import 'package:integration_test/integration_test.dart';
+import '../test/helpers/halaqaty_test_app.dart';
 
 class _IntegrationAuthNotifier extends StateNotifier<AuthState>
     implements AuthController {
   @override
   void updateTimezone(String timezone) {}
+
+  @override
+  Future<void> restoreAccount() async {}
+
+  @override
+  Future<void> finishAccountReturn() async {}
+
+  @override
+  Future<void> leaveAccountReturn() async {}
 
   _IntegrationAuthNotifier({required AuthStatus status})
       : super(AuthState(status: status));
@@ -51,7 +61,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [authControllerProvider.overrideWith((_) => authNotifier)],
-        child: MaterialApp(
+        child: HalaqatyTestApp(
           home: RoleGuard(
             allowedRoles: const {CircleRole.teacher, CircleRole.supervisor},
             currentRole: CircleRole.student,
@@ -79,7 +89,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [authControllerProvider.overrideWith((_) => authNotifier)],
-        child: MaterialApp(
+        child: HalaqatyTestApp(
           home: RoleGuard(
             allowedRoles: const {CircleRole.teacher, CircleRole.supervisor},
             currentRole: CircleRole.teacher,

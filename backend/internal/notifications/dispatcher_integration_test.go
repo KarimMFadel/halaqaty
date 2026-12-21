@@ -124,7 +124,7 @@ func TestQuietSuppressionPreservesAcceptedDeviceAndTerminatesRetry(t *testing.T)
 	}
 }
 
-func TestManagerDeletionNoticeFCMFailureDoesNotRollbackClosure(t *testing.T) {
+func TestAccountClosureNoticeFCMFailureDoesNotRollbackClosure(t *testing.T) {
 	pool := newIsolatedDispatchPool(t)
 	ctx := context.Background()
 	manager := createNotificationTestUser(t, ctx, pool)
@@ -148,11 +148,11 @@ func TestManagerDeletionNoticeFCMFailureDoesNotRollbackClosure(t *testing.T) {
 	noticeRepo := notifications.NewRepository(pool)
 	disableQuietHours(t, ctx, noticeRepo, supervisor)
 	authRepo := auth.NewSessionRepository(pool)
-	authRepo.SetManagerNoticeProjector(notifications.ProjectManagerDeletionNotice)
+	authRepo.EnableStaffClosure(notifications.ProjectAccountClosureNotice)
 	if err := authRepo.UpsertDeviceToken(ctx, supervisor.String(), "manager-close-token", "android", nil); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := authRepo.CloseManagerAccount(ctx, manager.String(), []auth.SupervisorHandoff{{CircleID: circleID, SupervisorUserID: supervisor}}); err != nil {
+	if _, err := authRepo.CloseAccount(ctx, manager.String(), auth.AccountClosure{Kind: auth.ClosureDeletion, ArchiveCircleIDs: []uuid.UUID{circleID}}); err != nil {
 		t.Fatal(err)
 	}
 	sender := &fakePushSender{err: errors.New("fcm outage")}
@@ -203,7 +203,7 @@ func TestDispatcherDoesNotRetryDeletedRecipient(t *testing.T) {
 	if len(sender.sent) != 1 {
 		t.Fatalf("initial sends = %d, want 1", len(sender.sent))
 	}
-	if _, err := authRepo.CloseStudentAccount(ctx, userID.String()); err != nil {
+	if _, err := authRepo.CloseAccount(ctx, userID.String(), auth.AccountClosure{Kind: auth.ClosureDeactivation}); err != nil {
 		t.Fatal(err)
 	}
 	var tokenCount, attemptCount int
@@ -512,7 +512,7 @@ func TestDispatcherPreferenceSuppressionIsTerminalAndNotReplayed(t *testing.T) {
 }
 
 // T012: quiet hours suppress push at first dispatch in the profile timezone,
-// including the preference-override manager-deletion notice.
+// including the preference-override account-closure notice.
 func TestDispatcherQuietHoursGateSuppressesIncludingOverride(t *testing.T) {
 	pool := newIsolatedDispatchPool(t)
 	ctx := context.Background()

@@ -179,6 +179,15 @@ SET is_currently_present = TRUE, last_joined_at = NOW(), reconnect_count = recon
 WHERE session_id = $1::uuid AND user_id = $2::uuid
 `
 
+// refreshAdmissionQuery restarts the connection grace of someone who asks for a
+// new connection while still recorded as present, so a late departure of their
+// previous connection cannot mark them absent.
+const refreshAdmissionQuery = `
+UPDATE session_participant_presence
+SET last_joined_at = clock_timestamp()
+WHERE session_id = $1::uuid AND user_id = $2::uuid AND is_currently_present
+`
+
 // markPresenceLeftQuery transitions a present participant out; the
 // is_currently_present guard makes duplicate leaves no-ops.
 const markPresenceLeftQuery = `

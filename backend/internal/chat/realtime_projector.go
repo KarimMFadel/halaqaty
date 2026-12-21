@@ -252,7 +252,9 @@ func (p *RealtimeProjector) createDirectMessageNotification(ctx context.Context,
 	if p.notifications == nil || event.RecipientID == nil || event.RecipientID.String() == msg.SenderID.String() || msg.DMRecipientID == nil {
 		return nil
 	}
-	eligible, err := p.dmEligible(ctx, msg.SenderID, *msg.DMRecipientID)
+	// The checker requires an open account for the first person, so the
+	// recipient goes first.
+	eligible, err := p.dmEligible(ctx, *msg.DMRecipientID, msg.SenderID)
 	if err != nil {
 		return fmt.Errorf("check direct notification eligibility: %w", err)
 	}

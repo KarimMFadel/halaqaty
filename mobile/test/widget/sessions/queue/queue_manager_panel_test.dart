@@ -4,7 +4,147 @@ import 'package:halaqaty_mobile/core/theme/halaqaty_theme.dart';
 import 'package:halaqaty_mobile/features/sessions/data/queue_api_client.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/queue/queue_manager_panel.dart';
 
+import '../../progress/progress_test_app.dart';
+
 void main() {
+  group('a student who asked to skip the turn', () {
+    for (final (direction, line, accept, keep) in [
+      (TextDirection.rtl, 'يعتذر عن هذا الدور', 'قبول الاعتذار', 'إبقاء الدور'),
+      (TextDirection.ltr, 'Wants to skip this turn', 'Accept', 'Keep the turn'),
+    ]) {
+      testWidgets('is answered from the row in $direction', (tester) async {
+        final actions = <String>[];
+        await tester.pumpWidget(_panel(
+            direction: direction,
+            queue: _queueState(entryStatus: 'waiting', optOut: 'pending'),
+            actions: actions));
+
+        expect(find.text(line), findsOneWidget);
+        await tester.tap(find.text(accept));
+        await tester.tap(find.text(keep));
+        expect(actions, ['answer entry-1 true', 'answer entry-1 false']);
+      });
+    }
+
+    testWidgets('is announced by name with large targets', (tester) async {
+      final semantics = tester.ensureSemantics();
+      await tester.pumpWidget(_panel(
+          direction: TextDirection.rtl,
+          queue: _queueState(entryStatus: 'waiting', optOut: 'pending'),
+          actions: []));
+      expect(
+          tester
+              .getSemantics(find.bySemanticsLabel('مريم: يعتذر عن هذا الدور'))
+              .flagsCollection
+              .isLiveRegion,
+          isTrue);
+      for (final label in ['قبول اعتذار مريم', 'إبقاء دور مريم']) {
+        final button = find.bySemanticsLabel(label);
+        expect(tester.getSize(button).height, greaterThanOrEqualTo(48));
+      }
+      semantics.dispose();
+    });
+
+    testWidgets('cannot be answered twice or while reconnecting',
+        (tester) async {
+      for (final (isAnswering, status) in [
+        (true, QueueManagerPanelStatus.ready),
+        (false, QueueManagerPanelStatus.reconnecting),
+      ]) {
+        final actions = <String>[];
+        await tester.pumpWidget(_panel(
+            direction: TextDirection.ltr,
+            queue: _queueState(entryStatus: 'waiting', optOut: 'pending'),
+            status: status,
+            isAnsweringOptOut: isAnswering,
+            actions: actions));
+        await tester.tap(find.text('Accept'));
+        await tester.tap(find.text('Keep the turn'));
+        expect(actions, isEmpty);
+      }
+    });
+
+    testWidgets('fits a narrow screen with the largest text', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(320, 3000));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await tester.pumpWidget(_panel(
+          direction: TextDirection.rtl,
+          queue: _queueState(entryStatus: 'waiting', optOut: 'pending'),
+          actions: []));
+      expect(tester.takeException(), isNull);
+    });
+  });
+
+  testWidgets('no request, nothing to answer', (tester) async {
+    await tester.pumpWidget(_panel(
+        direction: TextDirection.ltr,
+        queue: _queueState(entryStatus: 'waiting'),
+        actions: []));
+    expect(find.text('Wants to skip this turn'), findsNothing);
+  });
+
+  group('a manager who was the student of a turn', () {
+    testWidgets('cannot grade it', (tester) async {
+      final actions = <String>[];
+      await tester.pumpWidget(_panel(
+          direction: TextDirection.ltr,
+          currentUserId: 'student-1',
+          queue: _queueState(entryStatus: 'reciting', gradingRequired: true),
+          actions: actions));
+      final complete = find.widgetWithText(FilledButton, 'Complete turn');
+      expect(tester.widget<FilledButton>(complete).onPressed, isNull);
+    });
+
+    testWidgets('cannot correct its grade', (tester) async {
+      await tester.pumpWidget(_panel(
+          direction: TextDirection.ltr,
+          currentUserId: 'student-1',
+          queue: _queueState(entryStatus: 'completed', grade: 'good'),
+          actions: []));
+      expect(find.byIcon(Icons.edit_outlined), findsNothing);
+    });
+
+    testWidgets('can still finish a turn without a grade', (tester) async {
+      final actions = <String>[];
+      await tester.pumpWidget(_panel(
+          direction: TextDirection.ltr,
+          currentUserId: 'student-1',
+          queue: _queueState(entryStatus: 'reciting'),
+          actions: actions));
+      await tester.tap(find.text('Complete turn'));
+      expect(actions, ['complete']);
+    });
+  });
+
+  testWidgets('another manager can correct the grade', (tester) async {
+    final actions = <String>[];
+    await tester.pumpWidget(_panel(
+        direction: TextDirection.ltr,
+        currentUserId: 'teacher-1',
+        queue: _queueState(entryStatus: 'completed', grade: 'good'),
+        actions: actions));
+    await tester.tap(find.byIcon(Icons.edit_outlined));
+    expect(actions, ['correct entry-1']);
+  });
+
+  for (final (status, english, arabic) in [
+    ('completed', 'Completed', 'تمت التلاوة'),
+    ('opted_out', 'Opted out', 'معتذر'),
+  ]) {
+    testWidgets('a $status turn is named in both languages', (tester) async {
+      for (final direction in TextDirection.values) {
+        await tester.pumpWidget(_panel(
+            direction: direction,
+            queue: _queueState(entryStatus: status),
+            actions: []));
+        expect(find.text(direction == TextDirection.rtl ? arabic : english),
+            findsOneWidget);
+      }
+    });
+  }
+
   testWidgets('dark queue positions use the green accent', (tester) async {
     await tester.pumpWidget(_panel(
         direction: TextDirection.ltr,
@@ -56,10 +196,7 @@ void main() {
     }
 
     await tester.tap(find.bySemanticsLabel('إعداد الجولة'));
-    final reorder = find.descendant(
-      of: find.bySemanticsLabel('إعادة ترتيب الدور'),
-      matching: find.byType(OutlinedButton),
-    );
+    final reorder = find.widgetWithText(OutlinedButton, 'إعادة ترتيب الدور');
     expect(tester.widget<OutlinedButton>(reorder).onPressed, isNull);
     await tester.tap(find.bySemanticsLabel('نقل الطالب'));
     await tester.tap(find.bySemanticsLabel('اختيار التالي'));
@@ -176,20 +313,13 @@ void main() {
       actions: <String>[],
     ));
 
+    expect(visibleText('Round 1 · Revision · Al-Baqarah 1–5'), findsOneWidget);
     expect(
-        find.text('Round 1 · Revision · Surah 2 · Ayahs 1–5'), findsOneWidget);
-    expect(
-      find.descendant(
-        of: find.bySemanticsLabel('Start recitation'),
-        matching: find.byType(FilledButton),
-      ),
+      find.widgetWithText(FilledButton, 'Start recitation'),
       findsOneWidget,
     );
     expect(
-      find.descendant(
-        of: find.bySemanticsLabel('Reorder queue'),
-        matching: find.byType(OutlinedButton),
-      ),
+      find.widgetWithText(OutlinedButton, 'Reorder queue'),
       findsOneWidget,
     );
     semantics.dispose();
@@ -241,6 +371,8 @@ Widget _panel({
   required QueueState? queue,
   required List<String> actions,
   QueueManagerPanelStatus status = QueueManagerPanelStatus.ready,
+  String? currentUserId,
+  bool isAnsweringOptOut = false,
 }) =>
     MaterialApp(
       theme: theme,
@@ -250,7 +382,10 @@ Widget _panel({
           body: QueueManagerPanel(
             queue: queue,
             status: status,
+            currentUserId: currentUserId,
             onPrepare: () => actions.add('prepare'),
+            onComplete: () => actions.add('complete'),
+            onCorrect: (id) => actions.add('correct $id'),
             onReorder: () => actions.add('reorder'),
             onMove: () => actions.add('move'),
             onAdvance: () => actions.add('advance'),
@@ -258,6 +393,8 @@ Widget _panel({
             onSkip: () => actions.add('skip'),
             onReset: () => actions.add('reset'),
             onEditPolicy: () => actions.add('policy'),
+            isAnsweringOptOut: isAnsweringOptOut,
+            onAnswerOptOut: (id, approve) => actions.add('answer $id $approve'),
           ),
         ),
       ),
@@ -265,9 +402,11 @@ Widget _panel({
 
 QueueState _queueState({
   required String entryStatus,
+  String? optOut,
   String? grade,
   String lifecycle = 'active',
   List<Map<String, dynamic>> preorder = const [],
+  bool gradingRequired = false,
 }) =>
     QueueState.fromJson({
       'session_id': 'session-1',
@@ -278,7 +417,7 @@ QueueState _queueState({
       'surah_id': 2,
       'from_ayah': 1,
       'to_ayah': 5,
-      'grading_required': false,
+      'grading_required': gradingRequired,
       'selected_entry_id':
           entryStatus == 'reciting' || entryStatus == 'selected'
               ? 'entry-1'
@@ -301,6 +440,8 @@ QueueState _queueState({
           'position': 1,
           'status': entryStatus,
           'grade': grade,
+          if (optOut != null)
+            'opt_out_request': {'id': 'request-1', 'status': optOut},
           'version': 1,
         },
       ],

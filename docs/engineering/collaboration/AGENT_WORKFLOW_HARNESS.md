@@ -28,7 +28,7 @@ Superpowers is installed in the coding harness, not vendored into this repositor
 - Ponytail is installed per harness. OpenCode and GitHub Copilot use their own Ponytail configuration; Codex uses its Codex plugin. If a Ponytail command or skill is unavailable, apply the Ponytail rules manually and report the fallback.
 - OpenCode role definitions live under `.opencode/agents/`; GitHub Copilot role definitions live under `.github/agents/`.
 - In Codex, use a callable matching role agent when available. Otherwise read the matching `.github/agents/<role>.agent.md` and apply it as the role brief for inline work or a bounded subagent.
-- OpenCode project guards live under `.opencode/skills/`; GitHub Copilot project guards live under `.github/skills/`.
+- Shared project guards live under `.agents/skills/`.
 - If a project guard is not registered as a callable skill, read its repository `SKILL.md` and apply its checklist manually. Report the fallback accurately instead of claiming the skill was invoked.
 - If Superpowers is unavailable, preserve the equivalent discipline directly: test first, investigate failures before fixes, delegate only bounded independent work, use the Tech Lead review gate, and run fresh verification before completion.
 - If multi-agent support is unavailable, execute inline with the appropriate role instructions. Never block compliant work merely because optional delegation tooling is missing.
@@ -66,7 +66,7 @@ Ponytail is a restraint layer, not an authority layer. If Ponytail suggests skip
 |---|---|---|---|
 | Pre-flight | Approved `FEATURES.md`, frozen decision register, journey, constitution | `team-leader` only unless a domain concern exists | No Superpowers planning artifact |
 | `specify` | `/speckit.specify` | Team Leader coordinates; domain agents give bounded feasibility input | Do not run Superpowers `brainstorming` to create a parallel feature spec |
-| `clarify` | `/speckit.clarify` | Only agents needed for unresolved questions | Batch related questions; do not ask every agent the same question |
+| `clarify` | `/speckit.clarify` | Only agents needed for unresolved questions | Ask material business decisions one at a time; consolidate cross-domain clarification |
 | `checklist` | `/speckit.checklist` | Spec-Kit checklist agent; Tech Lead only for material security/quality gaps | No implementation review yet |
 | `plan` | `/speckit.plan` | Architect leads; Go, Flutter, DB, DevOps, or SRE agents join only for affected areas | Do not run Superpowers `writing-plans`; `plan.md` is canonical |
 | `tasks` | `/speckit.tasks` | Team Leader sequences ownership and dependencies | Do not generate a second task list |
@@ -84,6 +84,8 @@ For an approved Spec-Kit feature, this file explicitly scopes Superpowers planni
 - Superpowers may still require a tiny operational brief for agent dispatch. That brief contains task-local context only and is not a new project plan.
 
 ## 4. Agent Routing
+
+For a reusable cross-model review and implementation prompt, see [Shared Agent Handoff](SHARED_AGENT_HANDOFF.md).
 
 Use the smallest sufficient team:
 
@@ -105,7 +107,7 @@ Rules:
 - Collaboration means the responsible agents can be consulted; it does not require all agents to run in every phase.
 - One task has one owner. Never dispatch two agents to edit the same files concurrently.
 - The Team Leader coordinates but does not reimplement domain work.
-- The Tech Lead is the reviewer used by the Superpowers review procedure; do not add a duplicate generic reviewer for the same diff.
+- Use one author and one independent Tech Lead reviewer per coherent batch. The reviewer checks the diff against acceptance criteria and evidence; fixes are rechecked. Do not add a duplicate generic reviewer for the same diff.
 
 ## 5. Skill Composition Without Duplication
 
@@ -162,20 +164,17 @@ Rules:
 
 ### C. Model and reasoning economy
 
-- Use the least expensive model capable of completing the task reliably.
-- Small, exact, one- or two-file mechanical work may use a fast model.
-- Multi-file integration, debugging, security, concurrency, architecture, and final review require stronger reasoning.
-- Do not use a weak model when repeated turns are likely to cost more than one correct stronger-model pass.
-- Do not run an agent solely to restate a result already established by deterministic tools.
-- Route mechanical gate/verification runs through the `gate-runner` subagent (minimal prompt, filtered output) instead of a full role agent; pin a cheaper model to it when the provider allows.
+- Default to GPT-6.3 Astra for coordination, decisions, architecture, and a separate independent Tech Lead review; use GPT-6.1 Terra for implementation, fixes, and file edits. Disclose when a requested model is unavailable rather than silently substituting it.
+- Use deterministic tools for mechanical verification. Do not run an agent solely to restate their results; use a `gate-runner` only when available and useful.
 
 ### D. Questions and communication
 
 - Ask only questions that materially change scope, architecture, contracts, security, or user-visible behavior.
-- Batch questions that share one decision context, while keeping the final request concise.
+- Resolve routine technical choices within approved scope and continue. For MVP choices, prefer the free tier; do not make paid changes without authorization.
+- Escalate material business choices in plain language, one decision at a time, with a recommended option, example, and tradeoff.
 - Do not make every agent ask its own version of the same question; the Team Leader consolidates cross-domain clarification.
 - For material ambiguity or conflict, follow **Resolving Ambiguity and Agent Disagreement** above: show aligned, evidence-backed recommendations together for Karim's acceptance, then surface only unresolved or conflicting questions with each relevant position.
-- Status updates should report only new evidence, decisions, blockers, or completed boundaries.
+- Status updates should report only new evidence, decisions, blockers, or completed boundaries. When pausing, give a three-part standup: **What I did / What I plan to do / What blocked me**. State why work stopped, the blocker owner, relevant specialist advice, and the next action.
 - Agent returns should be compact: status, changed paths, verification command/result, commit if any, and unresolved concerns.
 
 ### E. Tests and reviews
@@ -187,7 +186,7 @@ Rules:
 - Combine final-review fixes into one bounded fix wave when safe instead of starting one agent per finding.
 - A finding is closed only after its implementation and smallest useful regression coverage are present and the affected checks have been rerun. Do not restate an assigned finding as if that completed the fix.
 - Review endpoint changes at all affected boundaries: service behavior, HTTP handler, production router/middleware, response projection, canonical contract, and feature-local contract when present.
-- Before any commit containing Flutter changes, run the complete unit/widget suite (`flutter test test`), integration suite (`flutter test integration_test/`), analyzer, and formatter from `mobile/`. Missing SDK/device/backend prerequisites block the commit and must be reported.
+- For Flutter changes at a coherent development boundary, run relevant unit/widget tests, `flutter analyze`, Dart format, and the integration test files affected by the changed flow. Use one emulator and one integration test process at a time. If the emulator or backend is unavailable, explicitly record the focused run as skipped and continue independent work; never report it as passing. At the final PR/completion gate, run the unfiltered full unit/widget and integration suites and other applicable gates. Rerun gates invalidated by subsequent changes. Honor stricter explicit user or task gates; this does not waive mandatory gates.
 - Keep verbose suite output out of agent context: redirect to a file and grep for failures; report counts and failure lines only.
 - Never claim success from old output; completion evidence must match the current tree.
 
@@ -195,6 +194,7 @@ Rules:
 
 - Treat the Spec-Kit artifacts and Git history as durable state; chat memory is not authoritative.
 - Mark a `tasks.md` item `[X]` only when its named deliverables exist and current evidence supports completion. A skipped environment-dependent test is reported as residual verification risk, never described as a passing test.
+- Sequence by actual dependencies, not task number: for example, T030 may proceed before blocked T018 when it is independent. Leave blocked tasks unchecked and record the exact blocker, owner, unblock action, and retry in existing task status or handoff; revisit them before boundaries. Do not silently postpone mandatory gates or create duplicate logs or competing trackers. Generate broad final-boundary gate tasks through Spec-Kit.
 - When Superpowers subagent-driven development is active, use its plan-specific gitignored ledger and resume from the first incomplete task. Do not create a competing committed plan.
 - After context compaction, inspect the ledger, current task state, `git status`, and `git log` before redispatching work.
 - Preserve user changes and untracked files. Never include unrelated changes in an agent brief, patch, stage, or commit.

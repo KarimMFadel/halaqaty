@@ -1,12 +1,16 @@
 # Future UI Follow-ups
 
 **Status:** Open follow-up inventory
-**Updated:** 2026-09-30
+**Updated:** 2026-12-19
 
-This list records visible differences between the approved screen sample and the
-current product UI. The sample at [screen-samples-a-v2.html](screen-samples-a-v2.html)
-is a visual and interaction reference; it does not authorize fabricated data,
-new API behavior, or changes to approved feature contracts. Product behavior
+> **Re-check before use:** Karim retired the v2 sample on 2026-12-19 as an old
+> design. Confirm that an item is still wanted before starting it. Current
+> references are in [UI_UX_GOVERNANCE.md](UI_UX_GOVERNANCE.md).
+
+This list records visible differences found on 2026-09-30 between the product UI
+and [screen-samples-a-v2.html](screen-samples-a-v2.html), called "the sample"
+below. It does not authorize fabricated data, new API behavior, or changes to
+approved feature contracts. Product behavior
 must be approved and specified before implementation.
 
 ## Home

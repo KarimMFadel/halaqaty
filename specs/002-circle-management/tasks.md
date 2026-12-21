@@ -3,15 +3,18 @@
 ## 2026-11-22 Teacher-consent security remediation
 
 These new tasks are separate from the completed historical F-002 tasks below.
-The current implementation still permits direct teacher assignment; none of
-these remediation tasks is complete until its deliverables and verification exist.
+Reconciled 2026-12-19 against `main`: PR 26 (`182a289`) implemented the
+remediation, and direct teacher assignment is no longer permitted. T080-T084 are
+complete. Still open: T079 (the feature-local OpenAPI has no invitation
+operations), T085 (no Flutter integration test covers named invitations), and
+T086 (no recorded Spec-Kit analysis or manual RBAC/security review by Karim).
 
 - [ ] T079 [US0] Amend ADR-010 and `docs/engineering/architecture/ARCHITECTURE.md` with the durable named-invitation schema, lifecycle and transaction constraints; align feature and canonical OpenAPI through the Spec-Kit workflow.
-- [ ] T080 [US0] Add paired migration and integration tests for pending uniqueness, replacement, rollback and existing-data preservation.
-- [ ] T081 [US1] Remove direct teacher assignment at creation; create the creator as teacher and test compatibility/error behavior.
-- [ ] T082 [US4] Implement recipient-bound send, pending list, replacement, manager revocation and single-use acceptance with atomic authority, archive, capacity and membership rechecks; cover authorization and concurrency races.
-- [ ] T083 [US4] Require accepted invitation for promotion to teacher; preserve self-change and final-teacher safeguards and test creator handoff by another manager.
-- [ ] T084 [US4] Connect the approved F-008 invitation notification handoff at the committed send transition, preserving rollback and replacement semantics.
+- [X] T080 [US0] Add paired migration and integration tests for pending uniqueness, replacement, rollback and existing-data preservation.
+- [X] T081 [US1] Remove direct teacher assignment at creation; create the creator as teacher and test compatibility/error behavior.
+- [X] T082 [US4] Implement recipient-bound send, pending list, replacement, manager revocation and single-use acceptance with atomic authority, archive, capacity and membership rechecks; cover authorization and concurrency races.
+- [X] T083 [US4] Require accepted invitation for promotion to teacher; preserve self-change and final-teacher safeguards and test creator handoff by another manager.
+- [X] T084 [US4] Connect the approved F-008 invitation notification handoff at the committed send transition, preserving rollback and replacement semantics.
 - [ ] T085 [US1] Implement accessible Arabic-first and RTL-aware invitation, acceptance, revocation, role and creation flows with Flutter unit, widget and integration tests.
 - [ ] T086 [US0] Complete contract, fresh/upgrade/rollback migration, Go and Flutter gates, project guards, Spec-Kit cross-artifact analysis and Karim's manual RBAC/security review.
 

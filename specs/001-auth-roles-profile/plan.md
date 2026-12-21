@@ -102,3 +102,143 @@ The original plan above remains the record for US1–US3. This additive design i
 - Test transaction rollback before closure, concurrent deletion/session creation, zero surviving session rows and rejection of every old session ID, rejection at every auth entry point, five-minute boundary and forged clock claims, Firebase timeout and retry, Firebase user-not-found replay, and history/display-name retention without private profile fields. Add a Flutter journey for explicit confirmation, fresh reauthentication, pending/completed result, and credential clearing. Run full gates and Karim's manual deletion/security review before commit/merge.
 
 **Design gate:** ADR, architecture, feature contract, canonical OpenAPI, and the approved deletion decisions are aligned. The student-only tasks are generated below Phase 8 and mapped to US4/FR-014–FR-021. This does not mark implementation complete or reopen original US1–US3 tasks.
+
+## Account-closure amendment (2026-12-20)
+
+**Spec**: US4–US8, FR-014–FR-059. **Design record**: [ADR-035](../../docs/engineering/architecture/adr/ADR-035-account-closure-states-and-circle-transfer.md) (accepted). **Status**: planned, not implemented.
+
+This section replaces the closure, manager, and retry design of the 2026-09-26 amendment above. That text still describes the running code.
+
+### Summary
+
+Closing an account becomes reversible. `users.deleted_at` keeps its current meaning, "access is closed", so the existing guards stay correct. Two new columns separate deactivation, the 30-day wait, and completed erasure. An owner settles circles through a new transfer table or by archiving them in the closing transaction. The existing hourly worker erases due accounts and retries file and Firebase removal.
+
+### Technical context
+
+Go 1.26, PostgreSQL through `pgx`, Firebase Admin SDK, MinIO behind the F-018 storage boundary, Flutter with Riverpod. No new library, service, queue, or feature flag. Scale is the MVP target of 50 concurrent users.
+
+### Constitution check
+
+| Principle | Result |
+|---|---|
+| I Spec-first | Pass. Clarified with Karim on 2026-12-20. |
+| III Stack | Pass. No new dependency. |
+| IV Security | Pass. Firebase proves identity only. PostgreSQL decides state, ownership, and roles. |
+| VI Tests | Pass. Tests come first; migrations run on a fresh schema and an upgraded one. |
+| VII Scope | Pass. One table and a few columns. No job table and no flag mechanism. |
+| Frozen rule on circles at account closure | Pass. Constitution 1.5.0 matches OQ-006. Karim accepted it with ADR-035 on 2026-12-20. |
+
+### Closing transaction
+
+One transaction serves students, staff, and owners. It replaces `CloseStudentAccount` and `CloseManagerAccount`. Steps run in this order:
+
+1. Read the owned active circle IDs without locks. Refuse if the requested archive list differs.
+2. Take the exclusive `circle-archive:` advisory lock for each owned circle, in ID order.
+3. Take the Firebase identity advisory lock, as registration does.
+4. Lock the user row `FOR NO KEY UPDATE`.
+5. Lock the owned circle rows `FOR UPDATE`, in ID order. Read the owned set again under the locks. If it changed, roll back and start again from step 1, at most three times, then return `409`.
+6. Refuse if any owned circle has an active session.
+7. Write the member notices. Archive the circles.
+8. Upgrade the user lock to `FOR UPDATE`. Then refuse if the person is present in an active live session. Cancel pending transfers sent to or by the person.
+9. Set `deleted_at`, and `erase_after` for deletion only. Delete backend sessions. The existing trigger deletes device tokens.
+10. Commit, then emit `circle.archive` for each circle and `account.deactivate` or `account.delete_request` (ADR-012).
+
+**Why this removes the ADR-011 deadlock.** Session start holds the circle row and then locks users `FOR KEY SHARE`. Today closure locks the user `FOR UPDATE` and then waits for the circle, so each waits for the other. `FOR NO KEY UPDATE` does not block `FOR KEY SHARE`, so a start that holds the circle can finish. The strong user lock is taken only when closure already holds every circle it needs. Membership changes lock users before circles, the same order as steps 4 and 5.
+
+**Why presence is checked last.** An admission in someone else's circle can commit between steps 4 and 8. The `FOR UPDATE` lock waits for it, and the check after the lock sees it.
+
+**What can still deadlock.** Two owners who are members of each other's circles can block each other through the notice foreign keys. `pgtx.RetryDeadlock` retries once, and a second failure returns `503` with nothing changed. The `NOWAIT` recipient lock and `ErrManagerClosureBusy` are removed.
+
+### Sign-in and return
+
+- `POST /auth/sessions` uses the revocation-checked identity token and resolves the account itself, because the bearer middleware hides closed accounts.
+- A restore needs `auth_time` later than `deleted_at`. This blocks tokens and devices signed in before the closure and needs no call to Firebase at closure.
+- Deactivated: lock the user `FOR UPDATE`, clear `deleted_at`, and insert the session in one transaction.
+- Waiting for erasure: `403 ERR_ACCOUNT_PENDING_DELETION` with `erase_after`. `POST /auth/reactivation` restores it after confirmation, under the same lock.
+- At or after `erase_after`: `401`, the same answer as for an unknown account.
+- `POST /auth/register` gives the same answers for an account waiting for erasure, `401` for a deactivated one, and never restores either.
+
+### Circle transfer
+
+- `circle_ownership_transfers` is separate from `circle_invitations`. Invitations have no expiry and carry a role. A transfer expires and depends on the current owner.
+- Creating, cancelling, refusing, and accepting lock users in ID order, then the circle, then the transfer row. This is the order invitation acceptance uses.
+- Acceptance sets `circles.teacher_id` and promotes a supervisor in the same transaction. The staff-period trigger records the role change.
+- Validity is checked when a request is read or accepted. A change that breaks it (the recipient is demoted, removed, or closes the account, or the owner changes) also cancels the request in the same transaction, so undoing that change never revives it. No job expires requests. An expired row is marked when it is next replaced.
+- Two notification types are added: `ownership_transfer_requested` and `ownership_transfer_decided`. They cannot be turned off, like `circle_invitation`. A refusal and an acceptance use the same generic text.
+
+### Visibility
+
+Search, authorization, queues, reminders, and notifications already skip closed accounts. Three places do not:
+
+- `listCircleMembersQuery` in `backend/internal/rbac/queries.go`
+- the member set that `countStudents` counts in `backend/internal/rbac/service.go`
+- `snapshotStartRosterQuery` in `backend/internal/attendance/attendance_queries.go`, which adds a closed student to the roster, so they can be marked absent
+
+### Erasure worker
+
+The hourly worker in `backend/cmd/api/main.go` runs three steps. Each takes a bounded page, continues past failures, and is safe to repeat.
+
+1. **Database.** For each due account, one transaction locks the user with `FOR UPDATE SKIP LOCKED`, checks again that erasure is due, and erases every database item in FR-045. It sets `erased_at`. Chat erasure runs through a function that the chat package provides, in the same transaction. The auth package holds no chat SQL.
+2. **Files.** For uploads of erased accounts with `purged_at IS NULL`, delete every stored version of the object, then set `purged_at`. This also covers files of messages deleted earlier.
+3. **Firebase.** Delete the identity where `erased_at` is set and `firebase_uid` is not null. Clear the UID only when Firebase answers "not found", which is normally on the next hourly run.
+
+**Why the UID is cleared late.** The identity digest is removed (FR-058). It stopped a registration that had checked its token just before the identity was deleted. While the UID is still stored, such a request finds the closed account and is refused. An hour later no such request can be running, and a new one fails the Firebase check.
+
+An account is fully erased when all three are done, within two runs if every service works. The worker records the number of overdue accounts, the age of the oldest, and failures by step.
+
+**Critical change.** `listPendingFirebaseDeletionsQuery` currently selects every row with `deleted_at` set. With the new states it would delete the identity of deactivated people. It must select on `erased_at` in the same release as the migration.
+
+The excuse trigger from migration `000026` fires when `deleted_at` is set. The new migration replaces it with one that fires when `erased_at` is set. Migration `000026` itself is not edited.
+
+### Identity after erasure
+
+- Deletion stores the answer to the name question in `users.keep_name`. `GET /auth/me/closure` says whether to ask. The server checks again in the closing transaction and returns `400` if an answer is needed and missing. Restore resets it.
+- Without a kept name, the profile row is deleted. Every history query already uses `LEFT JOIN profiles`. Responses then return null for the person's ID and name, and the app shows "Deleted user" or «مستخدم محذوف». The current `Member` fallback stays for open accounts with no name.
+- Staff progress lists and per-student pages leave out a nameless erased person. Their turns and attendance stay inside each session's history.
+- Circle totals still count their rows.
+- Erasure clears `memorization_progress.notes`, `recitation_queue_entries.teacher_notes`, both note columns of `recitation_grade_changes`, and `attendance_corrections.reason` on that person's own records, unless the name is kept. Nothing they wrote about others changes.
+- Reply previews are read from the original message, so no quoted copy needs erasing. Other people's notifications expire after 30 days, and T126 checks that none holds the person's name.
+- Logs hold user IDs and no names. Backups hold everything until they expire. Both periods are in RC-003.
+
+### Availability gate
+
+Student closure is already live, so it changes in place. Closing with a staff role or owned circles stays refused with `409`, as today, until it is wired in `backend/cmd/api/main.go`. That wiring is the last backend task (T140). It needs the recorded security review, F-008 running in the target environment, and Karim's approval.
+
+### Mobile
+
+- Profile shows one entry, "Deactivate or delete account", leading to two separate choices.
+- The settle screen appears only for owners. It shows each circle with its state and offers "Transfer", "Archive when I close", and "Cancel request".
+- The confirmation screen lists what is erased and what is kept, shows the exact date, and asks for the password. A person who graded others also answers the name question here.
+- Sign-up shows a short notice about the name of a person who teaches.
+- Sign-in handles `ERR_ACCOUNT_PENDING_DELETION` with a restore screen. The app does not clear the identity until the person chooses.
+- The recipient opens a request from the notification or the invitations list and sees both effects before accepting.
+- Flows are verified in Arabic and English, in both directions, with large text and a screen reader. UX and UI briefs need Karim's approval before screens are built.
+
+### Contracts
+
+[`contracts/account-closure.openapi.yaml`](contracts/account-closure.openapi.yaml) is the proposed contract. Each implementation phase merges its own part into `docs/contracts/openapi.yaml` and the F-001 contract, so the canonical contract never describes behavior that does not run. There is no new WebSocket event: `notification.updated` covers the new notices.
+
+### Store rules
+
+Checked on 2026-12-20 against [Apple](https://developer.apple.com/support/offering-account-deletion-in-your-app/) and [Google Play](https://support.google.com/googleplay/android-developer/answer/13327111).
+
+| Rule | How it is met |
+|---|---|
+| Apple: deactivation alone is not enough | Delete is a separate choice, shown with Deactivate |
+| Apple: say how long deletion takes | The exact date is shown before and after confirmation |
+| Apple: confirm when deletion is complete | Not met in the app. Release condition RC-002 |
+| Apple: delete content shared with others | Messages and files are erased. History stays without a name, or with it by the person's choice, RC-005 |
+| Google: deletion path in the app | Met |
+| Google: deletion request on the web | Release condition RC-001 |
+| Google: state what is kept and why | In the confirmation screen and the privacy policy, RC-003 |
+
+### Rollout and rollback
+
+1. Stop the old backend before migrating. An old worker would delete the Firebase identity of any account closed by the new code.
+2. Migrate, then start the new backend. Accounts closed earlier get `erase_after = deleted_at`, so the first run erases their remaining messages.
+3. After the first new closure, do not go back to the old backend. Fix forward. The down migration refuses to run once any closed account or transfer exists.
+4. Each backup stores a list of erased account IDs beside it. After a restore, erase the IDs in the newest list and run due erasures before opening the service (FR-053). The list holds only IDs and `keep_name`. Drop an ID when no backup older than its erasure remains.
+
+### Security review scope
+
+The 2026-12-03 review covers the old rule and cannot be reused. A new independent review must cover: lock order and the races in SC-010; token age at sign-in and restore; disclosure of the closed state; transfer authorization and replay; atomic notices; erasure completeness and irreversibility; the worker never touching deactivated accounts; links back to an erased person through IDs, notes, logs, or API responses; log and metric content; and the availability gate. Karim's own review is still required for auth, RBAC, and deletion unless he replaces it for a named scope.

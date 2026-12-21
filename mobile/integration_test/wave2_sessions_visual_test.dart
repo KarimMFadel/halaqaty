@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
-import 'package:halaqaty_mobile/core/theme/halaqaty_theme.dart';
 import 'package:halaqaty_mobile/features/circles/application/circle_detail_controller.dart';
 import 'package:halaqaty_mobile/features/circles/data/circle_api_client.dart';
 import 'package:halaqaty_mobile/features/circles/presentation/circle_detail_screen.dart';
@@ -18,6 +17,8 @@ import 'package:halaqaty_mobile/features/sessions/data/realtime_session_client.d
 import 'package:halaqaty_mobile/features/sessions/data/session_api_client.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/session_room_screen.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/session_ui_labels.dart';
+
+import '../test/helpers/halaqaty_test_app.dart';
 
 /// Wave 2 (US3) visual evidence harness: renders the circle sessions section
 /// and the session room (student and manager) with stubbed providers and
@@ -53,12 +54,8 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: overrides,
-        child: MaterialApp(
-          debugShowCheckedModeBanner: false,
-          theme: halaqatyLightTheme(),
-          darkTheme: halaqatyDarkTheme(),
-          themeMode:
-              brightness == Brightness.dark ? ThemeMode.dark : ThemeMode.light,
+        child: HalaqatyTestApp(
+          brightness: brightness,
           // Root Directionality via builder (as in `main.dart`) so dialogs,
           // which open above the Navigator, inherit the active direction.
           builder: (context, child) => Directionality(
@@ -225,8 +222,9 @@ void main() {
           locale,
           brightness,
           [_roomOverride(studentConnected)],
-          find.text(
-              rtl ? SessionUiLabels.connected : 'Connected. Audio is ready.'),
+          find.text(rtl
+              ? SessionUiLabels.connected
+              : 'Connected. You can listen now.'),
         );
 
         final studentTurn = await _RoomFixture.connected(
@@ -669,6 +667,12 @@ class _VisualQueueApi extends QueueApiClient {
 }
 
 class _VisualMedia implements MediaSession {
+  @override
+  final ValueNotifier<bool> microphoneEnabled = ValueNotifier(false);
+
+  @override
+  final ValueNotifier<bool> connected = ValueNotifier(false);
+
   @override
   Future<void> connect(MediaConnection connection) async {}
 

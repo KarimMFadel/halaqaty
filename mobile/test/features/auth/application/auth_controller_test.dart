@@ -225,13 +225,33 @@ class _FakeAuthApiClient implements AuthApiClient {
         createdAt: DateTime(2024));
   }
 
+  /// When set, [createSession] throws this error.
+  DioException? createSessionError;
+
+  /// When set, [reactivate] throws this error.
+  DioException? reactivateError;
+
+  @override
+  Future<BackendSessionResponse> reactivate({
+    required String firebaseIdToken,
+  }) async {
+    log.add('reactivate:$firebaseIdToken');
+    if (reactivateError case final error?) throw error;
+    return _session();
+  }
+
   @override
   Future<BackendSessionResponse> createSession({
     required String firebaseIdToken,
     CreateSessionRequest? request,
   }) async {
-    sessionCounter++;
     log.add('createSession:$firebaseIdToken');
+    if (createSessionError case final error?) throw error;
+    return _session();
+  }
+
+  BackendSessionResponse _session() {
+    sessionCounter++;
     return BackendSessionResponse(
       sessionId: 'session-$sessionCounter',
       expiresAt: DateTime(2030),
@@ -247,6 +267,7 @@ class _FakeAuthApiClient implements AuthApiClient {
   @override
   Future<void> registerFcmToken({
     required String firebaseIdToken,
+    required String sessionId,
     required String token,
     required String platform,
   }) async {
@@ -267,6 +288,7 @@ class _FakeAuthApiClient implements AuthApiClient {
   @override
   Future<void> unregisterFcmToken({
     required String firebaseIdToken,
+    required String sessionId,
     required String token,
   }) async {
     log.add('unregisterFcmToken:$firebaseIdToken|$token');
@@ -324,6 +346,22 @@ class _Harness {
   }
 }
 
+DioException _pendingDeletion(DateTime eraseAfter) => DioException(
+      requestOptions: RequestOptions(path: '/auth/sessions'),
+      response: Response(
+        requestOptions: RequestOptions(path: '/auth/sessions'),
+        statusCode: 403,
+        data: {
+          'error': {
+            'code': 'ERR_ACCOUNT_PENDING_DELETION',
+            'message':
+                'account is waiting for deletion; restore it to continue',
+          },
+          'erase_after': eraseAfter.toUtc().toIso8601String(),
+        },
+      ),
+    );
+
 DioException _backendError({int statusCode = 401}) => DioException(
       requestOptions: RequestOptions(path: '/auth/fcm-token'),
       response: Response(
@@ -333,6 +371,111 @@ DioException _backendError({int statusCode = 401}) => DioException(
     );
 
 void main() {
+  group('account return', () {
+    final eraseAfter = DateTime.utc(2027, 1, 19, 9, 30);
+
+    Future<_Harness> signedInToAClosedAccount() async {
+      final h = _Harness();
+      await h.settle();
+      h.api.createSessionError = _pendingDeletion(eraseAfter);
+      await h.signIn();
+      return h;
+    }
+
+    test('a sign-in to an account waiting for erasure keeps Firebase and asks',
+        () async {
+      final h = await signedInToAClosedAccount();
+      addTearDown(h.dispose);
+
+      expect(h.controller.state.status, AuthStatus.unauthenticated);
+      expect(h.controller.state.accountReturn?.eraseAfter, eraseAfter);
+      expect(h.controller.state.errorMessage, isNull);
+      expect(h.auth.currentUser, isNotNull);
+      expect(h.log, isNot(contains('signOut')));
+      expect(h.storage.values['halaqaty_session_id'], isNull);
+    });
+
+    test('restoring stores the session but waits for Continue', () async {
+      final h = await signedInToAClosedAccount();
+      addTearDown(h.dispose);
+
+      await h.controller.restoreAccount();
+
+      expect(h.log, contains('reactivate:id-token-1'));
+      expect(h.controller.state.status, AuthStatus.unauthenticated);
+      expect(h.controller.state.accountReturn?.restored, isTrue);
+      expect(h.storage.values['halaqaty_session_id'], 'session-1');
+      expect(h.api.registrations, isEmpty);
+
+      await h.controller.finishAccountReturn();
+
+      expect(h.controller.state.status, AuthStatus.authenticated);
+      expect(h.controller.state.sessionId, 'session-1');
+      expect(h.controller.state.accountReturn, isNull);
+      expect(h.api.registrations, hasLength(1));
+    });
+
+    test('a refused restore keeps the sign-in and the date', () async {
+      for (final status in [401, 409]) {
+        final h = await signedInToAClosedAccount();
+        h.api.reactivateError = _backendError(statusCode: status);
+
+        await h.controller.restoreAccount();
+
+        final back = h.controller.state.accountReturn;
+        expect(back?.problem, AccountReturnProblem.refused, reason: '$status');
+        expect(back?.eraseAfter, eraseAfter);
+        expect(back?.isRestoring, isFalse);
+        expect(h.controller.state.status, AuthStatus.unauthenticated);
+        expect(h.storage.values['halaqaty_session_id'], isNull);
+        await h.dispose();
+      }
+    });
+
+    test('a restore that fails on the way asks to try again', () async {
+      final h = await signedInToAClosedAccount();
+      addTearDown(h.dispose);
+      h.api.reactivateError = DioException(
+        requestOptions: RequestOptions(path: '/auth/reactivation'),
+        type: DioExceptionType.connectionError,
+      );
+      await h.controller.restoreAccount();
+      expect(h.controller.state.accountReturn?.problem,
+          AccountReturnProblem.offline);
+
+      h.api.reactivateError = _backendError(statusCode: 503);
+      await h.controller.restoreAccount();
+      expect(h.controller.state.accountReturn?.problem,
+          AccountReturnProblem.tryAgain);
+
+      h.api.reactivateError = null;
+      await h.controller.restoreAccount();
+      expect(h.controller.state.accountReturn?.restored, isTrue);
+      expect(h.controller.state.accountReturn?.problem, isNull);
+    });
+
+    test('signing out instead leaves nothing behind', () async {
+      final h = await signedInToAClosedAccount();
+      addTearDown(h.dispose);
+
+      await h.controller.leaveAccountReturn();
+
+      expect(h.log, contains('signOut'));
+      expect(h.log, isNot(contains('reactivate:id-token-1')));
+      expect(h.controller.state.accountReturn, isNull);
+      expect(h.controller.state.status, AuthStatus.unauthenticated);
+    });
+
+    test('an open account signs in as before', () async {
+      final h = _Harness();
+      addTearDown(h.dispose);
+      await h.settle();
+      await h.signIn();
+      expect(h.controller.state.status, AuthStatus.authenticated);
+      expect(h.controller.state.accountReturn, isNull);
+    });
+  });
+
   test('restored session rejects queued sign in and registration', () async {
     final log = <String>[];
     final messaging = _FakeFirebaseMessaging(log, token: 'fcm-token-a');

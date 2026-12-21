@@ -79,8 +79,8 @@ func (*phase6RecordingGateway) CloseRoom(context.Context, sessions.MediaRoomRef)
 func (*phase6RecordingGateway) MuteParticipant(context.Context, sessions.MediaRoomRef, string) error {
 	return nil
 }
-func (*phase6RecordingGateway) UnmuteParticipant(context.Context, sessions.MediaRoomRef, string) error {
-	return nil
+func (*phase6RecordingGateway) ListParticipants(context.Context, sessions.MediaRoomRef) ([]string, error) {
+	return nil, nil
 }
 func (*phase6RecordingGateway) MuteAll(context.Context, sessions.MediaRoomRef) error { return nil }
 func (*phase6RecordingGateway) RemoveParticipant(context.Context, sessions.MediaRoomRef, string) error {

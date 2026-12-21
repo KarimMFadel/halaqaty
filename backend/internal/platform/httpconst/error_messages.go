@@ -31,6 +31,11 @@ const (
 	ErrorMessageDeviceNameTooLong           = "device_name must be at most 100 characters"
 	ErrorMessageEmailAlreadyRegistered      = "email is already registered to another account"
 	ErrorMessageAccountDeletionBlocked      = "account deletion is blocked until active responsibilities end"
+	ErrorMessageAccountPendingDeletion      = "account is waiting for deletion; restore it to continue"
+	ErrorMessageAccountNotPendingDeletion   = "the account is not waiting for deletion"
+	ErrorMessageAccountInSession            = "leave the live session before closing the account"
+	ErrorMessageOwnedCircleSessionActive    = "end the active session of every circle you own before closing the account"
+	ErrorMessageCirclesUnsettled            = "the circles to archive do not match the circles still owned; refresh and retry"
 	ErrorMessageAuthHandlerNotConfigured    = "auth handler not configured"
 	ErrorMessageProfileHandlerNotConfigured = "profile handler not configured"
 
@@ -54,6 +59,11 @@ const (
 	ErrorMessageCircleInvitationRoleInvalid      = "invitation role must be student or teacher"
 	ErrorMessageCircleInvitationRecipientInvalid = "invitation recipient must be another registered user"
 	ErrorMessageCircleNotFound                   = "circle not found"
+	ErrorMessageTransferNotFound                 = "ownership request not found"
+	ErrorMessageTransferConflict                 = "ownership request can no longer be answered"
+	ErrorMessageTransferPending                  = "an ownership request is already waiting for an answer"
+	ErrorMessageTransferRecipientInvalid         = "recipient_user_id must be a UUID"
+	ErrorMessageTransferRecipientIneligible      = "recipient must be another current teacher or supervisor of the circle"
 	ErrorMessageCircleMemberNotFound             = "circle member not found"
 	ErrorMessageSelfRoleChangeForbidden          = "members cannot change their own role"
 	ErrorMessageFinalTeacherRequired             = "circle must retain at least one teacher"
@@ -136,6 +146,40 @@ const (
 	ErrorMessageChatDurationMalformed   = "duration_seconds must be an integer"
 	ErrorMessageChatUploadTargetInvalid = "exactly one of circle_id or dm_peer_id is required"
 	ErrorMessageChatMessageIDInvalid    = "message_id must be a valid UUID"
+
+	// Progress messages (F-007). User-safe: no grade, note, or identifier
+	// appears in these strings.
+	ErrorMessageProgressNotFound              = "progress record not found"
+	ErrorMessageProgressSurahIDInvalid        = "surah_id must be between 1 and 114"
+	ErrorMessageProgressLimitInvalid          = "limit must be between 1 and 100"
+	ErrorMessageProgressCursorInvalid         = "cursor is not a valid progress cursor"
+	ErrorMessageProgressBooleanInvalid        = "must be true or false"
+	ErrorMessageProgressDateInvalid           = "must be a date in YYYY-MM-DD format"
+	ErrorMessageProgressDateRangeInvalid      = "from_date must not be after to_date"
+	ErrorMessageProgressDateRangeTooLong      = "the date range must not exceed 366 days"
+	ErrorMessageProgressUserIDInvalid         = "user_id must be a valid UUID"
+	ErrorMessageProgressScopeInvalid          = "scope must be circle or all"
+	ErrorMessageProgressPeriodInvalid         = "period must be week or month"
+	ErrorMessageProgressLevelInvalid          = "level must be juz, hizb, or rub"
+	ErrorMessageProgressOutcomeInvalid        = "outcome must be memorized, needs_revision, or deferred"
+	ErrorMessageProgressIdempotencyKeyInvalid = "Idempotency-Key header is required and must be at most 128 characters"
+	ErrorMessageProgressIdempotencyConflict   = "idempotency key was already used for a different assessment"
+
+	// Excuse messages (F-007). User-safe: no reason, name, or identifier
+	// appears in these strings.
+	ErrorMessageExcuseNotFound          = "excuse request not found"
+	ErrorMessageExcuseExists            = "an excuse with a different reason already exists for this session; edit it instead"
+	ErrorMessageExcuseChanged           = "excuse request has changed or no longer applies; refresh and try again"
+	ErrorMessageExcuseReasonInvalid     = "reason must be between 1 and 500 characters"
+	ErrorMessageExcuseTargetInvalid     = "target must be a session_id, or a schedule_id with an original_local_date in YYYY-MM-DD format"
+	ErrorMessageExcuseDecisionInvalid   = "decision must be approved or rejected"
+	ErrorMessageExcuseVersionInvalid    = "expected_version must be a positive integer"
+	ErrorMessageExcuseStatusInvalid     = "status must be pending, approved, or rejected"
+	ErrorMessageExcuseIDInvalid         = "must be a valid UUID"
+	ErrorMessageExcuseDateInvalid       = "must be a date in YYYY-MM-DD format"
+	ErrorMessageExcuseOccurrenceInvalid = "schedule_id and original_local_date must be used together"
+	ErrorMessageExcuseLimitInvalid      = "limit must be between 1 and 100"
+	ErrorMessageExcuseCursorInvalid     = "cursor is not a valid excuse request cursor"
 )
 
 // ErrorMessageChatIdempotencyConflict describes a conflicting chat retry.

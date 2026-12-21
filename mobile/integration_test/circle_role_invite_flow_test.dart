@@ -10,6 +10,7 @@ import 'package:halaqaty_mobile/features/circles/data/circle_api_client.dart';
 import 'package:halaqaty_mobile/features/circles/presentation/circle_join_screen.dart';
 import 'package:halaqaty_mobile/features/circles/presentation/circle_management_screen.dart';
 import 'package:integration_test/integration_test.dart';
+import '../test/helpers/halaqaty_test_app.dart';
 
 const _circleID = 'circle-1';
 const _teacherID = 'teacher-1';
@@ -121,7 +122,7 @@ Widget _managementApp(_RoleInviteFlowApiClient apiClient) => ProviderScope(
           (_) => Future.value((token: 'token', sessionId: 'session')),
         ),
       ],
-      child: const MaterialApp(
+      child: const HalaqatyTestApp(
         home: Directionality(
           textDirection: TextDirection.rtl,
           child: CircleManagementScreen(
@@ -143,7 +144,7 @@ Widget _joinApp(_RoleInviteFlowApiClient apiClient) {
     overrides: [
       circleDiscoveryControllerProvider.overrideWith((_) => controller),
     ],
-    child: const MaterialApp(
+    child: const HalaqatyTestApp(
       home: Directionality(
         textDirection: TextDirection.rtl,
         child: CircleJoinScreen(),

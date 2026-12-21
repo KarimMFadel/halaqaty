@@ -35,6 +35,15 @@ class _TestAuthController extends StateNotifier<AuthState>
   void updateTimezone(String timezone) {}
 
   @override
+  Future<void> restoreAccount() async {}
+
+  @override
+  Future<void> finishAccountReturn() async {}
+
+  @override
+  Future<void> leaveAccountReturn() async {}
+
+  @override
   Future<void> clearClosedAccountSession(String sessionId) => logout();
 
   @override
@@ -70,11 +79,6 @@ class _TestProfileController extends StateNotifier<ProfileState>
   @override
   Future<bool> updateProfile({required UpdateProfileRequest request}) async =>
       false;
-
-  @override
-  Future<AccountDeletionOutcome?> deleteAccount(
-          {required String password}) async =>
-      null;
 }
 
 class _TestCircleApiClient extends CircleApiClient {
@@ -258,11 +262,6 @@ class _SpyProfileNotifier extends StateNotifier<ProfileState>
     updateCalled = true;
     return false;
   }
-
-  @override
-  Future<AccountDeletionOutcome?> deleteAccount(
-          {required String password}) async =>
-      null;
 }
 
 class _RecordingAuthNotifier extends StubAuthNotifier {
@@ -441,8 +440,9 @@ void main() {
         platformLocale: platformLocale,
       );
       await tester.pumpAndSettle();
-      return _trailingIcon(tester, find.byKey(const Key('homeCircle-circle-1')))
-          .icon!;
+      final card = find.byKey(const Key('homeCircle-circle-1'));
+      await tester.scrollUntilVisible(card, 250);
+      return _trailingIcon(tester, card).icon!;
     }
 
     Future<IconData> chatsChevron(
@@ -619,7 +619,10 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      await tester.tap(find.byKey(const Key('homeCircle-circle-1')));
+      final card = find.byKey(const Key('homeCircle-circle-1'));
+      await tester.scrollUntilVisible(card, 250);
+      await tester.pumpAndSettle();
+      await tester.tap(card);
       await tester.pumpAndSettle();
 
       final backButton = find.byType(BackButton);
@@ -891,8 +894,8 @@ void main() {
       expect(find.text(arabicCopy), findsOneWidget);
 
       // A second planned action replaces the prior notice (FR-033).
-      await tester.ensureVisible(find.text('الإشعارات'));
-      await tester.tap(find.text('الإشعارات'));
+      await tester.ensureVisible(find.text('الخصوصية والأمان'));
+      await tester.tap(find.text('الخصوصية والأمان'));
       await tester.pump();
       expect(find.byKey(noticeKey), findsOneWidget);
 

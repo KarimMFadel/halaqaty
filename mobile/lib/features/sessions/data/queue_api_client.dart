@@ -1,5 +1,6 @@
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:halaqaty_mobile/core/quran/recitation_range.dart';
 import 'package:halaqaty_mobile/features/auth/data/auth_api_client.dart';
 import 'package:halaqaty_mobile/features/sessions/data/session_api_client.dart';
 import 'package:halaqaty_mobile/features/sessions/data/session_protocol_constants.dart';
@@ -23,6 +24,21 @@ class QueuePreorderItem {
       );
 }
 
+/// The opt-out request on a queue entry: the one to answer, for managers, or
+/// the student's own latest one.
+class QueueEntryOptOut {
+  const QueueEntryOptOut({required this.id, required this.status});
+
+  final String id;
+  final String status;
+
+  factory QueueEntryOptOut.fromJson(Map<String, dynamic> json) =>
+      QueueEntryOptOut(
+        id: json['id'] as String,
+        status: json['status'] as String,
+      );
+}
+
 class QueueEntry {
   const QueueEntry({
     required this.id,
@@ -33,6 +49,7 @@ class QueueEntry {
     required this.version,
     this.grade,
     this.gradeNotes,
+    this.optOutRequest,
   });
 
   final String id;
@@ -42,6 +59,7 @@ class QueueEntry {
   final String status;
   final String? grade;
   final String? gradeNotes;
+  final QueueEntryOptOut? optOutRequest;
   final int version;
 
   factory QueueEntry.fromJson(Map<String, dynamic> json) => QueueEntry(
@@ -52,6 +70,11 @@ class QueueEntry {
         status: json['status'] as String,
         grade: json['grade'] as String?,
         gradeNotes: json['grade_notes'] as String?,
+        optOutRequest: switch (json['opt_out_request']) {
+          final Map<String, dynamic> request =>
+            QueueEntryOptOut.fromJson(request),
+          _ => null,
+        },
         version: json['version'] as int,
       );
 }
@@ -90,9 +113,7 @@ class QueueState {
     required this.roundNumber,
     required this.roundType,
     required this.lifecycle,
-    required this.surahId,
-    required this.fromAyah,
-    required this.toAyah,
+    required this.range,
     required this.gradingRequired,
     required this.version,
     required this.policy,
@@ -106,9 +127,7 @@ class QueueState {
   final int roundNumber;
   final String roundType;
   final String lifecycle;
-  final int surahId;
-  final int fromAyah;
-  final int toAyah;
+  final RecitationRange range;
   final bool gradingRequired;
   final String? selectedEntryId;
   final int version;
@@ -122,9 +141,7 @@ class QueueState {
         roundNumber: json['round_number'] as int,
         roundType: json['round_type'] as String,
         lifecycle: json['lifecycle'] as String,
-        surahId: json['surah_id'] as int,
-        fromAyah: json['from_ayah'] as int,
-        toAyah: json['to_ayah'] as int,
+        range: recitationRangeFromJson(json),
         gradingRequired: json['grading_required'] as bool,
         selectedEntryId: json['selected_entry_id'] as String?,
         version: json['version'] as int,
@@ -223,9 +240,7 @@ class QueueApiClient {
     required String sessionId,
     required String liveSessionId,
     required String roundType,
-    required int surahId,
-    required int fromAyah,
-    required int toAyah,
+    required RecitationRange range,
     required bool gradingRequired,
     List<String>? studentOrder,
     String? idempotencyKey,
@@ -234,9 +249,7 @@ class QueueApiClient {
             '${_queuePath(liveSessionId)}/rounds',
             data: {
               'round_type': roundType,
-              'surah_id': surahId,
-              'from_ayah': fromAyah,
-              'to_ayah': toAyah,
+              ...range.toJson(),
               'grading_required': gradingRequired,
               if (studentOrder != null) 'student_order': studentOrder,
             },
@@ -327,6 +340,7 @@ class QueueApiClient {
     required int expectedEntryVersion,
     String? grade,
     String? notes,
+    RecitationRange? recitedRange,
     String? idempotencyKey,
   }) =>
       _state(() => _dio.put<Map<String, dynamic>>(
@@ -336,6 +350,7 @@ class QueueApiClient {
               'expected_entry_version': expectedEntryVersion,
               if (grade != null) 'grade': grade,
               if (notes != null) 'notes': notes,
+              if (recitedRange != null) 'recited_range': recitedRange.toJson(),
             },
             options: Options(
               headers: _headers(token, sessionId, idempotencyKey),
@@ -386,14 +401,34 @@ class QueueApiClient {
     }
   }
 
+  Future<void> decideOptOut({
+    required String token,
+    required String sessionId,
+    required String liveSessionId,
+    required String requestId,
+    required String decision,
+    required int expectedEntryVersion,
+  }) async {
+    try {
+      await _dio.post<Map<String, dynamic>>(
+        '${_queuePath(liveSessionId)}/opt-out-requests/$requestId/decision',
+        data: {
+          'decision': decision,
+          'expected_entry_version': expectedEntryVersion,
+        },
+        options: Options(headers: _headers(token, sessionId, null)),
+      );
+    } on DioException catch (error) {
+      throw _exception(error);
+    }
+  }
+
   Future<QueueState> reset({
     required String token,
     required String sessionId,
     required String liveSessionId,
     required String roundType,
-    required int surahId,
-    required int fromAyah,
-    required int toAyah,
+    required RecitationRange range,
     required bool gradingRequired,
     required int expectedVersion,
     List<String>? studentOrder,
@@ -403,9 +438,7 @@ class QueueApiClient {
             '${_queuePath(liveSessionId)}/reset',
             data: {
               'round_type': roundType,
-              'surah_id': surahId,
-              'from_ayah': fromAyah,
-              'to_ayah': toAyah,
+              ...range.toJson(),
               'grading_required': gradingRequired,
               if (studentOrder != null) 'student_order': studentOrder,
               'expected_version': expectedVersion,

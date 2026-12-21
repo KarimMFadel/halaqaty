@@ -1,7 +1,11 @@
 package attendance
 
 import (
+	"bytes"
 	"context"
+	"errors"
+	"fmt"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -9,6 +13,7 @@ import (
 
 	"github.com/KarimMFadel/halaqaty/backend/internal/auth"
 	"github.com/KarimMFadel/halaqaty/backend/internal/platform/httpconst"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 type attendanceCommandStub struct {
@@ -83,6 +88,34 @@ func TestAttendanceHandler_CorrectionContractValidationAndSafeErrors(t *testing.
 	NewHandler(stub).CorrectAttendance(recorder, req)
 	if recorder.Code != http.StatusOK || stub.command.ActorID != contractAttendanceActorID || stub.command.Status != StatusExcused || stub.command.IdempotencyKey != "retry-1" {
 		t.Fatalf("PATCH command/status = %+v/%d", stub.command, recorder.Code)
+	}
+}
+
+func TestCorrectionService_RejectsAReasonPostgreSQLCannotStore(t *testing.T) {
+	_, err := NewCorrectionService(nil).Correct(context.Background(), CorrectionCommand{
+		ActorID: contractAttendanceActorID, SessionID: contractAttendanceSessionID, UserID: contractAttendanceUserID,
+		IdempotencyKey: "retry-1", Status: StatusPresent, Reason: "before\x00after",
+	})
+	if !errors.Is(err, ErrInvalidCorrection) {
+		t.Fatalf("error = %v, want ErrInvalidCorrection", err)
+	}
+}
+
+func TestAttendanceHandler_LogsTheCauseOfAnUnexpectedErrorWithoutTheReason(t *testing.T) {
+	var logs bytes.Buffer
+	previous := slog.Default()
+	slog.SetDefault(slog.New(slog.NewJSONHandler(&logs, nil)))
+	defer slog.SetDefault(previous)
+	stub := &attendanceCommandStub{correctErr: fmt.Errorf("insert correction: %w", &pgconn.PgError{Code: "23514", Message: "check failed", Detail: "Failing row contains (private reason)"})}
+	req := contractAttendanceRequest(http.MethodPatch, "/api/v1/sessions/"+contractAttendanceSessionID+"/attendance/"+contractAttendanceUserID, `{"status":"excused","reason":"private reason"}`)
+	req.Header.Set(httpconst.HeaderIdempotencyKey, "retry-1")
+	recorder := httptest.NewRecorder()
+	NewHandler(stub).CorrectAttendance(recorder, req)
+	if recorder.Code != http.StatusInternalServerError || !strings.Contains(logs.String(), "insert correction") || !strings.Contains(logs.String(), "23514") {
+		t.Fatalf("status = %d, want 500 with its cause logged: %s", recorder.Code, logs.String())
+	}
+	if strings.Contains(logs.String()+recorder.Body.String(), "private reason") {
+		t.Fatalf("the reason left the request: %s %s", logs.String(), recorder.Body.String())
 	}
 }
 

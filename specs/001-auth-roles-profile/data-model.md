@@ -37,3 +37,95 @@ Before closure, the transaction rejects accounts with an active teacher/supervis
 Historical circle, session, message, queue, and recitation/progress rows keep their existing `users.id` foreign keys and authorized audience. Their display-name projection reads the retained `profiles.display_name`; it must never fall back to email, full name, Firebase UID, or private profile fields. A user may be an ordinary historical member without an active circle owned by them; teacher/ownership cases remain blocked until F-008 notification delivery.
 
 The new paired migration must have a down path that refuses to restore `NOT NULL` identity constraints if tombstones exist. It cannot reconstruct erased personal data. Any avatar object purge and external identity cleanup must be verified at the storage boundary rather than inferred from SQL state.
+
+## Account-closure amendment (2026-12-20)
+
+Accepted in [ADR-035](../../docs/engineering/architecture/adr/ADR-035-account-closure-states-and-circle-transfer.md). One new migration pair takes the next free number, `000030` today. It replaces the state rules of the amendment above.
+
+### `users`
+
+| Column | Type | Meaning |
+|---|---|---|
+| `deleted_at` | existing | Access is closed since this time. Null when open |
+| `erase_after` | `TIMESTAMPTZ NULL` | Erasure date. Set only for deletion |
+| `erased_at` | `TIMESTAMPTZ NULL` | Database erasure finished |
+| `keep_name` | `BOOLEAN NOT NULL DEFAULT FALSE` | The person agreed to leave their display name. Set only at deletion, reset on restore |
+| `deleted_firebase_uid_hash` | dropped | A digest can link back to the person |
+
+| State | `deleted_at` | `erase_after` | `erased_at` |
+|---|---|---|---|
+| Open | null | null | null |
+| Deactivated | set | null | null |
+| Waiting for erasure | set | set | null |
+| Erased | set | set | set |
+
+`ck_users_closure_state` allows only these four rows. A partial index on `erase_after` where `erased_at IS NULL` serves the worker.
+
+```mermaid
+stateDiagram-v2
+    Open --> Deactivated: deactivate
+    Deactivated --> Open: sign in
+    Open --> Waiting: delete
+    Waiting --> Open: restore before erase_after
+    Waiting --> Erased: worker at or after erase_after
+    Erased --> [*]
+```
+
+A deactivated person who wants deletion signs in first, which restores the account, and then deletes it.
+
+### `circle_ownership_transfers` (new)
+
+| Column | Type | Rule |
+|---|---|---|
+| `id` | `UUID` | Primary key |
+| `circle_id` | `UUID` | References `circles` |
+| `from_user_id` | `UUID` | References `users`. Owner when sent |
+| `to_user_id` | `UUID` | References `users`. Differs from `from_user_id` |
+| `state` | `VARCHAR(20)` | `pending`, `accepted`, `refused`, `cancelled`, `expired` |
+| `created_at` | `TIMESTAMPTZ` | |
+| `expires_at` | `TIMESTAMPTZ` | `created_at` plus 7 days |
+| `resolved_at` | `TIMESTAMPTZ NULL` | Null exactly when pending |
+
+Foreign keys use `NO ACTION` (ADR-019). A partial unique index allows one pending row per circle. Another partial index on `to_user_id` serves the recipient's list.
+
+A pending row is **valid** only while all of these hold: `expires_at` is in the future; the circle is active; `circles.teacher_id` is `from_user_id`; both accounts are open; and the recipient is a teacher or supervisor in the circle. The API shows a pending row past `expires_at` as `expired`, and any other invalid pending row as `unavailable`. When the recipient stops being staff or closes the account, or the circle changes owner, the same transaction stores `cancelled`. Until `expires_at`, the owner still sees such a row as `unavailable`. The recipient sees neither. Sending a new request first marks the old row `expired` or `cancelled`.
+
+### `chat_uploads` and `messages`
+
+- `chat_uploads.purged_at TIMESTAMPTZ NULL` records that every stored version of the file is gone.
+- Database erasure sets `state = 'revoked'` and `original_file_name = 'erased'` for the person's uploads. `object_key` stays, because the purge needs it.
+- Database erasure sets `content = NULL`, sets `deleted_at` if it is null, and clears the pin for the person's messages. `ck_messages_payload` then allows null text only when `deleted_at` is set. The generated search vector becomes empty.
+
+### Erasure inventory
+
+| Data | At erasure |
+|---|---|
+| `users.email`, `firebase_uid` | Null. The UID is cleared after Firebase removal |
+| `profiles` | Row deleted. With `keep_name`, keep `display_name` and set the rest to null or default |
+| Excuse reasons | Null, by the new trigger on `erased_at` |
+| Own messages and uploads | As above |
+| `notifications`, attempts, and `notification_preferences` of the person | Deleted |
+| Pending `circle_invitations` to or from the person | `revoked` |
+| Pending transfers to or from the person | `cancelled` |
+| `user_sessions`, `device_tokens` | Already removed at closure |
+| Notes about the person in `memorization_progress`, `recitation_queue_entries`, and `recitation_grade_changes` | Null, unless `keep_name` |
+| `attendance_corrections.reason` about the person | Null, unless `keep_name` |
+| Recitation, grades, assessments, attendance, staff periods, circle text | Kept, with the random user ID only |
+| Notes and correction reasons the person wrote about others | Kept |
+| `message_reads`, moderation audits, idempotency rows | Kept, if T126 confirms that they hold no personal text |
+
+### Triggers and constraints
+
+- `attendance_corrections.reason` becomes nullable. Null means erased; new corrections still need a reason.
+- Add `recitation_grade_changes.notes_erased BOOLEAN NOT NULL DEFAULT FALSE`. `ck_recitation_grade_changes_differs` accepts equal values when it is true.
+- If ADR-034 adds note columns before this migration, they follow the same rule.
+- Drop `trg_erase_closed_account_excuse_reasons` and its function. Add `trg_erase_account_excuse_reasons` on `erased_at`.
+- `trg_remove_closed_account_device_tokens` is unchanged.
+- `ck_notifications_type` and `ck_notifications_source_ref_type` gain the two transfer types and `ownership_transfer`.
+
+### Migration rules
+
+- Existing closed accounts get `erase_after = deleted_at` and no `erased_at`. They cannot be restored, and the worker finishes them.
+- Their `keep_name` is false, so their display name is erased too.
+- Dropping the digest is safe for closed accounts: the Firebase identity is gone, or the UID is still stored.
+- The down migration refuses to run while any closed account, transfer row, or transfer notification exists.

@@ -23,7 +23,7 @@ void main() {
 
     await tester.tap(find.text('Join'));
     await tester.pumpAndSettle();
-    expect(find.text('Connected. Audio is ready.'), findsOneWidget);
+    expect(find.text('Connected. You can listen now.'), findsOneWidget);
     await tester.tap(find.text('Chat'));
     await tester.pumpAndSettle();
 
@@ -97,6 +97,12 @@ class _SessionApi extends SessionApiClient {
 }
 
 class _MediaSession implements MediaSession {
+  @override
+  final ValueNotifier<bool> microphoneEnabled = ValueNotifier(false);
+
+  @override
+  final ValueNotifier<bool> connected = ValueNotifier(false);
+
   @override
   Future<void> connect(MediaConnection connection) async {}
   @override

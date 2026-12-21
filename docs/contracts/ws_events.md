@@ -7,7 +7,7 @@ Real-time communication in Halaqaty uses a persistent WebSocket connection per a
 ### Handshake
 
 1. Client fetches a short-lived realtime ticket via `POST /api/v1/realtime/tickets` (valid for 60 seconds).
-2. Client connects: `wss://api.halaqaty.app/ws?token=<ticket>`
+2. Client connects: `wss://api.halaqaty.app/api/v1/ws?token=<ticket>`
 3. Server validates the ticket, revalidates the user's authorized circle topics, upgrades the connection, and adds a session topic only after a successful authorized join.
 
 The generic ticket establishes shared transport only. It never authorizes a media-room join; the caller must still use the authenticated session start/join REST operation to obtain their own media connection. Circle chat may reuse circle topics without an active session.
@@ -44,7 +44,7 @@ graph LR
     subgraph SC["Server → Client (push)"]
     direction TB
         BCAST["📢 Broadcast\nto authorized topic subscribers\n─────────────────\nqueue.* (F-003)\nsession.started · session.snapshot · session.ended\nsession.participant_joined · session.participant_left\nsession.hand_raised · session.hand_lowered\nsession.lock_changed · session.participant_muted\nsession.participant_removed\nchat.* (F-004)\nerror"]
-        TARGET["🎯 Targeted\nto one client only\n─────────────────\nqueue.your_turn\nqueue.next_soon\nchat.message_read\nnotification.updated (F-008)"]
+        TARGET["🎯 Targeted\nto one client only\n─────────────────\nqueue.your_turn\nqueue.next_soon\nsession.speak_requested\nchat.message_read\nnotification.updated (F-008)"]
     end
 
     subgraph CS["Client → Server (commands)"]
@@ -104,6 +104,8 @@ IDs use `queue_entry_id` for event-catalog clarity.
     "round_type": "revision",
     "lifecycle": "active",
     "surah_id": 2,
+    "surah_name_arabic": "البقرة",
+    "surah_name_transliterated": "Al-Baqarah",
     "from_ayah": 1,
     "to_ayah": 10,
     "grading_required": true,
@@ -191,6 +193,9 @@ Sent only to the student whose turn it is. Triggers the "Your turn!" notificatio
 }
 ```
 
+Only when the range ends in another Surah, the payload adds `to_surah_id` and
+`to_surah_name`, and `to_ayah` is an Ayah of that Surah.
+
 ---
 
 ### `queue.next_soon` (Server → Client, targeted)
@@ -269,6 +274,9 @@ audio permission. No manager activate action exists.
   }
 }
 ```
+
+Only when the range ends in another Surah, the payload adds `to_surah_id` and
+`to_surah_name`, and `to_ayah` is an Ayah of that Surah.
 
 ---
 
@@ -363,14 +371,25 @@ current `population`, `unfinished_finalization`, `opt_out`, `grade_visibility`,
 Sent only to current teachers/supervisors when an `approval_required` request is
 pending. Payload: `session_id`, `round_id`, `request_id`, `queue_entry_id`,
 `student_id`, and round `version`. Auto-approved opt-outs do not emit this event.
+A manager who connects later finds the request in the queue state
+(`opt_out_request` on the entry).
+
+---
+
+### `queue.opt_out_declined` (Server → Client, targeted)
+
+Sent only to current teachers/supervisors and the requesting student when a
+request is declined and the turn is kept. Same payload as
+`queue.opt_out_requested`; the round `version` does not change. An approval is
+announced by `queue.entry_updated`.
 
 ---
 
 ## Session Events
 
-**Emission status:** `session.snapshot`, `session.hand_raised`, and
-`session.hand_lowered` are implemented and live. `session.started`,
-`session.ended`, `session.participant_joined`, `session.participant_left`,
+**Emission status:** `session.snapshot`, `session.hand_raised`,
+`session.hand_lowered`, and `session.ended` are implemented and live.
+`session.started`, `session.participant_joined`, `session.participant_left`,
 `session.lock_changed`, `session.participant_muted`, and
 `session.participant_removed` are documented contract surface that the current
 build does not emit; lifecycle changes surface through REST session endpoints
@@ -402,16 +421,22 @@ session state, lock, removal, and capacity checks.
 
 ### `session.ended` (Server → Client)
 
-Broadcast to all session participants when a moderator or an automatic lifecycle limit ends the session.
+Broadcast to the session's participants who are still circle members and were not
+removed, when a teacher or supervisor ends the session or the system ends it
+(`idle_timeout` after 5 minutes empty, `duration_limit` at 4 hours). `ended_by`
+is null for system endings. Delivery is best effort: a client that was offline
+learns of the ending from the session list.
 
 ```json
 {
   "type": "session.ended",
+  "event_id": "session.ended:uuid",
+  "timestamp": "2026-12-19T18:00:00Z",
   "payload": {
     "session_id": "uuid",
     "ended_by": null,
     "end_reason": "duration_limit",
-    "duration_seconds": 3600
+    "duration_seconds": 14400
   }
 }
 ```
@@ -509,6 +534,19 @@ command delivers the event.
 {
   "type": "session.lock_changed",
   "payload": { "session_id": "uuid", "locked": true, "changed_by": "uuid" }
+}
+```
+
+### `session.speak_requested` (Server → Client, targeted)
+
+Sent only to the asked participant's devices in that session, after a teacher or supervisor asks them to speak. Live only: not stored, not replayed, and no push. It never opens a microphone or changes the queue. Clients show it once per `event_id`.
+
+```json
+{
+  "type": "session.speak_requested",
+  "event_id": "uuid",
+  "occurred_at": "2026-12-19T18:00:00Z",
+  "payload": { "session_id": "uuid", "requested_by_role": "teacher", "expires_at": "2026-12-19T18:00:20Z" }
 }
 ```
 

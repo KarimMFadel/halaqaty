@@ -1,0 +1,240 @@
+import 'dart:async';
+
+import 'package:dio/dio.dart';
+import 'package:halaqaty_mobile/features/circles/data/circle_api_client.dart';
+import 'package:halaqaty_mobile/features/sessions/application/queue_controller.dart';
+import 'package:halaqaty_mobile/features/sessions/application/session_room_controller.dart';
+import 'package:halaqaty_mobile/features/sessions/data/queue_api_client.dart';
+import 'package:halaqaty_mobile/features/sessions/data/realtime_session_client.dart';
+import 'package:halaqaty_mobile/features/sessions/data/session_api_client.dart';
+
+import 'fake_session_media.dart';
+
+const roomSessionId = 'session-1';
+
+SessionRoomController fakeRoomController({
+  required FakeRoomApi api,
+  required FakeMicrophoneMedia media,
+  required FakeMicrophonePermission permission,
+  required FakeRoomRealtime realtime,
+  bool isModerator = false,
+  String currentUserId = 'me',
+  QueueController? queue,
+}) =>
+    SessionRoomController(
+      api,
+      () async => (token: 'token', sessionId: 'backend-session'),
+      media,
+      realtime: realtime,
+      microphonePermission: permission,
+      isModerator: isModerator,
+      currentUserId: currentUserId,
+      queue: queue,
+    );
+
+SpeakRequestedEvent speakRequest(String eventId,
+        {CircleRole role = CircleRole.teacher}) =>
+    SpeakRequestedEvent(
+        sessionId: roomSessionId, eventId: eventId, requestedByRole: role);
+
+class FakeRoomApi extends SessionApiClient {
+  FakeRoomApi() : super(Dio());
+
+  /// Holds the next join open when set.
+  Completer<void>? joinGate;
+  Object? joinError;
+  List<SessionParticipant> participantsList = const [];
+  final List<String> speakRequests = [];
+  int speakRequestStatus = 204;
+
+  /// Every departure sent, by whether the server was asked to check first.
+  final List<bool> departures = [];
+
+  /// Set when this person is the last manager: how many others are present.
+  int? othersWithoutManager;
+
+  /// Holds departures open when set.
+  Completer<void>? leaveGate;
+  Object? leaveError;
+  Object? endError;
+
+  /// Holds an ending open when set.
+  Completer<void>? endGate;
+  int ends = 0;
+  String listedStatus = 'active';
+
+  @override
+  Future<({bool left, int othersPresent})> leave({
+    required String token,
+    required String sessionId,
+    required String liveSessionId,
+    bool askIfLastManager = false,
+  }) async {
+    departures.add(askIfLastManager);
+    await leaveGate?.future;
+    final error = leaveError;
+    if (error != null) throw error;
+    final others = othersWithoutManager;
+    return (
+      left: !askIfLastManager || others == null,
+      othersPresent: others ?? 0
+    );
+  }
+
+  @override
+  Future<List<SessionModel>> list({
+    required String token,
+    required String sessionId,
+    required String circleId,
+  }) async =>
+      [_session(listedStatus)];
+
+  static DioException conflict() {
+    final options = RequestOptions();
+    return DioException.badResponse(
+        statusCode: 409,
+        requestOptions: options,
+        response: Response(requestOptions: options, statusCode: 409));
+  }
+
+  @override
+  Future<SessionConnection> join({
+    required String token,
+    required String sessionId,
+    required String liveSessionId,
+  }) async {
+    await joinGate?.future;
+    final error = joinError;
+    if (error != null) throw error;
+    return SessionConnection(
+      session: _session('active'),
+      mediaConnection: MediaConnection(
+        endpoint: 'wss://media.example',
+        credential: 'credential',
+        expiresAt: DateTime.utc(2026, 12, 19),
+      ),
+    );
+  }
+
+  @override
+  Future<List<SessionParticipant>> participants({
+    required String token,
+    required String sessionId,
+    required String liveSessionId,
+  }) async =>
+      participantsList;
+
+  @override
+  Future<SessionModel> end({
+    required String token,
+    required String sessionId,
+    required String liveSessionId,
+  }) async {
+    ends++;
+    await endGate?.future;
+    final error = endError;
+    if (error != null) throw error;
+    return _session('ended');
+  }
+
+  @override
+  Future<void> requestToSpeak({
+    required String token,
+    required String sessionId,
+    required String liveSessionId,
+    required String userId,
+  }) async {
+    speakRequests.add(userId);
+    if (speakRequestStatus == 204) return;
+    final options = RequestOptions();
+    throw DioException.badResponse(
+      statusCode: speakRequestStatus,
+      requestOptions: options,
+      response:
+          Response(requestOptions: options, statusCode: speakRequestStatus),
+    );
+  }
+
+  static SessionModel _session(String status) => SessionModel(
+        id: roomSessionId,
+        circleId: 'circle-1',
+        status: status,
+        mediaMode: 'audio',
+        participantCount: 1,
+        isLocked: false,
+      );
+}
+
+/// A round with one student reciting Al-Baqarah 1–5.
+class FakeRecitingQueueApi extends QueueApiClient {
+  /// Commands go to [dio]; only the state below is answered here.
+  FakeRecitingQueueApi([Dio? dio]) : super(dio ?? Dio());
+
+  String entryStatus = 'reciting';
+
+  @override
+  Future<QueueState> getQueue({
+    required String token,
+    required String sessionId,
+    required String liveSessionId,
+  }) async =>
+      QueueState.fromJson({
+        'session_id': liveSessionId,
+        'round_id': 'round-1',
+        'round_number': 1,
+        'round_type': 'revision',
+        'lifecycle': 'active',
+        'surah_id': 2,
+        'from_ayah': 1,
+        'to_ayah': 5,
+        'grading_required': false,
+        'selected_entry_id': entryStatus == 'reciting' ? 'entry-1' : null,
+        'version': 1,
+        'policy': const {
+          'population': 'present_at_activation',
+          'unfinished_finalization': 'mark_unfinished_skipped',
+          'opt_out': 'approval_required',
+          'grade_visibility': 'managers_and_student',
+          'grade_correction': 'audited_any_time',
+          'version': 1,
+        },
+        'preorder': const <Object>[],
+        'entries': [
+          {
+            'id': 'entry-1',
+            'student_id': 'student-1',
+            'student_name': 'Student',
+            'position': 1,
+            'status': entryStatus,
+            'version': 1,
+          },
+        ],
+      });
+}
+
+class FakeRoomRealtime implements RealtimeSessionClient {
+  // Synchronous, so an event is applied as soon as emit returns.
+  StreamController<RealtimeSessionEvent> _events =
+      StreamController<RealtimeSessionEvent>.broadcast(sync: true);
+
+  void emit(RealtimeSessionEvent event) => _events.add(event);
+
+  /// Loses the socket while media stays connected.
+  Future<void> drop() => _events.close();
+
+  @override
+  Stream<RealtimeSessionEvent> sessionEvents(String liveSessionId,
+      {required String token, required String backendSessionId}) {
+    if (_events.isClosed) {
+      _events = StreamController<RealtimeSessionEvent>.broadcast(sync: true);
+    }
+    return _events.stream;
+  }
+
+  @override
+  Future<void> raiseHand(String liveSessionId) async {}
+  @override
+  Future<void> lowerHand(String liveSessionId) async {}
+  @override
+  Future<void> dispose() => _events.close();
+}

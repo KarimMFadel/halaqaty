@@ -14,6 +14,7 @@ class CalendarState {
   const CalendarState({
     this.status = CalendarStatus.loading,
     this.month,
+    this.selectedDay,
     this.items = const [],
     this.warnings = const [],
     this.error,
@@ -21,6 +22,9 @@ class CalendarState {
 
   final CalendarStatus status;
   final DateTime? month;
+
+  /// Day of [month] that filters the list, or null for the whole month.
+  final int? selectedDay;
   final List<CalendarItem> items;
   final List<CalendarWarning> warnings;
   final CalendarFailure? error;
@@ -28,6 +32,8 @@ class CalendarState {
   CalendarState copyWith({
     CalendarStatus? status,
     DateTime? month,
+    int? selectedDay,
+    bool clearSelectedDay = false,
     List<CalendarItem>? items,
     List<CalendarWarning>? warnings,
     CalendarFailure? error,
@@ -36,6 +42,8 @@ class CalendarState {
       CalendarState(
         status: status ?? this.status,
         month: month ?? this.month,
+        selectedDay:
+            clearSelectedDay ? null : (selectedDay ?? this.selectedDay),
         items: items ?? this.items,
         warnings: warnings ?? this.warnings,
         error: clearError ? null : (error ?? this.error),
@@ -93,8 +101,17 @@ class CalendarController extends StateNotifier<CalendarState> {
     await _loadMonth(DateTime(month.year, month.month + 1));
   }
 
+  /// Shows one day, or the whole month when [day] is null or already chosen.
+  void selectDay(int? day) => state = state.copyWith(
+        selectedDay: day,
+        clearSelectedDay: day == null || day == state.selectedDay,
+      );
+
+  /// Today in the viewer's own time zone.
+  DateTime get today => calendarTimeInZone(_now(), timezone);
+
   DateTime _currentMonth() {
-    final localNow = calendarTimeInZone(_now(), timezone);
+    final localNow = today;
     return DateTime(localNow.year, localNow.month);
   }
 
@@ -105,6 +122,7 @@ class CalendarController extends StateNotifier<CalendarState> {
     state = state.copyWith(
       status: CalendarStatus.loading,
       month: requestedMonth,
+      clearSelectedDay: !sameMonth,
       items: sameMonth ? state.items : const [],
       warnings: sameMonth ? state.warnings : const [],
       clearError: true,

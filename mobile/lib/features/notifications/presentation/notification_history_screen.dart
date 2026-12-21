@@ -6,6 +6,9 @@ import 'package:go_router/go_router.dart';
 import 'package:halaqaty_mobile/core/design/halaqaty_components.dart';
 import 'package:halaqaty_mobile/features/notifications/application/notification_history_controller.dart';
 import 'package:halaqaty_mobile/features/notifications/presentation/notification_copy.dart';
+import 'package:halaqaty_mobile/features/notifications/presentation/notification_destination.dart';
+import 'package:halaqaty_mobile/features/sessions/presentation/session_room_presence.dart';
+import 'package:halaqaty_mobile/core/localized_dates.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 
 /// Notification center: newest-first 30-day history with the exact server
@@ -205,7 +208,8 @@ class _NotificationHistoryScreenState
           isArabic: isRtl,
         );
         final date = item.createdAt.toLocal();
-        final dateLabel = '${date.day}/${date.month}/${date.year}';
+        final dateLabel = '${date.day}/${date.month}/${date.year}'
+            ' · ${localizedTime(date, isRtl)}';
         return ListTile(
           key: ValueKey('notificationItem-${item.id}'),
           onTap: () async {
@@ -238,8 +242,16 @@ class _NotificationHistoryScreenState
               ));
               return;
             }
-            if (item.type == 'circle_invitation' && context.mounted) {
-              context.go('/my-invitations');
+            final opening = openNotificationDestination(
+                GoRouter.of(context), item,
+                isInLiveRoom: ref.read(isInLiveRoomProvider)(),
+                invalidate: ref.invalidate);
+            if (opening == NotificationOpening.heldByLiveRoom) {
+              ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                content: Text(isRtl
+                    ? 'يمكنك فتحها بعد الخروج من الجلسة'
+                    : 'You can open it after leaving the session'),
+              ));
             }
           },
           leading: item.isRead
@@ -264,7 +276,6 @@ class _NotificationHistoryScreenState
               Text(copy.body),
               Text(
                 dateLabel,
-                textDirection: TextDirection.ltr,
                 style: Theme.of(context).textTheme.labelSmall?.copyWith(
                       color: scheme.onSurfaceVariant,
                     ),

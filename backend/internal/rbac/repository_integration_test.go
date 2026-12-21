@@ -50,17 +50,6 @@ func TestAcceptCircleInvitation_WaitsForInviterClosure(t *testing.T) {
 	repo := newIntegrationRepository(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	_, file, _, ok := runtime.Caller(0)
-	if !ok {
-		t.Fatal("locate test")
-	}
-	migration, err := os.ReadFile(filepath.Join(filepath.Dir(file), "..", "..", "migrations", "000022_circle_invitations.up.sql"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := repo.pool.Exec(ctx, string(migration)); err != nil {
-		t.Fatal(err)
-	}
 	owner := seedIntegrationUser(t, repo, "invite-owner")
 	inviter := seedIntegrationUser(t, repo, "invite-closed-teacher")
 	recipient := seedIntegrationUser(t, repo, "invite-recipient")
@@ -113,14 +102,6 @@ func TestAcceptCircleInvitation_ConcurrentCreationDoesNotDeadlock(t *testing.T) 
 	repo := newIntegrationRepository(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 	defer cancel()
-	_, file, _, _ := runtime.Caller(0)
-	migration, err := os.ReadFile(filepath.Join(filepath.Dir(file), "..", "..", "migrations", "000022_circle_invitations.up.sql"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := repo.pool.Exec(ctx, string(migration)); err != nil {
-		t.Fatal(err)
-	}
 	inviter := seedIntegrationUser(t, repo, "invite-lock-owner")
 	recipient := seedIntegrationUser(t, repo, "invite-lock-recipient")
 	other := seedIntegrationUser(t, repo, "invite-lock-other")
@@ -184,14 +165,6 @@ func TestCreateCircleInvitation_ConcurrentRecipientLockDoesNotDeadlock(t *testin
 	repo := newIntegrationRepository(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 	defer cancel()
-	_, file, _, _ := runtime.Caller(0)
-	migration, err := os.ReadFile(filepath.Join(filepath.Dir(file), "..", "..", "migrations", "000022_circle_invitations.up.sql"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := repo.pool.Exec(ctx, string(migration)); err != nil {
-		t.Fatal(err)
-	}
 	inviter := seedIntegrationUser(t, repo, "recipient-lock-owner")
 	recipient := seedIntegrationUser(t, repo, "recipient-lock-recipient")
 	circle := seedIntegrationCircle(t, repo, "Recipient Lock", inviter, "REC-LOCK")
@@ -359,18 +332,7 @@ func TestAssignRole_UnauthorizedActorCannotProbeTargetAccount(t *testing.T) {
 	}
 }
 
-var rbacRepoMigrations = []string{
-	"000010_auth_roles_profile.up.sql",
-	"000011_auth_roles_profile_alignment.up.sql",
-	"000012_auth_profiles_display_name.up.sql",
-	"000013_create_circles.up.sql",
-	"000014_circle_members_circle_fk.up.sql",
-	"000015_circle_management.up.sql",
-	"000016_live_sessions.up.sql",
-	"000019_account_deletion_tombstone.up.sql",
-}
-
-// newIntegrationRepository opens an isolated schema with the auth + circle
+// newIntegrationRepository opens an isolated schema with the whole
 // migration chain applied and returns a repository bound to that schema.
 func newIntegrationRepository(t *testing.T) *Repository {
 	t.Helper()
@@ -401,8 +363,12 @@ func newIntegrationRepository(t *testing.T) *Repository {
 		t.Fatal("could not determine test file path")
 	}
 	migrationsDir := filepath.Join(filepath.Dir(thisFile), "..", "..", "migrations")
-	for _, name := range rbacRepoMigrations {
-		sql, err := os.ReadFile(filepath.Join(migrationsDir, name))
+	migrations, err := filepath.Glob(filepath.Join(migrationsDir, "*.up.sql"))
+	if err != nil || len(migrations) == 0 {
+		t.Fatalf("list migrations in %s: %v", migrationsDir, err)
+	}
+	for _, name := range migrations {
+		sql, err := os.ReadFile(name)
 		if err != nil {
 			t.Fatalf("read migration %s: %v", name, err)
 		}
@@ -481,17 +447,6 @@ func TestRepository_RoleInCircle_ReturnsRoleForMembersOnly(t *testing.T) {
 func TestRepository_ClosedUserCannotListCirclesOrInvitations(t *testing.T) {
 	repo := newIntegrationRepository(t)
 	ctx := context.Background()
-	_, file, _, ok := runtime.Caller(0)
-	if !ok {
-		t.Fatal("locate test")
-	}
-	migration, err := os.ReadFile(filepath.Join(filepath.Dir(file), "..", "..", "migrations", "000022_circle_invitations.up.sql"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := repo.pool.Exec(ctx, string(migration)); err != nil {
-		t.Fatal(err)
-	}
 	teacher := seedIntegrationUser(t, repo, "list-teacher")
 	user := seedIntegrationUser(t, repo, "list-closed")
 	circle := seedIntegrationCircle(t, repo, "List Circle", teacher, "HLQ-LIST1")
@@ -590,17 +545,6 @@ func TestRepository_ActiveRoleInCircle_ArchivedCircle(t *testing.T) {
 func TestCircleJoinAndArchiveNotificationsUseCommittedEligibleRecipients(t *testing.T) {
 	repo := newIntegrationRepository(t)
 	ctx := context.Background()
-	_, file, _, ok := runtime.Caller(0)
-	if !ok {
-		t.Fatal("locate integration test")
-	}
-	migration, err := os.ReadFile(filepath.Join(filepath.Dir(file), "..", "..", "migrations", "000021_notification_system.up.sql"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := repo.pool.Exec(ctx, string(migration)); err != nil {
-		t.Fatalf("apply F-008 migration: %v", err)
-	}
 	notificationRepo := notifications.NewRepository(repo.pool)
 	repo.SetNotificationRepository(notificationRepo)
 	teacher := seedIntegrationUser(t, repo, "notification-teacher")
@@ -965,16 +909,6 @@ func TestRepository_CancelledContext_WrapsOperationContext(t *testing.T) {
 func TestInvitationNotificationTransactionAndEligibility(t *testing.T) {
 	repo := newIntegrationRepository(t)
 	ctx := context.Background()
-	_, file, _, _ := runtime.Caller(0)
-	for _, name := range []string{"000021_notification_system.up.sql", "000022_circle_invitations.up.sql"} {
-		migration, err := os.ReadFile(filepath.Join(filepath.Dir(file), "..", "..", "migrations", name))
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, err := repo.pool.Exec(ctx, string(migration)); err != nil {
-			t.Fatal(err)
-		}
-	}
 	repo.SetNotificationRepository(notifications.NewRepository(repo.pool))
 	teacher := seedIntegrationUser(t, repo, "invite-notice-teacher")
 	recipient := seedIntegrationUser(t, repo, "invite-notice-recipient")

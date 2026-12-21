@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:halaqaty_mobile/core/localized_dates.dart';
 import 'package:halaqaty_mobile/core/theme/halaqaty_theme.dart';
 import 'package:halaqaty_mobile/features/notifications/application/notification_history_controller.dart';
 import 'package:halaqaty_mobile/features/notifications/data/notification_repository.dart';
@@ -10,12 +11,17 @@ import 'package:halaqaty_mobile/features/notifications/domain/notification_model
 import 'package:halaqaty_mobile/features/notifications/presentation/notification_bell.dart';
 import 'package:halaqaty_mobile/features/notifications/presentation/notification_history_screen.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
+import 'package:halaqaty_mobile/features/sessions/presentation/session_room_presence.dart';
+
+import '../../helpers/small_phone.dart';
 import '../../helpers/stub_auth_notifier.dart';
 
 NotificationItem _item({
   required String id,
   required String type,
   bool isRead = false,
+  NotificationSourceRef source =
+      const NotificationSourceRef(type: 'session', id: 'session-1'),
 }) =>
     NotificationItem(
       id: id,
@@ -24,7 +30,7 @@ NotificationItem _item({
       // never sees these unless the type is unknown.
       title: 'server title $id',
       body: 'server body $id',
-      source: const NotificationSourceRef(type: 'session', id: 'session-1'),
+      source: source,
       createdAt: DateTime.utc(2026, 10, 25, 18, 30),
       isRead: isRead,
     );
@@ -119,6 +125,7 @@ Future<void> _pumpScreen(
   _SeededHubController hub, {
   ThemeData? theme,
   TextDirection direction = TextDirection.rtl,
+  TransitionBuilder? builder,
 }) async {
   await tester.pumpWidget(
     ProviderScope(
@@ -130,8 +137,9 @@ Future<void> _pumpScreen(
       ],
       child: MaterialApp(
         theme: theme,
-        builder: (context, child) =>
-            Directionality(textDirection: direction, child: child!),
+        builder: builder ??
+            (context, child) =>
+                Directionality(textDirection: direction, child: child!),
         home: NotificationHistoryScreen(),
       ),
     ),
@@ -329,21 +337,150 @@ void main() {
     expect(find.byKey(const Key('myInvitationsRoute')), findsOneWidget);
   });
 
-  testWidgets(
-      'grade notice marks read without navigating while F-007 is postponed',
-      (tester) async {
-    final hub = _SeededHubController(_seed(
-      items: [_item(id: 'grade-1', type: 'grade_posted')],
-      unreadCount: 1,
-    ));
-    await _pumpScreen(tester, hub);
+  for (final (sourceType, isInLiveRoom, opensRecitation) in [
+    ('recitation_log', false, true),
+    ('recitation_log', true, false),
+    ('session', false, false),
+  ]) {
+    testWidgets(
+        'a grade notice about a $sourceType (live room: $isInLiveRoom) '
+        'opens a recitation: $opensRecitation', (tester) async {
+      final hub = _SeededHubController(_seed(
+        items: [
+          _item(
+            id: 'grade-1',
+            type: 'grade_posted',
+            source: NotificationSourceRef(type: sourceType, id: 'recitation-9'),
+          ),
+        ],
+        unreadCount: 1,
+      ));
+      final router = GoRouter(initialLocation: '/notifications', routes: [
+        GoRoute(
+            path: '/notifications',
+            builder: (_, __) => const NotificationHistoryScreen()),
+        GoRoute(
+            path: '/progress/recitations/:id',
+            builder: (_, state) =>
+                Scaffold(body: Text('opened ${state.pathParameters['id']}'))),
+      ]);
+      await tester.pumpWidget(ProviderScope(overrides: [
+        notificationHistoryControllerProvider.overrideWith((_) => hub),
+        isInLiveRoomProvider.overrideWithValue(() => isInLiveRoom),
+        authControllerProvider.overrideWith((_) => StubAuthNotifier(
+            initialState: const AuthState(
+                status: AuthStatus.authenticated, sessionId: 'account-a'))),
+      ], child: MaterialApp.router(routerConfig: router)));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('notificationItem-grade-1')));
+      await tester.pumpAndSettle();
 
-    await tester.tap(find.byKey(const Key('notificationItem-grade-1')));
-    await tester.pumpAndSettle();
+      expect(hub.markedReadIds, ['grade-1']);
+      expect(find.text('opened recitation-9'),
+          opensRecitation ? findsOneWidget : findsNothing);
+      expect(find.text('You can open it after leaving the session'),
+          isInLiveRoom ? findsOneWidget : findsNothing);
+      if (opensRecitation) router.pop();
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('notificationItem-grade-1')), findsOneWidget,
+          reason: 'Back returns to the list');
+    });
+  }
 
-    expect(hub.markedReadIds, ['grade-1']);
-    expect(find.byKey(const Key('notificationItem-grade-1')), findsOneWidget);
-  });
+  for (final (type, source, path) in [
+    ('excuse_requested', 'excuse_request', '/excuses/request-9/review'),
+    ('excuse_decided', 'excuse_request', '/excuses/request-9'),
+    (
+      'ownership_transfer_requested',
+      'ownership_transfer',
+      '/ownership-requests/request-9'
+    ),
+    ('ownership_transfer_decided', 'ownership_transfer', '/account-closure'),
+  ]) {
+    for (final isInLiveRoom in [false, true]) {
+      testWidgets('$type opens its screen (live room: $isInLiveRoom)',
+          (tester) async {
+        final hub = _SeededHubController(_seed(
+          items: [
+            _item(
+              id: 'excuse-1',
+              type: type,
+              source: NotificationSourceRef(type: source, id: 'request-9'),
+            ),
+          ],
+          unreadCount: 1,
+        ));
+        final router = GoRouter(initialLocation: '/notifications', routes: [
+          GoRoute(
+              path: '/notifications',
+              builder: (_, __) => const NotificationHistoryScreen()),
+          for (final route in [
+            '/excuses/:id',
+            '/excuses/:id/review',
+            '/ownership-requests/:id',
+            '/account-closure',
+          ])
+            GoRoute(
+                path: route,
+                builder: (_, state) =>
+                    Scaffold(body: Text('opened ${state.matchedLocation}'))),
+        ]);
+        await tester.pumpWidget(ProviderScope(overrides: [
+          notificationHistoryControllerProvider.overrideWith((_) => hub),
+          isInLiveRoomProvider.overrideWithValue(() => isInLiveRoom),
+          authControllerProvider.overrideWith((_) => StubAuthNotifier(
+              initialState: const AuthState(
+                  status: AuthStatus.authenticated, sessionId: 'account-a'))),
+        ], child: MaterialApp.router(routerConfig: router)));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('notificationItem-excuse-1')));
+        await tester.pumpAndSettle();
+
+        expect(hub.markedReadIds, ['excuse-1']);
+        expect(find.text('opened $path'),
+            isInLiveRoom ? findsNothing : findsOneWidget);
+        expect(find.text('You can open it after leaving the session'),
+            isInLiveRoom ? findsOneWidget : findsNothing);
+      });
+    }
+  }
+
+  for (final direction in TextDirection.values) {
+    testWidgets(
+        'grade, excuse and ownership notices fit 320dp at 200% text (${direction.name})',
+        (tester) async {
+      await useSmallPhone(tester);
+      const types = [
+        'grade_posted',
+        'excuse_requested',
+        'excuse_decided',
+        'ownership_transfer_requested',
+        'ownership_transfer_decided',
+      ];
+      final hub = _SeededHubController(_seed(
+        items: [for (final type in types) _item(id: type, type: type)],
+        unreadCount: types.length,
+        nextCursor: 'older',
+      ));
+      await _pumpScreen(tester, hub,
+          theme: halaqatyLightTheme(), builder: largeText(direction));
+
+      await expectReachable(
+          tester, find.byKey(const Key('notificationSettingsButton')));
+      await tapReachable(
+          tester, find.byKey(const Key('notificationMarkAllRead')));
+      expect(hub.markAllCalls, 1);
+      for (final type in types) {
+        final row = find.byKey(ValueKey('notificationItem-$type'));
+        await tester.scrollUntilVisible(row, 100);
+        await expectReachable(tester, row);
+      }
+      final loadMore = find.byKey(const Key('notificationHistoryLoadMore'));
+      await tester.scrollUntilVisible(loadMore, 100);
+      await tapReachable(tester, loadMore);
+      expect(hub.loadMoreCalls, 1);
+    });
+  }
 
   testWidgets('read all is an explicit action', (tester) async {
     final hub = _SeededHubController(_seed(
@@ -380,7 +517,7 @@ void main() {
     expect(hub.loadCalls, 1);
   });
 
-  testWidgets('renders unread dots only for unread rows and the date label',
+  testWidgets('renders unread dots only for unread rows and the date and time',
       (tester) async {
     final hub = _SeededHubController(_seed(
       items: [
@@ -399,7 +536,9 @@ void main() {
       ),
       findsNothing,
     );
-    expect(find.text('25/10/2026'), findsNWidgets(2));
+    final time =
+        localizedTime(DateTime.utc(2026, 10, 25, 18, 30).toLocal(), true);
+    expect(find.text('25/10/2026 · $time'), findsNWidgets(2));
   });
 
   testWidgets(

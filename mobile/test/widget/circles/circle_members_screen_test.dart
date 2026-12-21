@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:halaqaty_mobile/core/design/halaqaty_components.dart';
 import 'package:halaqaty_mobile/features/circles/application/circle_detail_controller.dart';
 import 'package:halaqaty_mobile/features/circles/data/circle_api_client.dart';
 import 'package:halaqaty_mobile/features/circles/presentation/circle_members_screen.dart';
@@ -133,7 +134,7 @@ void main() {
       await tester.pumpAndSettle();
       final initials = tester
           .widgetList<Text>(find.descendant(
-            of: find.byType(CircleAvatar),
+            of: find.byType(HalaqatyBadge),
             matching: find.byType(Text),
           ))
           .map((text) => text.data)

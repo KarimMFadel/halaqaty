@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:halaqaty_mobile/core/quran/recitation_range.dart';
 import 'package:halaqaty_mobile/features/sessions/data/queue_api_client.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/session_ui_labels.dart';
 
@@ -19,6 +20,7 @@ class QueueManagerPanel extends StatelessWidget {
     super.key,
     required this.queue,
     required this.status,
+    this.currentUserId,
     required this.onPrepare,
     required this.onReorder,
     required this.onMove,
@@ -29,10 +31,15 @@ class QueueManagerPanel extends StatelessWidget {
     this.onCorrect,
     required this.onReset,
     required this.onEditPolicy,
+    required this.onAnswerOptOut,
+    this.isAnsweringOptOut = false,
   });
 
   final QueueState? queue;
   final QueueManagerPanelStatus status;
+
+  /// Nobody grades their own recitation, for example after a change of role.
+  final String? currentUserId;
   final VoidCallback onPrepare;
   final VoidCallback onReorder;
   final VoidCallback onMove;
@@ -43,6 +50,10 @@ class QueueManagerPanel extends StatelessWidget {
   final ValueChanged<String>? onCorrect;
   final VoidCallback onReset;
   final VoidCallback onEditPolicy;
+
+  /// Accepts the opt-out request on an entry, or keeps the turn.
+  final void Function(String entryId, bool approve) onAnswerOptOut;
+  final bool isAnsweringOptOut;
 
   @override
   Widget build(BuildContext context) {
@@ -56,6 +67,9 @@ class QueueManagerPanel extends StatelessWidget {
       ..sort((a, b) => a.position.compareTo(b.position));
     final selected = _selectedEntry(entries);
     final dominant = _dominantAction(entries, selected);
+    final gradesSelf = queue?.gradingRequired == true &&
+        selected != null &&
+        selected.studentId == currentUserId;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -111,7 +125,7 @@ class QueueManagerPanel extends StatelessWidget {
         ],
         if (entries.isNotEmpty) ...[
           const SizedBox(height: 8),
-          for (final entry in entries)
+          for (final entry in entries) ...[
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 4),
               child: Wrap(
@@ -138,7 +152,9 @@ class QueueManagerPanel extends StatelessWidget {
                           child: Text(
                               SessionUiLabels.gradeLabel(entry.grade!, rtl))),
                     ),
-                  if (entry.status == 'completed' && onCorrect != null)
+                  if (entry.status == 'completed' &&
+                      entry.studentId != currentUserId &&
+                      onCorrect != null)
                     IconButton(
                       tooltip: labels.correct,
                       onPressed: isTerminal ? null : () => onCorrect!(entry.id),
@@ -154,58 +170,65 @@ class QueueManagerPanel extends StatelessWidget {
                 ],
               ),
             ),
+            if (entry.optOutRequest?.status == 'pending')
+              _OptOutAnswer(
+                key: Key('queueOptOut-${entry.id}'),
+                studentName: entry.studentName,
+                rtl: rtl,
+                onAnswer: status == QueueManagerPanelStatus.ready &&
+                        !isAnsweringOptOut
+                    ? (approve) => onAnswerOptOut(entry.id, approve)
+                    : null,
+              ),
+          ],
         ],
         const SizedBox(height: 8),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            _QueueAction(
-              label: labels.prepare,
-              filled: dominant == _DominantAction.prepare,
-              onPressed: isTerminal ? null : onPrepare,
-            ),
-            _QueueAction(
-              label: labels.reorder,
-              onPressed: isTerminal ||
-                      queue?.lifecycle != 'prepared' ||
-                      (queue?.preorder.length ?? 0) < 2
-                  ? null
-                  : onReorder,
-            ),
-            _QueueAction(
-              label: labels.move,
-              onPressed: isTerminal ? null : onMove,
-            ),
-            _QueueAction(
-              label: labels.advance,
-              filled: dominant == _DominantAction.advance,
-              onPressed: isTerminal ? null : onAdvance,
-            ),
-            _QueueAction(
-              label: labels.start,
-              filled: dominant == _DominantAction.start,
-              onPressed: isTerminal ? null : onStart,
-            ),
-            _QueueAction(
-              label: labels.skip,
-              onPressed: isTerminal ? null : onSkip,
-            ),
-            _QueueAction(
-              label: labels.complete,
-              filled: dominant == _DominantAction.complete,
-              onPressed: isTerminal ? null : onComplete,
-            ),
-            _QueueAction(
-              label: labels.reset,
-              onPressed: isTerminal ? null : onReset,
-            ),
-            _QueueAction(
-              label: labels.policy,
-              onPressed: isTerminal ? null : onEditPolicy,
-            ),
-          ],
-        ),
+        _ActionGrid(actions: [
+          _QueueAction(
+            label: labels.prepare,
+            filled: dominant == _DominantAction.prepare,
+            onPressed: isTerminal ? null : onPrepare,
+          ),
+          _QueueAction(
+            label: labels.reorder,
+            onPressed: isTerminal ||
+                    queue?.lifecycle != 'prepared' ||
+                    (queue?.preorder.length ?? 0) < 2
+                ? null
+                : onReorder,
+          ),
+          _QueueAction(
+            label: labels.move,
+            onPressed: isTerminal ? null : onMove,
+          ),
+          _QueueAction(
+            label: labels.advance,
+            filled: dominant == _DominantAction.advance,
+            onPressed: isTerminal ? null : onAdvance,
+          ),
+          _QueueAction(
+            label: labels.start,
+            filled: dominant == _DominantAction.start,
+            onPressed: isTerminal ? null : onStart,
+          ),
+          _QueueAction(
+            label: labels.skip,
+            onPressed: isTerminal ? null : onSkip,
+          ),
+          _QueueAction(
+            label: labels.complete,
+            filled: dominant == _DominantAction.complete,
+            onPressed: isTerminal || gradesSelf ? null : onComplete,
+          ),
+          _QueueAction(
+            label: labels.reset,
+            onPressed: isTerminal ? null : onReset,
+          ),
+          _QueueAction(
+            label: labels.policy,
+            onPressed: isTerminal ? null : onEditPolicy,
+          ),
+        ]),
       ],
     );
   }
@@ -262,6 +285,80 @@ class _StatusMessage extends StatelessWidget {
   }
 }
 
+/// A student's request to skip the turn, with the manager's two answers.
+class _OptOutAnswer extends StatelessWidget {
+  const _OptOutAnswer({
+    super.key,
+    required this.studentName,
+    required this.rtl,
+    required this.onAnswer,
+  });
+
+  final String studentName;
+  final bool rtl;
+
+  /// Null while no answer can be sent.
+  final ValueChanged<bool>? onAnswer;
+
+  Widget _button(String label, String spoken, bool approve) => OutlinedButton(
+        style: OutlinedButton.styleFrom(minimumSize: const Size(48, 48)),
+        onPressed: onAnswer == null ? null : () => onAnswer!(approve),
+        child: Text(label, semanticsLabel: spoken),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final asked = SessionUiLabels.optOutAsked(rtl);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Semantics(
+            container: true,
+            liveRegion: true,
+            label: '$studentName: $asked',
+            child: ExcludeSemantics(
+              child: Text(asked, style: Theme.of(context).textTheme.bodyMedium),
+            ),
+          ),
+          const SizedBox(height: 4),
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            _button(SessionUiLabels.optOutAccept(rtl),
+                SessionUiLabels.optOutAcceptNamed(studentName, rtl), true),
+            _button(SessionUiLabels.optOutKeep(rtl),
+                SessionUiLabels.optOutKeepNamed(studentName, rtl), false),
+          ]),
+        ],
+      ),
+    );
+  }
+}
+
+/// The next step on its own line, the rest in two even columns.
+class _ActionGrid extends StatelessWidget {
+  const _ActionGrid({required this.actions});
+
+  final List<_QueueAction> actions;
+
+  @override
+  Widget build(BuildContext context) {
+    final next = actions.where((a) => a.filled);
+    final rest = actions.where((a) => !a.filled);
+    // Large text needs the whole row for each action.
+    final oneColumn = MediaQuery.textScalerOf(context).scale(1) >= 1.5;
+    return LayoutBuilder(
+      builder: (context, box) => Wrap(spacing: 8, runSpacing: 8, children: [
+        for (final a in next) SizedBox(width: box.maxWidth, child: a),
+        for (final a in rest)
+          SizedBox(
+              width: oneColumn ? box.maxWidth : (box.maxWidth - 8) / 2,
+              child: a),
+      ]),
+    );
+  }
+}
+
 class _QueueAction extends StatelessWidget {
   const _QueueAction({
     required this.label,
@@ -274,21 +371,17 @@ class _QueueAction extends StatelessWidget {
   final bool filled;
 
   @override
-  Widget build(BuildContext context) => Semantics(
-        button: true,
-        label: label,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-          child: filled
-              ? FilledButton(
-                  onPressed: onPressed,
-                  child: ExcludeSemantics(child: Text(label)),
-                )
-              : OutlinedButton(
-                  onPressed: onPressed,
-                  child: ExcludeSemantics(child: Text(label)),
-                ),
-        ),
+  Widget build(BuildContext context) => ConstrainedBox(
+        constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+        child: filled
+            ? FilledButton(
+                onPressed: onPressed,
+                child: Text(label),
+              )
+            : OutlinedButton(
+                onPressed: onPressed,
+                child: Text(label),
+              ),
       );
 }
 
@@ -318,31 +411,19 @@ class _QueueLabels {
   String get reset => rtl ? SessionUiLabels.resetQueue : 'Reset round';
   String get policy => rtl ? SessionUiLabels.queuePolicy : 'Queue policy';
 
-  String roundTypeName(String value) => switch (value) {
-        'new_memorization' =>
-          rtl ? SessionUiLabels.roundTypeNewMemorization : 'New memorization',
-        'revision' => rtl ? SessionUiLabels.roundTypeRevision : 'Revision',
-        'old_revision' =>
-          rtl ? SessionUiLabels.roundTypeOldRevision : 'Old revision',
-        'test' => rtl ? SessionUiLabels.roundTypeTest : 'Test',
-        // Unknown round types render raw rather than borrowing the test label.
-        _ => value,
-      };
+  String roundTypeName(String value) =>
+      SessionUiLabels.roundTypeLabel(value, rtl);
 
-  String roundSummary(QueueState queue) => rtl
-      ? 'الجولة ${queue.roundNumber} · ${roundTypeName(queue.roundType)} · سورة ${queue.surahId} · الآيات ${queue.fromAyah}–${queue.toAyah}'
-      : 'Round ${queue.roundNumber} · ${roundTypeName(queue.roundType)} · Surah ${queue.surahId} · Ayahs ${queue.fromAyah}–${queue.toAyah}';
+  String roundSummary(QueueState queue) => [
+        rtl ? 'الجولة ${queue.roundNumber}' : 'Round ${queue.roundNumber}',
+        roundTypeName(queue.roundType),
+        queue.range.text(rtl: rtl),
+      ].join(' · ');
 
   String entryLabel(int position) =>
       rtl ? 'الموضع $position' : 'Position $position';
 
-  String entryStatus(String status) => switch (status) {
-        'reciting' => rtl ? SessionUiLabels.reciting : 'Reciting',
-        'waiting' => rtl ? SessionUiLabels.waiting : 'Waiting',
-        'selected' => rtl ? SessionUiLabels.selected : 'Selected',
-        'skipped' => rtl ? SessionUiLabels.skipped : 'Skipped',
-        _ => status,
-      };
+  String entryStatus(String status) => SessionUiLabels.entryStatus(status, rtl);
 
   String grade(String value) => rtl
       ? 'التقييم ${SessionUiLabels.gradeLabel(value, true)}'

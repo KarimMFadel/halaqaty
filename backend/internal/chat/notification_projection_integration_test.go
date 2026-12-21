@@ -4,9 +4,6 @@ package chat
 
 import (
 	"context"
-	"os"
-	"path/filepath"
-	"runtime"
 	"testing"
 	"time"
 
@@ -22,17 +19,6 @@ import (
 func newDirectNotificationFixture(t *testing.T) (*Repository, *notifications.Repository, *RealtimeProjector) {
 	t.Helper()
 	repo := newChatRepo(t)
-	_, file, _, ok := runtime.Caller(0)
-	if !ok {
-		t.Fatal("locate integration test")
-	}
-	migration, err := os.ReadFile(filepath.Join(filepath.Dir(file), "..", "..", "migrations", "000021_notification_system.up.sql"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := repo.pool.Exec(context.Background(), string(migration)); err != nil {
-		t.Fatalf("apply F-008 migration: %v", err)
-	}
 	noticeRepo := notifications.NewRepository(repo.pool)
 	membership := rbac.NewRepository(repo.pool)
 	tickets := realtime.NewTicketService(membership)
@@ -180,17 +166,6 @@ func TestDirectMessageNotificationRechecksEligibilityBeforePersisting(t *testing
 func TestGroupMessageNotificationTargetsOnlyEligibleCurrentMembers(t *testing.T) {
 	ctx := context.Background()
 	repo := newChatRepo(t)
-	_, file, _, ok := runtime.Caller(0)
-	if !ok {
-		t.Fatal("locate integration test")
-	}
-	migration, err := os.ReadFile(filepath.Join(filepath.Dir(file), "..", "..", "migrations", "000021_notification_system.up.sql"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := repo.pool.Exec(ctx, string(migration)); err != nil {
-		t.Fatalf("apply F-008 migration: %v", err)
-	}
 	sender := seedUser(t, repo, "notice-sender")
 	member := seedUser(t, repo, "notice-member")
 	lateJoiner := seedUser(t, repo, "notice-late")
@@ -223,5 +198,32 @@ func TestGroupMessageNotificationTargetsOnlyEligibleCurrentMembers(t *testing.T)
 		if err != nil || len(other.Items) != 0 {
 			t.Fatalf("ineligible user %s notices = %+v, error=%v", id, other.Items, err)
 		}
+	}
+}
+
+// A message that was sent just before its recipient closed their account must
+// not leave them a notice.
+func TestDirectMessageNotificationSkipsARecipientWhoClosed(t *testing.T) {
+	repo, noticeRepo, projector := newDirectNotificationFixture(t)
+	ctx := context.Background()
+	teacher := seedUser(t, repo, "dm-closed-notice-teacher")
+	student := seedUser(t, repo, "dm-closed-notice-student")
+	circle := seedCircle(t, repo, "Closed Notice Circle", teacher)
+	joined := time.Now().UTC().Add(-time.Hour)
+	seedMember(t, repo, circle, teacher, "teacher", joined)
+	seedMember(t, repo, circle, student, "student", joined)
+	sent, err := NewDirectService(repo, nil).SendText(ctx, teacher, student, "Salam", "dm-closed-notice")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := repo.pool.Exec(ctx, `UPDATE users SET deleted_at = NOW() WHERE id = $1`, student); err != nil {
+		t.Fatal(err)
+	}
+
+	deliverDirectOutboxEvents(t, repo, ctx, projector, sent.ID)
+
+	page, err := noticeRepo.List(ctx, student.String(), nil, 10)
+	if err != nil || len(page.Items) != 0 {
+		t.Fatalf("closed recipient notices = %+v, error=%v; want none", page.Items, err)
 	}
 }

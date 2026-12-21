@@ -115,7 +115,7 @@ SELECT $1, id, 'accepted_by_provider' FROM device_tokens WHERE user_id = $2`, id
 	}
 }
 
-// T013: pending required manager-deletion intents (preference_override) are
+// T013: pending required account-closure intents (preference_override) are
 // retained past the 30-day window until terminal handling (ADR-027 §6); once
 // terminal, they are cleaned like any other expired row.
 func TestCleanupPreservesPendingOverrideIntentButCleansTerminalOverride(t *testing.T) {

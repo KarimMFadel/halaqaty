@@ -2,8 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:halaqaty_mobile/core/quran/recitation_range.dart';
 import 'package:halaqaty_mobile/core/design/halaqaty_components.dart';
-import 'package:halaqaty_mobile/core/theme/halaqaty_theme.dart';
 import 'package:halaqaty_mobile/features/circles/data/circle_api_client.dart';
 import 'package:halaqaty_mobile/features/chat/presentation/chat_ui_labels.dart';
 import 'package:halaqaty_mobile/features/chat/presentation/group_chat_screen.dart';
@@ -13,10 +13,17 @@ import 'package:halaqaty_mobile/features/sessions/application/queue_controller.d
 import 'package:halaqaty_mobile/features/sessions/application/session_room_controller.dart';
 import 'package:halaqaty_mobile/features/sessions/data/queue_api_client.dart';
 import 'package:halaqaty_mobile/features/sessions/domain/session_models.dart';
+import 'package:halaqaty_mobile/features/sessions/presentation/floating_menu_field.dart';
+import 'package:halaqaty_mobile/features/sessions/presentation/last_manager_dialog.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/queue/queue_manager_panel.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/queue/queue_student_panel.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/queue/queue_grading_panel.dart';
+import 'package:halaqaty_mobile/features/sessions/presentation/labeled_number_field.dart';
+import 'package:halaqaty_mobile/features/sessions/presentation/recitation_range_fields.dart';
+import 'package:halaqaty_mobile/features/sessions/presentation/room_dialog.dart';
+import 'package:halaqaty_mobile/features/sessions/presentation/session_room_presence.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/session_ui_labels.dart';
+import 'package:halaqaty_mobile/features/sessions/presentation/speak_request_banner.dart';
 
 class SessionRoomScreen extends ConsumerWidget {
   const SessionRoomScreen(
@@ -24,14 +31,35 @@ class SessionRoomScreen extends ConsumerWidget {
       required this.sessionId,
       this.canStart = false,
       this.canCorrectAttendance = false,
-      this.isEnded = false});
+      this.isEnded = false,
+      this.startedAt});
   final String sessionId;
   final bool canStart;
   final bool canCorrectAttendance;
   final bool isEnded;
 
+  /// When the session started, if the caller knows. Joining tells it too.
+  final DateTime? startedAt;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final controller =
+        ref.watch(sessionRoomControllerProvider(sessionId).notifier);
+    final managesRoom = ref.watch(
+        sessionRoomControllerProvider(sessionId).select(_managesOpenRoom));
+    return SessionRoomPresence(
+      sessionId: sessionId,
+      controller: controller,
+      managesRoom: managesRoom,
+      child: SpeakRequestHost(
+        sessionId: sessionId,
+        child: _buildRoom(context, ref, controller),
+      ),
+    );
+  }
+
+  Widget _buildRoom(
+      BuildContext context, WidgetRef ref, SessionRoomController controller) {
     final state = ref.watch(sessionRoomControllerProvider(sessionId));
     // F-008 T026: an ended room (teacher end or `session.ended` event) feeds
     // the gentle denied-permission prompt path (FR-017). The permission
@@ -49,325 +77,467 @@ class SessionRoomScreen extends ConsumerWidget {
     );
     final displayState =
         isEnded ? state.copyWith(status: SessionRoomStatus.ended) : state;
-    final controller =
-        ref.read(sessionRoomControllerProvider(sessionId).notifier);
     final queueState = state.queueState;
     final showRoomControls = _showRoomControls(state);
     final rtl = Directionality.of(context) == TextDirection.rtl;
     final circleId = state.connection?.session.circleId;
     return Scaffold(
-      appBar: AppBar(title: Text(rtl ? SessionUiLabels.title : 'Live session')),
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          // Fixed header: audio-only status, connection state, and the dominant
-          // start/join action stay visible and reachable at any scroll offset.
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(rtl ? SessionUiLabels.audioOnly : 'Audio-only session',
-                    style: Theme.of(context).textTheme.headlineSmall),
-                const SizedBox(height: 8),
-                _RoomStatusSection(
-                  state: displayState,
-                  rtl: rtl,
-                  onRetry: controller.retry,
-                  onLeave: controller.leave,
+      appBar: AppBar(
+        title: Text(rtl ? SessionUiLabels.title : 'Live session'),
+        bottom: state.isDeparting
+            ? PreferredSize(
+                preferredSize: const Size.fromHeight(4),
+                child: Semantics(
+                  liveRegion: true,
+                  label: SessionUiLabels.waitingForServer(rtl),
+                  child: const LinearProgressIndicator(
+                      key: Key('sessionRoomDeparting')),
                 ),
-                if (state.status == SessionRoomStatus.connected &&
-                    circleId != null)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 8),
-                    child: OutlinedButton(
-                      onPressed: () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => GroupChatScreen(circleId: circleId),
-                        ),
-                      ),
-                      child:
-                          Text(rtl ? ChatUiLabels.title : ChatUiLabels.titleEn),
-                    ),
-                  ),
-                // Action failures never render raw errors; the room stays connected.
-                if (state.actionErrorMessage != null)
-                  Text(rtl ? SessionUiLabels.actionFailed : 'Action failed',
-                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                          color: Theme.of(context).colorScheme.error)),
-                // Once connected, the status section carries the state and the
-                // Join/Start action would be contradictory — exactly one
-                // truthful dominant action per state.
-                if (displayState.status != SessionRoomStatus.connected) ...[
-                  const SizedBox(height: 8),
-                  FilledButton(
-                      key: const Key('sessionRoomPrimaryAction'),
-                      // No dominant re-entry once the session has ended or the
-                      // failure is terminal: the status section owns the safe
-                      // exit copy (FR-009).
-                      onPressed: displayState.status ==
-                                  SessionRoomStatus.loading ||
-                              displayState.status == SessionRoomStatus.ended ||
-                              state.recovery == SessionRoomRecovery.terminal
-                          ? null
-                          : () => canStart
-                              ? controller.start(sessionId)
-                              : controller.join(sessionId),
-                      child: Text(canStart
-                          ? (rtl ? SessionUiLabels.start : 'Start session')
-                          : (rtl ? SessionUiLabels.join : 'Join'))),
-                ],
-                if (displayState.status == SessionRoomStatus.ended)
-                  OutlinedButton(
-                    key: const Key('sessionReviewAttendance'),
-                    onPressed: () => Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => AttendanceScreen(
-                          sessionId: sessionId,
-                          canCorrect: canCorrectAttendance,
-                          participantNames: {
-                            for (final participant in state.participants)
-                              participant.userId: participant.displayName,
-                          },
-                        ),
-                      ),
-                    ),
-                    child: Text(rtl ? 'مراجعة الحضور' : 'Review attendance'),
-                  ),
-              ],
-            ),
-          ),
-          Expanded(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-              child: Column(
+              )
+            : null,
+      ),
+      body: LayoutBuilder(
+          builder: (context, constraints) => Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  if (state.isModerator && queueState != null) ...[
-                    const SizedBox(height: 8),
-                    QueueManagerPanel(
-                      queue: queueState.queue,
-                      status: _queuePanelStatus(state),
-                      onPrepare: () => _showRoundDetailsDialog(
-                        context,
-                        rtl: rtl,
-                        title: rtl
-                            ? SessionUiLabels.prepareRound
-                            : 'Prepare round',
-                        onConfirm: controller.prepareQueueRound,
-                      ),
-                      onReorder: () {
-                        final queue = queueState.queue;
-                        if (queue != null && queue.lifecycle == 'prepared') {
-                          _showQueueReorderDialog(
-                            context,
-                            rtl: rtl,
-                            preorder: queue.preorder,
-                            onConfirm: (order) => controller.reorderQueue(
-                              order,
-                              expectedVersion: queue.version,
+                  // Fixed header: audio-only status, connection state, and the dominant
+                  // start/join action stay visible and reachable at any scroll offset.
+                  // With very large text it scrolls inside its share of the screen, so
+                  // the microphone button below always stays in view.
+                  ConstrainedBox(
+                      constraints: BoxConstraints(
+                          maxHeight: constraints.maxHeight *
+                              (state.isAudioLive ? 0.4 : 1)),
+                      child: SingleChildScrollView(
+                        padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Text(
+                                rtl
+                                    ? SessionUiLabels.audioOnly
+                                    : 'Audio-only session',
+                                style:
+                                    Theme.of(context).textTheme.headlineSmall),
+                            const SizedBox(height: 8),
+                            _RoomStatusSection(
+                              state: displayState,
+                              rtl: rtl,
+                              onRetry: controller.retry,
+                              onLeave: () async {
+                                if (_managesOpenRoom(state) &&
+                                    !await confirmManagerLeaving(
+                                        context, sessionId, controller)) {
+                                  return;
+                                }
+                                await controller.leave();
+                              },
                             ),
-                          );
-                        }
-                      },
-                      onMove: () => _showMoveEntryDialog(
-                        context,
-                        rtl: rtl,
-                        entries:
-                            queueState.queue?.entries ?? const <QueueEntry>[],
-                        onConfirm: controller.moveQueueEntry,
-                      ),
-                      onAdvance: controller.advanceQueue,
-                      onStart: controller.startSelectedQueueEntry,
-                      onSkip: controller.skipSelectedQueueEntry,
-                      onComplete: () => _showGradeDialog(
-                        context,
-                        rtl: rtl,
-                        entryId: queueState.queue?.selectedEntryId,
-                        title:
-                            rtl ? 'تسجيل إتمام التلاوة' : 'Complete recitation',
-                        onConfirm: (
-                                {required entryId,
-                                grade,
-                                notes,
-                                required clearNotes}) =>
-                            controller.completeQueueEntry(
-                          entryId: entryId,
-                          grade: grade,
-                          notes: notes,
+                            if (state.status == SessionRoomStatus.connected &&
+                                circleId != null)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 8),
+                                child: OutlinedButton(
+                                  onPressed: state.isDeparting
+                                      ? null
+                                      : () {
+                                          closeMicrophoneForCover(
+                                              context, controller);
+                                          Navigator.of(context).push(
+                                            MaterialPageRoute<void>(
+                                              builder: (_) => SpeakRequestHost(
+                                                sessionId: sessionId,
+                                                isOverChat: true,
+                                                child: GroupChatScreen(
+                                                    circleId: circleId),
+                                              ),
+                                            ),
+                                          );
+                                        },
+                                  child: Text(rtl
+                                      ? ChatUiLabels.title
+                                      : ChatUiLabels.titleEn),
+                                ),
+                              ),
+                            // Action failures never render raw errors; the room stays connected.
+                            if (state.actionErrorMessage != null)
+                              _StatusAnnouncement(
+                                  label: rtl
+                                      ? SessionUiLabels.actionFailed
+                                      : 'Action failed',
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .bodyMedium
+                                      ?.copyWith(
+                                          color: Theme.of(context)
+                                              .colorScheme
+                                              .error)),
+                            // Once connected, the status section carries the state and the
+                            // Join/Start action would be contradictory — exactly one
+                            // truthful dominant action per state.
+                            if (displayState.status !=
+                                SessionRoomStatus.connected) ...[
+                              const SizedBox(height: 8),
+                              FilledButton(
+                                  key: const Key('sessionRoomPrimaryAction'),
+                                  // No dominant re-entry once the session has ended or the
+                                  // failure is terminal: the status section owns the safe
+                                  // exit copy (FR-009).
+                                  onPressed: displayState.status ==
+                                              SessionRoomStatus.loading ||
+                                          displayState.status ==
+                                              SessionRoomStatus.ended ||
+                                          state.recovery ==
+                                              SessionRoomRecovery.terminal
+                                      ? null
+                                      : () => canStart
+                                          ? controller.start(sessionId)
+                                          : controller.join(sessionId),
+                                  child: Text(canStart
+                                      ? (rtl
+                                          ? SessionUiLabels.start
+                                          : 'Start session')
+                                      : (rtl ? SessionUiLabels.join : 'Join'))),
+                            ],
+                            if (displayState.status == SessionRoomStatus.ended)
+                              OutlinedButton(
+                                key: const Key('sessionReviewAttendance'),
+                                onPressed: () => Navigator.of(context).push(
+                                  MaterialPageRoute<void>(
+                                    builder: (_) => AttendanceScreen(
+                                      sessionId: sessionId,
+                                      canCorrect: canCorrectAttendance,
+                                      startedAt: startedAt ??
+                                          state.connection?.session.actualStart,
+                                    ),
+                                  ),
+                                ),
+                                child: Text(rtl
+                                    ? 'مراجعة الحضور'
+                                    : 'Review attendance'),
+                              ),
+                          ],
                         ),
-                      ),
-                      onCorrect: (entryId) {
-                        final entries =
-                            queueState.queue?.entries ?? const <QueueEntry>[];
-                        final matching =
-                            entries.where((entry) => entry.id == entryId);
-                        final entry = matching.isEmpty ? null : matching.first;
-                        if (entry != null) {
-                          _showGradeDialog(
-                            context,
-                            rtl: rtl,
-                            entryId: entry.id,
-                            initialGrade: entry.grade,
-                            initialNotes: entry.gradeNotes,
-                            title: rtl ? 'تصحيح التقييم' : 'Correct grade',
-                            onConfirm: (
-                                    {required entryId,
-                                    grade,
-                                    notes,
-                                    required clearNotes}) =>
-                                controller.correctQueueGrade(
-                              entryId: entryId,
-                              grade: grade,
-                              notes: notes,
-                              clearNotes: clearNotes,
-                            ),
-                          );
-                        }
-                      },
-                      onReset: () => _showRoundDetailsDialog(
-                        context,
-                        rtl: rtl,
-                        title: rtl ? SessionUiLabels.resetQueue : 'Reset round',
-                        consequence: rtl
-                            ? SessionUiLabels.resetConsequence
-                            : 'Current round progress will be discarded.',
-                        initialQueue: queueState.queue,
-                        onConfirm: controller.resetQueueRound,
-                      ),
-                      onEditPolicy: () {
-                        final policy = queueState.queue?.policy;
-                        if (policy != null) {
-                          _showQueuePolicyDialog(
-                            context,
-                            rtl: rtl,
-                            policy: policy,
-                            onConfirm: (
-                                    {population,
-                                    unfinishedFinalization,
-                                    optOut,
-                                    gradeVisibility,
-                                    gradeCorrection}) =>
-                                controller.updateQueuePolicy(
-                              expectedVersion: policy.version,
-                              population: population,
-                              unfinishedFinalization: unfinishedFinalization,
-                              optOut: optOut,
-                              gradeVisibility: gradeVisibility,
-                              gradeCorrection: gradeCorrection,
-                            ),
-                          );
-                        }
-                      },
+                      )),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                    child: SessionRoomMicrophone(
+                      sessionId: sessionId,
+                      maxNoticeHeight: constraints.maxHeight * 0.25,
                     ),
-                    if (queueState.actionErrorMessage != null)
-                      Text(
-                        rtl
-                            ? SessionUiLabels.queueUpdateFailed
-                            : 'Unable to update queue',
-                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                            color: Theme.of(context).colorScheme.error),
-                      ),
-                    if (_gradingEntry(queueState.queue) case final entry?)
-                      QueueGradingPanel(
-                        entry: entry,
-                        gradingRequired: queueState.queue!.gradingRequired,
-                        lifecycle: queueState.queue!.lifecycle,
-                        onComplete: (grade, notes) => unawaited(
-                          ref
-                              .read(queueControllerProvider(sessionId).notifier)
-                              .completeQueueEntry(entry.id,
-                                  grade: grade, notes: notes),
-                        ),
-                        onCorrect: (grade, notes, clearNotes) => unawaited(
-                          ref
-                              .read(queueControllerProvider(sessionId).notifier)
-                              .correctQueueEntry(entry.id,
+                  ),
+                  const Divider(height: 1),
+                  Expanded(
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          if (state.isModerator && queueState != null) ...[
+                            const SizedBox(height: 8),
+                            _RoomCard(
+                                child: QueueManagerPanel(
+                              queue: queueState.queue,
+                              status: _queuePanelStatus(state),
+                              currentUserId: state.currentUserId,
+                              onPrepare: () => _showRoundDetailsDialog(
+                                context,
+                                sessionId: sessionId,
+                                rtl: rtl,
+                                title: rtl
+                                    ? SessionUiLabels.prepareRound
+                                    : 'Prepare round',
+                                onConfirm: controller.prepareQueueRound,
+                              ),
+                              onReorder: () {
+                                final queue = queueState.queue;
+                                if (queue != null &&
+                                    queue.lifecycle == 'prepared') {
+                                  _showQueueReorderDialog(
+                                    context,
+                                    sessionId: sessionId,
+                                    rtl: rtl,
+                                    preorder: queue.preorder,
+                                    onConfirm: (order) =>
+                                        controller.reorderQueue(
+                                      order,
+                                      expectedVersion: queue.version,
+                                    ),
+                                  );
+                                }
+                              },
+                              onMove: () => _showMoveEntryDialog(
+                                context,
+                                sessionId: sessionId,
+                                rtl: rtl,
+                                entries: queueState.queue?.entries ??
+                                    const <QueueEntry>[],
+                                onConfirm: controller.moveQueueEntry,
+                              ),
+                              onAdvance: controller.advanceQueue,
+                              onStart: controller.startSelectedQueueEntry,
+                              onSkip: controller.skipSelectedQueueEntry,
+                              onComplete: () => _showGradeDialog(
+                                context,
+                                sessionId: sessionId,
+                                rtl: rtl,
+                                entryId: queueState.queue?.selectedEntryId,
+                                assignedRange: queueState.queue?.range,
+                                title: rtl
+                                    ? 'تسجيل إتمام التلاوة'
+                                    : 'Complete recitation',
+                                onConfirm: (
+                                        {required entryId,
+                                        grade,
+                                        notes,
+                                        recitedRange,
+                                        required clearNotes}) =>
+                                    controller.completeQueueEntry(
+                                  entryId: entryId,
                                   grade: grade,
-                                  notes: notes,
-                                  clearNotes: clearNotes),
-                        ),
+                                  // A round without grading refuses any note,
+                                  // also an empty one.
+                                  notes: notes == '' ? null : notes,
+                                  recitedRange: recitedRange,
+                                ),
+                              ),
+                              onCorrect: (entryId) {
+                                final entries = queueState.queue?.entries ??
+                                    const <QueueEntry>[];
+                                final matching = entries
+                                    .where((entry) => entry.id == entryId);
+                                final entry =
+                                    matching.isEmpty ? null : matching.first;
+                                if (entry != null) {
+                                  _showGradeDialog(
+                                    context,
+                                    sessionId: sessionId,
+                                    rtl: rtl,
+                                    entryId: entry.id,
+                                    initialGrade: entry.grade,
+                                    initialNotes: entry.gradeNotes,
+                                    title:
+                                        rtl ? 'تصحيح التقييم' : 'Correct grade',
+                                    onConfirm: (
+                                            {required entryId,
+                                            grade,
+                                            notes,
+                                            recitedRange,
+                                            required clearNotes}) =>
+                                        controller.correctQueueGrade(
+                                      entryId: entryId,
+                                      grade: grade,
+                                      notes: notes,
+                                      clearNotes: clearNotes,
+                                    ),
+                                  );
+                                }
+                              },
+                              isAnsweringOptOut: queueState.isAnsweringOptOut,
+                              onAnswerOptOut: (entryId, approve) => controller
+                                  .answerQueueOptOut(entryId, approve: approve),
+                              onReset: () => _showRoundDetailsDialog(
+                                context,
+                                sessionId: sessionId,
+                                rtl: rtl,
+                                title: rtl
+                                    ? SessionUiLabels.resetQueue
+                                    : 'Reset round',
+                                consequence: rtl
+                                    ? SessionUiLabels.resetConsequence
+                                    : 'Current round progress will be discarded.',
+                                initialQueue: queueState.queue,
+                                onConfirm: controller.resetQueueRound,
+                              ),
+                              onEditPolicy: () {
+                                final policy = queueState.queue?.policy;
+                                if (policy != null) {
+                                  _showQueuePolicyDialog(
+                                    context,
+                                    sessionId: sessionId,
+                                    rtl: rtl,
+                                    policy: policy,
+                                    onConfirm: (
+                                            {population,
+                                            unfinishedFinalization,
+                                            optOut,
+                                            gradeVisibility,
+                                            gradeCorrection}) =>
+                                        controller.updateQueuePolicy(
+                                      expectedVersion: policy.version,
+                                      population: population,
+                                      unfinishedFinalization:
+                                          unfinishedFinalization,
+                                      optOut: optOut,
+                                      gradeVisibility: gradeVisibility,
+                                      gradeCorrection: gradeCorrection,
+                                    ),
+                                  );
+                                }
+                              },
+                            )),
+                            if (queueState.preparedRoundNumber
+                                case final number?)
+                              Semantics(
+                                liveRegion: true,
+                                child: Text(
+                                    SessionUiLabels.roundPrepared(number, rtl)),
+                              ),
+                            if (queueState.actionErrorMessage != null)
+                              Text(
+                                rtl
+                                    ? SessionUiLabels.queueUpdateFailed
+                                    : 'Unable to update queue',
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .bodyMedium
+                                    ?.copyWith(
+                                        color: Theme.of(context)
+                                            .colorScheme
+                                            .error),
+                              ),
+                            if (queueGradingEntry(
+                                    queueState.queue, state.currentUserId)
+                                case final entry?)
+                              _RoomCard(
+                                  child: QueueGradingPanel(
+                                entry: entry,
+                                assignedRange: queueState.queue!.range,
+                                gradingRequired:
+                                    queueState.queue!.gradingRequired,
+                                lifecycle: queueState.queue!.lifecycle,
+                                onComplete: (grade, notes, recitedRange) =>
+                                    unawaited(
+                                  ref
+                                      .read(queueControllerProvider(sessionId)
+                                          .notifier)
+                                      .completeQueueEntry(entry.id,
+                                          grade: grade,
+                                          notes: notes,
+                                          recitedRange: recitedRange),
+                                ),
+                                onCorrect: (grade, notes, clearNotes) =>
+                                    unawaited(
+                                  ref
+                                      .read(queueControllerProvider(sessionId)
+                                          .notifier)
+                                      .correctQueueEntry(entry.id,
+                                          grade: grade,
+                                          notes: notes,
+                                          clearNotes: clearNotes),
+                                ),
+                              )),
+                          ],
+                          if (!state.isModerator && queueState != null) ...[
+                            const SizedBox(height: 8),
+                            _RoomCard(
+                                child: QueueStudentPanel(
+                              queue: queueState.queue,
+                              myEntry: _myEntry(queueState.queue?.entries,
+                                  state.currentUserId),
+                              status: _queueStudentPanelStatus(state),
+                              optOutStatus: _studentOptOutStatus(
+                                  queueState.optOutFeedback),
+                              onRequestOptOut: controller.requestQueueOptOut,
+                            )),
+                            if (queueState.actionErrorMessage != null)
+                              Semantics(
+                                liveRegion: true,
+                                child: Text(
+                                  rtl
+                                      ? 'تعذر تأكيد تحديث قائمة التلاوة'
+                                      : 'Could not confirm the queue update',
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .bodyMedium
+                                      ?.copyWith(
+                                          color: Theme.of(context)
+                                              .colorScheme
+                                              .error),
+                                ),
+                              ),
+                          ],
+                          if (showRoomControls) ...[
+                            _RoomCard(
+                                child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: [
+                                  SectionHeader(
+                                      title: rtl
+                                          ? SessionUiLabels.participantsTitle
+                                          : 'Participants'),
+                                  if (!state.participants
+                                      .any((p) => p.isCurrentlyPresent))
+                                    Text(
+                                      rtl
+                                          ? SessionUiLabels.noParticipants
+                                          : 'No participants are present yet',
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .bodyMedium
+                                          ?.copyWith(
+                                              color: Theme.of(context)
+                                                  .colorScheme
+                                                  .onSurfaceVariant),
+                                    ),
+                                  _ParticipantList(
+                                      participants: state.participants,
+                                      isModerator: state.isModerator,
+                                      rtl: rtl,
+                                      currentUserId: state.currentUserId,
+                                      askedToSpeakUserIds:
+                                          state.askedToSpeakUserIds,
+                                      onMute: controller.muteParticipant,
+                                      onAskToSpeak: controller.askToSpeak,
+                                      onRemove: controller.removeParticipant),
+                                  const SizedBox(height: 8),
+                                  _RoomControls(
+                                      state: state,
+                                      rtl: rtl,
+                                      onRaiseHand: controller.raiseHand,
+                                      onLowerHand: controller.lowerHand,
+                                      onToggleLock: () =>
+                                          controller.setLock(!state.isLocked),
+                                      onMuteAll: controller.muteAll),
+                                ])),
+                            // Destructive session actions are separated from the primary
+                            // queue and moderation controls.
+                            if (state.isModerator) ...[
+                              const Divider(height: 32),
+                              FilledButton.tonal(
+                                key: const Key('sessionRoomEndSession'),
+                                onPressed: state.isDeparting
+                                    ? null
+                                    : () => confirmEndingSession(
+                                        context,
+                                        sessionId,
+                                        controller,
+                                        state.participants
+                                            .where((p) =>
+                                                p.isCurrentlyPresent &&
+                                                p.role == CircleRole.student)
+                                            .length),
+                                style: FilledButton.styleFrom(
+                                  backgroundColor: Theme.of(context)
+                                      .colorScheme
+                                      .errorContainer,
+                                  foregroundColor: Theme.of(context)
+                                      .colorScheme
+                                      .onErrorContainer,
+                                ),
+                                child: Text(rtl
+                                    ? SessionUiLabels.endSession
+                                    : 'End session'),
+                              ),
+                            ],
+                          ],
+                        ],
                       ),
-                  ],
-                  if (!state.isModerator && queueState != null) ...[
-                    const SizedBox(height: 8),
-                    QueueStudentPanel(
-                      queue: queueState.queue,
-                      myEntry: _myEntry(
-                          queueState.queue?.entries, state.currentUserId),
-                      status: _queueStudentPanelStatus(state),
-                      optOutStatus:
-                          _studentOptOutStatus(queueState.optOutFeedback),
-                      onRequestOptOut: controller.requestQueueOptOut,
                     ),
-                    if (queueState.actionErrorMessage != null)
-                      Semantics(
-                        liveRegion: true,
-                        child: Text(
-                          rtl
-                              ? 'تعذر تأكيد تحديث قائمة التلاوة'
-                              : 'Could not confirm the queue update',
-                          style: Theme.of(context)
-                              .textTheme
-                              .bodyMedium
-                              ?.copyWith(
-                                  color: Theme.of(context).colorScheme.error),
-                        ),
-                      ),
-                  ],
-                  if (showRoomControls) ...[
-                    const SizedBox(height: 8),
-                    SectionHeader(
-                        title: rtl
-                            ? SessionUiLabels.participantsTitle
-                            : 'Participants'),
-                    if (!state.participants.any((p) => p.isCurrentlyPresent))
-                      Text(
-                        rtl
-                            ? SessionUiLabels.noParticipants
-                            : 'No participants are present yet',
-                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                            color:
-                                Theme.of(context).colorScheme.onSurfaceVariant),
-                      ),
-                    _ParticipantList(
-                        participants: state.participants,
-                        isModerator: state.isModerator,
-                        rtl: rtl,
-                        onMute: controller.muteParticipant,
-                        onRemove: controller.removeParticipant),
-                    const SizedBox(height: 8),
-                    _RoomControls(
-                        state: state,
-                        rtl: rtl,
-                        onRaiseHand: controller.raiseHand,
-                        onLowerHand: controller.lowerHand,
-                        onToggleLock: () => controller.setLock(!state.isLocked),
-                        onMuteAll: controller.muteAll),
-                    // Destructive session actions are separated from the primary
-                    // queue and moderation controls.
-                    if (state.isModerator) ...[
-                      const Divider(height: 32),
-                      FilledButton.tonal(
-                        key: const Key('sessionRoomEndSession'),
-                        onPressed: controller.endSession,
-                        style: FilledButton.styleFrom(
-                          backgroundColor:
-                              Theme.of(context).colorScheme.errorContainer,
-                          foregroundColor:
-                              Theme.of(context).colorScheme.onErrorContainer,
-                        ),
-                        child: Text(
-                            rtl ? SessionUiLabels.endSession : 'End session'),
-                      ),
-                    ],
-                  ],
+                  ),
                 ],
-              ),
-            ),
-          ),
-        ],
-      ),
+              )),
     );
   }
 }
@@ -454,7 +624,7 @@ class _RoomStatusSection extends StatelessWidget {
                   ),
                 FilledButton(
                   key: const Key('sessionRoomLeave'),
-                  onPressed: onLeave,
+                  onPressed: state.isDeparting ? null : onLeave,
                   child: Text(rtl ? SessionUiLabels.leave : 'Leave'),
                 ),
               ],
@@ -463,8 +633,9 @@ class _RoomStatusSection extends StatelessWidget {
         );
       case SessionRoomStatus.connected:
         return _StatusAnnouncement(
-            label:
-                rtl ? SessionUiLabels.connected : 'Connected. Audio is ready.');
+            label: rtl
+                ? SessionUiLabels.connected
+                : 'Connected. You can listen now.');
       case SessionRoomStatus.ended:
         return _StatusAnnouncement(
             label: rtl ? SessionUiLabels.sessionEnded : 'Session ended');
@@ -490,18 +661,32 @@ class _StatusAnnouncement extends StatelessWidget {
       );
 }
 
-QueueEntry? _gradingEntry(QueueState? queue) {
+/// The turn to grade or correct. Nobody grades their own recitation, so a
+/// manager who was its student does not get it.
+@visibleForTesting
+QueueEntry? queueGradingEntry(QueueState? queue, String? currentUserId) {
   if (queue == null) return null;
+  bool ownGrade(QueueEntry entry) =>
+      entry.studentId == currentUserId &&
+      (queue.gradingRequired || entry.status == 'completed');
   for (final entry in queue.entries) {
     if (entry.id == queue.selectedEntryId || entry.status == 'reciting') {
-      return entry;
+      return ownGrade(entry) ? null : entry;
     }
   }
   for (final entry in queue.entries) {
-    if (entry.status == 'completed') return entry;
+    if (entry.status == 'completed' && !ownGrade(entry)) return entry;
   }
   return null;
 }
+
+/// Whether this person is a teacher or supervisor inside the room, including
+/// while reconnecting, so that leaving first checks who would stay.
+bool _managesOpenRoom(SessionRoomState state) =>
+    state.isModerator &&
+    (_showRoomControls(state) ||
+        (state.status == SessionRoomStatus.loading &&
+            state.connection != null));
 
 bool _showRoomControls(SessionRoomState state) =>
     state.status == SessionRoomStatus.connected ||
@@ -579,69 +764,17 @@ const _roundTypeValues = [
   'test',
 ];
 
-String _roundTypeLabel(String value, bool rtl) => switch (value) {
-      'new_memorization' =>
-        rtl ? SessionUiLabels.roundTypeNewMemorization : 'New memorization',
-      'revision' => rtl ? SessionUiLabels.roundTypeRevision : 'Revision',
-      'old_revision' =>
-        rtl ? SessionUiLabels.roundTypeOldRevision : 'Old revision',
-      _ => rtl ? SessionUiLabels.roundTypeTest : 'Test',
-    };
-
-/// Contract grade values always render localized (FR-028), never raw.
-const gradeValues = [
-  'excellent',
-  'good',
-  'acceptable',
-  'needs_review',
-  'repeat',
-];
-
 typedef _RoundDetailsAction = Future<void> Function({
   required String roundType,
-  required int surahId,
-  required int fromAyah,
-  required int toAyah,
+  required RecitationRange range,
   required bool gradingRequired,
 });
-
-class _RoundValidationMessage {
-  const _RoundValidationMessage(this.arabic, this.english);
-
-  final String arabic;
-  final String english;
-}
-
-_RoundValidationMessage? _validateRoundDetails(
-  int? surahId,
-  int? fromAyah,
-  int? toAyah,
-) {
-  if (surahId == null || surahId < 1 || surahId > 114) {
-    return const _RoundValidationMessage(
-      SessionUiLabels.invalidSurah,
-      'Surah number must be between 1 and 114',
-    );
-  }
-  if (fromAyah == null || fromAyah <= 0 || toAyah == null || toAyah <= 0) {
-    return const _RoundValidationMessage(
-      SessionUiLabels.invalidAyah,
-      'Ayah numbers must be positive',
-    );
-  }
-  if (fromAyah > toAyah) {
-    return const _RoundValidationMessage(
-      SessionUiLabels.invalidAyahRange,
-      'From ayah must not exceed to ayah',
-    );
-  }
-  return null;
-}
 
 typedef _GradeAction = Future<void> Function({
   required String entryId,
   String? grade,
   String? notes,
+  RecitationRange? recitedRange,
   required bool clearNotes,
 });
 
@@ -655,6 +788,7 @@ typedef _PolicyAction = Future<void> Function({
 
 Future<void> _showQueueReorderDialog(
   BuildContext context, {
+  required String sessionId,
   required bool rtl,
   required List<QueuePreorderItem> preorder,
   required Future<void> Function(List<String>) onConfirm,
@@ -665,50 +799,53 @@ Future<void> _showQueueReorderDialog(
   await showDialog<void>(
     context: context,
     builder: (_) => StatefulBuilder(
-      builder: (context, setDialogState) => AlertDialog(
-        title: Text(rtl ? SessionUiLabels.reorderQueue : 'Reorder queue'),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              for (var index = 0; index < order.length; index++)
-                ListTile(
-                  title: Text(order[index].studentName),
-                  leading: Text('${index + 1}'),
-                  trailing: Wrap(
-                    children: [
-                      IconButton(
-                        key: Key('queueMoveUp-${order[index].studentId}'),
-                        tooltip: rtl
-                            ? 'نقل ${order[index].studentName} للأعلى إلى الموضع $index'
-                            : 'Move ${order[index].studentName} up to position $index',
-                        onPressed: index == 0
-                            ? null
-                            : () => setDialogState(() {
-                                  final item = order.removeAt(index);
-                                  order.insert(index - 1, item);
-                                }),
-                        icon: const Icon(Icons.arrow_upward),
-                      ),
-                      IconButton(
-                        key: Key('queueMoveDown-${order[index].studentId}'),
-                        tooltip: rtl
-                            ? 'نقل ${order[index].studentName} للأسفل إلى الموضع ${index + 2}'
-                            : 'Move ${order[index].studentName} down to position ${index + 2}',
-                        onPressed: index == order.length - 1
-                            ? null
-                            : () => setDialogState(() {
-                                  final item = order.removeAt(index);
-                                  order.insert(index + 1, item);
-                                }),
-                        icon: const Icon(Icons.arrow_downward),
-                      ),
-                    ],
+      builder: (context, setDialogState) => RoomDialog(
+        sessionId: sessionId,
+        title: rtl ? SessionUiLabels.reorderQueue : 'Reorder queue',
+        slivers: [
+          SliverToBoxAdapter(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (var index = 0; index < order.length; index++)
+                  ListTile(
+                    title: Text(order[index].studentName),
+                    leading: Text('${index + 1}'),
+                    trailing: Wrap(
+                      children: [
+                        IconButton(
+                          key: Key('queueMoveUp-${order[index].studentId}'),
+                          tooltip: rtl
+                              ? 'نقل ${order[index].studentName} للأعلى إلى الموضع $index'
+                              : 'Move ${order[index].studentName} up to position $index',
+                          onPressed: index == 0
+                              ? null
+                              : () => setDialogState(() {
+                                    final item = order.removeAt(index);
+                                    order.insert(index - 1, item);
+                                  }),
+                          icon: const Icon(Icons.arrow_upward),
+                        ),
+                        IconButton(
+                          key: Key('queueMoveDown-${order[index].studentId}'),
+                          tooltip: rtl
+                              ? 'نقل ${order[index].studentName} للأسفل إلى الموضع ${index + 2}'
+                              : 'Move ${order[index].studentName} down to position ${index + 2}',
+                          onPressed: index == order.length - 1
+                              ? null
+                              : () => setDialogState(() {
+                                    final item = order.removeAt(index);
+                                    order.insert(index + 1, item);
+                                  }),
+                          icon: const Icon(Icons.arrow_downward),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-            ],
-          ),
-        ),
+              ],
+            ),
+          )
+        ],
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(),
@@ -734,6 +871,7 @@ Future<void> _showQueueReorderDialog(
 
 Future<void> _showQueuePolicyDialog(
   BuildContext context, {
+  required String sessionId,
   required bool rtl,
   required QueuePolicy policy,
   required _PolicyAction onConfirm,
@@ -775,51 +913,54 @@ Future<void> _showQueuePolicyDialog(
               },
             );
 
-        return AlertDialog(
-          title: Text(rtl ? SessionUiLabels.queuePolicy : 'Queue policy'),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                choice(
-                    'Population',
-                    rtl ? 'المشاركون' : 'Population',
-                    population,
-                    const ['present_at_activation', 'all_active_students'],
-                    (value) => population = value),
-                choice(
-                    'Finalization',
-                    rtl ? 'إنهاء الجولة' : 'Unfinished turns',
-                    finalization,
-                    const ['mark_unfinished_skipped', 'preserve_last_state'],
-                    (value) => finalization = value),
-                choice(
-                    'OptOut',
-                    rtl ? 'الاعتذار' : 'Opt-out',
-                    optOut,
-                    const ['approval_required', 'auto_approve'],
-                    (value) => optOut = value),
-                choice(
-                    'Visibility',
-                    rtl
-                        ? 'ظهور التقييم والملاحظات'
-                        : 'Grade and note visibility',
-                    visibility,
-                    const ['managers_and_student', 'all_participants'],
-                    (value) => visibility = value),
-                choice(
-                    'Correction',
-                    rtl ? 'تصحيح التقييم' : 'Grade correction',
-                    correction,
-                    const [
-                      'audited_any_time',
-                      'before_round_finalization',
-                      'immutable'
-                    ],
-                    (value) => correction = value),
-              ],
-            ),
-          ),
+        return RoomDialog(
+          sessionId: sessionId,
+          title: rtl ? SessionUiLabels.queuePolicy : 'Queue policy',
+          slivers: [
+            SliverToBoxAdapter(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  choice(
+                      'Population',
+                      rtl ? 'المشاركون' : 'Population',
+                      population,
+                      const ['present_at_activation', 'all_active_students'],
+                      (value) => population = value),
+                  choice(
+                      'Finalization',
+                      rtl ? 'إنهاء الجولة' : 'Unfinished turns',
+                      finalization,
+                      const ['mark_unfinished_skipped', 'preserve_last_state'],
+                      (value) => finalization = value),
+                  choice(
+                      'OptOut',
+                      rtl ? 'الاعتذار' : 'Opt-out',
+                      optOut,
+                      const ['approval_required', 'auto_approve'],
+                      (value) => optOut = value),
+                  choice(
+                      'Visibility',
+                      rtl
+                          ? 'ظهور التقييم والملاحظات'
+                          : 'Grade and note visibility',
+                      visibility,
+                      const ['managers_and_student', 'all_participants'],
+                      (value) => visibility = value),
+                  choice(
+                      'Correction',
+                      rtl ? 'تصحيح التقييم' : 'Grade correction',
+                      correction,
+                      const [
+                        'audited_any_time',
+                        'before_round_finalization',
+                        'immutable'
+                      ],
+                      (value) => correction = value),
+                ],
+              ),
+            )
+          ],
           actions: [
             TextButton(
               onPressed: () => Navigator.of(context).pop(),
@@ -883,41 +1024,111 @@ String _queuePolicyValueLabel(String value, bool rtl) => switch (value) {
 
 Future<void> _showGradeDialog(
   BuildContext context, {
+  required String sessionId,
   required bool rtl,
   required String? entryId,
   required String title,
   String? initialGrade,
   String? initialNotes,
+  RecitationRange? assignedRange,
   required _GradeAction onConfirm,
 }) async {
   if (entryId == null) return;
-  final gradeController = ValueNotifier<String?>(initialGrade);
-  final notesController = TextEditingController(text: initialNotes ?? '');
-  try {
-    await showDialog<void>(
-      context: context,
-      builder: (_) => AlertDialog(
-        title: Text(title),
-        content: ValueListenableBuilder<String?>(
-          valueListenable: gradeController,
-          builder: (context, grade, _) => Column(
+  await showDialog<void>(
+    context: context,
+    builder: (_) => _GradeDialog(
+      sessionId: sessionId,
+      rtl: rtl,
+      entryId: entryId,
+      title: title,
+      initialGrade: initialGrade,
+      initialNotes: initialNotes,
+      assignedRange: assignedRange,
+      onConfirm: onConfirm,
+    ),
+  );
+}
+
+/// Records a completed turn, or corrects its grade.
+class _GradeDialog extends StatefulWidget {
+  const _GradeDialog({
+    required this.sessionId,
+    required this.rtl,
+    required this.entryId,
+    required this.title,
+    required this.initialGrade,
+    required this.initialNotes,
+    required this.assignedRange,
+    required this.onConfirm,
+  });
+
+  final String sessionId;
+  final bool rtl;
+  final String entryId;
+  final String title;
+  final String? initialGrade;
+  final String? initialNotes;
+
+  /// The round's range when completing a turn; null when correcting a grade.
+  final RecitationRange? assignedRange;
+  final _GradeAction onConfirm;
+
+  @override
+  State<_GradeDialog> createState() => _GradeDialogState();
+}
+
+class _GradeDialogState extends State<_GradeDialog> {
+  late final _notes = TextEditingController(text: widget.initialNotes);
+  late String? _grade = widget.initialGrade;
+  late RecitationRange? _recited = widget.assignedRange;
+
+  @override
+  void dispose() {
+    _notes.dispose();
+    super.dispose();
+  }
+
+  void _save() {
+    Navigator.of(context).pop();
+    widget.onConfirm(
+      entryId: widget.entryId,
+      grade: _grade,
+      notes: _notes.text,
+      recitedRange: _recited == widget.assignedRange ? null : _recited,
+      clearNotes: widget.initialGrade != null && _notes.text.isEmpty,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final rtl = widget.rtl;
+    final assignedRange = widget.assignedRange;
+    return RoomDialog(
+      sessionId: widget.sessionId,
+      title: widget.title,
+      slivers: [
+        SliverToBoxAdapter(
+          child: Column(
             mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              DropdownButton<String>(
-                value: grade,
-                hint: Text(rtl ? 'اختر التقييم' : 'Select grade'),
-                isExpanded: true,
-                items: [
-                  for (final value in gradeValues)
-                    DropdownMenuItem(
-                      value: value,
-                      child: Text(SessionUiLabels.gradeLabel(value, rtl)),
-                    ),
-                ],
-                onChanged: (value) => gradeController.value = value,
+              if (assignedRange != null) ...[
+                RecitedRangeEditor(
+                  assignedRange: assignedRange,
+                  onChanged: (range) => setState(() => _recited = range),
+                ),
+                const SizedBox(height: 8),
+              ],
+              Text(rtl ? 'اختر التقييم' : 'Select grade',
+                  style: Theme.of(context).textTheme.titleSmall),
+              const SizedBox(height: 8),
+              GradeChoices(
+                selected: _grade,
+                onSelected: (grade) => setState(() => _grade = grade),
               ),
+              const SizedBox(height: 16),
               TextField(
-                controller: notesController,
+                controller: _notes,
                 maxLength: 500,
                 maxLines: 3,
                 decoration: InputDecoration(
@@ -927,35 +1138,24 @@ Future<void> _showGradeDialog(
             ],
           ),
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: Text(rtl ? 'إلغاء' : 'Cancel'),
-          ),
-          FilledButton(
-            onPressed: () {
-              Navigator.of(context).pop();
-              onConfirm(
-                entryId: entryId,
-                grade: gradeController.value,
-                notes: notesController.text,
-                clearNotes:
-                    initialGrade != null && notesController.text.isEmpty,
-              );
-            },
-            child: Text(rtl ? 'حفظ' : 'Save'),
-          ),
-        ],
-      ),
+      ],
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text(rtl ? 'إلغاء' : 'Cancel'),
+        ),
+        FilledButton(
+          onPressed: assignedRange != null && _recited == null ? null : _save,
+          child: Text(rtl ? 'حفظ' : 'Save'),
+        ),
+      ],
     );
-  } finally {
-    gradeController.dispose();
-    notesController.dispose();
   }
 }
 
 Future<void> _showRoundDetailsDialog(
   BuildContext context, {
+  required String sessionId,
   required bool rtl,
   required String title,
   String? consequence,
@@ -965,6 +1165,7 @@ Future<void> _showRoundDetailsDialog(
     showDialog<void>(
       context: context,
       builder: (_) => _RoundDetailsDialog(
+        sessionId: sessionId,
         rtl: rtl,
         title: title,
         consequence: consequence,
@@ -977,6 +1178,7 @@ Future<void> _showRoundDetailsDialog(
 /// [initialQueue] prefills the current round when resetting.
 class _RoundDetailsDialog extends StatefulWidget {
   const _RoundDetailsDialog({
+    required this.sessionId,
     required this.rtl,
     required this.title,
     this.consequence,
@@ -984,6 +1186,7 @@ class _RoundDetailsDialog extends StatefulWidget {
     required this.onConfirm,
   });
 
+  final String sessionId;
   final bool rtl;
   final String title;
 
@@ -997,11 +1200,13 @@ class _RoundDetailsDialog extends StatefulWidget {
 }
 
 class _RoundDetailsDialogState extends State<_RoundDetailsDialog> {
-  final _surahController = TextEditingController();
-  final _fromAyahController = TextEditingController();
-  final _toAyahController = TextEditingController();
+  late RecitationRange? _range = _initialRange;
   late String _roundType;
   late bool _gradingRequired;
+
+  RecitationRange get _initialRange =>
+      widget.initialQueue?.range ??
+      (surahId: 1, fromAyah: 1, toSurahId: 1, toAyah: 7);
 
   @override
   void initState() {
@@ -1009,103 +1214,62 @@ class _RoundDetailsDialogState extends State<_RoundDetailsDialog> {
     final queue = widget.initialQueue;
     final roundType = queue?.roundType;
     _roundType = _roundTypeValues.contains(roundType) ? roundType! : 'revision';
-    _surahController.text = (queue?.surahId ?? 1).toString();
-    _fromAyahController.text = (queue?.fromAyah ?? 1).toString();
-    _toAyahController.text = (queue?.toAyah ?? 7).toString();
     _gradingRequired = queue?.gradingRequired ?? false;
-  }
-
-  @override
-  void dispose() {
-    _surahController.dispose();
-    _fromAyahController.dispose();
-    _toAyahController.dispose();
-    super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     final rtl = widget.rtl;
-    final surahId = int.tryParse(_surahController.text);
-    final fromAyah = int.tryParse(_fromAyahController.text);
-    final toAyah = int.tryParse(_toAyahController.text);
-    final validation = _validateRoundDetails(surahId, fromAyah, toAyah);
-    final canConfirm = validation == null;
-    return AlertDialog(
-      title: Text(widget.title),
-      content: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (widget.consequence != null)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: Text(
-                  widget.consequence!,
-                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: Theme.of(context).colorScheme.onSurfaceVariant),
-                ),
-              ),
-            // The closed button's item text would merge into this label, so
-            // descendant semantics stay excluded; popup items still announce.
-            MergeSemantics(
-              child: Semantics(
-                label: rtl ? SessionUiLabels.roundType : 'Round type',
-                child: DropdownButton<String>(
-                  value: _roundType,
-                  isExpanded: true,
-                  items: [
-                    for (final value in _roundTypeValues)
-                      DropdownMenuItem(
-                        value: value,
-                        child: Text(_roundTypeLabel(value, rtl)),
-                      ),
-                  ],
-                  onChanged: (value) =>
-                      setState(() => _roundType = value ?? _roundType),
-                ),
-              ),
-            ),
-            _LabeledNumberField(
-              label: rtl ? SessionUiLabels.surahNumber : 'Surah number',
-              controller: _surahController,
-              onChanged: (_) => setState(() {}),
-            ),
-            _LabeledNumberField(
-              label: rtl ? SessionUiLabels.fromAyah : 'From ayah',
-              controller: _fromAyahController,
-              onChanged: (_) => setState(() {}),
-            ),
-            _LabeledNumberField(
-              label: rtl ? SessionUiLabels.toAyah : 'To ayah',
-              controller: _toAyahController,
-              onChanged: (_) => setState(() {}),
-            ),
-            if (validation != null)
-              Semantics(
-                container: true,
-                excludeSemantics: true,
-                liveRegion: true,
-                label: rtl ? validation.arabic : validation.english,
-                child: ExcludeSemantics(
+    final range = _range;
+    return RoomDialog(
+      sessionId: widget.sessionId,
+      title: widget.title,
+      slivers: [
+        SliverToBoxAdapter(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (widget.consequence != null)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
                   child: Text(
-                    rtl ? validation.arabic : validation.english,
-                    style:
-                        TextStyle(color: Theme.of(context).colorScheme.error),
+                    widget.consequence!,
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant),
                   ),
                 ),
+              FloatingMenuField(
+                key: const Key('roundType'),
+                label: rtl ? SessionUiLabels.roundType : 'Round type',
+                value: SessionUiLabels.roundTypeLabel(_roundType, rtl),
+                itemCount: _roundTypeValues.length,
+                selectedIndex: _roundTypeValues.indexOf(_roundType),
+                choiceAt: (index) => (
+                  title: SessionUiLabels.roundTypeLabel(
+                      _roundTypeValues[index], rtl),
+                  detail: null,
+                ),
+                onSelected: (index) =>
+                    setState(() => _roundType = _roundTypeValues[index]),
               ),
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              value: _gradingRequired,
-              onChanged: (value) => setState(() => _gradingRequired = value),
-              title: Text(
-                  rtl ? SessionUiLabels.gradingRequired : 'Grading required'),
-            ),
-          ],
-        ),
-      ),
+              const SizedBox(height: 12),
+              RecitationRangeFields(
+                initialRange: _initialRange,
+                isAssigning: true,
+                onChanged: (range) => setState(() => _range = range),
+              ),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                value: _gradingRequired,
+                onChanged: (value) => setState(() => _gradingRequired = value),
+                title: Text(
+                    rtl ? SessionUiLabels.gradingRequired : 'Grading required'),
+              ),
+            ],
+          ),
+        )
+      ],
       actions: [
         _DialogAction(
           label: rtl ? SessionUiLabels.cancel : 'Cancel',
@@ -1114,14 +1278,12 @@ class _RoundDetailsDialogState extends State<_RoundDetailsDialog> {
         _DialogAction(
           label: rtl ? SessionUiLabels.confirm : 'Confirm',
           filled: true,
-          onPressed: canConfirm
+          onPressed: range != null
               ? () {
                   Navigator.of(context).pop();
                   widget.onConfirm(
                     roundType: _roundType,
-                    surahId: surahId!,
-                    fromAyah: fromAyah!,
-                    toAyah: toAyah!,
+                    range: range,
                     gradingRequired: _gradingRequired,
                   );
                 }
@@ -1134,6 +1296,7 @@ class _RoundDetailsDialogState extends State<_RoundDetailsDialog> {
 
 Future<void> _showMoveEntryDialog(
   BuildContext context, {
+  required String sessionId,
   required bool rtl,
   required List<QueueEntry> entries,
   required Future<void> Function(String entryId, int newPosition) onConfirm,
@@ -1141,6 +1304,7 @@ Future<void> _showMoveEntryDialog(
     showDialog<void>(
       context: context,
       builder: (_) => _MoveEntryDialog(
+        sessionId: sessionId,
         rtl: rtl,
         entries: entries,
         onConfirm: onConfirm,
@@ -1149,11 +1313,13 @@ Future<void> _showMoveEntryDialog(
 
 class _MoveEntryDialog extends StatefulWidget {
   const _MoveEntryDialog({
+    required this.sessionId,
     required this.rtl,
     required this.entries,
     required this.onConfirm,
   });
 
+  final String sessionId;
   final bool rtl;
   final List<QueueEntry> entries;
   final Future<void> Function(String entryId, int newPosition) onConfirm;
@@ -1192,38 +1358,42 @@ class _MoveEntryDialogState extends State<_MoveEntryDialog> {
         position != null &&
         position >= 1 &&
         position <= widget.entries.length;
-    return AlertDialog(
-      title: Text(rtl ? SessionUiLabels.moveStudent : 'Move student'),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          MergeSemantics(
-            child: Semantics(
-              label: rtl ? SessionUiLabels.student : 'Student',
-              child: DropdownButton<String>(
-                value: entryId,
-                isExpanded: true,
-                items: [
-                  for (final entry in entries)
-                    DropdownMenuItem(
-                      value: entry.id,
-                      child: Text(entry.studentName),
-                    ),
-                ],
-                onChanged: entries.isEmpty
-                    ? null
-                    : (value) => setState(() => _entryId = value),
+    return RoomDialog(
+      sessionId: widget.sessionId,
+      title: rtl ? SessionUiLabels.moveStudent : 'Move student',
+      slivers: [
+        SliverToBoxAdapter(
+            child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            MergeSemantics(
+              child: Semantics(
+                label: rtl ? SessionUiLabels.student : 'Student',
+                child: DropdownButton<String>(
+                  value: entryId,
+                  isExpanded: true,
+                  items: [
+                    for (final entry in entries)
+                      DropdownMenuItem(
+                        value: entry.id,
+                        child: Text(entry.studentName),
+                      ),
+                  ],
+                  onChanged: entries.isEmpty
+                      ? null
+                      : (value) => setState(() => _entryId = value),
+                ),
               ),
             ),
-          ),
-          _LabeledNumberField(
-            label: rtl ? SessionUiLabels.newPosition : 'New position',
-            controller: _positionController,
-            onChanged: (_) => setState(() {}),
-          ),
-        ],
-      ),
+            LabeledNumberField(
+              label: rtl ? SessionUiLabels.newPosition : 'New position',
+              controller: _positionController,
+              onChanged: (_) => setState(() {}),
+            ),
+          ],
+        ))
+      ],
       actions: [
         _DialogAction(
           label: rtl ? SessionUiLabels.cancel : 'Cancel',
@@ -1248,40 +1418,6 @@ class _MoveEntryDialogState extends State<_MoveEntryDialog> {
       .toList(growable: false);
 }
 
-class _LabeledNumberField extends StatelessWidget {
-  const _LabeledNumberField({
-    required this.label,
-    required this.controller,
-    this.onChanged,
-  });
-
-  final String label;
-  final TextEditingController controller;
-  final ValueChanged<String>? onChanged;
-
-  @override
-  Widget build(BuildContext context) => Semantics(
-        container: true,
-        label: label,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            // Visible caption; the accessible name stays on the wrapper so the
-            // label is never announced twice.
-            ExcludeSemantics(
-              child: Text(label, style: Theme.of(context).textTheme.bodySmall),
-            ),
-            TextFormField(
-              controller: controller,
-              keyboardType: TextInputType.number,
-              onChanged: onChanged,
-            ),
-          ],
-        ),
-      );
-}
-
 class _DialogAction extends StatelessWidget {
   const _DialogAction({
     required this.label,
@@ -1294,21 +1430,30 @@ class _DialogAction extends StatelessWidget {
   final bool filled;
 
   @override
-  Widget build(BuildContext context) => Semantics(
-        button: true,
-        label: label,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-          child: filled
-              ? FilledButton(
-                  onPressed: onPressed,
-                  child: ExcludeSemantics(child: Text(label)),
-                )
-              : OutlinedButton(
-                  onPressed: onPressed,
-                  child: ExcludeSemantics(child: Text(label)),
-                ),
-        ),
+  Widget build(BuildContext context) => ConstrainedBox(
+        constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+        child: filled
+            ? FilledButton(
+                onPressed: onPressed,
+                child: Text(label),
+              )
+            : OutlinedButton(
+                onPressed: onPressed,
+                child: Text(label),
+              ),
+      );
+}
+
+/// One group of room content, such as the queue or the participants.
+class _RoomCard extends StatelessWidget {
+  const _RoomCard({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Card(
+        margin: const EdgeInsets.only(bottom: 16),
+        child: Padding(padding: const EdgeInsets.all(16), child: child),
       );
 }
 
@@ -1317,13 +1462,19 @@ class _ParticipantList extends StatelessWidget {
       {required this.participants,
       required this.isModerator,
       required this.rtl,
+      required this.currentUserId,
+      required this.askedToSpeakUserIds,
       required this.onMute,
+      required this.onAskToSpeak,
       required this.onRemove});
 
   final List<SessionParticipant> participants;
   final bool isModerator;
   final bool rtl;
+  final String? currentUserId;
+  final Set<String> askedToSpeakUserIds;
   final void Function(String userId) onMute;
+  final void Function(String userId) onAskToSpeak;
   final void Function(String userId) onRemove;
 
   @override
@@ -1336,26 +1487,32 @@ class _ParticipantList extends StatelessWidget {
             in participants.where((p) => p.isCurrentlyPresent))
           ListTile(
             contentPadding: EdgeInsets.zero,
-            leading: participant.isHandRaised
-                ? Semantics(
+            leading: ExcludeSemantics(
+                child: HalaqatyBadge.initial(participant.displayName)),
+            title: Row(children: [
+              Flexible(child: Text(participant.displayName)),
+              if (participant.isHandRaised) ...[
+                const SizedBox(width: 8),
+                Semantics(
                     container: true,
                     label: rtl ? SessionUiLabels.handRaised : 'Hand raised',
                     child: Icon(Icons.pan_tool,
-                        color: Theme.of(context).colorScheme.primary),
-                  )
-                : Theme.of(context).brightness == Brightness.dark
-                    ? ExcludeSemantics(
-                        child: CircleAvatar(
-                          foregroundColor:
-                              Theme.of(context).colorScheme.primary,
-                          child: Text(participant.displayName.isEmpty
-                              ? '?'
-                              : participant.displayName.characters.first),
-                        ),
-                      )
-                    : null,
-            title: Text(participant.displayName),
-            subtitle: Text(_roleLabel(participant.role, rtl)),
+                        size: 20,
+                        color: Theme.of(context).colorScheme.primary)),
+              ],
+            ]),
+            subtitle: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(_roleLabel(participant.role, rtl)),
+                if (askedToSpeakUserIds.contains(participant.userId))
+                  Semantics(
+                    liveRegion: true,
+                    child: Text(
+                        rtl ? SessionUiLabels.requestSent : 'Request sent'),
+                  ),
+              ],
+            ),
             trailing: isModerator
                 ? Row(
                     mainAxisSize: MainAxisSize.min,
@@ -1365,16 +1522,19 @@ class _ParticipantList extends StatelessWidget {
                         style: TextButton.styleFrom(
                             minimumSize: const Size(48, 48)),
                         child: Text(
-                            rtl ? SessionUiLabels.muteParticipant : 'Mute'),
+                          rtl ? SessionUiLabels.muteParticipant : 'Mute',
+                          semanticsLabel: SessionUiLabels.muteNamed(
+                              participant.displayName, rtl),
+                        ),
                       ),
-                      TextButton(
-                        onPressed: () => onRemove(participant.userId),
-                        style: TextButton.styleFrom(
-                            foregroundColor:
-                                Theme.of(context).colorScheme.error,
-                            minimumSize: const Size(48, 48)),
-                        child: Text(
-                            rtl ? SessionUiLabels.removeParticipant : 'Remove'),
+                      _ParticipantMenu(
+                        participant: participant,
+                        rtl: rtl,
+                        canAskToSpeak: participant.userId != currentUserId,
+                        wasAsked:
+                            askedToSpeakUserIds.contains(participant.userId),
+                        onAskToSpeak: () => onAskToSpeak(participant.userId),
+                        onRemove: () => onRemove(participant.userId),
                       ),
                     ],
                   )
@@ -1390,6 +1550,57 @@ class _ParticipantList extends StatelessWidget {
           rtl ? SessionUiLabels.roleSupervisor : 'Supervisor',
         CircleRole.student => rtl ? SessionUiLabels.roleStudent : 'Student',
       };
+}
+
+/// Less frequent manager actions, kept in a menu so the row fits a phone with
+/// large text while Mute stays one tap away.
+class _ParticipantMenu extends StatelessWidget {
+  const _ParticipantMenu({
+    required this.participant,
+    required this.rtl,
+    required this.canAskToSpeak,
+    required this.wasAsked,
+    required this.onAskToSpeak,
+    required this.onRemove,
+  });
+
+  final SessionParticipant participant;
+  final bool rtl;
+  final bool canAskToSpeak;
+  final bool wasAsked;
+  final VoidCallback onAskToSpeak;
+  final VoidCallback onRemove;
+
+  @override
+  Widget build(BuildContext context) {
+    final name = participant.displayName;
+    return PopupMenuButton<VoidCallback>(
+      key: Key('participantMenu-${participant.userId}'),
+      tooltip: SessionUiLabels.moreActionsNamed(name, rtl),
+      onSelected: (action) => action(),
+      itemBuilder: (_) => [
+        if (canAskToSpeak)
+          PopupMenuItem(
+            value: onAskToSpeak,
+            enabled: !wasAsked,
+            child: wasAsked
+                ? Text(rtl ? SessionUiLabels.requestSent : 'Request sent')
+                : Text(
+                    SessionUiLabels.askToSpeak(rtl),
+                    semanticsLabel: SessionUiLabels.askToSpeakNamed(name, rtl),
+                  ),
+          ),
+        PopupMenuItem(
+          value: onRemove,
+          child: Text(
+            rtl ? SessionUiLabels.removeParticipant : 'Remove',
+            semanticsLabel: SessionUiLabels.removeNamed(name, rtl),
+            style: TextStyle(color: Theme.of(context).colorScheme.error),
+          ),
+        ),
+      ],
+    );
+  }
 }
 
 class _RoomControls extends StatelessWidget {
@@ -1424,15 +1635,13 @@ class _RoomControls extends StatelessWidget {
           child: Text(rtl ? SessionUiLabels.lowerHand : 'Lower hand'),
         ),
         if (state.isModerator) ...[
-          FilledButton.tonal(
-            style: ButtonStyle(side: tonalButtonFocusSide(context)),
+          OutlinedButton(
             onPressed: onToggleLock,
             child: Text(state.isLocked
                 ? (rtl ? SessionUiLabels.unlockSession : 'Unlock session')
                 : (rtl ? SessionUiLabels.lockSession : 'Lock session')),
           ),
-          FilledButton.tonal(
-            style: ButtonStyle(side: tonalButtonFocusSide(context)),
+          OutlinedButton(
             onPressed: onMuteAll,
             child: Text(rtl ? SessionUiLabels.muteAll : 'Mute all'),
           ),

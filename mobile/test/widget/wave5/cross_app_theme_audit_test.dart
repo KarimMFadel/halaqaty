@@ -135,11 +135,26 @@ void main() {
     final theme = halaqatyDarkTheme();
     final scheme = theme.colorScheme;
     expect(theme.scaffoldBackgroundColor, const Color(0xFF191B1E));
-    expect(scheme.surface, const Color(0xFF25282C));
+    expect(scheme.surface, const Color(0xFF2A2F35));
     expect(scheme.onSurface, const Color(0xFFF4F5F6));
     expect(scheme.primary, const Color(0xFF75CE8D));
     expect(theme.navigationBarTheme.indicatorColor, scheme.primary);
   });
+
+  for (final theme in [halaqatyLightTheme(), halaqatyDarkTheme()]) {
+    final scheme = theme.colorScheme;
+
+    test('${scheme.brightness.name} cards have a visible edge', () {
+      final shape = theme.cardTheme.shape! as RoundedRectangleBorder;
+      expect(shape.side.color, scheme.outlineVariant);
+      expect(shape.side.style, BorderStyle.solid);
+    });
+
+    test('${scheme.brightness.name} error text is readable in a dialog', () {
+      expect(_contrastRatio(scheme.error, scheme.surfaceContainerHigh),
+          greaterThanOrEqualTo(4.5));
+    });
+  }
 
   test('dark selected navigation label is readable on its surface', () {
     final theme = halaqatyDarkTheme();

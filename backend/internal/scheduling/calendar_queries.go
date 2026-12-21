@@ -7,7 +7,7 @@ const overlapCircleNameQuery = `
 SELECT name FROM circles WHERE id=$1::uuid`
 
 const calendarCirclesQuery = `
-SELECT c.id::text, c.name FROM circle_members cm
+SELECT c.id::text, c.name, cm.role FROM circle_members cm
 JOIN circles c ON c.id=cm.circle_id
 WHERE cm.user_id=$1::uuid ORDER BY c.id`
 
@@ -35,3 +35,13 @@ SELECT d.schedule_id::text,d.original_local_date,s.id::text,s.circle_id::text,c.
 FROM planned_session_details d JOIN sessions s ON s.id=d.session_id
 JOIN circles c ON c.id=s.circle_id
 WHERE d.schedule_id=ANY($1::uuid[]) AND s.scheduled_at<$3 AND d.planned_end_at>$2`
+
+// calendarOwnExcusesQuery keys each request like its calendar item.
+const calendarOwnExcusesQuery = `
+SELECT keyed.key, r.id::text, r.status
+FROM attendance_excuse_requests r
+JOIN circle_members cm ON cm.circle_id=r.circle_id AND cm.user_id=r.student_id AND cm.role='student'
+CROSS JOIN LATERAL (
+    SELECT COALESCE(r.session_id::text, r.schedule_id::text || ':' || to_char(r.original_local_date,'YYYY-MM-DD')) AS key
+) keyed
+WHERE r.student_id=$1::uuid AND keyed.key=ANY($2::text[])`

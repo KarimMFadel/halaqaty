@@ -145,8 +145,9 @@ func (s *TurnService) Start(ctx context.Context, entryID string, expectedEntryVe
 
 // Complete transitions a reciting entry to completed, atomically writing the
 // single memorization_progress record for the turn. Grading-required rounds
-// require a grade (optional note); grading-optional rounds reject both.
-func (s *TurnService) Complete(ctx context.Context, entryID string, expectedEntryVersion int64, resolvedBy string, grade *Grade, notes *string) (QueueEntry, error) {
+// require a grade (optional note); grading-optional rounds reject both. A nil
+// recited range means that the student recited the round's range.
+func (s *TurnService) Complete(ctx context.Context, entryID string, expectedEntryVersion int64, resolvedBy string, grade *Grade, notes *string, recited *QuranRange) (QueueEntry, error) {
 	if err := ValidateExpectedVersion(expectedEntryVersion); err != nil {
 		return QueueEntry{}, err
 	}
@@ -157,6 +158,11 @@ func (s *TurnService) Complete(ctx context.Context, entryID string, expectedEntr
 	}
 	if notes != nil {
 		if err := ValidateNoteLength(*notes); err != nil {
+			return QueueEntry{}, err
+		}
+	}
+	if recited != nil {
+		if err := recited.Validate(); err != nil {
 			return QueueEntry{}, err
 		}
 	}
@@ -172,7 +178,7 @@ func (s *TurnService) Complete(ctx context.Context, entryID string, expectedEntr
 		return QueueEntry{}, err
 	}
 	err = s.repo.withOpenCircleTx(ctx, sessionID, func(tx *Tx) error {
-		if err := tx.LockSession(ctx, sessionID); err != nil {
+		if _, err := tx.lockSessionAsManager(ctx, sessionID, resolvedBy); err != nil {
 			return err
 		}
 		round, err = tx.LockRound(ctx, roundID)
@@ -192,6 +198,9 @@ func (s *TurnService) Complete(ctx context.Context, entryID string, expectedEntr
 		if entry.Status != EntryStatusReciting {
 			return &QueueError{Code: QueueErrorCodeInvalidTransition, Message: "only the reciting entry can be completed"}
 		}
+		if grade != nil && entry.StudentID == resolvedBy {
+			return ownGradeError()
+		}
 		if round.GradingRequired {
 			if grade == nil {
 				return validationError("grade is required for this round")
@@ -207,14 +216,19 @@ func (s *TurnService) Complete(ctx context.Context, entryID string, expectedEntr
 			return err
 		}
 
+		practiced := round.quranRange()
+		if recited != nil {
+			practiced = recited.normalized()
+		}
 		if err := tx.UpsertProgress(ctx, NewProgress{
 			StudentID:    entry.StudentID,
 			SessionID:    round.SessionID,
 			QueueEntryID: entry.ID,
-			SurahID:      round.SurahID,
+			SurahID:      practiced.SurahID,
 			SurahName:    "", // derived by UpsertProgress from session circle
-			FromAyah:     round.FromAyah,
-			ToAyah:       round.ToAyah,
+			FromAyah:     practiced.FromAyah,
+			ToSurahID:    practiced.ToSurahID,
+			ToAyah:       practiced.ToAyah,
 			Type:         round.Type,
 			Grade:        grade,
 			Notes:        notes,
@@ -251,11 +265,18 @@ func (s *TurnService) Complete(ctx context.Context, entryID string, expectedEntr
 	return completed, nil
 }
 
+// ownGradeError refuses a manager who was the student of the turn, for example
+// after a change of role.
+func ownGradeError() error {
+	return &QueueError{Code: QueueErrorCodeOwnGrade, Message: "nobody grades their own recitation"}
+}
+
 // Correct replaces the grade and/or note of a completed entry under the
 // session's grade-correction policy. It updates the same queue entry and the
-// same single memorization_progress row atomically and, when a value
-// changed, emits one redacted audit event after commit. A nil notes pointer
-// leaves the note unchanged; a non-nil empty string clears it.
+// same single memorization_progress row atomically. When a value changed, it
+// stores the old and new values in recitation_grade_changes (ADR-029) and emits
+// one redacted audit event after commit. A nil notes pointer leaves the note
+// unchanged; a non-nil empty string clears it.
 func (s *TurnService) Correct(ctx context.Context, entryID string, expectedEntryVersion int64, resolvedBy string, grade *Grade, notes *string) (QueueEntry, error) {
 	if err := ValidateExpectedVersion(expectedEntryVersion); err != nil {
 		return QueueEntry{}, err
@@ -282,7 +303,7 @@ func (s *TurnService) Correct(ctx context.Context, entryID string, expectedEntry
 		return QueueEntry{}, err
 	}
 	err = s.repo.withOpenCircleTx(ctx, sessionID, func(tx *Tx) error {
-		policy, err := tx.LockSessionPolicy(ctx, sessionID)
+		policy, err := tx.lockSessionAsManager(ctx, sessionID, resolvedBy)
 		if err != nil {
 			return err
 		}
@@ -299,6 +320,9 @@ func (s *TurnService) Correct(ctx context.Context, entryID string, expectedEntry
 		}
 		if entry.Status != EntryStatusCompleted {
 			return &QueueError{Code: QueueErrorCodeInvalidTransition, Message: "only completed entries can be corrected"}
+		}
+		if entry.StudentID == resolvedBy {
+			return ownGradeError()
 		}
 		switch policy.Policy.GradeCorrection {
 		case GradeCorrectionImmutable:
@@ -328,25 +352,37 @@ func (s *TurnService) Correct(ctx context.Context, entryID string, expectedEntry
 		if err != nil {
 			return err
 		}
-		if err := tx.UpsertProgress(ctx, NewProgress{
-			StudentID:    entry.StudentID,
-			SessionID:    round.SessionID,
-			QueueEntryID: entry.ID,
-			SurahID:      round.SurahID,
-			SurahName:    "",
-			FromAyah:     round.FromAyah,
-			ToAyah:       round.ToAyah,
-			Type:         round.Type,
-			Grade:        corrected.Grade,
-			Notes:        corrected.TeacherNotes,
-			Date:         time.Now().UTC(),
-		}); err != nil {
-			return err
+		// An unchanged resubmission must not touch the progress row: former
+		// staff lose a grade whose updated_at is later than their departure.
+		shape := gradeCorrectionShape(entry, corrected)
+		changed := len(shape.FieldsChanged) > 0
+		if changed {
+			if err := tx.InsertGradeChange(ctx, entry, corrected, resolvedBy); err != nil {
+				return err
+			}
+			// The upsert keeps the recited range of an existing row; the round's
+			// range is only for a missing one.
+			if err := tx.UpsertProgress(ctx, NewProgress{
+				StudentID:    entry.StudentID,
+				SessionID:    round.SessionID,
+				QueueEntryID: entry.ID,
+				SurahID:      round.SurahID,
+				SurahName:    "",
+				FromAyah:     round.FromAyah,
+				ToSurahID:    round.ToSurahID,
+				ToAyah:       round.ToAyah,
+				Type:         round.Type,
+				Grade:        corrected.Grade,
+				Notes:        corrected.TeacherNotes,
+				Date:         time.Now().UTC(),
+			}); err != nil {
+				return err
+			}
 		}
 		if err := tx.BumpRoundVersion(ctx, round.ID); err != nil {
 			return err
 		}
-		if shape := gradeCorrectionShape(entry, corrected); len(shape.FieldsChanged) > 0 {
+		if changed {
 			tx.onCommit(func() { s.audit.GradeCorrected(ctx, resolvedBy, round.SessionID, entry.ID, shape) })
 		}
 		return tx.InsertOutboxEvent(ctx, OutboxEvent{EventID: uuid.NewString(), SessionID: round.SessionID, RoundID: round.ID, ResourceID: &entry.ID,
@@ -377,7 +413,7 @@ func (s *TurnService) Skip(ctx context.Context, entryID string, expectedEntryVer
 		return QueueEntry{}, err
 	}
 	err = s.repo.withOpenCircleTx(ctx, sessionID, func(tx *Tx) error {
-		if err := tx.LockSession(ctx, sessionID); err != nil {
+		if _, err := tx.lockSessionAsManager(ctx, sessionID, resolvedBy); err != nil {
 			return err
 		}
 		round, err = tx.LockRound(ctx, roundID)

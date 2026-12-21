@@ -7,7 +7,6 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/google/uuid"
 	"github.com/gorilla/websocket"
@@ -85,17 +84,4 @@ func TestSessionRealtime_ProductionWiringRechecksHandRecipients(t *testing.T) {
 	if got := readEventType(t, conns[auditStudentID]); got != "pong" {
 		t.Fatalf("removed student got %q, want only the pong", got)
 	}
-}
-
-func readEventType(t *testing.T, conn *websocket.Conn) string {
-	t.Helper()
-	if err := conn.SetReadDeadline(time.Now().Add(5 * time.Second)); err != nil {
-		t.Fatal(err)
-	}
-	var event map[string]any
-	if err := conn.ReadJSON(&event); err != nil {
-		t.Fatalf("read event: %v", err)
-	}
-	eventType, _ := event["type"].(string)
-	return eventType
 }

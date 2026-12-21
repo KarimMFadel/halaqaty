@@ -14,7 +14,14 @@ import 'package:halaqaty_mobile/app/router.dart';
 import 'package:halaqaty_mobile/app/welcome_screen.dart';
 import 'package:halaqaty_mobile/core/design/halaqaty_components.dart';
 import 'package:halaqaty_mobile/core/theme/halaqaty_theme.dart';
+import 'package:halaqaty_mobile/features/profile/presentation/account_closure_screen.dart';
+import 'package:halaqaty_mobile/features/profile/application/account_closure_controller.dart';
+import 'package:halaqaty_mobile/features/circles/presentation/ownership_request_screen.dart';
+import 'package:halaqaty_mobile/features/circles/application/circle_detail_controller.dart';
+import 'package:halaqaty_mobile/features/attendance/presentation/excuse_review_screen.dart';
+import 'package:halaqaty_mobile/features/attendance/presentation/student_excuse_screen.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
+import 'package:halaqaty_mobile/features/auth/presentation/account_return_screen.dart';
 import 'package:halaqaty_mobile/features/auth/data/auth_api_client.dart';
 import 'package:halaqaty_mobile/features/circles/application/circle_discovery_controller.dart';
 import 'package:halaqaty_mobile/features/circles/application/create_circle_controller.dart';
@@ -25,14 +32,25 @@ import 'package:halaqaty_mobile/features/circles/presentation/circle_join_screen
 import 'package:halaqaty_mobile/features/profile/application/profile_controller.dart';
 import 'package:halaqaty_mobile/features/profile/data/profile_api_client.dart';
 import 'package:halaqaty_mobile/features/profile/presentation/profile_screen.dart';
+import 'package:halaqaty_mobile/features/progress/presentation/former_circles_screen.dart';
+import 'package:halaqaty_mobile/features/progress/presentation/my_progress_screen.dart';
+import 'package:halaqaty_mobile/features/progress/presentation/recitation_detail_screen.dart';
 import 'package:halaqaty_mobile/features/scheduling/application/calendar_controller.dart';
+import 'package:halaqaty_mobile/features/sessions/application/session_room_controller.dart';
+import 'package:halaqaty_mobile/features/sessions/presentation/session_room_screen.dart';
 import 'package:halaqaty_mobile/features/scheduling/data/calendar_api_client.dart';
 import 'package:halaqaty_mobile/main.dart';
 import 'package:halaqaty_mobile/features/notifications/application/notification_fcm_controller.dart';
 import 'package:halaqaty_mobile/features/notifications/application/notification_history_controller.dart';
+import 'package:halaqaty_mobile/features/notifications/application/notification_preferences_controller.dart';
 import 'package:halaqaty_mobile/features/notifications/presentation/notification_history_screen.dart';
+import 'package:halaqaty_mobile/features/notifications/presentation/notification_preferences_screen.dart';
 import 'package:halaqaty_mobile/features/notifications/domain/notification_models.dart';
 import 'package:halaqaty_mobile/features/circles/presentation/circle_invitation_inbox_screen.dart';
+
+import 'helpers/account_closure_fakes.dart';
+import 'helpers/fake_session_media.dart';
+import 'helpers/fake_session_room.dart';
 
 class _TestNotificationHistory extends StateNotifier<NotificationHistoryState>
     implements NotificationHistoryController {
@@ -66,6 +84,19 @@ class _TestNotificationHistory extends StateNotifier<NotificationHistoryState>
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
+class _TestNotificationPreferences
+    extends StateNotifier<NotificationPreferencesState>
+    implements NotificationPreferencesController {
+  _TestNotificationPreferences()
+      : super(const NotificationPreferencesState(hasError: true));
+
+  @override
+  Future<void> load() async {}
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
 class _TestAuthController extends StateNotifier<AuthState>
     implements AuthController {
   _TestAuthController(super.initialState);
@@ -86,6 +117,15 @@ class _TestAuthController extends StateNotifier<AuthState>
 
   @override
   void updateTimezone(String timezone) {}
+
+  @override
+  Future<void> restoreAccount() async {}
+
+  @override
+  Future<void> finishAccountReturn() async {}
+
+  @override
+  Future<void> leaveAccountReturn() async {}
 
   @override
   Future<void> logout() async {
@@ -138,7 +178,6 @@ class _TestProfileController extends StateNotifier<ProfileState>
   bool isDisposed = false;
   ProfileUser? profileToLoad;
   bool updateResult = false;
-  AccountDeletionOutcome? deletionOutcome;
 
   @override
   void dispose() {
@@ -155,13 +194,27 @@ class _TestProfileController extends StateNotifier<ProfileState>
   }
 
   @override
-  Future<bool> updateProfile({required UpdateProfileRequest request}) async =>
-      updateResult;
-
-  @override
-  Future<AccountDeletionOutcome?> deleteAccount(
-          {required String password}) async =>
-      deletionOutcome;
+  Future<bool> updateProfile({required UpdateProfileRequest request}) async {
+    final profile = state.profile;
+    if (updateResult && profile != null) {
+      state = ProfileState(
+        profile: ProfileUser(
+          id: profile.id,
+          firebaseUid: profile.firebaseUid,
+          fullName: profile.fullName,
+          displayName: profile.displayName,
+          bio: profile.bio,
+          country: profile.country,
+          preferredLanguage:
+              request.preferredLanguage ?? profile.preferredLanguage,
+          avatarUrl: profile.avatarUrl,
+          phone: profile.phone,
+          createdAt: profile.createdAt,
+        ),
+      );
+    }
+    return updateResult;
+  }
 }
 
 class _TestCircleApiClient extends CircleApiClient {
@@ -244,6 +297,7 @@ Future<void> _pumpApp(
   NotificationFcmController? notificationFcm,
   _TestNotificationHistory? notificationHistory,
   bool reducedMotion = false,
+  List<Override> overrides = const [],
 }) {
   final apiClient = circleApiClient ?? _TestCircleApiClient();
   return tester.pumpWidget(
@@ -283,6 +337,7 @@ Future<void> _pumpApp(
         calendarControllerProvider.overrideWith(
           (_) => calendarController ?? _TestCalendarController(),
         ),
+        ...overrides,
       ],
       child: reducedMotion
           ? const MediaQuery(
@@ -293,6 +348,41 @@ Future<void> _pumpApp(
 }
 
 void main() {
+  testWidgets('a sign-in to an account waiting for erasure opens Restore',
+      (tester) async {
+    final auth = _TestAuthController(
+        const AuthState(status: AuthStatus.unauthenticated));
+    await _pumpApp(tester, auth, platformLocale: const Locale('ar'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AccountReturnScreen), findsNothing);
+
+    auth.state = auth.state.copyWith(
+        accountReturn: AccountReturn(eraseAfter: DateTime.utc(2027, 1, 19)));
+    await tester.pumpAndSettle();
+    expect(find.byType(AccountReturnScreen), findsOneWidget);
+
+    auth.state = auth.state.copyWith(
+        status: AuthStatus.authenticated,
+        sessionId: 'restored',
+        clearAccountReturn: true);
+    await tester.pumpAndSettle();
+    expect(find.byType(AccountReturnScreen), findsNothing);
+  });
+
+  testWidgets('signing out of Restore returns to Welcome', (tester) async {
+    final auth = _TestAuthController(AuthState(
+        status: AuthStatus.unauthenticated,
+        accountReturn: AccountReturn(eraseAfter: DateTime.utc(2027, 1, 19))));
+    await _pumpApp(tester, auth, platformLocale: const Locale('ar'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AccountReturnScreen), findsOneWidget);
+
+    auth.becomeUnauthenticated();
+    await tester.pumpAndSettle();
+    expect(find.byType(AccountReturnScreen), findsNothing);
+    expect(find.byType(WelcomeScreen), findsOneWidget);
+  });
+
   testWidgets('automatic logout cleanup failure shows actionable Arabic retry',
       (tester) async {
     final auth = _TestAuthController(const AuthState(
@@ -393,6 +483,255 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(CircleInvitationInboxScreen), findsOneWidget);
   });
+  testWidgets('a grade push opens its recitation, and Back returns Home',
+      (tester) async {
+    const id = '11111111-1111-1111-1111-111111111111';
+    final taps = StreamController<RemoteMessage>.broadcast();
+    addTearDown(taps.close);
+    final fcm = NotificationFcmController(
+      foregroundMessages: const Stream.empty(),
+      openTaps: taps.stream,
+      initialMessage: () async => null,
+    );
+    final history = _TestNotificationHistory()
+      ..lookupItem = NotificationItem(
+          id: id,
+          type: 'grade_posted',
+          title: '',
+          body: '',
+          source: const NotificationSourceRef(
+              type: 'recitation_log', id: 'recitation-9'),
+          createdAt: DateTime.utc(2026),
+          isRead: false)
+      ..barrier.complete(true);
+    await _pumpApp(
+        tester,
+        _TestAuthController(const AuthState(
+            status: AuthStatus.authenticated, sessionId: 'account-a')),
+        notificationFcm: fcm,
+        notificationHistory: history);
+    await tester.pumpAndSettle();
+    taps.add(const RemoteMessage(data: {'notification_id': id}));
+    await tester.pumpAndSettle();
+
+    expect(
+        tester
+            .widget<RecitationDetailScreen>(find.byType(RecitationDetailScreen))
+            .recitationId,
+        'recitation-9');
+    expect(fcm.state.pendingOpen, isNull);
+
+    await tester.tap(find.byKey(const Key('progressBack')));
+    await tester.pumpAndSettle();
+    expect(find.byType(HomeScreen), findsOneWidget);
+  });
+
+  for (final (type, screen) in [
+    ('excuse_decided', StudentExcuseScreen),
+    ('excuse_requested', ExcuseReviewScreen),
+  ]) {
+    testWidgets('an $type push opens the request, and Back returns Home',
+        (tester) async {
+      const id = '11111111-1111-1111-1111-111111111111';
+      final taps = StreamController<RemoteMessage>.broadcast();
+      addTearDown(taps.close);
+      final fcm = NotificationFcmController(
+        foregroundMessages: const Stream.empty(),
+        openTaps: taps.stream,
+        initialMessage: () async => null,
+      );
+      final history = _TestNotificationHistory()
+        ..lookupItem = NotificationItem(
+            id: id,
+            type: type,
+            title: '',
+            body: '',
+            source: const NotificationSourceRef(
+                type: 'excuse_request', id: 'request-9'),
+            createdAt: DateTime.utc(2026),
+            isRead: false)
+        ..barrier.complete(true);
+      await _pumpApp(
+          tester,
+          _TestAuthController(const AuthState(
+              status: AuthStatus.authenticated, sessionId: 'account-a')),
+          notificationFcm: fcm,
+          notificationHistory: history);
+      await tester.pumpAndSettle();
+      taps.add(const RemoteMessage(data: {'notification_id': id}));
+      await tester.pumpAndSettle();
+      expect(find.byType(screen), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('progressBack')));
+      await tester.pumpAndSettle();
+      expect(find.byType(HomeScreen), findsOneWidget);
+    });
+  }
+
+  for (final (type, screen) in [
+    ('ownership_transfer_requested', OwnershipRequestScreen),
+    ('ownership_transfer_decided', AccountClosureScreen),
+  ]) {
+    testWidgets('an $type push opens its screen, and Back returns Home',
+        (tester) async {
+      const id = '11111111-1111-1111-1111-111111111111';
+      final taps = StreamController<RemoteMessage>.broadcast();
+      addTearDown(taps.close);
+      final fcm = NotificationFcmController(
+        foregroundMessages: const Stream.empty(),
+        openTaps: taps.stream,
+        initialMessage: () async => null,
+      );
+      final history = _TestNotificationHistory()
+        ..lookupItem = NotificationItem(
+            id: id,
+            type: type,
+            title: '',
+            body: '',
+            source: const NotificationSourceRef(
+                type: 'ownership_transfer', id: 'request-9'),
+            createdAt: DateTime.utc(2026),
+            isRead: false)
+        ..barrier.complete(true);
+      await _pumpApp(
+          tester,
+          _TestAuthController(const AuthState(
+              status: AuthStatus.authenticated, sessionId: 'account-a')),
+          notificationFcm: fcm,
+          notificationHistory: history,
+          overrides: [
+            myOwnershipTransfersProvider.overrideWith((_) async => const []),
+            accountClosureStatusProvider.overrideWith((_) async =>
+                const AccountClosureStatus(
+                    isAvailable: true,
+                    isInLiveSession: false,
+                    askKeepName: false)),
+          ]);
+      await tester.pumpAndSettle();
+      taps.add(const RemoteMessage(data: {'notification_id': id}));
+      await tester.pumpAndSettle();
+      expect(find.byType(screen), findsOneWidget);
+
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(find.byType(HomeScreen), findsOneWidget);
+    });
+  }
+
+  testWidgets('a grade push stays in a live room, and opens once it is left',
+      (tester) async {
+    const id = '11111111-1111-1111-1111-111111111111';
+    final taps = StreamController<RemoteMessage>.broadcast();
+    addTearDown(taps.close);
+    final fcm = NotificationFcmController(
+      foregroundMessages: const Stream.empty(),
+      openTaps: taps.stream,
+      initialMessage: () async => null,
+    );
+    final history = _TestNotificationHistory()
+      ..lookupItem = NotificationItem(
+          id: id,
+          type: 'grade_posted',
+          title: '',
+          body: '',
+          source: const NotificationSourceRef(
+              type: 'recitation_log', id: 'recitation-9'),
+          createdAt: DateTime.utc(2026),
+          isRead: false)
+      ..barrier.complete(true);
+    final media = FakeMicrophoneMedia();
+    final realtime = FakeRoomRealtime();
+    await _pumpApp(
+        tester,
+        _TestAuthController(const AuthState(
+            status: AuthStatus.authenticated, sessionId: 'account-a')),
+        notificationFcm: fcm,
+        notificationHistory: history,
+        overrides: [
+          sessionRoomControllerProvider(roomSessionId).overrideWith((_) =>
+              fakeRoomController(
+                  api: FakeRoomApi(),
+                  media: media,
+                  permission: FakeMicrophonePermission(),
+                  realtime: realtime)),
+        ]);
+    await tester.pumpAndSettle();
+    unawaited(Navigator.of(tester.element(find.byType(HomeScreen))).push(
+        MaterialPageRoute<void>(
+            builder: (_) =>
+                const SessionRoomScreen(sessionId: roomSessionId))));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('sessionRoomPrimaryAction')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('sessionRoomMicrophone')));
+    await tester.pumpAndSettle();
+
+    taps.add(const RemoteMessage(data: {'notification_id': id}));
+    await tester.pumpAndSettle();
+    expect(history.calls, [id], reason: 'the notice is still marked read');
+    expect(fcm.state.pendingOpen, isNull);
+    expect(find.byType(RecitationDetailScreen), findsNothing);
+    expect(media.microphoneEnabled.value, isTrue,
+        reason: 'the room was never covered');
+    realtime.emit(speakRequest('event-1'));
+    await tester.pump();
+    expect(find.byKey(const Key('speakRequestBanner')).hitTestable(), findsOne);
+
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(media.isConnected, isFalse);
+    taps.add(const RemoteMessage(data: {'notification_id': id}));
+    await tester.pumpAndSettle();
+    expect(find.byType(RecitationDetailScreen), findsOneWidget);
+  });
+
+  testWidgets('progress screens open from Home and Profile, and Back returns',
+      (tester) async {
+    await _pumpApp(
+        tester,
+        _TestAuthController(const AuthState(
+            status: AuthStatus.authenticated, sessionId: 'account-a')),
+        profileToLoad: ProfileUser(
+            id: 'user-1',
+            firebaseUid: 'firebase-1',
+            displayName: 'Ali',
+            preferredLanguage: 'en',
+            createdAt: DateTime.utc(2026)));
+    await tester.pumpAndSettle();
+    Future<void> openAndReturn(String entry, Type origin,
+        {Type screen = MyProgressScreen}) async {
+      await tester.ensureVisible(find.byKey(Key(entry)));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(Key(entry)));
+      await tester.pumpAndSettle();
+      expect(find.byType(screen), findsOneWidget);
+      expect(find.byKey(const Key('appNavigationBar')).hitTestable(),
+          findsOneWidget);
+      await tester.tap(find.byKey(const Key('progressBack')));
+      await tester.pumpAndSettle();
+      expect(find.byType(screen), findsNothing);
+      expect(find.byType(origin), findsOneWidget);
+    }
+
+    await openAndReturn('homeQuickProgress', HomeScreen);
+    await tester.tap(find.byKey(const Key('homeProfileAction')));
+    await tester.pumpAndSettle();
+    await openAndReturn('profileProgressEntry', ProfileScreen);
+    await openAndReturn('profileFormerCirclesEntry', ProfileScreen,
+        screen: FormerCirclesScreen);
+
+    final sources = find.byKey(const Key('profileDataSourcesEntry'));
+    await tester.ensureVisible(sources);
+    await tester.pumpAndSettle();
+    await tester.tap(sources);
+    await tester.pumpAndSettle();
+    // The licence requires the credit and the note of the change.
+    expect(find.textContaining('https://tanzil.net'), findsOneWidget);
+    expect(find.textContaining('creativecommons.org/licenses/by/3.0'),
+        findsOneWidget);
+    expect(find.textContaining("Rub' 106 was corrected"), findsOneWidget);
+  });
+
   testWidgets(
       'an invitation hint without an ID opens only notification history',
       (tester) async {
@@ -978,35 +1317,70 @@ void main() {
     expect(find.byType(ProfileScreen), findsNothing);
   });
 
-  testWidgets('account deletion outcome survives the real logout route change',
-      (tester) async {
-    tester.view.physicalSize = const Size(800, 1600);
-    tester.view.devicePixelRatio = 1.0;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-    final profiles = <_TestProfileController>[];
-    await _pumpApp(
-      tester,
-      _TestAuthController(const AuthState(
-          status: AuthStatus.authenticated, sessionId: 'session-1')),
-      profileControllers: profiles,
-      platformLocale: const Locale('en'),
-    );
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Profile'));
-    await tester.pumpAndSettle();
-    profiles.single.deletionOutcome = AccountDeletionOutcome.complete;
-    await tester.ensureVisible(find.byKey(const Key('deleteAccountTile')));
-    await tester.tap(find.byKey(const Key('deleteAccountTile')));
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField).last, 'password123');
-    await tester.tap(find.widgetWithText(FilledButton, 'Delete account'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
+  group('closing the account', () {
+    Future<_TestAuthController> close(
+        WidgetTester tester, FakeClosureApi api) async {
+      tester.view.physicalSize = const Size(800, 1600);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+      final auth = _TestAuthController(const AuthState(
+          status: AuthStatus.authenticated, sessionId: 'session-1'));
+      await _pumpApp(
+        tester,
+        auth,
+        // The phone is English and the person reads Arabic.
+        platformLocale: const Locale('en'),
+        profileToLoad: ProfileUser(
+          id: 'user-1',
+          firebaseUid: 'firebase-1',
+          displayName: 'Ali',
+          preferredLanguage: 'ar',
+          createdAt: DateTime.utc(2026),
+        ),
+        overrides: [
+          firebaseAuthProvider
+              .overrideWithValue(FakeFirebaseAuth(FakePasswordUser())),
+          profileApiClientProvider.overrideWithValue(api),
+        ],
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Profile'));
+      await tester.pumpAndSettle();
+      for (final key in ['deleteAccountTile', 'closureChoice_deactivation']) {
+        await tester.ensureVisible(find.byKey(Key(key)));
+        await tester.tap(find.byKey(Key(key)));
+        await tester.pumpAndSettle();
+      }
+      await tester.enterText(
+          find.byKey(const Key('closurePasswordField')), 'secret');
+      await tester.tap(find.byKey(const Key('closureConfirmButton')));
+      await tester.pumpAndSettle();
+      return auth;
+    }
 
-    expect(find.byType(ProfileScreen), findsNothing);
-    expect(find.byType(WelcomeScreen), findsOneWidget);
-    expect(find.text('Account deleted.'), findsOneWidget);
+    testWidgets('shows the result in their language, then the welcome screen',
+        (tester) async {
+      await close(tester, FakeClosureApi());
+      expect(find.byType(ProfileScreen), findsNothing);
+      expect(find.text('حسابك متوقف مؤقتًا'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('accountClosedDone')));
+      await tester.pumpAndSettle();
+      expect(find.byType(WelcomeScreen), findsOneWidget);
+      expect(Directionality.of(tester.element(find.byType(WelcomeScreen))),
+          TextDirection.ltr);
+    });
+
+    testWidgets('a session that ends after a lost answer says to check',
+        (tester) async {
+      final auth = await close(
+          tester,
+          FakeClosureApi()
+            ..answers.add(connectionFailure(DioExceptionType.receiveTimeout)));
+      auth.becomeUnauthenticated();
+      await tester.pumpAndSettle();
+      expect(find.text('تحقق من حسابك'), findsOneWidget);
+    });
   });
 
   testWidgets('auth loss clears the protected route stack',
@@ -1219,6 +1593,57 @@ void main() {
       );
     });
 
+    testWidgets('the account language applies before the profile opens',
+        (WidgetTester tester) async {
+      final auth = _TestAuthController(const AuthState());
+      await _pumpApp(tester, auth, platformLocale: const Locale('ar'));
+
+      auth.state = AuthState(
+        status: AuthStatus.authenticated,
+        sessionId: 'session-1',
+        user: BackendUser(
+          id: 'user-1',
+          firebaseUid: 'firebase-1',
+          preferredLanguage: 'en',
+          createdAt: DateTime.utc(2026),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(appLocaleOf(tester), const Locale('en'));
+      expect(directionOf(tester, find.byType(HomeScreen)), TextDirection.ltr);
+    });
+
+    testWidgets('Profile opens the notification settings',
+        (WidgetTester tester) async {
+      await _pumpApp(
+        tester,
+        _TestAuthController(const AuthState(
+            status: AuthStatus.authenticated, sessionId: 'session-1')),
+        overrides: [
+          notificationPreferencesControllerProvider
+              .overrideWith((_) => _TestNotificationPreferences()),
+        ],
+        profileToLoad: ProfileUser(
+          id: 'user-1',
+          firebaseUid: 'firebase-1',
+          displayName: 'Karim',
+          preferredLanguage: 'en',
+          createdAt: DateTime.utc(2026),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Profile'));
+      await tester.pumpAndSettle();
+
+      final entry = find.byKey(const Key('profileNotificationsEntry'));
+      await tester.ensureVisible(entry);
+      await tester.tap(entry);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(NotificationPreferencesScreen), findsOneWidget);
+    });
+
     testWidgets('successful profile load applies preferred language',
         (WidgetTester tester) async {
       await _pumpApp(
@@ -1255,7 +1680,8 @@ void main() {
       );
     });
 
-    testWidgets('profile save updates locale and rebuilds the app router',
+    testWidgets(
+        'changing the language updates locale and rebuilds the app router',
         (WidgetTester tester) async {
       tester.view.physicalSize = const Size(800, 1600);
       tester.view.devicePixelRatio = 1.0;
@@ -1291,9 +1717,7 @@ void main() {
 
       await tester.tap(find.byKey(const Key('profileLanguageDropdown')));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('الإنجليزية').last);
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('profileSaveButton')));
+      await tester.tap(find.text('English'));
       await tester.pumpAndSettle();
 
       expect(appLocaleOf(tester), const Locale('en'));
@@ -1337,6 +1761,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(appLocaleOf(tester), const Locale('ar'));
 
+      await tester.ensureVisible(find.byKey(const Key('logoutButton')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('logoutButton')));
       await tester.pumpAndSettle();
 
@@ -1461,10 +1887,10 @@ void main() {
         (WidgetTester tester) async {
       final dark = halaqatyDarkTheme();
       expect(dark.scaffoldBackgroundColor, const Color(0xFF191B1E));
-      expect(dark.colorScheme.surface, const Color(0xFF25282C));
+      expect(dark.colorScheme.surface, const Color(0xFF2A2F35));
       expect(
         dark.colorScheme.surfaceContainerHighest,
-        const Color(0xFF303439),
+        const Color(0xFF383F47),
       );
       expect(dark.colorScheme.primary, const Color(0xFF75CE8D));
       expect(dark.colorScheme.secondary, const Color(0xFFD6C08A));
@@ -1519,6 +1945,10 @@ void main() {
           (
             const Key('homeQuickInvite'),
             locale.languageCode == 'ar' ? 'رابط الدعوة' : 'Invite link'
+          ),
+          (
+            const Key('homeQuickProgress'),
+            locale.languageCode == 'ar' ? 'تقدمي' : 'My progress'
           ),
         ]) {
           final action = find.byKey(entry.$1);
@@ -1677,6 +2107,7 @@ void main() {
         find.byKey(const Key('circleLoadRetry')),
         -250,
       );
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('circleLoadRetry')));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('circleLoadError')), findsNothing);

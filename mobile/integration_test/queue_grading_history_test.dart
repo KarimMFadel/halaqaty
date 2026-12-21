@@ -98,9 +98,7 @@ void main() {
       sessionId: teacher.sessionId,
       liveSessionId: session.id,
       roundType: 'revision',
-      surahId: 1,
-      fromAyah: 1,
-      toAyah: 7,
+      range: (surahId: 1, fromAyah: 1, toSurahId: 1, toAyah: 7),
       gradingRequired: true,
     );
     expect(state.entries, isNotEmpty);
@@ -159,9 +157,7 @@ void main() {
       sessionId: teacher.sessionId,
       liveSessionId: session.id,
       roundType: 'revision',
-      surahId: 1,
-      fromAyah: 1,
-      toAyah: 7,
+      range: (surahId: 1, fromAyah: 1, toSurahId: 1, toAyah: 7),
       gradingRequired: true,
       expectedVersion: state.version,
     );

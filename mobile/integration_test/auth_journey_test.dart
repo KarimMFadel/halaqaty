@@ -4,12 +4,31 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
+import 'package:halaqaty_mobile/features/auth/presentation/account_return_screen.dart';
 import 'package:halaqaty_mobile/features/auth/presentation/auth_screens.dart';
+import '../test/helpers/halaqaty_test_app.dart';
 
 class _IntegrationAuthNotifier extends StateNotifier<AuthState>
     implements AuthController {
   @override
   void updateTimezone(String timezone) {}
+
+  @override
+  Future<void> restoreAccount() async {
+    state = state.copyWith(
+        sessionId: 'restored',
+        accountReturn: AccountReturn(
+            eraseAfter: state.accountReturn!.eraseAfter, restored: true));
+  }
+
+  @override
+  Future<void> finishAccountReturn() async {
+    state = state.copyWith(
+        status: AuthStatus.authenticated, clearAccountReturn: true);
+  }
+
+  @override
+  Future<void> leaveAccountReturn() async {}
 
   _IntegrationAuthNotifier()
       : super(const AuthState(status: AuthStatus.unauthenticated));
@@ -67,7 +86,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [authControllerProvider.overrideWith((_) => notifier)],
-        child: MaterialApp(
+        child: HalaqatyTestApp(
           home: Directionality(
             textDirection: TextDirection.ltr,
             child: RegisterScreen(onSuccess: () => registered = true),
@@ -96,7 +115,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [authControllerProvider.overrideWith((_) => notifier)],
-        child: MaterialApp(
+        child: HalaqatyTestApp(
           home: Directionality(
             textDirection: TextDirection.ltr,
             child: LogoutButton(onLoggedOut: () => loggedOut = true),
@@ -111,5 +130,37 @@ void main() {
     expect(notifier.logoutCalled, isTrue);
     expect(loggedOut, isTrue);
     expect(notifier.state.status, AuthStatus.unauthenticated);
+  });
+
+  testWidgets('restoring a closed account opens it after Continue',
+      (WidgetTester tester) async {
+    final notifier = _IntegrationAuthNotifier()
+      ..state = AuthState(
+          status: AuthStatus.unauthenticated,
+          accountReturn: AccountReturn(eraseAfter: DateTime.utc(2027, 1, 19)));
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [authControllerProvider.overrideWith((_) => notifier)],
+        child: const HalaqatyTestApp(
+          home: Directionality(
+            textDirection: TextDirection.rtl,
+            child: AccountReturnScreen(),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('حسابك مغلق'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('accountReturnRestore')));
+    await tester.pumpAndSettle();
+    expect(find.text('عاد حسابك، وأُلغي موعد المحو.'), findsOneWidget);
+    expect(notifier.state.isAuthenticated, isFalse);
+
+    await tester.tap(find.byKey(const Key('accountReturnContinue')));
+    await tester.pumpAndSettle();
+    expect(notifier.state.isAuthenticated, isTrue);
+    expect(notifier.state.sessionId, 'restored');
   });
 }

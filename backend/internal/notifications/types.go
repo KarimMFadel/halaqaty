@@ -23,18 +23,26 @@ const (
 	EventCircleArchived       EventType = "circle_archived"
 	EventSessionStarted       EventType = "session_started"
 	EventSessionEnded         EventType = "session_ended"
+	EventExcuseRequested      EventType = "excuse_requested"
+	EventExcuseDecided        EventType = "excuse_decided"
+
+	EventOwnershipTransferRequested EventType = "ownership_transfer_requested"
+	EventOwnershipTransferDecided   EventType = "ownership_transfer_decided"
 )
 
 // SourceRefType identifies the source feature's authorized detail resource.
 type SourceRefType string
 
 const (
-	SourceSession    SourceRefType = "session"
-	SourceMessage    SourceRefType = "message"
-	SourceRecitation SourceRefType = "recitation_log"
-	SourceCircle     SourceRefType = "circle"
-	SourceInvitation SourceRefType = "invitation"
-	SourceQueue      SourceRefType = "queue"
+	SourceSession       SourceRefType = "session"
+	SourceMessage       SourceRefType = "message"
+	SourceRecitation    SourceRefType = "recitation_log"
+	SourceCircle        SourceRefType = "circle"
+	SourceInvitation    SourceRefType = "invitation"
+	SourceQueue         SourceRefType = "queue"
+	SourceExcuseRequest SourceRefType = "excuse_request"
+
+	SourceOwnershipTransfer SourceRefType = "ownership_transfer"
 )
 
 // EventPreference describes a notification type's preference behavior.
@@ -138,6 +146,10 @@ var eventPreferences = [...]EventPreference{
 	{Type: EventCircleArchived, Configurable: true, DefaultEnabled: true},
 	{Type: EventSessionStarted, Configurable: true, DefaultEnabled: true},
 	{Type: EventSessionEnded, Configurable: true, DefaultEnabled: true},
+	{Type: EventExcuseRequested, Configurable: true, DefaultEnabled: true},
+	{Type: EventExcuseDecided, Configurable: true, DefaultEnabled: true},
+	{Type: EventOwnershipTransferRequested, DefaultEnabled: true},
+	{Type: EventOwnershipTransferDecided, DefaultEnabled: true},
 }
 
 // EventPreferences returns the active event catalog in matrix order.

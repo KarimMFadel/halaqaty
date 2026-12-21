@@ -3,10 +3,42 @@ import 'dart:io';
 
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:halaqaty_mobile/features/circles/data/circle_api_client.dart';
 import 'package:halaqaty_mobile/features/sessions/data/queue_api_client.dart';
 import 'package:halaqaty_mobile/features/sessions/data/realtime_session_client.dart';
 
 void main() {
+  group('session.speak_requested', () {
+    String frame({Object? eventId = 'event-1', Object? role = 'supervisor'}) =>
+        jsonEncode({
+          'type': 'session.speak_requested',
+          'event_id': eventId,
+          'occurred_at': '2026-12-19T18:00:00Z',
+          'payload': {
+            'session_id': 'live-1',
+            'requested_by_role': role,
+            'expires_at': '2026-12-19T18:00:20Z',
+          },
+        });
+
+    test('carries its event id and the role of the asker', () {
+      final event = parseRealtimeSessionEvent(frame(), 'live-1');
+
+      expect(
+          event,
+          isA<SpeakRequestedEvent>()
+              .having((e) => e.eventId, 'eventId', 'event-1')
+              .having((e) => e.requestedByRole, 'role', CircleRole.supervisor));
+    });
+
+    test('ignores another session and unusable frames', () {
+      expect(parseRealtimeSessionEvent(frame(), 'live-2'), isNull);
+      expect(parseRealtimeSessionEvent(frame(eventId: null), 'live-1'), isNull);
+      expect(
+          parseRealtimeSessionEvent(frame(role: 'student'), 'live-1'), isNull);
+    });
+  });
+
   test('builds the required subscribe and heartbeat frames', () {
     expect(realtimeSubscribeMessage('session.live-1'), {
       'action': 'subscribe',

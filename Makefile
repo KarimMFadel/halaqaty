@@ -92,7 +92,7 @@ api-lint: ## Lint docs/contracts/openapi.yaml with Spectral (see .spectral.yaml 
 # Docker Compose — spans both stacks; lives at root only
 # ──────────────────────────────────────────────────────────────────────────────
 
-up: ## Start all services (PostgreSQL, MinIO, LiveKit, Go API) with Docker Compose
+up: ## Start PostgreSQL and MinIO (LiveKit: docker compose --profile media up -d)
 	docker compose up -d
 
 dev: up ## Start dev environment + show service status (alias for 'make up')

@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:halaqaty_mobile/core/design/halaqaty_components.dart';
+import 'package:halaqaty_mobile/core/theme/halaqaty_theme.dart';
+import 'package:halaqaty_mobile/core/localized_dates.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 import 'package:halaqaty_mobile/features/circles/application/circle_discovery_controller.dart';
 import 'package:halaqaty_mobile/features/circles/data/circle_api_client.dart';
@@ -10,6 +12,7 @@ import 'package:halaqaty_mobile/features/circles/presentation/circle_join_screen
 import 'package:halaqaty_mobile/features/circles/presentation/circle_name_text.dart';
 import 'package:halaqaty_mobile/features/circles/presentation/circle_load_error.dart';
 import 'package:halaqaty_mobile/features/notifications/presentation/notification_bell.dart';
+import 'package:halaqaty_mobile/features/progress/presentation/progress_routes.dart';
 import 'package:halaqaty_mobile/features/scheduling/application/calendar_controller.dart';
 import 'package:halaqaty_mobile/features/scheduling/data/calendar_api_client.dart';
 
@@ -84,7 +87,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               child: FittedBox(
                 fit: BoxFit.scaleDown,
                 alignment: AlignmentDirectional.centerStart,
-                child: Text(isRtl ? 'حِلْقَتي' : 'Halaqaty'),
+                child: Text(
+                  isRtl ? 'حِلْقَتي' : 'Halaqaty',
+                  style: TextStyle(color: scheme.onSurface),
+                ),
               ),
             ),
           ],
@@ -148,7 +154,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                           style: Theme.of(context)
                               .textTheme
                               .headlineSmall
-                              ?.copyWith(color: scheme.primary),
+                              ?.copyWith(color: scheme.pageTitle),
                         ),
                         const SizedBox(height: 4),
                         Text(
@@ -222,7 +228,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     ),
                   ),
                 );
-                return stacked
+                final entries = stacked
                     ? Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [discover, const SizedBox(height: 8), invite],
@@ -232,6 +238,19 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                         const SizedBox(width: 8),
                         Expanded(child: invite),
                       ]);
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    entries,
+                    const SizedBox(height: 8),
+                    _QuickActionCard(
+                      key: const Key('homeQuickProgress'),
+                      icon: Icons.insights,
+                      label: isRtl ? 'تقدمي' : 'My progress',
+                      onTap: () => context.push(homeProgressPath),
+                    ),
+                  ],
+                );
               }),
               const SizedBox(height: 24),
               SectionHeader(
@@ -349,9 +368,7 @@ class _NextSessionCard extends StatelessWidget {
     final heroText = isLight ? scheme.onPrimary : scheme.onSurface;
     final heroMuted = isLight ? scheme.onPrimary : scheme.onSurfaceVariant;
     final start = calendarTimeInZone(item.startsAt, timezone);
-    final when = rtl
-        ? '${start.day} ${_arabicMonths[start.month - 1]} · ${_clock(start)}'
-        : '${_englishMonths[start.month - 1]} ${start.day} · ${_clock(start)}';
+    final when = '${localizedDayMonth(start, rtl)} · ${_clock(start)}';
     return Card(
       key: const Key('homeNextSession'),
       margin: EdgeInsets.zero,
@@ -420,36 +437,6 @@ class _NextSessionCard extends StatelessWidget {
   String _clock(DateTime date) =>
       '${date.hour.toString().padLeft(2, '0')}:${date.minute.toString().padLeft(2, '0')}';
 }
-
-const _englishMonths = [
-  'January',
-  'February',
-  'March',
-  'April',
-  'May',
-  'June',
-  'July',
-  'August',
-  'September',
-  'October',
-  'November',
-  'December',
-];
-
-const _arabicMonths = [
-  'يناير',
-  'فبراير',
-  'مارس',
-  'أبريل',
-  'مايو',
-  'يونيو',
-  'يوليو',
-  'أغسطس',
-  'سبتمبر',
-  'أكتوبر',
-  'نوفمبر',
-  'ديسمبر',
-];
 
 class _CircleCard extends StatelessWidget {
   const _CircleCard({required this.circle, required this.isLast});

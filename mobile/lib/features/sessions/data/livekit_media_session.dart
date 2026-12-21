@@ -1,24 +1,116 @@
+import 'package:flutter/foundation.dart';
 import 'package:livekit_client/livekit_client.dart';
 import 'package:halaqaty_mobile/features/sessions/application/media_session.dart';
 import 'package:halaqaty_mobile/features/sessions/domain/media_connection.dart';
 
+/// Recitation audio per constitution section V: no voice processing, because
+/// it distorts tajweed, and Opus at no less than 48 kbps.
+const _recitationRoomOptions = RoomOptions(
+  defaultAudioCaptureOptions: AudioCaptureOptions(
+    noiseSuppression: false,
+    echoCancellation: false,
+    autoGainControl: false,
+    voiceIsolation: false,
+    typingNoiseDetection: false,
+    highPassFilter: false,
+  ),
+  defaultAudioPublishOptions: AudioPublishOptions(
+    encoding: AudioEncoding(maxBitrate: 48000),
+  ),
+);
+
 /// The only mobile file allowed to import LiveKit SDK types (ADR-015).
 class LiveKitMediaSession implements MediaSession {
-  LiveKitMediaSession({Room? room})
-      : _room = room ?? Room(roomOptions: const RoomOptions());
+  /// [createRoom] is a test seam; production uses the SDK [Room].
+  LiveKitMediaSession({Room Function(RoomOptions options)? createRoom})
+      : _room = createRoom?.call(_recitationRoomOptions) ??
+            Room(roomOptions: _recitationRoomOptions) {
+    _room.createListener()
+      ..on<LocalTrackPublishedEvent>((_) => _syncMicrophone())
+      ..on<LocalTrackUnpublishedEvent>((_) => _syncMicrophone())
+      ..on<TrackMutedEvent>((_) => _syncMicrophone())
+      ..on<TrackUnmutedEvent>((_) => _syncMicrophone())
+      ..on<RoomReconnectedEvent>((_) => _syncMicrophone())
+      ..on<RoomDisconnectedEvent>((_) {
+        _connected.value = false;
+        _syncMicrophone();
+      });
+  }
+
   final Room _room;
+  final _microphoneEnabled = ValueNotifier(false);
+  final _connected = ValueNotifier(false);
+  Future<void>? _disconnecting;
+  bool _hasTriedToConnect = false;
+
+  @override
+  ValueListenable<bool> get microphoneEnabled => _microphoneEnabled;
+
+  @override
+  ValueListenable<bool> get connected => _connected;
 
   @override
   Future<void> connect(MediaConnection connection) async {
     await disconnect();
+    _hasTriedToConnect = true;
     await _room.connect(connection.endpoint, connection.credential);
-    await _room.localParticipant?.setMicrophoneEnabled(true);
+    _connected.value = true;
+  }
+
+  /// Shares one in-flight disconnect, so a quick rejoin cannot be torn down by
+  /// the cleanup of the connection it replaces.
+  @override
+  Future<void> disconnect() => _disconnecting ??= _disconnect();
+
+  Future<void> _disconnect() async {
+    try {
+      await _stopCapture();
+      await _disconnectRoom();
+    } finally {
+      _disconnecting = null;
+      _connected.value = false;
+      _syncMicrophone();
+    }
+  }
+
+  /// Off a live connection, the SDK waits ten seconds for an event it has
+  /// already sent and then fails, which would fail the connect that follows.
+  Future<void> _disconnectRoom() async {
+    if (!_hasTriedToConnect) return;
+    if (_room.connectionState == ConnectionState.connected) {
+      await _room.disconnect();
+      return;
+    }
+    await _room
+        .disconnect()
+        .timeout(const Duration(seconds: 1), onTimeout: () {});
+  }
+
+  /// The SDK stops the microphone only after the server confirms leaving, which
+  /// can take ten seconds on a dead network. Unpublishing stops it first.
+  Future<void> _stopCapture() async {
+    try {
+      await _room.localParticipant
+          ?.unpublishAllTracks()
+          .timeout(const Duration(seconds: 2));
+    } catch (error) {
+      debugPrint('Unpublishing audio failed: ${error.runtimeType}');
+    }
   }
 
   @override
-  Future<void> disconnect() => _room.disconnect();
+  Future<void> setMicrophoneEnabled(bool enabled) async {
+    final participant = _room.localParticipant;
+    if (participant == null) {
+      if (enabled) throw StateError('Media session is not connected');
+      return;
+    }
+    final publication = await participant.setMicrophoneEnabled(enabled);
+    // The SDK updates its own flag a moment later, which would look like
+    // someone else muting this person.
+    _microphoneEnabled.value = enabled && publication != null;
+  }
 
-  @override
-  Future<void> setMicrophoneEnabled(bool enabled) =>
-      _room.localParticipant?.setMicrophoneEnabled(enabled) ?? Future.value();
+  void _syncMicrophone() => _microphoneEnabled.value =
+      _room.localParticipant?.isMicrophoneEnabled() ?? false;
 }

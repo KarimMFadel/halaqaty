@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:halaqaty_mobile/core/quran/recitation_range.dart';
 import 'package:halaqaty_mobile/features/sessions/data/queue_api_client.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/session_ui_labels.dart';
 
@@ -42,11 +43,17 @@ class QueueStudentPanel extends StatelessWidget {
     final labels = _QueueLabels(rtl);
     final isTerminal = status == QueueStudentPanelStatus.terminal;
     final entries = _orderedEntries();
+    final queue = this.queue;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(labels.title, style: Theme.of(context).textTheme.titleMedium),
+        if (queue != null && !isTerminal) ...[
+          const SizedBox(height: 4),
+          Text(labels.assigned(queue.range),
+              style: Theme.of(context).textTheme.bodyLarge),
+        ],
         const SizedBox(height: 8),
         _StatusMessage(status: status, labels: labels),
         if (entries.isNotEmpty) ...[
@@ -56,7 +63,9 @@ class QueueStudentPanel extends StatelessWidget {
                 ? _MyEntryRow(entry: entry, labels: labels)
                 : _EntryRow(entry: entry, labels: labels),
         ],
-        if (!isTerminal && status != QueueStudentPanelStatus.empty) ...[
+        if (!isTerminal &&
+            status != QueueStudentPanelStatus.empty &&
+            _hasOptOutToShow) ...[
           const SizedBox(height: 8),
           _OptOutFeedback(
             status: optOutStatus,
@@ -70,6 +79,15 @@ class QueueStudentPanel extends StatelessWidget {
       ],
     );
   }
+
+  /// A finished turn cannot be opted out of; one that was opted out of keeps
+  /// only the answer.
+  bool get _hasOptOutToShow => switch (myEntry?.status) {
+        'completed' || 'skipped' => false,
+        'opted_out' => optOutStatus == StudentOptOutStatus.approved ||
+            optOutStatus == StudentOptOutStatus.autoApproved,
+        _ => true,
+      };
 
   /// Entries render in position order; the student's own row stays in place
   /// with emphasis instead of trailing below the peers.
@@ -262,7 +280,7 @@ class _OptOutFeedback extends StatelessWidget {
     if (message != null) {
       return Semantics(
         container: true,
-        liveRegion: status == StudentOptOutStatus.pending,
+        liveRegion: true,
         label: message,
         child: ExcludeSemantics(
           child: Text(message),
@@ -273,15 +291,11 @@ class _OptOutFeedback extends StatelessWidget {
     final isRequesting = status == StudentOptOutStatus.requesting;
     final label = isRequesting ? labels.optOutRequesting : labels.optOutAction;
 
-    return Semantics(
-      button: true,
-      label: label,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-        child: OutlinedButton(
-          onPressed: isRequesting || !interactive ? null : onRequest,
-          child: ExcludeSemantics(child: Text(label)),
-        ),
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+      child: OutlinedButton(
+        onPressed: isRequesting || !interactive ? null : onRequest,
+        child: Text(label),
       ),
     );
   }
@@ -291,6 +305,9 @@ class _QueueLabels {
   const _QueueLabels(this.rtl);
 
   final bool rtl;
+
+  String assigned(RecitationRange range) =>
+      '${rtl ? 'المطلوب' : 'Assigned'}: ${range.text(rtl: rtl)}';
 
   String get title => rtl ? SessionUiLabels.queueTitle : 'Recitation queue';
   String get loading => rtl ? SessionUiLabels.queueLoading : 'Loading queue...';
@@ -324,14 +341,7 @@ class _QueueLabels {
   String position(int position) =>
       rtl ? SessionUiLabels.position(position) : 'Position $position';
 
-  String entryStatus(String status) => switch (status) {
-        'reciting' => rtl ? SessionUiLabels.reciting : 'Reciting',
-        'waiting' => rtl ? SessionUiLabels.waiting : 'Waiting',
-        'selected' => rtl ? SessionUiLabels.selected : 'Selected',
-        'skipped' => rtl ? SessionUiLabels.skipped : 'Skipped',
-        'opted_out' => rtl ? SessionUiLabels.optedOut : 'Opted out',
-        _ => status,
-      };
+  String entryStatus(String status) => SessionUiLabels.entryStatus(status, rtl);
 
   String grade(String? value, String? notes) {
     final parts = <String>[

@@ -79,11 +79,8 @@ WS tokens are valid for 60 seconds from issuance. If the network round-trip take
 Look for server log: "ws_token expired" or "token validation failed"
 ```
 
-**Check 2 — Proposed max connection limit hit:**
-The system-design notes propose a max of 3 simultaneous WS connections per user and close code `4001`, but this is not yet codified in `ws_events.md`. Treat this as a future-policy check only until the WS contract is updated.
-```
-Look for server log: "max_connections_exceeded user_id=..."
-```
+**Check 2 — Connection limit hit:**
+Each user may hold at most 3 active WebSocket connections. A further connection is refused with HTTP `429` ("connection limit exceeded") before the upgrade.
 
 **Check 3 — Wrong WebSocket URL:**
 ```

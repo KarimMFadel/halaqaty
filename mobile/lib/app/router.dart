@@ -4,13 +4,19 @@ import 'package:halaqaty_mobile/app/chats_screen.dart';
 import 'package:halaqaty_mobile/app/home_screen.dart';
 import 'package:halaqaty_mobile/app/welcome_screen.dart';
 import 'package:halaqaty_mobile/core/design/halaqaty_components.dart';
+import 'package:halaqaty_mobile/features/attendance/presentation/excuse_routes.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
+import 'package:halaqaty_mobile/features/auth/presentation/account_return_screen.dart';
 import 'package:halaqaty_mobile/features/auth/presentation/auth_screens.dart';
 import 'package:halaqaty_mobile/features/circles/presentation/circle_discovery_screen.dart';
 import 'package:halaqaty_mobile/features/circles/presentation/circle_invitation_inbox_screen.dart';
+import 'package:halaqaty_mobile/features/circles/presentation/ownership_request_screen.dart';
 import 'package:halaqaty_mobile/features/notifications/presentation/notification_history_screen.dart';
 import 'package:halaqaty_mobile/features/notifications/presentation/notification_preferences_screen.dart';
+import 'package:halaqaty_mobile/features/profile/presentation/account_closed_screen.dart';
+import 'package:halaqaty_mobile/features/profile/presentation/account_closure_routes.dart';
 import 'package:halaqaty_mobile/features/profile/presentation/profile_screen.dart';
+import 'package:halaqaty_mobile/features/progress/presentation/progress_routes.dart';
 import 'package:halaqaty_mobile/features/scheduling/presentation/calendar_screen.dart';
 
 final _homeNavigatorKey =
@@ -20,12 +26,25 @@ final _homeNavigatorKey =
 ///
 /// The router is rebuilt when the auth status changes (status only), which
 /// resets navigation on login/logout — matching the previous root watcher's
-/// behavior of clearing the protected stack.
-GoRouter buildHalaqatyRouter(AuthStatus status) {
+/// behavior of clearing the protected stack. While [isAccountClosed], every
+/// location leads to the result of the closure. While [isReturning], a
+/// sign-in reached an account waiting for erasure, and every location leads
+/// to the restore screen.
+GoRouter buildHalaqatyRouter(
+  AuthStatus status, {
+  bool Function()? isAccountClosed,
+  bool isReturning = false,
+}) {
   return GoRouter(
     initialLocation: '/home',
     redirect: (context, state) {
       final location = state.matchedLocation;
+      if (isAccountClosed?.call() ?? false) {
+        return location == accountClosedPath ? null : accountClosedPath;
+      }
+      if (isReturning) {
+        return location == accountReturnPath ? null : accountReturnPath;
+      }
       switch (status) {
         case AuthStatus.unknown:
           return location == '/splash' ? null : '/splash';
@@ -39,7 +58,8 @@ GoRouter buildHalaqatyRouter(AuthStatus status) {
           return location == '/splash' ||
                   location == '/welcome' ||
                   location == '/login' ||
-                  location == '/register'
+                  location == '/register' ||
+                  location == accountClosedPath
               ? '/home'
               : null;
       }
@@ -61,6 +81,15 @@ GoRouter buildHalaqatyRouter(AuthStatus status) {
         path: '/register',
         builder: (context, state) => const RegisterScreen(),
       ),
+      GoRoute(
+        path: accountReturnPath,
+        builder: (context, state) => const AccountReturnScreen(),
+      ),
+      GoRoute(
+        path: accountClosedPath,
+        builder: (context, state) => const AccountClosedScreen(),
+      ),
+      accountClosureRoute(),
       // Pushes over the shell (full-screen center with its own app bar).
       GoRoute(
         path: '/notifications',
@@ -74,6 +103,11 @@ GoRouter buildHalaqatyRouter(AuthStatus status) {
         path: '/my-invitations',
         builder: (context, state) => const CircleInvitationInboxScreen(),
       ),
+      ownershipRequestRoute(),
+      // A notification opens a recitation or an excuse over whatever is on
+      // screen, so Back returns there.
+      progressRoute(notificationProgressPath),
+      ...excuseRoutes(),
       StatefulShellRoute.indexedStack(
         builder: (context, state, navigationShell) =>
             HalaqatyShell(navigationShell: navigationShell),
@@ -89,6 +123,7 @@ GoRouter buildHalaqatyRouter(AuthStatus status) {
                 path: '/calendar',
                 builder: (context, state) => const CalendarScreen(),
               ),
+              progressRoute(homeProgressPath),
             ],
           ),
           StatefulShellBranch(routes: [
@@ -108,6 +143,7 @@ GoRouter buildHalaqatyRouter(AuthStatus status) {
               path: '/profile',
               builder: (context, state) => const ProfileScreen(),
             ),
+            progressRoute(profileProgressPath),
           ]),
         ],
       ),

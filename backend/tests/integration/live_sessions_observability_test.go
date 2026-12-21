@@ -37,7 +37,7 @@ func TestLiveSessionsObservability_AuditRedactsSessionSecrets(t *testing.T) {
 	var output bytes.Buffer
 	logger := slog.New(slog.NewJSONHandler(&output, nil))
 	logging.NewAuditLogger(logger).Log(context.Background(), logging.SessionCreateEvent(
-		"user-1", "backend-session-secret", "mobile",
+		"user-1", "backend-session-secret",
 	))
 	logging.NewAuditLogger(logger).Log(context.Background(), logging.AuditEvent{
 		Action:      "session.join",

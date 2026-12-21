@@ -3,9 +3,9 @@ package auth
 import (
 	"context"
 	"errors"
-	"log/slog"
 	"net/http"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	phttp "github.com/KarimMFadel/halaqaty/backend/internal/platform/http"
@@ -28,7 +28,6 @@ type Handler struct {
 	service  *Service
 	deletion *AccountDeletionService
 	tokens   DeviceTokenStore
-	logger   *slog.Logger
 }
 
 // DeviceTokenStore persists FCM token registration for an authenticated user.
@@ -50,46 +49,111 @@ func (h *Handler) SetAccountDeletionService(service *AccountDeletionService) {
 // SetDeviceTokenStore wires authenticated FCM token persistence.
 func (h *Handler) SetDeviceTokenStore(store DeviceTokenStore) { h.tokens = store }
 
-// SetLogger uses the API's structured logger for deletion stage events.
-func (h *Handler) SetLogger(logger *slog.Logger) { h.logger = logger }
-
-// DeleteMe handles DELETE /auth/me. The caller must explicitly confirm.
+// DeleteMe handles DELETE /auth/me: it closes the account and starts the wait
+// before erasure.
 func (h *Handler) DeleteMe(w http.ResponseWriter, r *http.Request) {
 	principal, ok := h.requireAccountDeletionPrincipal(w, r)
 	if !ok {
 		return
 	}
 	var req struct {
-		Confirm bool `json:"confirm"`
+		closeAccountRequest
+		KeepName *bool `json:"keep_name"`
 	}
-	if !phttp.DecodeJSONBody(w, r, &req) || !confirmAccountDeletion(w, req.Confirm) {
+	if !phttp.DecodeJSONBody(w, r, &req) || !req.validate(w) {
 		return
 	}
-	result, err := h.deletion.Delete(r.Context(), principal.UserID, principal.AuthTime)
-	h.writeAccountDeletionResult(w, r, result, err)
+	eraseAfter, err := h.deletion.Close(r.Context(), principal.UserID, principal.AuthTime,
+		AccountClosure{Kind: ClosureDeletion, ArchiveCircleIDs: *req.ArchiveCircleIDs, KeepName: req.KeepName})
+	if err != nil {
+		writeAccountClosureError(w, err)
+		return
+	}
+	phttp.WriteJSON(w, http.StatusAccepted, accountDeletionResponse{Status: accountPendingDeletion, EraseAfter: eraseAfter.UTC()})
 }
 
-// DeleteManagerMe handles the approved manager request once the release gates allow route registration.
-func (h *Handler) DeleteManagerMe(w http.ResponseWriter, r *http.Request) {
+// DeactivateMe handles POST /auth/me/deactivation.
+func (h *Handler) DeactivateMe(w http.ResponseWriter, r *http.Request) {
 	principal, ok := h.requireAccountDeletionPrincipal(w, r)
 	if !ok {
 		return
 	}
-	var req struct {
-		Confirm            bool                `json:"confirm"`
-		SupervisorHandoffs []SupervisorHandoff `json:"supervisor_handoffs"`
-	}
-	if !phttp.DecodeJSONBody(w, r, &req) || !confirmAccountDeletion(w, req.Confirm) {
+	var req closeAccountRequest
+	if !phttp.DecodeJSONBody(w, r, &req) || !req.validate(w) {
 		return
 	}
-	for _, handoff := range req.SupervisorHandoffs {
-		if handoff.CircleID == uuid.Nil || handoff.SupervisorUserID == uuid.Nil {
-			phttp.WriteValidationError(w, httpconst.ErrorMessageValidationFailed, map[string]string{"supervisor_handoffs": "circle_id and supervisor_user_id must be nonzero UUIDs"})
-			return
-		}
+	if _, err := h.deletion.Close(r.Context(), principal.UserID, principal.AuthTime,
+		AccountClosure{Kind: ClosureDeactivation, ArchiveCircleIDs: *req.ArchiveCircleIDs}); err != nil {
+		writeAccountClosureError(w, err)
+		return
 	}
-	result, err := h.deletion.DeleteManager(r.Context(), principal.UserID, principal.AuthTime, req.SupervisorHandoffs)
-	h.writeAccountDeletionResult(w, r, result, err)
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// ClosureStatus handles GET /auth/me/closure.
+func (h *Handler) ClosureStatus(w http.ResponseWriter, r *http.Request) {
+	principal, ok := h.requireAccountDeletionPrincipal(w, r)
+	if !ok {
+		return
+	}
+	status, err := h.deletion.Status(r.Context(), principal.UserID)
+	if err != nil {
+		writeAccountClosureError(w, err)
+		return
+	}
+	phttp.WriteJSON(w, http.StatusOK, status)
+}
+
+const accountPendingDeletion = "pending_deletion"
+
+type accountDeletionResponse struct {
+	Status     string    `json:"status"`
+	EraseAfter time.Time `json:"erase_after"`
+}
+
+// closeAccountRequest names every owned active circle to archive. The list is
+// required even when empty, so that a person with circles never closes blindly.
+type closeAccountRequest struct {
+	Confirm          bool         `json:"confirm"`
+	ArchiveCircleIDs *[]uuid.UUID `json:"archive_circle_ids"`
+}
+
+func (req closeAccountRequest) validate(w http.ResponseWriter) bool {
+	if !confirmAccountDeletion(w, req.Confirm) {
+		return false
+	}
+	if req.ArchiveCircleIDs == nil || hasDuplicates(*req.ArchiveCircleIDs) {
+		phttp.WriteValidationError(w, httpconst.ErrorMessageValidationFailed, map[string]string{"archive_circle_ids": "must list each owned active circle once"})
+		return false
+	}
+	return true
+}
+
+func hasDuplicates(ids []uuid.UUID) bool {
+	seen := make(map[uuid.UUID]struct{}, len(ids))
+	for _, id := range ids {
+		seen[id] = struct{}{}
+	}
+	return len(seen) != len(ids)
+}
+
+func writeAccountClosureError(w http.ResponseWriter, err error) {
+	switch {
+	case errors.Is(err, ErrRecentReauthentication), errors.Is(err, ErrAccountDeleted):
+		phttp.WriteError(w, httpconst.ErrorCodeUnauthorized, httpconst.ErrorMessageUnauthorized, http.StatusUnauthorized)
+	case errors.Is(err, ErrNameAnswerRequired):
+		phttp.WriteValidationError(w, httpconst.ErrorMessageValidationFailed, map[string]string{"keep_name": "is required"})
+	case errors.Is(err, ErrAccountActiveSession):
+		phttp.WriteError(w, httpconst.ErrorCodeAccountInSession, httpconst.ErrorMessageAccountInSession, http.StatusConflict)
+	case errors.Is(err, ErrOwnedCircleActiveSession):
+		phttp.WriteError(w, httpconst.ErrorCodeCircleSessionActive, httpconst.ErrorMessageOwnedCircleSessionActive, http.StatusConflict)
+	case errors.Is(err, ErrCirclesUnsettled):
+		phttp.WriteError(w, httpconst.ErrorCodeCirclesUnsettled, httpconst.ErrorMessageCirclesUnsettled, http.StatusConflict)
+	case errors.Is(err, ErrAccountIneligible):
+		phttp.WriteError(w, httpconst.ErrorCodeConflict, httpconst.ErrorMessageAccountDeletionBlocked, http.StatusConflict)
+	default:
+		phttp.WriteError(w, httpconst.ErrorCodeServiceUnavailable, httpconst.ErrorMessageServiceUnavailable, http.StatusServiceUnavailable)
+	}
 }
 
 func (h *Handler) requireAccountDeletionPrincipal(w http.ResponseWriter, r *http.Request) (AuthPrincipal, bool) {
@@ -110,31 +174,6 @@ func confirmAccountDeletion(w http.ResponseWriter, confirmed bool) bool {
 		phttp.WriteValidationError(w, httpconst.ErrorMessageValidationFailed, map[string]string{"confirm": "must be true"})
 	}
 	return confirmed
-}
-
-func (h *Handler) writeAccountDeletionResult(w http.ResponseWriter, r *http.Request, result AccountDeletionResult, err error) {
-	if err != nil {
-		switch {
-		case errors.Is(err, ErrRecentReauthentication), errors.Is(err, ErrAccountDeleted):
-			phttp.WriteError(w, httpconst.ErrorCodeUnauthorized, httpconst.ErrorMessageUnauthorized, http.StatusUnauthorized)
-		case errors.Is(err, ErrAccountIneligible), errors.Is(err, ErrAccountActiveSession),
-			errors.Is(err, ErrSupervisorHandoffRequired), errors.Is(err, ErrManagerAccountRequired):
-			phttp.WriteError(w, httpconst.ErrorCodeConflict, httpconst.ErrorMessageAccountDeletionBlocked, http.StatusConflict)
-		default:
-			phttp.WriteError(w, httpconst.ErrorCodeServiceUnavailable, httpconst.ErrorMessageServiceUnavailable, http.StatusServiceUnavailable)
-		}
-		return
-	}
-	if result == AccountDeletionPending {
-		logger := h.logger
-		if logger == nil {
-			logger = slog.Default()
-		}
-		logger.WarnContext(r.Context(), "account_deletion_pending", "request_id", phttp.RequestIDFromContext(r.Context()), "stage", "firebase_identity_removal")
-		phttp.WriteJSON(w, http.StatusAccepted, map[string]string{"status": string(result)})
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
 }
 
 // Register handles POST /auth/register. It runs behind RequireVerifiedFirebase,
@@ -188,10 +227,10 @@ func (h *Handler) Register(w http.ResponseWriter, r *http.Request) {
 		Email:             principal.Email,
 		DisplayName:       displayName,
 		PreferredLanguage: language,
+		AuthTime:          principal.AuthTime,
 	})
 	if err != nil {
-		if errors.Is(err, ErrAccountDeleted) {
-			phttp.WriteError(w, httpconst.ErrorCodeUnauthorized, httpconst.ErrorMessageUnauthorized, http.StatusUnauthorized)
+		if writeClosedAccountAnswer(w, err) {
 			return
 		}
 		if errors.Is(err, ErrDuplicateEmail) {
@@ -209,8 +248,8 @@ func (h *Handler) Register(w http.ResponseWriter, r *http.Request) {
 	phttp.WriteJSON(w, status, result.Response)
 }
 
-// CreateSession handles POST /auth/sessions behind RequireBearer; the
-// principal already carries the resolved local user ID.
+// CreateSession handles POST /auth/sessions behind RequireVerifiedFirebase. It
+// finds the account itself, because a closed account may be restored.
 func (h *Handler) CreateSession(w http.ResponseWriter, r *http.Request) {
 	if h == nil || h.service == nil {
 		phttp.WriteError(w, httpconst.ErrorCodeInternalServerError, httpconst.ErrorMessageAuthHandlerNotConfigured, http.StatusInternalServerError)
@@ -218,7 +257,7 @@ func (h *Handler) CreateSession(w http.ResponseWriter, r *http.Request) {
 	}
 
 	principal, ok := CurrentPrincipal(r.Context())
-	if !ok || principal.UserID == "" {
+	if !ok || principal.FirebaseUID == "" {
 		phttp.WriteError(w, httpconst.ErrorCodeUnauthorized, httpconst.ErrorMessageUnauthorized, http.StatusUnauthorized)
 		return
 	}
@@ -227,28 +266,92 @@ func (h *Handler) CreateSession(w http.ResponseWriter, r *http.Request) {
 	if !phttp.DecodeJSONBody(w, r, &req) {
 		return
 	}
-
-	var deviceName *string
-	if trimmed := strings.TrimSpace(req.DeviceName); trimmed != "" {
-		if utf8.RuneCountInString(trimmed) > deviceNameMaxLen {
-			phttp.WriteValidationError(w, httpconst.ErrorMessageValidationFailed, map[string]string{
-				httpconst.FieldDeviceName: httpconst.ErrorMessageDeviceNameTooLong,
-			})
-			return
-		}
-		deviceName = &trimmed
+	deviceName, ok := validDeviceName(w, req.DeviceName)
+	if !ok {
+		return
 	}
 
-	response, err := h.service.CreateSession(r.Context(), principal.UserID, deviceName)
+	response, err := h.service.SignIn(r.Context(), principal.FirebaseUID, principal.AuthTime, deviceName, false)
 	if err != nil {
-		if errors.Is(err, ErrAccountDeleted) {
-			phttp.WriteError(w, httpconst.ErrorCodeUnauthorized, httpconst.ErrorMessageUnauthorized, http.StatusUnauthorized)
-			return
+		if !writeClosedAccountAnswer(w, err) {
+			phttp.WriteError(w, httpconst.ErrorCodeInternalServerError, httpconst.ErrorMessageInternalServerError, http.StatusInternalServerError)
 		}
-		phttp.WriteError(w, httpconst.ErrorCodeInternalServerError, httpconst.ErrorMessageInternalServerError, http.StatusInternalServerError)
 		return
 	}
 	phttp.WriteJSON(w, http.StatusOK, response)
+}
+
+// Reactivate handles POST /auth/reactivation: it cancels a pending deletion
+// after the person confirms it, and starts a session.
+func (h *Handler) Reactivate(w http.ResponseWriter, r *http.Request) {
+	if h == nil || h.service == nil {
+		phttp.WriteError(w, httpconst.ErrorCodeInternalServerError, httpconst.ErrorMessageAuthHandlerNotConfigured, http.StatusInternalServerError)
+		return
+	}
+	principal, ok := CurrentPrincipal(r.Context())
+	if !ok || principal.FirebaseUID == "" {
+		phttp.WriteError(w, httpconst.ErrorCodeUnauthorized, httpconst.ErrorMessageUnauthorized, http.StatusUnauthorized)
+		return
+	}
+	var req struct {
+		Confirm    bool   `json:"confirm"`
+		DeviceName string `json:"device_name"`
+	}
+	if !phttp.DecodeJSONBody(w, r, &req) || !confirmAccountDeletion(w, req.Confirm) {
+		return
+	}
+	deviceName, ok := validDeviceName(w, req.DeviceName)
+	if !ok {
+		return
+	}
+
+	response, err := h.service.SignIn(r.Context(), principal.FirebaseUID, principal.AuthTime, deviceName, true)
+	switch {
+	case err == nil:
+		phttp.WriteJSON(w, http.StatusOK, response)
+	case errors.Is(err, ErrNotPendingDeletion):
+		phttp.WriteError(w, httpconst.ErrorCodeConflict, httpconst.ErrorMessageAccountNotPendingDeletion, http.StatusConflict)
+	case !writeClosedAccountAnswer(w, err):
+		phttp.WriteError(w, httpconst.ErrorCodeServiceUnavailable, httpconst.ErrorMessageServiceUnavailable, http.StatusServiceUnavailable)
+	}
+}
+
+func validDeviceName(w http.ResponseWriter, raw string) (*string, bool) {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return nil, true
+	}
+	if utf8.RuneCountInString(trimmed) > deviceNameMaxLen {
+		phttp.WriteValidationError(w, httpconst.ErrorMessageValidationFailed, map[string]string{
+			httpconst.FieldDeviceName: httpconst.ErrorMessageDeviceNameTooLong,
+		})
+		return nil, false
+	}
+	return &trimmed, true
+}
+
+type pendingDeletionResponse struct {
+	Error      phttp.ErrorBody `json:"error"`
+	EraseAfter time.Time       `json:"erase_after"`
+}
+
+// writeClosedAccountAnswer answers a sign-in that reached a closed account. A
+// refusal looks the same as an unknown account, except to a sign-in made after
+// a deletion request, which learns the erasure date.
+func writeClosedAccountAnswer(w http.ResponseWriter, err error) bool {
+	var pending *PendingDeletionError
+	switch {
+	case errors.As(err, &pending):
+		phttp.WriteJSON(w, http.StatusForbidden, pendingDeletionResponse{
+			Error:      phttp.ErrorBody{Code: httpconst.ErrorCodeAccountPendingDeletion, Message: httpconst.ErrorMessageAccountPendingDeletion},
+			EraseAfter: pending.EraseAfter.UTC(),
+		})
+	case errors.Is(err, ErrAccountDeleted):
+		phttp.WriteError(w, httpconst.ErrorCodeUnauthorized, httpconst.ErrorMessageUnauthorized, http.StatusUnauthorized)
+	default:
+		return false
+	}
+	return true
 }
 
 // Logout handles POST /auth/logout behind the full Require middleware, which

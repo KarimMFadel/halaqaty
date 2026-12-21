@@ -56,20 +56,7 @@ func (m *AuthMiddleware) SetMetrics(am *metrics.AuthMetrics) {
 	m.metrics = am
 }
 
-// RequireBearer validates the Firebase bearer token, resolves the existing local
-// user, and sets the AuthPrincipal in the request context. It is used for
-// endpoints that create backend sessions for an already-registered user and
-// therefore cannot yet require a session ID.
-func (m *AuthMiddleware) RequireBearer(next http.Handler) http.Handler {
-	return m.requireBearer(next, false)
-}
-
-// RequireRevocationCheckedBearer checks Firebase revocation before an existing
-// identity can create a backend session.
-func (m *AuthMiddleware) RequireRevocationCheckedBearer(next http.Handler) http.Handler {
-	return m.requireBearer(next, true)
-}
-
+// requireBearer verifies the bearer token and resolves the open local account.
 func (m *AuthMiddleware) requireBearer(next http.Handler, checkRevoked bool) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if m == nil || m.verifier == nil || m.sessionRepo == nil {

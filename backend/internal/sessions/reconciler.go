@@ -18,6 +18,10 @@ const (
 	RecoveryCandidateLimit = 25
 	// RecoveryProviderTimeout bounds one provider operation in the worker.
 	RecoveryProviderTimeout = 3 * time.Second
+	// roomReopenWindow is how long after its session ended a room may come back:
+	// a credential issued just before the ending still opens it. The margin
+	// covers clock differences with the provider.
+	roomReopenWindow = MediaCredentialLifetime + 5*time.Minute
 	// maxRecoveryPages bounds one keyset walk so a persistently failing page
 	// cannot spin the worker forever.
 	maxRecoveryPages = 100
@@ -47,6 +51,12 @@ type attendanceRecovery interface {
 	Finalize(context.Context, string) error
 }
 
+// activeSessionSettler repairs presence and applies the automatic endings of one
+// active session.
+type activeSessionSettler interface {
+	SettleActiveSession(context.Context, Session) error
+}
+
 // Reconciler repairs the provider side of the session lifecycle without
 // adding another source of durable state. Repeated sweeps are safe because
 // provider operations are idempotent and PostgreSQL remains authoritative.
@@ -56,13 +66,28 @@ type Reconciler struct {
 	roomKey    []byte
 	clock      func() time.Time
 	attendance attendanceRecovery
-	mu         sync.Mutex
-	cursors    map[SessionStatus]string
+	settler    activeSessionSettler
+	phases     map[SessionStatus]*recoveryPhase
+	// closedRooms holds the IDs of ended sessions whose room needs no further
+	// closing. It is only a shortcut: after a restart each is closed once more.
+	closedRooms sync.Map
+}
+
+// recoveryPhase is the progress of one lifecycle state's sweep. Each state has
+// its own, so slow cleanup never holds back active sessions.
+type recoveryPhase struct {
+	mu     sync.Mutex
+	cursor string
 }
 
 // SetAttendanceFinalizer enables recovery of ended sessions whose attendance was not finalized.
 func (r *Reconciler) SetAttendanceFinalizer(finalizer attendanceRecovery) {
 	r.attendance = finalizer
+}
+
+// SetActiveSessionSettler enables presence repair and automatic endings.
+func (r *Reconciler) SetActiveSessionSettler(settler activeSessionSettler) {
+	r.settler = settler
 }
 
 // NewReconciler constructs a bounded session reconciler. The key is backend
@@ -74,7 +99,9 @@ func NewReconciler(store RecoveryStore, gateway SessionMediaGateway, roomKey []b
 	if len(roomKey) == 0 {
 		return nil, errors.New("reconciler room key is required")
 	}
-	return &Reconciler{store: store, gateway: gateway, roomKey: append([]byte(nil), roomKey...), clock: time.Now, cursors: make(map[SessionStatus]string)}, nil
+	return &Reconciler{store: store, gateway: gateway, roomKey: append([]byte(nil), roomKey...), clock: time.Now, phases: map[SessionStatus]*recoveryPhase{
+		SessionStatusScheduled: {}, SessionStatusActive: {}, SessionStatusEnded: {},
+	}}, nil
 }
 
 // StableMediaRoomRef derives the stable opaque provider room reference for a
@@ -95,10 +122,12 @@ func StableMediaRoomRef(sessionID string, roomKey []byte) (MediaRoomRef, error) 
 // failures are aggregated and returned while every remaining phase and
 // candidate is still processed.
 func (r *Reconciler) Sweep(ctx context.Context) error {
-	r.mu.Lock()
-	defer r.mu.Unlock()
+	return r.sweep(ctx, SessionStatusScheduled, SessionStatusActive, SessionStatusEnded)
+}
+
+func (r *Reconciler) sweep(ctx context.Context, statuses ...SessionStatus) error {
 	var errs []error
-	for _, status := range []SessionStatus{SessionStatusScheduled, SessionStatusActive, SessionStatusEnded} {
+	for _, status := range statuses {
 		if err := r.sweepStatus(ctx, status); err != nil {
 			errs = append(errs, err)
 		}
@@ -110,9 +139,12 @@ func (r *Reconciler) Sweep(ctx context.Context) error {
 // pagination it resumes after the last completed page across bounded sweeps,
 // then wraps after exhaustion so all candidates are revisited.
 func (r *Reconciler) sweepStatus(ctx context.Context, status SessionStatus) error {
+	phase := r.phases[status]
+	phase.mu.Lock()
+	defer phase.mu.Unlock()
 	pager, paginated := r.store.(recoveryCandidatePager)
 	var errs []error
-	afterID := r.cursors[status]
+	afterID := phase.cursor
 	for page := 0; page < maxRecoveryPages; page++ {
 		if err := ctx.Err(); err != nil {
 			return errors.Join(append(errs, err)...)
@@ -137,11 +169,11 @@ func (r *Reconciler) sweepStatus(ctx context.Context, status SessionStatus) erro
 			}
 		}
 		if !paginated || len(candidates) < RecoveryCandidateLimit {
-			r.cursors[status] = ""
+			phase.cursor = ""
 			break
 		}
 		afterID = candidates[len(candidates)-1].ID
-		r.cursors[status] = afterID
+		phase.cursor = afterID
 	}
 	return errors.Join(errs...)
 }
@@ -149,9 +181,23 @@ func (r *Reconciler) sweepStatus(ctx context.Context, status SessionStatus) erro
 // Run performs the startup sweep and then repeats it every 30 seconds until
 // ctx is cancelled. The caller owns the goroutine and shutdown lifecycle. A
 // failing sweep is logged and retried rather than disabling the worker, so
-// persistent cleanup failures stay visible without stopping recovery.
+// persistent cleanup failures stay visible without stopping recovery. Active
+// sessions have their own loop: automatic endings must not wait for the cleanup
+// of every past session.
 func (r *Reconciler) Run(ctx context.Context) error {
-	if err := r.Sweep(ctx); err != nil {
+	var cleanup sync.WaitGroup
+	cleanup.Add(1)
+	go func() {
+		defer cleanup.Done()
+		_ = r.repeat(ctx, SessionStatusScheduled, SessionStatusEnded)
+	}()
+	err := r.repeat(ctx, SessionStatusActive)
+	cleanup.Wait()
+	return err
+}
+
+func (r *Reconciler) repeat(ctx context.Context, statuses ...SessionStatus) error {
+	if err := r.sweep(ctx, statuses...); err != nil {
 		slog.ErrorContext(ctx, "session reconciliation sweep failed", "error", err)
 	}
 	ticker := time.NewTicker(30 * time.Second)
@@ -161,7 +207,7 @@ func (r *Reconciler) Run(ctx context.Context) error {
 		case <-ctx.Done():
 			return ctx.Err()
 		case <-ticker.C:
-			if err := r.Sweep(ctx); err != nil {
+			if err := r.sweep(ctx, statuses...); err != nil {
 				slog.ErrorContext(ctx, "session reconciliation sweep failed", "error", err)
 			}
 		}
@@ -169,7 +215,13 @@ func (r *Reconciler) Run(ctx context.Context) error {
 }
 
 func (r *Reconciler) reconcileCandidate(ctx context.Context, sess Session) error {
-	locked, err := r.store.TrySessionLock(ctx, sess.ID, func(lockCtx context.Context) error {
+	var settleErr error
+	if r.settler != nil && sess.Status == SessionStatusActive {
+		// Takes the session lock itself. The re-read below then sees an ending
+		// it applied and closes the room instead of ensuring it again.
+		settleErr = r.settler.SettleActiveSession(ctx, sess)
+	}
+	_, err := r.store.TrySessionLock(ctx, sess.ID, func(lockCtx context.Context) error {
 		// Candidate pages are snapshots. Re-read after acquiring the advisory
 		// lock so a foreground lifecycle operation that committed after the
 		// page was built cannot be acted on using stale state.
@@ -203,19 +255,29 @@ func (r *Reconciler) reconcileCandidate(ctx context.Context, sess Session) error
 					return fmt.Errorf("finalize recovered attendance: %w", err)
 				}
 			}
-			if current.MediaRoomRef == "" {
-				return nil
-			}
-			return r.gateway.CloseRoom(attemptCtx, current.MediaRoomRef)
+			return r.closeEndedRoom(attemptCtx, current)
 		default:
 			return nil
 		}
 	})
-	if err != nil {
+	return errors.Join(settleErr, err)
+}
+
+// closeEndedRoom closes the room of an ended session until nobody can reopen
+// it, then once more, and leaves it alone afterwards.
+func (r *Reconciler) closeEndedRoom(ctx context.Context, ended Session) error {
+	if ended.MediaRoomRef == "" {
+		return nil
+	}
+	if _, closed := r.closedRooms.Load(ended.ID); closed {
+		return nil
+	}
+	isFinal := ended.ActualEnd != nil && r.clock().Sub(*ended.ActualEnd) > roomReopenWindow
+	if err := r.gateway.CloseRoom(ctx, ended.MediaRoomRef); err != nil {
 		return err
 	}
-	if !locked {
-		return nil
+	if isFinal {
+		r.closedRooms.Store(ended.ID, struct{}{})
 	}
 	return nil
 }

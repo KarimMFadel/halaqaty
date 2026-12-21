@@ -123,7 +123,7 @@ func TestCalendarHandlerCreateOneOffContract(t *testing.T) {
 	var got CreatePlannedSessionCommand
 	planned := &plannedSessionCommandsStub{createFn: func(_ context.Context, cmd CreatePlannedSessionCommand) (PlannedSessionView, error) {
 		got = cmd
-		return PlannedSessionView{ID: calendarContractSessionID, CircleID: calendarContractCircleID, CircleName: "Contract Circle", Title: "Special review", StartsAt: time.Date(2030, 1, 6, 19, 30, 0, 0, time.UTC), EndsAt: time.Date(2030, 1, 6, 20, 0, 0, 0, time.UTC), PlanningTimezone: "Asia/Riyadh", Version: 1, Status: "scheduled"}, nil
+		return PlannedSessionView{ID: calendarContractSessionID, CircleID: calendarContractCircleID, CircleName: "Contract Circle", Title: "Special review", StartsAt: time.Date(2030, 1, 6, 19, 30, 0, 0, time.UTC), EndsAt: time.Date(2030, 1, 6, 20, 0, 0, 0, time.UTC), PlanningTimezone: "Asia/Riyadh", Version: 1, Status: "scheduled", ViewerRole: "teacher"}, nil
 	}}
 	handler := newCalendarContractHandler(planned, &occurrenceStartCommandsStub{}, &calendarMonthCommandsStub{})
 	rec := httptest.NewRecorder()
@@ -138,6 +138,7 @@ func TestCalendarHandlerCreateOneOffContract(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &item); err != nil {
 		t.Fatalf("decode CalendarItem: %v", err)
 	}
+	calendarContractItemFields(t, rec.Body.Bytes(), "teacher", nil)
 	if item.OccurrenceKey != calendarContractSessionID || item.SessionID == nil || *item.SessionID != calendarContractSessionID || item.CircleID != calendarContractCircleID || item.CircleName != "Contract Circle" || item.Title != "Special review" || !item.StartsAt.Equal(time.Date(2030, 1, 6, 19, 30, 0, 0, time.UTC)) || !item.EndsAt.Equal(time.Date(2030, 1, 6, 20, 0, 0, 0, time.UTC)) || item.PlanningTimezone != "Asia/Riyadh" || item.State != "scheduled" || item.Version == nil || *item.Version != 1 {
 		t.Fatalf("CalendarItem projection: %+v", item)
 	}
@@ -322,7 +323,7 @@ func TestCalendarHandlerStartOccurrenceUsesF005Contract(t *testing.T) {
 
 func TestCalendarHandlerGetPersonalMonthContract(t *testing.T) {
 	var gotActor, gotMonth string
-	item := CalendarItem{OccurrenceKey: calendarContractScheduleID + ":2030-01-06", CircleID: calendarContractCircleID, CircleName: "Contract Circle", Title: "Hifz Review", StartsAt: time.Date(2030, 1, 6, 19, 30, 0, 0, time.UTC), EndsAt: time.Date(2030, 1, 6, 20, 0, 0, 0, time.UTC), PlanningTimezone: "Asia/Riyadh", State: "completed"}
+	item := CalendarItem{OccurrenceKey: calendarContractScheduleID + ":2030-01-06", CircleID: calendarContractCircleID, CircleName: "Contract Circle", Title: "Hifz Review", StartsAt: time.Date(2030, 1, 6, 19, 30, 0, 0, time.UTC), EndsAt: time.Date(2030, 1, 6, 20, 0, 0, 0, time.UTC), PlanningTimezone: "Asia/Riyadh", State: "completed", ViewerRole: "student"}
 	calendar := &calendarMonthCommandsStub{monthFn: func(_ context.Context, actorID, month string) (CalendarMonth, error) {
 		gotActor, gotMonth = actorID, month
 		return CalendarMonth{Items: []CalendarItem{item}, Warnings: WarningResult{Warnings: []OverlapWarning{}}}, nil
@@ -344,6 +345,7 @@ func TestCalendarHandlerGetPersonalMonthContract(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
 		t.Fatalf("decode month response: %v", err)
 	}
+	calendarContractItemFields(t, rec.Body.Bytes(), "student", nil)
 	if len(body.Items) != 1 || body.Items[0].OccurrenceKey != item.OccurrenceKey || body.Items[0].CircleID != item.CircleID || body.Items[0].CircleName != item.CircleName || body.Items[0].Title != item.Title || !body.Items[0].StartsAt.Equal(item.StartsAt) || !body.Items[0].EndsAt.Equal(item.EndsAt) || body.Items[0].State != "completed" || body.Items[0].PlanningTimezone != "Asia/Riyadh" || body.Items[0].Version != nil {
 		t.Fatalf("calendar item projection: %+v", body.Items)
 	}
@@ -364,5 +366,23 @@ func TestCalendarHandlerGetPersonalMonthContract(t *testing.T) {
 			newCalendarContractHandler(&plannedSessionCommandsStub{}, &occurrenceStartCommandsStub{}, &calendarMonthCommandsStub{}).GetPersonalMonth(rec, calendarContractRequest(t, http.MethodGet, tc.target, "", nil, tc.authenticated))
 			calendarContractError(t, rec, tc.status, tc.code)
 		})
+	}
+}
+
+// calendarContractItemFields checks the F-007 fields, which are present also
+// when they are null.
+func calendarContractItemFields(t *testing.T, raw []byte, role string, schedule any) {
+	t.Helper()
+	var item map[string]any
+	if err := json.Unmarshal(raw, &item); err != nil {
+		t.Fatalf("decode calendar item: %v", err)
+	}
+	if items, ok := item["items"].([]any); ok {
+		item = items[0].(map[string]any)
+	}
+	_, hasExcuse := item["excuse_request"]
+	_, hasDate := item["original_local_date"]
+	if item["viewer_role"] != role || item["schedule_id"] != schedule || !hasExcuse || !hasDate {
+		t.Fatalf("calendar item = %v, want role %s, schedule %v, and the excuse and date fields", item, role, schedule)
 	}
 }

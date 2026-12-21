@@ -1,80 +1,95 @@
 import 'dart:async';
 
 import 'package:dio/dio.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:halaqaty_mobile/core/quran/recitation_range.dart';
+import 'package:halaqaty_mobile/core/theme/halaqaty_theme.dart';
+import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
+import 'package:halaqaty_mobile/features/auth/data/auth_api_client.dart';
+import 'package:halaqaty_mobile/features/progress/application/progress_providers.dart';
 import 'package:halaqaty_mobile/features/sessions/application/media_session.dart';
 import 'package:halaqaty_mobile/features/sessions/application/queue_controller.dart';
 import 'package:halaqaty_mobile/features/sessions/application/session_room_controller.dart';
 import 'package:halaqaty_mobile/features/sessions/data/queue_api_client.dart';
 import 'package:halaqaty_mobile/features/sessions/data/realtime_session_client.dart';
 import 'package:halaqaty_mobile/features/sessions/data/session_api_client.dart';
+import 'package:halaqaty_mobile/features/sessions/presentation/floating_menu_field.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/session_room_screen.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/session_ui_labels.dart';
+
+import '../../helpers/fake_session_media.dart';
+import '../../helpers/floating_menu.dart';
+import '../../helpers/small_phone.dart';
+import '../progress/progress_test_app.dart';
 
 const _sessionId = 'queue-dialog-session';
 
 void main() {
-  testWidgets('prepare validates the round range with English feedback',
+  for (final (direction, prepare, confirm, notice) in [
+    (
+      TextDirection.ltr,
+      'Prepare round',
+      'Confirm',
+      'Round 2 is ready. It starts after the current round.'
+    ),
+    (
+      TextDirection.rtl,
+      'إعداد الجولة',
+      'تأكيد',
+      'تم إعداد الجولة 2، وستبدأ بعد الجولة الحالية.'
+    ),
+  ]) {
+    testWidgets(
+        'a round prepared for later leaves the current one on screen '
+        '(${direction.name})', (tester) async {
+      final fixture = await _pumpManagerRoom(tester, direction: direction);
+      addTearDown(fixture.queue.dispose);
+      fixture.api.waitingRoundNumber = 2;
+
+      await tester.tap(find.text(prepare));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(confirm));
+      await tester.pumpAndSettle();
+
+      expect(find.text(notice), findsOneWidget);
+      expect(fixture.queue.state.queue?.roundNumber, 1);
+    });
+  }
+
+  testWidgets('round menus speak their names, values, and state',
       (tester) async {
     final semantics = tester.ensureSemantics();
     final fixture = await _pumpManagerRoom(tester);
     addTearDown(fixture.queue.dispose);
-
     await tester.tap(find.bySemanticsLabel('Prepare round'));
     await tester.pumpAndSettle();
 
-    final roundTypeSemantics =
-        tester.getSemantics(find.byType(DropdownButton<String>));
-    expect(roundTypeSemantics.getSemanticsData().hasAction(SemanticsAction.tap),
-        isTrue);
-
-    await tester.enterText(_editableWithin('Surah number'), '0');
-    await tester.pump();
-    expect(find.bySemanticsLabel('Surah number must be between 1 and 114'),
-        findsOneWidget);
-    _expectConfirmDisabled(tester, 'Confirm');
-
-    await tester.enterText(_editableWithin('Surah number'), '115');
-    await tester.pump();
-    expect(find.bySemanticsLabel('Surah number must be between 1 and 114'),
-        findsOneWidget);
-
-    await tester.enterText(_editableWithin('Surah number'), '2');
-    await tester.enterText(_editableWithin('From ayah'), '0');
-    await tester.pump();
     expect(
-        find.bySemanticsLabel('Ayah numbers must be positive'), findsOneWidget);
-    _expectConfirmDisabled(tester, 'Confirm');
-
-    await tester.enterText(_editableWithin('From ayah'), '6');
-    await tester.enterText(_editableWithin('To ayah'), '5');
-    await tester.pump();
-    expect(find.bySemanticsLabel('From ayah must not exceed to ayah'),
-        findsOneWidget);
-    _expectConfirmDisabled(tester, 'Confirm');
-    semantics.dispose();
-  });
-
-  testWidgets('reset announces Arabic round validation feedback',
-      (tester) async {
-    final semantics = tester.ensureSemantics();
-    final fixture =
-        await _pumpManagerRoom(tester, direction: TextDirection.rtl);
-    addTearDown(fixture.queue.dispose);
-
-    await tester.tap(find.bySemanticsLabel(SessionUiLabels.resetQueue));
-    await tester.pumpAndSettle();
-    await tester.enterText(_editableWithin(SessionUiLabels.toAyah), '0');
-    await tester.pump();
-
+        tester.getSemantics(find.bySemanticsLabel('To Ayah')),
+        isSemantics(
+            label: 'To Ayah',
+            value: '7',
+            isButton: true,
+            hasTapAction: true,
+            hasExpandedState: true,
+            isExpanded: false));
+    await openMenuField(tester, 'To Ayah');
+    expect(tester.getSemantics(find.bySemanticsLabel('To Ayah')),
+        isSemantics(hasExpandedState: true, isExpanded: true));
     expect(
-      find.bySemanticsLabel('رقم الآية يجب أن يكون رقمًا موجبًا'),
-      findsOneWidget,
-    );
-    _expectConfirmDisabled(tester, SessionUiLabels.confirm);
+        tester.getSemantics(find.byKey(const Key('menuChoice-6'))),
+        isSemantics(
+            label: '7',
+            isButton: true,
+            hasTapAction: true,
+            hasSelectedState: true,
+            isSelected: true,
+            isInMutuallyExclusiveGroup: true));
     semantics.dispose();
   });
 
@@ -121,10 +136,7 @@ void main() {
 
     await tester.enterText(_editableWithin('New position'), '3');
     await tester.pump();
-    final confirm = find.descendant(
-      of: find.bySemanticsLabel('Confirm'),
-      matching: find.byType(FilledButton),
-    );
+    final confirm = find.widgetWithText(FilledButton, 'Confirm');
     expect(tester.widget<FilledButton>(confirm).onPressed, isNotNull);
     semantics.dispose();
   });
@@ -135,8 +147,6 @@ void main() {
     addTearDown(fixture.queue.dispose);
 
     await tester.tap(find.bySemanticsLabel('Complete turn'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byType(DropdownButton<String>));
     await tester.pumpAndSettle();
 
     expect(find.text('Acceptable'), findsWidgets);
@@ -490,10 +500,7 @@ void main() {
     final fixture = await _pumpManagerRoom(tester);
     addTearDown(fixture.queue.dispose);
 
-    final reorder = find.descendant(
-      of: find.bySemanticsLabel('Reorder queue'),
-      matching: find.byType(OutlinedButton),
-    );
+    final reorder = find.widgetWithText(OutlinedButton, 'Reorder queue');
     expect(tester.widget<OutlinedButton>(reorder).onPressed, isNull);
   });
 
@@ -507,10 +514,7 @@ void main() {
     addTearDown(manager.queue.dispose);
     manager.realtime.emit(const SessionEndedEvent(sessionId: _sessionId));
     await tester.pump();
-    final policy = find.descendant(
-      of: find.bySemanticsLabel('Queue policy'),
-      matching: find.byType(OutlinedButton),
-    );
+    final policy = find.widgetWithText(OutlinedButton, 'Queue policy');
     if (policy.evaluate().isNotEmpty) {
       expect(tester.widget<OutlinedButton>(policy).onPressed, isNull);
     } else {
@@ -605,10 +609,7 @@ void main() {
     // ...and the manager can still end the session.
     final endSession = find.widgetWithText(FilledButton, 'End session');
     expect(tester.widget<FilledButton>(endSession).onPressed, isNotNull);
-    final policy = find.descendant(
-      of: find.bySemanticsLabel('Queue policy'),
-      matching: find.byType(OutlinedButton),
-    );
+    final policy = find.widgetWithText(OutlinedButton, 'Queue policy');
     expect(tester.widget<OutlinedButton>(policy).onPressed, isNull);
     semantics.dispose();
   });
@@ -624,6 +625,658 @@ void main() {
     expect(find.text('Recitation queue'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  group('round divisions', () {
+    Future<void> tap(WidgetTester tester, Finder target) async {
+      await tester.ensureVisible(target);
+      await tester.pumpAndSettle();
+      await tester.tap(target);
+      await tester.pumpAndSettle();
+    }
+
+    Finder unit(String name) => find.byKey(Key('rangeUnit-$name'));
+    Future<_ManagerRoomFixture> openDivisions(
+      WidgetTester tester,
+      FakeProgressServer server, {
+      String level = 'juz',
+      TextDirection direction = TextDirection.rtl,
+      Size surfaceSize = const Size(390, 844),
+      double textScale = 1,
+    }) async {
+      final fixture = await _pumpManagerRoom(tester,
+          direction: direction,
+          surfaceSize: surfaceSize,
+          textScale: textScale,
+          server: server);
+      addTearDown(fixture.queue.dispose);
+      final rtl = direction == TextDirection.rtl;
+      await tap(
+          tester,
+          find.bySemanticsLabel(
+              rtl ? SessionUiLabels.prepareRound : 'Prepare round'));
+      expect(server.requestsTo('/quran/divisions'), isEmpty,
+          reason: 'divisions are optional');
+      await tap(tester, unit(level));
+      return fixture;
+    }
+
+    testWidgets('one choice takes a whole Juz across its Surahs',
+        (tester) async {
+      final fixture = await openDivisions(tester, FakeProgressServer());
+      await tester.enterText(find.byKey(const Key('menuSearch')), '30');
+      await tester.pumpAndSettle();
+      expect(visibleText('جزء 1، الفاتحة'), findsNothing);
+      expect(visibleText('النبأ 1 – الناس 6'), findsOneWidget);
+      await chooseInOpenMenu(tester, 'جزء 30، عم');
+
+      expect(openMenu, findsNothing);
+      expect(menuValue(tester, 'جزء'), 'جزء 30، عم');
+      expect(visibleText('النطاق: النبأ 1 – الناس 6'), findsOneWidget);
+      await tap(tester, find.bySemanticsLabel(SessionUiLabels.confirm));
+      expect(fixture.api.preparedRanges,
+          [(surahId: 78, fromAyah: 1, toSurahId: 114, toAyah: 6)]);
+    });
+
+    testWidgets("a Rub' can be changed by Surah and Ayah", (tester) async {
+      final fixture = await openDivisions(tester, FakeProgressServer(),
+          level: 'rub', direction: TextDirection.ltr);
+      expect(visibleText('Al-Baqarah 26–43'), findsOneWidget);
+      await chooseInOpenMenu(tester, "Rub' 2");
+      await tap(tester, unit('surah'));
+      expect(menuValue(tester, 'Surah'), '2. Al-Baqarah');
+      expect(menuValue(tester, 'From Ayah'), '26');
+      expect(menuValue(tester, 'To Ayah'), '43');
+
+      await chooseInMenu(tester, 'To Ayah', '30');
+      await tap(tester, find.bySemanticsLabel('Confirm'));
+      expect(fixture.api.preparedRanges,
+          [(surahId: 2, fromAyah: 26, toSurahId: 2, toAyah: 30)]);
+    });
+
+    testWidgets('Surahs can be chosen when divisions fail to load',
+        (tester) async {
+      var works = false;
+      final server = FakeProgressServer();
+      server.onRequest =
+          (_) => works ? null : throw Exception('connection lost');
+      final fixture = await openDivisions(tester, server);
+      expect(find.text('لا يوجد اتصال'), findsOneWidget);
+      expect(find.text('يمكنك اختيار السورة والآيات.'), findsOneWidget);
+
+      works = true;
+      await tap(tester, find.byKey(const Key('progressRetry')));
+      expect(visibleText('جزء 1، الفاتحة'), findsOneWidget);
+      expect(find.text('يمكنك اختيار السورة والآيات.'), findsNothing);
+
+      await tap(tester, unit('surah'));
+      expect(menuValue(tester, SessionUiLabels.surah), '1. الفاتحة',
+          reason: 'leaving without a choice changes nothing');
+      await chooseInMenu(tester, SessionUiLabels.surah, '67. الملك');
+      await tap(tester, find.bySemanticsLabel(SessionUiLabels.confirm));
+      expect(fixture.api.preparedRanges,
+          [(surahId: 67, fromAyah: 1, toSurahId: 67, toAyah: 30)]);
+    });
+
+    testWidgets('a server without division boundaries yet counts as a failure',
+        (tester) async {
+      var hasBoundaries = false;
+      final server = FakeProgressServer();
+      server.onRequest = (_) => hasBoundaries
+          ? null
+          : <String, dynamic>{'juz_names': <Object>[], 'segments': <Object>[]};
+      await openDivisions(tester, server);
+      expect(find.text('تعذر تحميل البيانات'), findsOneWidget);
+
+      hasBoundaries = true;
+      await tap(tester, find.byKey(const Key('progressRetry')));
+      expect(visibleText('جزء 1، الفاتحة'), findsOneWidget);
+    });
+
+    testWidgets('loaded divisions open again without a connection',
+        (tester) async {
+      var online = true;
+      final server = FakeProgressServer();
+      server.onRequest =
+          (_) => online ? null : throw Exception('connection lost');
+      await openDivisions(tester, server);
+      await tap(tester, unit('surah'));
+      online = false;
+      await tap(tester, unit('juz'));
+
+      expect(visibleText('جزء 1، الفاتحة'), findsOneWidget);
+    });
+
+    for (final direction in TextDirection.values) {
+      testWidgets('menus fit a small phone at 200% text (${direction.name})',
+          (tester) async {
+        await useSmallPhone(tester);
+        final rtl = direction == TextDirection.rtl;
+        await openDivisions(tester, FakeProgressServer(),
+            direction: direction, surfaceSize: smallPhone, textScale: 2);
+        expect(tester.takeException(), isNull);
+        await chooseInOpenMenu(tester, rtl ? 'جزء 30، عم' : 'Juz 30 · عم');
+        await tap(tester, unit('surah'));
+        for (final label in rtl
+            ? ['من سورة', SessionUiLabels.fromAyah, 'إلى سورة']
+            : ['From Surah', 'From Ayah', 'To Surah']) {
+          await openMenuField(tester, label);
+          final menu = tester.getRect(openMenu);
+          expect(menu.height, greaterThanOrEqualTo(48));
+          expect(const Rect.fromLTWH(0, 0, 320, 640).expandToInclude(menu),
+              const Rect.fromLTWH(0, 0, 320, 640));
+          expect(menu.overlaps(tester.getRect(menuField(label))), isFalse);
+          await tester.tap(menuField(label));
+          await tester.pumpAndSettle();
+        }
+        expect(tester.takeException(), isNull);
+      });
+    }
+  });
+
+  group('round range from Surah menus', () {
+    const rtl = TextDirection.rtl;
+    Future<_ManagerRoomFixture> openForm(WidgetTester tester,
+        {TextDirection direction = rtl}) async {
+      final fixture = await _pumpManagerRoom(tester, direction: direction);
+      addTearDown(fixture.queue.dispose);
+      await tester.tap(find.bySemanticsLabel(
+          direction == rtl ? SessionUiLabels.prepareRound : 'Prepare round'));
+      await tester.pumpAndSettle();
+      return fixture;
+    }
+
+    Future<void> confirm(WidgetTester tester) async {
+      await tester.tap(find.bySemanticsLabel(SessionUiLabels.confirm));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('one Surah is one choice', (tester) async {
+      final fixture = await openForm(tester);
+      await openMenuField(tester, SessionUiLabels.surah);
+      expect(visibleText('آخر آية 286'), findsOneWidget);
+      await tester.enterText(find.byKey(const Key('menuSearch')), 'النبا');
+      await tester.pumpAndSettle();
+      await chooseInOpenMenu(tester, '78. النبأ');
+
+      expect(visibleText('النطاق: النبأ 1–40'), findsOneWidget);
+      await confirm(tester);
+      expect(fixture.api.preparedRanges,
+          [(surahId: 78, fromAyah: 1, toSurahId: 78, toAyah: 40)]);
+    });
+
+    testWidgets('a search without results says so', (tester) async {
+      await openForm(tester);
+      await openMenuField(tester, SessionUiLabels.surah);
+      await tester.enterText(find.byKey(const Key('menuSearch')), '115');
+      await tester.pumpAndSettle();
+      expect(find.text('لا توجد نتائج'), findsOneWidget);
+      await tester.enterText(find.byKey(const Key('menuSearch')), '');
+      await tester.pumpAndSettle();
+      expect(openMenu, findsOneWidget);
+    });
+
+    testWidgets('a range can end in another Surah', (tester) async {
+      final fixture = await openForm(tester);
+      await chooseInMenu(tester, SessionUiLabels.surah, '78. النبأ');
+      await chooseInMenu(tester, SessionUiLabels.fromAyah, '30');
+      await tester.ensureVisible(find.byKey(const Key('rangeEndsElsewhere')));
+      await tester.tap(find.byKey(const Key('rangeEndsElsewhere')));
+      await tester.pumpAndSettle();
+      expect(visibleText('77. المرسلات'), findsNothing,
+          reason: 'the end cannot come before the start');
+      await chooseInOpenMenu(tester, '79. النازعات');
+      expect(menuValue(tester, SessionUiLabels.toAyah), '46',
+          reason: 'the end Surah is taken to its last Ayah');
+      await chooseInMenu(tester, SessionUiLabels.toAyah, '20');
+      await confirm(tester);
+
+      expect(fixture.api.preparedRanges,
+          [(surahId: 78, fromAyah: 30, toSurahId: 79, toAyah: 20)]);
+    });
+
+    testWidgets('choosing the start Surah as the end leaves one Surah',
+        (tester) async {
+      await openForm(tester);
+      await tester.tap(find.byKey(const Key('rangeEndsElsewhere')));
+      await tester.pumpAndSettle();
+      await chooseInOpenMenu(tester, '2. البقرة');
+      await chooseInMenu(tester, 'إلى سورة', '1. الفاتحة');
+
+      expect(menuField('إلى سورة'), findsNothing);
+      expect(visibleText('النطاق: الفاتحة 1–7'), findsOneWidget);
+    });
+
+    testWidgets('the last Ayah menu offers only a possible end',
+        (tester) async {
+      await openForm(tester);
+      await chooseInMenu(tester, SessionUiLabels.surah, '2. البقرة');
+      await chooseInMenu(tester, SessionUiLabels.fromAyah, '26');
+      await openMenuField(tester, SessionUiLabels.toAyah);
+      expect(
+          tester.widget<FloatingMenuField>(menuField(SessionUiLabels.toAyah)),
+          isA<FloatingMenuField>()
+              .having((menu) => menu.choiceAt(0).title, 'first', '26')
+              .having((menu) => menu.itemCount, 'count', 261));
+      await chooseInOpenMenu(tester, '43');
+      expect(visibleText('النطاق: البقرة 26–43'), findsOneWidget);
+
+      await chooseInMenu(tester, SessionUiLabels.fromAyah, '100');
+      expect(visibleText('النطاق: البقرة 100–286'), findsOneWidget,
+          reason: 'a start after the end takes the rest of the Surah');
+    });
+
+    testWidgets('the shortcut takes the last Ayah', (tester) async {
+      await openForm(tester);
+      await chooseInMenu(tester, SessionUiLabels.surah, '2. البقرة');
+      await chooseInMenu(tester, SessionUiLabels.toAyah, '5');
+      await openMenuField(tester, SessionUiLabels.toAyah);
+      await tester.tap(find.text('آخر آية (286)'));
+      await tester.pumpAndSettle();
+
+      expect(visibleText('النطاق: البقرة 1–286'), findsOneWidget);
+    });
+
+    testWidgets('the round type comes from a menu too', (tester) async {
+      final fixture = await openForm(tester);
+      await chooseInMenu(tester, SessionUiLabels.roundType, 'اختبار');
+      await confirm(tester);
+
+      expect(fixture.api.preparedTypes, ['test']);
+    });
+
+    testWidgets('a reset starts from the long range of the round',
+        (tester) async {
+      final fixture =
+          await _pumpManagerRoom(tester, direction: rtl, longRound: true);
+      addTearDown(fixture.queue.dispose);
+      await tester.tap(find.bySemanticsLabel(SessionUiLabels.resetQueue));
+      await tester.pumpAndSettle();
+
+      expect(menuValue(tester, 'من سورة'), '78. النبأ');
+      expect(menuValue(tester, 'إلى سورة'), '114. الناس');
+    });
+  });
+
+  group('an open menu', () {
+    for (final size in const [Size(320, 568), Size(568, 320)]) {
+      testWidgets('finds a Surah over the keyboard at $size', (tester) async {
+        final fixture = await _pumpManagerRoom(tester,
+            surfaceSize: size,
+            textScale: 2,
+            longRound: true,
+            server: FakeProgressServer());
+        addTearDown(fixture.queue.dispose);
+        await fixture.room.openMicrophone();
+        await tester.pumpAndSettle();
+        final reset = find.bySemanticsLabel('Reset round');
+        await tester.ensureVisible(reset);
+        await tester.pumpAndSettle();
+        await tester.tap(reset);
+        await tester.pumpAndSettle();
+        await openMenuField(tester, 'From Surah');
+        await tester.enterText(find.byKey(const Key('menuSearch')), '67');
+        final keyboard = size.height * 0.45;
+        tester.view.viewInsets =
+            FakeViewPadding(bottom: keyboard * tester.view.devicePixelRatio);
+        addTearDown(tester.view.resetViewInsets);
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        final search = find.descendant(
+            of: find.byKey(const Key('menuSearch')),
+            matching: find.byType(EditableText));
+        expect(tester.widget<EditableText>(search).controller.text, '67');
+        expect(tester.widget<EditableText>(search).focusNode.hasFocus, isTrue,
+            reason: 'or the keyboard would close again');
+        expect(
+            find
+                .descendant(
+                    of: find.byType(AlertDialog),
+                    matching: find.byKey(const Key('sessionRoomMicrophone')))
+                .hitTestable(),
+            findsOneWidget);
+
+        final choice = find.byKey(const Key('menuChoice-66'));
+        await tester.ensureVisible(choice);
+        await tester.pumpAndSettle();
+        expect(tester.getCenter(choice).dy, lessThan(size.height - keyboard));
+        await tester.tap(choice);
+        await tester.pumpAndSettle();
+        expect(menuValue(tester, 'Surah'), '67. Al-Mulk');
+      });
+    }
+
+    Future<_ManagerRoomFixture> openSurahMenu(WidgetTester tester) async {
+      final fixture =
+          await _pumpManagerRoom(tester, direction: TextDirection.rtl);
+      addTearDown(fixture.queue.dispose);
+      await fixture.room.openMicrophone();
+      await tester.pump();
+      await tester.tap(find.bySemanticsLabel(SessionUiLabels.prepareRound));
+      await tester.pumpAndSettle();
+      await openMenuField(tester, SessionUiLabels.surah);
+      expect(openMenu, findsOneWidget);
+      return fixture;
+    }
+
+    testWidgets('closes with a tap elsewhere in the form', (tester) async {
+      await openSurahMenu(tester);
+      await tester.tap(find.text(SessionUiLabels.prepareRound).last);
+      await tester.pumpAndSettle();
+
+      expect(openMenu, findsNothing);
+      expect(find.byType(AlertDialog), findsOneWidget);
+    });
+
+    testWidgets('closes alone with a tap beside the dialog', (tester) async {
+      await openSurahMenu(tester);
+      await tester.tapAt(const Offset(4, 4));
+      await tester.pumpAndSettle();
+      expect(openMenu, findsNothing);
+      expect(find.byType(AlertDialog), findsOneWidget);
+
+      await tester.tapAt(const Offset(4, 4));
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsNothing);
+    });
+
+    testWidgets('closes alone with Back and with Escape', (tester) async {
+      await openSurahMenu(tester);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(openMenu, findsNothing);
+
+      await openMenuField(tester, SessionUiLabels.surah);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(openMenu, findsNothing);
+      expect(find.byType(AlertDialog), findsOneWidget);
+    });
+
+    testWidgets('closes when the form scrolls', (tester) async {
+      final fixture = await _pumpManagerRoom(tester,
+          direction: TextDirection.rtl, surfaceSize: const Size(390, 500));
+      addTearDown(fixture.queue.dispose);
+      final prepare = find.bySemanticsLabel(SessionUiLabels.prepareRound);
+      await tester.ensureVisible(prepare);
+      await tester.pumpAndSettle();
+      await tester.tap(prepare);
+      await tester.pumpAndSettle();
+      await openMenuField(tester, SessionUiLabels.roundType);
+      expect(openMenu, findsOneWidget);
+
+      final form = find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.byType(CustomScrollView));
+      await tester.sendEventToBinding(PointerScrollEvent(
+          position: tester.getTopLeft(form) + const Offset(4, 4),
+          scrollDelta: const Offset(0, 40)));
+      await tester.pumpAndSettle();
+      expect(openMenu, findsNothing);
+    });
+
+    testWidgets('gives way to another menu in one tap', (tester) async {
+      await openSurahMenu(tester);
+      await tester.tap(menuField(SessionUiLabels.roundType));
+      await tester.pumpAndSettle();
+
+      expect(openMenu, findsOneWidget);
+      expect(find.text('اختبار'), findsOneWidget);
+    });
+
+    testWidgets('leaves the microphone its first tap', (tester) async {
+      final fixture = await openSurahMenu(tester);
+      await tester.tap(find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.byKey(const Key('sessionRoomMicrophone'))));
+      await tester.pumpAndSettle();
+
+      expect(fixture.room.state.isMicrophoneOn, isFalse);
+      expect(openMenu, findsNothing);
+    });
+
+    testWidgets('can be chosen from with the keyboard alone', (tester) async {
+      await openSurahMenu(tester);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+
+      expect(menuValue(tester, SessionUiLabels.surah), '2. البقرة');
+      expect(openMenu, findsNothing);
+    });
+  });
+
+  group('recited range in the completion dialog', () {
+    Future<_ManagerRoomFixture> openCompletion(WidgetTester tester) async {
+      final fixture = await _pumpManagerRoom(tester,
+          direction: TextDirection.rtl, longRound: true);
+      addTearDown(fixture.queue.dispose);
+      await tester.tap(find.bySemanticsLabel('تسجيل الإتمام'));
+      await tester.pumpAndSettle();
+      return fixture;
+    }
+
+    Finder inDialog(Finder finder) =>
+        find.descendant(of: find.byType(AlertDialog), matching: finder);
+    Future<void> save(WidgetTester tester) async {
+      await tester.tap(inDialog(find.text('حفظ')));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('finishing the round sends no range', (tester) async {
+      final fixture = await openCompletion(tester);
+      expect(inDialog(visibleText('النبأ 1 – الناس 6')), findsOneWidget);
+      await save(tester);
+
+      expect(fixture.api.completions, [(recited: null, notes: null)]);
+    });
+
+    Finder saveButton() => inDialog(find.widgetWithText(FilledButton, 'حفظ'));
+    Future<void> edit(WidgetTester tester) async {
+      await tester.tap(inDialog(find.byKey(const Key('recitedRangeEdit'))));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('a student who stopped early gets the shorter range',
+        (tester) async {
+      final fixture = await openCompletion(tester);
+      await edit(tester);
+      expect(openMenu, findsOneWidget,
+          reason: 'the last Ayah is what usually changes');
+      expect(find.text('آخر آية (6)'), findsOneWidget);
+      await tester.tap(menuField('إلى سورة'));
+      await tester.pumpAndSettle();
+      await chooseInOpenMenu(tester, '79. النازعات');
+
+      expect(inDialog(find.text('اختر الآية التي توقف عندها الطالب')),
+          findsOneWidget);
+      expect(tester.widget<FilledButton>(saveButton()).onPressed, isNull,
+          reason: 'nothing guesses where the student stopped');
+      await chooseInOpenMenu(tester, '20');
+      await save(tester);
+      expect(fixture.api.completions.single.recited,
+          (surahId: 78, fromAyah: 1, toSurahId: 79, toAyah: 20));
+    });
+
+    testWidgets('changing the recited start never moves the recited end',
+        (tester) async {
+      final fixture = await openCompletion(tester);
+      await edit(tester);
+      await tester.tap(menuField('إلى سورة'));
+      await tester.pumpAndSettle();
+      await chooseInOpenMenu(tester, '78. النبأ');
+      await chooseInOpenMenu(tester, '20');
+
+      FloatingMenuField menu(String label) =>
+          tester.widget<FloatingMenuField>(menuField(label));
+      expect(menu(SessionUiLabels.surah).itemCount, 78,
+          reason: 'a later Surah would pass the end');
+      expect(menu(SessionUiLabels.fromAyah).itemCount, 20);
+      await chooseInMenu(tester, SessionUiLabels.surah, '77. المرسلات');
+      await save(tester);
+      expect(fixture.api.completions.single.recited,
+          (surahId: 77, fromAyah: 1, toSurahId: 78, toAyah: 20));
+    });
+
+    testWidgets('the keyboard can close while the dialog closes',
+        (tester) async {
+      tester.view.viewInsets = const FakeViewPadding(bottom: 900);
+      addTearDown(tester.view.resetViewInsets);
+      await openCompletion(tester);
+      await tester.tap(inDialog(find.text('إلغاء')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 20));
+      tester.view.resetViewInsets();
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(find.byType(AlertDialog), findsNothing);
+    });
+
+    testWidgets('an open menu leaves the microphone its first tap',
+        (tester) async {
+      final fixture = await openCompletion(tester);
+      await fixture.room.openMicrophone();
+      await edit(tester);
+      expect(openMenu, findsOneWidget);
+      await tester.tap(inDialog(
+          find.byKey(const Key('sessionRoomMicrophone')).hitTestable()));
+      await tester.pumpAndSettle();
+
+      expect(fixture.room.state.isMicrophoneOn, isFalse);
+      expect(openMenu, findsNothing);
+      expect(find.byType(AlertDialog), findsOneWidget);
+    });
+
+    for (final direction in TextDirection.values) {
+      testWidgets(
+          'the grading form fits 320dp at 200% text (${direction.name})',
+          (tester) async {
+        await useSmallPhone(tester);
+        final rtl = direction == TextDirection.rtl;
+        final fixture = await _pumpManagerRoom(tester,
+            direction: direction,
+            surfaceSize: smallPhone,
+            textScale: 2,
+            longRound: true,
+            server: FakeProgressServer());
+        addTearDown(fixture.queue.dispose);
+        await fixture.room.openMicrophone();
+        await tapReachable(tester,
+            find.bySemanticsLabel(rtl ? 'تسجيل الإتمام' : 'Complete turn'));
+
+        await tapReachable(
+            tester, inDialog(find.byKey(const Key('recitedRangeEdit'))));
+        await chooseInOpenMenu(tester, '5');
+        await tapReachable(tester, inDialog(find.text(rtl ? 'جيد' : 'Good')));
+        await tester.enterText(inDialog(find.byType(TextField)), 'One\nTwo');
+        await openKeyboard(tester);
+        await expectReachable(
+            tester, inDialog(find.byKey(const Key('sessionRoomMicrophone'))));
+        await tapReachable(tester, inDialog(find.text(rtl ? 'حفظ' : 'Save')));
+        expect(fixture.api.completions, [
+          (
+            recited: (surahId: 78, fromAyah: 1, toSurahId: 114, toAyah: 5),
+            notes: 'One\nTwo'
+          )
+        ]);
+      });
+    }
+
+    testWidgets('correcting a grade does not offer the range', (tester) async {
+      final fixture = await _pumpManagerRoom(tester,
+          direction: TextDirection.rtl, longRound: true, completed: true);
+      addTearDown(fixture.queue.dispose);
+      await tester.tap(find.byTooltip('تصحيح التقييم'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(AlertDialog), findsOneWidget);
+      expect(inDialog(find.byKey(const Key('recitedRangeEdit'))), findsNothing);
+    });
+  });
+
+  group('microphone inside room dialogs', () {
+    for (final (size, direction) in const [
+      (Size(320, 568), TextDirection.ltr),
+      (Size(320, 568), TextDirection.rtl),
+      (Size(568, 320), TextDirection.ltr),
+    ]) {
+      testWidgets(
+          'it stays in reach over the keyboard at $size (${direction.name})',
+          (tester) async {
+        final rtl = direction == TextDirection.rtl;
+        final fixture = await _pumpManagerRoom(tester,
+            direction: direction,
+            surfaceSize: size,
+            textScale: 2,
+            longRound: true,
+            server: FakeProgressServer());
+        addTearDown(fixture.queue.dispose);
+        await fixture.room.openMicrophone();
+        await tester.pumpAndSettle();
+        final reset = find
+            .bySemanticsLabel(rtl ? SessionUiLabels.resetQueue : 'Reset round');
+        await tester.ensureVisible(reset);
+        await tester.pumpAndSettle();
+        await tester.tap(reset);
+        await tester.pumpAndSettle();
+        tester.view.viewInsets = FakeViewPadding(
+            bottom: size.height * 0.45 * tester.view.devicePixelRatio);
+        addTearDown(tester.view.resetViewInsets);
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        expect(
+            find
+                .descendant(
+                    of: find.byType(AlertDialog),
+                    matching: find.byKey(const Key('sessionRoomMicrophone')))
+                .hitTestable(),
+            findsOneWidget);
+
+        // Saving stays possible with the keyboard open.
+        final confirm = find.text(rtl ? SessionUiLabels.confirm : 'Confirm');
+        await tester.ensureVisible(confirm);
+        await tester.pumpAndSettle();
+        await tester.tap(confirm);
+        await tester.pumpAndSettle();
+        expect(find.byType(AlertDialog), findsNothing);
+      });
+    }
+    final microphone = find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.byKey(const Key('sessionRoomMicrophone')));
+
+    for (final (name, label) in [
+      ('round form', SessionUiLabels.prepareRound),
+      ('completion form', 'تسجيل الإتمام'),
+      ('policy form', SessionUiLabels.queuePolicy),
+    ]) {
+      testWidgets('the $name shows and controls the real state',
+          (tester) async {
+        final fixture =
+            await _pumpManagerRoom(tester, direction: TextDirection.rtl);
+        addTearDown(fixture.queue.dispose);
+        await fixture.room.openMicrophone();
+        await tester.pump();
+        await tester.tap(find.bySemanticsLabel(label));
+        await tester.pumpAndSettle();
+        expect(
+            find.descendant(
+                of: microphone, matching: find.text('إغلاق الميكروفون')),
+            findsOneWidget);
+
+        await tester.tap(microphone);
+        await tester.pumpAndSettle();
+
+        expect(fixture.room.state.isMicrophoneOn, isFalse);
+        expect(
+            find.descendant(
+                of: microphone, matching: find.text('فتح الميكروفون')),
+            findsOneWidget);
+        expect(find.byType(AlertDialog), findsOneWidget);
+      });
+    }
+  });
 }
 
 Finder _editableWithin(String label) => find.descendant(
@@ -632,10 +1285,7 @@ Finder _editableWithin(String label) => find.descendant(
     );
 
 void _expectConfirmDisabled(WidgetTester tester, String label) {
-  final confirm = find.descendant(
-    of: find.bySemanticsLabel(label),
-    matching: find.byType(FilledButton),
-  );
+  final confirm = find.widgetWithText(FilledButton, label);
   expect(tester.widget<FilledButton>(confirm).onPressed, isNull);
 }
 
@@ -645,12 +1295,18 @@ Future<_ManagerRoomFixture> _pumpManagerRoom(
   Size surfaceSize = const Size(1000, 1000),
   bool prepared = false,
   bool isManager = true,
+  bool longRound = false,
+  bool completed = false,
   String visibilityPolicy = 'managers_and_student',
+  double textScale = 1,
+  FakeProgressServer? server,
 }) async {
   await tester.binding.setSurfaceSize(surfaceSize);
   addTearDown(() => tester.binding.setSurfaceSize(null));
   final realtime = _EmptyRealtimeClient();
   final api = _DialogQueueApi(prepared: prepared)
+    ..longRound = longRound
+    ..completed = completed
     ..visibilityPolicy = visibilityPolicy;
   final queue = QueueController(
     api,
@@ -665,17 +1321,28 @@ Future<_ManagerRoomFixture> _pumpManagerRoom(
     realtime: realtime,
     isModerator: isManager,
     queue: queue,
+    microphonePermission: FakeMicrophonePermission(),
   );
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
         sessionRoomControllerProvider(_sessionId).overrideWith((_) => room),
+        if (server != null) ...[
+          dioProvider.overrideWithValue(server.dio),
+          authControllerProvider.overrideWith((_) => ProgressTestAuth()),
+          progressCredentialsProvider.overrideWithValue(
+              () async => (token: 'token', sessionId: 'backend-session')),
+        ],
       ],
       child: MaterialApp(
-        home: Directionality(
-          textDirection: direction,
-          child: const SessionRoomScreen(sessionId: _sessionId),
+        theme: server == null ? null : halaqatyLightTheme(),
+        // Above the navigator, as in the app, so dialogs follow it too.
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context)
+              .copyWith(textScaler: TextScaler.linear(textScale)),
+          child: Directionality(textDirection: direction, child: child!),
         ),
+        home: const SessionRoomScreen(sessionId: _sessionId),
       ),
     ),
   );
@@ -702,6 +1369,57 @@ class _DialogQueueApi extends QueueApiClient {
   bool rejectPolicy = false;
   int queueVersion = 1;
   int policyVersion = 1;
+  bool longRound = false;
+  bool completed = false;
+
+  /// When set, a prepared round waits behind the current one.
+  int? waitingRoundNumber;
+  final preparedRanges = <RecitationRange>[];
+  final preparedTypes = <String>[];
+  final completions = <({RecitationRange? recited, String? notes})>[];
+
+  @override
+  Future<QueueState> completeEntry({
+    required String token,
+    required String sessionId,
+    required String liveSessionId,
+    required String entryId,
+    required int expectedEntryVersion,
+    String? grade,
+    String? notes,
+    RecitationRange? recitedRange,
+    String? idempotencyKey,
+  }) {
+    completions.add((recited: recitedRange, notes: notes));
+    return getQueue(
+        token: token, sessionId: sessionId, liveSessionId: liveSessionId);
+  }
+
+  @override
+  Future<QueueState> prepareRound({
+    required String token,
+    required String sessionId,
+    required String liveSessionId,
+    required String roundType,
+    required RecitationRange range,
+    required bool gradingRequired,
+    List<String>? studentOrder,
+    String? idempotencyKey,
+  }) {
+    preparedRanges.add(range);
+    preparedTypes.add(roundType);
+    if (waitingRoundNumber case final number?) {
+      return Future.value(QueueState.fromJson({
+        ..._roundJson(),
+        'round_id': 'round-$number',
+        'round_number': number,
+        'lifecycle': 'prepared',
+        'entries': const [],
+      }));
+    }
+    return getQueue(
+        token: token, sessionId: sessionId, liveSessionId: liveSessionId);
+  }
 
   @override
   Future<OptOutResult> optOut({
@@ -792,15 +1510,18 @@ class _DialogQueueApi extends QueueApiClient {
     required String sessionId,
     required String liveSessionId,
   }) async =>
-      QueueState.fromJson({
-        'session_id': liveSessionId,
+      QueueState.fromJson(_roundJson());
+
+  Map<String, dynamic> _roundJson() => {
+        'session_id': _sessionId,
         'round_id': 'round-1',
         'round_number': 1,
         'round_type': 'revision',
         'lifecycle': prepared ? 'prepared' : 'active',
-        'surah_id': 2,
+        'surah_id': longRound ? 78 : 2,
         'from_ayah': 1,
-        'to_ayah': 5,
+        'to_ayah': longRound ? 6 : 5,
+        if (longRound) 'to_surah_id': 114,
         'grading_required': false,
         'selected_entry_id': prepared ? null : 'reciting-entry',
         'version': queueVersion,
@@ -826,16 +1547,17 @@ class _DialogQueueApi extends QueueApiClient {
             : const [],
         'entries': prepared
             ? const []
-            : const [
+            : [
                 {
                   'id': 'reciting-entry',
                   'student_id': 'student-1',
                   'student_name': 'Reciting student',
                   'position': 1,
-                  'status': 'reciting',
+                  'status': completed ? 'completed' : 'reciting',
+                  if (completed) 'grade': 'good',
                   'version': 1,
                 },
-                {
+                const {
                   'id': 'waiting-entry',
                   'student_id': 'student-2',
                   'student_name': 'Waiting student',
@@ -843,7 +1565,7 @@ class _DialogQueueApi extends QueueApiClient {
                   'status': 'waiting',
                   'version': 1,
                 },
-                {
+                const {
                   'id': 'skipped-entry',
                   'student_id': 'student-3',
                   'student_name': 'Skipped student',
@@ -852,7 +1574,7 @@ class _DialogQueueApi extends QueueApiClient {
                   'version': 1,
                 },
               ],
-      });
+      };
 }
 
 class _DialogSessionApi extends SessionApiClient {
@@ -894,13 +1616,21 @@ class _DialogSessionApi extends SessionApiClient {
 
 class _NoopMediaSession implements MediaSession {
   @override
-  Future<void> connect(MediaConnection connection) async {}
+  final ValueNotifier<bool> microphoneEnabled = ValueNotifier(false);
+
+  @override
+  final ValueNotifier<bool> connected = ValueNotifier(false);
+
+  @override
+  Future<void> connect(MediaConnection connection) async =>
+      connected.value = true;
 
   @override
   Future<void> disconnect() async {}
 
   @override
-  Future<void> setMicrophoneEnabled(bool enabled) async {}
+  Future<void> setMicrophoneEnabled(bool enabled) async =>
+      microphoneEnabled.value = enabled;
 }
 
 class _EmptyRealtimeClient implements RealtimeSessionClient {

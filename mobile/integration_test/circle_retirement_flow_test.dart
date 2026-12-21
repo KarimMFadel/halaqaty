@@ -6,6 +6,7 @@ import 'package:halaqaty_mobile/features/circles/application/circle_detail_contr
 import 'package:halaqaty_mobile/features/circles/data/circle_api_client.dart';
 import 'package:halaqaty_mobile/features/circles/presentation/circle_detail_screen.dart';
 import 'package:integration_test/integration_test.dart';
+import '../test/helpers/halaqaty_test_app.dart';
 
 const _circleID = 'circle-1';
 const _teacherID = 'teacher-1';
@@ -87,13 +88,13 @@ void main() {
             (_) => Future.value((token: 'token', sessionId: 'session')),
           ),
         ],
-        child: const MaterialApp(
-          home: Directionality(
-            textDirection: TextDirection.rtl,
-            child: CircleDetailScreen(
-              circleId: _circleID,
-              currentUserId: _teacherID,
-            ),
+        child: HalaqatyTestApp(
+          // Above the navigator, so the archive screen it opens is Arabic too.
+          builder: (_, child) =>
+              Directionality(textDirection: TextDirection.rtl, child: child!),
+          home: const CircleDetailScreen(
+            circleId: _circleID,
+            currentUserId: _teacherID,
           ),
         ),
       ),
@@ -130,7 +131,7 @@ void main() {
     await tester.tap(find.byKey(const Key('confirmCircleArchive')));
     await tester.pumpAndSettle();
 
-    expect(find.text('الحلقة مؤرشفة ومتاحة للقراءة فقط'), findsOneWidget);
+    expect(find.text('هذه الحلقة مؤرشفة ومتاحة للقراءة فقط'), findsOneWidget);
     expect(find.byKey(const Key('archiveCircleButton')), findsNothing);
   });
 }

@@ -49,6 +49,15 @@ func (s *registerStubStore) GetUserProfileByUserID(_ context.Context, _ string) 
 }
 
 func (s *registerStubStore) CreateSession(_ context.Context, _ auth.Session) error { return nil }
+
+func (s *registerStubStore) StartSession(ctx context.Context, in auth.SignIn) (string, bool, error) {
+	in.Session.UserID = testLocalUserID
+	return testLocalUserID, false, s.CreateSession(ctx, in.Session)
+}
+
+func (s *registerStubStore) ClosedAccountAnswer(context.Context, string, time.Time) error {
+	return auth.ErrAccountDeleted
+}
 func (s *registerStubStore) Revoke(_ context.Context, _ string, _ time.Time) error { return nil }
 
 // alwaysOKVerifier accepts any non-empty bearer value and returns testDecodedToken.

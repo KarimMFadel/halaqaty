@@ -7,9 +7,13 @@ Future<void> main() async {
     onScreenshot: (String name, List<int> bytes,
         [Map<String, Object?>? args]) async {
       final fileName = switch (name) {
-        'f001_account_deletion_rtl' => 'account-deletion-rtl.png',
-        'f001_account_deletion_confirm_rtl' =>
-          'account-deletion-confirm-rtl.png',
+        'f001_account_closure_entry_rtl' => 'account-closure-entry-rtl.png',
+        'f001_account_closure_choice_rtl' => 'account-closure-choice-rtl.png',
+        'f001_account_closure_delete_rtl' => 'account-closure-delete-rtl.png',
+        'f001_account_closure_question_rtl' =>
+          'account-closure-question-rtl.png',
+        'f001_account_return_rtl' => 'account-return-rtl.png',
+        _ when name.startsWith('transfer-') => '$name.png',
         _ => null,
       };
       if (fileName == null) return true;

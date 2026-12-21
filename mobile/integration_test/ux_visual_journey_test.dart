@@ -5,7 +5,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:halaqaty_mobile/app/app_locale_controller.dart';
 import 'package:halaqaty_mobile/app/home_screen.dart';
-import 'package:halaqaty_mobile/core/theme/halaqaty_theme.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 import 'package:halaqaty_mobile/features/auth/data/auth_api_client.dart';
 import 'package:halaqaty_mobile/features/circles/application/circle_discovery_controller.dart';
@@ -19,6 +18,8 @@ import 'package:halaqaty_mobile/features/profile/presentation/profile_screen.dar
 import 'package:halaqaty_mobile/features/scheduling/application/calendar_controller.dart';
 import 'package:halaqaty_mobile/features/scheduling/data/calendar_api_client.dart';
 import 'package:halaqaty_mobile/main.dart';
+
+import '../test/helpers/halaqaty_test_app.dart';
 
 /// Wave 5 (T043) on-device UX visual journey: the Screenshot Acceptance
 /// Matrix direction/theme ready-state variants for the shell-owned surfaces.
@@ -96,17 +97,21 @@ class _VisualProfileController extends StateNotifier<ProfileState>
   @override
   Future<bool> updateProfile({required UpdateProfileRequest request}) async =>
       true;
-
-  @override
-  Future<AccountDeletionOutcome?> deleteAccount(
-          {required String password}) async =>
-      null;
 }
 
 class _VisualAuthController extends StateNotifier<AuthState>
     implements AuthController {
   @override
   void updateTimezone(String timezone) {}
+
+  @override
+  Future<void> restoreAccount() async {}
+
+  @override
+  Future<void> finishAccountReturn() async {}
+
+  @override
+  Future<void> leaveAccountReturn() async {}
 
   _VisualAuthController()
       : super(AuthState(
@@ -192,19 +197,13 @@ List<Override> _visualOverrides(String language) => [
           .overrideWith((_) => _VisualCalendarController()),
     ];
 
-/// Standalone surface scope. When [brightness] is given the approved theme is
-/// applied explicitly; otherwise the surface renders with default themes.
-Widget _scope(TextDirection direction, Widget child, {Brightness? brightness}) {
+/// Standalone surface scope.
+Widget _scope(TextDirection direction, Widget child,
+    {required Brightness brightness}) {
   return ProviderScope(
     overrides: _visualOverrides(direction == TextDirection.rtl ? 'ar' : 'en'),
-    child: MaterialApp(
-      theme: brightness == null ? null : halaqatyLightTheme(),
-      darkTheme: brightness == null ? null : halaqatyDarkTheme(),
-      themeMode: switch (brightness) {
-        Brightness.dark => ThemeMode.dark,
-        Brightness.light => ThemeMode.light,
-        null => null,
-      },
+    child: HalaqatyTestApp(
+      brightness: brightness,
       home: Directionality(textDirection: direction, child: child),
     ),
   );

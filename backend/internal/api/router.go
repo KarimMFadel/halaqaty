@@ -16,6 +16,7 @@ import (
 	"github.com/KarimMFadel/halaqaty/backend/internal/platform/httpconst"
 	"github.com/KarimMFadel/halaqaty/backend/internal/platform/metrics"
 	"github.com/KarimMFadel/halaqaty/backend/internal/profile"
+	"github.com/KarimMFadel/halaqaty/backend/internal/progress"
 	"github.com/KarimMFadel/halaqaty/backend/internal/queue"
 	"github.com/KarimMFadel/halaqaty/backend/internal/rbac"
 	"github.com/KarimMFadel/halaqaty/backend/internal/realtime"
@@ -60,6 +61,8 @@ type MiddlewareSet struct {
 	OverlapHandler        *scheduling.OverlapHandler
 	CalendarHandler       *scheduling.CalendarHandler
 	AttendanceHandler     *attendance.Handler
+	ExcuseHandler         *attendance.ExcuseHandler
+	ProgressHandler       *progress.Handler
 	NotificationHandler   *notifications.Handler
 	Timeout               time.Duration
 	// ChatUploadTimeout overrides Timeout on the upload routes; zero selects
@@ -178,6 +181,15 @@ func (r *Router) requireWithUserLimit(next http.Handler) http.Handler {
 	return r.mw.Auth.Require(r.mw.RateLimit.Limit(next))
 }
 
+// closeAccountRoute asks Firebase whether the token was revoked, because closing
+// an account needs a fresh sign-in.
+func (r *Router) closeAccountRoute(next http.Handler) http.Handler {
+	if r.mw.RateLimit != nil {
+		next = r.mw.RateLimit.Limit(next)
+	}
+	return r.mw.Auth.RequireRevocationChecked(next)
+}
+
 func (r *Router) registerRoutes() {
 	r.mux.Handle(routeHealth, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
@@ -199,14 +211,18 @@ func (r *Router) registerRoutes() {
 		}
 		r.mux.Handle(routeAuthRegister, r.mw.Auth.RequireVerifiedFirebase(registerHandler))
 
-		// Backend session creation requires an already-registered local user.
-		var sessionsHandler http.Handler = http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		// Sign-in and restore resolve the account themselves, because the
+		// bearer middleware does not see a closed account. Both check
+		// revocation, and share the per-IP limit.
+		notConfigured := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 			phttp.WriteError(w, httpconst.ErrorCodeInternalServerError, httpconst.ErrorMessageAuthHandlerNotConfigured, http.StatusInternalServerError)
 		})
+		var sessionsHandler, reactivationHandler http.Handler = notConfigured, notConfigured
 		if authH != nil {
-			sessionsHandler = http.HandlerFunc(authH.CreateSession)
+			sessionsHandler, reactivationHandler = http.HandlerFunc(authH.CreateSession), http.HandlerFunc(authH.Reactivate)
 		}
-		r.mux.Handle(routeAuthSessions, r.mw.Auth.RequireRevocationCheckedBearer(sessionsHandler))
+		r.mux.Handle(routeAuthSessions, r.mw.Auth.RequireVerifiedFirebase(sessionsHandler))
+		r.mux.Handle(routeAuthReactivation, r.mw.Auth.RequireVerifiedFirebase(reactivationHandler))
 
 		// Backend-session-scoped endpoints.
 		var logoutHandler http.Handler = http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -240,16 +256,16 @@ func (r *Router) registerRoutes() {
 		}
 		r.mux.Handle(routeAuthMeGet, r.requireWithUserLimit(profileGetHandler))
 		r.mux.Handle(routeAuthMePut, r.requireWithUserLimit(profilePutHandler))
-		var deleteAccountHandler http.Handler = http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		closureUnavailable := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 			phttp.WriteError(w, httpconst.ErrorCodeInternalServerError, httpconst.ErrorMessageAuthHandlerNotConfigured, http.StatusInternalServerError)
 		})
+		deleteAccountHandler, deactivateAccountHandler, closureStatusHandler := closureUnavailable, closureUnavailable, closureUnavailable
 		if authH != nil {
-			deleteAccountHandler = http.HandlerFunc(authH.DeleteMe)
+			deleteAccountHandler, deactivateAccountHandler, closureStatusHandler = authH.DeleteMe, authH.DeactivateMe, authH.ClosureStatus
 		}
-		if r.mw.RateLimit != nil {
-			deleteAccountHandler = r.mw.RateLimit.Limit(deleteAccountHandler)
-		}
-		r.mux.Handle(routeAuthMeDelete, r.mw.Auth.RequireRevocationChecked(deleteAccountHandler))
+		r.mux.Handle(routeAuthMeDelete, r.closeAccountRoute(deleteAccountHandler))
+		r.mux.Handle(routeAuthMeDeactivation, r.closeAccountRoute(deactivateAccountHandler))
+		r.mux.Handle(routeAuthMeClosure, r.requireWithUserLimit(closureStatusHandler))
 	}
 
 	if r.mw.Auth != nil {
@@ -328,6 +344,19 @@ func (r *Router) registerRoutes() {
 		r.mux.Handle(routeUserCircleInvitationsGet, r.requireWithUserLimit(myCircleInvitationsHandler))
 		r.mux.Handle(routeCircleInvitationAccept, r.requireWithUserLimit(acceptCircleInvitationHandler))
 
+		var listOwnershipTransfersHandler http.Handler = http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			phttp.WriteError(w, httpconst.ErrorCodeInternalServerError, httpconst.ErrorMessageRBACHandlerNotConfigured, http.StatusInternalServerError)
+		})
+		acceptOwnershipTransferHandler, refuseOwnershipTransferHandler := listOwnershipTransfersHandler, listOwnershipTransfersHandler
+		if rbacH != nil {
+			listOwnershipTransfersHandler = http.HandlerFunc(rbacH.ListMyOwnershipTransfers)
+			acceptOwnershipTransferHandler = http.HandlerFunc(rbacH.AcceptOwnershipTransfer)
+			refuseOwnershipTransferHandler = http.HandlerFunc(rbacH.RefuseOwnershipTransfer)
+		}
+		r.mux.Handle(routeUserOwnershipTransfersGet, r.requireWithUserLimit(listOwnershipTransfersHandler))
+		r.mux.Handle(routeOwnershipTransferAccept, r.requireWithUserLimit(acceptOwnershipTransferHandler))
+		r.mux.Handle(routeOwnershipTransferRefuse, r.requireWithUserLimit(refuseOwnershipTransferHandler))
+
 		// F-008 notification history/read-state routes share one
 		// not-configured fallback, mirroring the profile pair above.
 		var listNotificationsHandler http.Handler = http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -368,16 +397,23 @@ func (r *Router) registerRoutes() {
 		})
 		createCircleInvitationHandler := circleInvitationsListHandler
 		revokeCircleInvitationHandler := circleInvitationsListHandler
+		createOwnershipTransferHandler, cancelOwnershipTransferHandler := circleInvitationsListHandler, circleInvitationsListHandler
 		if rbacH != nil {
 			circleInvitationsListHandler = http.HandlerFunc(rbacH.ListCircleInvitations)
 			createCircleInvitationHandler = http.HandlerFunc(rbacH.CreateCircleInvitation)
 			revokeCircleInvitationHandler = http.HandlerFunc(rbacH.RevokeCircleInvitation)
+			createOwnershipTransferHandler = http.HandlerFunc(rbacH.CreateOwnershipTransfer)
+			cancelOwnershipTransferHandler = http.HandlerFunc(rbacH.CancelOwnershipTransfer)
 		}
 		memberCircleRoles := r.mw.Role.RequireAny(rbac.RoleStudent, rbac.RoleSupervisor, rbac.RoleTeacher)
 		managerCircleRoles := r.mw.Role.RequireAny(rbac.RoleSupervisor, rbac.RoleTeacher)
 		r.mux.Handle(routeCircleInvitationsGet, r.requireWithUserLimit(memberCircleRoles(circleInvitationsListHandler)))
 		r.mux.Handle(routeCircleInvitationsPost, r.requireWithUserLimit(memberCircleRoles(createCircleInvitationHandler)))
 		r.mux.Handle(routeCircleInvitationDelete, r.requireWithUserLimit(managerCircleRoles(revokeCircleInvitationHandler)))
+		// Only the owner, who is always a teacher, may use these; the service checks that.
+		teacherCircleRole := r.mw.Role.RequireAny(rbac.RoleTeacher)
+		r.mux.Handle(routeOwnershipTransferPost, r.requireWithUserLimit(teacherCircleRole(createOwnershipTransferHandler)))
+		r.mux.Handle(routeOwnershipTransferDelete, r.requireWithUserLimit(teacherCircleRole(cancelOwnershipTransferHandler)))
 		var refreshInviteHandler http.Handler = http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 			phttp.WriteError(w, httpconst.ErrorCodeInternalServerError, httpconst.ErrorMessageRBACHandlerNotConfigured, http.StatusInternalServerError)
 		})
@@ -407,12 +443,13 @@ func (r *Router) registerRoutes() {
 		r.mux.Handle(routeCircleSessionsGet, r.requireWithUserLimit(sessionHandler))
 		r.mux.Handle(routeSessionStart, r.requireWithUserLimit(sessionHandler))
 		r.mux.Handle(routeSessionJoin, r.requireWithUserLimit(sessionHandler))
+		r.mux.Handle(routeSessionLeave, r.requireWithUserLimit(sessionHandler))
 		r.mux.Handle(routeSessionEnd, r.requireWithUserLimit(sessionHandler))
 		r.mux.Handle(routeSessionLock, r.requireWithUserLimit(sessionHandler))
 		r.mux.Handle(routeSessionParticipantsGet, r.requireWithUserLimit(sessionHandler))
 		r.mux.Handle(routeSessionMuteAll, r.requireWithUserLimit(sessionHandler))
 		r.mux.Handle(routeSessionParticipantMute, r.requireWithUserLimit(sessionHandler))
-		r.mux.Handle(routeSessionParticipantUnmute, r.requireWithUserLimit(sessionHandler))
+		r.mux.Handle(routeSessionSpeakRequest, r.requireWithUserLimit(sessionHandler))
 		r.mux.Handle(routeSessionParticipantRemove, r.requireWithUserLimit(sessionHandler))
 		if r.mw.RealtimeHandler != nil {
 			r.mux.Handle(routeRealtimeTicketsCreate, r.requireWithUserLimit(http.HandlerFunc(r.mw.RealtimeHandler.CreateTicket)))
@@ -506,6 +543,38 @@ func (r *Router) registerRoutes() {
 			r.mux.Handle(routeSessionAttendanceGet, r.requireWithUserLimit(http.HandlerFunc(attendanceH.GetAttendance)))
 			r.mux.Handle(routeSessionAttendanceCorrect, r.requireWithUserLimit(http.HandlerFunc(attendanceH.CorrectAttendance)))
 		}
+		// Excuse routes need no role middleware: each command rechecks the
+		// role in its own transaction, and former students keep their history.
+		if r.mw.ExcuseHandler != nil {
+			excuseH := r.mw.ExcuseHandler
+			r.mux.Handle(routeExcuseRequestsList, r.requireWithUserLimit(http.HandlerFunc(excuseH.ListExcuseRequests)))
+			r.mux.Handle(routeExcuseRequestCreate, r.requireWithUserLimit(http.HandlerFunc(excuseH.CreateExcuseRequest)))
+			r.mux.Handle(routeExcuseRequestGet, r.requireWithUserLimit(http.HandlerFunc(excuseH.GetExcuseRequest)))
+			r.mux.Handle(routeExcuseRequestUpdate, r.requireWithUserLimit(http.HandlerFunc(excuseH.UpdateExcuseRequest)))
+			r.mux.Handle(routeExcuseRequestDecide, r.requireWithUserLimit(http.HandlerFunc(excuseH.DecideExcuseRequest)))
+		}
+		// Progress routes need no role middleware: the progress access resolver
+		// also covers former staff, who have no membership row.
+		if r.mw.ProgressHandler != nil {
+			progressH := r.mw.ProgressHandler
+			r.mux.Handle(routeMyProgressGet, r.requireWithUserLimit(http.HandlerFunc(progressH.GetMyProgress)))
+			r.mux.Handle(routeMySurahProgressGet, r.requireWithUserLimit(http.HandlerFunc(progressH.GetMySurahProgress)))
+			r.mux.Handle(routeMyRecitationGet, r.requireWithUserLimit(http.HandlerFunc(progressH.GetMyRecitation)))
+			r.mux.Handle(routeMySessionsHistoryGet, r.requireWithUserLimit(http.HandlerFunc(progressH.GetMySessionsHistory)))
+			r.mux.Handle(routeMyCirclesHistoryGet, r.requireWithUserLimit(http.HandlerFunc(progressH.GetMyCirclesHistory)))
+			r.mux.Handle(routeMyProgressStatsGet, r.requireWithUserLimit(http.HandlerFunc(progressH.GetMyProgressStats)))
+			r.mux.Handle(routeMyDivisionProgressGet, r.requireWithUserLimit(http.HandlerFunc(progressH.GetMyDivisionProgress)))
+			r.mux.Handle(routeQuranDivisionsList, r.requireWithUserLimit(http.HandlerFunc(progressH.ListQuranDivisions)))
+			r.mux.Handle(routeFormerStaffCirclesGet, r.requireWithUserLimit(http.HandlerFunc(progressH.ListFormerStaffCircles)))
+			r.mux.Handle(routeCircleProgressGet, r.requireWithUserLimit(http.HandlerFunc(progressH.GetCircleProgress)))
+			r.mux.Handle(routeCircleSurahInsightsGet, r.requireWithUserLimit(http.HandlerFunc(progressH.GetCircleSurahInsights)))
+			r.mux.Handle(routeCircleUserProgressGet, r.requireWithUserLimit(http.HandlerFunc(progressH.GetCircleUserProgress)))
+			r.mux.Handle(routeCircleUserSessionsGet, r.requireWithUserLimit(http.HandlerFunc(progressH.GetCircleUserSessions)))
+			r.mux.Handle(routeCircleUserSurahGet, r.requireWithUserLimit(http.HandlerFunc(progressH.GetCircleUserSurahProgress)))
+			r.mux.Handle(routeCircleUserDivisionsGet, r.requireWithUserLimit(http.HandlerFunc(progressH.GetCircleUserDivisionProgress)))
+			r.mux.Handle(routeCircleUserStatsGet, r.requireWithUserLimit(http.HandlerFunc(progressH.GetCircleUserStats)))
+			r.mux.Handle(routeSurahAssessmentCreate, r.requireWithUserLimit(http.HandlerFunc(progressH.CreateSurahAssessment)))
+		}
 	}
 	if r.mw.SessionHandler != nil {
 		r.mux.Handle(routeWebhookLiveKit, r.mw.SessionHandler)
@@ -544,7 +613,8 @@ func validationMiddleware(next http.Handler) http.Handler {
 		switch r.Method {
 		case http.MethodPost, http.MethodPut, http.MethodPatch:
 			contentType := r.Header.Get(httpconst.HeaderContentType)
-			if contentType == "" || httpconst.IsJSONContentType(contentType) {
+			isWebhook := r.URL.Path == pathWebhookLiveKit && contentType == httpconst.ContentTypeWebhookJSON
+			if contentType == "" || isWebhook || httpconst.IsJSONContentType(contentType) {
 				next.ServeHTTP(w, r)
 				return
 			}

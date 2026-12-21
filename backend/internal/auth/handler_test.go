@@ -1,21 +1,17 @@
 package auth
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
-	"log/slog"
 	"net/http"
 	"net/http/httptest"
-	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	phttp "github.com/KarimMFadel/halaqaty/backend/internal/platform/http"
 	"github.com/KarimMFadel/halaqaty/backend/internal/platform/httpconst"
-	"github.com/google/uuid"
 )
 
 // stubAuthStore satisfies auth.Store for handler unit tests.
@@ -63,6 +59,15 @@ func (s *stubAuthStore) CreateSession(context.Context, Session) error {
 	return s.createErr
 }
 
+func (s *stubAuthStore) StartSession(ctx context.Context, in SignIn) (string, bool, error) {
+	in.Session.UserID = "11111111-1111-1111-1111-111111111111"
+	return "11111111-1111-1111-1111-111111111111", false, s.CreateSession(ctx, in.Session)
+}
+
+func (s *stubAuthStore) ClosedAccountAnswer(context.Context, string, time.Time) error {
+	return ErrAccountDeleted
+}
+
 func (s *stubAuthStore) Revoke(_ context.Context, sessionID string, _ time.Time) error {
 	if s.revokeErr != nil {
 		return s.revokeErr
@@ -81,7 +86,7 @@ func newAuthHandlerRequest(method, target, body string) *http.Request {
 }
 
 func withLocalUser(req *http.Request, userID string) *http.Request {
-	return req.WithContext(WithPrincipal(req.Context(), AuthPrincipal{UserID: userID}))
+	return req.WithContext(WithPrincipal(req.Context(), AuthPrincipal{UserID: userID, FirebaseUID: "firebase-" + userID}))
 }
 
 func decodeAuthErrorEnvelope(t *testing.T, rec *httptest.ResponseRecorder) phttp.ErrorEnvelope {
@@ -221,160 +226,6 @@ func TestCreateSessionHandler_ValidRequest_ReturnsSessionWithProfile(t *testing.
 	}
 	if response.User.ID != store.profile.ID || response.User.DisplayName == nil || *response.User.DisplayName != displayName {
 		t.Fatalf("profile projection: %+v", response.User)
-	}
-}
-
-func TestDeleteMeRequiresConfirmationAndRecentAuthentication(t *testing.T) {
-	store := &accountDeletionStoreStub{uid: "firebase-user"}
-	admin := &accountAdminStub{}
-	deletion := NewAccountDeletionService(store, admin)
-	now := time.Now().UTC()
-	deletion.nowFn = func() time.Time { return now }
-	h := NewHandler(nil)
-	h.SetAccountDeletionService(deletion)
-
-	request := func(body string, authTime time.Time) *httptest.ResponseRecorder {
-		r := httptest.NewRequest(http.MethodDelete, "/auth/me", strings.NewReader(body))
-		r.Header.Set("Content-Type", "application/json")
-		r = r.WithContext(WithPrincipal(r.Context(), AuthPrincipal{UserID: "local-user", AuthTime: authTime}))
-		w := httptest.NewRecorder()
-		h.DeleteMe(w, r)
-		return w
-	}
-	if w := request(`{"confirm":false}`, now); w.Code != http.StatusBadRequest {
-		t.Fatalf("missing confirmation: got %d want 400", w.Code)
-	}
-	if w := request(`{"confirm":true}`, now.Add(-6*time.Minute)); w.Code != http.StatusUnauthorized {
-		t.Fatalf("stale authentication: got %d want 401", w.Code)
-	}
-	if len(store.closed) != 0 {
-		t.Fatalf("rejected requests closed account: %v", store.closed)
-	}
-	if w := request(`{"confirm":true}`, now); w.Code != http.StatusNoContent {
-		t.Fatalf("confirmed deletion: got %d want 204", w.Code)
-	}
-}
-
-func TestDeleteMeReturnsServiceUnavailableBeforeClosure(t *testing.T) {
-	store := &accountDeletionStoreStub{closeErr: errors.New("database unavailable")}
-	deletion := NewAccountDeletionService(store, &accountAdminStub{})
-	h := NewHandler(nil)
-	h.SetAccountDeletionService(deletion)
-	r := httptest.NewRequest(http.MethodDelete, "/auth/me", strings.NewReader(`{"confirm":true}`))
-	r.Header.Set("Content-Type", "application/json")
-	r = r.WithContext(WithPrincipal(r.Context(), AuthPrincipal{UserID: "local-user", AuthTime: time.Now().UTC()}))
-	w := httptest.NewRecorder()
-	h.DeleteMe(w, r)
-	if w.Code != http.StatusServiceUnavailable {
-		t.Fatalf("pre-closure store failure: got %d want 503", w.Code)
-	}
-	if decodeAuthErrorEnvelope(t, w).Error.Code != httpconst.ErrorCodeServiceUnavailable {
-		t.Fatalf("pre-closure failure used wrong error code: %s", w.Body.String())
-	}
-}
-
-func TestDeleteManagerMeRequiresExplicitHandoffRequest(t *testing.T) {
-	now := time.Now().UTC()
-	circleID := uuid.MustParse("11111111-1111-4111-8111-111111111111")
-	supervisorID := uuid.MustParse("22222222-2222-4222-8222-222222222222")
-	for _, tc := range []struct {
-		name         string
-		body         string
-		noPrincipal  bool
-		authTime     time.Time
-		wantStatus   int
-		wantHandoffs []SupervisorHandoff
-	}{
-		{name: "missing identity", body: `{"confirm":true,"supervisor_handoffs":[]}`, noPrincipal: true, wantStatus: http.StatusUnauthorized},
-		{name: "stale authentication", body: `{"confirm":true,"supervisor_handoffs":[]}`, authTime: now.Add(-6 * time.Minute), wantStatus: http.StatusUnauthorized},
-		{name: "missing confirmation", body: `{"supervisor_handoffs":[]}`, wantStatus: http.StatusBadRequest},
-		{name: "missing array", body: `{"confirm":true}`, wantStatus: http.StatusConflict},
-		{name: "null array", body: `{"confirm":true,"supervisor_handoffs":null}`, wantStatus: http.StatusConflict},
-		{name: "object instead of array", body: `{"confirm":true,"supervisor_handoffs":{}}`, wantStatus: http.StatusBadRequest},
-		{name: "missing UUID field", body: `{"confirm":true,"supervisor_handoffs":[{"circle_id":"11111111-1111-4111-8111-111111111111"}]}`, wantStatus: http.StatusBadRequest},
-		{name: "invalid UUID", body: `{"confirm":true,"supervisor_handoffs":[{"circle_id":"invalid","supervisor_user_id":"22222222-2222-4222-8222-222222222222"}]}`, wantStatus: http.StatusBadRequest},
-		{name: "spoofed owner", body: `{"confirm":true,"user_id":"other","supervisor_handoffs":[]}`, wantStatus: http.StatusBadRequest},
-		{name: "explicit empty array", body: `{"confirm":true,"supervisor_handoffs":[]}`, wantStatus: http.StatusNoContent, wantHandoffs: []SupervisorHandoff{}},
-		{name: "exact handoff UUIDs", body: `{"confirm":true,"supervisor_handoffs":[{"circle_id":"11111111-1111-4111-8111-111111111111","supervisor_user_id":"22222222-2222-4222-8222-222222222222"}]}`, wantStatus: http.StatusNoContent, wantHandoffs: []SupervisorHandoff{{CircleID: circleID, SupervisorUserID: supervisorID}}},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			store := &accountDeletionStoreStub{uid: "firebase-manager"}
-			admin := &accountAdminStub{}
-			deletion := NewAccountDeletionService(store, admin)
-			deletion.nowFn = func() time.Time { return now }
-			h := NewHandler(nil)
-			h.SetAccountDeletionService(deletion)
-			r := newAuthHandlerRequest(http.MethodDelete, "/auth/me", tc.body)
-			if !tc.noPrincipal {
-				principal := AuthPrincipal{UserID: "manager", AuthTime: now}
-				if !tc.authTime.IsZero() {
-					principal.AuthTime = tc.authTime
-				}
-				r = r.WithContext(WithPrincipal(r.Context(), principal))
-			}
-			w := httptest.NewRecorder()
-			h.DeleteManagerMe(w, r)
-			if w.Code != tc.wantStatus {
-				t.Fatalf("status=%d want=%d body=%s", w.Code, tc.wantStatus, w.Body.String())
-			}
-			if tc.wantHandoffs == nil {
-				if len(store.closed) != 0 || len(admin.uids) != 0 {
-					t.Fatalf("invalid request reached closure: closed=%v Firebase calls=%v", store.closed, admin.uids)
-				}
-				return
-			}
-			if len(store.closed) != 1 || store.closed[0] != "manager" || len(admin.uids) != 1 {
-				t.Fatalf("valid request did not close authenticated account: closed=%v Firebase calls=%v", store.closed, admin.uids)
-			}
-			if store.managerHandoffs == nil || !slices.Equal(store.managerHandoffs, tc.wantHandoffs) {
-				t.Fatalf("handoffs=%v want=%v", store.managerHandoffs, tc.wantHandoffs)
-			}
-		})
-	}
-}
-
-func TestStudentDeletionRouteRejectsManagerHandoffBody(t *testing.T) {
-	store := &accountDeletionStoreStub{uid: "firebase-user"}
-	admin := &accountAdminStub{}
-	h := NewHandler(nil)
-	h.SetAccountDeletionService(NewAccountDeletionService(store, admin))
-	r := newAuthHandlerRequest(http.MethodDelete, "/auth/me", `{"confirm":true,"supervisor_handoffs":[]}`)
-	r = r.WithContext(WithPrincipal(r.Context(), AuthPrincipal{UserID: "local-user", AuthTime: time.Now().UTC()}))
-	w := httptest.NewRecorder()
-	h.DeleteMe(w, r)
-	if w.Code != http.StatusBadRequest || len(store.closed) != 0 || len(admin.uids) != 0 {
-		t.Fatalf("student handler accepted handoffs: status=%d closed=%v Firebase calls=%v", w.Code, store.closed, admin.uids)
-	}
-}
-
-func TestDeleteMeTombstoneRaceReturnsUnauthorized(t *testing.T) {
-	h := NewHandler(nil)
-	h.SetAccountDeletionService(NewAccountDeletionService(
-		&accountDeletionStoreStub{closeErr: ErrAccountDeleted}, &accountAdminStub{}))
-	r := newAuthHandlerRequest(http.MethodDelete, "/auth/me", `{"confirm":true}`)
-	r = r.WithContext(WithPrincipal(r.Context(), AuthPrincipal{UserID: "local-user", AuthTime: time.Now().UTC()}))
-	w := httptest.NewRecorder()
-	h.DeleteMe(w, r)
-	if w.Code != http.StatusUnauthorized || decodeAuthErrorEnvelope(t, w).Error.Code != httpconst.ErrorCodeUnauthorized {
-		t.Fatalf("tombstone race: status=%d body=%s", w.Code, w.Body.String())
-	}
-}
-
-func TestDeleteMePendingLogsRequestAndStage(t *testing.T) {
-	var logs bytes.Buffer
-	h := NewHandler(nil)
-	h.SetLogger(slog.New(slog.NewJSONHandler(&logs, nil)))
-	h.SetAccountDeletionService(NewAccountDeletionService(
-		&accountDeletionStoreStub{uid: "firebase-user"},
-		&accountAdminStub{err: errors.New("Firebase unavailable")},
-	))
-	r := newAuthHandlerRequest(http.MethodDelete, "/auth/me", `{"confirm":true}`)
-	ctx := context.WithValue(r.Context(), phttp.RequestIDContextKey{}, "request-123")
-	r = r.WithContext(WithPrincipal(ctx, AuthPrincipal{UserID: "local-user", AuthTime: time.Now().UTC()}))
-	w := httptest.NewRecorder()
-	h.DeleteMe(w, r)
-	if w.Code != http.StatusAccepted || !strings.Contains(logs.String(), `"request_id":"request-123"`) || !strings.Contains(logs.String(), `"stage":"firebase_identity_removal"`) {
-		t.Fatalf("pending outcome missing correlated stage log: status=%d logs=%s", w.Code, logs.String())
 	}
 }
 

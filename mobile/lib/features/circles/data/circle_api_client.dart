@@ -236,6 +236,54 @@ class CircleInvitation {
       );
 }
 
+/// [unavailable] is an unexpired request that can no longer be accepted.
+enum OwnershipTransferState {
+  pending,
+  accepted,
+  refused,
+  cancelled,
+  expired,
+  unavailable,
+}
+
+/// A request to take over a circle.
+class OwnershipTransfer {
+  const OwnershipTransfer({
+    required this.id,
+    required this.circleId,
+    required this.circleName,
+    required this.fromUserId,
+    required this.fromDisplayName,
+    required this.toUserId,
+    required this.toDisplayName,
+    required this.state,
+    required this.expiresAt,
+  });
+
+  final String id;
+  final String circleId;
+  final String circleName;
+  final String fromUserId;
+  final String fromDisplayName;
+  final String toUserId;
+  final String toDisplayName;
+  final OwnershipTransferState state;
+  final DateTime expiresAt;
+
+  factory OwnershipTransfer.fromJson(Map<String, dynamic> json) =>
+      OwnershipTransfer(
+        id: json['id'] as String,
+        circleId: json['circle_id'] as String,
+        circleName: json['circle_name'] as String,
+        fromUserId: json['from_user_id'] as String,
+        fromDisplayName: json['from_display_name'] as String,
+        toUserId: json['to_user_id'] as String,
+        toDisplayName: json['to_display_name'] as String,
+        state: OwnershipTransferState.values.byName(json['state'] as String),
+        expiresAt: DateTime.parse(json['expires_at'] as String),
+      );
+}
+
 class CircleApiClient {
   CircleApiClient(this._dio);
 
@@ -423,6 +471,56 @@ class CircleApiClient {
   }) =>
       _dio.delete<void>(
         '/circles/$circleId/invitations/$invitationId',
+        options: Options(headers: _authHeaders(firebaseIdToken, sessionId)),
+      );
+
+  Future<OwnershipTransfer> createOwnershipTransfer({
+    required String firebaseIdToken,
+    required String sessionId,
+    required String circleId,
+    required String recipientUserId,
+  }) async {
+    final response = await _dio.post<Map<String, dynamic>>(
+      '/circles/$circleId/ownership-transfer',
+      data: {'recipient_user_id': recipientUserId},
+      options: Options(headers: _authHeaders(firebaseIdToken, sessionId)),
+    );
+    return OwnershipTransfer.fromJson(response.data!);
+  }
+
+  Future<void> cancelOwnershipTransfer({
+    required String firebaseIdToken,
+    required String sessionId,
+    required String circleId,
+  }) =>
+      _dio.delete<void>(
+        '/circles/$circleId/ownership-transfer',
+        options: Options(headers: _authHeaders(firebaseIdToken, sessionId)),
+      );
+
+  /// Requests waiting for my answer, newest first.
+  Future<List<OwnershipTransfer>> listMyOwnershipTransfers({
+    required String firebaseIdToken,
+    required String sessionId,
+  }) async {
+    final response = await _dio.get<List<dynamic>>(
+      '/users/me/ownership-transfers',
+      options: Options(headers: _authHeaders(firebaseIdToken, sessionId)),
+    );
+    return response.data!
+        .cast<Map<String, dynamic>>()
+        .map(OwnershipTransfer.fromJson)
+        .toList(growable: false);
+  }
+
+  Future<void> answerOwnershipTransfer({
+    required String firebaseIdToken,
+    required String sessionId,
+    required String transferId,
+    required bool accepts,
+  }) =>
+      _dio.post<void>(
+        '/ownership-transfers/$transferId/${accepts ? 'accept' : 'refuse'}',
         options: Options(headers: _authHeaders(firebaseIdToken, sessionId)),
       );
 

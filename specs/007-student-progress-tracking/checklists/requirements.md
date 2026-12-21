@@ -32,3 +32,7 @@
 - `FEATURES.md` defines attended as `present`, while the older F-007 design includes `late` in an attendance view. F-006 must settle the classification and denominator before metrics are planned.
 - The older design's proposed `surah_id`, `updated_at`, unique queue-entry progress record, nullable five-grade scale, and completion write already exist in migration `000017` and F-003. Do not generate duplicate migrations.
 - The OpenAPI file already advertises the seven F-007 progress read endpoints, but the current backend router has no matching routes. Reconcile contract behavior with the approved spec before treating those declarations as delivered.
+
+## Superseding clarification note — 2026-12-19
+
+The earlier denominator and attention-flag notes above are historical. The 2026-12-19 spec clarifications define the attendance denominator, excuse decision and notification responsibilities, and attention-count transitions; they also constrain automatic former-teacher access. See [progress.md](progress.md) for the current pre-plan review and remaining gaps. The old unchecked readiness items are preserved as historical checklist state and are not a current readiness determination. F-003 persistence and existing OpenAPI declarations still require reconciliation during planning; endpoint declarations alone are not delivery evidence.

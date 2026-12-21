@@ -231,6 +231,13 @@ func admitIfCapacity(ctx context.Context, q querier, sess Session, userID string
 	return updated, nil
 }
 
+func refreshAdmission(ctx context.Context, q querier, sessionID, userID string) error {
+	if _, err := q.Exec(ctx, refreshAdmissionQuery, sessionID, userID); err != nil {
+		return fmt.Errorf("refresh admission: %w", err)
+	}
+	return nil
+}
+
 // CreateAdHocSession persists a new F-005 ad-hoc session in scheduled status
 // with scheduled_at NULL (FR-002). Circle membership authorization is a
 // service-layer concern.
@@ -405,7 +412,7 @@ func (r *Repository) startSessionWithConnectionInTx(ctx context.Context, q queri
 		return Session{}, MediaConnection{}, fmt.Errorf("start session with connection: %w", err)
 	}
 	if facts.currentlyPresent() {
-		return started, connection, nil
+		return started, connection, refreshAdmission(ctx, q, sessionID, userID)
 	}
 	started, err = admitIfCapacity(ctx, q, started, userID, facts)
 	if err != nil {
@@ -469,33 +476,40 @@ func (r *Repository) EndSession(ctx context.Context, sessionID string, reason En
 		if err := lockSessionAdvisory(ctx, q, sessionID); err != nil {
 			return err
 		}
-		s, err := scanSession(q.QueryRow(ctx, endSessionQuery, sessionID, string(reason)))
-		if errors.Is(err, pgx.ErrNoRows) {
-			return sessionStateError(ctx, q, sessionID, "end session")
-		}
-		if err != nil {
-			return fmt.Errorf("end session: %w", err)
-		}
-		if err := r.projectSessionEnded(ctx, q, s); err != nil {
-			return err
-		}
-		if _, err := q.Exec(ctx, clearSessionPresenceQuery, sessionID); err != nil {
-			return fmt.Errorf("end session: clear presence: %w", err)
-		}
-		if r.attendance != nil {
-			tx, err := attendanceTransaction(q)
-			if err != nil {
-				return err
-			}
-			if err := r.attendance.FinalizeSession(ctx, tx, sessionID); err != nil {
-				return fmt.Errorf("end session: finalize attendance: %w", err)
-			}
-		}
-		ended = s
-		return nil
+		var err error
+		ended, err = r.endSessionInTx(ctx, q, sessionID, reason)
+		return err
 	})
 	if err != nil {
 		return Session{}, err
+	}
+	return ended, nil
+}
+
+// endSessionInTx is the single durable ending shared by manual and automatic
+// endings. The caller holds the session advisory lock.
+func (r *Repository) endSessionInTx(ctx context.Context, q querier, sessionID string, reason EndReason) (Session, error) {
+	ended, err := scanSession(q.QueryRow(ctx, endSessionQuery, sessionID, string(reason)))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Session{}, sessionStateError(ctx, q, sessionID, "end session")
+	}
+	if err != nil {
+		return Session{}, fmt.Errorf("end session: %w", err)
+	}
+	if err := r.projectSessionEnded(ctx, q, ended); err != nil {
+		return Session{}, err
+	}
+	if _, err := q.Exec(ctx, clearSessionPresenceQuery, sessionID); err != nil {
+		return Session{}, fmt.Errorf("end session: clear presence: %w", err)
+	}
+	if r.attendance != nil {
+		tx, err := attendanceTransaction(q)
+		if err != nil {
+			return Session{}, err
+		}
+		if err := r.attendance.FinalizeSession(ctx, tx, sessionID); err != nil {
+			return Session{}, fmt.Errorf("end session: finalize attendance: %w", err)
+		}
 	}
 	return ended, nil
 }
@@ -614,7 +628,7 @@ func (r *Repository) JoinSessionWithConnection(ctx context.Context, sessionID, u
 		}
 		if facts.currentlyPresent() {
 			joined = sess
-			return nil
+			return refreshAdmission(ctx, q, sessionID, userID)
 		}
 		joined, err = admitIfCapacity(ctx, q, sess, userID, facts)
 		if err != nil {
@@ -700,22 +714,27 @@ func (r *Repository) LeaveSession(ctx context.Context, sessionID, userID string)
 		if err != nil {
 			return fmt.Errorf("leave session: lock session: %w", err)
 		}
-		tag, err := q.Exec(ctx, markPresenceLeftQuery, sessionID, userID)
-		if err != nil {
-			return fmt.Errorf("leave session: mark presence left: %w", err)
-		}
-		if tag.RowsAffected() == 0 {
-			left = sess
-			return nil
-		}
-		left, err = scanSession(q.QueryRow(ctx, decrementParticipantCountQuery, sessionID))
-		if err != nil {
-			return fmt.Errorf("leave session: decrement count: %w", err)
-		}
-		return nil
+		left, err = leaveSessionInTx(ctx, q, sess, userID)
+		return err
 	})
 	if err != nil {
 		return Session{}, err
+	}
+	return left, nil
+}
+
+// leaveSessionInTx records one departure under the caller's session row lock.
+func leaveSessionInTx(ctx context.Context, q querier, sess Session, userID string) (Session, error) {
+	tag, err := q.Exec(ctx, markPresenceLeftQuery, sess.ID, userID)
+	if err != nil {
+		return Session{}, fmt.Errorf("leave session: mark presence left: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return sess, nil
+	}
+	left, err := scanSession(q.QueryRow(ctx, decrementParticipantCountQuery, sess.ID))
+	if err != nil {
+		return Session{}, fmt.Errorf("leave session: decrement count: %w", err)
 	}
 	return left, nil
 }

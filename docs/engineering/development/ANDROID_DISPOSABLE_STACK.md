@@ -21,7 +21,7 @@ user; do not change its repository permissions or copy it into an image.
 $ErrorActionPreference = 'Stop'
 $repo = (Get-Location).Path
 $adb = "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe"
-$serial = 'emulator-5556' # select the one healthy emulator for this run
+$serial = 'emulator-5554' # select the one healthy emulator for this run
 $migrate = (Get-Command migrate.exe -ErrorAction Stop).Source
 $serviceAccount = Join-Path $repo '.firebase\service-account.json'
 $mobileConfig = Join-Path $repo 'mobile\android\app\google-services.json'

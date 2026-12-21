@@ -125,13 +125,6 @@ func TestAuthMiddleware_RevocationUnavailableRejectsProvisioning(t *testing.T) {
 			path: "/auth/register",
 		},
 		{
-			name: "backend session creation",
-			wrap: func(mw *AuthMiddleware, next http.Handler) http.Handler {
-				return mw.RequireRevocationCheckedBearer(next)
-			},
-			path: "/auth/sessions",
-		},
-		{
 			name: "account deletion with backend session",
 			wrap: func(mw *AuthMiddleware, next http.Handler) http.Handler {
 				return mw.RequireRevocationChecked(next)
@@ -156,57 +149,6 @@ func TestAuthMiddleware_RevocationUnavailableRejectsProvisioning(t *testing.T) {
 			}
 		})
 	}
-}
-
-func TestAuthMiddleware_RequireBearer_ResolvesExistingUser(t *testing.T) {
-	verifier := &stubVerifier{token: testValidToken, decoded: testDecodedToken}
-	repo := &stubSessionRepo{userID: testLocalUserID}
-	svc := auth.NewSessionService(30 * 24 * time.Hour)
-	mw := NewAuthMiddleware(verifier, svc, repo)
-
-	okHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		principal, ok := CurrentPrincipal(r.Context())
-		if !ok {
-			t.Error("expected principal in context")
-		}
-		if principal.UserID != testLocalUserID {
-			t.Errorf("local user id: got %q, want %q", principal.UserID, testLocalUserID)
-		}
-		if principal.FirebaseUID != testFirebaseUID {
-			t.Errorf("firebase uid: got %q, want %q", principal.FirebaseUID, testFirebaseUID)
-		}
-		w.WriteHeader(http.StatusOK)
-	})
-
-	protected := mw.RequireBearer(okHandler)
-
-	t.Run("existing local user is resolved", func(t *testing.T) {
-		req := httptest.NewRequest(http.MethodPost, "/auth/sessions", nil)
-		req.Header.Set(httpconst.HeaderAuthorization, "Bearer "+testValidToken)
-
-		rec := httptest.NewRecorder()
-		protected.ServeHTTP(rec, req)
-
-		if rec.Code != http.StatusOK {
-			t.Fatalf("status: got %d, want %d", rec.Code, http.StatusOK)
-		}
-	})
-
-	t.Run("unknown firebase uid is rejected", func(t *testing.T) {
-		repo.userID = testLocalUserID
-		repo.rejectFirebaseUID = true
-		defer func() { repo.rejectFirebaseUID = false }()
-
-		req := httptest.NewRequest(http.MethodPost, "/auth/sessions", nil)
-		req.Header.Set(httpconst.HeaderAuthorization, "Bearer "+testValidToken)
-
-		rec := httptest.NewRecorder()
-		protected.ServeHTTP(rec, req)
-
-		if rec.Code != http.StatusUnauthorized {
-			t.Fatalf("status: got %d, want %d", rec.Code, http.StatusUnauthorized)
-		}
-	})
 }
 
 func TestAuthMiddleware_SetMetrics_RecordsRejectionsAndRequests(t *testing.T) {

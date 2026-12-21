@@ -67,6 +67,27 @@ void main() {
     });
   });
 
+  test('sends the answer to an opt-out request', () async {
+    final requests = <RequestOptions>[];
+    final client = QueueApiClient(Dio()
+      ..httpClientAdapter = _QueueAdapter(requests, [_QueuedResponse.ok({})]));
+
+    await client.decideOptOut(
+      token: _token,
+      sessionId: _backendSessionId,
+      liveSessionId: _liveSessionId,
+      requestId: 'request-1',
+      decision: 'declined',
+      expectedEntryVersion: 3,
+    );
+
+    expect(requests.single.method, 'POST');
+    expect(requests.single.path,
+        '/sessions/$_liveSessionId/queue/opt-out-requests/request-1/decision');
+    expect(requests.single.data,
+        {'decision': 'declined', 'expected_entry_version': 3});
+  });
+
   group('QueueApiClient', () {
     test('sends atomic completion and audited correction payloads', () async {
       final requests = <RequestOptions>[];
@@ -134,6 +155,67 @@ void main() {
       });
     });
 
+    test('a range across Surahs is sent and read at both ends', () async {
+      const long = (surahId: 78, fromAyah: 1, toSurahId: 114, toAyah: 6);
+      const recited = (surahId: 78, fromAyah: 1, toSurahId: 79, toAyah: 20);
+      final requests = <RequestOptions>[];
+      final longState = {
+        ..._queueStateJson(),
+        'surah_id': 78,
+        'from_ayah': 1,
+        'to_surah_id': 114,
+        'to_ayah': 6,
+      };
+      final client = QueueApiClient(
+        Dio()
+          ..httpClientAdapter = _QueueAdapter(requests, [
+            for (var i = 0; i < 3; i++) _QueuedResponse.ok(longState),
+          ]),
+      );
+
+      final state = await client.prepareRound(
+        token: _token,
+        sessionId: _backendSessionId,
+        liveSessionId: _liveSessionId,
+        roundType: 'revision',
+        range: long,
+        gradingRequired: true,
+      );
+      await client.reset(
+        token: _token,
+        sessionId: _backendSessionId,
+        liveSessionId: _liveSessionId,
+        roundType: 'revision',
+        range: long,
+        gradingRequired: true,
+        expectedVersion: 4,
+      );
+      await client.completeEntry(
+        token: _token,
+        sessionId: _backendSessionId,
+        liveSessionId: _liveSessionId,
+        entryId: _entryId,
+        expectedEntryVersion: 3,
+        recitedRange: recited,
+      );
+
+      expect(state.range, long);
+      for (final request in requests.take(2)) {
+        expect(request.data, containsPair('to_surah_id', 114));
+        expect(request.data, containsPair('to_ayah', 6));
+      }
+      expect(requests.last.data, {
+        'status': 'completed',
+        'expected_entry_version': 3,
+        'recited_range': {
+          'surah_id': 78,
+          'from_ayah': 1,
+          'to_surah_id': 79,
+          'to_ayah': 20,
+        },
+      });
+    });
+
     test('manager commands send documented payloads and idempotency keys',
         () async {
       final requests = <RequestOptions>[];
@@ -158,9 +240,7 @@ void main() {
         sessionId: _backendSessionId,
         liveSessionId: _liveSessionId,
         roundType: 'revision',
-        surahId: 2,
-        fromAyah: 1,
-        toAyah: 5,
+        range: (surahId: 2, fromAyah: 1, toSurahId: 2, toAyah: 5),
         gradingRequired: true,
         studentOrder: const ['student-1', 'student-2'],
         idempotencyKey: 'prepare-retry',
@@ -203,9 +283,7 @@ void main() {
         sessionId: _backendSessionId,
         liveSessionId: _liveSessionId,
         roundType: 'new_memorization',
-        surahId: 1,
-        fromAyah: 1,
-        toAyah: 7,
+        range: (surahId: 1, fromAyah: 1, toSurahId: 1, toAyah: 7),
         gradingRequired: false,
         expectedVersion: 4,
         idempotencyKey: 'reset-retry',
@@ -314,9 +392,7 @@ void main() {
               sessionId: _backendSessionId,
               liveSessionId: _liveSessionId,
               roundType: 'revision',
-              surahId: 1,
-              fromAyah: 1,
-              toAyah: 8,
+              range: (surahId: 1, fromAyah: 1, toSurahId: 1, toAyah: 8),
               gradingRequired: false,
               idempotencyKey: 'validation-retry',
             );

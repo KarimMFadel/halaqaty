@@ -24,7 +24,7 @@ Halaqaty replaces all of that with a single, purpose-built application designed 
 | 🕌 **Circle Management** | Create circles, invite students with codes/links, assign supervisors |
 | 🎙️ **Recitation Queue System** | The killer feature — ordered queue for live sessions with per-round tracking |
 | 💬 **Real-time Chat** | Group and private messages with voice notes, files, and pinning |
-| 🎙️ **Live Sessions** | No-time-limit audio-only sessions via LiveKit (WebRTC), optimized for Quran recitation quality (video post-MVP behind feature flag) |
+| 🎙️ **Live Sessions** | Audio-only sessions of up to 4 hours via LiveKit (WebRTC), optimized for Quran recitation quality (video post-MVP behind feature flag) |
 | 📅 **Schedule & Calendar** | Recurring schedules, one-off planned sessions, local-time calendars, and attendance tracking |
 | 📊 **Progress Tracking** | Session-level memorization logs with grades, followed by the approved Phase 3 Quran map and analytics work |
 | 🔔 **Smart Notifications** | FCM push + in-app real-time notifications |
@@ -55,10 +55,10 @@ The queue can be **reset and reused multiple times** in a single session — for
 | **Backend** | Go (Golang) | High performance, excellent concurrency for WebSocket/chat |
 | **Database** | PostgreSQL | Robust relational data, JSONB for flexible fields |
 | **Real-time Chat** | WebSocket (native Go) | Low latency, full control |
-| **Audio Sessions** | LiveKit (WebRTC, self-hosted) | Open-source, no time limits, Quran audio optimization (video feature-flagged post-MVP) |
+| **Audio Sessions** | LiveKit (WebRTC, self-hosted) | Open-source, self-hosted, Quran audio optimization (video feature-flagged post-MVP) |
 | **File Storage** | MinIO (S3-compatible, self-hosted) | Cost-effective, self-hosted, no vendor lock-in |
 | **Push Notifications** | Firebase Cloud Messaging (FCM) | Industry standard, cross-platform |
-| **Auth** | Firebase Auth | Email/password, Google, and Apple sign-in; phone is supplementary verification only |
+| **Auth** | Firebase Auth | Email/password sign-in; Google and Apple are planned; phone is supplementary verification only |
 | **Deployment** | Docker Compose on Hetzner CX22 | Start cheap (~$8/mo), single-server MVP; no Kubernetes in MVP ([ADR-014](docs/engineering/architecture/adr/ADR-014-mvp-deployment.md)) |
 
 ---
@@ -98,12 +98,11 @@ halaqaty/
     │   ├── system-design/          ← Runtime lifecycle flows (queue, session, WebSocket)
     │   ├── api-docs/               ← API auth flow and endpoint quick-reference index
     │   └── guides/                 ← Troubleshooting runbooks and common dev tasks
-    ├── management/                 ← Business & product strategy
-    │   ├── product/                ← PRD, FEATURES, JOURNEY, ROLES, MVP_DECISION_REGISTER
-    │   ├── planning/               ← Master project plan
-    │   ├── business/               ← Market analysis & competitor research
-    │   └── arabic/                 ← Arabic business/product docs + bilingual sync guide
-    └── plan_review/                ← Historical plan reviews & enhancement tracker
+    └── management/                 ← Business & product strategy
+        ├── product/                ← PRD, FEATURES, JOURNEY, ROLES, MVP_DECISION_REGISTER
+        ├── planning/               ← Master project plan
+        ├── business/               ← Market analysis & competitor research
+        └── arabic/                 ← Arabic business/product docs + bilingual sync guide
 ```
 
 > **Live contents:** this tree shows the stable top-level structure only. Each subdirectory's `README.md` (where present) holds the authoritative file-level index for that area. Run `Get-ChildItem -Recurse <dir>` (PowerShell) or `ls -R <dir>` (bash) for the current filesystem snapshot — the hand-maintained list below the directory level is intentionally omitted to avoid drift.

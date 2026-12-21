@@ -36,6 +36,10 @@ While F-007 is postponed, opening a `grade_posted` notice marks it read but perf
 
 The manager must explicitly name one active supervisor per owned active circle in the deletion request. Validate the complete selection inside the closure transaction before archive, account closure, and mandatory notice intent insertion. Existing supervisor memberships alone do not identify the designated person when several are active. No automatic selection or ownership transfer occurs; manager deletion remains disabled pending operational evidence and the required security review.
 
+### Amendment 2026-12-20: circle transfer replaces supervisor selection
+
+Karim replaced the supervisor selection above with an accepted ownership transfer or archiving for each owned active circle (OQ-006). The design is in [ADR-035](ADR-035-account-closure-states-and-circle-transfer.md) (accepted). It is not implemented.
+
 ### Amendment 2026-12-02: independent security review for manager deletion
 
 Karim explicitly replaced his personal manual review for this F-008 scope with documented independent attack/security-agent review. The review must cover transaction boundaries, complete supervisor validation, atomic notice durability, preference and quiet-hours behavior, post-commit FCM failure, and no automatic ownership transfer. It is a gate only when evidenced; it does not permit activation before the operational gate and any separate release authorization/requirements are met.

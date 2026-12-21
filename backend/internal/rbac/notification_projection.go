@@ -2,6 +2,7 @@ package rbac
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -146,6 +147,67 @@ func (r *Repository) ProjectCircleInvitation(ctx context.Context, invitation Cir
 		return fmt.Errorf("project circle invitation notification: %w", err)
 	}
 	return nil
+}
+
+// ProjectOwnershipTransferRequested tells the recipient about a request.
+func (r *Repository) ProjectOwnershipTransferRequested(ctx context.Context, transfer OwnershipTransfer) error {
+	return r.projectOwnershipTransfer(ctx, transfer, transfer.ToUserID, notifications.CreateInput{
+		Type:  notifications.EventOwnershipTransferRequested,
+		Title: "New circle request",
+		Body:  "Open it to read and answer.",
+	})
+}
+
+// ProjectOwnershipTransferDecided tells the sender that there is an answer. The
+// text is the same for an acceptance and a refusal (FR-039).
+func (r *Repository) ProjectOwnershipTransferDecided(ctx context.Context, transfer OwnershipTransfer) error {
+	return r.projectOwnershipTransfer(ctx, transfer, transfer.FromUserID, notifications.CreateInput{
+		Type:  notifications.EventOwnershipTransferDecided,
+		Title: "Answer to your request",
+		Body:  "Open it for details.",
+	})
+}
+
+func (r *Repository) projectOwnershipTransfer(ctx context.Context, transfer OwnershipTransfer, recipientID string, input notifications.CreateInput) error {
+	if r.notifications == nil {
+		return nil
+	}
+	tx, ok := r.q.(pgx.Tx)
+	if !ok {
+		return fmt.Errorf("project %s notification: requires a source transaction", input.Type)
+	}
+	transferID, err := uuid.Parse(transfer.ID)
+	if err != nil {
+		return fmt.Errorf("project %s notification: parse transfer id: %w", input.Type, err)
+	}
+	if input.RecipientID, err = uuid.Parse(recipientID); err != nil {
+		return fmt.Errorf("project %s notification: parse recipient id: %w", input.Type, err)
+	}
+	now := time.Now().UTC()
+	input.SourceEventID = string(input.Type) + ":" + transfer.ID
+	input.SourceRef = notifications.SourceRef{Type: notifications.SourceOwnershipTransfer, ID: transferID}
+	input.CreatedAt = &now
+	input.PushExpiresAt = now.Add(circleLifecycleNotificationTTL)
+	if _, _, err := notifications.CreateInTx(ctx, tx, input); err != nil {
+		return fmt.Errorf("project %s notification: %w", input.Type, err)
+	}
+	return nil
+}
+
+// OwnershipTransferEligibilityRecheck reports whether a request may still be
+// answered by the recipient of its notice.
+func (r *Repository) OwnershipTransferEligibilityRecheck(ctx context.Context, intent notifications.DispatchIntent) (bool, error) {
+	if intent.SourceRef.Type != notifications.SourceOwnershipTransfer {
+		return false, nil
+	}
+	transfer, err := r.FindOwnershipTransfer(ctx, intent.SourceRef.ID.String())
+	if errors.Is(err, ErrTransferNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("check ownership transfer notification eligibility: %w", err)
+	}
+	return transfer.State == transferPending && transfer.ToUserID == intent.UserID.String(), nil
 }
 
 func scanCircleNotificationRecipients(rows pgx.Rows) ([]uuid.UUID, error) {

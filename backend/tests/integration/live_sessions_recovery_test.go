@@ -60,8 +60,8 @@ func (g *recoveryIntegrationGateway) IssueConnection(_ context.Context, _ sessio
 func (g *recoveryIntegrationGateway) MuteParticipant(context.Context, sessions.MediaRoomRef, string) error {
 	return nil
 }
-func (g *recoveryIntegrationGateway) UnmuteParticipant(context.Context, sessions.MediaRoomRef, string) error {
-	return nil
+func (g *recoveryIntegrationGateway) ListParticipants(context.Context, sessions.MediaRoomRef) ([]string, error) {
+	return nil, nil
 }
 func (g *recoveryIntegrationGateway) MuteAll(context.Context, sessions.MediaRoomRef) error {
 	return nil

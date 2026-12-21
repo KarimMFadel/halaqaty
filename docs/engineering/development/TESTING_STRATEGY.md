@@ -100,6 +100,9 @@ The `openapi.yaml` spec is the contract. After any handler change:
 
 ## Flutter (Mobile) Tests
 
+The scenarios, the test that covers each one, the known gaps, and the device
+matrix are in [MOBILE_TEST_SCENARIOS.md](MOBILE_TEST_SCENARIOS.md).
+
 ### Unit Tests (Dart)
 
 **Tool:** `flutter test`

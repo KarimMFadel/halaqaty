@@ -240,6 +240,11 @@ func (p *RealtimeOutboxProjector) ProjectAndDeliver(ctx context.Context, event O
 	switch event.EventType {
 	case realtime.EventQueueOptOutRequested:
 		err = p.deliverToRecipients(ctx, topic, event.SessionID, envelope, isManagerViewer)
+	case realtime.EventQueueOptOutDeclined:
+		studentID := metadataString(metadata, "student_id")
+		err = p.deliverToRecipients(ctx, topic, event.SessionID, envelope, func(viewer Viewer, _ GradeVisibility) bool {
+			return viewer.IsManager || viewer.UserID == studentID
+		})
 	case realtime.EventQueueGradeSubmitted:
 		err = p.deliverGradeSubmitted(ctx, topic, event, state, envelope)
 	case realtime.EventQueueReordered:
@@ -265,17 +270,12 @@ func (p *RealtimeOutboxProjector) eventPayload(ctx context.Context, event Outbox
 	base := map[string]any{"session_id": event.SessionID, "round_id": event.RoundID, "version": event.RoundVersion}
 	switch event.EventType {
 	case realtime.EventQueueRoundStarted:
-		name, err := p.repo.SurahName(ctx, round.SurahID)
-		if err != nil {
+		if err := p.addRange(ctx, base, round.quranRange()); err != nil {
 			return nil, err
 		}
 		base["round_number"] = round.RoundNumber
 		base["round_type"] = round.Type
 		base["lifecycle"] = round.Lifecycle
-		base["surah_id"] = round.SurahID
-		base["surah_name"] = name
-		base["from_ayah"] = round.FromAyah
-		base["to_ayah"] = round.ToAyah
 		base["grading_required"] = round.GradingRequired
 	case realtime.EventQueueReordered:
 		kind := metadataString(metadata, "order_kind")
@@ -314,7 +314,7 @@ func (p *RealtimeOutboxProjector) eventPayload(ctx context.Context, event Outbox
 	case realtime.EventQueueRoundFinalized:
 		base["round_id"] = event.RoundID
 		base["reason"] = metadataString(metadata, "reason")
-	case realtime.EventQueueOptOutRequested:
+	case realtime.EventQueueOptOutRequested, realtime.EventQueueOptOutDeclined:
 		base["request_id"] = stringOrEmpty(event.ResourceID)
 		base["queue_entry_id"] = metadataString(metadata, "queue_entry_id")
 		base["student_id"] = metadataString(metadata, "student_id")
@@ -322,6 +322,25 @@ func (p *RealtimeOutboxProjector) eventPayload(ctx context.Context, event Outbox
 		return nil, errors.New("unsupported queue event")
 	}
 	return base, nil
+}
+
+// addRange names the end Surah only when the range ends in another Surah.
+func (p *RealtimeOutboxProjector) addRange(ctx context.Context, payload map[string]any, quranRange QuranRange) error {
+	start, err := p.repo.SurahNames(ctx, quranRange.SurahID)
+	if err != nil {
+		return err
+	}
+	payload["surah_id"], payload["surah_name"] = quranRange.SurahID, start.Transliterated
+	payload["from_ayah"], payload["to_ayah"] = quranRange.FromAyah, quranRange.ToAyah
+	if quranRange.ToSurahID == nil {
+		return nil
+	}
+	end, err := p.repo.SurahNames(ctx, *quranRange.ToSurahID)
+	if err != nil {
+		return err
+	}
+	payload["to_surah_id"], payload["to_surah_name"] = *quranRange.ToSurahID, end.Transliterated
+	return nil
 }
 
 func stringOrEmpty(value *string) string {
@@ -437,7 +456,7 @@ func (p *RealtimeOutboxProjector) deliverCapturedPrompts(ctx context.Context, to
 			}
 			input := queueTurnNoticeInput(id, fact.EventType, recipient, session, fact.SourceEventAt)
 			input.SuppressPush = !eligible
-			if _, _, err := p.notifications.Create(ctx, input); err != nil {
+			if err := p.notifyOpenAccount(ctx, input); err != nil {
 				return fmt.Errorf("create captured queue notification: %w", err)
 			}
 		}
@@ -445,12 +464,10 @@ func (p *RealtimeOutboxProjector) deliverCapturedPrompts(ctx context.Context, to
 		if fact.EventType == realtime.EventQueueNextSoon {
 			payload["position"] = fact.Position
 		} else {
-			name, err := p.repo.SurahName(ctx, fact.SurahID)
-			if err != nil {
+			payload["round_type"] = fact.RoundType
+			if err := p.addRange(ctx, payload, fact.quranRange()); err != nil {
 				return err
 			}
-			payload["round_type"], payload["surah_id"], payload["surah_name"] = fact.RoundType, fact.SurahID, name
-			payload["from_ayah"], payload["to_ayah"] = fact.FromAyah, fact.ToAyah
 		}
 		envelope := realtimeEnvelope(fact.EventType, id, payload)
 		envelope["occurred_at"] = fact.SourceEventAt.Format(time.RFC3339Nano)
@@ -478,10 +495,21 @@ func (p *RealtimeOutboxProjector) projectGradeNotification(ctx context.Context, 
 		return fmt.Errorf("load grade notification source reference: %w", err)
 	}
 	input := gradePostedNoticeInput(event.EventID, studentID, progressID, time.Now().UTC())
-	if _, _, err := p.notifications.Create(ctx, input); err != nil {
+	if err := p.notifyOpenAccount(ctx, input); err != nil {
 		return fmt.Errorf("create grade notification: %w", err)
 	}
 	return nil
+}
+
+// notifyOpenAccount stores a notice unless the recipient closed their account
+// after the event.
+func (p *RealtimeOutboxProjector) notifyOpenAccount(ctx context.Context, input notifications.CreateInput) error {
+	open, err := p.repo.AccountOpen(ctx, input.RecipientID)
+	if err != nil || !open {
+		return err
+	}
+	_, _, err = p.notifications.Create(ctx, input)
+	return err
 }
 
 func queueTurnNoticeInput(sourceEventID, eventType string, recipientID, sessionID uuid.UUID, now time.Time) notifications.CreateInput {
@@ -503,7 +531,7 @@ func gradePostedNoticeInput(sourceEventID string, studentID, progressID uuid.UUI
 func isQueueEvent(eventType string) bool {
 	switch eventType {
 	case realtime.EventQueueRoundStarted, realtime.EventQueueReordered, realtime.EventQueueAdvanced,
-		realtime.EventQueueEntryUpdated, realtime.EventQueuePolicyChanged, realtime.EventQueueOptOutRequested,
+		realtime.EventQueueEntryUpdated, realtime.EventQueuePolicyChanged, realtime.EventQueueOptOutRequested, realtime.EventQueueOptOutDeclined,
 		realtime.EventQueueGradeSubmitted, realtime.EventQueueRoundFinalized:
 		return true
 	default:

@@ -21,6 +21,7 @@ import 'package:halaqaty_mobile/features/sessions/data/session_api_client.dart';
 import 'package:integration_test/integration_test.dart';
 
 import 'helpers/disposable_accounts.dart';
+import '../test/helpers/halaqaty_test_app.dart';
 
 const _poll = Duration(milliseconds: 100);
 
@@ -714,7 +715,7 @@ Future<void> _pumpComposer(
     tester.pumpWidget(
       UncontrolledProviderScope(
         container: container,
-        child: MaterialApp(
+        child: HalaqatyTestApp(
           home: Directionality(
             textDirection: TextDirection.rtl,
             child: Scaffold(
@@ -737,7 +738,7 @@ Future<void> _pumpMediaBody(
           chatMediaAccessControllerProvider(message.id)
               .overrideWith((_) => access),
         ],
-        child: MaterialApp(
+        child: HalaqatyTestApp(
           home: Directionality(
             textDirection: TextDirection.rtl,
             child: Scaffold(

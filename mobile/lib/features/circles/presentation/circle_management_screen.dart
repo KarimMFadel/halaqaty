@@ -6,9 +6,6 @@ import 'package:halaqaty_mobile/features/circles/application/circle_management_c
 import 'package:halaqaty_mobile/features/circles/data/circle_api_client.dart';
 import 'package:halaqaty_mobile/features/circles/presentation/circle_ui_labels.dart';
 
-const _confirmLabel = 'تأكيد';
-const _inviteCopiedLabel = 'تم نسخ رابط الدعوة';
-
 class CircleManagementScreen extends ConsumerWidget {
   const CircleManagementScreen({
     super.key,
@@ -22,10 +19,10 @@ class CircleManagementScreen extends ConsumerWidget {
   bool _canManage(CircleRole role) =>
       role == CircleRole.teacher || role == CircleRole.supervisor;
 
-  String _roleLabel(CircleRole role) => switch (role) {
-        CircleRole.teacher => 'معلم',
-        CircleRole.supervisor => 'مشرف',
-        CircleRole.student => 'طالب',
+  String _roleLabel(CircleRole role, bool rtl) => switch (role) {
+        CircleRole.teacher => rtl ? 'معلم' : 'Teacher',
+        CircleRole.supervisor => rtl ? 'مشرف' : 'Supervisor',
+        CircleRole.student => rtl ? 'طالب' : 'Student',
       };
 
   Future<void> _confirmRole(
@@ -33,6 +30,7 @@ class CircleManagementScreen extends ConsumerWidget {
     WidgetRef ref,
     CircleMember member,
   ) async {
+    final rtl = Directionality.of(context) == TextDirection.rtl;
     final role = await showModalBottomSheet<CircleRole>(
       context: context,
       builder: (context) => SafeArea(
@@ -41,7 +39,7 @@ class CircleManagementScreen extends ConsumerWidget {
           children: CircleRole.values
               .map((role) => ListTile(
                     key: Key('circleRole-${role.name}'),
-                    title: Text(_roleLabel(role)),
+                    title: Text(_roleLabel(role, rtl)),
                     onTap: () => Navigator.pop(context, role),
                   ))
               .toList(growable: false),
@@ -52,14 +50,21 @@ class CircleManagementScreen extends ConsumerWidget {
     await showDialog<void>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('تأكيد تغيير الدور'),
-        content: Text(role == CircleRole.teacher
-            ? 'سيتم إرسال دعوة إلى ${member.displayName}. لن يصبح معلماً حتى يقبلها.'
-            : 'تغيير دور ${member.displayName} إلى ${_roleLabel(role)}؟'),
+        title: Text(rtl ? 'تأكيد تغيير الدور' : 'Change role'),
+        content: Text(switch ((role == CircleRole.teacher, rtl)) {
+          (true, true) =>
+            'سيتم إرسال دعوة إلى ${member.displayName}. لن يصبح معلماً حتى يقبلها.',
+          (true, false) => '${member.displayName} will get an invitation and '
+              'becomes a teacher only after accepting it.',
+          (false, true) =>
+            'تغيير دور ${member.displayName} إلى ${_roleLabel(role, rtl)}؟',
+          (false, false) =>
+            'Change ${member.displayName} to ${_roleLabel(role, rtl)}?',
+        }),
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(context),
-              child: const Text(circleCancelLabel)),
+              child: Text(circleCancelLabel(rtl))),
           FilledButton(
             key: const Key('confirmCircleRoleChange'),
             onPressed: () async {
@@ -72,110 +77,121 @@ class CircleManagementScreen extends ConsumerWidget {
               if (succeeded) {
                 Navigator.pop(context);
               } else {
-                _showMutationError(context);
+                _showMutationError(context, rtl);
               }
             },
-            child: const Text(_confirmLabel),
+            child: Text(rtl ? 'تأكيد' : 'Confirm'),
           ),
         ],
       ),
     );
   }
 
-  Future<void> _confirmRefresh(BuildContext context, WidgetRef ref) =>
-      showDialog<void>(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: const Text('تحديث رابط الدعوة'),
-          content: const Text('سيتوقف الرابط السابق عن العمل.'),
-          actions: [
-            TextButton(
-                onPressed: () => Navigator.pop(context),
-                child: const Text(circleCancelLabel)),
-            FilledButton(
-              key: const Key('confirmCircleInviteRefresh'),
-              onPressed: () async {
-                final succeeded = await ref
-                    .read(circleManagementControllerProvider)
-                    .refreshInvite(circleId);
-                if (!context.mounted) return;
-                if (succeeded) {
-                  Navigator.pop(context);
-                } else {
-                  _showMutationError(context);
-                }
-              },
-              child: const Text('تحديث'),
-            ),
-          ],
-        ),
-      );
+  Future<void> _confirmRefresh(BuildContext context, WidgetRef ref) {
+    final rtl = Directionality.of(context) == TextDirection.rtl;
+    return showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(rtl ? 'تحديث رابط الدعوة' : 'Refresh invite link'),
+        content: Text(rtl
+            ? 'سيتوقف الرابط السابق عن العمل.'
+            : 'The current link will stop working.'),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: Text(circleCancelLabel(rtl))),
+          FilledButton(
+            key: const Key('confirmCircleInviteRefresh'),
+            onPressed: () async {
+              final succeeded = await ref
+                  .read(circleManagementControllerProvider)
+                  .refreshInvite(circleId);
+              if (!context.mounted) return;
+              if (succeeded) {
+                Navigator.pop(context);
+              } else {
+                _showMutationError(context, rtl);
+              }
+            },
+            child: Text(rtl ? 'تحديث' : 'Refresh'),
+          ),
+        ],
+      ),
+    );
+  }
 
   Future<void> _confirmRemoval(
     BuildContext context,
     WidgetRef ref,
     CircleMember member,
-  ) =>
-      showDialog<void>(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: const Text('إزالة عضو'),
-          content: Text('إزالة ${member.displayName} من الحلقة؟'),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text(circleCancelLabel),
-            ),
-            FilledButton(
-              key: const Key('confirmCircleMemberRemoval'),
-              onPressed: () async {
-                final succeeded = await ref
-                    .read(circleManagementControllerProvider)
-                    .removeMember(circleId, member.userId);
-                if (!context.mounted) return;
-                if (succeeded) {
-                  Navigator.pop(context);
-                } else {
-                  _showMutationError(context);
-                }
-              },
-              child: const Text('إزالة'),
-            ),
-          ],
-        ),
-      );
+  ) {
+    final rtl = Directionality.of(context) == TextDirection.rtl;
+    return showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(rtl ? 'إزالة عضو' : 'Remove member'),
+        content: Text(rtl
+            ? 'إزالة ${member.displayName} من الحلقة؟'
+            : 'Remove ${member.displayName} from the circle?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: Text(circleCancelLabel(rtl)),
+          ),
+          FilledButton(
+            key: const Key('confirmCircleMemberRemoval'),
+            onPressed: () async {
+              final succeeded = await ref
+                  .read(circleManagementControllerProvider)
+                  .removeMember(circleId, member.userId);
+              if (!context.mounted) return;
+              if (succeeded) {
+                Navigator.pop(context);
+              } else {
+                _showMutationError(context, rtl);
+              }
+            },
+            child: Text(rtl ? 'إزالة' : 'Remove'),
+          ),
+        ],
+      ),
+    );
+  }
 
-  void _showMutationError(BuildContext context) {
+  void _showMutationError(BuildContext context, bool rtl) {
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        key: Key('circleMutationError'),
-        content: Text(circleMutationErrorLabel),
+      SnackBar(
+        key: const Key('circleMutationError'),
+        content: Text(circleMutationErrorLabel(rtl)),
       ),
     );
   }
 
   void _shareInvite(BuildContext context, String inviteLink) {
+    final rtl = Directionality.of(context) == TextDirection.rtl;
     Clipboard.setData(ClipboardData(text: inviteLink));
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text(_inviteCopiedLabel)),
+      SnackBar(
+          content: Text(rtl ? 'تم نسخ رابط الدعوة' : 'Invite link copied')),
     );
   }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final rtl = Directionality.of(context) == TextDirection.rtl;
     final circle = ref.watch(circleDetailProvider(circleId));
     final members = ref.watch(circleMembersProvider(circleId));
     return Scaffold(
       appBar: AppBar(
-          title: Text(Directionality.of(context) == TextDirection.rtl
-              ? CircleDetailLabels.manageAr
-              : CircleDetailLabels.manageEn)),
+          title: Text(
+              rtl ? CircleDetailLabels.manageAr : CircleDetailLabels.manageEn)),
       body: circle.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (_, __) => const Center(child: Text('تعذر تحميل الحلقة')),
+        error: (_, __) => Center(child: Text(circleLoadErrorLabel(rtl))),
         data: (circle) => members.when(
           loading: () => const Center(child: CircularProgressIndicator()),
-          error: (_, __) => const Center(child: Text('تعذر تحميل الأعضاء')),
+          error: (_, __) =>
+              Center(child: Text(circleMembersLoadErrorLabel(rtl))),
           data: (members) {
             final current = members
                 .where((member) => member.userId == currentUserId)
@@ -184,9 +200,11 @@ class CircleManagementScreen extends ConsumerWidget {
                 current != null &&
                 _canManage(current.role);
             if (!canManage) {
-              return const Center(
-                  key: Key('circleManagementDenied'),
-                  child: Text('لا تملك صلاحية إدارة الحلقة'));
+              return Center(
+                  key: const Key('circleManagementDenied'),
+                  child: Text(rtl
+                      ? 'لا تملك صلاحية إدارة الحلقة'
+                      : 'You are not allowed to manage this circle'));
             }
             return ListView(
               padding: const EdgeInsets.all(16),
@@ -197,13 +215,15 @@ class CircleManagementScreen extends ConsumerWidget {
                   Row(children: [
                     IconButton(
                         key: const Key('shareCircleInvite'),
-                        tooltip: 'مشاركة رابط الدعوة',
+                        tooltip:
+                            rtl ? 'مشاركة رابط الدعوة' : 'Share invite link',
                         onPressed: () =>
                             _shareInvite(context, circle.inviteLink),
                         icon: const Icon(Icons.share)),
                     IconButton(
                         key: const Key('refreshCircleInvite'),
-                        tooltip: 'تحديث رابط الدعوة',
+                        tooltip:
+                            rtl ? 'تحديث رابط الدعوة' : 'Refresh invite link',
                         onPressed: () => _confirmRefresh(context, ref),
                         icon: const Icon(Icons.refresh)),
                   ]),
@@ -211,7 +231,7 @@ class CircleManagementScreen extends ConsumerWidget {
                 for (final member in members)
                   ListTile(
                     title: Text(member.displayName),
-                    subtitle: Text(_roleLabel(member.role)),
+                    subtitle: Text(_roleLabel(member.role, rtl)),
                     trailing: member.userId == currentUserId
                         ? null
                         : Row(
@@ -219,7 +239,7 @@ class CircleManagementScreen extends ConsumerWidget {
                             children: [
                               IconButton(
                                 key: Key('manageRole-${member.userId}'),
-                                tooltip: 'إدارة الدور',
+                                tooltip: rtl ? 'إدارة الدور' : 'Change role',
                                 onPressed: () =>
                                     _confirmRole(context, ref, member),
                                 icon: const Icon(Icons.manage_accounts),
@@ -227,7 +247,8 @@ class CircleManagementScreen extends ConsumerWidget {
                               if (current.role == CircleRole.teacher)
                                 IconButton(
                                   key: Key('removeMember-${member.userId}'),
-                                  tooltip: 'إزالة العضو',
+                                  tooltip:
+                                      rtl ? 'إزالة العضو' : 'Remove member',
                                   onPressed: () =>
                                       _confirmRemoval(context, ref, member),
                                   icon: const Icon(Icons.person_remove),

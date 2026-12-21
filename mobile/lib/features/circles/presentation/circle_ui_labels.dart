@@ -1,5 +1,11 @@
-const circleCancelLabel = 'إلغاء';
-const circleMutationErrorLabel = 'تعذر إكمال الطلب. حاول مرة أخرى';
+String circleCancelLabel(bool rtl) => rtl ? 'إلغاء' : 'Cancel';
+String circleMutationErrorLabel(bool rtl) => rtl
+    ? 'تعذر إكمال الطلب. حاول مرة أخرى'
+    : 'Could not complete the request. Try again.';
+String circleLoadErrorLabel(bool rtl) =>
+    rtl ? 'تعذر تحميل الحلقة' : 'Could not load the circle';
+String circleMembersLoadErrorLabel(bool rtl) =>
+    rtl ? 'تعذر تحميل الأعضاء' : 'Could not load the members';
 
 /// Localized display name for a circle language code so user-facing copy never
 /// exposes the raw database value. Unknown codes fall back to the code itself.
@@ -44,6 +50,10 @@ abstract final class CircleDetailLabels {
   static const chatEn = 'Chat';
   static const scheduleAr = 'المواعيد';
   static const scheduleEn = 'Schedule';
+  static const progressAr = 'تقدم الحلقة';
+  static const progressEn = 'Circle progress';
+  static const excusesAr = 'أعذار الحلقة';
+  static const excusesEn = 'Circle excuses';
   static const manageAr = 'إدارة الحلقة';
   static const manageEn = 'Manage circle';
   static const archiveAr = 'أرشفة الحلقة';

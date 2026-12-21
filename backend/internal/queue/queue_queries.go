@@ -14,7 +14,7 @@ package queue
 // roundColumns is the canonical round projection shared by reads, RETURNING
 // clauses, and locked claims. Nullable enum-ish values keep their NULL so
 // the domain pointers (SelectedEntryID, ActivatedAt, FinalizedAt) round-trip.
-const roundColumns = `id::text, session_id::text, round_number, round_type, surah_id, from_ayah, to_ayah,
+const roundColumns = `id::text, session_id::text, round_number, round_type, surah_id, from_ayah, to_surah_id, to_ayah,
 	grading_required, lifecycle, selected_entry_id::text, version, created_by::text, created_at, activated_at, finalized_at`
 
 // entryColumns is the canonical entry projection. grade and teacher_notes
@@ -224,8 +224,8 @@ SELECT COALESCE(MAX(round_number), 0) + 1 FROM recitation_queue WHERE session_id
 // active); activated_at is set exactly when the round is born active.
 const insertRoundQuery = `
 INSERT INTO recitation_queue (session_id, round_number, round_type, surah_id, from_ayah, to_ayah,
-                              grading_required, lifecycle, created_by, activated_at)
-VALUES ($1::uuid, $2, $3, $4, $5, $6, $7, $8, $9::uuid, CASE WHEN $8::varchar = 'active' THEN NOW() ELSE NULL END)
+                              grading_required, lifecycle, created_by, to_surah_id, activated_at)
+VALUES ($1::uuid, $2, $3, $4, $5, $6, $7, $8, $9::uuid, $10, CASE WHEN $8::varchar = 'active' THEN NOW() ELSE NULL END)
 RETURNING ` + roundColumns
 
 // updateRoundSelectionQuery replaces the round's selected entry (advance
@@ -272,6 +272,14 @@ UPDATE recitation_queue_entries
 SET status = 'skipped', resolved_by = NULLIF($2, '')::uuid, version = version + 1, updated_at = NOW()
 WHERE queue_id = $1::uuid AND status IN ('waiting', 'reciting')`
 
+// studentAccountOpen is false for a student whose account closed while they
+// waited. Their turn is passed over, but finished entries stay as history.
+const studentAccountOpen = `EXISTS (
+      SELECT 1 FROM users account WHERE account.id = student_id AND account.deleted_at IS NULL)`
+
+// accountOpenQuery reports whether a person may still receive notices.
+const accountOpenQuery = `SELECT EXISTS (SELECT 1 FROM users WHERE id = $1::uuid AND deleted_at IS NULL)`
+
 // selectNextWaitingEntryQuery claims the next waiting entry of a round in
 // position order, holding its row lock for the advance transaction.
 const selectNextWaitingEntryQuery = `
@@ -280,6 +288,7 @@ FROM recitation_queue_entries
 WHERE queue_id = $1::uuid
   AND status = 'waiting'
   AND id IS DISTINCT FROM (SELECT selected_entry_id FROM recitation_queue WHERE id = $1::uuid)
+  AND ` + studentAccountOpen + `
 ORDER BY position
 LIMIT 1
 FOR UPDATE`
@@ -311,6 +320,13 @@ SET grade = $3, teacher_notes = $4, version = version + 1, updated_at = NOW()
 WHERE id = $1::uuid AND version = $2 AND status = 'completed'
 RETURNING ` + entryColumns
 
+// insertGradeChangeQuery dates the change when it is written. NOW() is the start
+// of the transaction, which may wait for a lock while a manager leaves; former
+// staff would then read a change made after their departure.
+const insertGradeChangeQuery = `
+INSERT INTO recitation_grade_changes (queue_entry_id, previous_grade, new_grade, previous_notes, new_notes, changed_by, changed_at)
+VALUES ($1::uuid, $2, $3, $4, $5, $6::uuid, clock_timestamp())`
+
 // updateEntryPositionQuery moves one entry to a new slot; the caller holds
 // the round lock and rewrites the affected positions inside one transaction
 // (move semantics A2a — reciting and terminal entries are immovable, a
@@ -339,6 +355,7 @@ SELECT COUNT(*)
 FROM recitation_queue q
 JOIN sessions s ON s.id = q.session_id
 JOIN circle_members cm ON cm.circle_id = s.circle_id
+JOIN users u ON u.id = cm.user_id AND u.deleted_at IS NULL
 WHERE q.id = $1::uuid
   AND cm.role = 'student'
   AND cm.user_id = ANY($2::uuid[])`
@@ -355,6 +372,20 @@ UPDATE recitation_queue_entries SET position = position + 1000000 WHERE queue_id
 
 // --- Population (activation materialization) --------------------------------
 
+// lockPopulationStudentsQuery waits for account closures of the circle's
+// students, so the population read after it cannot add a closed account.
+const lockPopulationStudentsQuery = `
+SELECT u.id
+FROM users u
+WHERE u.id IN (
+    SELECT cm.user_id
+    FROM sessions s
+    JOIN circle_members cm ON cm.circle_id = s.circle_id AND cm.role = 'student'
+    WHERE s.id = $1::uuid
+)
+ORDER BY u.id
+FOR KEY SHARE OF u`
+
 // listPresentAtActivationPopulationQuery yields the activation order under
 // present_at_activation: pre-ordered students who are currently present keep
 // their relative order first; then currently-present student members without
@@ -366,6 +397,7 @@ SELECT student_id::text FROM (
     FROM recitation_queue_preorder po
     JOIN sessions s ON s.id = $1::uuid
     JOIN circle_members pcm ON pcm.circle_id = s.circle_id AND pcm.user_id = po.student_id AND pcm.role = 'student'
+    JOIN users u ON u.id = po.student_id AND u.deleted_at IS NULL
     JOIN session_participant_presence p
       ON p.session_id = $1::uuid AND p.user_id = po.student_id AND p.is_currently_present
     WHERE po.queue_id = $2::uuid
@@ -373,6 +405,7 @@ SELECT student_id::text FROM (
     SELECT cm.user_id, 1, NULL::bigint, p.first_joined_at, cm.user_id
     FROM circle_members cm
     JOIN sessions s ON s.id = $1::uuid AND s.circle_id = cm.circle_id
+    JOIN users u ON u.id = cm.user_id AND u.deleted_at IS NULL
     JOIN session_participant_presence p
       ON p.session_id = $1::uuid AND p.user_id = cm.user_id AND p.is_currently_present
     WHERE cm.role = 'student'
@@ -393,11 +426,13 @@ SELECT student_id::text FROM (
     FROM recitation_queue_preorder po
     JOIN sessions s ON s.id = $1::uuid
     JOIN circle_members pcm ON pcm.circle_id = s.circle_id AND pcm.user_id = po.student_id AND pcm.role = 'student'
+    JOIN users u ON u.id = po.student_id AND u.deleted_at IS NULL
     WHERE po.queue_id = $2::uuid
     UNION ALL
     SELECT cm.user_id, 1, NULL::bigint, cm.joined_at, cm.user_id
     FROM circle_members cm
     JOIN sessions s ON s.id = $1::uuid AND s.circle_id = cm.circle_id
+    JOIN users u ON u.id = cm.user_id AND u.deleted_at IS NULL
     WHERE cm.role = 'student'
       AND NOT EXISTS (
           SELECT 1 FROM recitation_queue_preorder po
@@ -509,16 +544,17 @@ WHERE session_id = $1::uuid`
 
 // --- Progress ---------------------------------------------------------------
 
-// upsertProgressQuery is the idempotent completion / re-grade upsert keyed
-// by queue_entry_id: the first completion inserts, later corrections update
+// upsertProgressQuery is the idempotent completion / re-grade upsert keyed by
+// queue_entry_id: the first completion inserts, later corrections update
 // grade/notes/updated_at on the same row (CHK035 — corrections converge to
-// one record state; immutable round facts never change).
+// one record state). The recited range and the other turn facts never change.
+// updated_at uses the write time for the reason given at insertGradeChangeQuery.
 const upsertProgressQuery = `
 INSERT INTO memorization_progress (student_id, circle_id, session_id, queue_entry_id, surah_id,
-                                   surah_name, from_ayah, to_ayah, type, grade, notes, date)
-VALUES ($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5, $6, $7, $8, $9, $10, $11, $12)
+                                   surah_name, from_ayah, to_ayah, type, grade, notes, date, to_surah_id)
+VALUES ($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5, $6, $7, $8, $9, $10, $11, $12, $13)
 ON CONFLICT (queue_entry_id) DO UPDATE
-SET grade = EXCLUDED.grade, notes = EXCLUDED.notes, updated_at = NOW()`
+SET grade = EXCLUDED.grade, notes = EXCLUDED.notes, updated_at = clock_timestamp()`
 
 const findProgressIDByQueueEntryQuery = `
 SELECT id
@@ -614,7 +650,7 @@ SELECT ` + roundColumns + `
 FROM recitation_queue
 WHERE id = $1::uuid`
 
-const findSurahNameQuery = `SELECT name_transliterated FROM quran_surahs WHERE id = $1`
+const findSurahNamesQuery = `SELECT name_arabic, name_transliterated FROM quran_surahs WHERE id = $1`
 
 const findCurrentQueueRoundQuery = `
 SELECT ` + roundColumns + `
@@ -643,15 +679,37 @@ const listQueueEntriesQuery = `
 SELECT ` + entryColumns + `
 FROM recitation_queue_entries
 WHERE queue_id = $1::uuid
+  AND (status <> 'waiting' OR ` + studentAccountOpen + `)
 ORDER BY position`
 
+// listEntryOptOutsQuery returns the opt-out request the viewer may see on each
+// entry of a round: the latest one to its own student, and to managers only one
+// they can still answer.
+const listEntryOptOutsQuery = `
+SELECT DISTINCT ON (r.queue_entry_id) r.queue_entry_id::text, r.id::text, r.status
+FROM queue_opt_out_requests r
+JOIN recitation_queue_entries e ON e.id = r.queue_entry_id
+JOIN recitation_queue q ON q.id = e.queue_id
+WHERE e.queue_id = $1::uuid
+  AND CASE WHEN $3::boolean
+      THEN r.status = 'pending' AND e.status IN ('waiting', 'reciting') AND q.lifecycle = 'active'
+      ELSE e.student_id::text = $2::text
+  END
+ORDER BY r.queue_entry_id, r.requested_at DESC`
+
 // listPreorderCandidatesQuery loads the manager-only pre-activation
-// candidate list (CHK008 — non-managers receive an empty array).
+// candidate list (CHK008 — non-managers receive an empty array). It
+// leaves out students who left the circle or closed their account: a reorder that
+// names them is refused.
 const listPreorderCandidatesQuery = `
-SELECT queue_id::text, student_id::text, position, added_by::text, created_at
-FROM recitation_queue_preorder
-WHERE queue_id = $1::uuid
-ORDER BY position`
+SELECT po.queue_id::text, po.student_id::text, po.position, po.added_by::text, po.created_at
+FROM recitation_queue_preorder po
+JOIN recitation_queue q ON q.id = po.queue_id
+JOIN sessions s ON s.id = q.session_id
+JOIN circle_members cm ON cm.circle_id = s.circle_id AND cm.user_id = po.student_id AND cm.role = 'student'
+JOIN users u ON u.id = po.student_id AND u.deleted_at IS NULL
+WHERE po.queue_id = $1::uuid
+ORDER BY po.position`
 
 // --- Session-end convergence ------------------------------------------------
 
@@ -701,6 +759,7 @@ SELECT EXISTS (
          AND e.id = (SELECT candidate.id FROM recitation_queue_entries candidate
                      WHERE candidate.queue_id = q.id AND candidate.status = 'waiting'
                        AND candidate.id IS DISTINCT FROM q.selected_entry_id
+                       AND ` + studentAccountOpen + `
                      ORDER BY candidate.position LIMIT 1)))
 )`
 
@@ -723,10 +782,11 @@ FROM recitation_queue q
 JOIN recitation_queue_entries e ON e.queue_id = q.id
 WHERE q.id = $1::uuid AND q.lifecycle = 'active' AND e.status = 'waiting'
   AND e.id IS DISTINCT FROM q.selected_entry_id
+  AND ` + studentAccountOpen + `
 ORDER BY e.position LIMIT 1`
 
 const promptEntryFactsQuery = `
-SELECT e.id::text, e.student_id::text, q.round_type, q.surah_id, q.from_ayah, q.to_ayah
+SELECT e.id::text, e.student_id::text, q.round_type, q.surah_id, q.from_ayah, q.to_surah_id, q.to_ayah
 FROM recitation_queue_entries e JOIN recitation_queue q ON q.id = e.queue_id
 WHERE e.id = $1::uuid AND q.id = $2::uuid AND e.status = 'reciting'`
 

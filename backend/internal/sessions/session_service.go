@@ -58,11 +58,14 @@ type CircleRoleReader interface {
 // lifecycle compare-and-set, capacity, and least-privilege media connection
 // issuance (US1). LiveKit specifics stay behind SessionMediaGateway (ADR-015).
 type Service struct {
-	store         Store
-	gateway       SessionMediaGateway
-	roles         CircleRoleReader
-	roomKey       []byte
-	queueObserver QueueObserver
+	store              Store
+	gateway            SessionMediaGateway
+	roles              CircleRoleReader
+	roomKey            []byte
+	queueObserver      QueueObserver
+	speakRequests      *speakRequestLimiter
+	notifySpeakRequest SpeakRequestNotifier
+	notifyEnded        SessionEndedNotifier
 }
 
 type moderationStore interface {
@@ -82,7 +85,7 @@ type connectionAdmissionStore interface {
 // NewService constructs the session service over its persistence, media
 // gateway, and circle-role ports.
 func NewService(store Store, gateway SessionMediaGateway, roles CircleRoleReader) *Service {
-	return &Service{store: store, gateway: gateway, roles: roles}
+	return &Service{store: store, gateway: gateway, roles: roles, speakRequests: newSpeakRequestLimiter()}
 }
 
 // SetQueueObserver registers an optional post-commit F-003 lifecycle observer.
@@ -100,7 +103,7 @@ func NewServiceWithRoomKey(store Store, gateway SessionMediaGateway, roles Circl
 	if len(roomKey) == 0 {
 		return nil, errors.New("session room key is required")
 	}
-	return &Service{store: store, gateway: gateway, roles: roles, roomKey: append([]byte(nil), roomKey...)}, nil
+	return &Service{store: store, gateway: gateway, roles: roles, roomKey: append([]byte(nil), roomKey...), speakRequests: newSpeakRequestLimiter()}, nil
 }
 
 // moderatorRole reports whether the role may perform moderator lifecycle
@@ -369,7 +372,8 @@ func (s *Service) SetLock(ctx context.Context, actorID, sessionID string, locked
 	return store.SetLock(ctx, sessionID, locked)
 }
 
-// EndSession ends the durable session and closes its provider room.
+// EndSession ends the durable session, tells everyone in it, and closes its
+// provider room.
 func (s *Service) EndSession(ctx context.Context, actorID, sessionID string, reason EndReason) (Session, error) {
 	sess, err := s.store.GetSession(ctx, sessionID)
 	if err != nil {
@@ -386,17 +390,7 @@ func (s *Service) EndSession(ctx context.Context, actorID, sessionID string, rea
 	if err != nil {
 		return Session{}, err
 	}
-	if sess.MediaRoomRef != "" {
-		// The ended transition is authoritative. Cleanup is idempotently retried
-		// by the reconciler, so a provider close failure must not undo success.
-		_ = s.gateway.CloseRoom(ctx, sess.MediaRoomRef)
-	}
-	if s.queueObserver != nil {
-		// Best-effort notification to the queue observer; the bounded observer
-		// enforces the convergence timeout and swallows errors so that session
-		// end cannot be undone by a slow queue finalization.
-		_ = s.queueObserver.OnSessionEnded(ctx, sessionID)
-	}
+	s.announceEnding(ctx, ended, actorID)
 	return ended, nil
 }
 
@@ -410,18 +404,6 @@ func (s *Service) MuteParticipant(ctx context.Context, actorID, sessionID, targe
 		return err
 	}
 	return s.gateway.MuteParticipant(ctx, sess.MediaRoomRef, targetID)
-}
-
-// UnmuteParticipant restores only an existing audio publisher.
-func (s *Service) UnmuteParticipant(ctx context.Context, actorID, sessionID, targetID string) error {
-	sess, err := s.store.GetSession(ctx, sessionID)
-	if err != nil {
-		return err
-	}
-	if _, err := s.authorize(ctx, sess.CircleID, actorID, true); err != nil {
-		return err
-	}
-	return s.gateway.UnmuteParticipant(ctx, sess.MediaRoomRef, targetID)
 }
 
 // MuteAll mutes all currently published audio tracks in the room.

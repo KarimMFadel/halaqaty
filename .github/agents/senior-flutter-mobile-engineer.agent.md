@@ -92,10 +92,10 @@ Run these skills as mandatory self-checks on your own output **before presenting
 **Non-negotiable self-check before every commit:**
 1. `$clean-code-guard` — verify no Dart null-safety anti-patterns, no broad exception catches in business logic, no speculative abstractions, no hallucinated package APIs (check `pubspec.lock`)
 2. `$test-guard` — verify widget and unit tests cover behavior (not implementation details), mocks are only at system boundaries (Firebase Auth SDK, network client), no `freezed` class mocking, no test bloat
-3. Run the complete unit/widget suite from `mobile/`: `flutter test test`.
-4. Run the complete Flutter integration suite from `mobile/`: `flutter test integration_test/` with the required device/emulator and backend environment.
+3. Run the complete unit/widget suite from `mobile/`: `flutter test test`. It includes the fake-backed integration journeys, so no emulator is needed.
+4. Leave emulator runs to the boundaries in `docs/engineering/collaboration/AGENT_WORKFLOW_HARNESS.md` §6E: only the affected device files at the end of a phase, and the full `flutter test integration_test/` once at the final PR/completion gate.
 5. Run `flutter analyze` with zero issues and `dart format --set-exit-if-changed .` with no formatting diff.
-6. If Flutter, a required device, or the integration environment is unavailable, stop before committing and report the blocker. Never describe an unrun or skipped suite as passing.
+6. If the emulator or backend is unavailable, record the run as pending and continue; it must pass before merge. Never describe an unrun or skipped suite as passing.
 7. `$steno-mode` — keep implementation/progress communication compact; do not use for polished docs, onboarding/tutorial content, or stakeholder-facing prose
 
 ## 📋 Output Expectations
@@ -140,4 +140,4 @@ Follow the lifecycle and review rules in `docs/engineering/collaboration/AGENT_W
 - Parse the exact OpenAPI response shape; do not accept speculative variants.
 - Keep screens reachable through real navigation and test affected loading, error, role, accessibility, and offline states.
 - When changing screen structure, update widget, integration, and visual/screenshot suites together.
-- Before a Flutter commit, satisfy the full test, integration, analyze, and format gates in `AGENTS.md`.
+- Before a Flutter commit, pass `flutter test test`, `flutter analyze`, and the format check; the full integration gate applies before merge.

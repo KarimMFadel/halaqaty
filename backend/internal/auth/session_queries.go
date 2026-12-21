@@ -2,11 +2,12 @@ package auth
 
 // upsertUserByFirebaseUIDQuery inserts a new user or refreshes the email on
 // replay. The inserted flag uses the xmax = 0 idiom: a freshly inserted row
-// has no transaction ID stamped on it, an updated (conflict) row does.
+// has no transaction ID stamped on it, an updated (conflict) row does. A closed
+// account returns no row. It keeps its UID until Firebase reports the identity
+// as gone, so a token checked before the removal cannot create a new account.
 const upsertUserByFirebaseUIDQuery = `
 INSERT INTO users (firebase_uid, email)
-SELECT $1, $2
-WHERE NOT EXISTS (SELECT 1 FROM users WHERE deleted_firebase_uid_hash = $3)
+VALUES ($1, $2)
 ON CONFLICT (firebase_uid) DO UPDATE SET
     email = EXCLUDED.email,
     updated_at = NOW()
@@ -45,35 +46,6 @@ SELECT EXISTS (
 )
 `
 
-const ownedActiveCirclesForDeletionQuery = `
-SELECT id FROM circles
-WHERE teacher_id = $1::uuid AND NOT is_archived
-ORDER BY id FOR UPDATE
-`
-
-const activeSupervisorForDeletionQuery = `
-SELECT u.id FROM circle_members cm JOIN users u ON u.id = cm.user_id
-WHERE cm.circle_id = $1::uuid AND cm.user_id = $2::uuid
-  AND cm.role = 'supervisor' AND u.deleted_at IS NULL
-FOR UPDATE OF u
-`
-
-const circleDeletionRecipientsQuery = `
-SELECT cm.user_id FROM circle_members cm JOIN users u ON u.id = cm.user_id
-WHERE cm.circle_id = $1::uuid AND cm.user_id <> $2::uuid AND u.deleted_at IS NULL
-ORDER BY cm.user_id
-`
-
-const lockDeletionRecipientQuery = `
-SELECT id FROM users WHERE id = $1::uuid AND deleted_at IS NULL
-FOR KEY SHARE NOWAIT
-`
-
-const archiveCircleForManagerDeletionQuery = `
-UPDATE circles SET is_archived = TRUE, updated_at = NOW()
-WHERE id = $1::uuid AND teacher_id = $2::uuid AND NOT is_archived
-`
-
 const hasActiveSessionParticipantQuery = `
 SELECT EXISTS (
     SELECT 1
@@ -86,26 +58,6 @@ SELECT EXISTS (
 )
 `
 
-const closeAccountQuery = `
-UPDATE users
-SET deleted_at = NOW(), email = NULL, deleted_firebase_uid_hash = $2, updated_at = NOW()
-WHERE id = $1::uuid AND deleted_at IS NULL
-`
-
-const scrubClosedProfileQuery = `
-UPDATE profiles
-SET full_name = NULL,
-    country = NULL,
-    phone = NULL,
-    bio = NULL,
-    avatar_url = NULL,
-    completed_at = NULL,
-    preferred_language = 'ar',
-    timezone = 'UTC',
-    updated_at = NOW()
-WHERE user_id = $1::uuid
-`
-
 const deleteUserSessionsQuery = `
 DELETE FROM user_sessions WHERE user_id = $1::uuid
 `
@@ -113,13 +65,15 @@ DELETE FROM user_sessions WHERE user_id = $1::uuid
 const clearDeletedAccountFirebaseUIDQuery = `
 UPDATE users
 SET firebase_uid = NULL, updated_at = NOW()
-WHERE id = $1::uuid AND firebase_uid = $2 AND deleted_at IS NOT NULL
+WHERE id = $1::uuid AND firebase_uid = $2 AND erased_at IS NOT NULL
 `
 
+// listPendingFirebaseDeletionsQuery selects on erased_at, never deleted_at: a
+// deactivated or waiting person still needs their identity to return.
 const listPendingFirebaseDeletionsQuery = `
 SELECT id::text, firebase_uid
 FROM users
-WHERE deleted_at IS NOT NULL AND firebase_uid IS NOT NULL
+WHERE erased_at IS NOT NULL AND firebase_uid IS NOT NULL
   AND ($1::uuid IS NULL OR id > $1::uuid)
 ORDER BY id
 LIMIT $2

@@ -422,6 +422,13 @@ room:
   auto_create: false  # rooms only created via API
   empty_timeout: 300  # 5 min after all participants leave
 
+webhook:
+  # Reports departures at once. Without it the API still notices them, within
+  # about 90 seconds, when its recovery sweep checks who is connected.
+  api_key: halaqaty_api_key
+  urls:
+    - https://api.halaqaty.app/api/v1/webhooks/livekit
+
 audio:
   active_speaker_threshold: -30  # dBFS
 ```
@@ -692,7 +699,7 @@ jobs:
 | Phase 3 (Months 10–18) | 500–5,000 | $100–200 | Kubernetes cluster |
 | Phase 4 (Month 18+) | 5,000+ | $500–2,000+ | AWS/GCP multi-region |
 
-**Revenue breakeven target:** 100 paying teachers at $5/month = $500/month (covers Phase 3 infrastructure)
+**Funding:** Halaqaty is non-profit and has no paid tiers. Donations may cover these costs if it grows ([ADR-036](../architecture/adr/ADR-036-non-profit-funding.md)).
 
 ---
 

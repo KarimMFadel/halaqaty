@@ -15,7 +15,7 @@ Halaqaty uses **Firebase Auth for identity** and the **Go backend for authorizat
 ```
 Flutter App                 Firebase Auth            Go Backend
     │                            │                        │
-    │── signInWithGoogle() ──────►                        │
+    │── signInWithEmail() ───────►                        │
     │◄── Firebase ID Token ───────                        │
     │                                                     │
     │── POST /api/v1/auth/sessions ───────────────────────►
@@ -28,25 +28,7 @@ Flutter App                 Firebase Auth            Go Backend
 
 ### Step 1 — Firebase sign-in (client-side)
 
-The Flutter client authenticates with Firebase using one of:
-
-| Method | Package | Notes |
-|--------|---------|-------|
-| Email + password | `firebase_auth` | Requires email verification before login |
-| Google Sign-In | `google_sign_in` + `firebase_auth` | Works on Android and iOS |
-| Apple Sign-In | `sign_in_with_apple` + `firebase_auth` | **Mandatory on iOS** when Google Sign-In is offered |
-
-```dart
-// Example: Google Sign-In
-final googleUser = await GoogleSignIn().signIn();
-final googleAuth = await googleUser!.authentication;
-final credential = GoogleAuthProvider.credential(
-  accessToken: googleAuth.accessToken,
-  idToken: googleAuth.idToken,
-);
-final userCredential = await FirebaseAuth.instance.signInWithCredential(credential);
-final firebaseToken = await userCredential.user!.getIdToken();
-```
+The Flutter client signs in with email and password through `firebase_auth`. Google and Apple sign-in are not built yet (OQ-059).
 
 ### Step 2 — Backend device session
 
@@ -76,13 +58,7 @@ Content-Type: application/json
 }
 ```
 
-**Error responses:**
-
-| Status | Code | Meaning |
-|--------|------|---------|
-| `401` | `ERR_INVALID_TOKEN` | Firebase token expired or invalid |
-| `403` | `ERR_ACCOUNT_DISABLED` | Account suspended |
-| `422` | `ERR_EMAIL_UNVERIFIED` | Email account not verified yet |
+**Errors:** see [Error Codes](../../contracts/README.md#error-codes).
 
 ### Step 3 — Authenticated requests
 
@@ -125,8 +101,8 @@ All error responses follow this structure:
 ```json
 {
   "error": {
-    "code": "ERR_CIRCLE_NOT_FOUND",
-    "message": "Circle does not exist or you are not a member"
+    "code": "ERR_NOT_FOUND",
+    "message": "Circle does not exist"
   }
 }
 ```
@@ -137,150 +113,15 @@ Standard HTTP semantics: `400` bad input · `401` unauthenticated · `403` forbi
 
 ## Endpoint Index
 
-> Full schemas, query parameters, and validation rules are in [`docs/contracts/openapi.yaml`](../../contracts/openapi.yaml) — the authoritative source. This index mirrors that file; if it ever disagrees with the contract, the contract wins.
->
-> All paths are relative to the API base URL (`/api/v1`). "Bearer" = `Authorization: Bearer <Firebase ID Token>`; "Session ID" = `X-Halaqaty-Session-ID` header. See the [Authentication Flow](#authentication-flow) above.
-
-### Auth
-
-| Method | Path | Auth | Description |
-|--------|------|------|-------------|
-| `POST` | `/auth/register` | Bearer | Provision a just-created Firebase identity and create a current-device backend session |
-| `POST` | `/auth/sessions` | Bearer | Create a current-device backend session after Firebase sign-in |
-| `POST` | `/auth/logout` | Bearer + Session ID | Invalidate the current backend device session |
-| `POST` | `/auth/fcm-token` | Bearer + Session ID | Register/upsert a device FCM token for push notifications |
-| `GET` | `/auth/me` | Bearer + Session ID | Get current user profile |
-| `PUT` | `/auth/me` | Bearer + Session ID | Update profile (name, avatar, language) |
-| `DELETE` | `/auth/me` | Bearer + Session ID | Close an eligible student account, erase non-retained profile data, and remove the Firebase identity; authorized educational history retains display-name attribution (202 while identity cleanup is pending, 204 when complete) |
-
-### Circles
-
-| Method | Path | Auth | Description |
-|--------|------|------|-------------|
-| `GET` | `/circles` | Bearer + Session ID | List circles the user is a member of (optional `?role=` filter) |
-| `POST` | `/circles` | Bearer + Session ID | Create a new circle (assigns teachers/supervisor; creator defaults to teacher if none selected) |
-| `GET` | `/circles/{circleId}` | Bearer + Session ID | Get circle details |
-| `PUT` | `/circles/{circleId}` | Bearer (teacher) | Update circle settings |
-| `DELETE` | `/circles/{circleId}` | Bearer (teacher) | Archive a circle |
-| `GET` | `/circles/{circleId}/members` | Bearer + Session ID | List circle members |
-| `DELETE` | `/circles/{circleId}/members/{userId}` | Bearer (teacher) | Remove a member from the circle |
-| `PUT` | `/circles/{circleId}/members/{userId}/role` | Bearer (teacher/supervisor) | Update another active member's role (student/supervisor/teacher) |
-| `POST` | `/circles/join` | Bearer + Session ID | Join a circle using an invite code |
-
-### Sessions
-
-| Method | Path | Auth | Description |
-|--------|------|------|-------------|
-| `GET` | `/circles/{circleId}/sessions` | Bearer + Session ID | List sessions for a circle (paginated, optional `?status=` filter) |
-| `POST` | `/circles/{circleId}/sessions` | Bearer (teacher) | Create a new session |
-| `POST` | `/sessions/{sessionId}/start` | Bearer (teacher) | Start a session — ensures its media room and returns the teacher's `MediaConnection` |
-| `POST` | `/sessions/{sessionId}/join` | Bearer (member) | Join an active session — returns the caller's `MediaConnection` |
-| `POST` | `/sessions/{sessionId}/end` | Bearer (teacher) | End a session |
-| `POST` | `/realtime/tickets` | Bearer + Session ID | Issue a short-lived (60 s) ticket for authorized circle and session topics |
-
-### Queue
-
-| Method | Path | Auth | Description |
-|--------|------|------|-------------|
-| `GET` | `/sessions/{sessionId}/queue` | Bearer + Session ID | Get current queue state (full snapshot) |
-| `POST` | `/sessions/{sessionId}/queue/rounds` | Bearer (teacher/supervisor) | Prepare or activate a round |
-| `POST` | `/sessions/{sessionId}/queue/reset` | Bearer (teacher/supervisor) | Finalize current history and create the next round |
-| `POST` | `/sessions/{sessionId}/queue/advance` | Bearer (teacher/supervisor) | Select the next waiting entry without starting it |
-| `PUT` | `/sessions/{sessionId}/queue/entries/{entryId}/status` | Bearer (teacher/supervisor) | Start, skip, or atomically complete an entry |
-| `PUT` | `/sessions/{sessionId}/queue/order` | Bearer (teacher/supervisor) | Reorder prepared candidates or waiting entries |
-| `POST` | `/sessions/{sessionId}/queue/entries/{entryId}/grade` | Bearer (teacher/supervisor) | Correct a completed grade/note when policy permits |
-| `POST` | `/sessions/{sessionId}/queue/opt-out` | Bearer (student) | Request or automatically receive opt-out under session policy |
-| `POST` | `/sessions/{sessionId}/queue/opt-out-requests/{requestId}/decision` | Bearer (teacher/supervisor) | Approve or decline a pending request |
-| `PATCH` | `/sessions/{sessionId}/queue/policy` | Bearer (teacher/supervisor) | Change closed policy values prospectively |
-
-### Chat
-
-| Method | Path | Auth | Description |
-|--------|------|------|-------------|
-| `GET` | `/circles/{circleId}/messages` | Bearer + Session ID | List recent messages (paginated, `?limit=` and `?before=`) |
-| `POST` | `/circles/{circleId}/messages` | Bearer + Session ID | Send a text, image, or file message |
-| `DELETE` | `/circles/{circleId}/messages/{messageId}` | Bearer + Session ID | Delete a message (own within 10 min; teacher can delete any) |
-
-### Schedules
-
-| Method | Path | Auth | Description |
-|--------|------|------|-------------|
-| `GET` | `/circles/{circleId}/schedules` | Bearer + Session ID | List schedules for a circle |
-| `POST` | `/circles/{circleId}/schedules` | Bearer (teacher) | Create a recurring schedule entry |
-
-### Progress (F-007)
-
-| Method | Path | Auth | Description |
-|--------|------|------|-------------|
-| `GET` | `/students/me/circles/history` | Bearer + Session ID | Student's circle history with attendance/practice counts (paginated) |
-| `GET` | `/students/me/progress` | Bearer + Session ID | Student's global Quran map — all 114 Surahs with memorization status (optional `?circle_id=`) |
-| `GET` | `/students/me/sessions/history` | Bearer + Session ID | Student's session history (attended vs practiced breakdown, paginated) |
-| `GET` | `/students/me/progress/stats` | Bearer + Session ID | Student's progress analytics (Ayahs per time bucket, attendance %, practice %) |
-| `GET` | `/circles/{circleId}/progress` | Bearer (teacher/supervisor) | All students' progress summary in a circle |
-| `GET` | `/circles/{circleId}/progress/{userId}` | Bearer (teacher) | One student's full cross-circle progress profile |
-| `GET` | `/circles/{circleId}/surah-insights` | Bearer (teacher) | Surahs ranked by weak grade frequency in last N days |
-
-### Uploads (MinIO)
-
-| Method | Path | Auth | Description |
-|--------|------|------|-------------|
-| `POST` | `/uploads/avatar` | Bearer + Session ID | Upload user avatar image (≤5 MB; jpeg/png/webp) |
-| `POST` | `/uploads/voice` | Bearer + Session ID | Upload a voice note attachment (≤20 MB, ≤5 min; ogg/mpeg/mp4/webm) |
-| `POST` | `/uploads/image` | Bearer + Session ID | Upload an image attachment for chat (≤20 MB; jpeg/png/webp/gif) |
-| `POST` | `/uploads/file` | Bearer + Session ID | Upload a PDF file attachment for chat (≤20 MB) |
-
-### Config
-
-| Method | Path | Auth | Description |
-|--------|------|------|-------------|
-| `GET` | `/config/features` | Bearer + Session ID | Get active feature flags for the authenticated user (per-tier filtering server-side) |
-
-> **Note on `/healthz`:** a health-check endpoint is not part of the versioned `/api/v1` contract in `openapi.yaml` and is therefore not listed here. Operational/liveness probes live outside the product API surface.
+The endpoint list is [`docs/contracts/openapi.yaml`](../../contracts/openapi.yaml), with schemas, query parameters, and validation rules. [ARCHITECTURE.md §5](../architecture/ARCHITECTURE.md#5-api-endpoint-planning) shows which endpoints are built. Paths are relative to `/api/v1`. `/health` and `/metrics` are operational routes outside that prefix.
 
 ---
 
-*See [`docs/contracts/openapi.yaml`](../../contracts/openapi.yaml) for full request/response schemas, query parameters, and validation rules.*
+## Pagination
 
----
+List endpoints page with an opaque value from the previous response. Two shapes exist; [`openapi.yaml`](../../contracts/openapi.yaml) shows which one each endpoint uses.
 
-## Pagination Strategy
-
-**Canonical pagination for all list endpoints:**
-
-### Request Parameters
-
-```
-GET /api/v1/circles/{circleId}/messages?cursor=<opaque-cursor>&limit=50&sort=sent_at:desc
-```
-
-| Parameter | Type | Required | Default | Notes |
-|-----------|------|----------|---------|-------|
-| `cursor` | string | No | (first page) | Opaque pagination cursor from previous response; absent for first page |
-| `limit` | integer | No | 50 | Max results per page; capped at 100 |
-| `sort` | string | No | created_at:desc | Format: `<field>:<asc\|desc>` |
-
-### Response Format
-
-```json
-{
-  "items": [ ... ],
-  "cursor": "opaque-next-cursor-or-null",
-  "has_more": true,
-  "total_count": 523
-}
-```
-
-| Field | Type | Notes |
-|-------|------|-------|
-| `items` | array | Current page results |
-| `cursor` | string | Use in next request; null if no more pages |
-| `has_more` | boolean | Convenience flag (equivalent to `cursor != null`) |
-| `total_count` | integer | Total items available (may be approximate for large datasets) |
-
-### Implementation Notes
-
-- Cursors are **opaque** (base64-encoded `{id, sort_value}` tuple)
-- No offset-based pagination (inefficient at scale)
-- Sort must use an indexed column for performance
-- Cursor always sorts in the same order as the data (no client-side re-sorting)
-
+| Shape | Send | Receive |
+|-------|------|---------|
+| Cursor | `cursor`, `limit` | `next_cursor`; null on the last page |
+| Message history | `before`, `limit` | `has_more`, `next_before` |

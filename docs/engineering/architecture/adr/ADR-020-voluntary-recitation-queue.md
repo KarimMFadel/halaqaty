@@ -1,7 +1,8 @@
 # ADR-020: Voluntary Recitation Queue and Open Student Audio
 
 **Status:** Accepted
-**Date:** 2026-08-28
+**Date:** 2026-08-28  
+**Last amended:** 2026-12-19 (only a participant can open their own microphone)  
 **Deciders:** Karim (product owner)
 
 ## Context
@@ -40,6 +41,15 @@ The queue's data integrity remains unchanged: one position per student per
 round, durable ordering, explicit manager transitions, idempotency, and
 PostgreSQL concurrency protection. "At most one `reciting` entry" remains a
 displayed queue-state invariant, not a media-publishing restriction.
+
+### Amendment 2026-12-19: microphone privacy
+
+Everyone enters a live session with the microphone off. Only the participant can
+open their own microphone. Teachers and supervisors may mute any participant,
+including each other, but may never unmute anyone, for any reason. This replaces
+"unmute an already-authorized publisher" above and the same wording in ADR-016.
+F-007 phase 1 implements this (XF-005, XF-006). Checks on real devices are still
+open.
 
 ## Consequences
 

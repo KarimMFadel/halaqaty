@@ -224,6 +224,8 @@ progress/practice record result; skip and approved opt-out must result in none.
   managers control rounds via prepare, reset, and the existing operations.
   Each round MUST have a number, one of `new_memorization`, `revision`,
   `old_revision`, or `test`, a Surah, an Ayah range, and a grading requirement.
+  **Amended 2026-12-20 (Karim):** the range may end in a later Surah; see XF-007
+  in the F-007 specification.
 - **FR-002**: A round MUST create one durable queue position per eligible
   student selected by the session's population policy. The default
   `present_at_activation` policy includes currently present active student
@@ -257,6 +259,11 @@ progress/practice record result; skip and approved opt-out must result in none.
   durably logged, and create no penalty under the default `approval_required`
   policy. A session MAY use `auto_approve`; the request then transitions the
   entry directly to `opted_out` without creating a pending queue-entry state.
+  **Amended 2026-12-21 (Karim approved the plan):** a teacher or supervisor
+  answers the request beside the student's name in the live queue, including one
+  who opens the room after it was sent. The student sees whether it was accepted
+  or the turn was kept, also after reopening the room. Other students see neither
+  a pending nor a declined request.
 - **FR-006**: Queue entry states MUST be limited to `waiting`, `reciting`,
   `completed`, `skipped`, and `opted_out`. A reset MUST finalize the previous
   round, create a new round, and preserve history; that finalization activates

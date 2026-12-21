@@ -48,6 +48,14 @@ func (r *routeRecorder) StudentJoinedCircleEligibilityRecheck(context.Context, n
 	return r.record("student joined")
 }
 
+func (r *routeRecorder) OwnershipTransferEligibilityRecheck(context.Context, notifications.DispatchIntent) (bool, error) {
+	return r.record("ownership transfer")
+}
+
+func (r *routeRecorder) NotificationEligible(context.Context, notifications.DispatchIntent) (bool, error) {
+	return r.record("excuse")
+}
+
 func (r *routeRecorder) LifecycleNotificationEligibilityRecheck(context.Context, notifications.DispatchIntent) (bool, error) {
 	return r.record("session lifecycle")
 }
@@ -66,13 +74,17 @@ func TestPushEligibilityRecheckRoutesEachType(t *testing.T) {
 		notifications.EventPrivateMessage:      "chat",
 		notifications.EventCircleInvitation:    "invitation",
 		notifications.EventStudentJoinedCircle: "student joined",
+		notifications.EventExcuseRequested:     "excuse",
+		notifications.EventExcuseDecided:       "excuse",
 		notifications.EventSessionStarted:      "session lifecycle",
 		notifications.EventSessionEnded:        "session lifecycle",
 		notifications.EventSessionReminder:     "reminder",
+
+		notifications.EventOwnershipTransferRequested: "ownership transfer",
 	} {
 		t.Run(string(eventType), func(t *testing.T) {
 			sources := &routeRecorder{promptFact: queue.PromptOccurrence{SourceEventAt: now}}
-			recheck := newPushEligibilityRecheck(sources, sources, sources, sources, sources.reminder)
+			recheck := newPushEligibilityRecheck(sources, sources, sources, sources, sources, sources.reminder)
 			eligible, err := recheck(context.Background(), notifications.DispatchIntent{
 				Type: eventType, UserID: uuid.New(), PushExpiresAt: now.Add(time.Hour),
 				SourceRef: notifications.SourceRef{Type: notifications.SourceSession, ID: uuid.New()},
@@ -102,7 +114,7 @@ func TestPushEligibilityRecheckRefusesOrReportsUnusableSources(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			sources := &routeRecorder{promptFact: queue.PromptOccurrence{SourceEventAt: now}, promptErr: tc.promptErr}
-			recheck := newPushEligibilityRecheck(sources, sources, sources, nil, sources.reminder)
+			recheck := newPushEligibilityRecheck(sources, sources, sources, sources, nil, sources.reminder)
 			eligible, err := recheck(context.Background(), notifications.DispatchIntent{
 				Type: tc.eventType, PushExpiresAt: tc.expiresAt,
 				SourceRef: notifications.SourceRef{Type: notifications.SourceSession, ID: uuid.New()},

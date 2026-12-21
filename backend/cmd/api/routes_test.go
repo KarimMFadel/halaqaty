@@ -16,12 +16,13 @@ func TestF005RouteConstantsMatchContract(t *testing.T) {
 		{operationID: "createCircleSession", route: routeCircleSessionsCreate, want: "POST /api/v1/circles/{circleId}/sessions"},
 		{operationID: "startSession", route: routeSessionStart, want: "POST /api/v1/sessions/{sessionId}/start"},
 		{operationID: "joinSession", route: routeSessionJoin, want: "POST /api/v1/sessions/{sessionId}/join"},
+		{operationID: "leaveSession", route: routeSessionLeave, want: "POST /api/v1/sessions/{sessionId}/leave"},
 		{operationID: "endSession", route: routeSessionEnd, want: "POST /api/v1/sessions/{sessionId}/end"},
 		{operationID: "setSessionLock", route: routeSessionLock, want: "POST /api/v1/sessions/{sessionId}/lock"},
 		{operationID: "listSessionParticipants", route: routeSessionParticipantsGet, want: "GET /api/v1/sessions/{sessionId}/participants"},
 		{operationID: "muteAllSessionParticipants", route: routeSessionMuteAll, want: "POST /api/v1/sessions/{sessionId}/participants/mute-all"},
 		{operationID: "muteSessionParticipant", route: routeSessionParticipantMute, want: "POST /api/v1/sessions/{sessionId}/participants/{userId}/mute"},
-		{operationID: "unmuteSessionParticipant", route: routeSessionParticipantUnmute, want: "POST /api/v1/sessions/{sessionId}/participants/{userId}/unmute"},
+		{operationID: "requestParticipantToSpeak", route: routeSessionSpeakRequest, want: "POST /api/v1/sessions/{sessionId}/participants/{userId}/speak-request"},
 		{operationID: "removeSessionParticipant", route: routeSessionParticipantRemove, want: "POST /api/v1/sessions/{sessionId}/participants/{userId}/remove"},
 		{operationID: "createRealtimeTicket", route: routeRealtimeTicketsCreate, want: "POST /api/v1/realtime/tickets"},
 		{operationID: "receiveLiveKitWebhook", route: routeWebhookLiveKit, want: "POST /api/v1/webhooks/livekit"},
@@ -37,8 +38,8 @@ func TestF005RouteConstantsMatchContract(t *testing.T) {
 		}
 		seen[tt.route] = tt.operationID
 	}
-	if len(tests) != 13 {
-		t.Fatalf("contract coverage: got %d F-005 operations, want 13", len(tests))
+	if len(tests) != 14 {
+		t.Fatalf("contract coverage: got %d F-005 operations, want 14", len(tests))
 	}
 }
 
@@ -72,6 +73,38 @@ func TestF004RouteConstantsMatchContract(t *testing.T) {
 	}
 	if len(tests) != 6 {
 		t.Fatalf("contract coverage: got %d F-004 US1/US3 operations, want 6", len(tests))
+	}
+}
+
+func TestF007RouteConstantsMatchContract(t *testing.T) {
+	tests := []struct{ operationID, route, want string }{
+		{"getMyProgress", routeMyProgressGet, "GET /api/v1/students/me/progress"},
+		{"getMySurahProgress", routeMySurahProgressGet, "GET /api/v1/students/me/progress/surahs/{surahId}"},
+		{"getMyRecitation", routeMyRecitationGet, "GET /api/v1/students/me/recitations/{recitationId}"},
+		{"getMySessionsHistory", routeMySessionsHistoryGet, "GET /api/v1/students/me/sessions/history"},
+		{"getMyCirclesHistory", routeMyCirclesHistoryGet, "GET /api/v1/students/me/circles/history"},
+		{"getMyProgressStats", routeMyProgressStatsGet, "GET /api/v1/students/me/progress/stats"},
+		{"getMyDivisionProgress", routeMyDivisionProgressGet, "GET /api/v1/students/me/progress/divisions"},
+		{"getCircleUserDivisionProgress", routeCircleUserDivisionsGet, "GET /api/v1/circles/{circleId}/progress/{userId}/divisions"},
+		{"listQuranDivisions", routeQuranDivisionsList, "GET /api/v1/quran/divisions"},
+		{"listFormerStaffCircles", routeFormerStaffCirclesGet, "GET /api/v1/progress/former-circles"},
+		{"getCircleProgress", routeCircleProgressGet, "GET /api/v1/circles/{circleId}/progress"},
+		{"getCircleSurahInsights", routeCircleSurahInsightsGet, "GET /api/v1/circles/{circleId}/surah-insights"},
+		{"getCircleUserProgress", routeCircleUserProgressGet, "GET /api/v1/circles/{circleId}/progress/{userId}"},
+		{"getCircleUserSessions", routeCircleUserSessionsGet, "GET /api/v1/circles/{circleId}/progress/{userId}/sessions"},
+		{"getCircleUserSurahProgress", routeCircleUserSurahGet, "GET /api/v1/circles/{circleId}/progress/{userId}/surahs/{surahId}"},
+		{"getCircleUserStats", routeCircleUserStatsGet, "GET /api/v1/circles/{circleId}/progress/{userId}/stats"},
+		{"createSurahAssessment", routeSurahAssessmentCreate, "POST /api/v1/circles/{circleId}/progress/{userId}/surahs/{surahId}/assessments"},
+		{"listExcuseRequests", routeExcuseRequestsList, "GET /api/v1/circles/{circleId}/excuse-requests"},
+		{"createExcuseRequest", routeExcuseRequestCreate, "POST /api/v1/circles/{circleId}/excuse-requests"},
+		{"getExcuseRequest", routeExcuseRequestGet, "GET /api/v1/excuse-requests/{requestId}"},
+		{"updateExcuseRequest", routeExcuseRequestUpdate, "PATCH /api/v1/excuse-requests/{requestId}"},
+		{"decideExcuseRequest", routeExcuseRequestDecide, "POST /api/v1/excuse-requests/{requestId}/decisions"},
+	}
+	for _, tt := range tests {
+		if tt.route != tt.want {
+			t.Errorf("%s: got %q, want %q", tt.operationID, tt.route, tt.want)
+		}
 	}
 }
 

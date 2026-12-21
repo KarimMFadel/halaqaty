@@ -264,7 +264,7 @@ func TestDispatchPreferenceReEnableDoesNotReplayOccurrence(t *testing.T) {
 
 func TestDispatchQuietHoursSuppressesIncludingPreferenceOverride(t *testing.T) {
 	intent := testIntent()
-	intent.PreferenceOverride = true // manager-deletion notice bypasses preference, not quiet hours
+	intent.PreferenceOverride = true // account-closure notice bypasses preference, not quiet hours
 	store := &fakeDispatchStore{
 		intents:   []notifications.DispatchIntent{intent},
 		claimable: true,
@@ -803,15 +803,21 @@ func TestDispatchGradeRecheckSuppressesOrRetries(t *testing.T) {
 		wantErr        bool
 		wantSuppressed int
 		wantSent       int
+		eventType      notifications.EventType
 	}{
 		{name: "ineligible", seam: recheckSeam{}, wantSuppressed: 1},
 		{name: "ineligible on retry", seam: recheckSeam{}, hasAttempts: true, wantSuppressed: 1},
 		{name: "failed lookup", seam: recheckSeam{resultErr: errors.New("database unavailable")}, wantErr: true},
 		{name: "eligible", seam: recheckSeam{eligible: true}, wantSent: 1},
+		{name: "ineligible excuse request", eventType: notifications.EventExcuseRequested, wantSuppressed: 1},
+		{name: "ineligible excuse decision", eventType: notifications.EventExcuseDecided, wantSuppressed: 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			intent := testIntent()
 			intent.Type = notifications.EventGradePosted
+			if tc.eventType != "" {
+				intent.Type = tc.eventType
+			}
 			store := &fakeDispatchStore{
 				intents:     []notifications.DispatchIntent{intent},
 				claimable:   true,
@@ -954,7 +960,7 @@ func TestDispatchExpiryPreservesPriorDeviceAcceptance(t *testing.T) {
 }
 
 func TestDispatchIneligibleSourcesAreNotSent(t *testing.T) {
-	for _, eventType := range []notifications.EventType{notifications.EventGroupMessage, notifications.EventPrivateMessage, notifications.EventStudentJoinedCircle, notifications.EventSessionStarted, notifications.EventSessionEnded} {
+	for _, eventType := range []notifications.EventType{notifications.EventGroupMessage, notifications.EventPrivateMessage, notifications.EventStudentJoinedCircle, notifications.EventSessionStarted, notifications.EventSessionEnded, notifications.EventExcuseRequested, notifications.EventExcuseDecided, notifications.EventOwnershipTransferRequested} {
 		t.Run(string(eventType), func(t *testing.T) {
 			intent := testIntent()
 			intent.Type = eventType

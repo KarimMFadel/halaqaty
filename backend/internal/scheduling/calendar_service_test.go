@@ -8,12 +8,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/KarimMFadel/halaqaty/backend/internal/testsupport"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 func TestCalendarService_MonthUsesStoredViewerTimezoneAcrossCircles(t *testing.T) {
 	ctx := context.Background()
-	pool := openRepoTestPool(t, ctx)
+	pool := testsupport.NewProgressFixture(t).Pool
 	actor := "11111111-1111-1111-1111-111111111111"
 	circleA := "22222222-2222-2222-2222-222222222222"
 	circleB := "33333333-3333-3333-3333-333333333333"
@@ -60,7 +61,7 @@ func TestCalendarService_MonthUsesStoredViewerTimezoneAcrossCircles(t *testing.T
 
 func TestCalendarService_MonthAllowsArchivedHistoryAndExcludesFormerMembers(t *testing.T) {
 	ctx := context.Background()
-	pool := openRepoTestPool(t, ctx)
+	pool := testsupport.NewProgressFixture(t).Pool
 	actor := "11111111-1111-1111-1111-111111111111"
 	archivedCircle := "22222222-2222-2222-2222-222222222222"
 	revokedCircle := "33333333-3333-3333-3333-333333333333"
@@ -104,7 +105,7 @@ func TestCalendarService_MonthAllowsArchivedHistoryAndExcludesFormerMembers(t *t
 
 func TestCalendarService_MonthIncludesLongPriorOccurrenceAndJumpsDistantAnchor(t *testing.T) {
 	ctx := context.Background()
-	pool := openRepoTestPool(t, ctx)
+	pool := testsupport.NewProgressFixture(t).Pool
 	actor := "11111111-1111-1111-1111-111111111111"
 	circle := "22222222-2222-2222-2222-222222222222"
 	seedRepoUser(t, ctx, pool, actor)
@@ -147,7 +148,7 @@ func TestCalendarService_MonthIncludesLongPriorOccurrenceAndJumpsDistantAnchor(t
 
 func TestCalendarService_MonthKeepsMovedIdentityAndPastCancelledOccurrence(t *testing.T) {
 	ctx := context.Background()
-	pool := openRepoTestPool(t, ctx)
+	pool := testsupport.NewProgressFixture(t).Pool
 	actor := "11111111-1111-1111-1111-111111111111"
 	circle := "22222222-2222-2222-2222-222222222222"
 	seedRepoUser(t, ctx, pool, actor)
@@ -203,7 +204,7 @@ func TestCalendarService_MonthKeepsMovedIdentityAndPastCancelledOccurrence(t *te
 
 func TestCalendarService_MonthIncludesPlanningDatesAcrossViewerZoneBoundary(t *testing.T) {
 	ctx := context.Background()
-	pool := openRepoTestPool(t, ctx)
+	pool := testsupport.NewProgressFixture(t).Pool
 	actor := "11111111-1111-1111-1111-111111111111"
 	circle := "22222222-2222-2222-2222-222222222222"
 	seedRepoUser(t, ctx, pool, actor)
@@ -252,7 +253,7 @@ func TestCalendarService_MonthIncludesPlanningDatesAcrossViewerZoneBoundary(t *t
 
 func TestCalendarService_MonthRetainsMoveBeforeStopBoundary(t *testing.T) {
 	ctx := context.Background()
-	pool := openRepoTestPool(t, ctx)
+	pool := testsupport.NewProgressFixture(t).Pool
 	actor := "11111111-1111-1111-1111-111111111111"
 	circle := "22222222-2222-2222-2222-222222222222"
 	seedRepoUser(t, ctx, pool, actor)

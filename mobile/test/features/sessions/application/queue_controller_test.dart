@@ -1,7 +1,9 @@
 import 'dart:async';
 
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:halaqaty_mobile/core/quran/recitation_range.dart';
 import 'package:halaqaty_mobile/features/sessions/application/media_session.dart';
 import 'package:halaqaty_mobile/features/sessions/application/queue_controller.dart';
 import 'package:halaqaty_mobile/features/sessions/application/session_room_controller.dart';
@@ -111,6 +113,104 @@ void main() {
     expect(controller.state.queue?.version, 1);
     expect(controller.state.queue?.entries.single.status, 'waiting');
     expect(queueApi.getQueueCalls, 1);
+  });
+
+  test('a session without a round is ready, and its first round can start',
+      () async {
+    final queueApi = _FakeQueueApiClient([_queueState(version: 1)])
+      ..hasRound = false;
+    final controller = _queueController(queueApi, _FakeRealtimeClient());
+    addTearDown(controller.dispose);
+
+    await controller.connect(_liveSessionId);
+    expect(controller.state.status, QueueControllerStatus.ready);
+    expect(controller.state.errorMessage, isNull);
+    expect(controller.state.queue, isNull);
+
+    await controller.prepareRound(
+        roundType: 'revision',
+        range: (surahId: 1, fromAyah: 1, toSurahId: 1, toAyah: 7),
+        gradingRequired: false);
+    expect(controller.state.queue?.version, 1);
+  });
+
+  test('a round prepared behind the current one is announced, not shown',
+      () async {
+    final queueApi = _FakeQueueApiClient([_queueState(version: 3)])
+      ..preparedRound = _queueState(
+          version: 1,
+          roundId: 'round-2',
+          roundNumber: 2,
+          lifecycle: 'prepared');
+    final controller = _queueController(queueApi, _FakeRealtimeClient());
+    addTearDown(controller.dispose);
+    await controller.connect(_liveSessionId);
+
+    await _prepare(controller);
+
+    expect(controller.state.queue?.roundId, 'round-1');
+    expect(controller.state.preparedRoundNumber, 2);
+
+    controller.handleRealtimeEvent(QueueStateEvent(
+      sessionId: _liveSessionId,
+      eventId: 'round-2-active',
+      queue: _queueState(version: 2, roundId: 'round-2', roundNumber: 2),
+    ));
+    expect(controller.state.preparedRoundNumber, isNull);
+  });
+
+  test(
+      'a prepared round never replaces the current one when reading back fails',
+      () async {
+    final queueApi = _FakeQueueApiClient([_queueState(version: 3)])
+      ..failedGetQueueCalls.add(2)
+      ..preparedRound = _queueState(
+          version: 1,
+          roundId: 'round-2',
+          roundNumber: 2,
+          lifecycle: 'prepared');
+    final controller = _queueController(queueApi, _FakeRealtimeClient());
+    addTearDown(controller.dispose);
+    await controller.connect(_liveSessionId);
+
+    await _prepare(controller);
+
+    expect(controller.state.queue?.roundId, 'round-1');
+    expect(controller.state.actionErrorMessage, isNull);
+  });
+
+  test('a reset shows the round that started, not the one it added', () async {
+    final queueApi = _FakeQueueApiClient([
+      _queueState(version: 3),
+      _queueState(version: 2, roundId: 'round-2', roundNumber: 2),
+    ])
+      ..preparedRound = _queueState(
+          version: 1,
+          roundId: 'round-3',
+          roundNumber: 3,
+          lifecycle: 'prepared');
+    final controller = _queueController(queueApi, _FakeRealtimeClient());
+    addTearDown(controller.dispose);
+    await controller.connect(_liveSessionId);
+
+    await controller.reset(
+        roundType: 'revision', range: _range, gradingRequired: false);
+
+    expect(controller.state.queue?.roundId, 'round-2');
+  });
+
+  test('starting and skipping a turn send the statuses the contract names',
+      () async {
+    final queueApi = _FakeQueueApiClient([_queueState(version: 1)]);
+    final controller = _queueController(queueApi, _FakeRealtimeClient());
+    addTearDown(controller.dispose);
+    await controller.connect(_liveSessionId);
+    final entryId = controller.state.queue!.entries.single.id;
+
+    await controller.startEntry(entryId);
+    await controller.skipEntry(entryId);
+
+    expect(queueApi.entryStatuses, ['reciting', 'skipped']);
   });
 
   test('manager command failure is action-local and retains the snapshot',
@@ -620,6 +720,118 @@ void main() {
       expect(controller.state.optOutFeedback, QueueOptOutFeedback.approved);
     });
 
+    test('a student learns that the teacher kept the turn', () async {
+      final realtime = _FakeRealtimeClient();
+      final queueApi = _FakeQueueApiClient([
+        _queueState(
+            version: 1, entries: [_entryJson('entry-1', optOut: 'pending')]),
+        _queueState(
+            version: 1, entries: [_entryJson('entry-1', optOut: 'declined')]),
+      ]);
+      final controller = _queueController(queueApi, realtime, isManager: false);
+      addTearDown(controller.dispose);
+      await controller.connect(_liveSessionId);
+      expect(controller.state.optOutFeedback, QueueOptOutFeedback.pending,
+          reason: 'a request sent before reopening the room is still shown');
+
+      realtime.emit(const QueueChangeEvent(
+        sessionId: _liveSessionId,
+        eventId: 'declined',
+        version: 1,
+        type: 'queue.opt_out_declined',
+      ));
+      await Future<void>.delayed(Duration.zero);
+
+      expect(controller.state.optOutFeedback, QueueOptOutFeedback.declined);
+    });
+
+    for (final (approve, decision) in [
+      (true, 'approved'),
+      (false, 'declined'),
+    ]) {
+      test('a manager who joined late answers a request: $decision', () async {
+        final queueApi = _FakeQueueApiClient([
+          _queueState(
+              version: 1,
+              entries: [_entryJson('entry-1', version: 4, optOut: 'pending')]),
+          _queueState(version: 2),
+        ]);
+        final controller = _queueController(queueApi, _FakeRealtimeClient());
+        addTearDown(controller.dispose);
+        await controller.connect(_liveSessionId);
+
+        final answer = controller.answerOptOut('entry-1', approve: approve);
+        expect(controller.state.isAnsweringOptOut, isTrue);
+        await answer;
+
+        expect(queueApi.decisions, [('request-1', decision, 4)]);
+        expect(controller.state.isAnsweringOptOut, isFalse);
+        expect(controller.state.queue?.version, 2);
+        expect(controller.state.optOutFeedback, isNull);
+      });
+    }
+
+    test('a refused answer is reported and the queue is read again', () async {
+      final queueApi = _FakeQueueApiClient([
+        _queueState(
+            version: 1, entries: [_entryJson('entry-1', optOut: 'pending')]),
+        _queueState(version: 2),
+      ])
+        ..decisionFailure = const QueueApiException(
+            statusCode: 409, code: 'ERR_CONFLICT', message: 'decided');
+      final controller = _queueController(queueApi, _FakeRealtimeClient());
+      addTearDown(controller.dispose);
+      await controller.connect(_liveSessionId);
+
+      await controller.answerOptOut('entry-1', approve: true);
+
+      expect(controller.state.queue?.version, 2);
+      expect(controller.state.isAnsweringOptOut, isFalse);
+      expect(controller.state.actionErrorMessage, isNotNull);
+    });
+
+    test('a request in a snapshot of the same version is shown', () async {
+      final realtime = _FakeRealtimeClient();
+      final controller = _queueController(
+          _FakeQueueApiClient([_queueState(version: 1)]), realtime);
+      addTearDown(controller.dispose);
+      await controller.connect(_liveSessionId);
+
+      realtime.emit(QueueStateEvent(
+        sessionId: _liveSessionId,
+        eventId: 'subscribed',
+        queue: _queueState(
+            version: 1, entries: [_entryJson('entry-1', optOut: 'pending')]),
+      ));
+
+      expect(controller.state.queue?.entries.single.optOutRequest?.status,
+          'pending');
+    });
+
+    test('feedback about an earlier round does not carry to the next one',
+        () async {
+      final realtime = _FakeRealtimeClient();
+      final queueApi = _FakeQueueApiClient([_queueState(version: 1)])
+        ..optOutResult = _optOutResult(
+          requestStatus: 'pending',
+          entryStatus: 'waiting',
+        );
+      final controller = _queueController(queueApi, realtime, isManager: false);
+      addTearDown(controller.dispose);
+      await controller.connect(_liveSessionId);
+      await controller.requestOptOut();
+      expect(controller.state.optOutFeedback, QueueOptOutFeedback.pending);
+
+      realtime.emit(QueueStateEvent(
+        sessionId: _liveSessionId,
+        eventId: 'round-2',
+        queue: _queueState(
+            version: 1, roundId: 'round-2', entries: [_entryJson('entry-9')]),
+      ));
+
+      expect(controller.state.optOutFeedback, isNull);
+    });
+
     test('an older request refresh cannot overwrite realtime approval',
         () async {
       final realtime = _FakeRealtimeClient();
@@ -766,6 +978,11 @@ void main() {
   });
 }
 
+const _range = (surahId: 1, fromAyah: 1, toSurahId: 1, toAyah: 7);
+
+Future<void> _prepare(QueueController controller) => controller.prepareRound(
+    roundType: 'revision', range: _range, gradingRequired: false);
+
 QueueController _queueController(
   QueueApiClient api,
   RealtimeSessionClient realtime, {
@@ -787,6 +1004,11 @@ class _FakeQueueApiClient extends QueueApiClient {
 
   final List<QueueState> snapshots;
   int getQueueCalls = 0;
+  bool hasRound = true;
+  final entryStatuses = <String>[];
+
+  /// The round a prepare or reset adds; it may wait behind another.
+  QueueState? preparedRound;
   final Set<int> failedGetQueueCalls = {};
   int? blockedGetQueueCall;
   Completer<void>? getQueueBlock;
@@ -801,6 +1023,8 @@ class _FakeQueueApiClient extends QueueApiClient {
   Object? correctFailure;
   String? lastCorrectGrade;
   String? lastCorrectNotes;
+  final decisions = <(String, String, int)>[];
+  Object? decisionFailure;
   int optOutCalls = 0;
   OptOutResult? optOutResult;
   Object? optOutFailure;
@@ -812,12 +1036,71 @@ class _FakeQueueApiClient extends QueueApiClient {
     required String liveSessionId,
   }) async {
     getQueueCalls++;
+    if (!hasRound) {
+      throw const QueueApiException(
+          statusCode: 404, code: 'ERR_NOT_FOUND', message: 'not found');
+    }
     final call = getQueueCalls;
     if (failedGetQueueCalls.contains(call)) throw StateError('snapshot failed');
     if (call == blockedGetQueueCall) await getQueueBlock?.future;
     final snapshotIndex =
         call <= snapshots.length ? call - 1 : snapshots.length - 1;
     return snapshots[snapshotIndex];
+  }
+
+  @override
+  Future<QueueState> updateEntryStatus({
+    required String token,
+    required String sessionId,
+    required String liveSessionId,
+    required String entryId,
+    required String status,
+    required int expectedEntryVersion,
+    String? idempotencyKey,
+  }) async {
+    entryStatuses.add(status);
+    return snapshots.first;
+  }
+
+  @override
+  Future<QueueState> prepareRound({
+    required String token,
+    required String sessionId,
+    required String liveSessionId,
+    required String roundType,
+    required RecitationRange range,
+    required bool gradingRequired,
+    List<String>? studentOrder,
+    String? idempotencyKey,
+  }) async =>
+      preparedRound ?? snapshots.first;
+
+  @override
+  Future<QueueState> reset({
+    required String token,
+    required String sessionId,
+    required String liveSessionId,
+    required String roundType,
+    required RecitationRange range,
+    required bool gradingRequired,
+    required int expectedVersion,
+    List<String>? studentOrder,
+    String? idempotencyKey,
+  }) async =>
+      preparedRound ?? snapshots.last;
+
+  @override
+  Future<void> decideOptOut({
+    required String token,
+    required String sessionId,
+    required String liveSessionId,
+    required String requestId,
+    required String decision,
+    required int expectedEntryVersion,
+  }) async {
+    decisions.add((requestId, decision, expectedEntryVersion));
+    final failure = decisionFailure;
+    if (failure != null) throw failure;
   }
 
   @override
@@ -857,6 +1140,7 @@ class _FakeQueueApiClient extends QueueApiClient {
     required int expectedEntryVersion,
     String? grade,
     String? notes,
+    RecitationRange? recitedRange,
     String? idempotencyKey,
   }) async {
     completeCalls++;
@@ -917,6 +1201,12 @@ class _FakeRealtimeClient implements RealtimeSessionClient {
 
 class _NoopMediaSession implements MediaSession {
   @override
+  final ValueNotifier<bool> microphoneEnabled = ValueNotifier(false);
+
+  @override
+  final ValueNotifier<bool> connected = ValueNotifier(false);
+
+  @override
   Future<void> connect(MediaConnection connection) async {}
 
   @override
@@ -961,6 +1251,8 @@ class _FakeSessionApi extends SessionApiClient {
 QueueState _queueState({
   required int version,
   String roundId = 'round-1',
+  int roundNumber = 1,
+  String lifecycle = 'active',
   int policyVersion = 1,
   String optOutPolicy = 'approval_required',
   List<Map<String, dynamic>>? entries,
@@ -968,9 +1260,9 @@ QueueState _queueState({
     QueueState.fromJson({
       'session_id': _liveSessionId,
       'round_id': roundId,
-      'round_number': 1,
+      'round_number': roundNumber,
       'round_type': 'revision',
-      'lifecycle': 'active',
+      'lifecycle': lifecycle,
       'surah_id': 2,
       'from_ayah': 1,
       'to_ayah': 5,
@@ -1008,6 +1300,7 @@ Map<String, dynamic> _entryJson(
   int version = 1,
   String? grade,
   String? gradeNotes,
+  String? optOut,
 }) =>
     {
       'id': id,
@@ -1017,6 +1310,8 @@ Map<String, dynamic> _entryJson(
       'status': status,
       if (grade != null) 'grade': grade,
       if (gradeNotes != null) 'grade_notes': gradeNotes,
+      if (optOut != null)
+        'opt_out_request': {'id': 'request-1', 'status': optOut},
       'version': version,
     };
 

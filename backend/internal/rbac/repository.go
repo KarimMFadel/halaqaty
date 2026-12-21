@@ -179,12 +179,13 @@ func (r *Repository) RefreshInviteCode(ctx context.Context, circleID, inviteCode
 	return nil
 }
 
-// RemoveMember removes only the active membership row and preserves circle history.
+// RemoveMember removes only the active membership row and preserves circle
+// history. It ends an ownership request that waits for the member.
 func (r *Repository) RemoveMember(ctx context.Context, circleID, userID string) error {
 	if _, err := r.q.Exec(ctx, removeCircleMemberQuery, circleID, userID); err != nil {
 		return fmt.Errorf("remove circle member: %w", err)
 	}
-	return nil
+	return r.cancelBrokenOwnershipTransfer(ctx, circleID)
 }
 
 // LockArchive keeps queue and grade changes out of the circle until the
@@ -423,7 +424,7 @@ func (r *Repository) LockMembers(ctx context.Context, circleID string) ([]Member
 	var members []Member
 	for rows.Next() {
 		var member Member
-		if err := rows.Scan(&member.UserID, &member.Role); err != nil {
+		if err := rows.Scan(&member.UserID, &member.Role, &member.Closed); err != nil {
 			return nil, fmt.Errorf("scan circle member: %w", err)
 		}
 		members = append(members, member)
@@ -443,20 +444,22 @@ func (r *Repository) CountActiveMemberships(ctx context.Context, userID string) 
 	return count, nil
 }
 
-// UpdateMemberRole applies a validated role change to one membership.
+// UpdateMemberRole applies a validated role change to one membership. It ends an
+// ownership request whose recipient is no longer staff.
 func (r *Repository) UpdateMemberRole(ctx context.Context, circleID, userID, role string) error {
 	if _, err := r.q.Exec(ctx, updateCircleMemberRoleQuery, circleID, userID, role); err != nil {
 		return fmt.Errorf("update circle member role: %w", err)
 	}
-	return nil
+	return r.cancelBrokenOwnershipTransfer(ctx, circleID)
 }
 
-// SetPrimaryTeacher updates the legacy circle teacher reference.
+// SetPrimaryTeacher updates the legacy circle teacher reference. It ends an
+// ownership request that the former owner sent.
 func (r *Repository) SetPrimaryTeacher(ctx context.Context, circleID, userID string) error {
 	if _, err := r.q.Exec(ctx, setCircleTeacherIDQuery, circleID, userID); err != nil {
 		return fmt.Errorf("update primary circle teacher: %w", err)
 	}
-	return nil
+	return r.cancelBrokenOwnershipTransfer(ctx, circleID)
 }
 
 // ReplacePendingInvitation supersedes the prior pending invitation before inserting its replacement.

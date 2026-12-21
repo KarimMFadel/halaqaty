@@ -73,7 +73,7 @@ func TestNotificationDeliveryDeletedSessionDoesNotBlockActiveSession(t *testing.
 	if _, err := pool.Exec(ctx, "DELETE FROM user_sessions WHERE session_id = $1", deletedID); err != nil {
 		t.Fatal(err)
 	}
-	notifier := notifications.NewNotifier(hub, notificationSessionValidator(repo))
+	notifier := notifications.NewNotifier(hub, realtimeSessionValidator(repo))
 	if err := notifier.NotifyReadState(ctx, user.ID, nil, 4); err != nil {
 		t.Fatalf("deleted session blocked delivery: %v", err)
 	}

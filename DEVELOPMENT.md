@@ -34,7 +34,7 @@ tokens, passwords, and Firebase Admin service-account files local and ignored.
 | `specify-cli` | 0.8.1 | See below |
 | Coding agent | — | Codex, OpenCode, or GitHub Copilot with the required Spec-Kit integration |
 | Git | 2.x+ | — |
-| `golangci-lint` | v1.64.x | `go install github.com/golangci/golangci-lint/cmd/golangci-lint@v1.64.8` |
+| `golangci-lint` | v2.12.2 (same as CI) | `go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.12.2` |
 | `gitleaks` | latest | `go install github.com/zricethezav/gitleaks/v8@latest` |
 | Node.js | 20+ | [nodejs.org](https://nodejs.org) — required for Spectral (API linting) |
 | `spectral` + OAS ruleset | latest | `npm install -g @stoplight/spectral-cli` |
@@ -194,15 +194,15 @@ Constitution: .specify/memory/constitution.md
 ```
 
 This creates:
-- `specs/001-auth/plan.md` — implementation plan
-- `specs/001-auth/data-model.md` — entity definitions and DB migrations
-- `specs/001-auth/contracts/` — REST endpoints and WebSocket events
-- `specs/001-auth/quickstart.md` — key validation scenarios
+- `specs/001-auth-roles-profile/plan.md` — implementation plan
+- `specs/001-auth-roles-profile/data-model.md` — entity definitions and DB migrations
+- `specs/001-auth-roles-profile/contracts/` — REST endpoints and WebSocket events
+- `specs/001-auth-roles-profile/quickstart.md` — key validation scenarios
 
 **Review the plan.** Check:
 - DB migration matches `docs/engineering/architecture/ARCHITECTURE.md` schema exactly
 - No new tables or columns invented without an ADR
-- API endpoints match planned contract in `specs/001-auth/contracts/openapi.yaml`
+- API endpoints match planned contract in `specs/001-auth-roles-profile/contracts/auth-roles-profile.openapi.yaml`
 
 ---
 
@@ -212,7 +212,7 @@ This creates:
 /speckit.tasks
 ```
 
-Creates `specs/001-auth/tasks.md` with tasks annotated `[P]` for parallelizable work.
+Creates `specs/001-auth-roles-profile/tasks.md` with tasks annotated `[P]` for parallelizable work.
 
 Review it — confirm parallel tasks are genuinely independent.
 

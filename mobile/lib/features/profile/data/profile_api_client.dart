@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:halaqaty_mobile/features/auth/data/auth_api_client.dart';
+import 'package:halaqaty_mobile/features/circles/data/circle_api_client.dart';
 
 class ProfileUser {
   const ProfileUser({
@@ -83,6 +84,64 @@ class UpdateProfileRequest {
       };
 }
 
+/// The two ways to close an account.
+enum AccountClosureKind { deactivation, deletion }
+
+/// An active circle that the person owns.
+class OwnedCircle {
+  const OwnedCircle({
+    required this.id,
+    required this.name,
+    required this.hasActiveSession,
+    this.transfer,
+  });
+
+  final String id;
+  final String name;
+  final bool hasActiveSession;
+
+  /// The last request to hand the circle over.
+  final OwnershipTransfer? transfer;
+
+  bool get isWaiting => transfer?.state == OwnershipTransferState.pending;
+
+  factory OwnedCircle.fromJson(Map<String, dynamic> json) => OwnedCircle(
+        id: json['circle_id'] as String,
+        name: json['name'] as String,
+        hasActiveSession: json['has_active_session'] as bool,
+        transfer: json['transfer'] == null
+            ? null
+            : OwnershipTransfer.fromJson(
+                json['transfer'] as Map<String, dynamic>),
+      );
+}
+
+/// What stands between the person and closing their account.
+class AccountClosureStatus {
+  const AccountClosureStatus({
+    required this.isAvailable,
+    required this.isInLiveSession,
+    required this.askKeepName,
+    this.ownedCircles = const [],
+  });
+
+  final bool isAvailable;
+  final bool isInLiveSession;
+  final bool askKeepName;
+  final List<OwnedCircle> ownedCircles;
+
+  factory AccountClosureStatus.fromJson(Map<String, dynamic> json) =>
+      AccountClosureStatus(
+        isAvailable: json['available'] as bool,
+        isInLiveSession: json['in_live_session'] as bool,
+        askKeepName: json['ask_keep_name'] as bool,
+        ownedCircles: (json['owned_circles'] as List<dynamic>)
+            .cast<Map<String, dynamic>>()
+            .map(OwnedCircle.fromJson)
+            .toList(growable: false),
+      );
+}
+
 class ProfileApiClient {
   ProfileApiClient(this._dio);
 
@@ -122,17 +181,45 @@ class ProfileApiClient {
     return ProfileUser.fromJson(response.data as Map<String, dynamic>);
   }
 
-  Future<bool> deleteMe(
-      {required String firebaseIdToken, required String sessionId}) async {
-    final response = await _dio.delete<Map<String, dynamic>>(
-      '/auth/me',
-      data: const {'confirm': true},
+  /// Closes the account and returns the erasure date, which is null after a
+  /// deactivation.
+  Future<DateTime?> closeAccount(
+    AccountClosureKind kind, {
+    required String firebaseIdToken,
+    required String sessionId,
+    required List<String> archiveCircleIds,
+    bool? keepName,
+  }) async {
+    final isDeletion = kind == AccountClosureKind.deletion;
+    final response = await _dio.request<Map<String, dynamic>>(
+      isDeletion ? '/auth/me' : '/auth/me/deactivation',
+      data: {
+        'confirm': true,
+        'archive_circle_ids': archiveCircleIds,
+        if (isDeletion && keepName != null) 'keep_name': keepName,
+      },
+      options: Options(method: isDeletion ? 'DELETE' : 'POST', headers: {
+        ..._bearerHeader(firebaseIdToken),
+        'X-Halaqaty-Session-ID': sessionId,
+      }),
+    );
+    return isDeletion
+        ? DateTime.parse(response.data!['erase_after'] as String)
+        : null;
+  }
+
+  Future<AccountClosureStatus> closureStatus({
+    required String firebaseIdToken,
+    required String sessionId,
+  }) async {
+    final response = await _dio.get<Map<String, dynamic>>(
+      '/auth/me/closure',
       options: Options(headers: {
         ..._bearerHeader(firebaseIdToken),
         'X-Halaqaty-Session-ID': sessionId,
       }),
     );
-    return response.statusCode == 202;
+    return AccountClosureStatus.fromJson(response.data!);
   }
 
   Map<String, String> _bearerHeader(String token) =>

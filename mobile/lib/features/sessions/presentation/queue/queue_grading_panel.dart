@@ -1,12 +1,14 @@
 import 'package:flutter/material.dart';
-import 'package:halaqaty_mobile/core/theme/halaqaty_theme.dart';
+import 'package:halaqaty_mobile/core/quran/recitation_range.dart';
 import 'package:halaqaty_mobile/features/sessions/data/queue_api_client.dart';
+import 'package:halaqaty_mobile/features/sessions/presentation/recitation_range_fields.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/session_ui_labels.dart';
 
 class QueueGradingPanel extends StatefulWidget {
   const QueueGradingPanel({
     super.key,
     required this.entry,
+    required this.assignedRange,
     required this.gradingRequired,
     required this.lifecycle,
     required this.onComplete,
@@ -14,9 +16,15 @@ class QueueGradingPanel extends StatefulWidget {
   });
 
   final QueueEntry entry;
+
+  /// The round's range, which a completed turn takes unless it is changed.
+  final RecitationRange assignedRange;
   final bool gradingRequired;
   final String lifecycle;
-  final void Function(String? grade, String? notes) onComplete;
+
+  /// The recited range is null when the student recited the round's range.
+  final void Function(
+      String? grade, String? notes, RecitationRange? recitedRange) onComplete;
   final void Function(String? grade, String? notes, bool clearNotes) onCorrect;
 
   @override
@@ -25,6 +33,7 @@ class QueueGradingPanel extends StatefulWidget {
 
 class _QueueGradingPanelState extends State<QueueGradingPanel> {
   late String? _grade = widget.entry.grade;
+  late RecitationRange? _recited = widget.assignedRange;
   late final TextEditingController _notes =
       TextEditingController(text: widget.entry.gradeNotes ?? '');
 
@@ -44,6 +53,7 @@ class _QueueGradingPanelState extends State<QueueGradingPanel> {
         oldWidget.entry.version != widget.entry.version) {
       _grade = widget.entry.grade;
       _notes.text = widget.entry.gradeNotes ?? '';
+      _recited = widget.assignedRange;
     }
   }
 
@@ -69,44 +79,27 @@ class _QueueGradingPanelState extends State<QueueGradingPanel> {
     final hasNoteChange = _notes.text.isNotEmpty ||
         (widget.entry.gradeNotes?.isNotEmpty ?? false);
     final canSave = _completion
-        ? !widget.gradingRequired || _grade != null
+        ? _recited != null && (!widget.gradingRequired || _grade != null)
         : _grade != null || hasNoteChange;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(title, style: Theme.of(context).textTheme.titleSmall),
-        if (!_completion) _VisibleGrade(entry: widget.entry, labels: labels),
+        if (_completion)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: RecitedRangeEditor(
+              key: ValueKey((widget.entry.id, widget.entry.version)),
+              assignedRange: widget.assignedRange,
+              onChanged: (range) => setState(() => _recited = range),
+            ),
+          )
+        else
+          _VisibleGrade(entry: widget.entry, labels: labels),
         const SizedBox(height: 8),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            for (final grade in _grades)
-              Semantics(
-                button: true,
-                selected: _grade == grade,
-                label: labels.grade(grade),
-                child: ConstrainedBox(
-                  constraints:
-                      const BoxConstraints(minWidth: 48, minHeight: 48),
-                  // The selected grade gets a filled tonal treatment so the
-                  // selection is visible, not semantics-only.
-                  child: _grade == grade
-                      ? FilledButton.tonal(
-                          style:
-                              ButtonStyle(side: tonalButtonFocusSide(context)),
-                          onPressed: () => setState(() => _grade = grade),
-                          child: ExcludeSemantics(
-                              child: Text(labels.grade(grade))),
-                        )
-                      : OutlinedButton(
-                          onPressed: () => setState(() => _grade = grade),
-                          child: ExcludeSemantics(
-                              child: Text(labels.grade(grade))),
-                        ),
-                ),
-              ),
-          ],
+        GradeChoices(
+          selected: _grade,
+          onSelected: (grade) => setState(() => _grade = grade),
         ),
         const SizedBox(height: 8),
         TextField(
@@ -117,26 +110,23 @@ class _QueueGradingPanelState extends State<QueueGradingPanel> {
         ),
         Align(
           alignment: rtl ? Alignment.centerLeft : Alignment.centerRight,
-          child: Semantics(
-            button: true,
-            label: saveLabel,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-              child: FilledButton(
-                onPressed: canSave
-                    ? () {
-                        final note = _notes.text.isEmpty ? null : _notes.text;
-                        if (_completion) {
-                          widget.onComplete(_grade, note);
-                        } else {
-                          final clearNotes = note == null &&
-                              (widget.entry.gradeNotes?.isNotEmpty ?? false);
-                          widget.onCorrect(_grade, note, clearNotes);
-                        }
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+            child: FilledButton(
+              onPressed: canSave
+                  ? () {
+                      final note = _notes.text.isEmpty ? null : _notes.text;
+                      if (_completion) {
+                        widget.onComplete(_grade, note,
+                            _recited == widget.assignedRange ? null : _recited);
+                      } else {
+                        final clearNotes = note == null &&
+                            (widget.entry.gradeNotes?.isNotEmpty ?? false);
+                        widget.onCorrect(_grade, note, clearNotes);
                       }
-                    : null,
-                child: ExcludeSemantics(child: Text(saveLabel)),
-              ),
+                    }
+                  : null,
+              child: Text(saveLabel),
             ),
           ),
         ),
@@ -145,7 +135,56 @@ class _QueueGradingPanelState extends State<QueueGradingPanel> {
   }
 }
 
+/// Contract grade values always render localized (FR-028), never raw.
 const _grades = ['excellent', 'good', 'acceptable', 'needs_review', 'repeat'];
+
+/// The grades side by side, so one tap grades a turn.
+class GradeChoices extends StatelessWidget {
+  const GradeChoices({
+    super.key,
+    required this.selected,
+    required this.onSelected,
+  });
+
+  final String? selected;
+  final ValueChanged<String> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final rtl = Directionality.of(context) == TextDirection.rtl;
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        for (final grade in _grades)
+          _choice(context, grade, SessionUiLabels.gradeLabel(grade, rtl)),
+      ],
+    );
+  }
+
+  Widget _choice(BuildContext context, String grade, String label) {
+    final isSelected = grade == selected;
+    return MergeSemantics(
+      child: Semantics(
+        selected: isSelected,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+          // The selected grade gets a filled treatment so the selection is
+          // visible, not semantics-only.
+          child: isSelected
+              ? FilledButton(
+                  onPressed: () => onSelected(grade),
+                  child: Text(label),
+                )
+              : OutlinedButton(
+                  onPressed: () => onSelected(grade),
+                  child: Text(label),
+                ),
+        ),
+      ),
+    );
+  }
+}
 
 class _Labels {
   const _Labels(this.rtl);

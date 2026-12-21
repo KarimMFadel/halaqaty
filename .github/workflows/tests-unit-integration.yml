@@ -148,17 +148,10 @@ jobs:
         run: |
           set -o pipefail
           mkdir -p build/integration-logs
-          status=0
-          for test_file in integration_test/*_test.dart; do
-            # Native screenshot suites are run locally on the developer's device.
-            case "$test_file" in
-              integration_test/account_deletion_visual_test.dart|integration_test/ux_visual_journey_test.dart|integration_test/wave0_shell_visual_test.dart|integration_test/wave1_circles_visual_test.dart|integration_test/wave2_sessions_visual_test.dart) continue ;;
-            esac
-            echo "::group::$test_file"
-            xvfb-run -a flutter test "$test_file" -d linux --reporter expanded 2>&1 | tee "build/integration-logs/$(basename "$test_file" .dart).log" || status=1
-            echo "::endgroup::"
-          done
-          exit "$status"
+          # One entry point, so the app is built once. Files that need a real
+          # backend or a device run locally; see GITHUB_ACTIONS.md.
+          xvfb-run -a flutter test integration_test/fake_backed_journeys.dart -d linux --reporter expanded 2>&1 \
+            | tee build/integration-logs/fake_backed_journeys.log
       - name: Upload functional test logs
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

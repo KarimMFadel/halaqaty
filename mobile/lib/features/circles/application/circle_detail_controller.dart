@@ -89,3 +89,15 @@ final myCircleInvitationsProvider = FutureProvider<List<CircleInvitation>>(
     ),
   ),
 );
+
+/// Requests to own a circle that wait for my answer, newest first.
+final myOwnershipTransfersProvider =
+    FutureProvider.autoDispose<List<OwnershipTransfer>>(
+  (ref) => _loadCircleResource(
+    ref,
+    (apiClient, credentials) => apiClient.listMyOwnershipTransfers(
+      firebaseIdToken: credentials.token,
+      sessionId: credentials.sessionId,
+    ),
+  ),
+);

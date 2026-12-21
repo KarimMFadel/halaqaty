@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
+import 'package:halaqaty_mobile/app/home_screen.dart';
 import 'package:halaqaty_mobile/app/app_locale_controller.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 import 'package:halaqaty_mobile/features/circles/application/circle_discovery_controller.dart';
@@ -18,6 +19,15 @@ class _Wave0AuthController extends StateNotifier<AuthState>
     implements AuthController {
   @override
   void updateTimezone(String timezone) {}
+
+  @override
+  Future<void> restoreAccount() async {}
+
+  @override
+  Future<void> finishAccountReturn() async {}
+
+  @override
+  Future<void> leaveAccountReturn() async {}
 
   _Wave0AuthController(super.initialState);
 
@@ -72,11 +82,6 @@ class _Wave0ProfileController extends StateNotifier<ProfileState>
   @override
   Future<bool> updateProfile({required UpdateProfileRequest request}) async =>
       true;
-
-  @override
-  Future<AccountDeletionOutcome?> deleteAccount(
-          {required String password}) async =>
-      null;
 }
 
 class _Wave0CircleApi extends CircleApiClient {
@@ -189,6 +194,23 @@ void main() {
     throw StateError('Sentinel never appeared: $sentinel');
   }
 
+  /// The circles sit below the quick actions, so a short screen must scroll to
+  /// them before the lazy list builds them.
+  Future<void> scrollHomeTo(WidgetTester tester, Finder target) async {
+    await pumpUntilShown(tester, find.byKey(const Key('homeQuickProgress')));
+    await tester.scrollUntilVisible(
+      target,
+      150,
+      scrollable: find
+          .descendant(
+            of: find.byType(HomeScreen),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    await pumpUntilShown(tester, target);
+  }
+
   Future<void> captureMatrix(
     WidgetTester tester,
     IntegrationTestWidgetsFlutterBinding binding,
@@ -232,7 +254,7 @@ void main() {
         brightness: brightness,
         circleApi: _Wave0CircleApi()..circles = [_Wave0CircleApi.circle],
       );
-      await pumpUntilShown(
+      await scrollHomeTo(
         tester,
         find.byKey(const Key('homeCircle-visual-circle')),
       );
@@ -246,7 +268,7 @@ void main() {
         brightness: brightness,
         circleApi: _Wave0CircleApi(),
       );
-      await pumpUntilShown(tester, find.byKey(const Key('homeNoCircles')));
+      await scrollHomeTo(tester, find.byKey(const Key('homeNoCircles')));
       await binding.takeScreenshot('wave0_home_empty_${lang}_$theme');
 
       // Home recoverable error (network failure, nothing cached).

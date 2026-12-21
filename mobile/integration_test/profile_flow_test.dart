@@ -7,11 +7,21 @@ import 'package:halaqaty_mobile/features/profile/application/profile_controller.
 import 'package:halaqaty_mobile/features/profile/data/profile_api_client.dart';
 import 'package:halaqaty_mobile/features/profile/presentation/profile_screen.dart';
 import 'package:integration_test/integration_test.dart';
+import '../test/helpers/halaqaty_test_app.dart';
 
 class _IntegrationAuthNotifier extends StateNotifier<AuthState>
     implements AuthController {
   @override
   void updateTimezone(String timezone) {}
+
+  @override
+  Future<void> restoreAccount() async {}
+
+  @override
+  Future<void> finishAccountReturn() async {}
+
+  @override
+  Future<void> leaveAccountReturn() async {}
 
   _IntegrationAuthNotifier()
       : super(const AuthState(status: AuthStatus.unauthenticated));
@@ -95,11 +105,6 @@ class _IntegrationProfileNotifier extends StateNotifier<ProfileState>
     );
     return true;
   }
-
-  @override
-  Future<AccountDeletionOutcome?> deleteAccount(
-          {required String password}) async =>
-      null;
 }
 
 class _FlowApp extends ConsumerWidget {
@@ -128,7 +133,7 @@ void main() {
           authControllerProvider.overrideWith((_) => authNotifier),
           profileControllerProvider.overrideWith((_) => profileNotifier),
         ],
-        child: const MaterialApp(home: _FlowApp()),
+        child: const HalaqatyTestApp(home: _FlowApp()),
       ),
     );
 

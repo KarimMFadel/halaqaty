@@ -214,7 +214,7 @@ func oneOffItem(view PlannedSessionView) CalendarItem {
 	if view.Cancelled {
 		state = "cancelled"
 	}
-	return CalendarItem{OccurrenceKey: id, SessionID: &id, CircleID: view.CircleID, CircleName: view.CircleName, Title: view.Title, StartsAt: view.StartsAt, EndsAt: view.EndsAt, PlanningTimezone: view.PlanningTimezone, State: state, Version: &version}
+	return CalendarItem{OccurrenceKey: id, SessionID: &id, CircleID: view.CircleID, CircleName: view.CircleName, Title: view.Title, StartsAt: view.StartsAt, EndsAt: view.EndsAt, PlanningTimezone: view.PlanningTimezone, State: state, Version: &version, ViewerRole: view.ViewerRole}
 }
 
 func calendarOptionalTime(value *time.Time) any {

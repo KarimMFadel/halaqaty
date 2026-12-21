@@ -24,7 +24,7 @@
 - F-005 owns lifecycle/presence and emits metadata-only `session.started`/`session.ended`; no media credentials, endpoint, room reference, or provider data may enter notification projections. Source: `docs/contracts/ws_events.md`; `docs/engineering/architecture/adr/ADR-016-session-realtime-and-presence-foundation.md`; F-008 FR-019.
 - F-006 owns current occurrence/revision eligibility. Reminder delivery must consult that boundary and reject cancelled/superseded occurrences. Source: `specs/006-schedule-calendar-attendance/` and ADR-025/ADR-026.
 - `realtime.Hub.SendToUsers` already supports authenticated user-targeted foreground events with a just-in-time authorization callback; use this instead of adding notification topics. Source: `backend/internal/realtime/hub.go`.
-- ADR-024 leaves manager deletion blocked until F-008 can atomically archive circles and enqueue member notices after designated-supervisor validation. FCM acceptance or handset receipt is not a safe transaction gate. Source: `docs/engineering/architecture/adr/ADR-024-account-deletion-tombstone-and-firebase-cleanup.md`.
+- ADR-024 leaves manager deletion blocked until F-008 can atomically archive circles and enqueue member notices after designated-supervisor validation (replaced on 2026-12-20 by transfer or archiving, OQ-006 and ADR-035). FCM acceptance or handset receipt is not a safe transaction gate. Source: `docs/engineering/architecture/adr/ADR-024-account-deletion-tombstone-and-firebase-cleanup.md`.
 
 ### Firebase and device-token implementation status
 

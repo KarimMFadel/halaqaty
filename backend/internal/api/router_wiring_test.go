@@ -19,6 +19,7 @@ import (
 	"github.com/KarimMFadel/halaqaty/backend/internal/platform/httpconst"
 	"github.com/KarimMFadel/halaqaty/backend/internal/platform/metrics"
 	"github.com/KarimMFadel/halaqaty/backend/internal/profile"
+	"github.com/KarimMFadel/halaqaty/backend/internal/progress"
 	"github.com/KarimMFadel/halaqaty/backend/internal/queue"
 	"github.com/KarimMFadel/halaqaty/backend/internal/realtime"
 	"github.com/KarimMFadel/halaqaty/backend/internal/scheduling"
@@ -91,6 +92,20 @@ type wiringRoleRepo struct{}
 type wiringModerationService struct{ called bool }
 
 type wiringAttendanceCommands struct{}
+
+// wiringProgressReader serves only the map; the limiter test needs no other read.
+type wiringProgressReader struct{ progress.ScopedReader }
+
+func (wiringProgressReader) Map(context.Context, progress.Scope) (progress.QuranMap, error) {
+	return progress.QuranMap{}, nil
+}
+
+// wiringExcuseCommands serves only the list; the limiter test needs no other call.
+type wiringExcuseCommands struct{ attendance.ExcuseCommands }
+
+func (wiringExcuseCommands) List(context.Context, string, string, attendance.ExcuseFilter) (attendance.ExcuseRequestPage, error) {
+	return attendance.ExcuseRequestPage{}, nil
+}
 
 func (wiringAttendanceCommands) List(context.Context, string, string) ([]attendance.Record, error) {
 	return []attendance.Record{}, nil
@@ -174,6 +189,8 @@ func fullWiringMiddlewareSet(authMW *middleware.AuthMiddleware, extras ...func(*
 		ScheduleHandler:   scheduling.NewScheduleHandler(nil),
 		CalendarHandler:   scheduling.NewCalendarHandler(nil, nil, nil),
 		AttendanceHandler: attendance.NewHandler(wiringAttendanceCommands{}),
+		ExcuseHandler:     attendance.NewExcuseHandler(wiringExcuseCommands{}),
+		ProgressHandler:   progress.NewHandler(wiringProgressReader{}, nil, nil),
 		// Nil store: the handler still registers the routes; the store
 		// guard inside each method serves the not-configured 500.
 		NotificationHandler: notifications.NewHandler(nil, nil),
@@ -226,7 +243,7 @@ func TestRegisterRoutes_EveryProtectedRouteRejectsUnauthenticatedRequests(t *tes
 		{http.MethodGet, "/api/v1/sessions/" + wiringSessionIDPath + "/participants"},
 		{http.MethodPost, "/api/v1/sessions/" + wiringSessionIDPath + "/participants/mute-all"},
 		{http.MethodPost, "/api/v1/sessions/" + wiringSessionIDPath + "/participants/" + wiringOtherUserID + "/mute"},
-		{http.MethodPost, "/api/v1/sessions/" + wiringSessionIDPath + "/participants/" + wiringOtherUserID + "/unmute"},
+		{http.MethodPost, "/api/v1/sessions/" + wiringSessionIDPath + "/participants/" + wiringOtherUserID + "/speak-request"},
 		{http.MethodPost, "/api/v1/sessions/" + wiringSessionIDPath + "/participants/" + wiringOtherUserID + "/remove"},
 		{http.MethodPost, "/api/v1/realtime/tickets"},
 		{http.MethodGet, "/api/v1/circles/" + wiringCircleID + "/messages"},
@@ -254,6 +271,25 @@ func TestRegisterRoutes_EveryProtectedRouteRejectsUnauthenticatedRequests(t *tes
 		{http.MethodPost, "/api/v1/circles/" + wiringCircleID + "/planned-sessions"},
 		{http.MethodPatch, "/api/v1/sessions/" + wiringSessionIDPath + "/planned-details"},
 		{http.MethodGet, "/api/v1/calendar/me?month=2030-01"},
+		{http.MethodGet, "/api/v1/students/me/progress"},
+		{http.MethodGet, "/api/v1/students/me/progress/surahs/1"},
+		{http.MethodGet, "/api/v1/students/me/recitations/" + wiringEntryID},
+		{http.MethodGet, "/api/v1/students/me/sessions/history"},
+		{http.MethodGet, "/api/v1/students/me/circles/history"},
+		{http.MethodGet, "/api/v1/students/me/progress/stats"},
+		{http.MethodGet, "/api/v1/progress/former-circles"},
+		{http.MethodGet, "/api/v1/circles/" + wiringCircleID + "/progress"},
+		{http.MethodGet, "/api/v1/circles/" + wiringCircleID + "/surah-insights"},
+		{http.MethodGet, "/api/v1/circles/" + wiringCircleID + "/progress/" + wiringOtherUserID},
+		{http.MethodGet, "/api/v1/circles/" + wiringCircleID + "/progress/" + wiringOtherUserID + "/sessions"},
+		{http.MethodGet, "/api/v1/circles/" + wiringCircleID + "/progress/" + wiringOtherUserID + "/surahs/1"},
+		{http.MethodGet, "/api/v1/circles/" + wiringCircleID + "/progress/" + wiringOtherUserID + "/stats"},
+		{http.MethodPost, "/api/v1/circles/" + wiringCircleID + "/progress/" + wiringOtherUserID + "/surahs/1/assessments"},
+		{http.MethodGet, "/api/v1/circles/" + wiringCircleID + "/excuse-requests"},
+		{http.MethodPost, "/api/v1/circles/" + wiringCircleID + "/excuse-requests"},
+		{http.MethodGet, "/api/v1/excuse-requests/" + wiringEntryID},
+		{http.MethodPatch, "/api/v1/excuse-requests/" + wiringEntryID},
+		{http.MethodPost, "/api/v1/excuse-requests/" + wiringEntryID + "/decisions"},
 		{http.MethodGet, "/api/v1/notifications"},
 		{http.MethodPut, "/api/v1/notifications/" + wiringEntryID + "/read"},
 		{http.MethodPut, "/api/v1/notifications/read-all"},
@@ -279,17 +315,21 @@ func TestRegisterRoutes_EveryProtectedRouteRejectsUnauthenticatedRequests(t *tes
 	}
 }
 
-func TestRegisterRoutes_AttendanceUsesAuthenticatedPerUserLimit(t *testing.T) {
-	mw := fullWiringMiddlewareSet(wiringAuthMiddleware())
-	mw.RateLimit = middleware.NewRateLimitMiddleware(100, 1)
-	router := NewRouter(mw)
-	path := "/api/v1/sessions/" + wiringSessionIDPath + "/attendance"
-	for i, want := range []int{http.StatusOK, http.StatusTooManyRequests} {
-		rec := httptest.NewRecorder()
-		router.Handler().ServeHTTP(rec, wiringAuthenticatedRequest(http.MethodGet, path, ""))
-		if rec.Code != want {
-			t.Fatalf("request %d status = %d, want %d body=%s", i+1, rec.Code, want, rec.Body.String())
-		}
+func TestRegisterRoutes_AttendanceExcusesAndProgressUseAuthenticatedPerUserLimit(t *testing.T) {
+	paths := []string{"/api/v1/sessions/" + wiringSessionIDPath + "/attendance", "/api/v1/students/me/progress", "/api/v1/circles/" + wiringCircleID + "/excuse-requests"}
+	for _, path := range paths {
+		t.Run(path, func(t *testing.T) {
+			mw := fullWiringMiddlewareSet(wiringAuthMiddleware())
+			mw.RateLimit = middleware.NewRateLimitMiddleware(100, 1)
+			router := NewRouter(mw)
+			for i, want := range []int{http.StatusOK, http.StatusTooManyRequests} {
+				rec := httptest.NewRecorder()
+				router.Handler().ServeHTTP(rec, wiringAuthenticatedRequest(http.MethodGet, path, ""))
+				if rec.Code != want {
+					t.Fatalf("request %d status = %d, want %d body=%s", i+1, rec.Code, want, rec.Body.String())
+				}
+			}
+		})
 	}
 }
 

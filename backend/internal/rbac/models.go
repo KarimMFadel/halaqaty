@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"encoding/json"
 	"time"
+
+	"github.com/KarimMFadel/halaqaty/backend/internal/auth"
 )
 
 // CircleSettings contains validated persisted circle configuration.
@@ -104,6 +106,15 @@ type CircleInvitationListResponse struct {
 	Data []CircleInvitation `json:"data"`
 }
 
+// OwnershipTransfer is a request to take over a circle. Its type lives in auth,
+// because the closure status shows it too and this package already imports auth.
+type OwnershipTransfer = auth.OwnershipTransfer
+
+// CreateOwnershipTransferRequest is the payload for asking a member to own a circle.
+type CreateOwnershipTransferRequest struct {
+	RecipientUserID string `json:"recipient_user_id"`
+}
+
 // Circle is the persistence record for one circle.
 type Circle struct {
 	ID                string
@@ -125,6 +136,8 @@ type Circle struct {
 type Member struct {
 	UserID string
 	Role   string
+	// Closed marks a closed account, which keeps its membership but takes no place.
+	Closed bool
 }
 
 // CircleResponse is the POST /circles 201 response body.

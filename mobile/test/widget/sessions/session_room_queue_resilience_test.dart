@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:halaqaty_mobile/core/quran/recitation_range.dart';
 import 'package:halaqaty_mobile/features/sessions/application/media_session.dart';
 import 'package:halaqaty_mobile/features/sessions/application/queue_controller.dart';
 import 'package:halaqaty_mobile/features/sessions/application/session_room_controller.dart';
@@ -79,7 +80,7 @@ void main() {
         _queue(4, entryStatus: 'completed', selectedEntryId: 'entry-1');
     final queueApi = _ResilienceQueueApi([_queue(1)])
       ..advanceResult = selected
-      ..statusResults = {'start': reciting}
+      ..statusResults = {'reciting': reciting}
       ..completeResult = completed;
     final queue = _queueController(queueApi, realtime);
     final media = _MicRecordingMedia();
@@ -214,6 +215,7 @@ class _ResilienceQueueApi extends QueueApiClient {
     required int expectedEntryVersion,
     String? grade,
     String? notes,
+    RecitationRange? recitedRange,
     String? idempotencyKey,
   }) async =>
       completeResult ?? snapshots.last;
@@ -276,6 +278,12 @@ class _ResilienceSessionApi extends SessionApiClient {
 
 class _NoopMedia implements MediaSession {
   @override
+  final ValueNotifier<bool> microphoneEnabled = ValueNotifier(false);
+
+  @override
+  final ValueNotifier<bool> connected = ValueNotifier(false);
+
+  @override
   Future<void> connect(MediaConnection connection) async {}
 
   @override
@@ -288,6 +296,12 @@ class _NoopMedia implements MediaSession {
 /// Records microphone toggles so the FR-031 regression test can prove queue
 /// transitions never grant, revoke, mute, or unmute authorized audio.
 class _MicRecordingMedia implements MediaSession {
+  @override
+  final ValueNotifier<bool> microphoneEnabled = ValueNotifier(false);
+
+  @override
+  final ValueNotifier<bool> connected = ValueNotifier(false);
+
   int connections = 0;
   final List<bool> microphoneToggles = [];
 

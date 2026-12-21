@@ -11,6 +11,7 @@ import 'package:halaqaty_mobile/features/chat/data/chat_api_client.dart';
 import 'package:halaqaty_mobile/features/chat/data/chat_realtime_client.dart';
 import 'package:halaqaty_mobile/features/chat/presentation/group_chat_screen.dart';
 import 'package:integration_test/integration_test.dart';
+import '../test/helpers/halaqaty_test_app.dart';
 
 const _circleId = 'circle-1';
 const _meId = 'me-1';
@@ -41,7 +42,7 @@ void main() {
           ),
           groupChatControllerProvider(_circleId).overrideWith((_) => chat),
         ],
-        child: const MaterialApp(
+        child: const HalaqatyTestApp(
           home: GroupChatScreen(
             circleId: _circleId,
             circleName: 'حلقة الفجر',
@@ -174,6 +175,15 @@ class _IntegrationAuthNotifier extends StateNotifier<AuthState>
     implements AuthController {
   @override
   void updateTimezone(String timezone) {}
+
+  @override
+  Future<void> restoreAccount() async {}
+
+  @override
+  Future<void> finishAccountReturn() async {}
+
+  @override
+  Future<void> leaveAccountReturn() async {}
 
   _IntegrationAuthNotifier({required String userId})
       : super(AuthState(

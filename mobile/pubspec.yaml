@@ -20,7 +20,7 @@ dependencies:
   dio: ^5.7.0
   timezone: ^0.10.1
   flutter_secure_storage: ^9.2.2
-  livekit_client: ^2.11.0
+  livekit_client: ^2.15.0
   record: ^7.1.1
   just_audio: ^0.10.6
   image_picker: ^1.2.3
@@ -38,6 +38,7 @@ dev_dependencies:
   flutter_lints: ^5.0.0
   build_runner: ^2.4.13
   riverpod_generator: ^2.6.3
+  yaml: ^3.1.2
 
 flutter:
   uses-material-design: true

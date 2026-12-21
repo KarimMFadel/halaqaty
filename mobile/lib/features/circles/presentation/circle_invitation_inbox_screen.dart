@@ -4,6 +4,8 @@ import 'package:halaqaty_mobile/features/circles/application/circle_detail_contr
 import 'package:halaqaty_mobile/features/circles/application/circle_discovery_controller.dart';
 import 'package:halaqaty_mobile/features/circles/application/circle_management_controller.dart';
 import 'package:halaqaty_mobile/features/circles/data/circle_api_client.dart';
+import 'package:halaqaty_mobile/features/circles/presentation/ownership_request_screen.dart';
+import 'package:halaqaty_mobile/features/profile/presentation/closure_widgets.dart';
 
 final _acceptingInvitationsProvider = StateProvider.autoDispose<Set<String>>(
   (ref) => {},
@@ -16,6 +18,8 @@ class CircleInvitationInboxScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final rtl = Directionality.of(context) == TextDirection.rtl;
     final invitations = ref.watch(myCircleInvitationsProvider);
+    final requests = ref.watch(myOwnershipTransfersProvider);
+    final transfers = requests.valueOrNull ?? const <OwnershipTransfer>[];
     final accepting = ref.watch(_acceptingInvitationsProvider);
     return Scaffold(
       appBar: AppBar(
@@ -40,49 +44,65 @@ class CircleInvitationInboxScreen extends ConsumerWidget {
             ],
           ),
         ),
-        data: (pending) => pending.isEmpty
-            ? Center(
-                child: Text(
-                    rtl ? 'لا توجد دعوات معلقة' : 'No pending invitations'),
-              )
-            : ListView.builder(
-                itemCount: pending.length,
-                itemBuilder: (itemContext, index) {
-                  final invitation = pending[index];
-                  return Card(
-                    margin:
-                        const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                    child: ListTile(
-                      key: Key('inboxInvitation-${invitation.id}'),
-                      title: Text(_roleLabel(invitation.role, rtl)),
-                      subtitle: Text(
-                        rtl
-                            ? 'معرّف الحلقة: ${invitation.circleId}'
-                            : 'Circle ID: ${invitation.circleId}',
-                      ),
-                      trailing: FilledButton(
-                        key: Key('acceptInvitation-${invitation.id}'),
-                        onPressed: accepting.contains(invitation.id)
-                            ? null
-                            : () => _accept(context, ref, invitation, rtl),
-                        child: accepting.contains(invitation.id)
-                            ? Semantics(
-                                liveRegion: true,
-                                label: rtl
-                                    ? 'جارٍ قبول الدعوة'
-                                    : 'Accepting invitation',
-                                child: const SizedBox.square(
-                                  dimension: 20,
-                                  child:
-                                      CircularProgressIndicator(strokeWidth: 2),
-                                ),
-                              )
-                            : Text(rtl ? 'قبول' : 'Accept'),
-                      ),
-                    ),
-                  );
-                },
-              ),
+        data: (pending) =>
+            pending.isEmpty && transfers.isEmpty && requests.hasValue
+                ? Center(
+                    child: Text(
+                        rtl ? 'لا توجد دعوات معلقة' : 'No pending invitations'),
+                  )
+                : ListView(
+                    children: [
+                      if (requests.isLoading && !requests.hasValue)
+                        const Center(child: ClosureProgress())
+                      else if (requests.hasError)
+                        Padding(
+                          padding: const EdgeInsets.all(16),
+                          child: ClosureMessage(
+                            text: rtl
+                                ? 'تعذر تحميل طلبات الملكية'
+                                : 'Could not load ownership requests',
+                            onAction: () =>
+                                ref.invalidate(myOwnershipTransfersProvider),
+                          ),
+                        ),
+                      for (final transfer in transfers)
+                        OwnershipRequestCard(transfer: transfer),
+                      for (final invitation in pending)
+                        Card(
+                          margin: const EdgeInsets.symmetric(
+                              horizontal: 16, vertical: 8),
+                          child: ListTile(
+                            key: Key('inboxInvitation-${invitation.id}'),
+                            title: Text(_roleLabel(invitation.role, rtl)),
+                            subtitle: Text(
+                              rtl
+                                  ? 'معرّف الحلقة: ${invitation.circleId}'
+                                  : 'Circle ID: ${invitation.circleId}',
+                            ),
+                            trailing: FilledButton(
+                              key: Key('acceptInvitation-${invitation.id}'),
+                              onPressed: accepting.contains(invitation.id)
+                                  ? null
+                                  : () =>
+                                      _accept(context, ref, invitation, rtl),
+                              child: accepting.contains(invitation.id)
+                                  ? Semantics(
+                                      liveRegion: true,
+                                      label: rtl
+                                          ? 'جارٍ قبول الدعوة'
+                                          : 'Accepting invitation',
+                                      child: const SizedBox.square(
+                                        dimension: 20,
+                                        child: CircularProgressIndicator(
+                                            strokeWidth: 2),
+                                      ),
+                                    )
+                                  : Text(rtl ? 'قبول' : 'Accept'),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
       ),
     );
   }

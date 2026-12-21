@@ -361,7 +361,7 @@ Closes the low-severity T097 findings and the two decisions T098 left open. Kari
 - [X] T108 (senior-golang-developer) Remove `Hub.SendToUser`, which has no production caller, and `Hub.Broadcast`, whose last caller T060 moves, so every topic event needs a recipient check; tests use `BroadcastAuthorized`. Dep: T106. Verify: no references remain; realtime and queue tests pass.
 - [X] T109 (senior-golang-developer) Update both `ws_events.md` files, the canonical and feature-local OpenAPI text, `spec.md` FR-007 and `plan.md` §Safety. Dep: T106, T107. Verify: `$docs-guard` clean; Spectral passes; text agrees with the code.
 - [X] T111 [US3] (senior-golang-developer) Deliver no live queue or hand event for an archived circle (`listSessionRecipientsQuery`), with a red test first on sockets opened before archiving. Dep: T106. Verify: nobody receives events after archiving, archiving another circle of the same members changes nothing, REST reads are unchanged, and both `ws_events.md` files say so.
-- [ ] T110 (tech-lead) Run one independent attack review, with a percentage, of T105–T109, T111, F-005 T060, F-008 T067 and T068, then hand it to Karim for the mandatory RBAC review. Verify: findings closed or reported and applicable gates recorded, with skipped environment-dependent runs named.
+- [X] T110 (tech-lead) Run one independent attack review, with a percentage, of T105–T109, T111, F-005 T060, F-008 T067 and T068, then hand it to Karim for the mandatory RBAC review. Verify: findings closed or reported and applicable gates recorded, with skipped environment-dependent runs named.
 
 **2026-12-19 evidence for T105–T109 and T111, F-005 T060 and F-008 T067–T068:** Every denied case was seen failing before its fix and passes after it. On a disposable PostgreSQL 16 migrated through `000024`, the unfiltered Go unit, contract and integration suites passed (packages run serially), aggregate coverage is 81.2%, and SC-008 measured p95 32 ms with one connected client. `golangci-lint`, gofmt, Spectral and gitleaks are clean. Not run: 10 chat-media cases skipped for missing prerequisites, the race detector, many-client load, and Flutter suites (no mobile change). One independent reviewer, in two rounds, returned READY WITH MINOR IMPROVEMENTS, 82% (13 met, 2 partial, 2 not verifiable by the reviewer, of 17), with no must-fix. Findings caused by this change are fixed except one: a grade push is rechecked before each attempt, not before each device. Wording fixes after the second round were not re-reviewed. T110 stays open for Karim's RBAC review.
 
@@ -371,6 +371,8 @@ Review findings left as follow-up work, all older than this change:
 - A student removed from the session can still request an opt-out; the response shows only their own entry. Blocking it needs Karim's decision.
 - The event-type routing of push rechecks in `backend/cmd/api/main.go` has no test.
 
+**2026-12-19 evidence for T110:** Karim replaced the manual RBAC review of PR 32 with one independent security review, for that PR only. It reviewed `2d6fb65`: READY WITH MINOR IMPROVEMENTS, security and RBAC 81%, no must-fix; 19 of 21 temporary rule breaks were caught. All 11 GitHub checks passed and Karim authorised the merge (`f1389b6`). Open follow-ups: a chat event delayed past archiving is still delivered live; grade, group-message and session-ended pushes are rechecked once per attempt, not per device; the hand and grade wiring in `cmd/api` has no test; CI does not run the contract tests. Not verified: race detector, many-client load, several API instances, real FCM or LiveKit.
+
 ## Follow-up: refuse queue changes in an archived circle (identified 2026-12-19)
 
 Karim approved on 2026-12-19 that queue and grade changes are refused once a circle is archived, while reads stay as they are (register row "Archived circle behavior", rule 3). No schema change. The attack review is F-002 T090.
@@ -379,3 +381,10 @@ Karim approved on 2026-12-19 that queue and grade changes are refused once a cir
 - [X] T113 [US1] [US2] [US3] (senior-golang-developer) Take the shared archive lock (ADR-011) before any other lock in every queue command and refuse when the circle is archived (`backend/internal/queue`), and lock the circle before the session in attendance correction (`backend/internal/attendance/attendance_queries.go`), as session start does. Queue commands must not deadlock with role changes or session joins. Update FR-007 and both OpenAPI files. Dep: T112. Verify: T112 green; all Go gates and Spectral pass.
 
 Evidence and review findings are recorded with F-002 T087–T090.
+
+## Follow-up: answer a skip request in the room (phone test, 2026-12-21)
+
+The phone test found that the app had no way to answer an opt-out request, so it stayed pending for good. Spec FR-005 (amended) and plan D5. No schema change.
+
+- [X] T114 [US2] (senior-golang-developer) Show the request in the queue state to managers and its own student, and send `queue.opt_out_declined`. Red tests first in `backend/tests/contract/recitation_queue_opt_out_contract_test.go` and `backend/internal/queue/outbox_membership_delivery_integration_test.go`. Update both OpenAPI and `ws_events.md` files. Verify: another student sees neither the request nor the answer.
+- [X] T115 [US2] (senior-flutter-mobile-engineer) Add the two answers under the student's row and show the student the outcome (`mobile/lib/features/sessions`). Dep: T114. Verify: controller, client and panel tests, both directions, 320dp at 200% text.

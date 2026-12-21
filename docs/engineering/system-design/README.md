@@ -3,7 +3,7 @@
 > **Status banner.** This document covers runtime lifecycle flows — too dynamic to express in static architecture diagrams. It is split into two parts:
 >
 > - **Contract-anchored sections** below this banner reflect the endpoint shapes and event names that are codified in [`docs/contracts/openapi.yaml`](../../contracts/openapi.yaml) and [`docs/contracts/ws_events.md`](../../contracts/ws_events.md). Where this document and those contracts disagree, **the contracts win**.
-> - **[Proposed (not yet in contract or ARCHITECTURE)](#proposed-not-yet-in-contract-or-architecture)** collects forward-looking design proposals (`idle_timeout` session state, concurrent-WS connection limit, client reconnection parameters, initial handshake event). They are **not** part of the current REST/WS contract and must be codified via an ADR (and reflected in `openapi.yaml` / `ws_events.md`) before implementation.
+> - **[Proposed (not yet in contract or ARCHITECTURE)](#proposed-not-yet-in-contract-or-architecture)** collects forward-looking design proposals (client reconnection parameters, initial handshake event). They are **not** part of the current REST/WS contract and must be codified via an ADR (and reflected in `openapi.yaml` / `ws_events.md`) before implementation.
 
 For the authoritative architecture overview, database schema, and security model, see [`ARCHITECTURE.md`](../architecture/ARCHITECTURE.md).
 
@@ -18,8 +18,8 @@ The **Recitation Queue** is the core differentiator of Halaqaty.
 ```
 Circle has scheduled sessions
       │
-      ▼  teacher calls POST /circles/{circleId}/sessions
-   [scheduled] ── teacher calls POST /sessions/{sessionId}/start ──►
+      ▼  teacher/supervisor calls POST /circles/{circleId}/sessions
+   [scheduled] ── teacher/supervisor calls POST /sessions/{sessionId}/start ──►
       │
       ▼
    [active] ── teacher/supervisor calls POST /sessions/{sessionId}/queue/rounds ──►
@@ -29,7 +29,7 @@ Circle has scheduled sessions
       │                                                              │
       │◄── next round: POST /sessions/{sessionId}/queue/reset ───────┘
       │
-      ▼  teacher calls POST /sessions/{sessionId}/end
+      ▼  teacher/supervisor calls POST /sessions/{sessionId}/end
    [ended]
 ```
 
@@ -77,14 +77,14 @@ A live session ties together LiveKit audio, the recitation queue, and WebSocket 
 | State | Description |
 |-------|-------------|
 | `scheduled` | Session is planned; no media room exists yet (`POST /circles/{circleId}/sessions` returns this status) |
-| `active` | Teacher started — media room exists through the configured adapter (LiveKit in MVP), WebSocket broadcasting (`POST /sessions/{sessionId}/start`) |
-| `ended` | Teacher explicitly ended; progress records finalized (`POST /sessions/{sessionId}/end`) |
+| `active` | Teacher or supervisor started — media room exists through the configured adapter (LiveKit in MVP), WebSocket broadcasting (`POST /sessions/{sessionId}/start`) |
+| `ended` | Ended by a teacher or supervisor, or by the system; progress records finalized (`POST /sessions/{sessionId}/end`) |
 
-Additional lifecycle states (`idle_timeout`) and a `last_empty_at` timestamp are described in the [Proposed](#proposed-not-yet-in-contract-or-architecture) section.
+A session that is empty for 5 minutes or reaches 4 hours is ended by the system, with `idle_timeout` or `duration_limit` as its end reason.
 
 ### Session Start
 
-`POST /api/v1/sessions/{sessionId}/start` (teacher only):
+`POST /api/v1/sessions/{sessionId}/start` (teacher or supervisor):
 
 ```
 Go Backend
@@ -128,7 +128,7 @@ not receive replacement credentials.
 
 ### Session End
 
-`POST /api/v1/sessions/{sessionId}/end` (teacher only):
+`POST /api/v1/sessions/{sessionId}/end` (teacher or supervisor):
 
 ```
 Go Backend
@@ -154,7 +154,7 @@ Client                       Go Backend
   ├─ POST /realtime/tickets ─────────────►│  (requires Firebase bearer + session ID)
   │◄─ { "token": "...", "expires_at": "..." } ─│  (token valid for 60 seconds)
   │                              │
-  ├─ wss://api.halaqaty.app/ws?token=<ticket> ───────────►│
+  ├─ wss://api.halaqaty.app/api/v1/ws?token=<ticket> ────►│
   │◄─ HTTP 101 Switching Protocols ──────────────────────│
   │                              │
   │  [every 30 seconds]          │
@@ -176,15 +176,15 @@ Codified rules per `ws_events.md`:
 
 ---
 
+### Connection limit
+
+Each user may hold at most **3 active WebSocket connections** (constitution §IV.8). The server refuses a further connection with HTTP `429` before the upgrade.
+
+---
+
 ## Proposed (not yet in contract or ARCHITECTURE)
 
 The items below are **design proposals** documented for review. They are NOT part of the current REST or WebSocket contract and are NOT codified in `ARCHITECTURE.md`. Each must be ratified via an ADR (and reflected in `openapi.yaml` / `ws_events.md`) before implementation.
-
-### Concurrent WebSocket connection limit
-
-**Proposal:** each user may hold a maximum of **3 simultaneous WebSocket connections**. Excess connections are rejected with close code `4001`.
-
-**Status:** not in `ws_events.md`; close code `4001` is currently undocumented. Needs to be added to the WS catalog (and to `ARCHITECTURE.md`) before implementation.
 
 ### Client reconnection parameters
 
@@ -192,23 +192,12 @@ The items below are **design proposals** documented for review. They are NOT par
 
 **Status:** `ws_events.md` only codifies the dead-connection rule (3 missed pongs) and the REST re-fetch on reconnect; the specific backoff schedule is a client-policy proposal. Belongs in a Flutter client runbook/ADR rather than the WS contract.
 
-### `idle_timeout` session state and `last_empty_at`
+### Superseded: `idle_timeout` session state and `last_empty_at`
 
-**Proposal:**
-
-```
-[active] → [idle_timeout] → [ended]
-```
-
-| Proposed state | Description |
-|-------|-------------|
-| `idle_timeout` | Last participant left; room auto-closes after 30 minutes |
-
-- LiveKit sends a webhook when the last participant leaves a room.
-- The Go backend records a `last_empty_at` timestamp on the session.
-- A 30-minute countdown (via a scheduled check) transitions `idle_timeout` → `ended` if no participant rejoins.
-
-**Status:** not in `openapi.yaml` (`?status=` enum is only `scheduled|active|ended`), not in `ARCHITECTURE.md`, and no `last_empty_at` column exists in the documented schema. Requires an ADR + `openapi.yaml` status-enum change + schema ADR before implementation.
+Neither was needed. `idle_timeout` is an end reason, not a state, and the time a
+session became empty follows from the recorded join and leave times. The recovery
+sweep ends a session that is empty for 5 minutes or reaches 4 hours; see F-005
+spec, resolved decision 8.
 
 ### Initial handshake event (`connection.ready`)
 

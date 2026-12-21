@@ -14,6 +14,7 @@ import (
 
 	"github.com/KarimMFadel/halaqaty/backend/internal/rbac"
 	"github.com/KarimMFadel/halaqaty/backend/internal/sessions"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -188,7 +189,7 @@ func TestOccurrenceStart_OneOffStartWinsConcurrentCancellation(t *testing.T) {
 		})
 		cancelled <- err
 	}()
-	waitForOccurrenceLockWaiter(t, pool, "pg_advisory_xact_lock")
+	waitForOccurrenceLockWaiter(t, pool, "SELECT cm.role, c.is_archived")
 	close(gate.release)
 	startResult := <-started
 	if startResult.err != nil || startResult.session.Status != sessions.SessionStatusActive {
@@ -202,6 +203,128 @@ func TestOccurrenceStart_OneOffStartWinsConcurrentCancellation(t *testing.T) {
 		t.Fatalf("one-off cancellation after start = %v, want ErrOccurrenceStarted", err)
 	}
 	assertOneOffStartState(t, ctx, pool, oneOff.ID, "active", false)
+}
+
+// A start locks the circle before the session. A change that took the session
+// first could not let that start finish, and PostgreSQL cancelled one of them.
+func TestOccurrenceStart_OneOffStartAndChangeDoNotDeadlock(t *testing.T) {
+	ctx := context.Background()
+	pool := openRepoTestPool(t, ctx)
+	fx := newOccurrenceStartFixture(t, ctx, pool)
+	gateway := newOccurrenceStartGateway()
+	close(gateway.release)
+	oneOffs := NewPlannedSessionService(fx.repo)
+	oneOff, err := oneOffs.Create(ctx, CreatePlannedSessionCommand{
+		ActorID: fx.teacher, CircleID: fx.circle, IdempotencyKey: "create-one-off-order",
+		Plan: plannedSessionTestPlan(fx.date, 60, "One-off order"),
+	})
+	if err != nil {
+		t.Fatalf("create one-off: %v", err)
+	}
+	gate, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = gate.Rollback(ctx) }()
+	if _, err := gate.Exec(ctx, `SELECT 1 FROM circles WHERE id=$1::uuid FOR UPDATE`, fx.circle); err != nil {
+		t.Fatal(err)
+	}
+
+	// Both wait for the circle, the start first.
+	started, cancelled := make(chan error, 1), make(chan error, 1)
+	go func() {
+		_, _, err := fx.sessionService(gateway).StartSession(ctx, fx.teacher, oneOff.ID)
+		started <- err
+	}()
+	waitForOccurrenceLockWaiter(t, pool, "SELECT c.is_archived")
+	go func() {
+		_, err := oneOffs.Change(ctx, ChangePlannedSessionCommand{
+			ActorID: fx.teacher, SessionID: oneOff.ID, IdempotencyKey: "cancel-one-off-order",
+			ExpectedVersion: oneOff.Version, Cancelled: boolPtr(true),
+		})
+		cancelled <- err
+	}()
+	waitForOccurrenceLockWaiter(t, pool, "SELECT cm.role, c.is_archived")
+	if err := gate.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := <-started; err != nil {
+		t.Errorf("start = %v, want success", err)
+	}
+	if err := <-cancelled; !errors.Is(err, ErrOccurrenceStarted) {
+		t.Errorf("cancellation = %v, want ErrOccurrenceStarted", err)
+	}
+	assertOneOffStartState(t, ctx, pool, oneOff.ID, "active", false)
+}
+
+// Someone in a live session holds the session and then needs the circle or a
+// membership. A change holds those, so it must never wait for a live session.
+func TestOccurrenceStart_ChangeRefusesALiveSessionWithoutWaitingForIt(t *testing.T) {
+	ctx := context.Background()
+	for _, tc := range []struct {
+		name string
+		// startedMeanwhile starts the session while the change waits for the circle.
+		startedMeanwhile bool
+	}{{"already live", false}, {"started while the change waits", true}} {
+		t.Run(tc.name, func(t *testing.T) {
+			pool := openRepoTestPool(t, ctx)
+			fx := newOccurrenceStartFixture(t, ctx, pool)
+			oneOffs := NewPlannedSessionService(fx.repo)
+			plan := plannedSessionTestPlan(fx.date, 60, "Live one-off")
+			oneOff, err := oneOffs.Create(ctx, CreatePlannedSessionCommand{ActorID: fx.teacher, CircleID: fx.circle, IdempotencyKey: "create-live", Plan: plan})
+			if err != nil {
+				t.Fatal(err)
+			}
+			starter, live := beginTestTx(t, pool), beginTestTx(t, pool)
+			mustExec(t, starter, `SELECT 1 FROM circles WHERE id=$1::uuid FOR UPDATE`, fx.circle)
+			mustExec(t, starter, `UPDATE sessions SET status='active', actual_start=NOW(), media_room_ref='live-room' WHERE id=$1::uuid`, oneOff.ID)
+			if !tc.startedMeanwhile {
+				if err := starter.Commit(ctx); err != nil {
+					t.Fatal(err)
+				}
+			}
+			mustExec(t, live, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, oneOff.ID)
+
+			plan.Title = "Renamed"
+			changed := make(chan error, 1)
+			go func() {
+				_, err := oneOffs.Change(ctx, ChangePlannedSessionCommand{ActorID: fx.teacher, SessionID: oneOff.ID, IdempotencyKey: "edit-live", ExpectedVersion: oneOff.Version, Plan: &plan})
+				changed <- err
+			}()
+			if tc.startedMeanwhile {
+				waitForOccurrenceLockWaiter(t, pool, "SELECT cm.role, c.is_archived")
+				if err := starter.Commit(ctx); err != nil {
+					t.Fatal(err)
+				}
+			}
+			select {
+			case err := <-changed:
+				if !errors.Is(err, ErrOccurrenceStarted) {
+					t.Fatalf("change = %v, want ErrOccurrenceStarted", err)
+				}
+			case <-time.After(10 * time.Second):
+				t.Fatal("the change waits for a live session while it holds the circle")
+			}
+		})
+	}
+}
+
+func beginTestTx(t *testing.T, pool *pgxpool.Pool) pgx.Tx {
+	t.Helper()
+	tx, err := pool.Begin(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = tx.Rollback(context.Background()) })
+	return tx
+}
+
+func mustExec(t *testing.T, tx pgx.Tx, sql string, args ...any) {
+	t.Helper()
+	if _, err := tx.Exec(context.Background(), sql, args...); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func TestOccurrenceStart_DuplicateRecurringStartsConvergeOnOneSession(t *testing.T) {
@@ -394,8 +517,8 @@ func (*occurrenceStartGateway) IssueConnection(_ context.Context, _ sessions.Med
 func (*occurrenceStartGateway) MuteParticipant(context.Context, sessions.MediaRoomRef, string) error {
 	return nil
 }
-func (*occurrenceStartGateway) UnmuteParticipant(context.Context, sessions.MediaRoomRef, string) error {
-	return nil
+func (*occurrenceStartGateway) ListParticipants(context.Context, sessions.MediaRoomRef) ([]string, error) {
+	return nil, nil
 }
 func (*occurrenceStartGateway) MuteAll(context.Context, sessions.MediaRoomRef) error { return nil }
 func (*occurrenceStartGateway) RemoveParticipant(context.Context, sessions.MediaRoomRef, string) error {

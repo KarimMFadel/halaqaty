@@ -51,6 +51,15 @@ func (s *passwordSafetyStore) CreateSession(_ context.Context, session auth.Sess
 	return nil
 }
 
+func (s *passwordSafetyStore) StartSession(ctx context.Context, in auth.SignIn) (string, bool, error) {
+	in.Session.UserID = "safety-user"
+	return "safety-user", false, s.CreateSession(ctx, in.Session)
+}
+
+func (s *passwordSafetyStore) ClosedAccountAnswer(context.Context, string, time.Time) error {
+	return auth.ErrAccountDeleted
+}
+
 func (s *passwordSafetyStore) Revoke(_ context.Context, _ string, _ time.Time) error { return nil }
 
 // containsPassword returns true if the string contains a "password" key in any
@@ -168,7 +177,7 @@ func TestPasswordStorageSafety_CreateSessionResponseNoPassword(t *testing.T) {
 	mwStore := &safetyMiddlewareStore{userID: "safety-user"}
 	mw := middleware.NewAuthMiddleware(&safetyVerifier{}, sessionSvc, mwStore)
 
-	h := mw.RequireBearer(http.HandlerFunc(handler.CreateSession))
+	h := mw.RequireVerifiedFirebase(http.HandlerFunc(handler.CreateSession))
 
 	req := httptest.NewRequest(http.MethodPost, "/auth/sessions",
 		bytes.NewBufferString(`{"device_name":"iPhone"}`))
@@ -214,7 +223,7 @@ func TestPasswordStorageSafety_StoredSessionNoPassword(t *testing.T) {
 	mwStore := &safetyMiddlewareStore{userID: "safety-user"}
 	mw := middleware.NewAuthMiddleware(&safetyVerifier{}, sessionSvc, mwStore)
 
-	h := mw.RequireBearer(http.HandlerFunc(handler.CreateSession))
+	h := mw.RequireVerifiedFirebase(http.HandlerFunc(handler.CreateSession))
 
 	req := httptest.NewRequest(http.MethodPost, "/auth/sessions",
 		bytes.NewBufferString(`{"device_name":"test"}`))

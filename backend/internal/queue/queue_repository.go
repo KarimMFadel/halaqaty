@@ -141,7 +141,7 @@ func (r *Repository) withSessionRoundLock(ctx context.Context, sessionID string,
 
 func scanRound(row pgx.Row) (Round, error) {
 	var r Round
-	err := row.Scan(&r.ID, &r.SessionID, &r.RoundNumber, &r.Type, &r.SurahID, &r.FromAyah, &r.ToAyah,
+	err := row.Scan(&r.ID, &r.SessionID, &r.RoundNumber, &r.Type, &r.SurahID, &r.FromAyah, &r.ToSurahID, &r.ToAyah,
 		&r.GradingRequired, &r.Lifecycle, &r.SelectedEntryID, &r.Version, &r.CreatedBy, &r.CreatedAt,
 		&r.ActivatedAt, &r.FinalizedAt)
 	return r, err
@@ -223,7 +223,7 @@ func (t *Tx) NextRoundNumber(ctx context.Context, sessionID string) (int, error)
 // CreateRound persists one round.
 func (t *Tx) CreateRound(ctx context.Context, in NewRound) (Round, error) {
 	round, err := scanRound(t.tx.QueryRow(ctx, insertRoundQuery, in.SessionID, in.RoundNumber, in.Type, in.SurahID,
-		in.FromAyah, in.ToAyah, in.GradingRequired, in.Lifecycle, in.CreatedBy))
+		in.FromAyah, in.ToAyah, in.GradingRequired, in.Lifecycle, in.CreatedBy, in.ToSurahID))
 	if err != nil {
 		return Round{}, fmt.Errorf("create queue round: %w", err)
 	}
@@ -320,6 +320,14 @@ func (t *Tx) UpdateEntryGrade(ctx context.Context, entryID string, expectedVersi
 		return QueueEntry{}, fmt.Errorf("update queue entry grade: %w", err)
 	}
 	return entry, nil
+}
+
+// InsertGradeChange appends the previous and new values of one correction.
+func (t *Tx) InsertGradeChange(ctx context.Context, previous, corrected QueueEntry, changedBy string) error {
+	if _, err := t.tx.Exec(ctx, insertGradeChangeQuery, previous.ID, gradeOrNil(previous.Grade), gradeOrNil(corrected.Grade), stringOrNil(previous.TeacherNotes), stringOrNil(corrected.TeacherNotes), changedBy); err != nil {
+		return fmt.Errorf("insert recitation grade change: %w", err)
+	}
+	return nil
 }
 
 // BumpRoundVersion increments the queue-visible round version.
@@ -509,6 +517,9 @@ func (t *Tx) RepositionEntry(ctx context.Context, roundID, entryID string, newPo
 
 // PopulationOrder returns the deterministic activation order for one policy.
 func (t *Tx) PopulationOrder(ctx context.Context, sessionID, roundID string, policy PopulationPolicy) ([]string, error) {
+	if _, err := t.tx.Exec(ctx, lockPopulationStudentsQuery, sessionID); err != nil {
+		return nil, fmt.Errorf("lock activation population: %w", err)
+	}
 	query := listPresentAtActivationPopulationQuery
 	if policy == PopulationPolicyAllActiveStudents {
 		query = listAllActiveStudentsPopulationQuery
@@ -625,11 +636,13 @@ func (t *Tx) UpsertProgress(ctx context.Context, record NewProgress) error {
 	}
 	surahName := record.SurahName
 	if surahName == "" {
-		if err := t.tx.QueryRow(ctx, findSurahNameQuery, record.SurahID).Scan(&surahName); err != nil {
+		names, err := surahNames(t.tx.QueryRow(ctx, findSurahNamesQuery, record.SurahID))
+		if err != nil {
 			return fmt.Errorf("derive progress surah name: %w", err)
 		}
+		surahName = names.Transliterated
 	}
-	if _, err := t.tx.Exec(ctx, upsertProgressQuery, record.StudentID, circleID, record.SessionID, record.QueueEntryID, record.SurahID, surahName, record.FromAyah, record.ToAyah, record.Type, gradeOrNil(record.Grade), stringOrNil(record.Notes), record.Date); err != nil {
+	if _, err := t.tx.Exec(ctx, upsertProgressQuery, record.StudentID, circleID, record.SessionID, record.QueueEntryID, record.SurahID, surahName, record.FromAyah, record.ToAyah, record.Type, gradeOrNil(record.Grade), stringOrNil(record.Notes), record.Date, record.ToSurahID); err != nil {
 		return fmt.Errorf("upsert queue progress: %w", err)
 	}
 	return nil
@@ -671,6 +684,9 @@ func (r *Repository) LoadQueueState(ctx context.Context, roundID string, viewer 
 	if err := rows.Err(); err != nil {
 		return QueueState{}, fmt.Errorf("iterate queue entries: %w", err)
 	}
+	if err := attachOptOuts(ctx, tx, &state, viewer); err != nil {
+		return QueueState{}, err
+	}
 	if !viewer.IsManager {
 		return state, nil
 	}
@@ -693,6 +709,31 @@ func (r *Repository) LoadQueueState(ctx context.Context, roundID string, viewer 
 		return QueueState{}, fmt.Errorf("commit queue snapshot: %w", err)
 	}
 	return state, nil
+}
+
+// attachOptOuts sets the opt-out request the viewer may see on each entry.
+func attachOptOuts(ctx context.Context, tx pgx.Tx, state *QueueState, viewer Viewer) error {
+	rows, err := tx.Query(ctx, listEntryOptOutsQuery, state.Round.ID, viewer.UserID, viewer.IsManager)
+	if err != nil {
+		return fmt.Errorf("list entry opt-outs: %w", err)
+	}
+	defer rows.Close()
+	optOuts := map[string]*EntryOptOut{}
+	for rows.Next() {
+		var entryID string
+		var optOut EntryOptOut
+		if err := rows.Scan(&entryID, &optOut.RequestID, &optOut.Status); err != nil {
+			return fmt.Errorf("scan entry opt-out: %w", err)
+		}
+		optOuts[entryID] = &optOut
+	}
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("iterate entry opt-outs: %w", err)
+	}
+	for i := range state.Entries {
+		state.Entries[i].OptOut = optOuts[state.Entries[i].ID]
+	}
+	return nil
 }
 
 // CurrentRound returns the displayed active round, the lowest prepared round
@@ -724,13 +765,25 @@ func (r *Repository) Round(ctx context.Context, roundID string) (Round, error) {
 	return round, nil
 }
 
-// SurahName returns the canonical transliterated name for an immutable Surah ID.
-func (r *Repository) SurahName(ctx context.Context, surahID int) (string, error) {
-	var name string
-	if err := r.pool.QueryRow(ctx, findSurahNameQuery, surahID).Scan(&name); err != nil {
-		return "", fmt.Errorf("load Surah name: %w", err)
+// SurahNames holds one Surah's names from the immutable Surah reference.
+type SurahNames struct {
+	Arabic         string
+	Transliterated string
+}
+
+// SurahNames returns the canonical names for an immutable Surah ID.
+func (r *Repository) SurahNames(ctx context.Context, surahID int) (SurahNames, error) {
+	names, err := surahNames(r.pool.QueryRow(ctx, findSurahNamesQuery, surahID))
+	if err != nil {
+		return SurahNames{}, fmt.Errorf("load Surah names: %w", err)
 	}
-	return name, nil
+	return names, nil
+}
+
+func surahNames(row pgx.Row) (SurahNames, error) {
+	var names SurahNames
+	err := row.Scan(&names.Arabic, &names.Transliterated)
+	return names, err
 }
 
 // DisplayNames returns the profile display names needed by public queue
@@ -796,6 +849,15 @@ func (r *Repository) ProgressIDForEntry(ctx context.Context, entryID string) (uu
 		return uuid.Nil, fmt.Errorf("load progress id for queue entry: %w", err)
 	}
 	return progressID, nil
+}
+
+// AccountOpen reports whether the person's account is open.
+func (r *Repository) AccountOpen(ctx context.Context, userID uuid.UUID) (bool, error) {
+	var open bool
+	if err := r.pool.QueryRow(ctx, accountOpenQuery, userID).Scan(&open); err != nil {
+		return false, fmt.Errorf("check account is open: %w", err)
+	}
+	return open, nil
 }
 
 // RoundSessionID resolves a round's session before a mutation that must lock
@@ -976,17 +1038,27 @@ func (t *Tx) LockSessionPolicyForManager(ctx context.Context, sessionID, actorID
 	return policy, role, nil
 }
 
+// lockSessionAsManager locks the session, then refuses an actor who stopped
+// managing its circle while the command waited for that lock.
+func (t *Tx) lockSessionAsManager(ctx context.Context, sessionID, actorID string) (SessionPolicyContext, error) {
+	policy, role, err := t.LockSessionPolicyForManager(ctx, sessionID, actorID)
+	if err != nil {
+		return SessionPolicyContext{}, err
+	}
+	if role != "teacher" && role != "supervisor" {
+		return SessionPolicyContext{}, &QueueError{Code: QueueErrorCodeInvalidTransition, Message: "manager role is required"}
+	}
+	return policy, nil
+}
+
 // UpdateSessionPolicyForManager applies an optimistic policy change only when
 // the actor is a current manager in the same transaction as the session lock.
 func (r *Repository) UpdateSessionPolicyForManager(ctx context.Context, sessionID, actorID string, expectedVersion int64, next QueuePolicy) (QueuePolicy, QueuePolicy, error) {
 	var before, updated QueuePolicy
 	err := r.WithTx(ctx, func(tx *Tx) error {
-		current, role, err := tx.LockSessionPolicyForManager(ctx, sessionID, actorID)
+		current, err := tx.lockSessionAsManager(ctx, sessionID, actorID)
 		if err != nil {
 			return err
-		}
-		if role != "teacher" && role != "supervisor" {
-			return &QueueError{Code: QueueErrorCodeInvalidTransition, Message: "manager role is required"}
 		}
 		if current.Status != "scheduled" && current.Status != "active" {
 			return &QueueError{Code: QueueErrorCodeRoundFinalized, Message: "session policy is no longer editable"}

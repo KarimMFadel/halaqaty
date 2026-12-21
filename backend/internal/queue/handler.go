@@ -36,10 +36,15 @@ type roundRequest struct {
 	RoundType       RoundType `json:"round_type"`
 	SurahID         int       `json:"surah_id"`
 	FromAyah        int       `json:"from_ayah"`
+	ToSurahID       *int      `json:"to_surah_id"`
 	ToAyah          int       `json:"to_ayah"`
 	GradingRequired bool      `json:"grading_required"`
 	StudentOrder    []string  `json:"student_order"`
 	ExpectedVersion int64     `json:"expected_version"`
+}
+
+func (r roundRequest) quranRange() QuranRange {
+	return QuranRange{SurahID: r.SurahID, FromAyah: r.FromAyah, ToSurahID: r.ToSurahID, ToAyah: r.ToAyah}.normalized()
 }
 
 type versionRequest struct {
@@ -61,6 +66,7 @@ type entryStatusRequest struct {
 	ExpectedEntryVersion int64        `json:"expected_entry_version"`
 	Grade                *Grade       `json:"grade"`
 	Notes                optionalNote `json:"notes"`
+	RecitedRange         *QuranRange  `json:"recited_range"`
 }
 
 // optionalNote distinguishes an absent notes field from an explicit JSON
@@ -318,8 +324,14 @@ func (h *Handler) UpdateEntryStatus(w http.ResponseWriter, r *http.Request) {
 			writeQueueValidation(w, httpconst.ErrorCodeQueueInvalidGrade, httpconst.ErrorMessageQueueInvalidGrade, httpconst.FieldGrade)
 			return
 		}
+		if !validateNoRecitedRange(w, req) {
+			return
+		}
 	case EntryStatusCompleted:
-		if req.Notes.value != nil && len(*req.Notes.value) > 500 {
+		if req.RecitedRange != nil && !validateRange(w, *req.RecitedRange, httpconst.FieldRecitedRange) {
+			return
+		}
+		if req.Notes.value != nil && ValidateNoteLength(*req.Notes.value) != nil {
 			writeQueueValidation(w, httpconst.ErrorCodeQueueInvalidRange, httpconst.ErrorMessageQueueInvalidRange, httpconst.FieldNote)
 			return
 		}
@@ -336,7 +348,7 @@ func (h *Handler) UpdateEntryStatus(w http.ResponseWriter, r *http.Request) {
 		case EntryStatusSkipped:
 			_, err = h.turns.Skip(ctx, entryID, req.ExpectedEntryVersion, actorID)
 		case EntryStatusCompleted:
-			_, err = h.turns.Complete(ctx, entryID, req.ExpectedEntryVersion, actorID, req.Grade, req.Notes.value)
+			_, err = h.turns.Complete(ctx, entryID, req.ExpectedEntryVersion, actorID, req.Grade, req.Notes.value, req.RecitedRange)
 		}
 		if err != nil {
 			return "", 0, err
@@ -372,13 +384,16 @@ func (h *Handler) GradeEntry(w http.ResponseWriter, r *http.Request) {
 		writeQueueValidation(w, httpconst.ErrorCodeQueueInvalidEnum, httpconst.ErrorMessageQueueInvalidEnum, httpconst.FieldStatus)
 		return
 	}
+	if !validateNoRecitedRange(w, req) {
+		return
+	}
 	if req.Grade == nil && !req.Notes.set {
 		// GradeRequest carries minProperties 2: expected_entry_version plus
 		// at least one of grade or notes.
 		writeQueueValidation(w, httpconst.ErrorCodeQueueInvalidGrade, httpconst.ErrorMessageQueueInvalidGrade, httpconst.FieldGrade)
 		return
 	}
-	if req.Notes.value != nil && len(*req.Notes.value) > 500 {
+	if req.Notes.value != nil && ValidateNoteLength(*req.Notes.value) != nil {
 		writeQueueValidation(w, httpconst.ErrorCodeQueueInvalidRange, httpconst.ErrorMessageQueueInvalidRange, httpconst.FieldNote)
 		return
 	}
@@ -663,13 +678,29 @@ func queueStateResponse(ctx context.Context, repo *Repository, state QueueState)
 	}
 	entries := make([]map[string]any, 0, len(state.Entries))
 	for _, entry := range state.Entries {
-		entries = append(entries, map[string]any{"id": entry.ID, "student_id": entry.StudentID, "student_name": names[entry.StudentID], "position": entry.Position, "status": entry.Status, "grade": entry.Grade, "grade_notes": entry.TeacherNotes, "version": entry.Version})
+		item := map[string]any{"id": entry.ID, "student_id": entry.StudentID, "student_name": names[entry.StudentID], "position": entry.Position, "status": entry.Status, "grade": entry.Grade, "grade_notes": entry.TeacherNotes, "version": entry.Version}
+		if entry.OptOut != nil {
+			item["opt_out_request"] = map[string]any{"id": entry.OptOut.RequestID, "status": entry.OptOut.Status}
+		}
+		entries = append(entries, item)
 	}
 	preorder := make([]map[string]any, 0, len(state.Preorder))
 	for _, candidate := range state.Preorder {
 		preorder = append(preorder, map[string]any{"student_id": candidate.StudentID, "student_name": names[candidate.StudentID], "position": candidate.Position})
 	}
-	return map[string]any{"session_id": state.Round.SessionID, "round_id": state.Round.ID, "round_number": state.Round.RoundNumber, "round_type": state.Round.Type, "lifecycle": state.Round.Lifecycle, "surah_id": state.Round.SurahID, "from_ayah": state.Round.FromAyah, "to_ayah": state.Round.ToAyah, "grading_required": state.Round.GradingRequired, "selected_entry_id": state.Round.SelectedEntryID, "version": state.Round.Version, "policy": policyResponse(policy.Policy), "preorder": preorder, "entries": entries}, nil
+	start, err := repo.SurahNames(ctx, state.Round.SurahID)
+	if err != nil {
+		return nil, err
+	}
+	response := map[string]any{"session_id": state.Round.SessionID, "round_id": state.Round.ID, "round_number": state.Round.RoundNumber, "round_type": state.Round.Type, "lifecycle": state.Round.Lifecycle, "surah_id": state.Round.SurahID, "surah_name_arabic": start.Arabic, "surah_name_transliterated": start.Transliterated, "from_ayah": state.Round.FromAyah, "to_ayah": state.Round.ToAyah, "grading_required": state.Round.GradingRequired, "selected_entry_id": state.Round.SelectedEntryID, "version": state.Round.Version, "policy": policyResponse(policy.Policy), "preorder": preorder, "entries": entries}
+	if state.Round.ToSurahID != nil {
+		end, err := repo.SurahNames(ctx, *state.Round.ToSurahID)
+		if err != nil {
+			return nil, err
+		}
+		response["to_surah_id"], response["to_surah_name_arabic"], response["to_surah_name_transliterated"] = *state.Round.ToSurahID, end.Arabic, end.Transliterated
+	}
+	return response, nil
 }
 
 func policyResponse(policy QueuePolicy) map[string]any {
@@ -723,13 +754,12 @@ func (h *Handler) runCommand(w http.ResponseWriter, r *http.Request, sessionID, 
 }
 
 func sameRoundRequest(round Round, req roundRequest) bool {
-	return round.Type == req.RoundType && round.SurahID == req.SurahID &&
-		round.FromAyah == req.FromAyah && round.ToAyah == req.ToAyah &&
+	return round.Type == req.RoundType && round.quranRange().sameAs(req.quranRange()) &&
 		round.GradingRequired == req.GradingRequired
 }
 
 func prepareInput(sessionID, actorID string, req roundRequest) PrepareRoundInput {
-	return PrepareRoundInput{SessionID: sessionID, Type: req.RoundType, SurahID: req.SurahID, FromAyah: req.FromAyah, ToAyah: req.ToAyah, SurahAyahCount: ayahCount(req.SurahID), GradingRequired: req.GradingRequired, CreatedBy: actorID, Preorder: req.StudentOrder}
+	return PrepareRoundInput{SessionID: sessionID, Type: req.RoundType, SurahID: req.SurahID, FromAyah: req.FromAyah, ToSurahID: req.ToSurahID, ToAyah: req.ToAyah, GradingRequired: req.GradingRequired, CreatedBy: actorID, Preorder: req.StudentOrder}
 }
 
 func validateRoundRequest(w http.ResponseWriter, req roundRequest) bool {
@@ -739,8 +769,21 @@ func validateRoundRequest(w http.ResponseWriter, req roundRequest) bool {
 		writeQueueValidation(w, httpconst.ErrorCodeQueueInvalidEnum, httpconst.ErrorMessageQueueInvalidEnum, httpconst.FieldRoundType)
 		return false
 	}
-	if req.SurahID < 1 || req.SurahID > MaxSurahID || req.FromAyah < 1 || req.FromAyah > req.ToAyah || req.ToAyah > ayahCount(req.SurahID) {
-		writeQueueValidation(w, httpconst.ErrorCodeQueueInvalidRange, httpconst.ErrorMessageQueueInvalidRange, httpconst.FieldSurahID)
+	return validateRange(w, req.quranRange(), httpconst.FieldSurahID)
+}
+
+func validateRange(w http.ResponseWriter, quranRange QuranRange, field string) bool {
+	if quranRange.Validate() != nil {
+		writeQueueValidation(w, httpconst.ErrorCodeQueueInvalidRange, httpconst.ErrorMessageQueueInvalidRange, field)
+		return false
+	}
+	return true
+}
+
+// validateNoRecitedRange refuses a recited range outside turn completion.
+func validateNoRecitedRange(w http.ResponseWriter, req entryStatusRequest) bool {
+	if req.RecitedRange != nil {
+		writeQueueValidation(w, httpconst.ErrorCodeQueueInvalidRange, httpconst.ErrorMessageQueueInvalidRange, httpconst.FieldRecitedRange)
 		return false
 	}
 	return true
@@ -774,8 +817,11 @@ func writeQueueError(w http.ResponseWriter, err error) {
 	if errors.As(err, &queueErr) {
 		code, message := queueErrorResponse(queueErr.Code)
 		status := http.StatusConflict
-		if queueErr.Code == QueueErrorCodeValidation {
+		switch queueErr.Code {
+		case QueueErrorCodeValidation:
 			status = http.StatusUnprocessableEntity
+		case QueueErrorCodeOwnGrade:
+			status = http.StatusForbidden
 		}
 		phttp.WriteError(w, code, message, status)
 		return
@@ -805,15 +851,9 @@ func queueErrorResponse(code QueueErrorCode) (string, string) {
 		return httpconst.ErrorCodeQueueDuplicateCommand, httpconst.ErrorMessageQueueDuplicateCommand
 	case QueueErrorCodeCircleArchived:
 		return httpconst.ErrorCodeConflict, httpconst.ErrorMessageCircleArchived
+	case QueueErrorCodeOwnGrade:
+		return httpconst.ErrorCodeForbidden, httpconst.ErrorMessageForbidden
 	default:
 		return httpconst.ErrorCodeQueueInvalidRange, strings.TrimSpace(httpconst.ErrorMessageQueueInvalidRange)
 	}
-}
-
-func ayahCount(surahID int) int {
-	counts := [...]int{0, 7, 286, 200, 176, 120, 165, 206, 75, 129, 109, 123, 111, 43, 52, 99, 128, 111, 110, 98, 135, 112, 78, 118, 64, 77, 227, 93, 88, 69, 60, 34, 30, 73, 54, 45, 83, 182, 88, 75, 85, 54, 53, 89, 59, 37, 35, 38, 29, 18, 45, 60, 49, 62, 55, 78, 96, 29, 22, 24, 13, 14, 11, 11, 18, 12, 12, 30, 52, 52, 44, 28, 28, 20, 56, 40, 31, 50, 40, 46, 42, 29, 19, 36, 25, 22, 17, 19, 26, 30, 20, 15, 21, 11, 8, 8, 19, 5, 8, 8, 11, 11, 8, 3, 9, 5, 4, 7, 3, 6, 3, 5, 4, 5, 6}
-	if surahID < 1 || surahID >= len(counts) {
-		return 0
-	}
-	return counts[surahID]
 }

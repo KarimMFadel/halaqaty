@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:halaqaty_mobile/core/design/halaqaty_components.dart';
+import 'package:halaqaty_mobile/features/attendance/presentation/circle_excuses_screen.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 import 'package:halaqaty_mobile/features/circles/application/circle_detail_controller.dart';
 import 'package:halaqaty_mobile/features/circles/data/circle_api_client.dart';
@@ -12,7 +13,12 @@ import 'package:halaqaty_mobile/features/circles/presentation/circle_detail_scre
 import 'package:halaqaty_mobile/features/circles/presentation/circle_management_screen.dart';
 import 'package:halaqaty_mobile/features/circles/presentation/circle_members_screen.dart';
 import 'package:halaqaty_mobile/features/circles/presentation/circle_retirement_screen.dart';
+import 'package:halaqaty_mobile/features/progress/presentation/circle_progress_screen.dart';
+import 'package:halaqaty_mobile/features/sessions/application/circle_sessions_controller.dart';
+import 'package:halaqaty_mobile/features/sessions/data/session_api_client.dart';
 
+import '../../helpers/halaqaty_test_app.dart';
+import '../../helpers/small_phone.dart';
 import '../../helpers/stub_auth_notifier.dart';
 
 void main() {
@@ -390,6 +396,124 @@ void main() {
     expect(find.byType(CircleMembersScreen), findsOneWidget);
   });
 
+  for (final (role, isArchived, opensProgress) in [
+    (CircleRole.teacher, false, true),
+    (CircleRole.supervisor, true, true),
+    (CircleRole.student, false, false),
+  ]) {
+    testWidgets(
+        'CircleDetailScreen: progress and excuses are open to ${role.name}: '
+        '$opensProgress', (tester) async {
+      tester.view.physicalSize = const Size(800, 1600);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            authControllerProvider.overrideWith((_) => StubAuthNotifier()),
+            circleDetailProvider('circle-1')
+                .overrideWith((_) async => _circle(isArchived: isArchived)),
+            circleMembersProvider('circle-1').overrideWith(
+              (_) async => [
+                CircleMember(
+                  userId: 'user-1',
+                  displayName: 'Member',
+                  role: role,
+                  joinedAt: DateTime.utc(2026, 8, 1),
+                ),
+              ],
+            ),
+          ],
+          child: const MaterialApp(
+            home: CircleDetailScreen(
+                circleId: 'circle-1', currentUserId: 'user-1'),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final entry = find.byKey(const Key('openCircleProgress'));
+      final excuses = find.byKey(const Key('openCircleExcuses'));
+      expect(entry, opensProgress ? findsOneWidget : findsNothing);
+      expect(excuses, opensProgress ? findsOneWidget : findsNothing);
+      if (!opensProgress) return;
+      await tester.tap(entry);
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      final screen = tester
+          .widget<CircleProgressScreen>(find.byType(CircleProgressScreen));
+      expect((screen.circleId, screen.circleName), ('circle-1', 'Circle'));
+
+      Navigator.of(tester.element(find.byType(CircleProgressScreen))).pop();
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      await tester.tap(excuses);
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      final list =
+          tester.widget<CircleExcusesScreen>(find.byType(CircleExcusesScreen));
+      expect((list.circleId, list.circleName, list.isArchived),
+          ('circle-1', 'Circle', isArchived));
+    });
+  }
+
+  for (final direction in TextDirection.values) {
+    testWidgets(
+        'CircleDetailScreen: sessions and staff entries fit 320dp at 200% text '
+        '(${direction.name})', (tester) async {
+      await useSmallPhone(tester);
+      final sessions = _SessionListApi();
+      await tester.pumpWidget(ProviderScope(
+        overrides: [
+          authControllerProvider.overrideWith((_) => StubAuthNotifier()),
+          circleDetailProvider('circle-1').overrideWith((_) async =>
+              _circle(name: 'حلقة الفجر لتحفيظ القرآن الكريم للكبار')),
+          circleMembersProvider('circle-1').overrideWith((_) async => [
+                CircleMember(
+                  userId: 'teacher-1',
+                  displayName: 'Teacher',
+                  role: CircleRole.teacher,
+                  joinedAt: DateTime.utc(2026, 8, 1),
+                ),
+              ]),
+          circleSessionsControllerProvider('circle-1')
+              .overrideWith((_) => CircleSessionsController(
+                    sessions,
+                    () async => (token: 'token', sessionId: 'auth-session'),
+                    circleId: 'circle-1',
+                  )),
+        ],
+        child: HalaqatyTestApp(
+          builder: largeText(direction),
+          home: const CircleDetailScreen(
+              circleId: 'circle-1', currentUserId: 'teacher-1'),
+        ),
+      ));
+      await tester.pumpAndSettle();
+
+      final create = find.byKey(const Key('circleSessionCreate'));
+      await tester.scrollUntilVisible(create, 150,
+          scrollable: find.byType(Scrollable).first);
+      await expectReachable(tester, create);
+      final title = tester.getSize(
+          find.text(direction == TextDirection.rtl ? 'الجلسات' : 'Sessions'));
+      expect(title.width, greaterThan(title.height),
+          reason: 'the button must not squeeze the title to a letter a line');
+
+      for (final key in [
+        'circleSession-active',
+        'circleSession-ended',
+        'openCircleProgress',
+        'openCircleExcuses',
+      ]) {
+        final entry = find.byKey(Key(key));
+        await tester.scrollUntilVisible(entry, 150,
+            scrollable: find.byType(Scrollable).first);
+        await expectReachable(tester, entry);
+      }
+    });
+  }
+
   testWidgets('CircleDetailScreen: management and retirement are reachable',
       (tester) async {
     // Tall viewport keeps every entry tile built in the lazy ListView —
@@ -443,6 +567,29 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(CircleRetirementScreen), findsOneWidget);
   });
+}
+
+class _SessionListApi extends SessionApiClient {
+  _SessionListApi() : super(Dio());
+
+  @override
+  Future<List<SessionModel>> list({
+    required String token,
+    required String sessionId,
+    required String circleId,
+  }) async =>
+      [
+        for (final status in ['active', 'ended'])
+          SessionModel(
+            id: status,
+            circleId: circleId,
+            status: status,
+            mediaMode: 'audio',
+            participantCount: 12,
+            isLocked: false,
+            actualStart: DateTime.utc(2026, 12, 16, 17),
+          ),
+      ];
 }
 
 CircleResponse _circle({String name = 'Circle', bool isArchived = false}) =>

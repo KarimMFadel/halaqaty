@@ -7,42 +7,43 @@ import (
 
 	"github.com/KarimMFadel/halaqaty/backend/internal/sessions"
 	lkmodel "github.com/livekit/protocol/livekit"
+	"github.com/twitchtv/twirp"
 )
 
-func TestUnmuteParticipant_UnmutesOnlyTargetMicrophoneTrack(t *testing.T) {
-	rooms := &fakeRoomClient{partics: []*lkmodel.ParticipantInfo{
-		{Identity: "student-1", Tracks: []*lkmodel.TrackInfo{audioTrack("tr-1")}},
-		{Identity: "student-2", Tracks: []*lkmodel.TrackInfo{audioTrack("tr-2")}},
-		{Identity: "student-3", Tracks: []*lkmodel.TrackInfo{audioTrack("tr-3")}},
-	}}
+func TestMuteAll_ContinuesPastFailuresAndReportsThem(t *testing.T) {
+	failure := errors.New("provider unavailable")
+	rooms := &fakeRoomClient{
+		partics: []*lkmodel.ParticipantInfo{
+			{Identity: "student-1", Tracks: []*lkmodel.TrackInfo{audioTrack("tr-1")}},
+			{Identity: "student-2", Tracks: []*lkmodel.TrackInfo{audioTrack("tr-2")}},
+			{Identity: "student-3", Tracks: []*lkmodel.TrackInfo{audioTrack("tr-3")}},
+		},
+		muteErrs: map[string]error{"tr-1": failure},
+	}
 	adapter, _ := newTestAdapter(rooms)
 
-	if err := adapter.UnmuteParticipant(context.Background(), "room-ref-unmute", "student-2"); err != nil {
-		t.Fatalf("UnmuteParticipant: %v", err)
+	if err := adapter.MuteAll(context.Background(), "room-ref-mute-all"); !errors.Is(err, failure) {
+		t.Fatalf("MuteAll error = %v, want the provider failure", err)
 	}
-	if len(rooms.muted) != 1 {
-		t.Fatalf("unmute calls = %d, want exactly one for the targeted participant", len(rooms.muted))
+	if len(rooms.muted) != 3 {
+		t.Fatalf("mute calls = %d, want every participant attempted", len(rooms.muted))
 	}
-	req := rooms.muted[0]
-	if req.Room != "room-ref-unmute" || req.Identity != "student-2" || req.TrackSid != "tr-2" {
-		t.Fatalf("unmute request = %+v, want room/identity/track of student-2", req)
-	}
-	if req.Muted {
-		t.Fatal("unmute must request Muted=false without changing entitlements")
+	for _, req := range rooms.muted {
+		if !req.Muted {
+			t.Fatalf("request %+v would open a microphone", req)
+		}
 	}
 }
 
-func TestUnmuteParticipant_WithoutAudioTrack_IsNoOp(t *testing.T) {
-	rooms := &fakeRoomClient{partics: []*lkmodel.ParticipantInfo{
-		{Identity: "student-1"},
-	}}
+func TestMute_ParticipantWhoJustLeftCountsAsSuccess(t *testing.T) {
+	rooms := &fakeRoomClient{
+		partics:  []*lkmodel.ParticipantInfo{{Identity: "student-1", Tracks: []*lkmodel.TrackInfo{audioTrack("tr-1")}}},
+		muteErrs: map[string]error{"tr-1": twirp.NotFoundError("participant left")},
+	}
 	adapter, _ := newTestAdapter(rooms)
 
-	if err := adapter.UnmuteParticipant(context.Background(), "room-ref-unmute-2", "student-1"); err != nil {
-		t.Fatalf("UnmuteParticipant without a published track must be a no-op, got %v", err)
-	}
-	if len(rooms.muted) != 0 {
-		t.Fatalf("no track should be unmuted, got %d calls", len(rooms.muted))
+	if err := adapter.MuteAll(context.Background(), "room-ref-left"); err != nil {
+		t.Fatalf("MuteAll = %v, want success for someone who left", err)
 	}
 }
 

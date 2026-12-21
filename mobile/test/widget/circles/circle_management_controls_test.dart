@@ -6,6 +6,8 @@ import 'package:halaqaty_mobile/features/circles/application/circle_detail_contr
 import 'package:halaqaty_mobile/features/circles/data/circle_api_client.dart';
 import 'package:halaqaty_mobile/features/circles/presentation/circle_management_screen.dart';
 
+import '../../helpers/arabic_text.dart';
+
 const _circleID = 'circle-1';
 const _teacherID = 'teacher-1';
 const _studentID = 'student-1';
@@ -75,6 +77,8 @@ Widget _build({
   bool isArchived = false,
   CircleApiClient? apiClient,
   bool missingCredentials = false,
+  String teacherName = 'المعلمة مريم',
+  String studentName = 'أحمد',
   TextDirection textDirection = TextDirection.rtl,
 }) {
   return ProviderScope(
@@ -102,14 +106,14 @@ Widget _build({
         (_) => Future.value([
           CircleMember(
             userId: _teacherID,
-            displayName: 'المعلمة مريم',
+            displayName: teacherName,
             role:
                 currentUserID == _teacherID ? currentRole : CircleRole.teacher,
             joinedAt: DateTime.utc(2026, 8, 1),
           ),
           CircleMember(
             userId: _studentID,
-            displayName: 'أحمد',
+            displayName: studentName,
             role: CircleRole.student,
             joinedAt: DateTime.utc(2026, 8, 2),
           ),
@@ -154,6 +158,41 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Manage circle'), findsOneWidget);
+  });
+
+  testWidgets('CircleManagementScreen: shows no Arabic in English',
+      (tester) async {
+    await tester.pumpWidget(_build(
+      currentUserID: _teacherID,
+      textDirection: TextDirection.ltr,
+      apiClient: _StubCircleApiClient(),
+      studentName: 'Ahmed',
+      teacherName: 'Maryam',
+    ));
+    await tester.pumpAndSettle();
+    expectNoArabic(tester);
+    expect(find.text('Student'), findsOneWidget);
+    expect(find.byTooltip('Change role'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('manageRole-student-1')));
+    await tester.pumpAndSettle();
+    expectNoArabic(tester);
+    await tester.tap(find.byKey(const Key('circleRole-teacher')));
+    await tester.pumpAndSettle();
+    expectNoArabic(tester);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+
+    for (final action in ['refreshCircleInvite', 'removeMember-student-1']) {
+      await tester.tap(find.byKey(Key(action)));
+      await tester.pumpAndSettle();
+      expectNoArabic(tester);
+      await tester.tap(find.byType(FilledButton));
+      await tester.pumpAndSettle();
+      expectNoArabic(tester);
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+    }
   });
 
   testWidgets(

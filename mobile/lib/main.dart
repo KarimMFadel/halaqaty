@@ -15,7 +15,11 @@ import 'package:halaqaty_mobile/features/notifications/application/notification_
 import 'package:halaqaty_mobile/features/notifications/application/notification_badge.dart';
 import 'package:halaqaty_mobile/features/notifications/application/notification_history_controller.dart';
 import 'package:halaqaty_mobile/features/notifications/application/notification_permission_controller.dart';
+import 'package:halaqaty_mobile/features/notifications/domain/notification_models.dart';
+import 'package:halaqaty_mobile/features/notifications/presentation/notification_destination.dart';
 import 'package:halaqaty_mobile/features/notifications/presentation/notification_foreground_alert.dart';
+import 'package:halaqaty_mobile/features/profile/application/account_closure_controller.dart';
+import 'package:halaqaty_mobile/features/sessions/presentation/session_room_presence.dart';
 
 import 'firebase_options.dart';
 
@@ -50,6 +54,7 @@ class MyApp extends ConsumerStatefulWidget {
 class _MyAppState extends ConsumerState<MyApp> {
   GoRouter? _router;
   AuthStatus? _routerStatus;
+  bool _routerReturning = false;
   final _messengerKey = GlobalKey<ScaffoldMessengerState>();
 
   @override
@@ -77,7 +82,7 @@ class _MyAppState extends ConsumerState<MyApp> {
       return;
     }
     final notificationId = intent.notificationId;
-    String? notificationType;
+    NotificationItem? notification;
     if (notificationId != null) {
       final markedRead = await ref
           .read(notificationHistoryControllerProvider.notifier)
@@ -87,7 +92,7 @@ class _MyAppState extends ConsumerState<MyApp> {
           ref.read(notificationFcmControllerProvider).pendingOpen != intent) {
         return;
       }
-      final notification = markedRead
+      notification = markedRead
           ? await ref
               .read(notificationHistoryControllerProvider.notifier)
               .findNotification(notificationId)
@@ -134,7 +139,6 @@ class _MyAppState extends ConsumerState<MyApp> {
         ));
         return;
       }
-      notificationType = notification.type;
     }
     if (!mounted ||
         ref.read(authControllerProvider).status != AuthStatus.authenticated ||
@@ -142,15 +146,14 @@ class _MyAppState extends ConsumerState<MyApp> {
         ref.read(notificationFcmControllerProvider).pendingOpen != intent) {
       return;
     }
-    if (notificationType == 'grade_posted') {
-      // F-007 is postponed: mark the notice read but leave the current route unchanged.
-    } else {
-      // Only the authenticated invitation inbox is selected; it fetches its
-      // recipient-scoped source state through the normal API boundary.
-      final destination = notificationType == 'circle_invitation'
-          ? '/my-invitations'
-          : '/notifications';
-      _router?.go(destination);
+    final router = _router;
+    if (router != null &&
+        (notification == null ||
+            openNotificationDestination(router, notification,
+                    isInLiveRoom: ref.read(isInLiveRoomProvider)(),
+                    invalidate: ref.invalidate) ==
+                NotificationOpening.noDestination)) {
+      router.go('/notifications');
     }
     ref.read(notificationFcmControllerProvider.notifier).consumeOpen();
   }
@@ -177,12 +180,20 @@ class _MyAppState extends ConsumerState<MyApp> {
   Widget build(BuildContext context) {
     final authStatus =
         ref.watch(authControllerProvider.select((s) => s.status));
+    final isReturning = ref
+        .watch(authControllerProvider.select((s) => s.accountReturn != null));
     final locale = ref.watch(appLocaleControllerProvider);
     final isArabic = locale.languageCode == 'ar';
     ref.listen<AuthState>(authControllerProvider, (previous, next) {
       if (previous?.status == AuthStatus.authenticated &&
           (next.status != AuthStatus.authenticated ||
               next.sessionId != previous?.sessionId)) {
+        final unanswered = ref.read(unansweredClosureProvider);
+        if (unanswered != null && unanswered.sessionId == previous?.sessionId) {
+          ref.read(closedAccountProvider.notifier).state =
+              ClosedAccount(unanswered.kind, isCertain: false);
+          ref.read(unansweredClosureProvider.notifier).state = null;
+        }
         final hadPendingOpen =
             ref.read(notificationFcmControllerProvider).pendingOpen != null;
         ref.read(notificationFcmControllerProvider.notifier).consumeOpen();
@@ -222,9 +233,19 @@ class _MyAppState extends ConsumerState<MyApp> {
       notificationHistoryControllerProvider,
       (_, state) => unawaited(_syncNativeBadge(state.unreadCount ?? 0)),
     );
+    // The account's language applies as soon as the account is known (FR-029).
+    ref.listen(authControllerProvider.select((s) => s.user?.preferredLanguage),
+        (_, language) {
+      if (language != null) {
+        ref
+            .read(appLocaleControllerProvider.notifier)
+            .applyProfileLanguage(language);
+      }
+    });
     // Logout/session loss drops the locale back to the platform fallback.
     ref.listen(authControllerProvider.select((s) => s.status), (_, next) {
-      if (next == AuthStatus.unauthenticated) {
+      if (next == AuthStatus.unauthenticated &&
+          ref.read(closedAccountProvider) == null) {
         ref
             .read(appLocaleControllerProvider.notifier)
             .restorePlatformFallback();
@@ -241,15 +262,30 @@ class _MyAppState extends ConsumerState<MyApp> {
             .ensurePermissionRequested();
       }
     });
+    // The result of a closure stays in the person's language until they leave.
+    ref.listen(closedAccountProvider, (_, closed) {
+      if (closed == null) {
+        ref
+            .read(appLocaleControllerProvider.notifier)
+            .restorePlatformFallback();
+      }
+    });
     // Rebuild the router only on auth-status change (login/logout clears the
     // protected stack); locale changes must not reset navigation.
-    if (_router == null || _routerStatus != authStatus) {
+    if (_router == null ||
+        _routerStatus != authStatus ||
+        _routerReturning != isReturning) {
       _routerStatus = authStatus;
-      _router = buildHalaqatyRouter(authStatus);
+      _routerReturning = isReturning;
+      _router = buildHalaqatyRouter(
+        authStatus,
+        isAccountClosed: () => ref.read(closedAccountProvider) != null,
+        isReturning: isReturning,
+      );
     }
     // F-008 T027 notification-center routing: cold starts and in-app taps
-    // open the notification center or the recipient's authorized invitation
-    // inbox based on the non-authoritative event-type hint.
+    // open the notice's own screen, or the notification center when it has
+    // none, based on the recipient's authorized history.
     ref.listen<NotificationOpenIntent?>(
       notificationFcmControllerProvider.select((state) => state.pendingOpen),
       (previous, open) {

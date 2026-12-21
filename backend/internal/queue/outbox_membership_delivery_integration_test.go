@@ -314,7 +314,7 @@ func (f *membershipDeliveryFixture) gradeIntent(t *testing.T) notifications.Disp
 		t.Fatalf("start: %v", err)
 	}
 	grade := GradeGood
-	if _, err := turns.Complete(ctx, *advanced.SelectedEntryID, 2, f.teacherID, &grade, nil); err != nil {
+	if _, err := turns.Complete(ctx, *advanced.SelectedEntryID, 2, f.teacherID, &grade, nil, nil); err != nil {
 		t.Fatalf("complete: %v", err)
 	}
 	progressID, err := f.repo.ProgressIDForEntry(ctx, *advanced.SelectedEntryID)
@@ -816,5 +816,37 @@ func TestGradeNotificationEligibleRequiresCurrentAccess(t *testing.T) {
 		if got, err := f.repo.GradeNotificationEligible(canceled, intent); err == nil || got {
 			t.Fatalf("eligible = %v, err=%v, want an error", got, err)
 		}
+	})
+}
+
+// A declined opt-out changes no entry, so its own event tells the student and
+// the managers, and nobody else.
+func TestRealtimeOutboxProjector_DeclinedOptOutReachesStudentAndManagers(t *testing.T) {
+	f := newMembershipDeliveryFixture(t, GradeVisibilityManagersAndStudent)
+	ctx := context.Background()
+	service := NewOptOutService(f.repo)
+	if _, err := f.repo.pool.Exec(ctx, `UPDATE sessions SET queue_opt_out_policy = 'approval_required' WHERE id = $1::uuid`, f.sessionID); err != nil {
+		t.Fatalf("set opt-out policy: %v", err)
+	}
+	requested, err := service.Request(ctx, f.sessionID, f.gradedID)
+	if err != nil {
+		t.Fatalf("request opt-out: %v", err)
+	}
+	if _, err := service.Decide(ctx, requested.Request.ID, f.teacherID, OptOutRequestStatusDeclined, requested.Entry.Version); err != nil {
+		t.Fatalf("decline opt-out: %v", err)
+	}
+	events, err := f.repo.ClaimDueOutboxEvents(ctx, 10)
+	if err != nil {
+		t.Fatalf("claim outbox events: %v", err)
+	}
+	for _, event := range events {
+		if err := f.projector.ProjectAndDeliver(ctx, event); err != nil {
+			t.Fatalf("deliver %s: %v", event.EventType, err)
+		}
+	}
+	f.assertReceived(t, map[string][]string{
+		f.teacherID: {realtime.EventQueueOptOutRequested, realtime.EventQueueOptOutDeclined},
+		f.gradedID:  {realtime.EventQueueOptOutDeclined},
+		f.otherID:   nil,
 	})
 }

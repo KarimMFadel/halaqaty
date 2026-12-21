@@ -50,7 +50,7 @@ func TestTurnServiceCorrect_AuditsOnlyEffectiveChangeShape(t *testing.T) {
 			audit := &queueAuditCapture{}
 			service := NewTurnServiceWithAudit(repo, audit)
 			_, entry := createTurnServiceActiveRound(t, repo, sessionID, teacherID, students[0], true)
-			completed, err := service.Complete(context.Background(), entry.ID, entry.Version, teacherID, &good, &same)
+			completed, err := service.Complete(context.Background(), entry.ID, entry.Version, teacherID, &good, &same, nil)
 			if err != nil {
 				t.Fatalf("complete: %v", err)
 			}
@@ -75,7 +75,7 @@ func TestTurnServiceCorrect_AuditsFirstGradeOnUngradedEntry(t *testing.T) {
 	audit := &queueAuditCapture{}
 	service := NewTurnServiceWithAudit(repo, audit)
 	_, entry := createTurnServiceActiveRound(t, repo, sessionID, teacherID, students[0], false)
-	completed, err := service.Complete(context.Background(), entry.ID, entry.Version, teacherID, nil, nil)
+	completed, err := service.Complete(context.Background(), entry.ID, entry.Version, teacherID, nil, nil, nil)
 	if err != nil {
 		t.Fatalf("complete without grade: %v", err)
 	}
@@ -97,7 +97,7 @@ func TestTurnServiceCorrect_ClearingEmptyNoteIsNotAudited(t *testing.T) {
 	service := NewTurnServiceWithAudit(repo, audit)
 	_, entry := createTurnServiceActiveRound(t, repo, sessionID, teacherID, students[0], true)
 	grade, empty := GradeGood, ""
-	completed, err := service.Complete(context.Background(), entry.ID, entry.Version, teacherID, &grade, &empty)
+	completed, err := service.Complete(context.Background(), entry.ID, entry.Version, teacherID, &grade, &empty, nil)
 	if err != nil {
 		t.Fatalf("complete with empty note: %v", err)
 	}
@@ -117,7 +117,7 @@ func TestTurnServiceCorrect_RejectedCorrectionIsNotAudited(t *testing.T) {
 	service := NewTurnServiceWithAudit(repo, audit)
 	_, entry := createTurnServiceActiveRound(t, repo, sessionID, teacherID, students[0], true)
 	grade, newGrade := GradeGood, GradeExcellent
-	completed, err := service.Complete(context.Background(), entry.ID, entry.Version, teacherID, &grade, nil)
+	completed, err := service.Complete(context.Background(), entry.ID, entry.Version, teacherID, &grade, nil, nil)
 	if err != nil {
 		t.Fatalf("complete: %v", err)
 	}
@@ -155,7 +155,7 @@ func TestQueueAudit_FollowsOutermostTransactionOutcome(t *testing.T) {
 			policies := NewPolicyServiceWithAudit(repo, audit)
 			_, entry := createTurnServiceActiveRound(t, repo, sessionID, teacherID, students[0], true)
 			grade, newGrade := GradeGood, GradeExcellent
-			completed, err := turns.Complete(ctx, entry.ID, entry.Version, teacherID, &grade, nil)
+			completed, err := turns.Complete(ctx, entry.ID, entry.Version, teacherID, &grade, nil, nil)
 			if err != nil {
 				t.Fatalf("complete: %v", err)
 			}

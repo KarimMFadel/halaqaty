@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
+import 'package:halaqaty_mobile/core/theme/halaqaty_theme.dart';
 
 /// Path of the primary brand logo asset.
 const String halaqatyLogoAsset = 'assets/brand/logo.svg';
@@ -119,6 +120,44 @@ class HalaqatyLogo extends StatelessWidget {
   }
 }
 
+/// Soft square tile that leads a row or a header, with an icon or an initial.
+class HalaqatyBadge extends StatelessWidget {
+  const HalaqatyBadge.icon(IconData this.icon, {super.key}) : name = null;
+
+  /// Shows the first character of [name], or a question mark without a name.
+  const HalaqatyBadge.initial(String this.name, {super.key}) : icon = null;
+
+  final IconData? icon;
+  final String? name;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: scheme.softFill,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: SizedBox.square(
+        dimension: 40,
+        child: Center(
+            child: switch (name) {
+          null => Icon(icon, color: scheme.onSoftFill),
+          // The tile has a fixed size, so a scaled letter would be cut off.
+          final name => MediaQuery.withNoTextScaling(
+              child: Text(
+                name.characters.firstOrNull ?? '?',
+                style: theme.textTheme.titleMedium
+                    ?.copyWith(color: scheme.onSoftFill),
+              ),
+            ),
+        }),
+      ),
+    );
+  }
+}
+
 /// Section title with optional trailing action, per DESIGN.md type scale.
 class SectionHeader extends StatelessWidget {
   const SectionHeader({super.key, required this.title, this.action});
@@ -133,14 +172,12 @@ class SectionHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
-      child: Row(
+      // With very large text the action moves below the title.
+      child: OverflowBar(
+        alignment: MainAxisAlignment.spaceBetween,
+        spacing: 8,
         children: [
-          Expanded(
-            child: Text(
-              title,
-              style: Theme.of(context).textTheme.titleLarge,
-            ),
-          ),
+          Text(title, style: Theme.of(context).textTheme.titleLarge),
           if (action != null) action!,
         ],
       ),

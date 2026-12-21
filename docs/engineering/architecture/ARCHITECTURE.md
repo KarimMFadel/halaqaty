@@ -35,7 +35,7 @@ graph TD
     end
 
     subgraph BACKEND["⚙️ Backend Layer"]
-        subgraph GoServer["Go Backend (Echo v4)"]
+        subgraph GoServer["Go Backend (net/http)"]
             REST["REST API\n/api/v1/*"]
             WSHub["WebSocket Hub\n(Chat · Queue · Presence)"]
             LKMgr["Media Adapter\n(LiveKit in MVP)"]
@@ -101,9 +101,9 @@ sequenceDiagram
     DB-->>API: authorized circle topics
     API-->>C: { token, expires_at } (60s TTL)
 
-    C->>WS: WSS wss://api.halaqaty.app/ws?token=<ws_token>
+    C->>WS: WSS wss://api.halaqaty.app/api/v1/ws?token=<ws_token>
     WS->>DB: validate ticket and revalidate subscriptions
-    DB-->>WS: circle topics; session topics after authorized join
+    DB-->>WS: circle topics, session topics after authorized join
     WS-->>C: connection upgraded ✓
     Note over WS: client registered in Hub rooms<br/>(circle IDs, session IDs)
 
@@ -113,6 +113,7 @@ sequenceDiagram
     end
 
     Note over C,WS: On disconnect → Hub removes client<br/>Client reconnects + re-fetches state via REST
+```
 
 ### 2.5 Real-Time Data Flow — End-to-End Example
 
@@ -128,13 +129,13 @@ sequenceDiagram
         participant S as Student (Flutter)
         participant O as Other Students
 
-        rect rgb(230,245,255)
+        rect rgba(80,160,255,0.15)
             Note over T,O: Teacher prepares a new recitation round
-            T->>+API: POST /sessions/{id}/queue/rounds\n{ surah_id:2, from_ayah:1, to_ayah:10 }
+            T->>+API: POST /sessions/{id}/queue/rounds<br/>{ surah_id:2, from_ayah:1, to_ayah:10 }
             API->>DB: INSERT prepared recitation_queue (round 1, surah_id=2)
             DB-->>API: prepared QueueState
             API-->>-T: 201 QueueState { lifecycle: prepared }
-            Note over API,DB: F-005 session becomes live; no active round exists
+            Note over API,DB: F-005 session becomes live, no active round exists
             API->>DB: Activate lowest prepared round and materialize entries per policy
             API->>Hub: emit queue.round_started to session room
             Hub-->>T: queue.round_started { round_number:1, surah_id:2, ... }
@@ -142,7 +143,7 @@ sequenceDiagram
             Hub-->>S: queue.round_started { round_number:1, surah_id:2, ... }
         end
 
-        rect rgb(230,255,230)
+        rect rgba(80,200,120,0.15)
             Note over T,O: First student's turn begins
             API->>Hub: emit queue.your_turn to Student S (targeted)
             Hub-->>S: queue.your_turn { queue_entry_id, surah_id:2, from_ayah:1, to_ayah:10 }
@@ -151,14 +152,13 @@ sequenceDiagram
             Hub-->>O: queue.entry_updated { new_status: reciting, student_id: S }
         end
 
-        rect rgb(255,245,230)
+        rect rgba(255,170,60,0.15)
             Note over T,O: Participant raises hand (WS command — no REST round-trip)
             S->>Hub: cmd.raise_hand { session_id }
             Hub->>DB: log raise_hand event
             Hub-->>T: session.hand_raised { student_id, student_name }
             Hub-->>O: session.hand_raised { student_id, student_name }
         end
-```
 ```
 
 **Event Envelope (all events):**
@@ -185,6 +185,7 @@ sequenceDiagram
 | `queue.round_finalized` | Prior round became immutable after reset/session end |
 | `queue.policy_changed` | Closed session queue policy changed prospectively |
 | `queue.opt_out_requested` | Targeted to managers for a pending approval |
+| `queue.opt_out_declined` | Targeted to managers and the requesting student when the turn is kept |
 | `queue.grade_submitted` | Grade recorded for a completed turn; visibility follows session queue policy (default: managers and graded student) |
 | `session.started` | Session went live; contains session metadata only (credentials come from authorized start/join REST responses) |
 | `session.ended` | Session ended by teacher or supervisor, or automatically by duration/idle policy |
@@ -288,18 +289,18 @@ sequenceDiagram
 
     Note over T,S: Step 1 — Teacher starts session
     T->>API: POST /sessions/{id}/start
-    API->>DB: Lock session; verify scheduled or active replay
+    API->>DB: Lock session, verify scheduled or active replay
     DB-->>API: Session remains non-joinable while provisioning
     API->>Media: EnsureRoom(session_id)
     Media->>LK: CreateRoom(adapter room ref)
     LK-->>Media: room created ✓
     Media-->>API: room ready
     API->>DB: CAS status='active', media_room_ref=ref
-    Note right of API: Activation failure closes the orphan; reconciler repairs crash windows
+    Note right of API: Activation failure closes the orphan, reconciler repairs crash windows
     API-->>T: { session, media_connection [teacher permissions] }
     T->>LK: LiveKitMediaSession.connect(endpoint, credential)
     LK-->>T: Connected ✓ (WebRTC handshake)
-    API--)S: WS session.started { session_id, circle_id } (notification only; no credentials)
+    API--)S: WS session.started { session_id, circle_id } (notification only, no credentials)
 
     Note over T,S: Step 2 — Student joins
     S->>API: POST /sessions/{id}/join
@@ -313,16 +314,16 @@ sequenceDiagram
     LK-->>S: Connected ✓ (publishes/subscribes to audio streams)
 
     Note over T,S: Step 3 — Student's turn (manager advances then starts)
-    T->>API: POST /sessions/{id}/queue/rounds\n{ round_type, surah_id, from_ayah, to_ayah, grading_required }
+    T->>API: POST /sessions/{id}/queue/rounds<br/>{ round_type, surah_id, from_ayah, to_ayah, grading_required }
     API->>DB: INSERT recitation_queue + entries
     T->>API: POST /sessions/{id}/queue/advance
-    T->>API: PUT /sessions/{id}/queue/entries/{id}/status\n{ status: "reciting", expected_entry_version }
+    T->>API: PUT /sessions/{id}/queue/entries/{id}/status<br/>{ status: "reciting", expected_entry_version }
     API--)S: WS queue.your_turn { queue_entry_id, surah_id, from_ayah, to_ayah }
     S->>LK: publishAudioTrack() [48kbps Opus]
     LK-->>T: receives student audio stream ✓
 
     Note over T,S: Step 4 — Turn ends and completion is recorded atomically
-    T->>API: PUT /sessions/{id}/queue/entries/{id}/status\n{ status: "completed", grade: "excellent", expected_entry_version }
+    T->>API: PUT /sessions/{id}/queue/entries/{id}/status<br/>{ status: "completed", grade: "excellent", expected_entry_version }
     API->>DB: UPDATE entry + INSERT one memorization_progress
     API--)S: WS queue.entry_updated { new_status: completed }
     API--)T: WS queue.grade_submitted { grade, student_id }
@@ -354,7 +355,7 @@ sequenceDiagram
     App->>API: POST /sessions/{id}/start
     API->>DB: verify role = teacher in circle_members
     API->>Adapter: IssueConnection(teacher permissions)
-    Adapter->>LK: GenerateToken(uid, RoomAdmin=true,\nCanPublish=true, CanPublishVideo=false)
+    Adapter->>LK: GenerateToken(uid, RoomAdmin=true,<br/>CanPublish=true, CanPublishVideo=false)
     LK-->>Adapter: identity-specific token
     Adapter-->>API: MediaConnection
     API-->>App: { media_connection }
@@ -365,14 +366,14 @@ sequenceDiagram
     App->>API: POST /sessions/{id}/join
     API->>DB: verify role = student/supervisor in circle_members
     API->>Adapter: IssueConnection(student audio permissions)
-    Adapter->>LK: GenerateToken(uid, RoomAdmin=false,\nCanPublish=true, CanPublishVideo=false)
+    Adapter->>LK: GenerateToken(uid, RoomAdmin=false,<br/>CanPublish=true, CanPublishVideo=false)
     LK-->>Adapter: identity-specific token
     Adapter-->>API: MediaConnection
     API-->>App: { media_connection }
     App->>Mobile: connect(media_connection)
     Mobile->>LK: room.connect(endpoint, credential) — audio publish enabled ✓
 
-    Note over App,LK: F-003 queue states communicate voluntary order only;
+    Note over App,LK: F-003 queue states communicate voluntary order only
     Note over App,LK: explicit F-005 moderator actions handle exceptional cases
 ```
 
@@ -485,8 +486,8 @@ Halaqaty sessions are hosted on **Hetzner Nuremberg (EU)**. Target audience is p
 
 **Bandwidth requirements per session:**
 - Audio only (Opus 48 kbps per participant): ~50 kbps upstream per student
-- 30-student circle: ~1.5 Mbps total downstream at the server
-- LiveKit SFU handles fan-out; individual student only sends ~50 kbps and receives the teacher stream (~50 kbps)
+- 30-student circle: ~1.5 Mbps total downstream at the server per open microphone
+- LiveKit SFU handles fan-out; a participant sends ~50 kbps only while their microphone is open, and receives ~50 kbps for each other open microphone
 
 **Decision:** Stay with Hetzner Nuremberg for Phase 1. 60 ms RTT is within LiveKit's acceptable threshold for voice (< 150 ms). Revisit geographic expansion (Hetzner Ashburn or Singapore) at 500+ concurrent users.
 
@@ -494,38 +495,31 @@ Halaqaty sessions are hosted on **Hetzner Nuremberg (EU)**. Target audience is p
 
 ### 3.7 LiveKit SFU Audio Routing
 
-LiveKit uses a **Selective Forwarding Unit (SFU)** architecture. Each participant uploads one audio stream; LiveKit fans it out to all others without mixing or re-encoding. This is why it scales beyond 4 participants (the ceiling for P2P WebRTC).
+LiveKit uses a **Selective Forwarding Unit (SFU)** architecture. Each participant with an open microphone uploads one audio stream; LiveKit fans it out to all others without mixing or re-encoding. This is why it scales beyond 4 participants (the ceiling for P2P WebRTC).
+
+Everyone enters with the microphone off and opens it themselves. The recitation queue never decides who can speak ([ADR-020](adr/ADR-020-voluntary-recitation-queue.md)).
 
 ```mermaid
-graph TD
-    subgraph Reciter["🎙️ Current Reciter"]
-        R["Active Student\n1× upload — 48kbps Opus"]
-    end
-
-    subgraph Teacher["👨‍🏫 Teacher"]
-        T["Teacher\n1× upload + receives all"]
+graph LR
+    subgraph Open["🎙️ Microphone open (any role)"]
+        T["Teacher or supervisor\n1× upload, receives others"]
+        S1["Student\n1× upload, receives others"]
     end
 
     subgraph SFU["⚡ LiveKit SFU"]
         FWD["Selective Forwarding Unit\nno mixing · no re-encoding\n1 stream in → N copies out"]
     end
 
-    subgraph Listeners["👨‍🎓 Listening Students"]
-        S1["Student 1\n🎧 receive only"]
-        S2["Student 2\n🎧 receive only"]
-        SN["Student N...\n🎧 receive only"]
+    subgraph Off["🔇 Microphone off (any role)"]
+        S2["Participant\nreceives now\ncan open own microphone any time"]
     end
 
-    R -->|"48kbps"| SFU
-    T -->|"48kbps"| SFU
-    SFU -->|"48kbps"| S1
-    SFU -->|"48kbps"| S2
-    SFU -->|"48kbps"| SN
-    SFU -->|"48kbps"| T
-    SFU -->|"48kbps"| R
+    T <-->|"48kbps per stream"| FWD
+    S1 <-->|"48kbps per stream"| FWD
+    FWD -->|"48kbps per open microphone"| S2
 
-    note1["❌ P2P WebRTC: N² connections\n30 students = 870 streams\nimpractical above 4 participants"]
-    note2["✅ SFU: each client sends 1 stream\nregardless of audience size\n30 students = 31 upstream streams total"]
+    note1["❌ P2P WebRTC: N² connections\n30 participants = 870 streams\nimpractical above 4 participants"]
+    note2["✅ SFU: each open microphone sends 1 stream\nregardless of audience size"]
 ```
 
 > **Migration tool:** [golang-migrate v4](https://github.com/golang-migrate/migrate) — sequential SQL files in `backend/migrations/`. See [ADR-006](adr/ADR-006-db-migrations.md) for rationale.
@@ -559,19 +553,19 @@ stateDiagram-v2
     direction LR
     [*] --> waiting : Student added to round
 
-    waiting --> reciting : Teacher records student's current turn
-    reciting --> completed : Grade submitted
+    waiting --> reciting : Manager starts student's turn
+    reciting --> completed : Manager completes turn
     waiting --> skipped : Manager skips student
     reciting --> skipped : Manager skips student
-    waiting --> opted_out : Student opts out\n(per session approval policy)
+    waiting --> opted_out : Student opts out<br/>(per session approval policy)
     reciting --> opted_out : Student opts out
 
     completed --> [*]
     skipped --> [*]
     opted_out --> [*]
 
-    note right of reciting : Only ONE entry\ncan be 'reciting'\nper round at a time
-    note right of completed : grade stored:\nexcellent · good\nacceptable · needs_review · repeat
+    note right of reciting : Only ONE entry<br/>can be 'reciting'<br/>per round at a time
+    note right of completed : grade optional unless<br/>the round requires it<br/>(excellent · good · acceptable<br/>needs_review · repeat)
 ```
 
 #### Session Lifecycle State Machine
@@ -579,16 +573,16 @@ stateDiagram-v2
 ```mermaid
 stateDiagram-v2
     direction LR
-    [*] --> scheduled : POST /circles/{id}/sessions\n(teacher or supervisor; ad-hoc F-005 only)
+    [*] --> scheduled : POST /circles/{id}/sessions<br/>(teacher or supervisor, ad-hoc F-005 only)
 
-    scheduled --> active : POST /sessions/{id}/start\n(teacher or supervisor)\nMedia room ready via adapter\nWS → session.started broadcast
+    scheduled --> active : POST /sessions/{id}/start<br/>(teacher or supervisor)<br/>Media room ready via adapter<br/>WS → session.started broadcast
 
-    active --> ended : POST /sessions/{id}/end\n(teacher or supervisor, or automatic timeout)\nMedia room closed via adapter\nWS → session.ended broadcast
+    active --> ended : POST /sessions/{id}/end<br/>(teacher or supervisor, or automatic timeout)<br/>Media room closed via adapter<br/>WS → session.ended broadcast
 
     ended --> [*]
 
-    note right of scheduled : Session stored in DB\nNo ready media room yet\nQueue rounds not yet possible
-    note right of active : Queue rounds active\nWS events flowing\nF-005 presence tracked; F-006 attendance separate
+    note right of scheduled : Session stored in DB<br/>No ready media room yet<br/>Queue rounds not yet possible
+    note right of active : Queue rounds active<br/>WS events flowing<br/>F-005 presence tracked, F-006 attendance separate
 ```
 
 ### 4.1 Entity-Relationship Diagram
@@ -598,8 +592,10 @@ erDiagram
     users {
         uuid id PK
         varchar firebase_uid UK
-        bytea deleted_firebase_uid_hash UK
         timestamptz deleted_at
+        timestamptz erase_after
+        timestamptz erased_at
+        bool keep_name
         varchar email UK
         timestamptz created_at
         timestamptz updated_at
@@ -612,7 +608,7 @@ erDiagram
         varchar timezone
     }
     user_sessions {
-        uuid id PK
+        uuid session_id PK
         uuid user_id FK
         varchar device_name
         timestamptz last_activity_at
@@ -633,9 +629,8 @@ erDiagram
         timestamptz created_at
     }
     circle_members {
-        uuid id PK
-        uuid circle_id FK
-        uuid user_id FK
+        uuid circle_id PK,FK
+        uuid user_id PK,FK
         varchar role
         timestamptz joined_at
     }
@@ -643,7 +638,6 @@ erDiagram
         uuid id PK
         uuid circle_id FK
         uuid created_by FK
-        text notes
         timestamptz scheduled_at
         timestamptz actual_start
         timestamptz actual_end
@@ -674,6 +668,7 @@ erDiagram
         varchar round_type
         int surah_id FK
         int from_ayah
+        int to_surah_id FK "nullable"
         int to_ayah
         bool grading_required
         bool is_active
@@ -698,7 +693,7 @@ erDiagram
         varchar idempotency_key UK
         text content
         varchar message_type
-        uuid upload_id FK-UK
+        uuid upload_id FK, UK
         uuid reply_to_id FK
         bool is_pinned
         uuid pinned_by FK
@@ -715,6 +710,7 @@ erDiagram
         varchar mime_type
         bigint size_bytes
         varchar state
+        timestamptz purged_at
     }
     message_reads {
         uuid message_id PK,FK
@@ -743,9 +739,10 @@ erDiagram
         uuid student_id FK
         uuid circle_id FK
         uuid session_id FK
-        uuid queue_entry_id FK-UK
+        uuid queue_entry_id FK, UK
         int surah_id FK
         int from_ayah
+        int to_surah_id FK "nullable"
         int to_ayah
         varchar type
         varchar grade
@@ -753,6 +750,36 @@ erDiagram
         date date
         timestamptz created_at
         timestamptz updated_at
+    }
+    circle_staff_periods {
+        uuid id PK
+        uuid circle_id FK
+        uuid user_id FK
+        varchar role
+        timestamptz started_at
+        timestamptz ended_at
+        varchar source
+    }
+    recitation_grade_changes {
+        uuid id PK
+        uuid queue_entry_id FK
+        varchar previous_grade
+        varchar new_grade
+        varchar previous_notes
+        varchar new_notes
+        bool notes_erased
+        uuid changed_by FK
+        timestamptz changed_at
+    }
+    surah_assessments {
+        uuid id PK
+        uuid student_id FK
+        uuid circle_id FK
+        int surah_id FK
+        varchar outcome
+        uuid assessed_by FK
+        timestamptz assessed_at
+        varchar idempotency_key
     }
     quran_divisions {
         int id PK
@@ -819,6 +846,26 @@ erDiagram
         uuid actor_id FK
         varchar new_status
         timestamptz at
+        uuid excuse_decision_id FK
+    }
+    attendance_excuse_requests {
+        uuid id PK
+        uuid circle_id FK
+        uuid student_id FK
+        uuid session_id FK
+        uuid schedule_id FK
+        date original_local_date
+        text reason
+        varchar status
+        bigint version
+        timestamptz submitted_at
+    }
+    attendance_excuse_decisions {
+        uuid id PK
+        uuid request_id FK
+        varchar decision
+        uuid decided_by FK
+        timestamptz decided_at
     }
     schedule_request_replays {
         uuid actor_id PK,FK
@@ -830,7 +877,6 @@ erDiagram
         varchar name_arabic
         varchar name_transliterated
         int ayah_count
-        int juz_start
     }
     device_tokens {
         uuid id PK
@@ -847,11 +893,23 @@ erDiagram
         bool is_read
         timestamptz created_at
     }
+    circle_ownership_transfers {
+        uuid id PK
+        uuid circle_id FK
+        uuid from_user_id FK
+        uuid to_user_id FK
+        varchar state
+        timestamptz created_at
+        timestamptz expires_at
+        timestamptz resolved_at
+    }
 
     users ||--o{ circle_members : "joins circles"
     users ||--o| profiles : "has profile"
     circles ||--o{ circle_members : "has members"
     users ||--o{ circles : "teaches (teacher_id)"
+    circles ||--o{ circle_ownership_transfers : "may change owner"
+    users ||--o{ circle_ownership_transfers : "is asked to own"
     circles ||--o{ sessions : "hosts"
     circles ||--o{ messages : "has messages"
     messages ||--o| chat_uploads : "attaches upload"
@@ -866,6 +924,12 @@ erDiagram
     sessions ||--o| planned_session_details : "has planned details"
     sessions ||--o{ session_attendance : "classifies roster"
     session_attendance ||--o{ attendance_corrections : "has corrections"
+    users ||--o{ attendance_excuse_requests : "asks to be excused"
+    circles ||--o{ attendance_excuse_requests : "reviews"
+    sessions |o--o{ attendance_excuse_requests : "one-off or ad hoc target"
+    schedules |o--o{ attendance_excuse_requests : "recurring target"
+    attendance_excuse_requests ||--o{ attendance_excuse_decisions : "has decisions"
+    attendance_excuse_decisions |o--o| attendance_corrections : "may change attendance"
     sessions ||--o{ session_participant_presence : "tracks live presence"
     sessions ||--o{ recitation_queue : "has rounds"
     recitation_queue ||--o{ recitation_queue_entries : "has entries"
@@ -874,12 +938,20 @@ erDiagram
     sessions ||--o{ memorization_progress : "sources"
     recitation_queue_entries ||--|| memorization_progress : "generates (1:1)"
     quran_surahs ||--o{ memorization_progress : "referenced by"
+    circles ||--o{ circle_staff_periods : "records staff"
+    users ||--o{ circle_staff_periods : "served as staff"
+    recitation_queue_entries ||--o{ recitation_grade_changes : "has grade history"
+    users ||--o{ surah_assessments : "is assessed"
+    circles ||--o{ surah_assessments : "hosts assessments"
+    quran_surahs ||--o{ surah_assessments : "referenced by"
     quran_surahs ||--o{ quran_divisions : "divided into"
     users ||--o{ device_tokens : "registers"
     users ||--o{ user_sessions : "has"
     users ||--o{ notifications : "receives"
     quran_surahs ||--o{ recitation_queue : "referenced by"
 ```
+
+The diagram leaves out supporting tables: `circle_invitations`, `recitation_queue_preorder`, `queue_opt_out_requests`, `queue_command_receipts`, `queue_event_outbox`, `queue_prompt_occurrence_index`, `notification_device_attempts`, and `notification_preferences`. Section 4.2 defines them.
 
 ### 4.2 Table Definitions
 
@@ -901,13 +973,26 @@ its down migration refuses to discard invitation history.
 |--------|------|-------------|-------------|
 | id | UUID | PK, DEFAULT gen_random_uuid() | Unique user identifier |
 | firebase_uid | TEXT | UNIQUE; nullable after F-001 deletion migration | Firebase UID while active or pending backend-owned identity cleanup; NULL after removal |
-| email | TEXT | UNIQUE; nullable after F-001 deletion migration | Erased at account closure |
-| deleted_at | TIMESTAMPTZ | NULL; F-001 deletion migration | Irreversible backend closure; never an active principal after set |
-| deleted_firebase_uid_hash | BYTEA | UNIQUE when present; F-001 deletion migration | SHA-256 tombstone of the former Firebase UID, preventing registration replay after UID cleanup |
+| email | TEXT | UNIQUE; nullable after F-001 deletion migration | Erased with the other personal data |
+| deleted_at | TIMESTAMPTZ | NULL; F-001 deletion migration | Access is closed since this time; never an active principal while set |
+| erase_after | TIMESTAMPTZ | NULL; migration `000030` | Erasure date of a deletion request; NULL for a deactivated account |
+| erased_at | TIMESTAMPTZ | NULL; migration `000030` | Database erasure finished. Only now may the worker delete the Firebase identity |
+| keep_name | BOOLEAN | NOT NULL DEFAULT FALSE; migration `000030` | The person agreed at deletion to leave their display name |
 | created_at | TIMESTAMPTZ | NOT NULL DEFAULT NOW() | |
 | updated_at | TIMESTAMPTZ | NOT NULL DEFAULT NOW() | |
 
 `profiles` (created by F-001 migrations) is the 1:1 extension keyed by `user_id` with `display_name`, `full_name`, `country`, `phone`, `bio`, `avatar_url`, `preferred_language`, and completion/audit timestamps. F-006 adds a stored IANA `timezone` there, with `UTC` backfill for existing profiles and additive `/auth/me` read/update; the viewer's stored zone determines the calendar month and local display. Account deletion retains `display_name` for authorized history attribution, clears all non-retained profile fields, resets the language preference, and resets timezone to `UTC`. `users.id` remains for historical foreign keys. The deletion migration/worker protocol is defined by [ADR-024](adr/ADR-024-account-deletion-tombstone-and-firebase-cleanup.md); `DELETE /auth/me` is implemented for eligible student accounts.
+
+#### Account closure (F-001; ADR-035; migration `000030`)
+
+- `users` allows four states: open, deactivated (`deleted_at`), waiting for erasure (`erase_after`), and erased (`erased_at`). Check constraints refuse any other combination. Accounts closed before the migration become due at once.
+- `circle_ownership_transfers` holds requests to take over a circle, with one pending row per circle. A request expires by its `expires_at` when it is read; no job updates it.
+- `chat_uploads.purged_at` records that every stored version of a file is gone. `messages.content` may be null in a deleted text message.
+- A null `attendance_corrections.reason`, or `recitation_grade_changes.notes_erased`, means that the text was erased.
+
+The cleanup worker selects on `erased_at`, so a backend older than this migration must not run after it. The down migration refuses to run while a closed account or a transfer exists.
+
+**In progress:** accounts without a staff role or an owned circle can deactivate or ask for deletion, which closes access and erases nothing. A deactivated person returns by signing in, and a person waiting for erasure can restore the account until `erase_after`. No job erases the data when `erase_after` passes (T123–T131), so a release must not ship before F-001 phase 14. Owners, teachers, and supervisors are refused until T140.
 
 #### `device_tokens` (F-008 / ADR-027; schema in migration 000021)
 | Column | Type | Constraints | Description |
@@ -916,7 +1001,7 @@ its down migration refuses to discard invitation history.
 | user_id | UUID | FK → users.id NOT NULL | Authenticated token owner |
 | token | TEXT | NOT NULL | FCM registration token; write-only and redacted from logs |
 | platform | VARCHAR(10) | CHECK IN ('ios','android') NOT NULL | Supported mobile target |
-| device_name | VARCHAR(100) | | Optional non-sensitive label |
+| device_label | VARCHAR(100) | | Optional non-sensitive label |
 | created_at | TIMESTAMPTZ | DEFAULT NOW() | |
 | last_seen_at | TIMESTAMPTZ | DEFAULT NOW() | Refreshed on registration/token refresh |
 | UNIQUE | (user_id, token) | | Idempotent registration |
@@ -926,7 +1011,7 @@ Invalid/unregistered tokens are removed through the authenticated device-token o
 #### `user_sessions`
 | Column | Type | Constraints | Description |
 |--------|------|-------------|-------------|
-| id | UUID | PK, server-generated | Opaque current-device session identifier; supplied as `X-Halaqaty-Session-ID` |
+| session_id | UUID | PK, server-generated | Opaque current-device session identifier; supplied as `X-Halaqaty-Session-ID` |
 | user_id | UUID | FK → users.id NOT NULL ON DELETE CASCADE | Session owner |
 | device_name | VARCHAR(100) | NULL | Optional user-visible device label; not a credential |
 | last_activity_at | TIMESTAMPTZ | NOT NULL | Updated by authenticated requests; used for the 30-day inactivity rule |
@@ -956,12 +1041,11 @@ Invalid/unregistered tokens are removed through the authenticated device-token o
 #### `circle_members`
 | Column | Type | Constraints | Description |
 |--------|------|-------------|-------------|
-| id | UUID | PK | |
 | circle_id | UUID | FK → circles.id NOT NULL | |
 | user_id | UUID | FK → users.id NOT NULL | |
 | role | VARCHAR(20) | CHECK IN ('teacher','student','supervisor') | Per-circle role |
 | joined_at | TIMESTAMPTZ | DEFAULT NOW() | |
-| UNIQUE | (circle_id, user_id) | | One membership per user per circle |
+| PK | (circle_id, user_id) | | One membership per user per circle |
 
 #### `sessions`
 
@@ -981,7 +1065,6 @@ queue cleanup.
 |--------|------|-------------|-------------|
 | id | UUID | PK | |
 | circle_id | UUID | FK → circles.id NOT NULL | |
-| notes | TEXT | maxLength 500 | Optional session notes (visible to members) |
 | scheduled_at | TIMESTAMPTZ | | Planned start time; NULL for ad-hoc sessions |
 | actual_start | TIMESTAMPTZ | | When teacher actually started |
 | actual_end | TIMESTAMPTZ | | When session actually ended |
@@ -1019,7 +1102,10 @@ active students; a later-enrolled student's authorized join transaction persists
 eligibility immediately, so subsequent membership removal cannot rewrite history.
 End/recovery finalizes Present through `actual_start + 10m`, Late afterward, and
 Absent for eligible nonparticipants. Append-only `attendance_corrections` stores
-teacher, time, reason, previous and new status; latest correction survives replay.
+the teacher or supervisor, time, reason, previous and new status; latest
+correction survives replay. Nobody corrects their own attendance. When an excuse
+decision changes a status, the reason is the fixed code `excuse_approved` or
+`excuse_withdrawn` and `excuse_decision_id` links the decision.
 
 #### `recitation_queue`
 | Column | Type | Constraints | Description |
@@ -1028,9 +1114,10 @@ teacher, time, reason, previous and new status; latest correction survives repla
 | session_id | UUID | FK → sessions.id NOT NULL | |
 | round_number | INTEGER | NOT NULL | Round 1, 2, 3... |
 | round_type | VARCHAR(30) | CHECK IN ('new_memorization','revision','old_revision','test') | |
-| surah_id | INTEGER | FK → quran_surahs.id NOT NULL | Surah number (1–114); name derived via JOIN |
+| surah_id | INTEGER | FK → quran_surahs.id NOT NULL | Surah where the range starts; name derived via JOIN |
+| to_surah_id | INTEGER | FK → quran_surahs.id NULL | Surah where the range ends (ADR-033, migration `000028`); null when it is `surah_id` |
 | from_ayah | INTEGER | NOT NULL | Starting Ayah number (validated ≥ 1) |
-| to_ayah | INTEGER | NOT NULL | Ending Ayah number (validated ≤ quran_surahs.ayah_count) |
+| to_ayah | INTEGER | NOT NULL | Last Ayah of the range, in the Surah where it ends. `ck_recitation_queue_ayah_range`: both Ayahs > 0, and the end never before the start |
 | grading_required | BOOLEAN | NOT NULL | Required for this round |
 | lifecycle | VARCHAR(16) | CHECK IN ('prepared','active','finalized') | Separate from queue-entry state |
 | selected_entry_id | UUID | FK → recitation_queue_entries.id NULL | Manager selection; does not start recitation |
@@ -1215,18 +1302,39 @@ ended session.
 | circle_id | UUID | FK → circles.id NOT NULL | |
 | session_id | UUID | FK → sessions.id NOT NULL | Source session; always known — only the completion transaction inserts |
 | queue_entry_id | UUID | FK → recitation_queue_entries.id NOT NULL UNIQUE | Source queue entry; NOT NULL UNIQUE enables idempotent re-grade upsert |
-| surah_id | INTEGER | FK → quran_surahs.id NOT NULL | Normalized surah reference (replaces deprecated `surah_name`) |
+| surah_id | INTEGER | FK → quran_surahs.id NOT NULL | Surah where the recited range starts (replaces deprecated `surah_name`) |
+| to_surah_id | INTEGER | FK → quran_surahs.id NULL | Surah where the recited range ends (ADR-033, migration `000028`); null when it is `surah_id` |
 | surah_name | VARCHAR(100) | DEPRECATED | Use `surah_id`; retained until v1.1 for in-flight client compat (F-007-SPEC OQ-032) |
 | from_ayah | INTEGER | NOT NULL | Starting Ayah of the recited range |
-| to_ayah | INTEGER | NOT NULL | Ending Ayah of the recited range |
+| to_ayah | INTEGER | NOT NULL | Last recited Ayah, in the Surah where it ends. The recited range may differ from the round's. `ck_progress_ayah_range` applies the same rule as the queue |
 | type | VARCHAR(30) | CHECK IN ('new_memorization','revision','old_revision','test') | Completed `test` records remain practice history but do not change Quran-map memorization/revision status |
 | grade | VARCHAR(30) | CHECK IN ('excellent','good','acceptable','needs_review','repeat') NULLABLE | NULL when `grading_required = false` on the round |
 | notes | VARCHAR(500) | | Teacher notes — same bound as `recitation_queue_entries.teacher_notes` |
 | date | DATE | NOT NULL | Session date |
 | created_at | TIMESTAMPTZ | DEFAULT NOW() | |
-| updated_at | TIMESTAMPTZ | | Set on re-grade |
+| updated_at | TIMESTAMPTZ | | Set when a correction changes the grade or note; an unchanged resubmission leaves it alone |
 
-#### `quran_divisions` *(Reference — Static Seed Data)*
+Read indexes (migration `000025`): `(student_id, surah_id)` and `(circle_id, student_id)`. `session_attendance` also gains `(user_id, session_id)`.
+
+#### F-007 progress history (ADR-029; migration `000025`)
+
+All foreign keys use `NO ACTION`. The [F-007 data model](../../../specs/007-student-progress-tracking/data-model.md) holds the full rules.
+
+- `circle_staff_periods` records when a person served as teacher or supervisor. A trigger on `circle_members` opens and closes `membership` periods in the writer's transaction, with at most one open period per circle and person. The migration backfills current staff from `joined_at`. For people who had already left, it adds one closed `activity` period with no role, from sessions they created, turns they resolved for someone else, and attendance corrections. Former-staff access ends at the latest `ended_at`.
+- `recitation_grade_changes` is append-only. The F-003 correction transaction writes the previous and new grade and note, the actor, and the time, only when a value differs.
+- `surah_assessments` is append-only and holds a teacher's `memorized`, `needs_revision`, or `deferred` decision. `(assessed_by, idempotency_key)` is unique.
+
+Surah status, coverage, and rates are computed on read; nothing stores them. The down migration refuses to run while assessments, grade changes, or closed `membership` periods exist.
+
+#### F-007 excuses (ADR-029; migration `000026`)
+
+- `attendance_excuse_requests` holds one request per student and occurrence: a schedule with its original date for recurring occurrences, or a session for one-off and ad hoc ones. `version` protects edits and decisions. `reason` is private to the student and the circle's current staff. A trigger on `users.erased_at` erases it in the transaction that erases the account (migration `000030`).
+- `attendance_excuse_decisions` is append-only. Approval changes only an Absent status. Rejecting an approved request restores the status recorded before Excused. The first finalization of a session applies earlier approvals; recovery passes never do.
+- Excuse transactions lock in this order: circle (shared), session, users by ID, memberships, request, attendance. Session start and attendance correction also lock the circle before the session (ADR-011). Member removal and account closure lock users before the circle, so attendance and excuse transactions retry once after a deadlock.
+
+The down migration refuses to run while excuse requests, or notifications and preferences of the two excuse types, exist.
+
+#### `quran_divisions` *(Reference — Static Seed Data; table in migration `000027`, boundaries in `000029`)*
 | Column | Type | Constraints | Description |
 |--------|------|-------------|-------------|
 | id | SERIAL | PK | |
@@ -1238,7 +1346,7 @@ ended session.
 | rub_number | INTEGER | NOT NULL CHECK 1–240 | Rub' (quarter-hizb) number — 240 total |
 | UNIQUE | (surah_id, from_ayah) | | |
 
-> **Usage:** Pre-populated with all 240 Medina Mushaf Rub' boundaries. Never modified by the application. Enables teacher grading UI to offer a Rub'/Hizb/Juz picker and powers Surah coverage segment bars for long Surahs (e.g., Al-Baqarah spans 3 Juz and 6 Hizb).
+> **Usage:** One row per Surah segment of each of the 240 Medina Mushaf Rub', so a Rub' that crosses Surahs has several rows (ADR-029). Never modified by the application. The boundaries come from Tanzil's Quran Metadata 1.0 (CC BY 3.0) with one correction: Rub' 106 starts at 15:49, as in the Medina Mushaf, not 15:50. `backend/scripts/quran_divisions` generates the migration from that file. Enables teacher grading UI to offer a Rub'/Hizb/Juz picker and powers Surah coverage segment bars for long Surahs (e.g., Al-Baqarah spans 3 Juz and 6 Hizb).
 
 #### `notifications` (F-008 / ADR-027; schema in migration 000021)
 One row is the recipient-scoped history item and durable push intent for one approved source event. It has a UUID, recipient FK, allowlisted event type, stable source-event ID and typed source reference, generic lock-screen-safe display projection, created/read timestamps, preference-override marker, and bounded dispatch state. Unique `(user_id, type, source_event_id)` prevents duplicate history on replay. Source content is loaded only after normal source authorization; FCM acceptance is not delivery/read proof. A rolling 30-day history view is enforced independently from pending required dispatch retention.
@@ -1308,16 +1416,14 @@ Removed from MVP scope. The product currently supports direct student and teache
 | name_arabic | VARCHAR(100) | NOT NULL | Arabic name (e.g., البقرة) |
 | name_transliterated | VARCHAR(100) | NOT NULL | Latin transliteration (e.g., Al-Baqarah) |
 | ayah_count | INTEGER | NOT NULL | Total Ayahs in this Surah |
-| juz_start | INTEGER | NOT NULL | Juz number where this Surah begins (1–30) |
-| revelation_type | VARCHAR(10) | CHECK IN ('meccan','medinan') | |
 
-> **Usage:** Pre-populated by seed migration (all 114 Surahs). Never modified by the application. Ayah range validation in queue API uses this table: `from_ayah >= 1 AND to_ayah <= surah.ayah_count AND from_ayah <= to_ayah`. Invalid ranges return HTTP 422.
+> **Usage:** Pre-populated by seed migration (all 114 Surahs). Never modified by the application. Ayah range validation in queue API uses this table. Each end of a range is checked against its own Surah: `from_ayah` against `surah_id`, and `to_ayah` against `to_surah_id`, or against `surah_id` when the range stays in one Surah. The end may not come before the start. Invalid ranges return HTTP 422.
 
 ---
 
 ## 5. API Endpoint Planning
 
-> **Legend:** ✅ In `docs/contracts/openapi.yaml` (contracted, MVP) · 🔲 Post-MVP (not yet in contract — must be added to `openapi.yaml` via spec before implementation per Constitution §III)
+> **Legend:** ✅ Built · 🔲 Not built. `docs/contracts/openapi.yaml` is the contract; an endpoint missing there must be added through its spec before implementation (Constitution §III)
 
 ### Base URL: `https://api.halaqaty.app/api/v1`
 
@@ -1343,7 +1449,9 @@ token remains valid.
 | POST | `/auth/fcm-token` | ✅ | Register or update a device FCM token (upsert by user_id + token) |
 | GET | `/auth/me` | ✅ | Get current user profile |
 | PUT | `/auth/me` | ✅ | Update profile (name, avatar, language) |
-| DELETE | `/auth/me` | ✅ | F-001 student closure followed by backend-owned Firebase removal; 202 while identity cleanup is pending, 204 only after completion. Manager deletion remains disabled and unwired pending the separate operational, security, and release activation requirements in ADR-027. |
+| DELETE | `/auth/me` | ✅ | Close my account and set its erasure date 30 days ahead; 202 with the date. Owners and staff get 409 until T140 enables their closure (ADR-035) |
+| POST | `/auth/me/deactivation` | ✅ | Pause my account with no time limit; same checks and the same limit for owners and staff |
+| GET | `/auth/me/closure` | ✅ | What I must settle before closing: my circles, their sessions, and their transfer requests |
 
 ### `/circles`
 | Method | Path | Status | Description |
@@ -1356,9 +1464,18 @@ token remains valid.
 | POST | `/circles/join` | ✅ | Join a circle by invite code `{ invite_code }` |
 | GET | `/circles/{id}/members` | ✅ | List members with roles |
 | DELETE | `/circles/{id}/members/{userId}` | ✅ | Remove member from circle (teacher only) |
-| POST | `/circles/{id}/leave` | 🔲 | Leave a circle |
+| POST | `/circles/{id}/leave` | 🔲 | Leave a circle (OQ-067) |
 | PUT | `/circles/{id}/members/{userId}/role` | ✅ | Teacher or supervisor changes another member's circle role |
-| POST | `/circles/{id}/invite-code/refresh` | 🔲 | Generate new invite code |
+| POST | `/circles/{id}/invite-code/refresh` | ✅ | Generate new invite code |
+| GET | `/circles/discover` | ✅ | Discover public circles |
+| POST | `/circles/{id}/join` | ✅ | Join a public circle |
+| GET/POST | `/circles/{id}/invitations` | ✅ | List or send named invitations |
+| DELETE | `/circles/{id}/invitations/{invitationId}` | ✅ | Withdraw a pending invitation |
+| POST/DELETE | `/circles/{id}/ownership-transfer` | ✅ | Owner asks a teacher or supervisor to take the circle, or cancels the pending request |
+| GET | `/users/me/ownership-transfers` | ✅ | Requests waiting for my answer |
+| POST | `/ownership-transfers/{transferId}/accept` or `/refuse` | ✅ | The named recipient answers |
+| GET | `/users/me/circle-invitations` | ✅ | My invitations |
+| POST | `/circle-invitations/{invitationId}/accept` | ✅ | Accept a named invitation |
 
 ### `/sessions`
 | Method | Path | Status | Description |
@@ -1369,21 +1486,18 @@ token remains valid.
 | POST | `/sessions/{id}/join` | ✅ | Join an active session and receive the caller's media connection (members only) |
 | POST | `/sessions/{id}/end` | ✅ | Teacher or supervisor ends session; duration/idle endings are system-attributed |
 | GET | `/sessions/{id}` | 🔲 | Get session details |
-| POST | `/sessions/{id}/participants/{userId}/mute` | 🔲 | Mute a participant |
-| POST | `/sessions/{id}/participants/{userId}/unmute` | 🔲 | Unmute a participant |
-| POST | `/sessions/{id}/participants/{userId}/remove` | 🔲 | Remove participant from session |
-| POST | `/sessions/{id}/lock` | 🔲 | Lock session (no new joiners) |
+| POST | `/sessions/{id}/leave` | ✅ | Record that the caller left the session |
+| GET | `/sessions/{id}/participants` | ✅ | List session participants |
+| POST | `/sessions/{id}/participants/mute-all` | ✅ | Mute every participant |
+| POST | `/sessions/{id}/participants/{userId}/mute` | ✅ | Mute a participant |
+| POST | `/sessions/{id}/participants/{userId}/speak-request` | ✅ | Ask a participant to open their own microphone; nobody can unmute another person |
+| POST | `/sessions/{id}/participants/{userId}/remove` | ✅ | Remove participant from session |
+| POST | `/sessions/{id}/lock` | ✅ | Lock session (no new joiners) |
 
 ### `/realtime`
 | Method | Path | Status | Description |
 |--------|------|--------|-------------|
-| POST | `/realtime/tickets` | 🔲 | Issue a short-lived authenticated ticket for authorized circle and session topics |
-
-### `/sessions/{id}/attendance`
-| Method | Path | Status | Description |
-|--------|------|--------|-------------|
-| GET | `/sessions/{id}/attendance` | 🔲 | List attendance for a session |
-| PUT | `/sessions/{id}/attendance/{userId}` | 🔲 | Manual attendance override |
+| POST | `/realtime/tickets` | ✅ | Issue a short-lived authenticated ticket for authorized circle and session topics |
 
 ### `/queue`
 | Method | Path | Status | Description |
@@ -1393,8 +1507,9 @@ token remains valid.
 | POST | `/sessions/{id}/queue/reset` | ✅ | Finalize current history and create next round |
 | POST | `/sessions/{id}/queue/advance` | ✅ | Select next waiting entry without starting it |
 | PUT | `/sessions/{id}/queue/entries/{entryId}/status` | ✅ | Start, skip, or atomically complete |
+| POST | `/sessions/{id}/queue/entries/{entryId}/move` | ✅ | Move one waiting entry |
 | PUT | `/sessions/{id}/queue/order` | ✅ | Reorder waiting entries/pre-set candidates |
-| POST | `/sessions/{id}/queue/entries/{entryId}/grade` | ✅ | Audited completed-entry correction |
+| POST | `/sessions/{id}/queue/entries/{entryId}/grade` | ✅ | Audited completed-entry correction, never of the caller's own turn |
 | POST | `/sessions/{id}/queue/opt-out` | ✅ | Request or auto-approve student opt-out |
 | POST | `/sessions/{id}/queue/opt-out-requests/{requestId}/decision` | ✅ | Approve/decline pending opt-out |
 | PATCH | `/sessions/{id}/queue/policy` | ✅ | Change closed policy values prospectively |
@@ -1422,46 +1537,72 @@ does not expose separate add/delete entry controls.
 ### `/progress`
 | Method | Path | Status | Description |
 |--------|------|--------|-------------|
-| GET | `/students/me/circles/history` | 🔲 | My circle history — attendance + practice counts per circle |
-| GET | `/students/me/progress` | 🔲 | My global Quran map — all 114 Surahs with memorization status (cross-circle) |
-| GET | `/students/me/sessions/history` | 🔲 | My session timeline — attended vs practiced per session |
-| GET | `/students/me/progress/stats` | 🔲 | My analytics — Ayahs/week, attendance %, practice % |
-| GET | `/circles/{id}/progress` | 🔲 | All students' progress summary in a circle (teacher/supervisor only) |
-| GET | `/circles/{id}/progress/{userId}` | 🔲 | One student's full profile incl. cross-circle Quran map (teacher only) |
-| GET | `/circles/{id}/surah-insights` | 🔲 | Surahs ranked by weak grade frequency — last 30 days (teacher only) |
+| GET | `/students/me/circles/history` | ✅ | My current and former circles, with attendance and practice counts |
+| GET | `/students/me/progress` | ✅ | My Quran map: all 114 Surahs, combined or for one circle |
+| GET | `/students/me/progress/surahs/{surahId}` | ✅ | One Surah: coverage, recitations, and assessments |
+| GET | `/students/me/recitations/{recitationId}` | ✅ | One of my recitations; destination of a grade notification |
+| GET | `/students/me/sessions/history` | ✅ | My sessions with attendance and completed recitations |
+| GET | `/students/me/progress/stats` | ✅ | My analytics — Ayahs per week or month, attendance %, practice % |
+| GET | `/students/me/progress/divisions` | ✅ | My coverage by Juz, Hizb, or Rub' |
+| GET | `/quran/divisions` | ✅ | Medina Mushaf division segments and Juz names |
+| GET | `/progress/former-circles` | ✅ | Circles I once taught or supervised, with the access end date |
+| GET | `/circles/{id}/progress` | ✅ | Each student's 30-day summary (current and former staff) |
+| GET | `/circles/{id}/progress/{userId}` | ✅ | One student's Quran map; `scope=all` only for a current teacher of a current student |
+| GET | `/circles/{id}/progress/{userId}/sessions` | ✅ | One student's sessions and recitations; `scope=all` never adds other circles' attendance |
+| GET | `/circles/{id}/progress/{userId}/surahs/{surahId}` | ✅ | One student's Surah detail |
+| GET | `/circles/{id}/progress/{userId}/divisions` | ✅ | One student's coverage by Juz, Hizb, or Rub' (same access as the map) |
+| GET | `/circles/{id}/progress/{userId}/stats` | ✅ | One student's statistics in this circle only |
+| POST | `/circles/{id}/progress/{userId}/surahs/{surahId}/assessments` | ✅ | Record a memorization assessment (current teacher of a current student, unarchived circle; idempotency key required) |
+| GET | `/circles/{id}/surah-insights` | ✅ | Surahs ranked by weak grades over 30 days (current and former staff) |
+
+**Access (ADR-029).** One resolver in `backend/internal/progress/` decides every progress read, for one student or for a whole circle, and each query takes the resulting scope. Access is denied by default.
+
+| Caller | Scope |
+|--------|-------|
+| Student | Own records in every circle, including circles they left |
+| Current teacher | The whole circle. Other circles' recitations and the combined map only for a current student in an unarchived circle |
+| Current supervisor | The whole circle; no assessment and no other circles |
+| Former teacher or supervisor | That circle up to the latest `circle_staff_periods.ended_at`, only for students with a record by then. If the grade or note changed later, both are withheld |
+| Anyone else | `403` with no record detail |
+
+Attendance and excuses never cross circles for staff.
 
 > **Note:** `POST /circles/{id}/progress` (manual student self-logging) was explicitly decided out of scope (OQ-020). All progress records are auto-generated from session-based recitations only.
 
 ### `/schedule`
 
-These are approved F-006 contract surfaces in `docs/contracts/openapi.yaml`;
-handlers and migration are not yet implemented. Active teachers and supervisors
+F-006 owns these endpoints. Active teachers and supervisors
 manage plans. Same- and cross-circle overlaps warn with authorized circle/time
 details, and newly detected conflicts require renewed confirmation. Students
 receive warnings for their own calendar only. Current membership gates all reads.
 
 | Method | Path | Status | Description |
 |--------|------|--------|-------------|
-| POST | `/circles/{circleId}/planning-preview` | 🔲 | Preview authorized overlap warnings |
-| GET/POST | `/circles/{circleId}/schedules` | 🔲 | List/create versioned circle schedules |
-| PATCH | `/circles/{circleId}/schedules/{scheduleId}` | 🔲 | Change or stop future series occurrences |
-| PATCH | `/circles/{circleId}/schedules/{scheduleId}/occurrences/{localDate}` | 🔲 | Edit or cancel one unstarted occurrence |
-| POST | `/circles/{circleId}/schedules/{scheduleId}/occurrences/{localDate}/start` | 🔲 | Materialize and start through F-005, returning its media response |
-| POST | `/circles/{circleId}/planned-sessions` | 🔲 | Create a one-off planned session |
-| PATCH | `/sessions/{sessionId}/planned-details` | 🔲 | Edit or cancel an unstarted one-off |
-| GET | `/calendar/me` | 🔲 | One month in the viewer's stored timezone |
-| GET | `/sessions/{sessionId}/attendance` | 🔲 | Role-filtered attendance |
-| PATCH | `/sessions/{sessionId}/attendance/{userId}` | 🔲 | Teacher correction with audit |
+| POST | `/circles/{circleId}/planning-preview` | ✅ | Preview authorized overlap warnings |
+| GET/POST | `/circles/{circleId}/schedules` | ✅ | List/create versioned circle schedules |
+| PATCH | `/circles/{circleId}/schedules/{scheduleId}` | ✅ | Change or stop future series occurrences |
+| PATCH | `/circles/{circleId}/schedules/{scheduleId}/occurrences/{localDate}` | ✅ | Edit or cancel one unstarted occurrence |
+| POST | `/circles/{circleId}/schedules/{scheduleId}/occurrences/{localDate}/start` | ✅ | Materialize and start through F-005, returning its media response |
+| POST | `/circles/{circleId}/planned-sessions` | ✅ | Create a one-off planned session |
+| PATCH | `/sessions/{sessionId}/planned-details` | ✅ | Edit or cancel an unstarted one-off |
+| GET | `/calendar/me` | ✅ | One month in the viewer's stored timezone |
+| GET | `/sessions/{sessionId}/attendance` | ✅ | Role-filtered attendance |
+| PATCH | `/sessions/{sessionId}/attendance/{userId}` | ✅ | Teacher or supervisor correction with audit, never of their own attendance |
+| GET | `/circles/{circleId}/excuse-requests` | ✅ | Every request for current staff; only their own for a student, also after leaving (F-007) |
+| POST | `/circles/{circleId}/excuse-requests` | ✅ | Ask to be excused from one session (current student, unarchived circle) |
+| GET | `/excuse-requests/{requestId}` | ✅ | One request, for its student or current staff |
+| PATCH | `/excuse-requests/{requestId}` | ✅ | Edit a pending reason, or explain again after a rejection |
+| POST | `/excuse-requests/{requestId}/decisions` | ✅ | Approve or reject another person's request (current teacher or supervisor) |
 
 ### `/config`
 | Method | Path | Status | Description |
 |--------|------|--------|-------------|
-| GET | `/config/features` | ✅ | Get feature flags for the authenticated user |
+| GET | `/config/features` | 🔲 | Get feature flags for the authenticated user; deferred until the first feature that needs a flag (ADR-032) |
 
 ### `/uploads`
 | Method | Path | Status | Description |
 |--------|------|--------|-------------|
-| POST | `/uploads/avatar` | ✅ | Upload user avatar → returns presigned MinIO URL |
+| POST | `/uploads/avatar` | 🔲 | Upload user avatar → returns presigned MinIO URL |
 | POST | `/uploads/voice` | ✅ | Upload voice message → returns MinIO object key |
 | POST | `/uploads/image` | ✅ | Upload image attachment → returns MinIO object key |
 | POST | `/uploads/file` | ✅ | Upload file attachment (PDF) → returns MinIO object key |
@@ -1469,11 +1610,11 @@ receive warnings for their own calendar only. Current membership gates all reads
 ### `/notifications`
 | Method | Path | Status | Description |
 |--------|------|--------|-------------|
-| GET | `/notifications` | 🔲 | List my notifications (paginated) |
-| PUT | `/notifications/{id}/read` | 🔲 | Mark notification as read |
-| PUT | `/notifications/read-all` | 🔲 | Mark all as read |
-| GET | `/notifications/preferences` | 🔲 | Get notification preferences |
-| PUT | `/notifications/preferences` | 🔲 | Update preferences |
+| GET | `/notifications` | ✅ | List my notifications (paginated) |
+| PUT | `/notifications/{id}/read` | ✅ | Mark notification as read |
+| PUT | `/notifications/read-all` | ✅ | Mark all as read |
+| GET | `/notifications/preferences` | ✅ | Get notification preferences |
+| PUT | `/notifications/preferences` | ✅ | Update preferences |
 
 ---
 
@@ -1500,6 +1641,8 @@ All rows below require `Authorization: Bearer <firebase-jwt>` and `X-Halaqaty-Se
 | Update circle settings, archive circle, remove member | teacher | `401` invalid credentials, `403` non-teacher, `404` missing circle/member, `409` archiving a circle that has an active session |
 | Create/start/end ad-hoc session; manage F-006 schedules and planned sessions | teacher or supervisor for F-005 ad-hoc lifecycle and F-006 planning; only current active circle managers may act | `401` invalid credentials, `403` unauthorized role, `404` missing circle/session |
 | Join live session, list members, read queue/chat | active member | `401` invalid credentials, `403` non-member, `404` missing resource |
+| Correct attendance, decide an excuse request | teacher or supervisor, never for themselves | `401` invalid credentials, `403` own record or unauthorized role, `404` missing or hidden record |
+| Submit or edit an excuse request | active student, own requests only | `401` invalid credentials, `403` other role, former member or archived circle, `404` missing session or request |
 | Grade recitation | teacher or supervisor | `401` invalid credentials, `403` student/non-member, `404` missing queue entry, `409` archived circle |
 | Change another member role | teacher or supervisor | `401` invalid credentials, `403` self-change/final-teacher/student/non-member/cross-circle, `404` missing member |
 
@@ -1517,19 +1660,19 @@ sequenceDiagram
     U->>App: Sign in (Google / Apple / Email)
     App->>FB: signInWith(provider)
     FB-->>App: Firebase ID Token (JWT, 1hr expiry)
-    App->>API: POST /auth/register { display_name }\n[Authorization: Bearer firebase_jwt]
+    App->>API: POST /auth/register { display_name }<br/>[Authorization: Bearer firebase_jwt]
     API->>FB: VerifyIDToken(jwt) → uid ✓
     API->>DB: INSERT users + user_sessions (firebase_uid, display_name, ...)
     API-->>App: { user, session_id, expires_at }
 
     Note over U,DB: Phase 2 — Authorization (per-circle role check)
-    App->>API: GET /circles/{id}\n[Authorization: Bearer firebase_jwt; X-Halaqaty-Session-ID]
+    App->>API: GET /circles/{id}<br/>[Authorization: Bearer firebase_jwt, X-Halaqaty-Session-ID]
     API->>FB: VerifyIDToken(jwt) → uid ✓
-    API->>DB: SELECT role FROM circle_members\nWHERE circle_id=$1 AND user_id=$2
+    API->>DB: SELECT role FROM circle_members<br/>WHERE circle_id=$1 AND user_id=$2
     DB-->>API: role = "teacher"
     API-->>App: 200 Circle { ... }
 
-    Note over API,DB: ⚠️ No Firebase custom claims for authz.\nAll roles are per-circle from circle_members.\nRole changes take effect immediately — no cache delay.
+    Note over API,DB: ⚠️ No Firebase custom claims for authz.<br/>All roles are per-circle from circle_members.<br/>Role changes take effect immediately — no cache delay.
 ```
 
 ### 6.3 Media Room Security (MVP LiveKit)
@@ -1587,6 +1730,7 @@ idx_<table>_<col>_partial_<condition>   -- partial (e.g., idx_messages_circle_id
 - Reference data (quran_surahs, quran_divisions) — immutable
 - Audit logs (session_participant_presence) — append-only
 - Event logs — append-only
+- Progress history (circle_staff_periods, recitation_grade_changes, surah_assessments, attendance_excuse_decisions) — trigger-maintained or append-only
 
 **Migration plan:** Create migration to add `updated_at` to missing tables; update repository methods to set `updated_at = NOW()` on all UPDATEs.
 
@@ -1651,44 +1795,44 @@ The architecture isolates this change to two files: the Go middleware and the Fl
 
 ## 7. Dependency Version Matrix
 
-Pin versions here. Update this table when bumping a dependency.
+`mobile/pubspec.yaml` and `backend/go.mod` are authoritative. Update this table when bumping a dependency listed here.
 
 ### Flutter
 
 | Package | Pinned Version | Notes |
 |---------|---------------|-------|
-| `livekit_client` | `^2.4.0` | Official LiveKit Flutter SDK; breaking changes between major versions |
-| `firebase_auth` | `^5.3.0` | Firebase Auth (FlutterFire) |
-| `firebase_messaging` | `^15.1.0` | FCM push notifications |
+| `livekit_client` | `^2.15.0` | Official LiveKit Flutter SDK; breaking changes between major versions |
+| `firebase_auth` | `^7.1.0` | Firebase Auth (FlutterFire) |
+| `firebase_messaging` | `^17.1.0` | FCM push notifications |
 | `flutter_riverpod` | `^2.6.0` | State management (ADR-003) |
 | `go_router` | `^14.6.0` | Navigation |
 | `record` | `^7.1.1` | User-initiated chat voice-note capture and amplitude samples |
 | `just_audio` | `^0.10.6` | Foreground chat voice-note preview and playback |
 | `image_picker` | `^1.2.3` | Native JPEG/PNG selection |
-| `file_picker` | `^12.2.0` | Native PDF selection |
+| `file_picker` | `^10.3.10` | Native PDF selection |
 
 ### Go Backend
 
 | Module | Pinned Version | Notes |
 |--------|---------------|-------|
-| `labstack/echo/v4` | `v4.13.x` | HTTP framework (ADR-002) |
-| `livekit/server-sdk-go` | `v1.7.x` | LiveKit room + token management |
-| `golang-jwt/jwt/v5` | `v5.2.x` | JWT validation |
-| `jackc/pgx/v5` | `v5.7.x` | PostgreSQL driver |
-| `golang-migrate/migrate/v4` | `v4.18.x` | Schema migrations (ADR-006) |
-| `firebase.google.com/go/v4` | `v4.14.x` | Firebase Admin SDK (FCM) |
-| `minio/minio-go/v7` | `v7.x` | Narrow S3-compatible chat object/versioning client |
+| `net/http` | Go 1.26 standard library | HTTP server and routing (ADR-031) |
+| `livekit/server-sdk-go/v2` | `v2.18.1` | LiveKit room + token management |
+| `gorilla/websocket` | `v1.5.4` pre-release | WebSocket upgrades |
+| `jackc/pgx/v5` | `v5.7.2` | PostgreSQL driver |
+| `golang-migrate` CLI | Not in `go.mod` | Schema migrations (ADR-006) |
+| `firebase.google.com/go/v4` | `v4.15.1` | Firebase Admin SDK (identity and FCM) |
+| `minio/minio-go/v7` | `v7.3.0` | Narrow S3-compatible chat object/versioning client |
 
 ### Infrastructure
 
 | Component | Minimum Version | Notes |
 |-----------|----------------|-------|
-| LiveKit Server | `v1.8.x` | Must match `server-sdk-go` major version |
+| LiveKit Server | `v1.8.3` | Pinned in `docker-compose.yml` |
 | PostgreSQL | `16.x` | Requires `gen_random_uuid()` (PG 13+) |
 | MinIO Server | `RELEASE.2025-10-15T17-29-55Z` | Built from the official source tag via `docker/minio.Dockerfile`; private chat bucket uses versioning |
 | Docker | `26.x` | Local dev and production |
 
-> **Policy:** Use `^` (caret) pinning in `pubspec.yaml` and `go.mod`. Pin LiveKit Server version explicitly in `docker-compose.yml`. Version bumps require test run and PR description callout.
+> **Policy:** Use `^` (caret) constraints in `pubspec.yaml`; `go.mod` records exact versions. Pin LiveKit Server version explicitly in `docker-compose.yml`. Version bumps require test run and PR description callout.
 
 ---
 

@@ -26,6 +26,7 @@ import (
 	"github.com/KarimMFadel/halaqaty/backend/internal/platform/logging"
 	"github.com/KarimMFadel/halaqaty/backend/internal/platform/metrics"
 	"github.com/KarimMFadel/halaqaty/backend/internal/profile"
+	"github.com/KarimMFadel/halaqaty/backend/internal/progress"
 	"github.com/KarimMFadel/halaqaty/backend/internal/queue"
 	"github.com/KarimMFadel/halaqaty/backend/internal/rbac"
 	"github.com/KarimMFadel/halaqaty/backend/internal/realtime"
@@ -126,9 +127,9 @@ func main() {
 	authService := auth.NewService(sessionRepo, auditLogger, cfg.SessionAbsoluteTTL)
 	authHandler := auth.NewHandler(authService)
 	authHandler.SetDeviceTokenStore(sessionRepo)
-	authHandler.SetLogger(logger)
 	accountDeletion := auth.NewAccountDeletionService(sessionRepo, firebaseAuthClient)
 	accountDeletion.SetLogger(logger)
+	accountDeletion.SetAuditLogger(auditLogger)
 	authHandler.SetAccountDeletionService(accountDeletion)
 	profileRepo := profile.NewRepository(pool)
 	profileService := profile.NewService(profileRepo)
@@ -146,6 +147,7 @@ func main() {
 	overlapHandler := scheduling.NewOverlapHandler(scheduling.NewOverlapService(scheduleRepo))
 	attendanceRepo := attendance.NewRepository(pool)
 	attendanceHandler := attendance.NewHandler(attendance.NewCorrectionService(attendanceRepo))
+	excuseRepo := attendance.NewExcuseRepository(pool)
 
 	var sessionHandler *sessions.Handler
 	var liveSessionService *sessions.Service
@@ -185,6 +187,7 @@ func main() {
 			os.Exit(1)
 		}
 		sessionReconciler.SetAttendanceFinalizer(attendanceRepo)
+		sessionReconciler.SetActiveSessionSettler(liveSessionService)
 		sessionTopicAuthorizer = liveSessionService
 		sessionHandler = sessions.NewHandler(liveSessionService)
 		sessionHandler.SetWebhookVerifier(liveVerifier)
@@ -222,6 +225,8 @@ func main() {
 	if liveSessionService != nil {
 		liveSessionService.SetQueueObserver(sessions.NewBoundedQueueObserver(queue.NewSessionObserver(queueRounds, queueConvergence), 0))
 		wireSessionRealtime(realtimeHub, liveSessionService, queueProjector)
+		liveSessionService.SetSpeakRequestNotifier(speakRequestNotifier(realtimeHub, queueProjector.AuthorizeSessionRecipients))
+		liveSessionService.SetSessionEndedNotifier(sessionEndedNotifier(realtimeHub, queueProjector.AuthorizeSessionRecipients))
 	}
 
 	// ── Chat (F-004 US1) ──────────────────────────────────────────────────────
@@ -231,13 +236,7 @@ func main() {
 	chatRepo := chat.NewRepository(pool)
 	chatMetrics := new(metrics.ChatMetrics)
 	chatService := chat.NewGroupService(chatRepo, rbacRepo, chatMetrics, auditLogger)
-	chatProjector := chat.NewRealtimeProjector(rbacRepo, realtimeHub, ticketService, func(ctx context.Context, sessionID, userID string) (bool, error) {
-		session, err := sessionRepo.GetByIDAndUserID(ctx, sessionID, userID)
-		if err != nil {
-			return false, err
-		}
-		return session.RevokedAt == nil && time.Now().Before(session.ExpiresAt), nil
-	})
+	chatProjector := chat.NewRealtimeProjector(rbacRepo, realtimeHub, ticketService, realtimeSessionValidator(sessionRepo))
 	chatProjector.SetDMEligibilityChecker(func(ctx context.Context, userA, userB uuid.UUID) (bool, error) {
 		_, eligible, err := chatRepo.FindQualifyingDMCircle(ctx, userA, userB)
 		return eligible, err
@@ -308,7 +307,9 @@ func main() {
 	// deletion intents (ADR-027 §6). Intervals/bounds follow the same constant
 	// pattern as the queue/chat outbox dispatchers above.
 	notificationRepo := notifications.NewRepository(pool)
-	sessionRepo.SetManagerNoticeProjector(notifications.ProjectManagerDeletionNotice)
+	// sessionRepo.EnableStaffClosure stays uncalled until T140, so owners and
+	// staff are refused with 409 (FR-044, ADR-035).
+	accountDeletion.SetOwnedCircleTransfers(rbacRepo)
 	rbacRepo.SetNotificationRepository(notificationRepo)
 	queueProjector.SetNotificationCreator(notificationRepo)
 	chatProjector.SetNotificationProjection(notificationRepo, chatRepo.ListNotificationRecipients)
@@ -330,7 +331,7 @@ func main() {
 	if liveSessionRepo != nil {
 		lifecycle = liveSessionRepo
 	}
-	notificationDispatcher.EligibilityRecheck = newPushEligibilityRecheck(queueRepo, chatRepo, rbacRepo, lifecycle, reminderRecheck)
+	notificationDispatcher.EligibilityRecheck = newPushEligibilityRecheck(queueRepo, chatRepo, rbacRepo, excuseRepo, lifecycle, reminderRecheck)
 	notificationDispatcher.QueueWake = func(ctx context.Context) error {
 		return notificationRepo.WakeQueueIntents(ctx, "", notificationDispatcher.EligibilityRecheck)
 	}
@@ -343,11 +344,12 @@ func main() {
 	// The REST handler serves history/read-state; the notifier publishes
 	// best-effort unread-count hints over the user-targeted hub seam while
 	// REST stays authoritative (contracts/realtime.md).
-	notificationNotifier := notifications.NewNotifier(realtimeHub, notificationSessionValidator(sessionRepo))
+	notificationNotifier := notifications.NewNotifier(realtimeHub, realtimeSessionValidator(sessionRepo))
 	creationSignals := notifications.NewCreationSignals(pool, notificationNotifier)
 	notificationRepo.SetCreationSignals(creationSignals)
 	scheduleRepo.SetNotificationTransactionWrapper(notificationRepo.WrapCreationTx)
 	sessionRepo.SetNotificationTransactionWrapper(notificationRepo.WrapCreationTx)
+	excuseHandler := newExcuseHandler(excuseRepo, notificationRepo)
 	notificationHandler := notifications.NewHandler(notificationRepo, notificationNotifier)
 
 	mwSet := apirouter.MiddlewareSet{
@@ -374,6 +376,8 @@ func main() {
 		OverlapHandler:      overlapHandler,
 		CalendarHandler:     calendarHandler,
 		AttendanceHandler:   attendanceHandler,
+		ExcuseHandler:       excuseHandler,
+		ProgressHandler:     progress.NewHandler(progress.NewReader(pool), progress.NewResolver(pool), progress.NewAssessor(pool)),
 		NotificationHandler: notificationHandler,
 		Timeout:             cfg.RequestTimeout,
 		Logger:              logger,

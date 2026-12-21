@@ -169,7 +169,7 @@ type Dispatcher struct {
 	jitter  func(time.Duration) time.Duration
 
 	// EligibilityRecheck is an optional volatile-source gate: when claimed,
-	// session reminders, circle invitations, chat messages, and grades (among
+	// session reminders, circle invitations, chat messages, grades, and excuses (among
 	// others; see rechecksEligibility) are rechecked against their source on every
 	// attempt before the gates are evaluated and again before each device, so a cancellation, removal, or
 	// supersession arriving between backoff attempts still suppresses the
@@ -262,11 +262,13 @@ func (d *Dispatcher) Run(ctx context.Context, limit int, interval time.Duration)
 }
 
 // rechecksEligibility reports whether a push of this type depends on its source
-// still being eligible when it is sent. The circle-archive notice does not.
+// still being eligible when it is sent. The circle-archive notice and the answer
+// to an ownership request do not: both report something that already happened.
 func rechecksEligibility(eventType EventType) bool {
 	switch eventType {
 	case EventQueueNextSoon, EventQueueYourTurn, EventGradePosted, EventSessionReminder, EventSessionStarted, EventSessionEnded,
-		EventCircleInvitation, EventStudentJoinedCircle, EventGroupMessage, EventPrivateMessage:
+		EventCircleInvitation, EventStudentJoinedCircle, EventGroupMessage, EventPrivateMessage,
+		EventExcuseRequested, EventExcuseDecided, EventOwnershipTransferRequested:
 		return true
 	default:
 		return false

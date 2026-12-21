@@ -52,14 +52,9 @@ For engineers, architects, and technical leads.
 
 - **[Diagrams & Explainers](#-visualizations-archify)** — On-demand visualization tooling (below)
 
-- **[System Design](./engineering/system-design/)** *(future)* — Detailed system design docs
-- **[API Documentation](./engineering/api-docs/)** *(future)* — API reference & endpoints
-- **[Guides](./engineering/guides/)** *(future)* — How-to guides & walkthroughs
-
-- **[Plan Review & Quality Audits](./plan_review/)** — Historical reviews and enhancement tracking
-  - [`ENHANCEMENT_TRACKER.md`](./plan_review/ENHANCEMENT_TRACKER.md) — Living list of all detected enhancements with priority, status, and amendment history
-  - [`project_plan_review.md`](./plan_review/project_plan_review.md) — Original A- plan review (23 findings, 18 resolved)
-  - [`docs_content_audit.md`](./plan_review/docs_content_audit.md) — Docs content audit (18 findings, D-01 through D-18)
+- **[System Design](./engineering/system-design/)** — Detailed system design docs
+- **[API Documentation](./engineering/api-docs/)** — API reference & endpoints
+- **[Guides](./engineering/guides/)** — How-to guides & walkthroughs
 
 ---
 
@@ -95,19 +90,14 @@ docs/
 │   ├── business/        ← Market analysis
 │   └── arabic/          ← Arabic translations
 │
-├── engineering/         ← Technical docs
-│   ├── architecture/    ← System design & ADRs
-│   ├── deployment/      ← Infrastructure
-│   ├── development/     ← Execution workflow & testing strategy
-│   ├── collaboration/   ← Agent coordination
-│   ├── system-design/   ← (reserved for future)
-│   ├── api-docs/        ← (reserved for future)
-│   └── guides/          ← (reserved for future)
-│
-└── plan_review/         ← Quality audits & enhancement tracking
-    ├── ENHANCEMENT_TRACKER.md   ← ⭐ Living enhancement tracker
-    ├── project_plan_review.md   ← Original A- plan review
-    └── docs_content_audit.md   ← Docs content audit
+└── engineering/         ← Technical docs
+    ├── architecture/    ← System design & ADRs
+    ├── deployment/      ← Infrastructure
+    ├── development/     ← Execution workflow & testing strategy
+    ├── collaboration/   ← Agent coordination
+    ├── system-design/   ← Runtime lifecycle flows
+    ├── api-docs/        ← API auth flow & endpoint reference
+    └── guides/          ← Troubleshooting & common tasks
 ```
 
 ## Abbreviation Glossary
@@ -124,7 +114,6 @@ A quick reference for the abbreviations used in this repository:
 | WAU | Weekly Active Users | Weekly recurring usage |
 | MAU | Monthly Active Users | Monthly recurring usage |
 | JTBD | Jobs To Be Done | User goals/tasks the product must solve |
-| B2B | Business to Business | Institution-facing business model |
 | P0 / P1 / P2 / P3 | Priority levels | Launch-now to future backlog |
 | OQ | Open Question | Unresolved product decision |
 | DD | Design Decision | Documented technical/product decision |

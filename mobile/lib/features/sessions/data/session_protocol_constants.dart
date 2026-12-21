@@ -39,6 +39,10 @@ abstract final class SessionJsonKeys {
   static const participantId = 'participant_id';
   static const participantName = 'participant_name';
   static const locked = 'locked';
+  static const requestedByRole = 'requested_by_role';
+  static const askIfLastManager = 'ask_if_last_manager';
+  static const left = 'left';
+  static const othersPresent = 'others_present';
 }
 
 abstract final class SessionRealtimeTypes {
@@ -50,6 +54,7 @@ abstract final class SessionRealtimeTypes {
   static const handLowered = 'session.hand_lowered';
   static const lockChanged = 'session.lock_changed';
   static const ended = 'session.ended';
+  static const speakRequested = 'session.speak_requested';
   static const queueState = 'queue.state';
   static const queueEntryUpdated = 'queue.entry_updated';
   static const queueYourTurn = 'queue.your_turn';
@@ -61,6 +66,7 @@ abstract final class SessionRealtimeTypes {
   static const queueRoundFinalized = 'queue.round_finalized';
   static const queuePolicyChanged = 'queue.policy_changed';
   static const queueOptOutRequested = 'queue.opt_out_requested';
+  static const queueOptOutDeclined = 'queue.opt_out_declined';
   static const ping = 'ping';
 }
 

@@ -1,10 +1,13 @@
+import 'package:halaqaty_mobile/features/circles/data/circle_api_client.dart';
+import 'package:halaqaty_mobile/features/sessions/application/session_room_controller.dart';
+
 /// Arabic-first labels for the audio-only session room.
 class SessionUiLabels {
   const SessionUiLabels._();
 
   static const title = 'الجلسة المباشرة';
   static const audioOnly = 'جلسة صوتية فقط';
-  static const connected = 'تم الاتصال. الصوت متاح.';
+  static const connected = 'تم الاتصال. يمكنك الاستماع الآن.';
   static const unableToConnect = 'تعذر الاتصال';
   static const recoverableConnectionError = 'انقطع الاتصال مؤقتًا';
   static const terminalConnectionError = 'انتهت صلاحية الوصول إلى الجلسة';
@@ -26,6 +29,12 @@ class SessionUiLabels {
   static const muteAll = 'كتم الجميع';
   static const muteParticipant = 'كتم';
   static const removeParticipant = 'إزالة';
+  static const openSettings = 'فتح الإعدادات';
+  static const microphoneClosedOutsideRoom =
+      'أُغلق ميكروفونك لأنك غادرت شاشة الجلسة. ما زال بإمكانك الاستماع.';
+  static const notNow = 'ليس الآن';
+  static const acknowledge = 'حسنًا';
+  static const requestSent = 'تم إرسال الطلب';
   static const endSession = 'إنهاء الجلسة';
   static const sessionEnded = 'انتهت الجلسة';
   static const actionFailed = 'تعذر تنفيذ الإجراء';
@@ -47,9 +56,9 @@ class SessionUiLabels {
   static const confirm = 'تأكيد';
   static const cancel = 'إلغاء';
   static const roundType = 'نوع الجولة';
-  static const surahNumber = 'رقم السورة';
-  static const fromAyah = 'من الآية';
-  static const toAyah = 'إلى الآية';
+  static const surah = 'السورة';
+  static const fromAyah = 'من آية';
+  static const toAyah = 'إلى آية';
   static const gradingRequired = 'التقييم مطلوب';
   static const student = 'الطالب';
   static const newPosition = 'الموضع الجديد';
@@ -57,15 +66,21 @@ class SessionUiLabels {
   static const roundTypeRevision = 'مراجعة';
   static const roundTypeOldRevision = 'مراجعة قديمة';
   static const roundTypeTest = 'اختبار';
-  static const invalidSurah = 'رقم السورة يجب أن يكون بين 1 و114';
-  static const invalidAyah = 'رقم الآية يجب أن يكون رقمًا موجبًا';
-  static const invalidAyahRange = 'يجب ألا تتجاوز آية البداية آية النهاية';
   static const reciting = 'يتلو الآن';
   static const waiting = 'بانتظار الدور';
   static const selected = 'تم اختيار الدور';
+  static const completed = 'تمت التلاوة';
   static const skipped = 'تم التخطي';
   static const optedOut = 'معتذر';
   static const optOutAction = 'الاعتذار عن الدور';
+  static String optOutAsked(bool rtl) =>
+      rtl ? 'يعتذر عن هذا الدور' : 'Wants to skip this turn';
+  static String optOutAccept(bool rtl) => rtl ? 'قبول الاعتذار' : 'Accept';
+  static String optOutAcceptNamed(String name, bool rtl) =>
+      rtl ? 'قبول اعتذار $name' : "Accept $name's request";
+  static String optOutKeep(bool rtl) => rtl ? 'إبقاء الدور' : 'Keep the turn';
+  static String optOutKeepNamed(String name, bool rtl) =>
+      rtl ? 'إبقاء دور $name' : "Keep $name's turn";
   static const optOutRequesting = 'جارٍ إرسال الاعتذار...';
   static const optOutPending = 'بانتظار موافقة المعلم';
   static const optOutDeclined = 'يبقى دورك محفوظًا لك';
@@ -78,6 +93,128 @@ class SessionUiLabels {
 
   static String yourPosition(int position) => 'موضعك: $position';
   static String position(int position) => 'الموضع $position';
+
+  static String microphoneAction({required bool isOn, required bool rtl}) =>
+      isOn
+          ? (rtl ? 'إغلاق الميكروفون' : 'Turn off microphone')
+          : (rtl ? 'فتح الميكروفون' : 'Turn on microphone');
+
+  static String microphoneNotice(MicrophoneNotice notice, bool rtl) =>
+      switch (notice) {
+        MicrophoneNotice.muted => rtl
+            ? 'تم كتم ميكروفونك. يمكنك فتحه مرة أخرى.'
+            : 'Your microphone was muted. You can turn it on again.',
+        MicrophoneNotice.openFailed => rtl
+            ? 'تعذر فتح الميكروفون. حاول مرة أخرى.'
+            : 'Could not turn on the microphone. Try again.',
+        MicrophoneNotice.permissionDenied => rtl
+            ? 'لم يُسمح باستخدام الميكروفون. ما زال بإمكانك الاستماع.'
+            : 'Microphone access was not allowed. You can still listen.',
+        MicrophoneNotice.permissionPermanentlyDenied => rtl
+            ? 'الميكروفون غير مسموح به. اسمح به من إعدادات الهاتف لتتحدث. '
+                'ما زال بإمكانك الاستماع.'
+            : 'Microphone access is blocked. Allow it in your phone settings '
+                'to speak. You can still listen.',
+      };
+
+  static String speakRequest(CircleRole role, bool rtl,
+      {required bool isMicrophoneOn}) {
+    final request = role == CircleRole.supervisor
+        ? (rtl
+            ? 'المشرف يطلب منك التحدث'
+            : 'The supervisor is asking you to speak')
+        : (rtl
+            ? 'المعلم يطلب منك التحدث'
+            : 'The teacher is asking you to speak');
+    if (!isMicrophoneOn) return request;
+    return rtl
+        ? '$request. ميكروفونك مفتوح.'
+        : '$request. Your microphone is on.';
+  }
+
+  static String lastManagerTitle(bool rtl) =>
+      rtl ? 'أنت آخر مسؤول في الجلسة' : 'You are the last one in charge';
+
+  static String _studentsPresent(int students, bool rtl) => rtl
+      ? switch (students) {
+          0 => 'لا يوجد طلاب حاضرون الآن.',
+          1 => 'ما زال طالب واحد حاضرًا.',
+          2 => 'ما زال طالبان حاضرين.',
+          >= 3 && <= 10 => 'ما زال $students طلاب حاضرين.',
+          _ => 'ما زال $students طالبًا حاضرين.',
+        }
+      : switch (students) {
+          0 => 'No students are present now.',
+          1 => '1 student is still present.',
+          _ => '$students students are still present.',
+        };
+
+  static String endSessionTitle(bool rtl) =>
+      rtl ? 'إنهاء الجلسة للجميع؟' : 'End the session for everyone?';
+
+  static String endSessionMessage(int students, bool rtl) =>
+      '${_studentsPresent(students, rtl)} '
+      '${rtl ? 'لن يستطيع أحد الرجوع إليها.' : 'Nobody can come back to it.'}';
+
+  static String lastManagerMessage(int students, bool rtl) {
+    final present = _studentsPresent(students, rtl);
+    if (students == 0) {
+      return rtl
+          ? '$present إذا غادرت دون إنهاء الجلسة فستنتهي تلقائيًا بعد قليل.'
+          : '$present If you leave without ending the session, it will end by '
+              'itself shortly.';
+    }
+    final choice = rtl
+        ? 'إذا أنهيت الجلسة فلن يستطيع أحد الرجوع إليها. '
+            'وإذا غادرت وحدك فستستمر بدون معلم أو مشرف.'
+        : 'If you end the session, nobody can come back to it. If you only '
+            'leave, it continues without a teacher or supervisor.';
+    return '$present $choice';
+  }
+
+  static String waitingForServer(bool rtl) =>
+      rtl ? 'لحظة من فضلك...' : 'One moment...';
+
+  static String endForEveryone(bool rtl) =>
+      rtl ? 'إنهاء الجلسة للجميع' : 'End for everyone';
+  static String leaveOnly(bool rtl) => rtl ? 'مغادرتي فقط' : 'Leave only';
+
+  static String muteNamed(String name, bool rtl) =>
+      rtl ? 'كتم $name' : 'Mute $name';
+  static String removeNamed(String name, bool rtl) =>
+      rtl ? 'إزالة $name' : 'Remove $name';
+  static String moreActionsNamed(String name, bool rtl) =>
+      rtl ? 'إجراءات أخرى: $name' : 'More actions for $name';
+  static String askToSpeak(bool rtl) =>
+      rtl ? 'اطلب منه التحدث' : 'Ask to speak';
+  static String askToSpeakNamed(String name, bool rtl) =>
+      rtl ? 'اطلب من $name التحدث' : 'Ask $name to speak';
+
+  /// Localized label for a contract recitation type. An unknown type renders
+  /// raw rather than borrowing another label.
+  static String roundTypeLabel(String value, bool rtl) => switch (value) {
+        'new_memorization' =>
+          rtl ? roundTypeNewMemorization : 'New memorization',
+        'revision' => rtl ? roundTypeRevision : 'Revision',
+        'old_revision' => rtl ? roundTypeOldRevision : 'Old revision',
+        'test' => rtl ? roundTypeTest : 'Test',
+        _ => value,
+      };
+
+  /// Localized label for a contract queue-entry status.
+  static String entryStatus(String value, bool rtl) => switch (value) {
+        'reciting' => rtl ? reciting : 'Reciting',
+        'waiting' => rtl ? waiting : 'Waiting',
+        'selected' => rtl ? selected : 'Selected',
+        'completed' => rtl ? completed : 'Completed',
+        'skipped' => rtl ? skipped : 'Skipped',
+        'opted_out' => rtl ? optedOut : 'Opted out',
+        _ => value,
+      };
+
+  static String roundPrepared(int number, bool rtl) => rtl
+      ? 'تم إعداد الجولة $number، وستبدأ بعد الجولة الحالية.'
+      : 'Round $number is ready. It starts after the current round.';
 
   /// Localized label for a contract grade value (FR-028); never render the
   /// raw enum copy.

@@ -5,15 +5,11 @@ package attendance
 import (
 	"context"
 	"errors"
-	"fmt"
-	"os"
-	"path/filepath"
-	"runtime"
-	"strings"
 	"testing"
 	"time"
 
 	"github.com/KarimMFadel/halaqaty/backend/internal/sessions"
+	"github.com/KarimMFadel/halaqaty/backend/internal/testsupport"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -458,38 +454,7 @@ func TestCorrectAttendance_SharesTheCircleLock(t *testing.T) {
 
 func newAttendancePool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
-	dbURL := os.Getenv("DATABASE_URL")
-	if dbURL == "" {
-		t.Skip("DATABASE_URL is not set")
-	}
-	schema := fmt.Sprintf("test_attendance_%d", time.Now().UnixNano())
-	sep := "?"
-	if strings.Contains(dbURL, sep) {
-		sep = "&"
-	}
-	pool, err := pgxpool.New(context.Background(), dbURL+sep+"search_path="+schema)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := pool.Exec(context.Background(), "CREATE SCHEMA "+schema); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		_, _ = pool.Exec(context.Background(), "DROP SCHEMA IF EXISTS "+schema+" CASCADE")
-		pool.Close()
-	})
-	_, path, _, _ := runtime.Caller(0)
-	migrations := filepath.Join(filepath.Dir(path), "..", "..", "migrations")
-	for _, name := range []string{"000010_auth_roles_profile.up.sql", "000011_auth_roles_profile_alignment.up.sql", "000012_auth_profiles_display_name.up.sql", "000013_create_circles.up.sql", "000014_circle_members_circle_fk.up.sql", "000015_circle_management.up.sql", "000016_live_sessions.up.sql", "000019_account_deletion_tombstone.up.sql", "000020_schedule_calendar_attendance.up.sql"} {
-		sql, err := os.ReadFile(filepath.Join(migrations, name))
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, err := pool.Exec(context.Background(), string(sql)); err != nil {
-			t.Fatalf("apply %s: %v", name, err)
-		}
-	}
-	return pool
+	return testsupport.NewProgressFixture(t).Pool
 }
 
 func attendanceUser(t *testing.T, pool *pgxpool.Pool, label string) string {

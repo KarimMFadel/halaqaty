@@ -3,9 +3,9 @@
   "diagram_type": "workflow",
   "meta": {
     "title": "Halaqaty Core Learning Journey",
-    "subtitle": "Current core flow with approved work ahead marked",
+    "subtitle": "Approved journey, not delivery status",
     "output": "docs/engineering/architecture/diagrams/core-learning-journey.html",
-    "quality_profile": "showcase"
+    "quality_profile": "showcase", "legend": { "mode": "hidden" }
   },
   "lanes": [
     {
@@ -47,7 +47,7 @@
       "col": 1,
       "type": "frontend",
       "label": "Join circle",
-      "sublabel": "view circle activity",
+      "sublabel": "code, link or invitation",
       "width": 142
     },
     {
@@ -56,8 +56,7 @@
       "col": 2,
       "type": "frontend",
       "label": "Schedule session",
-      "sublabel": "approved F-006",
-      "tag": "Implemented",
+      "sublabel": "one-off or recurring",
       "width": 142
     },
     {
@@ -67,7 +66,6 @@
       "type": "frontend",
       "label": "Prepare recitation",
       "sublabel": "voluntary ordered queue",
-      "tag": "Implemented",
       "width": 142
     },
     {
@@ -77,7 +75,6 @@
       "type": "backend",
       "label": "Start live session",
       "sublabel": "audio via LiveKit",
-      "tag": "Implemented",
       "width": 142
     },
     {
@@ -86,18 +83,16 @@
       "col": 4,
       "type": "frontend",
       "label": "Attend and recite",
-      "sublabel": "audio is not queue-gated",
-      "tag": "Implemented",
+      "sublabel": "own mic, own control",
       "width": 142
     },
     {
       "id": "record",
       "lane": "platform",
-      "col": 5,
+      "col": 4,
       "type": "database",
       "label": "Record outcomes",
       "sublabel": "attendance + recitations",
-      "tag": "F-007 approved",
       "width": 142
     },
     {
@@ -106,8 +101,7 @@
       "col": 5,
       "type": "frontend",
       "label": "Review progress",
-      "sublabel": "Quran map + summaries",
-      "tag": "F-007 approved",
+      "sublabel": "Quran map + statistics",
       "width": 142
     },
     {
@@ -117,7 +111,15 @@
       "type": "messagebus",
       "label": "Notify members",
       "sublabel": "history, preferences, push",
-      "tag": "F-008 locally complete",
+      "width": 142
+    },
+    {
+      "id": "assess",
+      "lane": "teacher",
+      "col": 5,
+      "type": "frontend",
+      "label": "Assess Surah",
+      "sublabel": "teacher decides mastery",
       "width": 142
     }
   ],
@@ -162,32 +164,54 @@
       "id": "record-review",
       "from": "record",
       "to": "review",
-      "label": "planned F-007 views",
-      "variant": "dashed"
+      "label": "history"
     },
     {
       "id": "record-notify",
       "from": "record",
       "to": "notify",
-      "label": "event notices",
+      "label": "notices",
       "variant": "dashed"
+    },
+    {
+      "id": "assess-review",
+      "from": "assess",
+      "to": "review",
+      "label": "assessment"
+    },
+    {
+      "id": "record-assess",
+      "from": "record",
+      "to": "assess",
+      "label": "coverage"
     }
   ],
   "cards": [
     {
       "dot": "emerald",
-      "title": "Current behavior",
+      "title": "Rules behind the steps",
       "items": [
-        "F-003 queue tracks displayed order and recitation outcomes; it does not grant or revoke audio.",
-        "Authorized students may publish audio throughout an active session; teacher and supervisor controls moderate explicitly."
+        "The queue orders recitation and never controls a microphone (OQ-054).",
+        "Everyone enters with the microphone off; only its owner can open it (OQ-038).",
+        "Attendance and recitation are separate; a completed recitation is always kept (register section 7).",
+        "Supervisors share the teacher lane, except that only a teacher assesses memorization."
       ]
     },
     {
       "dot": "cyan",
-      "title": "Status guide",
+      "title": "Excuses",
       "items": [
-        "Green tags indicate existing core flows.",
-        "F-007 progress views remain postponed. F-008 tasks are complete locally; release gates remain."
+        "A student may request an excuse before or after a session; a teacher or supervisor decides.",
+        "An approved absence becomes Excused. Approval never replaces Present or Late."
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Where to look",
+      "items": [
+        "Detailed steps: docs/management/product/JOURNEY.md",
+        "Rules: docs/management/product/MVP_DECISION_REGISTER.md",
+        "Delivery status: docs/management/product/FEATURES.md"
       ]
     }
   ]

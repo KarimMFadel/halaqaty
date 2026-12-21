@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:halaqaty_mobile/core/design/halaqaty_components.dart';
+import 'package:halaqaty_mobile/features/attendance/presentation/circle_excuses_screen.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 import 'package:halaqaty_mobile/features/chat/presentation/group_chat_screen.dart';
 import 'package:halaqaty_mobile/features/circles/application/circle_detail_controller.dart';
@@ -12,6 +13,7 @@ import 'package:halaqaty_mobile/features/circles/presentation/circle_members_scr
 import 'package:halaqaty_mobile/features/circles/presentation/circle_name_text.dart';
 import 'package:halaqaty_mobile/features/circles/presentation/circle_retirement_screen.dart';
 import 'package:halaqaty_mobile/features/circles/presentation/circle_ui_labels.dart';
+import 'package:halaqaty_mobile/features/progress/presentation/circle_progress_screen.dart';
 import 'package:halaqaty_mobile/features/scheduling/presentation/schedule_editor_screen.dart';
 import 'package:halaqaty_mobile/features/scheduling/presentation/one_off_screen.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/circle_sessions_section.dart';
@@ -46,6 +48,8 @@ class CircleDetailScreen extends ConsumerWidget {
         : ref.watch(circleMembersProvider(circleId)).valueOrNull ??
             const <CircleMember>[];
     final currentRole = _currentRole(members, userId);
+    final isStaff = currentRole == CircleRole.teacher ||
+        currentRole == CircleRole.supervisor;
     final rtl = Directionality.of(context) == TextDirection.rtl;
 
     return Scaffold(
@@ -88,24 +92,11 @@ class CircleDetailScreen extends ConsumerWidget {
               Card(
                 key: const Key('circleIdentityHeader'),
                 margin: EdgeInsets.zero,
-                color: scheme.surfaceContainerHighest,
                 child: Padding(
                   padding: const EdgeInsets.all(16),
                   child: Row(
                     children: [
-                      CircleAvatar(
-                        radius: 24,
-                        backgroundColor: (scheme.brightness == Brightness.dark
-                            ? scheme.primaryContainer
-                            : scheme.secondaryContainer),
-                        foregroundColor: (scheme.brightness == Brightness.dark
-                            ? scheme.primary
-                            : scheme.onSecondaryContainer),
-                        child: Icon(Icons.auto_stories,
-                            color: (scheme.brightness == Brightness.dark
-                                ? scheme.primary
-                                : scheme.onSecondaryContainer)),
-                      ),
+                      const HalaqatyBadge.icon(Icons.auto_stories),
                       const SizedBox(width: 12),
                       Expanded(
                         child: CircleNameText(
@@ -122,15 +113,15 @@ class CircleDetailScreen extends ConsumerWidget {
                 const SizedBox(height: 8),
                 Text(circle.description!),
               ],
+              const SizedBox(height: 24),
               // FR-030: keep current and available sessions prominent before
               // secondary circle metadata and management actions.
               CircleSessionsSection(
                 key: const Key('circleSessionsSection'),
                 circleId: circle.id,
-                isManager: currentRole == CircleRole.teacher ||
-                    currentRole == CircleRole.supervisor,
+                isManager: isStaff,
                 isArchived: circle.isArchived,
-                canCorrectAttendance: currentRole == CircleRole.teacher,
+                canCorrectAttendance: isStaff && !circle.isArchived,
               ),
               const SizedBox(height: 16),
               Card(
@@ -234,6 +225,41 @@ class CircleDetailScreen extends ConsumerWidget {
                   ),
                 ),
               ),
+              if (isStaff) ...[
+                ListTile(
+                  key: const Key('openCircleProgress'),
+                  leading: const Icon(Icons.insights),
+                  title: Text(rtl
+                      ? CircleDetailLabels.progressAr
+                      : CircleDetailLabels.progressEn),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => CircleProgressScreen(
+                        circleId: circle.id,
+                        circleName: circle.name,
+                      ),
+                    ),
+                  ),
+                ),
+                ListTile(
+                  key: const Key('openCircleExcuses'),
+                  leading: const Icon(Icons.event_busy_outlined),
+                  title: Text(rtl
+                      ? CircleDetailLabels.excusesAr
+                      : CircleDetailLabels.excusesEn),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => CircleExcusesScreen(
+                        circleId: circle.id,
+                        circleName: circle.name,
+                        isArchived: circle.isArchived,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
               // F-006 US1: the circle schedule manager. Every member can
               // read; teachers and supervisors get the mutation affordances,
               // and archived circles open read-only.

@@ -12,6 +12,9 @@ const (
 	ActionRegister                 = "user.register"
 	ActionSessionCreate            = "session.create"
 	ActionLogout                   = "session.logout"
+	ActionAccountDeactivate        = "account.deactivate"
+	ActionAccountDeleteRequest     = "account.delete_request"
+	ActionAccountRestore           = "account.restore"
 	ActionProfileUpdate            = "profile.update"
 	ActionCircleCreate             = "circle.create"
 	ActionCircleJoin               = "circle.join"
@@ -22,6 +25,7 @@ const (
 	ActionCircleInvitationRevoked  = "circle.invitation_revoked"
 	ActionMemberRemoval            = "circle.member_remove"
 	ActionCircleArchive            = "circle.archive"
+	ActionCircleOwnershipChange    = "circle.ownership_change"
 
 	// Queue audit actions carry redacted metadata only: no note text, no grade
 	// values, no student display names, no media/room references.
@@ -111,25 +115,36 @@ func sanitizeAuditValue(value any) any {
 	}
 }
 
-// RegisterEvent builds a user registration audit event.
-func RegisterEvent(actorUserID, email string) AuditEvent {
+// RegisterEvent builds a user registration audit event. Logs outlive a closed
+// account, so it names no email.
+func RegisterEvent(actorUserID string) AuditEvent {
 	return AuditEvent{
 		Action:      ActionRegister,
 		ActorUserID: actorUserID,
-		Metadata:    map[string]any{"email": email},
 	}
 }
 
-// SessionCreateEvent builds a backend session creation audit event.
-func SessionCreateEvent(actorUserID, sessionID, deviceName string) AuditEvent {
-	metadata := map[string]any{"session_id": sessionID}
-	if deviceName != "" {
-		metadata["device_name"] = deviceName
+// AccountClosureEvent builds the audit event for a deactivation, or for a
+// deletion request when deletion is true.
+func AccountClosureEvent(actorUserID string, deletion bool) AuditEvent {
+	action := ActionAccountDeactivate
+	if deletion {
+		action = ActionAccountDeleteRequest
 	}
+	return AuditEvent{Action: action, ActorUserID: actorUserID}
+}
+
+// AccountRestoreEvent builds the audit event for an account opened again.
+func AccountRestoreEvent(actorUserID string) AuditEvent {
+	return AuditEvent{Action: ActionAccountRestore, ActorUserID: actorUserID}
+}
+
+// SessionCreateEvent builds a backend session creation audit event.
+func SessionCreateEvent(actorUserID, sessionID string) AuditEvent {
 	return AuditEvent{
 		Action:      ActionSessionCreate,
 		ActorUserID: actorUserID,
-		Metadata:    metadata,
+		Metadata:    map[string]any{"session_id": sessionID},
 	}
 }
 
@@ -214,6 +229,12 @@ func MemberRemovalEvent(actorUserID, targetUserID, circleID string) AuditEvent {
 // CircleArchiveEvent builds a circle-archive audit event.
 func CircleArchiveEvent(actorUserID, circleID string) AuditEvent {
 	return AuditEvent{Action: ActionCircleArchive, ActorUserID: actorUserID, CircleID: circleID}
+}
+
+// CircleOwnershipChangeEvent builds the audit event for a circle that has a new
+// owner, by an accepted transfer or because its owner was demoted or removed.
+func CircleOwnershipChangeEvent(actorUserID, newOwnerID, previousOwnerID, circleID string) AuditEvent {
+	return AuditEvent{Action: ActionCircleOwnershipChange, ActorUserID: actorUserID, TargetUser: newOwnerID, CircleID: circleID, Metadata: map[string]any{"previous_owner_id": previousOwnerID}}
 }
 
 // QueuePolicyChangeEvent builds a queue policy-change audit event. Each

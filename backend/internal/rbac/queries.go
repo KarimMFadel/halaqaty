@@ -187,6 +187,7 @@ SELECT
     cm.role,
     cm.joined_at
 FROM circle_members cm
+JOIN users u ON u.id = cm.user_id AND u.deleted_at IS NULL
 LEFT JOIN profiles p ON p.user_id = cm.user_id
 WHERE cm.circle_id = $1::uuid
 ORDER BY cm.joined_at ASC
@@ -204,11 +205,12 @@ WHERE cm.user_id = $1::uuid
 // role-change transaction. ORDER BY keeps lock acquisition deterministic so
 // concurrent role changes serialize instead of deadlocking.
 const lockCircleMembersQuery = `
-SELECT user_id::text, role
-FROM circle_members
-WHERE circle_id = $1::uuid
-ORDER BY user_id
-FOR UPDATE
+SELECT cm.user_id::text, cm.role, u.deleted_at IS NOT NULL
+FROM circle_members cm
+JOIN users u ON u.id = cm.user_id
+WHERE cm.circle_id = $1::uuid
+ORDER BY cm.user_id
+FOR UPDATE OF cm
 `
 
 // updateCircleMemberRoleQuery applies a validated role change.
@@ -275,6 +277,84 @@ FOR UPDATE
 
 const setCircleInvitationStateQuery = `
 UPDATE circle_invitations
+SET state = $2, resolved_at = NOW()
+WHERE id = $1::uuid AND state = 'pending'
+`
+
+// ownershipTransferSelect computes the state people see. A stored pending row is
+// valid only while it is unexpired, the circle is active and still owned by the
+// sender, both accounts are open, and the recipient is still staff there. A
+// change that breaks this cancels the row, so a cancelled request whose
+// recipient can no longer take the circle also reads as unavailable.
+const ownershipTransferSelect = `
+SELECT t.id::text, t.circle_id::text, c.name,
+       t.from_user_id::text, COALESCE(NULLIF(BTRIM(sp.display_name), ''), NULLIF(BTRIM(sp.full_name), ''), 'Member'),
+       t.to_user_id::text, COALESCE(NULLIF(BTRIM(rp.display_name), ''), NULLIF(BTRIM(rp.full_name), ''), 'Member'),
+       CASE WHEN t.state NOT IN ('pending', 'cancelled') THEN t.state
+            WHEN t.expires_at <= NOW() THEN CASE t.state WHEN 'pending' THEN 'expired' ELSE t.state END
+            WHEN NOT c.is_archived AND c.teacher_id = t.from_user_id
+                 AND sender.deleted_at IS NULL AND recipient.deleted_at IS NULL
+                 AND EXISTS (SELECT 1 FROM circle_members m
+                             WHERE m.circle_id = t.circle_id AND m.user_id = t.to_user_id
+                               AND m.role IN ('teacher', 'supervisor')) THEN t.state
+            ELSE 'unavailable' END AS shown_state,
+       t.created_at, t.expires_at
+FROM circle_ownership_transfers t
+JOIN circles c ON c.id = t.circle_id
+JOIN users sender ON sender.id = t.from_user_id
+JOIN users recipient ON recipient.id = t.to_user_id
+LEFT JOIN profiles sp ON sp.user_id = t.from_user_id
+LEFT JOIN profiles rp ON rp.user_id = t.to_user_id
+`
+
+const findOwnershipTransferQuery = ownershipTransferSelect + `WHERE t.id = $1::uuid`
+
+const pendingOwnershipTransferQuery = ownershipTransferSelect + `WHERE t.circle_id = $1::uuid AND t.state = 'pending'`
+
+const listReceivedOwnershipTransfersQuery = `SELECT * FROM (` + ownershipTransferSelect + `
+WHERE t.to_user_id = $1::uuid AND t.state = 'pending') received
+WHERE shown_state = 'pending'
+ORDER BY created_at DESC, id DESC`
+
+// ownedCircleTransfersQuery reads the last request of each circle to settle. It
+// skips an answer that gave the circle away before it came back, and never
+// names an erased person.
+const ownedCircleTransfersQuery = ownershipTransferSelect + `
+WHERE c.teacher_id = $1::uuid AND NOT c.is_archived
+  AND t.from_user_id = $1::uuid AND t.state <> 'accepted' AND recipient.erased_at IS NULL
+  AND NOT EXISTS (SELECT 1 FROM circle_ownership_transfers later
+                  WHERE later.circle_id = t.circle_id AND later.created_at > t.created_at)
+`
+
+const lockOwnershipTransferQuery = `
+SELECT 1 FROM circle_ownership_transfers WHERE id = $1::uuid FOR UPDATE
+`
+
+// insertOwnershipTransferQuery uses hours, so that 7 days do not depend on the
+// time zone of the database session.
+const insertOwnershipTransferQuery = `
+INSERT INTO circle_ownership_transfers (circle_id, from_user_id, to_user_id, expires_at)
+VALUES ($1::uuid, $2::uuid, $3::uuid, NOW() + INTERVAL '168 hours')
+RETURNING id::text
+`
+
+// cancelBrokenOwnershipTransferQuery ends a circle's waiting request once its
+// sender no longer owns the circle or its recipient is no longer staff there.
+// Otherwise it would become valid again when that is undone.
+const cancelBrokenOwnershipTransferQuery = `
+UPDATE circle_ownership_transfers t
+SET state = 'cancelled', resolved_at = NOW()
+FROM circles c
+WHERE t.circle_id = $1::uuid AND c.id = t.circle_id
+  AND t.state = 'pending' AND t.expires_at > NOW()
+  AND (c.teacher_id <> t.from_user_id
+       OR NOT EXISTS (SELECT 1 FROM circle_members m
+                      WHERE m.circle_id = t.circle_id AND m.user_id = t.to_user_id
+                        AND m.role IN ('teacher', 'supervisor')))
+`
+
+const resolveOwnershipTransferQuery = `
+UPDATE circle_ownership_transfers
 SET state = $2, resolved_at = NOW()
 WHERE id = $1::uuid AND state = 'pending'
 `

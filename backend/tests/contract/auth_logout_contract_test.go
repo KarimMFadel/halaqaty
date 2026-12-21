@@ -31,6 +31,15 @@ func (s *logoutStubStore) GetUserProfileByUserID(_ context.Context, _ string) (a
 	return auth.UserProfile{}, nil
 }
 func (s *logoutStubStore) CreateSession(_ context.Context, _ auth.Session) error { return nil }
+
+func (s *logoutStubStore) StartSession(ctx context.Context, in auth.SignIn) (string, bool, error) {
+	in.Session.UserID = testLocalUserID
+	return testLocalUserID, false, s.CreateSession(ctx, in.Session)
+}
+
+func (s *logoutStubStore) ClosedAccountAnswer(context.Context, string, time.Time) error {
+	return auth.ErrAccountDeleted
+}
 func (s *logoutStubStore) Revoke(_ context.Context, _ string, _ time.Time) error {
 	s.revokeCalled = true
 	return nil

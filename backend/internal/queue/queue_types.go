@@ -154,15 +154,40 @@ const (
 // reference; quran_surahs holds exactly rows 1..114.
 const MaxSurahID = 114
 
+// QuranRange is one continuous range of Ayahs (ADR-033). ToAyah is an Ayah of
+// the Surah where the range ends.
+type QuranRange struct {
+	SurahID   int  `json:"surah_id"`
+	FromAyah  int  `json:"from_ayah"`
+	ToSurahID *int `json:"to_surah_id"` // nil when the range ends in SurahID
+	ToAyah    int  `json:"to_ayah"`
+}
+
+// normalized drops an end Surah that repeats the start Surah, so that a range
+// in one Surah has one form.
+func (r QuranRange) normalized() QuranRange {
+	if r.ToSurahID != nil && *r.ToSurahID == r.SurahID {
+		r.ToSurahID = nil
+	}
+	return r
+}
+
+// sameAs needs both ranges normalized.
+func (r QuranRange) sameAs(other QuranRange) bool {
+	sameEnd := (r.ToSurahID == nil) == (other.ToSurahID == nil) && (r.ToSurahID == nil || *r.ToSurahID == *other.ToSurahID)
+	return sameEnd && r.SurahID == other.SurahID && r.FromAyah == other.FromAyah && r.ToAyah == other.ToAyah
+}
+
 // Round is the durable recitation-queue round (one recitation_queue row).
 type Round struct {
 	ID              string
 	SessionID       string
 	RoundNumber     int // positive; sequential per session without reuse
 	Type            RoundType
-	SurahID         int // 1..MaxSurahID
+	SurahID         int // 1..MaxSurahID; the Surah where the range starts
 	FromAyah        int
-	ToAyah          int // FromAyah <= ToAyah <= surah ayah count
+	ToSurahID       *int // nil when the range ends in SurahID
+	ToAyah          int  // an Ayah of the Surah where the range ends
 	GradingRequired bool
 	Lifecycle       RoundLifecycle
 	SelectedEntryID *string // nil until advance; never means reciting by itself
@@ -173,6 +198,10 @@ type Round struct {
 	FinalizedAt     *time.Time
 }
 
+func (r Round) quranRange() QuranRange {
+	return QuranRange{SurahID: r.SurahID, FromAyah: r.FromAyah, ToSurahID: r.ToSurahID, ToAyah: r.ToAyah}
+}
+
 // NewRound contains the immutable input needed to create one durable round.
 type NewRound struct {
 	SessionID       string
@@ -180,6 +209,7 @@ type NewRound struct {
 	Type            RoundType
 	SurahID         int
 	FromAyah        int
+	ToSurahID       *int
 	ToAyah          int
 	GradingRequired bool
 	Lifecycle       RoundLifecycle
@@ -201,6 +231,14 @@ type QueueEntry struct {
 	ResolvedBy   *string    // manager responsible for the terminal transition
 	CreatedAt    time.Time
 	UpdatedAt    time.Time
+	OptOut       *EntryOptOut // set only by LoadQueueState, for viewers who may see it
+}
+
+// EntryOptOut is the opt-out request shown on a queue entry: the pending one to
+// managers, the latest one to its own student.
+type EntryOptOut struct {
+	RequestID string
+	Status    OptOutRequestStatus
 }
 
 // PreorderCandidate is a pre-activation queue candidate; preparation data,
@@ -274,6 +312,7 @@ type ProgressRecord struct {
 	SurahID      int
 	SurahName    string // deprecated compat field; all reads use SurahID
 	FromAyah     int
+	ToSurahID    *int // the progress row holds the recited range, not the round's
 	ToAyah       int
 	Type         RoundType
 	Grade        *Grade  // nil only when the round had no grading requirement
@@ -292,6 +331,7 @@ type NewProgress struct {
 	SurahID      int
 	SurahName    string
 	FromAyah     int
+	ToSurahID    *int
 	ToAyah       int
 	Type         RoundType
 	Grade        *Grade
@@ -353,6 +393,9 @@ const (
 	// QueueErrorCodeCircleArchived means the session's circle is archived, so
 	// its queue and grades are read-only.
 	QueueErrorCodeCircleArchived QueueErrorCode = "circle_archived"
+	// QueueErrorCodeOwnGrade means the caller tried to set or change the grade
+	// or note of their own recitation.
+	QueueErrorCodeOwnGrade QueueErrorCode = "own_grade"
 )
 
 // QueueError is the queue-domain error classification. Message is safe for

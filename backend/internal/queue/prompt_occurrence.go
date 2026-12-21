@@ -26,12 +26,17 @@ type PromptOccurrence struct {
 	RoundType     RoundType  `json:"round_type,omitempty"`
 	SurahID       int        `json:"surah_id,omitempty"`
 	FromAyah      int        `json:"from_ayah,omitempty"`
+	ToSurahID     *int       `json:"to_surah_id,omitempty"`
 	ToAyah        int        `json:"to_ayah,omitempty"`
 	SessionID     string     `json:"-"`
 	RoundID       string     `json:"-"`
 	RoundVersion  int64      `json:"-"`
 	SourceEventAt time.Time  `json:"-"`
 	InvalidatedAt *time.Time `json:"-"`
+}
+
+func (p PromptOccurrence) quranRange() QuranRange {
+	return QuranRange{SurahID: p.SurahID, FromAyah: p.FromAyah, ToSurahID: p.ToSurahID, ToAyah: p.ToAyah}
 }
 
 func validatePromptFacts(raw json.RawMessage, ordinal int, parent, id, kind, recipient, entry string) (PromptOccurrence, error) {
@@ -59,11 +64,11 @@ func validatePromptFacts(raw json.RawMessage, ordinal int, parent, id, kind, rec
 	}
 	switch kind {
 	case "queue.next_soon":
-		if fact.Position < 1 || fact.RoundType != "" || fact.SurahID != 0 || fact.FromAyah != 0 || fact.ToAyah != 0 {
+		if fact.Position < 1 || fact.RoundType != "" || fact.SurahID != 0 || fact.FromAyah != 0 || fact.ToSurahID != nil || fact.ToAyah != 0 {
 			return PromptOccurrence{}, ErrUnverifiablePrompt
 		}
 	case "queue.your_turn":
-		if fact.Position != 0 || (fact.RoundType != RoundTypeNewMemorization && fact.RoundType != RoundTypeRevision && fact.RoundType != RoundTypeOldRevision && fact.RoundType != RoundTypeTest) || fact.SurahID < 1 || fact.SurahID > MaxSurahID || fact.FromAyah < 1 || fact.ToAyah < fact.FromAyah {
+		if fact.Position != 0 || (fact.RoundType != RoundTypeNewMemorization && fact.RoundType != RoundTypeRevision && fact.RoundType != RoundTypeOldRevision && fact.RoundType != RoundTypeTest) || fact.quranRange().Validate() != nil {
 			return PromptOccurrence{}, ErrUnverifiablePrompt
 		}
 	default:
@@ -194,7 +199,7 @@ func (t *Tx) capturePrompts(ctx context.Context, event OutboxEvent) (json.RawMes
 	}
 	if event.EventType == queueEventEntryUpdated && metadataString(metadata, "new_status") == string(EntryStatusReciting) && event.ResourceID != nil {
 		fact := PromptOccurrence{EventType: "queue.your_turn"}
-		if err := t.tx.QueryRow(ctx, promptEntryFactsQuery, *event.ResourceID, event.RoundID).Scan(&fact.QueueEntryID, &fact.RecipientID, &fact.RoundType, &fact.SurahID, &fact.FromAyah, &fact.ToAyah); err != nil {
+		if err := t.tx.QueryRow(ctx, promptEntryFactsQuery, *event.ResourceID, event.RoundID).Scan(&fact.QueueEntryID, &fact.RecipientID, &fact.RoundType, &fact.SurahID, &fact.FromAyah, &fact.ToSurahID, &fact.ToAyah); err != nil {
 			return nil, source, nil, fmt.Errorf("capture current queue turn: %w", err)
 		}
 		facts = append(facts, fact)

@@ -12,6 +12,7 @@ import 'package:halaqaty_mobile/features/chat/data/chat_api_client.dart';
 import 'package:halaqaty_mobile/features/chat/data/chat_realtime_client.dart';
 import 'package:halaqaty_mobile/features/chat/presentation/group_chat_screen.dart';
 import 'package:halaqaty_mobile/features/chat/presentation/chat_ui_labels.dart';
+import '../test/helpers/halaqaty_test_app.dart';
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
@@ -28,7 +29,7 @@ void main() {
         authControllerProvider.overrideWith((_) => _Auth()),
         groupChatControllerProvider('circle').overrideWith((_) => chat),
       ],
-      child: const MaterialApp(
+      child: const HalaqatyTestApp(
         home: Directionality(
           textDirection: TextDirection.rtl,
           child: GroupChatScreen(circleId: 'circle', readOnly: false),
@@ -101,6 +102,15 @@ ChatMessage _message(String id, String content) => ChatMessage(
 class _Auth extends StateNotifier<AuthState> implements AuthController {
   @override
   void updateTimezone(String timezone) {}
+
+  @override
+  Future<void> restoreAccount() async {}
+
+  @override
+  Future<void> finishAccountReturn() async {}
+
+  @override
+  Future<void> leaveAccountReturn() async {}
 
   _Auth()
       : super(AuthState(

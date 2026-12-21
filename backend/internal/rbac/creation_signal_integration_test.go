@@ -5,9 +5,6 @@ package rbac
 import (
 	"context"
 	"errors"
-	"os"
-	"path/filepath"
-	"runtime"
 	"testing"
 
 	"github.com/KarimMFadel/halaqaty/backend/internal/notifications"
@@ -17,16 +14,6 @@ import (
 func TestCircleOwnerEmitsOnlyCommittedNewCreationSignals(t *testing.T) {
 	ctx := context.Background()
 	repo := newIntegrationRepository(t)
-	_, file, _, _ := runtime.Caller(0)
-	for _, name := range []string{"000021_notification_system.up.sql", "000022_circle_invitations.up.sql"} {
-		migration, err := os.ReadFile(filepath.Join(filepath.Dir(file), "..", "..", "migrations", name))
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, err = repo.pool.Exec(ctx, string(migration)); err != nil {
-			t.Fatal(err)
-		}
-	}
 	notices := notifications.NewRepository(repo.pool)
 	probe := testsupport.StartCreationSignalProbe(t, repo.pool, notices)
 	repo.SetNotificationRepository(notices)

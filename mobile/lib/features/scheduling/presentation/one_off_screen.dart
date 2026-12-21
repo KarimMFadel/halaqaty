@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:halaqaty_mobile/features/scheduling/application/calendar_controller.dart';
 import 'package:halaqaty_mobile/features/scheduling/data/schedule_api_client.dart';
 import 'package:halaqaty_mobile/features/scheduling/presentation/overlap_warning.dart';
+import 'package:halaqaty_mobile/features/scheduling/presentation/time_zone_field.dart';
 import 'package:timezone/timezone.dart' as tz;
 
 class OneOffScreen extends ConsumerStatefulWidget {
@@ -30,7 +31,7 @@ class _OneOffScreenState extends ConsumerState<OneOffScreen> {
   final _start = TextEditingController(text: '18:00');
   final _end = TextEditingController(text: '19:00');
   final _duration = TextEditingController(text: '60');
-  late final TextEditingController _timezone;
+  late String _timezone;
 
   @override
   void initState() {
@@ -39,7 +40,7 @@ class _OneOffScreenState extends ConsumerState<OneOffScreen> {
     final today = _localTime(instant, widget.initialTimezone) ??
         _localTime(instant, 'UTC')!;
     _date = TextEditingController(text: _dateValue(today));
-    _timezone = TextEditingController(text: widget.initialTimezone);
+    _timezone = widget.initialTimezone;
   }
 
   @override
@@ -49,7 +50,6 @@ class _OneOffScreenState extends ConsumerState<OneOffScreen> {
     _start.dispose();
     _end.dispose();
     _duration.dispose();
-    _timezone.dispose();
     super.dispose();
   }
 
@@ -125,11 +125,11 @@ class _OneOffScreenState extends ConsumerState<OneOffScreen> {
                           : 'Enter a duration from 1 minute to 31 days');
                 },
               ),
-              _field(
-                _timezone,
-                rtl ? 'المنطقة الزمنية' : 'Time zone',
+              const SizedBox(height: 16),
+              TimeZoneField(
                 key: const Key('oneOffTimezone'),
-                validator: (value) => _validateTimezone(value, rtl),
+                value: _timezone,
+                onChanged: (zone) => setState(() => _timezone = zone),
               ),
               if (state.failure != null)
                 Padding(
@@ -178,7 +178,7 @@ class _OneOffScreenState extends ConsumerState<OneOffScreen> {
       localStartTime: _start.text.trim(),
       localEndTime: _end.text.trim(),
       durationMinutes: int.parse(_duration.text),
-      timezone: _timezone.text.trim(),
+      timezone: _timezone,
       title: _title.text.trim().isEmpty ? 'Circle Session' : _title.text.trim(),
     );
     final controller =
@@ -240,15 +240,8 @@ class _OneOffScreenState extends ConsumerState<OneOffScreen> {
         : null;
   }
 
-  String? _validateTimezone(String? value, bool rtl) =>
-      _localTime((widget.now ?? DateTime.now)(), value?.trim() ?? '') == null
-          ? (rtl
-              ? 'أدخل منطقة زمنية صالحة من نوع IANA'
-              : 'Enter a valid IANA time zone')
-          : null;
-
   tz.TZDateTime? _planningNow() =>
-      _localTime((widget.now ?? DateTime.now)(), _timezone.text.trim());
+      _localTime((widget.now ?? DateTime.now)(), _timezone);
 
   tz.TZDateTime? _localTime(DateTime instant, String timezone) {
     try {

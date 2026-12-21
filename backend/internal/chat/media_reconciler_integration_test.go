@@ -28,6 +28,7 @@ func (s *perKeyFailStore) ApplyDeleteMarker(_ context.Context, key string) error
 	s.applied = append(s.applied, key)
 	return s.failing[key]
 }
+func (s *perKeyFailStore) DeleteAllVersions(context.Context, string) error        { return nil }
 func (s *perKeyFailStore) RemoveLatestDeleteMarker(context.Context, string) error { return nil }
 func (s *perKeyFailStore) EnsureChatBucketVersioned(context.Context) error        { return nil }
 

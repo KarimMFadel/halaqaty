@@ -564,20 +564,33 @@ func TestUploadService_StageSuccessDMBindsPair(t *testing.T) {
 
 // --- Stage: failure hygiene -------------------------------------------------------------
 
+// disconnectingUploadStore cancels the request while the row is written.
+type disconnectingUploadStore struct {
+	*fakeUploadStore
+	disconnect func()
+}
+
+func (s *disconnectingUploadStore) InsertUploadWithinBudget(ctx context.Context, upload Upload, since time.Time) (Upload, error) {
+	s.disconnect()
+	return s.fakeUploadStore.InsertUploadWithinBudget(ctx, upload, since)
+}
+
 // TestUploadService_StageCleansUpObjectWhenRowInsertFails proves the 24-hour
 // staged-cleanup seam is reused immediately: a database failure after a
-// successful object put applies the revoking delete marker so the orphan never
-// becomes attachable, and reports a storage failure.
+// successful object put removes the orphan, which no row could ever find again,
+// and reports a storage failure. The client may be gone by then.
 func TestUploadService_StageCleansUpObjectWhenRowInsertFails(t *testing.T) {
 	uploader := uuid.New()
 	circle := uuid.New()
 	dbFailure := errors.New("connection refused")
 	fake := &fakeObjectClient{}
-	repo := &fakeUploadStore{insertErr: dbFailure}
+	ctx, disconnect := context.WithCancel(context.Background())
+	defer disconnect()
+	repo := &disconnectingUploadStore{fakeUploadStore: &fakeUploadStore{insertErr: dbFailure}, disconnect: disconnect}
 	metricsLog := &metrics.ChatMetrics{}
 
 	_, err := newTestUploadService(repo, memberMembership(t, circle), fake, metricsLog, time.Now()).
-		Stage(context.Background(), groupStageInput(uploader, circle, MessageTypeVoice, oggMagic, 30))
+		Stage(ctx, groupStageInput(uploader, circle, MessageTypeVoice, oggMagic, 30))
 
 	if !errors.Is(err, dbFailure) {
 		t.Fatalf("Stage() error = %v, want wrapped database failure", err)
@@ -585,8 +598,11 @@ func TestUploadService_StageCleansUpObjectWhenRowInsertFails(t *testing.T) {
 	if len(fake.puts) != 1 {
 		t.Fatalf("object was staged before the database failure, got %d puts", len(fake.puts))
 	}
-	if len(fake.removes) != 1 || fake.removes[0].object != fake.puts[0].object {
-		t.Fatalf("failed finalization must apply the delete marker to %q, got %v", fake.puts[0].object, fake.removes)
+	if len(fake.purges) != 1 || fake.purges[0].object != fake.puts[0].object {
+		t.Fatalf("failed finalization must purge %q, got %v", fake.puts[0].object, fake.purges)
+	}
+	if err := fake.purgeStartErrs[0]; err != nil {
+		t.Fatalf("the purge started with a dead context: %v", err)
 	}
 	if got := metricsLog.Summary().Uploads[metrics.ChatUploadStorageFailure]; got != 1 {
 		t.Fatalf("upload outcome: got %d want 1 storage failure", got)

@@ -40,6 +40,10 @@ type ObjectStore interface {
 	PresignGet(context.Context, string, time.Duration) (*url.URL, error)
 	ApplyDeleteMarker(context.Context, string) error
 	RemoveLatestDeleteMarker(context.Context, string) error
+	// DeleteAllVersions removes every stored version and delete marker of one
+	// object. It succeeds only when nothing is left, also when the object was
+	// already gone.
+	DeleteAllVersions(context.Context, string) error
 	EnsureChatBucketVersioned(context.Context) error
 }
 
@@ -133,6 +137,20 @@ func (s *MediaStore) RemoveLatestDeleteMarker(ctx context.Context, objectKey str
 	defer cancel()
 	if err := s.store.RemoveLatestDeleteMarker(ctx, objectKey); err != nil {
 		return fmt.Errorf("recover chat upload delete marker: %w", err)
+	}
+	return nil
+}
+
+// DeleteAllVersions permanently removes the file under a server-generated chat
+// upload key, including versions hidden by a delete marker.
+func (s *MediaStore) DeleteAllVersions(ctx context.Context, objectKey string) error {
+	if !IsInternalObjectKey(objectKey) {
+		return errors.New("purge chat upload object: object key is not an internal chat upload")
+	}
+	ctx, cancel := context.WithTimeout(ctx, s.opTimeout)
+	defer cancel()
+	if err := s.store.DeleteAllVersions(ctx, objectKey); err != nil {
+		return fmt.Errorf("purge chat upload object: %w", err)
 	}
 	return nil
 }

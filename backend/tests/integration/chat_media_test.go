@@ -164,6 +164,33 @@ func setupChatMediaEnv(t *testing.T) *chatMediaEnv {
 	}
 }
 
+// recordingPutStore remembers the key of the last stored object.
+type recordingPutStore struct {
+	chat.ObjectStore
+	lastKey string
+}
+
+func (s *recordingPutStore) Put(ctx context.Context, in chat.ObjectPutInput) error {
+	s.lastKey = in.ObjectKey
+	return s.ObjectStore.Put(ctx, in)
+}
+
+// storedVersions counts what storage still holds under one key: versions and
+// delete markers.
+func (env *chatMediaEnv) storedVersions(t *testing.T, key string) int {
+	t.Helper()
+	count := 0
+	for object := range env.minio.ListObjects(context.Background(), env.bucket, minio.ListObjectsOptions{Prefix: key, Recursive: true, WithVersions: true}) {
+		if object.Err != nil {
+			t.Fatalf("list versions: %v", object.Err)
+		}
+		if object.Key == key {
+			count++
+		}
+	}
+	return count
+}
+
 // setupChatMediaMinio creates one isolated versioned bucket per test and
 // returns the raw admin client, bucket name, and the chat-media configuration
 // the adapter is built from. Unreachable object storage skips the test
@@ -617,22 +644,26 @@ func TestChatMediaSendRenewAndCleanup(t *testing.T) {
 	})
 
 	t.Run("failed database finalization cleans the staged object", func(t *testing.T) {
+		recorded := &recordingPutStore{ObjectStore: env.adapter}
+		store := chat.NewMediaStore(recorded, 10*time.Second)
 		failing := chat.NewUploadService(
 			chatMediaFailingUploadRepo{Repository: env.repo, failErr: errors.New("simulated finalization failure")},
-			env.members, env.store, env.cleaner, new(metrics.ChatMetrics), nil,
+			env.members, store, chat.NewCleaner(chat.NewPoolStagedUploadSource(env.pool), store), new(metrics.ChatMetrics), nil,
 		)
 		if _, err := failing.Stage(ctx, chat.StageUploadInput{
 			UploaderID:       uploader,
 			Target:           chat.UploadTarget{CircleID: &circle},
-			MediaType:        chat.MessageTypeVoice,
-			Data:             chatMediaVoice(t),
-			DeclaredFileName: "orphan.ogg",
-			DurationSeconds:  20,
+			MediaType:        chat.MessageTypeImage,
+			Data:             chatMediaPNG(t),
+			DeclaredFileName: "orphan.png",
 		}); err == nil {
 			t.Fatal("stage succeeded despite database finalization failure")
 		}
 
-		orphanKey := chatMediaLatestDeleteMarkerKey(t, env, ctx)
+		orphanKey := recorded.lastKey
+		if versions := env.storedVersions(t, orphanKey); versions != 0 {
+			t.Fatalf("the orphaned file still has %d stored versions, want none", versions)
+		}
 		orphanID, err := uuid.Parse(strings.TrimPrefix(orphanKey, "chat/"))
 		if err != nil {
 			t.Fatalf("orphan key %q hides no upload id: %v", orphanKey, err)
@@ -654,7 +685,7 @@ func TestChatMediaSendRenewAndCleanup(t *testing.T) {
 		}
 		if _, err := env.service.SendGroupMedia(ctx, chat.SendGroupMediaInput{
 			SenderID: uploader, CircleID: circle, UploadID: orphanID,
-			MessageType: chat.MessageTypeVoice, IdempotencyKey: "send-orphan",
+			MessageType: chat.MessageTypeImage, IdempotencyKey: "send-orphan",
 		}); !errors.Is(err, chat.ErrUploadNotAttachable) {
 			t.Fatalf("orphan attach err=%v, want ErrUploadNotAttachable (upload not consumable)", err)
 		}

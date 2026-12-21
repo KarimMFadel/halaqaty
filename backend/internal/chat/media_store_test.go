@@ -24,7 +24,11 @@ type fakeObjectClient struct {
 	presigns   []recordedPresign
 	removes    []recordedRemove
 	recoveries []recordedRemove
-	bucketCtx  context.Context
+	purgeErrs  []error
+	purges     []recordedRemove
+	// purgeStartErrs records the context state at each purge.
+	purgeStartErrs []error
+	bucketCtx      context.Context
 }
 type recordedPut struct {
 	ctx    context.Context
@@ -70,6 +74,16 @@ func (f *fakeObjectClient) ApplyDeleteMarker(ctx context.Context, key string) er
 func (f *fakeObjectClient) RemoveLatestDeleteMarker(ctx context.Context, key string) error {
 	f.recoveries = append(f.recoveries, recordedRemove{ctx: ctx, object: key})
 	return f.recoverErr
+}
+func (f *fakeObjectClient) DeleteAllVersions(ctx context.Context, key string) error {
+	f.purges = append(f.purges, recordedRemove{ctx: ctx, object: key})
+	f.purgeStartErrs = append(f.purgeStartErrs, ctx.Err())
+	if len(f.purgeErrs) == 0 {
+		return nil
+	}
+	err := f.purgeErrs[0]
+	f.purgeErrs = f.purgeErrs[1:]
+	return err
 }
 func (f *fakeObjectClient) EnsureChatBucketVersioned(ctx context.Context) error {
 	f.bucketCtx = ctx
@@ -169,11 +183,14 @@ func TestMediaStore_StorageFailuresRemainRecognizable(t *testing.T) {
 		{"recovery", func(s *MediaStore) error {
 			return s.RemoveLatestDeleteMarker(context.Background(), "chat/"+uuid.NewString())
 		}},
+		{"purge", func(s *MediaStore) error {
+			return s.DeleteAllVersions(context.Background(), "chat/"+uuid.NewString())
+		}},
 		{"startup", func(s *MediaStore) error { return s.EnsureChatBucketVersioned(context.Background()) }},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			fake := &fakeObjectClient{putErr: failure, presignErr: failure, removeErrs: []error{failure}, recoverErr: failure, ensureErr: failure}
+			fake := &fakeObjectClient{putErr: failure, presignErr: failure, removeErrs: []error{failure}, recoverErr: failure, purgeErrs: []error{failure}, ensureErr: failure}
 			if err := tc.run(newTestMediaStore(fake)); !errors.Is(err, failure) {
 				t.Fatalf("err=%v must wrap failure", err)
 			}
@@ -198,6 +215,9 @@ func TestMediaStore_ClientCallsReceiveDeadlineBearingContext(t *testing.T) {
 		{"recovery", func(s *MediaStore) error {
 			return s.RemoveLatestDeleteMarker(context.Background(), "chat/"+uuid.NewString())
 		}, func(f *fakeObjectClient) context.Context { return f.recoveries[0].ctx }},
+		{"purge", func(s *MediaStore) error {
+			return s.DeleteAllVersions(context.Background(), "chat/"+uuid.NewString())
+		}, func(f *fakeObjectClient) context.Context { return f.purges[0].ctx }},
 		{"startup", func(s *MediaStore) error { return s.EnsureChatBucketVersioned(context.Background()) }, func(f *fakeObjectClient) context.Context { return f.bucketCtx }},
 	}
 	for _, tc := range cases {
@@ -214,15 +234,18 @@ func TestMediaStore_ClientCallsReceiveDeadlineBearingContext(t *testing.T) {
 		})
 	}
 }
-func TestMediaStore_RemoveLatestDeleteMarker_RejectsNonInternalObjectKey(t *testing.T) {
+func TestMediaStore_MarkerRecoveryAndPurgeRejectNonInternalObjectKeys(t *testing.T) {
 	for _, key := range []string{"chat/not-a-server-upload", "other/" + uuid.NewString(), ""} {
 		t.Run(key, func(t *testing.T) {
 			fake := &fakeObjectClient{}
 			if err := newTestMediaStore(fake).RemoveLatestDeleteMarker(context.Background(), key); err == nil {
 				t.Fatal("recovery must reject noninternal object key")
 			}
-			if len(fake.recoveries) != 0 {
-				t.Fatal("invalid key reached storage recovery")
+			if err := newTestMediaStore(fake).DeleteAllVersions(context.Background(), key); err == nil {
+				t.Fatal("purge must reject noninternal object key")
+			}
+			if len(fake.recoveries) != 0 || len(fake.purges) != 0 {
+				t.Fatal("invalid key reached storage")
 			}
 		})
 	}
@@ -276,13 +299,16 @@ func TestCleaner_CleanStaged_ClaimsWithExact24HourCutoff(t *testing.T) {
 	}
 }
 
-func TestCleaner_CleanStaged_DeletesEveryClaimedRow(t *testing.T) {
+// The row disappears with the file, so nothing could find a retained version
+// later: erasing the account would miss it.
+func TestCleaner_CleanStaged_PurgesEveryClaimedRow(t *testing.T) {
 	fake := &fakeObjectClient{}
+	olderKey, oldKey := chatObjectKey(uuid.New()), chatObjectKey(uuid.New())
 	// Claimed rows come back post-transition ('revoked'); the claim query is
 	// the selection boundary, so every claimed object is deleted.
 	source := &fakeStagedSource{rows: []Upload{
-		{ID: uuid.New(), ObjectKey: "chat/older", State: UploadStateRevoked},
-		{ID: uuid.New(), ObjectKey: "chat/old", State: UploadStateRevoked},
+		{ID: uuid.New(), ObjectKey: olderKey, State: UploadStateRevoked},
+		{ID: uuid.New(), ObjectKey: oldKey, State: UploadStateRevoked},
 	}}
 	cleaner := newTestCleaner(source, fake, time.Now())
 
@@ -290,26 +316,22 @@ func TestCleaner_CleanStaged_DeletesEveryClaimedRow(t *testing.T) {
 		t.Fatalf("CleanStaged: %v", err)
 	}
 
-	removed := make([]string, 0, len(fake.removes))
-	for _, remove := range fake.removes {
-		removed = append(removed, remove.object)
-	}
-	want := "chat/older,chat/old"
-	if strings.Join(removed, ",") != want {
-		t.Fatalf("deleted objects: got %v want %v", removed, want)
+	if len(fake.purges) != 2 || fake.purges[0].object != olderKey || fake.purges[1].object != oldKey {
+		t.Fatalf("purged objects: got %v want %s and %s", fake.purges, olderKey, oldKey)
 	}
 }
 
 func TestCleaner_CleanStaged_ObjectFailuresAreBestEffortAndReported(t *testing.T) {
-	fake := &fakeObjectClient{removeErrs: []error{
+	first, ok, last := uuid.New(), uuid.New(), uuid.New()
+	fake := &fakeObjectClient{purgeErrs: []error{
 		errors.New("object store down"),
 		nil,
 		errors.New("still down"),
 	}}
 	source := &fakeStagedSource{rows: []Upload{
-		stagedUpload(uuid.New(), "chat/f1"),
-		stagedUpload(uuid.New(), "chat/ok"),
-		stagedUpload(uuid.New(), "chat/f2"),
+		stagedUpload(first, chatObjectKey(first)),
+		stagedUpload(ok, chatObjectKey(ok)),
+		stagedUpload(last, chatObjectKey(last)),
 	}}
 	cleaner := newTestCleaner(source, fake, time.Now())
 
@@ -318,15 +340,15 @@ func TestCleaner_CleanStaged_ObjectFailuresAreBestEffortAndReported(t *testing.T
 	if err == nil {
 		t.Fatal("batch must report the two object-store failures")
 	}
-	if len(fake.removes) != 3 {
-		t.Fatalf("an object failure must not abort the batch; attempted %d of 3", len(fake.removes))
+	if len(fake.purges) != 3 {
+		t.Fatalf("an object failure must not abort the batch; attempted %d of 3", len(fake.purges))
 	}
-	for _, key := range []string{"chat/f1", "chat/f2"} {
-		if !strings.Contains(err.Error(), key) {
-			t.Fatalf("error %q must report failed object %q", err.Error(), key)
+	for _, id := range []uuid.UUID{first, last} {
+		if !strings.Contains(err.Error(), chatObjectKey(id)) {
+			t.Fatalf("error %q must report failed object %q", err.Error(), chatObjectKey(id))
 		}
 	}
-	if strings.Contains(err.Error(), "chat/ok") {
+	if strings.Contains(err.Error(), chatObjectKey(ok)) {
 		t.Fatalf("error %q must not report the successful deletion", err.Error())
 	}
 }
@@ -366,11 +388,8 @@ func TestCleaner_CleanupFailedFinalization(t *testing.T) {
 		wantErr   error
 	}{
 		{
-			// A missing object is not an error in S3 semantics: DELETE of a
-			// nonexistent versionless key succeeds, so best-effort removal
-			// stays silent.
-			name:   "staged object removed; missing object is graceful",
-			upload: stagedUpload(uuid.New(), "chat/doomed"),
+			name:   "staged object purged",
+			upload: stagedUpload(uuid.New(), chatObjectKey(uuid.New())),
 		},
 		{
 			name:   "attached upload never touched",
@@ -382,7 +401,7 @@ func TestCleaner_CleanupFailedFinalization(t *testing.T) {
 		},
 		{
 			name:      "object store failure is wrapped",
-			upload:    stagedUpload(uuid.New(), "chat/flaky"),
+			upload:    stagedUpload(uuid.New(), chatObjectKey(uuid.New())),
 			removeErr: underlyingOutage,
 			wantErr:   underlyingOutage,
 		},
@@ -390,7 +409,7 @@ func TestCleaner_CleanupFailedFinalization(t *testing.T) {
 	for _, tc := range cases {
 		tc := tc
 		t.Run(tc.name, func(t *testing.T) {
-			fake := &fakeObjectClient{removeErrs: []error{tc.removeErr}}
+			fake := &fakeObjectClient{purgeErrs: []error{tc.removeErr}}
 			cleaner := newTestCleaner(&fakeStagedSource{}, fake, time.Now())
 
 			err := cleaner.CleanupFailedFinalization(context.Background(), tc.upload)
@@ -399,8 +418,8 @@ func TestCleaner_CleanupFailedFinalization(t *testing.T) {
 			if tc.upload.State != UploadStateStaged {
 				wantRemoves = 0
 			}
-			if len(fake.removes) != wantRemoves {
-				t.Fatalf("removes: got %d want %d", len(fake.removes), wantRemoves)
+			if len(fake.purges) != wantRemoves {
+				t.Fatalf("purges: got %d want %d", len(fake.purges), wantRemoves)
 			}
 			if tc.wantErr == nil {
 				if err != nil {

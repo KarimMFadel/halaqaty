@@ -106,6 +106,43 @@ func TestChatMediaRevocation_RecoveryRemovesExactMarkerAndRetainsBytes(t *testin
 	}
 }
 
+// FR-046: a deleted attachment keeps its bytes as an older version. Erasure
+// must remove those too, and be safe to repeat.
+func TestChatMediaPurge_RemovesEveryStoredVersion(t *testing.T) {
+	env := setupChatMediaEnv(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	stage := func(id uuid.UUID, body string) string {
+		t.Helper()
+		key, err := env.store.Stage(ctx, chat.StageInput{UploadID: id, Type: chat.MessageTypeImage, MIMEType: "image/png", SizeBytes: int64(len(body)), Body: strings.NewReader(body)})
+		if err != nil {
+			t.Fatalf("stage object: %v", err)
+		}
+		return key
+	}
+	id, neighbor := uuid.New(), stage(uuid.New(), "neighbor")
+	key := stage(id, "first")
+	if err := env.store.ApplyDeleteMarker(ctx, key); err != nil {
+		t.Fatalf("marker: %v", err)
+	}
+	stage(id, "second")
+	if got := env.storedVersions(t, key); got != 3 {
+		t.Fatalf("seeded versions = %d, want two files and one marker", got)
+	}
+
+	for _, attempt := range []string{"first", "repeated"} {
+		if err := env.store.DeleteAllVersions(ctx, key); err != nil {
+			t.Fatalf("%s purge: %v", attempt, err)
+		}
+		if got := env.storedVersions(t, key); got != 0 {
+			t.Fatalf("%s purge left %d versions", attempt, got)
+		}
+	}
+	if got := env.storedVersions(t, neighbor); got != 1 {
+		t.Fatalf("another file has %d versions after the purge, want 1", got)
+	}
+}
+
 func TestChatMediaRevocation_DeletionMarkerFailureLeavesPostgresMessageActive(t *testing.T) {
 	env := setupChatMediaEnv(t)
 	ctx := context.Background()

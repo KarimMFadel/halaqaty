@@ -707,13 +707,13 @@ func (s *UploadService) recordDenial(ctx context.Context, actor, circle uuid.UUI
 	recordChatDenial(ctx, s.metrics, s.audit, actor, circle, reason)
 }
 
-// cleanupStagedObject applies the revoking delete marker for a staged object
-// whose database finalization failed, reusing the staged-upload cleaner seam
-// (media_cleanup.go); the best-effort error is dropped because the original
-// failure must dominate.
+// cleanupStagedObject removes a staged object whose database finalization
+// failed, reusing the staged-upload cleaner seam (media_cleanup.go). It still
+// runs when the client has disconnected; the store sets its own timeout. The
+// best-effort error is dropped because the original failure must dominate.
 func (s *UploadService) cleanupStagedObject(ctx context.Context, objectKey string) {
 	if s.cleaner == nil {
 		return
 	}
-	_ = s.cleaner.CleanupFailedFinalization(ctx, Upload{ObjectKey: objectKey, State: UploadStateStaged})
+	_ = s.cleaner.CleanupFailedFinalization(context.WithoutCancel(ctx), Upload{ObjectKey: objectKey, State: UploadStateStaged})
 }

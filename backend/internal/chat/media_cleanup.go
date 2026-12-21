@@ -40,7 +40,9 @@ func NewCleaner(source StagedUploadSource, store *MediaStore) *Cleaner {
 }
 
 // CleanStaged revokes the objects of staged uploads older than
-// StagedUploadRetention. The claim is the selection boundary: only rows that
+// StagedUploadRetention. It removes every stored version, because deleting the
+// row afterwards leaves nothing that could find the file again when the
+// uploader's account is erased (F-001 FR-046). The claim is the selection boundary: only rows that
 // were staged past the cutoff are returned (see claimExpiredStagedUploadsQuery
 // and its integration test), and a claimed row is never reprocessed even when
 // its object deletion fails. Object deletion is best-effort per row: a
@@ -58,7 +60,7 @@ func (c *Cleaner) CleanStaged(ctx context.Context, limit int) error {
 
 	var failures []error
 	for _, upload := range claimed {
-		if err := c.store.ApplyDeleteMarker(ctx, upload.ObjectKey); err != nil {
+		if err := c.store.DeleteAllVersions(ctx, upload.ObjectKey); err != nil {
 			_ = c.source.ReleaseExpiredStaged(ctx, upload.ID)
 			failures = append(failures, fmt.Errorf("delete staged chat upload object %s: %w", upload.ObjectKey, err))
 			continue
@@ -72,14 +74,14 @@ func (c *Cleaner) CleanStaged(ctx context.Context, limit int) error {
 
 // CleanupFailedFinalization removes the staged object of an upload whose
 // message finalization failed, so an orphaned upload does not linger. It is
-// best-effort: a missing object deletes successfully (S3 semantics) and a
-// non-staged upload is never touched. The caller must not let the returned
+// best-effort: a missing object deletes successfully and a non-staged upload is
+// never touched. No row refers to the object, so every version goes. The caller must not let the returned
 // error mask the original finalization failure.
 func (c *Cleaner) CleanupFailedFinalization(ctx context.Context, upload Upload) error {
 	if upload.State != UploadStateStaged {
 		return nil
 	}
-	return c.store.ApplyDeleteMarker(ctx, upload.ObjectKey)
+	return c.store.DeleteAllVersions(ctx, upload.ObjectKey)
 }
 
 // PoolStagedUploadSource is the PostgreSQL-backed StagedUploadSource.

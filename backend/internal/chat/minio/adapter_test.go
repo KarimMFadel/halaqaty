@@ -343,3 +343,33 @@ func TestAdapter_Put_PreservesPayloadAndSanitizedMetadata(t *testing.T) {
 		t.Fatalf("put=%+v", put)
 	}
 }
+
+// --- Purge --------------------------------------------------------------------
+
+// The end-to-end purge runs against real storage in tests/integration. These
+// cases need a storage that misbehaves.
+func TestAdapter_DeleteAllVersions_NeverReportsAnIncompletePurge(t *testing.T) {
+	key := "chat/" + uuid.NewString()
+	outage := errors.New("storage unavailable")
+	for _, tc := range []struct {
+		name string
+		fake *fakeObjectClient
+		want error
+	}{
+		{"listing fails", &fakeObjectClient{versions: []minio.ObjectInfo{{Err: outage}}}, outage},
+		{"one version is not removed", &fakeObjectClient{versions: []minio.ObjectInfo{{Key: key, VersionID: "v1"}}, removeErrs: []error{outage}}, outage},
+		{"storage still lists a version afterwards", &fakeObjectClient{versions: []minio.ObjectInfo{{Key: key, VersionID: "v1"}}}, nil},
+		{"noninternal key", &fakeObjectClient{}, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			target := key
+			if tc.name == "noninternal key" {
+				target = "chat/"
+			}
+			err := newTestAdapter(tc.fake).DeleteAllVersions(context.Background(), target)
+			if err == nil || (tc.want != nil && !errors.Is(err, tc.want)) {
+				t.Fatalf("DeleteAllVersions = %v, want an error wrapping %v", err, tc.want)
+			}
+		})
+	}
+}

@@ -499,7 +499,7 @@ stateDiagram-v2
 
 **Priority:** P1 | **Status:** 🟠 In Progress | **Phase:** 3
 
-**Status — 🟠 In Progress:** Built, not released. The real-phone checks and Karim's deep review are open; see the [validation report](../../../specs/007-student-progress-tracking/validation-report.md).
+**Status — 🟠 In Progress:** Built, not released. Merged in PR 35; Karim accepted its reviews on 2026-12-21. The real-phone checks are open; see the [validation report](../../../specs/007-student-progress-tracking/validation-report.md).
 
 > **Technical specification:** [F-007 spec](../../../specs/007-student-progress-tracking/spec.md), [plan](../../../specs/007-student-progress-tracking/plan.md), and [ADR-029](../../engineering/architecture/adr/ADR-029-student-progress-access-and-history.md).
 

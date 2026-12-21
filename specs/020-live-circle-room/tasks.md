@@ -9,14 +9,14 @@ run beside its neighbours. Paths under `room/` are in
 ## Phase 1: Room shell, entering and leaving (US1, P1)
 
 - [ ] T001 [US1] Widget tests: each of the four entrances opens the room with no main bar, in `mobile/test/widget/sessions/room_entry_test.dart`
-- [ ] T002 [US1] Widget tests: Leave and Back ask once in live and reconnecting, never before joining, after a failed join, or after ending; the last teacher gets the approved question; removal shows its reason, in `session_room_leave_test.dart`
-- [ ] T003 [US1] Tests: a tapped push, a tapped notice, and an invitation ask first; a notice about this session stays, in `notification_history_screen_test.dart` and a new `mobile/test/widget/notifications/live_room_notice_test.dart`
+- [ ] T002 [US1] Widget tests: Leave and Back ask once in live and reconnecting, never before joining, after a failed join, or after ending; a teacher who is not the last chooses Stay and no leave request is sent; the last teacher gets the approved question; two requests share one answer; removal shows its reason, in `session_room_leave_test.dart`
+- [ ] T003 [US1] Tests: a tapped push, a tapped notice, and an invitation ask first; Stay opens nothing; a second notice during the question; a notice about this session stays, in `notification_history_screen_test.dart` and a new `mobile/test/widget/notifications/live_room_notice_test.dart`
 - [ ] T004 [US1] Add `openSessionRoom` on the root navigator and use it in all four entrances
 - [ ] T005 [US1] Add `requestLeave()` to the room presence; use it for Leave, Back, `main.dart`, and `notification_destination.dart`
-- [ ] T006 [US1] Build the shell in `room/`: header, view, notice area, fixed bar above the keyboard, and Back order (menu, then chat or people, then leave)
-- [ ] T007 [US1] Build the states: not started, joining, join failed, ended with Review attendance, removed
+- [ ] T006 [US1] Build the shell in `room/`: header, view, notice area, and fixed bar in the bottom slot, with a test that a floating message does not cover it. Until phase 5, chat stays a page over the room
+- [ ] T007 [US1] Build the states: not started, joining, join failed, ended with Review attendance, removed (from the media disconnect reason); refresh the role on reconnect and after a `403`
 - [ ] T008 [US1] Move the request-to-speak banner into the notice area, so it never covers the microphone
-- [ ] T009 [US1] Update the shell and room tests in all three layers that assumed the bar or the old buttons: `test/widget_test.dart`, `session_discovery_test.dart`, `calendar_screen_test.dart`, `session_room_start_join_test.dart`, `session_room_reconnect_test.dart`, `circle_retirement` tests, `ux_visual_journey_test.dart`
+- [ ] T009 [US1] Update the shell and room tests in all three layers that assumed the bar or the old buttons: `test/widget_test.dart`, `session_discovery_test.dart`, `calendar_screen_test.dart`, `session_room_start_join_test.dart`, `session_room_reconnect_test.dart`, `circle_retirement_test.dart`, `session_room_microphone_test.dart`, `session_room_chat_entry_test.dart`, `session_room_moderation_test.dart`, `session_room_queue_dialog_test.dart`, `queue_flow_test.dart`, `wave2_sessions_visual_test.dart`, `ux_visual_journey_test.dart`
 
 **Checkpoint**: a person can enter, stay, and leave. The old queue panels still work inside the shell.
 
@@ -33,20 +33,20 @@ run beside its neighbours. Paths under `room/` are in
 **Starts after** the erased-person changes are committed on `007-completion` and merged here.
 
 - [ ] T015 [US3] Merge [the contract changes](contracts/queue-changes.md) into `docs/contracts/openapi.yaml` and `ws_events.md`; run `make api-lint`
-- [ ] T016 [US3] Contract tests: finish `200`, `403` for a student, `404` for another session's round, `409`, and repeat with the same key; reset with a stale version
+- [ ] T016 [US3] Contract tests: finish `200`, `403` for a student, `404` for another session's round, `409`, an ended session, repeat with the same key, and the key reused for another round; reset with a stale version
 - [ ] T017 [US3] Integration tests: two teachers finish together; 100 repeated and concurrent finishes create no round (SC-003); a late joiner makes a finish stale; both finalization policies keep grades
-- [ ] T018 [US2] Integration tests: a request crossing a start ends in one valid result; start declines a pending request and emits the event; automatic approval is also refused after the start
+- [ ] T018 [US2] Integration tests: a request crossing a start ends in one valid result; start declines a pending request and emits the event; automatic approval is also refused after the start; same key, no key, and asking again after a refusal
 - [ ] T019 [US3] Finish command: route, handler, `RoundService.Finish`, queries in `queue_queries.go`
-- [ ] T020 [US3] Compare the version in `Reset`
-- [ ] T021 [US2] Lock order and waiting-only check in `OptOutService.Request`; decline in `TurnService.Start`, with the acting teacher
+- [ ] T020 [US3] Compare the version in `Reset`; update the tests that call it without one; `round_id` for `PUT /queue/order`
+- [ ] T021 [US2] Lock order and waiting-only check in `OptOutService.Request`; decline in `TurnService.Start`, with the acting teacher and its audit record; approval needs a waiting entry
 - [ ] T022 [US3] `next_prepared_round` for managers and `queue.round_prepared`; tests that a student receives neither, and that changing the prepared order works while another round runs
-- [ ] T023 [US2] `skipped_by_finish` in the queue state, with a test for a hand-skipped turn in the same round
+- [ ] T023 [US2] `skipped_by_finish` in the queue state, with tests for a hand-skipped turn in the same round and for a session that ended
 - [ ] T024 Run Go unit, contract, integration, coverage, lint, and format gates
 
 ## Phase 4: The teacher has one next step (US3, P1)
 
 - [ ] T025 [P] [US3] Unit tests: every row of the story 3 table, plus a late joiner, an empty round, and a role change
-- [ ] T026 [US3] Controller tests: a new round shows even with a lower version; finish reuses its key on retry; a conflict refreshes the state
+- [ ] T026 [US3] Controller tests: a new round shows even with a lower version; an event or a new order of a prepared round never replaces the running one; finish reuses its key on retry; a conflict refreshes the state
 - [ ] T027 [US3] Widget tests: confirmations for finishing, and for skipping someone reciting; none before the start; Choose the next student keeps the turn
 - [ ] T028 [US3] API client and controller: finish, prepared round, early-finish reason; stop using reset
 - [ ] T029 [US3] Next-step function and buttons; grading in place, with Back
@@ -56,17 +56,20 @@ run beside its neighbours. Paths under `room/` are in
 
 ## Phase 5: Fixed controls, chat, and people (US4, P2)
 
-- [ ] T033 [US4] Widget tests: microphone stays open in chat and people; closes before recording and before playing; cannot open during either; a cancelled permission prompt starts nothing
-- [ ] T034 [US4] Widget tests: bar reachable with the keyboard open at 320 dp and 200% text; a draft survives a change of view; the new message sign appears and clears
+**Starts after** the main session's chat changes are merged here.
+
+- [ ] T040 [US4] [US5] Throwaway trial on Android and iPhone: connect, play a voice message, record one, reopen the microphone, then receive a call. Record the result in `research.md`, items 7 and 8. Needs Karim's phones
+
+- [ ] T033 [US4] Widget tests: microphone stays open in chat and people; closes before recording and before playing; cannot open during either; two players, a failure, the session ending, and hiding the app during loading release it correctly; a cancelled permission prompt starts nothing
+- [ ] T034 [US4] Widget tests: bar reachable with the keyboard open at 320 dp and 200% text; a draft survives a change of view; the new message sign appears and clears; messages are marked as read only while chat is visible
 - [ ] T035 [US4] Split the body from `group_chat_screen.dart`; its existing tests pass unchanged
 - [ ] T036 [US4] Voice-message gate in `mobile/lib/core/audio/`, used by the recorder and both players
 - [ ] T037 [US4] Chat view, kept alive, and the new message sign
-- [ ] T038 [US4] People view with raised hands, mute, ask to speak, and remove with a confirmation; More menu with hand, mute everyone, and lock
+- [ ] T038 [US4] Back order: menu, then chat or people, then leave. People view with raised hands, mute, ask to speak, and remove with a confirmation; More menu with hand, mute everyone, and lock
 - [ ] T039 [US4] Update `session_room_chat_entry_test.dart`, `session_room_microphone_test.dart`, `session_room_moderation_test.dart`
 
 ## Phase 6: Interruptions (US5, P2)
 
-- [ ] T040 [US5] On an Android phone, prove that our own focus request detects a call and leaves the circle's sound alone. Record the result in `research.md`, item 7. Needs Karim's phone
 - [ ] T041 [US5] Unit tests with a fake source: the microphone closes once, says why, and never reopens; our own playback and short sounds do not close it
 - [ ] T042 [US5] `AudioInterruptions` with its Android and iPhone channels
 - [ ] T043 [US5] Lost connection: true microphone state, close always possible, open and queue actions unavailable; XF-005 kept; Try again starts with it off

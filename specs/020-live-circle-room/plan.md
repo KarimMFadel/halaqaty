@@ -43,31 +43,47 @@ layout is deleted when its replacement lands.
 1. **One way in.** `openSessionRoom` pushes the room on the root navigator. The four places
    that push `SessionRoomScreen` today use it: create and join in
    `circle_sessions_section.dart`, `calendar_screen.dart`, `circle_retirement_screen.dart`.
-2. **One way out.** The room offers `requestLeave()`, which asks the right question and
-   reports whether the person left. The Leave button, Back, and a tapped notification all use
-   it. `main.dart` and `notification_destination.dart` call `router.go` without asking today;
-   they must wait for its answer. A notice about this session only returns to the room.
+2. **One way out.** The room offers `requestLeave()`. The Leave button, Back, and a tapped
+   notification all use it.
+   - The question is chosen from the participant list. The server is told only after the person
+     says yes, because the existing check (`othersLeftWithoutManager`) already records the
+     departure of anyone who is not the last teacher. Its answer then settles a race: if they
+     have just become the last teacher, the second question appears.
+   - Two requests at once share one answer.
+   - A tapped notice closes what covers the room, asks, leaves, and removes the room before it
+     opens anything. On "Stay" the notice is kept as read in the list and nothing opens.
+     Today a record notice inside a room is dropped (`heldByLiveRoom`); that result goes away.
 3. **States.** Not started, joining, join failed, live, reconnecting, ended, and removed. Only
    live and reconnecting ask before leaving. Ended keeps Review attendance for teachers.
+   The server sends no event for removal or a changed role. Removal is read from the media
+   disconnect reason, through the neutral media interface. A role is refreshed whenever the
+   room reconnects and after a `403`.
 4. **One layout.** Header, one scrolling view, one notice area, then the next step and the
-   fixed bar. The bar sits in the resized body, so it stays above the keyboard. Notices never
-   cover it. The view is one of turn, people, or chat; Back order lives in one function.
+   fixed bar. The bar uses the Scaffold's bottom slot with the keyboard's inset, so floating
+   messages from anywhere in the app appear above it and never cover it. The view is one of turn, people, or chat; Back order lives in one function.
 5. **Next step.** A pure function maps the queue state to one main button and one beside it
    (spec story 3). It holds every rule, so the widget only draws it.
 6. **Student view.** A pure function gives the student's state, how many are before them, and
    whether they can ask to skip.
 7. **Chat.** Split `GroupChatScreen` into a page frame and a body. The room shows the body and
    keeps it alive after it first opens, so a draft or a recording survives a change of view.
-   The room opens the chat controller when it goes live, which gives the "new message" sign.
+   The room opens and closes the chat controller, which gives the "new message" sign.
+   Messages are marked as read only while chat is visible; today loading them marks them read.
+   The page keeps its search and its own exit; the body gets its exit from its parent.
    The composer moves with the body; the normal chat screen does not change.
 8. **Voice messages.** A small gate in `mobile/lib/core/audio/` lets chat ask to use the
    sound without knowing about sessions. In the room it closes the microphone, waits until it
    is confirmed closed, and blocks opening until the recording or playback ends. Outside the
-   room it does nothing.
+   room it does nothing. Each recorder and player holds its own token, and the microphone
+   unlocks when the last token is released, also on failure and dispose. Hiding the app stops
+   playback too.
 9. **Calls.** `AudioInterruptions` is a neutral interface over an event channel in
    `MainActivity.kt` and `AppDelegate.swift`. The room closes the microphone on the first
-   event. Playback of our own voice messages is ignored through the gate in item 8.
-10. **Queue controller.** Show a new round at once, even when its version is lower. Call finish
+   event. Playback of our own voice messages is ignored through the gate in item 8, and focus is
+   requested again when the gate is released and before the microphone opens.
+10. **Queue controller.** Compare versions only within one round, so a new round shows at once
+   and an event about a prepared round never replaces the running one. Read the queue again
+   after changing a prepared order. Register `queue.round_prepared`. Call finish
     with one idempotency key per confirmation, reused on retry. Stop calling reset.
 
 ## Design: server
@@ -75,12 +91,16 @@ layout is deleted when its replacement lands.
 1. **Finish.** `POST /sessions/{id}/queue/rounds/{roundId}/finish`. In one transaction it locks
    the session, checks that this round is active and at the expected version, finalizes it
    under the session policy, and starts the lowest prepared round if there is one. A changed
-   or finished round gets `409` and nothing changes.
-2. **Reset.** Compare the version the client already sends. Older apps keep using it.
+   or finished round gets `409` and nothing changes. The role and an active session are
+   checked after the lock (`lockSessionAsManager`). A repeat with the same key returns the
+   current round, and `409` if the key belongs to another round.
+2. **Reset.** Compare the version the client already sends, passed apart from the prepare input. Older apps keep using it.
 3. **Skip requests.** A new request is accepted only while the entry is waiting, under the same
    session and round locks as Start. Start declines a pending request in its transaction, with
    the teacher as the decider, and emits the existing `queue.opt_out_declined`.
-   A request that is already pending or decided still returns its result on retry.
+   The decline is audited after commit, like the other outcomes. A repeat with the same key
+   returns the first result. Without a key, a pending or approved request is returned, and a
+   student whose request was declined may ask again while waiting, as today.
 4. **Prepared round.** The queue state for teachers gains `next_prepared_round`. Preparing a
    round while another runs emits `queue.round_prepared` to teachers only.
 5. **Early finish.** Skipped entries gain `skipped_by_finish` (see [data-model.md](data-model.md)).
@@ -93,7 +113,7 @@ layout is deleted when its replacement lands.
 | 2 | Student view | 1 |
 | 3 | Server: finish, reset check, skip requests, prepared round | The erased-person changes committed on `007-completion` |
 | 4 | Teacher's next step and Manage round | 1, 3 |
-| 5 | Chat, people, and voice messages | 1 |
+| 5 | Chat, people, and voice messages | 1, the phone trial (T040), and the main session's chat changes |
 | 6 | Calls and lost connection | 1, 5 |
 | 7 | Pictures, documents, attack review, merge | All |
 
@@ -104,14 +124,16 @@ The server is released before the app. An older app keeps working with it.
 This branch owns `specs/020-live-circle-room/` and `mobile/lib/features/sessions/`. The main
 session is changing `backend/internal/queue/`, `backend/internal/sessions/`,
 `backend/internal/chat/`, and both canonical contract files. Step 3 starts after those
-changes are committed and merged into this branch.
+changes are committed and merged into this branch. The main session also agreed that this
+branch edits `main.dart`, `router.dart`, the notification, retirement, and calendar screens,
+`core/audio/`, and the two native entry files. The chat screens wait for its message.
 
 ## Risks
 
 | Risk | Answer |
 |---|---|
 | A call is not detected on some phones | Closing when the app is hidden stays. Real phones are tested before the feature is called done (SC-006) |
-| Playing a voice message changes the phone's audio mode and the circle goes silent | Test hearing and reopening the microphone on Android and iPhone before step 5 closes. If it fails, voice messages wait until the person leaves, and Karim decides |
+| Playing a voice message changes the phone's audio mode and the circle goes silent | A throwaway trial on Android and iPhone comes before step 5 (T040). If it fails, voice messages wait until the person leaves, and Karim decides |
 | Splitting the chat breaks the normal chat screen | Its existing tests must pass unchanged |
 | 200% text on a small phone leaves little space | The header may shrink to one line while chat is open; pictures at 320 dp decide |
 | Many tests change at once | All three Flutter test layers change in the same step as the screen |

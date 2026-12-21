@@ -34,7 +34,7 @@ Read from the code on `007-completion` at `130561f` on 2026-12-21. Nothing was r
 
 ## 6. Leaving by a tapped notification
 
-- **Decision:** callers ask the room first. `PopScope` cannot help, because `router.go` replaces the pages without a pop.
+- **Decision:** callers ask the room first. `PopScope` cannot help, because `router.go` replaces the pages without a pop. Record notices use `router.push`, which would leave a dead room underneath, so the room is removed first.
 
 ## 7. Detecting a call
 
@@ -46,17 +46,19 @@ Read from the code on `007-completion` at `130561f` on 2026-12-21. Nothing was r
 - **Why:** LiveKit and flutter_webrtc take audio focus on Android with an empty listener. A phone-state permission is excluded by FR-017.
 - **Not proven:** that our focus request leaves LiveKit's playback alone. The first task of that phase tests it on a phone, and the design changes if it fails.
 - Short notification sounds ask others only to lower their volume. That signal is ignored.
+- `just_audio` and `record` take permanent focus, which ends our own request. It must be made again afterwards.
+- LiveKit already sets the in-communication mode, so that mode alone does not prove an internet call.
 
 ## 8. Voice messages in the room
 
 - **Decision:** an app-wide gate with a default that does nothing, replaced while a room is live.
 - **Rejected:** chat importing the sessions feature, because it would tie the two together.
-- **Risk:** `just_audio` activates its own audio session, which on iPhone falls back to a playback-only mode. The microphone may then fail to reopen.
+- **Risk:** `just_audio` activates its own audio session, which on iPhone falls back to a playback-only mode. The microphone may then fail to reopen. Recording changes the iPhone session as well.
 
 ## 9. New message sign
 
 - **Decision:** open the group chat controller when the room goes live, and count messages from others since the chat was last visible.
-- **Fact:** read receipts exist only for direct messages, so an open group controller marks nothing as read.
+- **Fact:** `GroupChatController.open` and its live updates call `markGroupMessageRead` for every message. Opening it for the sign alone would mark unseen messages as read, so reading must follow visibility.
 
 ## 10. The circle drawing
 

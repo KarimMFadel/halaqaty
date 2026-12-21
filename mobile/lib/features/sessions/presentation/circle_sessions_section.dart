@@ -158,14 +158,13 @@ class _CircleSessionsSectionState extends ConsumerState<CircleSessionsSection> {
       );
       return;
     }
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => SessionRoomScreen(
-          sessionId: created.id,
-          canStart: created.status == 'scheduled',
-          canCorrectAttendance: widget.canCorrectAttendance,
-          isEnded: created.status == 'ended',
-        ),
+    await openSessionRoom(
+      context,
+      SessionRoomScreen(
+        sessionId: created.id,
+        canStart: created.status == 'scheduled',
+        canCorrectAttendance: widget.canCorrectAttendance,
+        isEnded: created.status == 'ended',
       ),
     );
   }
@@ -220,15 +219,14 @@ class _SessionTile extends ConsumerWidget {
                 '$participants'),
         trailing: const Icon(Icons.chevron_right),
         onTap: enabled
-            ? () => Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => SessionRoomScreen(
-                      sessionId: session.id,
-                      canStart: canStart,
-                      canCorrectAttendance: canCorrectAttendance,
-                      isEnded: session.status == 'ended',
-                      startedAt: startedAt,
-                    ),
+            ? () => openSessionRoom(
+                  context,
+                  SessionRoomScreen(
+                    sessionId: session.id,
+                    canStart: canStart,
+                    canCorrectAttendance: canCorrectAttendance,
+                    isEnded: session.status == 'ended',
+                    startedAt: startedAt,
                   ),
                 )
             : null,

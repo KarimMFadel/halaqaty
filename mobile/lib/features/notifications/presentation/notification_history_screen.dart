@@ -242,17 +242,13 @@ class _NotificationHistoryScreenState
               ));
               return;
             }
-            final opening = openNotificationDestination(
-                GoRouter.of(context), item,
-                isInLiveRoom: ref.read(isInLiveRoomProvider)(),
-                invalidate: ref.invalidate);
-            if (opening == NotificationOpening.heldByLiveRoom) {
-              ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                content: Text(isRtl
-                    ? 'يمكنك فتحها بعد الخروج من الجلسة'
-                    : 'You can open it after leaving the session'),
-              ));
+            if (!await leaveLiveRoomForNotice(
+                    ref.read(leaveLiveRoomProvider), item) ||
+                !context.mounted) {
+              return;
             }
+            openNotificationDestination(GoRouter.of(context), item,
+                invalidate: ref.invalidate);
           },
           leading: item.isRead
               ? const SizedBox.shrink()

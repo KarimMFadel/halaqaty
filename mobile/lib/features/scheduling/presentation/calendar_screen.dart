@@ -179,11 +179,15 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
         ));
       return;
     }
-    await _push(SessionRoomScreen(
-      sessionId: sessionId,
-      canCorrectAttendance:
-          item.viewerRole == 'teacher' || item.viewerRole == 'supervisor',
-    ));
+    await openSessionRoom(
+      context,
+      SessionRoomScreen(
+        sessionId: sessionId,
+        canCorrectAttendance:
+            item.viewerRole == 'teacher' || item.viewerRole == 'supervisor',
+      ),
+    );
+    if (mounted) await _reload();
   }
 
   Future<void> _openExcuse(CalendarItem item) => _push(

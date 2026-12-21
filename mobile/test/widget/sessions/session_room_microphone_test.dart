@@ -136,7 +136,9 @@ void main() {
     testWidgets('Back disconnects media', (tester) async {
       await room.enterWithMicrophoneOn(tester);
 
-      await tester.pageBack();
+      await tester.tap(find.byKey(const Key('sessionRoomLeave')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('leaveQuestionLeave')));
       await tester.pumpAndSettle();
 
       expect(find.byType(SessionRoomScreen), findsNothing);

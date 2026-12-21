@@ -8,15 +8,18 @@ run beside its neighbours. Paths under `room/` are in
 
 ## Phase 1: Room shell, entering and leaving (US1, P1)
 
-- [ ] T001 [US1] Widget tests: each of the four entrances opens the room with no main bar, in `mobile/test/widget/sessions/room_entry_test.dart`
-- [ ] T002 [US1] Widget tests: Leave and Back ask once in live and reconnecting, never before joining, after a failed join, or after ending; a teacher who is not the last chooses Stay and no leave request is sent; the last teacher gets the approved question; two requests share one answer; removal shows its reason, in `session_room_leave_test.dart`
-- [ ] T003 [US1] Tests: a tapped push, a tapped notice, and an invitation ask first; Stay opens nothing; a second notice during the question; a notice about this session stays, in `notification_history_screen_test.dart` and a new `mobile/test/widget/notifications/live_room_notice_test.dart`
-- [ ] T004 [US1] Add `openSessionRoom` on the root navigator and use it in all four entrances
-- [ ] T005 [US1] Add `requestLeave()` to the room presence; use it for Leave, Back, `main.dart`, and `notification_destination.dart`
+- [X] T001 [US1] Widget tests: each of the four entrances opens the room with no main bar, in `mobile/test/widget/sessions/room_entry_test.dart`
+- [X] T002 [US1] Widget tests: Leave and Back ask once in live and reconnecting, never before joining, after a failed join, or after ending; a teacher who is not the last chooses Stay and no leave request is sent; the last teacher gets the approved question; two requests share one answer; removal shows its reason, in `session_room_leave_test.dart`
+- [X] T003 [US1] Tests: a tapped push, a tapped notice, and an invitation ask first; Stay opens nothing; a second notice during the question; a notice about this session stays, in `notification_history_screen_test.dart` and a new `mobile/test/widget/notifications/live_room_notice_test.dart`
+- [X] T004 [US1] Add `openSessionRoom` on the root navigator and use it in all four entrances
+- [X] T005 [US1] Add `requestLeave()` to the room presence; use it for Leave, Back, `main.dart`, and `notification_destination.dart`
+- [ ] T005a [US1] Keep the people count fresh: the server sends no event when someone comes or goes, so the room reads the list again when media reports a change, through the neutral media interface
 - [ ] T006 [US1] Build the shell in `room/`: header, view, notice area, and fixed bar in the bottom slot, with a test that a floating message does not cover it. Until phase 5, chat stays a page over the room
 - [ ] T007 [US1] Build the states: not started, joining, join failed, ended with Review attendance, removed (from the media disconnect reason); refresh the role on reconnect and after a `403`
 - [ ] T008 [US1] Move the request-to-speak banner into the notice area, so it never covers the microphone
 - [ ] T009 [US1] Update the shell and room tests in all three layers that assumed the bar or the old buttons: `test/widget_test.dart`, `session_discovery_test.dart`, `calendar_screen_test.dart`, `session_room_start_join_test.dart`, `session_room_reconnect_test.dart`, `circle_retirement_test.dart`, `session_room_microphone_test.dart`, `session_room_chat_entry_test.dart`, `session_room_moderation_test.dart`, `session_room_queue_dialog_test.dart`, `queue_flow_test.dart`, `wave2_sessions_visual_test.dart`, `ux_visual_journey_test.dart`
+
+**Evidence for T001–T005 (2026-12-21):** `session_room_leave_test.dart`, `live_room_notice_test.dart`, `notification_history_screen_test.dart`, and `widget_test.dart` pass with the rest of `flutter test test`. The entry test lives in `widget_test.dart` (main bar covered) and in the four existing entrance tests, not in a separate `room_entry_test.dart`.
 
 **Checkpoint**: a person can enter, stay, and leave. The old queue panels still work inside the shell.
 

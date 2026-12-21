@@ -4,17 +4,31 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:halaqaty_mobile/features/sessions/application/session_room_controller.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/floating_menu_field.dart';
-import 'package:halaqaty_mobile/features/sessions/presentation/last_manager_dialog.dart';
+import 'package:halaqaty_mobile/features/sessions/presentation/room/leave_questions.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/session_ui_labels.dart';
 
 /// The room screens that are open, including covered ones.
 final _openRoomsProvider = Provider<Set<_SessionRoomPresenceState>>((_) => {});
 
-/// Tells whether the person is in a live room, so that nothing else takes them
-/// out of it or hides its requests to speak.
+/// Tells whether the person is in a live room, so that nothing opens a second.
 final isInLiveRoomProvider = Provider<bool Function()>((ref) {
   final openRooms = ref.watch(_openRoomsProvider);
-  return () => openRooms.any((room) => room.widget.controller.isInLiveSession);
+  return () => openRooms.any((room) => room._isLive);
+});
+
+/// Asks to leave the live room, if there is one, before something else takes
+/// its place. Returns whether the way is clear. A room of [aboutSessionId]
+/// stays without a question, because the person is already where they want.
+final leaveLiveRoomProvider =
+    Provider<Future<bool> Function({String? aboutSessionId})>((ref) {
+  final openRooms = ref.watch(_openRoomsProvider);
+  return ({aboutSessionId}) async {
+    for (final room in openRooms.where((room) => room._isLive).toList()) {
+      if (room.widget.sessionId == aboutSessionId) return false;
+      if (!await room.requestLeave()) return false;
+    }
+    return true;
+  };
 });
 
 /// Ties live audio to the room being on screen (XF-005): going back or losing
@@ -25,17 +39,20 @@ class SessionRoomPresence extends ConsumerStatefulWidget {
     super.key,
     required this.sessionId,
     required this.controller,
-    required this.managesRoom,
+    required this.asksBeforeLeaving,
     required this.child,
   });
 
   final String sessionId;
   final SessionRoomController controller;
 
-  /// Whether this person runs the open room, so going back first checks if
-  /// they would leave it without a teacher or supervisor.
-  final bool managesRoom;
+  final bool asksBeforeLeaving;
   final Widget child;
+
+  /// Leaves the room around [context], after asking when it is open.
+  static Future<bool> requestLeave(BuildContext context) => context
+      .findAncestorStateOfType<_SessionRoomPresenceState>()!
+      .requestLeave();
 
   @override
   ConsumerState<SessionRoomPresence> createState() =>
@@ -44,6 +61,9 @@ class SessionRoomPresence extends ConsumerStatefulWidget {
 
 class _SessionRoomPresenceState extends ConsumerState<SessionRoomPresence> {
   bool _wasPopped = false;
+
+  /// The request being answered, shared by Leave, Back and a tapped notice.
+  Future<bool>? _leaving;
   late final AppLifecycleListener _lifecycle;
   late final Set<_SessionRoomPresenceState> _openRooms;
 
@@ -80,11 +100,11 @@ class _SessionRoomPresenceState extends ConsumerState<SessionRoomPresence> {
 
   @override
   Widget build(BuildContext context) => PopScope(
-        canPop: !widget.managesRoom,
+        canPop: !widget.asksBeforeLeaving,
         onPopInvokedWithResult: (didPop, _) {
           if (!didPop) {
             if (FloatingMenuField.takesBack) return;
-            unawaited(_checkThenPop());
+            unawaited(requestLeave());
             return;
           }
           _wasPopped = true;
@@ -93,10 +113,25 @@ class _SessionRoomPresenceState extends ConsumerState<SessionRoomPresence> {
         child: widget.child,
       );
 
-  Future<void> _checkThenPop() async {
-    final mayLeave = await confirmManagerLeaving(
-        context, widget.sessionId, widget.controller);
-    if (mayLeave && mounted) Navigator.of(context).pop();
+  bool get _isLive =>
+      widget.controller.isInLiveSession || widget.controller.asksBeforeLeaving;
+
+  /// Asks when the room is open, then closes it with whatever covers it.
+  /// Returns whether the room is gone.
+  Future<bool> requestLeave() =>
+      _leaving ??= _leave().whenComplete(() => _leaving = null);
+
+  Future<bool> _leave() async {
+    if (widget.controller.asksBeforeLeaving &&
+        !await confirmLeaving(context, widget.sessionId, widget.controller)) {
+      return false;
+    }
+    if (!mounted) return true;
+    final room = ModalRoute.of(context);
+    Navigator.of(context)
+      ..popUntil((route) => route == room)
+      ..pop();
+    return true;
   }
 }
 

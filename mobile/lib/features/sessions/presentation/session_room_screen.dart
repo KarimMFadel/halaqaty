@@ -14,7 +14,7 @@ import 'package:halaqaty_mobile/features/sessions/application/session_room_contr
 import 'package:halaqaty_mobile/features/sessions/data/queue_api_client.dart';
 import 'package:halaqaty_mobile/features/sessions/domain/session_models.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/floating_menu_field.dart';
-import 'package:halaqaty_mobile/features/sessions/presentation/last_manager_dialog.dart';
+import 'package:halaqaty_mobile/features/sessions/presentation/room/leave_questions.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/queue/queue_manager_panel.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/queue/queue_student_panel.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/queue/queue_grading_panel.dart';
@@ -24,6 +24,11 @@ import 'package:halaqaty_mobile/features/sessions/presentation/room_dialog.dart'
 import 'package:halaqaty_mobile/features/sessions/presentation/session_room_presence.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/session_ui_labels.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/speak_request_banner.dart';
+
+/// Opens [room] over the whole app, so that no main bar shows (F-020 FR-001).
+Future<void> openSessionRoom(BuildContext context, SessionRoomScreen room) =>
+    Navigator.of(context, rootNavigator: true)
+        .push(MaterialPageRoute<void>(builder: (_) => room));
 
 class SessionRoomScreen extends ConsumerWidget {
   const SessionRoomScreen(
@@ -45,15 +50,17 @@ class SessionRoomScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final controller =
         ref.watch(sessionRoomControllerProvider(sessionId).notifier);
-    final managesRoom = ref.watch(
-        sessionRoomControllerProvider(sessionId).select(_managesOpenRoom));
+    final asksBeforeLeaving = ref.watch(sessionRoomControllerProvider(sessionId)
+        .select((state) => state.asksBeforeLeaving));
     return SessionRoomPresence(
       sessionId: sessionId,
       controller: controller,
-      managesRoom: managesRoom,
+      asksBeforeLeaving: asksBeforeLeaving,
       child: SpeakRequestHost(
         sessionId: sessionId,
-        child: _buildRoom(context, ref, controller),
+        // Under the presence, which the Leave buttons look up.
+        child: Consumer(
+            builder: (context, ref, _) => _buildRoom(context, ref, controller)),
       ),
     );
   }
@@ -84,6 +91,17 @@ class SessionRoomScreen extends ConsumerWidget {
     return Scaffold(
       appBar: AppBar(
         title: Text(rtl ? SessionUiLabels.title : 'Live session'),
+        automaticallyImplyLeading: !state.asksBeforeLeaving,
+        actions: [
+          if (state.asksBeforeLeaving)
+            TextButton(
+              key: const Key('sessionRoomLeave'),
+              onPressed: state.isDeparting
+                  ? null
+                  : () => SessionRoomPresence.requestLeave(context),
+              child: Text(SessionUiLabels.leaveAction(rtl)),
+            ),
+        ],
         bottom: state.isDeparting
             ? PreferredSize(
                 preferredSize: const Size.fromHeight(4),
@@ -124,14 +142,8 @@ class SessionRoomScreen extends ConsumerWidget {
                               state: displayState,
                               rtl: rtl,
                               onRetry: controller.retry,
-                              onLeave: () async {
-                                if (_managesOpenRoom(state) &&
-                                    !await confirmManagerLeaving(
-                                        context, sessionId, controller)) {
-                                  return;
-                                }
-                                await controller.leave();
-                              },
+                              onLeave: () =>
+                                  SessionRoomPresence.requestLeave(context),
                             ),
                             if (state.status == SessionRoomStatus.connected &&
                                 circleId != null)
@@ -510,14 +522,7 @@ class SessionRoomScreen extends ConsumerWidget {
                                 onPressed: state.isDeparting
                                     ? null
                                     : () => confirmEndingSession(
-                                        context,
-                                        sessionId,
-                                        controller,
-                                        state.participants
-                                            .where((p) =>
-                                                p.isCurrentlyPresent &&
-                                                p.role == CircleRole.student)
-                                            .length),
+                                        context, sessionId, controller),
                                 style: FilledButton.styleFrom(
                                   backgroundColor: Theme.of(context)
                                       .colorScheme
@@ -622,11 +627,13 @@ class _RoomStatusSection extends StatelessWidget {
                     onPressed: onRetry,
                     child: Text(rtl ? SessionUiLabels.retry : 'Retry'),
                   ),
-                FilledButton(
-                  key: const Key('sessionRoomLeave'),
-                  onPressed: state.isDeparting ? null : onLeave,
-                  child: Text(rtl ? SessionUiLabels.leave : 'Leave'),
-                ),
+                // While the room asks before leaving, its header has Leave.
+                if (!state.asksBeforeLeaving)
+                  FilledButton(
+                    key: const Key('sessionRoomLeave'),
+                    onPressed: onLeave,
+                    child: Text(SessionUiLabels.leaveAction(rtl)),
+                  ),
               ],
             ),
           ],
@@ -679,14 +686,6 @@ QueueEntry? queueGradingEntry(QueueState? queue, String? currentUserId) {
   }
   return null;
 }
-
-/// Whether this person is a teacher or supervisor inside the room, including
-/// while reconnecting, so that leaving first checks who would stay.
-bool _managesOpenRoom(SessionRoomState state) =>
-    state.isModerator &&
-    (_showRoomControls(state) ||
-        (state.status == SessionRoomStatus.loading &&
-            state.connection != null));
 
 bool _showRoomControls(SessionRoomState state) =>
     state.status == SessionRoomStatus.connected ||

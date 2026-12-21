@@ -8,37 +8,24 @@ import 'package:halaqaty_mobile/features/profile/application/account_closure_con
 import 'package:halaqaty_mobile/features/profile/presentation/account_closure_screen.dart';
 import 'package:halaqaty_mobile/features/progress/presentation/progress_routes.dart';
 
-/// What happened to a tapped notification.
-enum NotificationOpening {
-  opened,
-
-  /// Kept closed so that it does not cover a live room.
-  heldByLiveRoom,
-
-  /// It has no screen, so the caller chooses where to go.
-  noDestination,
-}
-
 /// Opens the screen [notification] is about.
 ///
 /// The target screen loads its content through the normal API, which checks
 /// access again. [invalidate] drops what an open screen loaded before the
-/// notice, so that the target does not show it.
-NotificationOpening openNotificationDestination(
+/// notice, so that the target does not show it. The caller first leaves a live
+/// room through [leaveLiveRoomForNotice]. Returns false when the notice has no
+/// screen, so the caller chooses where to go.
+bool openNotificationDestination(
   GoRouter router,
   NotificationItem notification, {
-  required bool isInLiveRoom,
   required void Function(ProviderOrFamily provider) invalidate,
 }) {
   if (notification.type == 'circle_invitation') {
     router.go('/my-invitations');
-    return NotificationOpening.opened;
+    return true;
   }
   final path = _recordPath(notification);
-  if (path == null) return NotificationOpening.noDestination;
-  // Covering a live room would close its microphone and hide a request to
-  // speak until it expires. The notice stays in the notification list.
-  if (isInLiveRoom) return NotificationOpening.heldByLiveRoom;
+  if (path == null) return false;
   switch (notification.type) {
     case 'ownership_transfer_requested':
       invalidate(myOwnershipTransfersProvider);
@@ -48,7 +35,17 @@ NotificationOpening openNotificationDestination(
   // Pushed, so Back returns to the notification list or whatever the push
   // notice interrupted.
   router.push(path);
-  return NotificationOpening.opened;
+  return true;
+}
+
+/// Asks to leave a live room before a tapped notice opens anything. Returns
+/// false when the person stays, also because the notice is about that session.
+Future<bool> leaveLiveRoomForNotice(
+    Future<bool> Function({String? aboutSessionId}) leaveLiveRoom,
+    NotificationItem? notification) {
+  final source = notification?.source;
+  return leaveLiveRoom(
+      aboutSessionId: source?.type == 'session' ? source?.id : null);
 }
 
 /// Where the one record named by [notification] is shown.

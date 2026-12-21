@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:halaqaty_mobile/core/quran/recitation_range.dart';
+import 'package:halaqaty_mobile/features/circles/data/circle_api_client.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 import 'package:halaqaty_mobile/features/sessions/application/media_session.dart';
 import 'package:halaqaty_mobile/features/sessions/application/media_session_provider.dart';
@@ -72,6 +73,15 @@ class SessionRoomState {
 
   /// Whether leaving or ending is waiting for the server.
   final bool isDeparting;
+
+  /// See [SessionRoomController.asksBeforeLeaving].
+  bool get asksBeforeLeaving =>
+      connection != null &&
+      switch (status) {
+        SessionRoomStatus.connected || SessionRoomStatus.loading => true,
+        SessionRoomStatus.error => recovery == SessionRoomRecovery.retryable,
+        SessionRoomStatus.idle || SessionRoomStatus.ended => false,
+      };
 
   SessionRoomState copyWith(
           {SessionRoomStatus? status,
@@ -189,9 +199,59 @@ class SessionRoomController extends StateNotifier<SessionRoomState> {
     await _connect(liveSessionId, false);
   }
 
+  /// Whether leaving asks first: the person is in the room, also while it
+  /// reconnects. Entering for the first time, a failed entry, a removal and an
+  /// ended session do not.
+  bool get asksBeforeLeaving => state.asksBeforeLeaving;
+
+  bool get isModerator => state.isModerator;
+
+  int get presentStudents => state.participants
+      .where((p) => p.isCurrentlyPresent && p.role == CircleRole.student)
+      .length;
+
   /// How many people would stay without a teacher or supervisor if this person
-  /// left now, or null when they can simply leave. The server decides from
-  /// fresh data; a failure, a slow answer or a second tap never blocks leaving.
+  /// left now, or null when they are not known to be the last one. Reads the
+  /// current list, because nothing announces who came and went, and changes
+  /// nothing on the server.
+  Future<int?> othersIfLastManager() async {
+    final liveSessionId = _liveSessionId;
+    if (liveSessionId == null || !state.isModerator || state.isDeparting) {
+      return null;
+    }
+    state = state.copyWith(isDeparting: true);
+    try {
+      final participants =
+          await _loadParticipants(liveSessionId).timeout(departureWait);
+      if (mounted && _liveSessionId == liveSessionId) {
+        state = state.copyWith(participants: participants);
+      }
+    } catch (error) {
+      debugPrint('Reading who is present failed: ${error.runtimeType}');
+    }
+    if (!mounted) return null;
+    state = state.copyWith(isDeparting: false);
+    _applyMediaConnection();
+    final present = state.participants.where((p) => p.isCurrentlyPresent);
+    final others = present.where((p) => p.userId != state.currentUserId);
+    final isKnownPresent = others.length < present.length;
+    final hasOtherManager = others.any((p) => p.role != CircleRole.student);
+    return isKnownPresent && !hasOtherManager ? others.length : null;
+  }
+
+  Future<List<SessionParticipant>> _loadParticipants(
+      String liveSessionId) async {
+    final credentials = await _credentials();
+    return _api.participants(
+        token: credentials.token,
+        sessionId: credentials.sessionId,
+        liveSessionId: liveSessionId);
+  }
+
+  /// Tells the server this person is leaving, after they said yes. Returns how
+  /// many would stay without a teacher or supervisor if that makes them the
+  /// last one after all, or null when they have left. A failure, a slow answer
+  /// or a second tap never blocks leaving.
   Future<int?> othersLeftWithoutManager() async {
     final liveSessionId = _liveSessionId;
     if (liveSessionId == null || state.isDeparting) return null;

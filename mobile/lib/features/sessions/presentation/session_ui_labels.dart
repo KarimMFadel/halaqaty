@@ -132,6 +132,14 @@ class SessionUiLabels {
         : '$request. Your microphone is on.';
   }
 
+  static String leaveAction(bool rtl) => rtl ? leave : 'Leave';
+  static String leaveQuestion(bool rtl) =>
+      rtl ? 'هل تريد مغادرة الجلسة؟' : 'Leave the session?';
+  static String stayInCircle(bool rtl) =>
+      rtl ? 'البقاء في الحلقة' : 'Stay in the circle';
+  static String leaveSession(bool rtl) =>
+      rtl ? 'مغادرة الجلسة' : 'Leave the session';
+
   static String lastManagerTitle(bool rtl) =>
       rtl ? 'أنت آخر مسؤول في الجلسة' : 'You are the last one in charge';
 

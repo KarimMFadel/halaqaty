@@ -1,0 +1,170 @@
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:halaqaty_mobile/features/auth/data/auth_api_client.dart';
+import 'package:halaqaty_mobile/features/progress/data/progress_api_client.dart';
+import 'package:halaqaty_mobile/features/sessions/application/queue_controller.dart';
+import 'package:halaqaty_mobile/features/sessions/application/session_room_controller.dart';
+import 'package:halaqaty_mobile/features/sessions/data/queue_api_client.dart';
+import 'package:halaqaty_mobile/features/sessions/data/realtime_session_client.dart';
+import 'package:halaqaty_mobile/features/sessions/data/session_api_client.dart';
+import 'package:halaqaty_mobile/features/sessions/presentation/room_dialog.dart';
+import 'package:halaqaty_mobile/features/sessions/presentation/session_room_screen.dart';
+import 'package:integration_test/integration_test.dart';
+
+import '../test/helpers/fake_session_media.dart';
+import '../test/helpers/floating_menu.dart';
+import '../test/helpers/halaqaty_test_app.dart';
+import '../test/widget/progress/progress_test_app.dart';
+import 'helpers/real_live_session.dart';
+
+/// Runs the heart of the product against a real server. The teacher only uses
+/// the screen, so the app's own controllers choose every request. On the phones
+/// of 2026-12-21 this failed twice: a session with no round looked broken, and
+/// the server refused to start or skip a turn.
+void main() {
+  IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+
+  testWidgets('a teacher runs a round, and the student sees it in progress',
+      (tester) async {
+    final session = await RealLiveSession.create(
+        'ROUND', ['STUDENT', 'SECOND_STUDENT'], Platform.environment);
+    if (session == null) {
+      markTestSkipped('ROUND_* accounts are missing; see the runbook.');
+      return;
+    }
+    final realtime = WebSocketRealtimeSessionClient(session.dio);
+    addTearDown(realtime.dispose);
+    final queue = QueueController(
+      QueueApiClient(session.dio),
+      () async => session.teacher.credentials,
+      realtime: realtime,
+      isManager: true,
+    );
+    final room = SessionRoomController(
+      SessionApiClient(session.dio),
+      () async => session.teacher.credentials,
+      FakeMicrophoneMedia(),
+      realtime: realtime,
+      isModerator: true,
+      queue: queue,
+      currentUserId: session.teacher.userId,
+    );
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        dioProvider.overrideWithValue(session.dio),
+        sessionRoomControllerProvider(session.id).overrideWith((_) => room),
+        queueControllerProvider(session.id).overrideWith((_) => queue),
+      ],
+      child: HalaqatyTestApp(
+          home: SessionRoomScreen(sessionId: session.id, canStart: true)),
+    ));
+
+    Future<void> tap(Finder target) async {
+      await tester.ensureVisible(target);
+      await tester.pumpAndSettle();
+      await tester.tap(target);
+      await tester.pumpAndSettle();
+    }
+
+    Finder inDialog(Finder target) =>
+        find.descendant(of: find.byType(RoomDialog), matching: target);
+
+    /// The status the screen shows for the turn being run now.
+    String? statusOf(String entryId) => queue.state.queue?.entries
+        .where((entry) => entry.id == entryId)
+        .firstOrNull
+        ?.status;
+
+    // A session with no round is a normal, empty queue.
+    await tap(find.text('Start session'));
+    await _pumpUntil(tester, find.text('No recitation round'));
+    expect(find.text('Unable to update queue'), findsNothing);
+
+    for (final student in session.students) {
+      await session.join(student);
+    }
+    await tap(find.bySemanticsLabel('Prepare round'));
+    await chooseInMenu(tester, 'Surah', '78. An-Naba');
+    await tap(find.byKey(const Key('rangeEndsElsewhere')));
+    await chooseInOpenMenu(tester, '114. An-Nas');
+    await tap(inDialog(find.text('Grading required')));
+    await tap(find.bySemanticsLabel('Confirm'));
+    await _pumpUntil(
+        tester, visibleText('Round 1 · Revision · An-Naba 1 – An-Nas 6'));
+
+    // First turn: recite less than the round, grade, then correct the grade.
+    await tap(find.bySemanticsLabel('Select next'));
+    await _pumpUntil(tester, find.textContaining('Current recitation turn'));
+    final first = queue.state.queue!.selectedEntryId!;
+    await tap(find.bySemanticsLabel('Start recitation'));
+    await _pumpUntil(tester, find.text('Reciting'));
+    await tap(find.bySemanticsLabel('Complete turn'));
+    await tap(inDialog(find.byKey(const Key('recitedRangeEdit'))));
+    await tap(menuField('To Surah'));
+    await chooseInOpenMenu(tester, '79. An-Naziat');
+    await chooseInOpenMenu(tester, '20');
+    await tap(inDialog(find.text('Good')));
+    await tester.enterText(inDialog(find.byType(TextField)), 'Slow down');
+    await tap(inDialog(find.text('Save')));
+    await _pumpUntil(tester, find.byTooltip('Correct grade'));
+    expect(statusOf(first), 'completed');
+
+    await tap(find.byTooltip('Correct grade'));
+    await tap(inDialog(find.text('Excellent')));
+    await tap(inDialog(find.text('Save')));
+    await _pumpUntil(tester, find.bySemanticsLabel('Grade Excellent'));
+
+    // Second turn: skipped.
+    await tap(find.bySemanticsLabel('Select next'));
+    await _pumpUntil(tester, find.textContaining('Current recitation turn'));
+    final second = queue.state.queue!.selectedEntryId!;
+    expect(second, isNot(first));
+    await tap(find.bySemanticsLabel('Skip turn'));
+    await _pumpUntil(tester, find.text('Skipped'));
+    expect(statusOf(second), 'skipped');
+    expect(find.text('Unable to update queue'), findsNothing);
+
+    final reciterId = queue.state.queue!.entries
+        .firstWhere((entry) => entry.id == first)
+        .studentId;
+    await tap(find.byKey(const Key('sessionRoomEndSession')));
+    await _pumpUntil(tester, find.text('Session ended'));
+
+    // Each student's own history: the corrected grade, and nothing skipped.
+    final progress = ProgressApiClient(session.dio);
+    final scope =
+        (studentId: null, circleId: session.circleId, allCircles: false);
+    for (final student in session.students) {
+      final history = await progress.sessions(student.credentials, scope,
+          practicedOnly: false);
+      final recitations = history.content.single.recitations;
+      if (student.userId != reciterId) {
+        expect(recitations, isEmpty);
+        continue;
+      }
+      final recitation = recitations.single;
+      expect(
+        (
+          recitation.surahId,
+          recitation.fromAyah,
+          recitation.toSurahNameTransliterated,
+          recitation.toAyah,
+          recitation.grade,
+          recitation.notes,
+        ),
+        (78, 1, 'An-Naziat', 20, 'excellent', 'Slow down'),
+      );
+    }
+  });
+}
+
+Future<void> _pumpUntil(WidgetTester tester, Finder target) async {
+  final deadline = DateTime.now().add(const Duration(seconds: 15));
+  while (target.evaluate().isEmpty && DateTime.now().isBefore(deadline)) {
+    await tester.pump(const Duration(milliseconds: 100));
+  }
+  expect(target, findsWidgets);
+}

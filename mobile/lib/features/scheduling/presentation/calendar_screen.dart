@@ -64,7 +64,6 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        titleSpacing: 0,
         title: Text(rtl ? 'التقويم' : 'Calendar'),
         actions: hasOwnRow ? null : months,
       ),

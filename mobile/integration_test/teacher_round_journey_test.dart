@@ -131,6 +131,8 @@ void main() {
         .firstWhere((entry) => entry.id == first)
         .studentId;
     await tap(find.byKey(const Key('sessionRoomEndSession')));
+    await _pumpUntil(tester, find.byKey(const Key('endSessionConfirm')));
+    await tap(find.byKey(const Key('endSessionConfirm')));
     await _pumpUntil(tester, find.text('Session ended'));
 
     // Each student's own history: the corrected grade, and nothing skipped.

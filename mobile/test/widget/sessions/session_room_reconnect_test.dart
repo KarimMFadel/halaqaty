@@ -195,6 +195,8 @@ void main() {
     await _pumpAsync(tester);
     await tester.tap(find.text(SessionUiLabels.endSession));
     await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('endSessionConfirm')));
+    await tester.pumpAndSettle();
 
     expect(find.text(SessionUiLabels.sessionEnded), findsOneWidget);
   });

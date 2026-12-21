@@ -117,6 +117,8 @@ A pending row is **valid** only while all of these hold: `expires_at` is in the 
 | `idempotency_key` columns | Kept. The app fills them with random or time-based values, never with text |
 | Other people's notifications | Kept for their normal 30 days. Checked by T126: every title and body is fixed text with no name |
 
+After erasure, with or without `keep_name`, nobody can add text about the person: a queue note that differs from the stored one is refused with `409`, and an attendance correction, which always needs a reason, with `404`. Both lock the account `FOR KEY SHARE` first, so they wait for an erasure in progress. Grades without a note stay possible.
+
 T126 also checked the logs. Log and audit fields hold IDs, fixed codes, and routes without the query string, so a search text or an email never reaches them. `TestErasureInventory_CoversEveryColumn` in `backend/internal/auth/` fails when a table or column has no rule here.
 
 ### Triggers and constraints

@@ -255,6 +255,9 @@ func (r *Repository) correctAttendanceOnce(ctx context.Context, command Correcti
 	if !errors.Is(err, pgx.ErrNoRows) {
 		return Record{}, fmt.Errorf("load attendance correction retry: %w", err)
 	}
+	if err := requireStudentNotErased(ctx, tx, command.UserID); err != nil {
+		return Record{}, err
+	}
 	var previous string
 	err = tx.QueryRow(ctx, lockEffectiveAttendanceQuery, command.SessionID, command.UserID).Scan(&previous)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -281,6 +284,21 @@ func (r *Repository) correctAttendanceOnce(ctx context.Context, command Correcti
 		return Record{}, fmt.Errorf("commit attendance correction: %w", err)
 	}
 	return record, nil
+}
+
+// requireStudentNotErased refuses a correction about an erased person, because
+// every correction stores a reason about them (FR-045, FR-055). It locks the
+// account before the attendance row, in the same order as the erasure.
+func requireStudentNotErased(ctx context.Context, tx pgx.Tx, studentID string) error {
+	var erased bool
+	err := tx.QueryRow(ctx, lockCorrectedStudentQuery, studentID).Scan(&erased)
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && erased) {
+		return ErrAttendanceNotFound
+	}
+	if err != nil {
+		return fmt.Errorf("lock corrected student: %w", err)
+	}
+	return nil
 }
 
 type attendanceRowScanner interface{ Scan(...any) error }

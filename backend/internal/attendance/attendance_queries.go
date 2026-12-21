@@ -135,6 +135,15 @@ INSERT INTO schedule_request_replays (actor_id, idempotency_key, command_fingerp
 VALUES ($1::uuid, $2, $3, 200, $4::uuid)
 `
 
+// lockCorrectedStudentQuery makes the correction wait for an erasure in progress,
+// which holds the account FOR UPDATE, and makes later erasures wait for it.
+const lockCorrectedStudentQuery = `
+SELECT erased_at IS NOT NULL
+FROM users
+WHERE id = $1::uuid
+FOR KEY SHARE
+`
+
 const lockEffectiveAttendanceQuery = `
 SELECT effective_status FROM session_attendance
 WHERE session_id = $1::uuid AND user_id = $2::uuid AND finalized_at IS NOT NULL

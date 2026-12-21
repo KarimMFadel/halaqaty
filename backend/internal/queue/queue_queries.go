@@ -669,6 +669,15 @@ WHERE session_id = $1::uuid AND lifecycle = 'prepared'
 ORDER BY round_number
 LIMIT 1`
 
+// lockEntryStudentQuery makes the caller wait for an erasure in progress, which
+// holds the account FOR UPDATE, and makes later erasures wait for the caller.
+const lockEntryStudentQuery = `
+SELECT u.erased_at IS NOT NULL
+FROM recitation_queue_entries e
+JOIN users u ON u.id = e.student_id
+WHERE e.id = $1::uuid
+FOR KEY SHARE OF u`
+
 // findProfileDisplayNamesQuery returns no row for an erased person, and an empty
 // name for an account without a profile.
 var findProfileDisplayNamesQuery = `

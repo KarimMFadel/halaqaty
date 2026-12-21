@@ -284,6 +284,17 @@ func (t *Tx) LockEntry(ctx context.Context, entryID string) (QueueEntry, error) 
 	return entry, nil
 }
 
+// lockEntryStudent locks the account of the entry's student against erasure and
+// reports whether it is already erased. Like the erasure, callers lock the
+// account before its queue rows.
+func (t *Tx) lockEntryStudent(ctx context.Context, entryID string) (bool, error) {
+	var erased bool
+	if err := t.tx.QueryRow(ctx, lockEntryStudentQuery, entryID).Scan(&erased); err != nil {
+		return false, fmt.Errorf("lock queue entry student: %w", err)
+	}
+	return erased, nil
+}
+
 // SetRoundSelection replaces the selected entry with an optimistic version guard.
 func (t *Tx) SetRoundSelection(ctx context.Context, roundID string, entryID *string, expectedVersion int64) (Round, error) {
 	round, err := scanRound(t.tx.QueryRow(ctx, updateRoundSelectionQuery, roundID, stringOrNil(entryID), expectedVersion))

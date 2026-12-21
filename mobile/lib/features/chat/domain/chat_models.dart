@@ -161,6 +161,8 @@ class ChatMessage {
   final String? replyToId;
   final ChatReplyPreviewProjection? replyPreview;
   final DateTime? pinnedAt;
+
+  /// Null on a pinned message when the person who pinned it was erased.
   final String? pinnedBy;
   final DateTime? deletedAt;
   final List<ChatReadReceipt> readReceipts;
@@ -205,11 +207,12 @@ class ChatReadReceipt {
 
   factory ChatReadReceipt.fromJson(Map<String, dynamic> json) =>
       ChatReadReceipt(
-        readerId: json[ChatJsonKeys.readerId] as String,
+        readerId: json[ChatJsonKeys.readerId] as String?,
         readAt: DateTime.parse(json[ChatJsonKeys.readAt] as String),
       );
 
-  final String readerId;
+  /// Null for an erased person whose name was not kept.
+  final String? readerId;
   final DateTime readAt;
 }
 

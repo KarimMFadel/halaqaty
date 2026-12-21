@@ -42,6 +42,49 @@ void main() {
     expect(event, isA<ChatMessageDeletedEvent>());
     expect(decoder.decode(frame), isNull);
   });
+  group('an erased person has no ID (FR-056)', () {
+    test('chat.message_read keeps the read fact without a reader', () {
+      final event = ChatRealtimeEventDecoder(null).decode(_frame(
+        type: ChatRealtimeTypes.messageRead,
+        eventId: 'read-1',
+        payload: {
+          'message_id': 'm1',
+          'reader_id': null,
+          'read_at': '2026-09-03T12:01:00Z',
+        },
+      ));
+
+      expect(event, isA<ChatMessageReadEvent>());
+      expect((event as ChatMessageReadEvent).readerId, isNull);
+    });
+
+    test('a private chat.message to an erased person still decodes', () {
+      final event = ChatRealtimeEventDecoder(null).decode(_frame(
+        type: ChatRealtimeTypes.message,
+        eventId: 'dm-1',
+        payload: {..._messagePayload(), 'circle_id': null, 'dm_peer_id': null},
+      ));
+
+      expect(event, isA<ChatMessageEvent>());
+      expect((event as ChatMessageEvent).message.dmPeerId, isNull);
+    });
+
+    test('chat.message_deleted with no circle and no peer still decodes', () {
+      final event = ChatRealtimeEventDecoder(null).decode(_frame(
+        type: ChatRealtimeTypes.messageDeleted,
+        eventId: 'deleted-1',
+        payload: {
+          'message_id': 'm1',
+          'circle_id': null,
+          'dm_peer_id': null,
+          'deleted_at': '2026-09-15T10:00:00Z',
+        },
+      ));
+
+      expect(event, isA<ChatMessageDeletedEvent>());
+    });
+  });
+
   test('decodes chat.message into a ChatMessageEvent for this circle', () {
     final decoder = ChatRealtimeEventDecoder(_circleId);
 

@@ -8,6 +8,7 @@ const (
 const (
 	routeAuthRegister       = "POST /api/v1/auth/register"
 	routeAuthSessions       = "POST /api/v1/auth/sessions"
+	routeAuthReactivation   = "POST /api/v1/auth/reactivation"
 	routeAuthLogout         = "POST /api/v1/auth/logout"
 	routeAuthMeGet          = "GET /api/v1/auth/me"
 	routeAuthMePut          = "PUT /api/v1/auth/me"

@@ -278,10 +278,10 @@ func (h *Handler) Register(w http.ResponseWriter, r *http.Request) {
 		Email:             principal.Email,
 		DisplayName:       displayName,
 		PreferredLanguage: language,
+		AuthTime:          principal.AuthTime,
 	})
 	if err != nil {
-		if errors.Is(err, ErrAccountDeleted) {
-			phttp.WriteError(w, httpconst.ErrorCodeUnauthorized, httpconst.ErrorMessageUnauthorized, http.StatusUnauthorized)
+		if writeClosedAccountAnswer(w, err) {
 			return
 		}
 		if errors.Is(err, ErrDuplicateEmail) {
@@ -299,8 +299,8 @@ func (h *Handler) Register(w http.ResponseWriter, r *http.Request) {
 	phttp.WriteJSON(w, status, result.Response)
 }
 
-// CreateSession handles POST /auth/sessions behind RequireBearer; the
-// principal already carries the resolved local user ID.
+// CreateSession handles POST /auth/sessions behind RequireVerifiedFirebase. It
+// finds the account itself, because a closed account may be restored.
 func (h *Handler) CreateSession(w http.ResponseWriter, r *http.Request) {
 	if h == nil || h.service == nil {
 		phttp.WriteError(w, httpconst.ErrorCodeInternalServerError, httpconst.ErrorMessageAuthHandlerNotConfigured, http.StatusInternalServerError)
@@ -308,7 +308,7 @@ func (h *Handler) CreateSession(w http.ResponseWriter, r *http.Request) {
 	}
 
 	principal, ok := CurrentPrincipal(r.Context())
-	if !ok || principal.UserID == "" {
+	if !ok || principal.FirebaseUID == "" {
 		phttp.WriteError(w, httpconst.ErrorCodeUnauthorized, httpconst.ErrorMessageUnauthorized, http.StatusUnauthorized)
 		return
 	}
@@ -317,28 +317,92 @@ func (h *Handler) CreateSession(w http.ResponseWriter, r *http.Request) {
 	if !phttp.DecodeJSONBody(w, r, &req) {
 		return
 	}
-
-	var deviceName *string
-	if trimmed := strings.TrimSpace(req.DeviceName); trimmed != "" {
-		if utf8.RuneCountInString(trimmed) > deviceNameMaxLen {
-			phttp.WriteValidationError(w, httpconst.ErrorMessageValidationFailed, map[string]string{
-				httpconst.FieldDeviceName: httpconst.ErrorMessageDeviceNameTooLong,
-			})
-			return
-		}
-		deviceName = &trimmed
+	deviceName, ok := validDeviceName(w, req.DeviceName)
+	if !ok {
+		return
 	}
 
-	response, err := h.service.CreateSession(r.Context(), principal.UserID, deviceName)
+	response, err := h.service.SignIn(r.Context(), principal.FirebaseUID, principal.AuthTime, deviceName, false)
 	if err != nil {
-		if errors.Is(err, ErrAccountDeleted) {
-			phttp.WriteError(w, httpconst.ErrorCodeUnauthorized, httpconst.ErrorMessageUnauthorized, http.StatusUnauthorized)
-			return
+		if !writeClosedAccountAnswer(w, err) {
+			phttp.WriteError(w, httpconst.ErrorCodeInternalServerError, httpconst.ErrorMessageInternalServerError, http.StatusInternalServerError)
 		}
-		phttp.WriteError(w, httpconst.ErrorCodeInternalServerError, httpconst.ErrorMessageInternalServerError, http.StatusInternalServerError)
 		return
 	}
 	phttp.WriteJSON(w, http.StatusOK, response)
+}
+
+// Reactivate handles POST /auth/reactivation: it cancels a pending deletion
+// after the person confirms it, and starts a session.
+func (h *Handler) Reactivate(w http.ResponseWriter, r *http.Request) {
+	if h == nil || h.service == nil {
+		phttp.WriteError(w, httpconst.ErrorCodeInternalServerError, httpconst.ErrorMessageAuthHandlerNotConfigured, http.StatusInternalServerError)
+		return
+	}
+	principal, ok := CurrentPrincipal(r.Context())
+	if !ok || principal.FirebaseUID == "" {
+		phttp.WriteError(w, httpconst.ErrorCodeUnauthorized, httpconst.ErrorMessageUnauthorized, http.StatusUnauthorized)
+		return
+	}
+	var req struct {
+		Confirm    bool   `json:"confirm"`
+		DeviceName string `json:"device_name"`
+	}
+	if !phttp.DecodeJSONBody(w, r, &req) || !confirmAccountDeletion(w, req.Confirm) {
+		return
+	}
+	deviceName, ok := validDeviceName(w, req.DeviceName)
+	if !ok {
+		return
+	}
+
+	response, err := h.service.SignIn(r.Context(), principal.FirebaseUID, principal.AuthTime, deviceName, true)
+	switch {
+	case err == nil:
+		phttp.WriteJSON(w, http.StatusOK, response)
+	case errors.Is(err, ErrNotPendingDeletion):
+		phttp.WriteError(w, httpconst.ErrorCodeConflict, httpconst.ErrorMessageAccountNotPendingDeletion, http.StatusConflict)
+	case !writeClosedAccountAnswer(w, err):
+		phttp.WriteError(w, httpconst.ErrorCodeServiceUnavailable, httpconst.ErrorMessageServiceUnavailable, http.StatusServiceUnavailable)
+	}
+}
+
+func validDeviceName(w http.ResponseWriter, raw string) (*string, bool) {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return nil, true
+	}
+	if utf8.RuneCountInString(trimmed) > deviceNameMaxLen {
+		phttp.WriteValidationError(w, httpconst.ErrorMessageValidationFailed, map[string]string{
+			httpconst.FieldDeviceName: httpconst.ErrorMessageDeviceNameTooLong,
+		})
+		return nil, false
+	}
+	return &trimmed, true
+}
+
+type pendingDeletionResponse struct {
+	Error      phttp.ErrorBody `json:"error"`
+	EraseAfter time.Time       `json:"erase_after"`
+}
+
+// writeClosedAccountAnswer answers a sign-in that reached a closed account. A
+// refusal looks the same as an unknown account, except to a sign-in made after
+// a deletion request, which learns the erasure date.
+func writeClosedAccountAnswer(w http.ResponseWriter, err error) bool {
+	var pending *PendingDeletionError
+	switch {
+	case errors.As(err, &pending):
+		phttp.WriteJSON(w, http.StatusForbidden, pendingDeletionResponse{
+			Error:      phttp.ErrorBody{Code: httpconst.ErrorCodeAccountPendingDeletion, Message: httpconst.ErrorMessageAccountPendingDeletion},
+			EraseAfter: pending.EraseAfter.UTC(),
+		})
+	case errors.Is(err, ErrAccountDeleted):
+		phttp.WriteError(w, httpconst.ErrorCodeUnauthorized, httpconst.ErrorMessageUnauthorized, http.StatusUnauthorized)
+	default:
+		return false
+	}
+	return true
 }
 
 // Logout handles POST /auth/logout behind the full Require middleware, which

@@ -89,6 +89,14 @@ paths:
                 $ref: '#/components/schemas/BackendSessionResponse'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '401':
+          description: Invalid token, unknown or erased account, erasure date passed, or a closed account signed in before its closure. The answer does not say which.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          $ref: '#/components/responses/PendingDeletion'
         '409':
           description: User already exists (idempotent — returns current session)
           content:
@@ -105,6 +113,9 @@ paths:
         create Firebase identities, or return Firebase tokens. Clients must not
         automatically retry this request because each successful call creates a
         distinct backend device session.
+        A deactivated account is restored when the token's auth_time is later
+        than the closure. An account waiting for erasure is never restored
+        here: a sign-in made after the closure gets 403 with the date.
       tags: [Auth]
       summary: Create a current-device backend session
       security:
@@ -125,7 +136,56 @@ paths:
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
-          $ref: '#/components/responses/Unauthorized'
+          description: Invalid token, unknown or erased account, erasure date passed, or a closed account signed in before its closure. The answer does not say which.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          $ref: '#/components/responses/PendingDeletion'
+
+  /auth/reactivation:
+    post:
+      operationId: reactivateAccount
+      tags: [Auth]
+      summary: Cancel a pending deletion
+      description: |
+        Requires a token that Firebase confirms was not revoked, whose auth_time
+        is later than the closure, before the erasure date. Clears the date and
+        creates a session. Circle ownership and archived circles do not return.
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReactivateAccountRequest'
+      responses:
+        '200':
+          description: Account restored and current-device backend session created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BackendSessionResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          description: Invalid token, unknown or erased account, erasure date passed, or a sign-in older than the closure. The answer does not say which.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: The account is not waiting for erasure (ERR_CONFLICT)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
 
   /auth/logout:
     post:
@@ -3464,6 +3524,12 @@ components:
     Cursor: { name: cursor, in: query, schema: { type: string } }
 
   responses:
+    PendingDeletion:
+      description: ERR_ACCOUNT_PENDING_DELETION. Only for a sign-in made after the closure. Nothing changed.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/PendingDeletionError'
     BadRequest:
       description: Invalid request body or parameters
       content:
@@ -5376,6 +5442,26 @@ components:
               rub: { type: integer, minimum: 1, maximum: 240 }
 
     # ── Errors ─────────────────────────────────────────────
+    ReactivateAccountRequest:
+      type: object
+      required: [confirm]
+      additionalProperties: false
+      properties:
+        confirm:
+          type: boolean
+          enum: [true]
+        device_name:
+          type: string
+          maxLength: 100
+    PendingDeletionError:
+      allOf:
+        - $ref: '#/components/schemas/ErrorResponse'
+        - type: object
+          required: [erase_after]
+          properties:
+            erase_after:
+              type: string
+              format: date-time
     ErrorResponse:
       type: object
       required: [error]

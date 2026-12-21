@@ -42,7 +42,7 @@ func TestProfileFlow_ReadUpdateRead(t *testing.T) {
 
 	mux := http.NewServeMux()
 	mux.Handle("POST /auth/register", authMW.RequireVerifiedFirebase(http.HandlerFunc(authHandler.Register)))
-	mux.Handle("POST /auth/sessions", authMW.RequireBearer(http.HandlerFunc(authHandler.CreateSession)))
+	mux.Handle("POST /auth/sessions", authMW.RequireVerifiedFirebase(http.HandlerFunc(authHandler.CreateSession)))
 	mux.Handle("GET /auth/me", authMW.Require(http.HandlerFunc(profileHandler.GetMe)))
 	mux.Handle("PUT /auth/me", authMW.Require(http.HandlerFunc(profileHandler.UpdateMe)))
 
@@ -178,6 +178,21 @@ func (s *profileFlowStore) CreateSession(_ context.Context, session auth.Session
 	defer s.mu.Unlock()
 	s.sessions[session.ID] = session
 	return nil
+}
+
+func (s *profileFlowStore) StartSession(ctx context.Context, in auth.SignIn) (string, bool, error) {
+	s.mu.Lock()
+	userID, ok := s.userIDByUID[in.FirebaseUID]
+	s.mu.Unlock()
+	if !ok {
+		return "", false, auth.ErrAccountDeleted
+	}
+	in.Session.UserID = userID
+	return userID, false, s.CreateSession(ctx, in.Session)
+}
+
+func (s *profileFlowStore) ClosedAccountAnswer(context.Context, string, time.Time) error {
+	return auth.ErrAccountDeleted
 }
 
 func (s *profileFlowStore) Revoke(_ context.Context, sessionID string, revokedAt time.Time) error {

@@ -40,3 +40,24 @@ FROM circles c
 WHERE c.teacher_id = $1::uuid AND NOT c.is_archived
 ORDER BY c.name, c.id
 `
+
+// readAccountForSignInQuery reads the closure state of the account behind an
+// identity. gone is true once erased or at the erasure date, by the database
+// clock, even if the erasure job has not run.
+const readAccountForSignInQuery = `
+SELECT id::text, deleted_at, erase_after,
+       erased_at IS NOT NULL OR COALESCE(erase_after <= NOW(), FALSE) AS gone
+FROM users
+WHERE firebase_uid = $1
+`
+
+const lockAccountForSignInQuery = readAccountForSignInQuery + `FOR UPDATE
+`
+
+// restoreAccountQuery reopens a closed account. The answer about the name is
+// asked again at the next deletion.
+const restoreAccountQuery = `
+UPDATE users
+SET deleted_at = NULL, erase_after = NULL, keep_name = FALSE, updated_at = NOW()
+WHERE id = $1::uuid
+`

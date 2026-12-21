@@ -63,6 +63,15 @@ func (s *stubAuthStore) CreateSession(context.Context, Session) error {
 	return s.createErr
 }
 
+func (s *stubAuthStore) StartSession(ctx context.Context, in SignIn) (string, bool, error) {
+	in.Session.UserID = "11111111-1111-1111-1111-111111111111"
+	return "11111111-1111-1111-1111-111111111111", false, s.CreateSession(ctx, in.Session)
+}
+
+func (s *stubAuthStore) ClosedAccountAnswer(context.Context, string, time.Time) error {
+	return ErrAccountDeleted
+}
+
 func (s *stubAuthStore) Revoke(_ context.Context, sessionID string, _ time.Time) error {
 	if s.revokeErr != nil {
 		return s.revokeErr
@@ -81,7 +90,7 @@ func newAuthHandlerRequest(method, target, body string) *http.Request {
 }
 
 func withLocalUser(req *http.Request, userID string) *http.Request {
-	return req.WithContext(WithPrincipal(req.Context(), AuthPrincipal{UserID: userID}))
+	return req.WithContext(WithPrincipal(req.Context(), AuthPrincipal{UserID: userID, FirebaseUID: "firebase-" + userID}))
 }
 
 func decodeAuthErrorEnvelope(t *testing.T, rec *httptest.ResponseRecorder) phttp.ErrorEnvelope {

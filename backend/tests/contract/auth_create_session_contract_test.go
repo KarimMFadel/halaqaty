@@ -37,17 +37,33 @@ func (s *createSessionStubStore) GetUserProfileByUserID(_ context.Context, _ str
 	}, nil
 }
 func (s *createSessionStubStore) CreateSession(_ context.Context, _ auth.Session) error { return nil }
+
+func (s *createSessionStubStore) StartSession(ctx context.Context, in auth.SignIn) (string, bool, error) {
+	in.Session.UserID = testLocalUserID
+	return testLocalUserID, false, s.CreateSession(ctx, in.Session)
+}
+
+func (s *createSessionStubStore) ClosedAccountAnswer(context.Context, string, time.Time) error {
+	return auth.ErrAccountDeleted
+}
 func (s *createSessionStubStore) Revoke(_ context.Context, _ string, _ time.Time) error { return nil }
+
+// revocationCheckedStub confirms that the token was not revoked, as sign-in requires.
+type revocationCheckedStub struct{ *stubVerifier }
+
+func (v revocationCheckedStub) VerifyAndCheckRevoked(ctx context.Context, token string) (*auth.DecodedToken, error) {
+	return v.Verify(ctx, token)
+}
 
 func buildCreateSessionRoute() http.Handler {
 	store := &createSessionStubStore{}
 	svc := auth.NewService(store, nil, 30*24*time.Hour)
 	h := auth.NewHandler(svc)
-	verifier := &stubVerifier{token: "valid-token", decoded: testDecodedToken}
+	verifier := revocationCheckedStub{&stubVerifier{token: "valid-token", decoded: testDecodedToken}}
 	repo := &stubSessionRepo{sessionID: testSessionID, userID: testLocalUserID}
 	svcMW := auth.NewSessionService(30 * 24 * time.Hour)
 	authMW := middleware.NewAuthMiddleware(verifier, svcMW, repo)
-	return authMW.RequireBearer(http.HandlerFunc(h.CreateSession))
+	return authMW.RequireVerifiedFirebase(http.HandlerFunc(h.CreateSession))
 }
 
 func TestAuthCreateSessionContract(t *testing.T) {

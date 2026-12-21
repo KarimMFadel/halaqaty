@@ -167,5 +167,56 @@ void main() {
     expect(closed?.isCertain, isTrue);
     expect(closed?.eraseAfter?.isAfter(DateTime.now()), isTrue);
     expect(find.text('Your account is closed'), findsOneWidget);
+
+    // Signing in again finds the account waiting for erasure. Firebase
+    // auth_time has whole seconds, so the new sign-in waits past the closure.
+    await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 2100)));
+    await tester.tap(find.byKey(const Key('accountClosedDone')));
+    await tester.pumpAndSettle();
+    await tester.runAsync(() => auth.signIn(email: email, password: password));
+    final back = container.read(authControllerProvider).accountReturn;
+    expect(back?.eraseAfter, closed?.eraseAfter,
+        reason: container.read(authControllerProvider).errorMessage);
+    expect(FirebaseAuth.instance.currentUser?.email, email);
+
+    final returning =
+        buildHalaqatyRouter(AuthStatus.unauthenticated, isReturning: true);
+    addTearDown(returning.dispose);
+    await tester.pumpWidget(UncontrolledProviderScope(
+      container: container,
+      child: HalaqatyTestApp.router(
+        brightness: Brightness.light,
+        routerConfig: returning,
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('Your account is closed'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('accountReturnRestore')));
+    await tester.runAsync(() async {
+      final deadline = DateTime.now().add(const Duration(seconds: 30));
+      while (container.read(authControllerProvider).accountReturn?.restored !=
+              true &&
+          container.read(authControllerProvider).accountReturn?.problem ==
+              null &&
+          DateTime.now().isBefore(deadline)) {
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      }
+    });
+    await tester.pumpAndSettle();
+    expect(
+        container.read(authControllerProvider).accountReturn?.problem, isNull);
+    expect(
+        find.text('Your account is back, and the erasure date is cancelled.'),
+        findsOneWidget);
+    await tester.tap(find.byKey(const Key('accountReturnContinue')));
+    await tester.runAsync(() async {
+      final deadline = DateTime.now().add(const Duration(seconds: 30));
+      while (!container.read(authControllerProvider).isAuthenticated &&
+          DateTime.now().isBefore(deadline)) {
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      }
+    });
+    expect(container.read(authControllerProvider).isAuthenticated, isTrue);
   });
 }

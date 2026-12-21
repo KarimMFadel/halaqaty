@@ -54,6 +54,7 @@ class MyApp extends ConsumerStatefulWidget {
 class _MyAppState extends ConsumerState<MyApp> {
   GoRouter? _router;
   AuthStatus? _routerStatus;
+  bool _routerReturning = false;
   final _messengerKey = GlobalKey<ScaffoldMessengerState>();
 
   @override
@@ -178,6 +179,8 @@ class _MyAppState extends ConsumerState<MyApp> {
   Widget build(BuildContext context) {
     final authStatus =
         ref.watch(authControllerProvider.select((s) => s.status));
+    final isReturning = ref
+        .watch(authControllerProvider.select((s) => s.accountReturn != null));
     final locale = ref.watch(appLocaleControllerProvider);
     final isArabic = locale.languageCode == 'ar';
     ref.listen<AuthState>(authControllerProvider, (previous, next) {
@@ -259,11 +262,15 @@ class _MyAppState extends ConsumerState<MyApp> {
     });
     // Rebuild the router only on auth-status change (login/logout clears the
     // protected stack); locale changes must not reset navigation.
-    if (_router == null || _routerStatus != authStatus) {
+    if (_router == null ||
+        _routerStatus != authStatus ||
+        _routerReturning != isReturning) {
       _routerStatus = authStatus;
+      _routerReturning = isReturning;
       _router = buildHalaqatyRouter(
         authStatus,
         isAccountClosed: () => ref.read(closedAccountProvider) != null,
+        isReturning: isReturning,
       );
     }
     // F-008 T027 notification-center routing: cold starts and in-app taps

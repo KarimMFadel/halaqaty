@@ -6,6 +6,7 @@ import 'package:halaqaty_mobile/app/welcome_screen.dart';
 import 'package:halaqaty_mobile/core/design/halaqaty_components.dart';
 import 'package:halaqaty_mobile/features/attendance/presentation/excuse_routes.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
+import 'package:halaqaty_mobile/features/auth/presentation/account_return_screen.dart';
 import 'package:halaqaty_mobile/features/auth/presentation/auth_screens.dart';
 import 'package:halaqaty_mobile/features/circles/presentation/circle_discovery_screen.dart';
 import 'package:halaqaty_mobile/features/circles/presentation/circle_invitation_inbox_screen.dart';
@@ -27,10 +28,13 @@ final _homeNavigatorKey =
 /// The router is rebuilt when the auth status changes (status only), which
 /// resets navigation on login/logout — matching the previous root watcher's
 /// behavior of clearing the protected stack. While [isAccountClosed], every
-/// location leads to the result of the closure.
+/// location leads to the result of the closure. While [isReturning], a
+/// sign-in reached an account waiting for erasure, and every location leads
+/// to the restore screen.
 GoRouter buildHalaqatyRouter(
   AuthStatus status, {
   bool Function()? isAccountClosed,
+  bool isReturning = false,
 }) {
   return GoRouter(
     initialLocation: '/home',
@@ -38,6 +42,9 @@ GoRouter buildHalaqatyRouter(
       final location = state.matchedLocation;
       if (isAccountClosed?.call() ?? false) {
         return location == accountClosedPath ? null : accountClosedPath;
+      }
+      if (isReturning) {
+        return location == accountReturnPath ? null : accountReturnPath;
       }
       switch (status) {
         case AuthStatus.unknown:
@@ -74,6 +81,10 @@ GoRouter buildHalaqatyRouter(
       GoRoute(
         path: '/register',
         builder: (context, state) => const RegisterScreen(),
+      ),
+      GoRoute(
+        path: accountReturnPath,
+        builder: (context, state) => const AccountReturnScreen(),
       ),
       GoRoute(
         path: accountClosedPath,

@@ -176,6 +176,15 @@ class _IntegrationAuthNotifier extends StateNotifier<AuthState>
   @override
   void updateTimezone(String timezone) {}
 
+  @override
+  Future<void> restoreAccount() async {}
+
+  @override
+  Future<void> finishAccountReturn() async {}
+
+  @override
+  Future<void> leaveAccountReturn() async {}
+
   _IntegrationAuthNotifier({required String userId})
       : super(AuthState(
           status: AuthStatus.authenticated,

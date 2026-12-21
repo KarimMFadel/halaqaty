@@ -17,6 +17,7 @@ import 'package:halaqaty_mobile/core/theme/halaqaty_theme.dart';
 import 'package:halaqaty_mobile/features/attendance/presentation/excuse_review_screen.dart';
 import 'package:halaqaty_mobile/features/attendance/presentation/student_excuse_screen.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
+import 'package:halaqaty_mobile/features/auth/presentation/account_return_screen.dart';
 import 'package:halaqaty_mobile/features/auth/data/auth_api_client.dart';
 import 'package:halaqaty_mobile/features/circles/application/circle_discovery_controller.dart';
 import 'package:halaqaty_mobile/features/circles/application/create_circle_controller.dart';
@@ -97,6 +98,15 @@ class _TestAuthController extends StateNotifier<AuthState>
 
   @override
   void updateTimezone(String timezone) {}
+
+  @override
+  Future<void> restoreAccount() async {}
+
+  @override
+  Future<void> finishAccountReturn() async {}
+
+  @override
+  Future<void> leaveAccountReturn() async {}
 
   @override
   Future<void> logout() async {
@@ -300,6 +310,41 @@ Future<void> _pumpApp(
 }
 
 void main() {
+  testWidgets('a sign-in to an account waiting for erasure opens Restore',
+      (tester) async {
+    final auth = _TestAuthController(
+        const AuthState(status: AuthStatus.unauthenticated));
+    await _pumpApp(tester, auth, platformLocale: const Locale('ar'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AccountReturnScreen), findsNothing);
+
+    auth.state = auth.state.copyWith(
+        accountReturn: AccountReturn(eraseAfter: DateTime.utc(2027, 1, 19)));
+    await tester.pumpAndSettle();
+    expect(find.byType(AccountReturnScreen), findsOneWidget);
+
+    auth.state = auth.state.copyWith(
+        status: AuthStatus.authenticated,
+        sessionId: 'restored',
+        clearAccountReturn: true);
+    await tester.pumpAndSettle();
+    expect(find.byType(AccountReturnScreen), findsNothing);
+  });
+
+  testWidgets('signing out of Restore returns to Welcome', (tester) async {
+    final auth = _TestAuthController(AuthState(
+        status: AuthStatus.unauthenticated,
+        accountReturn: AccountReturn(eraseAfter: DateTime.utc(2027, 1, 19))));
+    await _pumpApp(tester, auth, platformLocale: const Locale('ar'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AccountReturnScreen), findsOneWidget);
+
+    auth.becomeUnauthenticated();
+    await tester.pumpAndSettle();
+    expect(find.byType(AccountReturnScreen), findsNothing);
+    expect(find.byType(WelcomeScreen), findsOneWidget);
+  });
+
   testWidgets('automatic logout cleanup failure shows actionable Arabic retry',
       (tester) async {
     final auth = _TestAuthController(const AuthState(

@@ -23,6 +23,28 @@ const authFcmCleanupError =
 
 enum AuthStatus { unknown, authenticated, unauthenticated }
 
+/// Why a restore did not finish.
+enum AccountReturnProblem { refused, tryAgain, offline }
+
+/// A sign-in that reached an account waiting for erasure. Firebase stays
+/// signed in until the person restores the account or signs out.
+class AccountReturn {
+  const AccountReturn({
+    required this.eraseAfter,
+    this.isRestoring = false,
+    this.restored = false,
+    this.problem,
+  });
+
+  final DateTime eraseAfter;
+  final bool isRestoring;
+
+  /// The account is open and its session stored; the success message stays
+  /// until the person continues.
+  final bool restored;
+  final AccountReturnProblem? problem;
+}
+
 class AuthState {
   const AuthState({
     this.status = AuthStatus.unknown,
@@ -30,6 +52,7 @@ class AuthState {
     this.user,
     this.errorMessage,
     this.isLoading = false,
+    this.accountReturn,
   });
 
   final AuthStatus status;
@@ -37,6 +60,7 @@ class AuthState {
   final BackendUser? user;
   final String? errorMessage;
   final bool isLoading;
+  final AccountReturn? accountReturn;
 
   bool get isAuthenticated => status == AuthStatus.authenticated;
 
@@ -48,6 +72,8 @@ class AuthState {
     bool? isLoading,
     bool clearError = false,
     bool clearSession = false,
+    AccountReturn? accountReturn,
+    bool clearAccountReturn = false,
   }) {
     return AuthState(
       status: status ?? this.status,
@@ -55,6 +81,8 @@ class AuthState {
       user: clearSession ? null : (user ?? this.user),
       errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
       isLoading: isLoading ?? this.isLoading,
+      accountReturn:
+          clearAccountReturn ? null : (accountReturn ?? this.accountReturn),
     );
   }
 }
@@ -286,8 +314,7 @@ class AuthController extends StateNotifier<AuthState> {
       }
 
       final session = await _apiClient.createSession(firebaseIdToken: token);
-      await _secureStorage.write(key: _sessionOwnerKey, value: session.user.id);
-      await _secureStorage.write(key: _sessionIdKey, value: session.sessionId);
+      await _storeSession(session);
 
       state = state.copyWith(
         status: AuthStatus.authenticated,
@@ -302,10 +329,92 @@ class AuthController extends StateNotifier<AuthState> {
         errorMessage: e.message ?? 'Firebase sign-in failed.',
       );
     } on DioException catch (e) {
+      final eraseAfter = _pendingDeletionDate(e);
+      if (eraseAfter != null) {
+        state = state.copyWith(
+            isLoading: false,
+            accountReturn: AccountReturn(eraseAfter: eraseAfter));
+        return;
+      }
       await _handleDioError(e);
     } catch (e) {
       state = state.copyWith(isLoading: false, errorMessage: e.toString());
     }
+  }
+
+  /// Cancels the pending deletion of the account just signed in to.
+  Future<void> restoreAccount() => _serializeAuth(_restoreAccount);
+
+  Future<void> _restoreAccount() async {
+    final waiting = state.accountReturn;
+    if (waiting == null || waiting.restored || waiting.isRestoring) return;
+    state = state.copyWith(
+        accountReturn:
+            AccountReturn(eraseAfter: waiting.eraseAfter, isRestoring: true));
+    AccountReturnProblem? problem;
+    try {
+      final token = await _requireFirebaseIDToken();
+      if (token == null) {
+        problem = AccountReturnProblem.refused;
+      } else {
+        final session = await _apiClient.reactivate(firebaseIdToken: token);
+        await _storeSession(session);
+        if (!mounted) return;
+        state = state.copyWith(
+          sessionId: session.sessionId,
+          user: session.user,
+          accountReturn:
+              AccountReturn(eraseAfter: waiting.eraseAfter, restored: true),
+        );
+        return;
+      }
+    } on DioException catch (e) {
+      problem = switch (e.response?.statusCode) {
+        401 || 409 => AccountReturnProblem.refused,
+        null when e.type == DioExceptionType.connectionError =>
+          AccountReturnProblem.offline,
+        _ => AccountReturnProblem.tryAgain,
+      };
+    } catch (_) {
+      problem = AccountReturnProblem.tryAgain;
+    }
+    if (!mounted) return;
+    state = state.copyWith(
+        accountReturn:
+            AccountReturn(eraseAfter: waiting.eraseAfter, problem: problem));
+  }
+
+  /// Opens the app after the person read that the account is back.
+  Future<void> finishAccountReturn() => _serializeAuth(() async {
+        if (state.accountReturn?.restored != true) return;
+        state = state.copyWith(
+            status: AuthStatus.authenticated, clearAccountReturn: true);
+        await registerCurrentFcmToken();
+      });
+
+  /// Signs out instead of restoring the account.
+  Future<void> leaveAccountReturn() => _serializeAuth(() async {
+        if (state.accountReturn == null) return;
+        await _clearLocalSession();
+      });
+
+  Future<void> _storeSession(BackendSessionResponse session) async {
+    await _secureStorage.write(key: _sessionOwnerKey, value: session.user.id);
+    await _secureStorage.write(key: _sessionIdKey, value: session.sessionId);
+  }
+
+  DateTime? _pendingDeletionDate(DioException e) {
+    final data = e.response?.data;
+    if (e.response?.statusCode != 403 || data is! Map<String, dynamic>) {
+      return null;
+    }
+    final error = data['error'];
+    if (error is! Map<String, dynamic> ||
+        error['code'] != 'ERR_ACCOUNT_PENDING_DELETION') {
+      return null;
+    }
+    final eraseAfter = data['erase_after'];
+    return eraseAfter is String ? DateTime.tryParse(eraseAfter) : null;
   }
 
   Future<void> logout() {

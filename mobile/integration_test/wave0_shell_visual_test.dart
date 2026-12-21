@@ -20,6 +20,15 @@ class _Wave0AuthController extends StateNotifier<AuthState>
   @override
   void updateTimezone(String timezone) {}
 
+  @override
+  Future<void> restoreAccount() async {}
+
+  @override
+  Future<void> finishAccountReturn() async {}
+
+  @override
+  Future<void> leaveAccountReturn() async {}
+
   _Wave0AuthController(super.initialState);
 
   @override

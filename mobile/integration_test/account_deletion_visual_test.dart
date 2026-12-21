@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:halaqaty_mobile/app/app_locale_controller.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
+import 'package:halaqaty_mobile/features/auth/presentation/account_return_screen.dart';
 import 'package:halaqaty_mobile/features/profile/application/profile_controller.dart';
 import 'package:halaqaty_mobile/features/profile/data/profile_api_client.dart';
 import 'package:halaqaty_mobile/features/profile/presentation/account_closure_confirm_screen.dart';
@@ -101,5 +102,36 @@ void main() {
     await tester.ensureVisible(find.byKey(const Key('closureConfirmButton')));
     await tester.pumpAndSettle();
     await binding.takeScreenshot('f001_account_closure_question_rtl');
+  });
+
+  testWidgets('captures the Arabic restore screen', (tester) async {
+    await binding.convertFlutterSurfaceToImage();
+    final auth = ClosureAuthNotifier()
+      ..state = AuthState(
+          status: AuthStatus.unauthenticated,
+          accountReturn:
+              AccountReturn(eraseAfter: DateTime.utc(2027, 1, 19, 7, 30)));
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          platformLocaleProvider.overrideWithValue(const Locale('ar')),
+          authControllerProvider.overrideWith((_) => auth),
+        ],
+        child: HalaqatyTestApp(
+          brightness: Brightness.light,
+          home: const Directionality(
+            textDirection: TextDirection.rtl,
+            child: AccountReturnScreen(),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('حسابك مغلق'), findsOneWidget);
+    // The logo is an SVG asset that loads after the first frame.
+    await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 800)));
+    await tester.pumpAndSettle();
+    await binding.takeScreenshot('f001_account_return_rtl');
   });
 }

@@ -35,6 +35,15 @@ class _TestAuthController extends StateNotifier<AuthState>
   void updateTimezone(String timezone) {}
 
   @override
+  Future<void> restoreAccount() async {}
+
+  @override
+  Future<void> finishAccountReturn() async {}
+
+  @override
+  Future<void> leaveAccountReturn() async {}
+
+  @override
   Future<void> clearClosedAccountSession(String sessionId) => logout();
 
   @override

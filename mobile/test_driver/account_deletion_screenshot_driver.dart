@@ -12,6 +12,7 @@ Future<void> main() async {
         'f001_account_closure_delete_rtl' => 'account-closure-delete-rtl.png',
         'f001_account_closure_question_rtl' =>
           'account-closure-question-rtl.png',
+        'f001_account_return_rtl' => 'account-return-rtl.png',
         _ => null,
       };
       if (fileName == null) return true;

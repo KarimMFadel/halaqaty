@@ -315,6 +315,15 @@ class _StubAuth extends StateNotifier<AuthState> implements AuthController {
   @override
   void updateTimezone(String timezone) {}
 
+  @override
+  Future<void> restoreAccount() async {}
+
+  @override
+  Future<void> finishAccountReturn() async {}
+
+  @override
+  Future<void> leaveAccountReturn() async {}
+
   _StubAuth({this.submitError, this.hangSubmit = false})
       : super(const AuthState(status: AuthStatus.unauthenticated));
 

@@ -130,8 +130,8 @@
 
 **Independent test**: assign Juz Amma as one round, complete one turn at its end and one at An-Nazi'at 20. Each is one recitation with one grade, and coverage matches what was recited. Merge after phase 6.
 
-- [ ] T072 [RNG] Finish the attack review of ADR-033 and this phase, and record Karim's answers to its open points; then mark ADR-033 accepted. T073–T081 were built first; release waits for it
-  - The attack review is done and Karim's answers are recorded. Open: Karim accepts the revised ADR
+- [X] T072 [RNG] Finish the attack review of ADR-033 and this phase, and record Karim's answers to its open points; then mark ADR-033 accepted. T073–T081 were built first; release waits for it
+  - The attack review is done and Karim's answers are recorded. Karim accepted ADR-033 on 2026-12-21
 - [X] T073 [RNG] Update the canonical contracts from `contracts/cross-feature-changes.md` in `docs/contracts/openapi.yaml` and `docs/contracts/ws_events.md`; the schema and the `quran_surahs` range-validation note in `ARCHITECTURE.md`; and the decision in `FEATURES.md`, `FEATURES_AR.md`, and `DECISIONS_AR.md`. Run `make api-lint`
 - [X] T074 [P] [RNG] Write failing backend tests under `backend/tests/` and `backend/internal/`: range checks at both ends; rows with a null end; payloads unchanged for one Surah; prompt facts with and without the end Surah; a repeated request with and without the end Surah; a recited range shorter and longer than the round; a grade correction that keeps it; one count per turn; coverage and status by Surah; a middle Surah's recitation list; former-staff cutoffs; and the migration up and down, including the refusal
 - [X] T075 [RNG] Add `backend/migrations/000028_recitation_range_across_surahs.up.sql` and `.down.sql`

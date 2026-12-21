@@ -1,6 +1,6 @@
 # ADR-033: Recitation Range Across Surahs
 
-**Status:** Proposed, ready for Karim to accept in the F-007 review. Karim decided the product rule on 2026-12-20. The design passed its attack review and is built, but not released. Decision points 4, 6, and 9 describe the first release, with one grade per turn. [ADR-034](ADR-034-grading-level-and-surah-grades.md) changes them later, so the grader can choose the level.
+**Status:** Accepted (Karim, 2026-12-21). Karim decided the product rule on 2026-12-20. The design passed its attack review and is built, but not released. Decision points 4, 6, and 9 describe the first release, with one grade per turn. [ADR-034](ADR-034-grading-level-and-surah-grades.md) changes them later, so the grader can choose the level.
 **Date:** 2026-12-20
 **Decider:** Karim (product owner)
 

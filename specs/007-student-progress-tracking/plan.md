@@ -6,7 +6,7 @@
 
 Show students their attendance, recitations, and Quran progress, and let circle staff review it. F-003 recitations and F-006 attendance remain the sources of truth. F-007 adds the missing history (staff periods, grade changes, memorization assessments), private excuse requests, Quran divisions, and live read queries. It also delivers the F-006, F-008, and F-001 changes it depends on, and one independent F-005 correction: microphones start off and only their owner can open them (XF-005). Managers can ask someone to speak instead (XF-006).
 
-**Status:** Design complete; no code exists. [ADR-029](../../docs/engineering/architecture/adr/ADR-029-student-progress-access-and-history.md) is accepted (Karim, 2026-12-19). [ADR-033](../../docs/engineering/architecture/adr/ADR-033-recitation-range-across-surahs.md) (ranges across Surahs, added 2026-12-20) is proposed and needs its attack review before code.
+**Status:** Design complete; no code exists. [ADR-029](../../docs/engineering/architecture/adr/ADR-029-student-progress-access-and-history.md) is accepted (Karim, 2026-12-19). [ADR-033](../../docs/engineering/architecture/adr/ADR-033-recitation-range-across-surahs.md) (ranges across Surahs, added 2026-12-20) is accepted (Karim, 2026-12-21).
 
 ## Technical Context
 
@@ -26,7 +26,7 @@ Show students their attendance, recitations, and Quran progress, and let circle 
 | Spec-first and approved scope | Pass: clarifications complete on 2026-12-19 | Pass |
 | Stack | Pass | Pass: no new dependency or service |
 | Authorization from PostgreSQL, per circle | Required | Pass: one scope resolver reads `circle_members` and `circle_staff_periods` |
-| Schema change needs an ADR | Required | ADR-029 is accepted; ADR-033 is proposed and blocks phase 6b |
+| Schema change needs an ADR | Required | ADR-029 is accepted; ADR-033 is accepted |
 | Contract before code | Required | Pass: [proposal](contracts/progress.openapi.yaml); the first task merges it into `docs/contracts/openapi.yaml` |
 | Test-first, ≥80% Go coverage | Required | Planned below |
 | YAGNI | Required | Pass: no cache, job, view, or chart library |

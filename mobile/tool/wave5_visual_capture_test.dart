@@ -1024,6 +1024,12 @@ class _CaptureMediaSession implements MediaSession {
   final ValueNotifier<bool> connected = ValueNotifier(false);
 
   @override
+  final ValueNotifier<int> participantChanges = ValueNotifier(0);
+
+  @override
+  bool get wasRemoved => false;
+
+  @override
   Future<void> connect(MediaConnection connection) async {}
 
   @override

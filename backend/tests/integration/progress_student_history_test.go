@@ -429,7 +429,7 @@ func TestSurahDetail_PagesRecitationsAndRepeatsAssessments(t *testing.T) {
 		if detail.Surah.RecitationCount != 3 || detail.Surah.CoveragePercent != 100 || !reflect.DeepEqual(detail.CoveredRanges, []progress.AyahRange{{FromAyah: 1, ToAyah: 4}}) {
 			t.Fatalf("coverage = %v%% in %v, want the whole Surah on every page", detail.Surah.CoveragePercent, detail.CoveredRanges)
 		}
-		if len(detail.Assessments) != 2 || detail.Assessments[0].Outcome != progress.OutcomeDeferred || detail.Assessments[0].TeacherName != "Teacher" {
+		if len(detail.Assessments) != 2 || detail.Assessments[0].Outcome != progress.OutcomeDeferred || *detail.Assessments[0].TeacherName != "Teacher" {
 			t.Fatalf("assessments = %+v, want both on every page, newest first", detail.Assessments)
 		}
 		if !detail.CanAssess || !detail.AssessmentSuggested {

@@ -119,6 +119,24 @@ void main() {
     });
   });
 
+  test('a message keeps its pin and read state when people were erased', () {
+    final message = ChatMessage.fromJson({
+      ..._messageJson(circleId: null),
+      'dm_recipient_id': null,
+      'pinned_at': '2026-09-03T12:05:00Z',
+      'pinned_by': null,
+      'delivery_status': 'read',
+      'read_receipts': [
+        {'reader_id': null, 'read_at': '2026-09-03T12:01:00Z'},
+      ],
+    });
+
+    expect(message.dmPeerId, isNull);
+    expect(message.pinnedAt, isNotNull);
+    expect(message.pinnedBy, isNull);
+    expect(message.readReceipts.single.readerId, isNull);
+  });
+
   group('ChatMessagePage', () {
     test('parses the cursor pagination envelope', () {
       final page = ChatMessagePage.fromJson({

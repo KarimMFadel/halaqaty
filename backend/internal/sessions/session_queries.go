@@ -1,21 +1,24 @@
 package sessions
 
+import "github.com/KarimMFadel/halaqaty/backend/internal/platform/historysql"
+
 // sessionColumns is the canonical session projection shared by reads and
 // RETURNING clauses. Nullable enum-ish columns are coalesced so they scan
-// into the zero values of the domain string types.
-const sessionColumns = `id::text, circle_id::text, created_by::text, status, scheduled_at, actual_start, actual_end,
+// into the zero values of the domain string types; an empty created_by is an
+// erased person.
+var sessionColumns = `id::text, circle_id::text, COALESCE((` + historysql.PersonID("sessions.created_by") + `)::text, ''), status, scheduled_at, actual_start, actual_end,
 	 COALESCE(end_reason, ''), media_mode, COALESCE(media_room_ref, ''), is_locked, participant_count, created_at, updated_at`
 
 // insertAdHocSessionQuery creates an F-005 ad-hoc session row relying on the
 // column defaults: status scheduled, media_mode audio_only, count 0, and
 // scheduled_at NULL until F-006 owns scheduling.
-const insertAdHocSessionQuery = `
+var insertAdHocSessionQuery = `
 INSERT INTO sessions (circle_id, created_by)
 VALUES ($1::uuid, $2::uuid)
 RETURNING ` + sessionColumns
 
 // findSessionByIDQuery loads one session without locking.
-const findSessionByIDQuery = `
+var findSessionByIDQuery = `
 SELECT ` + sessionColumns + `
 FROM sessions
 WHERE id = $1::uuid
@@ -27,7 +30,7 @@ FROM sessions
 WHERE id = $1::uuid
 `
 
-const listCircleSessionsQuery = `
+var listCircleSessionsQuery = `
 SELECT ` + sessionColumns + `
 FROM sessions
 WHERE circle_id = $1::uuid AND status IN ('scheduled', 'active', 'ended')
@@ -74,7 +77,7 @@ SELECT EXISTS (
 )
 `
 
-const listRecoveryCandidatesQuery = `
+var listRecoveryCandidatesQuery = `
 SELECT ` + sessionColumns + `
 FROM sessions
 WHERE status = $1
@@ -86,7 +89,7 @@ LIMIT $2
 // sweep. Ordering by the immutable id lets a sweep advance past candidates
 // whose completion condition never holds; an empty cursor starts at the first
 // page.
-const listRecoveryCandidatesAfterIDQuery = `
+var listRecoveryCandidatesAfterIDQuery = `
 SELECT ` + sessionColumns + `
 FROM sessions
 WHERE status = $1
@@ -110,7 +113,7 @@ FOR KEY SHARE
 
 // lockSessionByIDQuery loads one session holding its row lock so join,
 // reconnect, leave, and removal decisions serialize per session.
-const lockSessionByIDQuery = `
+var lockSessionByIDQuery = `
 SELECT ` + sessionColumns + `
 FROM sessions
 WHERE id = $1::uuid
@@ -119,7 +122,7 @@ FOR UPDATE
 
 // startSessionQuery is the scheduled→active compare-and-set; it persists the
 // opaque room reference exactly when the transition applies (ADR-015).
-const startSessionQuery = `
+var startSessionQuery = `
 UPDATE sessions
 SET status = 'active', actual_start = clock_timestamp(), media_room_ref = $2, updated_at = clock_timestamp()
 WHERE id = $1::uuid AND status = 'scheduled'
@@ -127,7 +130,7 @@ RETURNING ` + sessionColumns
 
 // endSessionQuery is the active→ended compare-and-set with durable end
 // attribution.
-const endSessionQuery = `
+var endSessionQuery = `
 UPDATE sessions
 SET status = 'ended', actual_end = NOW(), end_reason = $2, updated_at = NOW()
 WHERE id = $1::uuid AND status = 'active'
@@ -135,7 +138,7 @@ RETURNING ` + sessionColumns
 
 // setSessionLockQuery applies the lock only while the session is active;
 // replaying the current value converges to the same durable state.
-const setSessionLockQuery = `
+var setSessionLockQuery = `
 UPDATE sessions
 SET is_locked = $2, updated_at = NOW()
 WHERE id = $1::uuid AND status = 'active'
@@ -143,14 +146,14 @@ RETURNING ` + sessionColumns
 
 // incrementParticipantCountQuery admits one more concurrently present
 // participant; the 0..50 CHECK backstops the guarded decision (FR-009).
-const incrementParticipantCountQuery = `
+var incrementParticipantCountQuery = `
 UPDATE sessions
 SET participant_count = participant_count + 1, updated_at = NOW()
 WHERE id = $1::uuid
 RETURNING ` + sessionColumns
 
 // decrementParticipantCountQuery releases one present participant slot.
-const decrementParticipantCountQuery = `
+var decrementParticipantCountQuery = `
 UPDATE sessions
 SET participant_count = participant_count - 1, updated_at = NOW()
 WHERE id = $1::uuid
@@ -236,16 +239,16 @@ WHERE session_id = $1::uuid AND user_id = $2::uuid AND is_currently_present AND 
 
 // listSessionParticipantsQuery is the authoritative presence snapshot with the
 // circle member display-name fallback used across the codebase and the
-// participant's current circle role for the public snapshot projection.
-const listSessionParticipantsQuery = `
-SELECT p.session_id::text, p.user_id::text,
-       COALESCE(NULLIF(BTRIM(pr.display_name), ''), NULLIF(BTRIM(pr.full_name), ''), 'Member'),
+// participant's current circle role for the public snapshot projection. An
+// erased person has an empty ID and name.
+var listSessionParticipantsQuery = `
+SELECT p.session_id::text, COALESCE((` + historysql.PersonID("p.user_id") + `)::text, ''),
+       COALESCE(` + historysql.PersonName("p.user_id") + `, ''),
        COALESCE(cm.role, 'student'),
        p.first_joined_at, p.last_joined_at, p.last_left_at, p.reconnect_count,
        p.is_currently_present, p.removed_at, p.hand_raised_at
 FROM session_participant_presence p
 JOIN sessions s ON s.id = p.session_id
-LEFT JOIN profiles pr ON pr.user_id = p.user_id
 LEFT JOIN circle_members cm ON cm.circle_id = s.circle_id AND cm.user_id = p.user_id
 WHERE p.session_id = $1::uuid
 ORDER BY p.first_joined_at, p.user_id

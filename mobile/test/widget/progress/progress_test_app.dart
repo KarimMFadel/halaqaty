@@ -392,7 +392,9 @@ Json surahDetailJson(
       'next_cursor': next,
     };
 
-Json assessmentJson({String outcome = 'memorized'}) => {
+Json assessmentJson(
+        {String outcome = 'memorized', String? teacherName = 'أحمد'}) =>
+    {
       'id': 'assessment-1',
       'circle_id': 'fajr',
       'circle_name': 'حلقة الفجر',
@@ -400,7 +402,7 @@ Json assessmentJson({String outcome = 'memorized'}) => {
       'surah_name_arabic': 'البقرة',
       'surah_name_transliterated': 'Al-Baqarah',
       'outcome': outcome,
-      'teacher_name': 'أحمد',
+      'teacher_name': teacherName,
       'assessed_at': '2026-11-09T18:00:00Z',
     };
 

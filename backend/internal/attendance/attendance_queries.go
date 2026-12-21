@@ -1,5 +1,7 @@
 package attendance
 
+import "github.com/KarimMFadel/halaqaty/backend/internal/platform/historysql"
+
 const lockStartRosterCircleQuery = `
 SELECT c.id::text
 FROM sessions s
@@ -133,6 +135,15 @@ INSERT INTO schedule_request_replays (actor_id, idempotency_key, command_fingerp
 VALUES ($1::uuid, $2, $3, 200, $4::uuid)
 `
 
+// lockCorrectedStudentQuery makes the correction wait for an erasure in progress,
+// which holds the account FOR UPDATE, and makes later erasures wait for it.
+const lockCorrectedStudentQuery = `
+SELECT erased_at IS NOT NULL
+FROM users
+WHERE id = $1::uuid
+FOR KEY SHARE
+`
+
 const lockEffectiveAttendanceQuery = `
 SELECT effective_status FROM session_attendance
 WHERE session_id = $1::uuid AND user_id = $2::uuid AND finalized_at IS NOT NULL
@@ -150,14 +161,13 @@ UPDATE session_attendance SET effective_status = $3, updated_at = NOW()
 WHERE session_id = $1::uuid AND user_id = $2::uuid AND finalized_at IS NOT NULL
 `
 
-const getAttendanceCorrectionByIDQuery = `
-SELECT a.session_id::text, a.user_id::text,
-       COALESCE(NULLIF(BTRIM(p.display_name), ''), NULLIF(BTRIM(p.full_name), ''), 'Member'), c.new_status,
-       'manual', a.first_presence_at, c.id::text, c.actor_id::text, c.at,
+var getAttendanceCorrectionByIDQuery = `
+SELECT a.session_id::text, (` + historysql.PersonID("a.user_id") + `)::text,
+       ` + historysql.PersonName("a.user_id") + `, c.new_status,
+       'manual', a.first_presence_at, c.id::text, (` + historysql.PersonID("c.actor_id") + `)::text, c.at,
        c.reason, c.previous_status, c.new_status
 FROM attendance_corrections c
 JOIN session_attendance a ON a.session_id = c.session_id AND a.user_id = c.user_id
-LEFT JOIN profiles p ON p.user_id = a.user_id
 WHERE c.id = $1::uuid
 `
 
@@ -171,14 +181,13 @@ WHERE s.id = $1::uuid
 FOR KEY SHARE OF cm
 `
 
-const listAttendanceQuery = `
-SELECT a.session_id::text, a.user_id::text,
-       COALESCE(NULLIF(BTRIM(p.display_name), ''), NULLIF(BTRIM(p.full_name), ''), 'Member'), a.effective_status,
+var listAttendanceQuery = `
+SELECT a.session_id::text, (` + historysql.PersonID("a.user_id") + `)::text,
+       ` + historysql.PersonName("a.user_id") + `, a.effective_status,
        CASE WHEN correction.id IS NULL THEN 'automatic' ELSE 'manual' END,
-       a.first_presence_at, correction.id::text, correction.actor_id::text,
+       a.first_presence_at, correction.id::text, (` + historysql.PersonID("correction.actor_id") + `)::text,
        correction.at, correction.reason, correction.previous_status, correction.new_status
 FROM session_attendance a
-LEFT JOIN profiles p ON p.user_id = a.user_id
 LEFT JOIN LATERAL (
     SELECT id, actor_id, at, reason, previous_status, new_status
     FROM attendance_corrections

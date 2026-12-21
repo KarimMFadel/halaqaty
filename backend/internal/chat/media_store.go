@@ -87,7 +87,8 @@ func allowedUploadMIME(mediaType MessageType, mime string) bool {
 // Stage stores one private chat attachment object and returns its object key.
 // The content type is the sanitized allowlisted MIME type; no filename,
 // content, or user metadata is ever attached to the object. The store applies
-// its configured operation timeout to the put.
+// its configured operation timeout to the put. When the put fails it still
+// returns the key, because the object may have been saved.
 func (s *MediaStore) Stage(ctx context.Context, in StageInput) (string, error) {
 	mime := strings.ToLower(strings.TrimSpace(in.MIMEType))
 	if !allowedUploadMIME(in.Type, mime) {
@@ -101,7 +102,7 @@ func (s *MediaStore) Stage(ctx context.Context, in StageInput) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, s.opTimeout)
 	defer cancel()
 	if err := s.store.Put(ctx, ObjectPutInput{ObjectKey: key, MIMEType: mime, SizeBytes: in.SizeBytes, Body: in.Body}); err != nil {
-		return "", fmt.Errorf("stage chat upload object: %w", err)
+		return key, fmt.Errorf("stage chat upload object: %w", err)
 	}
 	return key, nil
 }

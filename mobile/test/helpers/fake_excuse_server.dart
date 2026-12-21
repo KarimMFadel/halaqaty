@@ -131,8 +131,8 @@ Json excuseJson(
   String circleId = 'fajr',
   String status = 'pending',
   String? reason = 'عندي امتحان في المدرسة.',
-  String studentId = 'student-1',
-  String studentName = 'أحمد محمد',
+  String? studentId = 'student-1',
+  String? studentName = 'أحمد محمد',
   bool isApplicable = true,
   String? attendance,
   String? startsAt = '2026-12-24T04:00:00Z',
@@ -158,7 +158,7 @@ Json excuseJson(
       'decisions': decisions,
     };
 
-Json decisionJson(String decision, {String by = 'سالم حسن'}) => {
+Json decisionJson(String decision, {String? by = 'سالم حسن'}) => {
       'decision': decision,
       'decided_at': '2026-12-20T15:10:00Z',
       'decided_by_name': by,

@@ -48,7 +48,7 @@ func TestCorrectionAccess_EveryRoleAndNamedRecords(t *testing.T) {
 			if !errors.Is(err, tc.want) {
 				t.Fatalf("error = %v, want %v", err, tc.want)
 			}
-			if tc.want == nil && (record.DisplayName != "Student Name" || record.Correction == nil || record.Correction.ActorID != tc.actor || record.Correction.Reason != "Arrived late" || record.Correction.At.IsZero()) {
+			if tc.want == nil && (*record.DisplayName != "Student Name" || record.Correction == nil || *record.Correction.ActorID != tc.actor || record.Correction.Reason != "Arrived late" || record.Correction.At.IsZero()) {
 				t.Fatalf("correction = %+v, want the named student and an audited actor", record)
 			}
 		})
@@ -60,7 +60,7 @@ func TestCorrectionAccess_EveryRoleAndNamedRecords(t *testing.T) {
 	}
 	names := map[string]string{}
 	for _, record := range records {
-		names[record.UserID] = record.DisplayName
+		names[*record.UserID] = *record.DisplayName
 	}
 	if len(records) != 3 || names[student] != "Student Name" || names[supervisor] != "Supervisor" {
 		t.Fatalf("listed names = %v", names)

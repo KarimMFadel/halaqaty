@@ -40,6 +40,10 @@ func (s *accountDeletionStoreStub) AccountClosureStatus(context.Context, string)
 	return AccountClosureStatus{}, nil
 }
 
+func (s *accountDeletionStoreStub) MarkFirebaseIdentityRemoved(context.Context, string, string) error {
+	return nil
+}
+
 func (s *accountDeletionStoreStub) ClearDeletedAccountFirebaseUID(_ context.Context, userID, firebaseUID string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()

@@ -1,5 +1,7 @@
 package queue
 
+import "github.com/KarimMFadel/halaqaty/backend/internal/platform/historysql"
+
 // This file is the ONLY home of runtime SQL for the queue package
 // (constitution IV.7). Every statement is parameterized; repository methods
 // reference these consts and never inline SQL.
@@ -667,10 +669,22 @@ WHERE session_id = $1::uuid AND lifecycle = 'prepared'
 ORDER BY round_number
 LIMIT 1`
 
-const findProfileDisplayNamesQuery = `
-SELECT user_id::text, display_name
-FROM profiles
-WHERE user_id = ANY($1::uuid[])`
+// lockEntryStudentQuery makes the caller wait for an erasure in progress, which
+// holds the account FOR UPDATE, and makes later erasures wait for the caller.
+const lockEntryStudentQuery = `
+SELECT u.erased_at IS NOT NULL
+FROM recitation_queue_entries e
+JOIN users u ON u.id = e.student_id
+WHERE e.id = $1::uuid
+FOR KEY SHARE OF u`
+
+// findProfileDisplayNamesQuery returns no row for an erased person, and an empty
+// name for an account without a profile.
+var findProfileDisplayNamesQuery = `
+SELECT u.id::text, COALESCE(p.display_name, '')
+FROM users u
+LEFT JOIN profiles p ON p.user_id = u.id
+WHERE u.id = ANY($1::uuid[]) AND ` + historysql.PersonShown("u.id")
 
 // listQueueEntriesQuery loads a round's entries in position order; grade and
 // teacher_notes are dropped per policy + viewer by the repository before the

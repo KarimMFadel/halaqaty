@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:halaqaty_mobile/core/deleted_user.dart';
 import 'package:flutter/semantics.dart' show SemanticsService;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:halaqaty_mobile/features/attendance/application/excuse_controllers.dart';
@@ -113,13 +114,16 @@ class _StudentCard extends StatelessWidget {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              ProgressRowIcon.initial(request.studentName),
+              switch (request.studentName) {
+                final name? => ProgressRowIcon.initial(name),
+                null => const ProgressRowIcon(Icons.person_outline),
+              },
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   spacing: 4,
                   children: [
-                    Text(request.studentName,
+                    PersonNameText(request.studentName,
                         style: Theme.of(context).textTheme.titleSmall),
                     ProgressNote(request.circleName),
                     ProgressNote(labels.sessionTime(request.startsAt)),

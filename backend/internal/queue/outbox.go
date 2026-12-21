@@ -265,7 +265,26 @@ func (p *RealtimeOutboxProjector) ProjectAndDeliver(ctx context.Context, event O
 	return p.deliverCapturedPrompts(ctx, topic, event)
 }
 
+// eventPayload builds the event's payload without the identity of an erased
+// student. Delivery is still authorized by the stored student ID.
 func (p *RealtimeOutboxProjector) eventPayload(ctx context.Context, event OutboxEvent, state QueueState, metadata map[string]any) (map[string]any, error) {
+	payload, err := p.storedEventPayload(ctx, event, state, metadata)
+	if err != nil {
+		return nil, err
+	}
+	studentID, _ := payload["student_id"].(string)
+	if studentID == "" {
+		return payload, nil
+	}
+	names, err := p.repo.DisplayNames(ctx, []string{studentID})
+	if err != nil {
+		return nil, err
+	}
+	payload["student_id"], _ = studentIdentity(names, studentID)
+	return payload, nil
+}
+
+func (p *RealtimeOutboxProjector) storedEventPayload(ctx context.Context, event OutboxEvent, state QueueState, metadata map[string]any) (map[string]any, error) {
 	round := state.Round
 	base := map[string]any{"session_id": event.SessionID, "round_id": event.RoundID, "version": event.RoundVersion}
 	switch event.EventType {

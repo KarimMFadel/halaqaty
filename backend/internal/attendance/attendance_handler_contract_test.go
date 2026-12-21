@@ -29,11 +29,12 @@ func (s *attendanceCommandStub) List(context.Context, string, string) ([]Record,
 
 func (s *attendanceCommandStub) Correct(_ context.Context, command CorrectionCommand) (Record, error) {
 	s.command = command
-	return Record{SessionID: command.SessionID, UserID: command.UserID, Status: command.Status, Source: "manual"}, s.correctErr
+	return Record{SessionID: command.SessionID, UserID: &command.UserID, Status: command.Status, Source: "manual"}, s.correctErr
 }
 
 func TestAttendanceHandler_GetReturnsOnlyServiceProjection(t *testing.T) {
-	stub := &attendanceCommandStub{listed: []Record{{SessionID: contractAttendanceSessionID, UserID: contractAttendanceUserID, Status: StatusPresent, Source: "automatic"}}}
+	userID := contractAttendanceUserID
+	stub := &attendanceCommandStub{listed: []Record{{SessionID: contractAttendanceSessionID, UserID: &userID, Status: StatusPresent, Source: "automatic"}}}
 	handler := NewHandler(stub)
 	recorder := httptest.NewRecorder()
 	handler.GetAttendance(recorder, contractAttendanceRequest(http.MethodGet, "/api/v1/sessions/"+contractAttendanceSessionID+"/attendance", ""))

@@ -31,20 +31,22 @@ type CorrectionCommand struct {
 	Reason         string
 }
 
-// CorrectionAudit identifies the latest append-only override, when present.
+// CorrectionAudit identifies the latest append-only override, when present. A
+// nil ActorID is an erased person.
 type CorrectionAudit struct {
-	ActorID        string    `json:"actor_id"`
+	ActorID        *string   `json:"actor_id"`
 	At             time.Time `json:"at"`
 	Reason         string    `json:"reason"`
 	PreviousStatus Status    `json:"previous_status"`
 	NewStatus      Status    `json:"new_status"`
 }
 
-// Record is the role-filtered API projection of one student's attendance.
+// Record is the role-filtered API projection of one student's attendance. A nil
+// UserID and DisplayName are an erased person.
 type Record struct {
-	DisplayName   string           `json:"display_name"`
+	DisplayName   *string          `json:"display_name"`
 	SessionID     string           `json:"session_id"`
-	UserID        string           `json:"user_id"`
+	UserID        *string          `json:"user_id"`
 	Status        Status           `json:"status"`
 	Source        string           `json:"source"`
 	FirstPresence *time.Time       `json:"first_presence_at"`

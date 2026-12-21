@@ -4,9 +4,6 @@ package sessions
 
 import (
 	"context"
-	"os"
-	"path/filepath"
-	"runtime"
 	"testing"
 
 	"github.com/KarimMFadel/halaqaty/backend/internal/notifications"
@@ -15,17 +12,6 @@ import (
 func TestSessionLifecycleNotificationsUseTransactionalEligibleRecipients(t *testing.T) {
 	ctx := context.Background()
 	repo := newSessionRepository(t)
-	_, file, _, ok := runtime.Caller(0)
-	if !ok {
-		t.Fatal("locate integration test")
-	}
-	migration, err := os.ReadFile(filepath.Join(filepath.Dir(file), "..", "..", "migrations", "000021_notification_system.up.sql"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := repo.pool.Exec(ctx, string(migration)); err != nil {
-		t.Fatalf("apply F-008 migration: %v", err)
-	}
 	noticeRepo := notifications.NewRepository(repo.pool)
 	repo.SetNotificationRepository(noticeRepo)
 	teacher := seedRepoUser(t, repo, "notice-teacher")
@@ -87,17 +73,6 @@ func TestSessionLifecycleNotificationsUseTransactionalEligibleRecipients(t *test
 func TestSessionLifecycleNoticesSeparateMembersFromParticipants(t *testing.T) {
 	ctx := context.Background()
 	repo := newSessionRepository(t)
-	_, file, _, ok := runtime.Caller(0)
-	if !ok {
-		t.Fatal("locate integration test")
-	}
-	migration, err := os.ReadFile(filepath.Join(filepath.Dir(file), "..", "..", "migrations", "000021_notification_system.up.sql"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := repo.pool.Exec(ctx, string(migration)); err != nil {
-		t.Fatalf("apply F-008 migration: %v", err)
-	}
 	noticeRepo := notifications.NewRepository(repo.pool)
 	repo.SetNotificationRepository(noticeRepo)
 	teacher := seedRepoUser(t, repo, "scope-teacher")

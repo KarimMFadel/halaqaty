@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:halaqaty_mobile/core/deleted_user.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:halaqaty_mobile/features/attendance/application/excuse_providers.dart';
 import 'package:halaqaty_mobile/features/attendance/domain/excuse_models.dart';
@@ -188,13 +189,16 @@ class _ExcuseRow extends StatelessWidget {
             onTap: onTap,
             child: Row(
               children: [
-                ProgressRowIcon.initial(request.studentName),
+                switch (request.studentName) {
+                  final name? => ProgressRowIcon.initial(name),
+                  null => const ProgressRowIcon(Icons.person_outline),
+                },
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     spacing: 4,
                     children: [
-                      Text(request.studentName,
+                      PersonNameText(request.studentName,
                           style: Theme.of(context).textTheme.titleSmall),
                       ProgressNote(labels.sessionTime(request.startsAt)),
                       ExcuseChip(excuse: request.summary, labels: labels),

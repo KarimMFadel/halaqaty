@@ -39,7 +39,9 @@ func (s *AccountDeletionService) SetErasedUploads(uploads ErasedUploads) { s.upl
 func (s *AccountDeletionService) SetErasureMetrics(m *metrics.ErasureMetrics) { s.metrics = m }
 
 // ReconcilePending runs the three erasure steps for accounts past their erasure
-// date: the database, then the files, then the Firebase identity. Each step
+// date: the database, then the files, then the Firebase identity. It measures
+// the overdue accounts before and after the steps, so a run that never ends
+// shows as an old measurement (FR-050). Each step
 // takes its own bounded page and goes on after a failure, so neither an account
 // nor a service that keeps failing delays the rest. Whatever is left is retried
 // by the next run. It returns the number of items that failed; limit bounds the
@@ -53,6 +55,7 @@ func (s *AccountDeletionService) ReconcilePending(ctx context.Context, limit int
 	}
 	s.reconcileMu.Lock()
 	defer s.reconcileMu.Unlock()
+	measuredErr := s.measureOverdue(ctx)
 
 	accounts, databaseErr := runErasurePage(ctx, &s.accountCursor, limit, s.store.ListDueErasures, itself, s.eraseAccount)
 	if databaseErr != nil {
@@ -70,7 +73,7 @@ func (s *AccountDeletionService) ReconcilePending(ctx context.Context, limit int
 		s.metrics.RecordFailure(metrics.ErasureStepIdentity)
 		identityErr = fmt.Errorf("list pending Firebase deletions: %w", identityErr)
 	}
-	return accounts + files + identities, errors.Join(databaseErr, filesErr, identityErr, s.measureOverdue(ctx))
+	return accounts + files + identities, errors.Join(measuredErr, databaseErr, filesErr, identityErr, s.measureOverdue(ctx))
 }
 
 func itself(id string) string { return id }
@@ -137,14 +140,19 @@ func (s *AccountDeletionService) purgeFiles(ctx context.Context) (int, error) {
 	})
 }
 
-// removeFirebaseIdentity deletes the identity, and clears the stored UID only
-// when Firebase already reports it as gone. That is normally the next hourly
-// run, after any registration that had checked its token earlier has finished.
+// removeFirebaseIdentity deletes the identity and records when. It clears the
+// stored UID only when Firebase reports the identity as gone and the recorded
+// removal is 10 minutes old, so a registration that had checked its token
+// earlier has finished, even when two servers run close together.
 func (s *AccountDeletionService) removeFirebaseIdentity(ctx context.Context, deletion PendingFirebaseDeletion) error {
 	adminCtx, cancel := context.WithTimeout(ctx, firebaseDeletionTimeout)
 	defer cancel()
 	err := s.admin.DeleteUser(adminCtx, deletion.FirebaseUID)
 	if err == nil {
+		if err := s.store.MarkFirebaseIdentityRemoved(ctx, deletion.UserID, deletion.FirebaseUID); err != nil {
+			s.recordFailure(ctx, metrics.ErasureStepIdentity, deletion.UserID, "firebase_identity_removal", "store")
+			return fmt.Errorf("record Firebase identity removal: %w", err)
+		}
 		return nil
 	}
 	if !firebaseauth.IsUserNotFound(err) {

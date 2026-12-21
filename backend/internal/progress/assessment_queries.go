@@ -1,6 +1,6 @@
 package progress
 
-const getAssessmentQuery = selectAssessments + `
+var getAssessmentQuery = selectAssessments + `
 WHERE a.id = $5::uuid`
 
 const lockAssessmentAccountsQuery = `

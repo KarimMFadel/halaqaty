@@ -279,6 +279,37 @@ void main() {
   });
 
   for (final rtl in [true, false]) {
+    testWidgets(
+        'an erased student and reviewer read as deleted users, rtl: $rtl',
+        (tester) async {
+      final semantics = tester.ensureSemantics();
+      await _pump(
+        tester,
+        FakeExcuseServer([
+          excuseJson('r1',
+              studentId: null,
+              studentName: null,
+              status: 'approved',
+              decisions: [decisionJson('approved', by: null)]),
+        ]),
+        _list,
+        rtl: rtl,
+        textScale: 2,
+        size: const Size(320, 640),
+      );
+      final label = rtl ? 'مستخدم محذوف' : 'Deleted user';
+      await _tap(tester, find.byKey(const Key('progressTab-approved')));
+      expect(find.text(label), findsOneWidget);
+      expect(find.bySemanticsLabel(RegExp(label)), findsOneWidget);
+
+      await _tap(tester, find.byKey(const Key('excuse-r1')));
+      expect(find.text(label), findsOneWidget, reason: 'the student card');
+      expect(find.textContaining(label), findsNWidgets(2),
+          reason: 'and the reviewer of the decision');
+      expect(tester.takeException(), isNull);
+      semantics.dispose();
+    });
+
     testWidgets('both screens fit 320dp at 200% text, rtl: $rtl',
         (tester) async {
       await _pump(

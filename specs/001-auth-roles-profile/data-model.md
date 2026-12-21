@@ -93,6 +93,7 @@ A pending row is **valid** only while all of these hold: `expires_at` is in the 
 ### `chat_uploads` and `messages`
 
 - `chat_uploads.purged_at TIMESTAMPTZ NULL` records that every stored version of the file is gone.
+- Known limit: when saving a new file or its row fails, the server removes every stored version at once. If the server stops after the file is saved and before its row is written, nothing points to the file and erasure cannot find it. There is no bucket sweep.
 - Database erasure sets `state = 'revoked'` and `original_file_name = 'erased'` for the person's uploads. `object_key` stays, because the purge needs it.
 - Database erasure sets `content = NULL`, sets `deleted_at` if it is null, and clears the pin for the person's messages. `ck_messages_payload` then allows null text only when `deleted_at` is set. The generated search vector becomes empty.
 
@@ -100,7 +101,7 @@ A pending row is **valid** only while all of these hold: `expires_at` is in the 
 
 | Data | At erasure |
 |---|---|
-| `users.email`, `firebase_uid` | Null. The UID is cleared after Firebase removal |
+| `users.email`, `firebase_uid` | Null. When Firebase removes the identity, `updated_at` records the time; a later "not found" clears the UID once that time is 10 minutes old by the database clock |
 | `profiles` | Row deleted. With `keep_name`, keep `display_name` and set the rest to null or default |
 | Excuse reasons | Null, by the new trigger on `erased_at` |
 | Own messages and uploads | As above |
@@ -116,6 +117,8 @@ A pending row is **valid** only while all of these hold: `expires_at` is in the 
 | `message_reads`, moderation audits, chat and queue outbox rows, queue receipts, schedule replays | Kept. Checked by T126: they hold IDs, fixed codes, times, and SHA-256 command digests |
 | `idempotency_key` columns | Kept. The app fills them with random or time-based values, never with text |
 | Other people's notifications | Kept for their normal 30 days. Checked by T126: every title and body is fixed text with no name |
+
+After erasure, with or without `keep_name`, nobody can add text about the person: a queue note that differs from the stored one is refused with `409`, and an attendance correction, which always needs a reason, with `404`. Both lock the account `FOR KEY SHARE` first, so they wait for an erasure in progress. Grades without a note stay possible.
 
 T126 also checked the logs. Log and audit fields hold IDs, fixed codes, and routes without the query string, so a search text or an email never reaches them. `TestErasureInventory_CoversEveryColumn` in `backend/internal/auth/` fails when a table or column has no rule here.
 

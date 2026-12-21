@@ -52,6 +52,8 @@ Emitted after durable acceptance. A group event is delivered only to currently a
 }
 ```
 
+When both contexts are null, the message was private and its recipient was erased (F-001 FR-056); clients match it by `message_id`.
+
 Clients remove message content, media access, and reply-preview content from their projection. The event never exposes an object key or deletion reason.
 
 ## `chat.message_read` (server to sender)
@@ -63,13 +65,13 @@ Clients remove message content, media access, and reply-preview content from the
   "occurred_at": "2026-09-03T12:02:00Z",
   "payload": {
     "message_id": "uuid",
-    "reader_id": "uuid",
+    "reader_id": "uuid-or-null",
     "read_at": "2026-09-03T12:02:00Z"
   }
 }
 ```
 
-Targeted only to the message sender after the read fact is stored idempotently. It is not a broadcast receipt for every circle member.
+`reader_id` is null when the reader was erased. Targeted only to the message sender after the read fact is stored idempotently. It is not a broadcast receipt for every circle member.
 
 ## `cmd.chat.typing` (client to server)
 

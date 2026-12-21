@@ -13,9 +13,14 @@ func TestErasureMetrics_CountsByStepAndReplacesGauges(t *testing.T) {
 	m.RecordFailure(ErasureStepIdentity)
 	m.RecordFailure(ErasureStep(99))
 	m.SetOverdue(4, 90*time.Second)
+	before := time.Now().Unix()
 	m.SetOverdue(1, 30*time.Second)
-	want := ErasureMetricsSummary{OverdueAccounts: 1, OldestOverdueSeconds: 30, DatabaseFailures: 1, FileFailures: 2, IdentityFailures: 1}
-	if got := m.Summary(); got != want {
+	got := m.Summary()
+	if got.LastMeasuredUnix < before || got.LastMeasuredUnix > time.Now().Unix() {
+		t.Fatalf("LastMeasuredUnix = %d, want the time of the last measurement", got.LastMeasuredUnix)
+	}
+	want := ErasureMetricsSummary{OverdueAccounts: 1, OldestOverdueSeconds: 30, LastMeasuredUnix: got.LastMeasuredUnix, DatabaseFailures: 1, FileFailures: 2, IdentityFailures: 1}
+	if got != want {
 		t.Fatalf("Summary = %+v, want %+v", got, want)
 	}
 }

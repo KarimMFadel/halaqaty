@@ -1,5 +1,7 @@
 package progress
 
+import "github.com/KarimMFadel/halaqaty/backend/internal/platform/historysql"
+
 // circleRelationQuery returns no row for a missing circle or a closed caller
 // account, which the resolver treats as forbidden.
 const circleRelationQuery = `
@@ -151,7 +153,10 @@ student_sessions AS (
     WHERE s.actual_start IS NOT NULL
 )`
 
-const hasVisibleRecordQuery = scopedCTEs + `
-SELECT EXISTS (SELECT 1 FROM scoped_recitations)
+// hasVisibleRecordQuery is false for an erased person: their records count only
+// in the circle's totals.
+var hasVisibleRecordQuery = scopedCTEs + `
+SELECT EXISTS (SELECT 1 FROM scope WHERE ` + historysql.PersonShown("scope.student_id") + `)
+   AND (EXISTS (SELECT 1 FROM scoped_recitations)
     OR EXISTS (SELECT 1 FROM scoped_attendance)
-    OR EXISTS (SELECT 1 FROM scoped_assessments)`
+    OR EXISTS (SELECT 1 FROM scoped_assessments))`

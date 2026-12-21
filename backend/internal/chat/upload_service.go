@@ -304,6 +304,9 @@ func (s *UploadService) Stage(ctx context.Context, in StageUploadInput) (StagedU
 		Body:      bytes.NewReader(in.Data),
 	})
 	if err != nil {
+		if key != "" {
+			s.cleanupStagedObject(ctx, key)
+		}
 		return s.failUpload(start, fmt.Errorf("stage chat upload: %w", err))
 	}
 	staged, err := s.repo.InsertUploadWithinBudget(ctx, Upload{
@@ -707,8 +710,8 @@ func (s *UploadService) recordDenial(ctx context.Context, actor, circle uuid.UUI
 	recordChatDenial(ctx, s.metrics, s.audit, actor, circle, reason)
 }
 
-// cleanupStagedObject removes a staged object whose database finalization
-// failed, reusing the staged-upload cleaner seam (media_cleanup.go). It still
+// cleanupStagedObject removes every version of a staged object whose put or
+// database finalization failed, reusing the staged-upload cleaner seam (media_cleanup.go). It still
 // runs when the client has disconnected; the store sets its own timeout. The
 // best-effort error is dropped because the original failure must dominate.
 func (s *UploadService) cleanupStagedObject(ctx context.Context, objectKey string) {

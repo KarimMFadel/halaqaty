@@ -17,9 +17,11 @@ import (
 	"github.com/KarimMFadel/halaqaty/backend/internal/api"
 	"github.com/KarimMFadel/halaqaty/backend/internal/attendance"
 	"github.com/KarimMFadel/halaqaty/backend/internal/auth"
+	"github.com/KarimMFadel/halaqaty/backend/internal/chat"
 	"github.com/KarimMFadel/halaqaty/backend/internal/middleware"
 	"github.com/KarimMFadel/halaqaty/backend/internal/platform/httpconst"
 	"github.com/KarimMFadel/halaqaty/backend/internal/progress"
+	"github.com/KarimMFadel/halaqaty/backend/internal/queue"
 	"github.com/KarimMFadel/halaqaty/backend/internal/rbac"
 	"github.com/KarimMFadel/halaqaty/backend/internal/scheduling"
 	"github.com/KarimMFadel/halaqaty/backend/internal/sessions"
@@ -84,8 +86,13 @@ func newExcuseAPI(t *testing.T) *excuseAPI {
 	previous := slog.Default()
 	slog.SetDefault(slog.New(slog.NewJSONHandler(a.logs, nil)))
 	t.Cleanup(func() { slog.SetDefault(previous) })
+	members, chats, turns := rbac.NewRepository(f.Pool), chat.NewRepository(f.Pool), queue.NewQueueRepository(f.Pool)
 	router := api.NewRouter(api.MiddlewareSet{
 		Auth:              middleware.NewAuthMiddleware(tokenIsUser{}, auth.NewSessionService(time.Hour), tokenIsUser{}),
+		SessionHandler:    sessions.NewHandler(live),
+		QueueHandler:      queue.NewHandler(turns, queue.NewRoundService(turns), queue.NewTurnService(turns), queue.NewPolicyService(turns), queue.NewOptOutService(turns)),
+		ChatHandler:       chat.NewGroupHandler(chat.NewGroupService(chats, members, nil, nil)),
+		DirectChatHandler: chat.NewDirectHandler(chat.NewDirectService(chats, nil)),
 		AttendanceHandler: attendance.NewHandler(attendance.NewCorrectionService(a.attendance)),
 		ExcuseHandler:     attendance.NewExcuseHandler(attendance.NewExcuseService(a.excuses)),
 		CalendarHandler:   scheduling.NewCalendarHandler(a.planned, a.starts, scheduling.NewCalendarService(schedules)),

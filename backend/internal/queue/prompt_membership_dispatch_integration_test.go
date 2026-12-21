@@ -5,9 +5,6 @@ package queue
 import (
 	"context"
 	"fmt"
-	"os"
-	"path/filepath"
-	"runtime"
 	"testing"
 	"time"
 
@@ -42,19 +39,6 @@ func TestQueuePromptEligibilityChangesDuringSendStopNextDevice(t *testing.T) {
 			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 			defer cancel()
 			f := newOptOutFixture(t, OptOutPolicyAutoApprove, 3)
-			_, file, _, ok := runtime.Caller(0)
-			if !ok {
-				t.Fatal("locate integration test")
-			}
-			for _, name := range []string{"000020_schedule_calendar_attendance.up.sql", "000021_notification_system.up.sql"} {
-				migration, err := os.ReadFile(filepath.Join(filepath.Dir(file), "..", "..", "migrations", name))
-				if err != nil {
-					t.Fatal(err)
-				}
-				if _, err := f.repo.pool.Exec(ctx, string(migration)); err != nil {
-					t.Fatal(err)
-				}
-			}
 			turns := NewTurnService(f.repo)
 			advanced, err := turns.Advance(ctx, f.round.ID, f.round.Version)
 			if err != nil {

@@ -215,8 +215,18 @@ func (r *SessionRepository) DeleteDeviceToken(ctx context.Context, userID, token
 	return nil
 }
 
+// MarkFirebaseIdentityRemoved records that Firebase removed the identity of an
+// erased account.
+func (r *SessionRepository) MarkFirebaseIdentityRemoved(ctx context.Context, userID, firebaseUID string) error {
+	if _, err := r.pool.Exec(ctx, markFirebaseIdentityRemovedQuery, userID, firebaseUID); err != nil {
+		return fmt.Errorf("mark Firebase identity removed: %w", err)
+	}
+	return nil
+}
+
 // ClearDeletedAccountFirebaseUID removes the Firebase UID of an erased account
-// after Firebase reported the identity as gone.
+// after Firebase reported the identity as gone, once 10 minutes have passed
+// since the removal was recorded. Before that it changes nothing.
 func (r *SessionRepository) ClearDeletedAccountFirebaseUID(ctx context.Context, userID, firebaseUID string) error {
 	if _, err := r.pool.Exec(ctx, clearDeletedAccountFirebaseUIDQuery, userID, firebaseUID); err != nil {
 		return fmt.Errorf("clear deleted account Firebase UID: %w", err)

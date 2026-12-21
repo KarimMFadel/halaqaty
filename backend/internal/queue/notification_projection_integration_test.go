@@ -5,9 +5,6 @@ package queue
 import (
 	"context"
 	"encoding/json"
-	"os"
-	"path/filepath"
-	"runtime"
 	"testing"
 	"time"
 
@@ -19,21 +16,6 @@ import (
 func TestGradeNotificationProjectionIsRecipientScopedAndIdempotent(t *testing.T) {
 	ctx := context.Background()
 	repo := newQueueRepository(t)
-	_, file, _, ok := runtime.Caller(0)
-	if !ok {
-		t.Fatal("locate integration test")
-	}
-	migrationsDir := filepath.Join(filepath.Dir(file), "..", "..", "migrations")
-	for _, name := range []string{"000021_notification_system.up.sql"} {
-		migration, err := os.ReadFile(filepath.Join(migrationsDir, name))
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, err := repo.pool.Exec(ctx, string(migration)); err != nil {
-			t.Fatalf("apply migration %s: %v", name, err)
-		}
-	}
-
 	teacherID := qSeedUser(t, repo, "notification-teacher")
 	studentID := qSeedUser(t, repo, "notification-student")
 	nextStudentID := qSeedUser(t, repo, "notification-next-student")

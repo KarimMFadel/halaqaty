@@ -63,7 +63,7 @@ func TestExcuseAccess_EveryRoleOnEveryEndpoint(t *testing.T) {
 	}
 	a.t = t
 	for _, request := range a.list(formerStudent, "").Data {
-		if request.StudentID != formerStudent {
+		if *request.StudentID != formerStudent {
 			t.Fatalf("former student sees %+v", request)
 		}
 	}
@@ -94,7 +94,7 @@ func TestExcuseAccess_NobodyDecidesTheirOwnAfterARoleChange(t *testing.T) {
 func TestExcuseAccess_FormerStaffLoseRequestsAndReasons(t *testing.T) {
 	a := newExcuseAPI(t)
 	request := a.submit(sessionTarget(a.endedSession()))
-	if got := a.read(a.supervisor, request.ID); got.Reason == nil || *got.Reason != "PRIVATE-CANARY" || got.StudentName != "Maryam" || got.CircleName != "Home" {
+	if got := a.read(a.supervisor, request.ID); got.Reason == nil || *got.Reason != "PRIVATE-CANARY" || *got.StudentName != "Maryam" || got.CircleName != "Home" {
 		t.Fatalf("supervisor reads %+v", got)
 	}
 	a.Leave(a.circle, a.supervisor)

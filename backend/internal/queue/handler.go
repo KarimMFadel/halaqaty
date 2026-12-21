@@ -441,10 +441,11 @@ func (h *Handler) writeQueueEntry(w http.ResponseWriter, r *http.Request, entry 
 		writeQueueError(w, err)
 		return
 	}
+	studentID, studentName := studentIdentity(names, entry.StudentID)
 	phttp.WriteJSON(w, status, map[string]any{
 		"id":           entry.ID,
-		"student_id":   entry.StudentID,
-		"student_name": names[entry.StudentID],
+		"student_id":   studentID,
+		"student_name": studentName,
 		"position":     entry.Position,
 		"status":       entry.Status,
 		"grade":        entry.Grade,
@@ -591,6 +592,7 @@ func optOutResultResponse(ctx context.Context, repo *Repository, result OptOutRe
 	if err != nil {
 		return nil, err
 	}
+	studentID, studentName := studentIdentity(names, result.Entry.StudentID)
 	return map[string]any{
 		"request": map[string]any{
 			"id":             result.Request.ID,
@@ -600,8 +602,8 @@ func optOutResultResponse(ctx context.Context, repo *Repository, result OptOutRe
 		},
 		"entry": map[string]any{
 			"id":           result.Entry.ID,
-			"student_id":   result.Entry.StudentID,
-			"student_name": names[result.Entry.StudentID],
+			"student_id":   studentID,
+			"student_name": studentName,
 			"position":     result.Entry.Position,
 			"status":       result.Entry.Status,
 			"version":      result.Entry.Version,
@@ -660,6 +662,16 @@ func (h *Handler) writeState(w http.ResponseWriter, r *http.Request, roundID str
 	phttp.WriteJSON(w, status, response)
 }
 
+// studentIdentity returns a student's ID and name for a response, from the
+// result of Repository.DisplayNames. Both are null for an erased person (FR-056).
+func studentIdentity(names map[string]string, studentID string) (id, name any) {
+	displayName, shown := names[studentID]
+	if !shown {
+		return nil, nil
+	}
+	return studentID, displayName
+}
+
 func queueStateResponse(ctx context.Context, repo *Repository, state QueueState) (map[string]any, error) {
 	ids := make([]string, 0, len(state.Entries)+len(state.Preorder))
 	for _, entry := range state.Entries {
@@ -678,7 +690,8 @@ func queueStateResponse(ctx context.Context, repo *Repository, state QueueState)
 	}
 	entries := make([]map[string]any, 0, len(state.Entries))
 	for _, entry := range state.Entries {
-		item := map[string]any{"id": entry.ID, "student_id": entry.StudentID, "student_name": names[entry.StudentID], "position": entry.Position, "status": entry.Status, "grade": entry.Grade, "grade_notes": entry.TeacherNotes, "version": entry.Version}
+		studentID, studentName := studentIdentity(names, entry.StudentID)
+		item := map[string]any{"id": entry.ID, "student_id": studentID, "student_name": studentName, "position": entry.Position, "status": entry.Status, "grade": entry.Grade, "grade_notes": entry.TeacherNotes, "version": entry.Version}
 		if entry.OptOut != nil {
 			item["opt_out_request"] = map[string]any{"id": entry.OptOut.RequestID, "status": entry.OptOut.Status}
 		}

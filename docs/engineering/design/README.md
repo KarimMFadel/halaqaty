@@ -8,6 +8,8 @@
   interactive, light and dark, Arabic and English.
 - [F-007 progress brief](F-007-PROGRESS-UX-UI-BRIEF.md) — approved progress
   screens; open them inside the v3 samples.
+- [Live room focus study](LIVE_ROOM_FOCUS_STUDY.md) — proposal, not approved yet; its
+  [sample](live-room-focus-sample.html) shows the recommended option.
 - [v2 screen samples](screen-samples-a-v2.html) — old design, kept for history
   only. Do not use it for new work.
 - [Future UI follow-ups](FUTURE_UI_FOLLOW_UPS.md) — audited differences and

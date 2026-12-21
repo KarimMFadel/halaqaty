@@ -991,7 +991,7 @@ its down migration refuses to discard invitation history.
 
 The cleanup worker selects on `erased_at`, so a backend older than this migration must not run after it. The down migration refuses to run while a closed account or a transfer exists.
 
-**In progress:** accounts without a staff role or an owned circle can deactivate or ask for deletion, which closes access and erases nothing. Nobody can return yet (T107–T111), and no job erases the data when `erase_after` passes (T123–T131), so a release must not ship before F-001 phase 14. Owners, teachers, and supervisors are refused until T140.
+**In progress:** accounts without a staff role or an owned circle can deactivate or ask for deletion, which closes access and erases nothing. A deactivated person returns by signing in, and a person waiting for erasure can restore the account until `erase_after`. No job erases the data when `erase_after` passes (T123–T131), so a release must not ship before F-001 phase 14. Owners, teachers, and supervisors are refused until T140.
 
 #### `device_tokens` (F-008 / ADR-027; schema in migration 000021)
 | Column | Type | Constraints | Description |

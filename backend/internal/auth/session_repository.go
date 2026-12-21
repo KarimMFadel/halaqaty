@@ -42,6 +42,7 @@ type SessionRepository struct {
 	archiveNotice      ArchiveNoticeProjector
 	wrapNotificationTx func(pgx.Tx) pgx.Tx
 	deviceTokenWake    func(context.Context, string)
+	eraseChat          ChatErasure
 }
 
 // NewSessionRepository constructs a session repository.

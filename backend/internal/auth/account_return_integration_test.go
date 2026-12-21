@@ -25,7 +25,11 @@ func (f *closureFixture) uid(t *testing.T) string {
 // closedAt closes the student's account and returns the closing time.
 func (f *closureFixture) closedAt(t *testing.T, kind auth.ClosureKind) time.Time {
 	t.Helper()
-	if _, err := f.repo.CloseAccount(context.Background(), f.student, auth.AccountClosure{Kind: kind}); err != nil {
+	closure := auth.AccountClosure{Kind: kind}
+	if kind == auth.ClosureDeletion {
+		closure.KeepName = new(bool)
+	}
+	if _, err := f.repo.CloseAccount(context.Background(), f.student, closure); err != nil {
 		t.Fatalf("CloseAccount: %v", err)
 	}
 	var closed time.Time

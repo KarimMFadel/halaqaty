@@ -138,7 +138,10 @@ _Requests _accountRequests(RecordingDio dio) {
             phone: '+201000000000')),
     for (final kind in AccountClosureKind.values)
       () => profile.closeAccount(kind,
-          firebaseIdToken: _token, sessionId: _session, keepName: true),
+          firebaseIdToken: _token,
+          sessionId: _session,
+          keepName: true,
+          archiveCircleIds: [_id]),
     () => profile.closureStatus(firebaseIdToken: _token, sessionId: _session),
   ];
 }
@@ -195,6 +198,21 @@ _Requests _circleRequests(RecordingDio dio) {
         sessionId: _session,
         circleId: _id,
         invitationId: _otherId),
+    () => circles.createOwnershipTransfer(
+        firebaseIdToken: _token,
+        sessionId: _session,
+        circleId: _id,
+        recipientUserId: _otherId),
+    () => circles.cancelOwnershipTransfer(
+        firebaseIdToken: _token, sessionId: _session, circleId: _id),
+    () => circles.listMyOwnershipTransfers(
+        firebaseIdToken: _token, sessionId: _session),
+    for (final accepts in [true, false])
+      () => circles.answerOwnershipTransfer(
+          firebaseIdToken: _token,
+          sessionId: _session,
+          transferId: _id,
+          accepts: accepts),
     () => circles.removeMember(
         firebaseIdToken: _token,
         sessionId: _session,
@@ -276,6 +294,8 @@ _Requests _queueRequests(RecordingDio dio) {
         entryId: _id, grade: 'good', notes: 'Note', recitedRange: _range),
     () => teacher.correctGrade(entryId: _id, grade: 'good', notes: 'Note'),
     () => teacher.correctGrade(entryId: _id, clearNotes: true),
+    for (final approve in [true, false])
+      () => teacher.answerOptOut(_id, approve: approve),
     () => teacher.reorder([_otherId]),
     () => teacher.moveEntry(_id, 1),
     () => teacher.updatePolicy(
@@ -647,6 +667,7 @@ const _queue = <String, dynamic>{
       'student_name': 'Student',
       'position': 1,
       'status': 'waiting',
+      'opt_out_request': <String, dynamic>{'id': _otherId, 'status': 'pending'},
       'version': 1,
     },
   ],

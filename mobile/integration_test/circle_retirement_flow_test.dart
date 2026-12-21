@@ -131,7 +131,7 @@ void main() {
     await tester.tap(find.byKey(const Key('confirmCircleArchive')));
     await tester.pumpAndSettle();
 
-    expect(find.text('الحلقة مؤرشفة ومتاحة للقراءة فقط'), findsOneWidget);
+    expect(find.text('هذه الحلقة مؤرشفة ومتاحة للقراءة فقط'), findsOneWidget);
     expect(find.byKey(const Key('archiveCircleButton')), findsNothing);
   });
 }

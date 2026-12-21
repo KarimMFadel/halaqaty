@@ -5,6 +5,7 @@ package rbac_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"reflect"
 	"slices"
 	"strings"
@@ -197,9 +198,8 @@ func TestOwnershipTransfer_OwnerCanAskAgainAfterEveryEnding(t *testing.T) {
 			f.expire(r.ID)
 			return nil
 		}, "expired", "expired"},
-		{"recipient left", func(f *transferFixture, _ rbac.OwnershipTransfer) error {
-			f.Leave(f.circle, f.supervisor)
-			return nil
+		{"recipient removed", func(f *transferFixture, _ rbac.OwnershipTransfer) error {
+			return f.service.RemoveMember(ctx, f.teacher, f.circle, f.supervisor)
 		}, "unavailable", "cancelled"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -326,6 +326,93 @@ func TestOwnershipTransfer_RefusesIneligibleRequests(t *testing.T) {
 	}
 }
 
+// Found by the security review of 2026-12-21: a request that had become invalid
+// stayed stored as pending, and moved the circle once its conditions returned.
+func TestOwnershipTransfer_AnInvalidRequestNeverBecomesValidAgain(t *testing.T) {
+	ctx := context.Background()
+	for _, tc := range []struct {
+		name        string
+		end, revive func(*transferFixture) error
+	}{
+		{"recipient demoted and promoted", func(f *transferFixture) error {
+			_, err := f.service.AssignRole(ctx, f.owner, f.circle, f.supervisor, "student")
+			return err
+		}, func(f *transferFixture) error {
+			_, err := f.service.AssignRole(ctx, f.owner, f.circle, f.supervisor, "supervisor")
+			return err
+		}},
+		{"recipient removed and back", func(f *transferFixture) error {
+			return f.service.RemoveMember(ctx, f.owner, f.circle, f.supervisor)
+		}, func(f *transferFixture) error {
+			f.Join(f.circle, f.supervisor, "supervisor")
+			return nil
+		}},
+		{"sender lost the circle and owns it again", func(f *transferFixture) error {
+			_, err := f.service.AssignRole(ctx, f.teacher, f.circle, f.owner, "supervisor")
+			return err
+		}, func(f *transferFixture) error {
+			back, err := f.service.CreateOwnershipTransfer(ctx, f.teacher, f.circle, f.owner)
+			if err != nil {
+				return err
+			}
+			_, err = f.service.AcceptOwnershipTransfer(ctx, f.owner, back.ID)
+			return err
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newTransferFixture(t)
+			old := f.ask(f.supervisor)
+			if err := tc.end(f); err != nil {
+				t.Fatalf("end the request: %v", err)
+			}
+			if got := f.text(`SELECT state FROM circle_ownership_transfers WHERE id=$1::uuid`, old.ID); got != "cancelled" {
+				t.Errorf("stored state = %q, want cancelled", got)
+			}
+			if err := tc.revive(f); err != nil {
+				t.Fatalf("bring the conditions back: %v", err)
+			}
+			if got := f.inbox(f.supervisor); len(got) != 0 {
+				t.Errorf("the old request is listed again: %v", got)
+			}
+			if _, err := f.service.AcceptOwnershipTransfer(ctx, f.supervisor, old.ID); !errors.Is(err, rbac.ErrTransferConflict) {
+				t.Errorf("accept the old request = %v, want %v", err, rbac.ErrTransferConflict)
+			}
+			f.expectOwner(f.owner)
+		})
+	}
+}
+
+func TestOwnershipTransfer_StaysValidWhenAnotherMemberChanges(t *testing.T) {
+	ctx := context.Background()
+	f := newTransferFixture(t)
+	f.ask(f.supervisor)
+	if _, err := f.service.AssignRole(ctx, f.owner, f.circle, f.student, "supervisor"); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.service.RemoveMember(ctx, f.owner, f.circle, f.teacher); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.shownToOwner(); got != "pending" {
+		t.Fatalf("state = %q, want pending", got)
+	}
+}
+
+// A stored pending request can be withdrawn even if it is not valid now.
+func TestOwnershipTransfer_OwnerCancelsAnUnavailableRequest(t *testing.T) {
+	f := newTransferFixture(t)
+	request := f.ask(f.supervisor)
+	f.Leave(f.circle, f.supervisor)
+	if got := f.shownToOwner(); got != "unavailable" {
+		t.Fatalf("state = %q, want unavailable", got)
+	}
+	if err := f.service.CancelOwnershipTransfer(context.Background(), f.owner, f.circle); err != nil {
+		t.Fatalf("cancel: %v", err)
+	}
+	if got := f.text(`SELECT state FROM circle_ownership_transfers WHERE id=$1::uuid`, request.ID); got != "cancelled" {
+		t.Fatalf("stored state = %q, want cancelled", got)
+	}
+}
+
 func TestOwnershipTransfer_OnlyTheOwnerCancels(t *testing.T) {
 	f := newTransferFixture(t)
 	f.ask(f.supervisor)
@@ -407,6 +494,60 @@ func TestOwnershipTransfer_NoticesAreGeneric(t *testing.T) {
 	}, "\n")
 	if got := f.text(`SELECT string_agg(concat_ws('|', type, user_id, source_ref_type, source_ref_id, title, body), E'\n' ORDER BY created_at) FROM notifications`); got != want {
 		t.Fatalf("notices:\n%s\nwant:\n%s", got, want)
+	}
+}
+
+// pushProbe counts pushes. Every device keeps its token.
+type pushProbe struct{ sent int }
+
+func (p *pushProbe) Send(context.Context, notifications.PushMessage) error { p.sent++; return nil }
+
+func (*pushProbe) DeleteDeviceToken(context.Context, string, string) error { return nil }
+
+// The notices ignore preferences, but not quiet hours (FR-039).
+func TestOwnershipTransfer_NoticesRespectQuietHours(t *testing.T) {
+	ctx := context.Background()
+	for _, tc := range []struct {
+		notice    notifications.EventType
+		recipient func(*transferFixture) string
+		answer    bool
+	}{
+		{notifications.EventOwnershipTransferRequested, func(f *transferFixture) string { return f.supervisor }, false},
+		{notifications.EventOwnershipTransferDecided, func(f *transferFixture) string { return f.owner }, true},
+	} {
+		for _, quiet := range []bool{true, false} {
+			t.Run(fmt.Sprintf("%s quiet=%t", tc.notice, quiet), func(t *testing.T) {
+				f := newTransferFixture(t)
+				recipient, now := tc.recipient(f), time.Now().UTC()
+				f.Exec(`INSERT INTO device_tokens (user_id, token, platform) VALUES ($1::uuid, 'phone', 'android')`, recipient)
+				request := f.ask(f.supervisor)
+				if tc.answer {
+					if err := f.service.RefuseOwnershipTransfer(ctx, f.supervisor, request.ID); err != nil {
+						t.Fatal(err)
+					}
+				}
+				f.Exec(`DELETE FROM notifications WHERE type <> $1`, tc.notice)
+				f.Exec(`UPDATE profiles SET timezone = 'UTC' WHERE user_id = $1::uuid`, recipient)
+				notices := notifications.NewRepository(f.Pool)
+				if err := notices.UpdatePreferences(ctx, recipient, nil, &notifications.QuietHoursUpdate{
+					Enabled: quiet, StartLocal: now.Add(-time.Hour).Format("15:04"), EndLocal: now.Add(time.Hour).Format("15:04"),
+				}); err != nil {
+					t.Fatal(err)
+				}
+				probe := &pushProbe{}
+				dispatcher := notifications.NewDispatcher(notices, probe, probe, nil, nil, nil)
+				if err := dispatcher.DispatchDue(ctx, 10); err != nil {
+					t.Fatal(err)
+				}
+				wantSent, wantState := 1, "accepted_by_provider"
+				if quiet {
+					wantSent, wantState = 0, "suppressed_quiet_hours"
+				}
+				if state := f.text(`SELECT delivery_state FROM notifications`); probe.sent != wantSent || state != wantState {
+					t.Fatalf("pushes = %d, state = %s, want %d and %s", probe.sent, state, wantSent, wantState)
+				}
+			})
+		}
 	}
 }
 

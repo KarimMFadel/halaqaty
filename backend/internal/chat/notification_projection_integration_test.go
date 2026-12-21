@@ -4,9 +4,6 @@ package chat
 
 import (
 	"context"
-	"os"
-	"path/filepath"
-	"runtime"
 	"testing"
 	"time"
 
@@ -22,17 +19,6 @@ import (
 func newDirectNotificationFixture(t *testing.T) (*Repository, *notifications.Repository, *RealtimeProjector) {
 	t.Helper()
 	repo := newChatRepo(t)
-	_, file, _, ok := runtime.Caller(0)
-	if !ok {
-		t.Fatal("locate integration test")
-	}
-	migration, err := os.ReadFile(filepath.Join(filepath.Dir(file), "..", "..", "migrations", "000021_notification_system.up.sql"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := repo.pool.Exec(context.Background(), string(migration)); err != nil {
-		t.Fatalf("apply F-008 migration: %v", err)
-	}
 	noticeRepo := notifications.NewRepository(repo.pool)
 	membership := rbac.NewRepository(repo.pool)
 	tickets := realtime.NewTicketService(membership)
@@ -180,17 +166,6 @@ func TestDirectMessageNotificationRechecksEligibilityBeforePersisting(t *testing
 func TestGroupMessageNotificationTargetsOnlyEligibleCurrentMembers(t *testing.T) {
 	ctx := context.Background()
 	repo := newChatRepo(t)
-	_, file, _, ok := runtime.Caller(0)
-	if !ok {
-		t.Fatal("locate integration test")
-	}
-	migration, err := os.ReadFile(filepath.Join(filepath.Dir(file), "..", "..", "migrations", "000021_notification_system.up.sql"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := repo.pool.Exec(ctx, string(migration)); err != nil {
-		t.Fatalf("apply F-008 migration: %v", err)
-	}
 	sender := seedUser(t, repo, "notice-sender")
 	member := seedUser(t, repo, "notice-member")
 	lateJoiner := seedUser(t, repo, "notice-late")

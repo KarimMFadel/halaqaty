@@ -283,18 +283,20 @@ WHERE id = $1::uuid AND state = 'pending'
 
 // ownershipTransferSelect computes the state people see. A stored pending row is
 // valid only while it is unexpired, the circle is active and still owned by the
-// sender, both accounts are open, and the recipient is still staff there.
+// sender, both accounts are open, and the recipient is still staff there. A
+// change that breaks this cancels the row, so a cancelled request whose
+// recipient can no longer take the circle also reads as unavailable.
 const ownershipTransferSelect = `
 SELECT t.id::text, t.circle_id::text, c.name,
        t.from_user_id::text, COALESCE(NULLIF(BTRIM(sp.display_name), ''), NULLIF(BTRIM(sp.full_name), ''), 'Member'),
        t.to_user_id::text, COALESCE(NULLIF(BTRIM(rp.display_name), ''), NULLIF(BTRIM(rp.full_name), ''), 'Member'),
-       CASE WHEN t.state <> 'pending' THEN t.state
-            WHEN t.expires_at <= NOW() THEN 'expired'
+       CASE WHEN t.state NOT IN ('pending', 'cancelled') THEN t.state
+            WHEN t.expires_at <= NOW() THEN CASE t.state WHEN 'pending' THEN 'expired' ELSE t.state END
             WHEN NOT c.is_archived AND c.teacher_id = t.from_user_id
                  AND sender.deleted_at IS NULL AND recipient.deleted_at IS NULL
                  AND EXISTS (SELECT 1 FROM circle_members m
                              WHERE m.circle_id = t.circle_id AND m.user_id = t.to_user_id
-                               AND m.role IN ('teacher', 'supervisor')) THEN 'pending'
+                               AND m.role IN ('teacher', 'supervisor')) THEN t.state
             ELSE 'unavailable' END AS shown_state,
        t.created_at, t.expires_at
 FROM circle_ownership_transfers t
@@ -334,6 +336,21 @@ const insertOwnershipTransferQuery = `
 INSERT INTO circle_ownership_transfers (circle_id, from_user_id, to_user_id, expires_at)
 VALUES ($1::uuid, $2::uuid, $3::uuid, NOW() + INTERVAL '168 hours')
 RETURNING id::text
+`
+
+// cancelBrokenOwnershipTransferQuery ends a circle's waiting request once its
+// sender no longer owns the circle or its recipient is no longer staff there.
+// Otherwise it would become valid again when that is undone.
+const cancelBrokenOwnershipTransferQuery = `
+UPDATE circle_ownership_transfers t
+SET state = 'cancelled', resolved_at = NOW()
+FROM circles c
+WHERE t.circle_id = $1::uuid AND c.id = t.circle_id
+  AND t.state = 'pending' AND t.expires_at > NOW()
+  AND (c.teacher_id <> t.from_user_id
+       OR NOT EXISTS (SELECT 1 FROM circle_members m
+                      WHERE m.circle_id = t.circle_id AND m.user_id = t.to_user_id
+                        AND m.role IN ('teacher', 'supervisor')))
 `
 
 const resolveOwnershipTransferQuery = `

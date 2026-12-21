@@ -154,6 +154,11 @@ func (r *SessionRepository) closeAccountOnce(ctx context.Context, userID string,
 	if err != nil {
 		return nil, err
 	}
+	// Requests to this person belong to circles that are not locked here, so this
+	// waits until the closure needs no other lock. Every answer needs this person.
+	if _, err := tx.Exec(ctx, cancelOwnershipTransfersQuery, userID); err != nil {
+		return nil, fmt.Errorf("cancel ownership requests: %w", err)
+	}
 	var eraseAfter *time.Time
 	if err := tx.QueryRow(ctx, closeAccountQuery, userID, closure.Kind == ClosureDeletion, keepName).Scan(&eraseAfter); err != nil {
 		return nil, fmt.Errorf("set closure state: %w", err)
@@ -261,9 +266,6 @@ func (r *SessionRepository) archiveOwnedCircles(ctx context.Context, tx pgx.Tx, 
 	}
 	if active {
 		return ErrOwnedCircleActiveSession
-	}
-	if _, err := tx.Exec(ctx, cancelSentOwnershipTransfersQuery, userID); err != nil {
-		return fmt.Errorf("cancel sent ownership requests: %w", err)
 	}
 	if err := r.notifyCircleMembers(ctx, tx, userID, circles); err != nil {
 		return err

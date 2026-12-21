@@ -61,6 +61,15 @@ func (r *Repository) ResolveOwnershipTransfer(ctx context.Context, transferID, s
 	return nil
 }
 
+// cancelBrokenOwnershipTransfer runs in the transaction that changed the role,
+// the membership, or the owner. The circle must be locked first.
+func (r *Repository) cancelBrokenOwnershipTransfer(ctx context.Context, circleID string) error {
+	if _, err := r.q.Exec(ctx, cancelBrokenOwnershipTransferQuery, circleID); err != nil {
+		return fmt.Errorf("cancel broken ownership transfer: %w", err)
+	}
+	return nil
+}
+
 // ListReceivedOwnershipTransfers returns the valid requests waiting for one
 // person's answer, newest first.
 func (r *Repository) ListReceivedOwnershipTransfers(ctx context.Context, userID string) ([]OwnershipTransfer, error) {

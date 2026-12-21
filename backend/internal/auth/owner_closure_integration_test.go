@@ -98,6 +98,25 @@ func (f *ownerFixture) signIn(person string) {
 	}
 }
 
+// A request must not wait for a person who closes and then restores the account.
+func TestStaffClosure_EndsTheRequestsTheyReceived(t *testing.T) {
+	ctx := context.Background()
+	f := newOwnerFixture(t)
+	first, second := f.ask(f.circle, f.supervisor), f.ask(f.second, f.supervisor)
+	if err := f.closeAs(f.supervisor, auth.ClosureDeactivation); err != nil {
+		t.Fatalf("close: %v", err)
+	}
+	f.Exec(`UPDATE users SET deleted_at = NULL WHERE id = $1::uuid`, f.supervisor)
+	for _, request := range []rbac.OwnershipTransfer{first, second} {
+		if _, err := f.circles.AcceptOwnershipTransfer(ctx, f.supervisor, request.ID); !errors.Is(err, rbac.ErrTransferConflict) {
+			t.Errorf("accept after the return = %v, want %v", err, rbac.ErrTransferConflict)
+		}
+	}
+	if got := f.text(`SELECT string_agg(DISTINCT state, ',') FROM circle_ownership_transfers`); got != "cancelled" {
+		t.Errorf("stored states = %s, want cancelled", got)
+	}
+}
+
 // CQ15
 func TestOwnerClosure_TransfersOneCircleAndArchivesTheOther(t *testing.T) {
 	ctx := context.Background()

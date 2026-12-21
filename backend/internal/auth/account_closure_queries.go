@@ -61,10 +61,10 @@ const hasActiveSessionInCirclesQuery = `
 SELECT EXISTS (SELECT 1 FROM sessions WHERE circle_id = ANY($1::uuid[]) AND status = 'active')
 `
 
-const cancelSentOwnershipTransfersQuery = `
+const cancelOwnershipTransfersQuery = `
 UPDATE circle_ownership_transfers
 SET state = 'cancelled', resolved_at = NOW()
-WHERE from_user_id = $1::uuid AND state = 'pending'
+WHERE (from_user_id = $1::uuid OR to_user_id = $1::uuid) AND state = 'pending'
 `
 
 const circleArchiveNoticeRecipientsQuery = `

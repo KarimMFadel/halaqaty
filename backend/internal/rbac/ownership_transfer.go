@@ -18,6 +18,8 @@ const (
 	transferRefused   = "refused"
 	transferCancelled = "cancelled"
 	transferExpired   = "expired"
+	// transferUnavailable is shown but never stored.
+	transferUnavailable = "unavailable"
 )
 
 var (
@@ -167,7 +169,8 @@ func endReplacedTransfer(ctx context.Context, tx ownershipTransferStore, circleI
 	}
 }
 
-// CancelOwnershipTransfer withdraws the owner's pending request.
+// CancelOwnershipTransfer withdraws the owner's unexpired request, even one that
+// could not be accepted now.
 func (s *Service) CancelOwnershipTransfer(ctx context.Context, actorID, circleID string) error {
 	if !isUUID(circleID) {
 		return ErrCircleNotFound
@@ -199,7 +202,7 @@ func (s *Service) CancelOwnershipTransfer(ctx context.Context, actorID, circleID
 		if pending, err = tx.LockOwnershipTransfer(ctx, pending.ID); err != nil {
 			return err
 		}
-		if pending.State != transferPending {
+		if pending.State != transferPending && pending.State != transferUnavailable {
 			return ErrTransferNotFound
 		}
 		return tx.ResolveOwnershipTransfer(ctx, pending.ID, transferCancelled)
@@ -278,10 +281,11 @@ func (s *Service) answerOwnershipTransfer(ctx context.Context, userID, transferI
 		if transfer.State != transferPending {
 			return ErrTransferConflict
 		}
-		if err := apply(tx, transfer); err != nil {
+		// Store the answer first: a change of owner cancels a waiting request.
+		if err := tx.ResolveOwnershipTransfer(ctx, transferID, answer); err != nil {
 			return err
 		}
-		if err := tx.ResolveOwnershipTransfer(ctx, transferID, answer); err != nil {
+		if err := apply(tx, transfer); err != nil {
 			return err
 		}
 		transfer.State = answer

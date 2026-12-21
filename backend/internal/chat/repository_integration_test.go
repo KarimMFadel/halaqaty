@@ -18,22 +18,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// chatRepoMigrations is the full migration chain up to and including F-004,
-// applied in production order so the repository runs against real schema.
-var chatRepoMigrations = []string{
-	"000010_auth_roles_profile.up.sql",
-	"000011_auth_roles_profile_alignment.up.sql",
-	"000012_auth_profiles_display_name.up.sql",
-	"000013_create_circles.up.sql",
-	"000014_circle_members_circle_fk.up.sql",
-	"000015_circle_management.up.sql",
-	"000016_live_sessions.up.sql",
-	"000017_recitation_queue_system.up.sql",
-	"000018_real_time_chat.up.sql",
-	"000019_account_deletion_tombstone.up.sql",
-}
-
-// newChatRepo opens an isolated schema with the chat migration chain applied
+// newChatRepo opens an isolated schema with every migration applied
 // and returns a repository bound to that schema.
 func newChatRepo(t *testing.T) *Repository {
 	t.Helper()
@@ -64,8 +49,12 @@ func newChatRepo(t *testing.T) *Repository {
 		t.Fatal("could not determine test file path")
 	}
 	migrationsDir := filepath.Join(filepath.Dir(thisFile), "..", "..", "migrations")
-	for _, name := range chatRepoMigrations {
-		sql, err := os.ReadFile(filepath.Join(migrationsDir, name))
+	migrations, err := filepath.Glob(filepath.Join(migrationsDir, "*.up.sql"))
+	if err != nil || len(migrations) == 0 {
+		t.Fatalf("list migrations in %s: %v", migrationsDir, err)
+	}
+	for _, name := range migrations {
+		sql, err := os.ReadFile(name)
 		if err != nil {
 			t.Fatalf("read migration %s: %v", name, err)
 		}

@@ -88,7 +88,7 @@ A deactivated person who wants deletion signs in first, which restores the accou
 
 Foreign keys use `NO ACTION` (ADR-019). A partial unique index allows one pending row per circle. Another partial index on `to_user_id` serves the recipient's list.
 
-A pending row is **valid** only while all of these hold: `expires_at` is in the future; the circle is active; `circles.teacher_id` is `from_user_id`; both accounts are open; and the recipient is a teacher or supervisor in the circle. The API shows a pending row past `expires_at` as `expired`, and any other invalid pending row as `unavailable`. The recipient sees neither. Sending a new request first marks the old row `expired` or `cancelled`.
+A pending row is **valid** only while all of these hold: `expires_at` is in the future; the circle is active; `circles.teacher_id` is `from_user_id`; both accounts are open; and the recipient is a teacher or supervisor in the circle. The API shows a pending row past `expires_at` as `expired`, and any other invalid pending row as `unavailable`. When the recipient stops being staff or closes the account, or the circle changes owner, the same transaction stores `cancelled`. Until `expires_at`, the owner still sees such a row as `unavailable`. The recipient sees neither. Sending a new request first marks the old row `expired` or `cancelled`.
 
 ### `chat_uploads` and `messages`
 

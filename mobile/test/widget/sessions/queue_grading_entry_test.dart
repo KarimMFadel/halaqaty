@@ -3,7 +3,8 @@ import 'package:halaqaty_mobile/features/sessions/data/queue_api_client.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/session_room_screen.dart';
 
 void main() {
-  QueueState queue(String status, {required bool graded}) =>
+  QueueState queue(String status,
+          {required bool graded, bool erased = false}) =>
       QueueState.fromJson({
         'session_id': 'session-1',
         'round_id': 'round-1',
@@ -28,8 +29,8 @@ void main() {
         'entries': [
           {
             'id': 'entry-1',
-            'student_id': 'student-1',
-            'student_name': 'Student',
+            'student_id': erased ? null : 'student-1',
+            'student_name': erased ? null : 'Student',
             'position': 1,
             'status': status,
             'version': 1,
@@ -42,6 +43,15 @@ void main() {
         isNull);
     expect(queueGradingEntry(queue('completed', graded: false), 'student-1'),
         isNull);
+  });
+
+  test('an erased student\'s turn is never graded or corrected', () {
+    for (final status in ['reciting', 'completed']) {
+      expect(
+          queueGradingEntry(
+              queue(status, graded: true, erased: true), 'teacher-1'),
+          isNull);
+    }
   });
 
   test('their own ungraded turn can still be finished', () {

@@ -66,8 +66,11 @@ class SessionParticipant {
       required this.role,
       required this.isCurrentlyPresent,
       this.handRaisedAt});
-  final String userId;
-  final String displayName;
+
+  /// Null, with [displayName], for a person erased without a kept name; such
+  /// a row is history only and is never acted on.
+  final String? userId;
+  final String? displayName;
   final CircleRole role;
   final bool isCurrentlyPresent;
   final DateTime? handRaisedAt;
@@ -76,8 +79,8 @@ class SessionParticipant {
 
   factory SessionParticipant.fromJson(Map<String, dynamic> json) =>
       SessionParticipant(
-        userId: json[SessionJsonKeys.userId] as String,
-        displayName: json[SessionJsonKeys.displayName] as String,
+        userId: json[SessionJsonKeys.userId] as String?,
+        displayName: json[SessionJsonKeys.displayName] as String?,
         role: CircleRole.values.byName(json[SessionJsonKeys.role] as String),
         isCurrentlyPresent:
             json[SessionJsonKeys.isCurrentlyPresent] as bool? ?? false,

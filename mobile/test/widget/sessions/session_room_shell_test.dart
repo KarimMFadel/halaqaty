@@ -89,6 +89,24 @@ void main() {
     });
   }
 
+  testWidgets('a participant row without an identity is never acted on',
+      (tester) async {
+    api.participantsList = [
+      ...api.participantsList,
+      SessionParticipant.fromJson(const {
+        'user_id': null,
+        'display_name': null,
+        'role': 'student',
+        'is_currently_present': true,
+      }),
+    ];
+    await enter(tester);
+
+    expect(tester.takeException(), isNull);
+    expect(find.byKey(const Key('participantMenu-null')), findsNothing);
+    expect(find.text('Deleted user'), findsNothing);
+  });
+
   testWidgets('the people count follows arrivals', (tester) async {
     await enter(tester);
     api.participantsList = [

@@ -53,8 +53,10 @@ class QueueEntry {
   });
 
   final String id;
-  final String studentId;
-  final String studentName;
+
+  /// Null, with [studentName], for a student erased without a kept name.
+  final String? studentId;
+  final String? studentName;
   final int position;
   final String status;
   final String? grade;
@@ -64,8 +66,8 @@ class QueueEntry {
 
   factory QueueEntry.fromJson(Map<String, dynamic> json) => QueueEntry(
         id: json['id'] as String,
-        studentId: json['student_id'] as String,
-        studentName: json['student_name'] as String,
+        studentId: json['student_id'] as String?,
+        studentName: json['student_name'] as String?,
         position: json['position'] as int,
         status: json['status'] as String,
         grade: json['grade'] as String?,

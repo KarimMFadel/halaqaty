@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:halaqaty_mobile/core/deleted_user.dart';
 import 'package:halaqaty_mobile/core/quran/recitation_range.dart';
 import 'package:halaqaty_mobile/features/sessions/data/queue_api_client.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/session_ui_labels.dart';
@@ -152,7 +153,8 @@ class _EntryRow extends StatelessWidget {
                           : rowStyle),
                 ),
               ),
-              Expanded(child: Text(entry.studentName, style: rowStyle)),
+              Expanded(
+                  child: PersonNameText(entry.studentName, style: rowStyle)),
               const SizedBox(width: 8),
               Semantics(
                 container: true,
@@ -199,7 +201,8 @@ class _MyEntryRow extends StatelessWidget {
                           : rowStyle),
                 ),
               ),
-              Expanded(child: Text(entry.studentName, style: rowStyle)),
+              Expanded(
+                  child: PersonNameText(entry.studentName, style: rowStyle)),
               const SizedBox(width: 8),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),

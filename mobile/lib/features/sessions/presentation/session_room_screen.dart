@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:halaqaty_mobile/core/deleted_user.dart';
 import 'package:halaqaty_mobile/core/quran/recitation_range.dart';
 import 'package:halaqaty_mobile/core/design/halaqaty_components.dart';
 import 'package:halaqaty_mobile/features/circles/data/circle_api_client.dart';
@@ -539,9 +540,11 @@ class _StatusAnnouncement extends StatelessWidget {
 @visibleForTesting
 QueueEntry? queueGradingEntry(QueueState? queue, String? currentUserId) {
   if (queue == null) return null;
+  // An erased student's turn is never graded, like one's own.
   bool ownGrade(QueueEntry entry) =>
+      entry.studentId == null ||
       entry.studentId == currentUserId &&
-      (queue.gradingRequired || entry.status == 'completed');
+          (queue.gradingRequired || entry.status == 'completed');
   for (final entry in queue.entries) {
     if (entry.id == queue.selectedEntryId || entry.status == 'reciting') {
       return ownGrade(entry) ? null : entry;
@@ -1242,7 +1245,7 @@ class _MoveEntryDialogState extends State<_MoveEntryDialog> {
                     for (final entry in entries)
                       DropdownMenuItem(
                         value: entry.id,
-                        child: Text(entry.studentName),
+                        child: PersonNameText(entry.studentName),
                       ),
                   ],
                   onChanged: entries.isEmpty
@@ -1350,61 +1353,66 @@ class _ParticipantList extends StatelessWidget {
       children: [
         for (final participant
             in participants.where((p) => p.isCurrentlyPresent))
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: ExcludeSemantics(
-                child: HalaqatyBadge.initial(participant.displayName)),
-            title: Row(children: [
-              Flexible(child: Text(participant.displayName)),
-              if (participant.isHandRaised) ...[
-                const SizedBox(width: 8),
-                Semantics(
-                    container: true,
-                    label: rtl ? SessionUiLabels.handRaised : 'Hand raised',
-                    child: Icon(Icons.pan_tool,
-                        size: 20,
-                        color: Theme.of(context).colorScheme.primary)),
-              ],
-            ]),
-            subtitle: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(_roleLabel(participant.role, rtl)),
-                if (askedToSpeakUserIds.contains(participant.userId))
+          // A row without an identity is an erased person: never acted on.
+          if (participant
+              case SessionParticipant(
+                userId: final userId?,
+                displayName: final name?
+              ))
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: ExcludeSemantics(child: HalaqatyBadge.initial(name)),
+              title: Row(children: [
+                Flexible(child: Text(name)),
+                if (participant.isHandRaised) ...[
+                  const SizedBox(width: 8),
                   Semantics(
-                    liveRegion: true,
-                    child: Text(
-                        rtl ? SessionUiLabels.requestSent : 'Request sent'),
-                  ),
-              ],
-            ),
-            trailing: isModerator
-                ? Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      TextButton(
-                        onPressed: () => onMute(participant.userId),
-                        style: TextButton.styleFrom(
-                            minimumSize: const Size(48, 48)),
-                        child: Text(
-                          rtl ? SessionUiLabels.muteParticipant : 'Mute',
-                          semanticsLabel: SessionUiLabels.muteNamed(
-                              participant.displayName, rtl),
+                      container: true,
+                      label: rtl ? SessionUiLabels.handRaised : 'Hand raised',
+                      child: Icon(Icons.pan_tool,
+                          size: 20,
+                          color: Theme.of(context).colorScheme.primary)),
+                ],
+              ]),
+              subtitle: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(_roleLabel(participant.role, rtl)),
+                  if (askedToSpeakUserIds.contains(userId))
+                    Semantics(
+                      liveRegion: true,
+                      child: Text(
+                          rtl ? SessionUiLabels.requestSent : 'Request sent'),
+                    ),
+                ],
+              ),
+              trailing: isModerator
+                  ? Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        TextButton(
+                          onPressed: () => onMute(userId),
+                          style: TextButton.styleFrom(
+                              minimumSize: const Size(48, 48)),
+                          child: Text(
+                            rtl ? SessionUiLabels.muteParticipant : 'Mute',
+                            semanticsLabel:
+                                SessionUiLabels.muteNamed(name, rtl),
+                          ),
                         ),
-                      ),
-                      _ParticipantMenu(
-                        participant: participant,
-                        rtl: rtl,
-                        canAskToSpeak: participant.userId != currentUserId,
-                        wasAsked:
-                            askedToSpeakUserIds.contains(participant.userId),
-                        onAskToSpeak: () => onAskToSpeak(participant.userId),
-                        onRemove: () => onRemove(participant.userId),
-                      ),
-                    ],
-                  )
-                : null,
-          ),
+                        _ParticipantMenu(
+                          userId: userId,
+                          name: name,
+                          rtl: rtl,
+                          canAskToSpeak: userId != currentUserId,
+                          wasAsked: askedToSpeakUserIds.contains(userId),
+                          onAskToSpeak: () => onAskToSpeak(userId),
+                          onRemove: () => onRemove(userId),
+                        ),
+                      ],
+                    )
+                  : null,
+            ),
       ],
     );
   }
@@ -1421,7 +1429,8 @@ class _ParticipantList extends StatelessWidget {
 /// large text while Mute stays one tap away.
 class _ParticipantMenu extends StatelessWidget {
   const _ParticipantMenu({
-    required this.participant,
+    required this.userId,
+    required this.name,
     required this.rtl,
     required this.canAskToSpeak,
     required this.wasAsked,
@@ -1429,7 +1438,8 @@ class _ParticipantMenu extends StatelessWidget {
     required this.onRemove,
   });
 
-  final SessionParticipant participant;
+  final String userId;
+  final String name;
   final bool rtl;
   final bool canAskToSpeak;
   final bool wasAsked;
@@ -1438,9 +1448,8 @@ class _ParticipantMenu extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final name = participant.displayName;
     return PopupMenuButton<VoidCallback>(
-      key: Key('participantMenu-${participant.userId}'),
+      key: Key('participantMenu-$userId'),
       tooltip: SessionUiLabels.moreActionsNamed(name, rtl),
       onSelected: (action) => action(),
       itemBuilder: (_) => [

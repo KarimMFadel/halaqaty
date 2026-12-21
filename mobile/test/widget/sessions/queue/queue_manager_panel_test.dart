@@ -118,6 +118,36 @@ void main() {
     });
   });
 
+  group('an erased student (FR-056)', () {
+    for (final (direction, label) in [
+      (TextDirection.ltr, 'Deleted user'),
+      (TextDirection.rtl, 'مستخدم محذوف'),
+    ]) {
+      testWidgets('is shown as a deleted user, never regraded ($direction)',
+          (tester) async {
+        await tester.pumpWidget(_panel(
+            direction: direction,
+            currentUserId: 'teacher-1',
+            queue: _queueState(
+                entryStatus: 'completed', grade: 'good', erased: true),
+            actions: []));
+        expect(find.text(label), findsOneWidget);
+        expect(find.byIcon(Icons.edit_outlined), findsNothing);
+        expect(tester.takeException(), isNull);
+      });
+    }
+
+    testWidgets('a selected turn is announced as a deleted user',
+        (tester) async {
+      await tester.pumpWidget(_panel(
+          direction: TextDirection.ltr,
+          currentUserId: 'teacher-1',
+          queue: _queueState(entryStatus: 'selected', erased: true),
+          actions: []));
+      expect(find.textContaining('Deleted user'), findsWidgets);
+    });
+  });
+
   testWidgets('another manager can correct the grade', (tester) async {
     final actions = <String>[];
     await tester.pumpWidget(_panel(
@@ -407,6 +437,7 @@ QueueState _queueState({
   String lifecycle = 'active',
   List<Map<String, dynamic>> preorder = const [],
   bool gradingRequired = false,
+  bool erased = false,
 }) =>
     QueueState.fromJson({
       'session_id': 'session-1',
@@ -435,8 +466,8 @@ QueueState _queueState({
       'entries': [
         {
           'id': 'entry-1',
-          'student_id': 'student-1',
-          'student_name': 'مريم',
+          'student_id': erased ? null : 'student-1',
+          'student_name': erased ? null : 'مريم',
           'position': 1,
           'status': entryStatus,
           'grade': grade,

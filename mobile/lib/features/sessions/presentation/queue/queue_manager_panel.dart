@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:halaqaty_mobile/core/deleted_user.dart';
 import 'package:halaqaty_mobile/core/quran/recitation_range.dart';
 import 'package:halaqaty_mobile/features/sessions/data/queue_api_client.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/session_ui_labels.dart';
@@ -114,10 +115,12 @@ class QueueManagerPanel extends StatelessWidget {
           Semantics(
             container: true,
             liveRegion: true,
-            label: labels.turnAnnouncement(selected.studentName),
+            label: labels.turnAnnouncement(
+                nameOrDeletedUser(selected.studentName, rtl: rtl)),
             child: ExcludeSemantics(
               child: Text(
-                labels.turnAnnouncement(selected.studentName),
+                labels.turnAnnouncement(
+                    nameOrDeletedUser(selected.studentName, rtl: rtl)),
                 style: Theme.of(context).textTheme.titleSmall,
               ),
             ),
@@ -143,7 +146,7 @@ class QueueManagerPanel extends StatelessWidget {
                               : null),
                     ),
                   ),
-                  Text(entry.studentName),
+                  PersonNameText(entry.studentName),
                   if (entry.grade != null)
                     Semantics(
                       container: true,
@@ -152,7 +155,9 @@ class QueueManagerPanel extends StatelessWidget {
                           child: Text(
                               SessionUiLabels.gradeLabel(entry.grade!, rtl))),
                     ),
+                  // An erased student's turn is history and is never regraded.
                   if (entry.status == 'completed' &&
+                      entry.studentId != null &&
                       entry.studentId != currentUserId &&
                       onCorrect != null)
                     IconButton(
@@ -173,7 +178,7 @@ class QueueManagerPanel extends StatelessWidget {
             if (entry.optOutRequest?.status == 'pending')
               _OptOutAnswer(
                 key: Key('queueOptOut-${entry.id}'),
-                studentName: entry.studentName,
+                studentName: nameOrDeletedUser(entry.studentName, rtl: rtl),
                 rtl: rtl,
                 onAnswer: status == QueueManagerPanelStatus.ready &&
                         !isAnsweringOptOut

@@ -115,6 +115,39 @@ void main() {
     expect(queueApi.getQueueCalls, 1);
   });
 
+  test('a session without a round is ready, and its first round can start',
+      () async {
+    final queueApi = _FakeQueueApiClient([_queueState(version: 1)])
+      ..hasRound = false;
+    final controller = _queueController(queueApi, _FakeRealtimeClient());
+    addTearDown(controller.dispose);
+
+    await controller.connect(_liveSessionId);
+    expect(controller.state.status, QueueControllerStatus.ready);
+    expect(controller.state.errorMessage, isNull);
+    expect(controller.state.queue, isNull);
+
+    await controller.prepareRound(
+        roundType: 'revision',
+        range: (surahId: 1, fromAyah: 1, toSurahId: 1, toAyah: 7),
+        gradingRequired: false);
+    expect(controller.state.queue?.version, 1);
+  });
+
+  test('starting and skipping a turn send the statuses the contract names',
+      () async {
+    final queueApi = _FakeQueueApiClient([_queueState(version: 1)]);
+    final controller = _queueController(queueApi, _FakeRealtimeClient());
+    addTearDown(controller.dispose);
+    await controller.connect(_liveSessionId);
+    final entryId = controller.state.queue!.entries.single.id;
+
+    await controller.startEntry(entryId);
+    await controller.skipEntry(entryId);
+
+    expect(queueApi.entryStatuses, ['reciting', 'skipped']);
+  });
+
   test('manager command failure is action-local and retains the snapshot',
       () async {
     final queueApi = _FakeQueueApiClient([_queueState(version: 1)])
@@ -789,6 +822,8 @@ class _FakeQueueApiClient extends QueueApiClient {
 
   final List<QueueState> snapshots;
   int getQueueCalls = 0;
+  bool hasRound = true;
+  final entryStatuses = <String>[];
   final Set<int> failedGetQueueCalls = {};
   int? blockedGetQueueCall;
   Completer<void>? getQueueBlock;
@@ -814,6 +849,10 @@ class _FakeQueueApiClient extends QueueApiClient {
     required String liveSessionId,
   }) async {
     getQueueCalls++;
+    if (!hasRound) {
+      throw const QueueApiException(
+          statusCode: 404, code: 'ERR_NOT_FOUND', message: 'not found');
+    }
     final call = getQueueCalls;
     if (failedGetQueueCalls.contains(call)) throw StateError('snapshot failed');
     if (call == blockedGetQueueCall) await getQueueBlock?.future;
@@ -821,6 +860,33 @@ class _FakeQueueApiClient extends QueueApiClient {
         call <= snapshots.length ? call - 1 : snapshots.length - 1;
     return snapshots[snapshotIndex];
   }
+
+  @override
+  Future<QueueState> updateEntryStatus({
+    required String token,
+    required String sessionId,
+    required String liveSessionId,
+    required String entryId,
+    required String status,
+    required int expectedEntryVersion,
+    String? idempotencyKey,
+  }) async {
+    entryStatuses.add(status);
+    return snapshots.first;
+  }
+
+  @override
+  Future<QueueState> prepareRound({
+    required String token,
+    required String sessionId,
+    required String liveSessionId,
+    required String roundType,
+    required RecitationRange range,
+    required bool gradingRequired,
+    List<String>? studentOrder,
+    String? idempotencyKey,
+  }) async =>
+      snapshots.first;
 
   @override
   Future<OptOutResult> optOut({

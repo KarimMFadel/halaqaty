@@ -247,6 +247,7 @@ class _FakeAuthApiClient implements AuthApiClient {
   @override
   Future<void> registerFcmToken({
     required String firebaseIdToken,
+    required String sessionId,
     required String token,
     required String platform,
   }) async {
@@ -267,6 +268,7 @@ class _FakeAuthApiClient implements AuthApiClient {
   @override
   Future<void> unregisterFcmToken({
     required String firebaseIdToken,
+    required String sessionId,
     required String token,
   }) async {
     log.add('unregisterFcmToken:$firebaseIdToken|$token');

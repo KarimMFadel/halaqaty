@@ -488,16 +488,12 @@ class _QueueFlowBackend extends QueueApiClient {
     _entries = _entries
         .map((entry) => entry.id == entryId
             ? entry.copyWith(
-                status: status == 'start'
-                    ? 'reciting'
-                    : status == 'completed'
-                        ? 'completed'
-                        : 'skipped',
+                status: status,
                 version: entry.version + 1,
               )
             : entry)
         .toList(growable: false);
-    if (status == 'skip') _selectedEntryId = null;
+    if (status == 'skipped') _selectedEntryId = null;
     return _snapshot();
   }
 

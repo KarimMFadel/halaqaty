@@ -24,6 +24,26 @@ void main() {
     expect(session.microphoneEnabled.value, isFalse);
   });
 
+  test('the first connect does not disconnect a room that never connected',
+      () async {
+    await session.connect(_connection);
+
+    expect(room.log, ['connect']);
+  });
+
+  test('a retry after a failed connect does not fail on its own cleanup',
+      () async {
+    room.connectFailure = StateError('unreachable');
+    await expectLater(session.connect(_connection), throwsStateError);
+    // What the SDK does off a live connection: wait, then fail.
+    room.connectFailure = null;
+    room.disconnectGate = Completer<void>();
+
+    await session.connect(_connection);
+
+    expect(session.connected.value, isTrue);
+  });
+
   test('captures without any voice processing and sends at least 48 kbps', () {
     final capture = room.roomOptions.defaultAudioCaptureOptions;
 
@@ -157,6 +177,9 @@ class _FakeRoom extends Fake implements Room {
   final participant = _FakeLocalParticipant();
   final log = <String>[];
   bool isInRoom = true;
+  Object? connectFailure;
+  @override
+  ConnectionState connectionState = ConnectionState.disconnected;
   String? connectedEndpoint;
   Completer<void>? disconnectGate;
 
@@ -176,6 +199,8 @@ class _FakeRoom extends Fake implements Room {
     connectedEndpoint = url;
     // Fast-connect options could publish a microphone during the handshake.
     expect(fastConnectOptions, isNull);
+    if (connectFailure case final failure?) throw failure;
+    connectionState = ConnectionState.connected;
   }
 
   @override

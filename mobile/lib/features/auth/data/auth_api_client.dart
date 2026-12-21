@@ -140,24 +140,32 @@ class AuthApiClient {
 
   Future<void> registerFcmToken({
     required String firebaseIdToken,
+    required String sessionId,
     required String token,
     required String platform,
   }) async {
     await _dio.post<void>(
       '/auth/fcm-token',
       data: {'token': token, 'platform': platform},
-      options: Options(headers: _bearerHeader(firebaseIdToken)),
+      options: Options(headers: {
+        ..._bearerHeader(firebaseIdToken),
+        'X-Halaqaty-Session-ID': sessionId,
+      }),
     );
   }
 
   Future<void> unregisterFcmToken({
     required String firebaseIdToken,
+    required String sessionId,
     required String token,
   }) async {
     await _dio.delete<void>(
       '/auth/fcm-token',
       data: {'token': token},
-      options: Options(headers: _bearerHeader(firebaseIdToken)),
+      options: Options(headers: {
+        ..._bearerHeader(firebaseIdToken),
+        'X-Halaqaty-Session-ID': sessionId,
+      }),
     );
   }
 

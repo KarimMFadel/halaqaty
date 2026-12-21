@@ -170,7 +170,7 @@ class QueueController extends StateNotifier<QueueControllerState> {
     required bool gradingRequired,
     List<String>? studentOrder,
   }) =>
-      _runManager((credentials, _) => _api.prepareRound(
+      _runCommand((credentials) => _api.prepareRound(
             token: credentials.token,
             sessionId: credentials.sessionId,
             liveSessionId: _liveSessionId!,
@@ -231,9 +231,10 @@ class QueueController extends StateNotifier<QueueControllerState> {
           ));
 
   Future<void> startEntry(String entryId) =>
-      _updateEntryStatus(entryId, 'start');
+      _updateEntryStatus(entryId, 'reciting');
 
-  Future<void> skipEntry(String entryId) => _updateEntryStatus(entryId, 'skip');
+  Future<void> skipEntry(String entryId) =>
+      _updateEntryStatus(entryId, 'skipped');
 
   Future<void> completeQueueEntry(
     String entryId, {
@@ -373,9 +374,19 @@ class QueueController extends StateNotifier<QueueControllerState> {
     ) mutation,
   ) async {
     final queue = state.queue;
-    if (!state.isManager || queue == null || _liveSessionId == null) return;
+    if (queue == null) return;
+    await _runCommand((credentials) => mutation(credentials, queue));
+  }
+
+  /// Runs a manager command that needs no loaded round, such as preparing the
+  /// first one.
+  Future<void> _runCommand(
+    Future<QueueState> Function(({String token, String sessionId}) credentials)
+        mutation,
+  ) async {
+    if (!state.isManager || _liveSessionId == null) return;
     try {
-      final updated = await mutation(await _credentials(), queue);
+      final updated = await mutation(await _credentials());
       state = state.copyWith(
         status: QueueControllerStatus.ready,
         queue: updated,
@@ -416,6 +427,14 @@ class QueueController extends StateNotifier<QueueControllerState> {
       );
     } catch (error) {
       if (_liveSessionId != liveSessionId || generation != _refreshGeneration) {
+        return;
+      }
+      if (state.queue == null &&
+          error is QueueApiException &&
+          error.statusCode == 404) {
+        // The session has no round yet.
+        state = state.copyWith(
+            status: QueueControllerStatus.ready, clearError: true);
         return;
       }
       state = state.copyWith(

@@ -63,7 +63,9 @@ class QueueStudentPanel extends StatelessWidget {
                 ? _MyEntryRow(entry: entry, labels: labels)
                 : _EntryRow(entry: entry, labels: labels),
         ],
-        if (!isTerminal && status != QueueStudentPanelStatus.empty) ...[
+        if (!isTerminal &&
+            status != QueueStudentPanelStatus.empty &&
+            _hasOptOutToShow) ...[
           const SizedBox(height: 8),
           _OptOutFeedback(
             status: optOutStatus,
@@ -77,6 +79,15 @@ class QueueStudentPanel extends StatelessWidget {
       ],
     );
   }
+
+  /// A finished turn cannot be opted out of; one that was opted out of keeps
+  /// only the answer.
+  bool get _hasOptOutToShow => switch (myEntry?.status) {
+        'completed' || 'skipped' => false,
+        'opted_out' => optOutStatus == StudentOptOutStatus.approved ||
+            optOutStatus == StudentOptOutStatus.autoApproved,
+        _ => true,
+      };
 
   /// Entries render in position order; the student's own row stays in place
   /// with emphasis instead of trailing below the peers.
@@ -330,14 +341,7 @@ class _QueueLabels {
   String position(int position) =>
       rtl ? SessionUiLabels.position(position) : 'Position $position';
 
-  String entryStatus(String status) => switch (status) {
-        'reciting' => rtl ? SessionUiLabels.reciting : 'Reciting',
-        'waiting' => rtl ? SessionUiLabels.waiting : 'Waiting',
-        'selected' => rtl ? SessionUiLabels.selected : 'Selected',
-        'skipped' => rtl ? SessionUiLabels.skipped : 'Skipped',
-        'opted_out' => rtl ? SessionUiLabels.optedOut : 'Opted out',
-        _ => status,
-      };
+  String entryStatus(String status) => SessionUiLabels.entryStatus(status, rtl);
 
   String grade(String? value, String? notes) {
     final parts = <String>[

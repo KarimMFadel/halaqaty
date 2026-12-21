@@ -356,13 +356,7 @@ class _QueueLabels {
   String entryLabel(int position) =>
       rtl ? 'الموضع $position' : 'Position $position';
 
-  String entryStatus(String status) => switch (status) {
-        'reciting' => rtl ? SessionUiLabels.reciting : 'Reciting',
-        'waiting' => rtl ? SessionUiLabels.waiting : 'Waiting',
-        'selected' => rtl ? SessionUiLabels.selected : 'Selected',
-        'skipped' => rtl ? SessionUiLabels.skipped : 'Skipped',
-        _ => status,
-      };
+  String entryStatus(String status) => SessionUiLabels.entryStatus(status, rtl);
 
   String grade(String value) => rtl
       ? 'التقييم ${SessionUiLabels.gradeLabel(value, true)}'

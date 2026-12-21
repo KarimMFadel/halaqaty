@@ -51,6 +51,22 @@ void main() {
     expect(actions, ['correct entry-1']);
   });
 
+  for (final (status, english, arabic) in [
+    ('completed', 'Completed', 'تمت التلاوة'),
+    ('opted_out', 'Opted out', 'معتذر'),
+  ]) {
+    testWidgets('a $status turn is named in both languages', (tester) async {
+      for (final direction in TextDirection.values) {
+        await tester.pumpWidget(_panel(
+            direction: direction,
+            queue: _queueState(entryStatus: status),
+            actions: []));
+        expect(find.text(direction == TextDirection.rtl ? arabic : english),
+            findsOneWidget);
+      }
+    });
+  }
+
   testWidgets('dark queue positions use the green accent', (tester) async {
     await tester.pumpWidget(_panel(
         direction: TextDirection.ltr,

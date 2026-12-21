@@ -157,6 +157,46 @@ void main() {
     semantics.dispose();
   });
 
+  for (final direction in TextDirection.values) {
+    for (final (status, english, arabic) in [
+      ('completed', 'Completed', 'تمت التلاوة'),
+      ('skipped', 'Skipped', 'تم التخطي'),
+    ]) {
+      testWidgets('a $status turn has nothing left to ask (${direction.name})',
+          (tester) async {
+        for (final optOut in [
+          StudentOptOutStatus.notRequested,
+          StudentOptOutStatus.pending,
+        ]) {
+          await tester.pumpWidget(_panel(
+            direction: direction,
+            optOutStatus: optOut,
+            queue: _queueState(myStatus: status),
+            myEntry: _myEntry(status: status),
+          ));
+
+          expect(find.text(direction == TextDirection.rtl ? arabic : english),
+              findsOneWidget);
+          expect(find.byType(OutlinedButton), findsNothing);
+          expect(
+              find.text(_StudentPanelLabels(direction == TextDirection.rtl)
+                  .optOutPending),
+              findsNothing);
+        }
+      });
+    }
+  }
+
+  testWidgets('a student who opted out before cannot ask again',
+      (tester) async {
+    await tester.pumpWidget(_panel(
+      direction: TextDirection.rtl,
+      queue: _queueState(myStatus: 'opted_out'),
+      myEntry: _myEntry(status: 'opted_out'),
+    ));
+    expect(find.byType(OutlinedButton), findsNothing);
+  });
+
   testWidgets('keeps the opt-out action disabled while the queue is not ready',
       (tester) async {
     final semantics = tester.ensureSemantics();

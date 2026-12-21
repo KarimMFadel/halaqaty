@@ -124,6 +124,7 @@ func TestAccountClosureContract_ClosingRequests(t *testing.T) {
 			{name: "repeated circle", body: `{"confirm":true,"archive_circle_ids":["` + closureCircleID + `","` + closureCircleID + `"]}`, status: 400, code: httpconst.ErrorCodeValidationFailed},
 			{name: "already closed", body: valid, storeErr: auth.ErrAccountDeleted, status: 401, code: httpconst.ErrorCodeUnauthorized},
 			{name: "in a live session", body: valid, storeErr: auth.ErrAccountActiveSession, status: 409, code: "ERR_ACCOUNT_IN_SESSION"},
+			{name: "session in an owned circle", body: valid, storeErr: auth.ErrOwnedCircleActiveSession, status: 409, code: "ERR_CIRCLE_SESSION_ACTIVE"},
 			{name: "circles unsettled", body: valid, storeErr: auth.ErrCirclesUnsettled, status: 409, code: "ERR_CIRCLES_UNSETTLED"},
 			{name: "owner or staff", body: valid, storeErr: auth.ErrAccountIneligible, status: 409, code: httpconst.ErrorCodeConflict},
 			{name: "database failure", body: valid, storeErr: errors.New("connection to db-host refused"), status: 503, code: httpconst.ErrorCodeServiceUnavailable},
@@ -198,6 +199,16 @@ func TestAccountClosureContract_Status(t *testing.T) {
 	// Reading the status needs no fresh sign-in.
 	rec := sendClosure(t, store, time.Hour, http.MethodGet, "/auth/me/closure", "", true)
 	want := `{"available":false,"in_live_session":false,"ask_keep_name":true,"owned_circles":[{"circle_id":"` + closureCircleID + `","name":"Home","has_active_session":true}]}`
+	if rec.Code != http.StatusOK || strings.TrimSpace(rec.Body.String()) != want {
+		t.Fatalf("status=%d body=%s, want %s", rec.Code, rec.Body.String(), want)
+	}
+
+	transfer := pendingTransfer(testLocalUserID, contractSupervisorID)
+	store.status.Available = true
+	store.status.OwnedCircles[0].HasActiveSession = false
+	store.status.OwnedCircles[0].Transfer = &transfer
+	rec = sendClosure(t, store, time.Hour, http.MethodGet, "/auth/me/closure", "", true)
+	want = `{"available":true,"in_live_session":false,"ask_keep_name":true,"owned_circles":[{"circle_id":"` + closureCircleID + `","name":"Home","has_active_session":false,"transfer":` + transferJSON(testLocalUserID, contractSupervisorID, "pending") + `}]}`
 	if rec.Code != http.StatusOK || strings.TrimSpace(rec.Body.String()) != want {
 		t.Fatalf("status=%d body=%s, want %s", rec.Code, rec.Body.String(), want)
 	}

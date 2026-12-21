@@ -280,3 +280,64 @@ UPDATE circle_invitations
 SET state = $2, resolved_at = NOW()
 WHERE id = $1::uuid AND state = 'pending'
 `
+
+// ownershipTransferSelect computes the state people see. A stored pending row is
+// valid only while it is unexpired, the circle is active and still owned by the
+// sender, both accounts are open, and the recipient is still staff there.
+const ownershipTransferSelect = `
+SELECT t.id::text, t.circle_id::text, c.name,
+       t.from_user_id::text, COALESCE(NULLIF(BTRIM(sp.display_name), ''), NULLIF(BTRIM(sp.full_name), ''), 'Member'),
+       t.to_user_id::text, COALESCE(NULLIF(BTRIM(rp.display_name), ''), NULLIF(BTRIM(rp.full_name), ''), 'Member'),
+       CASE WHEN t.state <> 'pending' THEN t.state
+            WHEN t.expires_at <= NOW() THEN 'expired'
+            WHEN NOT c.is_archived AND c.teacher_id = t.from_user_id
+                 AND sender.deleted_at IS NULL AND recipient.deleted_at IS NULL
+                 AND EXISTS (SELECT 1 FROM circle_members m
+                             WHERE m.circle_id = t.circle_id AND m.user_id = t.to_user_id
+                               AND m.role IN ('teacher', 'supervisor')) THEN 'pending'
+            ELSE 'unavailable' END AS shown_state,
+       t.created_at, t.expires_at
+FROM circle_ownership_transfers t
+JOIN circles c ON c.id = t.circle_id
+JOIN users sender ON sender.id = t.from_user_id
+JOIN users recipient ON recipient.id = t.to_user_id
+LEFT JOIN profiles sp ON sp.user_id = t.from_user_id
+LEFT JOIN profiles rp ON rp.user_id = t.to_user_id
+`
+
+const findOwnershipTransferQuery = ownershipTransferSelect + `WHERE t.id = $1::uuid`
+
+const pendingOwnershipTransferQuery = ownershipTransferSelect + `WHERE t.circle_id = $1::uuid AND t.state = 'pending'`
+
+const listReceivedOwnershipTransfersQuery = `SELECT * FROM (` + ownershipTransferSelect + `
+WHERE t.to_user_id = $1::uuid AND t.state = 'pending') received
+WHERE shown_state = 'pending'
+ORDER BY created_at DESC, id DESC`
+
+// ownedCircleTransfersQuery reads the last request of each circle to settle. It
+// skips an answer that gave the circle away before it came back, and never
+// names an erased person.
+const ownedCircleTransfersQuery = ownershipTransferSelect + `
+WHERE c.teacher_id = $1::uuid AND NOT c.is_archived
+  AND t.from_user_id = $1::uuid AND t.state <> 'accepted' AND recipient.erased_at IS NULL
+  AND NOT EXISTS (SELECT 1 FROM circle_ownership_transfers later
+                  WHERE later.circle_id = t.circle_id AND later.created_at > t.created_at)
+`
+
+const lockOwnershipTransferQuery = `
+SELECT 1 FROM circle_ownership_transfers WHERE id = $1::uuid FOR UPDATE
+`
+
+// insertOwnershipTransferQuery uses hours, so that 7 days do not depend on the
+// time zone of the database session.
+const insertOwnershipTransferQuery = `
+INSERT INTO circle_ownership_transfers (circle_id, from_user_id, to_user_id, expires_at)
+VALUES ($1::uuid, $2::uuid, $3::uuid, NOW() + INTERVAL '168 hours')
+RETURNING id::text
+`
+
+const resolveOwnershipTransferQuery = `
+UPDATE circle_ownership_transfers
+SET state = $2, resolved_at = NOW()
+WHERE id = $1::uuid AND state = 'pending'
+`

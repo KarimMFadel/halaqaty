@@ -25,6 +25,9 @@ const (
 	EventSessionEnded         EventType = "session_ended"
 	EventExcuseRequested      EventType = "excuse_requested"
 	EventExcuseDecided        EventType = "excuse_decided"
+
+	EventOwnershipTransferRequested EventType = "ownership_transfer_requested"
+	EventOwnershipTransferDecided   EventType = "ownership_transfer_decided"
 )
 
 // SourceRefType identifies the source feature's authorized detail resource.
@@ -38,6 +41,8 @@ const (
 	SourceInvitation    SourceRefType = "invitation"
 	SourceQueue         SourceRefType = "queue"
 	SourceExcuseRequest SourceRefType = "excuse_request"
+
+	SourceOwnershipTransfer SourceRefType = "ownership_transfer"
 )
 
 // EventPreference describes a notification type's preference behavior.
@@ -143,6 +148,8 @@ var eventPreferences = [...]EventPreference{
 	{Type: EventSessionEnded, Configurable: true, DefaultEnabled: true},
 	{Type: EventExcuseRequested, Configurable: true, DefaultEnabled: true},
 	{Type: EventExcuseDecided, Configurable: true, DefaultEnabled: true},
+	{Type: EventOwnershipTransferRequested, DefaultEnabled: true},
+	{Type: EventOwnershipTransferDecided, DefaultEnabled: true},
 }
 
 // EventPreferences returns the active event catalog in matrix order.

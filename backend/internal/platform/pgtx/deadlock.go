@@ -10,10 +10,10 @@ import (
 const sqlStateDeadlockDetected = "40P01"
 
 // RetryDeadlock runs a whole transaction again, once, when PostgreSQL cancelled
-// it to break a deadlock. Closing a manager's account locks users before
-// the circle, the opposite of attendance corrections, excuses, and session
-// start. transact must begin its own transaction and have no effect outside the
-// database, because it can run twice.
+// it to break a deadlock. Two owners who are members of each other's circles and
+// close their accounts at once can still block each other. transact must begin
+// its own transaction and have no effect outside the database, because it can run
+// twice.
 func RetryDeadlock[T any](transact func() (T, error)) (T, error) {
 	outcome, err := transact()
 	var pgErr *pgconn.PgError

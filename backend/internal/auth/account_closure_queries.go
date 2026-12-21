@@ -32,6 +32,54 @@ SELECT EXISTS (
 )
 `
 
+// lockAccountForClosureQuery blocks other changes to the person, but not a
+// session start: it holds its circle and then needs FOR KEY SHARE here. The
+// closure takes FOR UPDATE only once it holds every circle (ADR-035).
+const lockAccountForClosureQuery = `
+SELECT firebase_uid
+FROM users
+WHERE id = $1::uuid AND deleted_at IS NULL
+FOR NO KEY UPDATE
+`
+
+const ownedActiveCircleIDsQuery = `
+SELECT id FROM circles
+WHERE teacher_id = $1::uuid AND NOT is_archived
+ORDER BY id
+`
+
+const lockOwnedActiveCirclesQuery = ownedActiveCircleIDsQuery + `FOR UPDATE
+`
+
+// lockCircleArchiveQuery builds the same key as the rbac and queue packages. It
+// waits for running queue and grade changes of the circle.
+const lockCircleArchiveQuery = `
+SELECT pg_advisory_xact_lock(hashtextextended('circle-archive:' || $1::uuid::text, 0))
+`
+
+const hasActiveSessionInCirclesQuery = `
+SELECT EXISTS (SELECT 1 FROM sessions WHERE circle_id = ANY($1::uuid[]) AND status = 'active')
+`
+
+const cancelSentOwnershipTransfersQuery = `
+UPDATE circle_ownership_transfers
+SET state = 'cancelled', resolved_at = NOW()
+WHERE from_user_id = $1::uuid AND state = 'pending'
+`
+
+const circleArchiveNoticeRecipientsQuery = `
+SELECT cm.circle_id, cm.user_id
+FROM circle_members cm
+JOIN users u ON u.id = cm.user_id AND u.deleted_at IS NULL
+WHERE cm.circle_id = ANY($1::uuid[]) AND cm.user_id <> $2::uuid
+ORDER BY cm.user_id, cm.circle_id
+`
+
+const archiveCirclesQuery = `
+UPDATE circles SET is_archived = TRUE, updated_at = NOW()
+WHERE id = ANY($1::uuid[])
+`
+
 const ownedCirclesToSettleQuery = `
 SELECT c.id, c.name, EXISTS (
     SELECT 1 FROM sessions s WHERE s.circle_id = c.id AND s.status = 'active'

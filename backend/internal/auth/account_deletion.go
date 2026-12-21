@@ -10,6 +10,7 @@ import (
 
 	firebaseauth "firebase.google.com/go/v4/auth"
 	"github.com/KarimMFadel/halaqaty/backend/internal/platform/logging"
+	"github.com/google/uuid"
 )
 
 const (
@@ -31,31 +32,8 @@ type PendingFirebaseDeletion struct {
 type AccountDeletionStore interface {
 	CloseAccount(context.Context, string, AccountClosure) (*time.Time, error)
 	AccountClosureStatus(context.Context, string) (AccountClosureStatus, error)
-	CloseManagerAccount(context.Context, string, []SupervisorHandoff) (string, error)
 	ClearDeletedAccountFirebaseUID(context.Context, string, string) error
 	ListPendingFirebaseDeletions(context.Context, *string, int) ([]PendingFirebaseDeletion, error)
-}
-
-// DeleteManager closes a manager through the unwired handoff path. The caller
-// must supply a handoff array, which may be empty if there are no owned active circles.
-func (s *AccountDeletionService) DeleteManager(ctx context.Context, userID string, authTime time.Time, handoffs []SupervisorHandoff) (AccountDeletionResult, error) {
-	if s == nil || s.store == nil || s.admin == nil {
-		return "", errors.New("account deletion service is not configured")
-	}
-	if !s.recentlyAuthenticated(authTime) {
-		return "", ErrRecentReauthentication
-	}
-	if handoffs == nil {
-		return "", ErrSupervisorHandoffRequired
-	}
-	firebaseUID, err := s.store.CloseManagerAccount(ctx, userID, handoffs)
-	if err != nil {
-		return "", fmt.Errorf("close manager account: %w", err)
-	}
-	if firebaseUID == "" || s.removeFirebaseIdentity(ctx, userID, firebaseUID) != nil {
-		return AccountDeletionPending, nil
-	}
-	return AccountDeletionComplete, nil
 }
 
 // FirebaseIdentityAdmin removes a Firebase Authentication identity.
@@ -63,15 +41,11 @@ type FirebaseIdentityAdmin interface {
 	DeleteUser(context.Context, string) error
 }
 
-// AccountDeletionResult describes whether Firebase identity removal finished.
-type AccountDeletionResult string
-
-const (
-	// AccountDeletionComplete means both local closure and Firebase removal finished.
-	AccountDeletionComplete AccountDeletionResult = "complete"
-	// AccountDeletionPending means local closure committed and Firebase cleanup will retry.
-	AccountDeletionPending AccountDeletionResult = "pending_identity_removal"
-)
+// OwnedCircleTransfers reads the last ownership request an owner sent for each
+// circle they still own, by circle ID.
+type OwnedCircleTransfers interface {
+	OwnedCircleTransfers(ctx context.Context, ownerID string) (map[uuid.UUID]OwnershipTransfer, error)
+}
 
 // AccountDeletionService closes accounts and removes the Firebase identity of erased ones.
 type AccountDeletionService struct {
@@ -80,6 +54,7 @@ type AccountDeletionService struct {
 	nowFn       func() time.Time
 	logger      *slog.Logger
 	audit       AuditLogger
+	transfers   OwnedCircleTransfers
 	reconcileMu sync.Mutex
 	// ponytail: in-memory cursor resets on restart; persist scheduling if restarts repeatedly outpace hourly sweeps.
 	cursor *string
@@ -92,6 +67,11 @@ func NewAccountDeletionService(store AccountDeletionStore, admin FirebaseIdentit
 
 // SetAuditLogger records each committed closure.
 func (s *AccountDeletionService) SetAuditLogger(audit AuditLogger) { s.audit = audit }
+
+// SetOwnedCircleTransfers adds ownership requests to the closure status.
+func (s *AccountDeletionService) SetOwnedCircleTransfers(transfers OwnedCircleTransfers) {
+	s.transfers = transfers
+}
 
 // SetLogger records sanitized cleanup stages for request and worker retries.
 func (s *AccountDeletionService) SetLogger(logger *slog.Logger) { s.logger = logger }
@@ -110,6 +90,9 @@ func (s *AccountDeletionService) Close(ctx context.Context, userID string, authT
 	if err != nil {
 		return nil, fmt.Errorf("close account: %w", err)
 	}
+	for _, circleID := range closure.ArchiveCircleIDs {
+		s.audit.Log(ctx, logging.CircleArchiveEvent(userID, circleID.String()))
+	}
 	s.audit.Log(ctx, logging.AccountClosureEvent(userID, closure.Kind == ClosureDeletion))
 	return eraseAfter, nil
 }
@@ -119,7 +102,20 @@ func (s *AccountDeletionService) Status(ctx context.Context, userID string) (Acc
 	if s == nil || s.store == nil {
 		return AccountClosureStatus{}, errors.New("account deletion service is not configured")
 	}
-	return s.store.AccountClosureStatus(ctx, userID)
+	status, err := s.store.AccountClosureStatus(ctx, userID)
+	if err != nil || s.transfers == nil || len(status.OwnedCircles) == 0 {
+		return status, err
+	}
+	transfers, err := s.transfers.OwnedCircleTransfers(ctx, userID)
+	if err != nil {
+		return AccountClosureStatus{}, fmt.Errorf("read ownership requests: %w", err)
+	}
+	for i := range status.OwnedCircles {
+		if transfer, ok := transfers[status.OwnedCircles[i].ID]; ok {
+			status.OwnedCircles[i].Transfer = &transfer
+		}
+	}
+	return status, nil
 }
 
 func (s *AccountDeletionService) recentlyAuthenticated(authTime time.Time) bool {

@@ -19,15 +19,13 @@ import (
 var stubEraseAfter = time.Date(2026, 10, 26, 12, 0, 0, 0, time.UTC)
 
 type accountDeletionStoreStub struct {
-	mu              sync.Mutex
-	uid             string
-	closeErr        error
-	clearErr        error
-	listErr         error
-	pending         []PendingFirebaseDeletion
-	closed          []string
-	cleared         []PendingFirebaseDeletion
-	managerHandoffs []SupervisorHandoff
+	mu       sync.Mutex
+	closeErr error
+	clearErr error
+	listErr  error
+	pending  []PendingFirebaseDeletion
+	closed   []string
+	cleared  []PendingFirebaseDeletion
 }
 
 func (s *accountDeletionStoreStub) CloseAccount(_ context.Context, userID string, closure AccountClosure) (*time.Time, error) {
@@ -40,14 +38,6 @@ func (s *accountDeletionStoreStub) CloseAccount(_ context.Context, userID string
 
 func (s *accountDeletionStoreStub) AccountClosureStatus(context.Context, string) (AccountClosureStatus, error) {
 	return AccountClosureStatus{}, nil
-}
-
-func (s *accountDeletionStoreStub) CloseManagerAccount(_ context.Context, userID string, handoffs []SupervisorHandoff) (string, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.closed = append(s.closed, userID)
-	s.managerHandoffs = handoffs
-	return s.uid, s.closeErr
 }
 
 func (s *accountDeletionStoreStub) ClearDeletedAccountFirebaseUID(_ context.Context, userID, firebaseUID string) error {
@@ -152,7 +142,7 @@ func TestAccountDeletionServiceRequiresVerifiedRecentAuthTime(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			store := &accountDeletionStoreStub{uid: "firebase-user"}
+			store := &accountDeletionStoreStub{}
 			admin := &accountAdminStub{}
 			service := NewAccountDeletionService(store, admin)
 			service.nowFn = func() time.Time { return now }
@@ -208,37 +198,13 @@ func TestAccountDeletionServiceCloseAuditsOnlyCommittedClosures(t *testing.T) {
 	}
 }
 
-func TestAccountDeletionServiceManagerFirebaseCleanupFailureAfterCommit(t *testing.T) {
-	store := &accountDeletionStoreStub{uid: "firebase-manager"}
-	admin := &accountAdminStub{err: errors.New("firebase unavailable")}
-	service := NewAccountDeletionService(store, admin)
-	result, err := service.DeleteManager(context.Background(), "manager-id", time.Now(), []SupervisorHandoff{})
-	if err != nil || result != AccountDeletionPending || len(store.closed) != 1 {
-		t.Fatalf("DeleteManager = (%q, %v), closed=%v; want committed closure pending identity cleanup", result, err, store.closed)
-	}
-}
-
-func TestAccountDeletionServiceManagerRequiresExplicitHandoffs(t *testing.T) {
-	store := &accountDeletionStoreStub{uid: "firebase-manager"}
-	admin := &accountAdminStub{}
-	service := NewAccountDeletionService(store, admin)
-	result, err := service.DeleteManager(context.Background(), "manager-id", time.Now(), nil)
-	if !errors.Is(err, ErrSupervisorHandoffRequired) || result != "" || len(store.closed) != 0 || len(admin.uids) != 0 {
-		t.Fatalf("missing array reached closure: result=%q err=%v closed=%v Firebase calls=%v", result, err, store.closed, admin.uids)
-	}
-}
-
 // The stored UID refuses a registration whose token was checked just before the
 // identity was deleted, so only a later "not found" answer may clear it.
 func TestAccountDeletionServiceKeepsFirebaseUIDWhenRemovalJustHappened(t *testing.T) {
-	store := &accountDeletionStoreStub{uid: "firebase-user"}
+	store := &accountDeletionStoreStub{pending: []PendingFirebaseDeletion{{UserID: "user-id", FirebaseUID: "firebase-user"}}}
 	admin := &accountAdminStub{}
-	service := NewAccountDeletionService(store, admin)
-	service.nowFn = func() time.Time { return time.Now().UTC() }
-
-	result, err := service.DeleteManager(context.Background(), "user-id", service.nowFn(), []SupervisorHandoff{})
-	if err != nil || result != AccountDeletionComplete {
-		t.Fatalf("DeleteManager: got (%q, %v), want complete", result, err)
+	if _, err := NewAccountDeletionService(store, admin).ReconcilePending(context.Background(), 1); err != nil {
+		t.Fatal(err)
 	}
 	if len(admin.uids) != 1 || len(store.cleared) != 0 {
 		t.Fatalf("calls after removal: firebase=%v cleared=%v, want one removal and the UID kept", admin.uids, store.cleared)

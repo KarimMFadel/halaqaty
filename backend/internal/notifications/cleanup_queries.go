@@ -24,7 +24,7 @@ WHERE id IN (
 // deleteExpiredHistoryQuery removes a bounded batch of notification rows past
 // the rolling 30-day history window; the notification_device_attempts FK
 // cascade removes their remaining attempt rows in the same statement.
-// Required manager-deletion intents (preference_override = TRUE) still in a
+// Required account-closure intents (preference_override = TRUE) still in a
 // pending delivery state are retained until terminal handling, even past the
 // window (ADR-027 §6); once terminal, they are cleaned like any other row.
 const deleteExpiredHistoryQuery = `

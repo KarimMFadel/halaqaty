@@ -127,7 +127,6 @@ func main() {
 	authService := auth.NewService(sessionRepo, auditLogger, cfg.SessionAbsoluteTTL)
 	authHandler := auth.NewHandler(authService)
 	authHandler.SetDeviceTokenStore(sessionRepo)
-	authHandler.SetLogger(logger)
 	accountDeletion := auth.NewAccountDeletionService(sessionRepo, firebaseAuthClient)
 	accountDeletion.SetLogger(logger)
 	accountDeletion.SetAuditLogger(auditLogger)
@@ -308,7 +307,9 @@ func main() {
 	// deletion intents (ADR-027 §6). Intervals/bounds follow the same constant
 	// pattern as the queue/chat outbox dispatchers above.
 	notificationRepo := notifications.NewRepository(pool)
-	sessionRepo.SetManagerNoticeProjector(notifications.ProjectManagerDeletionNotice)
+	// sessionRepo.EnableStaffClosure stays uncalled until T140, so owners and
+	// staff are refused with 409 (FR-044, ADR-035).
+	accountDeletion.SetOwnedCircleTransfers(rbacRepo)
 	rbacRepo.SetNotificationRepository(notificationRepo)
 	queueProjector.SetNotificationCreator(notificationRepo)
 	chatProjector.SetNotificationProjection(notificationRepo, chatRepo.ListNotificationRecipients)

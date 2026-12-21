@@ -18,27 +18,6 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// identityRemovals stands in for Firebase. It records each removal, and whether
-// the local closure was already committed when the removal was asked for.
-type identityRemovals struct {
-	pool      *pgxpool.Pool
-	committed []bool
-}
-
-func (f *identityRemovals) DeleteUser(ctx context.Context, uid string) error {
-	var closed bool
-	err := f.pool.QueryRow(ctx, `SELECT deleted_at IS NOT NULL FROM users WHERE firebase_uid=$1`, uid).Scan(&closed)
-	f.committed = append(f.committed, closed)
-	return err
-}
-
-func (f *identityRemovals) expectOneAfterCommit(t *testing.T) {
-	t.Helper()
-	if len(f.committed) != 1 || !f.committed[0] {
-		t.Fatalf("identity removals with a committed closure = %v, want one", f.committed)
-	}
-}
-
 // poolWithDeadlockTimeout opens the fixture's schema with another timeout. Only
 // the side whose timeout passes looks for a deadlock and is cancelled.
 func (a *excuseAPI) poolWithDeadlockTimeout(timeout string) *pgxpool.Pool {
@@ -86,10 +65,10 @@ func (a *excuseAPI) waiterOn(blocker int) int {
 	return 0
 }
 
-// A manager's closure locks the account and then the circle. Attendance and
-// session start lock the circle and then the account. PostgreSQL cancels the
-// closure, which must run again against what the other side committed.
-func TestAccountClosure_ManagerRetriesOnceAfterADeadlock(t *testing.T) {
+// Attendance and session start lock the circle and then need the account. The
+// closure must wait for them instead of closing a cycle: it holds the account
+// with a lock they can pass, and takes the strong one after the circle.
+func TestAccountClosure_OwnerWaitsWithoutADeadlock(t *testing.T) {
 	ctx := context.Background()
 	for _, tc := range []struct {
 		name  string
@@ -126,16 +105,15 @@ func TestAccountClosure_ManagerRetriesOnceAfterADeadlock(t *testing.T) {
 				_, _, err := live.StartSession(ctx, a.teacher, session.ID)
 				return err
 			}
-		}, auth.ErrAccountActiveSession},
+		}, auth.ErrOwnedCircleActiveSession},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			a := newExcuseAPI(t)
 			session, write := tc.write(a, a.poolWithDeadlockTimeout("10min"))
 			accounts := auth.NewSessionRepository(a.poolWithDeadlockTimeout("3s"))
-			accounts.SetManagerNoticeProjector(notifications.ProjectManagerDeletionNotice)
+			accounts.EnableStaffClosure(notifications.ProjectAccountClosureNotice)
 			attempts := 0
 			accounts.SetNotificationTransactionWrapper(func(tx pgx.Tx) pgx.Tx { attempts++; return tx })
-			firebase := &identityRemovals{pool: a.Pool}
 
 			// The write holds the circle and waits for the session. The closure
 			// then holds the account and waits for the circle.
@@ -144,8 +122,7 @@ func TestAccountClosure_ManagerRetriesOnceAfterADeadlock(t *testing.T) {
 			go func() { written <- write() }()
 			writer := a.waiterOn(gatekeeper)
 			go func() {
-				_, err := auth.NewAccountDeletionService(accounts, firebase).DeleteManager(ctx, a.teacher, time.Now(),
-					[]auth.SupervisorHandoff{{CircleID: uuid.MustParse(a.circle), SupervisorUserID: uuid.MustParse(a.supervisor)}})
+				_, err := accounts.CloseAccount(ctx, a.teacher, auth.AccountClosure{Kind: auth.ClosureDeactivation, ArchiveCircleIDs: []uuid.UUID{uuid.MustParse(a.circle)}})
 				closed <- err
 			}()
 			a.waiterOn(writer)
@@ -159,17 +136,16 @@ func TestAccountClosure_ManagerRetriesOnceAfterADeadlock(t *testing.T) {
 			if err := <-closed; !errors.Is(err, tc.want) {
 				t.Fatalf("closure = %v, want %v", err, tc.want)
 			}
-			if attempts != 2 {
-				t.Fatalf("closure ran %d times, want a deadlock and one retry", attempts)
+			if attempts != 1 {
+				t.Fatalf("closure ran %d times, want once with no deadlock", attempts)
 			}
 			archived := a.count(`SELECT count(*) FROM notifications WHERE type='circle_archived'`)
 			if tc.want != nil {
-				if len(firebase.committed) != 0 || archived != 0 {
-					t.Fatalf("a refused closure removed %d identities and sent %d notices", len(firebase.committed), archived)
+				if archived != 0 {
+					t.Fatalf("a refused closure sent %d notices", archived)
 				}
 				return
 			}
-			firebase.expectOneAfterCommit(t)
 			if archived != 3 {
 				t.Fatalf("archive notices = %d, want one for each other member", archived)
 			}
@@ -211,4 +187,122 @@ func TestAccountClosure_StudentRetriesOnceAfterADeadlock(t *testing.T) {
 		AND NOT EXISTS (SELECT 1 FROM user_sessions s WHERE s.user_id = u.id)`, a.student); got != 1 {
 		t.Fatal("the retried closure did not close the account and end its sessions")
 	}
+}
+
+// CQ18: whichever side wins, the owner's account and circle move together. Each
+// run uses a new owner, and the short timeout turns a deadlock into a quick
+// failure or retry instead of a hang.
+func TestAccountClosure_RacesLeaveNoMixedState(t *testing.T) {
+	const runs = 100
+	type race struct {
+		write func(context.Context) error
+		// settles means that the write may take the circle away from the owner.
+		settles bool
+	}
+	start := func(a *excuseAPI, _ *pgxpool.Pool, owner, circle string) race {
+		session, err := a.sessions.CreateAdHocSession(context.Background(), circle, owner)
+		if err != nil {
+			a.t.Fatal(err)
+		}
+		return race{write: func(ctx context.Context) error {
+			_, _, err := a.live.StartSession(ctx, owner, session.ID)
+			return err
+		}}
+	}
+	for _, tc := range []struct {
+		name    string
+		prepare func(a *excuseAPI, pool *pgxpool.Pool, owner, circle string) race
+	}{
+		{"session start", start},
+		{"membership change", func(a *excuseAPI, pool *pgxpool.Pool, owner, circle string) race {
+			a.Exec(`UPDATE circle_members SET role = 'teacher' WHERE circle_id = $1::uuid AND user_id = $2::uuid`, circle, a.supervisor)
+			return race{settles: true, write: func(ctx context.Context) error {
+				_, err := rbac.NewService(rbac.NewRepository(pool), nil).AssignRole(ctx, a.supervisor, circle, owner, "student")
+				return err
+			}}
+		}},
+		{"transfer acceptance", func(a *excuseAPI, pool *pgxpool.Pool, owner, circle string) race {
+			circles := rbac.NewService(rbac.NewRepository(pool), nil)
+			transfer, err := circles.CreateOwnershipTransfer(context.Background(), owner, circle, a.supervisor)
+			if err != nil {
+				a.t.Fatal(err)
+			}
+			return race{settles: true, write: func(ctx context.Context) error {
+				_, err := circles.AcceptOwnershipTransfer(ctx, a.supervisor, transfer.ID)
+				return err
+			}}
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a := newExcuseAPI(t) // before Parallel, because schema names come from the clock
+			t.Parallel()
+			pool := a.poolWithDeadlockTimeout("50ms")
+			accounts := auth.NewSessionRepository(pool)
+			accounts.EnableStaffClosure(notifications.ProjectAccountClosureNotice)
+			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+			defer cancel()
+			closures := 0
+			for run := range runs {
+				owner := a.User("Owner")
+				circle := a.Circle("Race", owner)
+				a.Join(circle, a.supervisor, "supervisor")
+				r := tc.prepare(a, pool, owner, circle)
+				var closeErr, writeErr error
+				// A growing head start for the closure lets each side win some runs.
+				runTogether(func() { closeErr = closeOwner(ctx, accounts, owner, circle) }, func() {
+					time.Sleep(time.Duration(run%20) * time.Millisecond)
+					writeErr = r.write(ctx)
+				})
+
+				closed := a.count(`SELECT count(*) FROM users WHERE id = $1::uuid AND deleted_at IS NOT NULL`, owner) == 1
+				archived := a.count(`SELECT count(*) FROM circles WHERE id = $1::uuid AND is_archived AND teacher_id = $2::uuid`, circle, owner) == 1
+				moved := a.count(`SELECT count(*) FROM circles WHERE id = $1::uuid AND teacher_id <> $2::uuid`, circle, owner) == 1
+				active := a.count(`SELECT count(*) FROM sessions WHERE circle_id = $1::uuid AND status = 'active'`, circle) == 1
+				if closeErr == nil {
+					closures++
+					if !closed || !archived || active || writeErr == nil {
+						t.Fatalf("run %d: closed=%t archived=%t active=%t write=%v after a successful closure", run, closed, archived, active, writeErr)
+					}
+					continue
+				}
+				want := auth.ErrOwnedCircleActiveSession
+				if r.settles {
+					want = auth.ErrCirclesUnsettled
+				}
+				if !errors.Is(closeErr, want) || writeErr != nil || closed || archived || moved != r.settles || active == r.settles {
+					t.Fatalf("run %d: closed=%t archived=%t moved=%t active=%t closure=%v write=%v after a refused closure", run, closed, archived, moved, active, closeErr, writeErr)
+				}
+			}
+			if closures == 0 || closures == runs {
+				t.Errorf("the closure won %d of %d races, want both sides to win some", closures, runs)
+			}
+		})
+	}
+	t.Run("second owner", func(t *testing.T) {
+		a := newExcuseAPI(t)
+		t.Parallel()
+		accounts := auth.NewSessionRepository(a.poolWithDeadlockTimeout("50ms"))
+		accounts.EnableStaffClosure(notifications.ProjectAccountClosureNotice)
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+		defer cancel()
+		for run := range runs {
+			first, second := a.User("First"), a.User("Second")
+			firstCircle, secondCircle := a.Circle("First", first), a.Circle("Second", second)
+			a.Join(firstCircle, second, "supervisor")
+			a.Join(secondCircle, first, "supervisor")
+			var firstErr, secondErr error
+			runTogether(func() { firstErr = closeOwner(ctx, accounts, first, firstCircle) }, func() { secondErr = closeOwner(ctx, accounts, second, secondCircle) })
+			if firstErr != nil || secondErr != nil {
+				t.Fatalf("run %d: closures = %v and %v, want both to finish", run, firstErr, secondErr)
+			}
+			if got := a.count(`SELECT count(*) FROM users u JOIN circles c ON c.teacher_id = u.id WHERE u.id = ANY($1::uuid[]) AND u.deleted_at IS NOT NULL AND c.is_archived`, []string{first, second}); got != 2 {
+				t.Fatalf("run %d: %d owners closed with an archived circle, want 2", run, got)
+			}
+		}
+	})
+}
+
+func closeOwner(ctx context.Context, accounts *auth.SessionRepository, owner, circle string) error {
+	_, err := accounts.CloseAccount(ctx, owner, auth.AccountClosure{Kind: auth.ClosureDeactivation, ArchiveCircleIDs: []uuid.UUID{uuid.MustParse(circle)}})
+	return err
 }

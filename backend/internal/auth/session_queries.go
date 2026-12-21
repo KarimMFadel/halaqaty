@@ -46,35 +46,6 @@ SELECT EXISTS (
 )
 `
 
-const ownedActiveCirclesForDeletionQuery = `
-SELECT id FROM circles
-WHERE teacher_id = $1::uuid AND NOT is_archived
-ORDER BY id FOR UPDATE
-`
-
-const activeSupervisorForDeletionQuery = `
-SELECT u.id FROM circle_members cm JOIN users u ON u.id = cm.user_id
-WHERE cm.circle_id = $1::uuid AND cm.user_id = $2::uuid
-  AND cm.role = 'supervisor' AND u.deleted_at IS NULL
-FOR UPDATE OF u
-`
-
-const circleDeletionRecipientsQuery = `
-SELECT cm.user_id FROM circle_members cm JOIN users u ON u.id = cm.user_id
-WHERE cm.circle_id = $1::uuid AND cm.user_id <> $2::uuid AND u.deleted_at IS NULL
-ORDER BY cm.user_id
-`
-
-const lockDeletionRecipientQuery = `
-SELECT id FROM users WHERE id = $1::uuid AND deleted_at IS NULL
-FOR KEY SHARE NOWAIT
-`
-
-const archiveCircleForManagerDeletionQuery = `
-UPDATE circles SET is_archived = TRUE, updated_at = NOW()
-WHERE id = $1::uuid AND teacher_id = $2::uuid AND NOT is_archived
-`
-
 const hasActiveSessionParticipantQuery = `
 SELECT EXISTS (
     SELECT 1
@@ -85,28 +56,6 @@ SELECT EXISTS (
       AND p.is_currently_present
       AND s.status = 'active'
 )
-`
-
-// closeManagerAccountQuery erases at once. Only the unwired CloseManagerAccount
-// uses it, until T119 removes both.
-const closeManagerAccountQuery = `
-UPDATE users
-SET deleted_at = NOW(), erase_after = NOW(), erased_at = NOW(), email = NULL, updated_at = NOW()
-WHERE id = $1::uuid AND deleted_at IS NULL
-`
-
-const scrubClosedProfileQuery = `
-UPDATE profiles
-SET full_name = NULL,
-    country = NULL,
-    phone = NULL,
-    bio = NULL,
-    avatar_url = NULL,
-    completed_at = NULL,
-    preferred_language = 'ar',
-    timezone = 'UTC',
-    updated_at = NOW()
-WHERE user_id = $1::uuid
 `
 
 const deleteUserSessionsQuery = `

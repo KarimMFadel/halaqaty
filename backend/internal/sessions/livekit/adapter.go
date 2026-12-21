@@ -18,10 +18,6 @@ import (
 	"github.com/twitchtv/twirp"
 )
 
-// maxCredentialLifetime is the one-hour maximum lifetime of every media
-// credential the backend issues (F-005 spec, constitution §IV).
-const maxCredentialLifetime = time.Hour
-
 // audioPublishSources is the single definition of audio-only publishing
 // (constitution §V): microphone only, so video is never publishable. It backs
 // connection tokens.
@@ -120,7 +116,7 @@ func (a *Adapter) IssueConnection(_ context.Context, roomRef sessions.MediaRoomR
 	}
 	token, err := auth.NewAccessToken(a.cfg.APIKey, a.cfg.APISecret).
 		SetIdentity(userID).
-		SetValidFor(maxCredentialLifetime).
+		SetValidFor(sessions.MediaCredentialLifetime).
 		SetVideoGrant(grant).
 		ToJWT()
 	if err != nil {
@@ -129,7 +125,7 @@ func (a *Adapter) IssueConnection(_ context.Context, roomRef sessions.MediaRoomR
 	return sessions.MediaConnection{
 		Endpoint:   a.cfg.Endpoint,
 		Credential: sessions.MediaCredential(token),
-		ExpiresAt:  issuedAt.Add(maxCredentialLifetime),
+		ExpiresAt:  issuedAt.Add(sessions.MediaCredentialLifetime),
 	}, nil
 }
 

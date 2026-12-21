@@ -894,8 +894,8 @@ void main() {
       expect(find.text(arabicCopy), findsOneWidget);
 
       // A second planned action replaces the prior notice (FR-033).
-      await tester.ensureVisible(find.text('الإشعارات'));
-      await tester.tap(find.text('الإشعارات'));
+      await tester.ensureVisible(find.text('الخصوصية والأمان'));
+      await tester.tap(find.text('الخصوصية والأمان'));
       await tester.pump();
       expect(find.byKey(noticeKey), findsOneWidget);
 

@@ -69,6 +69,7 @@ class SessionUiLabels {
   static const reciting = 'يتلو الآن';
   static const waiting = 'بانتظار الدور';
   static const selected = 'تم اختيار الدور';
+  static const completed = 'تمت التلاوة';
   static const skipped = 'تم التخطي';
   static const optedOut = 'معتذر';
   static const optOutAction = 'الاعتذار عن الدور';
@@ -182,6 +183,21 @@ class SessionUiLabels {
         'test' => rtl ? roundTypeTest : 'Test',
         _ => value,
       };
+
+  /// Localized label for a contract queue-entry status.
+  static String entryStatus(String value, bool rtl) => switch (value) {
+        'reciting' => rtl ? reciting : 'Reciting',
+        'waiting' => rtl ? waiting : 'Waiting',
+        'selected' => rtl ? selected : 'Selected',
+        'completed' => rtl ? completed : 'Completed',
+        'skipped' => rtl ? skipped : 'Skipped',
+        'opted_out' => rtl ? optedOut : 'Opted out',
+        _ => value,
+      };
+
+  static String roundPrepared(int number, bool rtl) => rtl
+      ? 'تم إعداد الجولة $number، وستبدأ بعد الجولة الحالية.'
+      : 'Round $number is ready. It starts after the current round.';
 
   /// Localized label for a contract grade value (FR-028); never render the
   /// raw enum copy.

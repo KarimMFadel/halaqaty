@@ -6,6 +6,8 @@ import 'package:halaqaty_mobile/features/circles/application/circle_detail_contr
 import 'package:halaqaty_mobile/features/circles/data/circle_api_client.dart';
 import 'package:halaqaty_mobile/features/circles/presentation/circle_retirement_screen.dart';
 
+import '../../helpers/arabic_text.dart';
+
 class _ArchiveApiClient extends CircleApiClient {
   _ArchiveApiClient({this.conflictCode}) : super(Dio());
 
@@ -96,6 +98,23 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Archive circle'), findsOneWidget);
+    expectNoArabic(tester);
+    await tester.tap(find.byKey(const Key('archiveCircleButton')));
+    await tester.pumpAndSettle();
+    expectNoArabic(tester);
+  });
+
+  testWidgets('CircleRetirementScreen explains in English why it is closed',
+      (tester) async {
+    for (final screen in [
+      _build(textDirection: TextDirection.ltr, isArchived: true),
+      _build(textDirection: TextDirection.ltr, role: CircleRole.supervisor),
+    ]) {
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(screen);
+      await tester.pumpAndSettle();
+      expectNoArabic(tester);
+    }
   });
 
   testWidgets('CircleRetirementScreen hides archive for archived circles',

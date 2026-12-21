@@ -9,10 +9,10 @@ import 'package:halaqaty_mobile/features/sessions/application/circle_sessions_co
 import 'package:halaqaty_mobile/features/sessions/presentation/circle_session_ui_labels.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/session_room_screen.dart';
 
-const _archiveTitle = 'أرشفة الحلقة';
-const _archiveDetail =
-    'ستبقى السجلات والتقارير محفوظة، لكن لن تقبل الحلقة نشاطاً جديداً.';
-const _archiveLabel = 'أرشفة';
+String _archiveDetail(bool rtl) => rtl
+    ? 'ستبقى السجلات والتقارير محفوظة، لكن لن تقبل الحلقة نشاطاً جديداً.'
+    : 'Records and reports are kept, but the circle accepts no new activity.';
+String _archiveLabel(bool rtl) => rtl ? 'أرشفة' : 'Archive';
 
 class CircleRetirementScreen extends ConsumerWidget {
   const CircleRetirementScreen({
@@ -37,7 +37,7 @@ class CircleRetirementScreen extends ConsumerWidget {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext),
-            child: Text(rtl ? circleCancelLabel : 'Cancel'),
+            child: Text(circleCancelLabel(rtl)),
           ),
           FilledButton(
             key: const Key('openActiveSession'),
@@ -98,72 +98,82 @@ class CircleRetirementScreen extends ConsumerWidget {
         SnackBar(key: key, content: Text(message)),
       );
 
-  Future<void> _confirmArchive(BuildContext screenContext, WidgetRef ref) =>
-      showDialog<void>(
-        context: screenContext,
-        builder: (context) => AlertDialog(
-          title: const Text(_archiveTitle),
-          content: const Text(_archiveDetail),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text(circleCancelLabel),
-            ),
-            FilledButton(
-              key: const Key('confirmCircleArchive'),
-              onPressed: () async {
-                final result = await ref
-                    .read(circleRetirementControllerProvider)
-                    .archive(circleId);
-                if (!context.mounted) return;
-                switch (result) {
-                  case CircleArchiveResult.archived:
-                    Navigator.pop(context);
-                  case CircleArchiveResult.sessionActive:
-                    Navigator.pop(context);
-                    if (screenContext.mounted) {
-                      await _showSessionActive(screenContext, ref);
-                    }
-                  case CircleArchiveResult.failed:
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        key: Key('circleMutationError'),
-                        content: Text(circleMutationErrorLabel),
-                      ),
-                    );
-                }
-              },
-              child: const Text(_archiveLabel),
-            ),
-          ],
-        ),
-      );
+  Future<void> _confirmArchive(BuildContext screenContext, WidgetRef ref) {
+    final rtl = Directionality.of(screenContext) == TextDirection.rtl;
+    return showDialog<void>(
+      context: screenContext,
+      builder: (context) => AlertDialog(
+        title: Text(
+            rtl ? CircleDetailLabels.archiveAr : CircleDetailLabels.archiveEn),
+        content: Text(_archiveDetail(rtl)),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: Text(circleCancelLabel(rtl)),
+          ),
+          FilledButton(
+            key: const Key('confirmCircleArchive'),
+            onPressed: () async {
+              final result = await ref
+                  .read(circleRetirementControllerProvider)
+                  .archive(circleId);
+              if (!context.mounted) return;
+              switch (result) {
+                case CircleArchiveResult.archived:
+                  Navigator.pop(context);
+                case CircleArchiveResult.sessionActive:
+                  Navigator.pop(context);
+                  if (screenContext.mounted) {
+                    await _showSessionActive(screenContext, ref);
+                  }
+                case CircleArchiveResult.failed:
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      key: const Key('circleMutationError'),
+                      content: Text(circleMutationErrorLabel(rtl)),
+                    ),
+                  );
+              }
+            },
+            child: Text(_archiveLabel(rtl)),
+          ),
+        ],
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final rtl = Directionality.of(context) == TextDirection.rtl;
     final circle = ref.watch(circleDetailProvider(circleId));
     final members = ref.watch(circleMembersProvider(circleId));
     return Scaffold(
       appBar: AppBar(
-          title: Text(Directionality.of(context) == TextDirection.rtl
+          title: Text(rtl
               ? CircleDetailLabels.archiveAr
               : CircleDetailLabels.archiveEn)),
       body: circle.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (_, __) => const Center(child: Text('تعذر تحميل الحلقة')),
+        error: (_, __) => Center(child: Text(circleLoadErrorLabel(rtl))),
         data: (circle) => members.when(
           loading: () => const Center(child: CircularProgressIndicator()),
-          error: (_, __) => const Center(child: Text('تعذر تحميل الأعضاء')),
+          error: (_, __) =>
+              Center(child: Text(circleMembersLoadErrorLabel(rtl))),
           data: (members) {
             final current = members
                 .where((member) => member.userId == currentUserId)
                 .firstOrNull;
             if (circle.isArchived) {
-              return const Center(
-                  child: Text('الحلقة مؤرشفة ومتاحة للقراءة فقط'));
+              return Center(
+                  child: Text(rtl
+                      ? CircleDetailLabels.archivedAr
+                      : CircleDetailLabels.archivedEn));
             }
             if (current?.role != CircleRole.teacher) {
-              return const Center(child: Text('لا تملك صلاحية أرشفة الحلقة'));
+              return Center(
+                  child: Text(rtl
+                      ? 'لا تملك صلاحية أرشفة الحلقة'
+                      : 'You are not allowed to archive this circle'));
             }
             return Center(
               child: FilledButton.tonalIcon(
@@ -171,7 +181,7 @@ class CircleRetirementScreen extends ConsumerWidget {
                 key: const Key('archiveCircleButton'),
                 onPressed: () => _confirmArchive(context, ref),
                 icon: const Icon(Icons.archive),
-                label: const Text(_archiveLabel),
+                label: Text(_archiveLabel(rtl)),
               ),
             );
           },

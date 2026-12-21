@@ -38,7 +38,9 @@ import 'package:halaqaty_mobile/features/scheduling/data/calendar_api_client.dar
 import 'package:halaqaty_mobile/main.dart';
 import 'package:halaqaty_mobile/features/notifications/application/notification_fcm_controller.dart';
 import 'package:halaqaty_mobile/features/notifications/application/notification_history_controller.dart';
+import 'package:halaqaty_mobile/features/notifications/application/notification_preferences_controller.dart';
 import 'package:halaqaty_mobile/features/notifications/presentation/notification_history_screen.dart';
+import 'package:halaqaty_mobile/features/notifications/presentation/notification_preferences_screen.dart';
 import 'package:halaqaty_mobile/features/notifications/domain/notification_models.dart';
 import 'package:halaqaty_mobile/features/circles/presentation/circle_invitation_inbox_screen.dart';
 
@@ -70,6 +72,19 @@ class _TestNotificationHistory extends StateNotifier<NotificationHistoryState>
     calls.add(notificationId);
     return barrier.future;
   }
+
+  @override
+  Future<void> load() async {}
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _TestNotificationPreferences
+    extends StateNotifier<NotificationPreferencesState>
+    implements NotificationPreferencesController {
+  _TestNotificationPreferences()
+      : super(const NotificationPreferencesState(hasError: true));
 
   @override
   Future<void> load() async {}
@@ -1503,6 +1518,57 @@ void main() {
         directionOf(tester, find.byType(RegisterScreen)),
         TextDirection.ltr,
       );
+    });
+
+    testWidgets('the account language applies before the profile opens',
+        (WidgetTester tester) async {
+      final auth = _TestAuthController(const AuthState());
+      await _pumpApp(tester, auth, platformLocale: const Locale('ar'));
+
+      auth.state = AuthState(
+        status: AuthStatus.authenticated,
+        sessionId: 'session-1',
+        user: BackendUser(
+          id: 'user-1',
+          firebaseUid: 'firebase-1',
+          preferredLanguage: 'en',
+          createdAt: DateTime.utc(2026),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(appLocaleOf(tester), const Locale('en'));
+      expect(directionOf(tester, find.byType(HomeScreen)), TextDirection.ltr);
+    });
+
+    testWidgets('Profile opens the notification settings',
+        (WidgetTester tester) async {
+      await _pumpApp(
+        tester,
+        _TestAuthController(const AuthState(
+            status: AuthStatus.authenticated, sessionId: 'session-1')),
+        overrides: [
+          notificationPreferencesControllerProvider
+              .overrideWith((_) => _TestNotificationPreferences()),
+        ],
+        profileToLoad: ProfileUser(
+          id: 'user-1',
+          firebaseUid: 'firebase-1',
+          displayName: 'Karim',
+          preferredLanguage: 'en',
+          createdAt: DateTime.utc(2026),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Profile'));
+      await tester.pumpAndSettle();
+
+      final entry = find.byKey(const Key('profileNotificationsEntry'));
+      await tester.ensureVisible(entry);
+      await tester.tap(entry);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(NotificationPreferencesScreen), findsOneWidget);
     });
 
     testWidgets('successful profile load applies preferred language',

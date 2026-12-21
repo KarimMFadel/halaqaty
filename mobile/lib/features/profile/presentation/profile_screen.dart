@@ -32,8 +32,8 @@ class _LanguageOption {
 /// Profile screen: the existing F-001 profile form grouped into profile
 /// details, preferences, and account sections.
 ///
-/// Approved future-intended settings (appearance, notifications, privacy,
-/// support) stay visible but invoke only the shared under-implementation
+/// Approved future-intended settings (appearance, privacy, support) stay
+/// visible but invoke only the shared under-implementation
 /// notice (FR-032/FR-033); avatar upload stays omitted.
 class ProfileScreen extends ConsumerStatefulWidget {
   const ProfileScreen({super.key, this.onSaved});
@@ -341,9 +341,14 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                             icon: Icons.palette_outlined,
                             label: isRtl ? 'المظهر' : 'Appearance',
                           ),
-                          _NoticeTile(
-                            icon: Icons.notifications_outlined,
-                            label: isRtl ? 'الإشعارات' : 'Notifications',
+                          ListTile(
+                            key: const Key('profileNotificationsEntry'),
+                            contentPadding: EdgeInsets.zero,
+                            leading: const Icon(Icons.notifications_outlined),
+                            title: Text(isRtl ? 'الإشعارات' : 'Notifications'),
+                            trailing:
+                                const Icon(Icons.arrow_forward_ios, size: 16),
+                            onTap: () => context.push('/notification-settings'),
                           ),
                           const SizedBox(height: 24),
                           FilledButton(
@@ -439,7 +444,16 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
 
   Future<void> _submit() async {
     setState(() => _saveSucceeded = false);
-    if (!_formKey.currentState!.validate()) {
+    final invalidFields = _formKey.currentState!.validateGranularly();
+    if (invalidFields.isNotEmpty) {
+      // Save sits below the fields, so the message may be off screen.
+      await Scrollable.ensureVisible(
+        invalidFields.first.context,
+        alignment: 0.1,
+        duration: MediaQuery.disableAnimationsOf(context)
+            ? Duration.zero
+            : const Duration(milliseconds: 200),
+      );
       return;
     }
 

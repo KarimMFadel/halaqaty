@@ -30,6 +30,37 @@ import '../progress/progress_test_app.dart';
 const _sessionId = 'queue-dialog-session';
 
 void main() {
+  for (final (direction, prepare, confirm, notice) in [
+    (
+      TextDirection.ltr,
+      'Prepare round',
+      'Confirm',
+      'Round 2 is ready. It starts after the current round.'
+    ),
+    (
+      TextDirection.rtl,
+      'إعداد الجولة',
+      'تأكيد',
+      'تم إعداد الجولة 2، وستبدأ بعد الجولة الحالية.'
+    ),
+  ]) {
+    testWidgets(
+        'a round prepared for later leaves the current one on screen '
+        '(${direction.name})', (tester) async {
+      final fixture = await _pumpManagerRoom(tester, direction: direction);
+      addTearDown(fixture.queue.dispose);
+      fixture.api.waitingRoundNumber = 2;
+
+      await tester.tap(find.text(prepare));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(confirm));
+      await tester.pumpAndSettle();
+
+      expect(find.text(notice), findsOneWidget);
+      expect(fixture.queue.state.queue?.roundNumber, 1);
+    });
+  }
+
   testWidgets('round menus speak their names, values, and state',
       (tester) async {
     final semantics = tester.ensureSemantics();
@@ -1340,6 +1371,9 @@ class _DialogQueueApi extends QueueApiClient {
   int policyVersion = 1;
   bool longRound = false;
   bool completed = false;
+
+  /// When set, a prepared round waits behind the current one.
+  int? waitingRoundNumber;
   final preparedRanges = <RecitationRange>[];
   final preparedTypes = <String>[];
   final completions = <({RecitationRange? recited, String? notes})>[];
@@ -1374,6 +1408,15 @@ class _DialogQueueApi extends QueueApiClient {
   }) {
     preparedRanges.add(range);
     preparedTypes.add(roundType);
+    if (waitingRoundNumber case final number?) {
+      return Future.value(QueueState.fromJson({
+        ..._roundJson(),
+        'round_id': 'round-$number',
+        'round_number': number,
+        'lifecycle': 'prepared',
+        'entries': const [],
+      }));
+    }
     return getQueue(
         token: token, sessionId: sessionId, liveSessionId: liveSessionId);
   }
@@ -1467,8 +1510,10 @@ class _DialogQueueApi extends QueueApiClient {
     required String sessionId,
     required String liveSessionId,
   }) async =>
-      QueueState.fromJson({
-        'session_id': liveSessionId,
+      QueueState.fromJson(_roundJson());
+
+  Map<String, dynamic> _roundJson() => {
+        'session_id': _sessionId,
         'round_id': 'round-1',
         'round_number': 1,
         'round_type': 'revision',
@@ -1529,7 +1574,7 @@ class _DialogQueueApi extends QueueApiClient {
                   'version': 1,
                 },
               ],
-      });
+      };
 }
 
 class _DialogSessionApi extends SessionApiClient {

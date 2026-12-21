@@ -373,6 +373,13 @@ class SessionRoomScreen extends ConsumerWidget {
                                 }
                               },
                             )),
+                            if (queueState.preparedRoundNumber
+                                case final number?)
+                              Semantics(
+                                liveRegion: true,
+                                child: Text(
+                                    SessionUiLabels.roundPrepared(number, rtl)),
+                              ),
                             if (queueState.actionErrorMessage != null)
                               Text(
                                 rtl

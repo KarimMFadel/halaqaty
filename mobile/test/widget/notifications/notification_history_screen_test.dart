@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:halaqaty_mobile/core/localized_dates.dart';
 import 'package:halaqaty_mobile/core/theme/halaqaty_theme.dart';
 import 'package:halaqaty_mobile/features/notifications/application/notification_history_controller.dart';
 import 'package:halaqaty_mobile/features/notifications/data/notification_repository.dart';
@@ -500,7 +501,7 @@ void main() {
     expect(hub.loadCalls, 1);
   });
 
-  testWidgets('renders unread dots only for unread rows and the date label',
+  testWidgets('renders unread dots only for unread rows and the date and time',
       (tester) async {
     final hub = _SeededHubController(_seed(
       items: [
@@ -519,7 +520,9 @@ void main() {
       ),
       findsNothing,
     );
-    expect(find.text('25/10/2026'), findsNWidgets(2));
+    final time =
+        localizedTime(DateTime.utc(2026, 10, 25, 18, 30).toLocal(), true);
+    expect(find.text('25/10/2026 · $time'), findsNWidgets(2));
   });
 
   testWidgets(

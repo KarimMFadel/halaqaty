@@ -268,6 +268,25 @@ void main() {
       expect(stub.updateCalled, isFalse);
     });
 
+    testWidgets('a refused save shows the first field to complete',
+        (tester) async {
+      await tester.pumpWidget(_buildScreen(_StubProfileNotifier()));
+      await tester.pump();
+      final fullName = find.byKey(const Key('profileFullNameField'));
+      await tester.ensureVisible(fullName);
+      await tester.enterText(fullName, '');
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byKey(const Key('profileSaveButton')));
+      await tester.pumpAndSettle();
+      expect(fullName.hitTestable(), findsNothing);
+
+      await tester.tap(find.byKey(const Key('profileSaveButton')));
+      await tester.pumpAndSettle();
+
+      expect(fullName.hitTestable(), findsOneWidget);
+      expect(find.text('Full name is required').hitTestable(), findsOneWidget);
+    });
+
     testWidgets('maps server error.fields into field-level messages',
         (tester) async {
       final stub = _StubProfileNotifier(
@@ -653,7 +672,6 @@ void main() {
 
       for (final label in [
         'Appearance',
-        'Notifications',
         'Help & support',
         'Privacy & security',
       ]) {

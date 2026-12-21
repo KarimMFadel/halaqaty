@@ -37,3 +37,15 @@ been reviewed independently. Everything is from reading code; no tests or phones
 - The app's own voice-message player also takes audio focus and must not look like a call.
 - Add the register rows, `openapi.yaml`, `ws_events.md`, and the F-003 amendments with the change.
 - Recording cancelled during the permission prompt must not start.
+- Someone who rejoins after an early finish needs the reason from the server; today it is only in the live event.
+- Call detection needs separate Android and iPhone work.
+- The current chat screen must be split to open inside the room.
+
+## Second review, of the study and sample
+
+A separate review the same day found the study NOT READY to build from. Checked in the
+code and added to the spec: Review attendance is reachable only from the ended room
+(`session_room_screen.dart`), choosing the next student without skipping was dropped
+(`turn_service.go`, `Advance`), the states before joining were undefined, and the sample
+is wrong in three places. A wrongly prepared round cannot be edited or cancelled; that is
+a limit today and is left out.

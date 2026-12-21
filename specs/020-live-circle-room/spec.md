@@ -12,7 +12,10 @@ what matters at this moment, keeps the main controls at the bottom, and gives th
 teacher one next step at a time.
 
 The visual reference is [live-room-focus-sample.html](../../docs/engineering/design/live-room-focus-sample.html).
-It is a sample, not product behaviour; this specification decides behaviour.
+It is a sample, not product behaviour; this specification decides behaviour. The sample is
+wrong in three places: it finishes a round and skips a reciting student without asking,
+it says the microphone is off whenever the connection is lost, and it says the circle
+continues with the supervisor even when none is present.
 
 It amends the queue panels of F-003, the room screen of F-005, and the F-019 rule
 for when the main bar shows. It changes journey steps T-10 to T-17 and S-03.
@@ -26,7 +29,7 @@ a session asks for confirmation; a finished turn reads "Completed" or «تمت �
 
 **Not included:** shrinking the room to browse the app (option C), sound while the app
 is in the background, reactions (OQ-014), video (OQ-015), showing other people's
-microphone state, and grading by Juz, Hizb, or Surah (ADR-034).
+microphone state, editing or cancelling a prepared round (not possible today either), and grading by Juz, Hizb, or Surah (ADR-034).
 
 ## Clarifications
 
@@ -65,6 +68,8 @@ main bar shows; leave by button and by Back.
 3. **Given** an open menu, chat, or people list, **When** the person presses Back, **Then** the menu closes first, then the chat or people list, and only then does the leave question appear.
 4. **Given** the last teacher present, **When** they leave, **Then** they get the approved question: end for everyone, or leave only.
 5. **Given** the session ends or the person is removed, **When** the room closes, **Then** they return to the page they came from, with the reason shown.
+6. **Given** a person who has not joined yet, or whose join failed, **When** they press Back, **Then** they go back without a leave question. A failed join says why and offers Try again.
+7. **Given** the session has ended, **When** a teacher sees the ended state, **Then** they can open Review attendance, as today.
 
 ### User Story 2 - The student knows their turn (Priority: P1)
 
@@ -111,6 +116,7 @@ prepared second round using only the main button and the one beside it.
 5. **Given** round 2 is prepared and every turn of round 1 has ended, **When** the teacher presses Start round 2, **Then** round 1 is finished and round 2 starts in one action, with no extra round.
 6. **Given** two teachers finish the same round, **When** the second request arrives, **Then** it is refused and round 2 keeps running.
 7. **Given** a student is reciting, **When** the teacher presses Skip, **Then** they are asked once, by the student's name. Before the recitation starts, Skip needs no confirmation.
+8. **Given** a chosen student who has not started, **When** the teacher picks "Choose the next student" under Manage round, **Then** the next student is chosen and the first one keeps their turn, as today.
 
 ### User Story 4 - Fixed controls, chat, and people (Priority: P2)
 
@@ -177,14 +183,14 @@ microphone open, on two real phones.
 - **FR-008**: A student MUST see their own state and how many are before them.
 - **FR-009**: A student MUST be able to ask to skip only while waiting or chosen. The server MUST refuse a new request afterwards, checked together with the start of the recitation so the two cannot cross. Starting MUST close a waiting request with the turn kept. *(Waiting for Karim, 3)*
 - **FR-010**: A teacher MUST see one main button per moment, as in story 3.
-- **FR-011**: Changing the order, preparing a round, finishing a round, and the queue settings MUST be under one "Manage round" menu, open only to teachers.
+- **FR-011**: Changing the order, preparing a round, finishing a round, and the queue settings MUST be under one "Manage round" menu, open only to teachers, together with choosing the next student without skipping the current one. Each action MUST say which round it changes.
 - **FR-012**: A teacher MUST be able to finish the running round without creating another. Grades are kept, and unfinished turns follow the session policy. *(Waiting for Karim, 4)*
 - **FR-013**: Rounds MUST keep starting in number order and automatically when the previous one is finished; there is no separate start command. While every turn has ended, the round stays open until a teacher presses Start round *n*, which finishes it. Teachers MUST see that a round is prepared while another runs, also when a different teacher prepared it. Every app MUST show a new round as soon as it starts.
 - **FR-014**: Retrying or double-tapping any round action MUST have one effect. Finishing names the round it means; if that round changed or is no longer running, the server refuses and changes nothing. The existing reset MUST follow the same rule.
 
 **Controls**
 
-- **FR-015**: Microphone, hand or More, chat, and people MUST stay reachable at the bottom in every view of the room.
+- **FR-015**: Microphone, hand or More, chat, and people MUST stay reachable at the bottom in every view of the room. No banner, such as a request to speak, may cover the microphone button. Being muted by a teacher and a refused microphone permission MUST keep their explanations.
 - **FR-016**: The microphone state MUST always be visible. It MAY stay open while reading or writing in chat, or viewing people. Its button stays visible and usable with the keyboard open. *(Waiting for Karim, 1)*
 - **FR-017**: The microphone MUST close, with the reason shown, before a voice message is recorded or played, when the phone reports that a call or another app took the audio, and, as today, when the app is hidden or the phone is locked. It MUST never reopen by itself. Recording MUST NOT start until the microphone is confirmed closed, and the microphone MUST NOT open while a voice message is recorded or played. Short notification sounds and connecting a headset do not close it. The app asks for no phone permission. *(Waiting for Karim, 2)*
 - **FR-018**: Nobody can open another person's microphone, and the queue never changes audio (OQ-038, OQ-054).

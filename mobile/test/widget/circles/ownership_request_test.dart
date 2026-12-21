@@ -8,6 +8,7 @@ import 'package:go_router/go_router.dart';
 import 'package:halaqaty_mobile/core/theme/halaqaty_theme.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 import 'package:halaqaty_mobile/features/auth/data/auth_api_client.dart';
+import 'package:halaqaty_mobile/features/circles/application/circle_detail_controller.dart';
 import 'package:halaqaty_mobile/features/circles/data/circle_api_client.dart';
 import 'package:halaqaty_mobile/features/circles/presentation/circle_detail_screen.dart';
 import 'package:halaqaty_mobile/features/circles/presentation/circle_invitation_inbox_screen.dart';
@@ -73,6 +74,12 @@ void main() {
     await tester.ensureVisible(find.byKey(key));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(key));
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> tapPush(WidgetTester tester) async {
+    openTransferNotice(tester.element(find.byType(CircleInvitationInboxScreen)),
+        'ownership_transfer_requested');
     await tester.pumpAndSettle();
   }
 
@@ -142,6 +149,28 @@ void main() {
     await tester.tap(find.text('Back'));
     await tester.pumpAndSettle();
     expect(find.text('No pending invitations'), findsOneWidget);
+  });
+
+  testWidgets('a push over an open inbox loads the new request',
+      (tester) async {
+    api.received = [];
+    await open(tester);
+    api.received = [ownershipTransfer()];
+    await tapPush(tester);
+    expect(find.text('This request is no longer available.'), findsNothing);
+    expect(find.byKey(_accept), findsOneWidget);
+  });
+
+  testWidgets('the role effect uses my role now, not one loaded earlier',
+      (tester) async {
+    await open(tester);
+    final container = ProviderScope.containerOf(
+        tester.element(find.byType(CircleInvitationInboxScreen)));
+    await container.read(circleMembersProvider('circle-1').future);
+    api.members = [circleMember('sara', 'Sara', CircleRole.teacher)];
+    await tapPush(tester);
+    expect(find.text('You stay a teacher.'), findsOneWidget);
+    expect(find.textContaining('Your role changes'), findsNothing);
   });
 
   testWidgets('a request that is gone says so', (tester) async {

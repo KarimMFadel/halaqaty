@@ -213,6 +213,25 @@ void main() {
     });
   }
 
+  testWidgets('a push about the answer replaces what was still waiting',
+      (tester) async {
+    closure.status = ownerStatus([ownedCircle(transfer: ownershipTransfer())]);
+    await settle(tester);
+    expect(find.textContaining('Waiting for'), findsOneWidget);
+
+    closure.status = ownerStatus([
+      ownedCircle(
+          transfer: ownershipTransfer(state: OwnershipTransferState.refused))
+    ]);
+    openTransferNotice(tester.element(find.byType(SettleCirclesScreen)),
+        'ownership_transfer_decided');
+    await tester.pumpAndSettle();
+    await tap(tester, _choose);
+
+    expect(find.textContaining('Waiting for'), findsNothing);
+    expect(find.textContaining('declined'), findsOneWidget);
+  });
+
   testWidgets('a live session is a warning with a way to it', (tester) async {
     closure.status = ownerStatus([ownedCircle(hasActiveSession: true)]);
     await settle(tester);

@@ -1,7 +1,12 @@
 import 'dart:async';
 
 import 'package:dio/dio.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:halaqaty_mobile/features/circles/data/circle_api_client.dart';
+import 'package:halaqaty_mobile/features/notifications/domain/notification_models.dart';
+import 'package:halaqaty_mobile/features/notifications/presentation/notification_destination.dart';
 import 'package:halaqaty_mobile/features/profile/data/profile_api_client.dart';
 
 import 'account_closure_fakes.dart';
@@ -24,6 +29,25 @@ OwnershipTransfer ownershipTransfer({
       toDisplayName: 'Sara',
       state: state,
       expiresAt: DateTime(2026, 12, 28, 12),
+    );
+
+/// Opens a transfer notice while the screen of [context] is open, as a tapped
+/// push does.
+void openTransferNotice(BuildContext context, String type) =>
+    openNotificationDestination(
+      GoRouter.of(context),
+      NotificationItem(
+        id: 'notice-1',
+        type: type,
+        title: '',
+        body: '',
+        source: const NotificationSourceRef(
+            type: 'ownership_transfer', id: 'transfer-1'),
+        createdAt: DateTime(2026),
+        isRead: false,
+      ),
+      isInLiveRoom: false,
+      invalidate: ProviderScope.containerOf(context, listen: false).invalidate,
     );
 
 OwnedCircle ownedCircle({

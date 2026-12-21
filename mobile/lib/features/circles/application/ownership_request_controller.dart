@@ -16,8 +16,10 @@ final ownershipRequestProvider = FutureProvider.autoDispose
   final transfer = transfers.where((t) => t.id == transferId).firstOrNull;
   if (transfer == null) return null;
   final myId = ref.watch(authControllerProvider.select((a) => a.user?.id));
+  // Loaded again: the screen promises what happens to my role, and it may have
+  // changed since another screen read the members.
   final members =
-      await ref.watch(circleMembersProvider(transfer.circleId).future);
+      await ref.refresh(circleMembersProvider(transfer.circleId).future);
   return (
     transfer: transfer,
     isTeacher:

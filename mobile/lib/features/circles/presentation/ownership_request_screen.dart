@@ -75,7 +75,9 @@ class OwnershipRequestScreen extends ConsumerWidget {
     final form = ref.watch(ownershipAnswerProvider(transferId));
     final loaded = request.valueOrNull;
     final answer = form.answer ??
-        (request.hasValue && loaded == null ? OwnershipAnswer.gone : null);
+        (!request.isLoading && request.hasValue && loaded == null
+            ? OwnershipAnswer.gone
+            : null);
     return PopScope(
       canPop: form.submitting == null,
       child: Scaffold(
@@ -93,10 +95,7 @@ class OwnershipRequestScreen extends ConsumerWidget {
                 text: isRtl
                     ? 'تعذر تحميل الطلب. تحقق من الاتصال ثم أعد المحاولة.'
                     : 'We could not load the request. Check your connection, then retry.',
-                onAction: () {
-                  ref.invalidate(circleMembersProvider);
-                  ref.invalidate(myOwnershipTransfersProvider);
-                },
+                onAction: () => ref.invalidate(myOwnershipTransfersProvider),
               )
             else if (loaded != null) ...[
               ..._facts(context, loaded.transfer, loaded.isTeacher, isRtl),

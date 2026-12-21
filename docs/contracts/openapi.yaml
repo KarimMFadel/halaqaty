@@ -341,7 +341,8 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
         '409':
           description: |
-            Nothing changed. ERR_ACCOUNT_IN_SESSION when the person is in a live
+            Nothing changed. ERR_CIRCLE_SESSION_ACTIVE when an owned circle has an
+            active session; ERR_ACCOUNT_IN_SESSION when the person is in a live
             session; ERR_CIRCLES_UNSETTLED when archive_circle_ids differs from
             the owned active circles; ERR_CONFLICT when closing is not enabled
             for this account's roles.
@@ -378,7 +379,8 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
         '409':
           description: |
-            Nothing changed. ERR_ACCOUNT_IN_SESSION when the person is in a live
+            Nothing changed. ERR_CIRCLE_SESSION_ACTIVE when an owned circle has an
+            active session; ERR_ACCOUNT_IN_SESSION when the person is in a live
             session; ERR_CIRCLES_UNSETTLED when archive_circle_ids differs from
             the owned active circles; ERR_CONFLICT when closing is not enabled
             for this account's roles.
@@ -638,6 +640,128 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '429':
           $ref: '#/components/responses/TooManyRequests'
+
+  /circles/{circleId}/ownership-transfer:
+    parameters:
+      - name: circleId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      operationId: createOwnershipTransfer
+      tags: [Circles]
+      summary: Ask a teacher or supervisor to take ownership
+      description: |
+        Owner only. Expires after 7 days. Refused while another valid request
+        is pending for this circle.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [recipient_user_id]
+              additionalProperties: false
+              properties:
+                recipient_user_id:
+                  type: string
+                  format: uuid
+      responses:
+        '201':
+          description: Request sent
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OwnershipTransfer'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          description: The recipient is the owner, or is not an eligible teacher or supervisor
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    delete:
+      operationId: cancelOwnershipTransfer
+      tags: [Circles]
+      summary: Cancel my pending request
+      description: Owner only. Returns 404 when no request is pending.
+      responses:
+        '204':
+          description: Request cancelled
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /users/me/ownership-transfers:
+    get:
+      operationId: listMyOwnershipTransfers
+      tags: [Circles]
+      summary: List valid requests waiting for my answer
+      description: Newest first. Requests that can no longer be accepted are left out.
+      responses:
+        '200':
+          description: Pending requests
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/OwnershipTransfer'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /ownership-transfers/{transferId}/accept:
+    parameters:
+      - $ref: '#/components/parameters/TransferId'
+    post:
+      operationId: acceptOwnershipTransfer
+      tags: [Circles]
+      summary: Accept ownership and the teacher role
+      description: |
+        Named recipient only; others get 404. Rechecks every validity rule
+        and takes effect at once.
+      responses:
+        '200':
+          description: Ownership moved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OwnershipTransfer'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /ownership-transfers/{transferId}/refuse:
+    parameters:
+      - $ref: '#/components/parameters/TransferId'
+    post:
+      operationId: refuseOwnershipTransfer
+      tags: [Circles]
+      summary: Refuse ownership
+      description: Named recipient only; others get 404.
+      responses:
+        '204':
+          description: Request refused
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
 
   /circles/{circleId}/members:
     parameters:
@@ -3425,6 +3549,13 @@ components:
       description: Opaque backend-issued identifier for the current device session.
 
   parameters:
+    TransferId:
+      name: transferId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
     CircleId:
       name: circleId
       in: path
@@ -3621,7 +3752,7 @@ components:
           format: uuid
         type:
           type: string
-          enum: [session_reminder, group_message, private_message, grade_posted, circle_invitation, queue_next_soon, queue_your_turn, student_joined_session, student_joined_circle, circle_archived, session_started, session_ended, excuse_requested, excuse_decided]
+          enum: [session_reminder, group_message, private_message, grade_posted, circle_invitation, queue_next_soon, queue_your_turn, student_joined_session, student_joined_circle, circle_archived, session_started, session_ended, excuse_requested, excuse_decided, ownership_transfer_requested, ownership_transfer_decided]
         title:
           type: string
           description: Generic, lock-screen-safe display title.
@@ -3642,7 +3773,7 @@ components:
       properties:
         type:
           type: string
-          enum: [session, message, recitation_log, circle, invitation, queue, excuse_request]
+          enum: [session, message, recitation_log, circle, invitation, queue, excuse_request, ownership_transfer]
         id:
           type: string
           format: uuid
@@ -3673,7 +3804,7 @@ components:
       properties:
         type:
           type: string
-          enum: [session_reminder, group_message, private_message, grade_posted, circle_invitation, queue_next_soon, queue_your_turn, student_joined_session, student_joined_circle, circle_archived, session_started, session_ended, excuse_requested, excuse_decided]
+          enum: [session_reminder, group_message, private_message, grade_posted, circle_invitation, queue_next_soon, queue_your_turn, student_joined_session, student_joined_circle, circle_archived, session_started, session_ended, excuse_requested, excuse_decided, ownership_transfer_requested, ownership_transfer_decided]
         enabled:
           type: boolean
         configurable:
@@ -3711,7 +3842,7 @@ components:
             properties:
               type:
                 type: string
-                enum: [session_reminder, group_message, private_message, grade_posted, circle_invitation, queue_next_soon, queue_your_turn, student_joined_session, student_joined_circle, circle_archived, session_started, session_ended, excuse_requested, excuse_decided]
+                enum: [session_reminder, group_message, private_message, grade_posted, circle_invitation, queue_next_soon, queue_your_turn, student_joined_session, student_joined_circle, circle_archived, session_started, session_ended, excuse_requested, excuse_decided, ownership_transfer_requested, ownership_transfer_decided]
               enabled:
                 type: boolean
         quiet_hours:
@@ -3845,6 +3976,42 @@ components:
           type: string
         has_active_session:
           type: boolean
+        transfer:
+          $ref: '#/components/schemas/OwnershipTransfer'
+
+    OwnershipTransfer:
+      type: object
+      required: [id, circle_id, circle_name, from_user_id, from_display_name, to_user_id, to_display_name, state, created_at, expires_at]
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          format: uuid
+        circle_id:
+          type: string
+          format: uuid
+        circle_name:
+          type: string
+        from_user_id:
+          type: string
+          format: uuid
+        from_display_name:
+          type: string
+        to_user_id:
+          type: string
+          format: uuid
+        to_display_name:
+          type: string
+        state:
+          type: string
+          enum: [pending, accepted, refused, cancelled, expired, unavailable]
+          description: unavailable means an unexpired request that can no longer be accepted.
+        created_at:
+          type: string
+          format: date-time
+        expires_at:
+          type: string
+          format: date-time
 
     UpdateProfileRequest:
       type: object

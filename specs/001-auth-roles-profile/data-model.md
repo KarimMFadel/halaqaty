@@ -112,7 +112,12 @@ A pending row is **valid** only while all of these hold: `expires_at` is in the 
 | `attendance_corrections.reason` about the person | Null, unless `keep_name` |
 | Recitation, grades, assessments, attendance, staff periods, circle text | Kept, with the random user ID only |
 | Notes and correction reasons the person wrote about others | Kept |
-| `message_reads`, moderation audits, idempotency rows | Kept, if T126 confirms that they hold no personal text |
+| `circle_members`, and pins the person put on other people's messages | Kept, with the random user ID only. Every member and staff list already leaves closed accounts out |
+| `message_reads`, moderation audits, chat and queue outbox rows, queue receipts, schedule replays | Kept. Checked by T126: they hold IDs, fixed codes, times, and SHA-256 command digests |
+| `idempotency_key` columns | Kept. The app fills them with random version 4 UUIDs |
+| Other people's notifications | Kept for their normal 30 days. Checked by T126: every title and body is fixed text with no name |
+
+T126 also checked the logs. Log and audit fields hold IDs, fixed codes, and routes without the query string, so a search text or an email never reaches them. `TestErasureInventory_CoversEveryColumn` in `backend/internal/auth/` fails when a table or column has no rule here.
 
 ### Triggers and constraints
 

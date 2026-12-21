@@ -43,6 +43,12 @@ type UpdateProfileRequest struct {
 	Timezone          *string `json:"timezone"`
 }
 
+// isLanguageOnly reports whether the request changes nothing but the language.
+// That is a preference, not a profile completion (FR-012).
+func (r UpdateProfileRequest) isLanguageOnly() bool {
+	return r.PreferredLanguage != nil && r == UpdateProfileRequest{PreferredLanguage: r.PreferredLanguage}
+}
+
 // ValidationError carries field-level profile validation failures.
 type ValidationError struct {
 	Fields map[string]string
@@ -166,7 +172,7 @@ func (s *Service) UpdateMe(ctx context.Context, userID string, req UpdateProfile
 		}
 	}
 
-	firstCompletion := current.CompletedAt == nil
+	firstCompletion := current.CompletedAt == nil && !req.isLanguageOnly()
 	if firstCompletion {
 		if _, hasError := fields[httpconst.FieldFullName]; !hasError && (next.FullName == nil || strings.TrimSpace(*next.FullName) == "") {
 			fields[httpconst.FieldFullName] = httpconst.ErrorMessageFullNameRequired

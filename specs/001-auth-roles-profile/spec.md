@@ -241,7 +241,7 @@ As a person who asked for deletion, my personal data is really erased after the 
 - **FR-009**: System MUST allow authenticated users to create, read, and update their own basic profile.
 - **FR-010**: System MUST provide mobile flows for register, login, logout, profile view, and profile edit.
 - **FR-011**: System MUST return standardized error responses as `{ "error": { "code", "message", "fields?" } }` with documented codes for auth/profile/authorization failures.
-- **FR-012**: System MUST require `full_name` and `country` for first-time profile completion.
+- **FR-012**: System MUST require `full_name` and `country` for first-time profile completion. **Amendment (Karim, 2026-12-21):** a request that changes only `preferred_language` is a preference, not a completion. It MUST be accepted without `full_name` and `country`, and MUST NOT mark the profile complete. The app saves the language as soon as it is chosen, switches after the server confirms, and keeps unsaved edits; on failure it returns to the previous language and says so.
 - **FR-013**: System MUST enforce rate limits for REST requests per IP and per user, and WebSocket limits of max 3 active connections per user and max 30 messages/min/user/circle.
 #### Account closure (amended 2026-12-20)
 

@@ -46,3 +46,14 @@ Future<void> chooseInMenu(
   await openMenuField(tester, label);
   await chooseInOpenMenu(tester, title);
 }
+
+/// Opens the menu called [label], searches it for [query], and taps [title].
+Future<void> searchInMenu(
+    WidgetTester tester, String label, String query, String title) async {
+  await openMenuField(tester, label);
+  await tester.enterText(find.byKey(const Key('menuSearch')), query);
+  await tester.pumpAndSettle();
+  await tester
+      .tap(find.descendant(of: openMenu, matching: visibleText(title)).first);
+  await tester.pumpAndSettle();
+}

@@ -364,3 +364,8 @@ Run in parallel: `T062`, `T063`, `T064`, `T066`, `T067`, `T068`
 | SC-008, SC-009 | T123, T126, T130, T131 |
 | SC-010 | T113, T125 |
 | SC-011 | T120, T121, T135 |
+
+## Follow-up: language alone and time zone by city (phone test, 2026-12-21)
+
+- [X] T145 (senior-golang-developer) Accept a `preferred_language`-only update before the profile is complete, without completing it (`backend/internal/profile/service.go`). Verify in `service_test.go`; any other field still needs `full_name` and `country`.
+- [X] T146 (senior-flutter-mobile-engineer) Save the language when it is chosen and keep unsaved edits (`mobile/lib/features/profile/presentation/profile_screen.dart`). Verify success and failure in `mobile/test/widget/profile/profile_form_test.dart`.

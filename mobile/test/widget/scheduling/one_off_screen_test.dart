@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:halaqaty_mobile/features/scheduling/presentation/one_off_screen.dart';
 
+import '../../helpers/floating_menu.dart';
+
 void main() {
   testWidgets('invalid start time does not crash end-time validation',
       (tester) async {
@@ -34,15 +36,16 @@ void main() {
     expect(find.text('Start time must be now or later'), findsOneWidget);
   });
 
-  testWidgets('shows a validation message for an unknown IANA timezone',
+  testWidgets('a chosen time zone decides whether the start has passed',
       (tester) async {
     await tester.pumpWidget(_screen(now: DateTime.utc(2026, 10, 6, 17)));
-    await tester.enterText(
-        find.byKey(const Key('oneOffTimezone')), 'Mars/Olympus');
+    await searchInMenu(tester, 'Time zone', 'riyadh', 'Riyadh');
+    await tester.ensureVisible(find.byKey(const Key('oneOffCreate')));
     await tester.tap(find.byKey(const Key('oneOffCreate')));
     await tester.pumpAndSettle();
 
-    expect(find.text('Enter a valid IANA time zone'), findsOneWidget);
+    // 18:00 has passed in Riyadh, where it is 20:00.
+    expect(find.text('Start time must be now or later'), findsOneWidget);
   });
 }
 

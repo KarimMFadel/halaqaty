@@ -105,8 +105,10 @@ class LiveKitMediaSession implements MediaSession {
       if (enabled) throw StateError('Media session is not connected');
       return;
     }
-    await participant.setMicrophoneEnabled(enabled);
-    _syncMicrophone();
+    final publication = await participant.setMicrophoneEnabled(enabled);
+    // The SDK updates its own flag a moment later, which would look like
+    // someone else muting this person.
+    _microphoneEnabled.value = enabled && publication != null;
   }
 
   void _syncMicrophone() => _microphoneEnabled.value =

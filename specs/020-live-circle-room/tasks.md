@@ -1,0 +1,101 @@
+# Tasks: F-020 Live Circle Room
+
+**Input**: [spec.md](spec.md), [plan.md](plan.md), [data-model.md](data-model.md), [contracts](contracts/queue-changes.md)
+
+Tests come first in each phase and must fail before the code is written. `[P]` means it can
+run beside its neighbours. Paths under `room/` are in
+`mobile/lib/features/sessions/presentation/room/`. Mark a task done only with evidence.
+
+## Phase 1: Room shell, entering and leaving (US1, P1)
+
+- [ ] T001 [US1] Widget tests: each of the four entrances opens the room with no main bar, in `mobile/test/widget/sessions/room_entry_test.dart`
+- [ ] T002 [US1] Widget tests: Leave and Back ask once in live and reconnecting, never before joining, after a failed join, or after ending; the last teacher gets the approved question; removal shows its reason, in `session_room_leave_test.dart`
+- [ ] T003 [US1] Tests: a tapped push, a tapped notice, and an invitation ask first; a notice about this session stays, in `notification_history_screen_test.dart` and a new `mobile/test/widget/notifications/live_room_notice_test.dart`
+- [ ] T004 [US1] Add `openSessionRoom` on the root navigator and use it in all four entrances
+- [ ] T005 [US1] Add `requestLeave()` to the room presence; use it for Leave, Back, `main.dart`, and `notification_destination.dart`
+- [ ] T006 [US1] Build the shell in `room/`: header, view, notice area, fixed bar above the keyboard, and Back order (menu, then chat or people, then leave)
+- [ ] T007 [US1] Build the states: not started, joining, join failed, ended with Review attendance, removed
+- [ ] T008 [US1] Move the request-to-speak banner into the notice area, so it never covers the microphone
+- [ ] T009 [US1] Update the shell and room tests in all three layers that assumed the bar or the old buttons: `test/widget_test.dart`, `session_discovery_test.dart`, `calendar_screen_test.dart`, `session_room_start_join_test.dart`, `session_room_reconnect_test.dart`, `circle_retirement` tests, `ux_visual_journey_test.dart`
+
+**Checkpoint**: a person can enter, stay, and leave. The old queue panels still work inside the shell.
+
+## Phase 2: The student knows their turn (US2, P1)
+
+- [ ] T010 [P] [US2] Unit tests for the student state: before-me count, chosen, reciting, finished, skipped, opted out, no round
+- [ ] T011 [US2] Widget tests: skip action only while waiting or chosen; microphone highlighted when chosen and never opened, in `queue_student_panel_test.dart`
+- [ ] T012 [US2] Student state function and view in `room/`
+- [ ] T013 [US2] Circle drawing: up to 12 seats, then nearby seats and a count; hidden from the screen reader; one sentence at large text
+- [ ] T014 [US2] Announce a new turn once; labels in both languages in `session_ui_labels.dart`
+
+## Phase 3: Server (US2, US3)
+
+**Starts after** the erased-person changes are committed on `007-completion` and merged here.
+
+- [ ] T015 [US3] Merge [the contract changes](contracts/queue-changes.md) into `docs/contracts/openapi.yaml` and `ws_events.md`; run `make api-lint`
+- [ ] T016 [US3] Contract tests: finish `200`, `403` for a student, `404` for another session's round, `409`, and repeat with the same key; reset with a stale version
+- [ ] T017 [US3] Integration tests: two teachers finish together; 100 repeated and concurrent finishes create no round (SC-003); a late joiner makes a finish stale; both finalization policies keep grades
+- [ ] T018 [US2] Integration tests: a request crossing a start ends in one valid result; start declines a pending request and emits the event; automatic approval is also refused after the start
+- [ ] T019 [US3] Finish command: route, handler, `RoundService.Finish`, queries in `queue_queries.go`
+- [ ] T020 [US3] Compare the version in `Reset`
+- [ ] T021 [US2] Lock order and waiting-only check in `OptOutService.Request`; decline in `TurnService.Start`, with the acting teacher
+- [ ] T022 [US3] `next_prepared_round` for managers and `queue.round_prepared`; tests that a student receives neither, and that changing the prepared order works while another round runs
+- [ ] T023 [US2] `skipped_by_finish` in the queue state, with a test for a hand-skipped turn in the same round
+- [ ] T024 Run Go unit, contract, integration, coverage, lint, and format gates
+
+## Phase 4: The teacher has one next step (US3, P1)
+
+- [ ] T025 [P] [US3] Unit tests: every row of the story 3 table, plus a late joiner, an empty round, and a role change
+- [ ] T026 [US3] Controller tests: a new round shows even with a lower version; finish reuses its key on retry; a conflict refreshes the state
+- [ ] T027 [US3] Widget tests: confirmations for finishing, and for skipping someone reciting; none before the start; Choose the next student keeps the turn
+- [ ] T028 [US3] API client and controller: finish, prepared round, early-finish reason; stop using reset
+- [ ] T029 [US3] Next-step function and buttons; grading in place, with Back
+- [ ] T030 [US3] Manage round menu: choose the next student, prepare, change the order of a named round, queue settings, finish
+- [ ] T031 [US3] Skip requests beside the name, with a count line that does not interrupt grading
+- [ ] T032 [US3] Delete the old panels and dialogs that nothing uses; update their tests in all three layers: `queue_manager_panel_test.dart`, `queue_grading_*`, `session_room_queue_*`, `queue_flow_test.dart`, `queue_late_join_opt_out_test.dart`, `queue_grading_history_test.dart`, `teacher_round_journey_test.dart`
+
+## Phase 5: Fixed controls, chat, and people (US4, P2)
+
+- [ ] T033 [US4] Widget tests: microphone stays open in chat and people; closes before recording and before playing; cannot open during either; a cancelled permission prompt starts nothing
+- [ ] T034 [US4] Widget tests: bar reachable with the keyboard open at 320 dp and 200% text; a draft survives a change of view; the new message sign appears and clears
+- [ ] T035 [US4] Split the body from `group_chat_screen.dart`; its existing tests pass unchanged
+- [ ] T036 [US4] Voice-message gate in `mobile/lib/core/audio/`, used by the recorder and both players
+- [ ] T037 [US4] Chat view, kept alive, and the new message sign
+- [ ] T038 [US4] People view with raised hands, mute, ask to speak, and remove with a confirmation; More menu with hand, mute everyone, and lock
+- [ ] T039 [US4] Update `session_room_chat_entry_test.dart`, `session_room_microphone_test.dart`, `session_room_moderation_test.dart`
+
+## Phase 6: Interruptions (US5, P2)
+
+- [ ] T040 [US5] On an Android phone, prove that our own focus request detects a call and leaves the circle's sound alone. Record the result in `research.md`, item 7. Needs Karim's phone
+- [ ] T041 [US5] Unit tests with a fake source: the microphone closes once, says why, and never reopens; our own playback and short sounds do not close it
+- [ ] T042 [US5] `AudioInterruptions` with its Android and iPhone channels
+- [ ] T043 [US5] Lost connection: true microphone state, close always possible, open and queue actions unavailable; XF-005 kept; Try again starts with it off
+
+## Phase 7: Finish
+
+- [ ] T044 [P] `JOURNEY.md` and `JOURNEY_AR.md`: T-10 to T-17 and S-03; `ARCHITECTURE.md` event table; the F-003, F-005, and F-019 notes
+- [ ] T045 Pictures of every state in both languages and themes, at 320 dp and 200% text, in `wave2_sessions_visual_test.dart`; Karim reviews them
+- [ ] T046 Screen reader walk-through on a device
+- [ ] T047 Real-phone checks in [quickstart.md](quickstart.md) (SC-006). Needs Karim
+- [ ] T048 All local gates in `AGENTS.md`; record skipped ones
+- [ ] T049 Attack review with architect, QA, backend, Flutter, and UX reviewers; fix what must be fixed
+- [ ] T050 Merge into `007-completion` after Karim's word
+
+## Coverage
+
+| Requirement | Tasks |
+|---|---|
+| FR-001 to FR-006 | T001–T009, T027, T038 |
+| FR-007, FR-008 | T010–T014 |
+| FR-009 | T011, T018, T021 |
+| FR-010, FR-011 | T025, T027, T029, T030 |
+| FR-012 to FR-014 | T016, T017, T019, T020, T022, T026, T028 |
+| FR-015, FR-016 | T006, T033, T034, T037 |
+| FR-017 | T033, T036, T040–T042 |
+| FR-018 | T011; existing F-005 tests stay |
+| FR-019 | T043 |
+| FR-020 | T022, T023 |
+| FR-021, FR-022 | T013, T014, T034, T045, T046 |
+| SC-001 to SC-006 | T001, T025, T017, T041, T045, T047 |
+
+**First useful delivery:** phases 1 and 2. Phases 1, 2, and 5 do not need the server phase.

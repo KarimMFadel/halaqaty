@@ -1,0 +1,64 @@
+# Research: F-020 Live Circle Room
+
+Read from the code on `007-completion` at `130561f` on 2026-12-21. Nothing was run on a phone.
+
+## 1. Finishing a round
+
+- **Decision:** a new finish command that names the round. Reset only gains its missing version check.
+- **Why:** reset always creates a round, so it cannot mean "only finish". A separate path keeps older apps working.
+- **Rejected:** an optional body on reset, because one command would then have two meanings; prepare followed by reset, because it leaves an extra round.
+- **Fact:** `ResetQueue` validates `expected_version`, but `prepareInput` drops it.
+
+## 2. Preparing after every turn has ended
+
+- **Decision:** "Prepare a new round" only prepares. The main button then becomes "Start round *n*".
+- **Why:** the first round stays active until finished (FR-013), and two clear steps need no extra command.
+- **Rejected:** calling reset here, because another teacher may have just prepared a round, and an extra one would appear.
+
+## 3. Skip requests and the start of a recitation
+
+- **Decision:** Start declines a pending request, using the existing `declined` status and event.
+- **Why:** the student already sees "your turn is kept" for that event, and no new status means no migration.
+- **Fact:** `Request` reads the entry before it locks the session policy, so a start can slip between. The new check reads the entry after the session and round locks, in the order used by `Start` and `decide`.
+
+## 4. Telling a rejoined student why their turn ended
+
+- **Decision:** compare two existing timestamps (see [data-model.md](data-model.md)).
+- **Why:** finishing sets both in one transaction, so they are equal. No column is needed.
+- **Limit:** once the next round runs, the queue state no longer returns the old round. The student then sees their new place, which is what they need.
+
+## 5. Full screen
+
+- **Decision:** push on the root navigator.
+- **Rejected:** a go_router route, because a deep link into a live room is not wanted, and `go` would remove the room; hiding the bar with a flag, because other tabs would still be reachable by Back.
+
+## 6. Leaving by a tapped notification
+
+- **Decision:** callers ask the room first. `PopScope` cannot help, because `router.go` replaces the pages without a pop.
+
+## 7. Detecting a call
+
+| Phone | Signal |
+|---|---|
+| Android | A focus request of our own, made after the room connects. Loss of focus closes the microphone. On Android 12 or newer, a change of audio mode to ringing or in a call is a second signal |
+| iPhone | `AVAudioSession.interruptionNotification` |
+
+- **Why:** LiveKit and flutter_webrtc take audio focus on Android with an empty listener. A phone-state permission is excluded by FR-017.
+- **Not proven:** that our focus request leaves LiveKit's playback alone. The first task of that phase tests it on a phone, and the design changes if it fails.
+- Short notification sounds ask others only to lower their volume. That signal is ignored.
+
+## 8. Voice messages in the room
+
+- **Decision:** an app-wide gate with a default that does nothing, replaced while a room is live.
+- **Rejected:** chat importing the sessions feature, because it would tie the two together.
+- **Risk:** `just_audio` activates its own audio session, which on iPhone falls back to a playback-only mode. The microphone may then fail to reopen.
+
+## 9. New message sign
+
+- **Decision:** open the group chat controller when the room goes live, and count messages from others since the chat was last visible.
+- **Fact:** read receipts exist only for direct messages, so an open group controller marks nothing as read.
+
+## 10. The circle drawing
+
+- **Decision:** seats are the round's students and the teachers present. Up to 12 seats are drawn; beyond that, the current person, those nearest in order, and a count.
+- **Why:** 12 seats of 36 dp fit a 216 dp ring. The full order stays in the list.

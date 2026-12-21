@@ -984,7 +984,7 @@ This records completed implementation and acceptance work; it does not claim a p
 
 **Priority:** P1 | **Status:** 🟡 Approved | **Phase:** 3
 
-The live session becomes a full-screen room without the main bar, with one next step for the teacher. Karim chose this direction on 2026-12-21; its behaviour changes are being confirmed in the [specification](../../../specs/020-live-circle-room/spec.md). It amends the screens of F-003 and F-005 and the main-bar rule of F-019.
+The live session becomes a full-screen room without the main bar, with one next step for the teacher. Karim chose this direction on 2026-12-21 and approved its behaviour changes the same day, in the [specification](../../../specs/020-live-circle-room/spec.md). It amends the screens of F-003 and F-005 and the main-bar rule of F-019.
 
 ---
 

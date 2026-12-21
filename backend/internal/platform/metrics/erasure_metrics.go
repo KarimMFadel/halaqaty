@@ -25,6 +25,7 @@ type ErasureMetrics struct {
 	failures      [erasureStepCount]atomic.Int64
 	overdue       atomic.Int64
 	oldestSeconds atomic.Int64
+	measuredUnix  atomic.Int64
 }
 
 // RecordFailure counts one item that a step could not finish and will retry.
@@ -36,22 +37,27 @@ func (m *ErasureMetrics) RecordFailure(step ErasureStep) {
 }
 
 // SetOverdue replaces the number of accounts past their erasure date with any
-// step unfinished, and the time since the oldest of those dates.
+// step unfinished, and the time since the oldest of those dates. It records
+// when it was called, so a worker that stopped measuring can be noticed.
 func (m *ErasureMetrics) SetOverdue(accounts int, oldest time.Duration) {
 	if m == nil {
 		return
 	}
 	m.overdue.Store(int64(accounts))
 	m.oldestSeconds.Store(int64(oldest.Seconds()))
+	m.measuredUnix.Store(time.Now().Unix())
 }
 
 // ErasureMetricsSummary is a point-in-time copy of the erasure metrics.
 type ErasureMetricsSummary struct {
 	OverdueAccounts      int64
 	OldestOverdueSeconds int64
-	DatabaseFailures     int64
-	FileFailures         int64
-	IdentityFailures     int64
+	// LastMeasuredUnix is when the last measurement succeeded, in Unix
+	// seconds; 0 before the first.
+	LastMeasuredUnix int64
+	DatabaseFailures int64
+	FileFailures     int64
+	IdentityFailures int64
 }
 
 // Summary returns the current values.
@@ -62,6 +68,7 @@ func (m *ErasureMetrics) Summary() ErasureMetricsSummary {
 	return ErasureMetricsSummary{
 		OverdueAccounts:      m.overdue.Load(),
 		OldestOverdueSeconds: m.oldestSeconds.Load(),
+		LastMeasuredUnix:     m.measuredUnix.Load(),
 		DatabaseFailures:     m.failures[ErasureStepDatabase].Load(),
 		FileFailures:         m.failures[ErasureStepFiles].Load(),
 		IdentityFailures:     m.failures[ErasureStepIdentity].Load(),

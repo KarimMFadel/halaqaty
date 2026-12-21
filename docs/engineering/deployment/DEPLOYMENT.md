@@ -485,6 +485,7 @@ graph TD
 | Error rate (5xx) | > 1% | Immediate investigation |
 | `erasure.OldestOverdueSeconds` | > 86400 for 2 hours | Personal data of a deleted account is still stored a day after its date (F-001 SC-008). See below |
 | `erasure.DatabaseFailures`, `FileFailures`, `IdentityFailures` | Rising for 3 hours | One step of the erasure keeps failing. See below |
+| `erasure.LastMeasuredUnix` | More than 2 hours old, or 0 an hour after startup | The worker has stopped or never finishes a run, so the values above are stale (F-001 FR-050). It measures at the start and end of every run |
 
 **Account erasure:** the worker runs at startup and then every hour. `erasure.OverdueAccounts`
 counts accounts past their erasure date with any step unfinished. A healthy account needs

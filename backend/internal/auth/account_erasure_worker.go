@@ -39,7 +39,9 @@ func (s *AccountDeletionService) SetErasedUploads(uploads ErasedUploads) { s.upl
 func (s *AccountDeletionService) SetErasureMetrics(m *metrics.ErasureMetrics) { s.metrics = m }
 
 // ReconcilePending runs the three erasure steps for accounts past their erasure
-// date: the database, then the files, then the Firebase identity. Each step
+// date: the database, then the files, then the Firebase identity. It measures
+// the overdue accounts before and after the steps, so a run that never ends
+// shows as an old measurement (FR-050). Each step
 // takes its own bounded page and goes on after a failure, so neither an account
 // nor a service that keeps failing delays the rest. Whatever is left is retried
 // by the next run. It returns the number of items that failed; limit bounds the
@@ -53,6 +55,7 @@ func (s *AccountDeletionService) ReconcilePending(ctx context.Context, limit int
 	}
 	s.reconcileMu.Lock()
 	defer s.reconcileMu.Unlock()
+	measuredErr := s.measureOverdue(ctx)
 
 	accounts, databaseErr := runErasurePage(ctx, &s.accountCursor, limit, s.store.ListDueErasures, itself, s.eraseAccount)
 	if databaseErr != nil {
@@ -70,7 +73,7 @@ func (s *AccountDeletionService) ReconcilePending(ctx context.Context, limit int
 		s.metrics.RecordFailure(metrics.ErasureStepIdentity)
 		identityErr = fmt.Errorf("list pending Firebase deletions: %w", identityErr)
 	}
-	return accounts + files + identities, errors.Join(databaseErr, filesErr, identityErr, s.measureOverdue(ctx))
+	return accounts + files + identities, errors.Join(measuredErr, databaseErr, filesErr, identityErr, s.measureOverdue(ctx))
 }
 
 func itself(id string) string { return id }

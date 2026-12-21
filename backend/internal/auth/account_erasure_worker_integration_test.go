@@ -374,6 +374,29 @@ func TestErasureWorker_OldIdentityCannotReturn(t *testing.T) {
 	}
 }
 
+// FR-050: a run that never finishes must not look healthy. The worker measures
+// before its steps, so the alert sees a stuck worker as an old measurement.
+func TestErasureWorker_MeasuresBeforeAndAfterItsSteps(t *testing.T) {
+	f := newWorkerFixture(t)
+	deletionDue(f.closureFixture, t)
+	before := time.Now().Unix()
+	var measuredFirst metrics.ErasureMetricsSummary
+	f.repo.SetChatErasure(func(ctx context.Context, tx pgx.Tx, userID string) error {
+		measuredFirst = f.metrics.Summary()
+		return chat.EraseMessagesAndUploads(ctx, tx, userID)
+	})
+
+	f.run(t)
+
+	if measuredFirst.OverdueAccounts != 1 || measuredFirst.LastMeasuredUnix < before {
+		t.Errorf("during the first step = %+v, want one overdue account measured since %d", measuredFirst, before)
+	}
+	// The Firebase UID waits for the next run, so the account is still overdue.
+	if got := f.metrics.Summary(); got.OverdueAccounts != 1 || got.LastMeasuredUnix < measuredFirst.LastMeasuredUnix {
+		t.Errorf("after the run = %+v, want a new measurement", got)
+	}
+}
+
 // CQ5, FR-048: a deactivated person can return after any time.
 func TestErasureWorker_LeavesADeactivatedAccountForAYear(t *testing.T) {
 	f := newWorkerFixture(t)
@@ -386,7 +409,7 @@ func TestErasureWorker_LeavesADeactivatedAccountForAYear(t *testing.T) {
 	if after := f.mentions(t, personalMark); !slices.Equal(after, before) {
 		t.Errorf("data left = %v, want %v", after, before)
 	}
-	if f.firebase.calls != 0 || !f.files.stored["chat/"+f.student] || f.metrics.Summary() != (metrics.ErasureMetricsSummary{}) {
+	if got := f.metrics.Summary(); f.firebase.calls != 0 || !f.files.stored["chat/"+f.student] || got != (metrics.ErasureMetricsSummary{LastMeasuredUnix: got.LastMeasuredUnix}) {
 		t.Errorf("Firebase calls %d, files %v, metrics %+v; want no work", f.firebase.calls, f.files.stored, f.metrics.Summary())
 	}
 	if _, _, restored, err := f.signIn(t, time.Now(), false); err != nil || !restored {

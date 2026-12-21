@@ -31,6 +31,10 @@ const (
 	ErrorMessageDeviceNameTooLong           = "device_name must be at most 100 characters"
 	ErrorMessageEmailAlreadyRegistered      = "email is already registered to another account"
 	ErrorMessageAccountDeletionBlocked      = "account deletion is blocked until active responsibilities end"
+	ErrorMessageAccountPendingDeletion      = "account is waiting for deletion; restore it to continue"
+	ErrorMessageAccountNotPendingDeletion   = "the account is not waiting for deletion"
+	ErrorMessageAccountInSession            = "leave the live session before closing the account"
+	ErrorMessageCirclesUnsettled            = "the circles to archive do not match the circles still owned; refresh and retry"
 	ErrorMessageAuthHandlerNotConfigured    = "auth handler not configured"
 	ErrorMessageProfileHandlerNotConfigured = "profile handler not configured"
 

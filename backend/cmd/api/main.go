@@ -130,6 +130,7 @@ func main() {
 	authHandler.SetLogger(logger)
 	accountDeletion := auth.NewAccountDeletionService(sessionRepo, firebaseAuthClient)
 	accountDeletion.SetLogger(logger)
+	accountDeletion.SetAuditLogger(auditLogger)
 	authHandler.SetAccountDeletionService(accountDeletion)
 	profileRepo := profile.NewRepository(pool)
 	profileService := profile.NewService(profileRepo)
@@ -236,13 +237,7 @@ func main() {
 	chatRepo := chat.NewRepository(pool)
 	chatMetrics := new(metrics.ChatMetrics)
 	chatService := chat.NewGroupService(chatRepo, rbacRepo, chatMetrics, auditLogger)
-	chatProjector := chat.NewRealtimeProjector(rbacRepo, realtimeHub, ticketService, func(ctx context.Context, sessionID, userID string) (bool, error) {
-		session, err := sessionRepo.GetByIDAndUserID(ctx, sessionID, userID)
-		if err != nil {
-			return false, err
-		}
-		return session.RevokedAt == nil && time.Now().Before(session.ExpiresAt), nil
-	})
+	chatProjector := chat.NewRealtimeProjector(rbacRepo, realtimeHub, ticketService, realtimeSessionValidator(sessionRepo))
 	chatProjector.SetDMEligibilityChecker(func(ctx context.Context, userA, userB uuid.UUID) (bool, error) {
 		_, eligible, err := chatRepo.FindQualifyingDMCircle(ctx, userA, userB)
 		return eligible, err
@@ -348,7 +343,7 @@ func main() {
 	// The REST handler serves history/read-state; the notifier publishes
 	// best-effort unread-count hints over the user-targeted hub seam while
 	// REST stays authoritative (contracts/realtime.md).
-	notificationNotifier := notifications.NewNotifier(realtimeHub, notificationSessionValidator(sessionRepo))
+	notificationNotifier := notifications.NewNotifier(realtimeHub, realtimeSessionValidator(sessionRepo))
 	creationSignals := notifications.NewCreationSignals(pool, notificationNotifier)
 	notificationRepo.SetCreationSignals(creationSignals)
 	scheduleRepo.SetNotificationTransactionWrapper(notificationRepo.WrapCreationTx)

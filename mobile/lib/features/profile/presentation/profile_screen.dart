@@ -4,10 +4,10 @@ import 'package:go_router/go_router.dart';
 import 'package:halaqaty_mobile/app/app_locale_controller.dart';
 import 'package:halaqaty_mobile/core/design/halaqaty_components.dart';
 import 'package:halaqaty_mobile/core/validation.dart';
-import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 import 'package:halaqaty_mobile/features/auth/presentation/auth_screens.dart';
 import 'package:halaqaty_mobile/features/profile/application/profile_controller.dart';
 import 'package:halaqaty_mobile/features/profile/data/profile_api_client.dart';
+import 'package:halaqaty_mobile/features/profile/presentation/account_closure_screen.dart';
 import 'package:halaqaty_mobile/features/profile/presentation/data_sources_screen.dart';
 import 'package:halaqaty_mobile/features/progress/presentation/former_circles_screen.dart';
 import 'package:halaqaty_mobile/features/progress/presentation/progress_routes.dart';
@@ -405,14 +405,14 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                           ),
                           ListTile(
                             key: const Key('deleteAccountTile'),
-                            leading: Icon(Icons.delete_outline,
-                                color: Theme.of(context).colorScheme.error),
-                            title: Text(
-                              isRtl ? 'حذف الحساب' : 'Delete account',
-                              style: TextStyle(
-                                  color: Theme.of(context).colorScheme.error),
-                            ),
-                            onTap: _confirmAccountDeletion,
+                            contentPadding: EdgeInsets.zero,
+                            leading: const Icon(Icons.manage_accounts_outlined),
+                            title: Text(isRtl
+                                ? 'إيقاف الحساب أو حذفه'
+                                : 'Deactivate or delete account'),
+                            trailing:
+                                const Icon(Icons.arrow_forward_ios, size: 16),
+                            onTap: () => context.push(accountClosurePath),
                           ),
                           const SizedBox(height: 24),
                           const LogoutButton(),
@@ -468,67 +468,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     // until the next save attempt, not a transient snackbar.
     setState(() => _saveSucceeded = true);
     widget.onSaved?.call();
-  }
-
-  Future<void> _confirmAccountDeletion() async {
-    final isRtl = Directionality.of(context) == TextDirection.rtl;
-    var password = '';
-    final confirmedPassword = await showDialog<String>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title:
-            Text(isRtl ? 'حذف الحساب نهائياً؟' : 'Permanently delete account?'),
-        content: TextField(
-          obscureText: true,
-          onChanged: (value) => password = value,
-          decoration:
-              InputDecoration(labelText: isRtl ? 'كلمة المرور' : 'Password'),
-        ),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: Text(isRtl ? 'إلغاء' : 'Cancel')),
-          FilledButton(
-              style: FilledButton.styleFrom(
-                backgroundColor: Theme.of(context).colorScheme.error,
-                foregroundColor: Theme.of(context).colorScheme.onError,
-              ),
-              onPressed: () => Navigator.pop(context, password),
-              child: Text(isRtl ? 'حذف الحساب' : 'Delete account')),
-        ],
-      ),
-    );
-    if (confirmedPassword == null || !mounted) {
-      return;
-    }
-    final messenger = ScaffoldMessenger.of(context);
-    final controller = ref.read(profileControllerProvider.notifier);
-    final authController = ref.read(authControllerProvider.notifier);
-    final sessionId = ref.read(authControllerProvider).sessionId;
-    final outcome = await controller.deleteAccount(password: confirmedPassword);
-    if (outcome != null) {
-      final message = outcome == AccountDeletionOutcome.pending
-          ? (isRtl
-              ? 'تم إغلاق الحساب، وسيُحذف تسجيل الدخول بأمان قريباً.'
-              : 'Account closed. Sign-in removal is pending secure cleanup.')
-          : (isRtl ? 'تم حذف الحساب.' : 'Account deleted.');
-      if (messenger.mounted) {
-        messenger.showSnackBar(SnackBar(content: Text(message)));
-      }
-      try {
-        if (sessionId != null) {
-          await authController.clearClosedAccountSession(sessionId);
-        }
-      } catch (_) {
-        if (messenger.mounted) {
-          messenger.showSnackBar(SnackBar(
-            content: Text(isRtl
-                ? 'أُغلق الحساب، لكن تعذر تسجيل الخروج محلياً. أعد تشغيل التطبيق.'
-                : 'Account closed, but local sign-out failed. Restart the app.'),
-          ));
-        }
-      }
-    }
   }
 }
 

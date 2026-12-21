@@ -37,6 +37,7 @@ The primary power user of Halaqaty.
 - View session-level progress per student in MVP (comprehensive analytics post-MVP)
 - Set and manage weekly schedules
 - Pin important announcements in circle chat
+- As the circle's owner, before closing their account: ask a teacher or supervisor to take ownership, or archive the circle (OQ-006, not built yet)
 
 ---
 

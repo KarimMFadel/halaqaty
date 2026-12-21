@@ -125,6 +125,8 @@ type Circle struct {
 type Member struct {
 	UserID string
 	Role   string
+	// Closed marks a closed account, which keeps its membership but takes no place.
+	Closed bool
 }
 
 // CircleResponse is the POST /circles 201 response body.

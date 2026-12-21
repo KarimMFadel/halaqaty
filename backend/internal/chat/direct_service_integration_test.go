@@ -250,3 +250,46 @@ func TestDirectService_DeleteMediaAppliesDeleteMarkerBeforeSoftDelete(t *testing
 		t.Fatalf("delete markers = %+v, want one marker for attachment", fakeStore.removes)
 	}
 }
+
+func TestUploadService_SendDirectMediaRefusesAClosedRecipient(t *testing.T) {
+	repo := newChatRepo(t)
+	ctx := context.Background()
+	teacher := seedUser(t, repo, "dm-media-closed-teacher")
+	student := seedUser(t, repo, "dm-media-closed-student")
+	circle := seedCircle(t, repo, "Direct Media Closed Circle", teacher)
+	joined := time.Now().UTC().Add(-time.Hour)
+	seedMember(t, repo, circle, teacher, "teacher", joined)
+	seedMember(t, repo, circle, student, "student", joined)
+	staged, err := repo.InsertUpload(ctx, Upload{
+		UploaderID:            teacher,
+		AuthorizationCircleID: circle,
+		DMPeerID:              &student,
+		ObjectKey:             "chat/direct-closed/object",
+		MIMEType:              "image/png",
+		OriginalFileName:      "image.png",
+		SizeBytes:             10,
+	})
+	if err != nil {
+		t.Fatalf("stage upload: %v", err)
+	}
+	uploads := NewUploadService(repo, nil, newTestMediaStore(&fakeObjectClient{}), nil, new(metrics.ChatMetrics), nil)
+	input := SendDirectMediaInput{
+		SenderID: teacher, PeerID: student, UploadID: staged.ID,
+		MessageType: MessageTypeImage, IdempotencyKey: "dm-media-closed-send",
+	}
+
+	if _, err := repo.pool.Exec(ctx, `UPDATE users SET deleted_at = NOW() WHERE id = $1`, student); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := uploads.SendDirectMedia(ctx, input); !errors.Is(err, ErrDMNotEligible) {
+		t.Fatalf("media to a closed account = %v, want %v", err, ErrDMNotEligible)
+	}
+
+	// The same upload is accepted once the account is open again.
+	if _, err := repo.pool.Exec(ctx, `UPDATE users SET deleted_at = NULL WHERE id = $1`, student); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := uploads.SendDirectMedia(ctx, input); err != nil {
+		t.Fatalf("media to an open account: %v", err)
+	}
+}

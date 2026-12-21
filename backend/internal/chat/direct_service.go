@@ -66,7 +66,7 @@ func (s *DirectService) SendText(ctx context.Context, senderID, peerID uuid.UUID
 
 	var sent Message
 	err = s.repo.WithTx(ctx, func(tx *Tx) error {
-		if err := tx.LockQualifyingDMCircle(ctx, senderID, peerID); err != nil {
+		if err := tx.LockDirectSend(ctx, senderID, peerID); err != nil {
 			return err
 		}
 		msg, inserted, err := tx.InsertMessage(ctx, MessageInput{
@@ -112,7 +112,7 @@ func (s *DirectService) ReplyText(ctx context.Context, senderID, peerID, replyTo
 	}
 	var reply Message
 	err = s.repo.WithTx(ctx, func(tx *Tx) error {
-		if err := tx.LockQualifyingDMCircle(ctx, senderID, peerID); err != nil {
+		if err := tx.LockDirectSend(ctx, senderID, peerID); err != nil {
 			return err
 		}
 		input := MessageInput{SenderID: senderID, DMRecipientID: &peerID, Type: MessageTypeText, Content: trimmed, ReplyToID: &replyToID, IdempotencyKey: idempotencyKey}

@@ -799,6 +799,15 @@ class _CaptureAuth extends StateNotifier<AuthState> implements AuthController {
   @override
   void updateTimezone(String timezone) {}
 
+  @override
+  Future<void> restoreAccount() async {}
+
+  @override
+  Future<void> finishAccountReturn() async {}
+
+  @override
+  Future<void> leaveAccountReturn() async {}
+
   _CaptureAuth.authenticated({String userId = 'user-1'})
       : super(AuthState(
           status: AuthStatus.authenticated,
@@ -868,11 +877,6 @@ class _CaptureProfile extends StateNotifier<ProfileState>
   @override
   Future<bool> updateProfile({required UpdateProfileRequest request}) async =>
       true;
-
-  @override
-  Future<AccountDeletionOutcome?> deleteAccount(
-          {required String password}) async =>
-      null;
 }
 
 class _CaptureCircleApi extends CircleApiClient {

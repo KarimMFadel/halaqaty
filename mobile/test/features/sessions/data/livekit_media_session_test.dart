@@ -77,6 +77,17 @@ void main() {
     expect(session.microphoneEnabled.value, isFalse);
   });
 
+  test('closing is reported at once, before the SDK updates its own flag',
+      () async {
+    await session.connect(_connection);
+    await session.setMicrophoneEnabled(true);
+    room.participant.updatesFlagLate = true;
+
+    await session.setMicrophoneEnabled(false);
+
+    expect(session.microphoneEnabled.value, isFalse);
+  });
+
   test('a remote mute turns the reported microphone off', () async {
     await session.connect(_connection);
     await session.setMicrophoneEnabled(true);
@@ -214,6 +225,7 @@ class _FakeRoom extends Fake implements Room {
 class _FakeLocalParticipant extends Fake implements LocalParticipant {
   final commands = <bool>[];
   bool isOn = false;
+  bool updatesFlagLate = false;
 
   @override
   bool isMicrophoneEnabled() => isOn;
@@ -224,8 +236,8 @@ class _FakeLocalParticipant extends Fake implements LocalParticipant {
     // Passing options here would replace the room's recitation options.
     expect(audioCaptureOptions, isNull);
     commands.add(enabled);
-    isOn = enabled;
-    return null;
+    if (!updatesFlagLate) isOn = enabled;
+    return _FakePublication();
   }
 
   @override

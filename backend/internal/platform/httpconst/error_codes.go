@@ -27,6 +27,12 @@ const (
 	ErrorCodeConflict = "ERR_CONFLICT"
 	// ErrorCodeCircleSessionActive is returned when archiving a circle that still has an active session (409).
 	ErrorCodeCircleSessionActive = "ERR_CIRCLE_SESSION_ACTIVE"
+	// ErrorCodeAccountPendingDeletion is returned when a fresh sign-in reaches an account waiting for erasure (403).
+	ErrorCodeAccountPendingDeletion = "ERR_ACCOUNT_PENDING_DELETION"
+	// ErrorCodeAccountInSession is returned when closing an account whose owner is in a live session (409).
+	ErrorCodeAccountInSession = "ERR_ACCOUNT_IN_SESSION"
+	// ErrorCodeCirclesUnsettled is returned when the circles to archive differ from the active circles still owned (409).
+	ErrorCodeCirclesUnsettled = "ERR_CIRCLES_UNSETTLED"
 	// ErrorCodeNotFound is returned when a referenced resource does not exist.
 	ErrorCodeNotFound = "ERR_NOT_FOUND"
 	// ErrorCodeInternalServerError is returned when an unexpected server error occurs.

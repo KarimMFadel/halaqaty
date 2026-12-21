@@ -123,6 +123,20 @@ class AuthApiClient {
     );
   }
 
+  /// Cancels a pending deletion and starts a session. The person confirmed it.
+  Future<BackendSessionResponse> reactivate({
+    required String firebaseIdToken,
+  }) async {
+    final response = await _dio.post<Map<String, dynamic>>(
+      '/auth/reactivation',
+      data: const {'confirm': true},
+      options: Options(headers: _bearerHeader(firebaseIdToken)),
+    );
+    return BackendSessionResponse.fromJson(
+      response.data as Map<String, dynamic>,
+    );
+  }
+
   Future<void> logout({
     required String firebaseIdToken,
     required String sessionId,

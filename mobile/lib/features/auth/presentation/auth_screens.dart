@@ -258,7 +258,17 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                     }
                   },
                 ),
-                const SizedBox(height: 32),
+                const SizedBox(height: 24),
+                Text(
+                  isRtl
+                      ? 'إذا علّمت غيرك في حلقتي، فاسمك جزء من إسناد طلابك. وإذا حذفت حسابك يومًا، فسنسألك هل يبقى اسمك على سجلاتهم.'
+                      : "If you teach others here, your name is part of your students' isnad. If you ever delete your account, we will ask whether it may stay on their records.",
+                  key: const Key('registerNameNotice'),
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                ),
+                const SizedBox(height: 24),
 
                 FilledButton(
                   key: const Key('submitButton'),

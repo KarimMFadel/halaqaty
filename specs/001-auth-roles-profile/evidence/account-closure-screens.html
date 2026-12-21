@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Halaqaty: account closure screens (T092)</title>
+<style>
+@font-face{font-family:Cairo;src:url("../../../mobile/assets/fonts/Cairo-Regular.ttf")}
+@font-face{font-family:Cairo;font-weight:700;src:url("../../../mobile/assets/fonts/Cairo-Bold.ttf")}
+*{box-sizing:border-box}
+body{margin:0;font-family:Cairo,"Segoe UI",sans-serif;line-height:1.5;background:#f2f3ed;color:#173b2b}
+button,input{font:inherit;color:inherit}button{cursor:pointer}
+:focus-visible{outline:3px solid #bb863a;outline-offset:2px}h2:focus-visible{outline:0}
+.page{max-width:1080px;margin:auto;padding:24px;display:grid;grid-template-columns:minmax(260px,1fr) minmax(300px,412px);gap:32px;align-items:start}
+.page h1{font-size:26px;margin:0 0 4px}.page aside p{margin:4px 0 16px;color:#4c6053;font-size:14px}
+.group{border:0;padding:0;margin:0 0 16px}.group legend{font-weight:700;font-size:14px;padding:0;margin-bottom:6px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chips button{min-height:44px;padding:6px 14px;border:1px solid #aabbb0;border-radius:10px;background:#fff;font-size:14px}
+.chips button[aria-pressed=true]{background:#174f31;border-color:#174f31;color:#fff}
+.phone{--bg:#f8f6f0;--surface:#fff;--ink:#1c1c1e;--muted:#616161;--primary:#1b7e3c;--on:#fff;--soft:#e3efe6;--line:#cac7d0;--edge:#79747e;--error:#c62828;--onerror:#fff;--errbg:#ffdad6;--errink:#410002;
+position:sticky;top:16px;height:min(800px,calc(100dvh - 32px));background:var(--bg);color:var(--ink);border:8px solid #24352b;border-radius:36px;overflow:hidden;display:flex;flex-direction:column;font-size:calc(1rem*var(--scale,1))}
+.phone.dark{--bg:#191b1e;--surface:#25282c;--ink:#f4f5f6;--muted:#c5c9ce;--primary:#75ce8d;--on:#102419;--soft:#303439;--line:#454a50;--edge:#899097;--error:#d97970;--onerror:#1c0f0d;--errbg:#4a2522;--errink:#ffdad6;border-color:#34383d}
+.bar{display:flex;align-items:center;gap:4px;padding:8px;flex:none}.bar h2{font-size:1.2em;margin:0;line-height:1.35;min-width:0;overflow-wrap:anywhere}
+.back{width:48px;height:48px;border:0;background:none;display:grid;place-items:center;border-radius:50%;flex:none}.back svg{width:24px;height:24px}
+[dir=ltr] .flip{transform:scaleX(-1)}
+.body{flex:1;overflow:auto;padding:8px 16px 24px;display:flex;flex-direction:column;gap:16px;overflow-wrap:anywhere}
+.body>*{flex:none}
+.body p{margin:0}.muted{color:var(--muted);font-size:.875em}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:12px;text-align:start;width:100%;margin:0}
+button.card:hover{border-color:var(--primary)}
+.card h3,.body h3{font-size:1em;margin:0;font-weight:700}
+.headrow{display:flex;gap:12px;align-items:center;min-height:24px}.headrow .end{margin-inline-start:auto}
+svg{width:1.5em;height:1.5em;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.btn{min-height:48px;border-radius:8px;border:1px solid transparent;padding:8px 16px;font-weight:700;width:100%}
+.fill{background:var(--primary);color:var(--on)}.danger{background:var(--error);color:var(--onerror)}
+.line{background:none;border-color:var(--edge);color:var(--primary)}.text{background:none;color:var(--primary)}
+.btn:disabled,.card:disabled{opacity:.45;cursor:not-allowed}
+.date{background:var(--soft);border-radius:12px;padding:16px;display:flex;gap:12px;align-items:flex-start}
+.msg{background:var(--errbg);color:var(--errink);border-radius:12px;padding:12px;display:flex;gap:8px;align-items:flex-start}
+.msg .btn{width:auto;color:inherit;text-decoration:underline;padding:0 8px}
+ul{list-style:none;margin:0;padding:0;display:grid;gap:8px}li{display:flex;gap:8px;align-items:flex-start}li svg{color:var(--muted);width:1.25em;height:1.25em;margin-top:.1em}
+.opt{display:flex;gap:12px;align-items:flex-start;border:1px solid var(--line);border-radius:8px;padding:12px;min-height:48px;cursor:pointer}
+.opt:has(input:checked){border-color:var(--primary);box-shadow:inset 0 0 0 1px var(--primary)}
+.opt input{width:20px;height:20px;margin:2px 0 0;accent-color:var(--primary);flex:none}
+fieldset{border:0;margin:0;padding:0;display:grid;gap:8px;min-width:0}legend{padding:0;margin-bottom:4px}
+.field{display:grid;gap:4px}.field input{min-height:48px;width:100%;border:1px solid var(--edge);border-radius:8px;background:var(--surface);padding:8px 12px}
+.err{color:var(--error);font-size:.875em;font-weight:700}
+.menu{position:relative}.pick{min-height:48px;width:100%;border:1px solid var(--edge);border-radius:8px;background:var(--surface);padding:8px 12px;display:flex;align-items:center;text-align:start}
+.pick svg{margin-inline-start:auto}
+.pop{position:absolute;inset-inline:0;top:calc(100% + 4px);z-index:3;background:var(--surface);border:1px solid var(--line);border-radius:12px;box-shadow:0 8px 24px #0004;max-height:200px;overflow:auto;padding:4px}
+.pop button{width:100%;min-height:48px;border:0;background:none;text-align:start;padding:8px 12px;border-radius:8px}.pop button:hover,.pop button:focus-visible{background:var(--soft)}
+.center{margin:auto 0;text-align:center;display:grid;gap:16px;justify-items:center}.center h2{font-size:1.5em;margin:0;line-height:1.35}.center .date{text-align:start}
+.logo{width:72px;height:72px;background:url("../../../mobile/assets/brand/logo.svg") center/contain no-repeat}.dark .logo{background-image:url("../../../mobile/assets/brand/logo_dark.svg")}
+.skeleton{height:120px;border-radius:12px;background:var(--soft)}
+.person{display:flex;gap:8px;align-items:center}.gone{color:var(--muted)}
+@media(max-width:760px){.page{grid-template-columns:1fr;padding:16px}.phone{position:static}}
+</style>
+</head>
+<body>
+<div class="page">
+<aside>
+<h1 id="pageTitle"></h1><p id="pageIntro"></p>
+<div id="controls"></div>
+</aside>
+<main class="phone" id="phone"></main>
+</div>
+<script>
+const st={lang:'ar',theme:'light',scale:'1',screen:'choose',variant:'normal',pick:{},sent:{},archive:{},menu:null,name:null,nameErr:false,kind:'delete'};
+const ar=()=>st.lang==='ar', t=(a,e)=>ar()?a:e;
+const icons={
+ back:'<path d="M5 12h14M13 6l6 6-6 6"/>',pause:'<circle cx="12" cy="12" r="9"/><path d="M10 9v6M14 9v6"/>',trash:'<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>',
+ chev:'<path d="M15 6l-6 6 6 6"/>',down:'<path d="M6 9l6 6 6-6"/>',cal:'<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M8 3v4M16 3v4"/>',
+ warn:'<path d="M12 4l9 16H3zM12 10v4M12 17v.1"/>',x:'<path d="M7 7l10 10M17 7L7 17"/>',keep:'<path d="M5 12l5 5L19 7"/>',info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8v.1"/>',
+ person:'<circle cx="12" cy="8" r="4"/><path d="M4 20c1-4 4-6 8-6s7 2 8 6"/>',box:'<rect x="4" y="4" width="16" height="5" rx="1"/><path d="M6 9v11h12V9M10 13h4"/>',book:'<path d="M4 5h7v15H4zM13 5h7v15h-7z"/>'};
+const ic=(n,c='')=>`<svg class="${c}" viewBox="0 0 24 24" aria-hidden="true">${icons[n]}</svg>`;
+const DATE=()=>t('19 يناير 2027','January 19, 2027'),TIME=()=>t('4:30 م','4:30 PM'),LAST=()=>t('27 ديسمبر 2026','December 27, 2026');
+const people=()=>[[t('يوسف سالم','Yusuf Salem'),t('معلم','Teacher')],[t('عمر ناصر','Omar Nasser'),t('مشرف','Supervisor')]];
+const circles=()=>[['nur',t('حلقة النور','Al-Noor circle')],['fajr',t('حلقة الفجر','Al-Fajr circle')]];
+const bar=(title,back)=>`<header class="bar">${back?`<button class="back" data-go="${back}" aria-label="${t('رجوع','Back')}">${ic('back','flip')}</button>`:'<span style="width:8px"></span>'}<h2 tabindex="-1">${title}</h2></header>`;
+const msg=(text,btn)=>`<div class="msg" role="alert">${ic('warn')}<div>${text}${btn?`<br><button class="btn text" data-variant="normal">${btn}</button>`:''}</div></div>`;
+const list=(items,icon)=>`<ul>${items.map(i=>`<li>${ic(icon)}<span>${i}</span></li>`).join('')}</ul>`;
+const offline=()=>msg(t('لا يوجد اتصال بالإنترنت.','There is no internet connection.'),t('إعادة المحاولة','Retry'));
+const archiveHelp=()=>t('تبقى سجلاتها محفوظة، ولا تقبل نشاطًا جديدًا، ويصل إشعار إلى أعضائها. ولن تعود نشطة إذا رجعت.','Its records stay, it accepts no new activity, and its members are notified. It does not become active again if you return.');
+
+const screens={
+profile:{n:['الملف الشخصي','Profile entry'],v:{normal:['عادي','Normal']},draw:()=>bar(t('الملف الشخصي','Profile'))+`<div class="body"><h3>${t('الحساب والدعم','Account & support')}</h3>
+ <button class="card" disabled><span class="headrow">${ic('book')}<span>${t('مصادر البيانات','Data sources')}</span><span class="end">${ic('chev','flip')}</span></span></button>
+ <button class="card" data-go="choose"><span class="headrow">${ic('person')}<span>${t('إيقاف الحساب أو حذفه','Deactivate or delete account')}</span><span class="end">${ic('chev','flip')}</span></span></button>
+ <button class="btn line" disabled>${t('تسجيل الخروج','Logout')}</button></div>`},
+
+choose:{n:['الاختيار','Choose'],v:{normal:['عادي','Normal'],loading:['تحميل','Loading'],offline:['بلا اتصال','Offline'],closed:['غير متاح','Not available']},draw:v=>{
+ if(v==='loading')return bar(t('إيقاف الحساب أو حذفه','Deactivate or delete account'),'profile')+'<div class="body" aria-busy="true"><div class="skeleton"></div><div class="skeleton"></div></div>';
+ const off=v!=='normal'?'disabled':'';
+ const card=(k,i,h,p)=>`<button class="card" data-kind="${k}" ${off}><span class="headrow">${ic(i)}<strong>${h}</strong><span class="end">${ic('chev','flip')}</span></span><span>${p}</span></button>`;
+ return bar(t('إيقاف الحساب أو حذفه','Deactivate or delete account'),'profile')+`<div class="body">${v==='offline'?offline():''}${v==='closed'?msg(t('إغلاق الحساب غير متاح حاليًا للمعلمين والمشرفين.','Closing an account is not available to teachers and supervisors yet.')):''}
+ ${card('pause','pause',t('إيقاف مؤقت','Deactivate'),t('خذ استراحة للمدة التي تريدها. لن يُمحى شيء، وتعود بتسجيل الدخول.','Take a break for as long as you like. Nothing is erased, and you come back by signing in.'))}
+ ${card('delete','trash',t('حذف الحساب','Delete'),t('يُغلق حسابك الآن، وأمامك 30 يومًا للتراجع. بعدها تُمحى بياناتك الشخصية.','Your account closes now. You have 30 days to change your mind. After that, your personal data is erased.'))}
+ <p class="muted">${t('إزالة التطبيق من هاتفك لا توقف حسابك ولا تحذفه.','Removing the app from your phone does not deactivate or delete your account.')}</p></div>`}},
+
+settle:{n:['حلقاتي','Settle circles'],v:{normal:['عادي','Normal'],declined:['رُفض الطلب','Declined'],expired:['انتهت المهلة','Expired'],invalid:['لم يعد ممكنًا','Not possible'],nobody:['لا يوجد بديل','Nobody'],live:['جلسة نشطة','Live session'],offline:['بلا اتصال','Offline']},draw:v=>{
+ const off=v==='offline'?'disabled':'';
+ const left=circles().filter(([id])=>st.archive[id]!=='archive').length;
+ const past={declined:t('لم يُقبل الطلب. اختر من جديد.','The request was declined. Choose again.'),expired:t('انتهت مهلة الطلب دون رد. اختر من جديد.','The request expired without an answer. Choose again.'),invalid:t('لم يعد هذا الطلب ممكنًا. اختر من جديد.','This request is no longer possible. Choose again.')};
+ const card=([id,name],i)=>{const first=i===0,mode=st.archive[id],sent=st.sent[id];let inner='';
+  if(first&&past[v]&&!mode)inner+=`<p>${past[v]}</p>`;
+  if(first&&v==='live')inner+=msg(t('توجد جلسة نشطة في هذه الحلقة. لا يمكن إغلاق حسابك قبل انتهائها.','This circle has a live session. Your account cannot close until it ends.'),t('الانتقال إلى الجلسة','Go to session'));
+  if(sent)inner+=`<p role="status">${t(`في انتظار رد ${sent} حتى ${LAST()}`,`Waiting for ${sent} to answer, until ${LAST()}`)}</p><button class="btn line" data-cancel="${id}" ${off} aria-label="${t('إلغاء الطلب','Cancel request')}: ${name}">${t('إلغاء الطلب','Cancel request')}</button>`;
+  else{const none=first&&v==='nobody';
+   inner+=`<fieldset><legend class="muted">${t('ماذا يحدث للحلقة؟','What happens to this circle?')}</legend>
+   ${none?`<p>${t('لا يوجد معلم أو مشرف آخر في هذه الحلقة. يمكنك أرشفتها.','There is no other teacher or supervisor in this circle. You can archive it.')}</p>`:`<label class="opt"><input type="radio" name="o${id}" data-mode="${id}" value="give" ${mode==='give'?'checked':''} ${off}><span>${t('نقلها إلى مالك آخر','Hand it over')}</span></label>`}
+   <label class="opt"><input type="radio" name="o${id}" data-mode="${id}" value="archive" ${mode==='archive'?'checked':''} ${off}><span>${t('أرشفتها عند إغلاق حسابي','Archive it when I close')}</span></label></fieldset>`;
+   if(mode==='archive')inner+=`<p class="muted">${archiveHelp()}</p>`;
+   if(mode==='give'&&!none){const p=st.pick[id];inner+=`<div class="field"><span id="l${id}">${t('المالك الجديد','New owner')}</span><div class="menu"><button class="pick" data-menu="${id}" aria-expanded="${st.menu===id}" aria-labelledby="l${id} b${id}"><span id="b${id}">${p||t('اختر شخصًا','Choose a person')}</span>${ic('down')}</button>${st.menu===id?`<div class="pop">${people().map(([n,r])=>`<button data-person="${id}" data-name="${n}">${n}<br><span class="muted">${r}</span></button>`).join('')}</div>`:''}</div></div>
+    <p class="muted">${t('أمامه 7 أيام للرد، وتبقى الحلقة لك حتى يوافق.','They have 7 days to answer. The circle stays yours until they accept.')}</p><button class="btn line" data-send="${id}" ${p&&!off?'':'disabled'}>${t('إرسال الطلب','Send request')}</button>`}}
+  return `<section class="card" aria-label="${name}"><h3>${name}</h3>${inner}</section>`};
+ const any=Object.keys(st.sent).length;
+ return bar(t('حلقاتك أولًا','Your circles first'),'choose')+`<div class="body">${v==='offline'?offline():''}<p>${t('أنت مالك هذه الحلقات. اختر لكل حلقة ما يحدث لها قبل إغلاق حسابك.','You own these circles. Choose what happens to each one before your account closes.')}</p>${circles().map(card).join('')}
+ ${any?`<p class="muted">${t('يمكنك الخروج والعودة لاحقًا. سيبقى حسابك مفتوحًا، ويصلك إشعار عند الرد.','You can leave and come back later. Your account stays open, and we will notify you of the answer.')}</p>`:''}
+ ${left?`<p role="status">${t(`بقيت حلقات لم يُحسم أمرها: ${left}`,`Circles still to settle: ${left}`)}</p>`:''}<button class="btn fill" data-go="confirm" ${left||off?'disabled':''}>${t('متابعة','Continue')}</button></div>`}},
+
+confirm:{n:['التأكيد','Confirm'],v:{student:['حذف، طالب','Delete, student'],normal:['حذف، معلم ومالك','Delete, teacher and owner'],pause:['إيقاف مؤقت','Deactivate'],password:['كلمة مرور خاطئة','Wrong password'],insession:['في جلسة','In a session'],changed:['تغيّرت الحلقات','Circles changed'],unsure:['انقطع الاتصال','Connection lost'],offline:['بلا اتصال','Offline']},draw:v=>{
+ const pause=v==='pause',teacher=v!=='student'&&!pause,owner=v!=='student',keep=teacher&&st.name==='yes';
+ const errs={insession:t('أنت الآن في جلسة مباشرة. غادرها ثم حاول مرة أخرى. لم يتغير شيء.','You are in a live session. Leave it, then try again. Nothing changed.'),changed:t('تغيّرت حلقاتك. راجع القائمة ثم أكد مرة أخرى. لم يتغير شيء.','Your circles changed. Check the list, then confirm again. Nothing changed.'),unsure:t('انقطع الاتصال ولا نعرف هل اكتمل الطلب. حاول مرة أخرى.','The connection was lost, and we do not know if this finished. Try again.')};
+ const arch=owner?`<section class="card"><h3>${t('حلقات ستُؤرشف','Circles that will be archived')}</h3>${list(circles().map(c=>c[1]),'box')}<p class="muted">${archiveHelp()}</p></section>`:'';
+ const erased=[keep?t('بريدك وهاتفك وبقية ملفك الشخصي','Your email, phone, and the rest of your profile'):t('اسمك وبريدك وهاتفك وبقية ملفك الشخصي','Your name, email, phone, and the rest of your profile'),t('نصوص رسائلك وملفاتك ورسائلك الصوتية','The text of your messages, your files, and your voice notes'),t('أسباب أعذارك وإشعاراتك','Your excuse reasons and notifications')];
+ const kept=[keep?t('سجلات التلاوة والتقييم والحضور، ومعها اسمك','Recitation, grade, and attendance records, with your name'):t('سجلات التلاوة والتقييم والحضور، دون اسمك، حتى تبقى سجلات الحلقة صحيحة',"Recitation, grade, and attendance records, without your name, so that the circle's records stay correct")];
+ if(teacher)kept.push(t('ما كتبته لطلابك من تقييمات وملاحظات، لأنه جزء من سجلهم','Grades and notes you wrote for your students, because they are part of their record'));
+ (keep?kept:erased).push(t('ملاحظات المعلمين عنك',"Teachers' notes about you"));
+ const me=t('أحمد علي','Ahmed Ali');
+ const q=teacher?`<section class="card"><fieldset id="nameq"><legend><h3>${t('هل يبقى اسمك على سجلات طلابك؟',"May your name stay on your students' records?")}</h3></legend><p>${t('اسم من علّم وقيّم جزء من إسناد الطالب. القرار لك، ويمكنك حذف حسابك في الحالتين.',"The name of the person who taught and graded is part of a student's isnad. It is your decision, and you can delete your account either way.")}</p>
+  <label class="opt"><input type="radio" name="nm" value="yes" ${st.name==='yes'?'checked':''}><span>${t(`نعم، يبقى اسمي: «${me}». وتبقى معه ملاحظات المعلمين عني.`,`Yes, keep my name: "${me}". Teachers' notes about me stay with it.`)}</span></label>
+  <label class="opt"><input type="radio" name="nm" value="no" ${st.name==='no'?'checked':''}><span>${t('لا، يُحذف اسمي. ويظهر بدلًا منه «مستخدم محذوف».','No, remove my name. "Deleted user" is shown instead.')}</span></label>
+  ${st.nameErr?`<span class="err" role="alert">${t('اختر إجابة للمتابعة.','Choose an answer to continue.')}</span>`:''}<p class="muted">${t('إذا أبقيته، يمكنك طلب إزالته لاحقًا عبر جهة التواصل في سياسة الخصوصية.','If you keep it, you can ask for its removal later through the contact in the privacy policy.')}</p></fieldset></section>`:'';
+ const body=pause?`<section class="card">${list([t('ستخرج من حسابك على كل الأجهزة.','You are signed out on every device.'),t('لن تظهر في قوائم الأعضاء ولا في البحث.','You do not appear in member lists or search.'),t('لن تصلك إشعارات.','You get no notifications.'),t('لن يُمحى شيء من بياناتك.','None of your data is erased.'),t('تعود في أي وقت بتسجيل الدخول.','Come back at any time by signing in.')],'info')}</section>${arch}`
+ :`<div class="date">${ic('cal')}<p>${t(`إذا أكدت اليوم، يُغلق حسابك الآن وتُمحى بياناتك الشخصية بعد ${DATE()}. يمكنك التراجع قبل ذلك بتسجيل الدخول.`,`If you confirm today, your account closes now and your personal data is erased after ${DATE()}. You can change your mind before then by signing in.`)}</p></div>
+ <section class="card"><h3>${t('ما سيُمحى','What is erased')}</h3>${list(erased,'x')}</section><section class="card"><h3>${t('ما سيبقى','What is kept')}</h3>${list(kept,'keep')}</section>${arch}${q}`;
+ return bar(pause?t('إيقاف الحساب مؤقتًا','Deactivate account'):t('حذف الحساب','Delete account'),owner?'settle':'choose')+`<div class="body">${body}
+ <div class="field"><label for="pw">${t('كلمة المرور','Password')}</label><input id="pw" type="password" autocomplete="off" aria-describedby="pwe" ${v==='password'?'aria-invalid="true"':''}>${v==='password'?`<span class="err" id="pwe" role="alert">${t('كلمة المرور غير صحيحة.','The password is not correct.')}</span>`:`<span class="muted" id="pwe">${t('نطلبها للتأكد من أنك صاحب الحساب.','We ask for it to make sure this is your account.')}</span>`}</div>
+ ${v==='offline'?offline():errs[v]?msg(errs[v]):''}<button class="btn ${pause?'fill':'danger'}" data-finish="${pause?'pause':'normal'}" data-ask="${teacher?1:''}" ${v==='offline'?'disabled':''}>${pause?t('إيقاف الحساب','Deactivate account'):t('حذف الحساب','Delete account')}</button></div>`}},
+
+closed:{n:['بعد الإغلاق','Closed'],v:{normal:['بعد طلب الحذف','After delete'],pause:['بعد الإيقاف','After deactivate']},draw:v=>`<div class="body"><div class="center"><span class="logo"></span>${v==='pause'?`<h2 tabindex="-1">${t('حسابك متوقف مؤقتًا','Your account is deactivated')}</h2><p>${t('لم يُمحَ شيء. سجّل الدخول متى أردت العودة.','Nothing was erased. Sign in whenever you want to come back.')}</p>`:`<h2 tabindex="-1">${t('أُغلق حسابك','Your account is closed')}</h2><div class="date">${ic('cal')}<p>${t(`ستُمحى بياناتك الشخصية بعد ${DATE()}، الساعة ${TIME()}. للتراجع، سجّل الدخول قبل هذا الموعد.`,`Your personal data will be erased after ${DATE()} at ${TIME()}. To change your mind, sign in before then.`)}</p></div>`}<button class="btn fill" data-go="${v==='pause'?'profile':'restore'}">${t('تم','Done')}</button></div></div>`},
+
+restore:{n:['الرجوع','Restore'],v:{normal:['عادي','Normal'],failed:['تعذر','Failed'],done:['نجح','Restored']},draw:v=>v==='done'?`<div class="body"><div class="center"><span class="logo"></span><h2 tabindex="-1">${t('عاد حسابك، وأُلغي موعد المحو.','Your account is back, and the erasure date is cancelled.')}</h2><button class="btn fill" data-go="profile">${t('متابعة','Continue')}</button></div></div>`
+ :bar(t('حسابك مغلق','Your account is closed'))+`<div class="body"><div class="date">${ic('cal')}<p>${t(`طلبت حذف حسابك. ستُمحى بياناتك الشخصية بعد ${DATE()}، الساعة ${TIME()}. يمكنك استرجاع حسابك قبل هذا الموعد.`,`You asked to delete your account. Your personal data will be erased after ${DATE()} at ${TIME()}. You can restore your account before then.`)}</p></div>
+ <section class="card">${list([t('يعود إليك ملفك ورسائلك وإعداداتك وعضوياتك الباقية.','Your profile, messages, settings, and remaining memberships come back.')],'keep')}${list([t('لا تعود ملكية الحلقات التي نقلتها، ولا تنشط الحلقات التي أُرشفت.','Circles you handed over stay with their new owner, and archived circles stay archived.')],'info')}</section>
+ ${v==='failed'?msg(t('تعذر استرجاع الحساب. إذا مر الموعد فلا يمكن استرجاعه. وإلا فسجّل الدخول مرة أخرى.','We could not restore your account. If the date has passed, it cannot be restored. Otherwise, sign in again.')):''}
+ <button class="btn fill" data-variant="done">${t('استرجاع الحساب','Restore account')}</button><button class="btn line" data-go="signup">${t('تسجيل الخروج','Sign out')}</button></div>`},
+
+request:{n:['طلب الملكية','Ownership request'],v:{normal:['إلى مشرف','To a supervisor'],teacher:['إلى معلم','To a teacher'],accepted:['قُبل','Accepted'],declined:['رُفض','Declined'],gone:['لم يعد متاحًا','Gone']},draw:v=>{
+ const from=t('أحمد علي','Ahmed Ali'),title=t('طلب نقل ملكية حلقة','Circle ownership request');
+ const res={accepted:[t('أصبحت مالك حلقة «النور».','You now own "Al-Noor".'),t('فتح الحلقة','Open circle')],declined:[t('رفضت الطلب. لم يتغير شيء في الحلقة.','You declined. Nothing changed in the circle.'),t('رجوع','Back')],gone:[t('لم يعد هذا الطلب متاحًا.','This request is no longer available.'),t('رجوع','Back')]}[v];
+ if(res)return `<div class="body"><div class="center"><span class="logo"></span><h2 tabindex="-1">${res[0]}</h2><button class="btn fill" data-variant="normal">${res[1]}</button></div></div>`;
+ return bar(title,'profile')+`<div class="body"><p>${t(`يطلب منك ${from} أن تصبح مالك حلقة «النور».`,`${from} is asking you to become the owner of "Al-Noor".`)}</p><div class="date">${ic('cal')}<p>${t(`يمكنك الرد حتى ${LAST()}.`,`You can answer until ${LAST()}.`)}</p></div>
+ <section class="card"><h3>${t('إذا وافقت','If you accept')}</h3>${list([t('تصبح مالك الحلقة ومسؤولًا عنها فورًا.','You own the circle and are responsible for it at once.'),v==='teacher'?t('يبقى دورك معلمًا.','You stay a teacher.'):t('يتغير دورك من مشرف إلى معلم.','Your role changes from supervisor to teacher.'),t(`يبقى ${from} معلمًا في الحلقة.`,`${from} stays a teacher in the circle.`)],'info')}</section>
+ <button class="btn fill" data-variant="accepted">${t('قبول الملكية','Accept ownership')}</button><button class="btn line" data-variant="declined">${t('رفض','Decline')}</button></div>`}},
+
+signup:{n:['إنشاء حساب','Sign-up notice'],v:{normal:['عادي','Normal']},draw:()=>bar(t('إنشاء حساب','Create Account'))+`<div class="body">${[['الاسم المعروض','Display Name'],['البريد الإلكتروني','Email'],['كلمة المرور','Password']].map(([a,e],i)=>`<div class="field"><label for="f${i}">${t(a,e)}</label><input id="f${i}" disabled></div>`).join('')}
+ <div class="date">${ic('info')}<p>${t('إذا علّمت غيرك في حلقتي، فاسمك جزء من إسناد طلابك. وإذا حذفت حسابك يومًا، فسنسألك هل يبقى اسمك على سجلاتهم.',"If you teach others here, your name is part of your students' isnad. If you ever delete your account, we will ask whether it may stay on their records.")}</p></div><button class="btn fill" disabled>${t('إنشاء حساب','Register')}</button></div>`},
+
+label:{n:['مستخدم محذوف','Deleted user'],v:{normal:['عادي','Normal']},draw:()=>bar(t('سجل التلاوة','Recitation history'))+`<div class="body">${[[t('يوسف سالم','Yusuf Salem'),0],[t('مستخدم محذوف','Deleted user'),1]].map(([n,g])=>`<section class="card"><span class="headrow"><strong>${t('سورة الملك، 1 إلى 15','Surah Al-Mulk, 1 to 15')}</strong><span class="end">${t('جيد','Good')}</span></span><span class="person ${g?'gone':''}">${ic('person')}${t('المعلم:','Teacher:')} ${n}</span></section>`).join('')}</div>`}
+};
+const phone=document.getElementById('phone'),controls=document.getElementById('controls');
+const chips=(title,opts,cur,key)=>`<fieldset class="group"><legend>${title}</legend><div class="chips">${opts.map(([v,l])=>`<button data-set="${key}" data-value="${v}" aria-pressed="${v===cur}">${l}</button>`).join('')}</div></fieldset>`;
+function draw(focus){
+ const s=screens[st.screen];if(!s.v[st.variant])st.variant='normal';
+ document.documentElement.lang=st.lang;document.documentElement.dir=ar()?'rtl':'ltr';
+ document.getElementById('pageTitle').textContent=t('شاشات إغلاق الحساب','Account closure screens');
+ document.getElementById('pageIntro').textContent=t('نموذج وافق عليه كريم (T092). الأسماء والتواريخ غير حقيقية، ولا يُرسل شيء. يمكنك الضغط داخل الهاتف.','Sample approved by Karim (T092). Names and dates are invented, and nothing is sent. You can tap inside the phone.');
+ const i=ar()?0:1;
+ controls.innerHTML=chips(t('اللغة','Language'),[['ar','العربية'],['en','English']],st.lang,'lang')+chips(t('المظهر','Appearance'),[['light',t('فاتح','Light')],['dark',t('داكن','Dark')]],st.theme,'theme')+chips(t('حجم الخط','Text size'),[['1','100%'],['2','200%']],st.scale,'scale')+chips(t('الشاشة','Screen'),Object.entries(screens).map(([k,x])=>[k,x.n[i]]),st.screen,'screen')+(Object.keys(s.v).length>1?chips(t('الحالة','State'),Object.entries(s.v).map(([k,x])=>[k,x[i]]),st.variant,'variant'):'');
+ phone.className='phone '+st.theme;phone.style.setProperty('--scale',st.scale);
+ const old=phone.querySelector('.body')?.scrollTop||0;
+ phone.innerHTML=s.draw(st.variant);
+ if(focus==='top')phone.querySelector('h2')?.focus({preventScroll:true});
+ else{phone.querySelector('.body').scrollTop=old;if(focus)document.querySelector(focus)?.focus({preventScroll:true})}
+}
+function go(screen,variant='normal'){st.screen=screen;st.variant=variant;st.menu=null;st.nameErr=false;draw('top')}
+function closeMenu(){const id=st.menu;st.menu=null;draw(`[data-menu="${id}"]`)}
+document.addEventListener('click',e=>{const b=e.target.closest('button');
+ if(!b){if(st.menu&&!e.target.closest('.pop'))closeMenu();return}
+ const d=b.dataset;
+ if(d.set){st[d.set]=d.value;if(d.set==='screen')st.variant='normal';if(d.set==='lang'){st.pick={};st.sent={}}if(d.set==='screen'||d.set==='variant')phone.querySelector('.body').scrollTop=0;draw(`[data-set="${d.set}"][data-value="${d.value}"]`)}
+ else if(d.kind){st.kind=d.kind;go('settle')}
+ else if(d.go)go(d.go,d.go==='confirm'&&st.kind==='pause'?'pause':'normal');
+ else if(d.variant){st.variant=d.variant;draw('top')}
+ else if(d.menu){if(st.menu===d.menu)closeMenu();else{st.menu=d.menu;draw('.pop button')}}
+ else if(d.person){st.pick[d.person]=d.name;st.menu=null;draw(`[data-menu="${d.person}"]`)}
+ else if(d.send){st.sent[d.send]=st.pick[d.send];draw(`[data-cancel="${d.send}"]`)}
+ else if(d.cancel){delete st.sent[d.cancel];delete st.archive[d.cancel];draw(`[data-mode="${d.cancel}"]`)}
+ else if(d.finish){if(d.ask&&!st.name){st.nameErr=true;draw('[name=nm]');document.getElementById('nameq').scrollIntoView()}else go('closed',d.finish)}
+});
+document.addEventListener('change',e=>{const x=e.target;
+ if(x.dataset.mode){st.archive[x.dataset.mode]=x.value;draw(`[data-mode="${x.dataset.mode}"][value=${x.value}]`)}
+ else if(x.name==='nm'){st.name=x.value;st.nameErr=false;draw(`[name=nm][value=${x.value}]`)}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&st.menu)closeMenu()});
+draw();
+</script>
+</body>
+</html>

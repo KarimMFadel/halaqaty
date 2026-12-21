@@ -42,7 +42,7 @@ func TestAuthFlow_RegisterSessionProtectedLogout(t *testing.T) {
 
 	mux := http.NewServeMux()
 	mux.Handle("POST /auth/register", authMW.RequireVerifiedFirebase(http.HandlerFunc(authHandler.Register)))
-	mux.Handle("POST /auth/sessions", authMW.RequireBearer(http.HandlerFunc(authHandler.CreateSession)))
+	mux.Handle("POST /auth/sessions", authMW.RequireVerifiedFirebase(http.HandlerFunc(authHandler.CreateSession)))
 	mux.Handle("POST /auth/logout", authMW.Require(http.HandlerFunc(authHandler.Logout)))
 	mux.Handle("GET /protected", authMW.Require(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
@@ -205,6 +205,21 @@ func (s *flowStore) CreateSession(_ context.Context, session auth.Session) error
 	defer s.mu.Unlock()
 	s.sessions[session.ID] = session
 	return nil
+}
+
+func (s *flowStore) StartSession(ctx context.Context, in auth.SignIn) (string, bool, error) {
+	s.mu.Lock()
+	userID, ok := s.userIDByUID[in.FirebaseUID]
+	s.mu.Unlock()
+	if !ok {
+		return "", false, auth.ErrAccountDeleted
+	}
+	in.Session.UserID = userID
+	return userID, false, s.CreateSession(ctx, in.Session)
+}
+
+func (s *flowStore) ClosedAccountAnswer(context.Context, string, time.Time) error {
+	return auth.ErrAccountDeleted
 }
 
 func (s *flowStore) Revoke(_ context.Context, sessionID string, revokedAt time.Time) error {

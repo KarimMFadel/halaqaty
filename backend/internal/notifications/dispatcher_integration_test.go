@@ -203,7 +203,7 @@ func TestDispatcherDoesNotRetryDeletedRecipient(t *testing.T) {
 	if len(sender.sent) != 1 {
 		t.Fatalf("initial sends = %d, want 1", len(sender.sent))
 	}
-	if _, err := authRepo.CloseStudentAccount(ctx, userID.String()); err != nil {
+	if _, err := authRepo.CloseAccount(ctx, userID.String(), auth.AccountClosure{Kind: auth.ClosureDeactivation}); err != nil {
 		t.Fatal(err)
 	}
 	var tokenCount, attemptCount int

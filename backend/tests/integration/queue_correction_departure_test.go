@@ -157,7 +157,7 @@ func TestClosedStudent_TakesNoPartInLaterSessions(t *testing.T) {
 	for _, policy := range []string{"all_active_students", "present_at_activation"} {
 		t.Run(policy, func(t *testing.T) {
 			a := newExcuseAPI(t)
-			if _, err := auth.NewSessionRepository(a.Pool).CloseStudentAccount(ctx, a.student); err != nil {
+			if _, err := auth.NewSessionRepository(a.Pool).CloseAccount(ctx, a.student, auth.AccountClosure{Kind: auth.ClosureDeactivation}); err != nil {
 				t.Fatalf("close account: %v", err)
 			}
 			session := a.startAdHoc()
@@ -295,7 +295,7 @@ func TestPreparedOrder_CanBeChangedAfterAStudentIsGone(t *testing.T) {
 	ctx := context.Background()
 	for name, goes := range map[string]func(a *excuseAPI) error{
 		"closed the account": func(a *excuseAPI) error {
-			_, err := auth.NewSessionRepository(a.Pool).CloseStudentAccount(ctx, a.student)
+			_, err := auth.NewSessionRepository(a.Pool).CloseAccount(ctx, a.student, auth.AccountClosure{Kind: auth.ClosureDeletion})
 			return err
 		},
 		"left the circle": func(a *excuseAPI) error { a.Leave(a.circle, a.student); return nil },

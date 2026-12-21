@@ -12,6 +12,9 @@ const (
 	ActionRegister                 = "user.register"
 	ActionSessionCreate            = "session.create"
 	ActionLogout                   = "session.logout"
+	ActionAccountDeactivate        = "account.deactivate"
+	ActionAccountDeleteRequest     = "account.delete_request"
+	ActionAccountRestore           = "account.restore"
 	ActionProfileUpdate            = "profile.update"
 	ActionCircleCreate             = "circle.create"
 	ActionCircleJoin               = "circle.join"
@@ -118,6 +121,21 @@ func RegisterEvent(actorUserID string) AuditEvent {
 		Action:      ActionRegister,
 		ActorUserID: actorUserID,
 	}
+}
+
+// AccountClosureEvent builds the audit event for a deactivation, or for a
+// deletion request when deletion is true.
+func AccountClosureEvent(actorUserID string, deletion bool) AuditEvent {
+	action := ActionAccountDeactivate
+	if deletion {
+		action = ActionAccountDeleteRequest
+	}
+	return AuditEvent{Action: action, ActorUserID: actorUserID}
+}
+
+// AccountRestoreEvent builds the audit event for an account opened again.
+func AccountRestoreEvent(actorUserID string) AuditEvent {
+	return AuditEvent{Action: ActionAccountRestore, ActorUserID: actorUserID}
 }
 
 // SessionCreateEvent builds a backend session creation audit event.

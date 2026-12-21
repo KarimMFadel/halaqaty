@@ -2,7 +2,6 @@ package auth
 
 import (
 	"context"
-	"crypto/sha256"
 	"errors"
 	"fmt"
 	"sort"
@@ -212,8 +211,7 @@ func (r *SessionRepository) closeManagerAccountOnce(ctx context.Context, userID 
 			return "", ErrSupervisorHandoffRequired
 		}
 	}
-	uidHash := sha256.Sum256([]byte(firebaseUID))
-	if _, err := tx.Exec(ctx, closeAccountQuery, userID, uidHash[:]); err != nil {
+	if _, err := tx.Exec(ctx, closeManagerAccountQuery, userID); err != nil {
 		return "", fmt.Errorf("tombstone manager: %w", err)
 	}
 	if _, err := tx.Exec(ctx, scrubClosedProfileQuery, userID); err != nil {

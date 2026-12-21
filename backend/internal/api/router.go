@@ -181,6 +181,15 @@ func (r *Router) requireWithUserLimit(next http.Handler) http.Handler {
 	return r.mw.Auth.Require(r.mw.RateLimit.Limit(next))
 }
 
+// closeAccountRoute asks Firebase whether the token was revoked, because closing
+// an account needs a fresh sign-in.
+func (r *Router) closeAccountRoute(next http.Handler) http.Handler {
+	if r.mw.RateLimit != nil {
+		next = r.mw.RateLimit.Limit(next)
+	}
+	return r.mw.Auth.RequireRevocationChecked(next)
+}
+
 func (r *Router) registerRoutes() {
 	r.mux.Handle(routeHealth, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
@@ -202,14 +211,18 @@ func (r *Router) registerRoutes() {
 		}
 		r.mux.Handle(routeAuthRegister, r.mw.Auth.RequireVerifiedFirebase(registerHandler))
 
-		// Backend session creation requires an already-registered local user.
-		var sessionsHandler http.Handler = http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		// Sign-in and restore resolve the account themselves, because the
+		// bearer middleware does not see a closed account. Both check
+		// revocation, and share the per-IP limit.
+		notConfigured := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 			phttp.WriteError(w, httpconst.ErrorCodeInternalServerError, httpconst.ErrorMessageAuthHandlerNotConfigured, http.StatusInternalServerError)
 		})
+		var sessionsHandler, reactivationHandler http.Handler = notConfigured, notConfigured
 		if authH != nil {
-			sessionsHandler = http.HandlerFunc(authH.CreateSession)
+			sessionsHandler, reactivationHandler = http.HandlerFunc(authH.CreateSession), http.HandlerFunc(authH.Reactivate)
 		}
-		r.mux.Handle(routeAuthSessions, r.mw.Auth.RequireRevocationCheckedBearer(sessionsHandler))
+		r.mux.Handle(routeAuthSessions, r.mw.Auth.RequireVerifiedFirebase(sessionsHandler))
+		r.mux.Handle(routeAuthReactivation, r.mw.Auth.RequireVerifiedFirebase(reactivationHandler))
 
 		// Backend-session-scoped endpoints.
 		var logoutHandler http.Handler = http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -243,16 +256,16 @@ func (r *Router) registerRoutes() {
 		}
 		r.mux.Handle(routeAuthMeGet, r.requireWithUserLimit(profileGetHandler))
 		r.mux.Handle(routeAuthMePut, r.requireWithUserLimit(profilePutHandler))
-		var deleteAccountHandler http.Handler = http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		closureUnavailable := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 			phttp.WriteError(w, httpconst.ErrorCodeInternalServerError, httpconst.ErrorMessageAuthHandlerNotConfigured, http.StatusInternalServerError)
 		})
+		deleteAccountHandler, deactivateAccountHandler, closureStatusHandler := closureUnavailable, closureUnavailable, closureUnavailable
 		if authH != nil {
-			deleteAccountHandler = http.HandlerFunc(authH.DeleteMe)
+			deleteAccountHandler, deactivateAccountHandler, closureStatusHandler = authH.DeleteMe, authH.DeactivateMe, authH.ClosureStatus
 		}
-		if r.mw.RateLimit != nil {
-			deleteAccountHandler = r.mw.RateLimit.Limit(deleteAccountHandler)
-		}
-		r.mux.Handle(routeAuthMeDelete, r.mw.Auth.RequireRevocationChecked(deleteAccountHandler))
+		r.mux.Handle(routeAuthMeDelete, r.closeAccountRoute(deleteAccountHandler))
+		r.mux.Handle(routeAuthMeDeactivation, r.closeAccountRoute(deactivateAccountHandler))
+		r.mux.Handle(routeAuthMeClosure, r.requireWithUserLimit(closureStatusHandler))
 	}
 
 	if r.mw.Auth != nil {

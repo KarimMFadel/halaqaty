@@ -44,14 +44,15 @@ WHERE m.sender_id = $1::uuid AND m.idempotency_key = $2`
 
 // lockActiveCircleMemberQuery locks the circle and membership rows in the same
 // transaction as a chat mutation, closing archive and removal races before
-// persistence.
+// persistence. The lock on the actor waits for an account closure under way.
 const lockActiveCircleMemberQuery = `
 SELECT c.is_archived
 FROM circles c
 JOIN circle_members cm ON cm.circle_id = c.id AND cm.user_id = $2::uuid
 JOIN users actor ON actor.id = cm.user_id AND actor.deleted_at IS NULL
 WHERE c.id = $1::uuid
-FOR UPDATE OF c, cm`
+FOR UPDATE OF c, cm
+FOR KEY SHARE OF actor`
 
 // --- History pages -----------------------------------------------------------
 
@@ -441,6 +442,10 @@ WHERE cm_a.user_id = $1::uuid
 
 const findActorQualifyingDMCircleQuery = `SELECT circle_id FROM (` + findQualifyingDMCircleQuery + `) eligible WHERE EXISTS (SELECT 1 FROM users actor WHERE actor.id = $1::uuid AND actor.deleted_at IS NULL)`
 
+// lockOpenRecipientQuery waits for a closure that is under way, so no message
+// reaches a closed account.
+const lockOpenRecipientQuery = `SELECT id FROM users WHERE id = $1::uuid AND deleted_at IS NULL FOR KEY SHARE`
+
 // lockQualifyingDMCircleQuery serializes a direct mutation with membership,
 // role, and archive changes by locking the qualifying circle and both member
 // rows in the caller's transaction.
@@ -460,7 +465,8 @@ WHERE cm_a.user_id = $1::uuid
   )
 ORDER BY cm_a.circle_id
 LIMIT 1
-FOR UPDATE OF c, cm_a, cm_b`
+FOR UPDATE OF c, cm_a, cm_b
+FOR KEY SHARE OF actor`
 
 const lockOwnDirectMessageForDeleteQuery = `
 SELECT deleted_at, sent_at

@@ -14,6 +14,15 @@ class _IntegrationAuthNotifier extends StateNotifier<AuthState>
   @override
   void updateTimezone(String timezone) {}
 
+  @override
+  Future<void> restoreAccount() async {}
+
+  @override
+  Future<void> finishAccountReturn() async {}
+
+  @override
+  Future<void> leaveAccountReturn() async {}
+
   _IntegrationAuthNotifier()
       : super(const AuthState(status: AuthStatus.unauthenticated));
 
@@ -96,11 +105,6 @@ class _IntegrationProfileNotifier extends StateNotifier<ProfileState>
     );
     return true;
   }
-
-  @override
-  Future<AccountDeletionOutcome?> deleteAccount(
-          {required String password}) async =>
-      null;
 }
 
 class _FlowApp extends ConsumerWidget {

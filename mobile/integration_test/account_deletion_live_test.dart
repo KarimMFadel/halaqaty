@@ -8,8 +8,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:halaqaty_mobile/app/app_locale_controller.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
-import 'package:halaqaty_mobile/features/profile/application/profile_controller.dart';
-import 'package:halaqaty_mobile/features/profile/presentation/profile_screen.dart';
+import 'package:halaqaty_mobile/app/router.dart';
+import 'package:halaqaty_mobile/features/profile/application/account_closure_controller.dart';
 import 'package:halaqaty_mobile/firebase_options.dart';
 import 'package:integration_test/integration_test.dart';
 
@@ -18,7 +18,7 @@ import '../test/helpers/halaqaty_test_app.dart';
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
-  testWidgets('F-001 deletes a disposable Firebase student', (tester) async {
+  testWidgets('F-001 closes a disposable Firebase student', (tester) async {
     const suppliedEmail = String.fromEnvironment('F001_DELETE_EMAIL');
     const suppliedPassword = String.fromEnvironment('F001_DELETE_PASSWORD');
     const register = bool.fromEnvironment('F001_DELETE_REGISTER');
@@ -65,7 +65,6 @@ void main() {
     );
     addTearDown(container.dispose);
 
-    var completed = false;
     var registrationAttempted = false;
     String? syntheticUid;
     if (synthetic) {
@@ -73,7 +72,8 @@ void main() {
           reason:
               'Synthetic registration requires a signed-out Firebase client.');
       addTearDown(() async {
-        if (completed || !registrationAttempted) return;
+        // Closing keeps the identity for 30 days, so the test removes it.
+        if (!registrationAttempted) return;
         var user = FirebaseAuth.instance.currentUser;
         if (user == null) {
           try {
@@ -122,35 +122,38 @@ void main() {
           'Sign-in failed: ${container.read(authControllerProvider).errorMessage}',
     );
 
+    final router = buildHalaqatyRouter(
+      AuthStatus.authenticated,
+      isAccountClosed: () => container.read(closedAccountProvider) != null,
+    );
+    addTearDown(router.dispose);
     await tester.pumpWidget(UncontrolledProviderScope(
       container: container,
-      child: HalaqatyTestApp(
+      child: HalaqatyTestApp.router(
         brightness: Brightness.light,
-        home: const ProfileScreen(),
+        routerConfig: router,
       ),
     ));
+    router.go('/profile');
     await tester.pumpAndSettle();
 
-    final deleteAction = find.byKey(const Key('deleteAccountTile'));
-    await tester.ensureVisible(deleteAction);
-    await tester.pumpAndSettle();
-    expect(deleteAction, findsOneWidget);
-    await tester.tap(deleteAction);
-    await tester.pumpAndSettle();
-    expect(find.text('Permanently delete account?'), findsOneWidget);
-
-    await tester.enterText(find.byType(TextField).last, password);
-    await tester.tap(find.descendant(
-      of: find.byType(AlertDialog),
-      matching: find.text('Delete account'),
-    ));
+    for (final key in ['deleteAccountTile', 'closureChoice_deletion']) {
+      await tester.ensureVisible(find.byKey(Key(key)));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(Key(key)));
+      await tester.pumpAndSettle();
+    }
+    await tester.enterText(
+        find.byKey(const Key('closurePasswordField')), password);
+    final confirm = find.byKey(const Key('closureConfirmButton'));
+    await tester.ensureVisible(confirm);
+    await tester.tap(confirm);
     await tester.runAsync(() async {
       final deadline = DateTime.now().add(const Duration(seconds: 30));
-      // The app shows the signed-out state first, then signs out of Firebase.
+      // The session is marked signed out before Firebase finishes signing out.
       while ((container.read(authControllerProvider).status !=
                   AuthStatus.unauthenticated ||
               FirebaseAuth.instance.currentUser != null) &&
-          container.read(profileControllerProvider).errorMessage == null &&
           DateTime.now().isBefore(deadline)) {
         await Future<void>.delayed(const Duration(milliseconds: 100));
       }
@@ -158,15 +161,62 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(container.read(authControllerProvider).status,
-        AuthStatus.unauthenticated,
-        reason: 'Deletion error: '
-            '${container.read(profileControllerProvider).errorMessage}');
+        AuthStatus.unauthenticated);
     expect(FirebaseAuth.instance.currentUser, isNull);
+    final closed = container.read(closedAccountProvider);
+    expect(closed?.isCertain, isTrue);
+    expect(closed?.eraseAfter?.isAfter(DateTime.now()), isTrue);
+    expect(find.text('Your account is closed'), findsOneWidget);
+
+    // Signing in again finds the account waiting for erasure. Firebase
+    // auth_time has whole seconds, so the new sign-in waits past the closure.
+    await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 2100)));
+    await tester.tap(find.byKey(const Key('accountClosedDone')));
+    await tester.pumpAndSettle();
+    await tester.runAsync(() => auth.signIn(email: email, password: password));
+    final back = container.read(authControllerProvider).accountReturn;
+    expect(back?.eraseAfter, closed?.eraseAfter,
+        reason: container.read(authControllerProvider).errorMessage);
+    expect(FirebaseAuth.instance.currentUser?.email, email);
+
+    final returning =
+        buildHalaqatyRouter(AuthStatus.unauthenticated, isReturning: true);
+    addTearDown(returning.dispose);
+    await tester.pumpWidget(UncontrolledProviderScope(
+      container: container,
+      child: HalaqatyTestApp.router(
+        brightness: Brightness.light,
+        routerConfig: returning,
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('Your account is closed'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('accountReturnRestore')));
+    await tester.runAsync(() async {
+      final deadline = DateTime.now().add(const Duration(seconds: 30));
+      while (container.read(authControllerProvider).accountReturn?.restored !=
+              true &&
+          container.read(authControllerProvider).accountReturn?.problem ==
+              null &&
+          DateTime.now().isBefore(deadline)) {
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      }
+    });
+    await tester.pumpAndSettle();
     expect(
-      find.text('Account deleted.'),
-      findsOneWidget,
-      reason: 'The live Admin credential should complete Firebase cleanup.',
-    );
-    completed = true;
+        container.read(authControllerProvider).accountReturn?.problem, isNull);
+    expect(
+        find.text('Your account is back, and the erasure date is cancelled.'),
+        findsOneWidget);
+    await tester.tap(find.byKey(const Key('accountReturnContinue')));
+    await tester.runAsync(() async {
+      final deadline = DateTime.now().add(const Duration(seconds: 30));
+      while (!container.read(authControllerProvider).isAuthenticated &&
+          DateTime.now().isBefore(deadline)) {
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      }
+    });
+    expect(container.read(authControllerProvider).isAuthenticated, isTrue);
   });
 }

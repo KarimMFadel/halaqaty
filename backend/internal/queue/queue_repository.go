@@ -823,6 +823,15 @@ func (r *Repository) ProgressIDForEntry(ctx context.Context, entryID string) (uu
 	return progressID, nil
 }
 
+// AccountOpen reports whether the person's account is open.
+func (r *Repository) AccountOpen(ctx context.Context, userID uuid.UUID) (bool, error) {
+	var open bool
+	if err := r.pool.QueryRow(ctx, accountOpenQuery, userID).Scan(&open); err != nil {
+		return false, fmt.Errorf("check account is open: %w", err)
+	}
+	return open, nil
+}
+
 // RoundSessionID resolves a round's session before a mutation that must lock
 // the sessions row before the round row (e.g. advance).
 func (r *Repository) RoundSessionID(ctx context.Context, roundID string) (string, error) {

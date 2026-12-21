@@ -187,6 +187,7 @@ SELECT
     cm.role,
     cm.joined_at
 FROM circle_members cm
+JOIN users u ON u.id = cm.user_id AND u.deleted_at IS NULL
 LEFT JOIN profiles p ON p.user_id = cm.user_id
 WHERE cm.circle_id = $1::uuid
 ORDER BY cm.joined_at ASC
@@ -204,11 +205,12 @@ WHERE cm.user_id = $1::uuid
 // role-change transaction. ORDER BY keeps lock acquisition deterministic so
 // concurrent role changes serialize instead of deadlocking.
 const lockCircleMembersQuery = `
-SELECT user_id::text, role
-FROM circle_members
-WHERE circle_id = $1::uuid
-ORDER BY user_id
-FOR UPDATE
+SELECT cm.user_id::text, cm.role, u.deleted_at IS NOT NULL
+FROM circle_members cm
+JOIN users u ON u.id = cm.user_id
+WHERE cm.circle_id = $1::uuid
+ORDER BY cm.user_id
+FOR UPDATE OF cm
 `
 
 // updateCircleMemberRoleQuery applies a validated role change.

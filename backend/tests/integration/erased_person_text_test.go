@@ -19,7 +19,16 @@ import (
 const (
 	keptNote = "FIRST-NOTE" // written by gradedTurn before the erasure
 	newText  = "WRITTEN-AFTER-ERASURE"
+	// keptNameReason is a correction reason that is allowed after the erasure.
+	keptNameReason = "CORRECTED-WITH-KEPT-NAME"
 )
+
+func boolCount(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
+}
 
 // erasingAccounts closes the student's account and returns the repository that
 // erases it. beforeErase runs inside the erasure, which already holds its lock.
@@ -65,9 +74,10 @@ func TestErasedPerson_GetsNoNewText(t *testing.T) {
 	for name, tc := range map[string]struct {
 		keepName    bool
 		oldNoteBack int
+		attendance  int
 	}{
-		"without a name": {false, http.StatusConflict},
-		"name kept":      {true, http.StatusOK},
+		"without a name": {false, http.StatusConflict, http.StatusNotFound},
+		"name kept":      {true, http.StatusOK, http.StatusOK},
 	} {
 		t.Run(name, func(t *testing.T) {
 			a := newExcuseAPI(t)
@@ -81,8 +91,12 @@ func TestErasedPerson_GetsNoNewText(t *testing.T) {
 				version++
 			}
 			a.expect(gradeEntry(a, a.teacher, session, entry, gradeBody(version, `"grade":"excellent"`)), http.StatusOK)
+			// Karim, 2026-12-21: with a kept name, attendance can still be corrected.
 			a.expect(a.send(a.teacher, http.MethodPatch, "/sessions/"+session+"/attendance/"+a.student,
-				map[string]any{"status": "excused", "reason": newText}), http.StatusNotFound)
+				map[string]any{"status": "excused", "reason": keptNameReason}), tc.attendance)
+			if got, want := a.count(`SELECT count(*) FROM attendance_corrections WHERE reason = $1`, keptNameReason), boolCount(tc.keepName); got != want {
+				t.Errorf("corrections after the erasure = %d, want %d", got, want)
+			}
 
 			a.expectNoNewText()
 			want := 0

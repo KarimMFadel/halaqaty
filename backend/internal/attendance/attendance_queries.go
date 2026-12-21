@@ -136,9 +136,10 @@ VALUES ($1::uuid, $2, $3, 200, $4::uuid)
 `
 
 // lockCorrectedStudentQuery makes the correction wait for an erasure in progress,
-// which holds the account FOR UPDATE, and makes later erasures wait for it.
+// which holds the account FOR UPDATE, and makes later erasures wait for it. It
+// reports whether the person was erased without a kept name.
 const lockCorrectedStudentQuery = `
-SELECT erased_at IS NOT NULL
+SELECT erased_at IS NOT NULL AND NOT keep_name
 FROM users
 WHERE id = $1::uuid
 FOR KEY SHARE

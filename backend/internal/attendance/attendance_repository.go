@@ -286,9 +286,10 @@ func (r *Repository) correctAttendanceOnce(ctx context.Context, command Correcti
 	return record, nil
 }
 
-// requireStudentNotErased refuses a correction about an erased person, because
-// every correction stores a reason about them (FR-045, FR-055). It locks the
-// account before the attendance row, in the same order as the erasure.
+// requireStudentNotErased refuses a correction about a person erased without a
+// kept name, because every correction stores a reason about them (FR-045). With
+// a kept name it stays possible (Karim, 2026-12-21). It locks the account before
+// the attendance row, in the same order as the erasure.
 func requireStudentNotErased(ctx context.Context, tx pgx.Tx, studentID string) error {
 	var erased bool
 	err := tx.QueryRow(ctx, lockCorrectedStudentQuery, studentID).Scan(&erased)

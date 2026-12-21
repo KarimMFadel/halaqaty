@@ -31,7 +31,7 @@ func openRepoTestPool(t *testing.T, ctx context.Context) *pgxpool.Pool {
 	}
 	conn := acquireConn(t, bootstrap, ctx)
 	createSchema(t, conn, ctx, schema)
-	for _, migration := range append(preFeatureMigrations, migration020Up) {
+	for _, migration := range append(preFeatureMigrations, migrationsFrom(t, migration020Up)...) {
 		runMigrationFile(t, conn, ctx, migration)
 	}
 	conn.Release()

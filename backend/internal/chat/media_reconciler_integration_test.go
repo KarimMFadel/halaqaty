@@ -13,11 +13,12 @@ import (
 	"github.com/google/uuid"
 )
 
-// perKeyFailStore fails ApplyDeleteMarker only for configured object keys so a
+// perKeyFailStore fails ApplyDeleteMarker and DeleteAllVersions only for configured object keys so a
 // test can model rows whose reconciliation never completes.
 type perKeyFailStore struct {
 	failing map[string]error
 	applied []string
+	purged  []string
 }
 
 func (s *perKeyFailStore) Put(context.Context, ObjectPutInput) error { return nil }
@@ -28,7 +29,10 @@ func (s *perKeyFailStore) ApplyDeleteMarker(_ context.Context, key string) error
 	s.applied = append(s.applied, key)
 	return s.failing[key]
 }
-func (s *perKeyFailStore) DeleteAllVersions(context.Context, string) error        { return nil }
+func (s *perKeyFailStore) DeleteAllVersions(_ context.Context, key string) error {
+	s.purged = append(s.purged, key)
+	return s.failing[key]
+}
 func (s *perKeyFailStore) RemoveLatestDeleteMarker(context.Context, string) error { return nil }
 func (s *perKeyFailStore) EnsureChatBucketVersioned(context.Context) error        { return nil }
 

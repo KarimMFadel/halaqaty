@@ -518,12 +518,14 @@ WHERE m.id = $1::uuid`
 // findMediaReconciliationMessageIDsQuery returns one keyset page of
 // attached-message IDs ordered by id. Passing the previous page's last id as
 // $2 lets the sweep advance past rows whose reconciliation keeps failing
-// instead of re-reading the same fixed first page forever.
+// instead of re-reading the same fixed first page forever. A purged file has no
+// version left to hide, and a new marker would undo the purge.
 const findMediaReconciliationMessageIDsQuery = `
 SELECT m.id
 FROM messages m
 JOIN chat_uploads u ON u.id = m.upload_id
 WHERE ($2::uuid IS NULL OR m.id > $2::uuid)
+  AND u.purged_at IS NULL
 ORDER BY m.id
 LIMIT $1`
 

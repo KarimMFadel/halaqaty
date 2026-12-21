@@ -7,4 +7,4 @@
 - [X] Scope, exclusions, and dependencies are stated
 - [X] Success criteria are measurable
 - [X] Edge cases cover size, role change, concurrency, and interruptions
-- [ ] No open clarification: four behaviour changes wait for Karim (FR-009, FR-012, FR-016, FR-017)
+- [ ] No open clarification: four behaviour changes, corrected after the attack review, wait for Karim (FR-009, FR-012, FR-016, FR-017)

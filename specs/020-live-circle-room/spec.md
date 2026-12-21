@@ -15,10 +15,10 @@ The visual reference is [live-room-focus-sample.html](../../docs/engineering/des
 It is a sample, not product behaviour; this specification decides behaviour.
 
 It amends the queue panels of F-003, the room screen of F-005, and the F-019 rule
-for when the main bar shows. It changes journey steps T-10 to T-15, T-17, and S-03.
+for when the main bar shows. It changes journey steps T-10 to T-17 and S-03.
 
 "Teacher" below means a current teacher or supervisor of the circle. Both have the
-same rights in the room (OQ-037).
+same rights in the room (OQ-037). It also amends F-003 FR-001, FR-004, and FR-006, and OQ-007.
 
 **Already solved before this feature, and kept:** the teacher answers a skip request
 beside the student's name, also after rejoining; the student sees a refusal; ending
@@ -36,14 +36,15 @@ microphone state, and grading by Juz, Hizb, or Surah (ADR-034).
 - Q: Is a student asked before leaving? → A: Yes, from both Leave and Back, with no reason
   and no permission needed. (Karim)
 
-**Waiting for Karim** (they came with option B and change how the app behaves today):
+**Waiting for Karim** (they came with option B and change how the app behaves today;
+corrected after the [attack review](evidence/attack-review-2026-12-21.md)):
 
 | # | Today | Proposed |
 |---|---|---|
-| 1 | Opening the chat closes the microphone | It may stay open, because its button stays visible. Recording a voice message closes it first |
-| 2 | The microphone closes only when a call hides the app | It closes on any incoming call and never reopens by itself |
-| 3 | A student can ask to skip after starting to recite | Only before the recitation starts |
-| 4 | Finishing a round early always creates another round from a form | The round is only finished. The prepared round starts, if there is one |
+| 1 | Opening the chat closes the microphone | It may stay open while reading or writing, because its button stays visible. Recording **or playing** a voice message closes it first |
+| 2 | The microphone closes only when a call hides the app | It closes as soon as the phone reports that a call or another app took the audio, and at the latest when a call is answered. It never reopens by itself. A silent phone may not report ringing |
+| 3 | A student can ask to skip after starting to recite | Only before the recitation starts. Starting the recitation closes a request that is still waiting, and the turn is kept. The teacher can still skip a student who cannot continue, after one confirmation |
+| 4 | Finishing a round early always creates another round from a form | Nothing is created. If a round is prepared, one button finishes this round and starts that one; if not, the round is only finished |
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -78,7 +79,9 @@ The student sees who is reciting, how many are before them, and what to do now.
 1. **Given** a student with two waiting before them, **When** they look at the room, **Then** they read that two are before them.
 2. **Given** the student is chosen, **When** their microphone is off, **Then** the room tells them it is their turn and highlights the microphone button; it never opens it.
 3. **Given** a waiting or chosen student, **When** they look at their own row, **Then** they can ask to skip; once recitation starts, ends, or is skipped, the action is gone.
-4. **Given** no round, **When** the student enters, **Then** the room says their turn will appear when the teacher prepares a round.
+4. **Given** a request is waiting for the chosen student, **When** the teacher starts the recitation, **Then** the request closes, the student sees that the turn was kept, and nobody can accept it later.
+5. **Given** the teacher finished the round early, **When** a student who had not recited looks at the room, **Then** they read that the teacher finished this round, not that they were skipped, and then their place in the next round if one started.
+6. **Given** no round, **When** the student enters, **Then** the room says their turn will appear when the teacher prepares a round.
 
 ### User Story 3 - The teacher has one next step (Priority: P1)
 
@@ -98,14 +101,16 @@ prepared second round using only the main button and the one beside it.
 | Student chosen | Start recitation | Skip |
 | Reciting | Recitation finished | Skip |
 | Grading | Save grade | Back |
-| Round finished, another prepared | Start round *n* | |
-| Round finished, none prepared | Prepare a new round | |
+| Every turn ended, another round prepared | Start round *n* | |
+| Every turn ended, or no round running, and none prepared | Prepare a new round | |
 
 1. **Given** each moment in the table, **When** the teacher looks at the room, **Then** they see exactly those buttons.
 2. **Given** a recitation just finished, **When** the round needs a grade, **Then** grading opens in the same place, and Back returns without finishing the turn.
 3. **Given** a round without grades, **When** the recitation is finished, **Then** the turn completes with no grading step.
-4. **Given** the round is running, **When** the teacher finishes it early, **Then** the room first says that grades are kept and what happens to those who have not recited, under the session's policy.
-5. **Given** round 2 is prepared and round 1 is finished, **When** the teacher starts round 2, **Then** round 2 starts and no extra round is created.
+4. **Given** the round is running, **When** the teacher finishes it early, **Then** the room first names the round and any student reciting or being graded, gives the number still waiting, says what happens to them under the session's policy, and says that grades are kept and this cannot be undone. The button reads "Finish round 1 and start round 2" when one is prepared, otherwise "Finish round 1".
+5. **Given** round 2 is prepared and every turn of round 1 has ended, **When** the teacher presses Start round 2, **Then** round 1 is finished and round 2 starts in one action, with no extra round.
+6. **Given** two teachers finish the same round, **When** the second request arrives, **Then** it is refused and round 2 keeps running.
+7. **Given** a student is reciting, **When** the teacher presses Skip, **Then** they are asked once, by the student's name. Before the recitation starts, Skip needs no confirmation.
 
 ### User Story 4 - Fixed controls, chat, and people (Priority: P2)
 
@@ -119,10 +124,11 @@ and return, without leaving the room.
 **Acceptance Scenarios**:
 
 1. **Given** an open microphone, **When** the person opens chat or people, **Then** it stays open and the room keeps saying that everyone hears them.
-2. **Given** an open microphone, **When** they start a voice message, **Then** the microphone closes first, and does not reopen by itself.
-3. **Given** a teacher, **When** they open More, **Then** they find raise hand, mute everyone, and lock; the per-person actions stay in the people list.
-4. **Given** raised hands, **When** the teacher looks at the bottom bar, **Then** they see how many.
-5. **Given** a new chat message while the chat is closed, **When** it arrives, **Then** the chat button shows it.
+2. **Given** an open microphone, **When** they record or play a voice message, **Then** the microphone closes first, the room says why, and it does not reopen by itself.
+3. **Given** a recording is running, **When** a teacher asks them to speak, **Then** the microphone cannot open until the recording is stopped or cancelled.
+4. **Given** a teacher, **When** they open More, **Then** they find raise hand, mute everyone, and lock; the per-person actions stay in the people list.
+5. **Given** raised hands, **When** the teacher looks at the bottom bar, **Then** they see how many.
+6. **Given** a new chat message while the chat is closed, **When** it arrives, **Then** the chat button shows it.
 
 ### User Story 5 - Interruptions are clear (Priority: P2)
 
@@ -133,14 +139,19 @@ microphone open, on two real phones.
 
 **Acceptance Scenarios**:
 
-1. **Given** an open microphone, **When** a phone call comes in, **Then** the microphone closes, the room says why, and only its owner can reopen it.
-2. **Given** a lost connection, **When** the person looks at the room, **Then** they are still in it, see one message with Try again, and cannot open the microphone or change the queue.
-3. **Given** the connection returns, **When** the room recovers, **Then** the queue matches the server and the microphone is off.
+1. **Given** an open microphone, **When** the phone reports that a call or another app took the audio, **Then** the microphone closes, the room says that the phone's audio was interrupted, and only its owner can reopen it, once the phone gives the audio back.
+2. **Given** a student is reciting, **When** a call closes their microphone, **Then** the turn stays "Reciting", and the teacher can ask them to speak or skip them.
+3. **Given** a lost connection, **When** the person looks at the room, **Then** they are still in it, see one message with Try again, and cannot open the microphone or change the queue. An open microphone can still be closed.
+4. **Given** the connection returns by itself, **When** the room recovers, **Then** the queue matches the server and the microphone is as it was (XF-005). After Try again it is off.
 
 ### Edge Cases
 
 - **Thirty students:** the drawing shows the current person and those nearest in order, plus a count. The full order stays in the list.
 - **A notification is tapped while in the room:** the leave question comes first. If it is about this session, the room simply stays.
+- **A student starts and cannot continue:** they say so or raise a hand, and the teacher skips them. No grade or recitation is recorded.
+- **A student joins after every turn has ended:** they are added at the end, the main button returns to "Next: *name*", and a late press on Start round *n* is refused.
+- **A round with nobody in it:** it does not count as finished; the teacher can finish it or wait for students.
+- **An older app:** it keeps using the existing finish-and-create operation. Its late skip request is refused with the existing error. The server is released before the app.
 - **Two teachers act at once:** the second gets the existing conflict message and the current state, and nothing runs twice.
 - **A skip request arrives while grading:** it waits visibly and does not interrupt the grade.
 - **A teacher changes a saved grade:** they tap the finished student, as they can today. Nobody can do it for their own recitation.
@@ -158,26 +169,26 @@ microphone open, on two real phones.
 - **FR-003**: Leave and Back MUST ask everyone once before leaving. The last teacher present gets the approved end-or-leave question instead.
 - **FR-004**: Back MUST close, in order: the open menu, then chat or people, then ask to leave.
 - **FR-005**: The circle name, the live state, the number present, and the lock MUST always be readable.
-- **FR-006**: Menus MUST be small floating menus that close on an outside tap, never popups. Only leaving, ending, finishing a round, and removing a person ask for confirmation.
+- **FR-006**: Menus MUST be small floating menus that close on an outside tap, never popups. Only leaving, ending, finishing a round, and removing a person, and skipping someone who is reciting, ask for confirmation.
 
 **Turn and round**
 
 - **FR-007**: The room MUST show the current person and their state, the round and its range, and the order.
 - **FR-008**: A student MUST see their own state and how many are before them.
-- **FR-009**: A student MUST be able to ask to skip only while waiting or chosen. The server MUST refuse it afterwards. *(Waiting for Karim, 3)*
+- **FR-009**: A student MUST be able to ask to skip only while waiting or chosen. The server MUST refuse a new request afterwards, checked together with the start of the recitation so the two cannot cross. Starting MUST close a waiting request with the turn kept. *(Waiting for Karim, 3)*
 - **FR-010**: A teacher MUST see one main button per moment, as in story 3.
 - **FR-011**: Changing the order, preparing a round, finishing a round, and the queue settings MUST be under one "Manage round" menu, open only to teachers.
 - **FR-012**: A teacher MUST be able to finish the running round without creating another. Grades are kept, and unfinished turns follow the session policy. *(Waiting for Karim, 4)*
-- **FR-013**: Rounds MUST keep starting in number order. When the round finishes, the next prepared round is what "Start round *n*" starts, and the teacher MUST see that it is ready while the current round runs.
-- **FR-014**: Retrying or double-tapping any round action MUST have one effect.
+- **FR-013**: Rounds MUST keep starting in number order and automatically when the previous one is finished; there is no separate start command. While every turn has ended, the round stays open until a teacher presses Start round *n*, which finishes it. Teachers MUST see that a round is prepared while another runs, also when a different teacher prepared it. Every app MUST show a new round as soon as it starts.
+- **FR-014**: Retrying or double-tapping any round action MUST have one effect. Finishing names the round it means; if that round changed or is no longer running, the server refuses and changes nothing. The existing reset MUST follow the same rule.
 
 **Controls**
 
 - **FR-015**: Microphone, hand or More, chat, and people MUST stay reachable at the bottom in every view of the room.
-- **FR-016**: The microphone state MUST always be visible. It MAY stay open while reading chat or people. *(Waiting for Karim, 1)*
-- **FR-017**: Recording a voice message or an incoming call MUST close the microphone. It MUST never reopen by itself. *(Waiting for Karim, 2)*
+- **FR-016**: The microphone state MUST always be visible. It MAY stay open while reading or writing in chat, or viewing people. Its button stays visible and usable with the keyboard open. *(Waiting for Karim, 1)*
+- **FR-017**: The microphone MUST close, with the reason shown, before a voice message is recorded or played, when the phone reports that a call or another app took the audio, and, as today, when the app is hidden or the phone is locked. It MUST never reopen by itself. Recording MUST NOT start until the microphone is confirmed closed, and the microphone MUST NOT open while a voice message is recorded or played. Short notification sounds and connecting a headset do not close it. The app asks for no phone permission. *(Waiting for Karim, 2)*
 - **FR-018**: Nobody can open another person's microphone, and the queue never changes audio (OQ-038, OQ-054).
-- **FR-019**: While disconnected, the microphone and every queue action MUST be unavailable. Retry limits follow OQ-052.
+- **FR-019**: While disconnected, opening the microphone and every queue action MUST be unavailable, and an open microphone MUST always be closable. An automatic reconnect keeps it as it was (XF-005). Retry limits follow OQ-052.
 
 **Access and presentation**
 
@@ -196,7 +207,7 @@ No new stored data. The queue state gains, for teachers, the next prepared round
 - **SC-003**: Starting a prepared round creates zero extra rounds in 100 repeated and concurrent attempts.
 - **SC-004**: In every tested interruption, the microphone is never open without the room saying so.
 - **SC-005**: Every state has reviewed pictures in both languages and themes, at 320 dp and with 200% text, with no cut text and no control smaller than 48 dp.
-- **SC-006**: A student and a teacher each finish a full session on real phones, including one incoming call and one network drop.
+- **SC-006**: A student and a teacher each finish a full session on real phones, including one network drop, and calls that ring, ring silently, are declined, and are answered, by mobile network and by one internet calling app, on Android 11 or older, Android 12 or newer, and an iPhone.
 
 ## Assumptions
 

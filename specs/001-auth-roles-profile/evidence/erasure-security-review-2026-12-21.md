@@ -20,7 +20,7 @@
 
 - A crash between storing a file and writing its row leaves a file nothing can find. So can a storage call that finishes saving after it timed out.
 - A crash after Firebase removes the identity, but before the time is recorded, lets the next run clear the UID at once.
-- Attendance corrections always need a reason, so an erased person's attendance can no longer be corrected, even with a kept name.
+- Attendance corrections always need a reason, so an erased person's attendance can no longer be corrected. With a kept name it can: Karim decided this on 2026-12-21.
 
 ## Not verified
 

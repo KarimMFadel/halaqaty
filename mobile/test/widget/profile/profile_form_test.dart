@@ -10,6 +10,7 @@ import 'package:halaqaty_mobile/features/profile/application/profile_controller.
 import 'package:halaqaty_mobile/features/profile/data/profile_api_client.dart';
 import 'package:halaqaty_mobile/features/profile/presentation/data_sources_screen.dart';
 import 'package:halaqaty_mobile/features/profile/presentation/profile_screen.dart';
+import '../../helpers/floating_menu.dart';
 import '../../helpers/halaqaty_test_app.dart';
 import '../../helpers/small_phone.dart';
 import '../../helpers/stub_auth_notifier.dart';
@@ -340,10 +341,7 @@ void main() {
       );
       await tester.pump();
 
-      expect(
-        _field(tester, const Key('profileTimezoneField')).controller?.text,
-        'Africa/Cairo',
-      );
+      expect(menuValue(tester, 'Time zone'), startsWith('Cairo · UTC+'));
     });
 
     testWidgets(
@@ -352,10 +350,7 @@ void main() {
       await tester.pumpWidget(_buildScreen(_StubProfileNotifier()));
       await tester.pump();
 
-      expect(
-        _field(tester, const Key('profileTimezoneField')).controller?.text,
-        'UTC',
-      );
+      expect(menuValue(tester, 'Time zone'), 'Universal time');
     });
 
     testWidgets('an edited timezone is saved with the profile request',
@@ -364,38 +359,13 @@ void main() {
       await tester.pumpWidget(_buildScreen(stub));
       await tester.pump();
 
-      await tester.enterText(
-        find.byKey(const Key('profileTimezoneField')),
-        'Europe/Berlin',
-      );
+      await searchInMenu(tester, 'Time zone', 'berlin', 'Berlin');
       await tester.ensureVisible(find.byKey(const Key('profileSaveButton')));
       await tester.tap(find.byKey(const Key('profileSaveButton')));
       await tester.pumpAndSettle();
 
       expect(stub.updateCalled, isTrue);
       expect(stub.lastRequest?.timezone, 'Europe/Berlin');
-    });
-
-    testWidgets(
-        'an invalid timezone shows a validation message and blocks '
-        'the save', (tester) async {
-      final stub = _StubProfileNotifier();
-      await tester.pumpWidget(_buildScreen(stub));
-      await tester.pump();
-
-      await tester.enterText(
-        find.byKey(const Key('profileTimezoneField')),
-        'nowhere',
-      );
-      await tester.ensureVisible(find.byKey(const Key('profileSaveButton')));
-      await tester.tap(find.byKey(const Key('profileSaveButton')));
-      await tester.pump();
-
-      expect(
-        find.text('Enter a valid time zone, e.g. Africa/Cairo'),
-        findsOneWidget,
-      );
-      expect(stub.updateCalled, isFalse);
     });
 
     testWidgets('a server-side timezone rejection maps to the field',
@@ -411,6 +381,45 @@ void main() {
       await tester.pump();
 
       expect(find.text('unknown IANA timezone'), findsOneWidget);
+    });
+  });
+
+  group('changing the language alone', () {
+    testWidgets('saves only the language and keeps unsaved edits',
+        (tester) async {
+      final stub = _StubProfileNotifier();
+      await tester.pumpWidget(_buildLocalizedScreen(stub));
+      await tester.pump();
+      await tester.enterText(find.byKey(const Key('profileCountryField')), '');
+      await tester.enterText(
+          find.byKey(const Key('profileFullNameField')), 'Ali Hassan');
+      await tester.pumpAndSettle();
+
+      await chooseInMenu(tester, 'اللغة المفضلة', 'English');
+
+      expect(stub.lastRequest?.toJson(), {'preferred_language': 'en'});
+      expect(Directionality.of(tester.element(find.byType(ProfileScreen))),
+          TextDirection.ltr);
+      expect(find.text('Language changed to English.'), findsOneWidget);
+      expect(menuValue(tester, 'Preferred Language'), 'English');
+      expect(_field(tester, const Key('profileFullNameField')).controller?.text,
+          'Ali Hassan');
+      expect(find.text('Country is required'), findsNothing);
+    });
+
+    testWidgets('a failure returns to the old language and says so once',
+        (tester) async {
+      final stub = _StubProfileNotifier(saveErrorMessage: 'offline');
+      await tester.pumpWidget(_buildLocalizedScreen(stub));
+      await tester.pump();
+
+      await chooseInMenu(tester, 'اللغة المفضلة', 'English');
+
+      expect(menuValue(tester, 'اللغة المفضلة'), 'العربية');
+      expect(find.text('تعذر تغيير اللغة. حاول مرة أخرى.'), findsOneWidget);
+      expect(find.text('offline'), findsNothing);
+      expect(Directionality.of(tester.element(find.byType(ProfileScreen))),
+          TextDirection.rtl);
     });
   });
 

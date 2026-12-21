@@ -259,6 +259,11 @@ progress/practice record result; skip and approved opt-out must result in none.
   durably logged, and create no penalty under the default `approval_required`
   policy. A session MAY use `auto_approve`; the request then transitions the
   entry directly to `opted_out` without creating a pending queue-entry state.
+  **Amended 2026-12-21 (Karim approved the plan):** a teacher or supervisor
+  answers the request beside the student's name in the live queue, including one
+  who opens the room after it was sent. The student sees whether it was accepted
+  or the turn was kept, also after reopening the room. Other students see neither
+  a pending nor a declined request.
 - **FR-006**: Queue entry states MUST be limited to `waiting`, `reciting`,
   `completed`, `skipped`, and `opted_out`. A reset MUST finalize the previous
   round, create a new round, and preserve history; that finalization activates

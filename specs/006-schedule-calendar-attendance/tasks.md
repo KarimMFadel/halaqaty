@@ -141,3 +141,8 @@ US1, US2 and US3 are all P1, but US2 uses US1's recurrence identity and US3 uses
 1. Complete governance/contract and foundation gates. They are required, not optional polish.
 2. Deliver US1 → US2 → US3 → US4 and validate each independent journey. The F-006 partial pilot includes all four stories, security, accessibility, and warning behavior.
 3. Complete T067's real-stack acceptance journeys before claiming the F-006 partial pilot is verified. Keep T066 open for full completion until F-008 delivery is implemented and verified. No placeholder or unrun test satisfies push acceptance.
+
+## Follow-up: month grid and time zone by city (phone test, 2026-12-21)
+
+- [X] T068 (senior-flutter-mobile-engineer) Choose a time zone by city and suggest the phone's zone (`mobile/lib/features/scheduling/presentation/time_zone_field.dart`, `mobile/lib/core/phone_time_zone.dart`, and the Android and iOS channel). Verify search, no silent change, and an unknown phone zone in `mobile/test/widget/scheduling/time_zone_field_test.dart`.
+- [X] T069 (senior-flutter-mobile-engineer) Add the month grid, the day filter, and the clear empty month (`mobile/lib/features/scheduling/presentation/calendar_day_picker.dart`, `calendar_screen.dart`). Verify in `mobile/test/widget/scheduling/calendar_screen_test.dart`.

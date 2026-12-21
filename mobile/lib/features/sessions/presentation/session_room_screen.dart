@@ -333,6 +333,9 @@ class SessionRoomScreen extends ConsumerWidget {
                                   );
                                 }
                               },
+                              isAnsweringOptOut: queueState.isAnsweringOptOut,
+                              onAnswerOptOut: (entryId, approve) => controller
+                                  .answerQueueOptOut(entryId, approve: approve),
                               onReset: () => _showRoundDetailsDialog(
                                 context,
                                 sessionId: sessionId,
@@ -506,7 +509,15 @@ class SessionRoomScreen extends ConsumerWidget {
                                 key: const Key('sessionRoomEndSession'),
                                 onPressed: state.isDeparting
                                     ? null
-                                    : controller.endSession,
+                                    : () => confirmEndingSession(
+                                        context,
+                                        sessionId,
+                                        controller,
+                                        state.participants
+                                            .where((p) =>
+                                                p.isCurrentlyPresent &&
+                                                p.role == CircleRole.student)
+                                            .length),
                                 style: FilledButton.styleFrom(
                                   backgroundColor: Theme.of(context)
                                       .colorScheme

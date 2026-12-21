@@ -147,3 +147,7 @@ panic remains outside this batch.
 - [X] T060 (senior-golang-developer) `session.hand_raised` and `session.hand_lowered` are broadcast to every subscribed socket with no recheck, so a member removed from the circle or the session, or a logged-out device, keeps receiving them. Deliver them through `Hub.BroadcastAuthorized` with the same per-delivery check as F-003 queue events (F-003 T106); a failed lookup must return an error to the sender, never count as a denial. Write red tests first. Verify: denied recipients get nothing, current ones get the event once, a failed lookup can be retried, and the canonical and feature-local WebSocket text agree. Reviewed under F-003 T110. These events also stop once the circle is archived (F-003 T111).
 
 Evidence: F-003 `tasks.md`, 2026-12-19 entry for T105–T109 and T111.
+
+## Follow-up: confirm before ending (phone test, 2026-12-21)
+
+- [X] T061 (senior-flutter-mobile-engineer) Ask before End session ends it for everyone (`mobile/lib/features/sessions/presentation/last_manager_dialog.dart`). Verify: cancel changes nothing, one question per action, the question closes if the session ends another way; both directions in `mobile/test/widget/sessions/session_room_leave_test.dart`.

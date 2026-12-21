@@ -3,10 +3,12 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:halaqaty_mobile/core/design/halaqaty_components.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 import 'package:halaqaty_mobile/features/notifications/application/notification_preferences_controller.dart';
 import 'package:halaqaty_mobile/features/notifications/domain/notification_models.dart';
 import 'package:halaqaty_mobile/features/notifications/presentation/notification_copy.dart';
+import 'package:halaqaty_mobile/features/scheduling/presentation/time_zone_field.dart';
 
 class NotificationPreferencesScreen extends ConsumerStatefulWidget {
   const NotificationPreferencesScreen({super.key});
@@ -77,75 +79,124 @@ class _NotificationPreferencesScreenState
                     ),
                   ),
                 )
-              : ListView(
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                    // Above the list, so it is seen from any row.
                     if (state.hasError)
-                      Padding(
-                        padding: const EdgeInsets.all(16),
-                        child: Text(rtl
-                            ? 'تعذّر حفظ الإعدادات. حاول مجدداً.'
-                            : 'Could not save settings. Please retry.'),
+                      Semantics(
+                        liveRegion: true,
+                        child: Padding(
+                          padding: const EdgeInsets.all(16),
+                          child: Text(
+                            rtl
+                                ? 'تعذّر حفظ الإعدادات. حاول مجدداً.'
+                                : 'Could not save settings. Please retry.',
+                            style: TextStyle(
+                                color: Theme.of(context).colorScheme.error),
+                          ),
+                        ),
                       ),
-                    for (final type in preferences.types)
-                      SwitchListTile(
-                        key: Key('notificationPreference-${type.type}'),
-                        title: Text(resolveNotificationCopy(
-                          type: type.type,
-                          sourceRefType: '',
-                          fallbackTitle: type.type,
-                          fallbackBody: '',
-                          isArabic: rtl,
-                        ).title),
-                        value: type.enabled,
-                        onChanged: !type.configurable || state.isSaving
-                            ? null
-                            : (enabled) => ref
-                                .read(notificationPreferencesControllerProvider
-                                    .notifier)
-                                .setTypeEnabled(type.type, enabled),
+                    Expanded(
+                      child: ListView(
+                        padding: const EdgeInsets.only(bottom: 24),
+                        children: [
+                          ..._quietHours(
+                              preferences.quietHours, state.isSaving, rtl),
+                          ..._types(preferences.types, state.isSaving, rtl),
+                        ],
                       ),
-                    const Divider(),
-                    SwitchListTile(
-                      key: const Key('quietHoursEnabled'),
-                      title: Text(rtl ? 'ساعات الهدوء' : 'Quiet hours'),
-                      value: preferences.quietHours.enabled,
-                      onChanged: state.isSaving
-                          ? null
-                          : (enabled) => _saveQuietHours(
-                                preferences.quietHours,
-                                preferences.quietHours.startLocal,
-                                preferences.quietHours.endLocal,
-                                enabled,
-                              ),
-                    ),
-                    ListTile(
-                      key: const Key('quietHoursStart'),
-                      title: Text(rtl ? 'البداية' : 'Start'),
-                      trailing: Text(preferences.quietHours.startLocal),
-                      onTap: state.isSaving
-                          ? null
-                          : () => _chooseTime(
-                                preferences.quietHours,
-                                isStart: true,
-                              ),
-                    ),
-                    ListTile(
-                      key: const Key('quietHoursEnd'),
-                      title: Text(rtl ? 'النهاية' : 'End'),
-                      trailing: Text(preferences.quietHours.endLocal),
-                      onTap: state.isSaving
-                          ? null
-                          : () => _chooseTime(
-                                preferences.quietHours,
-                                isStart: false,
-                              ),
-                    ),
-                    ListTile(
-                      title: Text(rtl ? 'المنطقة الزمنية' : 'Time zone'),
-                      subtitle: Text(preferences.quietHours.timezone),
                     ),
                   ],
                 ),
+    );
+  }
+
+  Widget _header(String title) => Padding(
+        padding: const EdgeInsets.fromLTRB(16, 24, 16, 0),
+        child: Semantics(header: true, child: SectionHeader(title: title)),
+      );
+
+  List<Widget> _quietHours(
+          NotificationQuietHours quietHours, bool isSaving, bool rtl) =>
+      [
+        _header(rtl ? 'ساعات الهدوء' : 'Quiet hours'),
+        SwitchListTile(
+          key: const Key('quietHoursEnabled'),
+          title: Text(rtl ? 'إيقاف تنبيهات الهاتف' : 'Silence phone alerts'),
+          subtitle: Text(rtl
+              ? 'لا تصلك تنبيهات على الهاتف في هذه الساعات، وتبقى في قائمة الإشعارات.'
+              : 'No phone alerts during these hours. They stay in your notification list.'),
+          value: quietHours.enabled,
+          onChanged: isSaving
+              ? null
+              : (enabled) => _saveQuietHours(quietHours, quietHours.startLocal,
+                  quietHours.endLocal, enabled),
+        ),
+        ListTile(
+          key: const Key('quietHoursStart'),
+          title: Text(rtl ? 'البداية' : 'Start'),
+          trailing: Text(quietHours.startLocal),
+          onTap: isSaving ? null : () => _chooseTime(quietHours, isStart: true),
+        ),
+        ListTile(
+          key: const Key('quietHoursEnd'),
+          title: Text(rtl ? 'النهاية' : 'End'),
+          trailing: Text(quietHours.endLocal),
+          onTap:
+              isSaving ? null : () => _chooseTime(quietHours, isStart: false),
+        ),
+        ListTile(
+          title: Text(rtl ? 'المنطقة الزمنية' : 'Time zone'),
+          subtitle: Text(timeZoneLabel(quietHours.timezone, rtl)),
+        ),
+      ];
+
+  List<Widget> _types(
+      List<NotificationTypePreference> types, bool isSaving, bool rtl) {
+    final byType = {
+      for (final type in types)
+        if (!unsentNotificationTypes.contains(type.type)) type.type: type,
+    };
+    String text(NotificationLabel label) => rtl ? label.$1 : label.$2;
+    final rows = <Widget>[];
+    for (final (title, labels) in notificationSettingGroups) {
+      final group = [
+        for (final MapEntry(key: type, value: label) in labels.entries)
+          if (byType.remove(type) case final preference?)
+            _type(preference, text(label), isSaving, rtl),
+      ];
+      if (group.isNotEmpty) rows.addAll([_header(text(title)), ...group]);
+    }
+    // A newer server may send types that this version does not know.
+    if (byType.isNotEmpty) {
+      rows.addAll([
+        _header(rtl ? 'أخرى' : 'Other'),
+        for (final type in byType.values) _type(type, type.type, isSaving, rtl),
+      ]);
+    }
+    return rows;
+  }
+
+  Widget _type(
+      NotificationTypePreference type, String label, bool isSaving, bool rtl) {
+    final key = Key('notificationPreference-${type.type}');
+    if (!type.configurable) {
+      return ListTile(
+        key: key,
+        title: Text(label),
+        trailing: Text(rtl ? 'دائمًا' : 'Always on'),
+      );
+    }
+    return SwitchListTile(
+      key: key,
+      title: Text(label),
+      value: type.enabled,
+      onChanged: isSaving
+          ? null
+          : (enabled) => ref
+              .read(notificationPreferencesControllerProvider.notifier)
+              .setTypeEnabled(type.type, enabled),
     );
   }
 

@@ -720,6 +720,94 @@ void main() {
       expect(controller.state.optOutFeedback, QueueOptOutFeedback.approved);
     });
 
+    test('a student learns that the teacher kept the turn', () async {
+      final realtime = _FakeRealtimeClient();
+      final queueApi = _FakeQueueApiClient([
+        _queueState(
+            version: 1, entries: [_entryJson('entry-1', optOut: 'pending')]),
+        _queueState(
+            version: 1, entries: [_entryJson('entry-1', optOut: 'declined')]),
+      ]);
+      final controller = _queueController(queueApi, realtime, isManager: false);
+      addTearDown(controller.dispose);
+      await controller.connect(_liveSessionId);
+      expect(controller.state.optOutFeedback, QueueOptOutFeedback.pending,
+          reason: 'a request sent before reopening the room is still shown');
+
+      realtime.emit(const QueueChangeEvent(
+        sessionId: _liveSessionId,
+        eventId: 'declined',
+        version: 1,
+        type: 'queue.opt_out_declined',
+      ));
+      await Future<void>.delayed(Duration.zero);
+
+      expect(controller.state.optOutFeedback, QueueOptOutFeedback.declined);
+    });
+
+    for (final (approve, decision) in [
+      (true, 'approved'),
+      (false, 'declined'),
+    ]) {
+      test('a manager who joined late answers a request: $decision', () async {
+        final queueApi = _FakeQueueApiClient([
+          _queueState(
+              version: 1,
+              entries: [_entryJson('entry-1', version: 4, optOut: 'pending')]),
+          _queueState(version: 2),
+        ]);
+        final controller = _queueController(queueApi, _FakeRealtimeClient());
+        addTearDown(controller.dispose);
+        await controller.connect(_liveSessionId);
+
+        final answer = controller.answerOptOut('entry-1', approve: approve);
+        expect(controller.state.isAnsweringOptOut, isTrue);
+        await answer;
+
+        expect(queueApi.decisions, [('request-1', decision, 4)]);
+        expect(controller.state.isAnsweringOptOut, isFalse);
+        expect(controller.state.queue?.version, 2);
+        expect(controller.state.optOutFeedback, isNull);
+      });
+    }
+
+    test('a refused answer is reported and the queue is read again', () async {
+      final queueApi = _FakeQueueApiClient([
+        _queueState(
+            version: 1, entries: [_entryJson('entry-1', optOut: 'pending')]),
+        _queueState(version: 2),
+      ])
+        ..decisionFailure = const QueueApiException(
+            statusCode: 409, code: 'ERR_CONFLICT', message: 'decided');
+      final controller = _queueController(queueApi, _FakeRealtimeClient());
+      addTearDown(controller.dispose);
+      await controller.connect(_liveSessionId);
+
+      await controller.answerOptOut('entry-1', approve: true);
+
+      expect(controller.state.queue?.version, 2);
+      expect(controller.state.isAnsweringOptOut, isFalse);
+      expect(controller.state.actionErrorMessage, isNotNull);
+    });
+
+    test('a request in a snapshot of the same version is shown', () async {
+      final realtime = _FakeRealtimeClient();
+      final controller = _queueController(
+          _FakeQueueApiClient([_queueState(version: 1)]), realtime);
+      addTearDown(controller.dispose);
+      await controller.connect(_liveSessionId);
+
+      realtime.emit(QueueStateEvent(
+        sessionId: _liveSessionId,
+        eventId: 'subscribed',
+        queue: _queueState(
+            version: 1, entries: [_entryJson('entry-1', optOut: 'pending')]),
+      ));
+
+      expect(controller.state.queue?.entries.single.optOutRequest?.status,
+          'pending');
+    });
+
     test('feedback about an earlier round does not carry to the next one',
         () async {
       final realtime = _FakeRealtimeClient();
@@ -935,6 +1023,8 @@ class _FakeQueueApiClient extends QueueApiClient {
   Object? correctFailure;
   String? lastCorrectGrade;
   String? lastCorrectNotes;
+  final decisions = <(String, String, int)>[];
+  Object? decisionFailure;
   int optOutCalls = 0;
   OptOutResult? optOutResult;
   Object? optOutFailure;
@@ -998,6 +1088,20 @@ class _FakeQueueApiClient extends QueueApiClient {
     String? idempotencyKey,
   }) async =>
       preparedRound ?? snapshots.last;
+
+  @override
+  Future<void> decideOptOut({
+    required String token,
+    required String sessionId,
+    required String liveSessionId,
+    required String requestId,
+    required String decision,
+    required int expectedEntryVersion,
+  }) async {
+    decisions.add((requestId, decision, expectedEntryVersion));
+    final failure = decisionFailure;
+    if (failure != null) throw failure;
+  }
 
   @override
   Future<OptOutResult> optOut({
@@ -1196,6 +1300,7 @@ Map<String, dynamic> _entryJson(
   int version = 1,
   String? grade,
   String? gradeNotes,
+  String? optOut,
 }) =>
     {
       'id': id,
@@ -1205,6 +1310,8 @@ Map<String, dynamic> _entryJson(
       'status': status,
       if (grade != null) 'grade': grade,
       if (gradeNotes != null) 'grade_notes': gradeNotes,
+      if (optOut != null)
+        'opt_out_request': {'id': 'request-1', 'status': optOut},
       'version': version,
     };
 

@@ -185,6 +185,7 @@ sequenceDiagram
 | `queue.round_finalized` | Prior round became immutable after reset/session end |
 | `queue.policy_changed` | Closed session queue policy changed prospectively |
 | `queue.opt_out_requested` | Targeted to managers for a pending approval |
+| `queue.opt_out_declined` | Targeted to managers and the requesting student when the turn is kept |
 | `queue.grade_submitted` | Grade recorded for a completed turn; visibility follows session queue policy (default: managers and graded student) |
 | `session.started` | Session went live; contains session metadata only (credentials come from authorized start/join REST responses) |
 | `session.ended` | Session ended by teacher or supervisor, or automatically by duration/idle policy |

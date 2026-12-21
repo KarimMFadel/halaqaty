@@ -381,3 +381,10 @@ Karim approved on 2026-12-19 that queue and grade changes are refused once a cir
 - [X] T113 [US1] [US2] [US3] (senior-golang-developer) Take the shared archive lock (ADR-011) before any other lock in every queue command and refuse when the circle is archived (`backend/internal/queue`), and lock the circle before the session in attendance correction (`backend/internal/attendance/attendance_queries.go`), as session start does. Queue commands must not deadlock with role changes or session joins. Update FR-007 and both OpenAPI files. Dep: T112. Verify: T112 green; all Go gates and Spectral pass.
 
 Evidence and review findings are recorded with F-002 T087–T090.
+
+## Follow-up: answer a skip request in the room (phone test, 2026-12-21)
+
+The phone test found that the app had no way to answer an opt-out request, so it stayed pending for good. Spec FR-005 (amended) and plan D5. No schema change.
+
+- [X] T114 [US2] (senior-golang-developer) Show the request in the queue state to managers and its own student, and send `queue.opt_out_declined`. Red tests first in `backend/tests/contract/recitation_queue_opt_out_contract_test.go` and `backend/internal/queue/outbox_membership_delivery_integration_test.go`. Update both OpenAPI and `ws_events.md` files. Verify: another student sees neither the request nor the answer.
+- [X] T115 [US2] (senior-flutter-mobile-engineer) Add the two answers under the student's row and show the student the outcome (`mobile/lib/features/sessions`). Dep: T114. Verify: controller, client and panel tests, both directions, 320dp at 200% text.

@@ -30,6 +30,7 @@ const (
 	EventQueueYourTurn        = "queue.your_turn"
 	EventQueueNextSoon        = "queue.next_soon"
 	EventQueueOptOutRequested = "queue.opt_out_requested"
+	EventQueueOptOutDeclined  = "queue.opt_out_declined"
 	EventQueueGradeSubmitted  = "queue.grade_submitted"
 	EventQueueRoundFinalized  = "queue.round_finalized"
 )

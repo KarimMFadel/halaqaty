@@ -13,6 +13,8 @@ It does not implement recitation queues or turn orchestration (F-003), chat (F-0
 
 **Amended 2026-12-19 (Karim):** every participant enters with the microphone off and opens it themselves. Teachers and supervisors can mute any participant but can never unmute anyone; this replaces the unmute wording in FR-014 and below. Delivered by F-007 (XF-005). Student publishing follows ADR-020, not the listen-only wording below.
 
+**Amended 2026-12-21 (Karim approved the plan):** the End session button asks once before ending, and says how many students are present. The last manager who leaves still gets only the leave question.
+
 ## User Scenarios & Testing
 
 ### User Story 1 - Start and join an audio session (Priority: P1)

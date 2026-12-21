@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:halaqaty_mobile/core/design/halaqaty_components.dart';
 import 'package:halaqaty_mobile/core/localized_dates.dart';
 import 'package:halaqaty_mobile/features/attendance/presentation/session_card.dart';
@@ -9,7 +10,9 @@ import 'package:halaqaty_mobile/features/progress/presentation/progress_labels.d
 import 'package:halaqaty_mobile/features/progress/presentation/progress_layout.dart';
 import 'package:halaqaty_mobile/features/scheduling/application/calendar_controller.dart';
 import 'package:halaqaty_mobile/features/scheduling/data/calendar_api_client.dart';
+import 'package:halaqaty_mobile/features/scheduling/presentation/calendar_day_picker.dart';
 import 'package:halaqaty_mobile/features/scheduling/presentation/overlap_warning.dart';
+import 'package:halaqaty_mobile/features/scheduling/presentation/time_zone_field.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/session_room_presence.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/session_room_screen.dart';
 
@@ -73,44 +76,83 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: months,
               ),
-            Expanded(child: _body(state, rtl, controller.timezone)),
+            Expanded(child: _body(state, rtl, controller)),
           ],
         ),
       ),
     );
   }
 
-  Widget _body(CalendarState state, bool rtl, String timezone) {
-    if (state.status == CalendarStatus.loading && state.items.isEmpty) {
-      return const HalaqatyLoading();
-    }
+  Widget _body(CalendarState state, bool rtl, CalendarController controller) {
+    final timezone = controller.timezone;
+    final isLoading =
+        state.status == CalendarStatus.loading && state.items.isEmpty;
     if (state.status == CalendarStatus.error && state.items.isEmpty) {
       return _LoadError(rtl: rtl, onRetry: _reload);
     }
+    final month = state.month;
+    // A session belongs to the day it starts on.
+    int? dayOf(CalendarItem item) {
+      final start = calendarTimeInZone(item.startsAt, timezone);
+      return start.year == month?.year && start.month == month?.month
+          ? start.day
+          : null;
+    }
+
+    final counts = <int, int>{};
+    for (final day in state.items.map(dayOf).nonNulls) {
+      counts[day] = (counts[day] ?? 0) + 1;
+    }
+    // A refresh may have removed every session of the chosen day.
+    final selectedDay =
+        counts.containsKey(state.selectedDay) ? state.selectedDay : null;
+    final items = selectedDay == null
+        ? state.items
+        : state.items.where((item) => dayOf(item) == selectedDay);
     return ListView(
       key: const Key('calendarItems'),
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 16),
       children: [
-        CalendarOverlapWarnings(
-          warnings: state.warnings,
-          rtl: rtl,
-          timezone: timezone,
-        ),
-        if (state.status == CalendarStatus.error)
-          _RefreshErrorBanner(rtl: rtl, onRetry: _reload),
-        ...state.items.map((item) => _CalendarItemCard(
-              item: item,
+        if (month != null)
+          CalendarDayPicker(
+            month: month,
+            today: controller.today,
+            sessionCounts: counts,
+            selectedDay: selectedDay,
+            onSelected: controller.selectDay,
+          ),
+        const SizedBox(height: 16),
+        if (isLoading)
+          const HalaqatyLoading()
+        else
+          for (final child in [
+            CalendarOverlapWarnings(
+              warnings: state.warnings,
               rtl: rtl,
               timezone: timezone,
-              onOpen: () => _openSession(item),
-              onOpenExcuse: () => _openExcuse(item),
-            )),
-        if (state.items.isEmpty)
-          EmptyStateCard(
-            key: const Key('calendarEmpty'),
-            title: rtl ? 'لا توجد جلسات هذا الشهر' : 'No sessions this month',
-            hint: rtl ? 'ستظهر الجلسات هنا' : 'Your sessions will appear here',
-          ),
+            ),
+            if (state.status == CalendarStatus.error)
+              _RefreshErrorBanner(rtl: rtl, onRetry: _reload),
+            if (month != null && selectedDay != null)
+              _DayHeader(
+                date: DateTime(month.year, month.month, selectedDay),
+                rtl: rtl,
+                onShowMonth: () => controller.selectDay(null),
+              ),
+            ...items.map((item) => _CalendarItemCard(
+                  item: item,
+                  rtl: rtl,
+                  timezone: timezone,
+                  onOpen: () => _openSession(item),
+                  onOpenExcuse: () => _openExcuse(item),
+                )),
+            if (state.items.isEmpty) _EmptyMonth(rtl: rtl),
+          ])
+            // The grid above needs the room of a wider row.
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              child: child,
+            ),
       ],
     );
   }
@@ -208,8 +250,9 @@ class _CalendarItemCard extends StatelessWidget {
       date: date,
       details: [
         Text(item.title),
-        ProgressNote(labels.text('مخطط حسب ${item.planningTimezone}',
-            'Planned in ${item.planningTimezone}')),
+        ProgressNote(labels.text(
+            'مخطط بتوقيت ${timeZoneCity(item.planningTimezone, true)}',
+            'Planned in ${timeZoneCity(item.planningTimezone, false)} time')),
       ],
       entry: hasEntry
           ? ExcuseEntry(
@@ -237,6 +280,57 @@ class _CalendarItemCard extends StatelessWidget {
         'cancelled' => rtl ? 'ملغاة' : 'Cancelled',
         _ => rtl ? 'مجدولة' : 'Scheduled',
       };
+}
+
+class _DayHeader extends StatelessWidget {
+  const _DayHeader({
+    required this.date,
+    required this.rtl,
+    required this.onShowMonth,
+  });
+
+  final DateTime date;
+  final bool rtl;
+  final VoidCallback onShowMonth;
+
+  @override
+  Widget build(BuildContext context) {
+    final day = localizedDayMonth(date, rtl);
+    return Semantics(
+      header: true,
+      child: SectionHeader(
+        title: rtl ? 'جلسات $day' : 'Sessions on $day',
+        action: TextButton(
+          onPressed: onShowMonth,
+          child: Text(rtl ? 'عرض كل الشهر' : 'Show whole month'),
+        ),
+      ),
+    );
+  }
+}
+
+class _EmptyMonth extends StatelessWidget {
+  const _EmptyMonth({required this.rtl});
+
+  final bool rtl;
+
+  @override
+  Widget build(BuildContext context) => Column(
+        children: [
+          EmptyStateCard(
+            key: const Key('calendarEmpty'),
+            title: rtl ? 'لا توجد جلسات هذا الشهر' : 'No sessions this month',
+            hint: rtl
+                ? 'يضيف المعلم أو المشرف الجلسات من صفحة الحلقة، ثم «المواعيد».'
+                : 'A teacher or supervisor adds sessions from the circle page, under Schedule.',
+          ),
+          OutlinedButton(
+            key: const Key('calendarGoToCircles'),
+            onPressed: () => context.go('/circles'),
+            child: Text(rtl ? 'الذهاب إلى الحلقات' : 'Go to circles'),
+          ),
+        ],
+      );
 }
 
 class _LoadError extends StatelessWidget {

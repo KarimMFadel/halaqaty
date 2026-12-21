@@ -66,6 +66,7 @@ abstract final class SessionRealtimeTypes {
   static const queueRoundFinalized = 'queue.round_finalized';
   static const queuePolicyChanged = 'queue.policy_changed';
   static const queueOptOutRequested = 'queue.opt_out_requested';
+  static const queueOptOutDeclined = 'queue.opt_out_declined';
   static const ping = 'ping';
 }
 

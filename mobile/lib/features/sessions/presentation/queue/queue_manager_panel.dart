@@ -31,6 +31,8 @@ class QueueManagerPanel extends StatelessWidget {
     this.onCorrect,
     required this.onReset,
     required this.onEditPolicy,
+    required this.onAnswerOptOut,
+    this.isAnsweringOptOut = false,
   });
 
   final QueueState? queue;
@@ -48,6 +50,10 @@ class QueueManagerPanel extends StatelessWidget {
   final ValueChanged<String>? onCorrect;
   final VoidCallback onReset;
   final VoidCallback onEditPolicy;
+
+  /// Accepts the opt-out request on an entry, or keeps the turn.
+  final void Function(String entryId, bool approve) onAnswerOptOut;
+  final bool isAnsweringOptOut;
 
   @override
   Widget build(BuildContext context) {
@@ -119,7 +125,7 @@ class QueueManagerPanel extends StatelessWidget {
         ],
         if (entries.isNotEmpty) ...[
           const SizedBox(height: 8),
-          for (final entry in entries)
+          for (final entry in entries) ...[
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 4),
               child: Wrap(
@@ -164,6 +170,17 @@ class QueueManagerPanel extends StatelessWidget {
                 ],
               ),
             ),
+            if (entry.optOutRequest?.status == 'pending')
+              _OptOutAnswer(
+                key: Key('queueOptOut-${entry.id}'),
+                studentName: entry.studentName,
+                rtl: rtl,
+                onAnswer: status == QueueManagerPanelStatus.ready &&
+                        !isAnsweringOptOut
+                    ? (approve) => onAnswerOptOut(entry.id, approve)
+                    : null,
+              ),
+          ],
         ],
         const SizedBox(height: 8),
         _ActionGrid(actions: [
@@ -264,6 +281,56 @@ class _StatusMessage extends StatelessWidget {
       style: status == QueueManagerPanelStatus.recoverableError
           ? TextStyle(color: Theme.of(context).colorScheme.error)
           : null,
+    );
+  }
+}
+
+/// A student's request to skip the turn, with the manager's two answers.
+class _OptOutAnswer extends StatelessWidget {
+  const _OptOutAnswer({
+    super.key,
+    required this.studentName,
+    required this.rtl,
+    required this.onAnswer,
+  });
+
+  final String studentName;
+  final bool rtl;
+
+  /// Null while no answer can be sent.
+  final ValueChanged<bool>? onAnswer;
+
+  Widget _button(String label, String spoken, bool approve) => OutlinedButton(
+        style: OutlinedButton.styleFrom(minimumSize: const Size(48, 48)),
+        onPressed: onAnswer == null ? null : () => onAnswer!(approve),
+        child: Text(label, semanticsLabel: spoken),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final asked = SessionUiLabels.optOutAsked(rtl);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Semantics(
+            container: true,
+            liveRegion: true,
+            label: '$studentName: $asked',
+            child: ExcludeSemantics(
+              child: Text(asked, style: Theme.of(context).textTheme.bodyMedium),
+            ),
+          ),
+          const SizedBox(height: 4),
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            _button(SessionUiLabels.optOutAccept(rtl),
+                SessionUiLabels.optOutAcceptNamed(studentName, rtl), true),
+            _button(SessionUiLabels.optOutKeep(rtl),
+                SessionUiLabels.optOutKeepNamed(studentName, rtl), false),
+          ]),
+        ],
+      ),
     );
   }
 }

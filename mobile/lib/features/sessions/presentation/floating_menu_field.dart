@@ -26,6 +26,7 @@ class FloatingMenuField extends StatefulWidget {
     this.matches,
     this.lastChoiceLabel,
     this.unavailable,
+    this.isEnabled = true,
   }) : assert((searchLabel == null) == (matches == null));
 
   final String label;
@@ -49,6 +50,8 @@ class FloatingMenuField extends StatefulWidget {
 
   /// Replaces the choices while they cannot be offered.
   final Widget? unavailable;
+
+  final bool isEnabled;
 
   /// Whether Back closes an open menu instead of leaving its page.
   ///
@@ -247,6 +250,7 @@ class FloatingMenuFieldState extends State<FloatingMenuField>
           child: Semantics(
             container: true,
             button: true,
+            enabled: widget.isEnabled,
             expanded: isOpen,
             label: widget.label,
             value: widget.value,
@@ -261,7 +265,11 @@ class FloatingMenuFieldState extends State<FloatingMenuField>
               clipBehavior: Clip.antiAlias,
               child: InkWell(
                 focusNode: _focus,
-                onTap: isOpen ? _close : open,
+                onTap: !widget.isEnabled
+                    ? null
+                    : isOpen
+                        ? _close
+                        : open,
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(minHeight: 56),
                   child: Padding(

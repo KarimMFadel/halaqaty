@@ -10,7 +10,10 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-const queueEventOptOutRequested = "queue.opt_out_requested"
+const (
+	queueEventOptOutRequested = "queue.opt_out_requested"
+	queueEventOptOutDeclined  = "queue.opt_out_declined"
+)
 
 // OptOutResult carries the committed opt-out request and the affected queue
 // entry after a request or decision.
@@ -120,20 +123,7 @@ func (s *OptOutService) requestApprovalRequired(ctx context.Context, tx *Tx, ses
 	}
 	tx.onCommit(func() { s.audit.OptOutRequested(ctx, studentID, sessionID, entry.ID) })
 
-	metadata := map[string]string{
-		"request_id":     request.ID,
-		"queue_entry_id": entry.ID,
-		"student_id":     studentID,
-	}
-	if err := tx.InsertOutboxEvent(ctx, OutboxEvent{
-		EventID:       uuid.NewString(),
-		SessionID:     sessionID,
-		RoundID:       entry.QueueID,
-		EventType:     queueEventOptOutRequested,
-		ResourceID:    &request.ID,
-		RoundVersion:  round.Version,
-		EventMetadata: mustEncodeOptOutMetadata(metadata),
-	}); err != nil {
+	if err := tx.insertOptOutEvent(ctx, queueEventOptOutRequested, round, entry, request.ID); err != nil {
 		return OptOutResult{}, err
 	}
 	return OptOutResult{Request: request, Entry: entry}, nil
@@ -295,6 +285,8 @@ func (s *OptOutService) decide(ctx context.Context, sessionID, requestID, manage
 			}); err != nil {
 				return err
 			}
+		} else if err := tx.insertOptOutEvent(ctx, queueEventOptOutDeclined, round, entry, requestID); err != nil {
+			return err
 		}
 
 		finalEntry, err := tx.LockEntry(ctx, entry.ID)
@@ -308,6 +300,24 @@ func (s *OptOutService) decide(ctx context.Context, sessionID, requestID, manage
 		return OptOutResult{}, err
 	}
 	return result, nil
+}
+
+// insertOptOutEvent records one event about an opt-out request that leaves its
+// entry unchanged.
+func (t *Tx) insertOptOutEvent(ctx context.Context, eventType string, round Round, entry QueueEntry, requestID string) error {
+	return t.InsertOutboxEvent(ctx, OutboxEvent{
+		EventID:      uuid.NewString(),
+		SessionID:    round.SessionID,
+		RoundID:      round.ID,
+		EventType:    eventType,
+		ResourceID:   &requestID,
+		RoundVersion: round.Version,
+		EventMetadata: mustEncodeOptOutMetadata(map[string]string{
+			"request_id":     requestID,
+			"queue_entry_id": entry.ID,
+			"student_id":     entry.StudentID,
+		}),
+	})
 }
 
 func isTerminalEntryStatus(status EntryStatus) bool {

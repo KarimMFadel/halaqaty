@@ -194,8 +194,27 @@ class _TestProfileController extends StateNotifier<ProfileState>
   }
 
   @override
-  Future<bool> updateProfile({required UpdateProfileRequest request}) async =>
-      updateResult;
+  Future<bool> updateProfile({required UpdateProfileRequest request}) async {
+    final profile = state.profile;
+    if (updateResult && profile != null) {
+      state = ProfileState(
+        profile: ProfileUser(
+          id: profile.id,
+          firebaseUid: profile.firebaseUid,
+          fullName: profile.fullName,
+          displayName: profile.displayName,
+          bio: profile.bio,
+          country: profile.country,
+          preferredLanguage:
+              request.preferredLanguage ?? profile.preferredLanguage,
+          avatarUrl: profile.avatarUrl,
+          phone: profile.phone,
+          createdAt: profile.createdAt,
+        ),
+      );
+    }
+    return updateResult;
+  }
 }
 
 class _TestCircleApiClient extends CircleApiClient {
@@ -1661,7 +1680,8 @@ void main() {
       );
     });
 
-    testWidgets('profile save updates locale and rebuilds the app router',
+    testWidgets(
+        'changing the language updates locale and rebuilds the app router',
         (WidgetTester tester) async {
       tester.view.physicalSize = const Size(800, 1600);
       tester.view.devicePixelRatio = 1.0;
@@ -1697,9 +1717,7 @@ void main() {
 
       await tester.tap(find.byKey(const Key('profileLanguageDropdown')));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('الإنجليزية').last);
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('profileSaveButton')));
+      await tester.tap(find.text('English'));
       await tester.pumpAndSettle();
 
       expect(appLocaleOf(tester), const Locale('en'));

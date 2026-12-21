@@ -11,6 +11,7 @@ import androidx.core.content.ContextCompat
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import java.util.TimeZone
 
 class MainActivity : FlutterActivity() {
     private var pendingMicrophoneResult: MethodChannel.Result? = null
@@ -24,6 +25,15 @@ class MainActivity : FlutterActivity() {
             when (call.method) {
                 "request" -> requestMicrophone(result)
                 "openSettings" -> openAppSettings(result)
+                else -> result.notImplemented()
+            }
+        }
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            "halaqaty/time_zone",
+        ).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "get" -> result.success(TimeZone.getDefault().id)
                 else -> result.notImplemented()
             }
         }

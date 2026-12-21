@@ -856,3 +856,74 @@ func TestRecitationQueueOptOut_TargetedManagerEventDelivery(t *testing.T) {
 	rqoAssertNoEvent(t, teacher, "no further frames after the decision broadcast")
 	rqoAssertNoEvent(t, supervisor, "no further frames after the decision broadcast")
 }
+
+// optOutByStudent reads the queue as viewer and returns each entry's opt-out
+// request by student, leaving out entries that show none.
+func (e *rqoEnv) optOutByStudent(t *testing.T, viewer, sessionID string) map[string]map[string]any {
+	t.Helper()
+	rec := e.req(t, viewer, http.MethodGet, "/api/v1/sessions/"+sessionID+"/queue", "", "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("read queue: got %d body=%s", rec.Code, rec.Body.String())
+	}
+	shown := map[string]map[string]any{}
+	for _, entry := range rqcObjects(t, rqcDecode(t, rec), "entries") {
+		if request, ok := entry["opt_out_request"].(map[string]any); ok {
+			shown[rqcStr(t, entry, "student_id")] = request
+		}
+	}
+	return shown
+}
+
+// A manager who opens the room after the live event still finds the request,
+// the student finds the answer, and no other student learns of either (FR-005a).
+func TestRecitationQueueOptOut_QueueShowsRequestToManagersAndRequester(t *testing.T) {
+	env := setupRqoEnv(t)
+	sessionID, _ := env.liveRound(t)
+	requester, other := env.students[0], env.students[1]
+
+	rec := env.req(t, requester, http.MethodPost, "/api/v1/sessions/"+sessionID+"/queue/opt-out", "", "")
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("opt-out request: got %d body=%s", rec.Code, rec.Body.String())
+	}
+	request, entry := rqoAssertOptOutResult(t, rqcDecode(t, rec))
+	requestID := rqcStr(t, request, "id")
+
+	for name, viewer := range map[string]string{"teacher": env.teacherID, "supervisor": env.superID, "requester": requester} {
+		shown := env.optOutByStudent(t, viewer, sessionID)
+		if len(shown) != 1 || shown[requester]["id"] != requestID || shown[requester]["status"] != "pending" {
+			t.Fatalf("%s sees %v, want the pending request %s", name, shown, requestID)
+		}
+	}
+	if shown := env.optOutByStudent(t, other, sessionID); len(shown) != 0 {
+		t.Fatalf("another student sees %v, want no request", shown)
+	}
+
+	body := fmt.Sprintf(`{"decision":"declined","expected_entry_version":%d}`, int(rqcNum(t, entry, "version")))
+	rec = env.req(t, env.teacherID, http.MethodPost,
+		"/api/v1/sessions/"+sessionID+"/queue/opt-out-requests/"+requestID+"/decision", body, "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("decline: got %d body=%s", rec.Code, rec.Body.String())
+	}
+	if shown := env.optOutByStudent(t, requester, sessionID); shown[requester]["status"] != "declined" {
+		t.Fatalf("requester sees %v after the answer, want declined", shown)
+	}
+	for name, viewer := range map[string]string{"teacher": env.teacherID, "another student": other} {
+		if shown := env.optOutByStudent(t, viewer, sessionID); len(shown) != 0 {
+			t.Fatalf("%s sees %v after the answer, want nothing left to answer", name, shown)
+		}
+	}
+}
+
+// A turn that ended another way leaves its request with nothing to answer.
+func TestRecitationQueueOptOut_SkippedTurnShowsNoRequest(t *testing.T) {
+	env := setupRqoEnv(t)
+	sessionID, _ := env.liveRound(t)
+	rec := env.req(t, env.students[0], http.MethodPost, "/api/v1/sessions/"+sessionID+"/queue/opt-out", "", "")
+	_, entry := rqoAssertOptOutResult(t, rqcDecode(t, rec))
+	if _, err := env.pool.Exec(context.Background(), `UPDATE recitation_queue_entries SET status = 'skipped' WHERE id = $1::uuid`, rqcStr(t, entry, "id")); err != nil {
+		t.Fatalf("skip entry: %v", err)
+	}
+	if shown := env.optOutByStudent(t, env.teacherID, sessionID); len(shown) != 0 {
+		t.Fatalf("teacher sees %v for a skipped turn, want nothing", shown)
+	}
+}

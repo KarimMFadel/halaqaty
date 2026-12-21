@@ -20,6 +20,7 @@ import 'package:halaqaty_mobile/features/sessions/presentation/session_room_pres
 import 'package:halaqaty_mobile/features/sessions/presentation/session_room_screen.dart';
 
 import '../../helpers/fake_excuse_server.dart';
+import '../../helpers/floating_menu.dart';
 import '../../helpers/stub_auth_notifier.dart';
 import '../../helpers/fake_session_media.dart';
 import '../../helpers/fake_session_room.dart';
@@ -27,6 +28,117 @@ import '../../helpers/fake_session_room.dart';
 final _entry = find.byWidgetPredicate((widget) => widget is ExcuseEntry);
 
 void main() {
+  // Tall enough to build the sessions below the month grid.
+  setUp(() {
+    final view = TestWidgetsFlutterBinding.ensureInitialized()
+        .platformDispatcher
+        .implicitView!;
+    view.physicalSize = const Size(2400, 4800);
+    addTearDown(view.reset);
+  });
+
+  group('month grid', () {
+    final october = [
+      _item(title: 'Tuesday lesson'),
+      _item(key: 'two', title: 'Tuesday review'),
+      // 23:30 UTC is already the next day in Cairo.
+      _item(
+          key: 'late', title: 'Late lesson', startsAt: '2026-10-16T23:30:00Z'),
+    ];
+
+    testWidgets('starts on Saturday and marks days in the profile zone',
+        (tester) async {
+      final semantics = tester.ensureSemantics();
+      await tester.pumpWidget(_buildScreen(_calendarDio(october)));
+      await tester.pumpAndSettle();
+
+      double column(int day) =>
+          tester.getCenter(find.byKey(Key('calendarDay-$day'))).dx;
+      // October 2026 begins on a Thursday, so Saturday is the third.
+      expect(column(3), lessThan(column(4)));
+      expect(column(3), lessThan(column(2)));
+      expect(tester.getCenter(find.text('Sa')).dx, column(3));
+
+      expect(find.bySemanticsLabel('Saturday'), findsOneWidget);
+      expect(find.bySemanticsLabel('October 1, today'), findsOneWidget);
+      expect(find.bySemanticsLabel('October 6, 2 sessions'), findsOneWidget);
+      expect(find.bySemanticsLabel('October 16'), findsOneWidget);
+      expect(find.bySemanticsLabel('October 17, 1 session'), findsOneWidget);
+      semantics.dispose();
+    });
+
+    testWidgets('a day filters the list and a second tap clears it',
+        (tester) async {
+      await tester.pumpWidget(_buildScreen(_calendarDio(october)));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('calendarDay-17')));
+      await tester.pumpAndSettle();
+      expect(find.text('Sessions on October 17'), findsOneWidget);
+      expect(find.text('Late lesson'), findsOneWidget);
+      expect(find.text('Tuesday lesson'), findsNothing);
+
+      await tester.tap(find.byKey(const Key('calendarDay-17')));
+      await tester.pumpAndSettle();
+      expect(find.text('Tuesday lesson'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('calendarDay-6')));
+      await tester.pumpAndSettle();
+      expect(find.text('Late lesson'), findsNothing);
+      await tester.tap(find.text('Show whole month'));
+      await tester.pumpAndSettle();
+      expect(find.text('Late lesson'), findsOneWidget);
+    });
+
+    testWidgets('a day without sessions does nothing', (tester) async {
+      await tester.pumpWidget(_buildScreen(_calendarDio(october)));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('calendarDay-20')));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Sessions on'), findsNothing);
+      expect(find.text('Late lesson'), findsOneWidget);
+    });
+
+    testWidgets('another month starts without a chosen day', (tester) async {
+      await tester.pumpWidget(_buildScreen(_calendarDio(october)));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('calendarDay-6')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Next month'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Previous month'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Sessions on'), findsNothing);
+      expect(find.text('Late lesson'), findsOneWidget);
+    });
+
+    testWidgets('large text replaces the grid with a menu of days',
+        (tester) async {
+      await tester.pumpWidget(
+          _buildScreen(_calendarDio(october), rtl: true, textScale: 2));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('calendarGrid')), findsNothing);
+
+      await chooseInMenu(tester, 'اليوم', '17 أكتوبر');
+      expect(find.text('جلسات 17 أكتوبر'), findsOneWidget);
+      expect(find.text('Late lesson'), findsOneWidget);
+      expect(find.text('Tuesday lesson'), findsNothing);
+
+      await chooseInMenu(tester, 'اليوم', 'كل الشهر');
+      expect(find.text('Tuesday lesson'), findsOneWidget);
+    });
+
+    testWidgets('an empty month explains where sessions come from',
+        (tester) async {
+      await tester.pumpWidget(_buildScreen(_calendarDio([])));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('calendarGrid')), findsOneWidget);
+      expect(find.text('No sessions this month'), findsOneWidget);
+      expect(find.textContaining('under Schedule'), findsOneWidget);
+      expect(find.byKey(const Key('calendarGoToCircles')), findsOneWidget);
+    });
+  });
+
   testWidgets('shows informational overlap details without hiding sessions',
       (tester) async {
     final dio = _calendarDio(
@@ -443,6 +555,7 @@ Map<String, dynamic> _item({
   String? sessionId,
   String role = 'student',
   String? excuse,
+  String startsAt = '2026-10-06T15:00:00Z',
 }) =>
     {
       'occurrence_key': key,
@@ -454,8 +567,10 @@ Map<String, dynamic> _item({
       'circle_id': circleId,
       'circle_name': circleName,
       'title': title,
-      'starts_at': '2026-10-06T15:00:00Z',
-      'ends_at': '2026-10-06T16:00:00Z',
+      'starts_at': startsAt,
+      'ends_at': DateTime.parse(startsAt)
+          .add(const Duration(hours: 1))
+          .toIso8601String(),
       'planning_timezone': 'Africa/Cairo',
       'state': state,
     };

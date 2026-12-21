@@ -273,7 +273,7 @@ Cross-Cutting: Offline Behavior
 **Entry:** Queue panel → swipe student row → "Skip" or student requests to opt out
 
 1. Tap **"Skip"** (manager decision) or receive a durable student opt-out request through the queue UI.
-2. If the session uses `approval_required`, a teacher or supervisor approves or declines. Under `auto_approve`, the request is accepted immediately.
+2. If the session uses `approval_required`, a teacher or supervisor approves or declines beside the student's name, also when they join after the request; the student sees the answer. Under `auto_approve`, the request is accepted immediately.
 3. **System:**
    - Executes the canonical F-003 skip or opt-out operation defined during contract planning
    - Logs the action and actor without creating a practice record
@@ -319,8 +319,8 @@ Cross-Cutting: Offline Behavior
 **Actor:** Teacher or Supervisor  
 **Entry:** Session Room → "End Session" button
 
-1. Confirmation dialog: "End session for all participants? This cannot be undone."
-2. Tap **"End Session"**.
+1. Confirmation dialog: "End the session for everyone?", with how many students are still present.
+2. Tap **"End for everyone"**. (The last manager who chooses to leave is asked once, in the leave dialog.)
 3. **System:**
    - `POST /api/v1/sessions/:id/end`
    - Persists session status → `ended` first, then closes the session media room through the configured adapter (LiveKit in MVP; all participants disconnected)

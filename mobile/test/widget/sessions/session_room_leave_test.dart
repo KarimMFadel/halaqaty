@@ -8,6 +8,7 @@ import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 import 'package:halaqaty_mobile/features/sessions/application/queue_controller.dart';
 import 'package:halaqaty_mobile/features/sessions/application/session_room_controller.dart';
 import 'package:halaqaty_mobile/features/sessions/data/realtime_session_client.dart';
+import 'package:halaqaty_mobile/features/sessions/domain/session_models.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/session_room_screen.dart';
 
 import '../../helpers/fake_session_media.dart';
@@ -19,6 +20,8 @@ const _dialog = Key('lastManagerDialog');
 const _stay = Key('lastManagerStay');
 const _leaveOnly = Key('lastManagerLeaveOnly');
 const _endForEveryone = Key('lastManagerEndForEveryone');
+const _endDialog = Key('endSessionDialog');
+const _confirmEnd = Key('endSessionConfirm');
 
 void main() {
   late FakeRoomApi api;
@@ -68,6 +71,13 @@ void main() {
 
   Future<void> goBack(WidgetTester tester) async {
     await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> askToEnd(WidgetTester tester) async {
+    final end = find.byKey(const Key('sessionRoomEndSession'));
+    await tester.ensureVisible(end);
+    await tester.tap(end);
     await tester.pumpAndSettle();
   }
 
@@ -354,13 +364,73 @@ void main() {
     expect(find.text('Connection was interrupted'), findsOneWidget);
   });
 
+  group('ending the session', () {
+    for (final (direction, title, message) in [
+      (
+        TextDirection.ltr,
+        'End the session for everyone?',
+        '2 students are still present. Nobody can come back to it.'
+      ),
+      (
+        TextDirection.rtl,
+        'إنهاء الجلسة للجميع؟',
+        'ما زال طالبان حاضرين. لن يستطيع أحد الرجوع إليها.'
+      ),
+    ]) {
+      testWidgets('asks first and counts present students in $direction',
+          (tester) async {
+        api.participantsList = [
+          _participant('teacher-2', 'teacher'),
+          _participant('student-1', 'student'),
+          _participant('student-2', 'student'),
+          _participant('student-3', 'student', isPresent: false),
+        ];
+        await enter(tester, direction: direction);
+        await askToEnd(tester);
+
+        expect(find.text(title), findsOneWidget);
+        expect(find.text(message), findsOneWidget);
+        expect(api.ends, 0);
+
+        await tester.tap(find.byKey(const Key('endSessionCancel')));
+        await tester.pumpAndSettle();
+        expect(find.byKey(_endDialog), findsNothing);
+        expect(api.ends, 0);
+        expectInRoom();
+      });
+    }
+
+    testWidgets('ends once confirmed, with no second question', (tester) async {
+      api.othersWithoutManager = 3;
+      await enter(tester);
+      await askToEnd(tester);
+      await tester.tap(find.byKey(_confirmEnd));
+      await tester.pumpAndSettle();
+
+      expect(api.ends, 1);
+      expect(find.byKey(_endDialog), findsNothing);
+      expect(find.byKey(_dialog), findsNothing);
+      expect(find.text('Session ended'), findsOneWidget);
+    });
+
+    testWidgets('the question closes when the session ends another way',
+        (tester) async {
+      await enter(tester);
+      await askToEnd(tester);
+      realtime.emit(const SessionEndedEvent(sessionId: roomSessionId));
+      await tester.pumpAndSettle();
+      expect(find.byKey(_endDialog), findsNothing);
+      expect(api.ends, 0);
+    });
+  });
+
   testWidgets('audio lost during a failed ending is shown', (tester) async {
     api
       ..endError = Exception('offline')
       ..endGate = Completer<void>();
     await enter(tester);
-    await tester.ensureVisible(find.byKey(const Key('sessionRoomEndSession')));
-    await tester.tap(find.byKey(const Key('sessionRoomEndSession')));
+    await askToEnd(tester);
+    await tester.tap(find.byKey(_confirmEnd));
     await tester.pump();
 
     await media.disconnect();
@@ -511,3 +581,12 @@ void main() {
     });
   }
 }
+
+SessionParticipant _participant(String id, String role,
+        {bool isPresent = true}) =>
+    SessionParticipant.fromJson({
+      'user_id': id,
+      'display_name': id,
+      'role': role,
+      'is_currently_present': isPresent,
+    });

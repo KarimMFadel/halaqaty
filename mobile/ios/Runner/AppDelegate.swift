@@ -25,6 +25,13 @@ import UIKit
       UIApplication.shared.applicationIconBadgeNumber = count
       result(nil)
     }
+    let timeZoneChannel = FlutterMethodChannel(
+      name: "halaqaty/time_zone",
+      binaryMessenger: engineBridge.applicationRegistrar.messenger()
+    )
+    timeZoneChannel.setMethodCallHandler { call, result in
+      result(call.method == "get" ? TimeZone.current.identifier : FlutterMethodNotImplemented)
+    }
     let microphoneChannel = FlutterMethodChannel(
       name: "halaqaty/microphone_permission",
       binaryMessenger: engineBridge.applicationRegistrar.messenger()

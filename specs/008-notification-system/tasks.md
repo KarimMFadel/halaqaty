@@ -159,3 +159,7 @@ Evidence: F-003 `tasks.md`, 2026-12-19 entry for T105–T109 and T111.
 - [X] T069 (senior-golang-developer) Run the eligibility recheck before each device for every rechecked push type, not only queue prompts (`backend/internal/notifications/dispatcher.go`), so a removal or an archive between two devices stops the remaining sends. Keep `circle_archived` unchecked. Write red tests first. Also cover the event-type routing (`backend/cmd/api/push_eligibility.go`) and the recipient check on hand commands (`backend/cmd/api/session_realtime.go`) with tests through the functions `main.go` uses, which closes the routing follow-up listed in F-003 `tasks.md`.
 
 Evidence: F-004 `tasks.md`, 2026-12-19 entry for T097.
+
+## Follow-up: grouped settings (phone test, 2026-12-21)
+
+- [X] T112 (senior-flutter-mobile-engineer) Group the notification settings by topic with their own labels (`mobile/lib/features/notifications/presentation/notification_preferences_screen.dart`, `notification_copy.dart`). Verify order, always-on rows, the hidden reserved type, and the announced save error in `mobile/test/features/notifications/application/notification_preferences_controller_test.dart`.

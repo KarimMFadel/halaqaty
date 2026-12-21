@@ -144,6 +144,36 @@ func TestServiceUpdateMe_SubsequentUpdateDoesNotRequireFullNameCountry(t *testin
 	}
 }
 
+func TestServiceUpdateMe_LanguageAloneNeedsNoCompletion(t *testing.T) {
+	t.Parallel()
+
+	newStore := func() *stubStore {
+		return &stubStore{record: Record{Profile: auth.UserProfile{
+			ID: "11111111-1111-1111-1111-111111111111", PreferredLanguage: "ar",
+		}}}
+	}
+
+	store := newStore()
+	updated, err := NewService(store).UpdateMe(context.Background(), store.record.Profile.ID, UpdateProfileRequest{PreferredLanguage: strPtr("en")})
+	if err != nil {
+		t.Fatalf("change language: %v", err)
+	}
+	if updated.PreferredLanguage != "en" {
+		t.Fatalf("language = %q, want en", updated.PreferredLanguage)
+	}
+	if store.lastUpsert.CompletedAt != nil {
+		t.Fatal("a language change must not complete the profile")
+	}
+
+	store = newStore()
+	_, err = NewService(store).UpdateMe(context.Background(), store.record.Profile.ID, UpdateProfileRequest{
+		PreferredLanguage: strPtr("en"), Bio: strPtr("Student"),
+	})
+	if _, ok := err.(*ValidationError); !ok || store.upsertCalls != 0 {
+		t.Fatalf("language with another field: err = %v, writes = %d, want a validation error and none", err, store.upsertCalls)
+	}
+}
+
 type stubStore struct {
 	record      Record
 	lastUpsert  UpdateInput

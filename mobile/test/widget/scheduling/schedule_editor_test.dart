@@ -13,6 +13,7 @@ import 'package:halaqaty_mobile/features/scheduling/presentation/schedule_editor
 import 'package:halaqaty_mobile/features/sessions/application/circle_sessions_controller.dart';
 import 'package:halaqaty_mobile/features/sessions/data/session_api_client.dart';
 
+import '../../helpers/floating_menu.dart';
 import '../../helpers/stub_auth_notifier.dart';
 
 class _StubScheduleController extends StateNotifier<ScheduleEditorState>
@@ -366,7 +367,7 @@ void main() {
       await tester.pump();
 
       expect(find.text('Tajweed review'), findsOneWidget);
-      expect(find.text('18:00–19:30 · Africa/Cairo'), findsNWidgets(2));
+      expect(find.text('18:00–19:30 · Cairo'), findsNWidgets(2));
       // Circle identity by text plus an icon cue, never color alone.
       expect(find.text('Tajweed Circle'), findsNWidgets(2));
       expect(find.byIcon(Icons.event_repeat), findsNWidgets(2));
@@ -569,27 +570,19 @@ void main() {
       expect(plan?.anchorLocalDate, plan?.selectedDates?.single);
     });
 
-    testWidgets('an invalid timezone name is rejected with guidance',
-        (tester) async {
+    testWidgets('the time zone is chosen by city', (tester) async {
       final stub = _StubScheduleController(initialState: _readyWith(const []));
       await tester.pumpWidget(_buildScreen(stub));
       await tester.pump();
 
       await _openCreateForm(tester);
-      await tester.enterText(
-        find.byKey(const Key('scheduleTimezoneField')),
-        'nowhere',
-      );
+      await searchInMenu(tester, 'Time zone', 'makkah', 'Riyadh');
       await _selectAnchorWeekday(tester);
       await tester.ensureVisible(find.byKey(const Key('scheduleSubmitButton')));
       await tester.tap(find.byKey(const Key('scheduleSubmitButton')));
-      await tester.pump();
+      await tester.pumpAndSettle();
 
-      expect(
-        find.text('Enter a valid time zone, e.g. Africa/Cairo'),
-        findsOneWidget,
-      );
-      expect(stub.createdPlan, isNull);
+      expect(stub.createdPlan?.timezone, 'Asia/Riyadh');
     });
 
     testWidgets('the end time must match start plus the entered duration',
@@ -726,10 +719,7 @@ void main() {
         _field(tester, const Key('scheduleTitleField')).controller?.text,
         'Tajweed review',
       );
-      expect(
-        _field(tester, const Key('scheduleTimezoneField')).controller?.text,
-        'Africa/Cairo',
-      );
+      expect(menuValue(tester, 'Time zone'), startsWith('Cairo · UTC+'));
 
       await _selectAnchorWeekday(tester);
       await tester.ensureVisible(find.byKey(const Key('scheduleSubmitButton')));

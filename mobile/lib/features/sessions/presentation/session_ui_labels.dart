@@ -73,6 +73,14 @@ class SessionUiLabels {
   static const skipped = 'تم التخطي';
   static const optedOut = 'معتذر';
   static const optOutAction = 'الاعتذار عن الدور';
+  static String optOutAsked(bool rtl) =>
+      rtl ? 'يعتذر عن هذا الدور' : 'Wants to skip this turn';
+  static String optOutAccept(bool rtl) => rtl ? 'قبول الاعتذار' : 'Accept';
+  static String optOutAcceptNamed(String name, bool rtl) =>
+      rtl ? 'قبول اعتذار $name' : "Accept $name's request";
+  static String optOutKeep(bool rtl) => rtl ? 'إبقاء الدور' : 'Keep the turn';
+  static String optOutKeepNamed(String name, bool rtl) =>
+      rtl ? 'إبقاء دور $name' : "Keep $name's turn";
   static const optOutRequesting = 'جارٍ إرسال الاعتذار...';
   static const optOutPending = 'بانتظار موافقة المعلم';
   static const optOutDeclined = 'يبقى دورك محفوظًا لك';
@@ -127,20 +135,29 @@ class SessionUiLabels {
   static String lastManagerTitle(bool rtl) =>
       rtl ? 'أنت آخر مسؤول في الجلسة' : 'You are the last one in charge';
 
+  static String _studentsPresent(int students, bool rtl) => rtl
+      ? switch (students) {
+          0 => 'لا يوجد طلاب حاضرون الآن.',
+          1 => 'ما زال طالب واحد حاضرًا.',
+          2 => 'ما زال طالبان حاضرين.',
+          >= 3 && <= 10 => 'ما زال $students طلاب حاضرين.',
+          _ => 'ما زال $students طالبًا حاضرين.',
+        }
+      : switch (students) {
+          0 => 'No students are present now.',
+          1 => '1 student is still present.',
+          _ => '$students students are still present.',
+        };
+
+  static String endSessionTitle(bool rtl) =>
+      rtl ? 'إنهاء الجلسة للجميع؟' : 'End the session for everyone?';
+
+  static String endSessionMessage(int students, bool rtl) =>
+      '${_studentsPresent(students, rtl)} '
+      '${rtl ? 'لن يستطيع أحد الرجوع إليها.' : 'Nobody can come back to it.'}';
+
   static String lastManagerMessage(int students, bool rtl) {
-    final present = rtl
-        ? switch (students) {
-            0 => 'لا يوجد طلاب حاضرون الآن.',
-            1 => 'ما زال طالب واحد حاضرًا.',
-            2 => 'ما زال طالبان حاضرين.',
-            >= 3 && <= 10 => 'ما زال $students طلاب حاضرين.',
-            _ => 'ما زال $students طالبًا حاضرين.',
-          }
-        : switch (students) {
-            0 => 'No students are present now.',
-            1 => '1 student is still present.',
-            _ => '$students students are still present.',
-          };
+    final present = _studentsPresent(students, rtl);
     if (students == 0) {
       return rtl
           ? '$present إذا غادرت دون إنهاء الجلسة فستنتهي تلقائيًا بعد قليل.'

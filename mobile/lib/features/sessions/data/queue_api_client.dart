@@ -24,6 +24,21 @@ class QueuePreorderItem {
       );
 }
 
+/// The opt-out request on a queue entry: the one to answer, for managers, or
+/// the student's own latest one.
+class QueueEntryOptOut {
+  const QueueEntryOptOut({required this.id, required this.status});
+
+  final String id;
+  final String status;
+
+  factory QueueEntryOptOut.fromJson(Map<String, dynamic> json) =>
+      QueueEntryOptOut(
+        id: json['id'] as String,
+        status: json['status'] as String,
+      );
+}
+
 class QueueEntry {
   const QueueEntry({
     required this.id,
@@ -34,6 +49,7 @@ class QueueEntry {
     required this.version,
     this.grade,
     this.gradeNotes,
+    this.optOutRequest,
   });
 
   final String id;
@@ -43,6 +59,7 @@ class QueueEntry {
   final String status;
   final String? grade;
   final String? gradeNotes;
+  final QueueEntryOptOut? optOutRequest;
   final int version;
 
   factory QueueEntry.fromJson(Map<String, dynamic> json) => QueueEntry(
@@ -53,6 +70,11 @@ class QueueEntry {
         status: json['status'] as String,
         grade: json['grade'] as String?,
         gradeNotes: json['grade_notes'] as String?,
+        optOutRequest: switch (json['opt_out_request']) {
+          final Map<String, dynamic> request =>
+            QueueEntryOptOut.fromJson(request),
+          _ => null,
+        },
         version: json['version'] as int,
       );
 }
@@ -374,6 +396,28 @@ class QueueApiClient {
         options: Options(headers: _headers(token, sessionId, idempotencyKey)),
       );
       return OptOutResult.fromJson(response.data!);
+    } on DioException catch (error) {
+      throw _exception(error);
+    }
+  }
+
+  Future<void> decideOptOut({
+    required String token,
+    required String sessionId,
+    required String liveSessionId,
+    required String requestId,
+    required String decision,
+    required int expectedEntryVersion,
+  }) async {
+    try {
+      await _dio.post<Map<String, dynamic>>(
+        '${_queuePath(liveSessionId)}/opt-out-requests/$requestId/decision',
+        data: {
+          'decision': decision,
+          'expected_entry_version': expectedEntryVersion,
+        },
+        options: Options(headers: _headers(token, sessionId, null)),
+      );
     } on DioException catch (error) {
       throw _exception(error);
     }

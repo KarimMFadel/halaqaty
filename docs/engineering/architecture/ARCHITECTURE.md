@@ -1801,7 +1801,7 @@ The architecture isolates this change to two files: the Go middleware and the Fl
 
 | Package | Pinned Version | Notes |
 |---------|---------------|-------|
-| `livekit_client` | `^2.11.0` | Official LiveKit Flutter SDK; breaking changes between major versions |
+| `livekit_client` | `^2.15.0` | Official LiveKit Flutter SDK; breaking changes between major versions |
 | `firebase_auth` | `^7.1.0` | Firebase Auth (FlutterFire) |
 | `firebase_messaging` | `^17.1.0` | FCM push notifications |
 | `flutter_riverpod` | `^2.6.0` | State management (ADR-003) |

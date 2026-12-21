@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 )
 
 type recoveryStoreStub struct {
@@ -31,6 +32,7 @@ type recoveryGatewayStub struct {
 	closed    []MediaRoomRef
 	connected []string
 	listErr   error
+	closeErr  error
 }
 
 func (g *recoveryGatewayStub) ListParticipants(context.Context, MediaRoomRef) ([]string, error) {
@@ -77,7 +79,7 @@ func (g *recoveryGatewayStub) EnsureRoom(_ context.Context, ref MediaRoomRef, _ 
 }
 func (g *recoveryGatewayStub) CloseRoom(_ context.Context, ref MediaRoomRef) error {
 	g.closed = append(g.closed, ref)
-	return nil
+	return g.closeErr
 }
 func (g *recoveryGatewayStub) IssueConnection(context.Context, MediaRoomRef, string, MediaGrants) (MediaConnection, error) {
 	return MediaConnection{}, errors.New("unused")
@@ -265,4 +267,63 @@ func TestReconcilerSweepCanceledContextDoesNoWork(t *testing.T) {
 	if len(store.attempts) != 0 {
 		t.Fatalf("processed canceled sweep: %v", store.attempts)
 	}
+}
+
+func TestReconcilerSweepStopsClosingARoomNobodyCanReopen(t *testing.T) {
+	ended := time.Date(2026, 12, 21, 12, 0, 0, 0, time.UTC)
+	newReconciler := func(t *testing.T, gateway *recoveryGatewayStub, attendance *recoveryAttendanceStub) *Reconciler {
+		t.Helper()
+		store := &recoveryStoreStub{candidates: map[SessionStatus][]Session{
+			SessionStatusEnded: {{ID: "ended-1", Status: SessionStatusEnded, ActualEnd: &ended, MediaRoomRef: "room"}},
+		}}
+		r, err := NewReconciler(store, gateway, []byte("key"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		r.SetAttendanceFinalizer(attendance)
+		return r
+	}
+	sweepAt := func(t *testing.T, r *Reconciler, now time.Time, wantErr bool) {
+		t.Helper()
+		r.clock = func() time.Time { return now }
+		if err := r.Sweep(context.Background()); (err != nil) != wantErr {
+			t.Fatalf("sweep error = %v, want error %t", err, wantErr)
+		}
+	}
+
+	t.Run("keeps closing while an issued credential can reopen it", func(t *testing.T) {
+		gateway := &recoveryGatewayStub{}
+		r := newReconciler(t, gateway, &recoveryAttendanceStub{})
+		sweepAt(t, r, ended.Add(time.Minute), false)
+		sweepAt(t, r, ended.Add(MediaCredentialLifetime), false)
+		if len(gateway.closed) != 2 {
+			t.Fatalf("closed %d times, want 2", len(gateway.closed))
+		}
+	})
+
+	t.Run("closes once more after that and stops, attendance recovery continues", func(t *testing.T) {
+		gateway, attendance := &recoveryGatewayStub{}, &recoveryAttendanceStub{}
+		r := newReconciler(t, gateway, attendance)
+		for i := range 3 {
+			sweepAt(t, r, ended.Add(2*MediaCredentialLifetime+time.Duration(i)*time.Minute), false)
+		}
+		if len(gateway.closed) != 1 {
+			t.Fatalf("closed %d times, want 1", len(gateway.closed))
+		}
+		if len(attendance.finalized) != 3 {
+			t.Fatalf("finalized %d times, want 3", len(attendance.finalized))
+		}
+	})
+
+	t.Run("retries a failed closing", func(t *testing.T) {
+		gateway := &recoveryGatewayStub{closeErr: errors.New("provider unavailable")}
+		r := newReconciler(t, gateway, &recoveryAttendanceStub{})
+		late := ended.Add(2 * MediaCredentialLifetime)
+		sweepAt(t, r, late, true)
+		gateway.closeErr = nil
+		sweepAt(t, r, late, false)
+		if len(gateway.closed) != 2 {
+			t.Fatalf("closed %d times, want 2", len(gateway.closed))
+		}
+	})
 }

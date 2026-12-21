@@ -1,6 +1,9 @@
 package sessions
 
-import "context"
+import (
+	"context"
+	"time"
+)
 
 // MediaGrants carries the audio-only connection entitlement the sessions
 // domain grants to an authorized participant. Video publishing is never
@@ -9,6 +12,10 @@ type MediaGrants struct {
 	// CanPublishAudio is true for an authorized participant's audio connection.
 	CanPublishAudio bool
 }
+
+// MediaCredentialLifetime is the one-hour maximum lifetime of every media
+// credential the backend issues (F-005 spec, constitution §IV).
+const MediaCredentialLifetime = time.Hour
 
 // SessionMediaGateway is the provider-neutral audio media boundary owned by
 // the sessions package (FR-019, ADR-015). Only the LiveKit adapter under

@@ -18,6 +18,10 @@ const (
 	RecoveryCandidateLimit = 25
 	// RecoveryProviderTimeout bounds one provider operation in the worker.
 	RecoveryProviderTimeout = 3 * time.Second
+	// roomReopenWindow is how long after its session ended a room may come back:
+	// a credential issued just before the ending still opens it. The margin
+	// covers clock differences with the provider.
+	roomReopenWindow = MediaCredentialLifetime + 5*time.Minute
 	// maxRecoveryPages bounds one keyset walk so a persistently failing page
 	// cannot spin the worker forever.
 	maxRecoveryPages = 100
@@ -64,6 +68,9 @@ type Reconciler struct {
 	attendance attendanceRecovery
 	settler    activeSessionSettler
 	phases     map[SessionStatus]*recoveryPhase
+	// closedRooms holds the IDs of ended sessions whose room needs no further
+	// closing. It is only a shortcut: after a restart each is closed once more.
+	closedRooms sync.Map
 }
 
 // recoveryPhase is the progress of one lifecycle state's sweep. Each state has
@@ -248,13 +255,29 @@ func (r *Reconciler) reconcileCandidate(ctx context.Context, sess Session) error
 					return fmt.Errorf("finalize recovered attendance: %w", err)
 				}
 			}
-			if current.MediaRoomRef == "" {
-				return nil
-			}
-			return r.gateway.CloseRoom(attemptCtx, current.MediaRoomRef)
+			return r.closeEndedRoom(attemptCtx, current)
 		default:
 			return nil
 		}
 	})
 	return errors.Join(settleErr, err)
+}
+
+// closeEndedRoom closes the room of an ended session until nobody can reopen
+// it, then once more, and leaves it alone afterwards.
+func (r *Reconciler) closeEndedRoom(ctx context.Context, ended Session) error {
+	if ended.MediaRoomRef == "" {
+		return nil
+	}
+	if _, closed := r.closedRooms.Load(ended.ID); closed {
+		return nil
+	}
+	isFinal := ended.ActualEnd != nil && r.clock().Sub(*ended.ActualEnd) > roomReopenWindow
+	if err := r.gateway.CloseRoom(ctx, ended.MediaRoomRef); err != nil {
+		return err
+	}
+	if isFinal {
+		r.closedRooms.Store(ended.ID, struct{}{})
+	}
+	return nil
 }

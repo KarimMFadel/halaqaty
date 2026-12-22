@@ -416,8 +416,7 @@ func TestAttendanceRepository_ReadScopesAndArchivedHistory(t *testing.T) {
 // TestCorrectAttendance_SharesTheCircleLock keeps corrections compatible with
 // queue completion, which references the circle while it holds the session lock.
 func TestCorrectAttendance_SharesTheCircleLock(t *testing.T) {
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
+	ctx := context.Background()
 	pool := newAttendancePool(t)
 	teacher := attendanceUser(t, pool, "lock-teacher")
 	student := attendanceUser(t, pool, "lock-student")
@@ -444,7 +443,12 @@ func TestCorrectAttendance_SharesTheCircleLock(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, err := NewCorrectionService(repo).Correct(ctx, CorrectionCommand{
+	// Only the correction is bounded: a correction that waited on the circle
+	// lock would otherwise hang. Setup, which applies every migration, must stay
+	// outside this budget, or a slow database fails the test before it starts.
+	correctionCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	if _, err := NewCorrectionService(repo).Correct(correctionCtx, CorrectionCommand{
 		ActorID: teacher, SessionID: session.ID, UserID: student,
 		IdempotencyKey: "shared-circle-lock", Status: StatusExcused, Reason: "Excused",
 	}); err != nil {

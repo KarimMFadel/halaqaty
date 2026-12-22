@@ -70,14 +70,17 @@ const (
 	ErrorMessageRBACHandlerNotConfigured         = "rbac handler not configured"
 	ErrorMessageCircleDescriptionInvalid         = "description must be at most 500 characters"
 	ErrorMessageCircleRulesInvalid               = "rules must be at most 1000 characters"
-	ErrorMessageCircleCapacityInvalid            = "max_capacity must be between 2 and 200"
+	ErrorMessageCircleCapacityInvalid            = "max_capacity must be between 2 and 30"
 	ErrorMessageCircleGenderInvalid              = "gender_restriction must be one of: male, female, mixed, unspecified"
 	ErrorMessageCircleLanguageInvalid            = "language must be at most 10 characters"
 	ErrorMessageCircleGradingInvalid             = "grading_policy must be one of: required, optional"
 	ErrorMessageCircleArchived                   = "circle is archived"
 	ErrorMessageCircleSessionActive              = "end the active session before archiving the circle"
+	ErrorMessageCircleLastTeacher                = "invite another teacher and wait until they accept, or archive the circle, before leaving"
+	ErrorMessageCircleOwnerLeave                 = "transfer ownership or archive the circle before leaving"
+	ErrorMessageCircleOwnerProtected             = "the circle owner cannot be demoted or removed; the owner transfers ownership or archives the circle"
 	ErrorMessageCircleFull                       = "circle has reached its maximum capacity"
-	ErrorMessageCircleLimit                      = "user has reached the maximum of 5 circles"
+	ErrorMessageCircleLimit                      = "user has reached the maximum of 10 circles"
 	ErrorMessageUserSearchQueryInvalid           = "q must be between 2 and 100 characters"
 	ErrorMessageCirclePrivate                    = "circle is private"
 	ErrorMessageCircleIDInvalid                  = "circle_id must be a valid UUID"
@@ -164,6 +167,12 @@ const (
 	ErrorMessageProgressOutcomeInvalid        = "outcome must be memorized, needs_revision, or deferred"
 	ErrorMessageProgressIdempotencyKeyInvalid = "Idempotency-Key header is required and must be at most 128 characters"
 	ErrorMessageProgressIdempotencyConflict   = "idempotency key was already used for a different assessment"
+
+	// Attendance messages (F-006). User-safe: they never say whether the
+	// session or the member exists in another circle.
+	ErrorMessageAttendanceNotFound            = "attendance record not found"
+	ErrorMessageAttendanceNotFinal            = "attendance is not final yet; try again after the session ends"
+	ErrorMessageAttendanceIdempotencyConflict = "idempotency key was already used for a different correction"
 
 	// Excuse messages (F-007). User-safe: no reason, name, or identifier
 	// appears in these strings.

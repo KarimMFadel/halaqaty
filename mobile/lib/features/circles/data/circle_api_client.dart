@@ -21,7 +21,7 @@ class CreateCircleRequest {
     required this.name,
     this.description,
     this.rules,
-    this.maxCapacity = 50,
+    this.maxCapacity = circleMaxCapacity,
     this.isPrivate = false,
     this.genderRestriction = 'unspecified',
     this.language = 'ar',
@@ -50,6 +50,44 @@ class CreateCircleRequest {
       };
 }
 
+/// Default and largest student capacity of a circle (FR-002).
+const circleMaxCapacity = 30;
+
+/// Smallest student capacity of a circle.
+const circleMinCapacity = 2;
+
+/// The full set of editable circle details sent to `PUT /circles/{id}`.
+/// A null description or rules clears the stored value.
+class UpdateCircleRequest {
+  const UpdateCircleRequest({
+    required this.name,
+    required this.description,
+    required this.rules,
+    required this.maxCapacity,
+    required this.isPrivate,
+    required this.genderRestriction,
+    required this.language,
+  });
+
+  final String name;
+  final String? description;
+  final String? rules;
+  final int maxCapacity;
+  final bool isPrivate;
+  final String genderRestriction;
+  final String language;
+
+  Map<String, dynamic> toJson() => {
+        'name': name,
+        'description': description,
+        'rules': rules,
+        'max_capacity': maxCapacity,
+        'is_private': isPrivate,
+        'gender_restriction': genderRestriction,
+        'language': language,
+      };
+}
+
 class CircleResponse {
   const CircleResponse({
     required this.id,
@@ -58,7 +96,7 @@ class CircleResponse {
     required this.inviteLink,
     this.description,
     this.rules,
-    this.maxCapacity = 50,
+    this.maxCapacity = circleMaxCapacity,
     this.isPrivate = false,
     this.genderRestriction = 'unspecified',
     this.language = 'ar',
@@ -86,7 +124,7 @@ class CircleResponse {
         inviteLink: json['invite_link'] as String,
         description: json['description'] as String?,
         rules: json['rules'] as String?,
-        maxCapacity: json['max_capacity'] as int? ?? 50,
+        maxCapacity: json['max_capacity'] as int? ?? circleMaxCapacity,
         isPrivate: json['is_private'] as bool? ?? false,
         genderRestriction:
             json['gender_restriction'] as String? ?? 'unspecified',
@@ -546,6 +584,30 @@ class CircleApiClient {
     );
     return CircleInviteResponse.fromJson(response.data!);
   }
+
+  Future<CircleResponse> updateCircle({
+    required String firebaseIdToken,
+    required String sessionId,
+    required String circleId,
+    required UpdateCircleRequest request,
+  }) async {
+    final response = await _dio.put<Map<String, dynamic>>(
+      '/circles/$circleId',
+      data: request.toJson(),
+      options: Options(headers: _authHeaders(firebaseIdToken, sessionId)),
+    );
+    return CircleResponse.fromJson(response.data!);
+  }
+
+  Future<void> leaveCircle({
+    required String firebaseIdToken,
+    required String sessionId,
+    required String circleId,
+  }) =>
+      _dio.post<void>(
+        '/circles/$circleId/leave',
+        options: Options(headers: _authHeaders(firebaseIdToken, sessionId)),
+      );
 
   Future<void> archiveCircle({
     required String firebaseIdToken,

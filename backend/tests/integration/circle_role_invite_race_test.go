@@ -43,9 +43,6 @@ func TestCircleRoleInviteRace_ConcurrentRoleUpdatesPreserveTeacherAndEmitOneChan
 	circle := env.createCircle(t, "creator", `{"name":"Concurrent Role Updates"}`)
 	acceptCircleTeacher(t, env, circle.ID, "creator", "teacher_a")
 	acceptCircleTeacher(t, env, circle.ID, "creator", "teacher_b")
-	if _, err := env.svc.AssignRole(context.Background(), env.userIDs["teacher_a"], circle.ID, env.userIDs["creator"], rbac.RoleSupervisor); err != nil {
-		t.Fatalf("handoff creator to supervisor: %v", err)
-	}
 	svc := rbac.NewService(env.repo, audit)
 
 	results := make(chan error, 2)
@@ -61,23 +58,18 @@ func TestCircleRoleInviteRace_ConcurrentRoleUpdatesPreserveTeacherAndEmitOneChan
 	wg.Wait()
 	close(results)
 
-	successes := 0
-	finalTeacherRejections := 0
+	// The owner stays a teacher (OQ-006), so both demotions succeed and each
+	// emits exactly one role-change event.
 	for err := range results {
-		switch {
-		case err == nil:
-			successes++
-		case errors.Is(err, rbac.ErrFinalTeacher):
-			finalTeacherRejections++
-		default:
+		if err != nil {
 			t.Fatalf("concurrent role update: %v", err)
 		}
 	}
-	if successes != 1 || finalTeacherRejections != 1 {
-		t.Fatalf("concurrent role updates: successes=%d final_teacher_rejections=%d, want one each", successes, finalTeacherRejections)
+	if got := audit.count(logging.ActionRoleChange); got != 2 {
+		t.Fatalf("role-change audit events: got %d want 2", got)
 	}
-	if got := audit.count(logging.ActionRoleChange); got != 1 {
-		t.Fatalf("role-change audit events: got %d want 1", got)
+	if role, err := env.repo.RoleInCircle(context.Background(), circle.ID, env.userIDs["creator"]); err != nil || role != rbac.RoleTeacher {
+		t.Fatalf("owner after concurrent updates: role=%q err=%v want teacher", role, err)
 	}
 }
 

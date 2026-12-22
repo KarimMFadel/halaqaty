@@ -347,17 +347,6 @@ func TestOwnershipTransfer_AnInvalidRequestNeverBecomesValidAgain(t *testing.T) 
 			f.Join(f.circle, f.supervisor, "supervisor")
 			return nil
 		}},
-		{"sender lost the circle and owns it again", func(f *transferFixture) error {
-			_, err := f.service.AssignRole(ctx, f.teacher, f.circle, f.owner, "supervisor")
-			return err
-		}, func(f *transferFixture) error {
-			back, err := f.service.CreateOwnershipTransfer(ctx, f.teacher, f.circle, f.owner)
-			if err != nil {
-				return err
-			}
-			_, err = f.service.AcceptOwnershipTransfer(ctx, f.owner, back.ID)
-			return err
-		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newTransferFixture(t)
@@ -596,9 +585,9 @@ func TestOwnershipTransfer_PushOnlyWhileTheRequestIsValid(t *testing.T) {
 	check(f.supervisor, false)
 }
 
-// Demoting or removing the owner hands the circle to another teacher, which is
-// an ownership change too (FR-043).
-func TestOwnershipChange_BySuccessionIsAudited(t *testing.T) {
+// Nobody can demote or remove the owner: ownership moves only by an accepted
+// transfer (OQ-006, Karim 2026-12-22), so no succession happens either.
+func TestOwnershipChange_NoSuccessionWithoutAcceptance(t *testing.T) {
 	ctx := context.Background()
 	for name, change := range map[string]func(*transferFixture) error{
 		"demoted": func(f *transferFixture) error {
@@ -609,12 +598,11 @@ func TestOwnershipChange_BySuccessionIsAudited(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := newTransferFixture(t)
-			if err := change(f); err != nil {
-				t.Fatal(err)
+			if err := change(f); !errors.Is(err, rbac.ErrOwnerProtected) {
+				t.Fatalf("change to the owner = %v, want %v", err, rbac.ErrOwnerProtected)
 			}
-			f.expectOwner(f.teacher)
-			changes := f.audit.ownershipChanges()
-			if len(changes) != 1 || changes[0].TargetUser != f.teacher || changes[0].Metadata["previous_owner_id"] != f.owner {
+			f.expectOwner(f.owner)
+			if changes := f.audit.ownershipChanges(); len(changes) != 0 {
 				t.Fatalf("ownership changes = %+v", changes)
 			}
 		})

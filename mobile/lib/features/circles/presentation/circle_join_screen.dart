@@ -138,7 +138,7 @@ String circleFailureText(CircleJoinFailure failure, bool rtl) {
       CircleJoinFailure.archived =>
         'This circle is archived and available read-only',
       CircleJoinFailure.membershipLimit =>
-        'You cannot join more than 5 circles',
+        'You cannot join more than 10 circles',
       CircleJoinFailure.privateCircle => 'This circle requires an invite link',
       CircleJoinFailure.sessionExpired => 'Please sign in again',
       CircleJoinFailure.network => 'Unable to connect. Try again',
@@ -152,7 +152,7 @@ String circleFailureText(CircleJoinFailure failure, bool rtl) {
     CircleJoinFailure.full => 'الحلقة مكتملة السعة',
     CircleJoinFailure.archived => 'هذه الحلقة مؤرشفة ومتاحة للقراءة فقط',
     CircleJoinFailure.membershipLimit =>
-      'لا يمكنك الانضمام إلى أكثر من 5 حلقات',
+      'لا يمكنك الانضمام إلى أكثر من 10 حلقات',
     CircleJoinFailure.privateCircle => 'هذه الحلقة خاصة وتتطلب رابط دعوة',
     CircleJoinFailure.sessionExpired => 'انتهت الجلسة. سجّل الدخول مرة أخرى',
     CircleJoinFailure.network => 'تعذر الاتصال. حاول مرة أخرى',

@@ -110,11 +110,14 @@ type messageResponse struct {
 	MediaURL             string                `json:"media_url,omitempty"`
 	MediaURLExpiresAt    string                `json:"media_url_expires_at,omitempty"`
 	FileName             string                `json:"file_name,omitempty"`
+	MediaType            string                `json:"media_type,omitempty"`
+	MediaSize            int64                 `json:"media_size,omitempty"`
 	VoiceDurationSeconds int                   `json:"voice_duration_seconds,omitempty"`
 	ReplyToID            string                `json:"reply_to_id,omitempty"`
 	ReplyPreview         *replyPreviewResponse `json:"reply_preview,omitempty"`
 	PinnedAt             string                `json:"pinned_at,omitempty"`
 	PinnedBy             *uuid.NullUUID        `json:"pinned_by,omitempty"`
+	DeletedAt            string                `json:"deleted_at,omitempty"`
 	ReadReceipts         []readReceiptResponse `json:"read_receipts,omitempty"`
 }
 
@@ -152,6 +155,9 @@ func newMessageResponse(msg Message) messageResponse {
 	}
 	if msg.ReplyPreview != nil {
 		response.ReplyPreview = &replyPreviewResponse{ID: msg.ReplyPreview.ID.String(), Preview: msg.ReplyPreview.Preview, Deleted: msg.ReplyPreview.Deleted}
+	}
+	if msg.DeletedAt != nil {
+		response.DeletedAt = msg.DeletedAt.UTC().Format(time.RFC3339Nano)
 	}
 	if msg.PinnedAt != nil {
 		response.PinnedAt = msg.PinnedAt.UTC().Format(time.RFC3339Nano)
@@ -206,6 +212,8 @@ func projectMessageMedia(ctx context.Context, viewerID uuid.UUID, msg Message, m
 	response.MediaURL = access.URL.String()
 	response.MediaURLExpiresAt = access.ExpiresAt.UTC().Format(time.RFC3339Nano)
 	response.FileName = access.FileName
+	response.MediaType = access.MIMEType
+	response.MediaSize = access.SizeBytes
 	response.VoiceDurationSeconds = access.VoiceDurationSeconds
 	return response, nil
 }

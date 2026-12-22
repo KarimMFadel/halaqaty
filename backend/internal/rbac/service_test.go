@@ -810,7 +810,7 @@ func TestCircleSettings_DefaultToApprovedMVPValues(t *testing.T) {
 	if len(fields) != 0 {
 		t.Fatalf("unexpected validation fields: %v", fields)
 	}
-	if settings.MaxCapacity != 50 || settings.GenderRestriction != "unspecified" || settings.Language != "ar" || settings.GradingPolicy != "required" {
+	if settings.MaxCapacity != 30 || settings.GenderRestriction != "unspecified" || settings.Language != "ar" || settings.GradingPolicy != "required" {
 		t.Fatalf("unexpected defaults: %+v", settings)
 	}
 }
@@ -820,7 +820,7 @@ func TestUpdateCircle_ExplicitNullClearsNullableFields(t *testing.T) {
 	store := newStubStore()
 	store.circles[unitCircleID] = Circle{
 		ID: unitCircleID, Name: "Circle", Description: &description, Rules: &rules,
-		MaxCapacity: 50, GenderRestriction: "unspecified", Language: "ar", GradingPolicy: "required",
+		MaxCapacity: 30, GenderRestriction: "unspecified", Language: "ar", GradingPolicy: "required",
 	}
 	store.members[unitCircleID] = map[string]string{unitCreatorID: RoleTeacher}
 	var request UpdateCircleRequest

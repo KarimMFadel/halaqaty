@@ -45,6 +45,7 @@ The `store-compliance` role owns it (brief: `.github/agents/store-compliance.age
 | SP-008 | Privacy policy | Open | Required by both stores before submission; can now be written |
 | SP-009 | Kept teacher name (isnad) | Decided 2026-12-22 | Kept only on explicit choice, disclosed, removable on request (OQ-071) |
 | SP-010 | Children: Families, Kids Category, age rating | Decided 2026-12-22 | 13 and over for now; sign-up asks the birth year (OQ-069) |
+| SP-011 | Any member shares a link that joins at once | Open | Build join approval (F-002 T099, ADR-039) before store submission |
 
 ---
 
@@ -244,6 +245,20 @@ The `store-compliance` role owns it (brief: `.github/agents/store-compliance.age
 **Input needed.** Karim: minimum age and legal advice (COPPA, GDPR, Egypt). Architect: SDK data flows and whether an age screen is needed. UX: age question wording if one is added.
 
 **Status.** Decided 2026-12-22. Karim: "13 وفوق دلوقتي" (13 and over for now), after being told that letting under-13s in "with a parent's help" would still bring in the Families policy and children's-privacy laws. Option 1 applies: Google target audience 13+, not in the Apple Kids Category, no child-oriented listing art, "13 and over" in the terms, listing and privacy policy. Younger children come later through a parent-managed account, which will reopen this question. Recorded as OQ-069. On 2026-12-22 Karim chose to ask for and store the birth year rather than a checkbox: "هنعدل قاعدة البيانات ونضيف فيها سنة الميلاد ونحفظها". Under 13 is refused with a gentle message that the app is for 13 and over for now. Still to do: the F-001 spec change, an ADR for the new column, the migration, API and app (F-001 T150).
+
+---
+
+## SP-011: A shared circle link joins at once
+
+**Question.** Since F-002 T097 any member can share the circle link, and the link joins at once. Can a stranger who gets the link enter a circle of students, some of them 13 to 17, without anyone accepting them?
+
+**Halaqaty today.** Yes. Karim approved approval-based joining (OQ-070) and ADR-039 is accepted, but it is not built: every circle is open. Named invitations and private circles are unchanged.
+
+**Why it matters for the stores.** Both stores ask apps with chat and live audio to limit unwanted contact, and SP-010 sets the audience at 13 and over, so minors are expected. A link that anyone can forward lets an unknown adult join a circle and its chat. Can't verify that reviewers would reject it; it is a risk, not a rule found.
+
+**Recommendation.** Treat F-002 T099 (join approval, ADR-039) as a release gate: build it before store submission, so a teacher can require approval in circles with younger students.
+
+**Status.** Open. Release gate before store submission; T099 waits to be built.
 
 ---
 

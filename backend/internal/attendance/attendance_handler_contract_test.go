@@ -3,6 +3,7 @@ package attendance
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -56,13 +57,16 @@ func TestAttendanceHandler_CorrectionContractValidationAndSafeErrors(t *testing.
 		key  string
 		err  error
 		want int
+		// message is the readable error.message expected; empty skips the check.
+		message string
 	}{
 		{name: "invalid session id", path: "/api/v1/sessions/not-a-uuid/attendance/" + contractAttendanceUserID, body: `{"status":"present","reason":"valid"}`, key: "retry-1", want: http.StatusBadRequest},
 		{name: "missing idempotency key", path: "/api/v1/sessions/" + contractAttendanceSessionID + "/attendance/" + contractAttendanceUserID, body: `{"status":"present","reason":"valid"}`, want: http.StatusBadRequest},
 		{name: "invalid JSON", path: "/api/v1/sessions/" + contractAttendanceSessionID + "/attendance/" + contractAttendanceUserID, body: `{`, key: "retry-1", want: http.StatusBadRequest},
 		{name: "forbidden current role", path: "/api/v1/sessions/" + contractAttendanceSessionID + "/attendance/" + contractAttendanceUserID, body: `{"status":"present","reason":"valid"}`, key: "retry-1", err: ErrAttendanceForbidden, want: http.StatusForbidden},
-		{name: "cross-circle or missing record is concealed", path: "/api/v1/sessions/" + contractAttendanceSessionID + "/attendance/" + contractAttendanceUserID, body: `{"status":"present","reason":"valid"}`, key: "retry-1", err: ErrAttendanceNotFound, want: http.StatusNotFound},
-		{name: "duplicate key with changed body conflicts", path: "/api/v1/sessions/" + contractAttendanceSessionID + "/attendance/" + contractAttendanceUserID, body: `{"status":"present","reason":"valid"}`, key: "retry-1", err: ErrCorrectionReplay, want: http.StatusConflict},
+		{name: "cross-circle or missing record is concealed", path: "/api/v1/sessions/" + contractAttendanceSessionID + "/attendance/" + contractAttendanceUserID, body: `{"status":"present","reason":"valid"}`, key: "retry-1", err: ErrAttendanceNotFound, want: http.StatusNotFound, message: httpconst.ErrorMessageAttendanceNotFound},
+		{name: "duplicate key with changed body conflicts", path: "/api/v1/sessions/" + contractAttendanceSessionID + "/attendance/" + contractAttendanceUserID, body: `{"status":"present","reason":"valid"}`, key: "retry-1", err: ErrCorrectionReplay, want: http.StatusConflict, message: httpconst.ErrorMessageAttendanceIdempotencyConflict},
+		{name: "record not final yet conflicts", path: "/api/v1/sessions/" + contractAttendanceSessionID + "/attendance/" + contractAttendanceUserID, body: `{"status":"present","reason":"valid"}`, key: "retry-1", err: ErrAttendanceNotComplete, want: http.StatusConflict, message: httpconst.ErrorMessageAttendanceNotFinal},
 		{name: "invalid correction is rejected", path: "/api/v1/sessions/" + contractAttendanceSessionID + "/attendance/" + contractAttendanceUserID, body: `{"status":"present","reason":"valid"}`, key: "retry-1", err: ErrInvalidCorrection, want: http.StatusUnprocessableEntity},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -79,6 +83,16 @@ func TestAttendanceHandler_CorrectionContractValidationAndSafeErrors(t *testing.
 			}
 			if tc.err != nil && strings.Contains(recorder.Body.String(), tc.err.Error()) {
 				t.Fatalf("response leaked internal error: %s", recorder.Body.String())
+			}
+			if tc.message != "" {
+				var envelope struct {
+					Error struct {
+						Message string `json:"message"`
+					} `json:"error"`
+				}
+				if err := json.Unmarshal(recorder.Body.Bytes(), &envelope); err != nil || envelope.Error.Message != tc.message {
+					t.Fatalf("error.message = %q (decode err %v), want %q", envelope.Error.Message, err, tc.message)
+				}
 			}
 		})
 	}

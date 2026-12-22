@@ -140,6 +140,32 @@ void main() {
     expect(apiClient.submittedRequest?.isPrivate, isTrue);
   });
 
+  testWidgets('capacity starts at 30 and refuses 31 (FR-002)', (tester) async {
+    final apiClient = _StubCircleApiClient();
+    final controller = _controller(apiClient);
+    await tester.pumpWidget(_buildScreen(controller));
+
+    final capacity = find.byKey(const Key('createCircleCapacityField'));
+    expect(
+      tester
+          .widget<EditableText>(find.descendant(
+              of: capacity, matching: find.byType(EditableText)))
+          .controller
+          .text,
+      '30',
+    );
+    await tester.enterText(
+        find.byKey(const Key('createCircleNameField')), 'Circle');
+    await tester.enterText(capacity, '31');
+    await _tapVisible(
+      tester,
+      find.byKey(const Key('createCircleSubmitButton')),
+    );
+
+    expect(find.text('السعة بين 2 و30'), findsOneWidget);
+    expect(apiClient.submitCalled, isFalse);
+  });
+
   testWidgets('blocks invalid capacity before submission', (tester) async {
     final apiClient = _StubCircleApiClient();
     final controller = _controller(apiClient);
@@ -156,7 +182,7 @@ void main() {
       find.byKey(const Key('createCircleSubmitButton')),
     );
 
-    expect(find.text('السعة بين 2 و200'), findsOneWidget);
+    expect(find.text('السعة بين 2 و30'), findsOneWidget);
     expect(apiClient.submitCalled, isFalse);
   });
 

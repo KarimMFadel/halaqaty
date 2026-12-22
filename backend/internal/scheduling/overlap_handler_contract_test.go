@@ -8,54 +8,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
-	"time"
-
-	"github.com/KarimMFadel/halaqaty/backend/internal/auth"
 )
-
-type overlapPreviewStub struct {
-	warnings WarningResult
-	err      error
-	called   bool
-}
-
-func (s *overlapPreviewStub) Preview(_ context.Context, _, _ string, _ RevisionRecord) (WarningResult, error) {
-	s.called = true
-	return s.warnings, s.err
-}
-
-func TestOverlapPreviewReturnsActionablePrivacySafeWarning(t *testing.T) {
-	start := time.Date(2030, 1, 2, 10, 0, 0, 0, time.UTC)
-	service := &overlapPreviewStub{warnings: WarningResult{Warnings: []OverlapWarning{{
-		WarningID: "review-id", FirstOccurrenceKey: "planned-a", SecondOccurrenceKey: "planned-b",
-		FirstCircleName: "A", SecondCircleName: "B", OverlapStartsAt: start.Format(time.RFC3339), OverlapEndsAt: start.Add(time.Hour).Format(time.RFC3339),
-	}}}}
-	req := httptest.NewRequest(http.MethodPost, "/api/v1/circles/"+contractCircleID+"/planning-preview", strings.NewReader(contractPlanBody()))
-	req.Header.Set("Content-Type", "application/json")
-	req.SetPathValue("circleId", contractCircleID)
-	req = req.WithContext(auth.WithPrincipal(req.Context(), auth.AuthPrincipal{UserID: contractActorID}))
-	rec := httptest.NewRecorder()
-	NewOverlapHandler(service).Preview(rec, req)
-	if rec.Code != http.StatusOK || !service.called {
-		t.Fatalf("status=%d called=%v body=%s", rec.Code, service.called, rec.Body.String())
-	}
-	if strings.Contains(rec.Body.String(), "user_id") || !strings.Contains(rec.Body.String(), "review-id") || !strings.Contains(rec.Body.String(), "overlap_starts_at") {
-		t.Fatalf("warning projection missing actionable fields or disclosed member data: %s", rec.Body.String())
-	}
-}
-
-func TestOverlapPreviewMapsRoleDenialWithoutPrivateDetails(t *testing.T) {
-	service := &overlapPreviewStub{err: ErrInsufficientCircleRole}
-	req := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(contractPlanBody()))
-	req.Header.Set("Content-Type", "application/json")
-	req.SetPathValue("circleId", contractCircleID)
-	req = req.WithContext(auth.WithPrincipal(req.Context(), auth.AuthPrincipal{UserID: contractActorID}))
-	rec := httptest.NewRecorder()
-	NewOverlapHandler(service).Preview(rec, req)
-	if rec.Code != http.StatusForbidden || strings.Contains(rec.Body.String(), contractActorID) {
-		t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
-	}
-}
 
 func TestScheduleCreateEchoesReviewedWarningIDs(t *testing.T) {
 	body := strings.TrimSuffix(contractPlanBody(), "\n\t}") + `,

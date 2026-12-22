@@ -572,6 +572,42 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
 
+  /circles/{circleId}/leave:
+    parameters:
+      - $ref: '#/components/parameters/CircleId'
+    post:
+      operationId: leaveCircle
+      description: |
+        Leave the circle as the caller, in any role (OQ-067). The membership ends; recitation, attendance
+        and staff-period history is kept, and the person may join again later. The circle's owner cannot
+        leave: ownership moves only when another teacher or supervisor accepts a transfer, or the owner
+        archives the circle (OQ-006); nothing is transferred automatically. Another teacher cannot leave
+        when no other active teacher would remain.
+      tags: [Circles]
+      summary: Leave a circle
+      responses:
+        '204':
+          description: The caller is no longer a member
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: |
+            The circle is archived (ERR_CONFLICT); the caller owns the circle (ERR_CIRCLE_OWNER_LEAVE) and
+            must first have the circle transferred (accepted) or archive it; or the caller is the last active
+            teacher (ERR_CIRCLE_LAST_TEACHER).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
   /circles/{circleId}/join:
     parameters:
       - $ref: '#/components/parameters/CircleId'
@@ -594,7 +630,7 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          description: Circle is private, full, archived, or already joined
+          description: Circle is private, full, archived, or already joined, or the ten-circle limit is reached
           content:
             application/json:
               schema:
@@ -809,6 +845,8 @@ paths:
       responses:
         '204':
           description: Member removed
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -816,7 +854,13 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          $ref: '#/components/responses/Conflict'
+          description: |
+            The circle is archived (ERR_CONFLICT), or the target is the
+            circle's owner (ERR_CIRCLE_OWNER_PROTECTED): ownership moves only by an accepted transfer (OQ-006).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
 
   /circles/{circleId}/members/{userId}/role:
     parameters:
@@ -833,7 +877,8 @@ paths:
         An active teacher or supervisor may update another active member to student,
         or supervisor. Assigning teacher requires a named invitation accepted by the
         target. The actor cannot change their own role, this endpoint cannot leave
-        the circle without a teacher, and it never changes a role in another circle.
+        the circle without a teacher, it never changes the circle owner's role (OQ-006),
+        and it never changes a role in another circle.
       tags: [Circles]
       summary: Manage another circle member's role (teacher or supervisor)
       requestBody:
@@ -845,6 +890,8 @@ paths:
       responses:
         '200':
           description: Role updated
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -852,7 +899,13 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          $ref: '#/components/responses/Conflict'
+          description: |
+            The circle is archived or teacher needs an invitation
+            (ERR_CONFLICT); or the target is the circle's owner (ERR_CIRCLE_OWNER_PROTECTED).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
 
   /circles/{circleId}/invitations:
     parameters:
@@ -1026,7 +1079,7 @@ paths:
         '404':
           description: Invite code not found or expired
         '409':
-          description: Circle is full or archived, the user is already a member, or the five-circle limit is reached
+          description: Circle is full or archived, the user is already a member, or the ten-circle limit is reached
           content:
             application/json:
               schema:
@@ -2233,34 +2286,6 @@ paths:
         '500': { $ref: '#/components/responses/InternalServerError' }
 
   # ── Schedules (F-006) ──
-  /circles/{circleId}/planning-preview:
-    post:
-      operationId: previewCirclePlan
-      summary: Preview authorized overlap warnings before a scheduling write
-      description: Evaluates only commitments visible to the acting teacher or supervisor; does not save.
-      tags: [Schedules]
-      parameters:
-        - $ref: '#/components/parameters/CircleId'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/PlanInput'
-      responses:
-        '200':
-          description: Preview of the first 31 local days or finite selected dates; later windows are evaluated when viewed
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/WarningResult'
-        '400': { $ref: '#/components/responses/BadRequest' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/NotFound' }
-        '422': { $ref: '#/components/responses/UnprocessableEntity' }
-        '429': { $ref: '#/components/responses/TooManyRequests' }
-        '500': { $ref: '#/components/responses/InternalServerError' }
   /circles/{circleId}/schedules:
     get:
       operationId: listCircleSchedules
@@ -2539,7 +2564,7 @@ paths:
     patch:
       operationId: correctSessionAttendance
       summary: Audited correction of one student's completed attendance
-      description: Current circle teachers and supervisors only, and never on their own attendance. Adds an append-only correction without changing F-005 presence.
+      description: Current circle teachers and supervisors only, and never on their own attendance. Adds an append-only correction without changing F-005 presence. Returns 404 when the record is missing or outside the caller's circles, and 409 when attendance is not final yet or the Idempotency-Key was used for a different correction.
       tags: [Schedules]
       parameters:
         - $ref: '#/components/parameters/SessionId'
@@ -4103,9 +4128,10 @@ components:
           nullable: true
         max_capacity:
           type: integer
+          description: Largest number of students. Default and maximum are 30 (FR-002).
           minimum: 2
-          maximum: 200
-          default: 50
+          maximum: 30
+          default: 30
         is_private:
           type: boolean
           default: false
@@ -4150,8 +4176,9 @@ components:
           nullable: true
         max_capacity:
           type: integer
+          description: Largest number of students, at most 30 (FR-002).
           minimum: 2
-          maximum: 200
+          maximum: 30
         is_private:
           type: boolean
         gender_restriction:

@@ -110,9 +110,11 @@ func writeAttendanceError(w http.ResponseWriter, r *http.Request, err error) {
 	case errors.Is(err, ErrAttendanceForbidden), errors.Is(err, ErrAttendanceArchived):
 		phttp.WriteError(w, httpconst.ErrorCodeForbidden, httpconst.ErrorMessageForbidden, http.StatusForbidden)
 	case errors.Is(err, ErrAttendanceNotFound):
-		phttp.WriteError(w, httpconst.ErrorCodeNotFound, httpconst.ErrorCodeNotFound, http.StatusNotFound)
-	case errors.Is(err, ErrAttendanceNotComplete), errors.Is(err, ErrCorrectionReplay):
-		phttp.WriteError(w, httpconst.ErrorCodeConflict, httpconst.ErrorCodeConflict, http.StatusConflict)
+		phttp.WriteError(w, httpconst.ErrorCodeNotFound, httpconst.ErrorMessageAttendanceNotFound, http.StatusNotFound)
+	case errors.Is(err, ErrAttendanceNotComplete):
+		phttp.WriteError(w, httpconst.ErrorCodeConflict, httpconst.ErrorMessageAttendanceNotFinal, http.StatusConflict)
+	case errors.Is(err, ErrCorrectionReplay):
+		phttp.WriteError(w, httpconst.ErrorCodeConflict, httpconst.ErrorMessageAttendanceIdempotencyConflict, http.StatusConflict)
 	case errors.Is(err, ErrInvalidCorrection):
 		phttp.WriteJSON(w, http.StatusUnprocessableEntity, phttp.ErrorEnvelope{Error: phttp.ErrorBody{
 			Code: httpconst.ErrorCodeValidationFailed, Message: httpconst.ErrorMessageValidationFailed,

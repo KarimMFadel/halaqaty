@@ -115,6 +115,8 @@ type MediaAccess struct {
 	URL                  *url.URL
 	ExpiresAt            time.Time
 	FileName             string
+	MIMEType             string
+	SizeBytes            int64
 	VoiceDurationSeconds int
 }
 
@@ -637,7 +639,8 @@ func (s *UploadService) RenewMediaURL(ctx context.Context, viewerID, messageID u
 		return fail(fmt.Errorf("presign chat media url: %w", err))
 	}
 	s.metrics.RecordLatencyOutcome(metrics.ChatOperationUpload, metrics.ChatOutcomeAccepted, time.Since(start))
-	access := MediaAccess{URL: signed, ExpiresAt: s.now().Add(MediaURLTTL), FileName: sanitizeFileName(upload.OriginalFileName)}
+	access := MediaAccess{URL: signed, ExpiresAt: s.now().Add(MediaURLTTL), FileName: sanitizeFileName(upload.OriginalFileName),
+		MIMEType: upload.MIMEType, SizeBytes: upload.SizeBytes}
 	if msg.Type == MessageTypeVoice {
 		access.VoiceDurationSeconds = upload.DurationSeconds
 	}

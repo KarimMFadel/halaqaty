@@ -272,7 +272,9 @@ func TestCreateCircle_WaitsForAccountClosureAndDoesNotCreateOrphan(t *testing.T)
 	}
 }
 
-func TestAssignRole_ClosedReplacementCannotBecomePrimaryTeacher(t *testing.T) {
+// The owner cannot be demoted (OQ-006); the call still waits for an in-flight
+// closure of another teacher before it answers.
+func TestAssignRole_OwnerDemotionWaitsForClosureAndIsRefused(t *testing.T) {
 	repo := newIntegrationRepository(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
@@ -304,8 +306,8 @@ func TestAssignRole_ClosedReplacementCannotBecomePrimaryTeacher(t *testing.T) {
 	if err := tx.Commit(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if err := <-result; !errors.Is(err, ErrFinalTeacher) {
-		t.Fatalf("role change with closed replacement = %v, want final teacher", err)
+	if err := <-result; !errors.Is(err, ErrOwnerProtected) {
+		t.Fatalf("owner demotion = %v, want ErrOwnerProtected", err)
 	}
 	var owner string
 	if err := repo.pool.QueryRow(ctx, `SELECT teacher_id::text FROM circles WHERE id = $1::uuid`, circleID).Scan(&owner); err != nil {
@@ -659,13 +661,13 @@ func TestRepository_UpdateCircle_PersistsSettings(t *testing.T) {
 	rules := "mutual respect"
 
 	updated, err := repo.UpdateCircle(ctx, circle, "Renamed Circle", CircleSettings{
-		Description: &description, Rules: &rules, MaxCapacity: 40, IsPrivate: true,
+		Description: &description, Rules: &rules, MaxCapacity: 25, IsPrivate: true,
 		GenderRestriction: "female", Language: "en", GradingPolicy: "optional",
 	})
 	if err != nil {
 		t.Fatalf("UpdateCircle: %v", err)
 	}
-	if updated.Name != "Renamed Circle" || updated.MaxCapacity != 40 || !updated.IsPrivate ||
+	if updated.Name != "Renamed Circle" || updated.MaxCapacity != 25 || !updated.IsPrivate ||
 		updated.GenderRestriction != "female" || updated.Language != "en" || updated.GradingPolicy != "optional" {
 		t.Fatalf("returned projection not updated: %+v", updated)
 	}
@@ -680,7 +682,7 @@ func TestRepository_UpdateCircle_PersistsSettings(t *testing.T) {
 	if err != nil {
 		t.Fatalf("FindCircleByID: %v", err)
 	}
-	if reread.Name != "Renamed Circle" || reread.MaxCapacity != 40 || !reread.IsPrivate {
+	if reread.Name != "Renamed Circle" || reread.MaxCapacity != 25 || !reread.IsPrivate {
 		t.Fatalf("settings not persisted: %+v", reread)
 	}
 }

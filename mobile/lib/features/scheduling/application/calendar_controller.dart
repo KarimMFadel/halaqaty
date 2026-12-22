@@ -110,6 +110,9 @@ class CalendarController extends StateNotifier<CalendarState> {
   /// Today in the viewer's own time zone.
   DateTime get today => calendarTimeInZone(_now(), timezone);
 
+  /// The current instant; tests inject it.
+  DateTime now() => _now();
+
   DateTime _currentMonth() {
     final localNow = today;
     return DateTime(localNow.year, localNow.month);
@@ -212,26 +215,67 @@ class OneOffController extends StateNotifier<OneOffState> {
   static int _keyCounter = 0;
 
   Future<bool> create(SchedulePlanInput plan,
-      {bool confirmOverlaps = false,
-      List<String> confirmedWarningIDs = const []}) async {
+          {bool confirmOverlaps = false,
+          List<String> confirmedWarningIDs = const []}) =>
+      _save(
+        jsonEncode(plan.toJson()),
+        (credentials, key) => _api.createOneOff(
+          token: credentials.token,
+          sessionId: credentials.sessionId,
+          circleId: circleId,
+          plan: plan,
+          idempotencyKey: key,
+          confirmOverlaps: confirmOverlaps,
+          confirmedWarningIDs: confirmedWarningIDs,
+        ),
+      );
+
+  /// Replaces the plan of the unstarted one-off [item].
+  Future<bool> change(CalendarItem item, SchedulePlanInput plan,
+          {bool confirmOverlaps = false,
+          List<String> confirmedWarningIDs = const []}) =>
+      _save(
+        jsonEncode({'change': item.sessionId, 'plan': plan.toJson()}),
+        (credentials, key) => _api.changeOneOff(
+          token: credentials.token,
+          sessionId: credentials.sessionId,
+          plannedSessionId: item.sessionId!,
+          expectedVersion: item.version!,
+          idempotencyKey: key,
+          plan: plan,
+          confirmOverlaps: confirmOverlaps,
+          confirmedWarningIDs: confirmedWarningIDs,
+        ),
+      );
+
+  /// Cancels the unstarted one-off [item].
+  Future<bool> cancel(CalendarItem item) => _save(
+        jsonEncode({'cancel': item.sessionId}),
+        (credentials, key) => _api.changeOneOff(
+          token: credentials.token,
+          sessionId: credentials.sessionId,
+          plannedSessionId: item.sessionId!,
+          expectedVersion: item.version!,
+          idempotencyKey: key,
+          cancelled: true,
+        ),
+      );
+
+  /// Sends one write, reusing its idempotency key while the same [payload]
+  /// is retried.
+  Future<bool> _save(
+    String payload,
+    Future<CalendarItem> Function(CalendarCredentials, String key) send,
+  ) async {
     state = const OneOffState(isSaving: true);
     try {
       final credentials = await _credentials();
-      final payload = jsonEncode(plan.toJson());
       if (_pendingPayload != payload) {
         _pendingPayload = payload;
         _pendingKey =
             'one-off-${DateTime.now().toUtc().microsecondsSinceEpoch}-${++_keyCounter}';
       }
-      await _api.createOneOff(
-        token: credentials.token,
-        sessionId: credentials.sessionId,
-        circleId: circleId,
-        plan: plan,
-        idempotencyKey: _pendingKey!,
-        confirmOverlaps: confirmOverlaps,
-        confirmedWarningIDs: confirmedWarningIDs,
-      );
+      await send(credentials, _pendingKey!);
       _pendingPayload = null;
       _pendingKey = null;
       state = const OneOffState();

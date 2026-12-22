@@ -25,6 +25,7 @@ import 'package:halaqaty_mobile/features/sessions/presentation/session_room_scre
 import 'package:halaqaty_mobile/features/sessions/presentation/session_ui_labels.dart';
 
 import '../../helpers/fake_session_media.dart';
+import '../../helpers/fake_session_room.dart' show outlastRealtimeRetries;
 import '../../helpers/floating_menu.dart';
 import '../../helpers/small_phone.dart';
 import '../progress/progress_test_app.dart';
@@ -155,6 +156,34 @@ void main() {
     expect(find.text('acceptable'), findsNothing);
     expect(find.text('needs_review'), findsNothing);
     expect(find.text('not_assessed'), findsNothing);
+  });
+
+  testWidgets(
+      'F-020 T043: queue actions are off while the connection is lost, and '
+      'back when it returns (FR-019)', (tester) async {
+    final fixture = await _pumpManagerRoom(tester);
+    addTearDown(fixture.queue.dispose);
+    await tester.pumpAndSettle();
+    bool canAct() =>
+        tester
+            .widget<FilledButton>(find.byKey(const Key('queueNextStep')))
+            .onPressed !=
+        null;
+    expect(canAct(), isTrue);
+
+    await fixture.realtime.drop(offline: true);
+    await tester.pump();
+    expect(find.text('Reconnecting to queue...'), findsOneWidget);
+    expect(canAct(), isFalse);
+
+    await outlastRealtimeRetries(tester);
+    expect(find.text('Unable to update queue'), findsOneWidget);
+    expect(canAct(), isFalse);
+
+    fixture.realtime.offline = false;
+    await tester.tap(find.byKey(const Key('sessionRoomRetry')));
+    await tester.pumpAndSettle();
+    expect(canAct(), isTrue);
   });
 
   testWidgets('manager can review queue policy and cancel without changing it',
@@ -1595,10 +1624,19 @@ class _NoopMediaSession implements MediaSession {
 }
 
 class _EmptyRealtimeClient implements RealtimeSessionClient {
-  final StreamController<RealtimeSessionEvent> _events =
+  StreamController<RealtimeSessionEvent> _events =
       StreamController<RealtimeSessionEvent>.broadcast();
 
+  /// While true, every new connection closes at once.
+  bool offline = false;
+
   void emit(RealtimeSessionEvent event) => _events.add(event);
+
+  /// Loses the connection, and keeps it lost while [offline].
+  Future<void> drop({bool offline = false}) {
+    this.offline = offline;
+    return _events.close();
+  }
 
   @override
   Future<void> dispose() => _events.close();
@@ -1614,8 +1652,13 @@ class _EmptyRealtimeClient implements RealtimeSessionClient {
     String liveSessionId, {
     required String token,
     required String backendSessionId,
-  }) =>
-      _events.stream;
+  }) {
+    if (offline) return const Stream.empty();
+    if (_events.isClosed) {
+      _events = StreamController<RealtimeSessionEvent>.broadcast();
+    }
+    return _events.stream;
+  }
 }
 
 /// Opens Manage round and picks [item].

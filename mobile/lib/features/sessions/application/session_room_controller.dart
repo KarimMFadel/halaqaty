@@ -4,6 +4,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:halaqaty_mobile/core/audio/audio_interruptions.dart';
 import 'package:halaqaty_mobile/core/quran/recitation_range.dart';
 import 'package:halaqaty_mobile/features/circles/data/circle_api_client.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
@@ -29,6 +30,9 @@ enum MicrophoneNotice {
 
   /// A voice message is recording or playing; it opens again after (FR-017).
   voiceMessage,
+
+  /// A call or another app took the phone's audio (FR-017).
+  interrupted,
 }
 
 class SessionRoomState {
@@ -156,8 +160,10 @@ class SessionRoomController extends StateNotifier<SessionRoomState> {
     QueueController? queue,
     String? currentUserId,
     MicrophonePermission microphonePermission = const MicrophonePermission(),
+    AudioInterruptions? interruptions,
   })  : _realtime = realtime,
         _microphonePermission = microphonePermission,
+        _interruptions = interruptions,
         _queue = queue,
         super(SessionRoomState(
           isModerator: isModerator,
@@ -208,6 +214,8 @@ class SessionRoomController extends StateNotifier<SessionRoomState> {
   final MediaSession _mediaSession;
   final RealtimeSessionClient _realtime;
   final MicrophonePermission _microphonePermission;
+  final AudioInterruptions? _interruptions;
+  StreamSubscription<void>? _interruptionWatch;
   final QueueController? _queue;
   RemoveListener? _queueListener;
   StreamSubscription<RealtimeSessionEvent>? _subscription;
@@ -365,6 +373,8 @@ class SessionRoomController extends StateNotifier<SessionRoomState> {
   Future<void> _stopMedia() async {
     _connectAttempt++;
     _microphoneAttempt++;
+    unawaited(_interruptionWatch?.cancel());
+    _interruptionWatch = null;
     _speakRequestTimer?.cancel();
     state = state.copyWith(
         isAudioLive: false,
@@ -430,6 +440,7 @@ class SessionRoomController extends StateNotifier<SessionRoomState> {
         return;
       }
       state = state.copyWith(isAudioLive: true);
+      _watchInterruptions();
       // REST snapshot stays the source of truth; realtime events refine it.
       final participants = await _api.participants(
           token: credentials.token,
@@ -449,11 +460,8 @@ class SessionRoomController extends StateNotifier<SessionRoomState> {
       _queue?.setManager(isModerator);
       await _queue?.connect(liveSessionId, listenRealtime: false);
       if (isAbandoned()) return;
-      unawaited(_subscription?.cancel());
-      _subscription = _realtime
-          .sessionEvents(liveSessionId,
-              token: credentials.token, backendSessionId: credentials.sessionId)
-          .listen(_applyEvent, onDone: _handleRealtimeDisconnect);
+      _realtimeFailures = 0;
+      _listenRealtime(liveSessionId, credentials);
     } catch (error) {
       if (isAbandoned()) return;
       if (_isConflict(error) && await _hasEnded(liveSessionId)) {
@@ -475,11 +483,12 @@ class SessionRoomController extends StateNotifier<SessionRoomState> {
 
   /// Opens this person's own microphone. Only their tap may call this.
   Future<void> openMicrophone() async {
+    // FR-019: opening needs the room connected; closing never does.
     if (!state.isAudioLive ||
         state.isMicrophoneOn ||
         state.isMicrophonePending ||
         state.isVoiceBusy ||
-        state.status == SessionRoomStatus.loading) {
+        state.status != SessionRoomStatus.connected) {
       return;
     }
     final attempt = ++_microphoneAttempt;
@@ -511,7 +520,12 @@ class SessionRoomController extends StateNotifier<SessionRoomState> {
         isMicrophonePending: false,
         isMicrophoneOn: _mediaSession.microphoneEnabled.value,
         microphoneNotice: notice);
-    if (state.isMicrophoneOn) dismissSpeakRequest();
+    if (state.isMicrophoneOn) {
+      dismissSpeakRequest();
+      // Opening may have moved the audio to the media library; ask for it
+      // again so a call that follows is still noticed.
+      unawaited(_interruptions?.reclaim());
+    }
   }
 
   /// Whether this person is in the session, or entering it.
@@ -561,10 +575,35 @@ class SessionRoomController extends StateNotifier<SessionRoomState> {
     return !isMicrophoneActive;
   }
 
+  /// Watches for calls while audio is live, once per connection.
+  void _watchInterruptions() {
+    final interruptions = _interruptions;
+    if (interruptions == null || _interruptionWatch != null) return;
+    _interruptionWatch =
+        interruptions.taken.listen((_) => unawaited(_closeForInterruption()));
+  }
+
+  /// Closes the microphone once, says why, and never reopens it. Our own
+  /// voice messages take the audio too, and are ignored (FR-017).
+  Future<void> _closeForInterruption() async {
+    // While opening, the media library may take the audio itself.
+    if (!mounted ||
+        state.isVoiceBusy ||
+        state.isMicrophonePending ||
+        !state.isMicrophoneOn) {
+      return;
+    }
+    await closeMicrophone();
+    if (!mounted || isMicrophoneActive) return;
+    state = state.copyWith(microphoneNotice: MicrophoneNotice.interrupted);
+  }
+
   /// Follows the voice-message gate: while it is busy the microphone cannot
   /// open, and the notice says why.
   void setVoiceBusy(bool busy) {
     if (!mounted || busy == state.isVoiceBusy) return;
+    // Our own voice message took the audio; ask for it back.
+    if (!busy && state.isAudioLive) unawaited(_interruptions?.reclaim());
     final showsVoice = state.microphoneNotice == MicrophoneNotice.voiceMessage;
     state = busy
         ? state.copyWith(
@@ -661,14 +700,96 @@ class SessionRoomController extends StateNotifier<SessionRoomState> {
         message.contains('404');
   }
 
+  /// Automatic reconnects of the realtime connection, then "Try again"
+  /// (OQ-052). Media keeps playing meanwhile.
+  static const realtimeRetryDelays = [
+    Duration(seconds: 1),
+    Duration(seconds: 2),
+    Duration(seconds: 4),
+  ];
+
+  /// A connection that brought an event, or stayed up this long, counts as
+  /// recovered, so a later drop gets all its retries again.
+  static const realtimeSteadyAfter = Duration(seconds: 10);
+  int _realtimeFailures = 0;
+  DateTime? _realtimeOpenedAt;
+
+  void _listenRealtime(
+      String liveSessionId, ({String token, String sessionId}) credentials) {
+    unawaited(_subscription?.cancel());
+    _realtimeOpenedAt = DateTime.now();
+    _subscription = _realtime
+        .sessionEvents(liveSessionId,
+            token: credentials.token, backendSessionId: credentials.sessionId)
+        .listen((event) {
+      _realtimeFailures = 0;
+      _applyEvent(event);
+    }, onDone: _handleRealtimeDisconnect);
+  }
+
   void _handleRealtimeDisconnect() {
     if (!mounted || state.status != SessionRoomStatus.connected) return;
     _subscription = null;
+    final openedAt = _realtimeOpenedAt;
+    if (openedAt != null &&
+        DateTime.now().difference(openedAt) >= realtimeSteadyAfter) {
+      _realtimeFailures = 0;
+    }
+    final liveSessionId = _liveSessionId;
+    if (liveSessionId == null ||
+        _realtimeFailures >= realtimeRetryDelays.length) {
+      _showRealtimeLost();
+      return;
+    }
+    unawaited(_reconnectRealtime(
+        liveSessionId, realtimeRetryDelays[_realtimeFailures++]));
+  }
+
+  void _showRealtimeLost() => state = state.copyWith(
+        status: SessionRoomStatus.error,
+        errorMessage: 'Realtime connection closed',
+        recovery: SessionRoomRecovery.retryable,
+      );
+
+  /// Reconnects the realtime connection with fresh credentials and reads
+  /// what changed meanwhile. The microphone stays as it was (XF-005): it can
+  /// close, and cannot open until this ends.
+  Future<void> _reconnectRealtime(String liveSessionId, Duration delay) async {
+    final attempt = ++_connectAttempt;
+    bool isAbandoned() => !mounted || attempt != _connectAttempt;
+    _speakRequestTimer?.cancel();
     state = state.copyWith(
-      status: SessionRoomStatus.error,
-      errorMessage: 'Realtime connection closed',
-      recovery: SessionRoomRecovery.retryable,
-    );
+        status: SessionRoomStatus.loading, clearSpeakRequest: true);
+    await Future<void>.delayed(delay);
+    if (isAbandoned()) return;
+    try {
+      final credentials = await _credentials();
+      if (isAbandoned()) return;
+      final participants = await _api.participants(
+          token: credentials.token,
+          sessionId: credentials.sessionId,
+          liveSessionId: liveSessionId);
+      if (isAbandoned()) return;
+      await _queue?.connect(liveSessionId, listenRealtime: false);
+      if (isAbandoned()) return;
+      _lastEventKey = null;
+      state = state.copyWith(
+          status: SessionRoomStatus.connected, participants: participants);
+      _listenRealtime(liveSessionId, credentials);
+    } catch (error) {
+      if (isAbandoned()) return;
+      if (_isTerminal(error)) {
+        state = state.copyWith(
+            status: SessionRoomStatus.error,
+            errorMessage: error.toString(),
+            recovery: SessionRoomRecovery.terminal);
+        await _stopMedia();
+        return;
+      }
+      // Counted as a drop of a connected room, so the next delay follows.
+      state = state.copyWith(status: SessionRoomStatus.connected);
+      _handleRealtimeDisconnect();
+    }
   }
 
   /// Hand commands are WS-only per `ws_events.md` (`cmd.raise_hand`).
@@ -984,6 +1105,7 @@ class SessionRoomController extends StateNotifier<SessionRoomState> {
   void dispose() {
     _queueListener?.call();
     _subscription?.cancel();
+    _interruptionWatch?.cancel();
     _speakRequestTimer?.cancel();
     for (final timer in _askedToSpeakTimers.values) {
       timer.cancel();
@@ -1019,5 +1141,6 @@ final sessionRoomControllerProvider = StateNotifierProvider.family<
       realtime: ref.watch(realtimeSessionClientProvider),
       queue: ref.watch(queueControllerProvider(liveSessionId).notifier),
       currentUserId: auth.user?.id,
-      microphonePermission: ref.watch(microphonePermissionProvider));
+      microphonePermission: ref.watch(microphonePermissionProvider),
+      interruptions: ref.watch(audioInterruptionsProvider));
 });

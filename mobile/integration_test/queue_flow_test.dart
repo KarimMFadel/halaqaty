@@ -135,22 +135,23 @@ void main() {
       await _pumpUntil(tester, () => queue.state.queue?.roundNumber == 2);
       expect(queue.state.queue?.lifecycle, 'active');
 
-      // A realtime transport closure, not a participants REST failure, makes
-      // the room retryable. The reconnect then replaces the queue from GET.
+      // A realtime transport closure reconnects by itself after a second
+      // (OQ-052, F-020 T043), then replaces the queue and who is present
+      // from GET, without touching the audio.
       final queueFetchesBeforeReconnect = backend.queueFetches;
       final participantsBeforeDisconnect = sessionApi.participantsCalls;
       backend.replaceAuthoritativeSnapshot(roundNumber: 9);
       await realtime.disconnect();
       await _pumpUntil(
-          tester, () => room.state.status == SessionRoomStatus.error);
-      expect(sessionApi.participantsCalls, participantsBeforeDisconnect);
-      expect(realtime.sessionEventsCalls, 1);
-      await tester.tap(find.text('Retry'));
+          tester, () => room.state.status == SessionRoomStatus.loading);
       await _pumpUntil(
-          tester, () => room.state.status == SessionRoomStatus.connected);
+          tester,
+          () =>
+              realtime.sessionEventsCalls == 2 &&
+              room.state.status == SessionRoomStatus.connected);
+      expect(sessionApi.participantsCalls, participantsBeforeDisconnect + 1);
       expect(backend.queueFetches, queueFetchesBeforeReconnect + 1);
       expect(queue.state.queue?.roundNumber, 9);
-      expect(realtime.sessionEventsCalls, 2);
 
       expect(student.media.microphoneEnabled.value, isTrue);
       expect(student.media.microphoneCommands, isZero);

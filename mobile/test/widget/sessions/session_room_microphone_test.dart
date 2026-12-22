@@ -128,7 +128,8 @@ void main() {
     await tester.tap(find.byKey(_microphone));
     await tester.pumpAndSettle();
 
-    await room.realtime.drop();
+    await room.realtime.drop(offline: true);
+    await outlastRealtimeRetries(tester);
     await tester.pumpAndSettle();
     expect(find.text('Connection was interrupted'), findsOneWidget);
     expect(find.text('Turn off microphone'), findsOneWidget);

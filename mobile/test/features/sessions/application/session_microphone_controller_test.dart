@@ -186,18 +186,59 @@ void main() {
       expect(room.state.recovery, SessionRoomRecovery.retryable);
     });
 
-    test('a dropped realtime socket keeps audio and the microphone working',
-        () async {
+    testWidgets(
+        'a dropped realtime socket keeps audio and the microphone, which can '
+        'close but not open until it is back (FR-019)', (tester) async {
       await joinWithMicrophoneOn();
 
-      await realtime.drop();
-      await pumpEventQueue();
-
-      expect(room.state.status, SessionRoomStatus.error);
+      await realtime.drop(offline: true);
+      await tester.pump();
+      expect(room.state.status, SessionRoomStatus.loading);
       expect(room.state.isAudioLive, isTrue);
+      expect(room.state.isMicrophoneOn, isTrue, reason: 'XF-005');
+
+      await outlastRealtimeRetries(tester);
+      expect(room.state.status, SessionRoomStatus.error);
       expect(room.state.isMicrophoneOn, isTrue);
       await room.closeMicrophone();
       expect(media.microphoneEnabled.value, isFalse);
+      await room.openMicrophone();
+      expect(media.microphoneEnabled.value, isFalse);
+    });
+
+    testWidgets(
+        'the realtime connection comes back by itself with fresh credentials, '
+        'and the microphone stays as it was (OQ-052, XF-005)', (tester) async {
+      await joinWithMicrophoneOn();
+      final joins = api.joins;
+      final participantReads = api.participantReads;
+
+      await realtime.drop();
+      await tester.pump();
+      expect(room.state.status, SessionRoomStatus.loading);
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump();
+
+      expect(room.state.status, SessionRoomStatus.connected);
+      expect(room.state.isMicrophoneOn, isTrue);
+      expect(api.joins, joins, reason: 'media stays; only realtime returns');
+      expect(api.participantReads, participantReads + 1,
+          reason: 'what changed meanwhile is read again');
+      expect(media.microphoneCommands, [true]);
+    });
+
+    testWidgets('a drop after the connection came back gets all its retries',
+        (tester) async {
+      await room.join(roomSessionId);
+      for (var drop = 0; drop < 4; drop++) {
+        await realtime.drop();
+        await tester.pump();
+        // An event proves the connection worked.
+        await tester.pump(const Duration(seconds: 4));
+        realtime.emit(speakRequest('event-$drop'));
+        room.dismissSpeakRequest();
+      }
+      expect(room.state.status, SessionRoomStatus.connected);
     });
 
     test('audio lost for good shows a failure that Retry can fix', () async {

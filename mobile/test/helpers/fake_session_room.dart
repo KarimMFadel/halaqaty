@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:dio/dio.dart';
+import 'package:flutter_test/flutter_test.dart';
 import 'package:halaqaty_mobile/features/circles/data/circle_api_client.dart';
 import 'package:halaqaty_mobile/features/sessions/application/queue_controller.dart';
 import 'package:halaqaty_mobile/features/sessions/application/session_room_controller.dart';
@@ -11,6 +12,15 @@ import 'package:halaqaty_mobile/features/sessions/data/session_api_client.dart';
 import 'fake_session_media.dart';
 
 const roomSessionId = 'session-1';
+
+/// Waits through the automatic reconnects of the realtime connection, 1s,
+/// 2s and 4s (OQ-052), until the room offers "Try again".
+Future<void> outlastRealtimeRetries(WidgetTester tester) async {
+  for (var second = 0; second < 8; second++) {
+    await tester.pump(const Duration(seconds: 1));
+  }
+  await tester.pump();
+}
 
 SessionRoomController fakeRoomController({
   required FakeRoomApi api,
@@ -43,6 +53,8 @@ class FakeRoomApi extends SessionApiClient {
   /// Holds the next join open when set.
   Completer<void>? joinGate;
   Object? joinError;
+  int joins = 0;
+  int participantReads = 0;
   List<SessionParticipant> participantsList = const [];
   final List<String> speakRequests = [];
   int speakRequestStatus = 204;
@@ -103,6 +115,7 @@ class FakeRoomApi extends SessionApiClient {
     required String sessionId,
     required String liveSessionId,
   }) async {
+    joins++;
     await joinGate?.future;
     final error = joinError;
     if (error != null) throw error;
@@ -121,8 +134,10 @@ class FakeRoomApi extends SessionApiClient {
     required String token,
     required String sessionId,
     required String liveSessionId,
-  }) async =>
-      participantsList;
+  }) async {
+    participantReads++;
+    return participantsList;
+  }
 
   @override
   Future<SessionModel> end({
@@ -222,12 +237,20 @@ class FakeRoomRealtime implements RealtimeSessionClient {
 
   void emit(RealtimeSessionEvent event) => _events.add(event);
 
-  /// Loses the socket while media stays connected.
-  Future<void> drop() => _events.close();
+  /// While true, every new connection closes at once.
+  bool offline = false;
+
+  /// Loses the socket while media stays connected. With [offline], the
+  /// automatic reconnects fail too, until [offline] is set back.
+  Future<void> drop({bool offline = false}) {
+    this.offline = offline;
+    return _events.close();
+  }
 
   @override
   Stream<RealtimeSessionEvent> sessionEvents(String liveSessionId,
       {required String token, required String backendSessionId}) {
+    if (offline) return const Stream.empty();
     if (_events.isClosed) {
       _events = StreamController<RealtimeSessionEvent>.broadcast(sync: true);
     }

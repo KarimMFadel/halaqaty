@@ -149,8 +149,13 @@ class SessionUiLabels {
                 'ما زال بإمكانك الاستماع.'
             : 'Microphone access is blocked. Allow it in your phone settings '
                 'to speak. You can still listen.',
+        MicrophoneNotice.interrupted => rtl
+            ? 'تم إغلاق ميكروفونك لأن مكالمة أو تطبيقًا آخر استخدم الصوت. '
+                'يمكنك فتحه مرة أخرى.'
+            : 'Your microphone was turned off because a call or another app '
+                'took the sound. You can turn it on again.',
         MicrophoneNotice.voiceMessage => rtl
-            ? 'الميكروفون مقفول أثناء الرسالة الصوتية. تقدر تفتحه بعدها.'
+            ? 'الميكروفون مغلق أثناء الرسالة الصوتية. يمكنك فتحه بعدها.'
             : 'Your microphone is off during the voice message. You can '
                 'turn it on after.',
       };

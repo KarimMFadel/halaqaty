@@ -638,7 +638,9 @@ void main() {
       (tester) async {
     presentAsLastManager(2);
     await enter(tester);
-    await realtime.drop();
+    await realtime.drop(offline: true);
+    await outlastRealtimeRetries(tester);
+    realtime.offline = false;
     await tester.pumpAndSettle();
     api.joinGate = Completer<void>();
     await tester.tap(find.byKey(const Key('sessionRoomRetry')));
@@ -686,7 +688,9 @@ void main() {
   testWidgets('someone offline during the ending sees it on Retry',
       (tester) async {
     await enter(tester, isModerator: false);
-    await realtime.drop();
+    await realtime.drop(offline: true);
+    await outlastRealtimeRetries(tester);
+    realtime.offline = false;
     await tester.pumpAndSettle();
     api.joinError = FakeRoomApi.conflict();
 

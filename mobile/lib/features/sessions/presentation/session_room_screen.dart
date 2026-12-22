@@ -479,6 +479,10 @@ QueueManagerPanelStatus _queuePanelStatus(
   if (room.status == SessionRoomStatus.loading && queue?.queue != null) {
     return QueueManagerPanelStatus.reconnecting;
   }
+  // FR-019: no queue action while the connection is lost.
+  if (room.status == SessionRoomStatus.error && queue?.queue != null) {
+    return QueueManagerPanelStatus.recoverableError;
+  }
   return switch (queue?.status) {
     QueueControllerStatus.loading => QueueManagerPanelStatus.loading,
     QueueControllerStatus.idle => QueueManagerPanelStatus.empty,
@@ -507,6 +511,10 @@ QueueStudentPanelStatus _queueStudentPanelStatus(SessionRoomState room) {
   }
   if (room.status == SessionRoomStatus.loading && queue?.queue != null) {
     return QueueStudentPanelStatus.reconnecting;
+  }
+  // FR-019: no queue action while the connection is lost.
+  if (room.status == SessionRoomStatus.error && queue?.queue != null) {
+    return QueueStudentPanelStatus.recoverableError;
   }
   return switch (queue?.status) {
     QueueControllerStatus.loading => QueueStudentPanelStatus.loading,

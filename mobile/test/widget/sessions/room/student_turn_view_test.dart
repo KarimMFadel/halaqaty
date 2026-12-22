@@ -147,7 +147,8 @@ void main() {
       await tester.pumpWidget(MaterialApp(
         home: Scaffold(
           body: MicrophoneControl(
-            state: const SessionRoomState(isAudioLive: true),
+            state: const SessionRoomState(
+                isAudioLive: true, status: SessionRoomStatus.connected),
             rtl: false,
             maxNoticeHeight: 200,
             highlighted: true,

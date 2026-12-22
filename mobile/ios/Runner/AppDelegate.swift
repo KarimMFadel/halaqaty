@@ -4,6 +4,8 @@ import UIKit
 
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
+  private let audioInterruptions = AudioInterruptionStream()
+
   override func application(
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
@@ -58,5 +60,45 @@ import UIKit
         result(FlutterMethodNotImplemented)
       }
     }
+    // F-020 FR-017: a call or another app taking the audio. iPhone reports it
+    // to every app, so there is no focus to ask for ("halaqaty/audio_focus"
+    // is left unregistered on purpose).
+    FlutterEventChannel(
+      name: "halaqaty/audio_interruptions",
+      binaryMessenger: engineBridge.applicationRegistrar.messenger()
+    ).setStreamHandler(audioInterruptions)
+  }
+}
+
+/// Sends one event each time an audio interruption begins.
+final class AudioInterruptionStream: NSObject, FlutterStreamHandler {
+  private var sink: FlutterEventSink?
+
+  func onListen(withArguments arguments: Any?, eventSink events: @escaping FlutterEventSink)
+    -> FlutterError?
+  {
+    sink = events
+    NotificationCenter.default.addObserver(
+      self,
+      selector: #selector(interrupted(_:)),
+      name: AVAudioSession.interruptionNotification,
+      object: AVAudioSession.sharedInstance()
+    )
+    return nil
+  }
+
+  func onCancel(withArguments arguments: Any?) -> FlutterError? {
+    NotificationCenter.default.removeObserver(
+      self, name: AVAudioSession.interruptionNotification, object: nil)
+    sink = nil
+    return nil
+  }
+
+  @objc private func interrupted(_ notification: Notification) {
+    guard
+      let raw = notification.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
+      AVAudioSession.InterruptionType(rawValue: raw) == .began
+    else { return }
+    DispatchQueue.main.async { [weak self] in self?.sink?("interrupted") }
   }
 }

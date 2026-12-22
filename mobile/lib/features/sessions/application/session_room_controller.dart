@@ -162,6 +162,7 @@ class SessionRoomController extends StateNotifier<SessionRoomState> {
     MicrophonePermission microphonePermission = const MicrophonePermission(),
     AudioInterruptions? interruptions,
   })  : _realtime = realtime,
+        _moderatorFloor = isModerator,
         _microphonePermission = microphonePermission,
         _interruptions = interruptions,
         _queue = queue,
@@ -214,6 +215,10 @@ class SessionRoomController extends StateNotifier<SessionRoomState> {
   final MediaSession _mediaSession;
   final RealtimeSessionClient _realtime;
   final MicrophonePermission _microphonePermission;
+
+  /// A role given before the server answers, by tests and previews; the app
+  /// passes none, so the server's answer alone decides (T007a).
+  final bool _moderatorFloor;
   final AudioInterruptions? _interruptions;
   StreamSubscription<void>? _interruptionWatch;
   final QueueController? _queue;
@@ -448,7 +453,9 @@ class SessionRoomController extends StateNotifier<SessionRoomState> {
           liveSessionId: liveSessionId);
       if (isAbandoned()) return;
       _lastEventKey = null;
-      final isModerator = state.isModerator || connection.isModerator;
+      // The server decides the role on every entry, so a changed role is
+      // followed on reconnect (T007a).
+      final isModerator = _moderatorFloor || connection.isModerator;
       state = state.copyWith(
           status: SessionRoomStatus.connected,
           connection: connection,
@@ -770,6 +777,7 @@ class SessionRoomController extends StateNotifier<SessionRoomState> {
           sessionId: credentials.sessionId,
           liveSessionId: liveSessionId);
       if (isAbandoned()) return;
+      _followRole(participants);
       await _queue?.connect(liveSessionId, listenRealtime: false);
       if (isAbandoned()) return;
       _lastEventKey = null;
@@ -1003,6 +1011,40 @@ class SessionRoomController extends StateNotifier<SessionRoomState> {
     } catch (error) {
       // The room stays connected; only the failed action is reported.
       state = state.copyWith(actionErrorMessage: error.toString());
+      // A refusal may mean the role changed: read it again (T007a).
+      if (error is DioException && error.response?.statusCode == 403) {
+        await _refreshRole(liveSessionId);
+      }
+    }
+  }
+
+  Future<void> _refreshRole(String liveSessionId) async {
+    try {
+      final credentials = await _credentials();
+      final participants = await _api.participants(
+          token: credentials.token,
+          sessionId: credentials.sessionId,
+          liveSessionId: liveSessionId);
+      if (!mounted || _liveSessionId != liveSessionId) return;
+      state = state.copyWith(participants: participants);
+      _followRole(participants);
+    } catch (error) {
+      debugPrint('Reading the role again failed: ${error.runtimeType}');
+    }
+  }
+
+  /// Follows the role the server shows for this person in [participants]:
+  /// teachers and supervisors manage the room (the server's moderator rule).
+  void _followRole(List<SessionParticipant> participants) {
+    final me = state.currentUserId;
+    if (me == null || _moderatorFloor) return;
+    for (final participant in participants) {
+      if (participant.userId != me) continue;
+      final isModerator = participant.role != CircleRole.student;
+      if (isModerator == state.isModerator) return;
+      state = state.copyWith(isModerator: isModerator);
+      _queue?.setManager(isModerator);
+      return;
     }
   }
 

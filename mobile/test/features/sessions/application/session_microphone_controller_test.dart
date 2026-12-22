@@ -411,6 +411,72 @@ void main() {
     });
   });
 
+  group('F-020 T007a: the role follows the server', () {
+    const me = SessionParticipant(
+        userId: 'me',
+        displayName: 'Sara',
+        role: CircleRole.teacher,
+        isCurrentlyPresent: true);
+    const meAsStudent = SessionParticipant(
+        userId: 'me',
+        displayName: 'Sara',
+        role: CircleRole.student,
+        isCurrentlyPresent: true);
+
+    testWidgets('Try again takes the role the server gives now',
+        (tester) async {
+      api.joinsAsModerator = true;
+      await room.join(roomSessionId);
+      expect(room.state.isModerator, isTrue);
+
+      api.joinsAsModerator = false;
+      await realtime.drop(offline: true);
+      await outlastRealtimeRetries(tester);
+      realtime.offline = false;
+      await room.retry();
+      expect(room.state.isModerator, isFalse);
+    });
+
+    testWidgets('an automatic reconnect reads the role from who is present',
+        (tester) async {
+      api
+        ..joinsAsModerator = true
+        ..participantsList = const [me];
+      await room.join(roomSessionId);
+
+      api.participantsList = const [meAsStudent];
+      await realtime.drop();
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump();
+      expect(room.state.status, SessionRoomStatus.connected);
+      expect(room.state.isModerator, isFalse);
+    });
+
+    testWidgets('a refused action reads the role again', (tester) async {
+      api
+        ..joinsAsModerator = true
+        ..participantsList = const [me];
+      await room.join(roomSessionId);
+
+      api
+        ..participantsList = const [meAsStudent]
+        ..lockError = FakeRoomApi.forbidden();
+      await room.setLock(true);
+      expect(room.state.actionErrorMessage, isNotNull);
+      expect(room.state.isModerator, isFalse);
+    });
+
+    testWidgets('another failure keeps the role', (tester) async {
+      api
+        ..joinsAsModerator = true
+        ..participantsList = const [meAsStudent]
+        ..lockError = FakeRoomApi.conflict();
+      await room.join(roomSessionId);
+      await room.setLock(true);
+      expect(room.state.isModerator, isTrue);
+    });
+  });
+
   group('the queue does not change while someone else recites', () {
     for (final (name, isAsked, respond) in [
       (

@@ -55,6 +55,12 @@ class FakeRoomApi extends SessionApiClient {
   Object? joinError;
   int joins = 0;
   int participantReads = 0;
+
+  /// What the server says about this person's role on each join.
+  bool joinsAsModerator = false;
+
+  /// Thrown by the next lock change when set.
+  Object? lockError;
   List<SessionParticipant> participantsList = const [];
   final List<String> speakRequests = [];
   int speakRequestStatus = 204;
@@ -101,6 +107,27 @@ class FakeRoomApi extends SessionApiClient {
   }) async =>
       [_session(listedStatus)];
 
+  @override
+  Future<SessionModel> setLock({
+    required String token,
+    required String sessionId,
+    required String liveSessionId,
+    required bool locked,
+  }) async {
+    final error = lockError;
+    if (error != null) throw error;
+    return _session('active');
+  }
+
+  /// A refusal, as the server sends to someone who no longer manages.
+  static DioException forbidden() {
+    final options = RequestOptions();
+    return DioException.badResponse(
+        statusCode: 403,
+        requestOptions: options,
+        response: Response(requestOptions: options, statusCode: 403));
+  }
+
   static DioException conflict() {
     final options = RequestOptions();
     return DioException.badResponse(
@@ -120,6 +147,7 @@ class FakeRoomApi extends SessionApiClient {
     final error = joinError;
     if (error != null) throw error;
     return SessionConnection(
+      isModerator: joinsAsModerator,
       session: _session('active'),
       mediaConnection: MediaConnection(
         endpoint: 'wss://media.example',

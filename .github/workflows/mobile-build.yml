@@ -3,10 +3,18 @@ name: Mobile build
 # Compiles the Android and iPhone apps, including their native Kotlin and
 # Swift, which the Flutter tests never compile. Debug builds only, unsigned.
 
+# Runs only when the app or this workflow changes: a docs or backend PR has
+# nothing to compile here, and macOS runners are often short (2026-12-22).
 on:
   pull_request:
+    paths:
+      - 'mobile/**'
+      - '.github/workflows/mobile-build.yml'
   push:
     branches: [main]
+    paths:
+      - 'mobile/**'
+      - '.github/workflows/mobile-build.yml'
   workflow_dispatch:
 
 permissions:

@@ -579,9 +579,10 @@ paths:
       operationId: leaveCircle
       description: |
         Leave the circle as the caller, in any role (OQ-067). The membership ends; recitation, attendance
-        and staff-period history is kept, and the person may join again later. The last teacher cannot
-        leave: another teacher must first accept a teacher invitation, or the circle is archived instead.
-        When the circle's owner leaves, ownership passes to a remaining teacher.
+        and staff-period history is kept, and the person may join again later. The circle's owner cannot
+        leave: ownership moves only when another teacher or supervisor accepts a transfer, or the owner
+        archives the circle (OQ-006); nothing is transferred automatically. Another teacher cannot leave
+        when no other active teacher would remain.
       tags: [Circles]
       summary: Leave a circle
       responses:
@@ -595,8 +596,9 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           description: |
-            The circle is archived (ERR_CONFLICT), or the caller is its last teacher
-            (ERR_CIRCLE_LAST_TEACHER) and must first have another teacher accept an invitation or archive it.
+            The circle is archived (ERR_CONFLICT); the caller owns the circle (ERR_CIRCLE_OWNER_LEAVE) and
+            must first have the circle transferred (accepted) or archive it; or the caller is the last active
+            teacher (ERR_CIRCLE_LAST_TEACHER).
           content:
             application/json:
               schema:

@@ -1,6 +1,6 @@
 # ADR-039: Circle Join Requests
 
-**Status:** Proposed. Needs Karim's approval before F-002 T099 is built.
+**Status:** Accepted. Approved by Karim on 2026-12-22, with the answers below. Decided, not built: F-002 T099 builds it.
 **Date:** 2026-12-22
 **Decision reference:** OQ-070 in [MVP_DECISION_REGISTER.md](../../../management/product/MVP_DECISION_REGISTER.md)
 **Amends:** ADR-010 (circle roles and invitations) only by adding a way in; named invitations are unchanged.
@@ -15,7 +15,7 @@ Today every join is immediate: `POST /circles/{id}/join` (discovery) and `POST /
 
 ## Decision
 
-1. **Circle setting.** Add `circles.join_policy VARCHAR(20) NOT NULL DEFAULT 'open'` with `CHECK (join_policy IN ('open', 'approval'))`. Existing circles keep joining at once. Create and update accept `join_policy`; only active teachers may change it, as for every other setting today (`PUT /circles/{id}` is teacher-only).
+1. **Circle setting.** Add `circles.join_policy VARCHAR(20) NOT NULL DEFAULT 'open'` with `CHECK (join_policy IN ('open', 'approval'))`. Existing circles keep joining at once. Create and update accept `join_policy`. Active teachers and supervisors may change it (Karim, 2026-12-22); because `PUT /circles/{id}` is teacher-only, T099 lets supervisors change this one setting and nothing else.
 2. **Request table.** Add `circle_join_requests`:
    - `id UUID PK`, `circle_id` → `circles`, `requester_user_id` → `users`, both `ON DELETE RESTRICT`.
    - `source VARCHAR(20) NOT NULL CHECK (source IN ('discovery', 'link'))`, so staff can see how the person came.
@@ -30,9 +30,9 @@ Today every join is immediate: `POST /circles/{id}/join` (discovery) and `POST /
    - `POST /circles/{circleId}/join-requests/{requestId}/decline`
 
    Accepting runs the join transaction of today, in the same lock order: requester user lock, then the circle `FOR UPDATE`, then the member rows. It checks again that the circle is active and not full and that the requester is active and under the limit, inserts the student membership, and marks the request `accepted`. If a check fails, the request stays pending and the answer is the matching `409`; staff may decline it instead.
-5. **The requester.** `GET /users/me/join-requests` lists their pending requests, and `DELETE /circles/{circleId}/join-requests/mine` cancels one. They may ask again after a decline; the existing per-user rate limit applies.
+5. **The requester.** `GET /users/me/join-requests` lists their pending requests, and `DELETE /circles/{circleId}/join-requests/mine` cancels one. After a decline they may ask again 24 hours after the decision (Karim, 2026-12-22); an earlier request is refused with `409`. The existing per-user rate limit applies.
 6. **Learning the result.** Two notification types are added to `notifications.type` and the preference list:
-   - `circle_join_requested` to each active teacher and supervisor, in the same transaction as the request, using the recipients query and expiry of today's `student_joined_circle`.
+   - `circle_join_requested` to each active teacher and supervisor, in the same transaction as the request, using the recipients query and expiry of today's `student_joined_circle`. It is a push for each request, not only a list entry (Karim, 2026-12-22).
    - `circle_join_resolved` to the requester when a request is accepted or declined, in the decision's transaction.
 
    Both go through the existing outbox, so a failed push never undoes the request or the decision.
@@ -62,8 +62,10 @@ Today every join is immediate: `POST /circles/{id}/join` (discovery) and `POST /
 | No notification to staff | Requests would wait unseen; staff have no other prompt |
 | Accept a request automatically when the circle switches to open | It would bypass the capacity check that staff see when deciding |
 
-## Open questions for Karim
+## Karim's answers (2026-12-22)
 
-1. May supervisors change the open or approval setting, or only teachers (as for other settings today)? OQ-070 says "teachers and supervisors choose"; the draft keeps it teacher-only like `PUT /circles/{id}` and asks.
-2. Should staff get a push for each request, or only an entry in the notification list?
-3. May a declined person ask again at once, or after a waiting time?
+All three are decided and not built; T099 builds them with the rest of this ADR. PR 41 (T093–T097) contains none of them.
+
+1. Supervisors as well as teachers may switch a circle between open and approval.
+2. Staff get a push notification for each join request.
+3. A declined person may ask again after 24 hours.

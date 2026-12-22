@@ -189,6 +189,8 @@ func main() {
 		sessionReconciler.SetAttendanceFinalizer(attendanceRepo)
 		sessionReconciler.SetActiveSessionSettler(liveSessionService)
 		sessionTopicAuthorizer = liveSessionService
+		// A member who leaves or is removed is taken out of a live session (T100).
+		rbacService.SetDepartureObserver(liveSessionService)
 		sessionHandler = sessions.NewHandler(liveSessionService)
 		sessionHandler.SetWebhookVerifier(liveVerifier)
 	}

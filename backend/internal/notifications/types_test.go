@@ -24,6 +24,8 @@ func TestEventCatalogCoversActiveMatrix(t *testing.T) {
 		notifications.EventExcuseDecided,
 		notifications.EventOwnershipTransferRequested,
 		notifications.EventOwnershipTransferDecided,
+		notifications.EventCircleJoinRequested,
+		notifications.EventCircleJoinResolved,
 	}
 	got := notifications.EventPreferences()
 	if len(got) != len(want) {
@@ -57,8 +59,19 @@ func TestAlwaysOnTypesCannotBeConfiguredOff(t *testing.T) {
 			preference.Type != notifications.EventQueueNextSoon &&
 			preference.Type != notifications.EventQueueYourTurn &&
 			preference.Type != notifications.EventOwnershipTransferRequested &&
-			preference.Type != notifications.EventOwnershipTransferDecided {
+			preference.Type != notifications.EventOwnershipTransferDecided &&
+			preference.Type != notifications.EventCircleJoinResolved {
 			t.Errorf("unexpected always-on type %q", preference.Type)
+		}
+	}
+}
+
+// TestJoinRequestNoticeCanBeTurnedOff keeps the staff notice configurable: one
+// arrives per request, and ADR-039 lets a busy circle's staff turn it off.
+func TestJoinRequestNoticeCanBeTurnedOff(t *testing.T) {
+	for _, preference := range notifications.EventPreferences() {
+		if preference.Type == notifications.EventCircleJoinRequested && !preference.Configurable {
+			t.Fatal("circle_join_requested must be configurable")
 		}
 	}
 }

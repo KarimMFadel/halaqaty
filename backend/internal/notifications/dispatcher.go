@@ -263,12 +263,13 @@ func (d *Dispatcher) Run(ctx context.Context, limit int, interval time.Duration)
 
 // rechecksEligibility reports whether a push of this type depends on its source
 // still being eligible when it is sent. The circle-archive notice and the answer
-// to an ownership request do not: both report something that already happened.
+// to an ownership request or a join request do not: they report something that
+// already happened.
 func rechecksEligibility(eventType EventType) bool {
 	switch eventType {
 	case EventQueueNextSoon, EventQueueYourTurn, EventGradePosted, EventSessionReminder, EventSessionStarted, EventSessionEnded,
 		EventCircleInvitation, EventStudentJoinedCircle, EventGroupMessage, EventPrivateMessage,
-		EventExcuseRequested, EventExcuseDecided, EventOwnershipTransferRequested:
+		EventExcuseRequested, EventExcuseDecided, EventOwnershipTransferRequested, EventCircleJoinRequested:
 		return true
 	default:
 		return false

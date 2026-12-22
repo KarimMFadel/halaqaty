@@ -550,9 +550,13 @@ paths:
 
     put:
       operationId: updateCircle
-      description: Update circle settings (teacher only)
+      description: |
+        Update circle settings. Teachers may change every setting. Supervisors may
+        change only `join_policy`, alone in the body; any other field is refused
+        with 403 (ADR-039). Switching to `open` leaves waiting join requests for a
+        decision.
       tags: [Circles]
-      summary: Update circle settings (teacher only)
+      summary: Update circle settings
       requestBody:
         required: true
         content:
@@ -641,7 +645,12 @@ paths:
       - $ref: '#/components/parameters/CircleId'
     post:
       operationId: joinPublicCircle
-      description: Join an active public circle as a student.
+      description: |
+        Join an active public circle as a student. When the circle's `join_policy`
+        is `approval`, no membership is created: the answer is 202 with the
+        pending request (source `discovery`), or the one already waiting
+        (ADR-039). The request is refused at once with the 409 errors below when
+        it could not be accepted now.
       tags: [Circles]
       summary: Join a public circle
       responses:
@@ -651,6 +660,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Circle'
+        '202':
+          description: The circle needs approval; the request waits for a teacher or supervisor
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JoinRequest'
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -660,7 +675,10 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          description: Circle is private, full, archived, or already joined, or the ten-circle limit is reached
+          description: |
+            Circle is private, full, archived, or already joined, or the ten-circle
+            limit is reached, or a request was declined less than 24 hours ago
+            (ERR_JOIN_REQUEST_TOO_SOON)
           content:
             application/json:
               schema:
@@ -1080,7 +1098,10 @@ paths:
   /circles/join:
     post:
       operationId: joinCircle
-      description: Join a circle using an invite code
+      description: |
+        Join a circle using an invite code. When the circle's `join_policy` is
+        `approval`, no membership is created: the answer is 202 with the pending
+        request (source `link`), or the one already waiting (ADR-039).
       tags: [Circles]
       summary: Join a circle using an invite code
       requestBody:
@@ -1104,6 +1125,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Circle'
+        '202':
+          description: The circle needs approval; the request waits for a teacher or supervisor
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JoinRequest'
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -1113,11 +1140,145 @@ paths:
         '404':
           description: Invite code not found or expired
         '409':
-          description: Circle is full or archived, the user is already a member, or the ten-circle limit is reached
+          description: |
+            Circle is full or archived, the user is already a member, the
+            ten-circle limit is reached, or a request was declined less than 24
+            hours ago (ERR_JOIN_REQUEST_TOO_SOON)
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
+  /circles/{circleId}/join-requests:
+    parameters:
+      - $ref: '#/components/parameters/CircleId'
+    get:
+      operationId: listCircleJoinRequests
+      description: |
+        List the circle's waiting join requests, oldest first, for its active
+        teachers and supervisors (ADR-039). Requests do not expire.
+      tags: [Circles]
+      summary: List waiting join requests
+      responses:
+        '200':
+          description: Waiting join requests
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JoinRequestListResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
+  /circles/{circleId}/join-requests/{requestId}/accept:
+    parameters:
+      - $ref: '#/components/parameters/CircleId'
+      - $ref: '#/components/parameters/JoinRequestId'
+    post:
+      operationId: acceptCircleJoinRequest
+      description: |
+        Accept a waiting request as an active teacher or supervisor. The person
+        becomes a student. The join checks run again under the same locks as a
+        join: the circle must be active and not full, the person must have fewer
+        than ten circles and a complete profile. If a check fails the request
+        stays pending and staff may decline it instead.
+      tags: [Circles]
+      summary: Accept a join request
+      responses:
+        '200':
+          description: Request accepted and the person is a student
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JoinRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: Not a teacher or supervisor of the circle (ERR_FORBIDDEN), or the person's profile is incomplete (ERR_PROFILE_INCOMPLETE)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: The request is no longer pending, or the circle is archived or full, or the person has ten circles
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
+  /circles/{circleId}/join-requests/{requestId}/decline:
+    parameters:
+      - $ref: '#/components/parameters/CircleId'
+      - $ref: '#/components/parameters/JoinRequestId'
+    post:
+      operationId: declineCircleJoinRequest
+      description: |
+        Decline a waiting request as an active teacher or supervisor. The person
+        may ask again 24 hours after the decision.
+      tags: [Circles]
+      summary: Decline a join request
+      responses:
+        '200':
+          description: Request declined
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JoinRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
+  /circles/{circleId}/join-requests/mine:
+    parameters:
+      - $ref: '#/components/parameters/CircleId'
+    delete:
+      operationId: cancelMyCircleJoinRequest
+      description: Withdraw the caller's waiting request to join the circle.
+      tags: [Circles]
+      summary: Cancel my join request
+      responses:
+        '204':
+          description: Request cancelled
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
+  /users/me/join-requests:
+    get:
+      operationId: listMyJoinRequests
+      description: List the caller's waiting join requests in active circles, newest first.
+      tags: [Users]
+      summary: List my join requests
+      responses:
+        '200':
+          description: The caller's waiting requests
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JoinRequestListResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '429':
           $ref: '#/components/responses/TooManyRequests'
 
@@ -3671,6 +3832,13 @@ components:
       schema:
         type: string
         format: uuid
+    JoinRequestId:
+      name: requestId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
     ScheduleId:
       name: scheduleId
       in: path
@@ -3877,7 +4045,7 @@ components:
           format: uuid
         type:
           type: string
-          enum: [session_reminder, group_message, private_message, grade_posted, circle_invitation, queue_next_soon, queue_your_turn, student_joined_circle, circle_archived, session_started, session_ended, excuse_requested, excuse_decided, ownership_transfer_requested, ownership_transfer_decided]
+          enum: [session_reminder, group_message, private_message, grade_posted, circle_invitation, queue_next_soon, queue_your_turn, student_joined_circle, circle_archived, session_started, session_ended, excuse_requested, excuse_decided, ownership_transfer_requested, ownership_transfer_decided, circle_join_requested, circle_join_resolved]
         title:
           type: string
           description: Generic, lock-screen-safe display title.
@@ -3898,7 +4066,7 @@ components:
       properties:
         type:
           type: string
-          enum: [session, message, recitation_log, circle, invitation, queue, excuse_request, ownership_transfer]
+          enum: [session, message, recitation_log, circle, invitation, queue, excuse_request, ownership_transfer, join_request]
         id:
           type: string
           format: uuid
@@ -3929,7 +4097,7 @@ components:
       properties:
         type:
           type: string
-          enum: [session_reminder, group_message, private_message, grade_posted, circle_invitation, queue_next_soon, queue_your_turn, student_joined_circle, circle_archived, session_started, session_ended, excuse_requested, excuse_decided, ownership_transfer_requested, ownership_transfer_decided]
+          enum: [session_reminder, group_message, private_message, grade_posted, circle_invitation, queue_next_soon, queue_your_turn, student_joined_circle, circle_archived, session_started, session_ended, excuse_requested, excuse_decided, ownership_transfer_requested, ownership_transfer_decided, circle_join_requested, circle_join_resolved]
         enabled:
           type: boolean
         configurable:
@@ -3967,7 +4135,7 @@ components:
             properties:
               type:
                 type: string
-                enum: [session_reminder, group_message, private_message, grade_posted, circle_invitation, queue_next_soon, queue_your_turn, student_joined_circle, circle_archived, session_started, session_ended, excuse_requested, excuse_decided, ownership_transfer_requested, ownership_transfer_decided]
+                enum: [session_reminder, group_message, private_message, grade_posted, circle_invitation, queue_next_soon, queue_your_turn, student_joined_circle, circle_archived, session_started, session_ended, excuse_requested, excuse_decided, ownership_transfer_requested, ownership_transfer_decided, circle_join_requested, circle_join_resolved]
               enabled:
                 type: boolean
         quiet_hours:
@@ -4273,6 +4441,11 @@ components:
           type: string
           enum: [required, optional]
           default: required
+        join_policy:
+          type: string
+          enum: [open, approval]
+          default: open
+          description: Open joins at once; approval needs a teacher or supervisor to accept each request (ADR-039).
         teacher_user_ids:
           type: array
           deprecated: true
@@ -4316,6 +4489,10 @@ components:
         grading_policy:
           type: string
           enum: [required, optional]
+        join_policy:
+          type: string
+          enum: [open, approval]
+          description: The only field a supervisor may change (ADR-039).
 
     CircleSummary:
       type: object
@@ -4335,6 +4512,10 @@ components:
           enum: [male, female, mixed, unspecified]
         language:
           type: string
+        join_policy:
+          type: string
+          enum: [open, approval]
+          description: Shown in discovery so the button can say "Ask to join".
         created_at:
           type: string
           format: date-time
@@ -4420,6 +4601,49 @@ components:
           type: string
           format: date-time
           nullable: true
+
+    JoinRequest:
+      type: object
+      description: |
+        A request to join a circle that needs approval (ADR-039). It has no
+        message field.
+      required: [id, circle_id, circle_name, requester_user_id, requester_display_name, source, state, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        circle_id:
+          type: string
+          format: uuid
+        circle_name:
+          type: string
+        requester_user_id:
+          type: string
+          format: uuid
+        requester_display_name:
+          type: string
+        source:
+          type: string
+          enum: [discovery, link]
+        state:
+          type: string
+          enum: [pending, accepted, declined, cancelled]
+        created_at:
+          type: string
+          format: date-time
+        resolved_at:
+          type: string
+          format: date-time
+          nullable: true
+
+    JoinRequestListResponse:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/JoinRequest'
 
     CircleInvitationListResponse:
       type: object

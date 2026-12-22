@@ -2,7 +2,7 @@ openapi: 3.0.3
 info:
   title: Halaqaty Circle Management Feature Contract
   version: 0.1.0
-  description: Circle creation, discovery, joining, membership, role management, invite rotation, and archive retirement.
+  description: Circle creation, discovery, joining, join requests, named invitations, membership, role management, invite rotation, and archive retirement.
 
 security:
   - BearerAuth: []
@@ -141,6 +141,11 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Circle' }
+        '202':
+          description: The circle needs approval; the request waits for a teacher or supervisor (ADR-039)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/JoinRequest' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -169,8 +174,186 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Circle' }
+        '202':
+          description: The circle needs approval; the request waits for a teacher or supervisor (ADR-039)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/JoinRequest' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
+  /circles/{circleId}/join-requests:
+    parameters:
+      - $ref: '#/components/parameters/CircleId'
+    get:
+      operationId: listCircleJoinRequests
+      summary: List the circle's waiting join requests (teachers and supervisors)
+      responses:
+        '200':
+          description: Waiting join requests, oldest first
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/JoinRequestListResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
+  /circles/{circleId}/join-requests/{requestId}/accept:
+    parameters:
+      - $ref: '#/components/parameters/CircleId'
+      - $ref: '#/components/parameters/JoinRequestId'
+    post:
+      operationId: acceptCircleJoinRequest
+      summary: Accept a join request; the join checks run again and a failed check leaves it pending
+      responses:
+        '200':
+          description: Request accepted and the person is a student
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/JoinRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
+  /circles/{circleId}/join-requests/{requestId}/decline:
+    parameters:
+      - $ref: '#/components/parameters/CircleId'
+      - $ref: '#/components/parameters/JoinRequestId'
+    post:
+      operationId: declineCircleJoinRequest
+      summary: Decline a join request; the person may ask again after 24 hours
+      responses:
+        '200':
+          description: Request declined
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/JoinRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
+  /circles/{circleId}/join-requests/mine:
+    parameters:
+      - $ref: '#/components/parameters/CircleId'
+    delete:
+      operationId: cancelMyCircleJoinRequest
+      summary: Withdraw the caller's waiting join request
+      responses:
+        '204': { description: Request cancelled }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
+  /users/me/join-requests:
+    get:
+      operationId: listMyJoinRequests
+      summary: List the caller's waiting join requests in active circles
+      responses:
+        '200':
+          description: The caller's waiting requests, newest first
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/JoinRequestListResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
+  /circles/{circleId}/invitations:
+    parameters:
+      - $ref: '#/components/parameters/CircleId'
+    get:
+      operationId: listCircleInvitations
+      summary: List pending invitations visible to the member
+      description: |
+        Teachers and supervisors see all pending invitations; a student inviter
+        sees only their own. Invitations do not expire.
+      responses:
+        '200':
+          description: Visible pending invitations
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CircleInvitationListResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      operationId: createCircleInvitation
+      summary: Invite a named recipient as student or teacher
+      description: |
+        Students may invite students; teachers and supervisors may invite either
+        role. A new invitation for the same recipient replaces their pending one.
+        The role is immutable, and invitations do not expire.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateCircleInvitationRequest' }
+      responses:
+        '201':
+          description: Invitation created or replaced
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CircleInvitation' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
+  /users/me/circle-invitations:
+    get:
+      operationId: listMyCircleInvitations
+      summary: List pending named invitations addressed to the caller
+      responses:
+        '200':
+          description: Pending invitations addressed to the user
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CircleInvitationListResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
+  /circle-invitations/{invitationId}/accept:
+    parameters:
+      - $ref: '#/components/parameters/InvitationId'
+    post:
+      operationId: acceptCircleInvitation
+      summary: Accept an invitation addressed to the caller
+      description: |
+        Single use. Rechecks the invitation state, the inviter's current
+        authority, the archive state, membership eligibility, capacity and the
+        final-teacher rule atomically. Replays and stale invitations return 409.
+      responses:
+        '200':
+          description: Invitation accepted and membership updated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CircleInvitation' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
+  /circles/{circleId}/invitations/{invitationId}:
+    parameters:
+      - $ref: '#/components/parameters/CircleId'
+      - $ref: '#/components/parameters/InvitationId'
+    delete:
+      operationId: revokeCircleInvitation
+      summary: Revoke a pending invitation as an active teacher or supervisor
+      responses:
+        '204': { description: Invitation revoked }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
@@ -261,6 +444,16 @@ components:
       in: path
       required: true
       schema: { type: string, format: uuid }
+    InvitationId:
+      name: invitationId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    JoinRequestId:
+      name: requestId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
   schemas:
     UserSearchResult:
       type: object
@@ -287,6 +480,7 @@ components:
         is_private: { type: boolean, default: false }
         gender_restriction: { type: string, enum: [male, female, mixed, unspecified], default: unspecified }
         language: { type: string, maxLength: 10, default: ar }
+        join_policy: { type: string, enum: [open, approval], default: open }
         teacher_user_ids:
           type: array
           uniqueItems: true
@@ -302,6 +496,10 @@ components:
         is_private: { type: boolean }
         gender_restriction: { type: string, enum: [male, female, mixed, unspecified] }
         language: { type: string, maxLength: 10 }
+        join_policy:
+          type: string
+          enum: [open, approval]
+          description: The only field a supervisor may change, alone in the body (ADR-039).
     AssignCircleRoleRequest:
       type: object
       required: [role]
@@ -322,6 +520,7 @@ components:
         gender_restriction: { type: string, enum: [male, female, mixed, unspecified] }
         language: { type: string }
         is_archived: { type: boolean }
+        join_policy: { type: string, enum: [open, approval] }
         my_role: { type: string, enum: [teacher, supervisor, student] }
         member_count: { type: integer, minimum: 0 }
         created_at: { type: string, format: date-time }
@@ -334,6 +533,7 @@ components:
         max_capacity: { type: integer }
         gender_restriction: { type: string, enum: [male, female, mixed, unspecified] }
         language: { type: string }
+        join_policy: { type: string, enum: [open, approval] }
         created_at: { type: string, format: date-time }
     PublicCircleListResponse:
       type: object
@@ -360,6 +560,47 @@ components:
       required: [data]
       properties:
         data: { type: array, items: { $ref: '#/components/schemas/CircleMember' } }
+    CreateCircleInvitationRequest:
+      type: object
+      required: [recipient_user_id, role]
+      properties:
+        recipient_user_id: { type: string, format: uuid }
+        role: { type: string, enum: [student, teacher] }
+    CircleInvitation:
+      type: object
+      required: [id, circle_id, inviter_user_id, recipient_user_id, role, state, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        circle_id: { type: string, format: uuid }
+        inviter_user_id: { type: string, format: uuid }
+        recipient_user_id: { type: string, format: uuid }
+        role: { type: string, enum: [teacher, student] }
+        state: { type: string, enum: [pending, accepted, revoked, superseded] }
+        created_at: { type: string, format: date-time }
+        resolved_at: { type: string, format: date-time, nullable: true }
+    CircleInvitationListResponse:
+      type: object
+      required: [data]
+      properties:
+        data: { type: array, items: { $ref: '#/components/schemas/CircleInvitation' } }
+    JoinRequest:
+      type: object
+      required: [id, circle_id, circle_name, requester_user_id, requester_display_name, source, state, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        circle_id: { type: string, format: uuid }
+        circle_name: { type: string }
+        requester_user_id: { type: string, format: uuid }
+        requester_display_name: { type: string }
+        source: { type: string, enum: [discovery, link] }
+        state: { type: string, enum: [pending, accepted, declined, cancelled] }
+        created_at: { type: string, format: date-time }
+        resolved_at: { type: string, format: date-time, nullable: true }
+    JoinRequestListResponse:
+      type: object
+      required: [data]
+      properties:
+        data: { type: array, items: { $ref: '#/components/schemas/JoinRequest' } }
     InviteResponse:
       type: object
       required: [invite_code, invite_link]

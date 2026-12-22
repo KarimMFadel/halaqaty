@@ -117,7 +117,7 @@ func knownEventType(eventType EventType) bool {
 
 func knownSourceRefType(sourceRefType SourceRefType) bool {
 	switch sourceRefType {
-	case SourceSession, SourceMessage, SourceRecitation, SourceCircle, SourceInvitation, SourceQueue, SourceExcuseRequest, SourceOwnershipTransfer:
+	case SourceSession, SourceMessage, SourceRecitation, SourceCircle, SourceInvitation, SourceQueue, SourceExcuseRequest, SourceOwnershipTransfer, SourceJoinRequest:
 		return true
 	default:
 		return false

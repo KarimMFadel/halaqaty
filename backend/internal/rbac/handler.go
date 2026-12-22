@@ -122,12 +122,12 @@ func (h *Handler) JoinCircle(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	circle, err := h.service.JoinCircle(r.Context(), principal.UserID, req.InviteCode)
+	result, err := h.service.JoinCircle(r.Context(), principal.UserID, req.InviteCode)
 	if err != nil {
 		writeServiceError(w, err)
 		return
 	}
-	phttp.WriteJSON(w, http.StatusOK, circle)
+	writeJoinResult(w, result, http.StatusOK)
 }
 
 // JoinPublicCircle handles POST /circles/{circleId}/join.
@@ -141,12 +141,22 @@ func (h *Handler) JoinPublicCircle(w http.ResponseWriter, r *http.Request) {
 		phttp.WriteError(w, httpconst.ErrorCodeUnauthorized, httpconst.ErrorMessageUnauthorized, http.StatusUnauthorized)
 		return
 	}
-	circle, err := h.service.JoinPublicCircle(r.Context(), principal.UserID, r.PathValue("circleId"))
+	result, err := h.service.JoinPublicCircle(r.Context(), principal.UserID, r.PathValue("circleId"))
 	if err != nil {
 		writeServiceError(w, err)
 		return
 	}
-	phttp.WriteJSON(w, http.StatusCreated, circle)
+	writeJoinResult(w, result, http.StatusCreated)
+}
+
+// writeJoinResult answers a join with the circle, or with 202 and the waiting
+// request when the circle needs approval (ADR-039).
+func writeJoinResult(w http.ResponseWriter, result JoinResult, joinedStatus int) {
+	if result.Request != nil {
+		phttp.WriteJSON(w, http.StatusAccepted, result.Request)
+		return
+	}
+	phttp.WriteJSON(w, joinedStatus, result.CircleResponse)
 }
 
 // DiscoverPublicCircles handles GET /circles/discover.
@@ -427,6 +437,12 @@ func writeServiceError(w http.ResponseWriter, err error) {
 		phttp.WriteError(w, httpconst.ErrorCodeConflict, httpconst.ErrorMessageTeacherConsentRequired, http.StatusConflict)
 	case errors.Is(err, ErrInvitationConflict):
 		phttp.WriteError(w, httpconst.ErrorCodeConflict, httpconst.ErrorMessageCircleInvitationConflict, http.StatusConflict)
+	case errors.Is(err, ErrJoinRequestNotFound):
+		phttp.WriteError(w, httpconst.ErrorCodeNotFound, httpconst.ErrorMessageJoinRequestNotFound, http.StatusNotFound)
+	case errors.Is(err, ErrJoinRequestConflict):
+		phttp.WriteError(w, httpconst.ErrorCodeConflict, httpconst.ErrorMessageJoinRequestConflict, http.StatusConflict)
+	case errors.Is(err, ErrJoinRequestTooSoon):
+		phttp.WriteError(w, httpconst.ErrorCodeJoinRequestTooSoon, httpconst.ErrorMessageJoinRequestTooSoon, http.StatusConflict)
 	case errors.Is(err, ErrForbidden):
 		phttp.WriteError(w, httpconst.ErrorCodeForbidden, httpconst.ErrorMessageForbidden, http.StatusForbidden)
 	default:

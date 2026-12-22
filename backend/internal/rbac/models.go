@@ -17,7 +17,15 @@ type CircleSettings struct {
 	GenderRestriction string
 	Language          string
 	GradingPolicy     string
+	JoinPolicy        string
 }
+
+// Join policies of a circle (ADR-039): open joins at once, approval needs a
+// teacher or supervisor to accept the request.
+const (
+	JoinPolicyOpen     = "open"
+	JoinPolicyApproval = "approval"
+)
 
 // Circle roles supported by circle_members.
 const (
@@ -36,6 +44,7 @@ type CreateCircleRequest struct {
 	GenderRestriction      string   `json:"gender_restriction"`
 	Language               string   `json:"language"`
 	GradingPolicy          string   `json:"grading_policy"`
+	JoinPolicy             string   `json:"join_policy"`
 	TeacherUserIDs         []string `json:"teacher_user_ids"`
 	BackupSupervisorUserID *string  `json:"backup_supervisor_user_id"`
 }
@@ -71,6 +80,7 @@ type UpdateCircleRequest struct {
 	GenderRestriction *string              `json:"gender_restriction"`
 	Language          *string              `json:"language"`
 	GradingPolicy     *string              `json:"grading_policy"`
+	JoinPolicy        *string              `json:"join_policy"`
 }
 
 // JoinCircleRequest is the payload for POST /circles/join.
@@ -128,6 +138,7 @@ type Circle struct {
 	GenderRestriction string
 	Language          string
 	GradingPolicy     string
+	JoinPolicy        string
 	IsArchived        bool
 	CreatedAt         time.Time
 }
@@ -153,6 +164,7 @@ type CircleResponse struct {
 	GenderRestriction string    `json:"gender_restriction"`
 	Language          string    `json:"language"`
 	GradingPolicy     string    `json:"grading_policy"`
+	JoinPolicy        string    `json:"join_policy"`
 	IsArchived        bool      `json:"is_archived"`
 	CreatedAt         time.Time `json:"created_at"`
 }
@@ -166,6 +178,7 @@ type PublicCircleSummary struct {
 	MaxCapacity       int       `json:"max_capacity"`
 	GenderRestriction string    `json:"gender_restriction"`
 	Language          string    `json:"language"`
+	JoinPolicy        string    `json:"join_policy"`
 	CreatedAt         time.Time `json:"created_at"`
 }
 
@@ -210,4 +223,41 @@ type CircleMember struct {
 // MemberListResponse is the GET /circles/{circleId}/members response body.
 type MemberListResponse struct {
 	Data []CircleMember `json:"data"`
+}
+
+// Join request states and sources (ADR-039).
+const (
+	JoinRequestPending   = "pending"
+	JoinRequestAccepted  = "accepted"
+	JoinRequestDeclined  = "declined"
+	JoinRequestCancelled = "cancelled"
+
+	JoinSourceDiscovery = "discovery"
+	JoinSourceLink      = "link"
+)
+
+// JoinRequest is one person's request to join a circle that needs approval.
+// It carries no message: a free-text note would be new personal data.
+type JoinRequest struct {
+	ID                   string     `json:"id"`
+	CircleID             string     `json:"circle_id"`
+	CircleName           string     `json:"circle_name"`
+	RequesterUserID      string     `json:"requester_user_id"`
+	RequesterDisplayName string     `json:"requester_display_name"`
+	Source               string     `json:"source"`
+	State                string     `json:"state"`
+	CreatedAt            time.Time  `json:"created_at"`
+	ResolvedAt           *time.Time `json:"resolved_at"`
+}
+
+// JoinRequestListResponse is a list of join requests.
+type JoinRequestListResponse struct {
+	Data []JoinRequest `json:"data"`
+}
+
+// JoinResult is the answer to a join: the circle when the person joined, or the
+// waiting request when the circle needs approval.
+type JoinResult struct {
+	CircleResponse
+	Request *JoinRequest `json:"-"`
 }

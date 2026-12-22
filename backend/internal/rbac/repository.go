@@ -83,7 +83,7 @@ func (r *Repository) ListUserCircles(ctx context.Context, userID, role string) (
 	result := []PublicCircleSummary{}
 	for rows.Next() {
 		var circle PublicCircleSummary
-		if err := rows.Scan(&circle.ID, &circle.Name, &circle.Description, &circle.MaxCapacity, &circle.GenderRestriction, &circle.Language, &circle.CreatedAt); err != nil {
+		if err := rows.Scan(&circle.ID, &circle.Name, &circle.Description, &circle.MaxCapacity, &circle.GenderRestriction, &circle.Language, &circle.JoinPolicy, &circle.CreatedAt); err != nil {
 			return nil, fmt.Errorf("scan user circle: %w", err)
 		}
 		result = append(result, circle)
@@ -96,24 +96,7 @@ func (r *Repository) ListUserCircles(ctx context.Context, userID, role string) (
 
 // FindCircleByInviteCode returns the circle associated with an invite code.
 func (r *Repository) FindCircleByInviteCode(ctx context.Context, inviteCode string) (Circle, error) {
-	var circle Circle
-	err := r.q.QueryRow(ctx, findCircleByInviteCodeQuery, inviteCode).Scan(
-		&circle.ID,
-		&circle.Name,
-		&circle.InviteCode,
-		&circle.Description,
-		&circle.Rules,
-		&circle.MaxCapacity,
-		&circle.IsPrivate,
-		&circle.GenderRestriction,
-		&circle.Language,
-		&circle.GradingPolicy,
-		&circle.IsArchived,
-		&circle.CreatedAt,
-	)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return Circle{}, ErrCircleNotFound
-	}
+	circle, err := r.scanCircle(ctx, findCircleByInviteCodeQuery, inviteCode)
 	if err != nil {
 		return Circle{}, fmt.Errorf("find circle by invite code: %w", err)
 	}
@@ -132,7 +115,7 @@ func (r *Repository) FindCircleByIDForUpdate(ctx context.Context, circleID strin
 
 func (r *Repository) scanCircle(ctx context.Context, query string, args ...any) (Circle, error) {
 	var circle Circle
-	err := r.q.QueryRow(ctx, query, args...).Scan(&circle.ID, &circle.Name, &circle.TeacherID, &circle.InviteCode, &circle.Description, &circle.Rules, &circle.MaxCapacity, &circle.IsPrivate, &circle.GenderRestriction, &circle.Language, &circle.GradingPolicy, &circle.IsArchived, &circle.CreatedAt)
+	err := r.q.QueryRow(ctx, query, args...).Scan(&circle.ID, &circle.Name, &circle.TeacherID, &circle.InviteCode, &circle.Description, &circle.Rules, &circle.MaxCapacity, &circle.IsPrivate, &circle.GenderRestriction, &circle.Language, &circle.GradingPolicy, &circle.JoinPolicy, &circle.IsArchived, &circle.CreatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Circle{}, ErrCircleNotFound
 	}
@@ -155,7 +138,7 @@ func (r *Repository) ListPublicCircles(ctx context.Context, query, cursor string
 	var result []PublicCircleSummary
 	for rows.Next() {
 		var circle PublicCircleSummary
-		if err := rows.Scan(&circle.ID, &circle.Name, &circle.Description, &circle.MaxCapacity, &circle.GenderRestriction, &circle.Language, &circle.CreatedAt); err != nil {
+		if err := rows.Scan(&circle.ID, &circle.Name, &circle.Description, &circle.MaxCapacity, &circle.GenderRestriction, &circle.Language, &circle.JoinPolicy, &circle.CreatedAt); err != nil {
 			return nil, fmt.Errorf("scan public circle: %w", err)
 		}
 		result = append(result, circle)
@@ -168,7 +151,7 @@ func (r *Repository) ListPublicCircles(ctx context.Context, query, cursor string
 
 // UpdateCircle persists validated circle settings.
 func (r *Repository) UpdateCircle(ctx context.Context, circleID, name string, settings CircleSettings) (Circle, error) {
-	return r.scanCircle(ctx, updateCircleQuery, circleID, name, settings.Description, settings.Rules, settings.MaxCapacity, settings.IsPrivate, settings.GenderRestriction, settings.Language, settings.GradingPolicy)
+	return r.scanCircle(ctx, updateCircleQuery, circleID, name, settings.Description, settings.Rules, settings.MaxCapacity, settings.IsPrivate, settings.GenderRestriction, settings.Language, settings.GradingPolicy, settings.JoinPolicy)
 }
 
 // RefreshInviteCode atomically replaces the current invite code.
@@ -208,10 +191,14 @@ func (r *Repository) HasActiveSession(ctx context.Context, circleID string) (boo
 	return active, nil
 }
 
-// ArchiveCircle marks a circle retired without deleting any data.
+// ArchiveCircle marks a circle retired without deleting any data, and cancels
+// its waiting join requests (ADR-039).
 func (r *Repository) ArchiveCircle(ctx context.Context, circleID string) error {
 	if _, err := r.q.Exec(ctx, archiveCircleQuery, circleID); err != nil {
 		return fmt.Errorf("archive circle: %w", err)
+	}
+	if _, err := r.q.Exec(ctx, cancelCircleJoinRequestsQuery, circleID); err != nil {
+		return fmt.Errorf("cancel join requests of archived circle: %w", err)
 	}
 	return nil
 }
@@ -398,8 +385,8 @@ func (r *Repository) TeacherCandidateIDs(ctx context.Context, circleID, excludin
 
 // InsertCircle creates one circle owned by ownerID.
 func (r *Repository) InsertCircle(ctx context.Context, name, ownerID, inviteCode string, settings CircleSettings) (Circle, error) {
-	circle := Circle{Name: name, TeacherID: ownerID, InviteCode: inviteCode, Description: settings.Description, Rules: settings.Rules, MaxCapacity: settings.MaxCapacity, IsPrivate: settings.IsPrivate, GenderRestriction: settings.GenderRestriction, Language: settings.Language, GradingPolicy: settings.GradingPolicy}
-	err := r.q.QueryRow(ctx, insertCircleQuery, name, ownerID, inviteCode, settings.Description, settings.Rules, settings.MaxCapacity, settings.IsPrivate, settings.GenderRestriction, settings.Language, settings.GradingPolicy).Scan(&circle.ID, &circle.CreatedAt)
+	circle := Circle{Name: name, TeacherID: ownerID, InviteCode: inviteCode, Description: settings.Description, Rules: settings.Rules, MaxCapacity: settings.MaxCapacity, IsPrivate: settings.IsPrivate, GenderRestriction: settings.GenderRestriction, Language: settings.Language, GradingPolicy: settings.GradingPolicy, JoinPolicy: settings.JoinPolicy}
+	err := r.q.QueryRow(ctx, insertCircleQuery, name, ownerID, inviteCode, settings.Description, settings.Rules, settings.MaxCapacity, settings.IsPrivate, settings.GenderRestriction, settings.Language, settings.GradingPolicy, settings.JoinPolicy).Scan(&circle.ID, &circle.CreatedAt)
 	if err != nil {
 		return Circle{}, fmt.Errorf("insert circle: %w", err)
 	}

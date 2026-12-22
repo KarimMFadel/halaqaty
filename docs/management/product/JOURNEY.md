@@ -69,15 +69,15 @@ Cross-Cutting: Offline Behavior
 **Actor:** New user (teacher or student)  
 **Entry:** "Get Started" → "Create Account"
 
-1. Fills: full name, email, password (8+ chars, 1 uppercase, 1 digit), and date of birth (OQ-069; approved 2026-12-22; checked to the day, only the year is kept). In the app today, registration takes the display name, email, password and language; full name, country and date of birth are asked in the profile form, whose first save completes sign-up (F-001 T150).
+1. Fills: full name, email, password (8+ chars, 1 uppercase, 1 digit), and date of birth (OQ-069; approved 2026-12-22; checked to the day, only the year is kept). In the app today, registration takes the display name, email, password and language; full name, country and date of birth are asked right after sign-up, before anything else, on the profile completion screen, whose first save completes sign-up (F-001 T150, ADR-040). Until it is saved the app opens nothing else (only closing the account and signing out stay available) and the server refuses creating, joining or accepting a place in any circle.
 2. Taps **"Create Account"**.
 3. **System:** Creates Firebase account → calls `POST /api/v1/auth/register` with the verified Firebase token and display name → creates the user without a role.
-4. Navigate to T-03 (Email Verification).
+4. Navigate to T-03 (Email Verification). In the app today, the next screen is the profile completion screen; saving it opens Home.
 
 **Decision from MVP Register:** Roles belong to a circle, not to an account (OQ-005, OQ-036). The same person may teach in one circle and study in another. Halaqaty is for 13 and over for now (OQ-069).
 
 **Error cases:**
-- Date of birth makes the person under 13 on that day (UTC) → a gentle message that Halaqaty is for 13 and over for now; no account is created.
+- Date of birth makes the person under 13 on that day (UTC) → a gentle message that Halaqaty is for 13 and over for now; nothing is saved, the person stays on the completion screen and cannot reach Home or any circle. The sign-in account itself stays until they close it.
 - Email already registered → "This email is already in use. Sign in instead?" with link.
 - Weak password → inline field error, not a toast.
 - Network error → retry banner (not modal), state preserved.
@@ -422,7 +422,7 @@ Cross-Cutting: Offline Behavior
 
 ### S-01 — App Install & Join Circle
 
-1. Download app → register (T-02; email or Google/Apple).
+1. Download app → register (T-02; email or Google/Apple) → complete the profile with the date of birth, before anything else.
 2. Tap invite link, enter circle code manually, or accept a named invitation in My Invitations.
 3. Land on Circle view: upcoming sessions, member list.
 

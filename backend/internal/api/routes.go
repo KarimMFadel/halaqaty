@@ -145,7 +145,6 @@ const (
 // with T021/T034/T045/T052; these constants are the single source for the
 // route strings.
 const (
-	routeCirclePlanningPreview       = "POST /api/v1/circles/{circleId}/planning-preview"
 	routeCircleSchedulesGet          = "GET /api/v1/circles/{circleId}/schedules"
 	routeCircleSchedulesCreate       = "POST /api/v1/circles/{circleId}/schedules"
 	routeCircleScheduleChange        = "PATCH /api/v1/circles/{circleId}/schedules/{scheduleId}"
@@ -223,7 +222,6 @@ const (
 // Exported F-006 schedule/calendar/attendance route aliases consumed by the
 // cmd/api route-parity composition tests.
 const (
-	RouteCirclePlanningPreview       = routeCirclePlanningPreview
 	RouteCircleSchedulesGet          = routeCircleSchedulesGet
 	RouteCircleSchedulesCreate       = routeCircleSchedulesCreate
 	RouteCircleScheduleChange        = routeCircleScheduleChange

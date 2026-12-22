@@ -1,11 +1,13 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:halaqaty_mobile/core/design/halaqaty_components.dart';
 import 'package:halaqaty_mobile/features/attendance/presentation/circle_excuses_screen.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 import 'package:halaqaty_mobile/features/chat/presentation/group_chat_screen.dart';
 import 'package:halaqaty_mobile/features/circles/application/circle_detail_controller.dart';
+import 'package:halaqaty_mobile/features/circles/application/circle_leave_controller.dart';
 import 'package:halaqaty_mobile/features/circles/data/circle_api_client.dart';
 import 'package:halaqaty_mobile/features/circles/presentation/circle_management_screen.dart';
 import 'package:halaqaty_mobile/features/circles/presentation/circle_invitation_management_screen.dart';
@@ -13,6 +15,7 @@ import 'package:halaqaty_mobile/features/circles/presentation/circle_members_scr
 import 'package:halaqaty_mobile/features/circles/presentation/circle_name_text.dart';
 import 'package:halaqaty_mobile/features/circles/presentation/circle_retirement_screen.dart';
 import 'package:halaqaty_mobile/features/circles/presentation/circle_ui_labels.dart';
+import 'package:halaqaty_mobile/features/circles/presentation/edit_circle_screen.dart';
 import 'package:halaqaty_mobile/features/progress/presentation/circle_progress_screen.dart';
 import 'package:halaqaty_mobile/features/scheduling/presentation/schedule_editor_screen.dart';
 import 'package:halaqaty_mobile/features/scheduling/presentation/one_off_screen.dart';
@@ -37,6 +40,109 @@ class CircleDetailScreen extends ConsumerWidget {
       if (member.userId == userId) return member.role;
     }
     return null;
+  }
+
+  Future<void> _copyLink(BuildContext context, String link, bool rtl) async {
+    await Clipboard.setData(ClipboardData(text: link));
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(rtl
+            ? CircleDetailLabels.linkCopiedAr
+            : CircleDetailLabels.linkCopiedEn),
+      ),
+    );
+  }
+
+  Future<void> _confirmLeave(
+    BuildContext context,
+    WidgetRef ref,
+    String userId,
+    bool rtl,
+  ) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(rtl
+            ? CircleDetailLabels.leaveTitleAr
+            : CircleDetailLabels.leaveTitleEn),
+        content: Text(rtl
+            ? CircleDetailLabels.leaveBodyAr
+            : CircleDetailLabels.leaveBodyEn),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: Text(circleCancelLabel(rtl)),
+          ),
+          FilledButton(
+            key: const Key('confirmLeaveCircle'),
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: Text(rtl
+                ? CircleDetailLabels.leaveConfirmAr
+                : CircleDetailLabels.leaveConfirmEn),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !context.mounted) return;
+    final result =
+        await ref.read(circleLeaveControllerProvider).leave(circleId);
+    if (!context.mounted) return;
+    switch (result) {
+      case CircleLeaveResult.left:
+        Navigator.of(context).pop();
+      case CircleLeaveResult.lastTeacher:
+        await _explainLastTeacher(context, userId, rtl);
+      case CircleLeaveResult.failed:
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            key: const Key('circleMutationError'),
+            content: Text(circleMutationErrorLabel(rtl)),
+          ),
+        );
+    }
+  }
+
+  Future<void> _explainLastTeacher(
+    BuildContext context,
+    String userId,
+    bool rtl,
+  ) async {
+    final archive = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        key: const Key('leaveLastTeacherDialog'),
+        title: Text(rtl
+            ? CircleDetailLabels.lastTeacherTitleAr
+            : CircleDetailLabels.lastTeacherTitleEn),
+        content: Text(rtl
+            ? CircleDetailLabels.lastTeacherBodyAr
+            : CircleDetailLabels.lastTeacherBodyEn),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child:
+                Text(rtl ? CircleDetailLabels.okAr : CircleDetailLabels.okEn),
+          ),
+          FilledButton(
+            key: const Key('leaveOpenArchive'),
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: Text(rtl
+                ? CircleDetailLabels.archiveAr
+                : CircleDetailLabels.archiveEn),
+          ),
+        ],
+      ),
+    );
+    if (archive != true || !context.mounted) return;
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => CircleRetirementScreen(
+          circleId: circleId,
+          currentUserId: userId,
+        ),
+      ),
+    );
   }
 
   @override
@@ -205,6 +311,22 @@ class CircleDetailScreen extends ConsumerWidget {
                     ),
                   ),
                 ),
+              // OQ-070: every active member may share the circle link.
+              if (!circle.isArchived && currentRole != null)
+                ListTile(
+                  key: const Key('shareCircleLink'),
+                  leading: const Icon(Icons.share),
+                  title: Text(rtl
+                      ? CircleDetailLabels.shareLinkAr
+                      : CircleDetailLabels.shareLinkEn),
+                  subtitle: Text(
+                    circle.inviteLink,
+                    textDirection: TextDirection.ltr,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  onTap: () => _copyLink(context, circle.inviteLink, rtl),
+                ),
               // Archived circles keep their retained-read chat entry (US8 /
               // FR-032): the chat opens read-only, mutations are denied
               // server-side.
@@ -315,6 +437,20 @@ class CircleDetailScreen extends ConsumerWidget {
                     );
                   },
                 ),
+              if (!circle.isArchived && currentRole == CircleRole.teacher)
+                ListTile(
+                  key: const Key('openCircleEdit'),
+                  leading: const Icon(Icons.edit_outlined),
+                  title: Text(rtl
+                      ? CircleDetailLabels.editAr
+                      : CircleDetailLabels.editEn),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => EditCircleScreen(circle: circle),
+                    ),
+                  ),
+                ),
               if (!circle.isArchived &&
                   userId != null &&
                   (currentRole == CircleRole.teacher ||
@@ -351,6 +487,18 @@ class CircleDetailScreen extends ConsumerWidget {
                       ),
                     ),
                   ),
+                ),
+              if (!circle.isArchived && userId != null && currentRole != null)
+                ListTile(
+                  key: const Key('leaveCircle'),
+                  leading: Icon(Icons.logout, color: scheme.error),
+                  title: Text(
+                    rtl
+                        ? CircleDetailLabels.leaveAr
+                        : CircleDetailLabels.leaveEn,
+                    style: TextStyle(color: scheme.error),
+                  ),
+                  onTap: () => _confirmLeave(context, ref, userId, rtl),
                 ),
             ],
           );

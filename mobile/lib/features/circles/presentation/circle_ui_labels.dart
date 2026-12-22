@@ -58,6 +58,30 @@ abstract final class CircleDetailLabels {
   static const manageEn = 'Manage circle';
   static const archiveAr = 'أرشفة الحلقة';
   static const archiveEn = 'Archive circle';
+  static const shareLinkAr = 'مشاركة رابط الحلقة';
+  static const shareLinkEn = 'Share circle link';
+  static const linkCopiedAr = 'تم نسخ رابط الحلقة';
+  static const linkCopiedEn = 'Circle link copied';
+  static const editAr = 'تعديل الحلقة';
+  static const editEn = 'Edit circle';
+  static const leaveAr = 'مغادرة الحلقة';
+  static const leaveEn = 'Leave circle';
+  static const leaveTitleAr = 'مغادرة الحلقة؟';
+  static const leaveTitleEn = 'Leave circle?';
+  static const leaveBodyAr =
+      'لن تبقى عضواً في هذه الحلقة. يبقى سجل تسميعك وحضورك محفوظاً، ويمكنك الانضمام مرة أخرى لاحقاً.';
+  static const leaveBodyEn =
+      'You will no longer be a member of this circle. Your recitation and attendance history is kept, and you can join again later.';
+  static const leaveConfirmAr = 'مغادرة';
+  static const leaveConfirmEn = 'Leave';
+  static const lastTeacherTitleAr = 'أنت المعلم الوحيد في الحلقة';
+  static const lastTeacherTitleEn = 'You are the only teacher';
+  static const lastTeacherBodyAr =
+      'قبل المغادرة، ادعُ معلماً آخر وانتظر حتى يقبل الدعوة، أو أرشف الحلقة.';
+  static const lastTeacherBodyEn =
+      'Before you leave, invite another teacher and wait until they accept, or archive the circle.';
+  static const okAr = 'حسناً';
+  static const okEn = 'OK';
   static const archiveSessionActiveAr =
       'توجد جلسة نشطة في الحلقة. أنهِ الجلسة أولاً ثم أرشف الحلقة.';
   static const archiveSessionActiveEn =

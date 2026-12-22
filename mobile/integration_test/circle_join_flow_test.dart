@@ -20,7 +20,7 @@ final _publicCircle = CircleSummary(
   id: 'public-circle',
   name: 'حلقة عامة',
   description: 'للحفظ اليومي',
-  maxCapacity: 50,
+  maxCapacity: 30,
   genderRestriction: 'mixed',
   language: 'ar',
   createdAt: DateTime.utc(2026, 8, 1),
@@ -67,7 +67,7 @@ class _FlowApiClient extends CircleApiClient {
       throw _conflict('user is already a circle member');
     }
     if (inviteCode == 'HLQ-LMT5') {
-      throw _conflict('user has reached the maximum of 5 circles');
+      throw _conflict('user has reached the maximum of 10 circles');
     }
     return _response('private-circle', 'حلقة خاصة');
   }

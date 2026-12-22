@@ -78,7 +78,7 @@ const (
 	ErrorMessageCircleSessionActive              = "end the active session before archiving the circle"
 	ErrorMessageCircleLastTeacher                = "invite another teacher and wait until they accept, or archive the circle, before leaving"
 	ErrorMessageCircleFull                       = "circle has reached its maximum capacity"
-	ErrorMessageCircleLimit                      = "user has reached the maximum of 5 circles"
+	ErrorMessageCircleLimit                      = "user has reached the maximum of 10 circles"
 	ErrorMessageUserSearchQueryInvalid           = "q must be between 2 and 100 characters"
 	ErrorMessageCirclePrivate                    = "circle is private"
 	ErrorMessageCircleIDInvalid                  = "circle_id must be a valid UUID"

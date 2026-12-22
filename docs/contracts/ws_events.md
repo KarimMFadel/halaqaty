@@ -491,7 +491,8 @@ media credential or provider room reference.
 
 Broadcast to all session participants when someone starts, joins or reconnects
 to the session, or a presence repair finds them connected again.
-`display_name` and `role` are the ones the participant list shows.
+`display_name` and `role` are the ones the participant list shows. A rejoin
+sends it again for someone already listed, so clients update the existing entry.
 
 ```json
 {
@@ -598,8 +599,10 @@ Sent only to the asked participant's devices in that session, after a teacher or
 Broadcast to all session participants when a teacher or supervisor mutes or
 removes someone; `changed_by` is that manager. Muting everyone sends one
 `session.participant_muted` per person present. A mute is refused unless the
-session is live and the person is in it. Each mute and removal is also written
-to the audit log, with no message content.
+session is live and the person is in it. A removal is announced only while the
+session is live and only the first time; the removed person no longer receives
+session events and learns of it from the media disconnect. Each mute and each
+first removal is also written to the audit log, with no message content.
 
 ```json
 {

@@ -86,7 +86,9 @@ func (s *Service) LeaveSession(ctx context.Context, actorID, sessionID string, a
 	if err != nil || !departure.Left {
 		return departure, err
 	}
-	s.announceLeft(ctx, sessionID, actorID)
+	noticeCtx, cancel := noticeContext(ctx)
+	s.announceLeft(noticeCtx, sessionID, actorID)
+	cancel()
 	s.disconnectDeparted(ctx, store, sessionID, actorID)
 	return departure, nil
 }
@@ -168,12 +170,14 @@ func (s *Service) syncPresence(ctx context.Context, store presenceStore, session
 	if err != nil {
 		return err
 	}
+	noticeCtx, cancel := noticeContext(ctx)
+	defer cancel()
 	for _, userID := range changes.Restored {
 		// Like a join: a round that started while they were away adds them.
-		s.participantJoined(ctx, sessionID, userID)
+		s.participantJoined(ctx, noticeCtx, sessionID, userID)
 	}
 	for _, userID := range changes.Departed {
-		s.announceLeft(ctx, sessionID, userID)
+		s.announceLeft(noticeCtx, sessionID, userID)
 	}
 	return s.disconnectBarred(ctx, store, sessionID, roomRef, connected)
 }

@@ -100,7 +100,9 @@ func (b *BoundedQueueObserver) dispatch(ctx context.Context, fact, sessionID str
 	if b.next == nil {
 		return
 	}
-	callCtx, cancel := context.WithTimeout(ctx, b.timeout)
+	// The fact is committed: a caller that hangs up must not stop the queue
+	// from following it.
+	callCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), b.timeout)
 	defer cancel()
 	done := make(chan error, 1)
 	go func() {

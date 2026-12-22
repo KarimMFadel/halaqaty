@@ -45,18 +45,26 @@ func (s *Service) SessionStartCommitted(ctx context.Context, sess Session, start
 			slog.ErrorContext(ctx, "queue not opened at session start", "session_id", sess.ID, "error", err)
 		}
 	}
-	s.announceStarted(ctx, sess)
-	s.announceJoined(ctx, sess.ID, starterID)
+	noticeCtx, cancel := noticeContext(ctx)
+	defer cancel()
+	s.announceStarted(noticeCtx, sess)
+	s.announceJoined(noticeCtx, sess.ID, starterID)
+}
+
+// noticeContext bounds the live events that follow one committed change. It
+// outlives the caller's request, and all events of that change share its time,
+// so announcing never holds a request longer than eventNoticeTimeout.
+func noticeContext(ctx context.Context) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(context.WithoutCancel(ctx), eventNoticeTimeout)
 }
 
 // announceStarted tells the circle the session is live. Every start of one
-// session shares an event ID, so the hub delivers it once.
-func (s *Service) announceStarted(ctx context.Context, sess Session) {
+// session shares an event ID, so the hub delivers it once. noticeCtx comes
+// from noticeContext, as for every announce helper below.
+func (s *Service) announceStarted(noticeCtx context.Context, sess Session) {
 	if s.notifyCircle == nil {
 		return
 	}
-	noticeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), eventNoticeTimeout)
-	defer cancel()
 	eventID := sessionEventStarted + ":" + sess.ID
 	err := s.notifyCircle(noticeCtx, sess.CircleID, eventID, map[string]any{
 		"type":      sessionEventStarted,
@@ -72,7 +80,7 @@ func (s *Service) announceStarted(ctx context.Context, sess Session) {
 // announceJoined tells the session who is now in it, with the name and role
 // the participant list shows. Someone the store does not show as present is
 // not announced.
-func (s *Service) announceJoined(ctx context.Context, sessionID, userID string) {
+func (s *Service) announceJoined(noticeCtx context.Context, sessionID, userID string) {
 	if s.notifyEvent == nil {
 		return
 	}
@@ -80,14 +88,14 @@ func (s *Service) announceJoined(ctx context.Context, sessionID, userID string) 
 	if err != nil {
 		return
 	}
-	participants, err := store.ListSessionParticipants(ctx, sessionID)
+	participants, err := store.ListSessionParticipants(noticeCtx, sessionID)
 	if err != nil {
-		slog.WarnContext(ctx, "participant join not announced", "session_id", sessionID, "user_id", userID, "error", err)
+		slog.WarnContext(noticeCtx, "participant join not announced", "session_id", sessionID, "user_id", userID, "error", err)
 		return
 	}
 	for _, p := range participants {
 		if p.UserID == userID && p.IsCurrentlyPresent {
-			s.sendSessionEvent(ctx, sessionID, sessionEventParticipantJoined, userID, map[string]any{
+			s.sendSessionEvent(noticeCtx, sessionID, sessionEventParticipantJoined, userID, map[string]any{
 				"session_id": sessionID, "user_id": userID, "display_name": p.DisplayName, "role": p.Role,
 			})
 			return
@@ -96,15 +104,15 @@ func (s *Service) announceJoined(ctx context.Context, sessionID, userID string) 
 }
 
 // announceLeft tells the session that someone is no longer in it.
-func (s *Service) announceLeft(ctx context.Context, sessionID, userID string) {
-	s.sendSessionEvent(ctx, sessionID, sessionEventParticipantLeft, userID, map[string]any{
+func (s *Service) announceLeft(noticeCtx context.Context, sessionID, userID string) {
+	s.sendSessionEvent(noticeCtx, sessionID, sessionEventParticipantLeft, userID, map[string]any{
 		"session_id": sessionID, "user_id": userID,
 	})
 }
 
 // announceModeration tells the session a manager muted or removed someone.
-func (s *Service) announceModeration(ctx context.Context, eventType, sessionID, userID, changedBy string) {
-	s.sendSessionEvent(ctx, sessionID, eventType, userID, map[string]any{
+func (s *Service) announceModeration(noticeCtx context.Context, eventType, sessionID, userID, changedBy string) {
+	s.sendSessionEvent(noticeCtx, sessionID, eventType, userID, map[string]any{
 		"session_id": sessionID, "user_id": userID, "changed_by": changedBy,
 	})
 }
@@ -113,12 +121,10 @@ func (s *Service) announceModeration(ctx context.Context, eventType, sessionID, 
 // change is already committed: a failed delivery does not undo it, and a
 // reconnecting client reads the current state from its snapshot. Every
 // occurrence gets its own event ID; subject keeps two people's events apart.
-func (s *Service) sendSessionEvent(ctx context.Context, sessionID, eventType, subject string, payload map[string]any) {
+func (s *Service) sendSessionEvent(noticeCtx context.Context, sessionID, eventType, subject string, payload map[string]any) {
 	if s.notifyEvent == nil {
 		return
 	}
-	noticeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), eventNoticeTimeout)
-	defer cancel()
 	now := time.Now().UTC()
 	eventID := fmt.Sprintf("%s:%s:%s:%d", eventType, sessionID, subject, now.UnixNano())
 	err := s.notifyEvent(noticeCtx, sessionID, eventID, map[string]any{

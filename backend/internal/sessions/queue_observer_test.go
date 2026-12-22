@@ -128,3 +128,15 @@ func TestNewBoundedQueueObserverDefaultsTimeout(t *testing.T) {
 		t.Fatalf("timeout = %v, want the %v default", bounded.timeout, defaultQueueObserverTimeout)
 	}
 }
+
+// A caller that hangs up right after the start committed must not stop the
+// queue from opening.
+func TestBoundedQueueObserverOutlivesTheCaller(t *testing.T) {
+	obs := &startObserver{failures: 1}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	_ = NewBoundedQueueObserver(obs, time.Second).OnSessionStarted(ctx, "session-1")
+	if len(obs.started) != 2 {
+		t.Fatalf("attempts = %d, want the retry to run after the caller left", len(obs.started))
+	}
+}

@@ -97,7 +97,7 @@ run beside its neighbours. Paths under `room/` are in
 - [ ] T047 Real-phone checks in [quickstart.md](quickstart.md) (SC-006). Needs Karim
 - [X] T048 All local gates in `AGENTS.md`; record skipped ones — Done 2026-12-22 after merging `origin/main` (`1aaaa04`): Go unit, contract, integration (throwaway database, dropped), coverage 83.06%, golangci-lint 0 issues, gofmt, Spectral, gitleaks, `flutter analyze`, `dart format`, and `flutter test test` (1,813 after the review fixes) pass. In the coverage run one performance test (`chat_delivery_performance_test`) timed out under machine load and passed alone. Skipped: the Linux integration files needing real-server accounts, the pictures, the Android and iPhone builds (see T042, T045). Record: [attack review](evidence/attack-review-2026-12-22.md), Checks.
 - [X] T049 Attack review with architect, QA, backend, Flutter, and UX reviewers; fix what must be fixed — Done 2026-12-22: [record](evidence/attack-review-2026-12-22.md). Four independent reviewers (architect and backend, QA, Flutter and UX, store compliance). Four Must fix items fixed in `a0c3b68`; the fifth, compiling the native code, stays with T042 and T040.
-- [ ] T050 Own PR to `main` after Karim's word; bring the branch up to date with `origin/main` first (007-completion landed squashed as c4afd9e)
+- [X] T050 Own PR to `main` after Karim's word; bring the branch up to date with `origin/main` first (007-completion landed squashed as c4afd9e) Evidence: PR 45 merged into main as 80f97f43.
 
 ## Coverage
 

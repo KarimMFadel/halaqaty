@@ -314,7 +314,7 @@ func (s *Service) JoinSession(ctx context.Context, actorID, sessionID string) (S
 		if err != nil {
 			return Session{}, MediaConnection{}, err
 		}
-		s.participantJoined(ctx, sessionID, actorID)
+		s.joinCommitted(ctx, sessionID, actorID)
 		return joined, conn, nil
 	}
 	joined, err := s.store.JoinSession(ctx, sessionID, actorID)
@@ -341,17 +341,24 @@ func (s *Service) JoinSession(ctx context.Context, actorID, sessionID string) (S
 		}
 		return Session{}, MediaConnection{}, fmt.Errorf("join session: issue connection: %w: %v", ErrMediaUnavailable, err)
 	}
-	s.participantJoined(ctx, sessionID, actorID)
+	s.joinCommitted(ctx, sessionID, actorID)
 	return joined, conn, nil
+}
+
+// joinCommitted runs the steps after one person's committed join.
+func (s *Service) joinCommitted(ctx context.Context, sessionID, userID string) {
+	noticeCtx, cancel := noticeContext(ctx)
+	defer cancel()
+	s.participantJoined(ctx, noticeCtx, sessionID, userID)
 }
 
 // participantJoined runs the steps that follow a committed join: a round that
 // is already running adds the person, and the session learns they are in it.
-func (s *Service) participantJoined(ctx context.Context, sessionID, userID string) {
+func (s *Service) participantJoined(ctx, noticeCtx context.Context, sessionID, userID string) {
 	if s.queueObserver != nil {
 		_ = s.queueObserver.OnParticipantJoined(ctx, sessionID, userID)
 	}
-	s.announceJoined(ctx, sessionID, userID)
+	s.announceJoined(noticeCtx, sessionID, userID)
 }
 
 func (s *Service) moderationStore() (moderationStore, error) {
@@ -387,7 +394,9 @@ func (s *Service) SetLock(ctx context.Context, actorID, sessionID string, locked
 // announceLock tells everyone in the session that the lock changed, so the
 // room shows it at all times (F-020 FR-005).
 func (s *Service) announceLock(ctx context.Context, sess Session, changedBy string) {
-	s.sendSessionEvent(ctx, sess.ID, sessionEventLockChanged, strconv.FormatBool(sess.IsLocked), map[string]any{
+	noticeCtx, cancel := noticeContext(ctx)
+	defer cancel()
+	s.sendSessionEvent(noticeCtx, sess.ID, sessionEventLockChanged, strconv.FormatBool(sess.IsLocked), map[string]any{
 		"session_id": sess.ID, "locked": sess.IsLocked, "changed_by": changedBy,
 	})
 }
@@ -428,7 +437,9 @@ func (s *Service) MuteParticipant(ctx context.Context, actorID, sessionID, targe
 		return err
 	}
 	s.recordAudit(ctx, logging.LiveSessionMuteEvent(actorID, targetID, sess.CircleID, sess.ID))
-	s.announceModeration(ctx, sessionEventParticipantMuted, sess.ID, targetID, actorID)
+	noticeCtx, cancel := noticeContext(ctx)
+	defer cancel()
+	s.announceModeration(noticeCtx, sessionEventParticipantMuted, sess.ID, targetID, actorID)
 	return nil
 }
 
@@ -442,12 +453,24 @@ func (s *Service) MuteAll(ctx context.Context, actorID, sessionID string) error 
 		return err
 	}
 	s.recordAudit(ctx, logging.LiveSessionMuteAllEvent(actorID, sess.CircleID, sess.ID))
+	noticeCtx, cancel := noticeContext(ctx)
+	defer cancel()
 	for _, p := range present {
-		if p.IsCurrentlyPresent {
-			s.announceModeration(ctx, sessionEventParticipantMuted, sess.ID, p.UserID, actorID)
+		if p.IsCurrentlyPresent && p.UserID != "" {
+			s.announceModeration(noticeCtx, sessionEventParticipantMuted, sess.ID, p.UserID, actorID)
 		}
 	}
 	return nil
+}
+
+// wasRemoved reports whether participants already shows userID as removed.
+func wasRemoved(participants []ParticipantPresence, userID string) bool {
+	for _, p := range participants {
+		if p.UserID == userID {
+			return p.RemovedAt != nil
+		}
+	}
+	return false
 }
 
 // liveModeration authorizes a manager's action on a live session and returns
@@ -474,7 +497,8 @@ func (s *Service) liveModeration(ctx context.Context, actorID, sessionID string)
 	return sess, present, nil
 }
 
-// RemoveParticipant durably blocks the participant and disconnects them.
+// RemoveParticipant durably blocks the participant and disconnects them. A
+// repeated removal changes nothing and is neither audited nor announced again.
 func (s *Service) RemoveParticipant(ctx context.Context, actorID, sessionID, targetID string) (Session, error) {
 	sess, err := s.store.GetSession(ctx, sessionID)
 	if err != nil {
@@ -487,12 +511,22 @@ func (s *Service) RemoveParticipant(ctx context.Context, actorID, sessionID, tar
 	if err != nil {
 		return Session{}, err
 	}
+	before, err := store.ListSessionParticipants(ctx, sessionID)
+	if err != nil {
+		return Session{}, fmt.Errorf("remove participant: list participants: %w", err)
+	}
 	removed, err := store.RemoveParticipant(ctx, sessionID, targetID)
 	if err != nil {
 		return Session{}, err
 	}
-	s.recordAudit(ctx, logging.LiveSessionRemoveEvent(actorID, targetID, sess.CircleID, sess.ID))
-	s.announceModeration(ctx, sessionEventParticipantRemoved, sess.ID, targetID, actorID)
+	if !wasRemoved(before, targetID) {
+		s.recordAudit(ctx, logging.LiveSessionRemoveEvent(actorID, targetID, sess.CircleID, sess.ID))
+		if removed.Status == SessionStatusActive {
+			noticeCtx, cancel := noticeContext(ctx)
+			s.announceModeration(noticeCtx, sessionEventParticipantRemoved, sess.ID, targetID, actorID)
+			cancel()
+		}
+	}
 	if err := s.gateway.RemoveParticipant(ctx, sess.MediaRoomRef, targetID); err != nil {
 		return Session{}, fmt.Errorf("remove participant: disconnect media participant: %w", err)
 	}

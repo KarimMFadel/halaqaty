@@ -29,7 +29,22 @@ func (s *sentTexts) Send(_ context.Context, message notifications.PushMessage) e
 	return nil
 }
 
+// live records one live event. A join announces the person's name to the
+// session (docs/contracts/ws_events.md), delivered only to people the hub
+// still lets into it, who see the same name in the participant list; that
+// one field is set aside so the search covers everything else.
 func (s *sentTexts) live(payload map[string]any) error {
+	if payload["type"] == "session.participant_joined" {
+		if inner, ok := payload["payload"].(map[string]any); ok {
+			trimmed := make(map[string]any, len(inner))
+			for k, v := range inner {
+				if k != "display_name" {
+					trimmed[k] = v
+				}
+			}
+			payload = map[string]any{"type": payload["type"], "event_id": payload["event_id"], "payload": trimmed}
+		}
+	}
 	encoded, err := json.Marshal(payload)
 	s.liveEvents = append(s.liveEvents, string(encoded))
 	return err

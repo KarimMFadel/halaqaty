@@ -3,11 +3,15 @@
 package integration
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"log/slog"
+	"strings"
 	"sync"
 	"testing"
 
+	"github.com/KarimMFadel/halaqaty/backend/internal/platform/logging"
 	"github.com/KarimMFadel/halaqaty/backend/internal/sessions"
 )
 
@@ -116,5 +120,49 @@ func TestLiveEventsIntegration_PresenceChangesAreAnnounced(t *testing.T) {
 		if err := svc.MuteParticipant(ctx, teacher, started.ID, userID); !errors.Is(err, sessions.ErrSessionNotFound) {
 			t.Errorf("mute of %s after they left = %v, want ErrSessionNotFound", userID, err)
 		}
+	}
+}
+
+// A repeated removal changes nothing, so it is audited and announced once; a
+// removal after the end tells nobody.
+func TestLiveEventsIntegration_RemovalIsAuditedAndAnnouncedOnce(t *testing.T) {
+	env := setupSessionIntegEnv(t)
+	ctx := context.Background()
+	log := &eventLog{}
+	env.svc.SetSessionEventNotifier(log.record)
+	var audit bytes.Buffer
+	env.svc.SetAuditLogger(logging.NewAuditLogger(slog.New(slog.NewJSONHandler(&audit, nil))))
+	teacher, student, supervisor := env.userIDs["teacher"], env.userIDs["student"], env.userIDs["supervisor"]
+
+	created, err := env.svc.CreateAdHocSession(ctx, teacher, env.circleID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := env.svc.StartSession(ctx, teacher, created.ID); err != nil {
+		t.Fatal(err)
+	}
+	for _, userID := range []string{student, supervisor} {
+		if _, _, err := env.svc.JoinSession(ctx, userID, created.ID); err != nil {
+			t.Fatalf("join: %v", err)
+		}
+	}
+	for i := 0; i < 2; i++ {
+		if _, err := env.svc.RemoveParticipant(ctx, teacher, created.ID, student); err != nil {
+			t.Fatalf("removal %d: %v", i+1, err)
+		}
+	}
+	if _, err := env.svc.EndSession(ctx, teacher, created.ID, sessions.EndReasonManual); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := env.svc.RemoveParticipant(ctx, teacher, created.ID, supervisor); err != nil {
+		t.Fatalf("removal after the end: %v", err)
+	}
+
+	removed := log.ofKind("session.participant_removed")
+	if len(removed) != 1 || removed[0]["user_id"] != student {
+		t.Fatalf("removed events = %v, want the student once", removed)
+	}
+	if got := strings.Count(audit.String(), logging.ActionLiveSessionRemove); got != 2 {
+		t.Fatalf("removal audit records = %d, want one per real removal (student, then supervisor): %s", got, audit.String())
 	}
 }

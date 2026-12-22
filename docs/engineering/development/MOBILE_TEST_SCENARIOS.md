@@ -125,7 +125,7 @@ a signed-in user who is a member of an active circle.
 | CIRC-06 | Any: tap an invite link outside the app | App opens on that invitation | None. The app's Android manifest has no filter for this link | **S** | Not built |
 | CIRC-07 | Teacher invites a named person as teacher; that person accepts | Role is teacher only after acceptance | `test/widget/circles/circle_invitation_management_test.dart`, `backend/tests/integration/circle_invitation_lifecycle_test.go` | **S** | Not on phone |
 | CIRC-08 | Teacher: change a role, refresh the link, try the old link | Role changes; old link refused | `integration_test/circle_role_invite_flow_test.dart` | F | Not on phone |
-| CIRC-09 | Student: open the circle | No staff control visible | `integration_test/role_access_test.dart` | F | Not on phone |
+| CIRC-09 | Student: open the circle | No staff control visible | `test/widget/circles/circle_detail_screen_test.dart` | W | Not on phone |
 | CIRC-10 | Teacher: archive during a live session, then after it | Refused, then read-only | `integration_test/circle_retirement_flow_test.dart` | F | Not on phone |
 
 ### Schedule and calendar (SCHED)

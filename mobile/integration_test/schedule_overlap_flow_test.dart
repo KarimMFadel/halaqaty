@@ -4,12 +4,13 @@ import 'package:halaqaty_mobile/features/circles/data/circle_api_client.dart';
 import 'package:halaqaty_mobile/features/scheduling/data/schedule_api_client.dart';
 import 'package:integration_test/integration_test.dart';
 
-/// T057: verify overlap preview, explicit manager confirmation, half-open
-/// touching intervals and privacy across circles against the live API.
+/// T057: verify the overlap warning returned by an unconfirmed save, explicit
+/// manager confirmation, half-open touching intervals and privacy across
+/// circles against the live API.
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
-  testWidgets('F-006 overlap preview and write confirmation', (tester) async {
+  testWidgets('F-006 overlap warning and write confirmation', (tester) async {
     const webApiKey = String.fromEnvironment('T024_FIREBASE_WEB_API_KEY');
     if (webApiKey.isEmpty) {
       markTestSkipped(
@@ -89,15 +90,16 @@ void main() {
     );
 
     final overlapPlan = _selectedPlan(date, '10:30', '11:30');
-    final preview = await _preview(
-      dio,
+    final warnings = await _unconfirmedSaveWarnings(
+      schedules,
       manager,
       circle.id,
       overlapPlan,
+      idempotencyKey: 'f006-overlap-unconfirmed-$runId',
     );
-    expect(preview, hasLength(1));
-    expect(preview.single['first_circle_name'], 'F006 overlap $runId');
-    final warningID = preview.single['warning_id'] as String;
+    expect(warnings, hasLength(1));
+    expect(warnings.single['first_circle_name'], 'F006 overlap $runId');
+    final warningID = warnings.single['warning_id'] as String;
     final savedOverlap = await schedules.createSchedule(
       token: manager.token,
       sessionId: manager.sessionId,
@@ -110,7 +112,7 @@ void main() {
     expect(savedOverlap.version, 1);
 
     final touchingPlan = _selectedPlan(date, '11:30', '12:30');
-    expect(await _preview(dio, manager, circle.id, touchingPlan), isEmpty);
+    // An unconfirmed save that succeeds proves touching intervals warn nothing.
     await schedules.createSchedule(
       token: manager.token,
       sessionId: manager.sessionId,
@@ -127,14 +129,7 @@ void main() {
       plan: _selectedPlan(privateDate, '10:00', '11:00'),
       idempotencyKey: 'f006-overlap-private-$runId',
     );
-    final privatePreview = await _preview(
-      dio,
-      manager,
-      circle.id,
-      _selectedPlan(privateDate, '10:30', '11:30'),
-    );
-    expect(privatePreview, isEmpty);
-    expect(privatePreview.toString(), isNot(contains('F006 private $runId')));
+    // Another manager's circle stays private: the unconfirmed save succeeds.
     await schedules.createSchedule(
       token: manager.token,
       sessionId: manager.sessionId,
@@ -145,22 +140,33 @@ void main() {
   });
 }
 
-Future<List<Map<String, dynamic>>> _preview(
-  Dio dio,
+/// Saves [plan] without confirmation and returns the overlap warnings of the
+/// 409 response; fails when the save succeeds.
+Future<List<Map<String, dynamic>>> _unconfirmedSaveWarnings(
+  ScheduleApiClient schedules,
   _Session session,
   String circleId,
-  SchedulePlanInput plan,
-) async {
-  final response = await dio.post<Map<String, dynamic>>(
-    '/circles/$circleId/planning-preview',
-    data: {...plan.toJson(), 'confirm_overlaps': false},
-    options: Options(headers: {
-      'Authorization': 'Bearer ${session.token}',
-      'X-Halaqaty-Session-ID': session.sessionId,
-    }),
-  );
-  final warnings = response.data!['warnings'] as List<dynamic>;
-  return warnings.whereType<Map<String, dynamic>>().toList(growable: false);
+  SchedulePlanInput plan, {
+  required String idempotencyKey,
+}) async {
+  try {
+    await schedules.createSchedule(
+      token: session.token,
+      sessionId: session.sessionId,
+      circleId: circleId,
+      plan: plan,
+      idempotencyKey: idempotencyKey,
+    );
+  } on DioException catch (error) {
+    expect(error.response?.statusCode, 409);
+    final body = error.response!.data as Map<String, dynamic>;
+    final result = (body['error'] as Map<String, dynamic>)['warnings']
+        as Map<String, dynamic>;
+    return (result['warnings'] as List<dynamic>)
+        .whereType<Map<String, dynamic>>()
+        .toList(growable: false);
+  }
+  fail('an overlapping unconfirmed save must return 409 with warnings');
 }
 
 SchedulePlanInput _selectedPlan(String date, String start, String end) =>

@@ -545,3 +545,49 @@ func TestGroupService_PinWaitsForCircleRowMutationLock(t *testing.T) {
 		t.Fatalf("pin behind circle-row mutation lock error = %v, want context deadline", err)
 	}
 }
+
+// TestGroupService_NamesSendersOnHistoryAndReplies proves T099 (FR-005): a
+// message and its reply preview carry the sender's display name, and a sender
+// who gave no name is a Member.
+func TestGroupService_NamesSendersOnHistoryAndReplies(t *testing.T) {
+	repo := newChatRepo(t)
+	ctx := context.Background()
+	teacherID := seedUser(t, repo, "sender-name-teacher")
+	studentID := seedUser(t, repo, "sender-name-student")
+	circleID := seedCircle(t, repo, "Sender Name Circle", teacherID)
+	joinedAt := time.Now().UTC().Add(-time.Hour)
+	seedMember(t, repo, circleID, teacherID, "teacher", joinedAt)
+	seedMember(t, repo, circleID, studentID, "student", joinedAt)
+	if _, err := repo.pool.Exec(ctx, `INSERT INTO profiles (user_id, display_name) VALUES ($1::uuid, 'Fatima')
+		ON CONFLICT (user_id) DO UPDATE SET display_name = 'Fatima'`, teacherID); err != nil {
+		t.Fatalf("name the teacher: %v", err)
+	}
+	targetID := seedMessage(t, repo, teacherID, &circleID, nil, joinedAt.Add(time.Minute), "السلام عليكم")
+	service := NewGroupService(repo, rbac.NewRepository(repo.pool), &metrics.ChatMetrics{}, logging.NewAuditLogger(nil))
+
+	reply, err := service.ReplyText(ctx, studentID, circleID, targetID, "وعليكم السلام", "sender-name-reply")
+	if err != nil {
+		t.Fatalf("reply: %v", err)
+	}
+	if reply.ReplyPreview == nil || reply.ReplyPreview.SenderName == nil || *reply.ReplyPreview.SenderName != "Fatima" {
+		t.Fatalf("reply preview on send = %#v, want sender Fatima", reply.ReplyPreview)
+	}
+
+	history, err := service.History(ctx, teacherID, circleID, nil, 50)
+	if err != nil {
+		t.Fatalf("history: %v", err)
+	}
+	names := map[uuid.UUID]string{}
+	for _, message := range history {
+		if message.SenderName == nil {
+			t.Fatalf("message %s has no sender name", message.ID)
+		}
+		names[message.ID] = *message.SenderName
+		if message.ID == reply.ID && (message.ReplyPreview == nil || message.ReplyPreview.SenderName == nil || *message.ReplyPreview.SenderName != "Fatima") {
+			t.Fatalf("reply preview in history = %#v, want sender Fatima", message.ReplyPreview)
+		}
+	}
+	if names[targetID] != "Fatima" || names[reply.ID] != "Member" {
+		t.Fatalf("names = %v, want Fatima for the teacher and Member for the unnamed student", names)
+	}
+}

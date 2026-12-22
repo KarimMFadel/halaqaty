@@ -168,6 +168,7 @@ class ChatMessage {
   final List<ChatReadReceipt> readReceipts;
 
   ChatMessage copyWith({
+    String? senderName,
     String? content,
     String? mediaUrl,
     DateTime? mediaUrlExpiresAt,
@@ -187,7 +188,7 @@ class ChatMessage {
         type: type,
         sentAt: sentAt,
         deliveryStatus: deliveryStatus,
-        senderName: senderName,
+        senderName: senderName ?? this.senderName,
         mediaUrl: mediaUrl,
         mediaUrlExpiresAt: mediaUrlExpiresAt,
         fileName: fileName,

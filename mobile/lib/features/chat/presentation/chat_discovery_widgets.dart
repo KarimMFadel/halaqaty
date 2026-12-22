@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:halaqaty_mobile/features/chat/application/chat_discovery_controller.dart';
 import 'package:halaqaty_mobile/features/chat/data/chat_protocol_constants.dart';
 import 'package:halaqaty_mobile/features/chat/domain/chat_models.dart';
+import 'package:halaqaty_mobile/features/chat/presentation/chat_ui_labels.dart';
 
 /// Safe quoted reply preview. Deleted targets intentionally expose no text.
 class ChatReplyPreviewView extends StatelessWidget {
@@ -13,8 +14,11 @@ class ChatReplyPreviewView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final rtl = Directionality.of(context) == TextDirection.rtl;
-    final label =
-        rtl ? 'الرد على ${reply.senderName}' : 'Reply to ${reply.senderName}';
+    // An erased person whose name was not kept has no name (FR-056).
+    final sender = reply.senderName.isNotEmpty
+        ? reply.senderName
+        : (rtl ? ChatUiLabels.memberFallback : ChatUiLabels.memberFallbackEn);
+    final label = rtl ? 'الرد على $sender' : 'Reply to $sender';
     final quote = reply.deleted
         ? (rtl ? 'الرسالة الأصلية محذوفة' : 'Original message deleted')
         : reply.preview;
@@ -34,8 +38,7 @@ class ChatReplyPreviewView extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(reply.senderName,
-                        maxLines: 1, overflow: TextOverflow.ellipsis),
+                    Text(sender, maxLines: 1, overflow: TextOverflow.ellipsis),
                     Text(
                       reply.deleted
                           ? '$quote (Original message deleted)'

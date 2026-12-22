@@ -1,6 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:halaqaty_mobile/features/chat/application/chat_discovery_controller.dart';
+import 'package:halaqaty_mobile/features/chat/presentation/chat_discovery_widgets.dart';
 import 'package:halaqaty_mobile/features/chat/data/chat_protocol_constants.dart';
 import 'package:halaqaty_mobile/features/chat/domain/chat_models.dart';
 import 'package:halaqaty_mobile/features/chat/presentation/chat_ui_labels.dart';
@@ -72,6 +74,16 @@ class ChatMessageBubble extends StatelessWidget {
                         ?.copyWith(fontWeight: FontWeight.bold),
                   ),
                 ),
+              ),
+            if (message.replyPreview case final reply?
+                when message.deletedAt == null)
+              ChatReplyPreviewView(
+                reply: ChatReplyPreview(
+                  id: reply.id,
+                  senderName: reply.senderName,
+                  preview: reply.preview,
+                  deleted: reply.deleted,
+                ).redactedIfDeleted(),
               ),
             if (message.deletedAt != null)
               Text(Directionality.of(context) == TextDirection.rtl

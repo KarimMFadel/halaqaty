@@ -328,6 +328,38 @@ void main() {
     expect(controller.state.messages.map((m) => m.id), ['m3', 'm1']);
   });
 
+  test('T099: a live message borrows the name history already gave its sender',
+      () async {
+    final named = ChatMessage(
+      id: 'm1',
+      senderId: _senderId,
+      circleId: _circleId,
+      content: 'نص',
+      type: ChatMessageType.text,
+      sentAt: DateTime.utc(2026, 9, 3, 12),
+      deliveryStatus: ChatDeliveryStatus.delivered,
+      senderName: 'فاطمة',
+    );
+    final api = _FakeChatApi()..pages.add(_page([named]));
+    final realtime = _FakeChatRealtimeClient();
+    final controller = _controller(api, realtime);
+    addTearDown(controller.dispose);
+    await controller.open(_circleId);
+
+    // Live events carry no name (ws_events.md, SR-006).
+    realtime.emit(ChatMessageEvent(
+        eventId: 'event-1',
+        message: _message('m2', sentAt: DateTime.utc(2026, 9, 3, 12, 5))));
+    realtime.emit(ChatMessageEvent(
+        eventId: 'event-2',
+        message: _message('m3',
+            sentAt: DateTime.utc(2026, 9, 3, 12, 6), senderId: 'stranger')));
+
+    final byId = {for (final m in controller.state.messages) m.id: m};
+    expect(byId['m2']!.senderName, 'فاطمة');
+    expect(byId['m3']!.senderName, isNull);
+  });
+
   test('unknown events reconcile against authoritative history', () async {
     final api = _FakeChatApi()
       ..pages.add(_page([_message('m1')]))

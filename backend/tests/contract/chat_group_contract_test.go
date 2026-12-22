@@ -225,8 +225,9 @@ func chatGroupHistoryFixture(n int) []chat.Message {
 }
 
 // chatMessageKeys is the exact response-safe Message projection key set:
-// identifiers, content, server timestamps, and state only (SR-006).
-var chatMessageKeys = []string{"id", "circle_id", "sender_id", "message_type", "content", "sent_at", "delivery_status"}
+// identifiers, the sender's display name, content, server timestamps, and
+// state only (SR-006, FR-005).
+var chatMessageKeys = []string{"id", "circle_id", "sender_id", "sender_name", "message_type", "content", "sent_at", "delivery_status"}
 
 func assertJSONKeySet(t *testing.T, raw json.RawMessage, want []string) {
 	t.Helper()
@@ -1051,7 +1052,7 @@ func TestChatGroupMediaSendContract(t *testing.T) {
 			t.Fatalf("status: got %d, want %d body=%s", rec.Code, http.StatusCreated, rec.Body.String())
 		}
 		// Media messages carry no content, so the safe projection omits the key.
-		assertJSONKeySet(t, rec.Body.Bytes(), []string{"id", "circle_id", "sender_id", "message_type", "sent_at", "delivery_status", "media_url", "media_url_expires_at", "file_name", "media_type", "media_size", "voice_duration_seconds"})
+		assertJSONKeySet(t, rec.Body.Bytes(), []string{"id", "circle_id", "sender_id", "sender_name", "message_type", "sent_at", "delivery_status", "media_url", "media_url_expires_at", "file_name", "media_type", "media_size", "voice_duration_seconds"})
 		var message struct {
 			MessageType string `json:"message_type"`
 		}
@@ -1234,4 +1235,47 @@ func TestChatGroupMediaSendContract(t *testing.T) {
 			t.Fatalf("forbidden envelope must carry no field details: %v", envelope.Error.Fields)
 		}
 	})
+}
+
+// T099 (G-05): every group message names its sender, and so does a reply
+// preview; an erased person whose name was not kept is null, never a guess.
+func TestChatGroupSenderNameContract(t *testing.T) {
+	t.Parallel()
+	name, quoted := "Fatima", "Ahmed"
+	history := chatGroupHistoryFixture(2)
+	history[0].SenderName = &name
+	target := history[1].ID
+	history[0].ReplyToID = &target
+	history[0].ReplyPreview = &chat.ReplyPreview{ID: target, SenderName: &quoted, Preview: "message 2"}
+	stub := &chatGroupServiceStub{history: history}
+	rec := httptest.NewRecorder()
+	chatGroupRouter(stub, nil).ServeHTTP(rec, chatGroupRequest(http.MethodGet, chatGroupMessagesPath(chatGroupCircleID), "", ""))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status: got %d body=%s", rec.Code, rec.Body.String())
+	}
+	var page struct {
+		Data []struct {
+			SenderName   *string `json:"sender_name"`
+			ReplyPreview *struct {
+				SenderName *string `json:"sender_name"`
+				Preview    string  `json:"preview"`
+			} `json:"reply_preview"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &page); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if len(page.Data) != 2 {
+		t.Fatalf("data length = %d", len(page.Data))
+	}
+	first := page.Data[0]
+	if first.SenderName == nil || *first.SenderName != name {
+		t.Errorf("sender_name = %v, want %q", first.SenderName, name)
+	}
+	if first.ReplyPreview == nil || first.ReplyPreview.SenderName == nil || *first.ReplyPreview.SenderName != quoted {
+		t.Errorf("reply_preview = %+v, want sender_name %q", first.ReplyPreview, quoted)
+	}
+	if page.Data[1].SenderName != nil {
+		t.Errorf("an unnamed sender = %q, want null", *page.Data[1].SenderName)
+	}
 }

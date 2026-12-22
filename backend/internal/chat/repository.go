@@ -100,7 +100,7 @@ func (r *Repository) WithTx(ctx context.Context, fn func(*Tx) error) error {
 func scanMessage(row pgx.Row) (Message, error) {
 	var m Message
 	var content *string
-	err := row.Scan(&m.ID, &m.CircleID, &m.DMRecipientID, &m.DMRecipientErased, &m.SenderID, &m.Type, &content,
+	err := row.Scan(&m.ID, &m.CircleID, &m.DMRecipientID, &m.DMRecipientErased, &m.SenderID, &m.SenderName, &m.Type, &content,
 		&m.UploadID, &m.ReplyToID, &m.PinnedBy, &m.PinnedAt, &m.State, &m.SentAt, &m.DeletedAt)
 	if content != nil {
 		m.Content = *content
@@ -337,7 +337,7 @@ func (r *Repository) hydrateReplyPreviews(ctx context.Context, viewerID uuid.UUI
 			query = findVisibleDirectReplyPreviewQuery
 			args = append(args, viewerID, peerID)
 		}
-		err := r.pool.QueryRow(ctx, query, args...).Scan(&preview.ID, &content, &preview.Deleted)
+		err := r.pool.QueryRow(ctx, query, args...).Scan(&preview.ID, &preview.SenderName, &content, &preview.Deleted)
 		if errors.Is(err, pgx.ErrNoRows) {
 			continue
 		}
@@ -511,7 +511,7 @@ func (t *Tx) LoadDirectMessageUploadForDelete(ctx context.Context, messageID, se
 	var content *string
 	var duration *int
 	err := t.tx.QueryRow(ctx, findDirectMessageUploadForDeleteQuery, messageID, senderID, peerID).Scan(
-		&message.ID, &message.CircleID, &message.DMRecipientID, &message.DMRecipientErased, &message.SenderID, &message.Type, &content,
+		&message.ID, &message.CircleID, &message.DMRecipientID, &message.DMRecipientErased, &message.SenderID, &message.SenderName, &message.Type, &content,
 		&message.UploadID, &message.ReplyToID, &message.PinnedBy, &message.PinnedAt, &message.State, &message.SentAt, &message.DeletedAt,
 		&upload.ID, &upload.UploaderID, &upload.AuthorizationCircleID, &upload.DMPeerID, &upload.ObjectKey,
 		&upload.MIMEType, &upload.OriginalFileName, &upload.SizeBytes, &duration, &upload.State, &upload.CreatedAt, &upload.UpdatedAt)
@@ -616,7 +616,7 @@ func (t *Tx) LoadMessageUploadForDelete(ctx context.Context, messageID uuid.UUID
 	var content *string
 	var duration *int
 	err := t.tx.QueryRow(ctx, findMessageUploadForDeleteQuery, messageID).Scan(
-		&message.ID, &message.CircleID, &message.DMRecipientID, &message.DMRecipientErased, &message.SenderID, &message.Type, &content,
+		&message.ID, &message.CircleID, &message.DMRecipientID, &message.DMRecipientErased, &message.SenderID, &message.SenderName, &message.Type, &content,
 		&message.UploadID, &message.ReplyToID, &message.PinnedBy, &message.PinnedAt, &message.State, &message.SentAt, &message.DeletedAt,
 		&upload.ID, &upload.UploaderID, &upload.AuthorizationCircleID, &upload.DMPeerID, &upload.ObjectKey, &upload.MIMEType,
 		&upload.OriginalFileName, &upload.SizeBytes, &duration, &upload.State, &upload.CreatedAt, &upload.UpdatedAt)
@@ -860,7 +860,7 @@ func (r *Repository) FindMessageUpload(ctx context.Context, messageID uuid.UUID)
 	var content *string
 	var duration *int
 	err := r.pool.QueryRow(ctx, findMessageUploadQuery, messageID).Scan(
-		&m.ID, &m.CircleID, &m.DMRecipientID, &m.DMRecipientErased, &m.SenderID, &m.Type, &content,
+		&m.ID, &m.CircleID, &m.DMRecipientID, &m.DMRecipientErased, &m.SenderID, &m.SenderName, &m.Type, &content,
 		&m.UploadID, &m.ReplyToID, &m.PinnedBy, &m.PinnedAt, &m.State, &m.SentAt, &m.DeletedAt,
 		&u.ID, &u.UploaderID, &u.AuthorizationCircleID, &u.DMPeerID, &u.ObjectKey,
 		&u.MIMEType, &u.OriginalFileName, &u.SizeBytes, &duration, &u.State, &u.CreatedAt, &u.UpdatedAt)

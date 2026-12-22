@@ -47,6 +47,27 @@ void main() {
     }
   });
 
+  testWidgets('T099: a reply to an unnamed person says Member, in RTL and LTR',
+      (tester) async {
+    for (final (direction, member) in [
+      (TextDirection.rtl, 'عضو'),
+      (TextDirection.ltr, 'Member'),
+    ]) {
+      await tester.pumpWidget(_host(
+        direction: direction,
+        child: const ChatReplyPreviewView(
+          reply: ChatReplyPreview(
+            id: 'reply-1',
+            senderName: '',
+            preview: 'text',
+            deleted: false,
+          ),
+        ),
+      ));
+      expect(find.text(member), findsOneWidget);
+    }
+  });
+
   testWidgets('search results render Arabic and Latin matches safely',
       (tester) async {
     await tester.pumpWidget(_host(

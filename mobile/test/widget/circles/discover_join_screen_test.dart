@@ -29,6 +29,27 @@ final _publicCircle = CircleSummary(
   createdAt: DateTime.utc(2026, 8, 1),
 );
 
+final _approvalCircle = CircleSummary(
+  id: 'circle-approval',
+  name: 'حلقة الفجر',
+  description: null,
+  maxCapacity: 20,
+  genderRestriction: 'unspecified',
+  language: 'ar',
+  joinPolicy: joinPolicyApproval,
+  createdAt: DateTime.utc(2026, 8, 1),
+);
+
+JoinRequest _waiting(String circleId, String circleName) => JoinRequest(
+      id: 'request-$circleId',
+      circleId: circleId,
+      circleName: circleName,
+      requesterUserId: 'me',
+      requesterDisplayName: 'أنا',
+      state: 'pending',
+      createdAt: DateTime.utc(2026, 8, 2),
+    );
+
 final _memberCircle = CircleSummary(
   id: 'circle-member',
   name: 'حلقتي',
@@ -53,6 +74,29 @@ class _StubCircleApiClient extends CircleApiClient {
   String? joinedCircleId;
   String? joinedInviteCode;
 
+  /// When set, joins wait for approval and return this request.
+  JoinRequest? requestOnJoin;
+  List<JoinRequest> myRequests = const [];
+  List<String> cancelledRequestCircleIds = [];
+  DioException? cancelError;
+
+  @override
+  Future<List<JoinRequest>> listMyJoinRequests({
+    required String firebaseIdToken,
+    required String sessionId,
+  }) async =>
+      myRequests;
+
+  @override
+  Future<void> cancelMyJoinRequest({
+    required String firebaseIdToken,
+    required String sessionId,
+    required String circleId,
+  }) async {
+    cancelledRequestCircleIds.add(circleId);
+    if (cancelError case final error?) throw error;
+  }
+
   @override
   Future<List<CircleSummary>> listCircles({
     required String firebaseIdToken,
@@ -75,20 +119,26 @@ class _StubCircleApiClient extends CircleApiClient {
   }
 
   @override
-  Future<CircleResponse> joinPublicCircle({
+  Future<CircleJoinOutcome> joinPublicCircle({
     required String firebaseIdToken,
     required String sessionId,
     required String circleId,
   }) async {
     joinCalls++;
     joinedCircleId = circleId;
-    if (joinCompleter case final completer?) return completer.future;
+    if (joinCompleter case final completer?) {
+      return CircleJoinOutcome.joined(await completer.future);
+    }
     if (joinError case final error?) throw error;
-    return _joinedCircle(circleId, _publicCircle.name);
+    if (requestOnJoin case final request?) {
+      return CircleJoinOutcome.requested(request);
+    }
+    return CircleJoinOutcome.joined(
+        _joinedCircle(circleId, _publicCircle.name));
   }
 
   @override
-  Future<CircleResponse> joinCircleByInvite({
+  Future<CircleJoinOutcome> joinCircleByInvite({
     required String firebaseIdToken,
     required String sessionId,
     required String inviteCode,
@@ -96,7 +146,11 @@ class _StubCircleApiClient extends CircleApiClient {
     joinCalls++;
     joinedInviteCode = inviteCode;
     if (joinError case final error?) throw error;
-    return _joinedCircle('circle-private', 'حلقة خاصة');
+    if (requestOnJoin case final request?) {
+      return CircleJoinOutcome.requested(request);
+    }
+    return CircleJoinOutcome.joined(
+        _joinedCircle('circle-private', 'حلقة خاصة'));
   }
 
   @override
@@ -975,4 +1029,152 @@ void main() {
       expect(find.text(errorCase.$2), findsOneWidget);
     });
   }
+
+  group('ADR-039 join approval', () {
+    testWidgets('an approval circle sends a request and shows it waiting',
+        (tester) async {
+      final apiClient = _StubCircleApiClient()
+        ..discovered = [_approvalCircle]
+        ..requestOnJoin = _waiting('circle-approval', 'حلقة الفجر');
+      await tester.pumpWidget(
+        _buildThemed(const CircleDiscoveryScreen(), _controller(apiClient)),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('circleTabDiscover')));
+      await tester.pumpAndSettle();
+
+      final join = find.byKey(const Key('joinCircle-circle-approval'));
+      expect(find.descendant(of: join, matching: find.text('اطلب الانضمام')),
+          findsOneWidget);
+      await tester.tap(join);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('سيصل طلبك'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('confirmCircleJoinButton')));
+      await tester.pumpAndSettle();
+
+      expect(apiClient.joinedCircleId, 'circle-approval');
+      expect(find.byType(CircleDetailScreen), findsNothing);
+      expect(find.byKey(const Key('joinRequestWaiting-circle-approval')),
+          findsOneWidget);
+      expect(join, findsNothing);
+
+      await tester.tap(find.byKey(const Key('circleTabMyCircles')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('myJoinRequest-circle-approval')),
+          findsOneWidget);
+      expect(find.text('طلبك في انتظار الموافقة'), findsWidgets);
+    });
+
+    testWidgets(
+        'a request already waiting shows after a restart and can be '
+        'withdrawn', (tester) async {
+      final apiClient = _StubCircleApiClient()
+        ..discovered = [_approvalCircle]
+        ..myRequests = [_waiting('circle-approval', 'حلقة الفجر')];
+      await tester.pumpWidget(
+        _buildThemed(const CircleDiscoveryScreen(), _controller(apiClient)),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('myJoinRequest-circle-approval')),
+          findsOneWidget);
+      await tester
+          .tap(find.byKey(const Key('cancelJoinRequest-circle-approval')));
+      await tester.pumpAndSettle();
+
+      expect(apiClient.cancelledRequestCircleIds, ['circle-approval']);
+      expect(
+          find.byKey(const Key('myJoinRequest-circle-approval')), findsNothing);
+      await tester.tap(find.byKey(const Key('circleTabDiscover')));
+      await tester.pumpAndSettle();
+      expect(
+          find.byKey(const Key('joinCircle-circle-approval')), findsOneWidget);
+    });
+
+    testWidgets(
+        'withdrawing a request that was already accepted shows the '
+        'circle', (tester) async {
+      final apiClient = _StubCircleApiClient()
+        ..myRequests = [_waiting('circle-member', 'حلقتي')]
+        ..cancelError = DioException(
+          requestOptions: RequestOptions(path: '/mine'),
+          response: Response<Map<String, dynamic>>(
+            requestOptions: RequestOptions(path: '/mine'),
+            statusCode: 404,
+            data: const {
+              'error': {'code': 'ERR_NOT_FOUND', 'message': 'not found'},
+            },
+          ),
+        );
+      await tester.pumpWidget(
+        _buildThemed(const CircleDiscoveryScreen(), _controller(apiClient)),
+      );
+      await tester.pumpAndSettle();
+      // Accepted meanwhile: the next load of My circles has it.
+      apiClient.memberships = [_memberCircle];
+      await tester
+          .tap(find.byKey(const Key('cancelJoinRequest-circle-member')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('تمت الإجابة على هذا الطلب بالفعل'), findsOneWidget);
+      expect(
+          find.byKey(const Key('myJoinRequest-circle-member')), findsNothing);
+      expect(find.byKey(const Key('openCircle-circle-member')), findsOneWidget);
+    });
+
+    testWidgets('loading My circles drops a request that became a membership',
+        (tester) async {
+      final apiClient = _StubCircleApiClient()
+        ..myRequests = [_waiting('circle-member', 'حلقتي')];
+      final controller = _controller(apiClient);
+      await controller.loadMyJoinRequests();
+      apiClient.memberships = [_memberCircle];
+      await controller.loadMyCircles();
+
+      expect(controller.state.myJoinRequests, isEmpty);
+      controller.dispose();
+    });
+
+    testWidgets('an invite link to an approval circle returns with the request',
+        (tester) async {
+      final apiClient = _StubCircleApiClient()
+        ..requestOnJoin = _waiting('circle-private', 'حلقة خاصة');
+      await tester.pumpWidget(
+        _buildThemed(const CircleDiscoveryScreen(), _controller(apiClient)),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('openInviteJoinButton')));
+      await tester.pumpAndSettle();
+      await _submitInvite(tester, 'HLQ-7X2K');
+
+      expect(find.byType(CircleJoinScreen), findsNothing);
+      expect(find.byKey(const Key('myJoinRequest-circle-private')),
+          findsOneWidget);
+    });
+
+    testWidgets('asking again too soon says when it is allowed',
+        (tester) async {
+      final apiClient = _StubCircleApiClient()
+        ..joinError = DioException(
+          requestOptions: RequestOptions(path: '/circles/join'),
+          response: Response<Map<String, dynamic>>(
+            requestOptions: RequestOptions(path: '/circles/join'),
+            statusCode: 409,
+            data: const {
+              'error': {
+                'code': 'ERR_JOIN_REQUEST_TOO_SOON',
+                'message':
+                    'you may ask to join this circle again 24 hours after the answer',
+              },
+            },
+          ),
+        );
+      await tester.pumpWidget(
+          _buildThemed(const CircleJoinScreen(), _controller(apiClient)));
+      await _submitInvite(tester, 'HLQ-7X2K');
+
+      expect(find.text('يمكنك الطلب مرة أخرى بعد 24 ساعة من الرد'),
+          findsOneWidget);
+    });
+  });
 }

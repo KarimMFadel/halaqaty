@@ -35,6 +35,12 @@ const (
 	routeCircleInvitationAccept   = "POST /api/v1/circle-invitations/{invitationId}/accept"
 	routeUserCircleInvitationsGet = "GET /api/v1/users/me/circle-invitations"
 
+	routeCircleJoinRequestsGet    = "GET /api/v1/circles/{circleId}/join-requests"
+	routeCircleJoinRequestAccept  = "POST /api/v1/circles/{circleId}/join-requests/{requestId}/accept"
+	routeCircleJoinRequestDecline = "POST /api/v1/circles/{circleId}/join-requests/{requestId}/decline"
+	routeMyCircleJoinRequestDel   = "DELETE /api/v1/circles/{circleId}/join-requests/mine"
+	routeUserJoinRequestsGet      = "GET /api/v1/users/me/join-requests"
+
 	routeOwnershipTransferPost     = "POST /api/v1/circles/{circleId}/ownership-transfer"
 	routeOwnershipTransferDelete   = "DELETE /api/v1/circles/{circleId}/ownership-transfer"
 	routeUserOwnershipTransfersGet = "GET /api/v1/users/me/ownership-transfers"

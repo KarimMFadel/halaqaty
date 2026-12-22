@@ -140,6 +140,21 @@ void main() {
     expect(apiClient.submittedRequest?.isPrivate, isTrue);
   });
 
+  testWidgets('a new circle can need approval to join (ADR-039)',
+      (tester) async {
+    final apiClient = _StubCircleApiClient();
+    await tester.pumpWidget(_buildScreen(_controller(apiClient)));
+
+    await tester.enterText(
+        find.byKey(const Key('createCircleNameField')), 'حلقة الحفظ');
+    await _tapVisible(
+        tester, find.byKey(const Key('createCircleJoinApprovalField')));
+    await _tapVisible(
+        tester, find.byKey(const Key('createCircleSubmitButton')));
+
+    expect(apiClient.submittedRequest?.toJson()['join_policy'], 'approval');
+  });
+
   testWidgets('capacity starts at 30 and refuses 31 (FR-002)', (tester) async {
     final apiClient = _StubCircleApiClient();
     final controller = _controller(apiClient);

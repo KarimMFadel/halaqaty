@@ -163,24 +163,26 @@ func (s *Service) ListCircles(ctx context.Context, userID, role string) ([]Publi
 	return circles, nil
 }
 
-// JoinCircle adds the authenticated user as a student using a circle invite code.
-func (s *Service) JoinCircle(ctx context.Context, userID, inviteCode string) (CircleResponse, error) {
+// JoinCircle adds the authenticated user as a student using a circle invite
+// code. A circle that needs approval answers with a waiting request instead.
+func (s *Service) JoinCircle(ctx context.Context, userID, inviteCode string) (JoinResult, error) {
 	inviteCode = strings.ToUpper(strings.TrimSpace(inviteCode))
 	if !isInviteCode(inviteCode) {
-		return CircleResponse{}, &ValidationError{Fields: map[string]string{httpconst.FieldInviteCode: httpconst.ErrorMessageInviteCodeInvalid}}
+		return JoinResult{}, &ValidationError{Fields: map[string]string{httpconst.FieldInviteCode: httpconst.ErrorMessageInviteCodeInvalid}}
 	}
 
-	return s.joinCircle(ctx, userID, func(tx Store) (Circle, error) {
+	return s.joinCircle(ctx, userID, JoinSourceLink, func(tx Store) (Circle, error) {
 		return tx.FindCircleByInviteCode(ctx, inviteCode)
 	})
 }
 
-// JoinPublicCircle adds the authenticated user as a student of an active public circle.
-func (s *Service) JoinPublicCircle(ctx context.Context, userID, circleID string) (CircleResponse, error) {
+// JoinPublicCircle adds the authenticated user as a student of an active public
+// circle. A circle that needs approval answers with a waiting request instead.
+func (s *Service) JoinPublicCircle(ctx context.Context, userID, circleID string) (JoinResult, error) {
 	if !isUUID(circleID) {
-		return CircleResponse{}, &ValidationError{Fields: map[string]string{httpconst.FieldCircleID: httpconst.ErrorMessageCircleIDInvalid}}
+		return JoinResult{}, &ValidationError{Fields: map[string]string{httpconst.FieldCircleID: httpconst.ErrorMessageCircleIDInvalid}}
 	}
-	return s.joinCircle(ctx, userID, func(tx Store) (Circle, error) {
+	return s.joinCircle(ctx, userID, JoinSourceDiscovery, func(tx Store) (Circle, error) {
 		circle, err := tx.FindCircleByIDForUpdate(ctx, circleID)
 		if err != nil {
 			return Circle{}, err
@@ -192,8 +194,11 @@ func (s *Service) JoinPublicCircle(ctx context.Context, userID, circleID string)
 	})
 }
 
-func (s *Service) joinCircle(ctx context.Context, userID string, find func(Store) (Circle, error)) (CircleResponse, error) {
+// joinCircle checks everything a join needs, so nobody waits for a request that
+// could not be accepted (ADR-039), then joins or records the request.
+func (s *Service) joinCircle(ctx context.Context, userID, source string, find func(Store) (Circle, error)) (JoinResult, error) {
 	var circle Circle
+	var request *JoinRequest
 	err := s.store.WithinTransaction(ctx, func(tx Store) error {
 		if err := tx.LockUser(ctx, userID); err != nil {
 			return err
@@ -225,6 +230,12 @@ func (s *Service) joinCircle(ctx context.Context, userID string, find func(Store
 		if membershipCount >= maxActiveMemberships {
 			return ErrCircleLimit
 		}
+		circle = found
+		if found.JoinPolicy == JoinPolicyApproval {
+			asked, err := askToJoin(ctx, tx, found, userID, source)
+			request = &asked
+			return err
+		}
 		if err := tx.InsertMember(ctx, found.ID, userID, RoleStudent); err != nil {
 			return err
 		}
@@ -233,15 +244,17 @@ func (s *Service) joinCircle(ctx context.Context, userID string, find func(Store
 				return fmt.Errorf("project student circle-join notification: %w", err)
 			}
 		}
-		circle = found
 		return nil
 	})
 	if err != nil {
-		return CircleResponse{}, fmt.Errorf("join circle: %w", err)
+		return JoinResult{}, fmt.Errorf("join circle: %w", err)
+	}
+	if request != nil {
+		return JoinResult{Request: request}, nil
 	}
 
 	s.audit.Log(ctx, logging.CircleJoinEvent(userID, circle.ID))
-	return circleResponse(circle), nil
+	return JoinResult{CircleResponse: circleResponse(circle)}, nil
 }
 
 func circleResponse(circle Circle) CircleResponse {
@@ -251,7 +264,7 @@ func circleResponse(circle Circle) CircleResponse {
 		Description: circle.Description, Rules: circle.Rules, MaxCapacity: circle.MaxCapacity,
 		IsPrivate: circle.IsPrivate, GenderRestriction: circle.GenderRestriction,
 		Language: circle.Language, IsArchived: circle.IsArchived, CreatedAt: circle.CreatedAt,
-		GradingPolicy: circle.GradingPolicy,
+		GradingPolicy: circle.GradingPolicy, JoinPolicy: circle.JoinPolicy,
 	}
 }
 
@@ -265,10 +278,30 @@ type noopAuditLogger struct{}
 
 func (noopAuditLogger) Log(context.Context, logging.AuditEvent) {}
 
+// DepartureObserver learns, after the commit, that someone left a circle or was
+// removed from it. The sessions package implements it to drop that person from
+// a live session of the circle; rbac does not import sessions (T100).
+type DepartureObserver interface {
+	MemberDeparted(ctx context.Context, circleID, userID string)
+}
+
 // Service groups circle role-management use cases.
 type Service struct {
-	store Store
-	audit AuditLogger
+	store     Store
+	audit     AuditLogger
+	departure DepartureObserver
+}
+
+// SetDepartureObserver sets who is told about departures. It is best effort:
+// a failure there never undoes the departure.
+func (s *Service) SetDepartureObserver(observer DepartureObserver) {
+	s.departure = observer
+}
+
+func (s *Service) memberDeparted(ctx context.Context, circleID, userID string) {
+	if s.departure != nil {
+		s.departure.MemberDeparted(ctx, circleID, userID)
+	}
 }
 
 // NewService constructs a circle RBAC service.
@@ -420,12 +453,14 @@ func (s *Service) CreateCircle(ctx context.Context, creatorID string, req Create
 		GenderRestriction: settings.GenderRestriction,
 		Language:          settings.Language,
 		GradingPolicy:     settings.GradingPolicy,
+		JoinPolicy:        settings.JoinPolicy,
 		IsArchived:        circle.IsArchived,
 		CreatedAt:         circle.CreatedAt,
 	}, nil
 }
 
-// UpdateCircle applies a teacher-authorized partial settings update.
+// UpdateCircle applies a partial settings update. Teachers may change every
+// setting; supervisors may change only the join policy (ADR-039).
 func (s *Service) UpdateCircle(ctx context.Context, actorID, circleID string, req UpdateCircleRequest) (CircleResponse, error) {
 	if !isUUID(circleID) {
 		return CircleResponse{}, ErrCircleNotFound
@@ -447,7 +482,7 @@ func (s *Service) UpdateCircle(ctx context.Context, actorID, circleID string, re
 			return err
 		}
 		role, ok := memberRole(members, actorID)
-		if !ok || role != RoleTeacher {
+		if !ok || !mayUpdateCircle(role, req) {
 			return ErrForbidden
 		}
 
@@ -464,6 +499,21 @@ func (s *Service) UpdateCircle(ctx context.Context, actorID, circleID string, re
 	return circleResponse(updated), nil
 }
 
+// mayUpdateCircle lets a teacher change any setting and a supervisor change only
+// whether joining needs approval.
+func mayUpdateCircle(role string, req UpdateCircleRequest) bool {
+	switch role {
+	case RoleTeacher:
+		return true
+	case RoleSupervisor:
+		return req.JoinPolicy != nil && req.Name == nil && !req.Description.Set && !req.Rules.Set &&
+			req.MaxCapacity == nil && req.IsPrivate == nil && req.GenderRestriction == nil &&
+			req.Language == nil && req.GradingPolicy == nil
+	default:
+		return false
+	}
+}
+
 func mergeCircleUpdate(circle Circle, req UpdateCircleRequest) (string, CircleSettings, map[string]string) {
 	name := circle.Name
 	if req.Name != nil {
@@ -473,7 +523,7 @@ func mergeCircleUpdate(circle Circle, req UpdateCircleRequest) (string, CircleSe
 		Name: name, Description: circle.Description, Rules: circle.Rules,
 		MaxCapacity: circle.MaxCapacity, IsPrivate: circle.IsPrivate,
 		GenderRestriction: circle.GenderRestriction, Language: circle.Language,
-		GradingPolicy: circle.GradingPolicy,
+		GradingPolicy: circle.GradingPolicy, JoinPolicy: circle.JoinPolicy,
 	}
 	if req.Description.Set {
 		create.Description = req.Description.Value
@@ -496,11 +546,17 @@ func mergeCircleUpdate(circle Circle, req UpdateCircleRequest) (string, CircleSe
 	if req.GradingPolicy != nil {
 		create.GradingPolicy = *req.GradingPolicy
 	}
+	if req.JoinPolicy != nil {
+		create.JoinPolicy = *req.JoinPolicy
+	}
 
 	_, _, fields := validateCreateCircleRequest("", create)
 	settings, settingFields := normalizeCircleSettings(create)
 	for field, message := range settingFields {
 		fields[field] = message
+	}
+	if req.JoinPolicy != nil && *req.JoinPolicy != JoinPolicyOpen && *req.JoinPolicy != JoinPolicyApproval {
+		fields[httpconst.FieldJoinPolicy] = httpconst.ErrorMessageCircleJoinPolicyInvalid
 	}
 	return name, settings, fields
 }
@@ -514,6 +570,7 @@ func normalizeCircleSettings(req CreateCircleRequest) (CircleSettings, map[strin
 		GenderRestriction: req.GenderRestriction,
 		Language:          req.Language,
 		GradingPolicy:     req.GradingPolicy,
+		JoinPolicy:        req.JoinPolicy,
 	}
 	if settings.MaxCapacity == 0 {
 		settings.MaxCapacity = defaultCircleCapacity
@@ -526,6 +583,9 @@ func normalizeCircleSettings(req CreateCircleRequest) (CircleSettings, map[strin
 	}
 	if settings.GradingPolicy == "" {
 		settings.GradingPolicy = "required"
+	}
+	if settings.JoinPolicy == "" {
+		settings.JoinPolicy = JoinPolicyOpen
 	}
 	fields := make(map[string]string)
 	if settings.Description != nil && utf8.RuneCountInString(*settings.Description) > 500 {
@@ -545,6 +605,9 @@ func normalizeCircleSettings(req CreateCircleRequest) (CircleSettings, map[strin
 	}
 	if settings.GradingPolicy != "required" && settings.GradingPolicy != "optional" {
 		fields[httpconst.FieldGradingPolicy] = httpconst.ErrorMessageCircleGradingInvalid
+	}
+	if settings.JoinPolicy != JoinPolicyOpen && settings.JoinPolicy != JoinPolicyApproval {
+		fields[httpconst.FieldJoinPolicy] = httpconst.ErrorMessageCircleJoinPolicyInvalid
 	}
 	return settings, fields
 }
@@ -1080,6 +1143,7 @@ func (s *Service) RemoveMember(ctx context.Context, actorID, circleID, targetID 
 		return fmt.Errorf("remove circle member: %w", err)
 	}
 	s.audit.Log(ctx, logging.MemberRemovalEvent(actorID, targetID, circleID))
+	s.memberDeparted(ctx, circleID, targetID)
 	return nil
 }
 
@@ -1123,6 +1187,7 @@ func (s *Service) LeaveCircle(ctx context.Context, userID, circleID string) erro
 		return fmt.Errorf("leave circle: %w", err)
 	}
 	s.audit.Log(ctx, logging.CircleLeaveEvent(userID, circleID))
+	s.memberDeparted(ctx, circleID, userID)
 	return nil
 }
 

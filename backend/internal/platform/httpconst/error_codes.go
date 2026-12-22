@@ -33,6 +33,9 @@ const (
 	ErrorCodeCircleOwnerLeave = "ERR_CIRCLE_OWNER_LEAVE"
 	// ErrorCodeCircleOwnerProtected is returned when someone tries to demote or remove the circle's owner (409).
 	ErrorCodeCircleOwnerProtected = "ERR_CIRCLE_OWNER_PROTECTED"
+	// ErrorCodeJoinRequestTooSoon is returned when someone asks to join again
+	// within 24 hours of a decline (409, ADR-039).
+	ErrorCodeJoinRequestTooSoon = "ERR_JOIN_REQUEST_TOO_SOON"
 	// ErrorCodeAccountPendingDeletion is returned when a fresh sign-in reaches an account waiting for erasure (403).
 	ErrorCodeAccountPendingDeletion = "ERR_ACCOUNT_PENDING_DELETION"
 	// ErrorCodeAccountInSession is returned when closing an account whose owner is in a live session (409).
@@ -116,6 +119,7 @@ const (
 	FieldGenderRestriction = "gender_restriction"
 	FieldLanguage          = "language"
 	FieldGradingPolicy     = "grading_policy"
+	FieldJoinPolicy        = "join_policy"
 	FieldQuery             = "q"
 	FieldDiscoverQuery     = "query"
 	FieldCursor            = "cursor"

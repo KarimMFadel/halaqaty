@@ -1,6 +1,6 @@
 # ADR-039: Circle Join Requests
 
-**Status:** Accepted. Approved by Karim on 2026-12-22, with the answers below. Decided, not built: F-002 T099 builds it.
+**Status:** Accepted and built. Approved by Karim on 2026-12-22, with the answers below. Built by F-002 T099 on 2026-12-22 (migration `000038_circle_join_requests`); see "As built" below.
 **Date:** 2026-12-22
 **Decision reference:** OQ-070 in [MVP_DECISION_REGISTER.md](../../../management/product/MVP_DECISION_REGISTER.md)
 **Amends:** ADR-010 (circle roles and invitations) only by adding a way in; named invitations are unchanged.
@@ -59,6 +59,16 @@ Today every join is immediate: `POST /circles/{id}/join` (discovery) and `POST /
 | Requests that expire after a fixed time | Needs a job or lazy expiry, and named invitations already do not expire |
 | No notification to staff | Requests would wait unseen; staff have no other prompt |
 | Accept a request automatically when the circle switches to open | It would bypass the capacity check that staff see when deciding |
+
+## As built (F-002 T099, 2026-12-22)
+
+- Migration `000038_circle_join_requests` adds the column, the table, its four indexes and the two notification types; `circle_join_requested` is configurable and on by default, `circle_join_resolved` is always on.
+- Both notices point at the circle (`source_ref` type `circle`), so the app opens the circle's request list; the request ID is in the notice's source event ID, and the push for a request is sent only while that request waits and its recipient is still an active teacher or supervisor of that circle. No new `source_ref` type was needed.
+- `PUT /circles/{id}` is open to teachers and supervisors; a supervisor's body may hold only `join_policy`, anything else is `403`.
+- The list schema is named `JoinRequestListResponse`, like the other list responses.
+- Asking again too soon answers `409 ERR_JOIN_REQUEST_TOO_SOON`.
+- When a member leaves or is removed, they are also disconnected from an active live session in that circle (T100, through a small interface that `internal/sessions` implements).
+- The app: an approval switch on create and edit and on the staff request list, "Ask to join" in discovery, the waiting request under My circles with a way to withdraw it, and the request list with Accept and Decline for teachers and supervisors.
 
 ## Karim's answers (2026-12-22)
 

@@ -234,7 +234,26 @@ _Requests _circleRequests(RecordingDio dio) {
           isPrivate: false,
           genderRestriction: 'unspecified',
           language: 'ar',
+          joinPolicy: 'approval',
         )),
+    () => circles.setJoinPolicy(
+        firebaseIdToken: _token,
+        sessionId: _session,
+        circleId: _id,
+        joinPolicy: 'open'),
+    () => circles.listJoinRequests(
+        firebaseIdToken: _token, sessionId: _session, circleId: _id),
+    for (final accept in [true, false])
+      () => circles.answerJoinRequest(
+          firebaseIdToken: _token,
+          sessionId: _session,
+          circleId: _id,
+          requestId: _otherId,
+          accept: accept),
+    () => circles.listMyJoinRequests(
+        firebaseIdToken: _token, sessionId: _session),
+    () => circles.cancelMyJoinRequest(
+        firebaseIdToken: _token, sessionId: _session, circleId: _id),
     () => circles.leaveCircle(
         firebaseIdToken: _token, sessionId: _session, circleId: _id),
     () => circles.searchUsers(

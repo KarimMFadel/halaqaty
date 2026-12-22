@@ -58,6 +58,19 @@ SET state = 'revoked', resolved_at = NOW()
 WHERE (inviter_user_id = $1::uuid OR recipient_user_id = $1::uuid) AND state = 'pending'
 `
 
+// deleteJoinRequestsQuery removes every request the person made to join a
+// circle (ADR-039).
+const deleteJoinRequestsQuery = `
+DELETE FROM circle_join_requests WHERE requester_user_id = $1::uuid
+`
+
+// forgetJoinRequestDecisionsQuery removes the person from the answers they gave
+// to other people's requests; the answers stay on those people's records.
+const forgetJoinRequestDecisionsQuery = `
+UPDATE circle_join_requests SET resolved_by_user_id = NULL
+WHERE resolved_by_user_id = $1::uuid
+`
+
 // The four queries below select on whose record it is, never on who wrote it:
 // what the person wrote about others stays on those people's records (FR-057).
 // They leave updated_at alone: a later time would mark the kept grade as changed

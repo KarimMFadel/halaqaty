@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:halaqaty_mobile/features/circles/application/create_circle_controller.dart';
 import 'package:halaqaty_mobile/features/circles/data/circle_api_client.dart';
+import 'package:halaqaty_mobile/features/circles/presentation/circle_ui_labels.dart';
 
 class CreateCircleScreen extends ConsumerStatefulWidget {
   const CreateCircleScreen({super.key, this.onCreated});
@@ -23,6 +24,7 @@ class _CreateCircleScreenState extends ConsumerState<CreateCircleScreen> {
   List<CircleUser> _results = const [];
   CircleUser? _backupSupervisor;
   bool _isPrivate = false;
+  bool _needsApproval = false;
   String _gender = 'unspecified';
   String _language = 'ar';
 
@@ -196,6 +198,13 @@ class _CreateCircleScreenState extends ConsumerState<CreateCircleScreen> {
                   value: _isPrivate,
                   onChanged: (value) => setState(() => _isPrivate = value),
                 ),
+                SwitchListTile(
+                  key: const Key('createCircleJoinApprovalField'),
+                  title: Text(joinApprovalTitle(rtl)),
+                  subtitle: Text(joinApprovalHint(rtl)),
+                  value: _needsApproval,
+                  onChanged: (value) => setState(() => _needsApproval = value),
+                ),
                 const SizedBox(height: 16),
                 FilledButton(
                   key: const Key('createCircleSubmitButton'),
@@ -237,21 +246,23 @@ class _CreateCircleScreenState extends ConsumerState<CreateCircleScreen> {
 
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
-    final created =
-        await ref.read(createCircleControllerProvider.notifier).create(
-              CreateCircleRequest(
-                name: _name.text.trim(),
-                description: _description.text.trim().isEmpty
-                    ? null
-                    : _description.text.trim(),
-                rules: _rules.text.trim().isEmpty ? null : _rules.text.trim(),
-                maxCapacity: int.parse(_capacity.text),
-                isPrivate: _isPrivate,
-                genderRestriction: _gender,
-                language: _language,
-                backupSupervisorUserId: _backupSupervisor?.id,
-              ),
-            );
+    final created = await ref
+        .read(createCircleControllerProvider.notifier)
+        .create(
+          CreateCircleRequest(
+            name: _name.text.trim(),
+            description: _description.text.trim().isEmpty
+                ? null
+                : _description.text.trim(),
+            rules: _rules.text.trim().isEmpty ? null : _rules.text.trim(),
+            maxCapacity: int.parse(_capacity.text),
+            isPrivate: _isPrivate,
+            genderRestriction: _gender,
+            language: _language,
+            backupSupervisorUserId: _backupSupervisor?.id,
+            joinPolicy: _needsApproval ? joinPolicyApproval : joinPolicyOpen,
+          ),
+        );
     if (mounted && created) {
       widget.onCreated?.call(
         ref.read(createCircleControllerProvider).circle!,

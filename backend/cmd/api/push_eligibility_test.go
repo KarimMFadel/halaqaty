@@ -52,6 +52,10 @@ func (r *routeRecorder) OwnershipTransferEligibilityRecheck(context.Context, not
 	return r.record("ownership transfer")
 }
 
+func (r *routeRecorder) JoinRequestEligibilityRecheck(context.Context, notifications.DispatchIntent) (bool, error) {
+	return r.record("join request")
+}
+
 func (r *routeRecorder) NotificationEligible(context.Context, notifications.DispatchIntent) (bool, error) {
 	return r.record("excuse")
 }
@@ -81,6 +85,7 @@ func TestPushEligibilityRecheckRoutesEachType(t *testing.T) {
 		notifications.EventSessionReminder:     "reminder",
 
 		notifications.EventOwnershipTransferRequested: "ownership transfer",
+		notifications.EventCircleJoinRequested:        "join request",
 	} {
 		t.Run(string(eventType), func(t *testing.T) {
 			sources := &routeRecorder{promptFact: queue.PromptOccurrence{SourceEventAt: now}}

@@ -22,6 +22,8 @@ void main() {
       'excuse_decided',
       'ownership_transfer_requested',
       'ownership_transfer_decided',
+      'circle_join_requested',
+      'circle_join_resolved',
     ]) {
       final copy = resolveNotificationCopy(
         type: type,

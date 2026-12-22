@@ -67,4 +67,16 @@ var circleOperationIDs = []string{
 	"updateCircleMemberRole",
 	"joinCircle",
 	"refreshCircleInviteCode",
+	// Named invitations (T079, ADR-010).
+	"createCircleInvitation",
+	"listCircleInvitations",
+	"listMyCircleInvitations",
+	"acceptCircleInvitation",
+	"revokeCircleInvitation",
+	// Join requests (T099, ADR-039).
+	"listCircleJoinRequests",
+	"acceptCircleJoinRequest",
+	"declineCircleJoinRequest",
+	"cancelMyCircleJoinRequest",
+	"listMyJoinRequests",
 }

@@ -46,6 +46,7 @@ var erasureInventory = map[string]erasureRule{
 	"chat_event_outbox":          {keep: "event_id message_id event_type recipient_id available_at delivered_at attempt_count parked_at"},
 	"circle_invitations":         {erase: "state", keep: "id circle_id inviter_user_id recipient_user_id role created_at resolved_at"},
 	"circle_ownership_transfers": {erase: "state", keep: "id circle_id from_user_id to_user_id created_at expires_at resolved_at"},
+	"circle_join_requests":       {rowsDeleted: true},
 
 	"memorization_progress":         {unlessNameKept: "notes", keep: "id student_id circle_id session_id queue_entry_id surah_id surah_name from_ayah to_surah_id to_ayah type grade date created_at updated_at"},
 	"recitation_queue_entries":      {unlessNameKept: "teacher_notes", keep: "id queue_id student_id position status grade version started_at completed_at resolved_by created_at updated_at"},
@@ -64,7 +65,7 @@ var erasureInventory = map[string]erasureRule{
 	"session_attendance":           {keep: "session_id user_id base_status effective_status first_presence_at roster_source finalized_at updated_at"},
 	"session_participant_presence": {keep: "id session_id user_id first_joined_at last_joined_at last_left_at reconnect_count is_currently_present removed_at hand_raised_at"},
 
-	"circles":              {keep: "id name teacher_id invite_code is_archived created_at updated_at description rules max_capacity is_private gender_restriction language grading_policy"},
+	"circles":              {keep: "id name teacher_id invite_code is_archived created_at updated_at description rules max_capacity is_private gender_restriction language grading_policy join_policy"},
 	"circle_members":       {keep: "circle_id user_id role joined_at updated_at"},
 	"circle_staff_periods": {keep: "id circle_id user_id role started_at ended_at source"},
 	"sessions": {keep: "id circle_id created_by status scheduled_at actual_start actual_end end_reason media_mode media_room_ref is_locked participant_count created_at updated_at " +

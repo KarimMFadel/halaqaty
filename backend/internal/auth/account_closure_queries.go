@@ -67,6 +67,22 @@ SET state = 'cancelled', resolved_at = NOW()
 WHERE (from_user_id = $1::uuid OR to_user_id = $1::uuid) AND state = 'pending'
 `
 
+// cancelJoinRequestsQuery ends the closing person's waiting requests to join
+// circles (ADR-039).
+const cancelJoinRequestsQuery = `
+UPDATE circle_join_requests
+SET state = 'cancelled', resolved_at = NOW()
+WHERE requester_user_id = $1::uuid AND state = 'pending'
+`
+
+// cancelArchivedCirclesJoinRequestsQuery ends the waiting requests of the
+// circles that the closure archives, as archiving a circle does.
+const cancelArchivedCirclesJoinRequestsQuery = `
+UPDATE circle_join_requests
+SET state = 'cancelled', resolved_at = NOW()
+WHERE circle_id = ANY($1::uuid[]) AND state = 'pending'
+`
+
 const circleArchiveNoticeRecipientsQuery = `
 SELECT cm.circle_id, cm.user_id
 FROM circle_members cm

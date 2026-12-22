@@ -307,6 +307,7 @@ func (s *stubStore) UpdateCircle(_ context.Context, circleID, name string, setti
 	}
 	circle.Name, circle.Description, circle.Rules, circle.MaxCapacity = name, settings.Description, settings.Rules, settings.MaxCapacity
 	circle.IsPrivate, circle.GenderRestriction, circle.Language, circle.GradingPolicy = settings.IsPrivate, settings.GenderRestriction, settings.Language, settings.GradingPolicy
+	circle.JoinPolicy = settings.JoinPolicy
 	s.circles[circleID] = circle
 	return circle, nil
 }

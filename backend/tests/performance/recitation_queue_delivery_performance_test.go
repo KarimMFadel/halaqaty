@@ -158,6 +158,7 @@ func newSC008Fixture(t *testing.T) *sc008Fixture {
 		"000029_quran_division_boundaries.up.sql",
 		"000030_account_closure_states.up.sql",
 		"000035_profile_birth_year.up.sql",
+		"000038_circle_join_requests.up.sql",
 	} {
 		sql, readErr := os.ReadFile(filepath.Join(migrations, name))
 		if readErr != nil {

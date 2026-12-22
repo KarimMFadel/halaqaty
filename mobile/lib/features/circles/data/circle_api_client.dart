@@ -26,6 +26,7 @@ class CreateCircleRequest {
     this.genderRestriction = 'unspecified',
     this.language = 'ar',
     this.backupSupervisorUserId,
+    this.joinPolicy = joinPolicyOpen,
   });
 
   final String name;
@@ -36,6 +37,7 @@ class CreateCircleRequest {
   final String genderRestriction;
   final String language;
   final String? backupSupervisorUserId;
+  final String joinPolicy;
 
   Map<String, dynamic> toJson() => {
         'name': name,
@@ -47,6 +49,7 @@ class CreateCircleRequest {
         'language': language,
         if (backupSupervisorUserId != null)
           'backup_supervisor_user_id': backupSupervisorUserId,
+        'join_policy': joinPolicy,
       };
 }
 
@@ -55,6 +58,12 @@ const circleMaxCapacity = 30;
 
 /// Smallest student capacity of a circle.
 const circleMinCapacity = 2;
+
+/// Anyone may join a circle with this policy at once.
+const joinPolicyOpen = 'open';
+
+/// A teacher or supervisor accepts each person who asks to join (ADR-039).
+const joinPolicyApproval = 'approval';
 
 /// The full set of editable circle details sent to `PUT /circles/{id}`.
 /// A null description or rules clears the stored value.
@@ -67,6 +76,7 @@ class UpdateCircleRequest {
     required this.isPrivate,
     required this.genderRestriction,
     required this.language,
+    required this.joinPolicy,
   });
 
   final String name;
@@ -76,6 +86,7 @@ class UpdateCircleRequest {
   final bool isPrivate;
   final String genderRestriction;
   final String language;
+  final String joinPolicy;
 
   Map<String, dynamic> toJson() => {
         'name': name,
@@ -85,6 +96,7 @@ class UpdateCircleRequest {
         'is_private': isPrivate,
         'gender_restriction': genderRestriction,
         'language': language,
+        'join_policy': joinPolicy,
       };
 }
 
@@ -100,6 +112,7 @@ class CircleResponse {
     this.isPrivate = false,
     this.genderRestriction = 'unspecified',
     this.language = 'ar',
+    this.joinPolicy = joinPolicyOpen,
     required this.createdAt,
     this.isArchived = false,
   });
@@ -114,6 +127,7 @@ class CircleResponse {
   final bool isPrivate;
   final String genderRestriction;
   final String language;
+  final String joinPolicy;
   final DateTime createdAt;
   final bool isArchived;
 
@@ -129,6 +143,7 @@ class CircleResponse {
         genderRestriction:
             json['gender_restriction'] as String? ?? 'unspecified',
         language: json['language'] as String? ?? 'ar',
+        joinPolicy: json['join_policy'] as String? ?? joinPolicyOpen,
         createdAt: DateTime.parse(json['created_at'] as String),
         isArchived: json['is_archived'] as bool? ?? false,
       );
@@ -140,6 +155,7 @@ class CircleResponse {
         maxCapacity: maxCapacity,
         genderRestriction: genderRestriction,
         language: language,
+        joinPolicy: joinPolicy,
         createdAt: createdAt,
       );
 }
@@ -173,6 +189,7 @@ class CircleSummary {
     required this.maxCapacity,
     required this.genderRestriction,
     required this.language,
+    this.joinPolicy = joinPolicyOpen,
     required this.createdAt,
   });
 
@@ -182,6 +199,7 @@ class CircleSummary {
   final int maxCapacity;
   final String genderRestriction;
   final String language;
+  final String joinPolicy;
   final DateTime createdAt;
 
   factory CircleSummary.fromJson(Map<String, dynamic> json) => CircleSummary(
@@ -191,6 +209,7 @@ class CircleSummary {
         maxCapacity: json['max_capacity'] as int,
         genderRestriction: json['gender_restriction'] as String,
         language: json['language'] as String,
+        joinPolicy: json['join_policy'] as String? ?? joinPolicyOpen,
         createdAt: DateTime.parse(json['created_at'] as String),
       );
 }
@@ -272,6 +291,50 @@ class CircleInvitation {
         state: json['state'] as String,
         createdAt: DateTime.parse(json['created_at'] as String),
       );
+}
+
+/// A request to join a circle that needs approval (ADR-039).
+class JoinRequest {
+  const JoinRequest({
+    required this.id,
+    required this.circleId,
+    required this.circleName,
+    required this.requesterUserId,
+    required this.requesterDisplayName,
+    required this.state,
+    required this.createdAt,
+  });
+
+  final String id;
+  final String circleId;
+  final String circleName;
+  final String requesterUserId;
+  final String requesterDisplayName;
+
+  /// pending, accepted, declined or cancelled.
+  final String state;
+  final DateTime createdAt;
+
+  factory JoinRequest.fromJson(Map<String, dynamic> json) => JoinRequest(
+        id: json['id'] as String,
+        circleId: json['circle_id'] as String,
+        circleName: json['circle_name'] as String? ?? '',
+        requesterUserId: json['requester_user_id'] as String,
+        requesterDisplayName: json['requester_display_name'] as String? ?? '',
+        state: json['state'] as String,
+        createdAt: DateTime.parse(json['created_at'] as String),
+      );
+}
+
+/// What a join did: [circle] when the person joined, [request] when the
+/// circle needs approval and the request now waits (HTTP 202).
+class CircleJoinOutcome {
+  const CircleJoinOutcome.joined(CircleResponse this.circle) : request = null;
+
+  const CircleJoinOutcome.requested(JoinRequest this.request) : circle = null;
+
+  final CircleResponse? circle;
+  final JoinRequest? request;
 }
 
 /// [unavailable] is an unexpired request that can no longer be accepted.
@@ -404,7 +467,7 @@ class CircleApiClient {
     );
   }
 
-  Future<CircleResponse> joinPublicCircle({
+  Future<CircleJoinOutcome> joinPublicCircle({
     required String firebaseIdToken,
     required String sessionId,
     required String circleId,
@@ -413,10 +476,10 @@ class CircleApiClient {
       '/circles/$circleId/join',
       options: Options(headers: _authHeaders(firebaseIdToken, sessionId)),
     );
-    return CircleResponse.fromJson(response.data as Map<String, dynamic>);
+    return _joinOutcome(response);
   }
 
-  Future<CircleResponse> joinCircleByInvite({
+  Future<CircleJoinOutcome> joinCircleByInvite({
     required String firebaseIdToken,
     required String sessionId,
     required String inviteCode,
@@ -426,7 +489,82 @@ class CircleApiClient {
       data: {'invite_code': inviteCode},
       options: Options(headers: _authHeaders(firebaseIdToken, sessionId)),
     );
-    return CircleResponse.fromJson(response.data as Map<String, dynamic>);
+    return _joinOutcome(response);
+  }
+
+  CircleJoinOutcome _joinOutcome(Response<Map<String, dynamic>> response) {
+    final body = response.data!;
+    return response.statusCode == 202
+        ? CircleJoinOutcome.requested(JoinRequest.fromJson(body))
+        : CircleJoinOutcome.joined(CircleResponse.fromJson(body));
+  }
+
+  /// The requests that wait in a circle, oldest first (teacher or supervisor).
+  Future<List<JoinRequest>> listJoinRequests({
+    required String firebaseIdToken,
+    required String sessionId,
+    required String circleId,
+  }) async {
+    final response = await _dio.get<Map<String, dynamic>>(
+      '/circles/$circleId/join-requests',
+      options: Options(headers: _authHeaders(firebaseIdToken, sessionId)),
+    );
+    return _joinRequests(response.data?['data']);
+  }
+
+  /// Accepts ([accept] true) or declines a waiting request.
+  Future<JoinRequest> answerJoinRequest({
+    required String firebaseIdToken,
+    required String sessionId,
+    required String circleId,
+    required String requestId,
+    required bool accept,
+  }) async {
+    final response = await _dio.post<Map<String, dynamic>>(
+      '/circles/$circleId/join-requests/$requestId/'
+      '${accept ? 'accept' : 'decline'}',
+      options: Options(headers: _authHeaders(firebaseIdToken, sessionId)),
+    );
+    return JoinRequest.fromJson(response.data!);
+  }
+
+  /// The person's own waiting requests, newest first.
+  Future<List<JoinRequest>> listMyJoinRequests({
+    required String firebaseIdToken,
+    required String sessionId,
+  }) async {
+    final response = await _dio.get<Map<String, dynamic>>(
+      '/users/me/join-requests',
+      options: Options(headers: _authHeaders(firebaseIdToken, sessionId)),
+    );
+    return _joinRequests(response.data?['data']);
+  }
+
+  /// Withdraws the person's own waiting request to join [circleId].
+  Future<void> cancelMyJoinRequest({
+    required String firebaseIdToken,
+    required String sessionId,
+    required String circleId,
+  }) =>
+      _dio.delete<void>(
+        '/circles/$circleId/join-requests/mine',
+        options: Options(headers: _authHeaders(firebaseIdToken, sessionId)),
+      );
+
+  /// Switches a circle between [joinPolicyOpen] and [joinPolicyApproval].
+  /// A supervisor may send only this field.
+  Future<CircleResponse> setJoinPolicy({
+    required String firebaseIdToken,
+    required String sessionId,
+    required String circleId,
+    required String joinPolicy,
+  }) async {
+    final response = await _dio.put<Map<String, dynamic>>(
+      '/circles/$circleId',
+      data: {'join_policy': joinPolicy},
+      options: Options(headers: _authHeaders(firebaseIdToken, sessionId)),
+    );
+    return CircleResponse.fromJson(response.data!);
   }
 
   Future<CircleRoleAssignmentResponse> assignMemberRole({
@@ -651,6 +789,12 @@ class CircleApiClient {
       (payload as List<dynamic>? ?? const [])
           .whereType<Map<String, dynamic>>()
           .map(CircleSummary.fromJson)
+          .toList(growable: false);
+
+  List<JoinRequest> _joinRequests(dynamic payload) =>
+      (payload as List<dynamic>? ?? const [])
+          .whereType<Map<String, dynamic>>()
+          .map(JoinRequest.fromJson)
           .toList(growable: false);
 
   List<CircleInvitation> _invitations(dynamic payload) =>

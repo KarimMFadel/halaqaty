@@ -33,6 +33,10 @@ class _FlowApiClient extends CircleApiClient {
   int publicJoinCalls = 0;
   Completer<CircleResponse>? pendingPublicJoin;
 
+  /// ADR-039: the circle needs approval, so joins wait as requests.
+  bool needsApproval = false;
+  List<JoinRequest> waiting = [];
+
   @override
   Future<CircleDiscoveryPage> discoverCircles({
     required String firebaseIdToken,
@@ -43,7 +47,33 @@ class _FlowApiClient extends CircleApiClient {
       CircleDiscoveryPage(circles: [_publicCircle]);
 
   @override
-  Future<CircleResponse> joinPublicCircle({
+  Future<List<CircleSummary>> listCircles({
+    required String firebaseIdToken,
+    required String sessionId,
+  }) async =>
+      const [];
+
+  @override
+  Future<List<JoinRequest>> listMyJoinRequests({
+    required String firebaseIdToken,
+    required String sessionId,
+  }) async =>
+      waiting;
+
+  @override
+  Future<void> cancelMyJoinRequest({
+    required String firebaseIdToken,
+    required String sessionId,
+    required String circleId,
+  }) async {
+    waiting = [
+      for (final request in waiting)
+        if (request.circleId != circleId) request,
+    ];
+  }
+
+  @override
+  Future<CircleJoinOutcome> joinPublicCircle({
     required String firebaseIdToken,
     required String sessionId,
     required String circleId,
@@ -53,12 +83,27 @@ class _FlowApiClient extends CircleApiClient {
       failPublicOnce = false;
       throw _conflict('circle has reached its maximum capacity');
     }
-    if (pendingPublicJoin case final pending?) return pending.future;
-    return _response(circleId, _publicCircle.name);
+    if (needsApproval) {
+      final request = JoinRequest(
+        id: 'request-1',
+        circleId: circleId,
+        circleName: _publicCircle.name,
+        requesterUserId: 'me',
+        requesterDisplayName: 'أنا',
+        state: 'pending',
+        createdAt: DateTime.utc(2026, 8, 2),
+      );
+      waiting = [request];
+      return CircleJoinOutcome.requested(request);
+    }
+    if (pendingPublicJoin case final pending?) {
+      return CircleJoinOutcome.joined(await pending.future);
+    }
+    return CircleJoinOutcome.joined(_response(circleId, _publicCircle.name));
   }
 
   @override
-  Future<CircleResponse> joinCircleByInvite({
+  Future<CircleJoinOutcome> joinCircleByInvite({
     required String firebaseIdToken,
     required String sessionId,
     required String inviteCode,
@@ -69,7 +114,7 @@ class _FlowApiClient extends CircleApiClient {
     if (inviteCode == 'HLQ-LMT5') {
       throw _conflict('user has reached the maximum of 10 circles');
     }
-    return _response('private-circle', 'حلقة خاصة');
+    return CircleJoinOutcome.joined(_response('private-circle', 'حلقة خاصة'));
   }
 }
 
@@ -159,6 +204,39 @@ void main() {
     await tester.pumpAndSettle();
     await _joinInvite(tester, 'https://halaqaty.app/join/HLQ-7X2K');
     expect(controller.state.myCircles.last.id, 'private-circle');
+  });
+
+  testWidgets(
+      'Approval circle: the request waits under My circles and can be '
+      'withdrawn (ADR-039)', (tester) async {
+    final api = _FlowApiClient()..needsApproval = true;
+    final controller = _controller(api);
+    await tester.pumpWidget(_app(controller, const CircleDiscoveryScreen()));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('circleTabDiscover')));
+    await tester.pumpAndSettle();
+
+    final join = find.byKey(const Key('joinCircle-public-circle'));
+    await tester.ensureVisible(join);
+    await tester.pumpAndSettle();
+    await tester.tap(join);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('confirmCircleJoinButton')));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(CircleDetailScreen), findsNothing);
+    expect(find.byKey(const Key('joinRequestWaiting-public-circle')),
+        findsOneWidget);
+    expect(controller.state.myCircles, isEmpty);
+
+    await tester.tap(find.byKey(const Key('circleTabMyCircles')));
+    await tester.pumpAndSettle();
+    expect(
+        find.byKey(const Key('myJoinRequest-public-circle')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('cancelJoinRequest-public-circle')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('myJoinRequest-public-circle')), findsNothing);
+    expect(api.waiting, isEmpty);
   });
 
   for (final direction in TextDirection.values) {

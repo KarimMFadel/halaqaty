@@ -7,6 +7,22 @@ String circleLoadErrorLabel(bool rtl) =>
 String circleMembersLoadErrorLabel(bool rtl) =>
     rtl ? 'تعذر تحميل الأعضاء' : 'Could not load the members';
 
+/// Title of the switch that makes each new member wait for approval.
+String joinApprovalTitle(bool rtl) =>
+    rtl ? 'الانضمام بموافقة' : 'Members need approval';
+
+/// What the approval switch does (ADR-039).
+String joinApprovalHint(bool rtl) => rtl
+    ? 'المعلّم أو المشرف يقبل كل من يطلب الانضمام'
+    : 'A teacher or supervisor accepts each person who asks to join';
+
+/// Shown to a person whose request to join waits for an answer.
+String joinRequestWaitingLabel(bool rtl) =>
+    rtl ? 'طلبك في انتظار الموافقة' : 'Your request is waiting for approval';
+
+/// Button text for joining a circle that needs approval.
+String askToJoinLabel(bool rtl) => rtl ? 'اطلب الانضمام' : 'Ask to join';
+
 /// Localized display name for a circle language code so user-facing copy never
 /// exposes the raw database value. Unknown codes fall back to the code itself.
 String circleLanguageLabel(String code, bool rtl) => switch (code) {

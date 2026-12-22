@@ -103,6 +103,7 @@ type messageResponse struct {
 	CircleID             string                `json:"circle_id,omitempty"`
 	DMRecipientID        *uuid.NullUUID        `json:"dm_recipient_id,omitempty"`
 	SenderID             string                `json:"sender_id"`
+	SenderName           *string               `json:"sender_name"`
 	MessageType          string                `json:"message_type"`
 	Content              string                `json:"content,omitempty"`
 	SentAt               string                `json:"sent_at"`
@@ -122,9 +123,10 @@ type messageResponse struct {
 }
 
 type replyPreviewResponse struct {
-	ID      string `json:"id"`
-	Preview string `json:"preview,omitempty"`
-	Deleted bool   `json:"deleted"`
+	ID         string  `json:"id"`
+	SenderName *string `json:"sender_name"`
+	Preview    string  `json:"preview,omitempty"`
+	Deleted    bool    `json:"deleted"`
 }
 
 type readReceiptResponse struct {
@@ -139,6 +141,7 @@ func newMessageResponse(msg Message) messageResponse {
 	response := messageResponse{
 		ID:             msg.ID.String(),
 		SenderID:       msg.SenderID.String(),
+		SenderName:     msg.SenderName,
 		MessageType:    string(msg.Type),
 		Content:        msg.Content,
 		SentAt:         msg.SentAt.UTC().Format(time.RFC3339Nano),
@@ -154,7 +157,7 @@ func newMessageResponse(msg Message) messageResponse {
 		response.ReplyToID = msg.ReplyToID.String()
 	}
 	if msg.ReplyPreview != nil {
-		response.ReplyPreview = &replyPreviewResponse{ID: msg.ReplyPreview.ID.String(), Preview: msg.ReplyPreview.Preview, Deleted: msg.ReplyPreview.Deleted}
+		response.ReplyPreview = &replyPreviewResponse{ID: msg.ReplyPreview.ID.String(), SenderName: msg.ReplyPreview.SenderName, Preview: msg.ReplyPreview.Preview, Deleted: msg.ReplyPreview.Deleted}
 	}
 	if msg.DeletedAt != nil {
 		response.DeletedAt = msg.DeletedAt.UTC().Format(time.RFC3339Nano)

@@ -41,9 +41,33 @@ void main() {
         ),
       ));
 
-      expect(
-          find.textContaining('deleted', findRichText: true), findsOneWidget);
+      final deleted = direction == TextDirection.rtl
+          ? 'الرسالة الأصلية محذوفة'
+          : 'Original message deleted';
+      expect(find.text(deleted), findsOneWidget);
+      expect(find.textContaining('(Original'), findsNothing);
       expect(find.text('private text'), findsNothing);
+    }
+  });
+
+  testWidgets('T099: a reply to an unnamed person says Member, in RTL and LTR',
+      (tester) async {
+    for (final (direction, member) in [
+      (TextDirection.rtl, 'عضو'),
+      (TextDirection.ltr, 'Member'),
+    ]) {
+      await tester.pumpWidget(_host(
+        direction: direction,
+        child: const ChatReplyPreviewView(
+          reply: ChatReplyPreview(
+            id: 'reply-1',
+            senderName: '',
+            preview: 'text',
+            deleted: false,
+          ),
+        ),
+      ));
+      expect(find.text(member), findsOneWidget);
     }
   });
 

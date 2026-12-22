@@ -325,7 +325,7 @@ func safeReplyPreview(target Message) *ReplyPreview {
 	if len(runes) > 160 {
 		runes = runes[:160]
 	}
-	return &ReplyPreview{ID: target.ID, Preview: string(runes)}
+	return &ReplyPreview{ID: target.ID, SenderName: target.SenderName, Preview: string(runes)}
 }
 
 // authorizeActiveMember rechecks current circle state from PostgreSQL for a

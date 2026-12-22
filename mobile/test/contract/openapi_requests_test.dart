@@ -404,6 +404,13 @@ _Requests _chatRequests(RecordingDio dio) {
         userId: _id,
         content: 'Text',
         idempotencyKey: _key),
+    () => chat.sendDirectReplyMessage(
+        token: _token,
+        sessionId: _session,
+        userId: _id,
+        content: 'Text',
+        replyToId: _otherId,
+        idempotencyKey: _key),
     () => chat.sendReplyMessage(
         token: _token,
         sessionId: _session,

@@ -167,7 +167,32 @@ class ChatMessage {
   final DateTime? deletedAt;
   final List<ChatReadReceipt> readReceipts;
 
+  /// This message with a display name; every other field is kept, media
+  /// included (unlike [copyWith], which clears media it is not given).
+  ChatMessage withSenderName(String name) => ChatMessage(
+        id: id,
+        senderId: senderId,
+        circleId: circleId,
+        dmPeerId: dmPeerId,
+        content: content,
+        type: type,
+        sentAt: sentAt,
+        deliveryStatus: deliveryStatus,
+        senderName: name,
+        mediaUrl: mediaUrl,
+        mediaUrlExpiresAt: mediaUrlExpiresAt,
+        fileName: fileName,
+        voiceDurationSeconds: voiceDurationSeconds,
+        replyToId: replyToId,
+        replyPreview: replyPreview,
+        pinnedAt: pinnedAt,
+        pinnedBy: pinnedBy,
+        deletedAt: deletedAt,
+        readReceipts: readReceipts,
+      );
+
   ChatMessage copyWith({
+    String? senderName,
     String? content,
     String? mediaUrl,
     DateTime? mediaUrlExpiresAt,
@@ -187,7 +212,7 @@ class ChatMessage {
         type: type,
         sentAt: sentAt,
         deliveryStatus: deliveryStatus,
-        senderName: senderName,
+        senderName: senderName ?? this.senderName,
         mediaUrl: mediaUrl,
         mediaUrlExpiresAt: mediaUrlExpiresAt,
         fileName: fileName,
@@ -199,6 +224,13 @@ class ChatMessage {
         deletedAt: deletedAt ?? this.deletedAt,
         readReceipts: readReceipts,
       );
+}
+
+/// One person who read a message, named for display (FR-014).
+class ChatReader {
+  const ChatReader({required this.name, required this.readAt});
+  final String name;
+  final DateTime readAt;
 }
 
 /// One sender-visible, currently authorized read fact.
@@ -238,6 +270,52 @@ class ChatMessagePage {
   final List<ChatMessage> messages;
   final bool hasMore;
   final String? nextBefore;
+}
+
+/// Merges one live message: live events carry no name, reply, media link
+/// or receipts (SR-006), so what history already gave for that message is
+/// kept, and a missing name comes from another message by the same sender.
+List<ChatMessage> mergeLiveChatMessage(
+  List<ChatMessage> existing,
+  ChatMessage live,
+) {
+  ChatMessage? known;
+  String? knownName;
+  for (final message in existing) {
+    if (message.id == live.id) known = message;
+    if (knownName == null && message.senderId == live.senderId) {
+      knownName = message.senderName;
+    }
+  }
+  // A late echo never brings deleted text back.
+  if (known?.deletedAt != null) return existing;
+  final kept = ChatMessage(
+    id: live.id,
+    senderId: live.senderId,
+    circleId: live.circleId,
+    dmPeerId: live.dmPeerId,
+    content: live.content.isEmpty ? (known?.content ?? '') : live.content,
+    type: live.type,
+    sentAt: live.sentAt,
+    deliveryStatus: known?.deliveryStatus == ChatDeliveryStatus.read
+        ? ChatDeliveryStatus.read
+        : live.deliveryStatus,
+    senderName: live.senderName ?? known?.senderName ?? knownName,
+    mediaUrl: live.mediaUrl ?? known?.mediaUrl,
+    mediaUrlExpiresAt: live.mediaUrlExpiresAt ?? known?.mediaUrlExpiresAt,
+    fileName: live.fileName ?? known?.fileName,
+    voiceDurationSeconds:
+        live.voiceDurationSeconds ?? known?.voiceDurationSeconds,
+    replyToId: live.replyToId ?? known?.replyToId,
+    replyPreview: live.replyPreview ?? known?.replyPreview,
+    pinnedAt: live.pinnedAt ?? known?.pinnedAt,
+    pinnedBy: live.pinnedBy ?? known?.pinnedBy,
+    deletedAt: live.deletedAt ?? known?.deletedAt,
+    readReceipts: live.readReceipts.isNotEmpty
+        ? live.readReceipts
+        : (known?.readReceipts ?? const []),
+  );
+  return mergeChatMessages(existing, [kept]);
 }
 
 /// Merges two message lists by id: incoming entries win (server-authoritative

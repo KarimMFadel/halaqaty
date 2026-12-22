@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
+import 'package:halaqaty_mobile/features/chat/application/chat_discovery_controller.dart';
 import 'package:halaqaty_mobile/features/chat/data/chat_api_client.dart';
 import 'package:halaqaty_mobile/features/chat/application/chat_presence_controller.dart';
 import 'package:halaqaty_mobile/features/chat/data/chat_realtime_client.dart';
@@ -18,6 +19,7 @@ class DirectChatControllerState {
     this.hasMore = false,
     this.nextBefore,
     this.errorMessage,
+    this.replyTarget,
   });
 
   final DirectChatStatus status;
@@ -26,12 +28,17 @@ class DirectChatControllerState {
   final String? nextBefore;
   final String? errorMessage;
 
+  /// The message the next text send replies to, if any (FR-025).
+  final ChatReplyPreview? replyTarget;
+
   DirectChatControllerState copyWith({
     DirectChatStatus? status,
     List<ChatMessage>? messages,
     bool? hasMore,
     String? nextBefore,
     String? errorMessage,
+    ChatReplyPreview? replyTarget,
+    bool clearReplyTarget = false,
   }) =>
       DirectChatControllerState(
         status: status ?? this.status,
@@ -39,6 +46,8 @@ class DirectChatControllerState {
         hasMore: hasMore ?? this.hasMore,
         nextBefore: nextBefore ?? this.nextBefore,
         errorMessage: errorMessage ?? this.errorMessage,
+        replyTarget:
+            clearReplyTarget ? null : (replyTarget ?? this.replyTarget),
       );
 }
 
@@ -115,7 +124,7 @@ class DirectChatController extends StateNotifier<DirectChatControllerState> {
                   message.message.senderId == peerId):
         presence?.handleRealtimeEvent(event);
         state = state.copyWith(
-            messages: mergeChatMessages(state.messages, [message.message]));
+            messages: mergeLiveChatMessage(state.messages, message.message));
         unawaited(presence?.markDirectMessageRead(message.message, peerId));
       case final ChatMessageReadEvent read
           when state.messages.any((message) => message.id == read.messageId):
@@ -125,12 +134,22 @@ class DirectChatController extends StateNotifier<DirectChatControllerState> {
         presence?.handleRealtimeEvent(event);
       case final ChatMessageDeletedEvent deleted
           when state.messages.any((message) => message.id == deleted.messageId):
+        final target = state.replyTarget;
         state = state.copyWith(
           messages: state.messages
               .map((message) => message.id == deleted.messageId
                   ? _redacted(message, deleted.deletedAt)
                   : message)
               .toList(growable: false),
+          // Deleted content is never kept in a chosen reply target.
+          replyTarget: target?.id == deleted.messageId
+              ? ChatReplyPreview(
+                  id: target!.id,
+                  senderName: target.senderName,
+                  preview: '',
+                  deleted: true,
+                )
+              : null,
         );
       default:
         break;
@@ -211,21 +230,44 @@ class DirectChatController extends StateNotifier<DirectChatControllerState> {
     super.dispose();
   }
 
+  /// Chooses the message the next text send replies to.
+  void selectReplyTarget(ChatReplyPreview target) {
+    state = state.copyWith(replyTarget: target.redactedIfDeleted());
+  }
+
+  void clearReplyTarget() {
+    state = state.copyWith(clearReplyTarget: true);
+  }
+
+  /// Sends a text message, as a reply when a reply target is chosen. The
+  /// target is cleared only if it is still the one that was sent.
   Future<bool> sendText(String content) async {
     final peerId = _peerId;
     if (peerId == null || state.status != DirectChatStatus.ready) return false;
     if (validateChatText(content) != ChatTextValidation.valid) return false;
+    final reply = state.replyTarget;
     try {
       final credentials = await _credentials();
-      final message = await _api.sendDirectTextMessage(
-        token: credentials.token,
-        sessionId: credentials.sessionId,
-        userId: peerId,
-        content: content,
-        idempotencyKey: newChatIdempotencyKey(),
-      );
+      final message = reply == null
+          ? await _api.sendDirectTextMessage(
+              token: credentials.token,
+              sessionId: credentials.sessionId,
+              userId: peerId,
+              content: content,
+              idempotencyKey: newChatIdempotencyKey(),
+            )
+          : await _api.sendDirectReplyMessage(
+              token: credentials.token,
+              sessionId: credentials.sessionId,
+              userId: peerId,
+              content: content,
+              replyToId: reply.id,
+              idempotencyKey: newChatIdempotencyKey(),
+            );
       state = state.copyWith(
-          messages: mergeChatMessages(state.messages, [message]));
+        messages: mergeChatMessages(state.messages, [message]),
+        clearReplyTarget: identical(state.replyTarget, reply),
+      );
       return true;
     } catch (error) {
       if (_isAccessLost(error)) {

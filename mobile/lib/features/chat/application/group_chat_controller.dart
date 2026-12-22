@@ -626,7 +626,7 @@ class GroupChatController extends StateNotifier<GroupChatControllerState> {
         if (state.status == GroupChatStatus.accessLost) return;
         final known = state.messages.any((m) => m.id == event.message.id);
         state = state.copyWith(
-          messages: mergeChatMessages(state.messages, [event.message]),
+          messages: mergeLiveChatMessage(state.messages, event.message),
           hasUnseen: state.hasUnseen ||
               (!_visible && !known && event.message.senderId != _userId),
         );

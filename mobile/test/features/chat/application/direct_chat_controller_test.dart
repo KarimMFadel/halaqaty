@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:halaqaty_mobile/features/chat/application/chat_discovery_controller.dart';
 import 'package:halaqaty_mobile/features/chat/application/chat_presence_controller.dart';
 import 'package:halaqaty_mobile/features/chat/application/direct_chat_controller.dart';
 import 'package:halaqaty_mobile/features/chat/data/chat_api_client.dart';
@@ -250,6 +251,109 @@ void main() {
     expect(api.sentPeerIds, [_peerId]);
   });
 
+  test('T100: a chosen reply target is sent as a reply, then cleared',
+      () async {
+    final api = _FakeDirectApi()
+      ..pages.add(ChatMessagePage(
+          messages: [_directMessage('target')], hasMore: false));
+    final controller = DirectChatController(
+      api,
+      () async => (token: 'token', sessionId: 'session', userId: 'user'),
+    );
+    addTearDown(controller.dispose);
+    await controller.open(_peerId);
+
+    controller.selectReplyTarget(const ChatReplyPreview(
+        id: 'target', senderName: 'Amina', preview: 'سلام', deleted: false));
+    expect(await controller.sendText('وعليكم السلام'), isTrue);
+
+    expect(api.replyTargets, ['target']);
+    expect(api.sentPeerIds, [_peerId]);
+    expect(controller.state.replyTarget, isNull);
+
+    expect(await controller.sendText('رسالة'), isTrue);
+    expect(api.replyTargets, ['target'], reason: 'plain text after a reply');
+  });
+
+  test('T100: a live echo keeps the name and reply history gave it', () async {
+    final named = ChatMessage(
+      id: 'reply',
+      senderId: 'peer',
+      circleId: null,
+      dmPeerId: 'user',
+      content: 'نعم',
+      type: ChatMessageType.text,
+      sentAt: DateTime.utc(2026, 9, 3),
+      deliveryStatus: ChatDeliveryStatus.delivered,
+      senderName: 'Amina',
+      replyToId: 'target',
+      replyPreview: const ChatReplyPreviewProjection(
+          id: 'target', senderName: 'Me', preview: 'سؤال', deleted: false),
+    );
+    final api = _FakeDirectApi()
+      ..pages.add(ChatMessagePage(messages: [named], hasMore: false));
+    final realtime = _FakeDirectRealtimeClient();
+    final controller = DirectChatController(
+      api,
+      () async => (token: 'token', sessionId: 'session', userId: 'user'),
+      realtime: realtime,
+    );
+    addTearDown(controller.dispose);
+    await controller.open(_peerId);
+
+    controller.handleRealtimeEvent(ChatMessageEvent(
+      eventId: 'echo',
+      message: ChatMessage(
+        id: 'reply',
+        senderId: 'peer',
+        circleId: null,
+        dmPeerId: _peerId,
+        content: 'نعم',
+        type: ChatMessageType.text,
+        sentAt: DateTime.utc(2026, 9, 3),
+        deliveryStatus: ChatDeliveryStatus.delivered,
+      ),
+    ));
+    controller.handleRealtimeEvent(ChatMessageEvent(
+      eventId: 'new',
+      message: ChatMessage(
+        id: 'later',
+        senderId: 'peer',
+        circleId: null,
+        dmPeerId: _peerId,
+        content: 'ثم',
+        type: ChatMessageType.text,
+        sentAt: DateTime.utc(2026, 9, 3, 1),
+        deliveryStatus: ChatDeliveryStatus.delivered,
+      ),
+    ));
+
+    final byId = {for (final m in controller.state.messages) m.id: m};
+    expect(byId['reply']!.replyPreview?.preview, 'سؤال');
+    expect(byId['reply']!.senderName, 'Amina');
+    expect(byId['later']!.senderName, 'Amina');
+  });
+
+  test('T100: deleting the chosen reply target redacts it', () async {
+    final api = _FakeDirectApi()
+      ..pages.add(ChatMessagePage(
+          messages: [_directMessage('target')], hasMore: false));
+    final controller = DirectChatController(
+      api,
+      () async => (token: 'token', sessionId: 'session', userId: 'user'),
+    );
+    addTearDown(controller.dispose);
+    await controller.open(_peerId);
+    controller.selectReplyTarget(const ChatReplyPreview(
+        id: 'target', senderName: 'Amina', preview: 'سلام', deleted: false));
+
+    controller.handleRealtimeEvent(ChatMessageDeletedEvent(
+        eventId: 'del', messageId: 'target', deletedAt: DateTime.utc(2026)));
+
+    expect(controller.state.replyTarget?.deleted, isTrue);
+    expect(controller.state.replyTarget?.preview, '');
+  });
+
   test('a denied pair becomes an access-lost state with safe copy', () async {
     final api = _FakeDirectApi()
       ..openError = const ChatApiException(
@@ -367,6 +471,21 @@ class _FakeDirectApi extends ChatApiClient {
   final sentPeerIds = <String>[];
   Object? openError;
   Object? sendError;
+  final replyTargets = <String>[];
+
+  @override
+  Future<ChatMessage> sendDirectReplyMessage({
+    required String token,
+    required String sessionId,
+    required String userId,
+    required String content,
+    required String replyToId,
+    required String idempotencyKey,
+  }) async {
+    sentPeerIds.add(userId);
+    replyTargets.add(replyToId);
+    return _directMessage('server-reply');
+  }
 
   @override
   Future<void> markDirectMessageRead({

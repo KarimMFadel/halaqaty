@@ -14,9 +14,11 @@ import "github.com/KarimMFadel/halaqaty/backend/internal/platform/historysql"
 // deleted_at so callers never interpret timestamps to classify visibility. An
 // erased pinner is null while pinned_at stays. The recipient's ID is needed for
 // authorization, so a flag says whether it may be shown. A sender is never
-// erased, because erasure deletes their messages.
+// erased, because erasure deletes their messages; their name follows the
+// shared history rule all the same.
 var messageColumns = `m.id, m.circle_id, m.dm_recipient_id,
-	(m.dm_recipient_id IS NOT NULL AND NOT ` + historysql.PersonShown("m.dm_recipient_id") + `), m.sender_id, m.message_type, m.content,
+	(m.dm_recipient_id IS NOT NULL AND NOT ` + historysql.PersonShown("m.dm_recipient_id") + `), m.sender_id,
+	` + historysql.PersonName("m.sender_id") + `, m.message_type, m.content,
 	m.upload_id, m.reply_to_id,
 	` + historysql.PersonID("m.pinned_by") + `, m.pinned_at,
 	CASE WHEN m.deleted_at IS NULL THEN 'active' ELSE 'deleted' END AS state,
@@ -183,29 +185,31 @@ WHERE m.id = $3::uuid AND m.circle_id = $1::uuid AND m.deleted_at IS NULL
   AND m.sent_at >= cm.joined_at
 FOR UPDATE OF m`
 
-const findReplyPreviewQuery = `
-SELECT id, content, deleted_at IS NOT NULL
+var findReplyPreviewQuery = `
+SELECT id, ` + historysql.PersonName("sender_id") + `, content, deleted_at IS NOT NULL
 FROM messages
 WHERE id = $1::uuid`
 
-const findVisibleGroupReplyPreviewQuery = `
-SELECT target.id, target.content, target.deleted_at IS NOT NULL
+var findVisibleGroupReplyPreviewQuery = `
+SELECT target.id, ` + historysql.PersonName("target.sender_id") + `, target.content, target.deleted_at IS NOT NULL
 FROM messages target
 JOIN circle_members viewer ON viewer.circle_id = target.circle_id AND viewer.user_id = $2::uuid
 JOIN users actor ON actor.id = viewer.user_id AND actor.deleted_at IS NULL
 WHERE target.id = $1::uuid AND target.circle_id = $3::uuid
   AND target.sent_at >= viewer.joined_at`
 
-const findVisibleDirectReplyPreviewQuery = `
-SELECT id, content, deleted_at IS NOT NULL
+var findVisibleDirectReplyPreviewQuery = `
+SELECT id, ` + historysql.PersonName("sender_id") + `, content, deleted_at IS NOT NULL
 FROM messages
 WHERE id = $1::uuid AND circle_id IS NULL
   AND EXISTS (SELECT 1 FROM users actor WHERE actor.id = $2::uuid AND actor.deleted_at IS NULL)
   AND ((sender_id = $2::uuid AND dm_recipient_id = $3::uuid)
     OR (sender_id = $3::uuid AND dm_recipient_id = $2::uuid))`
 
-const findDeletedReplyPreviewQuery = `
-SELECT id
+// findDeletedReplyPreviewQuery names a deleted target's sender like history
+// does; its content is never selected.
+var findDeletedReplyPreviewQuery = `
+SELECT id, ` + historysql.PersonName("sender_id") + `
 FROM messages
 WHERE id = $1::uuid AND deleted_at IS NOT NULL`
 

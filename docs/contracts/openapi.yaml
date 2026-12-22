@@ -5408,6 +5408,8 @@ components:
           format: uuid
         sender_name:
           type: string
+          nullable: true
+          description: The sender's display name, "Member" when they gave none, and null for an erased person whose name was not kept. REST only; realtime chat events carry no name.
         message_type:
           type: string
           enum: [text, image, file, voice]
@@ -5503,7 +5505,7 @@ components:
       type: object
       properties:
         id: { type: string, format: uuid }
-        sender_name: { type: string }
+        sender_name: { type: string, nullable: true, description: Same rule as Message.sender_name }
         preview: { type: string, maxLength: 160 }
         deleted: { type: boolean }
 

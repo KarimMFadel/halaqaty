@@ -107,10 +107,13 @@ type Message struct {
 	// DMRecipientErased means the recipient may no longer be identified.
 	DMRecipientErased bool
 	SenderID          uuid.UUID
-	Type              MessageType
-	Content           string
-	UploadID          *uuid.UUID
-	ReplyToID         *uuid.UUID
+	// SenderName is the sender's display name, nil for an erased person whose
+	// name was not kept (FR-005, FR-056).
+	SenderName *string
+	Type       MessageType
+	Content    string
+	UploadID   *uuid.UUID
+	ReplyToID  *uuid.UUID
 	// PinnedBy is nil on a pinned message when the person was erased.
 	PinnedBy     *uuid.UUID
 	PinnedAt     *time.Time
@@ -124,9 +127,11 @@ type Message struct {
 // ReplyPreview is the safe, bounded projection of an accessible reply target.
 // It never carries a deleted target's content.
 type ReplyPreview struct {
-	ID      uuid.UUID
-	Preview string
-	Deleted bool
+	ID uuid.UUID
+	// SenderName names the target's sender under the same rule as Message.
+	SenderName *string
+	Preview    string
+	Deleted    bool
 }
 
 // Upload is the persistence-oriented private chat attachment value.

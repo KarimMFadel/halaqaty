@@ -244,6 +244,16 @@ void main() {
     expect(api.directReads, ['peer-1:direct-incoming']);
     expect(find.text('Read'), findsOneWidget);
 
+    // T100: direct chat has the same media composer and reply as group chat.
+    expect(find.text('Record voice note'), findsOneWidget);
+    expect(find.text('Attach'), findsOneWidget);
+    await tester.longPress(find.text('incoming'));
+    await tester.pumpAndSettle();
+    expect(direct.state.replyTarget?.id, 'direct-incoming');
+    await tester.tap(find.byTooltip('Cancel reply'));
+    await tester.pumpAndSettle();
+    expect(direct.state.replyTarget, isNull);
+
     final expiry = DateTime.now().add(const Duration(seconds: 5));
     direct.handleRealtimeEvent(ChatTypingEvent(
       eventId: 'direct-typing',

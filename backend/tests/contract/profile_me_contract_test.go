@@ -177,9 +177,6 @@ func (s *profileStoreStub) UpdateByUserID(_ context.Context, in profile.UpdateIn
 	if in.Country != nil {
 		s.record.Profile.Country = strPtrContract(*in.Country)
 	}
-	if in.AvatarURL != nil {
-		s.record.Profile.AvatarURL = strPtrContract(*in.AvatarURL)
-	}
 	if in.BirthYear != nil {
 		s.record.Profile.BirthYear = in.BirthYear
 	}
@@ -247,5 +244,54 @@ func TestProfileMeContract_BirthYear(t *testing.T) {
 	}
 	if got := birthYear(rec); got != float64(2000) {
 		t.Fatalf("birth_year after sign-up = %v, want 2000", got)
+	}
+}
+
+// TestProfileMeContract_RejectsAvatarURL pins T156: the first release shows the
+// first letter of the name, so a picture link is a field error and is not
+// stored; an empty value is accepted and ignored.
+func TestProfileMeContract_RejectsAvatarURL(t *testing.T) {
+	t.Parallel()
+
+	store := newProfileStoreStub()
+	profileHandler := profile.NewHandler(profile.NewService(store))
+	repo := &stubSessionRepo{sessionID: testSessionID, userID: testLocalUserID}
+	authMW := middleware.NewAuthMiddleware(&alwaysOKVerifier{}, auth.NewSessionService(30*24*time.Hour), repo)
+	putRoute := authMW.Require(http.HandlerFunc(profileHandler.UpdateMe))
+	put := func(body string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodPut, "/auth/me", bytes.NewBufferString(body))
+		req.Header.Set(httpconst.HeaderContentType, httpconst.ContentTypeApplicationJSON)
+		req.Header.Set(httpconst.HeaderAuthorization, bearerValid)
+		req.Header.Set(httpconst.HeaderSessionID, testSessionID)
+		rec := httptest.NewRecorder()
+		putRoute.ServeHTTP(rec, req)
+		return rec
+	}
+
+	rec := put(`{"full_name":"Ali Mahmoud","country":"EG","birth_year":2000,"avatar_url":"https://example.com/a.png"}`)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("avatar_url: status %d body=%s", rec.Code, rec.Body.String())
+	}
+	var env phttp.ErrorEnvelope
+	if err := json.NewDecoder(rec.Body).Decode(&env); err != nil {
+		t.Fatalf("decode error envelope: %v", err)
+	}
+	if env.Error.Code != httpconst.ErrorCodeValidationFailed || env.Error.Fields[httpconst.FieldAvatarURL] != httpconst.ErrorMessageAvatarURLNotAccepted {
+		t.Fatalf("avatar_url: envelope %+v", env)
+	}
+	if store.record.CompletedAt != nil {
+		t.Fatalf("a refused update stored data: %+v", store.record)
+	}
+
+	rec = put(`{"full_name":"Ali Mahmoud","country":"EG","birth_year":2000,"avatar_url":""}`)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("empty avatar_url: status %d body=%s", rec.Code, rec.Body.String())
+	}
+	var body map[string]any
+	if err := json.NewDecoder(rec.Body).Decode(&body); err != nil {
+		t.Fatalf("decode profile: %v", err)
+	}
+	if body["avatar_url"] != nil {
+		t.Fatalf("avatar_url = %v, want null", body["avatar_url"])
 	}
 }

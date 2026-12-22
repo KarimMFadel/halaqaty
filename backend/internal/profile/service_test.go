@@ -200,9 +200,6 @@ func (s *stubStore) UpdateByUserID(_ context.Context, in UpdateInput) error {
 	if in.Country != nil {
 		s.record.Profile.Country = strPtr(*in.Country)
 	}
-	if in.AvatarURL != nil {
-		s.record.Profile.AvatarURL = strPtr(*in.AvatarURL)
-	}
 	if in.PreferredLanguage != nil {
 		s.record.Profile.PreferredLanguage = *in.PreferredLanguage
 	}

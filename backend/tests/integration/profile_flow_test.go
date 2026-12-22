@@ -282,9 +282,6 @@ func (s *profileFlowStore) UpdateByUserID(_ context.Context, in profile.UpdateIn
 	if in.BirthYear != nil {
 		record.Profile.BirthYear = in.BirthYear
 	}
-	if in.AvatarURL != nil {
-		record.Profile.AvatarURL = profileStrPtr(*in.AvatarURL)
-	}
 	if in.PreferredLanguage != nil {
 		record.Profile.PreferredLanguage = *in.PreferredLanguage
 	}

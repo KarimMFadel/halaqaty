@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net/url"
 	"regexp"
 	"strings"
 	"time"
@@ -150,17 +149,10 @@ func (s *Service) UpdateMe(ctx context.Context, userID string, req UpdateProfile
 		}
 	}
 
-	if req.AvatarURL != nil {
-		avatarURL := strings.TrimSpace(*req.AvatarURL)
-		if avatarURL != "" {
-			if _, parseErr := url.ParseRequestURI(avatarURL); parseErr != nil {
-				fields[httpconst.FieldAvatarURL] = httpconst.ErrorMessageAvatarURLInvalid
-			} else {
-				next.AvatarURL = &avatarURL
-			}
-		} else {
-			next.AvatarURL = &avatarURL
-		}
+	// The first release shows the first letter of the name instead of a
+	// picture (T156). An empty value is ignored so older clients still work.
+	if req.AvatarURL != nil && strings.TrimSpace(*req.AvatarURL) != "" {
+		fields[httpconst.FieldAvatarURL] = httpconst.ErrorMessageAvatarURLNotAccepted
 	}
 
 	if req.Phone != nil {

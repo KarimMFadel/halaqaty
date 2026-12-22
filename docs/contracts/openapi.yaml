@@ -289,13 +289,15 @@ paths:
     put:
       operationId: updateCurrentUser
       description: >-
-        Update profile (name, avatar, language, stored IANA timezone, birth year).
+        Update profile (name, language, stored IANA timezone, birth year).
         Omitted timezone or birth_year preserves its current value. A request with
         only preferred_language needs no completed profile and does not complete it.
         The first completion (sign-up) requires full_name, country and birth_year
         (OQ-069, ADR-037). Later updates may change birth_year under the same rule.
+        A non-empty avatar_url is a field error: the first release shows the
+        first letter of the name instead of a picture (F-001 T156).
       tags: [Auth]
-      summary: Update profile (name, avatar, language)
+      summary: Update profile (name, language)
       requestBody:
         required: true
         content:
@@ -3093,8 +3095,9 @@ paths:
       summary: Upload user avatar image
       description: |
         Accepts `multipart/form-data` with a single `file` field. Stores the
-        image in MinIO and returns a pre-signed URL. The caller must then pass
-        this URL as `avatar_url` in `PUT /auth/me`.
+        image in MinIO and returns a pre-signed URL. Not built and not used in
+        the first release: `PUT /auth/me` no longer accepts `avatar_url`
+        (F-001 T156).
 
         Accepted MIME types: `image/jpeg`, `image/png`, `image/webp`.
         Maximum file size: 5 MB.
@@ -4054,8 +4057,12 @@ components:
           example: Africa/Cairo
         avatar_url:
           type: string
-          format: uri
-          description: Pre-signed MinIO URL returned by the upload endpoint
+          maxLength: 0
+          deprecated: true
+          description: >-
+            No longer accepted (F-001 T156). A non-empty value is refused with
+            400 ERR_VALIDATION_FAILED and fields.avatar_url; an empty value is
+            ignored.
         phone:
           type: string
           nullable: true
@@ -4091,6 +4098,8 @@ components:
         avatar_url:
           type: string
           nullable: true
+          deprecated: true
+          description: Always null; the app shows the first letter of the name (F-001 T156).
         preferred_language:
           type: string
           enum: [ar, en]

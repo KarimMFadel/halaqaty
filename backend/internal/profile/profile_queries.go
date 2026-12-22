@@ -23,10 +23,11 @@ WHERE u.id = $1 AND u.deleted_at IS NULL
 // updateProfileFieldsByUserIDQuery updates only supplied fields via COALESCE.
 // Parameters: $1=user_id, $2=full_name, $3=display_name, $4=bio, $5=country,
 //
-//	$6=avatar_url, $7=phone, $8=preferred_language, $9=completed_at, $10=timezone,
-//	$11=birth_year.
+//	$6=phone, $7=preferred_language, $8=completed_at, $9=timezone,
+//	$10=birth_year.
 //
 // Passing NULL for a parameter leaves the existing column value unchanged.
+// avatar_url is never written (T156); erasure still clears it.
 const updateProfileFieldsByUserIDQuery = `
 INSERT INTO profiles (
     user_id,
@@ -34,25 +35,23 @@ INSERT INTO profiles (
     display_name,
     bio,
     country,
-    avatar_url,
     phone,
     preferred_language,
     completed_at,
     timezone,
     birth_year,
     updated_at
-) SELECT $1, $2, $3, $4, $5, $6, $7, COALESCE($8, 'ar'), $9, COALESCE($10, 'UTC'), $11, NOW()
+) SELECT $1, $2, $3, $4, $5, $6, COALESCE($7, 'ar'), $8, COALESCE($9, 'UTC'), $10, NOW()
 WHERE EXISTS (SELECT 1 FROM users WHERE id = $1::uuid AND deleted_at IS NULL)
 ON CONFLICT (user_id) DO UPDATE SET
     full_name          = COALESCE($2, profiles.full_name),
     display_name       = COALESCE($3, profiles.display_name),
     bio                = COALESCE($4, profiles.bio),
     country            = COALESCE($5, profiles.country),
-    avatar_url         = COALESCE($6, profiles.avatar_url),
-    phone              = COALESCE($7, profiles.phone),
-    preferred_language = COALESCE($8, profiles.preferred_language),
-    completed_at       = COALESCE($9, profiles.completed_at),
-    timezone           = COALESCE($10, profiles.timezone),
-    birth_year         = COALESCE($11, profiles.birth_year),
+    phone              = COALESCE($6, profiles.phone),
+    preferred_language = COALESCE($7, profiles.preferred_language),
+    completed_at       = COALESCE($8, profiles.completed_at),
+    timezone           = COALESCE($9, profiles.timezone),
+    birth_year         = COALESCE($10, profiles.birth_year),
     updated_at         = NOW()
 `

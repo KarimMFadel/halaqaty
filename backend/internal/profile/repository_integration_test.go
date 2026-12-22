@@ -105,7 +105,6 @@ func TestRepository_GetByUserID_ReturnsProfileWhenPresent(t *testing.T) {
 	displayName := "Karim"
 	bio := "Teacher"
 	country := "EG"
-	avatarURL := "https://example.com/avatar.png"
 	phone := "+123"
 	preferredLanguage := "ar"
 	completedAt := time.Now().UTC().Truncate(time.Second)
@@ -115,7 +114,6 @@ func TestRepository_GetByUserID_ReturnsProfileWhenPresent(t *testing.T) {
 		DisplayName:       &displayName,
 		Bio:               &bio,
 		Country:           &country,
-		AvatarURL:         &avatarURL,
 		Phone:             &phone,
 		PreferredLanguage: &preferredLanguage,
 		CompletedAt:       &completedAt,

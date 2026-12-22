@@ -24,7 +24,6 @@ type UpdateInput struct {
 	DisplayName       *string
 	Bio               *string
 	Country           *string
-	AvatarURL         *string
 	Phone             *string
 	PreferredLanguage *string
 	Timezone          *string
@@ -92,7 +91,6 @@ func (r *Repository) UpdateByUserID(ctx context.Context, in UpdateInput) error {
 		derefOrNil(in.DisplayName),
 		derefOrNil(in.Bio),
 		derefOrNil(in.Country),
-		derefOrNil(in.AvatarURL),
 		derefOrNil(in.Phone),
 		derefOrNil(in.PreferredLanguage),
 		in.CompletedAt,

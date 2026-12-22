@@ -421,16 +421,19 @@ func (r *Router) registerRoutes() {
 		removeMemberHandler := refreshInviteHandler
 		archiveCircleHandler := refreshInviteHandler
 		updateCircleHandler := refreshInviteHandler
+		leaveCircleHandler := refreshInviteHandler
 		if rbacH != nil {
 			refreshInviteHandler = http.HandlerFunc(rbacH.RefreshInviteCode)
 			removeMemberHandler = http.HandlerFunc(rbacH.RemoveMember)
 			archiveCircleHandler = http.HandlerFunc(rbacH.ArchiveCircle)
 			updateCircleHandler = http.HandlerFunc(rbacH.UpdateCircle)
+			leaveCircleHandler = http.HandlerFunc(rbacH.LeaveCircle)
 		}
 		r.mux.Handle(routeCircleRefreshInvite, r.requireWithUserLimit(r.mw.Role.RequireAny(rbac.RoleTeacher)(refreshInviteHandler)))
 		r.mux.Handle(routeCircleRemoveMember, r.requireWithUserLimit(r.mw.Role.RequireAny(rbac.RoleTeacher)(removeMemberHandler)))
 		r.mux.Handle(routeCircleArchive, r.requireWithUserLimit(r.mw.Role.RequireAny(rbac.RoleTeacher)(archiveCircleHandler)))
 		r.mux.Handle(routeCircleUpdate, r.requireWithUserLimit(r.mw.Role.RequireAny(rbac.RoleTeacher)(updateCircleHandler)))
+		r.mux.Handle(routeCircleLeave, r.requireWithUserLimit(memberCircleRoles(leaveCircleHandler)))
 	}
 
 	if r.mw.Auth != nil {

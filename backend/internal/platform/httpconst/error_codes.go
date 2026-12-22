@@ -27,6 +27,8 @@ const (
 	ErrorCodeConflict = "ERR_CONFLICT"
 	// ErrorCodeCircleSessionActive is returned when archiving a circle that still has an active session (409).
 	ErrorCodeCircleSessionActive = "ERR_CIRCLE_SESSION_ACTIVE"
+	// ErrorCodeCircleLastTeacher is returned when the circle's last teacher tries to leave (409).
+	ErrorCodeCircleLastTeacher = "ERR_CIRCLE_LAST_TEACHER"
 	// ErrorCodeAccountPendingDeletion is returned when a fresh sign-in reaches an account waiting for erasure (403).
 	ErrorCodeAccountPendingDeletion = "ERR_ACCOUNT_PENDING_DELETION"
 	// ErrorCodeAccountInSession is returned when closing an account whose owner is in a live session (409).

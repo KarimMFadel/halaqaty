@@ -43,6 +43,7 @@ const (
 	routeCircleRemoveMember        = "DELETE /api/v1/circles/{circleId}/members/{userId}"
 	routeCircleRefreshInvite       = "POST /api/v1/circles/{circleId}/invite-code/refresh"
 	routeCircleArchive             = "DELETE /api/v1/circles/{circleId}"
+	routeCircleLeave               = "POST /api/v1/circles/{circleId}/leave"
 	routeUsersSearch               = "GET /api/v1/users/search"
 )
 

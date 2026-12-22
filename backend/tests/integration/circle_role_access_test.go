@@ -96,6 +96,7 @@ func setupCircleRoleEnv(t *testing.T) *circleRoleEnv {
 		"000028_recitation_range_across_surahs.up.sql",
 		"000029_quran_division_boundaries.up.sql",
 		"000030_account_closure_states.up.sql",
+		"000034_circle_capacity_thirty.up.sql",
 	} {
 		runMigrationFile(t, conn, ctx, file)
 	}
@@ -151,6 +152,7 @@ func setupCircleRoleEnv(t *testing.T) *circleRoleEnv {
 	mux.Handle("POST /circles/{circleId}/invitations", authMW.Require(roleMW.RequireAny("student", "supervisor", "teacher")(http.HandlerFunc(rbacHandler.CreateCircleInvitation))))
 	mux.Handle("DELETE /circles/{circleId}/invitations/{invitationId}", authMW.Require(roleMW.RequireAny("supervisor", "teacher")(http.HandlerFunc(rbacHandler.RevokeCircleInvitation))))
 	mux.Handle("POST /circle-invitations/{invitationId}/accept", authMW.Require(http.HandlerFunc(rbacHandler.AcceptCircleInvitation)))
+	mux.Handle("POST /circles/{circleId}/leave", authMW.Require(roleMW.RequireAny("student", "supervisor", "teacher")(http.HandlerFunc(rbacHandler.LeaveCircle))))
 	mux.Handle("GET /users/me/circle-invitations", authMW.Require(http.HandlerFunc(rbacHandler.ListMyCircleInvitations)))
 
 	env := &circleRoleEnv{

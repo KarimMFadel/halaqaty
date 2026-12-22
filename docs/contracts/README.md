@@ -72,6 +72,7 @@ All error paths, including request timeouts, use the JSON envelope above.
 | `ERR_NOT_FOUND` | 404 | Referenced resource does not exist |
 | `ERR_CONFLICT` | 409 | Resource already exists (e.g. duplicate email from a different Firebase UID) |
 | `ERR_CIRCLE_SESSION_ACTIVE` | 409 | The circle cannot be archived while it has an active session |
+| `ERR_CIRCLE_LAST_TEACHER` | 409 | The last teacher cannot leave until another teacher accepts an invitation, or the circle is archived |
 | `ERR_VALIDATION_FAILED` | 400 | Request body or parameters failed validation; `fields` map contains per-field messages |
 | `ERR_RATE_LIMIT_EXCEEDED` | 429 | Per-IP or per-user request budget exhausted |
 | `ERR_REQUEST_TIMEOUT` | 503 | Handler exceeded the configured per-request timeout |

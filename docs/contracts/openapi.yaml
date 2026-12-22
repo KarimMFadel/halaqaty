@@ -572,6 +572,38 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
 
+  /circles/{circleId}/leave:
+    parameters:
+      - $ref: '#/components/parameters/CircleId'
+    post:
+      operationId: leaveCircle
+      description: |
+        Leave the circle as the caller, in any role (OQ-067). The membership ends; recitation, attendance
+        and staff-period history is kept, and the person may join again later. The last teacher cannot
+        leave: another teacher must first accept a teacher invitation, or the circle is archived instead.
+        When the circle's owner leaves, ownership passes to a remaining teacher.
+      tags: [Circles]
+      summary: Leave a circle
+      responses:
+        '204':
+          description: The caller is no longer a member
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: |
+            The circle is archived (ERR_CONFLICT), or the caller is its last teacher
+            (ERR_CIRCLE_LAST_TEACHER) and must first have another teacher accept an invitation or archive it.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
   /circles/{circleId}/join:
     parameters:
       - $ref: '#/components/parameters/CircleId'
@@ -594,7 +626,7 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          description: Circle is private, full, archived, or already joined
+          description: Circle is private, full, archived, or already joined, or the ten-circle limit is reached
           content:
             application/json:
               schema:
@@ -1026,7 +1058,7 @@ paths:
         '404':
           description: Invite code not found or expired
         '409':
-          description: Circle is full or archived, the user is already a member, or the five-circle limit is reached
+          description: Circle is full or archived, the user is already a member, or the ten-circle limit is reached
           content:
             application/json:
               schema:
@@ -4103,9 +4135,10 @@ components:
           nullable: true
         max_capacity:
           type: integer
+          description: Largest number of students. Default and maximum are 30 (FR-002).
           minimum: 2
-          maximum: 200
-          default: 50
+          maximum: 30
+          default: 30
         is_private:
           type: boolean
           default: false
@@ -4150,8 +4183,9 @@ components:
           nullable: true
         max_capacity:
           type: integer
+          description: Largest number of students, at most 30 (FR-002).
           minimum: 2
-          maximum: 200
+          maximum: 30
         is_private:
           type: boolean
         gender_restriction:

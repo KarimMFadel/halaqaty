@@ -1,0 +1,114 @@
+//go:build integration
+
+package integration
+
+import (
+	"context"
+	"net/http"
+	"strings"
+	"testing"
+
+	"github.com/KarimMFadel/halaqaty/backend/internal/platform/httpconst"
+	"github.com/KarimMFadel/halaqaty/backend/internal/rbac"
+)
+
+func (e *circleRoleEnv) leaveCircle(t *testing.T, actor, circleID string) (int, string) {
+	t.Helper()
+	resp := e.joinCircle(t, actor, "/circles/"+circleID+"/leave", "")
+	return resp.Code, resp.Body.String()
+}
+
+func (e *circleRoleEnv) count(t *testing.T, sql string, args ...any) int {
+	t.Helper()
+	var n int
+	if err := e.pool.QueryRow(context.Background(), sql, args...).Scan(&n); err != nil {
+		t.Fatalf("count %s: %v", sql, err)
+	}
+	return n
+}
+
+func TestCircleLeave_StudentLeavesAndHistoryIsKept(t *testing.T) {
+	env := setupCircleRoleEnv(t)
+	ctx := context.Background()
+	circle := env.createCircle(t, "creator", `{"name":"Leave History"}`)
+	student := env.userIDs["student"]
+	if err := env.svc.AddStudentMember(ctx, circle.ID, student); err != nil {
+		t.Fatalf("add student: %v", err)
+	}
+	var sessionID string
+	if err := env.pool.QueryRow(ctx, `INSERT INTO sessions (circle_id, created_by, status, actual_start, actual_end)
+		VALUES ($1::uuid, $2::uuid, 'ended', NOW() - INTERVAL '1 hour', NOW()) RETURNING id::text`,
+		circle.ID, env.userIDs["creator"]).Scan(&sessionID); err != nil {
+		t.Fatalf("seed session: %v", err)
+	}
+	if _, err := env.pool.Exec(ctx, `INSERT INTO session_attendance (session_id, user_id, roster_source, base_status, effective_status, finalized_at)
+		VALUES ($1::uuid, $2::uuid, 'start_snapshot', 'present', 'present', NOW())`, sessionID, student); err != nil {
+		t.Fatalf("seed attendance: %v", err)
+	}
+	var roundID string
+	if err := env.pool.QueryRow(ctx, `INSERT INTO recitation_queue (session_id, round_number, round_type, surah_id, from_ayah, to_ayah, grading_required, lifecycle, created_by)
+		VALUES ($1::uuid, 1, 'revision', 1, 1, 7, TRUE, 'finalized', $2::uuid) RETURNING id::text`,
+		sessionID, env.userIDs["creator"]).Scan(&roundID); err != nil {
+		t.Fatalf("seed round: %v", err)
+	}
+	if _, err := env.pool.Exec(ctx, `INSERT INTO recitation_queue_entries (queue_id, student_id, position, status, grade, completed_at, resolved_by)
+		VALUES ($1::uuid, $2::uuid, 1, 'completed', 'good', NOW(), $3::uuid)`, roundID, student, env.userIDs["creator"]); err != nil {
+		t.Fatalf("seed recitation: %v", err)
+	}
+
+	if code, body := env.leaveCircle(t, "student", circle.ID); code != http.StatusNoContent {
+		t.Fatalf("student leave: got %d body=%s", code, body)
+	}
+	if n := env.count(t, `SELECT COUNT(*) FROM circle_members WHERE circle_id = $1::uuid AND user_id = $2::uuid`, circle.ID, student); n != 0 {
+		t.Fatalf("student still a member after leaving")
+	}
+	if n := env.count(t, `SELECT COUNT(*) FROM session_attendance WHERE user_id = $1::uuid`, student); n != 1 {
+		t.Fatalf("attendance rows after leaving: got %d want 1", n)
+	}
+	if n := env.count(t, `SELECT COUNT(*) FROM recitation_queue_entries WHERE student_id = $1::uuid`, student); n != 1 {
+		t.Fatalf("recitation rows after leaving: got %d want 1", n)
+	}
+	if code, body := env.leaveCircle(t, "student", circle.ID); code != http.StatusForbidden {
+		t.Fatalf("leaving again: got %d want 403 body=%s", code, body)
+	}
+	if resp := env.joinCircle(t, "student", "/circles/"+circle.ID+"/join", ""); resp.Code != http.StatusCreated {
+		t.Fatalf("rejoin after leaving: got %d body=%s", resp.Code, resp.Body.String())
+	}
+}
+
+func TestCircleLeave_LastTeacherNeedsAnAcceptedReplacement(t *testing.T) {
+	env := setupCircleRoleEnv(t)
+	ctx := context.Background()
+	circle := env.createCircle(t, "creator", `{"name":"Leave Teacher"}`)
+
+	code, body := env.leaveCircle(t, "creator", circle.ID)
+	if code != http.StatusConflict || !strings.Contains(body, httpconst.ErrorCodeCircleLastTeacher) {
+		t.Fatalf("last teacher leave: got %d body=%s", code, body)
+	}
+
+	invitation, err := env.svc.CreateCircleInvitation(ctx, env.userIDs["creator"], circle.ID,
+		rbac.CreateCircleInvitationRequest{RecipientUserID: env.userIDs["outsider"], Role: rbac.RoleTeacher})
+	if err != nil {
+		t.Fatalf("invite teacher: %v", err)
+	}
+	if code, body := env.leaveCircle(t, "creator", circle.ID); code != http.StatusConflict {
+		t.Fatalf("leave with a pending invitation only: got %d body=%s", code, body)
+	}
+	if _, err := env.svc.AcceptCircleInvitation(ctx, env.userIDs["outsider"], invitation.ID); err != nil {
+		t.Fatalf("accept teacher invitation: %v", err)
+	}
+	if code, body := env.leaveCircle(t, "creator", circle.ID); code != http.StatusNoContent {
+		t.Fatalf("leave after replacement accepted: got %d body=%s", code, body)
+	}
+	found, err := env.repo.FindCircleByID(ctx, circle.ID)
+	if err != nil {
+		t.Fatalf("find circle: %v", err)
+	}
+	if found.TeacherID != env.userIDs["outsider"] {
+		t.Fatalf("owner after leave: got %s want the accepted teacher", found.TeacherID)
+	}
+	if n := env.count(t, `SELECT COUNT(*) FROM circle_staff_periods WHERE circle_id = $1::uuid AND user_id = $2::uuid AND ended_at IS NOT NULL`,
+		circle.ID, env.userIDs["creator"]); n != 1 {
+		t.Fatalf("closed staff periods for the leaving teacher: got %d want 1", n)
+	}
+}

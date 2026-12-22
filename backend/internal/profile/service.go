@@ -5,12 +5,14 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
 
 	"github.com/KarimMFadel/halaqaty/backend/internal/auth"
 	"github.com/KarimMFadel/halaqaty/backend/internal/platform/httpconst"
+	"github.com/KarimMFadel/halaqaty/backend/internal/platform/logging"
 )
 
 const (
@@ -74,15 +76,30 @@ func (e *ValidationError) Error() string {
 // Service groups profile use cases.
 type Service struct {
 	store Store
+	audit auth.AuditLogger
 	nowFn func() time.Time
 }
+
+// noopAuditLogger discards events when no audit logger is configured.
+type noopAuditLogger struct{}
+
+func (noopAuditLogger) Log(context.Context, logging.AuditEvent) {}
 
 // NewService constructs a profile service.
 func NewService(store Store) *Service {
 	return &Service{
 		store: store,
+		audit: noopAuditLogger{},
 		nowFn: time.Now,
 	}
+}
+
+// SetAuditLogger records each successful profile update (G-21).
+func (s *Service) SetAuditLogger(audit auth.AuditLogger) {
+	if audit == nil {
+		audit = noopAuditLogger{}
+	}
+	s.audit = audit
 }
 
 // GetMe reads the authenticated caller's profile.
@@ -214,7 +231,36 @@ func (s *Service) UpdateMe(ctx context.Context, userID string, req UpdateProfile
 	if err := s.store.UpdateByUserID(ctx, next); err != nil {
 		return auth.UserProfile{}, fmt.Errorf("update profile: %w", err)
 	}
+	s.audit.Log(ctx, logging.ProfileUpdateEvent(userID, changedFields(current.Profile, next)))
 	return s.GetMe(ctx, userID)
+}
+
+// changedFields names the fields whose stored value the update replaced, in
+// sorted order. It never returns values: the audit log outlives the profile,
+// and the birth date is never kept (ADR-040).
+func changedFields(current auth.UserProfile, next UpdateInput) []string {
+	changed := make([]string, 0)
+	add := func(name string, differs bool) {
+		if differs {
+			changed = append(changed, name)
+		}
+	}
+	add(httpconst.FieldFullName, stringChanged(current.FullName, next.FullName))
+	add(httpconst.FieldDisplayName, stringChanged(current.DisplayName, next.DisplayName))
+	add(httpconst.FieldBio, stringChanged(current.Bio, next.Bio))
+	add(httpconst.FieldCountry, stringChanged(current.Country, next.Country))
+	add(httpconst.FieldPhone, stringChanged(current.Phone, next.Phone))
+	add(httpconst.FieldPreferredLanguage, next.PreferredLanguage != nil && *next.PreferredLanguage != current.PreferredLanguage)
+	add(httpconst.FieldTimezone, next.Timezone != nil && *next.Timezone != current.Timezone)
+	add(httpconst.FieldBirthDate, next.BirthYear != nil && (current.BirthYear == nil || *current.BirthYear != *next.BirthYear))
+	slices.Sort(changed)
+	return changed
+}
+
+// stringChanged reports whether a submitted optional value differs from the
+// stored one.
+func stringChanged(stored, submitted *string) bool {
+	return submitted != nil && (stored == nil || *stored != *submitted)
 }
 
 // errBirthDateInvalid marks a birth_date that is not a real, past date from

@@ -369,3 +369,17 @@ Run in parallel: `T062`, `T063`, `T064`, `T066`, `T067`, `T068`
 
 - [X] T145 (senior-golang-developer) Accept a `preferred_language`-only update before the profile is complete, without completing it (`backend/internal/profile/service.go`). Verify in `service_test.go`; any other field still needs `full_name` and `country`.
 - [X] T146 (senior-flutter-mobile-engineer) Save the language when it is chosen and keep unsaved edits (`mobile/lib/features/profile/presentation/profile_screen.dart`). Verify success and failure in `mobile/test/widget/profile/profile_form_test.dart`.
+
+## Follow-up: release decisions on personal data (Karim, 2026-12-22)
+
+Decisions in OQ-069, OQ-071 and `docs/engineering/compliance/STORE_POLICY_REVIEW.md`. None of these is built.
+
+- [ ] T147 (devops-automator) Apply the SP-001 retention in the backup step: daily dumps 7 days, weekly 4 weeks, no monthly, in object storage as well as locally; archived logs deleted after 90 days; prune the erased list as DEPLOYMENT.md section 8 describes.
+- [ ] T148 (senior-golang-developer) Let the hourly erasure worker write the erased and pending-deletion list (account ID, erasure date, `keep_name`) only when it changed since the last export, and update restore step 4 to re-apply both with their original dates (SP-002, SP-003); the architect and SRE choose a destination that survives losing the server.
+- [ ] T149 (architect) Archive circles still owned by an erased person in restore step 4, and add the capability for a current teacher or supervisor to accept responsibility for an archived circle and reopen it (SP-004; F-001/F-002); needs a spec decision first on who may take over.
+- [ ] T150 (senior-golang-developer, senior-flutter-mobile-engineer) Ask for and store the birth year at sign-up and refuse under 13 with a gentle message (OQ-069): F-001 spec change, ADR for the new column, migration, API (`docs/contracts/openapi.yaml`), app.
+- [ ] T151 (senior-golang-developer) Before the first erasure run, confirm a known account exists in the configured Firebase project; if not, stop erasure and raise an alert (SP-005).
+- [ ] T152 (ux-designer) Word the kept-name choice on the deletion screen and in the privacy policy, with how to ask for removal after erasure, and write the short note for Apple App Review (SP-009).
+- [ ] T153 (devops-automator) Build the web deletion page (SP-006). Deferred: see `web/account-deletion/README.md`; built with T154 once the core features are ready for testing, before store submission.
+- [ ] T154 (architect, senior-golang-developer) Send one short email after erasure through a free provider, then erase the address in the same run (SP-007). Deferred, with T153; needs an ADR first.
+- [ ] T155 (team-leader) Write the privacy policy (SP-008, RC-003) from OQ-056, OQ-069 and OQ-071, and get Karim's legal review and contact.

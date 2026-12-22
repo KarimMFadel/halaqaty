@@ -125,4 +125,4 @@ PR 45 merged (`80f97f4`).
 
 | Item | State | Owner | What closes it |
 |---|---|---|---|
-| Flaky integration test `TestCorrectAttendance_SharesTheCircleLock` (`backend/internal/attendance/attendance_repository_integration_test.go:418`): failed PR 47's CI and once locally; passed on re-run | In progress | main session is starting a small F-006 fix PR | Find why it races and make it deterministic |
+| Flaky integration test `TestCorrectAttendance_SharesTheCircleLock` (`backend/internal/attendance/attendance_repository_integration_test.go:418`): failed PR 47's CI and once locally; passed on re-run | Proposed, not started | none; a proposal card waits for Karim to start it | Find why it races and make it deterministic, in a small F-006 fix PR |

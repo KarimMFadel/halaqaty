@@ -10,7 +10,7 @@ import (
 )
 
 // A database that had a legacy circles table before 000011 kept the CASCADE
-// key, because 000014 skips when any circle_id key exists. 000036 must leave
+// key, because 000014 skips when any circle_id key exists. 000037 must leave
 // only the RESTRICT key in both that case and a fresh database.
 func TestCircleMembersFKRestrictMigration(t *testing.T) {
 	for _, legacy := range []bool{false, true} {
@@ -47,11 +47,11 @@ func TestCircleMembersFKRestrictMigration(t *testing.T) {
 				}
 			}
 
-			runMigrationFile(t, conn, ctx, "000036_circle_members_fk_restrict.up.sql")
+			runMigrationFile(t, conn, ctx, "000037_circle_members_fk_restrict.up.sql")
 			assertOnlyRestrictCircleKey(t, conn, ctx, schema)
 
 			// Replaying is harmless.
-			runMigrationFile(t, conn, ctx, "000036_circle_members_fk_restrict.up.sql")
+			runMigrationFile(t, conn, ctx, "000037_circle_members_fk_restrict.up.sql")
 			assertOnlyRestrictCircleKey(t, conn, ctx, schema)
 		})
 	}

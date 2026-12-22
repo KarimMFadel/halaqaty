@@ -1,4 +1,4 @@
--- 000036_circle_members_fk_restrict.up.sql
+-- 000037_circle_members_fk_restrict.up.sql
 -- A database that had a circles table before 000011 kept that migration's
 -- ON DELETE CASCADE key, because 000014 adds RESTRICT only when no circle_id
 -- key exists. Membership history must survive (ADR-019), so leave only the

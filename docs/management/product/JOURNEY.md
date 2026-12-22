@@ -69,7 +69,7 @@ Cross-Cutting: Offline Behavior
 **Actor:** New user (teacher or student)  
 **Entry:** "Get Started" → "Create Account"
 
-1. Fills: full name, email, password (8+ chars, 1 uppercase, 1 digit), and birth year (OQ-069; approved 2026-12-22). In the app today, registration takes the display name, email, password and language; full name, country and year of birth are asked in the profile form, whose first save completes sign-up (F-001 T150).
+1. Fills: full name, email, password (8+ chars, 1 uppercase, 1 digit), and date of birth (OQ-069; approved 2026-12-22; checked to the day, only the year is kept). In the app today, registration takes the display name, email, password and language; full name, country and date of birth are asked in the profile form, whose first save completes sign-up (F-001 T150).
 2. Taps **"Create Account"**.
 3. **System:** Creates Firebase account → calls `POST /api/v1/auth/register` with the verified Firebase token and display name → creates the user without a role.
 4. Navigate to T-03 (Email Verification).
@@ -77,7 +77,7 @@ Cross-Cutting: Offline Behavior
 **Decision from MVP Register:** Roles belong to a circle, not to an account (OQ-005, OQ-036). The same person may teach in one circle and study in another. Halaqaty is for 13 and over for now (OQ-069).
 
 **Error cases:**
-- Birth year makes the person under 13 → a gentle message that Halaqaty is for 13 and over for now; no account is created.
+- Date of birth makes the person under 13 on that day (UTC) → a gentle message that Halaqaty is for 13 and over for now; no account is created.
 - Email already registered → "This email is already in use. Sign in instead?" with link.
 - Weak password → inline field error, not a toast.
 - Network error → retry banner (not modal), state preserved.

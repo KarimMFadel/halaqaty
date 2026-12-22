@@ -44,7 +44,7 @@ The `store-compliance` role owns it (brief: `.github/agents/store-compliance.age
 | SP-007 | Apple confirmation when erasure completes | Decided 2026-12-22, deferred | One short email after erasure, then the address is erased; ADR when built (OQ-071) |
 | SP-008 | Privacy policy | Open | Required by both stores before submission; can now be written |
 | SP-009 | Kept teacher name (isnad) | Decided 2026-12-22 | Kept only on explicit choice, disclosed, removable on request (OQ-071) |
-| SP-010 | Children: Families, Kids Category, age rating | Decided 2026-12-22 | 13 and over for now; sign-up asks the birth year (OQ-069) |
+| SP-010 | Children: Families, Kids Category, age rating | Decided 2026-12-22 | 13 and over for now; sign-up asks the date of birth, checked to the day, and keeps only the year (OQ-069) |
 
 ---
 
@@ -243,7 +243,7 @@ The `store-compliance` role owns it (brief: `.github/agents/store-compliance.age
 
 **Input needed.** Karim: minimum age and legal advice (COPPA, GDPR, Egypt). Architect: SDK data flows and whether an age screen is needed. UX: age question wording if one is added.
 
-**Status.** Decided 2026-12-22. Karim: "13 وفوق دلوقتي" (13 and over for now), after being told that letting under-13s in "with a parent's help" would still bring in the Families policy and children's-privacy laws. Option 1 applies: Google target audience 13+, not in the Apple Kids Category, no child-oriented listing art, "13 and over" in the terms, listing and privacy policy. Younger children come later through a parent-managed account, which will reopen this question. Recorded as OQ-069. On 2026-12-22 Karim chose to ask for and store the birth year rather than a checkbox: "هنعدل قاعدة البيانات ونضيف فيها سنة الميلاد ونحفظها". Under 13 is refused with a gentle message that the app is for 13 and over for now. Still to do: the F-001 spec change, an ADR for the new column, the migration, API and app (F-001 T150).
+**Status.** Decided 2026-12-22. Karim: "13 وفوق دلوقتي" (13 and over for now), after being told that letting under-13s in "with a parent's help" would still bring in the Families policy and children's-privacy laws. Option 1 applies: Google target audience 13+, not in the Apple Kids Category, no child-oriented listing art, "13 and over" in the terms, listing and privacy policy. Younger children come later through a parent-managed account, which will reopen this question. Recorded as OQ-069. On 2026-12-22 Karim chose to ask for and store the birth year rather than a checkbox: "هنعدل قاعدة البيانات ونضيف فيها سنة الميلاد ونحفظها". Under 13 is refused with a gentle message that the app is for 13 and over for now. Still to do: the F-001 spec change, an ADR for the new column, the migration, API and app (F-001 T150). The same day Karim made the check exact to the day ("أكيد باليوم", "أيوه، طريقة أ"): sign-up asks the full date of birth, the server checks 13 years on the current UTC day and stores only the year (ADR-040); built 2026-12-22.
 
 ---
 

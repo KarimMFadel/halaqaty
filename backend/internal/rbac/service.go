@@ -70,6 +70,9 @@ var (
 	ErrTeacherInvitationRequired = errors.New("teacher role requires recipient acceptance")
 	// ErrLastTeacherLeave is returned when the circle's last teacher tries to leave.
 	ErrLastTeacherLeave = errors.New("the last teacher must hand over or archive the circle before leaving")
+	// ErrOwnerLeave is returned when the circle's owner tries to leave: ownership
+	// moves only by an accepted transfer, or the owner archives the circle (OQ-006).
+	ErrOwnerLeave = errors.New("the owner must transfer ownership or archive the circle before leaving")
 )
 
 // ValidationError carries field-level circle validation failures.
@@ -1069,14 +1072,13 @@ func (s *Service) RemoveMember(ctx context.Context, actorID, circleID, targetID 
 }
 
 // LeaveCircle removes the caller's own membership and keeps the circle's
-// recitation and attendance history (OQ-067). The last teacher is refused
-// until another teacher has accepted an invitation; the owner's circle passes
-// to the remaining teacher.
+// recitation and attendance history (OQ-067). The owner is refused until an
+// accepted transfer or archiving settles the circle (OQ-006); another teacher
+// is refused when no other eligible teacher would remain.
 func (s *Service) LeaveCircle(ctx context.Context, userID, circleID string) error {
 	if !isUUID(circleID) {
 		return ErrCircleNotFound
 	}
-	var newOwner string
 	err := s.store.WithinTransaction(ctx, func(tx Store) error {
 		eligible, err := lockTeacherCandidates(ctx, tx, circleID, userID, userID)
 		if err != nil {
@@ -1097,15 +1099,11 @@ func (s *Service) LeaveCircle(ctx context.Context, userID, circleID string) erro
 		if !ok {
 			return ErrForbidden
 		}
-		if role == RoleTeacher {
-			if !hasOtherEligibleTeacher(members, eligible, userID) {
-				return ErrLastTeacherLeave
-			}
-			if circle.TeacherID == userID {
-				if newOwner, err = setPrimaryTeacher(ctx, tx, circleID, members, userID, eligible); err != nil {
-					return err
-				}
-			}
+		if circle.TeacherID == userID {
+			return ErrOwnerLeave
+		}
+		if role == RoleTeacher && !hasOtherEligibleTeacher(members, eligible, userID) {
+			return ErrLastTeacherLeave
 		}
 		return tx.RemoveMember(ctx, circleID, userID)
 	})
@@ -1113,9 +1111,6 @@ func (s *Service) LeaveCircle(ctx context.Context, userID, circleID string) erro
 		return fmt.Errorf("leave circle: %w", err)
 	}
 	s.audit.Log(ctx, logging.CircleLeaveEvent(userID, circleID))
-	if newOwner != "" {
-		s.audit.Log(ctx, logging.CircleOwnershipChangeEvent(userID, newOwner, userID, circleID))
-	}
 	return nil
 }
 

@@ -18,7 +18,7 @@ func TestLeaveCircleHandler_MapsOutcomes(t *testing.T) {
 		wantErr  string
 	}{
 		{"student leaves", unitStudentID, map[string]string{unitTeacherAID: RoleTeacher, unitStudentID: RoleStudent}, http.StatusNoContent, ""},
-		{"last teacher", unitTeacherAID, map[string]string{unitTeacherAID: RoleTeacher, unitStudentID: RoleStudent}, http.StatusConflict, httpconst.ErrorCodeCircleLastTeacher},
+		{"owner", unitTeacherAID, map[string]string{unitTeacherAID: RoleTeacher, unitTeacherBID: RoleTeacher}, http.StatusConflict, httpconst.ErrorCodeCircleOwnerLeave},
 		{"not a member", unitCreatorID, map[string]string{unitTeacherAID: RoleTeacher}, http.StatusForbidden, httpconst.ErrorCodeForbidden},
 	}
 	for _, tc := range cases {

@@ -13,7 +13,8 @@ const _circleID = 'circle-1';
 const _teacherID = 'teacher-1';
 const _link = 'https://halaqaty.app/join/HLQ-7X2K';
 
-/// A circle with two accepted teachers, so the signed-in one may leave.
+/// A circle with two accepted teachers; the signed-in one is not the owner
+/// (OQ-006), so it may leave.
 class _MembershipFlowApiClient extends CircleApiClient {
   _MembershipFlowApiClient() : super(Dio());
 

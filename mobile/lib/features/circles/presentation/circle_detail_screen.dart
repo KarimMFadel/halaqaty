@@ -91,8 +91,10 @@ class CircleDetailScreen extends ConsumerWidget {
     switch (result) {
       case CircleLeaveResult.left:
         Navigator.of(context).pop();
+      case CircleLeaveResult.owner:
+        await _explainCannotLeave(context, userId, rtl, owner: true);
       case CircleLeaveResult.lastTeacher:
-        await _explainLastTeacher(context, userId, rtl);
+        await _explainCannotLeave(context, userId, rtl, owner: false);
       case CircleLeaveResult.failed:
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -103,21 +105,34 @@ class CircleDetailScreen extends ConsumerWidget {
     }
   }
 
-  Future<void> _explainLastTeacher(
+  /// Explains why the owner or the last teacher cannot leave yet, and offers
+  /// archiving the circle (OQ-006).
+  Future<void> _explainCannotLeave(
     BuildContext context,
     String userId,
-    bool rtl,
-  ) async {
+    bool rtl, {
+    required bool owner,
+  }) async {
+    final title = owner
+        ? (rtl
+            ? CircleDetailLabels.ownerLeaveTitleAr
+            : CircleDetailLabels.ownerLeaveTitleEn)
+        : (rtl
+            ? CircleDetailLabels.lastTeacherTitleAr
+            : CircleDetailLabels.lastTeacherTitleEn);
+    final body = owner
+        ? (rtl
+            ? CircleDetailLabels.ownerLeaveBodyAr
+            : CircleDetailLabels.ownerLeaveBodyEn)
+        : (rtl
+            ? CircleDetailLabels.lastTeacherBodyAr
+            : CircleDetailLabels.lastTeacherBodyEn);
     final archive = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        key: const Key('leaveLastTeacherDialog'),
-        title: Text(rtl
-            ? CircleDetailLabels.lastTeacherTitleAr
-            : CircleDetailLabels.lastTeacherTitleEn),
-        content: Text(rtl
-            ? CircleDetailLabels.lastTeacherBodyAr
-            : CircleDetailLabels.lastTeacherBodyEn),
+        key: Key(owner ? 'leaveOwnerDialog' : 'leaveLastTeacherDialog'),
+        title: Text(title),
+        content: Text(body),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, false),

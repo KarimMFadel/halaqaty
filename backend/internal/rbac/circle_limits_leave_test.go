@@ -138,36 +138,43 @@ func TestLeaveCircle_StudentAndSupervisorLeave(t *testing.T) {
 	}
 }
 
-func TestLeaveCircle_LastTeacherIsRefused(t *testing.T) {
-	store := leaveTestStore(map[string]string{unitTeacherAID: RoleTeacher, unitSupervisorID: RoleSupervisor, unitStudentID: RoleStudent})
-	err := NewService(store, nil).LeaveCircle(context.Background(), unitTeacherAID, unitCircleID)
-	if !errors.Is(err, ErrLastTeacherLeave) {
-		t.Fatalf("last teacher leaving: got %v want ErrLastTeacherLeave", err)
-	}
-	if store.members[unitCircleID][unitTeacherAID] != RoleTeacher {
-		t.Fatal("the last teacher must stay a member after the refusal")
+func TestLeaveCircle_OwnerIsRefused(t *testing.T) {
+	for name, members := range map[string]map[string]string{
+		"alone":                    {unitTeacherAID: RoleTeacher, unitSupervisorID: RoleSupervisor, unitStudentID: RoleStudent},
+		"another teacher accepted": {unitTeacherAID: RoleTeacher, unitTeacherBID: RoleTeacher, unitStudentID: RoleStudent},
+	} {
+		t.Run(name, func(t *testing.T) {
+			store := leaveTestStore(members)
+			err := NewService(store, nil).LeaveCircle(context.Background(), unitTeacherAID, unitCircleID)
+			if !errors.Is(err, ErrOwnerLeave) {
+				t.Fatalf("owner leaving: got %v want ErrOwnerLeave", err)
+			}
+			if store.members[unitCircleID][unitTeacherAID] != RoleTeacher || store.circles[unitCircleID].TeacherID != unitTeacherAID {
+				t.Fatal("a refused owner leave changed the membership or the owner")
+			}
+		})
 	}
 }
 
-func TestLeaveCircle_OwnerLeavesWhenAnotherTeacherAccepted(t *testing.T) {
+func TestLeaveCircle_NonOwnerTeacherLeavesAndOwnerStays(t *testing.T) {
 	store := leaveTestStore(map[string]string{unitTeacherAID: RoleTeacher, unitTeacherBID: RoleTeacher, unitStudentID: RoleStudent})
-	if err := NewService(store, nil).LeaveCircle(context.Background(), unitTeacherAID, unitCircleID); err != nil {
+	if err := NewService(store, nil).LeaveCircle(context.Background(), unitTeacherBID, unitCircleID); err != nil {
 		t.Fatalf("LeaveCircle: %v", err)
 	}
-	if _, still := store.members[unitCircleID][unitTeacherAID]; still {
-		t.Fatal("the owner is still a member after leaving")
+	if _, still := store.members[unitCircleID][unitTeacherBID]; still {
+		t.Fatal("the teacher is still a member after leaving")
 	}
-	if store.circles[unitCircleID].TeacherID != unitTeacherBID {
-		t.Fatalf("owner after leave: got %q want the remaining teacher", store.circles[unitCircleID].TeacherID)
+	if store.circles[unitCircleID].TeacherID != unitTeacherAID {
+		t.Fatalf("owner after a non-owner leaves: got %q want unchanged", store.circles[unitCircleID].TeacherID)
 	}
 }
 
-func TestLeaveCircle_ClosedReplacementDoesNotCount(t *testing.T) {
+func TestLeaveCircle_LastEligibleTeacherIsRefused(t *testing.T) {
 	store := leaveTestStore(map[string]string{unitTeacherAID: RoleTeacher, unitTeacherBID: RoleTeacher})
-	delete(store.users, unitTeacherBID) // a closed account cannot be locked
-	err := NewService(store, nil).LeaveCircle(context.Background(), unitTeacherAID, unitCircleID)
+	delete(store.users, unitTeacherAID) // the owner's account is closed, so B is the last eligible teacher
+	err := NewService(store, nil).LeaveCircle(context.Background(), unitTeacherBID, unitCircleID)
 	if !errors.Is(err, ErrLastTeacherLeave) {
-		t.Fatalf("leaving with only a closed teacher left: got %v want ErrLastTeacherLeave", err)
+		t.Fatalf("last eligible teacher leaving: got %v want ErrLastTeacherLeave", err)
 	}
 }
 

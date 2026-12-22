@@ -5,7 +5,7 @@ import 'package:halaqaty_mobile/features/circles/application/circle_detail_contr
 import 'package:halaqaty_mobile/features/circles/application/circle_discovery_controller.dart';
 import 'package:halaqaty_mobile/features/circles/data/circle_api_client.dart';
 
-enum CircleLeaveResult { left, lastTeacher, failed }
+enum CircleLeaveResult { left, owner, lastTeacher, failed }
 
 /// Leaves a circle as the signed-in member (OQ-067).
 class CircleLeaveController {
@@ -35,9 +35,11 @@ class CircleLeaveController {
       final body = error.response?.data;
       final envelope = body is Map ? body['error'] : null;
       final code = envelope is Map ? envelope['code'] : null;
-      return code == 'ERR_CIRCLE_LAST_TEACHER'
-          ? CircleLeaveResult.lastTeacher
-          : CircleLeaveResult.failed;
+      return switch (code) {
+        'ERR_CIRCLE_OWNER_LEAVE' => CircleLeaveResult.owner,
+        'ERR_CIRCLE_LAST_TEACHER' => CircleLeaveResult.lastTeacher,
+        _ => CircleLeaveResult.failed,
+      };
     } on FirebaseAuthException {
       return CircleLeaveResult.failed;
     } on StateError {

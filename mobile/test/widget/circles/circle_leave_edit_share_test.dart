@@ -304,6 +304,42 @@ void main() {
       expect(find.byType(CircleRetirementScreen), findsOneWidget);
     });
 
+    testWidgets('the owner is told to transfer or archive first',
+        (tester) async {
+      final api = _FakeCircleApi(leaveErrorCode: 'ERR_CIRCLE_OWNER_LEAVE');
+      await _openDetail(tester, _app(role: CircleRole.teacher, api: api));
+      await _tapTile(tester, 'leaveCircle');
+      await tester.tap(find.byKey(const Key('confirmLeaveCircle')));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(CircleDetailScreen), findsOneWidget);
+      expect(find.byKey(const Key('leaveOwnerDialog')), findsOneWidget);
+      expect(find.text('أنت مالك الحلقة'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('leaveOpenArchive')));
+      await tester.pumpAndSettle();
+      expect(find.byType(CircleRetirementScreen), findsOneWidget);
+    });
+
+    testWidgets('the owner explanation reads in English', (tester) async {
+      final api = _FakeCircleApi(leaveErrorCode: 'ERR_CIRCLE_OWNER_LEAVE');
+      await _openDetail(
+        tester,
+        _app(role: CircleRole.teacher, api: api, direction: TextDirection.ltr),
+      );
+      await _tapTile(tester, 'leaveCircle');
+      await tester.tap(find.byKey(const Key('confirmLeaveCircle')));
+      await tester.pumpAndSettle();
+      expect(find.text('You own this circle'), findsOneWidget);
+      final dialogTexts = tester
+          .widgetList<RichText>(find.descendant(
+            of: find.byKey(const Key('leaveOwnerDialog')),
+            matching: find.byType(RichText),
+          ))
+          .map((text) => text.text.toPlainText())
+          .toList();
+      expect(dialogTexts.where(RegExp('[\u0600-\u06FF]').hasMatch), isEmpty);
+    });
+
     testWidgets('a failed leave says so and stays', (tester) async {
       final api = _FakeCircleApi(leaveErrorCode: 'ERR_CONFLICT');
       await _openDetail(tester, _app(role: CircleRole.student, api: api));

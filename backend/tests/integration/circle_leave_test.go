@@ -76,14 +76,14 @@ func TestCircleLeave_StudentLeavesAndHistoryIsKept(t *testing.T) {
 	}
 }
 
-func TestCircleLeave_LastTeacherNeedsAnAcceptedReplacement(t *testing.T) {
+func TestCircleLeave_OwnerIsRefusedAndOtherTeacherLeaves(t *testing.T) {
 	env := setupCircleRoleEnv(t)
 	ctx := context.Background()
 	circle := env.createCircle(t, "creator", `{"name":"Leave Teacher"}`)
 
 	code, body := env.leaveCircle(t, "creator", circle.ID)
-	if code != http.StatusConflict || !strings.Contains(body, httpconst.ErrorCodeCircleLastTeacher) {
-		t.Fatalf("last teacher leave: got %d body=%s", code, body)
+	if code != http.StatusConflict || !strings.Contains(body, httpconst.ErrorCodeCircleOwnerLeave) {
+		t.Fatalf("owner leave: got %d body=%s", code, body)
 	}
 
 	invitation, err := env.svc.CreateCircleInvitation(ctx, env.userIDs["creator"], circle.ID,
@@ -91,24 +91,29 @@ func TestCircleLeave_LastTeacherNeedsAnAcceptedReplacement(t *testing.T) {
 	if err != nil {
 		t.Fatalf("invite teacher: %v", err)
 	}
-	if code, body := env.leaveCircle(t, "creator", circle.ID); code != http.StatusConflict {
-		t.Fatalf("leave with a pending invitation only: got %d body=%s", code, body)
-	}
 	if _, err := env.svc.AcceptCircleInvitation(ctx, env.userIDs["outsider"], invitation.ID); err != nil {
 		t.Fatalf("accept teacher invitation: %v", err)
 	}
-	if code, body := env.leaveCircle(t, "creator", circle.ID); code != http.StatusNoContent {
-		t.Fatalf("leave after replacement accepted: got %d body=%s", code, body)
+	code, body = env.leaveCircle(t, "creator", circle.ID)
+	if code != http.StatusConflict || !strings.Contains(body, httpconst.ErrorCodeCircleOwnerLeave) {
+		t.Fatalf("owner leave with another teacher: got %d body=%s", code, body)
+	}
+	if n := env.count(t, `SELECT COUNT(*) FROM circle_members WHERE circle_id = $1::uuid AND user_id = $2::uuid`, circle.ID, env.userIDs["creator"]); n != 1 {
+		t.Fatal("a refused owner leave removed the owner")
+	}
+
+	if code, body := env.leaveCircle(t, "outsider", circle.ID); code != http.StatusNoContent {
+		t.Fatalf("non-owner teacher leave: got %d body=%s", code, body)
 	}
 	found, err := env.repo.FindCircleByID(ctx, circle.ID)
 	if err != nil {
 		t.Fatalf("find circle: %v", err)
 	}
-	if found.TeacherID != env.userIDs["outsider"] {
-		t.Fatalf("owner after leave: got %s want the accepted teacher", found.TeacherID)
+	if found.TeacherID != env.userIDs["creator"] {
+		t.Fatalf("owner after a non-owner leaves: got %s want the creator", found.TeacherID)
 	}
 	if n := env.count(t, `SELECT COUNT(*) FROM circle_staff_periods WHERE circle_id = $1::uuid AND user_id = $2::uuid AND ended_at IS NOT NULL`,
-		circle.ID, env.userIDs["creator"]); n != 1 {
+		circle.ID, env.userIDs["outsider"]); n != 1 {
 		t.Fatalf("closed staff periods for the leaving teacher: got %d want 1", n)
 	}
 }

@@ -34,6 +34,7 @@ func TestCircleLeaveContract(t *testing.T) {
 		role       string
 		members    map[string]string
 		archived   bool
+		owner      bool
 		authorized bool
 		wantStatus int
 		wantCode   string
@@ -43,7 +44,7 @@ func TestCircleLeaveContract(t *testing.T) {
 		{name: "student leaves", authorized: true, role: rbac.RoleStudent, members: map[string]string{contractSecondTeacherID: rbac.RoleTeacher, testLocalUserID: rbac.RoleStudent}, wantStatus: http.StatusNoContent},
 		{name: "supervisor leaves", authorized: true, role: rbac.RoleSupervisor, members: map[string]string{contractSecondTeacherID: rbac.RoleTeacher, testLocalUserID: rbac.RoleSupervisor}, wantStatus: http.StatusNoContent},
 		{name: "teacher with another teacher leaves", authorized: true, role: rbac.RoleTeacher, members: map[string]string{contractSecondTeacherID: rbac.RoleTeacher, testLocalUserID: rbac.RoleTeacher}, wantStatus: http.StatusNoContent},
-		{name: "last teacher", authorized: true, role: rbac.RoleTeacher, members: map[string]string{testLocalUserID: rbac.RoleTeacher, contractStudentID: rbac.RoleStudent}, wantStatus: http.StatusConflict, wantCode: httpconst.ErrorCodeCircleLastTeacher},
+		{name: "owner", authorized: true, role: rbac.RoleTeacher, owner: true, members: map[string]string{contractSecondTeacherID: rbac.RoleTeacher, testLocalUserID: rbac.RoleTeacher}, wantStatus: http.StatusConflict, wantCode: httpconst.ErrorCodeCircleOwnerLeave},
 		{name: "archived circle", authorized: true, role: rbac.RoleStudent, archived: true, members: map[string]string{contractSecondTeacherID: rbac.RoleTeacher, testLocalUserID: rbac.RoleStudent}, wantStatus: http.StatusConflict, wantCode: httpconst.ErrorCodeConflict},
 	}
 	for _, tc := range cases {
@@ -52,7 +53,11 @@ func TestCircleLeaveContract(t *testing.T) {
 			store.users[contractSecondTeacherID] = true
 			store.actorRole = tc.role
 			store.actorRoleErr = tc.role == ""
-			store.circles[contractCircleID] = rbac.Circle{ID: contractCircleID, Name: "Circle", TeacherID: contractSecondTeacherID, IsArchived: tc.archived, CreatedAt: time.Now().UTC()}
+			owner := contractSecondTeacherID
+			if tc.owner {
+				owner = testLocalUserID
+			}
+			store.circles[contractCircleID] = rbac.Circle{ID: contractCircleID, Name: "Circle", TeacherID: owner, IsArchived: tc.archived, CreatedAt: time.Now().UTC()}
 			store.members[contractCircleID] = tc.members
 			req := httptest.NewRequest(http.MethodPost, "/circles/"+contractCircleID+"/leave", nil)
 			if tc.authorized {

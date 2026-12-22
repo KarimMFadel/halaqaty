@@ -80,6 +80,12 @@ abstract final class CircleDetailLabels {
       'قبل المغادرة، ادعُ معلماً آخر وانتظر حتى يقبل الدعوة، أو أرشف الحلقة.';
   static const lastTeacherBodyEn =
       'Before you leave, invite another teacher and wait until they accept, or archive the circle.';
+  static const ownerLeaveTitleAr = 'أنت مالك الحلقة';
+  static const ownerLeaveTitleEn = 'You own this circle';
+  static const ownerLeaveBodyAr =
+      'لا يمكنك المغادرة حتى تنقل ملكية الحلقة إلى معلم أو مشرف فيها ويقبل ذلك، أو تؤرشف الحلقة.';
+  static const ownerLeaveBodyEn =
+      'You can leave once a teacher or supervisor of the circle accepts ownership, or after you archive the circle.';
   static const okAr = 'حسناً';
   static const okEn = 'OK';
   static const archiveSessionActiveAr =

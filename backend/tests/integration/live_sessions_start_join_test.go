@@ -149,6 +149,7 @@ func setupSessionIntegEnv(t *testing.T) *sessionIntegEnv {
 		"000029_quran_division_boundaries.up.sql",
 		"000030_account_closure_states.up.sql",
 		"000035_profile_birth_year.up.sql",
+		"000038_circle_join_requests.up.sql",
 	}
 	for _, m := range migrations {
 		runMigrationFile(t, conn, ctx, m)

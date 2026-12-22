@@ -27,6 +27,12 @@ const (
 
 	EventOwnershipTransferRequested EventType = "ownership_transfer_requested"
 	EventOwnershipTransferDecided   EventType = "ownership_transfer_decided"
+
+	// EventCircleJoinRequested tells a circle's teachers and supervisors that
+	// someone asked to join (ADR-039).
+	EventCircleJoinRequested EventType = "circle_join_requested"
+	// EventCircleJoinResolved tells the person who asked that staff answered.
+	EventCircleJoinResolved EventType = "circle_join_resolved"
 )
 
 // SourceRefType identifies the source feature's authorized detail resource.
@@ -148,6 +154,8 @@ var eventPreferences = [...]EventPreference{
 	{Type: EventExcuseDecided, Configurable: true, DefaultEnabled: true},
 	{Type: EventOwnershipTransferRequested, DefaultEnabled: true},
 	{Type: EventOwnershipTransferDecided, DefaultEnabled: true},
+	{Type: EventCircleJoinRequested, Configurable: true, DefaultEnabled: true},
+	{Type: EventCircleJoinResolved, DefaultEnabled: true},
 }
 
 // EventPreferences returns the active event catalog in matrix order.

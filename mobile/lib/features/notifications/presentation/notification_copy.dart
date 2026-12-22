@@ -74,6 +74,14 @@ const _arabicByType = {
     'رد على طلبك',
     'افتح الإشعار لمعرفة التفاصيل.'
   ),
+  'circle_join_requested': (
+    'طلب انضمام جديد',
+    'طلب شخص الانضمام إلى حلقتك. افتح الإشعار للرد.'
+  ),
+  'circle_join_resolved': (
+    'رد على طلب الانضمام',
+    'افتح التطبيق لمعرفة التفاصيل.'
+  ),
 };
 
 const _englishByType = {
@@ -130,6 +138,14 @@ const _englishByType = {
   'ownership_transfer_decided': (
     'Answer to your request',
     'Open it for details.'
+  ),
+  'circle_join_requested': (
+    'New join request',
+    'Someone asked to join your circle. Open it to answer.'
+  ),
+  'circle_join_resolved': (
+    'Answer to your join request',
+    'Open the app for details.'
   ),
 };
 

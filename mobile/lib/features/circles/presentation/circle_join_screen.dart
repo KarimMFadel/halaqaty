@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:halaqaty_mobile/features/circles/application/circle_discovery_controller.dart';
+import 'package:halaqaty_mobile/features/circles/presentation/circle_ui_labels.dart';
 
 class CircleJoinScreen extends ConsumerStatefulWidget {
   const CircleJoinScreen({super.key});
@@ -117,14 +118,18 @@ class _CircleJoinScreenState extends ConsumerState<CircleJoinScreen> {
       ),
     );
     if (confirmed != true || !mounted) return;
-    final joined = await ref
+    final attempt = await ref
         .read(circleDiscoveryControllerProvider.notifier)
         .joinInvite(_invite.text);
+    if (attempt == CircleJoinAttempt.failed || !mounted) return;
     // Retained confirmation (FR-008): back to discovery, where the joined
-    // circle now appears under My circles.
-    if (joined && mounted) {
-      Navigator.of(context).pop();
+    // circle shows under My circles, or the waiting request does.
+    if (attempt == CircleJoinAttempt.requested) {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        SnackBar(content: Text(joinRequestWaitingLabel(rtl))),
+      );
     }
+    Navigator.of(context).pop();
   }
 }
 
@@ -140,6 +145,8 @@ String circleFailureText(CircleJoinFailure failure, bool rtl) {
       CircleJoinFailure.membershipLimit =>
         'You cannot join more than 10 circles',
       CircleJoinFailure.privateCircle => 'This circle requires an invite link',
+      CircleJoinFailure.askedTooSoon =>
+        'You can ask again 24 hours after the answer',
       CircleJoinFailure.sessionExpired => 'Please sign in again',
       CircleJoinFailure.network => 'Unable to connect. Try again',
       CircleJoinFailure.unknown => 'Unable to complete the request. Try again',
@@ -154,6 +161,8 @@ String circleFailureText(CircleJoinFailure failure, bool rtl) {
     CircleJoinFailure.membershipLimit =>
       'لا يمكنك الانضمام إلى أكثر من 10 حلقات',
     CircleJoinFailure.privateCircle => 'هذه الحلقة خاصة وتتطلب رابط دعوة',
+    CircleJoinFailure.askedTooSoon =>
+      'يمكنك الطلب مرة أخرى بعد 24 ساعة من الرد',
     CircleJoinFailure.sessionExpired => 'انتهت الجلسة. سجّل الدخول مرة أخرى',
     CircleJoinFailure.network => 'تعذر الاتصال. حاول مرة أخرى',
     CircleJoinFailure.unknown => 'تعذر إكمال الطلب. حاول مرة أخرى',

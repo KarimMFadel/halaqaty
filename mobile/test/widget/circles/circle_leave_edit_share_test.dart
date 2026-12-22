@@ -221,7 +221,38 @@ void main() {
       expect(api.updates.single['max_capacity'], 20);
       expect(api.updates.single.containsKey('description'), isTrue);
       expect(api.updates.single['description'], isNull);
+      expect(api.updates.single['join_policy'], 'open',
+          reason: 'saving other details keeps the join policy');
       expect(find.byType(EditCircleScreen), findsNothing);
+    });
+
+    testWidgets('a teacher turns on join approval (ADR-039)', (tester) async {
+      final api = _FakeCircleApi();
+      await _openDetail(tester, _app(role: CircleRole.teacher, api: api));
+      await _tapTile(tester, 'openCircleEdit');
+      await _tapTile(tester, 'editCircleJoinApprovalField');
+      await tester.ensureVisible(find.byKey(const Key('editCircleSaveButton')));
+      await tester.tap(find.byKey(const Key('editCircleSaveButton')));
+      await tester.pumpAndSettle();
+
+      expect(api.updates.single['join_policy'], 'approval');
+    });
+
+    testWidgets('teachers and supervisors see the join requests entry',
+        (tester) async {
+      for (final role in CircleRole.values) {
+        await tester.pumpWidget(const SizedBox());
+        await _openDetail(tester, _app(role: role));
+        expect(
+          find.byKey(const Key('openJoinRequests')),
+          role == CircleRole.student ? findsNothing : findsOneWidget,
+          reason: role.name,
+        );
+      }
+      await tester.pumpWidget(const SizedBox());
+      await _openDetail(
+          tester, _app(role: CircleRole.teacher, isArchived: true));
+      expect(find.byKey(const Key('openJoinRequests')), findsNothing);
     });
 
     testWidgets('capacity above 30 is refused before sending', (tester) async {

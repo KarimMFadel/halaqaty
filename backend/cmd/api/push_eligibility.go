@@ -26,6 +26,7 @@ type circleEligibility interface {
 	InvitationEligibilityRecheck(ctx context.Context, intent notifications.DispatchIntent) (bool, error)
 	StudentJoinedCircleEligibilityRecheck(ctx context.Context, intent notifications.DispatchIntent) (bool, error)
 	OwnershipTransferEligibilityRecheck(ctx context.Context, intent notifications.DispatchIntent) (bool, error)
+	JoinRequestEligibilityRecheck(ctx context.Context, intent notifications.DispatchIntent) (bool, error)
 }
 
 type excuseEligibility interface {
@@ -55,6 +56,8 @@ func newPushEligibilityRecheck(prompts queueEligibility, chats chatEligibility, 
 			return circles.InvitationEligibilityRecheck(ctx, intent)
 		case notifications.EventOwnershipTransferRequested:
 			return circles.OwnershipTransferEligibilityRecheck(ctx, intent)
+		case notifications.EventCircleJoinRequested:
+			return circles.JoinRequestEligibilityRecheck(ctx, intent)
 		case notifications.EventStudentJoinedCircle:
 			return circles.StudentJoinedCircleEligibilityRecheck(ctx, intent)
 		case notifications.EventExcuseRequested, notifications.EventExcuseDecided:

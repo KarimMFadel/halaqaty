@@ -10,6 +10,7 @@ import 'package:halaqaty_mobile/features/auth/presentation/account_return_screen
 import 'package:halaqaty_mobile/features/auth/presentation/auth_screens.dart';
 import 'package:halaqaty_mobile/features/circles/presentation/circle_discovery_screen.dart';
 import 'package:halaqaty_mobile/features/circles/presentation/circle_invitation_inbox_screen.dart';
+import 'package:halaqaty_mobile/features/circles/presentation/circle_join_requests_screen.dart';
 import 'package:halaqaty_mobile/features/circles/presentation/ownership_request_screen.dart';
 import 'package:halaqaty_mobile/features/notifications/presentation/notification_history_screen.dart';
 import 'package:halaqaty_mobile/features/notifications/presentation/notification_preferences_screen.dart';
@@ -118,6 +119,7 @@ GoRouter buildHalaqatyRouter(
         builder: (context, state) => const CircleInvitationInboxScreen(),
       ),
       ownershipRequestRoute(),
+      joinRequestsRoute(),
       // A notification opens a recitation or an excuse over whatever is on
       // screen, so Back returns there.
       progressRoute(notificationProgressPath),

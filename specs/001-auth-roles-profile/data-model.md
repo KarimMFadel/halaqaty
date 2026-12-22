@@ -108,6 +108,7 @@ A pending row is **valid** only while all of these hold: `expires_at` is in the 
 | `notifications`, attempts, and `notification_preferences` of the person | Deleted |
 | Pending `circle_invitations` to or from the person | `revoked` |
 | Pending transfers to or from the person | `cancelled` |
+| `circle_join_requests` the person made (ADR-039) | Deleted. Pending ones were already `cancelled` at closure. Where the person answered someone else's request, `resolved_by_user_id` becomes null |
 | `user_sessions`, `device_tokens` | Already removed at closure |
 | Notes about the person in `memorization_progress`, `recitation_queue_entries`, and `recitation_grade_changes` | Null, unless `keep_name` |
 | `attendance_corrections.reason` about the person | Null, unless `keep_name` |

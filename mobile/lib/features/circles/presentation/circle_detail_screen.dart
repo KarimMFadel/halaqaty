@@ -11,6 +11,7 @@ import 'package:halaqaty_mobile/features/circles/application/circle_leave_contro
 import 'package:halaqaty_mobile/features/circles/data/circle_api_client.dart';
 import 'package:halaqaty_mobile/features/circles/presentation/circle_management_screen.dart';
 import 'package:halaqaty_mobile/features/circles/presentation/circle_invitation_management_screen.dart';
+import 'package:halaqaty_mobile/features/circles/presentation/circle_join_requests_screen.dart';
 import 'package:halaqaty_mobile/features/circles/presentation/circle_members_screen.dart';
 import 'package:halaqaty_mobile/features/circles/presentation/circle_name_text.dart';
 import 'package:halaqaty_mobile/features/circles/presentation/circle_retirement_screen.dart';
@@ -324,6 +325,23 @@ class CircleDetailScreen extends ConsumerWidget {
                             currentRole == CircleRole.teacher ||
                                 currentRole == CircleRole.supervisor,
                       ),
+                    ),
+                  ),
+                ),
+              // ADR-039: teachers and supervisors answer join requests.
+              if (!circle.isArchived && isStaff)
+                ListTile(
+                  key: const Key('openJoinRequests'),
+                  leading: const Icon(Icons.how_to_reg),
+                  title: Text(rtl ? 'طلبات الانضمام' : 'Join requests'),
+                  subtitle: Text(circle.joinPolicy == joinPolicyApproval
+                      ? joinApprovalTitle(rtl)
+                      : (rtl ? 'الانضمام مفتوح' : 'Anyone may join')),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) =>
+                          CircleJoinRequestsScreen(circleId: circle.id),
                     ),
                   ),
                 ),

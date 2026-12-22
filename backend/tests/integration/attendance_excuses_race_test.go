@@ -332,14 +332,20 @@ func TestExcuseRace_WritesDoNotWaitForMembershipUserLocks(t *testing.T) {
 
 // Closing an account locks the user exclusively before the circle. PostgreSQL
 // cancels the decision, which must succeed on its retry.
+//
+// PostgreSQL checks a wait for a deadlock once, when its deadlock_timeout
+// passes, and cancels the side that checks. The decision waits first, so with
+// equal timeouts a removal that blocks after the decision's check is the side
+// cancelled. The decision checks after 5s, long after the removal blocks, and
+// the removal never checks within the test.
 func TestExcuseRace_DecisionsRetryOnceAfterADeadlock(t *testing.T) {
 	ctx := context.Background()
 	for _, write := range []string{"decision", "correction"} {
 		t.Run(write, func(t *testing.T) {
-			a := newExcuseAPI(t)
+			a := newExcuseAPIWithDeadlockTimeout(t, "5s")
 			session := a.endedSession()
 			request := a.submit(sessionTarget(session))
-			removal, err := a.Pool.Begin(ctx)
+			removal, err := a.poolWithDeadlockTimeout("30s").Begin(ctx)
 			if err != nil {
 				t.Fatal(err)
 			}

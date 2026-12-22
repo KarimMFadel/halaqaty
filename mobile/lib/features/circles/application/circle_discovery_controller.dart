@@ -13,15 +13,24 @@ enum CircleJoinFailure {
   archived,
   membershipLimit,
   privateCircle,
+  askedTooSoon,
   sessionExpired,
   network,
   unknown,
 }
 
+/// How a join attempt ended: the person [joined], or the circle needs
+/// approval and their request now waits ([requested]), or it [failed].
+enum CircleJoinAttempt { joined, requested, failed }
+
+/// How withdrawing a join request ended.
+enum JoinRequestWithdrawal { withdrawn, alreadyAnswered, failed }
+
 class CircleDiscoveryState {
   const CircleDiscoveryState({
     this.myCircles = const [],
     this.publicCircles = const [],
+    this.myJoinRequests = const [],
     this.nextCursor,
     this.isLoading = false,
     this.joiningCircleId,
@@ -32,6 +41,9 @@ class CircleDiscoveryState {
 
   final List<CircleSummary> myCircles;
   final List<CircleSummary> publicCircles;
+
+  /// The person's own requests that wait for a teacher or supervisor.
+  final List<JoinRequest> myJoinRequests;
   final String? nextCursor;
   final bool isLoading;
   final String? joiningCircleId;
@@ -42,6 +54,7 @@ class CircleDiscoveryState {
   CircleDiscoveryState copyWith({
     List<CircleSummary>? myCircles,
     List<CircleSummary>? publicCircles,
+    List<JoinRequest>? myJoinRequests,
     String? nextCursor,
     bool? isLoading,
     String? joiningCircleId,
@@ -57,6 +70,7 @@ class CircleDiscoveryState {
     return CircleDiscoveryState(
       myCircles: myCircles ?? this.myCircles,
       publicCircles: publicCircles ?? this.publicCircles,
+      myJoinRequests: myJoinRequests ?? this.myJoinRequests,
       nextCursor: clearNextCursor ? null : (nextCursor ?? this.nextCursor),
       isLoading: isLoading ?? this.isLoading,
       joiningCircleId:
@@ -124,8 +138,14 @@ class CircleDiscoveryController extends StateNotifier<CircleDiscoveryState> {
         sessionId: credentials.$2,
       );
       debugPrint('loadMyCircles: loaded ${circles.length} circles');
+      final joined = {for (final circle in circles) circle.id};
       state = state.copyWith(
         myCircles: circles,
+        // A request that was accepted is a membership now.
+        myJoinRequests: [
+          for (final request in state.myJoinRequests)
+            if (!joined.contains(request.circleId)) request,
+        ],
         isLoading: false,
         clearFailure: true,
         clearMyCirclesFailure: true,
@@ -189,7 +209,7 @@ class CircleDiscoveryController extends StateNotifier<CircleDiscoveryState> {
     }
   }
 
-  Future<({bool joined, CircleJoinFailure? failure})?> joinPublic(
+  Future<({CircleJoinAttempt attempt, CircleJoinFailure? failure})?> joinPublic(
       CircleSummary circle) async {
     if (state.joiningCircleId != null) return null;
     state = state.copyWith(joiningCircleId: circle.id, clearFailure: true);
@@ -197,24 +217,32 @@ class CircleDiscoveryController extends StateNotifier<CircleDiscoveryState> {
       final credentials = await _credentials(onFailure: (_) {});
       if (credentials == null) {
         state = state.copyWith(clearJoining: true);
-        return (joined: false, failure: CircleJoinFailure.sessionExpired);
+        return (
+          attempt: CircleJoinAttempt.failed,
+          failure: CircleJoinFailure.sessionExpired
+        );
       }
-      final joined = await _apiClient.joinPublicCircle(
+      final outcome = await _apiClient.joinPublicCircle(
         firebaseIdToken: credentials.$1,
         sessionId: credentials.$2,
         circleId: circle.id,
       );
-      state = state.copyWith(
-        myCircles: _addCircle(state.myCircles, joined.toSummary()),
-        publicCircles: state.publicCircles
-            .where((item) => item.id != circle.id)
-            .toList(growable: false),
-        clearJoining: true,
-      );
-      return (joined: true, failure: null);
+      final attempt = _record(outcome);
+      if (attempt == CircleJoinAttempt.joined) {
+        state = state.copyWith(
+          publicCircles: state.publicCircles
+              .where((item) => item.id != circle.id)
+              .toList(growable: false),
+        );
+      }
+      state = state.copyWith(clearJoining: true);
+      return (attempt: attempt, failure: null);
     } on FirebaseAuthException {
       state = state.copyWith(clearJoining: true);
-      return (joined: false, failure: CircleJoinFailure.sessionExpired);
+      return (
+        attempt: CircleJoinAttempt.failed,
+        failure: CircleJoinFailure.sessionExpired
+      );
     } on DioException catch (error) {
       final failure = await _failureFrom(error, invite: false);
       if (failure == CircleJoinFailure.alreadyMember) {
@@ -226,39 +254,101 @@ class CircleDiscoveryController extends StateNotifier<CircleDiscoveryState> {
         );
       }
       state = state.copyWith(clearJoining: true);
-      return (joined: false, failure: failure);
+      return (attempt: CircleJoinAttempt.failed, failure: failure);
     }
   }
 
-  Future<bool> joinInvite(String input) async {
-    if (state.joiningCircleId != null) return false;
+  Future<CircleJoinAttempt> joinInvite(String input) async {
+    if (state.joiningCircleId != null) return CircleJoinAttempt.failed;
     final inviteCode = normalizeInvite(input);
     if (inviteCode == null) {
       _fail(CircleJoinFailure.invalidInvite);
-      return false;
+      return CircleJoinAttempt.failed;
     }
     state = state.copyWith(joiningCircleId: inviteCode, clearFailure: true);
     try {
       final credentials = await _credentials();
-      if (credentials == null) return false;
-      final joined = await _apiClient.joinCircleByInvite(
+      if (credentials == null) return CircleJoinAttempt.failed;
+      final outcome = await _apiClient.joinCircleByInvite(
         firebaseIdToken: credentials.$1,
         sessionId: credentials.$2,
         inviteCode: inviteCode,
       );
-      state = state.copyWith(
-        myCircles: _addCircle(state.myCircles, joined.toSummary()),
-        clearJoining: true,
-        clearFailure: true,
-      );
-      return true;
+      final attempt = _record(outcome);
+      state = state.copyWith(clearJoining: true, clearFailure: true);
+      return attempt;
     } on FirebaseAuthException {
       _fail(CircleJoinFailure.sessionExpired);
     } on DioException catch (error) {
       _fail(await _failureFrom(error));
     }
-    return false;
+    return CircleJoinAttempt.failed;
   }
+
+  /// Loads the person's own waiting requests. A failure keeps the last list:
+  /// the circles themselves still load and show their own error.
+  Future<void> loadMyJoinRequests() async {
+    try {
+      final credentials = await _credentials(onFailure: (_) {});
+      if (credentials == null) return;
+      final requests = await _apiClient.listMyJoinRequests(
+        firebaseIdToken: credentials.$1,
+        sessionId: credentials.$2,
+      );
+      state = state.copyWith(myJoinRequests: requests);
+    } on FirebaseAuthException {
+      return;
+    } on DioException catch (error) {
+      if (error.response?.statusCode == 401) await _logout();
+    }
+  }
+
+  /// Withdraws the person's waiting request to join [circleId].
+  Future<JoinRequestWithdrawal> cancelMyJoinRequest(String circleId) async {
+    try {
+      final credentials = await _credentials(onFailure: (_) {});
+      if (credentials == null) return JoinRequestWithdrawal.failed;
+      await _apiClient.cancelMyJoinRequest(
+        firebaseIdToken: credentials.$1,
+        sessionId: credentials.$2,
+        circleId: circleId,
+      );
+      state = state.copyWith(myJoinRequests: _withoutRequest(circleId));
+      return JoinRequestWithdrawal.withdrawn;
+    } on FirebaseAuthException {
+      return JoinRequestWithdrawal.failed;
+    } on DioException catch (error) {
+      if (error.response?.statusCode == 401) await _logout();
+      if (error.response?.statusCode != 404) {
+        return JoinRequestWithdrawal.failed;
+      }
+      // Answered or withdrawn meanwhile: an accepted one is a membership now.
+      state = state.copyWith(myJoinRequests: _withoutRequest(circleId));
+      await loadMyCircles();
+      return JoinRequestWithdrawal.alreadyAnswered;
+    }
+  }
+
+  CircleJoinAttempt _record(CircleJoinOutcome outcome) {
+    if (outcome.request case final request?) {
+      state = state.copyWith(myJoinRequests: [
+        request,
+        ..._withoutRequest(request.circleId),
+      ]);
+      return CircleJoinAttempt.requested;
+    }
+    final circle = outcome.circle!;
+    state = state.copyWith(
+      myCircles: _addCircle(state.myCircles, circle.toSummary()),
+      myJoinRequests: _withoutRequest(circle.id),
+    );
+    return CircleJoinAttempt.joined;
+  }
+
+  List<JoinRequest> _withoutRequest(String circleId) => [
+        for (final request in state.myJoinRequests)
+          if (request.circleId != circleId) request,
+      ];
 
   String? normalizeInvite(String input) {
     final value = input.trim();
@@ -303,6 +393,10 @@ class CircleDiscoveryController extends StateNotifier<CircleDiscoveryState> {
     // generic type, so localized join errors are not downgraded to `unknown`.
     final envelope = responseBody is Map ? responseBody['error'] : null;
     final message = envelope is Map ? envelope['message']?.toString() : null;
+    final code = envelope is Map ? envelope['code']?.toString() : null;
+    if (code == 'ERR_JOIN_REQUEST_TOO_SOON') {
+      return CircleJoinFailure.askedTooSoon;
+    }
     return switch (message) {
       'user is already a circle member' => CircleJoinFailure.alreadyMember,
       'circle has reached its maximum capacity' => CircleJoinFailure.full,
@@ -340,6 +434,10 @@ class CircleDiscoveryController extends StateNotifier<CircleDiscoveryState> {
     );
   }
 }
+
+/// Invalidate to make an open circles screen load My circles and the waiting
+/// requests again, for example after a join request was answered.
+final myCirclesRefreshProvider = Provider<Object>((ref) => Object());
 
 final circleDiscoveryControllerProvider =
     StateNotifierProvider<CircleDiscoveryController, CircleDiscoveryState>(

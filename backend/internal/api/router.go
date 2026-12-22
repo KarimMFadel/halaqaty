@@ -344,6 +344,18 @@ func (r *Router) registerRoutes() {
 		r.mux.Handle(routeUserCircleInvitationsGet, r.requireWithUserLimit(myCircleInvitationsHandler))
 		r.mux.Handle(routeCircleInvitationAccept, r.requireWithUserLimit(acceptCircleInvitationHandler))
 
+		// The person who asks is not a member yet, so these have no circle role guard.
+		var myJoinRequestsHandler http.Handler = http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			phttp.WriteError(w, httpconst.ErrorCodeInternalServerError, httpconst.ErrorMessageRBACHandlerNotConfigured, http.StatusInternalServerError)
+		})
+		cancelMyJoinRequestHandler := myJoinRequestsHandler
+		if rbacH != nil {
+			myJoinRequestsHandler = http.HandlerFunc(rbacH.ListMyJoinRequests)
+			cancelMyJoinRequestHandler = http.HandlerFunc(rbacH.CancelMyJoinRequest)
+		}
+		r.mux.Handle(routeUserJoinRequestsGet, r.requireWithUserLimit(myJoinRequestsHandler))
+		r.mux.Handle(routeMyCircleJoinRequestDel, r.requireWithUserLimit(cancelMyJoinRequestHandler))
+
 		var listOwnershipTransfersHandler http.Handler = http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 			phttp.WriteError(w, httpconst.ErrorCodeInternalServerError, httpconst.ErrorMessageRBACHandlerNotConfigured, http.StatusInternalServerError)
 		})
@@ -398,7 +410,12 @@ func (r *Router) registerRoutes() {
 		createCircleInvitationHandler := circleInvitationsListHandler
 		revokeCircleInvitationHandler := circleInvitationsListHandler
 		createOwnershipTransferHandler, cancelOwnershipTransferHandler := circleInvitationsListHandler, circleInvitationsListHandler
+		listJoinRequestsHandler := circleInvitationsListHandler
+		acceptJoinRequestHandler, declineJoinRequestHandler := circleInvitationsListHandler, circleInvitationsListHandler
 		if rbacH != nil {
+			listJoinRequestsHandler = http.HandlerFunc(rbacH.ListJoinRequests)
+			acceptJoinRequestHandler = http.HandlerFunc(rbacH.AcceptJoinRequest)
+			declineJoinRequestHandler = http.HandlerFunc(rbacH.DeclineJoinRequest)
 			circleInvitationsListHandler = http.HandlerFunc(rbacH.ListCircleInvitations)
 			createCircleInvitationHandler = http.HandlerFunc(rbacH.CreateCircleInvitation)
 			revokeCircleInvitationHandler = http.HandlerFunc(rbacH.RevokeCircleInvitation)
@@ -410,6 +427,9 @@ func (r *Router) registerRoutes() {
 		r.mux.Handle(routeCircleInvitationsGet, r.requireWithUserLimit(memberCircleRoles(circleInvitationsListHandler)))
 		r.mux.Handle(routeCircleInvitationsPost, r.requireWithUserLimit(memberCircleRoles(createCircleInvitationHandler)))
 		r.mux.Handle(routeCircleInvitationDelete, r.requireWithUserLimit(managerCircleRoles(revokeCircleInvitationHandler)))
+		r.mux.Handle(routeCircleJoinRequestsGet, r.requireWithUserLimit(managerCircleRoles(listJoinRequestsHandler)))
+		r.mux.Handle(routeCircleJoinRequestAccept, r.requireWithUserLimit(managerCircleRoles(acceptJoinRequestHandler)))
+		r.mux.Handle(routeCircleJoinRequestDecline, r.requireWithUserLimit(managerCircleRoles(declineJoinRequestHandler)))
 		// Only the owner, who is always a teacher, may use these; the service checks that.
 		teacherCircleRole := r.mw.Role.RequireAny(rbac.RoleTeacher)
 		r.mux.Handle(routeOwnershipTransferPost, r.requireWithUserLimit(teacherCircleRole(createOwnershipTransferHandler)))
@@ -431,7 +451,8 @@ func (r *Router) registerRoutes() {
 		r.mux.Handle(routeCircleRefreshInvite, r.requireWithUserLimit(r.mw.Role.RequireAny(rbac.RoleTeacher)(refreshInviteHandler)))
 		r.mux.Handle(routeCircleRemoveMember, r.requireWithUserLimit(r.mw.Role.RequireAny(rbac.RoleTeacher)(removeMemberHandler)))
 		r.mux.Handle(routeCircleArchive, r.requireWithUserLimit(r.mw.Role.RequireAny(rbac.RoleTeacher)(archiveCircleHandler)))
-		r.mux.Handle(routeCircleUpdate, r.requireWithUserLimit(r.mw.Role.RequireAny(rbac.RoleTeacher)(updateCircleHandler)))
+		// Supervisors may change only the join policy; the service checks that (ADR-039).
+		r.mux.Handle(routeCircleUpdate, r.requireWithUserLimit(managerCircleRoles(updateCircleHandler)))
 		r.mux.Handle(routeCircleLeave, r.requireWithUserLimit(memberCircleRoles(leaveCircleHandler)))
 	}
 

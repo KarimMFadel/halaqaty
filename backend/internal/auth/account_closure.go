@@ -159,6 +159,9 @@ func (r *SessionRepository) closeAccountOnce(ctx context.Context, userID string,
 	if _, err := tx.Exec(ctx, cancelOwnershipTransfersQuery, userID); err != nil {
 		return nil, fmt.Errorf("cancel ownership requests: %w", err)
 	}
+	if _, err := tx.Exec(ctx, cancelJoinRequestsQuery, userID); err != nil {
+		return nil, fmt.Errorf("cancel join requests: %w", err)
+	}
 	var eraseAfter *time.Time
 	if err := tx.QueryRow(ctx, closeAccountQuery, userID, closure.Kind == ClosureDeletion, keepName).Scan(&eraseAfter); err != nil {
 		return nil, fmt.Errorf("set closure state: %w", err)
@@ -272,6 +275,9 @@ func (r *SessionRepository) archiveOwnedCircles(ctx context.Context, tx pgx.Tx, 
 	}
 	if _, err := tx.Exec(ctx, archiveCirclesQuery, circles); err != nil {
 		return fmt.Errorf("archive owned circles: %w", err)
+	}
+	if _, err := tx.Exec(ctx, cancelArchivedCirclesJoinRequestsQuery, circles); err != nil {
+		return fmt.Errorf("cancel join requests of archived circles: %w", err)
 	}
 	return nil
 }

@@ -31,14 +31,14 @@ ORDER BY cm.circle_id`
 
 // insertCircleQuery creates the circle row; the owner is stored in teacher_id.
 const insertCircleQuery = `
-INSERT INTO circles (name, teacher_id, invite_code, description, rules, max_capacity, is_private, gender_restriction, language, grading_policy)
-VALUES ($1, $2::uuid, $3, $4, $5, $6, $7, $8, $9, $10)
+INSERT INTO circles (name, teacher_id, invite_code, description, rules, max_capacity, is_private, gender_restriction, language, grading_policy, join_policy)
+VALUES ($1, $2::uuid, $3, $4, $5, $6, $7, $8, $9, $10, COALESCE(NULLIF($11, ''), 'open'))
 RETURNING id::text, created_at
 `
 
 const listUserCirclesQuery = `
 SELECT c.id::text, c.name, c.description, c.max_capacity,
-       c.gender_restriction, c.language, c.created_at
+       c.gender_restriction, c.language, c.join_policy, c.created_at
 FROM circle_members cm
 JOIN circles c ON c.id = cm.circle_id
 JOIN users u ON u.id = cm.user_id AND u.deleted_at IS NULL
@@ -116,8 +116,8 @@ SELECT EXISTS(SELECT 1 FROM circles WHERE id = $1::uuid)
 `
 
 const findCircleByInviteCodeQuery = `
-SELECT id::text, name, invite_code, description, rules, max_capacity, is_private,
-       gender_restriction, language, grading_policy, is_archived, created_at
+SELECT id::text, name, teacher_id::text, invite_code, description, rules, max_capacity, is_private,
+       gender_restriction, language, grading_policy, join_policy, is_archived, created_at
 FROM circles
 WHERE invite_code = $1
 FOR UPDATE
@@ -125,18 +125,18 @@ FOR UPDATE
 
 const findCircleByIDQuery = `
 SELECT id::text, name, teacher_id::text, invite_code, description, rules, max_capacity, is_private,
-       gender_restriction, language, grading_policy, is_archived, created_at
+       gender_restriction, language, grading_policy, join_policy, is_archived, created_at
 FROM circles WHERE id = $1::uuid
 `
 
 const findCircleByIDForUpdateQuery = `
 SELECT id::text, name, teacher_id::text, invite_code, description, rules, max_capacity, is_private,
-       gender_restriction, language, grading_policy, is_archived, created_at
+       gender_restriction, language, grading_policy, join_policy, is_archived, created_at
 FROM circles WHERE id = $1::uuid FOR UPDATE
 `
 
 const listPublicCirclesQuery = `
-SELECT id::text, name, description, max_capacity, gender_restriction, language, created_at
+SELECT id::text, name, description, max_capacity, gender_restriction, language, join_policy, created_at
 FROM circles
 WHERE is_private = FALSE AND is_archived = FALSE
   AND ($1 = '' OR name ILIKE '%' || $1 || '%' ESCAPE E'\\')
@@ -148,10 +148,10 @@ LIMIT $3
 const updateCircleQuery = `
 UPDATE circles
 SET name = $2, description = $3, rules = $4, max_capacity = $5, is_private = $6,
-    gender_restriction = $7, language = $8, grading_policy = $9, updated_at = NOW()
+    gender_restriction = $7, language = $8, grading_policy = $9, join_policy = COALESCE(NULLIF($10, ''), join_policy), updated_at = NOW()
 WHERE id = $1::uuid
 RETURNING id::text, name, teacher_id::text, invite_code, description, rules, max_capacity, is_private,
-          gender_restriction, language, grading_policy, is_archived, created_at
+          gender_restriction, language, grading_policy, join_policy, is_archived, created_at
 `
 
 const refreshInviteCodeQuery = `

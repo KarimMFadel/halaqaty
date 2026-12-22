@@ -46,6 +46,7 @@ The `store-compliance` role owns it (brief: `.github/agents/store-compliance.age
 | SP-009 | Kept teacher name (isnad) | Decided 2026-12-22 | Kept only on explicit choice, disclosed, removable on request (OQ-071) |
 | SP-010 | Children: Families, Kids Category, age rating | Decided 2026-12-22 | 13 and over for now; sign-up asks the date of birth, checked to the day, and keeps only the year (OQ-069) |
 | SP-011 | Any member shares a link that joins at once | Closed | Join approval built (F-002 T099, ADR-039); each circle may require it |
+| SP-012 | Chat has no way to report or block a person | Decided 2026-12-22 | Build report and block (F-004 T102) before store submission (OQ-072) |
 
 ---
 
@@ -258,7 +259,21 @@ The `store-compliance` role owns it (brief: `.github/agents/store-compliance.age
 
 **Recommendation.** Treat F-002 T099 (join approval, ADR-039) as a release gate: build it before store submission, so a teacher can require approval in circles with younger students.
 
-**Status.** Closed 2026-12-22. F-002 T099 built join approval (ADR-039): a teacher or supervisor can switch any circle to approval, and then nobody joins from discovery or the link until a current teacher or supervisor accepts them. New circles stay open by default; the teacher chooses. This closes only the link risk: the app still has no way to report or block users or content, which Apple 1.2 and Google's user-generated content policy require. That gap is older than this change and is not tracked here yet.
+**Status.** Closed 2026-12-22. F-002 T099 built join approval (ADR-039): a teacher or supervisor can switch any circle to approval, and then nobody joins from discovery or the link until a current teacher or supervisor accepts them. New circles stay open by default; the teacher chooses. This closes only the link risk: the app still has no way to report or block users or content, which Apple 1.2 and Google's user-generated content policy require. That gap is older than this change and is tracked as SP-012 (OQ-072).
+
+---
+
+## SP-012: Report and block in chat
+
+**Question.** Halaqaty has group chat, direct chat and live audio between people who do not know each other, with students from 13. Can a person report someone, or block them?
+
+**Halaqaty today.** No. Teachers and supervisors can remove a member from a circle, but nobody can report a message or a person, and nobody can block a person.
+
+**Why it matters for the stores.** Apple App Review Guideline 1.2 (user-generated content) asks for a way to report offensive content with a timely response, and a way to block abusive users. Google Play's User Generated Content policy asks apps with UGC to provide in-app reporting and to act on reports. Found by the F-020 store-compliance review on 2026-12-22; the gap predates F-020.
+
+**Decision.** Karim, 2026-12-22: "موافق على الإبلاغ والحظر، ضيفها كشرط قبل الرفع". Smallest version that meets both stores: report a message or a person (long press, a short reason), stored for staff review; block a person, which hides their messages from the blocker and stops direct messages between them; teachers and supervisors keep removing members. Release gate before store submission (OQ-072, F-004 T102).
+
+**Status.** Decided; not built. Release gate before store submission.
 
 ---
 

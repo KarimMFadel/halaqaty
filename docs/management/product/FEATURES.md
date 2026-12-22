@@ -6,6 +6,8 @@
 
 This is a **living document**. It tracks every feature from proposal through delivery, hosts design discussions, and captures open questions for the team.
 
+Acceptance criteria below describe scope, not progress. Feature status is the status in each feature heading; task status lives in `specs/*/tasks.md` (audit D-09, 2026-12-22).
+
 **Workflow Note**: Features marked `🟡 Approved` are ready for development using Spec-Kit. To start building:
 
 1. Run `/speckit.specify` in VS Code Copilot Chat for the feature
@@ -99,15 +101,15 @@ and final gate/review evidence; see the [validation report](../../../specs/001-a
 
 #### Acceptance Criteria
 
-- [ ] Email/password registration
-- [ ] Not built, outside the approved F-001 batch (OQ-059): email verification, Google Sign-In, Apple Sign-In (required by App Store policy once Google is offered on iOS), and avatar upload
-- [ ] Optional phone OTP verification for an existing email/social account; phone-only accounts are prohibited by OQ-001
-- [ ] Firebase Auth registration/sign-in and ID-token refresh in the Flutter client; backend-validated per-device sessions with 30-day inactivity expiry and current-device logout
-- [ ] User profile: display name, avatar (stored in MinIO), bio (optional), preferred language
-- [ ] Password reset via email (not built; OQ-059)
-- [ ] Account deletion after recent Firebase reauthentication: invalidate every backend session, remove the Firebase identity and non-retained personal profile data, and preserve authorized teaching history with display-name attribution. This batch serves accounts with no active teacher/supervisor role or owned active circle. Manager deletion waits for the circle transfer-or-archive flow (OQ-006) and F-008 member notifications.
-- [ ] Account deactivation without a time limit, and 30 days to undo a deletion before personal data, the person's messages, and their name are erased, unless a teacher chooses to leave their name for the isnad (OQ-056). Includes circle transfer or archiving for owners (OQ-006). Planned as Phases 9–14 of [F-001](../../../specs/001-auth-roles-profile/tasks.md), under ADR-035; not built yet
-- [ ] Device token registration for FCM push notifications
+- Email/password registration
+- Not built, outside the approved F-001 batch (OQ-059): email verification, Google Sign-In, Apple Sign-In (required by App Store policy once Google is offered on iOS), and avatar upload
+- Optional phone OTP verification for an existing email/social account; phone-only accounts are prohibited by OQ-001
+- Firebase Auth registration/sign-in and ID-token refresh in the Flutter client; backend-validated per-device sessions with 30-day inactivity expiry and current-device logout
+- User profile: display name, avatar (stored in MinIO), bio (optional), preferred language
+- Password reset via email (not built; OQ-059)
+- Account deletion after recent Firebase reauthentication: invalidate every backend session, remove the Firebase identity and non-retained personal profile data, and preserve authorized teaching history with display-name attribution. This batch serves accounts with no active teacher/supervisor role or owned active circle. Manager deletion waits for the circle transfer-or-archive flow (OQ-006) and F-008 member notifications.
+- Account deactivation without a time limit, and 30 days to undo a deletion before personal data, the person's messages, and their name are erased, unless a teacher chooses to leave their name for the isnad (OQ-056). Includes circle transfer or archiving for owners (OQ-006). Planned as Phases 9–14 of [F-001](../../../specs/001-auth-roles-profile/tasks.md), under ADR-035; not built yet
+- Device token registration for FCM push notifications
 
 
 
@@ -138,21 +140,21 @@ retention review task T078 remains open in the [F-002 task record](../../../spec
 
 #### Acceptance Criteria
 
-- [ ] Create circle: name (required, max 100 chars), description (optional, max 500 chars), circle rules (optional, max 1000 chars), max capacity (at most **30 students**; approved 2026-12-20, code still uses default 50 and max 200)
-- [ ] Auto-generate a unique invite code on creation: `HLQ-` followed by 12 characters
-- [ ] Shareable deep link: `halaqaty.app/join/{code}`
-- [ ] In an active circle, teachers and supervisors can invite a person as teacher or student; students can invite a person as student only
-- [ ] The selected role is bound to the invitation and cannot be changed during acceptance
-- [ ] Invite code can be regenerated (old code invalidated) by teacher
-- [ ] A user can be in up to **10 circles** (approved 2026-12-20; code still uses 5)
-- [ ] Every member can leave a circle; the last teacher first needs an accepted replacement teacher, or archives the circle; history is kept (OQ-067; not built yet)
-- [ ] Teacher or supervisor can assign the Supervisor role to another circle member at any time (before session, during session, after session)
-- [ ] A teacher or another supervisor can revoke the Supervisor role at any time
-- [ ] Circle privacy: **Public** (discoverable in explore/search) vs **Private** (invite-only)
-- [ ] Circle settings: language and gender specification (male/female/mixed/unspecified); this describes the circle's student audience and does not restrict the teacher's gender
-- [ ] Teacher can archive a circle (preserves all history, prevents new activity)
-- [ ] Teacher can retire a circle by archiving it (with confirmation; history is retained and hard deletion is prohibited)
-- [ ] Circle member list shows all members with roles, visible to all members
+- Create circle: name (required, max 100 chars), description (optional, max 500 chars), circle rules (optional, max 1000 chars), max capacity (at most **30 students**; approved 2026-12-20, code still uses default 50 and max 200)
+- Auto-generate a unique invite code on creation: `HLQ-` followed by 12 characters
+- Shareable deep link: `halaqaty.app/join/{code}`
+- In an active circle, teachers and supervisors can invite a person as teacher or student; students can invite a person as student only
+- The selected role is bound to the invitation and cannot be changed during acceptance
+- Invite code can be regenerated (old code invalidated) by teacher
+- A user can be in up to **10 circles** (approved 2026-12-20; code still uses 5)
+- Every member can leave a circle; the last teacher first needs an accepted replacement teacher, or archives the circle; history is kept (OQ-067; not built yet)
+- Teacher or supervisor can assign the Supervisor role to another circle member at any time (before session, during session, after session)
+- A teacher or another supervisor can revoke the Supervisor role at any time
+- Circle privacy: **Public** (discoverable in explore/search) vs **Private** (invite-only)
+- Circle settings: language and gender specification (male/female/mixed/unspecified); this describes the circle's student audience and does not restrict the teacher's gender
+- Teacher can archive a circle (preserves all history, prevents new activity)
+- Teacher can retire a circle by archiving it (with confirmation; history is retained and hard deletion is prohibited)
+- Circle member list shows all members with roles, visible to all members
 
 
 
@@ -235,21 +237,21 @@ The following **5-grade scale** applies to all recitation entries. This is the c
 
 #### Acceptance Criteria
 
-- [ ] Queue visible to all session participants in real-time via WebSocket
-- [ ] Minimum 3 ordering modes: join order, teacher manual, supervisor manual
-- [ ] Per-round metadata: Surah name, from Ayah, to Ayah, round type
-- [ ] Queue can be reset unlimited times per session
-- [ ] When student's turn starts: in-app and push notification sent immediately
-- [ ] Teacher or supervisor can mute a participant or everyone, independently of queue turns; only the participant can open their own microphone
-- [ ] Grading requirement remains configurable per round, with the circle policy as its default
-- [ ] Queue turns never grant, revoke, or mute student audio; students may speak throughout an authorized session (OQ-054, ADR-020)
-- [ ] Teacher notes field per grading entry (free text, max 500 chars)
-- [ ] Full session log persisted after session ends
-- [ ] Queue handles students who join late using the session policy; default is append to the active round
-- [ ] Queue handles network disconnections gracefully (state preserved server-side)
-- [ ] Student can request a temporary opt-out for the current turn; default requires teacher/supervisor approval and a session may enable automatic approval
-- [ ] Teachers/supervisors can change the session's closed queue-policy settings prospectively, with defaults and audit history
-- [ ] Queue processing and cleanup never block an authorized or automatic F-005 session end
+- Queue visible to all session participants in real-time via WebSocket
+- Minimum 3 ordering modes: join order, teacher manual, supervisor manual
+- Per-round metadata: Surah name, from Ayah, to Ayah, round type
+- Queue can be reset unlimited times per session
+- When student's turn starts: in-app and push notification sent immediately
+- Teacher or supervisor can mute a participant or everyone, independently of queue turns; only the participant can open their own microphone
+- Grading requirement remains configurable per round, with the circle policy as its default
+- Queue turns never grant, revoke, or mute student audio; students may speak throughout an authorized session (OQ-054, ADR-020)
+- Teacher notes field per grading entry (free text, max 500 chars)
+- Full session log persisted after session ends
+- Queue handles students who join late using the session policy; default is append to the active round
+- Queue handles network disconnections gracefully (state preserved server-side)
+- Student can request a temporary opt-out for the current turn; default requires teacher/supervisor approval and a session may enable automatic approval
+- Teachers/supervisors can change the session's closed queue-policy settings prospectively, with defaults and audit history
+- Queue processing and cleanup never block an authorized or automatic F-005 session end
 
 
 
@@ -295,20 +297,20 @@ closed in the [F-004 task record](../../../specs/004-real-time-chat/tasks.md).
 
 #### Acceptance Criteria
 
-- [ ] Group chat: one per circle, all members can participate
-- [ ] Direct messages: teacher ↔ student (one-on-one); supervisor ↔ student
-- [ ] **Voice messages** — record in-app, send, visualize waveform, playback; stored in MinIO
-- [ ] Image attachments: JPEG, PNG; max 5MB per image
-- [ ] File attachments: PDF only (for Mushaf pages, exercises); max 10MB
-- [ ] Message delivery status: sent ✓ / delivered ✓✓ / read ✓✓ (blue)
-- [ ] The sender can tap their own message to see who read it and when (OQ-068; app screen not built yet)
-- [ ] Typing indicators ("Ali is typing...")
-- [ ] Full-text message search within a circle's chat history
-- [ ] Pin messages: teacher/supervisor only; max 5 pinned per circle; pinned bar shown above chat
-- [ ] Reply to specific message (shows quoted preview)
-- [ ] Delete own messages within 10 minutes; teachers can delete any message
-- [ ] WebSocket delivery when app is open; F-008 owns all background/closed-state notifications and FCM delivery
-- [ ] Offline mode: messages queued locally and sent when connection restored
+- Group chat: one per circle, all members can participate
+- Direct messages: teacher ↔ student (one-on-one); supervisor ↔ student
+- **Voice messages** — record in-app, send, visualize waveform, playback; stored in MinIO
+- Image attachments: JPEG, PNG; max 5MB per image
+- File attachments: PDF only (for Mushaf pages, exercises); max 10MB
+- Message delivery status: sent ✓ / delivered ✓✓ / read ✓✓ (blue)
+- The sender can tap their own message to see who read it and when (OQ-068; app screen not built yet)
+- Typing indicators ("Ali is typing...")
+- Full-text message search within a circle's chat history
+- Pin messages: teacher/supervisor only; max 5 pinned per circle; pinned bar shown above chat
+- Reply to specific message (shows quoted preview)
+- Delete own messages within 10 minutes; teachers can delete any message
+- WebSocket delivery when app is open; F-008 owns all background/closed-state notifications and FCM delivery
+- Offline mode: messages queued locally and sent when connection restored
 
 > **F-005 transport dependency:** F-005 establishes the shared authenticated
 > realtime ticket and topic-authorization transport. F-004 reuses it for
@@ -422,21 +424,21 @@ Step 5: Media Routing
 
 #### Acceptance Criteria
 
-- [ ] Flutter package: `livekit_client` (official) integrated
-- [ ] Token generation exclusively on Go backend (never client-side)
-- [ ] Audio-only in MVP (no video toggle in app)
-- [ ] Maximum session duration is 4 hours; a session empty for 5 minutes ends automatically (Karim, 2026-12-19)
-- [ ] The last present teacher or supervisor who leaves chooses to end for everyone or leave only, and sees how many students are present (Karim, 2026-12-19)
-- [ ] Teacher and supervisor controls: start/end, mute all, mute any participant, remove participant, lock/unlock room (no new joiners); F-003 queue actions never change publishing permission
-- [ ] Everyone enters with the microphone off and controls their own microphone; teachers and supervisors can mute but never unmute another person (Karim, 2026-12-19; delivered by F-007)
-- [ ] A teacher or supervisor can ask a participant to speak; only that participant sees the prompt and only they can open their microphone (Karim, 2026-12-19; delivered by F-007)
-- [ ] Hand raise: any active participant taps 🤚 → appears in moderator UI as standalone F-005 session state; F-003 may consume it later without changing F-005 ownership
-- [ ] Screen sharing is deferred to post-MVP (same feature-flag family as video)
-- [ ] Session recording is disabled in MVP and deferred until a privacy consent/retention framework is approved
-- [ ] Audio: Opus 48kbps+, noise suppression OFF, auto-gain OFF
-- [ ] Maximum 50 participants (scalable with server resources)
-- [ ] Graceful reconnection on network drop (LiveKit SDK handles this)
-- [ ] `session.started` contains notification metadata only; each teacher/student receives their own `MediaConnection` exclusively through authorized start/join REST
+- Flutter package: `livekit_client` (official) integrated
+- Token generation exclusively on Go backend (never client-side)
+- Audio-only in MVP (no video toggle in app)
+- Maximum session duration is 4 hours; a session empty for 5 minutes ends automatically (Karim, 2026-12-19)
+- The last present teacher or supervisor who leaves chooses to end for everyone or leave only, and sees how many students are present (Karim, 2026-12-19)
+- Teacher and supervisor controls: start/end, mute all, mute any participant, remove participant, lock/unlock room (no new joiners); F-003 queue actions never change publishing permission
+- Everyone enters with the microphone off and controls their own microphone; teachers and supervisors can mute but never unmute another person (Karim, 2026-12-19; delivered by F-007)
+- A teacher or supervisor can ask a participant to speak; only that participant sees the prompt and only they can open their microphone (Karim, 2026-12-19; delivered by F-007)
+- Hand raise: any active participant taps 🤚 → appears in moderator UI as standalone F-005 session state; F-003 may consume it later without changing F-005 ownership
+- Screen sharing is deferred to post-MVP (same feature-flag family as video)
+- Session recording is disabled in MVP and deferred until a privacy consent/retention framework is approved
+- Audio: Opus 48kbps+, noise suppression OFF, auto-gain OFF
+- Maximum 50 participants (scalable with server resources)
+- Graceful reconnection on network drop (LiveKit SDK handles this)
+- `session.started` contains notification metadata only; each teacher/student receives their own `MediaConnection` exclusively through authorized start/join REST
 
 > **F-006 attendance dependency:** F-005 persists live presence and standalone
 > hand state in `session_participant_presence`; it does not classify attendance.
@@ -474,14 +476,14 @@ exceptions are not represented as passed verification.
 
 #### Acceptance Criteria
 
-- [ ] Multiple recurring entries per circle: selected weekdays on weekly/biweekly patterns, positive whole-number day/week intervals, or explicitly selected dates; local start/end time, IANA planning timezone, and optional inclusive local end date
-- [ ] A circle can have multiple schedule entries (e.g., Sun + Wed)
-- [ ] Push notifications: configurable reminder intervals (1hr, 30min, 15min, 5min before session)
-- [ ] Attendance policy consumes F-005 `session_participant_presence` facts; it classifies attendance rather than treating a join as an automatic final status
-- [ ] Manual override: teacher or supervisor can mark Present / Late / Absent / Excused for any student (supervisor access approved 2026-12-19)
-- [ ] Unified calendar: students in multiple circles see all sessions in one color-coded calendar view
-- [ ] Overlap detection: warn the acting teacher or supervisor about same- or cross-circle commitments without blocking their choice; show eligible students their own calendar overlap warnings without restricting participation
-- [ ] Planned-session lifecycle: F-005 `scheduled → active → ended` appears as Scheduled → Live → Completed; an authorized manager may separately cancel an unstarted planned occurrence. Cancelled occurrences cannot start or generate attendance; completed history remains intact
+- Multiple recurring entries per circle: selected weekdays on weekly/biweekly patterns, positive whole-number day/week intervals, or explicitly selected dates; local start/end time, IANA planning timezone, and optional inclusive local end date
+- A circle can have multiple schedule entries (e.g., Sun + Wed)
+- Push notifications: configurable reminder intervals (1hr, 30min, 15min, 5min before session)
+- Attendance policy consumes F-005 `session_participant_presence` facts; it classifies attendance rather than treating a join as an automatic final status
+- Manual override: teacher or supervisor can mark Present / Late / Absent / Excused for any student (supervisor access approved 2026-12-19)
+- Unified calendar: students in multiple circles see all sessions in one color-coded calendar view
+- Overlap detection: warn the acting teacher or supervisor about same- or cross-circle commitments without blocking their choice; show eligible students their own calendar overlap warnings without restricting participation
+- Planned-session lifecycle: F-005 `scheduled → active → ended` appears as Scheduled → Live → Completed; an authorized manager may separately cancel an unstarted planned occurrence. Cancelled occurrences cannot start or generate attendance; completed history remains intact
 
 #### Circle Lifecycle State Machine
 
@@ -555,41 +557,41 @@ Owns student session history, recitation history, the Quran Map, progress summar
 #### Acceptance Criteria
 
 **Data Layer**
-- [ ] **AC-001** `memorization_progress` auto-created on every `recitation_queue_entries` transition to `completed` (in the F-003 atomic completion transaction)
-- [ ] **AC-002** Only `completed` turns generate a progress record — `skipped` and `opted_out` do NOT
-- [ ] **AC-003** `memorization_progress` stores: `student_id`, `circle_id`, `session_id`, `queue_entry_id`, `surah_id` (FK), `from_ayah`, `to_ayah`, `type` (including `test`), `grade` (nullable), `notes`, `date`; `test` remains practice history but is excluded from Quran-map status derivation
-- [ ] **AC-004** Quran Map and statistics read live data, so a completed turn, allowed correction, or assessment appears on the next read (proposed in ADR-029; replaces the materialized view)
-- [ ] **AC-005** Grade enum updated to 5 values: `excellent / good / acceptable / needs_review / repeat` across all tables and the OpenAPI contract
+- **AC-001** `memorization_progress` auto-created on every `recitation_queue_entries` transition to `completed` (in the F-003 atomic completion transaction)
+- **AC-002** Only `completed` turns generate a progress record — `skipped` and `opted_out` do NOT
+- **AC-003** `memorization_progress` stores: `student_id`, `circle_id`, `session_id`, `queue_entry_id`, `surah_id` (FK), `from_ayah`, `to_ayah`, `type` (including `test`), `grade` (nullable), `notes`, `date`; `test` remains practice history but is excluded from Quran-map status derivation
+- **AC-004** Quran Map and statistics read live data, so a completed turn, allowed correction, or assessment appears on the next read (proposed in ADR-029; replaces the materialized view)
+- **AC-005** Grade enum updated to 5 values: `excellent / good / acceptable / needs_review / repeat` across all tables and the OpenAPI contract
 
 **Student APIs**
-- [ ] **AC-006** `GET /students/me/circles/history` — paginated list of all circles with sessions_attended, sessions_practiced, last_session_date
-- [ ] **AC-007** `GET /students/me/progress` — 114-surah Quran Map (global, merged across all circles; most recent update wins for cross-circle status, subject to teacher assessments)
-- [ ] **AC-008** `GET /students/me/progress?circle_id=X` — same map scoped to one circle (live query, not mat-view)
-- [ ] **AC-009** `GET /students/me/sessions/history` — paginated session timeline with `attended` + `practiced` flags, completed turns with Ayah ranges and grades
-- [ ] **AC-010** `GET /students/me/progress/stats` — Ayahs recited per week/month, attendance %, practice %, keyed by time bucket
-- [ ] **AC-011** All student endpoints support `?circle_id=` filter; global (no filter) returns cross-circle aggregate
-- [ ] **AC-012** Student cannot access another student's progress — 403 Forbidden
+- **AC-006** `GET /students/me/circles/history` — paginated list of all circles with sessions_attended, sessions_practiced, last_session_date
+- **AC-007** `GET /students/me/progress` — 114-surah Quran Map (global, merged across all circles; most recent update wins for cross-circle status, subject to teacher assessments)
+- **AC-008** `GET /students/me/progress?circle_id=X` — same map scoped to one circle (live query, not mat-view)
+- **AC-009** `GET /students/me/sessions/history` — paginated session timeline with `attended` + `practiced` flags, completed turns with Ayah ranges and grades
+- **AC-010** `GET /students/me/progress/stats` — Ayahs recited per week/month, attendance %, practice %, keyed by time bucket
+- **AC-011** All student endpoints support `?circle_id=` filter; global (no filter) returns cross-circle aggregate
+- **AC-012** Student cannot access another student's progress — 403 Forbidden
 
 **Teacher APIs**
-- [ ] **AC-013** `GET /circles/{id}/progress` — all students summary: attendance %, practice %, last practiced date, 🚩 teacher support flag at ≥7 under the per-circle rule above
-- [ ] **AC-014** `GET /circles/{id}/progress/{userId}` — full student profile. Current teachers also get the cross-circle Surah map and recitation log; current supervisors get this circle only; former teachers and supervisors get this circle until they left
-- [ ] **AC-015** `GET /circles/{id}/surah-insights` — Surahs ranked by weak grade frequency (last 30 days), with student count per Surah
-- [ ] **AC-016** Teacher and supervisor access, current and former, follows the circle access rule above
+- **AC-013** `GET /circles/{id}/progress` — all students summary: attendance %, practice %, last practiced date, 🚩 teacher support flag at ≥7 under the per-circle rule above
+- **AC-014** `GET /circles/{id}/progress/{userId}` — full student profile. Current teachers also get the cross-circle Surah map and recitation log; current supervisors get this circle only; former teachers and supervisors get this circle until they left
+- **AC-015** `GET /circles/{id}/surah-insights` — Surahs ranked by weak grade frequency (last 30 days), with student count per Surah
+- **AC-016** Teacher and supervisor access, current and former, follows the circle access rule above
 
 **Mobile UI**
-- [ ] **AC-017** Student "My Progress" section: 4 tabs — Attendance History / Quran Map / Recitation Log / Stats
-- [ ] **AC-018** Attendance History: each session row shows distinct label `تلا / راجع` (practiced) vs `حضر فقط` (attended only) vs `غائب` (absent) — with icon, not color-only
-- [ ] **AC-019** Quran Map: scrollable RTL grid of 114 tiles; each tile shows Surah number, Arabic name, coverage %, color badge
-- [ ] **AC-020** Long Surahs (e.g., Al-Baqarah): Surah detail shows a segment bar with each recited range highlighted
-- [ ] **AC-021** `memorized_stale` Surahs show ⚠️ badge — tapping it shows "Last revised X days ago"
-- [ ] **AC-022** Teacher student list: 🚩 support flag visible on rows at ≥7 under the per-circle rule above; flag tooltip explains in Arabic, with no penalty
-- [ ] **AC-023** All screens RTL-correct; all labels in Arabic (F-012 i18n strings)
+- **AC-017** Student "My Progress" section: 4 tabs — Attendance History / Quran Map / Recitation Log / Stats
+- **AC-018** Attendance History: each session row shows distinct label `تلا / راجع` (practiced) vs `حضر فقط` (attended only) vs `غائب` (absent) — with icon, not color-only
+- **AC-019** Quran Map: scrollable RTL grid of 114 tiles; each tile shows Surah number, Arabic name, coverage %, color badge
+- **AC-020** Long Surahs (e.g., Al-Baqarah): Surah detail shows a segment bar with each recited range highlighted
+- **AC-021** `memorized_stale` Surahs show ⚠️ badge — tapping it shows "Last revised X days ago"
+- **AC-022** Teacher student list: 🚩 support flag visible on rows at ≥7 under the per-circle rule above; flag tooltip explains in Arabic, with no penalty
+- **AC-023** All screens RTL-correct; all labels in Arabic (F-012 i18n strings)
 
 **Quality Gates**
-- [ ] **AC-024** All new API endpoints documented in `openapi.yaml` with request params, response schemas, error codes
-- [ ] **AC-025** Unit tests: surah status derivation (all grade × type combinations), coverage % calculation, "practiced" flag JOIN logic
-- [ ] **AC-026** Integration tests: RBAC (student isolation, teacher cross-circle access), pagination cursor correctness
-- [ ] **AC-027** Query performance: all endpoints ≤500ms for a student with 500 memorization records (`EXPLAIN ANALYZE` verified)
+- **AC-024** All new API endpoints documented in `openapi.yaml` with request params, response schemas, error codes
+- **AC-025** Unit tests: surah status derivation (all grade × type combinations), coverage % calculation, "practiced" flag JOIN logic
+- **AC-026** Integration tests: RBAC (student isolation, teacher cross-circle access), pagination cursor correctness
+- **AC-027** Query performance: all endpoints ≤500ms for a student with 500 memorization records (`EXPLAIN ANALYZE` verified)
 
 #### New DB Objects (Summary)
 
@@ -670,14 +672,14 @@ Approved by Karim on 2026-09-30. Owns foreground notification history/preference
 
 #### Acceptance Criteria
 
-- [ ] FCM integration for background/closed state
-- [ ] WebSocket-based in-app notification bell for foreground state
-- [ ] Configurable types default ON; turning one OFF mutes F-008 push and foreground alerts while retaining history/unread; always-on types cannot be disabled
-- [ ] Quiet hours default to 10pm–7am in the profile IANA timezone; quiet hours suppress push/sound but retain in-app history and unread state
-- [ ] Notification history shows the last 30 days; opening one notice marks only that item read, while opening the list does not
-- [ ] Unread count is server-authoritative in the app; native app-icon badges synchronize where supported and enabled
-- [ ] FCM registration supports Android, iOS, and web tokens; authenticated logout/account switch detaches only the current device token before local sign-out, and raw tokens are never returned or logged
-- [ ] Manager-deletion notices are durably written with circle archival/account closure, bypass ordinary archive preference, and remain subject to quiet hours
+- FCM integration for background/closed state
+- WebSocket-based in-app notification bell for foreground state
+- Configurable types default ON; turning one OFF mutes F-008 push and foreground alerts while retaining history/unread; always-on types cannot be disabled
+- Quiet hours default to 10pm–7am in the profile IANA timezone; quiet hours suppress push/sound but retain in-app history and unread state
+- Notification history shows the last 30 days; opening one notice marks only that item read, while opening the list does not
+- Unread count is server-authoritative in the app; native app-icon badges synchronize where supported and enabled
+- FCM registration supports Android, iOS, and web tokens; authenticated logout/account switch detaches only the current device token before local sign-out, and raw tokens are never returned or logged
+- Manager-deletion notices are durably written with circle archival/account closure, bypass ordinary archive preference, and remain subject to quiet hours
 
 ---
 
@@ -691,10 +693,10 @@ Integrated Quran text (Uthmani script) with Ayah-level interaction tied to memor
 
 #### Acceptance Criteria
 
-- [ ] Full Quran text (Uthmani script) displayed page-by-page
-- [ ] Tap any Ayah to link to memorization records
-- [ ] Highlight memorized portions visually
-- [ ] Teacher can share specific Mushaf pages during sessions (screen share)
+- Full Quran text (Uthmani script) displayed page-by-page
+- Tap any Ayah to link to memorization records
+- Highlight memorized portions visually
+- Teacher can share specific Mushaf pages during sessions (screen share)
 
 
 
@@ -714,10 +716,10 @@ Owns role-based dashboard navigation and the teacher overview shell. Student his
 
 #### Acceptance Criteria
 
-- [ ] Student dashboard shell with tab/section navigation to F-007 progress views
-- [ ] Teacher dashboard shows all students taught by that teacher with summary metrics (feeds from F-007 `GET /circles/{id}/progress`)
-- [ ] Circle dashboard shows per-circle progress, attendance, and queue history
-- [ ] No parent-linked account management in MVP scope
+- Student dashboard shell with tab/section navigation to F-007 progress views
+- Teacher dashboard shows all students taught by that teacher with summary metrics (feeds from F-007 `GET /circles/{id}/progress`)
+- Circle dashboard shows per-circle progress, attendance, and queue history
+- No parent-linked account management in MVP scope
 
 ---
 
@@ -731,10 +733,10 @@ Comprehensive reporting for teachers and students, with PDF export capability.
 
 #### Acceptance Criteria
 
-- [ ] Teacher: per-student report covering attendance %, grades distribution, memorization progress
-- [ ] Student: self-view of own report
-- [ ] PDF export for sharing with students or institutions
-- [ ] Charts: line graphs, heatmaps, Quran completion wheels
+- Teacher: per-student report covering attendance %, grades distribution, memorization progress
+- Student: self-view of own report
+- PDF export for sharing with students or institutions
+- Charts: line graphs, heatmaps, Quran completion wheels
 
 #### Report Types
 
@@ -763,10 +765,10 @@ Comprehensive reporting for teachers and students, with PDF export capability.
 
 #### Acceptance Criteria
 
-- [ ] Full RTL layout support for Arabic and Urdu
-- [ ] Locale-aware date/time formatting
-- [ ] Locale-aware number formatting (Eastern Arabic numerals option)
-- [ ] Language preference saved per user account
+- Full RTL layout support for Arabic and Urdu
+- Locale-aware date/time formatting
+- Locale-aware number formatting (Eastern Arabic numerals option)
+- Language preference saved per user account
 
 ---
 
@@ -778,12 +780,12 @@ Comprehensive reporting for teachers and students, with PDF export capability.
 
 #### Acceptance Criteria
 
-- [ ] Integration with post-MVP recording (when available)
-- [ ] AI-powered tajweed error detection with timestamp references
-- [ ] Grade suggestion for teacher (teacher can override)
-- [ ] Error report with makhraj, madd, tanwin, noon sakinah, waqf analysis
-- [ ] Grade suggestion to assist teacher, not replace teacher's grading
-- [ ] Support for different recitation schools (Qira'at)
+- Integration with post-MVP recording (when available)
+- AI-powered tajweed error detection with timestamp references
+- Grade suggestion for teacher (teacher can override)
+- Error report with makhraj, madd, tanwin, noon sakinah, waqf analysis
+- Grade suggestion to assist teacher, not replace teacher's grading
+- Support for different recitation schools (Qira'at)
 
 #### Description
 
@@ -817,9 +819,9 @@ Personalized memorization schedule based on student's historical pace.
 
 #### Acceptance Criteria
 
-- [ ] Analyze student's historical pace (Ayahs memorized per week)
-- [ ] Suggest a personalized memorization plan to complete a target (e.g., 1 Juz in 3 months)
-- [ ] Adaptive: adjust plan based on actual performance
+- Analyze student's historical pace (Ayahs memorized per week)
+- Suggest a personalized memorization plan to complete a target (e.g., 1 Juz in 3 months)
+- Adaptive: adjust plan based on actual performance
 
 #### Algorithm (Conceptual)
 
@@ -840,9 +842,9 @@ Digitally-signed completion certificates for Juz, Khatm al-Quran, or custom mile
 
 #### Acceptance Criteria
 
-- [ ] Teacher awards certificate upon completion of Juz, full Quran (Khatm), or milestone
-- [ ] Digitally signed certificate with QR code for verification
-- [ ] Shareable as PDF or image
+- Teacher awards certificate upon completion of Juz, full Quran (Khatm), or milestone
+- Digitally signed certificate with QR code for verification
+- Shareable as PDF or image
 
 #### Certificate Types
 
@@ -868,10 +870,10 @@ Flutter Desktop builds providing a native experience for teachers who prefer des
 
 #### Acceptance Criteria
 
-- [ ] Flutter Desktop builds for Windows, macOS, Linux
-- [ ] Targeted at teachers who prefer desktop for session management
-- [ ] Optimized for performance on desktop
-- [ ] Full feature parity with mobile apps
+- Flutter Desktop builds for Windows, macOS, Linux
+- Targeted at teachers who prefer desktop for session management
+- Optimized for performance on desktop
+- Full feature parity with mobile apps
 
 **Platforms:** Windows, macOS, Linux
 
@@ -921,11 +923,11 @@ Keep secure file attachments and live audio independent of the currently selecte
 
 #### Acceptance Criteria
 
-- [X] Chat attachments preserve upload, renewable access, deletion, and recovery behavior through a replaceable storage integration.
-- [X] Live audio preserves connection, microphone, moderation, and recovery behavior through the existing replaceable media integration.
-- [X] Provider-specific dependencies remain confined to their integrations; application contracts and mobile screens remain provider-neutral.
-- [X] Deployment configuration retains the current enable/disable behavior and fails safely when incomplete.
-- [X] Current providers remain MinIO and LiveKit; replacement vendors and live switching require a separately approved feature.
+- Chat attachments preserve upload, renewable access, deletion, and recovery behavior through a replaceable storage integration.
+- Live audio preserves connection, microphone, moderation, and recovery behavior through the existing replaceable media integration.
+- Provider-specific dependencies remain confined to their integrations; application contracts and mobile screens remain provider-neutral.
+- Deployment configuration retains the current enable/disable behavior and fails safely when incomplete.
+- Current providers remain MinIO and LiveKit; replacement vendors and live switching require a separately approved feature.
 
 **Approval:** Karim approved the reviewed scope and requested recording and execution on 2026-09-16 after F-004 completion. Follow Spec-Kit for specification, planning, tasks, and analysis; use Superpowers for test-first implementation, review, and current verification evidence.
 

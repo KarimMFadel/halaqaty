@@ -5,6 +5,8 @@
 **Deciders:** Karim (product owner; schema/deletion policy delegated to Architect)
 
 > **Current table names:** `firebase_devices` is now `device_tokens`, and `firebase_auth_sessions` is now `user_sessions`. The rule is unchanged.
+>
+> **Update 2026-12-22:** Migrations match the rule. `memorization_progress` (`student_id`, `circle_id`, `session_id`, `queue_entry_id`, `surah_id`) and the later history tables `recitation_queue_entries`, `surah_assessments`, and `attendance_excuse_requests` use plain FKs (`NO ACTION`). `ON DELETE CASCADE` on `users(id)` exists only on user-owned rows: `profiles`, `user_sessions`, `device_tokens`, `notifications`, `notification_preferences`, and `circle_members.user_id` (all in migrations `000010`, `000021`). `notification_device_attempts` cascades from `notifications` and `device_tokens`. Account closure (ADR-035, migration `000030`) is by tombstone and erasure, so these cascades only fire on a hard `DELETE FROM users`.
 
 ## Context
 

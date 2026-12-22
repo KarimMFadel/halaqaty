@@ -45,7 +45,7 @@ The `store-compliance` role owns it (brief: `.github/agents/store-compliance.age
 | SP-008 | Privacy policy | Open | Required by both stores before submission; can now be written |
 | SP-009 | Kept teacher name (isnad) | Decided 2026-12-22 | Kept only on explicit choice, disclosed, removable on request (OQ-071) |
 | SP-010 | Children: Families, Kids Category, age rating | Decided 2026-12-22 | 13 and over for now; sign-up asks the date of birth, checked to the day, and keeps only the year (OQ-069) |
-| SP-011 | Any member shares a link that joins at once | Open | Build join approval (F-002 T099, ADR-039) before store submission |
+| SP-011 | Any member shares a link that joins at once | Closed | Join approval built (F-002 T099, ADR-039); each circle may require it |
 
 ---
 
@@ -258,7 +258,7 @@ The `store-compliance` role owns it (brief: `.github/agents/store-compliance.age
 
 **Recommendation.** Treat F-002 T099 (join approval, ADR-039) as a release gate: build it before store submission, so a teacher can require approval in circles with younger students.
 
-**Status.** Open. Release gate before store submission; T099 waits to be built.
+**Status.** Closed 2026-12-22. F-002 T099 built join approval (ADR-039): a teacher or supervisor can switch any circle to approval, and then nobody joins from discovery or the link until a current teacher or supervisor accepts them. New circles stay open by default; the teacher chooses.
 
 ---
 

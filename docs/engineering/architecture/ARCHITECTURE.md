@@ -626,6 +626,7 @@ erDiagram
         varchar invite_code UK
         int max_capacity
         bool is_private
+        varchar join_policy
         varchar gender_restriction
         varchar grading_policy
         bool is_archived
@@ -907,6 +908,16 @@ erDiagram
         timestamptz created_at
         timestamptz resolved_at
     }
+    circle_join_requests {
+        uuid id PK
+        uuid circle_id FK
+        uuid requester_user_id FK
+        varchar source
+        varchar state
+        timestamptz created_at
+        timestamptz resolved_at
+        uuid resolved_by_user_id FK
+    }
     recitation_queue_preorder {
         uuid queue_id PK,FK
         uuid student_id PK,FK
@@ -1030,6 +1041,8 @@ erDiagram
     quran_surahs ||--o{ recitation_queue : "referenced by"
     circles ||--o{ circle_invitations : "has invitations"
     users ||--o{ circle_invitations : "is invited"
+    circles ||--o{ circle_join_requests : "has join requests"
+    users ||--o{ circle_join_requests : "asks to join"
     recitation_queue ||--o{ recitation_queue_preorder : "has preorder"
     recitation_queue_entries ||--o{ queue_opt_out_requests : "has opt-out requests"
     sessions ||--o{ queue_event_outbox : "projects queue events"
@@ -1056,6 +1069,22 @@ resolved time agree. Invitations have no expiry. Creation/replacement, revocatio
 and acceptance serialize with membership mutations and enforce the checks and
 notification transaction boundary in ADR-010. Migration `000022` adds the table;
 its down migration refuses to discard invitation history.
+
+#### `circle_join_requests` (F-002 T099; migration `000038`)
+
+[ADR-039](adr/ADR-039-circle-join-requests.md) adds a request to join a circle
+whose `circles.join_policy` is `approval`: UUID `id`, `circle_id`,
+`requester_user_id`, `source` (`discovery` or `link`), `state` (`pending`,
+`accepted`, `declined`, `cancelled`), `created_at`, and nullable `resolved_at`
+and `resolved_by_user_id` (null when the system or the requester ended it).
+A partial unique index allows one pending request per circle and person; partial
+indexes serve the staff list, the requester's list and the 24-hour wait after a
+decline. Accepting uses the join lock order (requester, circle, members) and
+checks capacity, the 10-circle limit and the profile again. Archiving the circle
+or closing the account cancels pending requests; erasure deletes the person's
+rows and clears them as the decider. Notices `circle_join_requested` (to staff,
+configurable) and `circle_join_resolved` (to the requester, always on) point at
+the circle.
 
 #### `users`
 | Column | Type | Constraints | Description |
@@ -1121,6 +1150,7 @@ Invalid/unregistered tokens are removed through the authenticated device-token o
 | invite_code | VARCHAR(20) | UNIQUE NOT NULL | Join code (e.g., HLQ-7X2K) |
 | max_capacity | INTEGER | DEFAULT 30 | Maximum student capacity (min 2, max 30; migration `000034` lowered larger values to 30 without removing members) |
 | is_private | BOOLEAN | DEFAULT FALSE | Whether circle requires invite to join |
+| join_policy | VARCHAR(20) | CHECK IN ('open','approval') NOT NULL DEFAULT 'open' | `approval`: joining waits for a teacher or supervisor ([ADR-039](adr/ADR-039-circle-join-requests.md); migration `000038`) |
 | gender_restriction | VARCHAR(20) | CHECK IN ('male','female','mixed','unspecified') DEFAULT 'unspecified' | Student-audience setting; independent of teacher gender |
 | language | VARCHAR(10) | DEFAULT 'ar' | Primary language |
 | grading_policy | VARCHAR(20) | CHECK IN ('required','optional') DEFAULT 'required' | Whether grading is required after each completed turn |

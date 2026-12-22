@@ -91,7 +91,7 @@ class _RoleInviteFlowApiClient extends CircleApiClient {
   }
 
   @override
-  Future<CircleResponse> joinCircleByInvite({
+  Future<CircleJoinOutcome> joinCircleByInvite({
     required String firebaseIdToken,
     required String sessionId,
     required String inviteCode,
@@ -111,7 +111,7 @@ class _RoleInviteFlowApiClient extends CircleApiClient {
         ),
       );
     }
-    return circle;
+    return CircleJoinOutcome.joined(circle);
   }
 }
 

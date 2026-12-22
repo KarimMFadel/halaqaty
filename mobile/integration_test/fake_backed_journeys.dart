@@ -12,6 +12,7 @@ import 'chat_offline_recovery_test.dart' as chat_offline_recovery;
 import 'chat_presence_flow_test.dart' as chat_presence_flow;
 import 'circle_join_flow_test.dart' as circle_join_flow;
 import 'circle_membership_flow_test.dart' as circle_membership_flow;
+import 'circle_named_invitation_flow_test.dart' as circle_named_invitation_flow;
 import 'circle_retirement_flow_test.dart' as circle_retirement_flow;
 import 'circle_role_invite_flow_test.dart' as circle_role_invite_flow;
 import 'circle_transfer_flow_test.dart' as circle_transfer_flow;
@@ -32,6 +33,7 @@ const fakeBackedJourneys = <String, void Function()>{
   'circle_join_flow_test.dart': circle_join_flow.main,
   'circle_membership_flow_test.dart': circle_membership_flow.main,
   'circle_retirement_flow_test.dart': circle_retirement_flow.main,
+  'circle_named_invitation_flow_test.dart': circle_named_invitation_flow.main,
   'circle_role_invite_flow_test.dart': circle_role_invite_flow.main,
   'circle_transfer_flow_test.dart': circle_transfer_flow.main,
   'excuse_flow_test.dart': excuse_flow.main,

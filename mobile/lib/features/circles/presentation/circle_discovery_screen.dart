@@ -40,6 +40,7 @@ class _CircleDiscoveryScreenState extends ConsumerState<CircleDiscoveryScreen> {
       if (mounted) {
         final controller = ref.read(circleDiscoveryControllerProvider.notifier);
         await controller.loadMyCircles();
+        if (mounted) await controller.loadMyJoinRequests();
         if (mounted) await controller.discover();
       }
     });
@@ -206,6 +207,16 @@ class _CircleDiscoveryScreenState extends ConsumerState<CircleDiscoveryScreen> {
                 )
               else if (state.myCircles.isNotEmpty)
                 ...state.myCircles.map((circle) => _myCircleCard(circle, rtl)),
+              if (state.myJoinRequests.isNotEmpty) ...[
+                const SizedBox(height: 16),
+                Text(
+                  rtl ? 'طلبات الانضمام' : 'Join requests',
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+                const SizedBox(height: 8),
+                ...state.myJoinRequests
+                    .map((request) => _myJoinRequestCard(request, rtl)),
+              ],
             ],
           ),
         ),
@@ -242,6 +253,7 @@ class _CircleDiscoveryScreenState extends ConsumerState<CircleDiscoveryScreen> {
     ref.read(_publicJoinFailureProvider.notifier).state = null;
     final controller = ref.read(circleDiscoveryControllerProvider.notifier);
     await controller.loadMyCircles();
+    if (mounted) await controller.loadMyJoinRequests();
     if (mounted) await controller.discover();
   }
 
@@ -303,6 +315,32 @@ class _CircleDiscoveryScreenState extends ConsumerState<CircleDiscoveryScreen> {
     );
   }
 
+  Widget _myJoinRequestCard(JoinRequest request, bool rtl) {
+    return Card(
+      key: Key('myJoinRequest-${request.circleId}'),
+      child: ListTile(
+        leading: const HalaqatyBadge.icon(Icons.hourglass_top),
+        title: CircleNameText(name: request.circleName, maxLines: null),
+        subtitle: Text(joinRequestWaitingLabel(rtl)),
+        trailing: TextButton(
+          key: Key('cancelJoinRequest-${request.circleId}'),
+          onPressed: () => _cancelRequest(request, rtl),
+          child: Text(rtl ? 'سحب الطلب' : 'Withdraw'),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _cancelRequest(JoinRequest request, bool rtl) async {
+    final cancelled = await ref
+        .read(circleDiscoveryControllerProvider.notifier)
+        .cancelMyJoinRequest(request.circleId);
+    if (cancelled || !mounted) return;
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+      SnackBar(content: Text(circleMutationErrorLabel(rtl))),
+    );
+  }
+
   Widget _circleCard(
     CircleSummary circle,
     CircleDiscoveryState state,
@@ -347,18 +385,29 @@ class _CircleDiscoveryScreenState extends ConsumerState<CircleDiscoveryScreen> {
               ),
               Text(_genderText(circle.genderRestriction, rtl)),
               const SizedBox(height: 12),
-              FilledButton(
-                key: Key('joinCircle-${circle.id}'),
-                onPressed: state.joiningCircleId == null
-                    ? () => _confirmJoin(circle)
-                    : null,
-                child: state.joiningCircleId == circle.id
-                    ? const SizedBox.square(
-                        dimension: 20,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : Text(rtl ? 'انضمام' : 'Join'),
-              ),
+              if (state.myJoinRequests
+                  .any((request) => request.circleId == circle.id))
+                Text(
+                  joinRequestWaitingLabel(rtl),
+                  key: Key('joinRequestWaiting-${circle.id}'),
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.titleSmall,
+                )
+              else
+                FilledButton(
+                  key: Key('joinCircle-${circle.id}'),
+                  onPressed: state.joiningCircleId == null
+                      ? () => _confirmJoin(circle)
+                      : null,
+                  child: state.joiningCircleId == circle.id
+                      ? const SizedBox.square(
+                          dimension: 20,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : Text(circle.joinPolicy == joinPolicyApproval
+                          ? askToJoinLabel(rtl)
+                          : (rtl ? 'انضمام' : 'Join')),
+                ),
             ],
           ),
         ),
@@ -381,9 +430,13 @@ class _CircleDiscoveryScreenState extends ConsumerState<CircleDiscoveryScreen> {
       builder: (context) => AlertDialog(
         title: Text(rtl ? 'تأكيد الانضمام' : 'Confirm joining'),
         content: Text(
-          rtl
-              ? 'هل تريد الانضمام إلى ${circle.name}؟'
-              : 'Do you want to join ${circle.name}?',
+          circle.joinPolicy == joinPolicyApproval
+              ? (rtl
+                  ? 'سيصل طلبك إلى معلّم ${circle.name} أو مشرفها. هل تريد إرساله؟'
+                  : 'Your request goes to a teacher or supervisor of ${circle.name}. Send it?')
+              : (rtl
+                  ? 'هل تريد الانضمام إلى ${circle.name}؟'
+                  : 'Do you want to join ${circle.name}?'),
         ),
         actions: [
           TextButton(
@@ -425,9 +478,17 @@ class _CircleDiscoveryScreenState extends ConsumerState<CircleDiscoveryScreen> {
         result == null) {
       return;
     }
-    if (!result.joined) {
-      ref.read(_publicJoinFailureProvider.notifier).state = result.failure;
-      return;
+    switch (result.attempt) {
+      case CircleJoinAttempt.failed:
+        ref.read(_publicJoinFailureProvider.notifier).state = result.failure;
+        return;
+      case CircleJoinAttempt.requested:
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          SnackBar(content: Text(joinRequestWaitingLabel(rtl))),
+        );
+        return;
+      case CircleJoinAttempt.joined:
+        break;
     }
     Navigator.of(context).push(
       MaterialPageRoute<void>(

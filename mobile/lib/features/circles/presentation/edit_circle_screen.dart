@@ -27,6 +27,7 @@ class _EditCircleScreenState extends ConsumerState<EditCircleScreen> {
   late bool _isPrivate = widget.circle.isPrivate;
   late String _gender = widget.circle.genderRestriction;
   late String _language = widget.circle.language;
+  late bool _needsApproval = widget.circle.joinPolicy == joinPolicyApproval;
 
   @override
   void dispose() {
@@ -160,6 +161,14 @@ class _EditCircleScreenState extends ConsumerState<EditCircleScreen> {
                   value: _isPrivate,
                   onChanged: (value) => setState(() => _isPrivate = value),
                 ),
+                SwitchListTile(
+                  key: const Key('editCircleJoinApprovalField'),
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(joinApprovalTitle(rtl)),
+                  subtitle: Text(joinApprovalHint(rtl)),
+                  value: _needsApproval,
+                  onChanged: (value) => setState(() => _needsApproval = value),
+                ),
                 const SizedBox(height: 16),
                 FilledButton(
                   key: const Key('editCircleSaveButton'),
@@ -216,6 +225,7 @@ class _EditCircleScreenState extends ConsumerState<EditCircleScreen> {
             isPrivate: _isPrivate,
             genderRestriction: _gender,
             language: _language,
+            joinPolicy: _needsApproval ? joinPolicyApproval : joinPolicyOpen,
           ),
         );
     if (saved && mounted) Navigator.of(context).pop();

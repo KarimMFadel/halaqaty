@@ -101,3 +101,17 @@ final myOwnershipTransfersProvider =
     ),
   ),
 );
+
+/// Requests to join a circle that wait for a teacher or supervisor (ADR-039),
+/// oldest first.
+final circleJoinRequestsProvider =
+    FutureProvider.autoDispose.family<List<JoinRequest>, String>(
+  (ref, circleId) => _loadCircleResource(
+    ref,
+    (apiClient, credentials) => apiClient.listJoinRequests(
+      firebaseIdToken: credentials.token,
+      sessionId: credentials.sessionId,
+      circleId: circleId,
+    ),
+  ),
+);

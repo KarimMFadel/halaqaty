@@ -138,7 +138,7 @@ Cross-Cutting: Offline Behavior
 **Entry:** Circle Dashboard → "Invite" button
 
 1. The member sees the **circle link** (halaqaty.app/join/[code]) and **QR code**, and may share it anywhere. Public circles are also discoverable and joinable without an invite.
-   - Teachers and supervisors set how the link works: **open** (anyone with it joins at once) or **approval** (they accept or decline each request). Approval is not built yet (OQ-070).
+   - Teachers and supervisors set how the link works: **open** (anyone with it joins at once) or **approval** (they accept or decline each request). A new circle is open unless the teacher turns approval on (OQ-070).
 2. "Copy link" and "Share" (native share sheet) buttons.
 3. Optionally: "Send invite by email" (enters email → system sends invite email).
 4. Teacher can revoke and regenerate the invite code at any time.
@@ -158,7 +158,7 @@ Cross-Cutting: Offline Behavior
 2. If logged in: "Join [Circle Name]?" confirmation screen with circle details.
 3. Tap **"Join"**.
 4. **System:** `POST /api/v1/circles/:id/join` → creates `circle_members` row (student role) → sends notification to teacher.
-   - If the circle needs approval, the request waits until a current teacher or supervisor accepts or declines it, and the student is told the result (OQ-070, not built yet).
+   - If the circle needs approval, the button says **"Ask to join"**. The request waits under My circles, where the student may withdraw it, until a current teacher or supervisor accepts or declines it from the circle's **Join requests** list. Staff get a push for each request and the student is told the result. After a decline the student may ask again 24 hours later (OQ-070).
 5. Student lands on Circle view (member list, upcoming sessions).
 6. Teacher receives push notification: "[Student Name] has joined [Circle Name]".
 

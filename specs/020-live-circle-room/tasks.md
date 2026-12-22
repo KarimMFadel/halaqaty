@@ -84,7 +84,10 @@ run beside its neighbours. Paths under `room/` are in
 
 - [ ] T041 [US5] Unit tests with a fake source: the microphone closes once, says why, and never reopens; our own playback and short sounds do not close it
 - [ ] T042 [US5] `AudioInterruptions` with its Android and iPhone channels
-- [ ] T043 [US5] Lost connection: true microphone state, close always possible, open and queue actions unavailable; XF-005 kept; Try again starts with it off
+- [ ] T043 [US5] Lost connection: true microphone state, close always possible, open and queue actions unavailable; XF-005 kept; Try again starts with it off. Includes the automatic reconnect of the realtime connection, 1s/2s/4s with fresh credentials (OQ-052; audit gap G-07, client side)
+- [ ] T043a [US4] Lock readable at all times (FR-005): the server sends `session.lock_changed`, and the room follows it (audit gap G-10, this event only)
+
+**Note (2026-12-22):** T036 and T041–T043 are built from the plan before the phone trial T040. They still need T040, which stays open until Karim's phones are connected.
 
 ## Phase 7: Finish
 
@@ -94,7 +97,7 @@ run beside its neighbours. Paths under `room/` are in
 - [ ] T047 Real-phone checks in [quickstart.md](quickstart.md) (SC-006). Needs Karim
 - [ ] T048 All local gates in `AGENTS.md`; record skipped ones
 - [ ] T049 Attack review with architect, QA, backend, Flutter, and UX reviewers; fix what must be fixed
-- [ ] T050 Merge into `007-completion` after Karim's word
+- [ ] T050 Own PR to `main` after Karim's word; bring the branch up to date with `origin/main` first (007-completion landed squashed as c4afd9e)
 
 ## Coverage
 

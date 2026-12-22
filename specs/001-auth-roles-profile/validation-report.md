@@ -204,6 +204,8 @@ handler-layer hot-path regressions.
 
 ### Coverage gate (T080)
 
+Superseded 2026-12-22: the 45.3% below is the early unit+contract profile. The gate is now `make coverage` (combined unit, contract and integration, ≥80% floor); it passed at 81.1% in the 2026-09-27 checkpoint at the top of this report. T080 is closed on that result.
+
 ```
 $ go test -short -tags=contract -coverpkg=./internal/... ./internal/... ./tests/contract/...
 total: 45.3%

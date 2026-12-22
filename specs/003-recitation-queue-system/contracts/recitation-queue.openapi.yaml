@@ -551,8 +551,8 @@ components:
       required: [id, student_id, student_name, position, status, version]
       properties:
         id: { type: string, format: uuid }
-        student_id: { type: string, format: uuid }
-        student_name: { type: string }
+        student_id: { type: string, format: uuid, nullable: true, description: Null for an erased person whose name was not kept }
+        student_name: { type: string, nullable: true, description: Null for an erased person whose name was not kept }
         position: { type: integer, minimum: 1 }
         status: { type: string, enum: [waiting, reciting, completed, skipped, opted_out] }
         grade: { $ref: '#/components/schemas/Grade' }

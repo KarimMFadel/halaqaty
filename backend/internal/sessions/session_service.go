@@ -568,7 +568,7 @@ func realtimeParticipant(p ParticipantPresence) map[string]any {
 		role = roleStudent
 	}
 	return map[string]any{
-		"user_id": p.UserID, "display_name": p.DisplayName, "role": role,
+		"user_id": optionalString(p.UserID), "display_name": optionalString(p.DisplayName), "role": role,
 		"is_currently_present": p.IsCurrentlyPresent, "hand_raised_at": p.HandRaisedAt,
 	}
 }

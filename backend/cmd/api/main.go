@@ -310,6 +310,12 @@ func main() {
 	// sessionRepo.EnableStaffClosure stays uncalled until T140, so owners and
 	// staff are refused with 409 (FR-044, ADR-035).
 	accountDeletion.SetOwnedCircleTransfers(rbacRepo)
+	// The store is nil when chat storage is off. Files left from before then are
+	// reported as overdue.
+	accountDeletion.SetErasedUploads(chat.NewUploadPurger(chatRepo, chatMediaStore))
+	sessionRepo.SetChatErasure(chat.EraseMessagesAndUploads)
+	erasureMetrics := new(metrics.ErasureMetrics)
+	accountDeletion.SetErasureMetrics(erasureMetrics)
 	rbacRepo.SetNotificationRepository(notificationRepo)
 	queueProjector.SetNotificationCreator(notificationRepo)
 	chatProjector.SetNotificationProjection(notificationRepo, chatRepo.ListNotificationRecipients)
@@ -385,6 +391,7 @@ func main() {
 		QueueMetrics:        queueMetrics,
 		ChatMetrics:         chatMetrics,
 		NotificationMetrics: notificationMetrics,
+		ErasureMetrics:      erasureMetrics,
 		MetricsToken:        cfg.MetricsToken,
 	}
 
@@ -405,25 +412,23 @@ func main() {
 	reconcilerCtx, stopReconciler := context.WithCancel(context.Background())
 	go creationSignals.Run(reconcilerCtx)
 	defer stopReconciler()
-	if pending, err := accountDeletion.ReconcilePending(reconcilerCtx, 50); err != nil {
-		logger.Error("account deletion reconciliation failed", "error", err)
-	} else if pending > 0 {
-		logger.Warn("Firebase account deletions remain pending", "count", pending)
-	}
+	// The first run starts at once but does not hold up startup: a page of files
+	// can take minutes, and access to these accounts is already closed.
 	go func() {
 		ticker := time.NewTicker(time.Hour)
 		defer ticker.Stop()
 		for {
+			failed, err := accountDeletion.ReconcilePending(reconcilerCtx, 50)
+			if err != nil {
+				logger.Error("account erasure run failed", "error", err)
+			}
+			if failed > 0 {
+				logger.Warn("account erasure steps will be retried", "count", failed)
+			}
 			select {
 			case <-reconcilerCtx.Done():
 				return
 			case <-ticker.C:
-				pending, err := accountDeletion.ReconcilePending(reconcilerCtx, 50)
-				if err != nil {
-					logger.Error("account deletion reconciliation failed", "error", err)
-				} else if pending > 0 {
-					logger.Warn("Firebase account deletions remain pending", "count", pending)
-				}
 			}
 		}
 	}()

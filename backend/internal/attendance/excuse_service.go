@@ -61,15 +61,16 @@ type ExcuseTarget struct {
 	OriginalLocalDate *string `json:"original_local_date,omitempty"`
 }
 
-// ExcuseDecision is one reviewer's recorded decision.
+// ExcuseDecision is one reviewer's recorded decision. A nil name is an erased
+// person.
 type ExcuseDecision struct {
 	Decision      ExcuseStatus `json:"decision"`
 	DecidedAt     time.Time    `json:"decided_at"`
-	DecidedByName string       `json:"decided_by_name"`
+	DecidedByName *string      `json:"decided_by_name"`
 }
 
 // ExcuseRequest is the projection for the student and the circle's current
-// staff. Decisions are newest first.
+// staff. Decisions are newest first. A nil student is an erased person.
 type ExcuseRequest struct {
 	ID               string           `json:"id"`
 	CircleID         string           `json:"circle_id"`
@@ -78,8 +79,8 @@ type ExcuseRequest struct {
 	StartsAt         *time.Time       `json:"starts_at"`
 	IsApplicable     bool             `json:"is_applicable"`
 	AttendanceStatus *Status          `json:"attendance_status"`
-	StudentID        string           `json:"student_id"`
-	StudentName      string           `json:"student_name"`
+	StudentID        *string          `json:"student_id"`
+	StudentName      *string          `json:"student_name"`
 	Target           ExcuseTarget     `json:"target"`
 	Reason           *string          `json:"reason"`
 	Status           ExcuseStatus     `json:"status"`

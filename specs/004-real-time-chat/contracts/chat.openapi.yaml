@@ -365,7 +365,7 @@ components:
       properties:
         id: { type: string, format: uuid }
         circle_id: { type: string, format: uuid, nullable: true }
-        dm_recipient_id: { type: string, format: uuid, nullable: true }
+        dm_recipient_id: { type: string, format: uuid, nullable: true, description: Null for an erased person whose name was not kept }
         sender_id: { type: string, format: uuid }
         sender_name: { type: string }
         message_type: { type: string, enum: [text, image, file, voice] }
@@ -379,7 +379,7 @@ components:
         reply_to_id: { type: string, format: uuid, nullable: true }
         reply_preview: { $ref: '#/components/schemas/ReplyPreview' }
         pinned_at: { type: string, format: date-time, nullable: true }
-        pinned_by: { type: string, format: uuid, nullable: true }
+        pinned_by: { type: string, format: uuid, nullable: true, description: Null for an erased person whose name was not kept }
         deleted_at: { type: string, format: date-time, nullable: true }
         read_receipts:
           type: array
@@ -391,7 +391,7 @@ components:
       type: object
       required: [reader_id, read_at]
       properties:
-        reader_id: { type: string, format: uuid }
+        reader_id: { type: string, format: uuid, nullable: true, description: Null for an erased person whose name was not kept }
         read_at: { type: string, format: date-time }
     ReplyPreview:
       type: object

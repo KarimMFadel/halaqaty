@@ -4,9 +4,6 @@ package scheduling
 
 import (
 	"context"
-	"os"
-	"path/filepath"
-	"runtime"
 	"testing"
 	"time"
 
@@ -17,24 +14,12 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// openReminderProjectionTestPool extends the F-006 migration harness with the
-// F-008 notification schema so the reminder scanner, the recheck helper and
-// the dispatcher recheck seam run against real tables, checks and unique keys.
+// openReminderProjectionTestPool opens the full schema, with the F-008
+// notification tables, so the reminder scanner, the recheck helper and the
+// dispatcher recheck seam run against real tables, checks and unique keys.
 func openReminderProjectionTestPool(t *testing.T, ctx context.Context) *pgxpool.Pool {
 	t.Helper()
-	pool := openRepoTestPool(t, ctx)
-	_, currentFile, _, ok := runtime.Caller(0)
-	if !ok {
-		t.Fatal("locate reminder projection integration test")
-	}
-	migration, err := os.ReadFile(filepath.Join(filepath.Dir(currentFile), "..", "..", "migrations", "000021_notification_system.up.sql"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := pool.Exec(ctx, string(migration)); err != nil {
-		t.Fatalf("apply F-008 migration: %v", err)
-	}
-	return pool
+	return openRepoTestPool(t, ctx)
 }
 
 type reminderFixture struct {

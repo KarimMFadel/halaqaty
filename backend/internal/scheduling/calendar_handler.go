@@ -164,7 +164,7 @@ func (h *CalendarHandler) StartOccurrence(w http.ResponseWriter, r *http.Request
 	}
 	phttp.WriteJSON(w, http.StatusOK, map[string]any{
 		"session": map[string]any{
-			"id": sess.ID, "circle_id": sess.CircleID, "created_by": sess.CreatedBy,
+			"id": sess.ID, "circle_id": sess.CircleID, "created_by": calendarOptionalString(sess.CreatedBy),
 			"status": sess.Status, "media_mode": sess.MediaMode,
 			"participant_count": sess.ParticipantCount, "is_locked": sess.IsLocked,
 			"end_reason":   calendarOptionalString(string(sess.EndReason)),

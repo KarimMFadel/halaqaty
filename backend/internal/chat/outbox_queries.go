@@ -56,12 +56,12 @@ WHERE event_id = $1::uuid AND delivered_at IS NULL AND parked_at IS NULL`
 // findMessageForProjectionQuery reloads the durable message that backs one
 // outbox event so delivery payloads are rebuilt from current database state
 // and stored bodies are never trusted. Soft-deleted messages match no row.
-const findMessageForProjectionQuery = `
+var findMessageForProjectionQuery = `
 SELECT ` + messageColumns + `
 FROM messages m
 WHERE m.id = $1::uuid AND m.deleted_at IS NULL`
 
-const findDeletedMessageForProjectionQuery = `
+var findDeletedMessageForProjectionQuery = `
 SELECT ` + messageColumns + `
 FROM messages m
 WHERE m.id = $1::uuid AND m.deleted_at IS NOT NULL`

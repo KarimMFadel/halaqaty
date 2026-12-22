@@ -2,6 +2,9 @@
 
 Canonical catalog: `docs/contracts/ws_events.md`. All events use the existing authenticated F-005 session topic and are server-to-client projections only. PostgreSQL is authoritative; clients re-fetch `GET /sessions/{id}/queue` after reconnect, an unknown event, or any version gap. Regenerated 2026-08-23 from the approved spec clarifications; canonical sync is complete as recorded in `plan.md` §Canonical sync.
 
+A student who was erased without leaving their name has a null `student_id` and
+`student_name` (F-001 FR-056).
+
 ## Common envelope
 
 Every queue event includes a stable `event_id` and UTC `occurred_at`.
@@ -75,7 +78,7 @@ order: the first prepared round activates when the session is live and no round
     "session_id": "uuid",
     "round_id": "uuid",
     "queue_entry_id": "uuid",
-    "student_id": "uuid",
+    "student_id": "uuid-or-null",
     "old_status": "waiting",
     "new_status": "reciting",
     "position": 1,
@@ -196,7 +199,7 @@ Visibility-filtered targeted/broadcast projection after completion or an allowed
     "session_id": "uuid",
     "round_id": "uuid",
     "queue_entry_id": "uuid",
-    "student_id": "uuid",
+    "student_id": "uuid-or-null",
     "grade": "excellent",
     "notes": "Strong tajweed",
     "entry_version": 3,
@@ -265,7 +268,7 @@ Sent only to current teachers/supervisors when approval is required. Auto-approv
     "round_id": "uuid",
     "request_id": "uuid",
     "queue_entry_id": "uuid",
-    "student_id": "uuid",
+    "student_id": "uuid-or-null",
     "version": 5
   }
 }

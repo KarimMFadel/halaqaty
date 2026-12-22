@@ -1,5 +1,7 @@
 package attendance
 
+import "github.com/KarimMFadel/halaqaty/backend/internal/platform/historysql"
+
 // Locks, in the order in which every excuse transaction takes them: circle,
 // session, accounts, memberships, request, attendance.
 
@@ -157,9 +159,9 @@ WHERE a.session_id = $1::uuid AND a.user_id = applied.user_id
 // Reads. Every read of a reason carries its own access check: the student, or
 // current staff with an open account.
 
-const excuseProjectionQuery = `
-SELECT r.id::text, r.circle_id::text, c.name, r.student_id::text,
-       COALESCE(NULLIF(BTRIM(p.display_name), ''), NULLIF(BTRIM(p.full_name), ''), 'Member'),
+var excuseProjectionQuery = `
+SELECT r.id::text, r.circle_id::text, c.name, (` + historysql.PersonID("r.student_id") + `)::text,
+       ` + historysql.PersonName("r.student_id") + `,
        COALESCE(r.session_id::text, ''), COALESCE(r.schedule_id::text, ''), r.original_local_date,
        r.reason, r.status, r.version, r.submitted_at,
        s.id IS NOT NULL,
@@ -168,7 +170,6 @@ SELECT r.id::text, r.circle_id::text, c.name, r.student_id::text,
        CASE WHEN a.finalized_at IS NOT NULL THEN a.effective_status END
 FROM attendance_excuse_requests r
 JOIN circles c ON c.id = r.circle_id
-LEFT JOIN profiles p ON p.user_id = r.student_id
 LEFT JOIN planned_session_details occurrence
        ON occurrence.schedule_id = r.schedule_id AND occurrence.original_local_date = r.original_local_date
 LEFT JOIN sessions s ON s.id = COALESCE(r.session_id, occurrence.session_id)
@@ -180,11 +181,11 @@ WHERE (r.student_id = $1::uuid OR EXISTS (
     WHERE reader.circle_id = r.circle_id AND reader.user_id = $1::uuid AND reader.role IN ('teacher', 'supervisor')
 ))`
 
-const getExcuseQuery = excuseProjectionQuery + `
+var getExcuseQuery = excuseProjectionQuery + `
   AND r.id = $2::uuid
 `
 
-const listExcusesQuery = excuseProjectionQuery + `
+var listExcusesQuery = excuseProjectionQuery + `
   AND r.circle_id = $2::uuid
   AND ($3::text IS NULL OR r.status = $3)
   AND ($4::uuid IS NULL OR r.session_id = $4::uuid OR (r.schedule_id, r.original_local_date) = (
@@ -206,11 +207,10 @@ SELECT EXISTS (
 )
 `
 
-const listExcuseDecisionsQuery = `
+var listExcuseDecisionsQuery = `
 SELECT d.request_id::text, d.decision, d.decided_at,
-       COALESCE(NULLIF(BTRIM(p.display_name), ''), NULLIF(BTRIM(p.full_name), ''), 'Member')
+       ` + historysql.PersonName("d.decided_by") + `
 FROM attendance_excuse_decisions d
-LEFT JOIN profiles p ON p.user_id = d.decided_by
 WHERE d.request_id = ANY($1::uuid[])
 ORDER BY d.request_id, d.decided_at DESC, d.id DESC
 `

@@ -313,6 +313,20 @@ void main() {
       expect(visibleText('آخر 30 يومًا من وصولك'), findsOneWidget);
     });
 
+    testWidgets('an erased student’s page is gone and reveals nothing',
+        (tester) async {
+      final server = FakeProgressServer()..sessions = [sessionJson('s1')];
+      await pumpProgress(tester, server, location: '/circle');
+      // The student was erased after the list was read (FR-056).
+      server.onRequest =
+          (request) => request.path.contains('/progress/ahmad') ? 404 : null;
+      await _openStudent(tester);
+
+      expect(find.byKey(const Key('progressLeave')), findsOneWidget);
+      expect(visibleText('أحمد'), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('losing access clears every open screen of the student',
         (tester) async {
       var hasAccess = true;

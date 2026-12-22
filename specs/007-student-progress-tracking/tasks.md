@@ -153,8 +153,8 @@
   - Done by automated tests for 70 of 75 scenarios. Open: scenarios 24, 28, 29, 30, and 65 on real phones, and a person using a screen reader
 - [X] T066 Run every gate in `AGENTS.md`, including the full mobile integration suite; record skipped checks
   - Evidence: `validation-report.md`
-- [ ] T067 Attack review of the remaining phases; then Karim's deep review of access, excuse privacy, supervisor correction, and account closure
-  - The attack reviews are done and their findings are fixed. Open: Karim's deep review
+- [X] T067 Attack review of the remaining phases; then Karim's deep review of access, excuse privacy, supervisor correction, and account closure
+  - The attack reviews are done and their findings are fixed. On 2026-12-21, after merging PR 35, Karim looked over the changed files and accepted the independent agent reviews in place of a line-by-line deep review. This covers the code in PR 35 only
 - [X] T068 Update the status of F-007, close checklist items CHK009 and CHK014–CHK016, and write the validation report
 
 ## Dependencies

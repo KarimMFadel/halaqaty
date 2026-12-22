@@ -135,7 +135,29 @@ func newSC008Fixture(t *testing.T) *sc008Fixture {
 	}
 	_, file, _, _ := runtime.Caller(0)
 	migrations := filepath.Join(filepath.Dir(file), "..", "..", "migrations")
-	for _, name := range []string{"000010_auth_roles_profile.up.sql", "000011_auth_roles_profile_alignment.up.sql", "000012_auth_profiles_display_name.up.sql", "000013_create_circles.up.sql", "000014_circle_members_circle_fk.up.sql", "000015_circle_management.up.sql", "000016_live_sessions.up.sql", "000017_recitation_queue_system.up.sql", "000018_real_time_chat.up.sql", "000019_account_deletion_tombstone.up.sql", "000023_queue_prompt_occurrences.up.sql", "000028_recitation_range_across_surahs.up.sql"} {
+	for _, name := range []string{
+		"000010_auth_roles_profile.up.sql",
+		"000011_auth_roles_profile_alignment.up.sql",
+		"000012_auth_profiles_display_name.up.sql",
+		"000013_create_circles.up.sql",
+		"000014_circle_members_circle_fk.up.sql",
+		"000015_circle_management.up.sql",
+		"000016_live_sessions.up.sql",
+		"000017_recitation_queue_system.up.sql",
+		"000018_real_time_chat.up.sql",
+		"000019_account_deletion_tombstone.up.sql",
+		"000020_schedule_calendar_attendance.up.sql",
+		"000021_notification_system.up.sql",
+		"000022_circle_invitations.up.sql",
+		"000023_queue_prompt_occurrences.up.sql",
+		"000024_remove_managers_only_grade_visibility.up.sql",
+		"000025_progress_history.up.sql",
+		"000026_attendance_excuses.up.sql",
+		"000027_quran_divisions.up.sql",
+		"000028_recitation_range_across_surahs.up.sql",
+		"000029_quran_division_boundaries.up.sql",
+		"000030_account_closure_states.up.sql",
+	} {
 		sql, readErr := os.ReadFile(filepath.Join(migrations, name))
 		if readErr != nil {
 			conn.Release()

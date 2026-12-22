@@ -136,21 +136,58 @@ func (a *Adapter) RemoveLatestDeleteMarker(ctx context.Context, objectKey string
 	return a.RemoveDeleteMarker(ctx, objectKey, marker)
 }
 
-// latestDeleteMarker resolves the exact version ID of the newest delete
-// marker on objectKey, or "" when none exists. It deletes nothing and is the
-// only place provider version identities are observed.
-func (a *Adapter) latestDeleteMarker(ctx context.Context, objectKey string) (string, error) {
-	if !chat.IsInternalObjectKey(objectKey) {
-		return "", errors.New("find chat upload delete marker: object key is not an internal chat upload")
+// DeleteAllVersions removes each version and delete marker of objectKey by its
+// exact version ID, then lists again. Storage that still holds a version fails
+// the purge, so the caller never records a file as gone while it exists.
+func (a *Adapter) DeleteAllVersions(ctx context.Context, objectKey string) error {
+	versions, err := a.objectVersions(ctx, objectKey)
+	if err != nil {
+		return err
 	}
-	var latest *minio.ObjectInfo
+	for _, version := range versions {
+		if err := a.client.RemoveObject(ctx, a.bucket, objectKey, minio.RemoveObjectOptions{VersionID: version.VersionID}); err != nil {
+			return fmt.Errorf("remove chat upload version: %w", err)
+		}
+	}
+	left, err := a.objectVersions(ctx, objectKey)
+	if err != nil {
+		return err
+	}
+	if len(left) > 0 {
+		return fmt.Errorf("%d chat upload versions remain after the purge", len(left))
+	}
+	return nil
+}
+
+// objectVersions lists every version and delete marker of one internal object.
+// It is the only place provider version identities are observed.
+func (a *Adapter) objectVersions(ctx context.Context, objectKey string) ([]minio.ObjectInfo, error) {
+	if !chat.IsInternalObjectKey(objectKey) {
+		return nil, errors.New("list chat upload versions: object key is not an internal chat upload")
+	}
+	var versions []minio.ObjectInfo
 	for object := range a.client.ListObjects(ctx, a.bucket, minio.ListObjectsOptions{Prefix: objectKey, Recursive: true, WithVersions: true}) {
 		if object.Err != nil {
-			return "", fmt.Errorf("list chat upload versions: %w", object.Err)
+			return nil, fmt.Errorf("list chat upload versions: %w", object.Err)
 		}
-		if object.Key == objectKey && object.IsDeleteMarker && (latest == nil || object.LastModified.After(latest.LastModified)) {
-			copy := object
-			latest = &copy
+		if object.Key == objectKey {
+			versions = append(versions, object)
+		}
+	}
+	return versions, nil
+}
+
+// latestDeleteMarker resolves the exact version ID of the newest delete
+// marker on objectKey, or "" when none exists. It deletes nothing.
+func (a *Adapter) latestDeleteMarker(ctx context.Context, objectKey string) (string, error) {
+	versions, err := a.objectVersions(ctx, objectKey)
+	if err != nil {
+		return "", fmt.Errorf("find chat upload delete marker: %w", err)
+	}
+	var latest *minio.ObjectInfo
+	for i, version := range versions {
+		if version.IsDeleteMarker && (latest == nil || version.LastModified.After(latest.LastModified)) {
+			latest = &versions[i]
 		}
 	}
 	if latest == nil {

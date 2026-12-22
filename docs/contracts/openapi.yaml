@@ -4368,6 +4368,8 @@ components:
         created_by:
           type: string
           format: uuid
+          nullable: true
+          description: Null for an erased person whose name was not kept
         actual_start:
           type: string
           format: date-time
@@ -4439,8 +4441,12 @@ components:
         user_id:
           type: string
           format: uuid
+          nullable: true
+          description: Null for an erased person whose name was not kept
         display_name:
           type: string
+          nullable: true
+          description: Null for an erased person whose name was not kept
         role:
           type: string
           enum: [teacher, supervisor, student]
@@ -4764,8 +4770,12 @@ components:
         student_id:
           type: string
           format: uuid
+          nullable: true
+          description: Null for an erased person whose name was not kept
         student_name:
           type: string
+          nullable: true
+          description: Null for an erased person whose name was not kept
         position:
           type: integer
           minimum: 1
@@ -4950,6 +4960,7 @@ components:
           type: string
           format: uuid
           nullable: true
+          description: Null for a group message, and in a private message for an erased person whose name was not kept
         sender_id:
           type: string
           format: uuid
@@ -5000,6 +5011,7 @@ components:
           type: string
           format: uuid
           nullable: true
+          description: Null for an erased person whose name was not kept
         deleted_at:
           type: string
           format: date-time
@@ -5039,6 +5051,8 @@ components:
         reader_id:
           type: string
           format: uuid
+          nullable: true
+          description: Null for an erased person whose name was not kept
         read_at:
           type: string
           format: date-time
@@ -5145,8 +5159,8 @@ components:
       required: [session_id, user_id, display_name, status, source]
       properties:
         session_id: { type: string, format: uuid }
-        user_id: { type: string, format: uuid }
-        display_name: { type: string }
+        user_id: { type: string, format: uuid, nullable: true, description: Null for an erased person whose name was not kept }
+        display_name: { type: string, nullable: true, description: Null for an erased person whose name was not kept }
         status: { type: string, enum: [present, late, absent, excused] }
         source: { type: string, enum: [automatic, manual] }
         first_presence_at: { type: string, format: date-time, nullable: true }
@@ -5155,7 +5169,7 @@ components:
           type: object
           nullable: true
           properties:
-            actor_id: { type: string, format: uuid }
+            actor_id: { type: string, format: uuid, nullable: true, description: Null for an erased person whose name was not kept }
             at: { type: string, format: date-time }
             reason: { type: string, description: 'Text from a direct correction, or `excuse_approved` / `excuse_withdrawn` when an excuse decision changed the status; clients translate these codes' }
             previous_status: { type: string, enum: [present, late, absent, excused] }
@@ -5213,8 +5227,8 @@ components:
           nullable: true
           allOf: [{ $ref: "#/components/schemas/AttendanceStatus" }]
           description: Null until the session is finalized
-        student_id: { type: string, format: uuid }
-        student_name: { type: string }
+        student_id: { type: string, format: uuid, nullable: true, description: Null for an erased person whose name was not kept }
+        student_name: { type: string, nullable: true, description: Null for an erased person whose name was not kept }
         target: { $ref: "#/components/schemas/ExcuseTarget" }
         reason: { type: string, nullable: true, description: Null after account closure }
         status: { $ref: "#/components/schemas/ExcuseStatus" }
@@ -5228,7 +5242,7 @@ components:
             properties:
               decision: { type: string, enum: [approved, rejected] }
               decided_at: { type: string, format: date-time }
-              decided_by_name: { type: string }
+              decided_by_name: { type: string, nullable: true, description: Null for an erased person whose name was not kept }
 
     # ── Progress (F-007) ───────────────────────────────────
 
@@ -5293,7 +5307,7 @@ components:
         surah_name_arabic: { type: string }
         surah_name_transliterated: { type: string }
         outcome: { $ref: "#/components/schemas/AssessmentOutcome" }
-        teacher_name: { type: string }
+        teacher_name: { type: string, nullable: true, description: Null for an erased person whose name was not kept }
         assessed_at: { type: string, format: date-time }
 
     Recitation:

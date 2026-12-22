@@ -33,7 +33,9 @@ class ChatMessageReadEvent extends ChatRealtimeEvent {
       required this.readerId,
       required this.readAt});
   final String messageId;
-  final String readerId;
+
+  /// Null for an erased person whose name was not kept.
+  final String? readerId;
   final DateTime readAt;
 }
 
@@ -113,7 +115,7 @@ class ChatRealtimeEventDecoder {
         return ChatMessageReadEvent(
           eventId: eventId,
           messageId: payload[ChatJsonKeys.messageId] as String,
-          readerId: payload[ChatJsonKeys.readerId] as String,
+          readerId: payload[ChatJsonKeys.readerId] as String?,
           readAt: DateTime.parse(payload[ChatJsonKeys.readAt] as String),
         );
       } on FormatException {

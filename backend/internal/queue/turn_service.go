@@ -181,6 +181,10 @@ func (s *TurnService) Complete(ctx context.Context, entryID string, expectedEntr
 		if _, err := tx.lockSessionAsManager(ctx, sessionID, resolvedBy); err != nil {
 			return err
 		}
+		studentErased, err := tx.lockEntryStudent(ctx, entryID)
+		if err != nil {
+			return err
+		}
 		round, err = tx.LockRound(ctx, roundID)
 		if err != nil {
 			return err
@@ -197,6 +201,9 @@ func (s *TurnService) Complete(ctx context.Context, entryID string, expectedEntr
 		}
 		if entry.Status != EntryStatusReciting {
 			return &QueueError{Code: QueueErrorCodeInvalidTransition, Message: "only the reciting entry can be completed"}
+		}
+		if studentErased && addsNote(entry, notes) {
+			return erasedStudentNoteError()
 		}
 		if grade != nil && entry.StudentID == resolvedBy {
 			return ownGradeError()
@@ -271,6 +278,19 @@ func ownGradeError() error {
 	return &QueueError{Code: QueueErrorCodeOwnGrade, Message: "nobody grades their own recitation"}
 }
 
+// addsNote reports whether notes would store text that the entry does not have.
+func addsNote(entry QueueEntry, notes *string) bool {
+	return notes != nil && *notes != "" && (entry.TeacherNotes == nil || *entry.TeacherNotes != *notes)
+}
+
+// erasedStudentNoteError refuses text about a student whose account was erased,
+// also when they left their name: only text from before the erasure may stay
+// (FR-055). It covers a screen that still shows a note the erasure removed,
+// because erasure does not change the entry version.
+func erasedStudentNoteError() error {
+	return &QueueError{Code: QueueErrorCodeInvalidTransition, Message: "notes are closed because the student's account was deleted"}
+}
+
 // Correct replaces the grade and/or note of a completed entry under the
 // session's grade-correction policy. It updates the same queue entry and the
 // same single memorization_progress row atomically. When a value changed, it
@@ -307,6 +327,10 @@ func (s *TurnService) Correct(ctx context.Context, entryID string, expectedEntry
 		if err != nil {
 			return err
 		}
+		studentErased, err := tx.lockEntryStudent(ctx, entryID)
+		if err != nil {
+			return err
+		}
 		round, err = tx.LockRound(ctx, roundID)
 		if err != nil {
 			return err
@@ -335,6 +359,10 @@ func (s *TurnService) Correct(ctx context.Context, entryID string, expectedEntry
 			// Corrections allowed regardless of round lifecycle.
 		default:
 			return validationError("invalid grade correction policy")
+		}
+
+		if studentErased && addsNote(entry, notes) {
+			return erasedStudentNoteError()
 		}
 
 		// A nil notes pointer means "leave the existing note unchanged"; an

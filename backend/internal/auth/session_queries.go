@@ -62,10 +62,22 @@ const deleteUserSessionsQuery = `
 DELETE FROM user_sessions WHERE user_id = $1::uuid
 `
 
+// markFirebaseIdentityRemovedQuery records, in updated_at, when Firebase
+// confirmed the removal. Nothing else changes an erased account.
+const markFirebaseIdentityRemovedQuery = `
+UPDATE users
+SET updated_at = NOW()
+WHERE id = $1::uuid AND firebase_uid = $2 AND erased_at IS NOT NULL
+`
+
+// clearDeletedAccountFirebaseUIDQuery waits 10 minutes after the confirmed
+// removal, by the database clock, so that a registration whose token was
+// checked before it has finished on every server.
 const clearDeletedAccountFirebaseUIDQuery = `
 UPDATE users
 SET firebase_uid = NULL, updated_at = NOW()
 WHERE id = $1::uuid AND firebase_uid = $2 AND erased_at IS NOT NULL
+  AND updated_at <= NOW() - INTERVAL '10 minutes'
 `
 
 // listPendingFirebaseDeletionsQuery selects on erased_at, never deleted_at: a

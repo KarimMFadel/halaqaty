@@ -96,11 +96,12 @@ func (r sendMessageRequest) validateTextSend() (field, message string, ok bool) 
 
 // messageResponse is the response-safe canonical REST Message projection:
 // identifiers, content, timestamps, and currently authorized media links.
-// Object keys, tokens, and session identifiers are never exposed.
+// Object keys, tokens, and session identifiers are never exposed. A person
+// field is absent when it does not apply, and null for an erased person.
 type messageResponse struct {
 	ID                   string                `json:"id"`
 	CircleID             string                `json:"circle_id,omitempty"`
-	DMRecipientID        string                `json:"dm_recipient_id,omitempty"`
+	DMRecipientID        *uuid.NullUUID        `json:"dm_recipient_id,omitempty"`
 	SenderID             string                `json:"sender_id"`
 	MessageType          string                `json:"message_type"`
 	Content              string                `json:"content,omitempty"`
@@ -113,7 +114,7 @@ type messageResponse struct {
 	ReplyToID            string                `json:"reply_to_id,omitempty"`
 	ReplyPreview         *replyPreviewResponse `json:"reply_preview,omitempty"`
 	PinnedAt             string                `json:"pinned_at,omitempty"`
-	PinnedBy             string                `json:"pinned_by,omitempty"`
+	PinnedBy             *uuid.NullUUID        `json:"pinned_by,omitempty"`
 	ReadReceipts         []readReceiptResponse `json:"read_receipts,omitempty"`
 }
 
@@ -124,8 +125,8 @@ type replyPreviewResponse struct {
 }
 
 type readReceiptResponse struct {
-	ReaderID string `json:"reader_id"`
-	ReadAt   string `json:"read_at"`
+	ReaderID *uuid.UUID `json:"reader_id"`
+	ReadAt   string     `json:"read_at"`
 }
 
 // newMessageResponse projects one durable message. Delivery state is
@@ -144,7 +145,7 @@ func newMessageResponse(msg Message) messageResponse {
 		response.CircleID = msg.CircleID.String()
 	}
 	if msg.DMRecipientID != nil {
-		response.DMRecipientID = msg.DMRecipientID.String()
+		response.DMRecipientID = &uuid.NullUUID{UUID: *msg.DMRecipientID, Valid: !msg.DMRecipientErased}
 	}
 	if msg.ReplyToID != nil {
 		response.ReplyToID = msg.ReplyToID.String()
@@ -154,16 +155,17 @@ func newMessageResponse(msg Message) messageResponse {
 	}
 	if msg.PinnedAt != nil {
 		response.PinnedAt = msg.PinnedAt.UTC().Format(time.RFC3339Nano)
-	}
-	if msg.PinnedBy != nil {
-		response.PinnedBy = msg.PinnedBy.String()
+		response.PinnedBy = new(uuid.NullUUID)
+		if msg.PinnedBy != nil {
+			response.PinnedBy = &uuid.NullUUID{UUID: *msg.PinnedBy, Valid: true}
+		}
 	}
 	if len(msg.ReadReceipts) > 0 {
 		response.DeliveryStatus = string(DeliveryStatusRead)
 		response.ReadReceipts = make([]readReceiptResponse, 0, len(msg.ReadReceipts))
 		for _, receipt := range msg.ReadReceipts {
 			response.ReadReceipts = append(response.ReadReceipts, readReceiptResponse{
-				ReaderID: receipt.UserID.String(),
+				ReaderID: receipt.UserID,
 				ReadAt:   receipt.ReadAt.UTC().Format(time.RFC3339Nano),
 			})
 		}

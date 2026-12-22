@@ -26,7 +26,7 @@ func TestDiscoveryMessageProjectionsKeepReplyAndPinMetadataOutOfWebSocket(t *tes
 	}
 
 	rest := newMessageResponse(message)
-	if rest.ReplyToID != replyID.String() || rest.ReplyPreview == nil || !rest.ReplyPreview.Deleted || rest.ReplyPreview.Preview != "" || rest.PinnedBy != pinnerID.String() || rest.PinnedAt != pinnedAt.Format(time.RFC3339Nano) {
+	if rest.ReplyToID != replyID.String() || rest.ReplyPreview == nil || !rest.ReplyPreview.Deleted || rest.ReplyPreview.Preview != "" || rest.PinnedBy == nil || !rest.PinnedBy.Valid || rest.PinnedBy.UUID != pinnerID || rest.PinnedAt != pinnedAt.Format(time.RFC3339Nano) {
 		t.Fatalf("REST projection = %#v", rest)
 	}
 	ws := chatMessagePayload(message)

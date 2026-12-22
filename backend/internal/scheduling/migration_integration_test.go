@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"sort"
 	"testing"
 	"time"
 
@@ -23,6 +24,23 @@ import (
 // migrationHarness mirrors the disposable-schema harness used by
 // backend/tests/integration (helpers there are package-private, so this file
 // keeps local copies with identical semantics).
+// migrationsFrom lists every up migration from first onwards, in order.
+func migrationsFrom(t *testing.T, first string) []string {
+	t.Helper()
+	files, err := filepath.Glob(filepath.Join("..", "..", "migrations", "*.up.sql"))
+	if err != nil {
+		t.Fatalf("list migrations: %v", err)
+	}
+	sort.Strings(files)
+	var names []string
+	for _, file := range files {
+		if name := filepath.Base(file); name >= first {
+			names = append(names, name)
+		}
+	}
+	return names
+}
+
 var preFeatureMigrations = []string{
 	"000010_auth_roles_profile.up.sql",
 	"000011_auth_roles_profile_alignment.up.sql",

@@ -198,7 +198,7 @@ class SurahSummary extends StatelessWidget {
                     style: Theme.of(context).textTheme.titleSmall),
                 ProgressNote(labels.facts([
                   '${labels.text('المعلم', 'Teacher')}: '
-                      '${labels.name(assessment.teacherName)}',
+                      '${labels.person(assessment.teacherName)}',
                   labels.name(assessment.circleName),
                   labels.date(assessment.assessedAt),
                 ])),

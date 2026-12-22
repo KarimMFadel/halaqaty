@@ -170,7 +170,7 @@ class _AssessmentCardState extends State<AssessmentCard> {
         ),
         ProgressNote(_labels.facts([
           '${_labels.text('المعلم', 'Teacher')}: '
-              '${_labels.name(recorded.teacherName)}',
+              '${_labels.person(recorded.teacherName)}',
           _labels.date(recorded.assessedAt, withYear: true),
         ])),
         if (widget.canAssess)

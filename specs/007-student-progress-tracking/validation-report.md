@@ -51,6 +51,6 @@ Karim decided on 2026-12-20 that nobody gives or changes the grade or note of th
 
 ## Before release
 
-1. Karim's deep review of access, excuse privacy, supervisor correction, account closure, and audio disconnection.
+1. Done 2026-12-21: Karim looked over the changed files and accepted the independent agent reviews of PR 35 in place of a line-by-line deep review. The 30-day erasure code came later and is not covered.
 2. The phone checks above.
 3. Run migrations `000025` to `000029`, with `make release-check` passing, before the new backend starts. Replace every server, then release the app.

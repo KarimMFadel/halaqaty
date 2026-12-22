@@ -115,7 +115,7 @@ func TestChatPresenceContract_RESTReadReceiptsAreVisibleOnlyToTheSender(t *testi
 		Content:  "receipt visibility",
 		SentAt:   time.Now().UTC(),
 		ReadReceipts: []chat.MessageRead{{
-			UserID: readerID,
+			UserID: &readerID,
 			ReadAt: time.Now().UTC(),
 		}},
 	}
@@ -187,7 +187,7 @@ func TestChatPresenceContract_MessageReadTargetsOnlyTheAuthorizedSender(t *testi
 			}
 			readAt := time.Now().UTC().Round(0)
 			projector.SetReadReceiptLoader(func(context.Context, uuid.UUID, uuid.UUID) (chat.MessageRead, error) {
-				return chat.MessageRead{UserID: readerID, ReadAt: readAt}, nil
+				return chat.MessageRead{UserID: &readerID, ReadAt: readAt}, nil
 			})
 			senderTicket, err := tickets.IssueForSession(context.Background(), senderID.String(), "sender-session")
 			if err != nil {

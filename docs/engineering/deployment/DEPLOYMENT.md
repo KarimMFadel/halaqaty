@@ -305,7 +305,10 @@ services:
     image: halaqaty/api:latest
     restart: always
     ports:
-      - "8080:8080"
+      # Only the server itself reaches the API directly; users come through
+      # nginx. The restore and rollout runbooks rely on this to start the API
+      # with the service closed.
+      - "127.0.0.1:8080:8080"
     environment:
       - DATABASE_URL=${DATABASE_URL}
       - FIREBASE_PROJECT_ID=${FIREBASE_PROJECT_ID}
@@ -326,6 +329,17 @@ services:
   postgres:
     image: postgres:16-alpine
     restart: always
+    # Keep personal data out of the server log (F-001 CQ25). By default an
+    # error logs the whole failing row, such as a message text, and slow-query
+    # logging logs parameter values.
+    command:
+      - postgres
+      - -c
+      - log_error_verbosity=terse
+      - -c
+      - log_min_error_statement=panic
+      - -c
+      - log_parameter_max_length=0
     volumes:
       - postgres_data:/var/lib/postgresql/data
     environment:
@@ -443,7 +457,7 @@ audio:
 |------|---------|------|
 | Hetzner Cloud Graphs | CPU, RAM, network | Free (built-in) |
 | UptimeRobot | HTTP uptime checks (every 5 min) | Free tier |
-| PostgreSQL logs | Query analysis, slow queries | Built-in |
+| PostgreSQL logs | Query analysis, slow queries (settings in section 6 keep values out) | Built-in |
 | Docker logs | Application logs | Built-in |
 
 ### Phase 2+: Full Observability Stack
@@ -483,6 +497,20 @@ graph TD
 | RAM usage | > 80% | Upgrade server or scale |
 | Disk usage | > 75% | Add volume or migrate |
 | Error rate (5xx) | > 1% | Immediate investigation |
+| `erasure.OldestOverdueSeconds` | > 86400 for 2 hours | Personal data of a deleted account is still stored a day after its date (F-001 SC-008). See below |
+| `erasure.DatabaseFailures`, `FileFailures`, `IdentityFailures` | Rising for 3 hours | One step of the erasure keeps failing. See below |
+| `erasure.LastMeasuredUnix` | More than 2 hours old, or 0 an hour after startup | The worker has stopped or never finishes a run, so the values above are stale (F-001 FR-050). It measures at the start and end of every run |
+
+**Account erasure:** the worker runs at startup and then every hour. `erasure.OverdueAccounts`
+counts accounts past their erasure date with any step unfinished. A healthy account needs
+two runs, because the Firebase UID is cleared only after Firebase reports the identity as
+gone, at least 10 minutes after it was removed. Right after the first rollout, accounts closed under the old rule show their old
+closing date until those two runs finish.
+
+To find the cause, search the log for `account_deletion_cleanup_failed`. `stage` names the
+step: `database_erasure`, `file_purge`, `firebase_identity_removal`, or `firebase_uid_clear`.
+`operation_id` is the user ID, or the upload ID for `file_purge`. The worker retries by
+itself, so repair the service and do not erase by hand.
 
 **Alerting:** Grafana AlertManager → Telegram bot notification to dev team channel.
 
@@ -561,16 +589,29 @@ All logs must include request ID, timestamp, level, and context:
 ### Database Backups
 
 **Phase 1 (Docker Compose):**
-```bash
-# Daily cron job at 2:00 AM UTC
-0 2 * * * docker exec halaqaty_postgres_1 \
-  pg_dump -U halaqaty halaqaty | \
-  gzip > /backups/halaqaty_$(date +%Y%m%d).sql.gz
 
-# Rotate: keep 7 days local, upload to Hetzner Object Storage
-0 3 * * * rclone copy /backups/ hetzner:halaqaty-backups/
-find /backups/ -mtime +7 -delete
+Every dump has an erased-account list beside it (F-001 FR-053). The list holds
+only account IDs and the `keep_name` answer. It is taken right after the dump,
+so it includes every erasure the dump holds and any that finished during it.
+A restore needs the newest list, whatever dump it restores.
+
+```bash
+# /app/backup.sh, run by cron daily at 2:00 AM UTC:
+#   0 2 * * * /app/backup.sh
+set -euo pipefail
+day=$(date +%Y%m%d)
+docker exec halaqaty_postgres_1 pg_dump -U halaqaty -Fc halaqaty \
+  > /backups/halaqaty_$day.dump
+docker exec halaqaty_postgres_1 psql -U halaqaty -d halaqaty -At -F, \
+  -c "SELECT id, keep_name FROM users WHERE erased_at IS NOT NULL ORDER BY id" \
+  > /backups/halaqaty_$day.erased.csv
+rclone copy /backups/ hetzner:halaqaty-backups/
+find /backups/ -mtime +7 -delete   # keep 7 days local
 ```
+
+The list keeps every erased account for now. Once the backup retention is
+decided (F-001 T139), drop an ID when no kept backup is older than its erasure:
+add `AND erased_at >= '<time of the oldest kept backup>'` to the query.
 
 **Phase 2+:** Use PostgreSQL continuous archiving (WAL shipping) for point-in-time recovery.
 
@@ -601,6 +642,75 @@ find /backups/ -mtime +7 -delete
 **Scenario 2: Data corruption**
 1. Restore PostgreSQL from last clean daily backup
 2. Point-in-time recovery available from Phase 2+
+
+In both scenarios, every database restore follows the runbook below before
+users come back.
+
+### Restore runbook: erase again before opening
+
+A restored database can hold people who were erased after the dump was taken.
+They must be erased again, with the same answer about their name, before the
+service accepts users (F-001 FR-053). The erasure worker does this, but its
+first run starts with the server and does not hold up startup, so the service
+stays closed until the run is done.
+
+1. **Keep the service closed.** Stop nginx and the API: `docker compose stop nginx api`.
+   The API port is bound to `127.0.0.1` (section 6), so nobody outside the
+   server can reach it.
+2. **Get the newest erased-account list.** Take the newest `*.erased.csv` in
+   Hetzner Object Storage, even when you restore an older dump. If the damaged
+   database still answers, export the list from it too (the query in
+   "Database Backups") and use both files: it holds erasures after the newest
+   backup.
+3. **Restore the dump** into an empty database `halaqaty`:
+   ```bash
+   docker exec -i halaqaty_postgres_1 pg_restore -U halaqaty --no-owner -d halaqaty \
+     < halaqaty_YYYYMMDD.dump
+   ```
+   If the dump is older than the release you run, apply the migrations now
+   (`migrate ... up`), as in the rollout runbook (section 10).
+4. **Mark the listed people for erasure again.** Accounts already erased in the
+   dump are left alone; IDs missing from the dump were created after it and
+   left nothing. The second statement makes the worker delete again any file
+   that a file-store snapshot brought back.
+   ```bash
+   cat halaqaty_*.erased.csv | sort -u | docker exec -i halaqaty_postgres_1 \
+     psql -v ON_ERROR_STOP=1 -U halaqaty -d halaqaty \
+     -c "CREATE TEMP TABLE erased_list (id uuid PRIMARY KEY, keep_name boolean NOT NULL)" \
+     -c "\copy erased_list FROM pstdin WITH (FORMAT csv)" \
+     -c "UPDATE users u SET deleted_at = COALESCE(u.deleted_at, NOW()),
+           erase_after = LEAST(COALESCE(u.erase_after, NOW()), NOW()),
+           keep_name = e.keep_name, updated_at = NOW()
+         FROM erased_list e WHERE u.id = e.id AND u.erased_at IS NULL" \
+     -c "UPDATE chat_uploads c SET purged_at = NULL FROM users o
+         WHERE o.id = c.uploader_id AND o.erased_at IS NOT NULL AND c.purged_at IS NOT NULL" \
+     -c "SELECT c.id FROM circles c JOIN erased_list e ON e.id = c.teacher_id
+         WHERE NOT c.is_archived"
+   ```
+   From this moment sign-in is already refused for these people. The last
+   query lists circles still owned by one of them: the closure had archived or
+   transferred those, and the restore lost that. Do not open while it lists
+   any; ask Karim what to do with them.
+5. **Start the API alone:** `docker compose up -d --no-deps api`. Its first
+   erasure run starts at once.
+6. **Wait until the database and file steps are done.** Repeat this until it
+   prints `0|0` (a few seconds for a handful of accounts; each run takes up to
+   1,000 files):
+   ```bash
+   docker exec halaqaty_postgres_1 psql -U halaqaty -d halaqaty -At -c "
+     SELECT (SELECT count(*) FROM users WHERE erase_after <= NOW() AND erased_at IS NULL),
+            (SELECT count(*) FROM chat_uploads c JOIN users o ON o.id = c.uploader_id
+               AND o.erased_at IS NOT NULL WHERE c.purged_at IS NULL)"
+   ```
+   If a number stops falling, search the log for `account_deletion_cleanup_failed`
+   (section 7) and repair that service. Do not open the service meanwhile.
+7. **Open the service:** `docker compose start nginx`. The Firebase step does
+   not hold up opening: these identities are gone or are removed by the same
+   run, and an erased account cannot sign in. The UIDs are cleared on a later
+   run, at least 10 minutes after Firebase confirms the removal.
+
+Not covered: a person who asked for deletion after the dump was taken comes
+back as an open account, because the list holds only finished erasures.
 
 ---
 
@@ -677,6 +787,70 @@ jobs:
 - ArgoCD detects new image → applies Kubernetes manifests
 - Blue-green or rolling deployment strategy
 - Automatic rollback on health check failure
+- Neither a rolling update nor an automatic rollback may run an older backend
+  after a fix-forward migration such as 000030 (see the rollout runbook below)
+
+### Rollout runbook (Phase 1)
+
+Stop the old backend, migrate, start the new one. There is no rollback: fix
+forward with a new release. Every step runs on the server, from the release
+commit. The first real rollout (F-001 account closure, PR 35) brings
+migrations 000025–000030.
+
+Release order: migrations and `make release-check` before the new backend,
+then every server runs the new backend, then the app is released. An older
+backend must never run after migration 000030. Its worker deletes the Firebase
+identity of every closed account, including deactivated people who can still
+come back. It starts without any error on the new schema, so nothing stops it
+but this runbook.
+
+1. **Check the release data** on a scratch database, never production:
+   `DATABASE_URL=<scratch database> make release-check` (from `backend/`). It
+   applies the release's migrations in a temporary schema, checks the Quran
+   divisions, and drops the schema. It does not read production data.
+2. **Check the Firebase project.** A wrong project answers "not found" for
+   every identity. The worker then takes the identities of erased people as
+   removed and clears their UIDs, while the real identities stay, and every
+   sign-in fails. `FIREBASE_PROJECT_ID` wins over the project in the
+   credentials file, so the SDK does not notice a mismatch. Before starting:
+   - These three must be the same project ID:
+     `FIREBASE_PROJECT_ID`; `grep -o '"project_id": *"[^"]*"' "$GOOGLE_APPLICATION_CREDENTIALS"`;
+     `projectId` in the release app's `mobile/lib/firebase_options.dart`.
+   - That project must hold a known identity. Take one UID:
+     `SELECT firebase_uid FROM users WHERE deleted_at IS NULL AND firebase_uid IS NOT NULL ORDER BY created_at LIMIT 1`,
+     and find it in the Firebase console of that project (Authentication, Users).
+     If it is not there, stop.
+3. **Take a backup** with `/app/backup.sh` (section 8).
+4. **Stop the old backend on every server:** `docker compose stop nginx api`.
+5. **Migrate:**
+   `migrate -path backend/migrations -database "$DATABASE_URL" up`, then
+   `migrate ... version` must print the newest number (30 for PR 35). Each
+   file runs in one transaction. If 000030 stops on its 5-second lock timeout,
+   the version shows `29 (dirty)`: run `migrate ... force 29` and run `up`
+   again. Then check the release data in the real database; it must print
+   `240|6236`:
+   ```sql
+   SELECT count(DISTINCT rub_number),
+          (SELECT count(*) FROM quran_divisions d
+             CROSS JOIN generate_series(d.from_ayah, d.to_ayah))
+   FROM quran_divisions;
+   ```
+6. **Start the new backend, still closed:** `docker compose up -d --no-deps api`.
+   `curl -s localhost:8080/health` must answer 200, the log must show no
+   `ERROR`, and `/metrics` must show `erasure.LastMeasuredUnix` above 0. Accounts
+   closed under the old rule are erased in this first run (section 7).
+7. **Replace every server** before opening. Old and new backends never run
+   side by side.
+8. **Open:** `docker compose start nginx`. Sign in with your own account in
+   the release app. If sign-in is refused for everyone, suspect the Firebase
+   project and stop the API at once (step 2).
+9. **Release the app** to the stores.
+
+**Fix forward only.** The down migration of 000030 refuses once any account was
+closed or a transfer exists. The refusal leaves the version at `29 (dirty)`
+with nothing changed: run `migrate ... force 30`. Do not restore the dump of
+step 3 to go back: it would undo closures and erasures made since. Fix the
+fault in a new release and roll it out with this runbook.
 
 ### Deployment Checklist (Per Release)
 

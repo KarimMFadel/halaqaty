@@ -25,7 +25,7 @@ indexed in [README.md](README.md).
 - **Performance-First** — Responsive from 320px phone to 1920px desktop
 
 ### Target Audience
-- 🧒 **Students** (ages 10–60) — Learning to memorize Quran
+- 🧒 **Students** (13 and over for now; younger children later through a parent-managed account, OQ-069) — Learning to memorize Quran
 - 👨‍🏫 **Teachers** — Managing circles and tracking progress
 - 👥 **Parents** — Monitoring their children's progress
 - 🏢 **Institutions** — Managing multiple circles

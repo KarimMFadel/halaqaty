@@ -112,7 +112,7 @@ func (wiringAttendanceCommands) List(context.Context, string, string) ([]attenda
 }
 
 func (wiringAttendanceCommands) Correct(_ context.Context, command attendance.CorrectionCommand) (attendance.Record, error) {
-	return attendance.Record{SessionID: command.SessionID, UserID: command.UserID, Status: command.Status}, nil
+	return attendance.Record{SessionID: command.SessionID, UserID: &command.UserID, Status: command.Status}, nil
 }
 
 func (s *wiringModerationService) Delete(context.Context, uuid.UUID, uuid.UUID, uuid.UUID) error {
@@ -634,11 +634,14 @@ func TestRouter_MetricsHandler_RequiresBearerToken(t *testing.T) {
 	notificationMetrics := new(notifications.NotificationMetrics)
 	notificationMetrics.RecordDispatch(notifications.DispatchParked)
 	notificationMetrics.RecordCleanupDeleted(2, 3)
+	erasureMetrics := new(metrics.ErasureMetrics)
+	erasureMetrics.SetOverdue(1, time.Hour)
 	router := NewRouter(MiddlewareSet{
 		Metrics:             authMetrics,
 		QueueMetrics:        queueMetrics,
 		ChatMetrics:         chatMetrics,
 		NotificationMetrics: notificationMetrics,
+		ErasureMetrics:      erasureMetrics,
 		MetricsToken:        "wiring-metrics-token",
 	})
 
@@ -664,7 +667,7 @@ func TestRouter_MetricsHandler_RequiresBearerToken(t *testing.T) {
 		}
 	})
 
-	t.Run("valid token returns auth, queue, chat, and notification summaries", func(t *testing.T) {
+	t.Run("valid token returns auth, queue, chat, notification, and erasure summaries", func(t *testing.T) {
 		req := httptest.NewRequest(http.MethodGet, "/metrics", nil)
 		req.Header.Set(httpconst.HeaderAuthorization, "Bearer wiring-metrics-token")
 		rec := httptest.NewRecorder()
@@ -678,6 +681,7 @@ func TestRouter_MetricsHandler_RequiresBearerToken(t *testing.T) {
 			Queue         metrics.QueueMetricsSummary              `json:"queue"`
 			Chat          metrics.ChatMetricsSummary               `json:"chat"`
 			Notifications notifications.NotificationMetricsSummary `json:"notifications"`
+			Erasure       metrics.ErasureMetricsSummary            `json:"erasure"`
 		}
 		if err := json.Unmarshal(rec.Body.Bytes(), &summary); err != nil {
 			t.Fatalf("decode metrics response: %v", err)
@@ -697,6 +701,9 @@ func TestRouter_MetricsHandler_RequiresBearerToken(t *testing.T) {
 		if summary.Notifications.CleanupAttemptsDeleted != 2 || summary.Notifications.CleanupHistoryDeleted != 3 {
 			t.Fatalf("notification cleanup totals: got (%d, %d), want (2, 3)",
 				summary.Notifications.CleanupAttemptsDeleted, summary.Notifications.CleanupHistoryDeleted)
+		}
+		if want := erasureMetrics.Summary(); summary.Erasure != want {
+			t.Fatalf("erasure = %+v, want %+v", summary.Erasure, want)
 		}
 	})
 

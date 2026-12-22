@@ -25,12 +25,14 @@ class ExcuseDecision {
 
   final ExcuseStatus decision;
   final DateTime decidedAt;
-  final String decidedByName;
+
+  /// Null for an erased person whose name was not kept.
+  final String? decidedByName;
 
   factory ExcuseDecision.fromJson(Map<String, dynamic> json) => ExcuseDecision(
         decision: ExcuseStatus.values.byName(json['decision'] as String),
         decidedAt: DateTime.parse(json['decided_at'] as String),
-        decidedByName: json['decided_by_name'] as String,
+        decidedByName: json['decided_by_name'] as String?,
       );
 }
 
@@ -65,8 +67,10 @@ class ExcuseRequest {
 
   /// Null until the session's attendance is final.
   final AttendanceStatus? attendanceStatus;
-  final String studentId;
-  final String studentName;
+
+  /// Null, with [studentName], for an erased person whose name was not kept.
+  final String? studentId;
+  final String? studentName;
 
   /// Private. Null once the student closed their account.
   final String? reason;
@@ -96,8 +100,8 @@ class ExcuseRequest {
       isApplicable: json['is_applicable'] as bool,
       attendanceStatus:
           attendance == null ? null : AttendanceStatusWire.parse(attendance),
-      studentId: json['student_id'] as String,
-      studentName: json['student_name'] as String,
+      studentId: json['student_id'] as String?,
+      studentName: json['student_name'] as String?,
       reason: json['reason'] as String?,
       status: ExcuseStatus.values.byName(json['status'] as String),
       version: json['version'] as int,

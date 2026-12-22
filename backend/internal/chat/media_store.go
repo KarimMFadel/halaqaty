@@ -40,6 +40,10 @@ type ObjectStore interface {
 	PresignGet(context.Context, string, time.Duration) (*url.URL, error)
 	ApplyDeleteMarker(context.Context, string) error
 	RemoveLatestDeleteMarker(context.Context, string) error
+	// DeleteAllVersions removes every stored version and delete marker of one
+	// object. It succeeds only when nothing is left, also when the object was
+	// already gone.
+	DeleteAllVersions(context.Context, string) error
 	EnsureChatBucketVersioned(context.Context) error
 }
 
@@ -83,7 +87,8 @@ func allowedUploadMIME(mediaType MessageType, mime string) bool {
 // Stage stores one private chat attachment object and returns its object key.
 // The content type is the sanitized allowlisted MIME type; no filename,
 // content, or user metadata is ever attached to the object. The store applies
-// its configured operation timeout to the put.
+// its configured operation timeout to the put. When the put fails it still
+// returns the key, because the object may have been saved.
 func (s *MediaStore) Stage(ctx context.Context, in StageInput) (string, error) {
 	mime := strings.ToLower(strings.TrimSpace(in.MIMEType))
 	if !allowedUploadMIME(in.Type, mime) {
@@ -97,7 +102,7 @@ func (s *MediaStore) Stage(ctx context.Context, in StageInput) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, s.opTimeout)
 	defer cancel()
 	if err := s.store.Put(ctx, ObjectPutInput{ObjectKey: key, MIMEType: mime, SizeBytes: in.SizeBytes, Body: in.Body}); err != nil {
-		return "", fmt.Errorf("stage chat upload object: %w", err)
+		return key, fmt.Errorf("stage chat upload object: %w", err)
 	}
 	return key, nil
 }
@@ -133,6 +138,20 @@ func (s *MediaStore) RemoveLatestDeleteMarker(ctx context.Context, objectKey str
 	defer cancel()
 	if err := s.store.RemoveLatestDeleteMarker(ctx, objectKey); err != nil {
 		return fmt.Errorf("recover chat upload delete marker: %w", err)
+	}
+	return nil
+}
+
+// DeleteAllVersions permanently removes the file under a server-generated chat
+// upload key, including versions hidden by a delete marker.
+func (s *MediaStore) DeleteAllVersions(ctx context.Context, objectKey string) error {
+	if !IsInternalObjectKey(objectKey) {
+		return errors.New("purge chat upload object: object key is not an internal chat upload")
+	}
+	ctx, cancel := context.WithTimeout(ctx, s.opTimeout)
+	defer cancel()
+	if err := s.store.DeleteAllVersions(ctx, objectKey); err != nil {
+		return fmt.Errorf("purge chat upload object: %w", err)
 	}
 	return nil
 }

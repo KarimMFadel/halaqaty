@@ -53,14 +53,14 @@ func TestAssessment_ApprovalKeepsRecordedCoverage(t *testing.T) {
 	a.Recite(testsupport.Recitation{SessionID: a.Session(circle, a.daysBefore(3)), StudentID: student, Surah: 2, From: 1, To: 70, Grade: "repeat", CompletedAt: a.daysBefore(3)})
 
 	stored := decodeAssessment(t, a.assess(assessmentCall{teacher, circle, student, "2", "memorized", "approve"}))
-	if stored.TeacherName != "Ustadh" || stored.CircleID != circle || stored.SurahID != 2 || stored.Outcome != progress.OutcomeMemorized || time.Since(stored.AssessedAt) > time.Minute {
+	if *stored.TeacherName != "Ustadh" || stored.CircleID != circle || stored.SurahID != 2 || stored.Outcome != progress.OutcomeMemorized || time.Since(stored.AssessedAt) > time.Minute {
 		t.Fatalf("assessment = %+v", stored)
 	}
 	got := readProgress[progress.SurahDetail](t, a, student, "/students/me/progress/surahs/2")
 	if got.Surah.Status != progress.StatusMemorized || got.Surah.CoveredAyahs != 70 || len(got.Recitations) != 1 || *got.Recitations[0].Grade != "repeat" {
 		t.Fatalf("surah = %+v with %d recitations, want memorized at 70 Ayahs and an unchanged grade", got.Surah, len(got.Recitations))
 	}
-	if len(got.Assessments) != 1 || got.Assessments[0].ID != stored.ID || got.Assessments[0].TeacherName != "Ustadh" {
+	if len(got.Assessments) != 1 || got.Assessments[0].ID != stored.ID || *got.Assessments[0].TeacherName != "Ustadh" {
 		t.Fatalf("assessments = %+v, want the stored one", got.Assessments)
 	}
 }
@@ -182,7 +182,7 @@ func TestAssessment_RetriesAreSafe(t *testing.T) {
 		t.Fatalf("%d assessments stored, want 2", count)
 	}
 	// Keys belong to one teacher.
-	if got := decodeAssessment(t, a.assess(assessmentCall{colleague, circle, student, "1", "deferred", "key"})); got.TeacherName != "Colleague" {
+	if got := decodeAssessment(t, a.assess(assessmentCall{colleague, circle, student, "1", "deferred", "key"})); *got.TeacherName != "Colleague" {
 		t.Fatalf("colleague's assessment = %+v", got)
 	}
 }

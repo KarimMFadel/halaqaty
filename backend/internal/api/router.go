@@ -75,6 +75,7 @@ type MiddlewareSet struct {
 	// NotificationMetrics exposes dispatcher/retention counters (including
 	// parked device attempts) on the metrics route; nil-safe like the others.
 	NotificationMetrics *notifications.NotificationMetrics
+	ErasureMetrics      *metrics.ErasureMetrics
 	MetricsToken        string
 }
 
@@ -597,6 +598,7 @@ func (r *Router) metricsHandler() http.Handler {
 			Queue:          r.mw.QueueMetrics.Summary(),
 			Chat:           r.mw.ChatMetrics.Summary(),
 			Notifications:  r.mw.NotificationMetrics.Summary(),
+			Erasure:        r.mw.ErasureMetrics.Summary(),
 		})
 	})
 }
@@ -606,6 +608,7 @@ type metricsResponse struct {
 	Queue         metrics.QueueMetricsSummary              `json:"queue"`
 	Chat          metrics.ChatMetricsSummary               `json:"chat"`
 	Notifications notifications.NotificationMetricsSummary `json:"notifications"`
+	Erasure       metrics.ErasureMetricsSummary            `json:"erasure"`
 }
 
 func validationMiddleware(next http.Handler) http.Handler {

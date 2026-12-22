@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:halaqaty_mobile/core/deleted_user.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:halaqaty_mobile/core/quran/recitation_range.dart';
 import 'package:halaqaty_mobile/core/localized_dates.dart';
@@ -36,6 +37,10 @@ class ProgressLabels {
 
   /// Keeps a name written in the other script from reordering its neighbours.
   String name(String value) => isolatedName(value);
+
+  /// A person's isolated name, or the deleted-user label when it is null.
+  String person(String? value) =>
+      value == null ? deletedUserName(rtl: rtl) : name(value);
 
   String surah(String arabic, String transliterated) =>
       name(rtl ? arabic : transliterated);

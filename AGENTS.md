@@ -76,6 +76,7 @@ Switch to the appropriate agent based on the task domain:
 | Database optimization | `database-optimizer` |
 | DevOps / CI/CD | `devops-automator` |
 | SRE / reliability | `sre` |
+| Google Play / Apple store policies, store-policy questions | `store-compliance` (also a reviewer in attack reviews that touch accounts, personal data, children, chat, push, permissions, or money) |
 
 ### Quality-Guard Skills
 

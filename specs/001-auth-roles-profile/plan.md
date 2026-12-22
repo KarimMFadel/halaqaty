@@ -180,9 +180,9 @@ The hourly worker in `backend/cmd/api/main.go` runs three steps. Each takes a bo
 
 1. **Database.** For each due account, one transaction locks the user with `FOR UPDATE SKIP LOCKED`, checks again that erasure is due, and erases every database item in FR-045. It sets `erased_at`. Chat erasure runs through a function that the chat package provides, in the same transaction. The auth package holds no chat SQL.
 2. **Files.** For uploads of erased accounts with `purged_at IS NULL`, delete every stored version of the object, then set `purged_at`. This also covers files of messages deleted earlier.
-3. **Firebase.** Delete the identity where `erased_at` is set and `firebase_uid` is not null. Clear the UID only when Firebase answers "not found", which is normally on the next hourly run.
+3. **Firebase.** Delete the identity where `erased_at` is set and `firebase_uid` is not null. Record the removal in `updated_at`. Clear the UID only when Firebase answers "not found" and the recorded removal is 10 minutes old by the database clock, which is normally on the next hourly run.
 
-**Why the UID is cleared late.** The identity digest is removed (FR-058). It stopped a registration that had checked its token just before the identity was deleted. While the UID is still stored, such a request finds the closed account and is refused. An hour later no such request can be running, and a new one fails the Firebase check.
+**Why the UID is cleared late.** The identity digest is removed (FR-058). It stopped a registration that had checked its token just before the identity was deleted. While the UID is still stored, such a request finds the closed account and is refused. Ten minutes later no such request can be running, even when two servers run the worker close together, and a new one fails the Firebase check.
 
 An account is fully erased when all three are done, within two runs if every service works. The worker records the number of overdue accounts, the age of the oldest, and failures by step.
 

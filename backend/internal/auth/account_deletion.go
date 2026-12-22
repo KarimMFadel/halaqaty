@@ -8,16 +8,12 @@ import (
 	"sync"
 	"time"
 
-	firebaseauth "firebase.google.com/go/v4/auth"
 	"github.com/KarimMFadel/halaqaty/backend/internal/platform/logging"
+	"github.com/KarimMFadel/halaqaty/backend/internal/platform/metrics"
 	"github.com/google/uuid"
 )
 
-const (
-	recentAuthenticationWindow = 5 * time.Minute
-	firebaseDeletionTimeout    = 3 * time.Second
-	defaultDeletionBatchSize   = 50
-)
+const recentAuthenticationWindow = 5 * time.Minute
 
 // ErrRecentReauthentication rejects missing, future, or stale Firebase auth_time.
 var ErrRecentReauthentication = errors.New("recent Firebase reauthentication required")
@@ -28,12 +24,16 @@ type PendingFirebaseDeletion struct {
 	FirebaseUID string
 }
 
-// AccountDeletionStore persists closure and pending identity cleanup.
+// AccountDeletionStore persists closure and erasure.
 type AccountDeletionStore interface {
 	CloseAccount(context.Context, string, AccountClosure) (*time.Time, error)
 	AccountClosureStatus(context.Context, string) (AccountClosureStatus, error)
+	ListDueErasures(ctx context.Context, afterID *string, limit int) ([]string, error)
+	EraseAccount(ctx context.Context, userID string) (bool, error)
+	MarkFirebaseIdentityRemoved(context.Context, string, string) error
 	ClearDeletedAccountFirebaseUID(context.Context, string, string) error
 	ListPendingFirebaseDeletions(context.Context, *string, int) ([]PendingFirebaseDeletion, error)
+	OverdueErasures(ctx context.Context, withFiles []string) (count int, oldest time.Duration, err error)
 }
 
 // FirebaseIdentityAdmin removes a Firebase Authentication identity.
@@ -47,25 +47,28 @@ type OwnedCircleTransfers interface {
 	OwnedCircleTransfers(ctx context.Context, ownerID string) (map[uuid.UUID]OwnershipTransfer, error)
 }
 
-// AccountDeletionService closes accounts and removes the Firebase identity of erased ones.
+// AccountDeletionService closes accounts and erases them after their date.
 type AccountDeletionService struct {
-	store       AccountDeletionStore
-	admin       FirebaseIdentityAdmin
-	nowFn       func() time.Time
-	logger      *slog.Logger
-	audit       AuditLogger
-	transfers   OwnedCircleTransfers
-	reconcileMu sync.Mutex
-	// ponytail: in-memory cursor resets on restart; persist scheduling if restarts repeatedly outpace hourly sweeps.
-	cursor *string
+	store     AccountDeletionStore
+	admin     FirebaseIdentityAdmin
+	uploads   ErasedUploads
+	nowFn     func() time.Time
+	logger    *slog.Logger
+	audit     AuditLogger
+	metrics   *metrics.ErasureMetrics
+	transfers OwnedCircleTransfers
+
+	// reconcileMu guards the cursors, one for each erasure step.
+	reconcileMu                                 sync.Mutex
+	accountCursor, uploadCursor, identityCursor *string
 }
 
-// NewAccountDeletionService creates the account closure and identity cleanup flow.
+// NewAccountDeletionService creates the account closure and erasure flow.
 func NewAccountDeletionService(store AccountDeletionStore, admin FirebaseIdentityAdmin) *AccountDeletionService {
 	return &AccountDeletionService{store: store, admin: admin, audit: noopAuditLogger{}, nowFn: time.Now}
 }
 
-// SetAuditLogger records each committed closure.
+// SetAuditLogger records each committed closure and erasure.
 func (s *AccountDeletionService) SetAuditLogger(audit AuditLogger) { s.audit = audit }
 
 // SetOwnedCircleTransfers adds ownership requests to the closure status.
@@ -73,7 +76,7 @@ func (s *AccountDeletionService) SetOwnedCircleTransfers(transfers OwnedCircleTr
 	s.transfers = transfers
 }
 
-// SetLogger records sanitized cleanup stages for request and worker retries.
+// SetLogger records sanitized erasure failures.
 func (s *AccountDeletionService) SetLogger(logger *slog.Logger) { s.logger = logger }
 
 // Close ends access to an account and returns the erasure date, which is nil for
@@ -121,67 +124,4 @@ func (s *AccountDeletionService) Status(ctx context.Context, userID string) (Acc
 func (s *AccountDeletionService) recentlyAuthenticated(authTime time.Time) bool {
 	now := s.nowFn().UTC()
 	return !authTime.IsZero() && !authTime.After(now) && now.Sub(authTime) <= recentAuthenticationWindow
-}
-
-// ReconcilePending retries a bounded batch of committed Firebase removals.
-func (s *AccountDeletionService) ReconcilePending(ctx context.Context, limit int) (int, error) {
-	if s == nil || s.store == nil || s.admin == nil {
-		return 0, errors.New("account deletion service is not configured")
-	}
-	if limit <= 0 {
-		limit = defaultDeletionBatchSize
-	}
-	s.reconcileMu.Lock()
-	defer s.reconcileMu.Unlock()
-	pending, err := s.store.ListPendingFirebaseDeletions(ctx, s.cursor, limit)
-	if err != nil {
-		return 0, fmt.Errorf("list pending Firebase deletions: %w", err)
-	}
-	if len(pending) == 0 && s.cursor != nil {
-		s.cursor = nil
-		pending, err = s.store.ListPendingFirebaseDeletions(ctx, nil, limit)
-		if err != nil {
-			return 0, fmt.Errorf("list pending Firebase deletions: %w", err)
-		}
-	}
-	var stillPending int
-	for _, deletion := range pending {
-		if deletion.FirebaseUID == "" || s.removeFirebaseIdentity(ctx, deletion.UserID, deletion.FirebaseUID) != nil {
-			stillPending++
-		}
-	}
-	if len(pending) > 0 {
-		lastID := pending[len(pending)-1].UserID
-		s.cursor = &lastID
-	}
-	return stillPending, nil
-}
-
-// removeFirebaseIdentity deletes the identity, and clears the stored UID only
-// when Firebase already reports it as gone. That is normally the next hourly
-// run, after any registration that had checked its token earlier has finished.
-func (s *AccountDeletionService) removeFirebaseIdentity(ctx context.Context, userID, firebaseUID string) error {
-	adminCtx, cancel := context.WithTimeout(ctx, firebaseDeletionTimeout)
-	defer cancel()
-	err := s.admin.DeleteUser(adminCtx, firebaseUID)
-	if err == nil {
-		return nil
-	}
-	if !firebaseauth.IsUserNotFound(err) {
-		s.logCleanupFailure(ctx, userID, "firebase_identity_removal", "provider")
-		return err
-	}
-	if err := s.store.ClearDeletedAccountFirebaseUID(ctx, userID, firebaseUID); err != nil {
-		s.logCleanupFailure(ctx, userID, "firebase_uid_clear", "store")
-		return fmt.Errorf("clear deleted Firebase identity: %w", err)
-	}
-	return nil
-}
-
-func (s *AccountDeletionService) logCleanupFailure(ctx context.Context, userID, stage, failureClass string) {
-	logger := s.logger
-	if logger == nil {
-		logger = slog.Default()
-	}
-	logger.WarnContext(ctx, "account_deletion_cleanup_failed", "operation_id", userID, "stage", stage, "failure_class", failureClass)
 }

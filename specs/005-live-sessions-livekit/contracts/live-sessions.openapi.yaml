@@ -322,8 +322,8 @@ components:
       type: object
       required: [user_id, display_name, role, is_currently_present, hand_raised_at]
       properties:
-        user_id: { type: string, format: uuid }
-        display_name: { type: string }
+        user_id: { type: string, format: uuid, nullable: true, description: Null for an erased person whose name was not kept }
+        display_name: { type: string, nullable: true, description: Null for an erased person whose name was not kept }
         role: { type: string, enum: [teacher, supervisor, student] }
         is_currently_present: { type: boolean }
         hand_raised_at: { type: string, format: date-time, nullable: true }

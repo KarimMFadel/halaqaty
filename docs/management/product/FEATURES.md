@@ -61,6 +61,7 @@ This is a **living document**. It tracks every feature from proposal through del
 | [F-017](#f-017-institutional-platform) | 🏢 Institutional Platform | P3 | 🔵 Proposed | 5 | Full Stack |
 | [F-018](#f-018-provider-adapter-boundaries) | Provider Adapter Boundaries | P1 | 🟢 Done | Platform | Full Stack |
 | [F-019](#f-019-mobile-app-shell-and-uiux-modernization) | Mobile App Shell and UI/UX Modernization | P0 | 🟢 Done | Mobile UX | Mobile |
+| [F-020](#f-020-live-circle-room) | Live Circle Room | P1 | 🟡 Approved | 3 | Full Stack |
 
 † Karim directed that F-001, F-002, F-005, and F-006 be marked Done on
 2026-09-30. These are owner-directed administrative closures. Outstanding
@@ -499,7 +500,7 @@ stateDiagram-v2
 
 **Priority:** P1 | **Status:** 🟠 In Progress | **Phase:** 3
 
-**Status — 🟠 In Progress:** Built, not released. The real-phone checks and Karim's deep review are open; see the [validation report](../../../specs/007-student-progress-tracking/validation-report.md).
+**Status — 🟠 In Progress:** Built, not released. Merged in PR 35; Karim accepted its reviews on 2026-12-21. The real-phone checks are open; see the [validation report](../../../specs/007-student-progress-tracking/validation-report.md).
 
 > **Technical specification:** [F-007 spec](../../../specs/007-student-progress-tracking/spec.md), [plan](../../../specs/007-student-progress-tracking/plan.md), and [ADR-029](../../engineering/architecture/adr/ADR-029-student-progress-access-and-history.md).
 
@@ -976,6 +977,14 @@ This records completed implementation and acceptance work; it does not claim a p
 - **Not selected — separate features:** Waves 1–5 will not receive separate Spec-Kit feature lifecycles.
 
 **Approval:** Karim approved the P0 registration and explicitly selected the Waves 0–5 umbrella boundary on 2026-09-22. The generated specification, plan, tasks, and consistency analysis were approved before implementation. All F-019 tasks were closed against the recorded evidence; T049's full integration run had an owner-approved closure while the `T052_*` and `T064_*` credential-dependent journeys remain explicitly unverified. Final implementation, review, and screen evidence are recorded in the linked report.
+
+---
+
+### F-020: Live Circle Room
+
+**Priority:** P1 | **Status:** 🟡 Approved | **Phase:** 3
+
+The live session becomes a full-screen room without the main bar, with one next step for the teacher. Karim chose this direction on 2026-12-21; its behaviour changes are being confirmed in the [specification](../../../specs/020-live-circle-room/spec.md). It amends the screens of F-003 and F-005 and the main-bar rule of F-019.
 
 ---
 

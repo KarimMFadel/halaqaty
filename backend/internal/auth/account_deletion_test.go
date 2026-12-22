@@ -40,6 +40,10 @@ func (s *accountDeletionStoreStub) AccountClosureStatus(context.Context, string)
 	return AccountClosureStatus{}, nil
 }
 
+func (s *accountDeletionStoreStub) MarkFirebaseIdentityRemoved(context.Context, string, string) error {
+	return nil
+}
+
 func (s *accountDeletionStoreStub) ClearDeletedAccountFirebaseUID(_ context.Context, userID, firebaseUID string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -63,6 +67,43 @@ func (s *accountDeletionStoreStub) ListPendingFirebaseDeletions(_ context.Contex
 	return eligible, nil
 }
 
+func (s *accountDeletionStoreStub) ListDueErasures(context.Context, *string, int) ([]string, error) {
+	return nil, nil
+}
+
+func (s *accountDeletionStoreStub) EraseAccount(context.Context, string) (bool, error) {
+	return false, errors.New("no account is due")
+}
+
+func (s *accountDeletionStoreStub) OverdueErasures(context.Context, []string) (int, time.Duration, error) {
+	return 0, 0, nil
+}
+
+// noUploads is the files step with nothing to do.
+type noUploads struct{}
+
+func (noUploads) ListErasedUploads(context.Context, *string, int) ([]string, error) { return nil, nil }
+func (noUploads) PurgeUpload(context.Context, string) error                         { return nil }
+func (noUploads) AccountsWithErasedUploads(context.Context) ([]string, error)       { return nil, nil }
+
+func newErasureWorker(store AccountDeletionStore, admin FirebaseIdentityAdmin) *AccountDeletionService {
+	service := NewAccountDeletionService(store, admin)
+	service.SetErasedUploads(noUploads{})
+	return service
+}
+
+// Without the files step an account would look finished while its files stay.
+func TestAccountDeletionServiceReportsAMissingFilesStep(t *testing.T) {
+	admin := &accountAdminStub{}
+	store := &accountDeletionStoreStub{pending: []PendingFirebaseDeletion{{UserID: "user-id", FirebaseUID: "firebase-user"}}}
+	if _, err := NewAccountDeletionService(store, admin).ReconcilePending(context.Background(), 1); err == nil {
+		t.Fatal("a worker without the files step reported success")
+	}
+	if len(admin.uids) != 1 {
+		t.Fatal("the missing step stopped the identity step")
+	}
+}
+
 func TestAccountDeletionServiceRotatesPastFailingBatch(t *testing.T) {
 	store := &accountDeletionStoreStub{pending: []PendingFirebaseDeletion{
 		{UserID: "first", FirebaseUID: "uid-1"},
@@ -70,7 +111,7 @@ func TestAccountDeletionServiceRotatesPastFailingBatch(t *testing.T) {
 		{UserID: "third", FirebaseUID: "uid-3"},
 	}}
 	admin := &accountAdminStub{err: errors.New("Firebase unavailable")}
-	service := NewAccountDeletionService(store, admin)
+	service := newErasureWorker(store, admin)
 	if pending, err := service.ReconcilePending(context.Background(), 2); err != nil || pending != 2 {
 		t.Fatalf("first page: pending=%d err=%v", pending, err)
 	}
@@ -85,7 +126,7 @@ func TestAccountDeletionServiceRotatesPastFailingBatch(t *testing.T) {
 func TestAccountDeletionServiceRetryLogsSanitizedStage(t *testing.T) {
 	var logs bytes.Buffer
 	store := &accountDeletionStoreStub{pending: []PendingFirebaseDeletion{{UserID: "local-user", FirebaseUID: "secret-firebase-uid"}}}
-	service := NewAccountDeletionService(store, &accountAdminStub{err: errors.New("provider included secret-firebase-uid")})
+	service := newErasureWorker(store, &accountAdminStub{err: errors.New("provider included secret-firebase-uid")})
 	service.SetLogger(slog.New(slog.NewJSONHandler(&logs, nil)))
 	if pending, err := service.ReconcilePending(context.Background(), 1); err != nil || pending != 1 {
 		t.Fatalf("retry: pending=%d err=%v", pending, err)
@@ -104,7 +145,7 @@ func TestAccountDeletionServiceReconcileCountsFailures(t *testing.T) {
 		{UserID: "second", FirebaseUID: "second-uid"},
 	}}
 	admin := &accountAdminStub{err: errors.New("Firebase unavailable")}
-	service := NewAccountDeletionService(store, admin)
+	service := newErasureWorker(store, admin)
 	pending, err := service.ReconcilePending(context.Background(), 2)
 	if err != nil || pending != 2 {
 		t.Fatalf("reconcile failures: pending=%d err=%v", pending, err)
@@ -203,7 +244,7 @@ func TestAccountDeletionServiceCloseAuditsOnlyCommittedClosures(t *testing.T) {
 func TestAccountDeletionServiceKeepsFirebaseUIDWhenRemovalJustHappened(t *testing.T) {
 	store := &accountDeletionStoreStub{pending: []PendingFirebaseDeletion{{UserID: "user-id", FirebaseUID: "firebase-user"}}}
 	admin := &accountAdminStub{}
-	if _, err := NewAccountDeletionService(store, admin).ReconcilePending(context.Background(), 1); err != nil {
+	if _, err := newErasureWorker(store, admin).ReconcilePending(context.Background(), 1); err != nil {
 		t.Fatal(err)
 	}
 	if len(admin.uids) != 1 || len(store.cleared) != 0 {
@@ -214,7 +255,7 @@ func TestAccountDeletionServiceKeepsFirebaseUIDWhenRemovalJustHappened(t *testin
 func TestAccountDeletionServiceReconcilesPendingIdentityRemoval(t *testing.T) {
 	store := &accountDeletionStoreStub{pending: []PendingFirebaseDeletion{{UserID: "user-id", FirebaseUID: "firebase-user"}}}
 	admin := &accountAdminStub{}
-	service := NewAccountDeletionService(store, admin)
+	service := newErasureWorker(store, admin)
 
 	pending, err := service.ReconcilePending(context.Background(), 10)
 	if err != nil || pending != 0 {
@@ -228,7 +269,7 @@ func TestAccountDeletionServiceReconcilesPendingIdentityRemoval(t *testing.T) {
 func TestAccountDeletionServiceRetainsTombstoneDuringRetryOutage(t *testing.T) {
 	store := &accountDeletionStoreStub{pending: []PendingFirebaseDeletion{{UserID: "user-id", FirebaseUID: "firebase-user"}}}
 	admin := &accountAdminStub{err: errors.New("firebase unavailable")}
-	service := NewAccountDeletionService(store, admin)
+	service := newErasureWorker(store, admin)
 
 	for range 2 {
 		pending, err := service.ReconcilePending(context.Background(), 1)
@@ -250,7 +291,7 @@ func TestAccountDeletionServiceRetainsTombstoneDuringRetryOutage(t *testing.T) {
 func TestAccountDeletionServiceConcurrentReconciliationIsIdempotent(t *testing.T) {
 	store := &accountDeletionStoreStub{pending: []PendingFirebaseDeletion{{UserID: "user-id", FirebaseUID: "firebase-user"}}}
 	admin := &accountAdminStub{err: errors.New("firebase unavailable")}
-	service := NewAccountDeletionService(store, admin)
+	service := newErasureWorker(store, admin)
 
 	var wg sync.WaitGroup
 	for range 2 {
@@ -289,7 +330,7 @@ func TestAccountDeletionServiceTreatsFirebaseUserNotFoundAsRemoved(t *testing.T)
 		t.Fatalf("create Firebase Auth client: %v", err)
 	}
 	store := &accountDeletionStoreStub{pending: []PendingFirebaseDeletion{{UserID: "user-id", FirebaseUID: "missing-user"}}}
-	service := NewAccountDeletionService(store, admin)
+	service := newErasureWorker(store, admin)
 
 	pending, err := service.ReconcilePending(context.Background(), 1)
 	if err != nil || pending != 0 {

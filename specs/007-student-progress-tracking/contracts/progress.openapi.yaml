@@ -621,7 +621,7 @@ components:
         surah_name_arabic: { type: string }
         surah_name_transliterated: { type: string }
         outcome: { $ref: "#/components/schemas/AssessmentOutcome" }
-        teacher_name: { type: string }
+        teacher_name: { type: string, nullable: true, description: Null for an erased person whose name was not kept }
         assessed_at: { type: string, format: date-time }
     Recitation:
       type: object
@@ -984,8 +984,8 @@ components:
           nullable: true
           allOf: [{ $ref: "#/components/schemas/AttendanceStatus" }]
           description: Null until the session is finalized
-        student_id: { type: string, format: uuid }
-        student_name: { type: string }
+        student_id: { type: string, format: uuid, nullable: true, description: Null for an erased person whose name was not kept }
+        student_name: { type: string, nullable: true, description: Null for an erased person whose name was not kept }
         target: { $ref: "#/components/schemas/ExcuseTarget" }
         reason: { type: string, nullable: true, description: Null after account closure }
         status: { $ref: "#/components/schemas/ExcuseStatus" }
@@ -999,4 +999,4 @@ components:
             properties:
               decision: { type: string, enum: [approved, rejected] }
               decided_at: { type: string, format: date-time }
-              decided_by_name: { type: string }
+              decided_by_name: { type: string, nullable: true, description: Null for an erased person whose name was not kept }

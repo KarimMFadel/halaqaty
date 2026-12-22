@@ -35,6 +35,7 @@ backend/.codex-go-cache*
 
 # Output of the go coverage tool
 *.out
+backend/coverage*
 
 # IDE
 .idea/

@@ -56,6 +56,8 @@ The `adr/` subdirectory records the key architectural decisions made for Halaqat
 | [ADR-034](adr/ADR-034-grading-level-and-surah-grades.md) | Grading Level and Surah Grades | Proposed | 2026-12-20 |
 | [ADR-035](adr/ADR-035-account-closure-states-and-circle-transfer.md) | Account Closure States and Circle Ownership Transfer | Accepted | 2026-12-20 |
 | [ADR-036](adr/ADR-036-non-profit-funding.md) | Non-Profit Project, No Paid Tiers | Accepted | 2026-12-20 |
+| [ADR-037](adr/ADR-037-single-api-instance-in-memory-state.md) | One API Instance Holds Realtime Tickets and Rate Limits in Memory | Accepted | 2026-12-22 |
+| [ADR-038](adr/ADR-038-recitation-queue-support-tables.md) | Record of the Recitation-Queue Support Tables | Accepted | 2026-12-22 |
 
 ---
 

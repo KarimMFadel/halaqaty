@@ -388,3 +388,7 @@ The phone test found that the app had no way to answer an opt-out request, so it
 
 - [X] T114 [US2] (senior-golang-developer) Show the request in the queue state to managers and its own student, and send `queue.opt_out_declined`. Red tests first in `backend/tests/contract/recitation_queue_opt_out_contract_test.go` and `backend/internal/queue/outbox_membership_delivery_integration_test.go`. Update both OpenAPI and `ws_events.md` files. Verify: another student sees neither the request nor the answer.
 - [X] T115 [US2] (senior-flutter-mobile-engineer) Add the two answers under the student's row and show the student the outcome (`mobile/lib/features/sessions`). Dep: T114. Verify: controller, client and panel tests, both directions, 320dp at 200% text.
+
+## Follow-up: plan-vs-code gaps (audit 2026-12-22)
+
+- [ ] T116 (senior-golang-developer) Built by the live-room session: send `decided_at` on an answered opt-out request as `docs/contracts/openapi.yaml` documents (`backend/internal/queue/`), or remove it from the contract if the client has no use for it. Add a contract test. (audit G-25)

@@ -47,9 +47,9 @@ run beside its neighbours. Paths under `room/` are in
 - [X] T021 [US2] Lock order and waiting-only check in `OptOutService.Request`; decline in `TurnService.Start`, with the acting teacher and its audit record; approval needs a waiting entry
 - [X] T022 [US3] `next_prepared_round` for managers and `queue.round_prepared`; tests that a student receives neither, and that changing the prepared order works while another round runs
 - [X] T023 [US2] `skipped_by_finish` in the queue state, with tests for a hand-skipped turn in the same round and for a session that ended
-- [ ] T024 Run Go unit, contract, integration, coverage, lint, and format gates
+- [X] T024 Run Go unit, contract, integration, coverage, lint, and format gates
 
-**Evidence for T015–T023 (2026-12-21):** on a throwaway database, `go test -short ./...`, `go test -tags=contract ./...` and `go test -tags=integration ./...` pass (the first parallel run failed only on memory and a shared schema name; `internal/auth`, `internal/platform/pgtx` and `tests/integration` passed when rerun alone). golangci-lint 2.12.2 reports 0 issues, gofmt is clean, and Spectral reports no errors. New tests: `tests/contract/recitation_queue_finish_contract_test.go`, `internal/queue/finish_integration_test.go`, and `TestRecitationQueueOptOut_RepeatAndAskAgainAfterDecline`. T019 needed no new query: finish reuses the round and outbox queries. Coverage is T024.
+**Evidence for T015–T023 (2026-12-21):** on a throwaway database, `go test -short ./...`, `go test -tags=contract ./...` and `go test -tags=integration ./...` pass (the first parallel run failed only on memory and a shared schema name; `internal/auth`, `internal/platform/pgtx` and `tests/integration` passed when rerun alone). golangci-lint 2.12.2 reports 0 issues, gofmt is clean, and Spectral reports no errors. New tests: `tests/contract/recitation_queue_finish_contract_test.go`, `internal/queue/finish_integration_test.go`, and `TestRecitationQueueOptOut_RepeatAndAskAgainAfterDecline`. T019 needed no new query: finish reuses the round and outbox queries. T024: the combined coverage profile (unit + contract + integration, `-p 1 -timeout 60m` on Windows) gives 83.04% over `internal/` (floor 80%); the app suite passes 1,688 tests after merging `007-completion` a4baba9.
 
 ## Phase 4: The teacher has one next step (US3, P1)
 

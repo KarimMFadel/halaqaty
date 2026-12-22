@@ -163,3 +163,7 @@ Evidence: F-004 `tasks.md`, 2026-12-19 entry for T097.
 ## Follow-up: grouped settings (phone test, 2026-12-21)
 
 - [X] T112 (senior-flutter-mobile-engineer) Group the notification settings by topic with their own labels (`mobile/lib/features/notifications/presentation/notification_preferences_screen.dart`, `notification_copy.dart`). Verify order, always-on rows, the hidden reserved type, and the announced save error in `mobile/test/features/notifications/application/notification_preferences_controller_test.dart`.
+
+## Follow-up: remove the "student joined session" notice (Karim, 2026-12-22)
+
+- [ ] T113 (senior-golang-developer) Remove `student_joined_session`: the type and its preference row (`backend/internal/notifications/types.go`), the enum values in `docs/contracts/openapi.yaml`, and the mobile copy and `unsentNotificationTypes` entry (`mobile/lib/features/notifications/presentation/notification_copy.dart`). Add a migration that deletes stored preference rows for the type and drops it from the CHECK lists; leave older migrations as they are. Update the tests that list every type. (FR-013; plan-vs-code audit G-18)

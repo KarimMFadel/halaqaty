@@ -383,3 +383,8 @@ Decisions in OQ-069, OQ-071 and `docs/engineering/compliance/STORE_POLICY_REVIEW
 - [ ] T153 (devops-automator) Build the web deletion page (SP-006). Deferred: see `web/account-deletion/README.md`; built with T154 once the core features are ready for testing, before store submission.
 - [ ] T154 (architect, senior-golang-developer) Send one short email after erasure through a free provider, then erase the address in the same run (SP-007). Deferred, with T153; needs an ADR first.
 - [ ] T155 (team-leader) Write the privacy policy (SP-008, RC-003) from OQ-056, OQ-069 and OQ-071, and get Karim's legal review and contact.
+
+## Follow-up: first letter instead of a picture URL (Karim, 2026-12-22)
+
+- [ ] T156 (senior-golang-developer) Stop accepting `avatar_url` on profile update: reject a non-empty value with a validation error and clear stored values in a migration (`backend/internal/profile/service.go`). Update `docs/contracts/openapi.yaml` and the contract tests. (plan-vs-code audit E-04)
+- [ ] T157 (senior-flutter-mobile-engineer) Remove the picture URL field from the profile screen and show the first letter of the display name wherever a profile picture would appear (`mobile/lib/features/profile/presentation/profile_screen.dart`). Verify in Arabic and English with widget tests. Dep: T156.

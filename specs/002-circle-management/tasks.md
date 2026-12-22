@@ -228,6 +228,20 @@ Found in review and not changed here:
 
 **2026-12-19 evidence for T091–T092:** Start against role change failed with a deadlock in 74 of 80 forced rounds before the change and 0 of 80 after it. On a disposable PostgreSQL 16 migrated through `000024`, the Go unit, contract and integration suites passed on `8956dd2`: every package in one serial run except `cmd/api`, which did not compile after a merge and passed in a separate run once fixed. Aggregate coverage is 81.1%. `golangci-lint`, gofmt and gitleaks are clean, and the contract suite also passed on Linux. One independent attack review of the whole follow-up (with F-004 T097 and F-008 T069) returned READY, 93%. Not run: 10 chat-media cases without their prerequisites, the race detector, Flutter and Spectral. Karim's manual RBAC review is still open.
 
+## Follow-up: plan-vs-code gaps and decisions (audit 2026-12-22)
+
+- [ ] T093 (senior-golang-developer) Raise the membership limit from 5 to 10 (`backend/internal/rbac/service.go`, the three `>= 5` checks) through one named constant. Write the tests first. (FR-008; Q-1)
+- [ ] T094 (senior-golang-developer) Set the default and maximum capacity to 30 (`backend/internal/rbac/service.go`), add a migration that lowers `max_capacity` above 30 to 30 without removing members, and update `docs/contracts/openapi.yaml`, `ARCHITECTURE.md` and the mobile capacity field. Write the tests first. (FR-002; Q-2)
+- [ ] T095 (senior-golang-developer, senior-flutter-mobile-engineer) Let every member leave a circle: add `POST /circles/{circleId}/leave` with the route in `routes.go`, keep recitation and attendance history, and refuse the last teacher unless a replacement teacher has accepted an invitation; offer "archive the circle" in that case. Add the leave action in the circle screen with a confirmation. Update the contract and the three Flutter test layers. (OQ-067; Q-3; audit `ARCHITECTURE.md:1467`)
+- [ ] T096 (senior-flutter-mobile-engineer) Add an edit screen for circle details through the existing `PUT /circles/{id}` for active teachers and supervisors (`mobile/lib/features/circles/`). Verify in Arabic and English with widget tests. (Plan phase 3; audit G-15)
+- [ ] T097 (senior-flutter-mobile-engineer) Show "Share circle link" to every active member, not only teachers and supervisors. (OQ-070; FR-006)
+- [ ] T098 (architect) Write the ADR for join requests: the circle's open or approval setting, the request table, who accepts or declines, how the requester learns the result, and how requests end when the circle is archived or full. Get Karim's approval. (OQ-070)
+- [ ] T099 (senior-golang-developer, senior-flutter-mobile-engineer) Build join requests from the approved ADR: the circle setting in create and edit, the request on join from discovery or the link, the accept or decline list for teachers and supervisors, and the notification to the requester. Update the contracts and the three Flutter test layers. Dep: T098, T096. (OQ-070)
+
+Not in these tasks:
+- The circle link opening the app (audit G-14) waits for the app name and the domain; see the register, 2026-12-22.
+- The student membership record (audit G-17) waits until after the pilot; see `docs/management/product/AFTER_PILOT.md`.
+
 ## Dependencies and Execution Order
 
 ### Phase dependencies

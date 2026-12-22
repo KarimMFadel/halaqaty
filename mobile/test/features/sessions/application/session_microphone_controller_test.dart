@@ -304,6 +304,36 @@ void main() {
       expect(room.state.isMicrophoneOn, isFalse);
     });
 
+    // T116 (G-07): while connected, the media server keeps the provider's
+    // credential fresh; once audio is lost, the app must never come back
+    // with the credential it had, which may have expired.
+    test('after a short credential runs out, Retry connects with a new one',
+        () async {
+      final now = DateTime.now().toUtc();
+      api.mediaConnections.addAll([
+        MediaConnection(
+            endpoint: 'wss://media.example',
+            credential: 'short-lived',
+            expiresAt: now.add(const Duration(milliseconds: 50))),
+        MediaConnection(
+            endpoint: 'wss://media.example',
+            credential: 'fresh',
+            expiresAt: now.add(const Duration(hours: 1))),
+      ]);
+      await room.join(roomSessionId);
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+
+      media.connected.value = false;
+      await pumpEventQueue();
+      expect(room.state.recovery, SessionRoomRecovery.retryable);
+
+      await room.retry();
+      expect(room.state.status, SessionRoomStatus.connected);
+      expect(media.credentials, ['short-lived', 'fresh']);
+      expect(api.joins, 2, reason: 'each connect asks the server again');
+      expect(room.state.connection?.mediaConnection.credential, 'fresh');
+    });
+
     test('Retry closes the microphone before it reconnects', () async {
       await joinWithMicrophoneOn();
       await realtime.drop();

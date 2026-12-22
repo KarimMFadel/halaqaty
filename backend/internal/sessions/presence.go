@@ -41,12 +41,19 @@ type Departure struct {
 // lock change, to everyone still subscribed to the session.
 type SessionEventNotifier func(ctx context.Context, sessionID, eventID string, payload map[string]any) error
 
+// PresenceChanges lists who a presence repair restored and who it recorded as
+// gone.
+type PresenceChanges struct {
+	Restored []string
+	Departed []string
+}
+
 // presenceStore is the persistence port for recorded departures and automatic
 // endings.
 type presenceStore interface {
 	DatabaseTime(context.Context) (time.Time, error)
 	FindRoomPresence(context.Context, MediaRoomRef, string) (string, bool, error)
-	ReconcilePresence(context.Context, string, []string, time.Time) ([]string, error)
+	ReconcilePresence(context.Context, string, []string, time.Time) (PresenceChanges, error)
 	BarredParticipants(context.Context, string, []string) ([]string, error)
 	EndExpiredSession(context.Context, string, bool) (Session, bool, error)
 	DepartSession(context.Context, string, string, bool) (Departure, error)
@@ -79,6 +86,9 @@ func (s *Service) LeaveSession(ctx context.Context, actorID, sessionID string, a
 	if err != nil || !departure.Left {
 		return departure, err
 	}
+	noticeCtx, cancel := noticeContext(ctx)
+	s.announceLeft(noticeCtx, sessionID, actorID)
+	cancel()
 	s.disconnectDeparted(ctx, store, sessionID, actorID)
 	return departure, nil
 }
@@ -156,15 +166,18 @@ func (s *Service) syncPresence(ctx context.Context, store presenceStore, session
 	if err != nil {
 		return fmt.Errorf("sync presence: %w", err)
 	}
-	restored, err := store.ReconcilePresence(ctx, sessionID, connected, observedAt)
+	changes, err := store.ReconcilePresence(ctx, sessionID, connected, observedAt)
 	if err != nil {
 		return err
 	}
-	if s.queueObserver != nil {
-		for _, userID := range restored {
-			// Like a join: a round that started while they were away adds them.
-			_ = s.queueObserver.OnParticipantJoined(ctx, sessionID, userID)
-		}
+	noticeCtx, cancel := noticeContext(ctx)
+	defer cancel()
+	for _, userID := range changes.Restored {
+		// Like a join: a round that started while they were away adds them.
+		s.participantJoined(ctx, noticeCtx, sessionID, userID)
+	}
+	for _, userID := range changes.Departed {
+		s.announceLeft(noticeCtx, sessionID, userID)
 	}
 	return s.disconnectBarred(ctx, store, sessionID, roomRef, connected)
 }

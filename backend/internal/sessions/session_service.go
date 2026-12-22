@@ -4,9 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log/slog"
+	"strconv"
 	"time"
 
+	"github.com/KarimMFadel/halaqaty/backend/internal/platform/logging"
 	"github.com/KarimMFadel/halaqaty/backend/internal/rbac"
 	"github.com/jackc/pgx/v5"
 )
@@ -67,6 +68,8 @@ type Service struct {
 	speakRequests      *speakRequestLimiter
 	notifySpeakRequest SpeakRequestNotifier
 	notifyEvent        SessionEventNotifier
+	notifyCircle       CircleEventNotifier
+	audit              auditLog
 }
 
 type moderationStore interface {
@@ -234,9 +237,7 @@ func (s *Service) StartSession(ctx context.Context, actorID, sessionID string) (
 	if err != nil {
 		return Session{}, MediaConnection{}, fmt.Errorf("start session: %w", err)
 	}
-	if s.queueObserver != nil {
-		_ = s.queueObserver.OnSessionStarted(ctx, sessionID)
-	}
+	s.SessionStartCommitted(ctx, started, actorID)
 	return started, conn, nil
 }
 
@@ -313,9 +314,7 @@ func (s *Service) JoinSession(ctx context.Context, actorID, sessionID string) (S
 		if err != nil {
 			return Session{}, MediaConnection{}, err
 		}
-		if s.queueObserver != nil {
-			_ = s.queueObserver.OnParticipantJoined(ctx, sessionID, actorID)
-		}
+		s.joinCommitted(ctx, sessionID, actorID)
 		return joined, conn, nil
 	}
 	joined, err := s.store.JoinSession(ctx, sessionID, actorID)
@@ -342,10 +341,24 @@ func (s *Service) JoinSession(ctx context.Context, actorID, sessionID string) (S
 		}
 		return Session{}, MediaConnection{}, fmt.Errorf("join session: issue connection: %w: %v", ErrMediaUnavailable, err)
 	}
-	if s.queueObserver != nil {
-		_ = s.queueObserver.OnParticipantJoined(ctx, sessionID, actorID)
-	}
+	s.joinCommitted(ctx, sessionID, actorID)
 	return joined, conn, nil
+}
+
+// joinCommitted runs the steps after one person's committed join.
+func (s *Service) joinCommitted(ctx context.Context, sessionID, userID string) {
+	noticeCtx, cancel := noticeContext(ctx)
+	defer cancel()
+	s.participantJoined(ctx, noticeCtx, sessionID, userID)
+}
+
+// participantJoined runs the steps that follow a committed join: a round that
+// is already running adds the person, and the session learns they are in it.
+func (s *Service) participantJoined(ctx, noticeCtx context.Context, sessionID, userID string) {
+	if s.queueObserver != nil {
+		_ = s.queueObserver.OnParticipantJoined(ctx, sessionID, userID)
+	}
+	s.announceJoined(noticeCtx, sessionID, userID)
 }
 
 func (s *Service) moderationStore() (moderationStore, error) {
@@ -379,29 +392,13 @@ func (s *Service) SetLock(ctx context.Context, actorID, sessionID string, locked
 }
 
 // announceLock tells everyone in the session that the lock changed, so the
-// room shows it at all times (F-020 FR-005). The lock is already committed:
-// a failed delivery does not undo it, and a reconnecting client reads it
-// from REST.
+// room shows it at all times (F-020 FR-005).
 func (s *Service) announceLock(ctx context.Context, sess Session, changedBy string) {
-	if s.notifyEvent == nil {
-		return
-	}
-	noticeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), eventNoticeTimeout)
+	noticeCtx, cancel := noticeContext(ctx)
 	defer cancel()
-	now := time.Now().UTC()
-	// Every change is its own event, also a replay of the same value.
-	eventID := fmt.Sprintf("%s:%s:%t:%d", sessionEventLockChanged, sess.ID, sess.IsLocked, now.UnixNano())
-	err := s.notifyEvent(noticeCtx, sess.ID, eventID, map[string]any{
-		"type":      sessionEventLockChanged,
-		"event_id":  eventID,
-		"timestamp": now.Format(time.RFC3339),
-		"payload": map[string]any{
-			"session_id": sess.ID, "locked": sess.IsLocked, "changed_by": changedBy,
-		},
+	s.sendSessionEvent(noticeCtx, sess.ID, sessionEventLockChanged, strconv.FormatBool(sess.IsLocked), map[string]any{
+		"session_id": sess.ID, "locked": sess.IsLocked, "changed_by": changedBy,
 	})
-	if err != nil {
-		slog.WarnContext(noticeCtx, "lock change not announced", "session_id", sess.ID, "error", err)
-	}
 }
 
 // EndSession ends the durable session, tells everyone in it, and closes its
@@ -426,31 +423,82 @@ func (s *Service) EndSession(ctx context.Context, actorID, sessionID string, rea
 	return ended, nil
 }
 
-// MuteParticipant mutes one participant without changing entitlements.
+// MuteParticipant mutes one participant without changing entitlements. The
+// session must be live and the target in it (FR-014, FR-016).
 func (s *Service) MuteParticipant(ctx context.Context, actorID, sessionID, targetID string) error {
-	sess, err := s.store.GetSession(ctx, sessionID)
+	sess, present, err := s.liveModeration(ctx, actorID, sessionID)
 	if err != nil {
 		return err
 	}
-	if _, err := s.authorize(ctx, sess.CircleID, actorID, true); err != nil {
+	if !isPresent(present, targetID) {
+		return ErrSessionNotFound
+	}
+	if err := s.gateway.MuteParticipant(ctx, sess.MediaRoomRef, targetID); err != nil {
 		return err
 	}
-	return s.gateway.MuteParticipant(ctx, sess.MediaRoomRef, targetID)
+	s.recordAudit(ctx, logging.LiveSessionMuteEvent(actorID, targetID, sess.CircleID, sess.ID))
+	noticeCtx, cancel := noticeContext(ctx)
+	defer cancel()
+	s.announceModeration(noticeCtx, sessionEventParticipantMuted, sess.ID, targetID, actorID)
+	return nil
 }
 
-// MuteAll mutes all currently published audio tracks in the room.
+// MuteAll mutes all currently published audio tracks in a live session.
 func (s *Service) MuteAll(ctx context.Context, actorID, sessionID string) error {
-	sess, err := s.store.GetSession(ctx, sessionID)
+	sess, present, err := s.liveModeration(ctx, actorID, sessionID)
 	if err != nil {
 		return err
 	}
-	if _, err := s.authorize(ctx, sess.CircleID, actorID, true); err != nil {
+	if err := s.gateway.MuteAll(ctx, sess.MediaRoomRef); err != nil {
 		return err
 	}
-	return s.gateway.MuteAll(ctx, sess.MediaRoomRef)
+	s.recordAudit(ctx, logging.LiveSessionMuteAllEvent(actorID, sess.CircleID, sess.ID))
+	noticeCtx, cancel := noticeContext(ctx)
+	defer cancel()
+	for _, p := range present {
+		if p.IsCurrentlyPresent && p.UserID != "" {
+			s.announceModeration(noticeCtx, sessionEventParticipantMuted, sess.ID, p.UserID, actorID)
+		}
+	}
+	return nil
 }
 
-// RemoveParticipant durably blocks the participant and disconnects them.
+// wasRemoved reports whether participants already shows userID as removed.
+func wasRemoved(participants []ParticipantPresence, userID string) bool {
+	for _, p := range participants {
+		if p.UserID == userID {
+			return p.RemovedAt != nil
+		}
+	}
+	return false
+}
+
+// liveModeration authorizes a manager's action on a live session and returns
+// who is in it.
+func (s *Service) liveModeration(ctx context.Context, actorID, sessionID string) (Session, []ParticipantPresence, error) {
+	sess, err := s.store.GetSession(ctx, sessionID)
+	if err != nil {
+		return Session{}, nil, err
+	}
+	if _, err := s.authorize(ctx, sess.CircleID, actorID, true); err != nil {
+		return Session{}, nil, err
+	}
+	if err := validateActive(sess); err != nil {
+		return Session{}, nil, err
+	}
+	store, err := s.moderationStore()
+	if err != nil {
+		return Session{}, nil, err
+	}
+	present, err := store.ListSessionParticipants(ctx, sess.ID)
+	if err != nil {
+		return Session{}, nil, fmt.Errorf("list participants: %w", err)
+	}
+	return sess, present, nil
+}
+
+// RemoveParticipant durably blocks the participant and disconnects them. A
+// repeated removal changes nothing and is neither audited nor announced again.
 func (s *Service) RemoveParticipant(ctx context.Context, actorID, sessionID, targetID string) (Session, error) {
 	sess, err := s.store.GetSession(ctx, sessionID)
 	if err != nil {
@@ -463,9 +511,21 @@ func (s *Service) RemoveParticipant(ctx context.Context, actorID, sessionID, tar
 	if err != nil {
 		return Session{}, err
 	}
+	before, err := store.ListSessionParticipants(ctx, sessionID)
+	if err != nil {
+		return Session{}, fmt.Errorf("remove participant: list participants: %w", err)
+	}
 	removed, err := store.RemoveParticipant(ctx, sessionID, targetID)
 	if err != nil {
 		return Session{}, err
+	}
+	if !wasRemoved(before, targetID) {
+		s.recordAudit(ctx, logging.LiveSessionRemoveEvent(actorID, targetID, sess.CircleID, sess.ID))
+		if removed.Status == SessionStatusActive {
+			noticeCtx, cancel := noticeContext(ctx)
+			s.announceModeration(noticeCtx, sessionEventParticipantRemoved, sess.ID, targetID, actorID)
+			cancel()
+		}
 	}
 	if err := s.gateway.RemoveParticipant(ctx, sess.MediaRoomRef, targetID); err != nil {
 		return Session{}, fmt.Errorf("remove participant: disconnect media participant: %w", err)

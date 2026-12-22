@@ -29,6 +29,9 @@ class FakeMicrophoneMedia implements MediaSession {
   final ValueNotifier<bool> connected = ValueNotifier(false);
 
   int connections = 0;
+
+  /// The credential of every connect, in order.
+  final List<String> credentials = [];
   int disconnections = 0;
   bool isConnected = false;
   final List<bool> microphoneCommands = [];
@@ -43,6 +46,7 @@ class FakeMicrophoneMedia implements MediaSession {
   @override
   Future<void> connect(MediaConnection connection) async {
     connections++;
+    credentials.add(connection.credential);
     microphoneEnabled.value = false;
     await connectGate?.future;
     isConnected = true;

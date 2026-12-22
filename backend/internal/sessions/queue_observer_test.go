@@ -116,8 +116,9 @@ func TestBoundedQueueObserverSwallowsCallbackError(t *testing.T) {
 	_ = bounded.OnParticipantJoined(context.Background(), "session-1", "user-1")
 	_ = bounded.OnSessionEnded(context.Background(), "session-1")
 
-	if len(obs.started)+len(obs.joined)+len(obs.ended) != 3 {
-		t.Fatal("failing callbacks must still be dispatched")
+	// Only opening the queue at a start is retried (G-24).
+	if len(obs.started) != queueStartAttempts || len(obs.joined) != 1 || len(obs.ended) != 1 {
+		t.Fatalf("dispatched started=%d joined=%d ended=%d", len(obs.started), len(obs.joined), len(obs.ended))
 	}
 }
 
@@ -125,5 +126,17 @@ func TestNewBoundedQueueObserverDefaultsTimeout(t *testing.T) {
 	bounded := NewBoundedQueueObserver(&recordingObserver{}, 0)
 	if bounded.timeout != defaultQueueObserverTimeout {
 		t.Fatalf("timeout = %v, want the %v default", bounded.timeout, defaultQueueObserverTimeout)
+	}
+}
+
+// A caller that hangs up right after the start committed must not stop the
+// queue from opening.
+func TestBoundedQueueObserverOutlivesTheCaller(t *testing.T) {
+	obs := &startObserver{failures: 1}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	_ = NewBoundedQueueObserver(obs, time.Second).OnSessionStarted(ctx, "session-1")
+	if len(obs.started) != 2 {
+		t.Fatalf("attempts = %d, want the retry to run after the caller left", len(obs.started))
 	}
 }

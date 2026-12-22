@@ -25,6 +25,7 @@ type presenceFakeStore struct {
 	reconciled    [][]string
 	reconcileErr  error
 	restored      []string
+	departed      []string
 	barred        []string
 	expiredReason EndReason
 	checkedIdle   []bool
@@ -41,9 +42,9 @@ func (p *presenceFakeStore) FindRoomPresence(context.Context, MediaRoomRef, stri
 	return p.room.sessionID, p.room.present, p.room.err
 }
 
-func (p *presenceFakeStore) ReconcilePresence(_ context.Context, _ string, connected []string, _ time.Time) ([]string, error) {
+func (p *presenceFakeStore) ReconcilePresence(_ context.Context, _ string, connected []string, _ time.Time) (PresenceChanges, error) {
 	p.reconciled = append(p.reconciled, connected)
-	return p.restored, p.reconcileErr
+	return PresenceChanges{Restored: p.restored, Departed: p.departed}, p.reconcileErr
 }
 
 func (p *presenceFakeStore) BarredParticipants(context.Context, string, []string) ([]string, error) {
@@ -90,8 +91,14 @@ func (p *presenceFakeStore) RemoveParticipant(context.Context, string, string) (
 }
 func (p *presenceFakeStore) SetHandRaised(context.Context, string, string) error  { return nil }
 func (p *presenceFakeStore) SetHandLowered(context.Context, string, string) error { return nil }
-func (p *presenceFakeStore) ListSessionParticipants(context.Context, string) ([]ParticipantPresence, error) {
-	return nil, nil
+
+// ListSessionParticipants shows the people a repair restores as present.
+func (p *presenceFakeStore) ListSessionParticipants(_ context.Context, sessionID string) ([]ParticipantPresence, error) {
+	rows := make([]ParticipantPresence, 0, len(p.restored))
+	for _, userID := range p.restored {
+		rows = append(rows, ParticipantPresence{SessionID: sessionID, UserID: userID, DisplayName: "Member", IsCurrentlyPresent: true})
+	}
+	return rows, nil
 }
 
 // endingRecorder records the steps of an ending in the order they happen.

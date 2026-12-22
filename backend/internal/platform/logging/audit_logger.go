@@ -35,6 +35,12 @@ const (
 	ActionQueueOptOutRequest   = "queue.opt_out_request"
 	ActionQueueOptOutDecision  = "queue.opt_out_decision"
 	ActionQueueGradeCorrection = "queue.grade_correction"
+
+	// Live-session moderation actions name who acted, on whom, in which
+	// circle and session, and nothing else (F-005 FR-023).
+	ActionLiveSessionMute    = "live_session.participant_mute"
+	ActionLiveSessionMuteAll = "live_session.mute_all"
+	ActionLiveSessionRemove  = "live_session.participant_remove"
 )
 
 // AuditEvent captures security-relevant state transitions.
@@ -237,6 +243,22 @@ func MemberRemovalEvent(actorUserID, targetUserID, circleID string) AuditEvent {
 // CircleLeaveEvent records a member leaving a circle by their own choice.
 func CircleLeaveEvent(actorUserID, circleID string) AuditEvent {
 	return AuditEvent{Action: ActionCircleLeave, ActorUserID: actorUserID, CircleID: circleID}
+}
+
+// LiveSessionMuteEvent records a manager muting one participant.
+func LiveSessionMuteEvent(actorUserID, targetUserID, circleID, sessionID string) AuditEvent {
+	return AuditEvent{Action: ActionLiveSessionMute, ActorUserID: actorUserID, TargetUser: targetUserID, CircleID: circleID, SessionID: sessionID}
+}
+
+// LiveSessionMuteAllEvent records a manager muting everyone in the session.
+func LiveSessionMuteAllEvent(actorUserID, circleID, sessionID string) AuditEvent {
+	return AuditEvent{Action: ActionLiveSessionMuteAll, ActorUserID: actorUserID, CircleID: circleID, SessionID: sessionID}
+}
+
+// LiveSessionRemoveEvent records a manager removing a participant from the
+// session.
+func LiveSessionRemoveEvent(actorUserID, targetUserID, circleID, sessionID string) AuditEvent {
+	return AuditEvent{Action: ActionLiveSessionRemove, ActorUserID: actorUserID, TargetUser: targetUserID, CircleID: circleID, SessionID: sessionID}
 }
 
 // CircleArchiveEvent builds a circle-archive audit event.

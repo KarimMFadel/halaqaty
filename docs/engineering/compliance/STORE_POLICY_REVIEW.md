@@ -226,7 +226,7 @@ The `store-compliance` role owns it (brief: `.github/agents/store-compliance.age
 - DESIGN.md "Target Audience": students "ages 10–60", and parents monitoring children.
 - MVP_DECISION_REGISTER.md PRD-6: recording consent "protects minors who may be in circles".
 - FEATURES.md: parent/guardian access is post-MVP.
-- Sign-up collects no birth date (FR-045 field list).
+- Sign-up collected no birth date at the time of this review (FR-045 field list). Since 2026-12-22 the profile form asks the full date of birth, checks 13+ to the day and keeps only the year (OQ-069, ADR-040).
 
 **Rules found (2026-12-22).**
 - Google: you must select target age groups before publishing (5 and under, 6–8, 9–12, 13–15, 16–17, 18+) (G-TA). "Any apps that include children in their target audience must comply" with the Families policy (G-TA). Families requires: disclosure of personal and sensitive data from children, which "includes ... authentication information, microphone and camera sensor data" (G-FAM); for mixed audiences, no APIs or SDKs that are not approved for child-directed services unless behind a neutral age screen or collecting no data from children (G-FAM); compliance with COPPA, GDPR and other laws (G-FAM). Listing art that appeals to children while targeting 13+ may be rejected (G-TA).

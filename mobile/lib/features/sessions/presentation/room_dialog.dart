@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:halaqaty_mobile/features/sessions/application/session_room_controller.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/microphone_control.dart';
+import 'package:halaqaty_mobile/features/sessions/presentation/room/student_turn.dart';
 
 /// This person's microphone button in one session, while its audio is live.
 class SessionRoomMicrophone extends ConsumerWidget {
@@ -29,6 +30,9 @@ class SessionRoomMicrophone extends ConsumerWidget {
       onOpen: controller.openMicrophone,
       onClose: controller.closeMicrophone,
       onOpenSettings: controller.openMicrophoneSettings,
+      highlighted: highlightMicrophone(
+          state.queueState?.queue, state.currentUserId,
+          isModerator: state.isModerator),
     );
   }
 }

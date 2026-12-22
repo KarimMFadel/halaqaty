@@ -28,11 +28,13 @@ run beside its neighbours. Paths under `room/` are in
 
 ## Phase 2: The student knows their turn (US2, P1)
 
-- [ ] T010 [P] [US2] Unit tests for the student state: before-me count, chosen, reciting, finished, skipped, opted out, no round
-- [ ] T011 [US2] Widget tests: skip action only while waiting or chosen; microphone highlighted when chosen and never opened, in `queue_student_panel_test.dart`
-- [ ] T012 [US2] Student state function and view in `room/`
-- [ ] T013 [US2] Circle drawing: up to 12 seats, then nearby seats and a count; hidden from the screen reader; one sentence at large text
-- [ ] T014 [US2] Announce a new turn once; labels in both languages in `session_ui_labels.dart`
+- [X] T010 [P] [US2] Unit tests for the student state: before-me count, chosen, reciting, finished, skipped, opted out, no round
+- [X] T011 [US2] Widget tests: skip action only while waiting or chosen; microphone highlighted when chosen and never opened, in `queue_student_panel_test.dart`
+- [X] T012 [US2] Student state function and view in `room/`
+- [X] T013 [US2] Circle drawing: up to 12 seats, then nearby seats and a count; hidden from the screen reader; one sentence at large text
+- [X] T014 [US2] Announce a new turn once; labels in both languages in `session_ui_labels.dart`
+
+**Evidence for T010–T014 (2026-12-22):** `test/unit/sessions/student_turn_test.dart` and `test/widget/sessions/room/student_turn_view_test.dart` were written first and failed, then pass with the rest of `flutter test test` (1,714 tests); analyze and format are clean. The state lives in `room/student_turn.dart`. The skip action now hides once the recitation starts and before a round is active. A round finished early reads "The teacher finished this round" while the finished round is shown; once the next round starts, the student sees their place in it. The integration and picture suites were analyzed, not run (no device).
 
 ## Phase 3: Server (US2, US3)
 

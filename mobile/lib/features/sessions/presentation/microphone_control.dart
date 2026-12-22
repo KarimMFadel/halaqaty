@@ -13,6 +13,7 @@ class MicrophoneControl extends StatelessWidget {
     required this.onOpen,
     required this.onClose,
     required this.onOpenSettings,
+    this.highlighted = false,
   });
 
   final SessionRoomState state;
@@ -23,6 +24,10 @@ class MicrophoneControl extends StatelessWidget {
   final VoidCallback onOpen;
   final VoidCallback onClose;
   final VoidCallback onOpenSettings;
+
+  /// The student's chosen turn waits for this microphone. It stands out,
+  /// and still opens only when they press it (FR-018).
+  final bool highlighted;
 
   @override
   Widget build(BuildContext context) {
@@ -46,6 +51,14 @@ class MicrophoneControl extends StatelessWidget {
             key: key,
             style: FilledButton.styleFrom(minimumSize: minimumSize),
             onPressed: isEnabled ? onClose : null,
+            icon: icon,
+            label: label,
+          )
+        else if (highlighted)
+          FilledButton.icon(
+            key: key,
+            style: FilledButton.styleFrom(minimumSize: minimumSize),
+            onPressed: isEnabled ? onOpen : null,
             icon: icon,
             label: label,
           )

@@ -86,7 +86,45 @@ class SessionUiLabels {
   static const optOutDeclined = 'يبقى دورك محفوظًا لك';
   static const optOutApproved = 'تم اعتماد الاعتذار';
   static const optOutAutoApproved = 'تم اعتماد الاعتذار تلقائيًا';
-  static const queueEmptyGuidance = 'لم تبدأ جولة التلاوة بعد؛ سيظهر دورك هنا';
+  static const queueEmptyGuidance = 'سيظهر دورك عندما يُعدّ المعلم جولة';
+
+  /// How many waiting turns come before the student's own.
+  static String studentsBefore(int count, bool rtl) {
+    if (!rtl) {
+      return switch (count) {
+        0 => 'You are next',
+        1 => '1 student before you',
+        _ => '$count students before you',
+      };
+    }
+    return switch (count) {
+      0 => 'أنت التالي',
+      1 => 'أمامك طالب واحد',
+      2 => 'أمامك طالبان',
+      <= 10 => 'أمامك $count طلاب',
+      _ => 'أمامك $count طالبًا',
+    };
+  }
+
+  static String yourTurnNow(bool rtl) => rtl
+      ? 'جاء دورك. افتح الميكروفون عندما تكون جاهزًا.'
+      : "It's your turn. Open your microphone when you are ready.";
+  static String youAreReciting(bool rtl) =>
+      rtl ? 'أنت تتلو الآن' : 'You are reciting now';
+  static String yourTurnDone(bool rtl) =>
+      rtl ? 'انتهى دورك' : 'Your turn is done';
+  static String yourTurnSkipped(bool rtl) =>
+      rtl ? 'تم تخطي دورك' : 'Your turn was skipped';
+  static String teacherFinishedRound(bool rtl) =>
+      rtl ? 'أنهى المعلم هذه الجولة' : 'The teacher finished this round';
+  static String youOptedOut(bool rtl) =>
+      rtl ? 'اعتذرت عن هذا الدور' : 'You opted out of this turn';
+  static String notInRound(bool rtl) =>
+      rtl ? 'لست ضمن هذه الجولة' : 'You are not in this round';
+  static String recitingNow(String name, bool rtl) =>
+      rtl ? 'يتلو الآن: $name' : 'Reciting now: $name';
+  static String upNow(String name, bool rtl) =>
+      rtl ? 'عليه الدور الآن: $name' : 'Up now: $name';
   static const retryUnavailable =
       'إعادة المحاولة غير متاحة. يمكنك مغادرة الجلسة.';
   static const noParticipants = 'لا يوجد مشاركون حاضرون بعد';

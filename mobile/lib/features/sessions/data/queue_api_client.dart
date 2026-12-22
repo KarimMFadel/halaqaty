@@ -50,6 +50,7 @@ class QueueEntry {
     this.grade,
     this.gradeNotes,
     this.optOutRequest,
+    this.skippedByFinish = false,
   });
 
   final String id;
@@ -63,6 +64,10 @@ class QueueEntry {
   final String? gradeNotes;
   final QueueEntryOptOut? optOutRequest;
   final int version;
+
+  /// True when the turn was closed because a manager finished the round,
+  /// not skipped by hand.
+  final bool skippedByFinish;
 
   factory QueueEntry.fromJson(Map<String, dynamic> json) => QueueEntry(
         id: json['id'] as String,
@@ -78,6 +83,7 @@ class QueueEntry {
           _ => null,
         },
         version: json['version'] as int,
+        skippedByFinish: json['skipped_by_finish'] == true,
       );
 }
 

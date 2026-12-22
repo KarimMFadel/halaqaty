@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:halaqaty_mobile/core/deleted_user.dart';
 import 'package:halaqaty_mobile/core/quran/recitation_range.dart';
 import 'package:halaqaty_mobile/features/sessions/data/queue_api_client.dart';
+import 'package:halaqaty_mobile/features/sessions/presentation/room/student_turn.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/session_ui_labels.dart';
 
 enum QueueStudentPanelStatus {
@@ -57,6 +58,8 @@ class QueueStudentPanel extends StatelessWidget {
         ],
         const SizedBox(height: 8),
         _StatusMessage(status: status, labels: labels),
+        if (queue != null && status == QueueStudentPanelStatus.ready)
+          StudentTurnView(queue: queue, me: myEntry?.studentId),
         if (entries.isNotEmpty) ...[
           const SizedBox(height: 8),
           for (final entry in entries)
@@ -81,13 +84,17 @@ class QueueStudentPanel extends StatelessWidget {
     );
   }
 
-  /// A finished turn cannot be opted out of; one that was opted out of keeps
-  /// only the answer.
+  /// The action shows only while the turn waits or is chosen in an active
+  /// round (FR-009). A finished turn keeps nothing; one that was opted out of
+  /// keeps only the answer; one that started keeps only "your turn stays".
   bool get _hasOptOutToShow => switch (myEntry?.status) {
         'completed' || 'skipped' => false,
         'opted_out' => optOutStatus == StudentOptOutStatus.approved ||
             optOutStatus == StudentOptOutStatus.autoApproved,
-        _ => true,
+        'reciting' => optOutStatus == StudentOptOutStatus.declined,
+        _ => studentTurn(queue, myEntry?.studentId).canAskToSkip ||
+            (optOutStatus != StudentOptOutStatus.notRequested &&
+                optOutStatus != StudentOptOutStatus.requesting),
       };
 
   /// Entries render in position order; the student's own row stays in place
@@ -316,7 +323,7 @@ class _QueueLabels {
   String get loading => rtl ? SessionUiLabels.queueLoading : 'Loading queue...';
   String get empty => rtl
       ? SessionUiLabels.queueEmptyGuidance
-      : 'No recitation round yet; your turn will appear here';
+      : 'Your turn will appear when the teacher prepares a round';
   String get reconnecting =>
       rtl ? SessionUiLabels.queueReconnecting : 'Reconnecting to queue...';
   String get recoverableError =>

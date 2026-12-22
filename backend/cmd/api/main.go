@@ -211,6 +211,7 @@ func main() {
 	rateLimitMW.SetTrustedProxyCount(cfg.TrustedProxyCount)
 
 	realtimeHub := realtime.NewHub(ticketService, sessionTopicAuthorizer)
+	realtimeHub.SetLimits(cfg.WSMaxConnectionsPerUsr, cfg.WSMaxMessagesPerMin)
 	queueProjector := queue.NewRealtimeOutboxProjector(queueRepo, realtimeHub)
 	queueMetrics := new(metrics.QueueMetrics)
 	queueConvergence := queue.NewConvergence(queueRepo, queueMetrics, logger)

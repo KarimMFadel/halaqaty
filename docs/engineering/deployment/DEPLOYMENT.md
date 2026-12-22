@@ -316,6 +316,10 @@ services:
       # Firebase UID of a dedicated test account in the release project. The
       # erasure worker stays off until it is found (SP-005, rollout step 2).
       - ERASURE_KNOWN_FIREBASE_UID=${ERASURE_KNOWN_FIREBASE_UID}
+      # Realtime limits read by the WebSocket hub: open connections per user
+      # and messages per connection each minute. Defaults 3 and 30.
+      - AUTH_WS_MAX_CONNECTIONS_PER_USER=${AUTH_WS_MAX_CONNECTIONS_PER_USER:-3}
+      - AUTH_WS_MAX_MESSAGES_PER_MIN=${AUTH_WS_MAX_MESSAGES_PER_MIN:-30}
       - LIVEKIT_API_KEY=${LIVEKIT_API_KEY}
       - LIVEKIT_API_SECRET=${LIVEKIT_API_SECRET}
       - LIVEKIT_HOST=livekit:7880

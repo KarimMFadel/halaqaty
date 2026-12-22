@@ -135,14 +135,14 @@ As a circle teacher, I can retire a circle by archiving it so its history is pre
 ### Functional Requirements
 
 - **FR-001**: System MUST allow an authenticated user to create a circle with a required name (maximum 100 characters), optional description (maximum 500 characters), optional rules (maximum 1000 characters), capacity, privacy, language, and a circle gender value of `male`, `female`, `mixed`, or `unspecified`, defaulting to `unspecified` when omitted.
-- **FR-002**: System MUST enforce the architecture capacity limits, including default capacity 50 and maximum capacity 200.
+- **FR-002**: System MUST enforce a default and maximum circle capacity of 30 students (Karim, 2026-12-20; it replaces 50 and 200).
 - **FR-003**: System MUST create the circle and its initial role memberships atomically, with the creator initially accepting the `teacher` role. After another named person accepts teacher responsibility, an authorized other manager MAY change the creator to supervisor. Every active circle MUST retain at least one accepted teacher.
 - **FR-004**: System MUST generate a unique `HLQ-` invite code with 12 random symbols and corresponding `halaqaty.app/join/{code}` link for every circle.
 - Legacy `HLQ-` codes with four symbols remain valid until regenerated.
 - **FR-005**: System MUST allow an authorized teacher to regenerate an invite code and MUST invalidate the previous code immediately.
-- **FR-006**: System MUST support public circles that are discoverable/joinable and private circles that are invite-only; both public and private circles MUST support invite links.
+- **FR-006**: System MUST support public circles that are listed in discovery and private circles that are not; both MUST support the circle link. Separately, teachers and supervisors MUST choose whether joining is open (join at once) or needs their approval; approval applies to joins from discovery and from the link (OQ-070). Any active member MAY see and share the circle link.
 - **FR-007**: System MUST allow an authenticated user to join through a valid public-join flow or invite link, creating exactly one `student` membership.
-- **FR-008**: System MUST enforce a maximum of 5 simultaneous circle memberships per user and the configured circle capacity.
+- **FR-008**: System MUST enforce a maximum of 10 simultaneous circle memberships per user and the configured circle capacity (Karim, 2026-12-20; it replaces 5).
 - **FR-009**: System MUST allow active members to read circle details and the member list with per-circle roles, while preventing unauthorized access to private/member data.
 - **FR-010**: System MUST enforce per-circle authorization using `circle_members`; it MUST reject non-members, students performing manager actions, cross-circle role changes, and unauthorized invite management.
 - **FR-011**: System MUST allow an authorized teacher or supervisor to change another member between `student` and `supervisor`, while preventing self-role changes and removal/demotion of the final teacher. Assignment or promotion to `teacher` MUST require acceptance of a named, role-bound invitation.

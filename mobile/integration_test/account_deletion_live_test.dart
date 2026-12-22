@@ -15,6 +15,7 @@ import 'package:halaqaty_mobile/firebase_options.dart';
 import 'package:integration_test/integration_test.dart';
 
 import '../test/helpers/halaqaty_test_app.dart';
+import 'helpers/disposable_accounts.dart' show localAndroidApiBaseUrls;
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
@@ -35,7 +36,7 @@ void main() {
       expect(Platform.isAndroid, isTrue,
           reason: 'Synthetic registration is restricted to Android.');
       expect(
-        apiBaseUrl.isEmpty || apiBaseUrl == 'http://10.0.2.2:8080/api/v1',
+        apiBaseUrl.isEmpty || localAndroidApiBaseUrls.contains(apiBaseUrl),
         isTrue,
         reason: 'Synthetic registration requires the local emulator API.',
       );

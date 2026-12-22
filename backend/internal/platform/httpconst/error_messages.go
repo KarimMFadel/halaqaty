@@ -78,6 +78,7 @@ const (
 	ErrorMessageCircleSessionActive              = "end the active session before archiving the circle"
 	ErrorMessageCircleLastTeacher                = "invite another teacher and wait until they accept, or archive the circle, before leaving"
 	ErrorMessageCircleOwnerLeave                 = "transfer ownership or archive the circle before leaving"
+	ErrorMessageCircleOwnerProtected             = "the circle owner cannot be demoted or removed; the owner transfers ownership or archives the circle"
 	ErrorMessageCircleFull                       = "circle has reached its maximum capacity"
 	ErrorMessageCircleLimit                      = "user has reached the maximum of 10 circles"
 	ErrorMessageUserSearchQueryInvalid           = "q must be between 2 and 100 characters"

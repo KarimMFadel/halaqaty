@@ -4,6 +4,8 @@ package integration
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 	"testing"
@@ -115,5 +117,64 @@ func TestCircleLeave_OwnerIsRefusedAndOtherTeacherLeaves(t *testing.T) {
 	if n := env.count(t, `SELECT COUNT(*) FROM circle_staff_periods WHERE circle_id = $1::uuid AND user_id = $2::uuid AND ended_at IS NOT NULL`,
 		circle.ID, env.userIDs["outsider"]); n != 1 {
 		t.Fatalf("closed staff periods for the leaving teacher: got %d want 1", n)
+	}
+}
+
+func TestCircleOwner_CannotBeDemotedOrRemoved(t *testing.T) {
+	env := setupCircleRoleEnv(t)
+	ctx := context.Background()
+	circle := env.createCircle(t, "creator", `{"name":"Owner Guard"}`)
+	acceptCircleTeacher(t, env, circle.ID, "creator", "teacher_a")
+	owner := env.userIDs["creator"]
+
+	resp := env.putRole(t, "teacher_a", circle.ID, owner, rbac.RoleSupervisor)
+	if resp.Code != http.StatusConflict || !strings.Contains(resp.Body.String(), httpconst.ErrorCodeCircleOwnerProtected) {
+		t.Fatalf("demote owner: got %d body=%s", resp.Code, resp.Body.String())
+	}
+	if err := env.svc.RemoveMember(ctx, env.userIDs["teacher_a"], circle.ID, owner); !errors.Is(err, rbac.ErrOwnerProtected) {
+		t.Fatalf("remove owner: got %v want ErrOwnerProtected", err)
+	}
+	found, err := env.repo.FindCircleByID(ctx, circle.ID)
+	if err != nil {
+		t.Fatalf("find circle: %v", err)
+	}
+	if found.TeacherID != owner {
+		t.Fatalf("owner after refused changes: got %s want the creator", found.TeacherID)
+	}
+	if n := env.count(t, `SELECT COUNT(*) FROM circle_members WHERE circle_id = $1::uuid AND user_id = $2::uuid AND role = 'teacher'`, circle.ID, owner); n != 1 {
+		t.Fatal("the owner lost the teacher role")
+	}
+
+	acceptCircleTeacher(t, env, circle.ID, "creator", "teacher_b")
+	if found, _ := env.repo.FindCircleByID(ctx, circle.ID); found.TeacherID != owner {
+		t.Fatalf("accepting a teacher invitation moved ownership to %s", found.TeacherID)
+	}
+}
+
+func TestCircleCreate_RefusedAtTheMembershipLimit(t *testing.T) {
+	env := setupCircleRoleEnv(t)
+	for i := 0; i < 10; i++ {
+		env.createCircle(t, "creator2", fmt.Sprintf(`{"name":"Limit %d"}`, i))
+	}
+	resp := doJSONRequest(t, env.mux, http.MethodPost, "/circles", `{"name":"Eleventh"}`, map[string]string{
+		httpconst.HeaderAuthorization: env.tokens["creator2"],
+		httpconst.HeaderSessionID:     env.sessions["creator2"],
+		httpconst.HeaderContentType:   httpconst.ContentTypeApplicationJSON,
+	})
+	if resp.Code != http.StatusConflict {
+		t.Fatalf("eleventh circle: got %d body=%s", resp.Code, resp.Body.String())
+	}
+	if n := env.count(t, `SELECT COUNT(*) FROM circles WHERE teacher_id = $1::uuid`, env.userIDs["creator2"]); n != 10 {
+		t.Fatalf("circles owned after the refusal: got %d want 10", n)
+	}
+
+	resp = doJSONRequest(t, env.mux, http.MethodPost, "/circles",
+		fmt.Sprintf(`{"name":"Backup Full","backup_supervisor_user_id":%q}`, env.userIDs["creator2"]), map[string]string{
+			httpconst.HeaderAuthorization: env.tokens["creator"],
+			httpconst.HeaderSessionID:     env.sessions["creator"],
+			httpconst.HeaderContentType:   httpconst.ContentTypeApplicationJSON,
+		})
+	if resp.Code != http.StatusConflict {
+		t.Fatalf("circle with a full backup supervisor: got %d body=%s", resp.Code, resp.Body.String())
 	}
 }

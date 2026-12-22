@@ -31,6 +31,8 @@ const (
 	ErrorCodeCircleLastTeacher = "ERR_CIRCLE_LAST_TEACHER"
 	// ErrorCodeCircleOwnerLeave is returned when the circle's owner tries to leave (409).
 	ErrorCodeCircleOwnerLeave = "ERR_CIRCLE_OWNER_LEAVE"
+	// ErrorCodeCircleOwnerProtected is returned when someone tries to demote or remove the circle's owner (409).
+	ErrorCodeCircleOwnerProtected = "ERR_CIRCLE_OWNER_PROTECTED"
 	// ErrorCodeAccountPendingDeletion is returned when a fresh sign-in reaches an account waiting for erasure (403).
 	ErrorCodeAccountPendingDeletion = "ERR_ACCOUNT_PENDING_DELETION"
 	// ErrorCodeAccountInSession is returned when closing an account whose owner is in a live session (409).

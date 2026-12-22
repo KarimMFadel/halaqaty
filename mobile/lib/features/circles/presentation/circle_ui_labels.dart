@@ -83,9 +83,9 @@ abstract final class CircleDetailLabels {
   static const ownerLeaveTitleAr = 'أنت مالك الحلقة';
   static const ownerLeaveTitleEn = 'You own this circle';
   static const ownerLeaveBodyAr =
-      'لا يمكنك المغادرة حتى تنقل ملكية الحلقة إلى معلم أو مشرف فيها ويقبل ذلك، أو تؤرشف الحلقة.';
+      'لا يمكن لمالك الحلقة مغادرتها. انقل الملكية لمعلم أو مشرف في الحلقة يوافق، أو أرشف الحلقة.';
   static const ownerLeaveBodyEn =
-      'You can leave once a teacher or supervisor of the circle accepts ownership, or after you archive the circle.';
+      'The owner cannot leave the circle. Transfer ownership to a teacher or supervisor of the circle who accepts, or archive the circle.';
   static const okAr = 'حسناً';
   static const okEn = 'OK';
   static const archiveSessionActiveAr =

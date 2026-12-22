@@ -72,8 +72,9 @@ func TestCircleJoin_RejectsDuplicateFullArchivedAndEleventhMembership(t *testing
 		t.Fatalf("archived join: got %d want %d body=%s", resp.Code, http.StatusConflict, resp.Body.String())
 	}
 
+	// Two creators share the ten circles: creating counts against the creator's own limit too.
 	for i := 0; i < 10; i++ {
-		memberCircle := env.createCircle(t, "creator", fmt.Sprintf(`{"name":"Membership Limit %d"}`, i))
+		memberCircle := env.createCircle(t, []string{"creator", "teacher_a"}[i%2], fmt.Sprintf(`{"name":"Membership Limit %d"}`, i))
 		if err := env.svc.AddStudentMember(context.Background(), memberCircle.ID, env.userIDs["outsider"]); err != nil {
 			t.Fatalf("seed active membership %d: %v", i+1, err)
 		}

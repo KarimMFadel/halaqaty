@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"sort"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -277,14 +278,14 @@ func TestCircleRoleAccess(t *testing.T) {
 		})
 	}
 
-	// Final-teacher protection: creator2 is the only teacher; the backup
-	// supervisor cannot demote them.
+	// Owner protection: creator2 owns the circle; the backup supervisor
+	// cannot demote them (OQ-006).
 	solo := env.createCircle(t, "creator2", fmt.Sprintf(
 		`{"name":"Solo Circle","backup_supervisor_user_id":%q}`, env.userIDs["backup_sup"],
 	))
 	resp := env.putRole(t, "backup_sup", solo.ID, env.userIDs["creator2"], rbac.RoleStudent)
-	if resp.Code != http.StatusForbidden {
-		t.Fatalf("final teacher demotion: got %d want %d body=%s", resp.Code, http.StatusForbidden, resp.Body.String())
+	if resp.Code != http.StatusConflict || !strings.Contains(resp.Body.String(), httpconst.ErrorCodeCircleOwnerProtected) {
+		t.Fatalf("owner demotion: got %d want %d body=%s", resp.Code, http.StatusConflict, resp.Body.String())
 	}
 }
 
@@ -294,21 +295,9 @@ func TestCircleRoleAccess_ConcurrentFinalTeacherProtection(t *testing.T) {
 	circle := env.createCircle(t, "creator", `{"name":"Race Circle"}`)
 	acceptCircleTeacher(t, env, circle.ID, "creator", "teacher_a")
 	acceptCircleTeacher(t, env, circle.ID, "creator", "teacher_b")
-	if _, err := env.svc.AssignRole(context.Background(), env.userIDs["teacher_a"], circle.ID, env.userIDs["creator"], rbac.RoleSupervisor); err != nil {
-		t.Fatalf("handoff creator to supervisor: %v", err)
-	}
-	var primaryTeacherID string
-	if err := env.pool.QueryRow(context.Background(), `SELECT teacher_id::text FROM circles WHERE id = $1::uuid`, circle.ID).Scan(&primaryTeacherID); err != nil {
-		t.Fatalf("read primary teacher after handoff: %v", err)
-	}
-	if primaryTeacherID == env.userIDs["creator"] {
-		t.Fatalf("primary teacher still points to demoted creator %s", primaryTeacherID)
-	}
-	if role, err := env.repo.RoleInCircle(context.Background(), circle.ID, primaryTeacherID); err != nil || role != rbac.RoleTeacher {
-		t.Fatalf("primary teacher reference: role=%q err=%v want teacher", role, err)
-	}
 
-	// Two concurrent demotions of the last two teachers: exactly one succeeds.
+	// Two concurrent demotions of the other teachers both succeed: the owner
+	// always stays a teacher, so the circle never loses its last teacher.
 	statuses := make(chan int, 2)
 	var wg sync.WaitGroup
 	for _, target := range []string{env.userIDs["teacher_a"], env.userIDs["teacher_b"]} {
@@ -327,8 +316,11 @@ func TestCircleRoleAccess_ConcurrentFinalTeacherProtection(t *testing.T) {
 		got = append(got, code)
 	}
 	sort.Ints(got)
-	want := []int{http.StatusOK, http.StatusForbidden}
+	want := []int{http.StatusOK, http.StatusOK}
 	if fmt.Sprint(got) != fmt.Sprint(want) {
-		t.Fatalf("concurrent demotions: got statuses %v want exactly one 200 and one 403", got)
+		t.Fatalf("concurrent demotions: got statuses %v want two 200", got)
+	}
+	if role, err := env.repo.RoleInCircle(context.Background(), circle.ID, env.userIDs["creator"]); err != nil || role != rbac.RoleTeacher {
+		t.Fatalf("owner after concurrent demotions: role=%q err=%v want teacher", role, err)
 	}
 }

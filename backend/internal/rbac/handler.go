@@ -400,6 +400,8 @@ func writeServiceError(w http.ResponseWriter, err error) {
 		phttp.WriteError(w, httpconst.ErrorCodeConflict, httpconst.ErrorMessageCircleLimit, http.StatusConflict)
 	case errors.Is(err, ErrSelfRoleChange):
 		phttp.WriteError(w, httpconst.ErrorCodeForbidden, httpconst.ErrorMessageSelfRoleChangeForbidden, http.StatusForbidden)
+	case errors.Is(err, ErrOwnerProtected):
+		phttp.WriteError(w, httpconst.ErrorCodeCircleOwnerProtected, httpconst.ErrorMessageCircleOwnerProtected, http.StatusConflict)
 	case errors.Is(err, ErrOwnerLeave):
 		phttp.WriteError(w, httpconst.ErrorCodeCircleOwnerLeave, httpconst.ErrorMessageCircleOwnerLeave, http.StatusConflict)
 	case errors.Is(err, ErrLastTeacherLeave):

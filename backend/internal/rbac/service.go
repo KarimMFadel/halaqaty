@@ -73,6 +73,9 @@ var (
 	// ErrOwnerLeave is returned when the circle's owner tries to leave: ownership
 	// moves only by an accepted transfer, or the owner archives the circle (OQ-006).
 	ErrOwnerLeave = errors.New("the owner must transfer ownership or archive the circle before leaving")
+	// ErrOwnerProtected is returned when someone tries to demote or remove the
+	// circle's owner: ownership moves only by an accepted transfer (OQ-006).
+	ErrOwnerProtected = errors.New("the circle owner cannot be demoted or removed")
 )
 
 // ValidationError carries field-level circle validation failures.
@@ -352,6 +355,15 @@ func (s *Service) CreateCircle(ctx context.Context, creatorID string, req Create
 					return fmt.Errorf("lock circle assignee: %w", err)
 				}
 			}
+			for _, userID := range userIDs {
+				count, err := tx.CountActiveMemberships(ctx, userID)
+				if err != nil {
+					return fmt.Errorf("count circle assignee memberships: %w", err)
+				}
+				if count >= maxActiveMemberships {
+					return ErrCircleLimit
+				}
+			}
 			created, insertErr := tx.InsertCircle(ctx, name, creatorID, inviteCode, settings)
 			if insertErr != nil {
 				return insertErr
@@ -544,10 +556,9 @@ func (s *Service) AssignRole(ctx context.Context, actorID, circleID, targetUserI
 		return RoleAssignment{}, ErrForbidden
 	}
 
-	var oldRole, newOwner string
+	var oldRole string
 	err = s.store.WithinTransaction(ctx, func(tx Store) error {
-		eligible, err := lockTeacherCandidates(ctx, tx, circleID, targetUserID, targetUserID)
-		if err != nil {
+		if _, err := lockTeacherCandidates(ctx, tx, circleID, targetUserID, targetUserID); err != nil {
 			return err
 		}
 		circle, err := tx.FindCircleByIDForUpdate(ctx, circleID)
@@ -582,14 +593,11 @@ func (s *Service) AssignRole(ctx context.Context, actorID, circleID, targetUserI
 		if role == RoleTeacher {
 			return ErrTeacherInvitationRequired
 		}
-
-		if targetRole == RoleTeacher && role != RoleTeacher && countTeachers(members) <= 1 {
-			return ErrFinalTeacher
+		if circle.TeacherID == targetUserID {
+			return ErrOwnerProtected
 		}
-		if targetRole == RoleTeacher && role != RoleTeacher && circle.TeacherID == targetUserID {
-			if newOwner, err = setPrimaryTeacher(ctx, tx, circleID, members, targetUserID, eligible); err != nil {
-				return err
-			}
+		if targetRole == RoleTeacher && countTeachers(members) <= 1 {
+			return ErrFinalTeacher
 		}
 		return tx.UpdateMemberRole(ctx, circleID, targetUserID, role)
 	})
@@ -599,9 +607,6 @@ func (s *Service) AssignRole(ctx context.Context, actorID, circleID, targetUserI
 
 	if oldRole != role {
 		s.audit.Log(ctx, logging.RoleChangeEvent(actorID, targetUserID, circleID, oldRole, role))
-	}
-	if newOwner != "" {
-		s.audit.Log(ctx, logging.CircleOwnershipChangeEvent(actorID, newOwner, targetUserID, circleID))
 	}
 	return RoleAssignment{CircleID: circleID, UserID: targetUserID, Role: role}, nil
 }
@@ -747,7 +752,6 @@ func (s *Service) AcceptCircleInvitation(ctx context.Context, userID, invitation
 		return CircleInvitation{}, ErrInvitationNotFound
 	}
 	var accepted CircleInvitation
-	var previousOwner string
 	err = s.store.WithinTransaction(ctx, func(tx Store) error {
 		inviterLocker, ok := tx.(activeUserShareLocker)
 		if !ok {
@@ -805,16 +809,6 @@ func (s *Service) AcceptCircleInvitation(ctx context.Context, userID, invitation
 		if err := s.acceptInvitationMembership(ctx, tx, circle, members, invitation); err != nil {
 			return err
 		}
-		if invitation.Role == RoleTeacher && !memberRoleIsTeacher(members, circle.TeacherID) {
-			teacherStore, ok := tx.(circleTeacherStore)
-			if !ok {
-				return errors.New("circle teacher store is not configured")
-			}
-			if err := teacherStore.SetPrimaryTeacher(ctx, circle.ID, invitation.RecipientUserID); err != nil {
-				return err
-			}
-			previousOwner = circle.TeacherID
-		}
 		if err := transactionInvitationStore.SetInvitationState(ctx, invitation.ID, "accepted"); err != nil {
 			return err
 		}
@@ -828,9 +822,6 @@ func (s *Service) AcceptCircleInvitation(ctx context.Context, userID, invitation
 		return CircleInvitation{}, fmt.Errorf("accept circle invitation: %w", err)
 	}
 	s.audit.Log(ctx, logging.CircleInvitationAcceptedEvent(userID, accepted.CircleID, accepted.Role))
-	if previousOwner != "" {
-		s.audit.Log(ctx, logging.CircleOwnershipChangeEvent(userID, userID, previousOwner, accepted.CircleID))
-	}
 	return accepted, nil
 }
 
@@ -1023,10 +1014,8 @@ func (s *Service) RemoveMember(ctx context.Context, actorID, circleID, targetID 
 	if !isUUID(targetID) {
 		return ErrMemberNotFound
 	}
-	var newOwner string
 	err := s.store.WithinTransaction(ctx, func(tx Store) error {
-		eligible, err := lockTeacherCandidates(ctx, tx, circleID, targetID)
-		if err != nil {
+		if _, err := lockTeacherCandidates(ctx, tx, circleID, targetID); err != nil {
 			return err
 		}
 		circle, err := tx.FindCircleByIDForUpdate(ctx, circleID)
@@ -1051,13 +1040,11 @@ func (s *Service) RemoveMember(ctx context.Context, actorID, circleID, targetID 
 		if !ok {
 			return ErrMemberNotFound
 		}
+		if circle.TeacherID == targetID {
+			return ErrOwnerProtected
+		}
 		if targetRole == RoleTeacher && countTeachers(members) <= 1 {
 			return ErrFinalTeacher
-		}
-		if targetRole == RoleTeacher && circle.TeacherID == targetID {
-			if newOwner, err = setPrimaryTeacher(ctx, tx, circleID, members, targetID, eligible); err != nil {
-				return err
-			}
 		}
 		return tx.RemoveMember(ctx, circleID, targetID)
 	})
@@ -1065,9 +1052,6 @@ func (s *Service) RemoveMember(ctx context.Context, actorID, circleID, targetID 
 		return fmt.Errorf("remove circle member: %w", err)
 	}
 	s.audit.Log(ctx, logging.MemberRemovalEvent(actorID, targetID, circleID))
-	if newOwner != "" {
-		s.audit.Log(ctx, logging.CircleOwnershipChangeEvent(actorID, newOwner, targetID, circleID))
-	}
 	return nil
 }
 
@@ -1121,32 +1105,6 @@ func hasOtherEligibleTeacher(members []Member, eligible map[string]bool, userID 
 		}
 	}
 	return false
-}
-
-func memberRoleIsTeacher(members []Member, userID string) bool {
-	role, ok := memberRole(members, userID)
-	return ok && role == RoleTeacher
-}
-
-// setPrimaryTeacher gives the circle to another teacher and returns the new owner.
-func setPrimaryTeacher(ctx context.Context, tx Store, circleID string, members []Member, excludingID string, eligible map[string]bool) (string, error) {
-	store, ok := tx.(circleTeacherStore)
-	if !ok {
-		return "", errors.New("circle teacher store is not configured")
-	}
-	replacement := ""
-	for _, member := range members {
-		if member.Role == RoleTeacher && member.UserID != excludingID && eligible[member.UserID] && (replacement == "" || member.UserID < replacement) {
-			replacement = member.UserID
-		}
-	}
-	if replacement == "" {
-		return "", ErrFinalTeacher
-	}
-	if err := store.SetPrimaryTeacher(ctx, circleID, replacement); err != nil {
-		return "", fmt.Errorf("set primary circle teacher: %w", err)
-	}
-	return replacement, nil
 }
 
 // lockTeacherCandidates serializes active replacement teachers with account closure.

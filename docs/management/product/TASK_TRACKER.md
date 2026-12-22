@@ -1,7 +1,7 @@
 # Open task tracker
 
 Where every unticked `- [ ]` task in `specs/*/tasks.md` on `main` stands, and what closes it.
-Checked against `origin/main` at `ce34617` (PR 56), 2026-12-22.
+Checked against `origin/main` at `66e2908` (PR 59), 2026-12-22.
 
 Rules:
 - Every PR that adds a task to a `tasks.md` also adds its row here, with an owner.
@@ -13,18 +13,18 @@ Rules:
 
 | State | Count | Meaning |
 |---|---|---|
-| Waiting to merge | 6 | Built on an open PR, not on `main` yet |
+| Waiting to merge | 4 | Built on an open PR, not on `main` yet |
 | Done on main, not ticked | 0 | The code is on `main`; only the tick is missing |
-| In progress | 7 | A session or branch is building it now |
-| Queued | 6 | Given to a session that starts it after its current PR |
+| In progress | 5 | A session or branch is building it now |
+| Queued | 3 | Given to a session that starts it after its current PR |
 | Deferred | 2 | Left for later by a recorded decision |
 | Blocked | 23 | Needs a device, a release step or Karim |
 | Unowned | 1 | Nobody is on it |
-| **Total** | **45** | |
+| **Total** | **38** | |
 
 **Unowned:** F-004 T102 (report and block in chat), a release gate before store submission (OQ-072, SP-012). The main session starts a session for it after the live-room session finishes its F-004 work, so the two do not collide in chat code.
 
-**Done on main, only the tick is missing:** none. F-020 T050 is ticked in PR 57.
+**Done on main, only the tick is missing:** none.
 
 ## F-001 Auth, roles and profile
 
@@ -50,13 +50,13 @@ Merged: PR 47 ticked T080; PR 45 ticked T143; PR 51 (`cc92a3e`) ticked T147, T15
 
 | Task | Title | State | Owner | What closes it |
 |---|---|---|---|---|
-| T079 | Invitations in ADR-010, ARCHITECTURE and the feature OpenAPI | In progress | F-002 batch session (`local_f26aae0d`) | Its F-002 PR |
-| T085 | Invitation flows with Flutter tests | In progress | F-002 batch session (`local_f26aae0d`) | Its F-002 PR |
+| T079 | Invitations in ADR-010, ARCHITECTURE and the feature OpenAPI | Waiting to merge | PR 61 (F-002 batch session, `local_f26aae0d`) | PR 61 merges |
+| T085 | Invitation flows with Flutter tests | Waiting to merge | PR 61 (F-002 batch session, `local_f26aae0d`) | PR 61 merges |
 | T086 | F-002 invitation gates and Karim's review | Blocked: T079, T085, then Karim | none | Karim's RBAC review |
 | T078 | Tech Lead review and Karim's RBAC review | Blocked: Karim (`validation-report.md:122`) | none | Karim's RBAC review |
 | T090 | Attack review of T087–T089, then Karim | Blocked: review. The attack review returned READY, 93% (`tasks.md:229`); PR 41 says what else is needed | none | Karim's RBAC review |
-| T099 | Build join requests | In progress | F-002 batch session (`local_f26aae0d`) | Its F-002 PR |
-| T100 | Disconnect a leaver or removed member from the live session | In progress | F-002 batch session (`local_f26aae0d`) | Its F-002 PR |
+| T099 | Build join requests | Waiting to merge | PR 61 (F-002 batch session, `local_f26aae0d`) | PR 61 merges |
+| T100 | Disconnect a leaver or removed member from the live session | Waiting to merge | PR 61 (F-002 batch session, `local_f26aae0d`) | PR 61 merges |
 
 PR 41 merged T093–T098 (`c0b9f7f`). PR 43 (migration 000037, `e7be89d`) merged and changed no task.
 
@@ -64,7 +64,7 @@ PR 41 merged T093–T098 (`c0b9f7f`). PR 43 (migration 000037, `e7be89d`) merged
 
 | Task | Title | State | Owner | What closes it |
 |---|---|---|---|---|
-| T116 | Send or drop `decided_at` on opt-out answers | Queued | live-room session, after its F-005 PR | Its F-003 PR |
+| T116 | Send or drop `decided_at` on opt-out answers | Queued | live-room session, after its F-004 PR | Its F-003 PR |
 
 ## F-004 Chat
 
@@ -72,21 +72,14 @@ PR 48 merged T098 (`234adca`). PR 50 added T099–T101; PR 56 (`ce34617`) added 
 
 | Task | Title | State | Owner | What closes it |
 |---|---|---|---|---|
-| T099 | Send and show `sender_name` on group messages and reply previews | Queued | live-room session, after its F-005 PR | Its F-004 PR |
-| T100 | Same composer in direct chat as in group chat | Queued | live-room session, after its F-005 PR | Its F-004 PR |
-| T101 | Show the sender who read a group message and when | Queued | live-room session, after its F-005 PR | Its F-004 PR |
-| T102 | Report and block in chat | Unowned | none; the main session starts a session after the live-room session's F-004 work | Its own F-004 PR, before store submission |
+| T099 | Send and show `sender_name` on group messages and reply previews | In progress | live-room session | Its F-004 PR |
+| T100 | Same composer in direct chat as in group chat | In progress | live-room session | Its F-004 PR |
+| T101 | Show the sender who read a group message and when | In progress | live-room session | Its F-004 PR |
+| T102 | Report and block in chat | Unowned | none; the main session starts a session after the live-room session's F-004 PR | Its own F-004 PR, before store submission |
 
 ## F-005 Live sessions
 
-| Task | Title | State | Owner | What closes it |
-|---|---|---|---|---|
-| T047 | Focused US3 recovery suites | Waiting to merge | PR 57 (live-room session) | PR 57 merges |
-| T112 | Send the remaining live events from `ws_events.md` | Waiting to merge | PR 57 (live-room session) | PR 57 merges |
-| T113 | Audit event for every mute and removal | Waiting to merge | PR 57 (live-room session) | PR 57 merges |
-| T114 | Refuse a mute unless the session is live and the target present | Waiting to merge | PR 57 (live-room session) | PR 57 merges |
-| T115 | Log and handle a failed queue open at session start | Waiting to merge | PR 57 (live-room session) | PR 57 merges |
-| T116 | Refresh the media credential before it expires | In progress (needs an ADR-017 amendment first) | live-room session, PR 57 | Ticked in PR 57 after the ADR-017 amendment |
+No open task on main: PR 57 (`68393a1`) merged T047 and T112–T116.
 
 ## F-006 Schedule, calendar and attendance
 
@@ -97,8 +90,8 @@ PR 49 merged T074 and T076 (`2cded45`).
 | T063 | Flutter gates with the device integration suite | Blocked: device | none | Device run |
 | T066 | Label the partial pilot; SC-009 waits for delivery on devices | Blocked: reminders on a real phone | none | Device check of 1h/30m/15m/5m delivery |
 | T067 | Timed schedule journeys on a device | Blocked: device | none | Device run |
-| T073 | Start on a recurring occurrence card | Queued | live-room session, after its F-005 PR | Its F-006 PR |
-| T075 | Localized date and time pickers | Queued | live-room session, after its F-005 PR | Its F-006 PR |
+| T073 | Start on a recurring occurrence card | Queued | live-room session, after its F-004 PR | Its F-006 PR |
+| T075 | Localized date and time pickers | Queued | live-room session, after its F-004 PR | Its F-006 PR |
 
 ## F-007 Student progress
 
@@ -110,7 +103,7 @@ PR 49 merged T074 and T076 (`2cded45`).
 
 ## F-020 Live circle room
 
-PR 45 merged (`80f97f4`).
+PR 45 merged (`80f97f4`); PR 57 ticked T050.
 
 | Task | Title | State | Owner | What closes it |
 |---|---|---|---|---|
@@ -119,10 +112,9 @@ PR 45 merged (`80f97f4`).
 | T045 | Pictures of every state for Karim | Blocked: emulator, then Karim's review | none | Emulator run, Karim reviews |
 | T046 | Screen reader walk-through | Blocked: device | none | Device run |
 | T047 | Real-phone checks in `quickstart.md` | Blocked: Karim's phones | none | Karim's phone test |
-| T050 | Own PR to `main` | Waiting to merge (tick only) | PR 57 | PR 57 merges |
 
 ## Other open items (not Spec-Kit tasks)
 
 | Item | State | Owner | What closes it |
 |---|---|---|---|
-| Flaky integration test `TestCorrectAttendance_SharesTheCircleLock` (`backend/internal/attendance/attendance_repository_integration_test.go:418`): failed PR 47's CI and once locally; passed on re-run | Proposed, not started | none; a proposal card waits for Karim to start it | Find why it races and make it deterministic, in a small F-006 fix PR |
+| Flaky integration test `TestCorrectAttendance_SharesTheCircleLock` (`backend/internal/attendance/attendance_repository_integration_test.go:418`): failed PR 47's CI and once locally; passed on re-run | Waiting to merge | PR 60 (session `local_0a626e29`): 8 queue and scheduling tests, reminder waits, the excuse race | PR 60 merges; tests only, nothing to tick |

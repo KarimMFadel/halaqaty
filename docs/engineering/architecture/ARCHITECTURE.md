@@ -606,6 +606,7 @@ erDiagram
         text avatar_url
         varchar preferred_language
         varchar timezone
+        smallint birth_year
     }
     user_sessions {
         uuid session_id PK
@@ -981,7 +982,7 @@ its down migration refuses to discard invitation history.
 | created_at | TIMESTAMPTZ | NOT NULL DEFAULT NOW() | |
 | updated_at | TIMESTAMPTZ | NOT NULL DEFAULT NOW() | |
 
-`profiles` (created by F-001 migrations) is the 1:1 extension keyed by `user_id` with `display_name`, `full_name`, `country`, `phone`, `bio`, `avatar_url`, `preferred_language`, and completion/audit timestamps. F-006 adds a stored IANA `timezone` there, with `UTC` backfill for existing profiles and additive `/auth/me` read/update; the viewer's stored zone determines the calendar month and local display. Account deletion retains `display_name` for authorized history attribution, clears all non-retained profile fields, resets the language preference, and resets timezone to `UTC`. `users.id` remains for historical foreign keys. The deletion migration/worker protocol is defined by [ADR-024](adr/ADR-024-account-deletion-tombstone-and-firebase-cleanup.md); `DELETE /auth/me` is implemented for eligible student accounts.
+`profiles` (created by F-001 migrations) is the 1:1 extension keyed by `user_id` with `display_name`, `full_name`, `country`, `phone`, `bio`, `avatar_url`, `preferred_language`, and completion/audit timestamps. F-006 adds a stored IANA `timezone` there, with `UTC` backfill for existing profiles and additive `/auth/me` read/update; F-001 adds a nullable `birth_year` for the 13-and-over rule (OQ-069, [ADR-037](adr/ADR-037-profile-birth-year.md)), returned only to its owner and erased with the profile; the viewer's stored zone determines the calendar month and local display. Account deletion retains `display_name` for authorized history attribution, clears all non-retained profile fields, resets the language preference, and resets timezone to `UTC`. `users.id` remains for historical foreign keys. The deletion migration/worker protocol is defined by [ADR-024](adr/ADR-024-account-deletion-tombstone-and-firebase-cleanup.md); `DELETE /auth/me` is implemented for eligible student accounts.
 
 #### Account closure (F-001; ADR-035; migration `000030`)
 

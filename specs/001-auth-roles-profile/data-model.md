@@ -2,9 +2,9 @@
 
 ## User and Profile
 
-`users` holds the immutable local identity: `id` (UUID), `firebase_uid` (unique), `email` (unique), and timestamps. `profiles` is a 1:1 extension keyed by `user_id`, holding `full_name`, `country`, `phone`, `bio`, `avatar_url`, `completed_at`, and timestamps. There is no global role column.
+`users` holds the immutable local identity: `id` (UUID), `firebase_uid` (unique), `email` (unique), and timestamps. `profiles` is a 1:1 extension keyed by `user_id`, holding `full_name`, `country`, `phone`, `bio`, `avatar_url`, `birth_year`, `completed_at`, and timestamps. There is no global role column.
 
-First profile completion requires trimmed `full_name` and a valid ISO country code. Firebase UID is derived only from the verified bearer and is never client supplied.
+First profile completion requires trimmed `full_name`, a valid ISO country code, and `birth_year`. `birth_year` (`SMALLINT NULL`, `ck_profiles_birth_year`: 1900..2100, migration 000031, ADR-037) is null for accounts completed before OQ-069. The service accepts 1900..current UTC year and refuses current UTC year minus `birth_year` under 13 with `ERR_BELOW_MINIMUM_AGE`, storing nothing. It is returned only to its owner. Firebase UID is derived only from the verified bearer and is never client supplied.
 
 Profile payload validation keeps `display_name` within 2..100 characters for both registration and profile updates.
 
@@ -102,7 +102,7 @@ A pending row is **valid** only while all of these hold: `expires_at` is in the 
 | Data | At erasure |
 |---|---|
 | `users.email`, `firebase_uid` | Null. When Firebase removes the identity, `updated_at` records the time; a later "not found" clears the UID once that time is 10 minutes old by the database clock |
-| `profiles` | Row deleted. With `keep_name`, keep `display_name` and set the rest to null or default |
+| `profiles` | Row deleted. With `keep_name`, keep `display_name` and set the rest, including `birth_year`, to null or default |
 | Excuse reasons | Null, by the new trigger on `erased_at` |
 | Own messages and uploads | As above |
 | `notifications`, attempts, and `notification_preferences` of the person | Deleted |

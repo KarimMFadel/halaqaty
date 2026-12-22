@@ -28,6 +28,7 @@ type UpdateInput struct {
 	Phone             *string
 	PreferredLanguage *string
 	Timezone          *string
+	BirthYear         *int
 	CompletedAt       *time.Time
 }
 
@@ -57,6 +58,7 @@ func (r *Repository) GetByUserID(ctx context.Context, userID string) (Record, er
 		&phone,
 		&profile.PreferredLanguage,
 		&profile.Timezone,
+		&profile.BirthYear,
 		&profile.CreatedAt,
 		&completedAt,
 	)
@@ -95,6 +97,7 @@ func (r *Repository) UpdateByUserID(ctx context.Context, in UpdateInput) error {
 		derefOrNil(in.PreferredLanguage),
 		in.CompletedAt,
 		derefOrNil(in.Timezone),
+		in.BirthYear,
 	)
 	if err != nil {
 		return fmt.Errorf("update profile by user id: %w", err)

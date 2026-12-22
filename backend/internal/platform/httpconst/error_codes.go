@@ -33,6 +33,8 @@ const (
 	ErrorCodeAccountInSession = "ERR_ACCOUNT_IN_SESSION"
 	// ErrorCodeCirclesUnsettled is returned when the circles to archive differ from the active circles still owned (409).
 	ErrorCodeCirclesUnsettled = "ERR_CIRCLES_UNSETTLED"
+	// ErrorCodeBelowMinimumAge is returned when a birth year makes the person younger than 13 (422, OQ-069).
+	ErrorCodeBelowMinimumAge = "ERR_BELOW_MINIMUM_AGE"
 	// ErrorCodeNotFound is returned when a referenced resource does not exist.
 	ErrorCodeNotFound = "ERR_NOT_FOUND"
 	// ErrorCodeInternalServerError is returned when an unexpected server error occurs.
@@ -90,6 +92,7 @@ const (
 	FieldAvatarURL         = "avatar_url"
 	FieldPhone             = "phone"
 	FieldTimezone          = "timezone"
+	FieldBirthYear         = "birth_year"
 	FieldCircleID          = "circle_id"
 	FieldUserID            = "user_id"
 	FieldRole              = "role"

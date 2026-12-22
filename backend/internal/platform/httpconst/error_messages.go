@@ -93,6 +93,9 @@ const (
 	ErrorMessageAvatarURLInvalid   = "avatar_url must be a valid URI"
 	ErrorMessagePhoneTooLong       = "phone must be at most 50 characters"
 	ErrorMessageTimezoneInvalid    = "timezone must be a valid IANA timezone"
+	ErrorMessageBirthYearRequired  = "birth_year is required for first profile completion"
+	ErrorMessageBirthYearInvalid   = "birth_year must be a year from 1900 to the current year"
+	ErrorMessageBelowMinimumAge    = "Halaqaty is for people aged 13 and over for now"
 
 	// Queue messages (F-003). User-safe: no internal, media, provider, or
 	// room detail ever appears in these strings.

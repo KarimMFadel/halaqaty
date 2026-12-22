@@ -30,6 +30,7 @@ var profileRepoMigrations = []string{
 	"000018_real_time_chat.up.sql",
 	"000019_account_deletion_tombstone.up.sql",
 	"000020_schedule_calendar_attendance.up.sql",
+	"000031_profile_birth_year.up.sql",
 }
 
 // newProfileRepository opens an isolated schema with the auth/profile migration
@@ -246,5 +247,34 @@ func TestRepository_TimezoneDefaultsToUTCAndRoundTrips(t *testing.T) {
 	}
 	if record.Profile.Timezone != cairo {
 		t.Fatalf("timezone must survive unrelated updates: got %q, want %q", record.Profile.Timezone, cairo)
+	}
+}
+
+// OQ-069, ADR-037: accounts made before the column read null; the year survives
+// updates that omit it; the database refuses an impossible year.
+func TestRepository_BirthYearRoundTrips(t *testing.T) {
+	repo := newProfileRepository(t)
+	ctx := context.Background()
+	userID := seedProfileUser(t, repo, "birth-year")
+
+	record, err := repo.GetByUserID(ctx, userID)
+	if err != nil || record.Profile.BirthYear != nil {
+		t.Fatalf("before: birth year %v, err %v; want null", record.Profile.BirthYear, err)
+	}
+	year := 2001
+	if err := repo.UpdateByUserID(ctx, UpdateInput{UserID: userID, BirthYear: &year}); err != nil {
+		t.Fatalf("store birth year: %v", err)
+	}
+	bio := "Student"
+	if err := repo.UpdateByUserID(ctx, UpdateInput{UserID: userID, Bio: &bio}); err != nil {
+		t.Fatalf("unrelated update: %v", err)
+	}
+	record, err = repo.GetByUserID(ctx, userID)
+	if err != nil || record.Profile.BirthYear == nil || *record.Profile.BirthYear != year {
+		t.Fatalf("after: birth year %v, err %v; want %d", record.Profile.BirthYear, err, year)
+	}
+	impossible := 1899
+	if err := repo.UpdateByUserID(ctx, UpdateInput{UserID: userID, BirthYear: &impossible}); err == nil || !strings.Contains(err.Error(), "ck_profiles_birth_year") {
+		t.Fatalf("year 1899: err %v, want the ck_profiles_birth_year check", err)
 	}
 }

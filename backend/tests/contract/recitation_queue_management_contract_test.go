@@ -71,6 +71,7 @@ var rqcMigrations = []string{
 	"000028_recitation_range_across_surahs.up.sql",
 	"000029_quran_division_boundaries.up.sql",
 	"000030_account_closure_states.up.sql",
+	"000031_profile_birth_year.up.sql",
 }
 
 type rqcEnv struct {

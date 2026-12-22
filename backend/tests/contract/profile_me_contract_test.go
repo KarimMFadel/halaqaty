@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"testing"
 	"time"
 
@@ -64,7 +65,7 @@ func TestProfileMeContract_RequiresBearerAndSession(t *testing.T) {
 			name:       "PUT missing bearer returns 401",
 			handler:    putRoute,
 			method:     http.MethodPut,
-			body:       `{"full_name":"Ali Mahmoud","country":"EG"}`,
+			body:       `{"full_name":"Ali Mahmoud","country":"EG","birth_year":2000}`,
 			authHeader: "",
 			sessionID:  testSessionID,
 			wantStatus: http.StatusUnauthorized,
@@ -74,7 +75,7 @@ func TestProfileMeContract_RequiresBearerAndSession(t *testing.T) {
 			name:       "PUT missing session header returns 401",
 			handler:    putRoute,
 			method:     http.MethodPut,
-			body:       `{"full_name":"Ali Mahmoud","country":"EG"}`,
+			body:       `{"full_name":"Ali Mahmoud","country":"EG","birth_year":2000}`,
 			authHeader: bearerValid,
 			sessionID:  "",
 			wantStatus: http.StatusUnauthorized,
@@ -92,7 +93,7 @@ func TestProfileMeContract_RequiresBearerAndSession(t *testing.T) {
 			name:       "PUT with bearer and session updates profile",
 			handler:    putRoute,
 			method:     http.MethodPut,
-			body:       `{"full_name":"Ali Mahmoud","country":"eg"}`,
+			body:       `{"full_name":"Ali Mahmoud","country":"eg","birth_year":2000}`,
 			authHeader: bearerValid,
 			sessionID:  testSessionID,
 			wantStatus: http.StatusOK,
@@ -179,10 +180,72 @@ func (s *profileStoreStub) UpdateByUserID(_ context.Context, in profile.UpdateIn
 	if in.AvatarURL != nil {
 		s.record.Profile.AvatarURL = strPtrContract(*in.AvatarURL)
 	}
+	if in.BirthYear != nil {
+		s.record.Profile.BirthYear = in.BirthYear
+	}
 	s.record.CompletedAt = in.CompletedAt
 	return nil
 }
 
 func strPtrContract(value string) *string {
 	return &value
+}
+
+// OQ-069: under 13 is refused with its own code and nothing is stored; the
+// owner reads the stored birth year, null until given.
+func TestProfileMeContract_BirthYear(t *testing.T) {
+	t.Parallel()
+
+	store := newProfileStoreStub()
+	profileHandler := profile.NewHandler(profile.NewService(store))
+	repo := &stubSessionRepo{sessionID: testSessionID, userID: testLocalUserID}
+	authMW := middleware.NewAuthMiddleware(&alwaysOKVerifier{}, auth.NewSessionService(30*24*time.Hour), repo)
+	getRoute := authMW.Require(http.HandlerFunc(profileHandler.GetMe))
+	putRoute := authMW.Require(http.HandlerFunc(profileHandler.UpdateMe))
+	call := func(route http.Handler, method, body string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(method, "/auth/me", bytes.NewBufferString(body))
+		req.Header.Set(httpconst.HeaderContentType, httpconst.ContentTypeApplicationJSON)
+		req.Header.Set(httpconst.HeaderAuthorization, bearerValid)
+		req.Header.Set(httpconst.HeaderSessionID, testSessionID)
+		rec := httptest.NewRecorder()
+		route.ServeHTTP(rec, req)
+		return rec
+	}
+	birthYear := func(rec *httptest.ResponseRecorder) any {
+		t.Helper()
+		var body map[string]any
+		if err := json.NewDecoder(rec.Body).Decode(&body); err != nil {
+			t.Fatalf("decode profile: %v", err)
+		}
+		value, present := body["birth_year"]
+		if !present {
+			t.Fatalf("birth_year missing from %v", body)
+		}
+		return value
+	}
+
+	if got := birthYear(call(getRoute, http.MethodGet, "")); got != nil {
+		t.Fatalf("birth_year before sign-up = %v, want null", got)
+	}
+
+	tooYoung := time.Now().UTC().Year() - 12
+	rec := call(putRoute, http.MethodPut, `{"full_name":"Ali Mahmoud","country":"EG","birth_year":`+strconv.Itoa(tooYoung)+`}`)
+	if rec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("under 13: status %d body=%s", rec.Code, rec.Body.String())
+	}
+	var env phttp.ErrorEnvelope
+	if err := json.NewDecoder(rec.Body).Decode(&env); err != nil || env.Error.Code != httpconst.ErrorCodeBelowMinimumAge {
+		t.Fatalf("under 13: envelope %+v err %v, want %s", env, err, httpconst.ErrorCodeBelowMinimumAge)
+	}
+	if store.record.CompletedAt != nil || store.record.Profile.FullName != nil || store.record.Profile.BirthYear != nil {
+		t.Fatalf("a refused sign-up stored data: %+v", store.record)
+	}
+
+	rec = call(putRoute, http.MethodPut, `{"full_name":"Ali Mahmoud","country":"EG","birth_year":2000}`)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("sign-up: status %d body=%s", rec.Code, rec.Body.String())
+	}
+	if got := birthYear(rec); got != float64(2000) {
+		t.Fatalf("birth_year after sign-up = %v, want 2000", got)
+	}
 }

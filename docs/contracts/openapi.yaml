@@ -288,7 +288,13 @@ paths:
           $ref: '#/components/responses/Unauthorized'
     put:
       operationId: updateCurrentUser
-      description: Update profile (name, avatar, language, stored IANA timezone). Omitted timezone preserves its current value. A request with only preferred_language needs no completed profile and does not complete it.
+      description: >-
+        Update profile (name, avatar, language, stored IANA timezone, birth year).
+        Omitted timezone or birth_year preserves its current value. A request with
+        only preferred_language needs no completed profile and does not complete it.
+        The first completion (sign-up) requires full_name, country and birth_year
+        (OQ-069, ADR-037). A completed account without a birth year (made before
+        OQ-069) can send birth_year alone.
       tags: [Auth]
       summary: Update profile (name, avatar, language)
       requestBody:
@@ -308,6 +314,15 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '422':
+          description: |
+            Nothing changed. ERR_BELOW_MINIMUM_AGE when the current UTC year minus
+            birth_year is under 13: Halaqaty is for people aged 13 and over for now
+            (OQ-069). It takes precedence over field validation errors.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
     delete:
       operationId: deleteCurrentUser
       tags: [Auth]
@@ -4046,6 +4061,14 @@ components:
           type: string
           nullable: true
           maxLength: 50
+        birth_year:
+          type: integer
+          minimum: 1900
+          description: >-
+            Four-digit birth year, from 1900 to the current UTC year. Required at
+            the first completion; under 13 is refused with 422
+            ERR_BELOW_MINIMUM_AGE.
+          example: 2001
 
     UserProfile:
       type: object
@@ -4080,6 +4103,14 @@ components:
           type: string
           nullable: true
           maxLength: 50
+        birth_year:
+          type: integer
+          nullable: true
+          description: >-
+            Returned to the account owner only (here and in session responses),
+            never to other members. Null for accounts made before OQ-069 until
+            the person adds it; erased with the profile.
+          example: 2001
         created_at:
           type: string
           format: date-time

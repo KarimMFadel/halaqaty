@@ -2,6 +2,7 @@ package profile
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/url"
 	"regexp"
@@ -20,7 +21,14 @@ const (
 	displayNameMaxLen = 100
 	bioMaxLen         = 500
 	phoneMaxLen       = 50
+	// minimumAge is 13 for now (OQ-069, ADR-037).
+	minimumAge   = 13
+	birthYearMin = 1900
 )
+
+// ErrBelowMinimumAge refuses a birth year that makes the person younger than
+// 13. Nothing of the request is stored.
+var ErrBelowMinimumAge = errors.New("below the minimum age")
 
 var countryCodePattern = regexp.MustCompile(`^[A-Za-z]{2}$`)
 var profileLanguages = map[string]struct{}{"ar": {}, "en": {}}
@@ -41,6 +49,7 @@ type UpdateProfileRequest struct {
 	AvatarURL         *string `json:"avatar_url"`
 	Phone             *string `json:"phone"`
 	Timezone          *string `json:"timezone"`
+	BirthYear         *int    `json:"birth_year"`
 }
 
 // isLanguageOnly reports whether the request changes nothing but the language.
@@ -172,8 +181,26 @@ func (s *Service) UpdateMe(ctx context.Context, userID string, req UpdateProfile
 		}
 	}
 
+	if req.BirthYear != nil {
+		// The age is the current UTC year minus the birth year; ADR-037 states
+		// why a year without a month is enough.
+		year := *req.BirthYear
+		currentYear := s.nowFn().UTC().Year()
+		switch {
+		case year < birthYearMin || year > currentYear:
+			fields[httpconst.FieldBirthYear] = httpconst.ErrorMessageBirthYearInvalid
+		case currentYear-year < minimumAge:
+			return auth.UserProfile{}, ErrBelowMinimumAge
+		default:
+			next.BirthYear = &year
+		}
+	}
+
 	firstCompletion := current.CompletedAt == nil && !req.isLanguageOnly()
 	if firstCompletion {
+		if _, hasError := fields[httpconst.FieldBirthYear]; !hasError && next.BirthYear == nil {
+			fields[httpconst.FieldBirthYear] = httpconst.ErrorMessageBirthYearRequired
+		}
 		if _, hasError := fields[httpconst.FieldFullName]; !hasError && (next.FullName == nil || strings.TrimSpace(*next.FullName) == "") {
 			fields[httpconst.FieldFullName] = httpconst.ErrorMessageFullNameRequired
 		}

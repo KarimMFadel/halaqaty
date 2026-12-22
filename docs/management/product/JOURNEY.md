@@ -69,7 +69,7 @@ Cross-Cutting: Offline Behavior
 **Actor:** New user (teacher or student)  
 **Entry:** "Get Started" → "Create Account"
 
-1. Fills: full name, email, password (8+ chars, 1 uppercase, 1 digit), and birth year (OQ-069; approved 2026-12-22, not built yet).
+1. Fills: full name, email, password (8+ chars, 1 uppercase, 1 digit), and birth year (OQ-069; approved 2026-12-22; built in the server, not yet in the app).
 2. Taps **"Create Account"**.
 3. **System:** Creates Firebase account → calls `POST /api/v1/auth/register` with the verified Firebase token and display name → creates the user without a role.
 4. Navigate to T-03 (Email Verification).

@@ -96,8 +96,9 @@ func TestServiceUpdateMe_FirstCompletionPersistsAndUppercasesCountry(t *testing.
 	svc.nowFn = func() time.Time { return fixedNow }
 
 	updated, err := svc.UpdateMe(context.Background(), store.record.Profile.ID, UpdateProfileRequest{
-		FullName: strPtr("Ali Mahmoud"),
-		Country:  strPtr("eg"),
+		FullName:  strPtr("Ali Mahmoud"),
+		Country:   strPtr("eg"),
+		BirthYear: intPtr(2000),
 	})
 	if err != nil {
 		t.Fatalf("update failed: %v", err)
@@ -204,6 +205,9 @@ func (s *stubStore) UpdateByUserID(_ context.Context, in UpdateInput) error {
 	}
 	if in.PreferredLanguage != nil {
 		s.record.Profile.PreferredLanguage = *in.PreferredLanguage
+	}
+	if in.BirthYear != nil {
+		s.record.Profile.BirthYear = in.BirthYear
 	}
 	s.record.CompletedAt = in.CompletedAt
 	return nil

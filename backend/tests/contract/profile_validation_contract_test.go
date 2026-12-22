@@ -48,9 +48,19 @@ func TestProfileValidationContract_ErrorEnvelopeAndFieldMap(t *testing.T) {
 			wantFields: []string{httpconst.FieldBody},
 		},
 		{
-			name:       "first completion missing required full_name and country",
+			name:       "first completion missing required full_name, country and birth_year",
 			body:       `{"bio":"Student"}`,
-			wantFields: []string{httpconst.FieldFullName, httpconst.FieldCountry},
+			wantFields: []string{httpconst.FieldFullName, httpconst.FieldCountry, httpconst.FieldBirthYear},
+		},
+		{
+			name:       "birth_year before 1900 maps to birth_year field",
+			body:       `{"full_name":"Ali Mahmoud","country":"EG","birth_year":1899}`,
+			wantFields: []string{httpconst.FieldBirthYear},
+		},
+		{
+			name:       "non-integer birth_year maps to body validation field",
+			body:       `{"full_name":"Ali Mahmoud","country":"EG","birth_year":"2000"}`,
+			wantFields: []string{httpconst.FieldBody},
 		},
 		{
 			name:       "invalid country code maps to country field",

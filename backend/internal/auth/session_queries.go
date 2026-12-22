@@ -114,6 +114,7 @@ SELECT
     p.phone,
     COALESCE(p.preferred_language, 'ar') AS preferred_language,
     COALESCE(p.timezone, 'UTC') AS timezone,
+    p.birth_year,
     u.created_at
 FROM users u
 LEFT JOIN profiles p ON p.user_id = u.id

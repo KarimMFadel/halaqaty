@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:halaqaty_mobile/core/deleted_user.dart';
 import 'package:halaqaty_mobile/features/circles/application/circle_detail_controller.dart';
 import 'package:halaqaty_mobile/features/circles/application/circle_management_controller.dart';
 import 'package:halaqaty_mobile/features/circles/data/circle_api_client.dart';
@@ -89,7 +90,7 @@ class _CircleInvitationManagementScreenState
           for (final user in _results)
             ListTile(
               key: Key('circleInvitationUser-${user.id}'),
-              title: Text(user.displayName),
+              title: Text(localizedPersonName(user.displayName, rtl: rtl)),
               trailing: IconButton(
                 tooltip: rtl ? 'إرسال الدعوة' : 'Send invitation',
                 icon: _sendingInvitationUserIds.contains(user.id)

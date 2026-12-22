@@ -596,7 +596,8 @@ Future<void> _showQueueReorderDialog(
               children: [
                 for (var index = 0; index < order.length; index++)
                   ListTile(
-                    title: Text(order[index].studentName),
+                    title: Text(localizedPersonName(order[index].studentName,
+                        rtl: rtl)),
                     leading: Text('${index + 1}'),
                     trailing: Wrap(
                       children: [

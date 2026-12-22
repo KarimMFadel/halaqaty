@@ -248,7 +248,7 @@ func TestRepository_TimezoneDefaultsToUTCAndRoundTrips(t *testing.T) {
 	}
 }
 
-// OQ-069, ADR-037: accounts made before the column read null; the year survives
+// OQ-069, ADR-040: accounts made before the column read null; the year survives
 // updates that omit it; the database refuses an impossible year.
 func TestRepository_BirthYearRoundTrips(t *testing.T) {
 	repo := newProfileRepository(t)

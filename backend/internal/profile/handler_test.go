@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -456,7 +455,7 @@ func TestHandler_UpdateMe_UnderThirteenReturnsBelowMinimumAge(t *testing.T) {
 	handler, store := newHandlerTestService()
 
 	rec := httptest.NewRecorder()
-	handler.UpdateMe(rec, requestWithPrincipal(http.MethodPut, `{"birth_year":`+strconv.Itoa(time.Now().UTC().Year()-12)+`}`))
+	handler.UpdateMe(rec, requestWithPrincipal(http.MethodPut, `{"birth_date":"`+time.Now().UTC().AddDate(-13, 0, 1).Format("2006-01-02")+`"}`))
 
 	if rec.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("status: got %d, want %d body=%s", rec.Code, http.StatusUnprocessableEntity, rec.Body.String())
@@ -474,7 +473,7 @@ func TestHandler_UpdateMe_ReturnsTheOwnersBirthYear(t *testing.T) {
 	handler, _ := newHandlerTestService()
 
 	rec := httptest.NewRecorder()
-	handler.UpdateMe(rec, requestWithPrincipal(http.MethodPut, `{"birth_year":1990}`))
+	handler.UpdateMe(rec, requestWithPrincipal(http.MethodPut, `{"birth_date":"1990-07-15"}`))
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status: got %d body=%s", rec.Code, rec.Body.String())

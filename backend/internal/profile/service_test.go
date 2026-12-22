@@ -98,7 +98,7 @@ func TestServiceUpdateMe_FirstCompletionPersistsAndUppercasesCountry(t *testing.
 	updated, err := svc.UpdateMe(context.Background(), store.record.Profile.ID, UpdateProfileRequest{
 		FullName:  strPtr("Ali Mahmoud"),
 		Country:   strPtr("eg"),
-		BirthYear: intPtr(2000),
+		BirthDate: strPtr("2000-03-15"),
 	})
 	if err != nil {
 		t.Fatalf("update failed: %v", err)

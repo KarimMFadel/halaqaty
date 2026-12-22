@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"strconv"
 	"testing"
 	"time"
 
@@ -65,7 +64,7 @@ func TestProfileMeContract_RequiresBearerAndSession(t *testing.T) {
 			name:       "PUT missing bearer returns 401",
 			handler:    putRoute,
 			method:     http.MethodPut,
-			body:       `{"full_name":"Ali Mahmoud","country":"EG","birth_year":2000}`,
+			body:       `{"full_name":"Ali Mahmoud","country":"EG","birth_date":"2000-03-15"}`,
 			authHeader: "",
 			sessionID:  testSessionID,
 			wantStatus: http.StatusUnauthorized,
@@ -75,7 +74,7 @@ func TestProfileMeContract_RequiresBearerAndSession(t *testing.T) {
 			name:       "PUT missing session header returns 401",
 			handler:    putRoute,
 			method:     http.MethodPut,
-			body:       `{"full_name":"Ali Mahmoud","country":"EG","birth_year":2000}`,
+			body:       `{"full_name":"Ali Mahmoud","country":"EG","birth_date":"2000-03-15"}`,
 			authHeader: bearerValid,
 			sessionID:  "",
 			wantStatus: http.StatusUnauthorized,
@@ -93,7 +92,7 @@ func TestProfileMeContract_RequiresBearerAndSession(t *testing.T) {
 			name:       "PUT with bearer and session updates profile",
 			handler:    putRoute,
 			method:     http.MethodPut,
-			body:       `{"full_name":"Ali Mahmoud","country":"eg","birth_year":2000}`,
+			body:       `{"full_name":"Ali Mahmoud","country":"eg","birth_date":"2000-03-15"}`,
 			authHeader: bearerValid,
 			sessionID:  testSessionID,
 			wantStatus: http.StatusOK,
@@ -189,7 +188,8 @@ func strPtrContract(value string) *string {
 }
 
 // OQ-069: under 13 is refused with its own code and nothing is stored; the
-// owner reads the stored birth year, null before sign-up.
+// owner reads the stored birth year, null before sign-up, and never the full
+// date of birth.
 func TestProfileMeContract_BirthYear(t *testing.T) {
 	t.Parallel()
 
@@ -214,6 +214,9 @@ func TestProfileMeContract_BirthYear(t *testing.T) {
 		if err := json.NewDecoder(rec.Body).Decode(&body); err != nil {
 			t.Fatalf("decode profile: %v", err)
 		}
+		if _, leaked := body["birth_date"]; leaked {
+			t.Fatalf("the full date of birth is returned: %v", body)
+		}
 		value, present := body["birth_year"]
 		if !present {
 			t.Fatalf("birth_year missing from %v", body)
@@ -225,8 +228,9 @@ func TestProfileMeContract_BirthYear(t *testing.T) {
 		t.Fatalf("birth_year before sign-up = %v, want null", got)
 	}
 
-	tooYoung := time.Now().UTC().Year() - 12
-	rec := call(putRoute, http.MethodPut, `{"full_name":"Ali Mahmoud","country":"EG","birth_year":`+strconv.Itoa(tooYoung)+`}`)
+	// One day short of the 13th birthday (exact to the day, ADR-040).
+	tooYoung := time.Now().UTC().AddDate(-13, 0, 1).Format("2006-01-02")
+	rec := call(putRoute, http.MethodPut, `{"full_name":"Ali Mahmoud","country":"EG","birth_date":"`+tooYoung+`"}`)
 	if rec.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("under 13: status %d body=%s", rec.Code, rec.Body.String())
 	}
@@ -238,7 +242,7 @@ func TestProfileMeContract_BirthYear(t *testing.T) {
 		t.Fatalf("a refused sign-up stored data: %+v", store.record)
 	}
 
-	rec = call(putRoute, http.MethodPut, `{"full_name":"Ali Mahmoud","country":"EG","birth_year":2000}`)
+	rec = call(putRoute, http.MethodPut, `{"full_name":"Ali Mahmoud","country":"EG","birth_date":"2000-03-15"}`)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("sign-up: status %d body=%s", rec.Code, rec.Body.String())
 	}
@@ -268,7 +272,7 @@ func TestProfileMeContract_RejectsAvatarURL(t *testing.T) {
 		return rec
 	}
 
-	rec := put(`{"full_name":"Ali Mahmoud","country":"EG","birth_year":2000,"avatar_url":"https://example.com/a.png"}`)
+	rec := put(`{"full_name":"Ali Mahmoud","country":"EG","birth_date":"2000-03-15","avatar_url":"https://example.com/a.png"}`)
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("avatar_url: status %d body=%s", rec.Code, rec.Body.String())
 	}
@@ -283,7 +287,7 @@ func TestProfileMeContract_RejectsAvatarURL(t *testing.T) {
 		t.Fatalf("a refused update stored data: %+v", store.record)
 	}
 
-	rec = put(`{"full_name":"Ali Mahmoud","country":"EG","birth_year":2000,"avatar_url":""}`)
+	rec = put(`{"full_name":"Ali Mahmoud","country":"EG","birth_date":"2000-03-15","avatar_url":""}`)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("empty avatar_url: status %d body=%s", rec.Code, rec.Body.String())
 	}

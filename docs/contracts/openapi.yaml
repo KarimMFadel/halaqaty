@@ -289,11 +289,13 @@ paths:
     put:
       operationId: updateCurrentUser
       description: >-
-        Update profile (name, language, stored IANA timezone, birth year).
-        Omitted timezone or birth_year preserves its current value. A request with
+        Update profile (name, language, stored IANA timezone, date of birth).
+        Omitted timezone or birth_date preserves the current value. A request with
         only preferred_language needs no completed profile and does not complete it.
-        The first completion (sign-up) requires full_name, country and birth_year
-        (OQ-069, ADR-037). Later updates may change birth_year under the same rule.
+        The first completion (sign-up) requires full_name, country and birth_date
+        (OQ-069, ADR-040). Later updates may change birth_date under the same rule.
+        The full date is only used for the age check: the server stores and
+        returns only its year (birth_year) and never keeps or logs the date.
         A non-empty avatar_url is a field error: the first release shows the
         first letter of the name instead of a picture (F-001 T156).
       tags: [Auth]
@@ -317,9 +319,11 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '422':
           description: |
-            Nothing changed. ERR_BELOW_MINIMUM_AGE when the current UTC year minus
-            birth_year is under 13: Halaqaty is for people aged 13 and over for now
-            (OQ-069). It takes precedence over field validation errors.
+            Nothing changed. ERR_BELOW_MINIMUM_AGE when the person has not yet
+            completed 13 years on the current UTC day (exact to the day; a 29 February
+            birthday is reached on 1 March in years without it): Halaqaty is for
+            people aged 13 and over for now (OQ-069). It takes precedence over field
+            validation errors.
           content:
             application/json:
               schema:
@@ -4067,14 +4071,17 @@ components:
           type: string
           nullable: true
           maxLength: 50
-        birth_year:
-          type: integer
-          minimum: 1900
+        birth_date:
+          type: string
+          format: date
           description: >-
-            Four-digit birth year, from 1900 to the current UTC year. Required at
-            the first completion; under 13 is refused with 422
-            ERR_BELOW_MINIMUM_AGE.
-          example: 2001
+            Date of birth as YYYY-MM-DD, from 1900-01-01 to the current UTC day.
+            Required at the first completion. A malformed, impossible, future or
+            pre-1900 date is refused with 400 ERR_VALIDATION_FAILED and
+            fields.birth_date; under 13 on the current UTC day is refused with 422
+            ERR_BELOW_MINIMUM_AGE. Only the year is stored (birth_year in
+            UserProfile); the full date is not kept (ADR-040).
+          example: '2001-04-17'
 
     UserProfile:
       type: object
@@ -4115,8 +4122,9 @@ components:
           type: integer
           nullable: true
           description: >-
-            Returned to the account owner only (here and in session responses),
-            never to other members. Null only for accounts made before OQ-069
+            The year of the birth_date sent at sign-up; the full date is not
+            stored. Returned to the account owner only (here and in session
+            responses), never to other members. Null only for accounts made before OQ-069
             (test accounts, filled by a one-off data update); erased with the
             profile.
           example: 2001

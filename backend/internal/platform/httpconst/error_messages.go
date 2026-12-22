@@ -93,8 +93,8 @@ const (
 	ErrorMessageAvatarURLNotAccepted = "avatar_url is no longer accepted; the app shows the first letter of the name"
 	ErrorMessagePhoneTooLong         = "phone must be at most 50 characters"
 	ErrorMessageTimezoneInvalid      = "timezone must be a valid IANA timezone"
-	ErrorMessageBirthYearRequired    = "birth_year is required for first profile completion"
-	ErrorMessageBirthYearInvalid     = "birth_year must be a year from 1900 to the current year"
+	ErrorMessageBirthDateRequired    = "birth_date is required for first profile completion"
+	ErrorMessageBirthDateInvalid     = "birth_date must be a past date in YYYY-MM-DD form from 1900 on"
 	ErrorMessageBelowMinimumAge      = "Halaqaty is for people aged 13 and over for now"
 
 	// Queue messages (F-003). User-safe: no internal, media, provider, or

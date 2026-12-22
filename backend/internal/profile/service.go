@@ -20,13 +20,15 @@ const (
 	displayNameMaxLen = 100
 	bioMaxLen         = 500
 	phoneMaxLen       = 50
-	// minimumAge is 13 for now (OQ-069, ADR-037).
+	// minimumAge is 13 for now (OQ-069, ADR-040).
 	minimumAge   = 13
 	birthYearMin = 1900
+	// birthDateLayout is the only accepted birth_date format (YYYY-MM-DD).
+	birthDateLayout = "2006-01-02"
 )
 
-// ErrBelowMinimumAge refuses a birth year that makes the person younger than
-// 13. Nothing of the request is stored.
+// ErrBelowMinimumAge refuses a date of birth that makes the person younger
+// than 13 on the current UTC day. Nothing of the request is stored.
 var ErrBelowMinimumAge = errors.New("below the minimum age")
 
 var countryCodePattern = regexp.MustCompile(`^[A-Za-z]{2}$`)
@@ -48,7 +50,9 @@ type UpdateProfileRequest struct {
 	AvatarURL         *string `json:"avatar_url"`
 	Phone             *string `json:"phone"`
 	Timezone          *string `json:"timezone"`
-	BirthYear         *int    `json:"birth_year"`
+	// BirthDate is checked for the minimum age and then dropped: only its year
+	// is stored (ADR-040).
+	BirthDate *string `json:"birth_date"`
 }
 
 // isLanguageOnly reports whether the request changes nothing but the language.
@@ -173,16 +177,13 @@ func (s *Service) UpdateMe(ctx context.Context, userID string, req UpdateProfile
 		}
 	}
 
-	if req.BirthYear != nil {
-		// The age is the current UTC year minus the birth year; ADR-037 states
-		// why a year without a month is enough.
-		year := *req.BirthYear
-		currentYear := s.nowFn().UTC().Year()
+	if req.BirthDate != nil {
+		year, err := s.checkBirthDate(*req.BirthDate)
 		switch {
-		case year < birthYearMin || year > currentYear:
-			fields[httpconst.FieldBirthYear] = httpconst.ErrorMessageBirthYearInvalid
-		case currentYear-year < minimumAge:
+		case errors.Is(err, ErrBelowMinimumAge):
 			return auth.UserProfile{}, ErrBelowMinimumAge
+		case err != nil:
+			fields[httpconst.FieldBirthDate] = httpconst.ErrorMessageBirthDateInvalid
 		default:
 			next.BirthYear = &year
 		}
@@ -190,8 +191,8 @@ func (s *Service) UpdateMe(ctx context.Context, userID string, req UpdateProfile
 
 	firstCompletion := current.CompletedAt == nil && !req.isLanguageOnly()
 	if firstCompletion {
-		if _, hasError := fields[httpconst.FieldBirthYear]; !hasError && next.BirthYear == nil {
-			fields[httpconst.FieldBirthYear] = httpconst.ErrorMessageBirthYearRequired
+		if _, hasError := fields[httpconst.FieldBirthDate]; !hasError && next.BirthYear == nil {
+			fields[httpconst.FieldBirthDate] = httpconst.ErrorMessageBirthDateRequired
 		}
 		if _, hasError := fields[httpconst.FieldFullName]; !hasError && (next.FullName == nil || strings.TrimSpace(*next.FullName) == "") {
 			fields[httpconst.FieldFullName] = httpconst.ErrorMessageFullNameRequired
@@ -214,4 +215,29 @@ func (s *Service) UpdateMe(ctx context.Context, userID string, req UpdateProfile
 		return auth.UserProfile{}, fmt.Errorf("update profile: %w", err)
 	}
 	return s.GetMe(ctx, userID)
+}
+
+// errBirthDateInvalid marks a birth_date that is not a real, past date from
+// 1900 on.
+var errBirthDateInvalid = errors.New("invalid birth date")
+
+// checkBirthDate returns the birth year when the person has completed 13
+// years on the current UTC day. A 29 February birthday is reached on 1 March
+// in years without 29 February (ADR-040). The date itself is never kept.
+func (s *Service) checkBirthDate(value string) (int, error) {
+	born, err := time.Parse(birthDateLayout, strings.TrimSpace(value))
+	if err != nil {
+		return 0, errBirthDateInvalid
+	}
+	now := s.nowFn().UTC()
+	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
+	if born.Year() < birthYearMin || born.After(today) {
+		return 0, errBirthDateInvalid
+	}
+	// time.Date moves 29 February to 1 March in a year without it.
+	thirteenth := time.Date(born.Year()+minimumAge, born.Month(), born.Day(), 0, 0, 0, 0, time.UTC)
+	if today.Before(thirteenth) {
+		return 0, ErrBelowMinimumAge
+	}
+	return born.Year(), nil
 }

@@ -48,18 +48,32 @@ func TestProfileValidationContract_ErrorEnvelopeAndFieldMap(t *testing.T) {
 			wantFields: []string{httpconst.FieldBody},
 		},
 		{
-			name:       "first completion missing required full_name, country and birth_year",
+			name:       "first completion missing required full_name, country and birth_date",
 			body:       `{"bio":"Student"}`,
-			wantFields: []string{httpconst.FieldFullName, httpconst.FieldCountry, httpconst.FieldBirthYear},
+			wantFields: []string{httpconst.FieldFullName, httpconst.FieldCountry, httpconst.FieldBirthDate},
 		},
 		{
-			name:       "birth_year before 1900 maps to birth_year field",
-			body:       `{"full_name":"Ali Mahmoud","country":"EG","birth_year":1899}`,
-			wantFields: []string{httpconst.FieldBirthYear},
+			name:       "birth_date before 1900 maps to birth_date field",
+			body:       `{"full_name":"Ali Mahmoud","country":"EG","birth_date":"1899-12-31"}`,
+			wantFields: []string{httpconst.FieldBirthDate},
 		},
 		{
-			name:       "non-integer birth_year maps to body validation field",
-			body:       `{"full_name":"Ali Mahmoud","country":"EG","birth_year":"2000"}`,
+			name:       "impossible birth_date maps to birth_date field",
+			body:       `{"full_name":"Ali Mahmoud","country":"EG","birth_date":"2001-02-29"}`,
+			wantFields: []string{httpconst.FieldBirthDate},
+		},
+		{
+			name:       "future birth_date maps to birth_date field",
+			body:       `{"full_name":"Ali Mahmoud","country":"EG","birth_date":"2999-01-01"}`,
+			wantFields: []string{httpconst.FieldBirthDate},
+		},
+		{
+			name: "birth_year is no longer accepted and maps to body validation field",
+			body: `{"full_name":"Ali Mahmoud","country":"EG","birth_year":2000}`,
+		},
+		{
+			name:       "non-string birth_date maps to body validation field",
+			body:       `{"full_name":"Ali Mahmoud","country":"EG","birth_date":20000315}`,
 			wantFields: []string{httpconst.FieldBody},
 		},
 		{

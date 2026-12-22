@@ -1,5 +1,5 @@
 -- 000033_profile_birth_year.up.sql
--- F-001 / ADR-037 (OQ-069): sign-up asks for the birth year and refuses under
+-- F-001 / ADR-040 (OQ-069): sign-up asks for the birth year and refuses under
 -- 13. The column stays nullable; the API requires it at sign-up. Existing
 -- (test) accounts are filled by a one-off data update, not here. The year
 -- is profile data and is erased with the profile. The service applies the age

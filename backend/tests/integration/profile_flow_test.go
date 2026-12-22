@@ -75,7 +75,7 @@ func TestProfileFlow_ReadUpdateRead(t *testing.T) {
 		t.Fatalf("first read status: got %d want %d body=%s", firstRead.Code, http.StatusOK, firstRead.Body.String())
 	}
 
-	update := doJSONRequest(t, mux, http.MethodPut, "/auth/me", `{"full_name":"Ali Mahmoud","country":"eg","bio":"Student","birth_year":2000}`, map[string]string{
+	update := doJSONRequest(t, mux, http.MethodPut, "/auth/me", `{"full_name":"Ali Mahmoud","country":"eg","bio":"Student","birth_date":"2000-03-15"}`, map[string]string{
 		httpconst.HeaderAuthorization: profileFlowBearer,
 		httpconst.HeaderSessionID:     session.SessionID,
 		httpconst.HeaderContentType:   httpconst.ContentTypeApplicationJSON,

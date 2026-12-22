@@ -5,8 +5,8 @@
 -- is profile data and is erased with the profile. The service applies the age
 -- rule; this check only keeps impossible years out.
 
--- After a timeout: migrate force to the previous version (32 once F-008's
--- 000032 is in), then retry.
+-- After a timeout the version is dirty at 35: run `migrate force 34`, then
+-- `up` again.
 SET LOCAL lock_timeout = '5s';
 
 ALTER TABLE profiles

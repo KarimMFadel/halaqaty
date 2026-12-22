@@ -933,7 +933,7 @@ but this runbook.
 4. **Stop the old backend on every server:** `docker compose stop nginx api`.
 5. **Migrate:**
    `migrate -path backend/migrations -database "$DATABASE_URL" up`, then
-   `migrate ... version` must print the newest number (30 for PR 35, 33 with T150). Each
+   `migrate ... version` must print the newest number (36 for this release). Each
    file runs in one transaction. If 000030 stops on its 5-second lock timeout,
    the version shows `29 (dirty)`: run `migrate ... force 29` and run `up`
    again. Then check the release data in the real database; it must print

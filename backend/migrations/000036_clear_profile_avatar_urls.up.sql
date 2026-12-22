@@ -3,7 +3,8 @@
 -- avatar_url. Clear the links stored before. The column stays: erasure still
 -- clears it, and picture upload may use it later.
 
--- After a timeout: migrate force to the previous version, then retry.
+-- After a timeout the version is dirty at 36: run `migrate force 35`, then
+-- `up` again.
 SET LOCAL lock_timeout = '5s';
 
 UPDATE profiles SET avatar_url = NULL WHERE avatar_url IS NOT NULL;

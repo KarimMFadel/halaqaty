@@ -226,6 +226,7 @@ func main() {
 		wireSessionRealtime(realtimeHub, liveSessionService, queueProjector)
 		liveSessionService.SetSpeakRequestNotifier(speakRequestNotifier(realtimeHub, queueProjector.AuthorizeSessionRecipients))
 		liveSessionService.SetSessionEventNotifier(sessionEventNotifier(realtimeHub, queueProjector.AuthorizeSessionRecipients))
+		liveSessionService.SetAuditLogger(auditLogger)
 	}
 
 	// ── Chat (F-004 US1) ──────────────────────────────────────────────────────
@@ -254,6 +255,10 @@ func main() {
 	directHandler := chat.NewDirectHandler(directService)
 	chatPresenceHandler := chat.NewPresenceHandler(chat.NewPresenceService(chatRepo, rbacRepo))
 	realtimeHub.SetChatCommandHandler(chat.NewTypingCommandHandler(chatProjector))
+	if liveSessionService != nil {
+		// A session going live reaches its circle's members on the circle topic.
+		liveSessionService.SetCircleEventNotifier(circleEventNotifier(realtimeHub, chatProjector.AuthorizeCircleMembers))
+	}
 
 	// ── Chat media (F-004 US3) ──────────────────────────────────────────────
 	// Gated like LiveKit: an absent CHAT_MEDIA_* configuration leaves the

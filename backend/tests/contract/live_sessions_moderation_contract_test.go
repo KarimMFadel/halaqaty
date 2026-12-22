@@ -407,6 +407,138 @@ func TestModerationLockChangedEventContract(t *testing.T) {
 	}
 }
 
+// liveEvent is one delivered event decoded from its wire form.
+type liveEvent struct {
+	topicID, eventID string
+	Type             string         `json:"type"`
+	EventID          string         `json:"event_id"`
+	Timestamp        string         `json:"timestamp"`
+	Payload          map[string]any `json:"payload"`
+	raw              string
+}
+
+func decodeLiveEvent(t *testing.T, topicID, eventID string, event map[string]any) liveEvent {
+	t.Helper()
+	raw, err := json.Marshal(event)
+	if err != nil {
+		t.Fatalf("encode event: %v", err)
+	}
+	decoded := liveEvent{topicID: topicID, eventID: eventID, raw: string(raw)}
+	if err := json.Unmarshal(raw, &decoded); err != nil {
+		t.Fatalf("decode event: %v", err)
+	}
+	return decoded
+}
+
+// T112 (G-10): the start, join, mute and removal events carry exactly the
+// fields of docs/contracts/ws_events.md, and never a media credential or room.
+func TestModerationLiveEventsContract(t *testing.T) {
+	_, _, svc, handler := newModerationFixture()
+	created, err := svc.CreateAdHocSession(context.Background(), scTeacher, scCircleID)
+	if err != nil {
+		t.Fatalf("create: %v", err)
+	}
+	var sessionEvents, circleEvents []liveEvent
+	svc.SetSessionEventNotifier(func(_ context.Context, sessionID, eventID string, event map[string]any) error {
+		sessionEvents = append(sessionEvents, decodeLiveEvent(t, sessionID, eventID, event))
+		return nil
+	})
+	svc.SetCircleEventNotifier(func(_ context.Context, circleID, eventID string, event map[string]any) error {
+		circleEvents = append(circleEvents, decodeLiveEvent(t, circleID, eventID, event))
+		return nil
+	})
+
+	for _, step := range []struct{ actor, path string }{
+		{scTeacher, "/start"},
+		{scStudent, "/join"},
+		{scTeacher, "/participants/" + scStudent + "/mute"},
+		{scSuper, "/participants/" + scStudent + "/remove"},
+	} {
+		rec := doSessionReq(handler, step.actor, http.MethodPost, "/api/v1/sessions/"+created.ID+step.path, "")
+		if rec.Code != http.StatusOK && rec.Code != http.StatusNoContent {
+			t.Fatalf("%s = %d: %s", step.path, rec.Code, rec.Body.String())
+		}
+	}
+
+	if len(circleEvents) != 1 {
+		t.Fatalf("circle events = %d, want one start", len(circleEvents))
+	}
+	started := circleEvents[0]
+	if started.Type != "session.started" || started.topicID != scCircleID || started.EventID != started.eventID || started.EventID == "" {
+		t.Errorf("start envelope = %s", started.raw)
+	}
+	wantPayload := func(label string, got, want map[string]any) {
+		t.Helper()
+		if len(got) != len(want) {
+			t.Errorf("%s payload = %v, want exactly %v", label, got, want)
+		}
+		for k, v := range want {
+			if got[k] != v {
+				t.Errorf("%s payload[%s] = %v, want %v", label, k, got[k], v)
+			}
+		}
+	}
+	wantPayload("started", started.Payload, map[string]any{"session_id": created.ID, "circle_id": scCircleID})
+
+	wantSession := []struct {
+		kind    string
+		payload map[string]any
+	}{
+		{"session.participant_joined", map[string]any{"session_id": created.ID, "user_id": scTeacher, "display_name": "Ustaza Sara", "role": "teacher"}},
+		{"session.participant_joined", map[string]any{"session_id": created.ID, "user_id": scStudent, "display_name": "Ahmed", "role": "student"}},
+		{"session.participant_muted", map[string]any{"session_id": created.ID, "user_id": scStudent, "changed_by": scTeacher}},
+		{"session.participant_removed", map[string]any{"session_id": created.ID, "user_id": scStudent, "changed_by": scSuper}},
+	}
+	if len(sessionEvents) != len(wantSession) {
+		t.Fatalf("session events = %d, want %d", len(sessionEvents), len(wantSession))
+	}
+	seen := map[string]bool{}
+	for i, want := range wantSession {
+		got := sessionEvents[i]
+		if got.Type != want.kind || got.topicID != created.ID || got.EventID == "" || got.EventID != got.eventID {
+			t.Errorf("event %d envelope = %s", i, got.raw)
+		}
+		if _, err := time.Parse(time.RFC3339, got.Timestamp); err != nil {
+			t.Errorf("event %d timestamp %q: %v", i, got.Timestamp, err)
+		}
+		if seen[got.EventID] {
+			t.Errorf("event %d repeats event_id %q", i, got.EventID)
+		}
+		seen[got.EventID] = true
+		wantPayload(want.kind, got.Payload, want.payload)
+	}
+	for _, e := range append(circleEvents, sessionEvents...) {
+		assertNoProviderLeak(t, e.Type, e.raw)
+	}
+}
+
+// T114 (G-12): a mute needs a live session and a target who is in it; the
+// existing error codes answer otherwise.
+func TestModerationMuteNeedsLiveSessionAndPresentTargetContract(t *testing.T) {
+	_, gw, svc, handler := newModerationFixture()
+	created := startModeratedSession(t, svc)
+	mute := func(target string) *httptest.ResponseRecorder {
+		return doSessionReq(handler, scTeacher, http.MethodPost,
+			"/api/v1/sessions/"+created.ID+"/participants/"+target+"/mute", "")
+	}
+
+	if rec := mute(scOtherTeacher); rec.Code != http.StatusNotFound {
+		t.Errorf("mute of someone not in the session = %d, want 404: %s", rec.Code, rec.Body.String())
+	}
+	if rec := doSessionReq(handler, scTeacher, http.MethodPost, "/api/v1/sessions/"+created.ID+"/end", `{"end_reason":"manual"}`); rec.Code != http.StatusOK {
+		t.Fatalf("end = %d: %s", rec.Code, rec.Body.String())
+	}
+	if rec := mute(scStudent); rec.Code != http.StatusConflict {
+		t.Errorf("mute after the end = %d, want 409: %s", rec.Code, rec.Body.String())
+	}
+	if rec := doSessionReq(handler, scTeacher, http.MethodPost, "/api/v1/sessions/"+created.ID+"/participants/mute-all", ""); rec.Code != http.StatusConflict {
+		t.Errorf("mute-all after the end = %d, want 409: %s", rec.Code, rec.Body.String())
+	}
+	if len(gw.muted) != 0 || gw.muteAll != 0 {
+		t.Errorf("a refused mute reached the media provider: %+v", gw)
+	}
+}
+
 func TestModerationEndSessionContract(t *testing.T) {
 	_, gw, svc, handler := newModerationFixture()
 	created := startModeratedSession(t, svc)

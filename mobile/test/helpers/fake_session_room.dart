@@ -61,6 +61,10 @@ class FakeRoomApi extends SessionApiClient {
   /// Thrown by every participants read while set.
   Object? participantsError;
 
+  /// The media connections later joins return, in order; the default one
+  /// once these run out.
+  final List<MediaConnection> mediaConnections = [];
+
   /// What the server says about this person's role on each join.
   bool joinsAsModerator = false;
 
@@ -154,11 +158,13 @@ class FakeRoomApi extends SessionApiClient {
     return SessionConnection(
       isModerator: joinsAsModerator,
       session: _session('active'),
-      mediaConnection: MediaConnection(
-        endpoint: 'wss://media.example',
-        credential: 'credential',
-        expiresAt: DateTime.utc(2026, 12, 19),
-      ),
+      mediaConnection: mediaConnections.isNotEmpty
+          ? mediaConnections.removeAt(0)
+          : MediaConnection(
+              endpoint: 'wss://media.example',
+              credential: 'credential',
+              expiresAt: DateTime.utc(2026, 12, 19),
+            ),
     );
   }
 

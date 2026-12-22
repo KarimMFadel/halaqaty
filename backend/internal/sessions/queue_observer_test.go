@@ -116,8 +116,9 @@ func TestBoundedQueueObserverSwallowsCallbackError(t *testing.T) {
 	_ = bounded.OnParticipantJoined(context.Background(), "session-1", "user-1")
 	_ = bounded.OnSessionEnded(context.Background(), "session-1")
 
-	if len(obs.started)+len(obs.joined)+len(obs.ended) != 3 {
-		t.Fatal("failing callbacks must still be dispatched")
+	// Only opening the queue at a start is retried (G-24).
+	if len(obs.started) != queueStartAttempts || len(obs.joined) != 1 || len(obs.ended) != 1 {
+		t.Fatalf("dispatched started=%d joined=%d ended=%d", len(obs.started), len(obs.joined), len(obs.ended))
 	}
 }
 

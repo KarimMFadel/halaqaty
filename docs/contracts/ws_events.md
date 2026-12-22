@@ -65,10 +65,8 @@ graph LR
     CMD --> HUB
 ```
 
-> **Emission status:** of the `session.*` events above, only `session.snapshot`,
-> `session.hand_raised`, `session.hand_lowered`, `session.ended`, and
-> `session.lock_changed` are emitted in the current build. The rest are
-> contract-only — see [Session Events](#session-events).
+> **Emission status:** every `session.*` event above is emitted in the current
+> build — see [Session Events](#session-events).
 
 ---
 
@@ -410,20 +408,22 @@ announced by `queue.entry_updated`.
 
 ## Session Events
 
-**Emission status:** `session.snapshot`, `session.hand_raised`,
-`session.hand_lowered`, `session.ended`, and `session.lock_changed` are
-implemented and live. `session.started`, `session.participant_joined`,
-`session.participant_left`, `session.participant_muted`, and
-`session.participant_removed` are documented contract surface that the current
-build does not emit; lifecycle changes surface through REST session endpoints
-and, for notifications, through `notification.updated` (F-008). Do not rely on
-an event that has no "implemented" status here.
+**Emission status:** every event in this section is implemented and live
+(`session.started` and the participant events since F-005 T112). Delivery is
+best effort and at least once: each event carries an `event_id` and a
+`timestamp`, a failed delivery never undoes the change, and a client that
+missed events reads the current state from `session.snapshot` on reconnect.
+Background and closed-app notifications still come from `notification.updated`
+(F-008).
 
 ### `session.started` (Server → Client)
 
-Broadcast to authorized circle subscribers when a session goes live. This event
-announces availability; receiving it does not authorize or automatically join the
-recipient to the media room.
+Broadcast on the `circle.{circle_id}` topic when a session goes live, to
+connections whose device session is still valid and whose user is still a
+member of the active circle. This event announces availability; receiving it
+does not authorize or automatically join the recipient to the media room. Every
+start of one session, including a planned one started from the calendar, uses
+the same `event_id` (`session.started:{session_id}`), so it is delivered once.
 
 Connection credentials are never included in broadcast events. Each participant
 obtains an identity-specific `media_connection` through the authorized session
@@ -433,6 +433,8 @@ session state, lock, removal, and capacity checks.
 ```json
 {
   "type": "session.started",
+  "event_id": "session.started:uuid",
+  "timestamp": "2026-12-22T18:00:00Z",
   "payload": {
     "session_id": "uuid",
     "circle_id": "uuid"
@@ -487,7 +489,9 @@ media credential or provider room reference.
 
 ### `session.participant_joined` (Server → Client)
 
-Broadcast to all session participants.
+Broadcast to all session participants when someone starts, joins or reconnects
+to the session, or a presence repair finds them connected again.
+`display_name` and `role` are the ones the participant list shows.
 
 ```json
 {
@@ -504,6 +508,10 @@ Broadcast to all session participants.
 ---
 
 ### `session.participant_left` (Server → Client)
+
+Broadcast to all session participants when someone leaves, or a presence repair
+finds their connection gone. A removal is announced by
+`session.participant_removed` instead.
 
 ```json
 {
@@ -586,6 +594,12 @@ Sent only to the asked participant's devices in that session, after a teacher or
 ```
 
 ### `session.participant_muted` / `session.participant_removed` (Server → Client)
+
+Broadcast to all session participants when a teacher or supervisor mutes or
+removes someone; `changed_by` is that manager. Muting everyone sends one
+`session.participant_muted` per person present. A mute is refused unless the
+session is live and the person is in it. Each mute and removal is also written
+to the audit log, with no message content.
 
 ```json
 {

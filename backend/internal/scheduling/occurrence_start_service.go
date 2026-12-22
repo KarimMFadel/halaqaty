@@ -56,6 +56,8 @@ func (s *OccurrenceStartService) StartOccurrence(ctx context.Context, cmd StartO
 	if err != nil {
 		return sessions.Session{}, sessions.MediaConnection{}, err
 	}
+	// The queue and the circle learn of the start only once it is committed.
+	s.sessions.SessionStartCommitted(ctx, started, cmd.ActorID)
 	return started, connection, nil
 }
 

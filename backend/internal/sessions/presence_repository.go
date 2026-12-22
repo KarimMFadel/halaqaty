@@ -38,12 +38,13 @@ func (r *Repository) FindRoomPresence(ctx context.Context, roomRef MediaRoomRef,
 
 // ReconcilePresence aligns recorded presence with the people the provider had
 // connected at observedAt. It is idempotent, and anything recorded after
-// observedAt wins over the snapshot. It returns the people restored as present.
-func (r *Repository) ReconcilePresence(ctx context.Context, sessionID string, connected []string, observedAt time.Time) ([]string, error) {
+// observedAt wins over the snapshot. It returns who it restored as present and
+// who it recorded as gone.
+func (r *Repository) ReconcilePresence(ctx context.Context, sessionID string, connected []string, observedAt time.Time) (PresenceChanges, error) {
 	if connected == nil {
 		connected = []string{}
 	}
-	var restored []string
+	var changes PresenceChanges
 	err := r.withTx(ctx, func(q querier) error {
 		if err := lockSessionAdvisory(ctx, q, sessionID); err != nil {
 			return err
@@ -58,18 +59,21 @@ func (r *Repository) ReconcilePresence(ctx context.Context, sessionID string, co
 		if sess.Status != SessionStatusActive {
 			return nil
 		}
-		absent, err := q.Exec(ctx, markDisconnectedAbsentQuery, sessionID, connected, observedAt, connectionGrace.Seconds())
+		rows, err := q.Query(ctx, markDisconnectedAbsentQuery, sessionID, connected, observedAt, connectionGrace.Seconds())
+		if err == nil {
+			changes.Departed, err = pgx.CollectRows(rows, pgx.RowTo[string])
+		}
 		if err != nil {
 			return fmt.Errorf("reconcile presence: mark absent: %w", err)
 		}
-		rows, err := q.Query(ctx, markConnectedPresentQuery, sessionID, connected, observedAt, maxParticipants)
+		rows, err = q.Query(ctx, markConnectedPresentQuery, sessionID, connected, observedAt, maxParticipants)
 		if err == nil {
-			restored, err = pgx.CollectRows(rows, pgx.RowTo[string])
+			changes.Restored, err = pgx.CollectRows(rows, pgx.RowTo[string])
 		}
 		if err != nil {
 			return fmt.Errorf("reconcile presence: mark present: %w", err)
 		}
-		if absent.RowsAffected() == 0 && len(restored) == 0 {
+		if len(changes.Departed) == 0 && len(changes.Restored) == 0 {
 			return nil
 		}
 		if _, err := q.Exec(ctx, recountParticipantsQuery, sessionID); err != nil {
@@ -78,9 +82,9 @@ func (r *Repository) ReconcilePresence(ctx context.Context, sessionID string, co
 		return nil
 	})
 	if err != nil {
-		return nil, err
+		return PresenceChanges{}, err
 	}
-	return restored, nil
+	return changes, nil
 }
 
 // BarredParticipants returns the connected people who may no longer be in the

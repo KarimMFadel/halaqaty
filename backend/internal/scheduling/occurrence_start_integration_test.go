@@ -600,3 +600,56 @@ func logOccurrenceDatabaseActivity(t *testing.T, pool *pgxpool.Pool) {
 		t.Logf("read pg_stat_activity diagnostic: %v", err)
 	}
 }
+
+// startFacts records the after-start steps a planned start triggers.
+type startFacts struct {
+	mu      sync.Mutex
+	started []string
+	circle  []string
+}
+
+func (f *startFacts) OnSessionStarted(_ context.Context, sessionID string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.started = append(f.started, sessionID)
+	return nil
+}
+func (*startFacts) OnParticipantJoined(context.Context, string, string) error { return nil }
+func (*startFacts) OnSessionEnded(context.Context, string) error              { return nil }
+
+// T115 (G-24): a planned start opens the queue's first prepared round and
+// announces the start once its transaction has committed, like an ad-hoc start.
+func TestOccurrenceStart_OpensTheQueueAndAnnouncesAfterCommit(t *testing.T) {
+	ctx := context.Background()
+	pool := openRepoTestPool(t, ctx)
+	fx := newOccurrenceStartFixture(t, ctx, pool)
+	gate := newOccurrenceStartGateway()
+	close(gate.release)
+	sessionService := fx.sessionService(gate)
+	facts := &startFacts{}
+	sessionService.SetQueueObserver(facts)
+	sessionService.SetCircleEventNotifier(func(_ context.Context, circleID, _ string, event map[string]any) error {
+		var status string
+		payload := event["payload"].(map[string]any)
+		if err := pool.QueryRow(ctx, `SELECT status FROM sessions WHERE id = $1::uuid`, payload["session_id"]).Scan(&status); err != nil {
+			return err
+		}
+		facts.mu.Lock()
+		defer facts.mu.Unlock()
+		facts.circle = append(facts.circle, circleID+":"+status)
+		return nil
+	})
+
+	session, _, err := NewOccurrenceStartService(fx.repo, sessionService).StartOccurrence(ctx, occurrenceStartCommand(fx, "start-after-commit"))
+	if err != nil {
+		t.Fatalf("start occurrence: %v", err)
+	}
+	facts.mu.Lock()
+	defer facts.mu.Unlock()
+	if len(facts.started) != 1 || facts.started[0] != session.ID {
+		t.Fatalf("queue starts = %v, want [%s]", facts.started, session.ID)
+	}
+	if len(facts.circle) != 1 || facts.circle[0] != fx.circle+":active" {
+		t.Fatalf("circle events = %v, want one, sent after the start was visible", facts.circle)
+	}
+}

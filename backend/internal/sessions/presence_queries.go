@@ -11,7 +11,8 @@ LEFT JOIN session_participant_presence p ON p.session_id = s.id AND p.user_id::t
 WHERE s.media_room_ref = $1 AND s.status = 'active'
 `
 
-// markDisconnectedAbsentQuery records people the provider does not have.
+// markDisconnectedAbsentQuery records people the provider does not have and
+// returns them.
 // $2 lists who was connected at $3; $4 protects anyone admitted too recently to
 // have connected by then.
 const markDisconnectedAbsentQuery = `
@@ -20,6 +21,7 @@ SET is_currently_present = FALSE, last_left_at = NOW(), hand_raised_at = NULL
 WHERE session_id = $1::uuid AND is_currently_present
   AND NOT (user_id::text = ANY($2::text[]))
   AND COALESCE(last_joined_at, '-infinity') < $3::timestamptz - make_interval(secs => $4)
+RETURNING user_id::text
 `
 
 // markConnectedPresentQuery restores people the provider still has, such as

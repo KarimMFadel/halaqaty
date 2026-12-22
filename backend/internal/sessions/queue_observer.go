@@ -2,6 +2,8 @@ package sessions
 
 import (
 	"context"
+	"fmt"
+	"log/slog"
 	"time"
 )
 
@@ -10,6 +12,15 @@ import (
 // D1); five seconds is generous for a fact notification and short enough that
 // a stuck queue cannot stall session lifecycle callers.
 const defaultQueueObserverTimeout = 5 * time.Second
+
+// queueStartAttempts is how often opening the queue at a session start is
+// tried within one bound: F-003 FR-001 needs the first prepared round to open
+// when the session goes live, and nothing else opens it later.
+const queueStartAttempts = 3
+
+// queueStartRetryDelay is the pause before the second attempt; it grows with
+// each attempt.
+const queueStartRetryDelay = 200 * time.Millisecond
 
 // QueueObserver is the narrow, optional hook through which the sessions
 // domain reports committed lifecycle and presence facts to the F-003
@@ -32,14 +43,14 @@ type QueueObserver interface {
 // BoundedQueueObserver wraps a QueueObserver so a slow, failing, or panicking
 // queue callback can never block or roll back an F-005 lifecycle transaction:
 // every dispatch runs under a per-call timeout, panics are recovered, and
-// callback errors are swallowed. The wrapped observer receives the facts; the
-// caller gets no error surface to accidentally propagate.
+// callback errors are logged with the session, never returned. The wrapped
+// observer receives the facts; the caller gets no error surface to
+// accidentally propagate. Opening the queue at a start is retried within the
+// same bound (G-24).
 //
 // A callback that ignores its context is abandoned at the timeout, not
-// killed; its goroutine ends whenever the callback returns. Callback errors
-// and panics are dropped silently: the sessions package has no logging
-// facade, and committed F-005 truth is authoritative by design (plan D10/D11
-// reconciliation repairs anything the queue missed).
+// killed; its goroutine ends whenever the callback returns. Committed F-005
+// truth stays authoritative (plan D10/D11).
 type BoundedQueueObserver struct {
 	next    QueueObserver
 	timeout time.Duration
@@ -58,7 +69,7 @@ func NewBoundedQueueObserver(next QueueObserver, perCallTimeout time.Duration) *
 // OnSessionStarted reports the committed session-start fact; see the
 // BoundedQueueObserver contract.
 func (b *BoundedQueueObserver) OnSessionStarted(ctx context.Context, sessionID string) error {
-	b.dispatch(ctx, func(callCtx context.Context) error {
+	b.dispatch(ctx, "session started", sessionID, queueStartAttempts, func(callCtx context.Context) error {
 		return b.next.OnSessionStarted(callCtx, sessionID)
 	})
 	return nil
@@ -67,7 +78,7 @@ func (b *BoundedQueueObserver) OnSessionStarted(ctx context.Context, sessionID s
 // OnParticipantJoined reports the committed participant-join fact; see the
 // BoundedQueueObserver contract.
 func (b *BoundedQueueObserver) OnParticipantJoined(ctx context.Context, sessionID, userID string) error {
-	b.dispatch(ctx, func(callCtx context.Context) error {
+	b.dispatch(ctx, "participant joined", sessionID, 1, func(callCtx context.Context) error {
 		return b.next.OnParticipantJoined(callCtx, sessionID, userID)
 	})
 	return nil
@@ -76,16 +87,16 @@ func (b *BoundedQueueObserver) OnParticipantJoined(ctx context.Context, sessionI
 // OnSessionEnded reports the committed session-end fact; see the
 // BoundedQueueObserver contract.
 func (b *BoundedQueueObserver) OnSessionEnded(ctx context.Context, sessionID string) error {
-	b.dispatch(ctx, func(callCtx context.Context) error {
+	b.dispatch(ctx, "session ended", sessionID, 1, func(callCtx context.Context) error {
 		return b.next.OnSessionEnded(callCtx, sessionID)
 	})
 	return nil
 }
 
-// dispatch runs one callback under the per-call bound and swallows every
-// outcome: the caller returns at the latest when the bound expires, and
-// neither errors nor panics cross back.
-func (b *BoundedQueueObserver) dispatch(ctx context.Context, call func(context.Context) error) {
+// dispatch runs one callback, up to attempts times, under the per-call bound.
+// The caller returns at the latest when the bound expires; neither errors nor
+// panics cross back, and a failure is logged with the session.
+func (b *BoundedQueueObserver) dispatch(ctx context.Context, fact, sessionID string, attempts int, call func(context.Context) error) {
 	if b.next == nil {
 		return
 	}
@@ -94,17 +105,36 @@ func (b *BoundedQueueObserver) dispatch(ctx context.Context, call func(context.C
 	done := make(chan error, 1)
 	go func() {
 		defer func() {
-			if recover() != nil {
-				done <- nil
+			if recovered := recover(); recovered != nil {
+				done <- fmt.Errorf("queue callback panicked: %v", recovered)
 			}
 		}()
-		done <- call(callCtx)
+		done <- retryQueueCall(callCtx, attempts, call)
 	}()
+	var err error
 	select {
-	case <-done:
-		// Swallowed by design: F-005 commits stay authoritative.
+	case err = <-done:
 	case <-callCtx.Done():
 		// Bound exceeded; the callback goroutine is abandoned to finish (or
-		// hang) on its own. Nothing is propagated to the F-005 caller.
+		// hang) on its own.
+		err = callCtx.Err()
+	}
+	if err != nil {
+		slog.ErrorContext(ctx, "queue not updated", "fact", fact, "session_id", sessionID, "error", err)
+	}
+}
+
+// retryQueueCall calls call until it succeeds, attempts run out or ctx ends.
+func retryQueueCall(ctx context.Context, attempts int, call func(context.Context) error) error {
+	for attempt := 1; ; attempt++ {
+		err := call(ctx)
+		if err == nil || attempt >= attempts {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return err
+		case <-time.After(queueStartRetryDelay * time.Duration(attempt)):
+		}
 	}
 }

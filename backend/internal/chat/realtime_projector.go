@@ -286,6 +286,17 @@ func (p *RealtimeProjector) authorizeSession(ctx context.Context, connection rea
 	return p.sessionValid(ctx, ticket.SessionID, connection.UserID)
 }
 
+// AuthorizeCircleMembers admits, at delivery time, a connection whose device
+// session is still valid and whose user is still a member of the active
+// circle. Other domains use it for their own circle-wide events.
+func (p *RealtimeProjector) AuthorizeCircleMembers(circleID string) realtime.DeliveryAuthorizer {
+	id, err := uuid.Parse(circleID)
+	if err != nil {
+		return func(context.Context, realtime.ConnectionIdentity) (bool, error) { return false, nil }
+	}
+	return p.authorizeTypingCircle(id)
+}
+
 func (p *RealtimeProjector) authorizeTypingCircle(circleID uuid.UUID) realtime.DeliveryAuthorizer {
 	return func(ctx context.Context, connection realtime.ConnectionIdentity) (bool, error) {
 		allowed, err := p.authorizeSession(ctx, connection)

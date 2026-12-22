@@ -118,7 +118,8 @@ Cross-Cutting: Offline Behavior
    - Description (optional, max 500 chars)
    - Curriculum (dropdown: Quran memorization / Revision / Tajweed rules / Custom)
    - Max students (up to 30)
-   - Privacy: Public (discoverable/joinable) / Private (invite-only); both retain invite links
+   - Discovery: Public (listed in discovery) / Private (link or named invitation only); both keep the circle link
+   - Joining: Open (join at once) / Approval (a teacher or supervisor accepts each request), separate from discovery (OQ-070)
    - Backup supervisor (optional, an existing registered user)
 2. Tap **"Create Circle"**.
 3. **System:** `POST /api/v1/circles` → creates `circles` row + `circle_members` row (teacher role) → returns circle with invite code.

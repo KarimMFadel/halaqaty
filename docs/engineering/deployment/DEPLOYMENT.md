@@ -329,6 +329,17 @@ services:
   postgres:
     image: postgres:16-alpine
     restart: always
+    # Keep personal data out of the server log (F-001 CQ25). By default an
+    # error logs the whole failing row, such as a message text, and slow-query
+    # logging logs parameter values.
+    command:
+      - postgres
+      - -c
+      - log_error_verbosity=terse
+      - -c
+      - log_min_error_statement=panic
+      - -c
+      - log_parameter_max_length=0
     volumes:
       - postgres_data:/var/lib/postgresql/data
     environment:
@@ -446,7 +457,7 @@ audio:
 |------|---------|------|
 | Hetzner Cloud Graphs | CPU, RAM, network | Free (built-in) |
 | UptimeRobot | HTTP uptime checks (every 5 min) | Free tier |
-| PostgreSQL logs | Query analysis, slow queries | Built-in |
+| PostgreSQL logs | Query analysis, slow queries (settings in section 6 keep values out) | Built-in |
 | Docker logs | Application logs | Built-in |
 
 ### Phase 2+: Full Observability Stack

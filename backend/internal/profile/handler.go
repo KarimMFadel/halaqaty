@@ -65,6 +65,10 @@ func (h *Handler) UpdateMe(w http.ResponseWriter, r *http.Request) {
 			phttp.WriteValidationError(w, httpconst.ErrorMessageValidationFailed, validationErr.Fields)
 			return
 		}
+		if errors.Is(err, ErrBelowMinimumAge) {
+			phttp.WriteError(w, httpconst.ErrorCodeBelowMinimumAge, httpconst.ErrorMessageBelowMinimumAge, http.StatusUnprocessableEntity)
+			return
+		}
 		phttp.WriteError(w, httpconst.ErrorCodeInternalServerError, httpconst.ErrorMessageInternalServerError, http.StatusInternalServerError)
 		return
 	}

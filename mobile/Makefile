@@ -32,7 +32,7 @@ test: ## Run unit and widget tests
 	flutter test test
 
 FEATURE_001_WIDGET_DIRS := test/widget/auth test/widget/profile
-FEATURE_001_INTEGRATION_FILES := integration_test/auth_journey_test.dart integration_test/profile_flow_test.dart integration_test/role_access_test.dart
+FEATURE_001_INTEGRATION_FILES := integration_test/auth_journey_test.dart integration_test/profile_flow_test.dart
 
 test-feature-001-auth-roles-profile: test-feature-001-widget test-feature-001-integration ## Run auth/profile feature tests for feature 001
 

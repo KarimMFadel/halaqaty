@@ -10,6 +10,7 @@ import 'package:halaqaty_mobile/app/app_locale_controller.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 import 'package:halaqaty_mobile/app/router.dart';
 import 'package:halaqaty_mobile/features/profile/application/account_closure_controller.dart';
+import 'package:halaqaty_mobile/features/profile/presentation/profile_screen.dart';
 import 'package:halaqaty_mobile/firebase_options.dart';
 import 'package:integration_test/integration_test.dart';
 
@@ -122,9 +123,14 @@ void main() {
           'Sign-in failed: ${container.read(authControllerProvider).errorMessage}',
     );
 
+    // A new account has no date of birth yet, so the app holds it on the
+    // profile completion screen, which still offers closing it (ADR-040).
+    final needsProfile =
+        container.read(authControllerProvider).needsProfileCompletion;
     final router = buildHalaqatyRouter(
       AuthStatus.authenticated,
       isAccountClosed: () => container.read(closedAccountProvider) != null,
+      needsProfileCompletion: needsProfile,
     );
     addTearDown(router.dispose);
     await tester.pumpWidget(UncontrolledProviderScope(
@@ -136,6 +142,10 @@ void main() {
     ));
     router.go('/profile');
     await tester.pumpAndSettle();
+    if (needsProfile) {
+      expect(router.state.matchedLocation, profileCompletionPath);
+      expect(find.byKey(const Key('profileCompletionIntro')), findsOneWidget);
+    }
 
     for (final key in ['deleteAccountTile', 'closureChoice_deletion']) {
       await tester.ensureVisible(find.byKey(Key(key)));

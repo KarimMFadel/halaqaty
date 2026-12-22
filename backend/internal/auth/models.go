@@ -73,6 +73,7 @@ type UserProfile struct {
 	Phone             *string   `json:"phone"`
 	PreferredLanguage string    `json:"preferred_language"`
 	Timezone          string    `json:"timezone"`
+	BirthYear         *int      `json:"birth_year"` // owner only; required at sign-up (OQ-069)
 	CreatedAt         time.Time `json:"created_at"`
 }
 

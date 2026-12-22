@@ -366,6 +366,9 @@ func (s *handlerStore) UpdateByUserID(_ context.Context, in UpdateInput) error {
 	if in.Timezone != nil {
 		s.record.Profile.Timezone = *in.Timezone
 	}
+	if in.BirthYear != nil {
+		s.record.Profile.BirthYear = in.BirthYear
+	}
 	s.record.CompletedAt = in.CompletedAt
 	return nil
 }
@@ -444,5 +447,42 @@ func TestHandler_UpdateMe_OldClientWithoutTimezonePreservesStoredValue(t *testin
 	}
 	if got.Timezone != "Africa/Cairo" {
 		t.Fatalf("omitted timezone must preserve the stored value: got %q, want %q", got.Timezone, "Africa/Cairo")
+	}
+}
+
+// Under 13 gets its own code, so the app can show the gentle message (OQ-069).
+func TestHandler_UpdateMe_UnderThirteenReturnsBelowMinimumAge(t *testing.T) {
+	handler, store := newHandlerTestService()
+
+	rec := httptest.NewRecorder()
+	handler.UpdateMe(rec, requestWithPrincipal(http.MethodPut, `{"birth_date":"`+time.Now().UTC().AddDate(-13, 0, 1).Format("2006-01-02")+`"}`))
+
+	if rec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("status: got %d, want %d body=%s", rec.Code, http.StatusUnprocessableEntity, rec.Body.String())
+	}
+	envelope := decodeHandlerError(t, rec)
+	if envelope.Error.Code != httpconst.ErrorCodeBelowMinimumAge || envelope.Error.Message != httpconst.ErrorMessageBelowMinimumAge {
+		t.Fatalf("error: got %+v, want %s", envelope.Error, httpconst.ErrorCodeBelowMinimumAge)
+	}
+	if store.record.Profile.BirthYear != nil {
+		t.Fatalf("birth year stored: %v", *store.record.Profile.BirthYear)
+	}
+}
+
+func TestHandler_UpdateMe_ReturnsTheOwnersBirthYear(t *testing.T) {
+	handler, _ := newHandlerTestService()
+
+	rec := httptest.NewRecorder()
+	handler.UpdateMe(rec, requestWithPrincipal(http.MethodPut, `{"birth_date":"1990-07-15"}`))
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status: got %d body=%s", rec.Code, rec.Body.String())
+	}
+	var got map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatalf("decode profile response: %v", err)
+	}
+	if got["birth_year"] != float64(1990) {
+		t.Fatalf("birth_year: got %v, want 1990", got["birth_year"])
 	}
 }

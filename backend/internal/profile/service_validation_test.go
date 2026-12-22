@@ -84,10 +84,12 @@ func TestServiceUpdateMe_EditableFieldValidation(t *testing.T) {
 			wantMsg:   httpconst.ErrorMessagePreferredLanguageInvalid,
 		},
 		{
-			name:      "avatar url that is not a uri is rejected",
-			request:   UpdateProfileRequest{AvatarURL: strPtr("not a url")},
+			// T156: the first release shows the first letter of the name; a
+			// picture link is no longer stored.
+			name:      "any avatar url is rejected",
+			request:   UpdateProfileRequest{AvatarURL: strPtr("https://example.com/a.png")},
 			wantField: httpconst.FieldAvatarURL,
-			wantMsg:   httpconst.ErrorMessageAvatarURLInvalid,
+			wantMsg:   httpconst.ErrorMessageAvatarURLNotAccepted,
 		},
 		{
 			name:      "phone longer than 50 runes is rejected",
@@ -148,7 +150,7 @@ func TestServiceUpdateMe_AcceptsEdgeCaseFields(t *testing.T) {
 		request UpdateProfileRequest
 	}{
 		{
-			name:    "empty avatar url is accepted to clear the avatar",
+			name:    "empty avatar url is accepted and ignored",
 			request: UpdateProfileRequest{AvatarURL: strPtr("")},
 		},
 		{
@@ -271,9 +273,6 @@ func (s *validationStore) UpdateByUserID(_ context.Context, in UpdateInput) erro
 	}
 	if in.Bio != nil {
 		s.record.Profile.Bio = strPtr(*in.Bio)
-	}
-	if in.AvatarURL != nil {
-		s.record.Profile.AvatarURL = strPtr(*in.AvatarURL)
 	}
 	if in.Phone != nil {
 		s.record.Profile.Phone = strPtr(*in.Phone)

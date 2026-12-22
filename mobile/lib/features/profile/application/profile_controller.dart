@@ -11,6 +11,7 @@ class ProfileState {
     this.isSaving = false,
     this.errorMessage,
     this.fieldErrors = const {},
+    this.isBelowMinimumAge = false,
   });
 
   final ProfileUser? profile;
@@ -19,12 +20,16 @@ class ProfileState {
   final String? errorMessage;
   final Map<String, String> fieldErrors;
 
+  /// The last save was refused because the person is under 13 (OQ-069).
+  final bool isBelowMinimumAge;
+
   ProfileState copyWith({
     ProfileUser? profile,
     bool? isLoading,
     bool? isSaving,
     String? errorMessage,
     Map<String, String>? fieldErrors,
+    bool? isBelowMinimumAge,
     bool clearErrorMessage = false,
     bool clearFieldErrors = false,
   }) {
@@ -36,9 +41,13 @@ class ProfileState {
           clearErrorMessage ? null : (errorMessage ?? this.errorMessage),
       fieldErrors:
           clearFieldErrors ? const {} : (fieldErrors ?? this.fieldErrors),
+      isBelowMinimumAge: isBelowMinimumAge ?? this.isBelowMinimumAge,
     );
   }
 }
+
+/// The server's refusal of a date of birth under 13 (OQ-069, ADR-040).
+const belowMinimumAgeCode = 'ERR_BELOW_MINIMUM_AGE';
 
 typedef ReadAuthState = AuthState Function();
 typedef Logout = Future<void> Function();
@@ -49,19 +58,19 @@ class ProfileController extends StateNotifier<ProfileState> {
     required FirebaseAuth firebaseAuth,
     required ReadAuthState readAuthState,
     required Logout logout,
-    void Function(String)? onTimezoneSaved,
+    void Function(ProfileUser)? onProfileSaved,
   })  : _apiClient = apiClient,
         _firebaseAuth = firebaseAuth,
         _readAuthState = readAuthState,
         _logout = logout,
-        _onTimezoneSaved = onTimezoneSaved,
+        _onProfileSaved = onProfileSaved,
         super(const ProfileState());
 
   final ProfileApiClient _apiClient;
   final FirebaseAuth _firebaseAuth;
   final ReadAuthState _readAuthState;
   final Logout _logout;
-  final void Function(String)? _onTimezoneSaved;
+  final void Function(ProfileUser)? _onProfileSaved;
 
   Future<void> loadProfile() async {
     state = state.copyWith(
@@ -110,6 +119,7 @@ class ProfileController extends StateNotifier<ProfileState> {
       isSaving: true,
       clearErrorMessage: true,
       clearFieldErrors: true,
+      isBelowMinimumAge: false,
     );
 
     try {
@@ -133,7 +143,7 @@ class ProfileController extends StateNotifier<ProfileState> {
         clearErrorMessage: true,
         clearFieldErrors: true,
       );
-      _onTimezoneSaved?.call(profile.timezone);
+      _onProfileSaved?.call(profile);
       return true;
     } on DioException catch (e) {
       if (e.response?.statusCode == 401) {
@@ -142,6 +152,12 @@ class ProfileController extends StateNotifier<ProfileState> {
           isSaving: false,
           errorMessage: 'Session expired. Please sign in again.',
         );
+        return false;
+      }
+      if (e.response?.statusCode == 422 &&
+          _extractErrorCode(e) == belowMinimumAgeCode) {
+        // The screen says it gently; nothing was stored.
+        state = state.copyWith(isSaving: false, isBelowMinimumAge: true);
         return false;
       }
       final fieldErrors = _extractFieldErrors(e);
@@ -170,16 +186,19 @@ class ProfileController extends StateNotifier<ProfileState> {
     return _ProfileCredentials(token: token, sessionId: sessionId);
   }
 
-  String? _extractErrorMessage(DioException e) {
+  String? _extractErrorMessage(DioException e) =>
+      _errorBody(e)?['message'] as String?;
+
+  String? _extractErrorCode(DioException e) =>
+      _errorBody(e)?['code'] as String?;
+
+  Map<String, dynamic>? _errorBody(DioException e) {
     final data = e.response?.data;
     if (data is! Map<String, dynamic>) {
       return null;
     }
     final error = data['error'];
-    if (error is! Map<String, dynamic>) {
-      return null;
-    }
-    return error['message'] as String?;
+    return error is Map<String, dynamic> ? error : null;
   }
 
   Map<String, String> _extractFieldErrors(DioException e) {
@@ -224,7 +243,10 @@ final profileControllerProvider =
     firebaseAuth: ref.watch(firebaseAuthProvider),
     readAuthState: () => ref.read(authControllerProvider),
     logout: () => ref.read(authControllerProvider.notifier).logout(),
-    onTimezoneSaved: (timezone) =>
-        ref.read(authControllerProvider.notifier).updateTimezone(timezone),
+    onProfileSaved: (profile) =>
+        ref.read(authControllerProvider.notifier).applySavedProfile(
+              timezone: profile.timezone,
+              birthYear: profile.birthYear,
+            ),
   );
 });

@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:halaqaty_mobile/core/design/halaqaty_components.dart';
 import 'package:halaqaty_mobile/core/theme/halaqaty_theme.dart';
 import 'package:halaqaty_mobile/core/localized_dates.dart';
+import 'package:halaqaty_mobile/core/person_initial.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 import 'package:halaqaty_mobile/features/circles/application/circle_discovery_controller.dart';
 import 'package:halaqaty_mobile/features/circles/data/circle_api_client.dart';
@@ -53,9 +54,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final isRtl = Directionality.of(context) == TextDirection.rtl;
     final scheme = Theme.of(context).colorScheme;
     final displayName = auth.user?.displayName?.trim();
-    final avatarInitial = displayName == null || displayName.isEmpty
-        ? (isRtl ? '؟' : '?')
-        : displayName.characters.first.toUpperCase();
     return Scaffold(
       appBar: AppBar(
         centerTitle: false,
@@ -106,17 +104,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             key: const Key('homeProfileAction'),
             tooltip: isRtl ? 'حسابي' : 'Profile',
             onPressed: () => context.go('/profile'),
-            icon: CircleAvatar(
-              radius: 16,
-              backgroundColor: scheme.brightness == Brightness.dark
-                  ? scheme.primaryContainer
-                  : Color.alphaBlend(
-                      scheme.primary.withValues(alpha: 0.1),
-                      scheme.surface,
-                    ),
-              foregroundColor: scheme.primary,
-              child: Text(avatarInitial),
-            ),
+            icon: PersonInitial(displayName, radius: 16),
           ),
         ],
       ),

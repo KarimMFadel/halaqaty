@@ -318,6 +318,16 @@ class _NameQuestion extends ConsumerWidget {
                 ],
               ),
             ),
+            // SP-009: staff remove a kept name on request. The address
+            // comes with the app name and domain.
+            Text(
+              isRtl
+                  ? 'إذا أبقيته، يمكنك أن تطلب منا إزالته لاحقًا، حتى بعد محو حسابك، بالبريد الإلكتروني أو من صفحة حذف الحساب على الويب.'
+                  : 'If you keep it, you can ask us to remove it later, even after your account is erased, by email or through the web deletion page.',
+              key: const Key('closureNameLater'),
+              style: theme.textTheme.bodyMedium
+                  ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+            ),
             if (isMissing)
               Semantics(
                 liveRegion: true,

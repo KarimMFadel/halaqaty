@@ -205,7 +205,7 @@ The second "kept" line appears only when `ask_keep_name` is true. "Without your 
 | Reason | اسم من علّم وقيّم جزء من إسناد الطالب. القرار لك، ويمكنك حذف حسابك في الحالتين. | The name of the person who taught and graded is part of a student's isnad. It is your decision, and you can delete your account either way. |
 | Answer 1 | نعم، يبقى اسمي: «{الاسم}». وتبقى معه ملاحظات المعلمين عني. | Yes, keep my name: "{name}". Teachers' notes about me stay with it. |
 | Answer 2 | لا، يُحذف اسمي. ويظهر بدلًا منه «مستخدم محذوف». | No, remove my name. "Deleted user" is shown instead. |
-| Later | إذا أبقيته، يمكنك طلب إزالته لاحقًا عبر جهة التواصل في سياسة الخصوصية. | If you keep it, you can ask for its removal later through the contact in the privacy policy. |
+| Later | إذا أبقيته، يمكنك أن تطلب منا إزالته لاحقًا، حتى بعد محو حسابك، بالبريد الإلكتروني أو من صفحة حذف الحساب على الويب. | If you keep it, you can ask us to remove it later, even after your account is erased, by email or through the web deletion page. |
 | Missing | اختر إجابة للمتابعة. | Choose an answer to continue. |
 
 ### Closed and errors
@@ -315,6 +315,6 @@ No new shared component is needed. Section titles use `SectionHeader`.
 
 ## Open points
 
-- **Support contact:** the name question points to a contact in the privacy policy. That contact does not exist yet (T139). Without it, the "Later" sentence must not ship.
+- **Support contact:** the "Later" sentence names the two routes, email and the web deletion page, without an address (SP-009, Karim 2026-12-22; shipped in T152). The address comes with the app name and domain; the web page is T153.
 - **Teachers and supervisors:** until T140 they see "not available yet" with no other way to ask for deletion. The phases ship together, so users should not meet this, but a release without T140 would need a contact here too.
 - **Closed accounts in private chat:** the message box must be off without saying why. Proposed text: «لا يمكن إرسال رسائل في هذه المحادثة.» / "You cannot send messages in this chat." T100 and T103 cover the behavior.

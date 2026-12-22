@@ -174,7 +174,7 @@ ChatMessagePage _page(
 class _IntegrationAuthNotifier extends StateNotifier<AuthState>
     implements AuthController {
   @override
-  void updateTimezone(String timezone) {}
+  void applySavedProfile({required String timezone, int? birthYear}) {}
 
   @override
   Future<void> restoreAccount() async {}
@@ -193,6 +193,7 @@ class _IntegrationAuthNotifier extends StateNotifier<AuthState>
             id: userId,
             firebaseUid: 'fb-$userId',
             preferredLanguage: 'ar',
+            birthYear: 1990,
             createdAt: DateTime.utc(2026, 1, 1),
           ),
         ));

@@ -98,6 +98,7 @@ func setupCircleRoleEnv(t *testing.T) *circleRoleEnv {
 		"000029_quran_division_boundaries.up.sql",
 		"000030_account_closure_states.up.sql",
 		"000034_circle_capacity_thirty.up.sql",
+		"000035_profile_birth_year.up.sql",
 	} {
 		runMigrationFile(t, conn, ctx, file)
 	}
@@ -188,6 +189,7 @@ func (e *circleRoleEnv) registerUser(t *testing.T, user string) {
 	e.tokens[user] = token
 	e.sessions[user] = session.SessionID
 	e.userIDs[user] = session.User.ID
+	completeTestProfile(t, e.pool, session.User.ID)
 }
 
 func (e *circleRoleEnv) createCircle(t *testing.T, creator, body string) rbac.CircleResponse {

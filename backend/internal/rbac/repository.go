@@ -295,6 +295,16 @@ func (r *Repository) WithinTransaction(ctx context.Context, fn func(Store) error
 	return nil
 }
 
+// ProfileComplete reports whether the user finished the profile, date of birth
+// included (ADR-040).
+func (r *Repository) ProfileComplete(ctx context.Context, userID string) (bool, error) {
+	var complete bool
+	if err := r.q.QueryRow(ctx, profileCompleteQuery, userID).Scan(&complete); err != nil {
+		return false, fmt.Errorf("check profile completion: %w", err)
+	}
+	return complete, nil
+}
+
 // UsersExist resolves which candidate IDs belong to registered users.
 func (r *Repository) UsersExist(ctx context.Context, userIDs []string) (map[string]bool, error) {
 	existing := make(map[string]bool, len(userIDs))

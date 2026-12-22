@@ -352,6 +352,37 @@ void main() {
       await submit(tester);
       expect(api.requests.single.keepName, isTrue);
     });
+
+    // T152 (SP-009): the choice says how to undo it after erasure. No
+    // address is shown until the app email exists.
+    for (final (isRtl, text) in [
+      (
+        false,
+        'If you keep it, you can ask us to remove it later, even after your '
+            'account is erased, by email or through the web deletion page.'
+      ),
+      (
+        true,
+        'إذا أبقيته، يمكنك أن تطلب منا إزالته لاحقًا، حتى بعد محو حسابك، '
+            'بالبريد الإلكتروني أو من صفحة حذف الحساب على الويب.'
+      ),
+    ]) {
+      testWidgets(
+          'says how to remove a kept name later '
+          '(${isRtl ? 'Arabic' : 'English'})', (tester) async {
+        await open(tester, isRtl: isRtl);
+        await tap(tester, _delete);
+
+        final later = find.byKey(const Key('closureNameLater'));
+        expect(later, findsOneWidget);
+        expect(tester.widget<Text>(later).data, text);
+        expect(find.textContaining('@'), findsNothing);
+        expect(
+          tester.getTopLeft(later).dy,
+          greaterThan(tester.getTopLeft(find.byKey(_removeName)).dy),
+        );
+      });
+    }
   });
 
   group('every screen fits a small phone with 200% text', () {

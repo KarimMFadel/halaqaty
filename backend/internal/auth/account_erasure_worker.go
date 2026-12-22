@@ -32,6 +32,23 @@ type ErasedUploads interface {
 	AccountsWithErasedUploads(ctx context.Context) ([]string, error)
 }
 
+// ErrFirebaseProjectUnconfirmed stops an erasure run until the known account is
+// found in the configured Firebase project (SP-005).
+var ErrFirebaseProjectUnconfirmed = errors.New("the Firebase project is not confirmed: erasure stopped")
+
+// FirebaseAccountLookup reads one Firebase Authentication account.
+type FirebaseAccountLookup interface {
+	GetUser(ctx context.Context, uid string) (*firebaseauth.UserRecord, error)
+}
+
+// SetFirebaseProjectCheck names an account that must exist in the configured
+// Firebase project. A wrong project answers "not found" for every identity, and
+// the worker would then clear the UIDs of people whose identities stay. Until
+// the account is found, every run stops before its steps.
+func (s *AccountDeletionService) SetFirebaseProjectCheck(lookup FirebaseAccountLookup, knownUID string) {
+	s.projectLookup, s.knownAccountUID = lookup, knownUID
+}
+
 // SetErasedUploads configures the files step. Without it every run fails.
 func (s *AccountDeletionService) SetErasedUploads(uploads ErasedUploads) { s.uploads = uploads }
 
@@ -56,6 +73,9 @@ func (s *AccountDeletionService) ReconcilePending(ctx context.Context, limit int
 	s.reconcileMu.Lock()
 	defer s.reconcileMu.Unlock()
 	measuredErr := s.measureOverdue(ctx)
+	if err := s.confirmFirebaseProject(ctx); err != nil {
+		return 0, errors.Join(measuredErr, err)
+	}
 
 	accounts, databaseErr := runErasurePage(ctx, &s.accountCursor, limit, s.store.ListDueErasures, itself, s.eraseAccount)
 	if databaseErr != nil {
@@ -166,6 +186,31 @@ func (s *AccountDeletionService) removeFirebaseIdentity(ctx context.Context, del
 	return nil
 }
 
+// confirmFirebaseProject looks up the known account until it is found once. The
+// log names only the cause, never the UID.
+func (s *AccountDeletionService) confirmFirebaseProject(ctx context.Context) error {
+	if s.projectConfirmed {
+		return nil
+	}
+	failureClass := "not_configured"
+	if s.projectLookup != nil && s.knownAccountUID != "" {
+		lookupCtx, cancel := context.WithTimeout(ctx, firebaseDeletionTimeout)
+		_, err := s.projectLookup.GetUser(lookupCtx, s.knownAccountUID)
+		cancel()
+		if err == nil {
+			s.projectConfirmed = true
+			return nil
+		}
+		failureClass = "provider"
+		if firebaseauth.IsUserNotFound(err) {
+			failureClass = "known_account_missing"
+		}
+	}
+	s.metrics.RecordFailure(metrics.ErasureStepProjectCheck)
+	s.log().ErrorContext(ctx, "account_erasure_firebase_project_unconfirmed", "failure_class", failureClass)
+	return fmt.Errorf("%w (%s)", ErrFirebaseProjectUnconfirmed, failureClass)
+}
+
 // measureOverdue counts the accounts past their date that any step has left.
 func (s *AccountDeletionService) measureOverdue(ctx context.Context) error {
 	if s.uploads == nil {
@@ -187,9 +232,12 @@ func (s *AccountDeletionService) measureOverdue(ctx context.Context) error {
 // random ID only: an error from a provider can hold an email or a UID.
 func (s *AccountDeletionService) recordFailure(ctx context.Context, step metrics.ErasureStep, id, stage, failureClass string) {
 	s.metrics.RecordFailure(step)
-	logger := s.logger
-	if logger == nil {
-		logger = slog.Default()
+	s.log().WarnContext(ctx, "account_deletion_cleanup_failed", "operation_id", id, "stage", stage, "failure_class", failureClass)
+}
+
+func (s *AccountDeletionService) log() *slog.Logger {
+	if s.logger == nil {
+		return slog.Default()
 	}
-	logger.WarnContext(ctx, "account_deletion_cleanup_failed", "operation_id", id, "stage", stage, "failure_class", failureClass)
+	return s.logger
 }

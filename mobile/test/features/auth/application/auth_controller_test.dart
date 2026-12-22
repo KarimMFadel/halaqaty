@@ -476,6 +476,43 @@ void main() {
     });
   });
 
+  group('profile completion (OQ-069, ADR-040)', () {
+    test('the user reads the year of birth from the server', () {
+      final json = {
+        'id': 'user-1',
+        'firebase_uid': 'uid-1',
+        'preferred_language': 'ar',
+        'created_at': '2026-01-01T00:00:00Z',
+      };
+      expect(BackendUser.fromJson(json).needsProfileCompletion, isTrue);
+      final completed = BackendUser.fromJson({...json, 'birth_year': 1995});
+      expect(completed.birthYear, 1995);
+      expect(completed.needsProfileCompletion, isFalse);
+    });
+
+    test(
+        'a sign-in without a date of birth needs the profile until it is saved',
+        () async {
+      final h = _Harness();
+      addTearDown(h.dispose);
+      await h.settle();
+      expect(h.controller.state.needsProfileCompletion, isFalse);
+
+      await h.signIn();
+      expect(h.controller.state.needsProfileCompletion, isTrue);
+
+      h.controller.applySavedProfile(timezone: 'Africa/Cairo', birthYear: 1995);
+      expect(h.controller.state.needsProfileCompletion, isFalse);
+      expect(h.controller.state.user?.birthYear, 1995);
+      expect(h.controller.state.user?.timezone, 'Africa/Cairo');
+
+      // A later save that carries no year keeps the stored one.
+      h.controller.applySavedProfile(timezone: 'UTC');
+      expect(h.controller.state.user?.birthYear, 1995);
+      expect(h.controller.state.needsProfileCompletion, isFalse);
+    });
+  });
+
   test('restored session rejects queued sign in and registration', () async {
     final log = <String>[];
     final messaging = _FakeFirebaseMessaging(log, token: 'fcm-token-a');

@@ -58,9 +58,14 @@ type AccountDeletionService struct {
 	metrics   *metrics.ErasureMetrics
 	transfers OwnedCircleTransfers
 
-	// reconcileMu guards the cursors, one for each erasure step.
+	projectLookup   FirebaseAccountLookup
+	knownAccountUID string
+
+	// reconcileMu guards the cursors, one for each erasure step, and the
+	// project confirmation.
 	reconcileMu                                 sync.Mutex
 	accountCursor, uploadCursor, identityCursor *string
+	projectConfirmed                            bool
 }
 
 // NewAccountDeletionService creates the account closure and erasure flow.

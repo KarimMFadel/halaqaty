@@ -100,7 +100,7 @@ func TestHub_UsesCanonicalErrorEnvelopeForRateLimit(t *testing.T) {
 	ticket, _ := tickets.Issue(context.Background(), "user-1")
 	conn := dialHub(t, server, ticket.Token)
 	defer func() { _ = conn.Close() }()
-	for i := 0; i < maxMessagesPerMinute; i++ {
+	for i := 0; i < defaultMaxMessagesPerMinute; i++ {
 		writeHub(t, conn, map[string]any{"type": "ping"})
 		_ = readHub(t, conn)
 	}
@@ -139,8 +139,8 @@ func TestHub_EnforcesThreeConnectionsPerUser(t *testing.T) {
 	server := httptest.NewServer(hub)
 	defer server.Close()
 	ticket, _ := tickets.Issue(context.Background(), "user-1")
-	connections := make([]*websocket.Conn, 0, maxConnectionsPerUser)
-	for i := 0; i < maxConnectionsPerUser; i++ {
+	connections := make([]*websocket.Conn, 0, defaultMaxConnectionsPerUser)
+	for i := 0; i < defaultMaxConnectionsPerUser; i++ {
 		conn := dialHub(t, server, ticket.Token)
 		connections = append(connections, conn)
 	}
@@ -164,7 +164,7 @@ func TestHub_EnforcesThirtyMessagesPerMinute(t *testing.T) {
 	ticket, _ := tickets.Issue(context.Background(), "user-1")
 	conn := dialHub(t, server, ticket.Token)
 	defer func() { _ = conn.Close() }()
-	for i := 0; i < maxMessagesPerMinute; i++ {
+	for i := 0; i < defaultMaxMessagesPerMinute; i++ {
 		writeHub(t, conn, map[string]any{"type": "ping"})
 		if got := readHub(t, conn); got["type"] != "pong" {
 			t.Fatalf("message %d response = %v", i+1, got)
@@ -261,7 +261,7 @@ func TestHub_BroadcastDoesNotRaceWithConnectionReplies(t *testing.T) {
 	topic, _ := NewSessionTopic(hubSessionID)
 	payload := map[string]any{"type": "session.hand_raised", "payload": map[string]any{"session_id": hubSessionID}}
 
-	const n = 25 // under maxMessagesPerMinute so every ping gets a pong
+	const n = 25 // under defaultMaxMessagesPerMinute so every ping gets a pong
 	const expectedFrames = n + n
 
 	var received atomic.Int32

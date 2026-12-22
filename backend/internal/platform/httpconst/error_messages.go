@@ -87,15 +87,19 @@ const (
 	ErrorMessageDiscoverQueryInvalid             = "query must be at most 100 characters"
 	ErrorMessageCursorInvalid                    = "cursor must be a valid UUID"
 
-	ErrorMessageFullNameRequired   = "full_name is required for first profile completion"
-	ErrorMessageFullNameInvalid    = "full_name must be between 2 and 150 characters"
-	ErrorMessageCountryRequired    = "country is required for first profile completion"
-	ErrorMessageCountryInvalid     = "country must be a 2-letter ISO country code"
-	ErrorMessageDisplayNameTooLong = "display_name must be at most 100 characters"
-	ErrorMessageBioTooLong         = "bio must be at most 500 characters"
-	ErrorMessageAvatarURLInvalid   = "avatar_url must be a valid URI"
-	ErrorMessagePhoneTooLong       = "phone must be at most 50 characters"
-	ErrorMessageTimezoneInvalid    = "timezone must be a valid IANA timezone"
+	ErrorMessageFullNameRequired     = "full_name is required for first profile completion"
+	ErrorMessageFullNameInvalid      = "full_name must be between 2 and 150 characters"
+	ErrorMessageCountryRequired      = "country is required for first profile completion"
+	ErrorMessageCountryInvalid       = "country must be a 2-letter ISO country code"
+	ErrorMessageDisplayNameTooLong   = "display_name must be at most 100 characters"
+	ErrorMessageBioTooLong           = "bio must be at most 500 characters"
+	ErrorMessageAvatarURLNotAccepted = "avatar_url is no longer accepted; the app shows the first letter of the name"
+	ErrorMessagePhoneTooLong         = "phone must be at most 50 characters"
+	ErrorMessageTimezoneInvalid      = "timezone must be a valid IANA timezone"
+	ErrorMessageBirthDateRequired    = "birth_date is required for first profile completion"
+	ErrorMessageBirthDateInvalid     = "birth_date must be a past date in YYYY-MM-DD form from 1900 on"
+	ErrorMessageBelowMinimumAge      = "Halaqaty is for people aged 13 and over for now"
+	ErrorMessageProfileIncomplete    = "complete your profile and date of birth before joining or creating a circle"
 
 	// Queue messages (F-003). User-safe: no internal, media, provider, or
 	// room detail ever appears in these strings.

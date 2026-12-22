@@ -31,7 +31,7 @@ type erasureRule struct {
 // column there too.
 var erasureInventory = map[string]erasureRule{
 	"users":    {erase: "firebase_uid email", keep: "id created_at updated_at deleted_at erase_after erased_at keep_name"},
-	"profiles": {erase: "full_name country phone bio avatar_url completed_at preferred_language timezone", unlessNameKept: "display_name", keep: "user_id created_at updated_at"},
+	"profiles": {erase: "full_name country phone bio avatar_url completed_at preferred_language timezone birth_year", unlessNameKept: "display_name", keep: "user_id created_at updated_at"},
 
 	"user_sessions":                {rowsDeleted: true},
 	"device_tokens":                {rowsDeleted: true},

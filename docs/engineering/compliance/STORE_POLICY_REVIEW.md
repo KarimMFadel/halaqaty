@@ -44,7 +44,7 @@ The `store-compliance` role owns it (brief: `.github/agents/store-compliance.age
 | SP-007 | Apple confirmation when erasure completes | Decided 2026-12-22, deferred | One short email after erasure, then the address is erased; ADR when built (OQ-071) |
 | SP-008 | Privacy policy | Open | Required by both stores before submission; can now be written |
 | SP-009 | Kept teacher name (isnad) | Decided 2026-12-22 | Kept only on explicit choice, disclosed, removable on request (OQ-071) |
-| SP-010 | Children: Families, Kids Category, age rating | Decided 2026-12-22 | 13 and over for now; sign-up asks the birth year (OQ-069) |
+| SP-010 | Children: Families, Kids Category, age rating | Decided 2026-12-22 | 13 and over for now; sign-up asks the date of birth, checked to the day, and keeps only the year (OQ-069) |
 | SP-011 | Any member shares a link that joins at once | Open | Build join approval (F-002 T099, ADR-039) before store submission |
 
 ---
@@ -68,7 +68,7 @@ The `store-compliance` role owns it (brief: `.github/agents/store-compliance.age
 
 **Input needed.** SRE: the shortest periods that still give a safe restore. Karim: the legal side and the final numbers.
 
-**Status.** Decided 2026-12-22. Karim chose option 2 ("أ"): daily database dumps kept 7 days, weekly dumps kept 4 weeks, no monthly dumps; archived logs kept 90 days, then deleted; server snapshots as today (3). Users are told: erased 30 days after the request, and gone from backups about 5 weeks later. Recorded as OQ-071. **Not built:** the weekly dump, deleting old dumps in object storage, and the 90-day end of the log archive (DEPLOYMENT.md section 8, F-001 T147). The legal side stays with Karim.
+**Status.** Decided 2026-12-22. Karim chose option 2 ("أ"): daily database dumps kept 7 days, weekly dumps kept 4 weeks, no monthly dumps; archived logs kept 90 days, then deleted; server snapshots as today (3). Users are told: erased 30 days after the request, and gone from backups about 5 weeks later. Recorded as OQ-071. **Applied 2026-12-22 (F-001 T147):** `backup.sh` in DEPLOYMENT.md section 8 makes the weekly dump, prunes dumps by date on the server and in object storage, limits the erased list to 35 days, and deletes archived logs after 90 days; the pruning was rehearsed locally. It runs once the server exists. The legal side stays with Karim.
 
 ## SP-002: Export the erased-account list every hour?
 
@@ -89,7 +89,7 @@ The `store-compliance` role owns it (brief: `.github/agents/store-compliance.age
 
 **Input needed.** SRE: cron or worker, and where the file goes. Architect: whether one export serves SP-002 and SP-003.
 
-**Status.** Decided 2026-12-22, together with SP-003. Karim approved the export but not a frequent job that loads the server: "موافق، بس ما يبقاش ... schedule job كل شوية ... عشان بس ميبقاش لود على السيرفر". Decision: no new scheduled job. The existing hourly erasure worker writes the list (account ID, erasure date, `keep_name` only) at the end of a run, and only when the list changed since the last export, so most runs write nothing. The daily list beside each dump stays. Data-loss window: a change reaches the export within about one hour. If review rejects this design, the fallback is a fixed export interval longer than an hour (for example every 6 hours), with a window of up to that interval. Recorded as OQ-071. **Not built** (F-001 T148). Open for the architect and SRE: where the file goes so that it survives the loss of the server.
+**Status.** Decided 2026-12-22, together with SP-003. Karim approved the export but not a frequent job that loads the server: "موافق، بس ما يبقاش ... schedule job كل شوية ... عشان بس ميبقاش لود على السيرفر". Decision: no new scheduled job. The existing hourly erasure worker writes the list (account ID, erasure date, `keep_name` only) at the end of a run, and only when the list changed since the last export, so most runs write nothing. The daily list beside each dump stays. Data-loss window: a change reaches the export within about one hour. If review rejects this design, the fallback is a fixed export interval longer than an hour (for example every 6 hours), with a window of up to that interval. Recorded as OQ-071. **Not built** (F-001 T148). Open for the architect and SRE: where the file goes so that it survives the loss of the server. Karim (2026-12-22, second round): the list is stored off the server, in the same place as the off-server backup copies (T147).
 
 ## SP-003: A pending deletion comes back as an open account after a restore
 
@@ -129,7 +129,7 @@ The `store-compliance` role owns it (brief: `.github/agents/store-compliance.age
 
 **Input needed.** Architect: how to archive safely. Karim: product decision.
 
-**Status.** Decided 2026-12-22. Karim: archive them, "أرشفها لغاية لما حد يبقى موجود ويخش يبقى مسؤول عنها". The circles stay archived until a current teacher or supervisor of that circle accepts responsibility; that person then reopens the circle and continues. Recorded as OQ-071. **Not implemented:** today an archived circle cannot be reopened or taken over; no route exists. This needs a new F-001/F-002 capability, and a spec decision on who may take over (F-001 T149). Until then the runbook archives them and they stay archived. The architect question above (service path or audit row) still applies.
+**Status.** Decided 2026-12-22. Karim: archive them, "أرشفها لغاية لما حد يبقى موجود ويخش يبقى مسؤول عنها". The circles stay archived until a current teacher or supervisor of that circle accepts responsibility; that person then reopens the circle and continues. Recorded as OQ-071. **Not implemented:** today an archived circle cannot be reopened or taken over; no route exists. This needs a new F-001/F-002 capability, and a spec decision on who may take over (F-001 T149). Until then the runbook archives them and they stay archived. The architect question above (service path or audit row) still applies. Karim (2026-12-22, second round): only a teacher or supervisor who was a member of that circle may take it over, never someone from outside; the first to accept becomes responsible, the circle reopens and the others are notified (T149).
 
 ## SP-005: Startup check of the Firebase project
 
@@ -141,7 +141,7 @@ The `store-compliance` role owns it (brief: `.github/agents/store-compliance.age
 
 **Recommendation.** Route to the architect and Karim. From the store side only: any check that fails closed protects review and sign-in.
 
-**Status.** Decided 2026-12-22. Karim: "أيوه، نضيفه". Before the first erasure run, the backend confirms that a known account exists in the configured Firebase project. If it does not, erasure stops and an alert is raised. Recorded as OQ-071. **Not built** (F-001 T151); the manual check in DEPLOYMENT.md section 10, step 2, stays until then.
+**Status.** Decided 2026-12-22. Karim: "أيوه، نضيفه". Before the first erasure run, the backend confirms that a known account exists in the configured Firebase project. If it does not, erasure stops and an alert is raised. Recorded as OQ-071. **Built** 2026-12-22 (F-001 T151): the account is named by `ERASURE_KNOWN_FIREBASE_UID`; the alert is `erasure.ProjectCheckFailures` and the log `account_erasure_firebase_project_unconfirmed` (DEPLOYMENT.md sections 7 and 10, step 2). The manual check in step 2 stays, because the backend check protects only erasure.
 
 ## SP-006: Google Play web deletion page
 
@@ -195,7 +195,7 @@ The `store-compliance` role owns it (brief: `.github/agents/store-compliance.age
 
 **Input needed.** Karim: legal review and the contact. Architect: the list of processors and data flows.
 
-**Status.** Open. It can now be written: SP-001, SP-009 and SP-010 are decided (2026-12-22). Still needed from Karim: legal review and the contact (F-001 T155).
+**Status.** Open. It can now be written: SP-001, SP-009 and SP-010 are decided (2026-12-22). Still needed from Karim: legal review and the contact (F-001 T155). Karim (2026-12-22, second round): the data controller is Karim Fadel personally for now, to be replaced by a charity body if one is formed; the contact is an app email created together with the app name and domain. Until then the policy text uses a placeholder, because this repository is public and a personal email must not be committed.
 
 ## SP-009: The kept teacher name (isnad) as a review risk
 
@@ -217,7 +217,7 @@ The `store-compliance` role owns it (brief: `.github/agents/store-compliance.age
 
 **Input needed.** Karim: the published justification (RC-005) and the withdrawal contact.
 
-**Status.** Decided 2026-12-22. Karim chose option 1 ("أيوه"). The name is kept only on the person's explicit choice, and this is stated on the deletion screen and in the privacy policy. After erasure, the person can ask through the web deletion route (SP-006) to remove the name. A short note for Apple App Review explains this. Recorded as OQ-071. **Not built:** the screen and policy wording and the App Review note (F-001 T152); removal on request depends on SP-006.
+**Status.** Decided 2026-12-22. Karim chose option 1 ("أيوه"). The name is kept only on the person's explicit choice, and this is stated on the deletion screen and in the privacy policy. After erasure, the person can ask through the web deletion route (SP-006) to remove the name. A short note for Apple App Review explains this. Recorded as OQ-071. **Wording done 2026-12-22 (F-001 T152):** the deletion screen says the name can be removed later by email or through the web deletion page, with no address yet; the App Review note and the privacy-policy paragraph are in [APP_REVIEW_NOTE_KEPT_NAME.md](APP_REVIEW_NOTE_KEPT_NAME.md). **Not built:** the policy itself (T155), the web page (SP-006) and the staff removal command. Karim (2026-12-22, second round): after erasure the person asks by email or through the web deletion route; staff verify them and remove the name with a simple server command that writes an audit record.
 
 ## SP-010: Children
 
@@ -227,7 +227,7 @@ The `store-compliance` role owns it (brief: `.github/agents/store-compliance.age
 - DESIGN.md "Target Audience": students "ages 10–60", and parents monitoring children.
 - MVP_DECISION_REGISTER.md PRD-6: recording consent "protects minors who may be in circles".
 - FEATURES.md: parent/guardian access is post-MVP.
-- Sign-up collects no birth date (FR-045 field list).
+- Sign-up collected no birth date at the time of this review (FR-045 field list). Since 2026-12-22 the profile form asks the full date of birth, checks 13+ to the day and keeps only the year (OQ-069, ADR-040).
 
 **Rules found (2026-12-22).**
 - Google: you must select target age groups before publishing (5 and under, 6–8, 9–12, 13–15, 16–17, 18+) (G-TA). "Any apps that include children in their target audience must comply" with the Families policy (G-TA). Families requires: disclosure of personal and sensitive data from children, which "includes ... authentication information, microphone and camera sensor data" (G-FAM); for mixed audiences, no APIs or SDKs that are not approved for child-directed services unless behind a neutral age screen or collecting no data from children (G-FAM); compliance with COPPA, GDPR and other laws (G-FAM). Listing art that appeals to children while targeting 13+ may be rejected (G-TA).
@@ -244,7 +244,7 @@ The `store-compliance` role owns it (brief: `.github/agents/store-compliance.age
 
 **Input needed.** Karim: minimum age and legal advice (COPPA, GDPR, Egypt). Architect: SDK data flows and whether an age screen is needed. UX: age question wording if one is added.
 
-**Status.** Decided 2026-12-22. Karim: "13 وفوق دلوقتي" (13 and over for now), after being told that letting under-13s in "with a parent's help" would still bring in the Families policy and children's-privacy laws. Option 1 applies: Google target audience 13+, not in the Apple Kids Category, no child-oriented listing art, "13 and over" in the terms, listing and privacy policy. Younger children come later through a parent-managed account, which will reopen this question. Recorded as OQ-069. On 2026-12-22 Karim chose to ask for and store the birth year rather than a checkbox: "هنعدل قاعدة البيانات ونضيف فيها سنة الميلاد ونحفظها". Under 13 is refused with a gentle message that the app is for 13 and over for now. Still to do: the F-001 spec change, an ADR for the new column, the migration, API and app (F-001 T150).
+**Status.** Decided 2026-12-22. Karim: "13 وفوق دلوقتي" (13 and over for now), after being told that letting under-13s in "with a parent's help" would still bring in the Families policy and children's-privacy laws. Option 1 applies: Google target audience 13+, not in the Apple Kids Category, no child-oriented listing art, "13 and over" in the terms, listing and privacy policy. Younger children come later through a parent-managed account, which will reopen this question. Recorded as OQ-069. On 2026-12-22 Karim chose to ask for and store the birth year rather than a checkbox: "هنعدل قاعدة البيانات ونضيف فيها سنة الميلاد ونحفظها". Under 13 is refused with a gentle message that the app is for 13 and over for now. Still to do: the F-001 spec change, an ADR for the new column, the migration, API and app (F-001 T150). The same day Karim made the check exact to the day ("أكيد باليوم", "أيوه، طريقة أ"): sign-up asks the full date of birth, the server checks 13 years on the current UTC day and stores only the year (ADR-040); built 2026-12-22.
 
 ---
 

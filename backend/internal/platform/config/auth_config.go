@@ -42,6 +42,10 @@ type AuthConfig struct {
 	WSMaxMessagesPerMin    int
 	TrustedProxyCount      int
 	MetricsToken           string
+
+	// ErasureKnownFirebaseUID names an account that must exist in the Firebase
+	// project before the erasure worker runs (SP-005). Empty keeps erasure off.
+	ErasureKnownFirebaseUID string
 }
 
 // DefaultAuthConfig provides production-safe defaults.
@@ -65,6 +69,7 @@ func LoadAuthConfig() (AuthConfig, error) {
 func loadAuthConfig(getenv func(string) string) (AuthConfig, error) {
 	cfg := DefaultAuthConfig()
 	cfg.FirebaseProjectID = getenv("FIREBASE_PROJECT_ID")
+	cfg.ErasureKnownFirebaseUID = getenv("ERASURE_KNOWN_FIREBASE_UID")
 	cfg.MetricsToken = getenv("METRICS_TOKEN")
 
 	var err error

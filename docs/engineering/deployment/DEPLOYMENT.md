@@ -313,6 +313,13 @@ services:
       - DATABASE_URL=${DATABASE_URL}
       - FIREBASE_PROJECT_ID=${FIREBASE_PROJECT_ID}
       - METRICS_TOKEN=${METRICS_TOKEN}
+      # Firebase UID of a dedicated test account in the release project. The
+      # erasure worker stays off until it is found (SP-005, rollout step 2).
+      - ERASURE_KNOWN_FIREBASE_UID=${ERASURE_KNOWN_FIREBASE_UID}
+      # Realtime limits read by the WebSocket hub: open connections per user
+      # and messages per connection each minute. Defaults 3 and 30.
+      - AUTH_WS_MAX_CONNECTIONS_PER_USER=${AUTH_WS_MAX_CONNECTIONS_PER_USER:-3}
+      - AUTH_WS_MAX_MESSAGES_PER_MIN=${AUTH_WS_MAX_MESSAGES_PER_MIN:-30}
       - LIVEKIT_API_KEY=${LIVEKIT_API_KEY}
       - LIVEKIT_API_SECRET=${LIVEKIT_API_SECRET}
       - LIVEKIT_HOST=livekit:7880
@@ -499,6 +506,7 @@ graph TD
 | Error rate (5xx) | > 1% | Immediate investigation |
 | `erasure.OldestOverdueSeconds` | > 86400 for 2 hours | Personal data of a deleted account is still stored a day after its date (F-001 SC-008). See below |
 | `erasure.DatabaseFailures`, `FileFailures`, `IdentityFailures` | Rising for 3 hours | One step of the erasure keeps failing. See below |
+| `erasure.ProjectCheckFailures` | Any rise | The erasure worker did not find the known account in the Firebase project and erased nothing (SP-005). See rollout step 2 |
 | `erasure.LastMeasuredUnix` | More than 2 hours old, or 0 an hour after startup | The worker has stopped or never finishes a run, so the values above are stale (F-001 FR-050). It measures at the start and end of every run |
 
 **Account erasure:** the worker runs at startup and then every hour. `erasure.OverdueAccounts`
@@ -511,6 +519,14 @@ To find the cause, search the log for `account_deletion_cleanup_failed`. `stage`
 step: `database_erasure`, `file_purge`, `firebase_identity_removal`, or `firebase_uid_clear`.
 `operation_id` is the user ID, or the upload ID for `file_purge`. The worker retries by
 itself, so repair the service and do not erase by hand.
+
+Before its first run the worker looks up the account named by `ERASURE_KNOWN_FIREBASE_UID`
+in the configured Firebase project. Until it is found, every run stops before any step and
+logs `account_erasure_firebase_project_unconfirmed` (error level) with `failure_class`:
+`not_configured` (the setting is empty), `known_account_missing` (wrong project or the
+account was deleted) or `provider` (Firebase could not be reached; the next run checks
+again). The log never holds the UID. Once found, the check is not repeated until restart.
+The API and sign-in do not wait for this check.
 
 **Alerting:** Grafana AlertManager → Telegram bot notification to dev team channel.
 
@@ -554,8 +570,9 @@ All logs must include request ID, timestamp, level, and context:
 - `ERROR`: Permanent failures, data loss risks, auth failures
 - `FATAL`: Unrecoverable system errors
 
-**Retention:** 30 days in Loki; older logs archived to S3 and deleted after
-90 days (OQ-071, SP-001; the deletion is not built yet, F-001 T147).
+**Retention:** 30 days in Loki; older logs archived to object storage
+(`hetzner:halaqaty-log-archive`) and deleted after 90 days by the daily
+`backup.sh` (section 8; OQ-071, SP-001, F-001 T147).
 
 ### 7.6 Metric Naming & Dashboard Guidance
 
@@ -596,24 +613,66 @@ only account IDs and the `keep_name` answer. It is taken right after the dump,
 so it includes every erasure the dump holds and any that finished during it.
 A restore needs the newest list, whatever dump it restores.
 
+Retention (OQ-071, SP-001, F-001 T147): daily dumps 7 days, weekly dumps 4
+weeks, no monthly dumps, each kept on the server and in object storage. The
+Sunday dump is also the weekly dump. Old files are found by the date in their
+name, not by file age, so a late or repeated run never deletes one too many.
+Each copy is pruned on its own: losing `/backups` never deletes anything in
+object storage. The same run deletes archived logs older than 90 days
+(section 7.5), so no other scheduled job is needed.
+
 ```bash
+#!/usr/bin/env bash
 # /app/backup.sh, run by cron daily at 2:00 AM UTC:
 #   0 2 * * * /app/backup.sh
 set -euo pipefail
-day=$(date +%Y%m%d)
+today=$(date -u +%Y%m%d)
+dir=/backups
+remote=hetzner:halaqaty-backups
+log_archive=hetzner:halaqaty-log-archive
+
+# prune DAYS: read file names on stdin and print those dated DAYS or more days
+# before today. Names are halaqaty_YYYYMMDD.*; other names are left alone.
+prune() {
+  local cutoff name
+  cutoff=$(date -u -d "$today -$1 days" +%Y%m%d)
+  while read -r name; do
+    if [[ $name =~ ^halaqaty_([0-9]{8})\. ]] && [ "${BASH_REMATCH[1]}" -le "$cutoff" ]; then
+      printf '%s\n' "$name"
+    fi
+  done
+}
+
+mkdir -p "$dir/daily" "$dir/weekly"
 docker exec halaqaty_postgres_1 pg_dump -U halaqaty -Fc halaqaty \
-  > /backups/halaqaty_$day.dump
+  > "$dir/daily/halaqaty_$today.dump"
+# Only IDs erased in the last 35 days: no kept dump is older than 28 days, so
+# no kept dump can hold an older erasure.
 docker exec halaqaty_postgres_1 psql -U halaqaty -d halaqaty -At -F, \
-  -c "SELECT id, keep_name FROM users WHERE erased_at IS NOT NULL ORDER BY id" \
-  > /backups/halaqaty_$day.erased.csv
-rclone copy /backups/ hetzner:halaqaty-backups/
-find /backups/ -mtime +7 -delete   # keep 7 days local
+  -c "SELECT id, keep_name FROM users WHERE erased_at >= NOW() - INTERVAL '35 days' ORDER BY id" \
+  > "$dir/daily/halaqaty_$today.erased.csv"
+if [ "$(date -u +%u)" = 7 ]; then   # Sunday
+  cp "$dir/daily/halaqaty_$today.dump" "$dir/daily/halaqaty_$today.erased.csv" "$dir/weekly/"
+fi
+rclone copy "$dir/daily" "$remote/daily"
+rclone copy "$dir/weekly" "$remote/weekly"
+
+# Keep 7 daily and 4 weekly dumps, here and in object storage.
+for kind_days in daily:7 weekly:28; do
+  kind=${kind_days%:*}; days=${kind_days#*:}
+  ls "$dir/$kind" | prune "$days" | while read -r f; do rm -- "$dir/$kind/$f"; done
+  rclone lsf --files-only "$remote/$kind" | prune "$days" \
+    | while read -r f; do rclone deletefile "$remote/$kind/$f"; done
+done
+# Archived logs: 90 days, then deleted.
+rclone delete --min-age 90d "$log_archive"
 ```
 
-The list keeps every erased account for now. The retention is decided (OQ-071,
-SP-001: no dump older than about 5 weeks). **Not built yet (F-001 T147):** drop
-an ID when no kept backup is older than its erasure: add
-`AND erased_at >= '<time of the oldest kept backup>'` to the query.
+The pruning was rehearsed on 2026-12-22 over 70 simulated days with local
+directories in place of `/backups` and the bucket: each ended with 7 daily and 4
+weekly dumps, each with its list. A restore of the oldest weekly dump re-erases
+everyone in the newest list, which reaches back 35 days. Older erasures cannot
+be in any kept dump.
 
 **Decided, not built yet (OQ-071, SP-002/SP-003, F-001 T148):** the list also
 carries people waiting for erasure, with their erasure date, so its columns
@@ -637,18 +696,18 @@ rejects the worker design, the fallback is a fixed interval longer than an hour
 
 | Backup Type | Retention | Location |
 |------------|-----------|---------|
-| PostgreSQL daily dump | 7 days | Hetzner Object Storage |
-| PostgreSQL weekly dump | 4 weeks | Hetzner Object Storage |
+| PostgreSQL daily dump | 7 days | Server `/backups/daily` and Hetzner Object Storage |
+| PostgreSQL weekly dump (Sunday) | 4 weeks | Server `/backups/weekly` and Hetzner Object Storage |
 | PostgreSQL monthly dump | None (dropped) | — |
 | Hetzner Server Snapshot | 3 snapshots | Hetzner (auto-rotated) |
 | Archived logs | 90 days, then deleted | Object storage (section 7.5) |
 | MinIO voice notes | Until deleted by user | MinIO (server volume) |
 
 Decided by Karim 2026-12-22 (OQ-071, SP-001). Users are told: erased 30 days
-after the request, and gone from backups about 5 weeks later. **Not built yet
-(F-001 T147):** `backup.sh` above makes only the daily dump, `rclone copy`
-never deletes old dumps in object storage, and the log archive has no end.
-Until T147 is done, these periods are not enforced.
+after the request, and gone from backups about 5 weeks later. `backup.sh` above
+applies these periods (F-001 T147); every dump is kept on the server and in
+Hetzner Object Storage. The archive job, when it is set up, writes logs to
+`hetzner:halaqaty-log-archive`, which `backup.sh` prunes.
 
 ### Recovery Procedures
 
@@ -677,7 +736,7 @@ stays closed until the run is done.
    The API port is bound to `127.0.0.1` (section 6), so nobody outside the
    server can reach it.
 2. **Get the newest erased-account list.** Take the newest `*.erased.csv` in
-   Hetzner Object Storage, even when you restore an older dump. If the damaged
+   `hetzner:halaqaty-backups/daily`, even when you restore an older dump. If the damaged
    database still answers, export the list from it too (the query in
    "Database Backups") and use both files: it holds erasures after the newest
    backup. **Once T148 is built:** also take the newest list written by the
@@ -831,7 +890,10 @@ jobs:
 Stop the old backend, migrate, start the new one. There is no rollback: fix
 forward with a new release. Every step runs on the server, from the release
 commit. The first real rollout (F-001 account closure, PR 35) brings
-migrations 000025–000030.
+migrations 000025–000030; the release-decisions work (F-001 T150) adds
+000035 (nullable `profiles.birth_year`, ADR-040). Release the app that sends
+`birth_date` with that backend, or new sign-ups fail their first completion
+(the server keeps only the year).
 
 Release order: migrations and `make release-check` before the new backend,
 then every server runs the new backend, then the app is released. An older
@@ -856,14 +918,22 @@ but this runbook.
      `SELECT firebase_uid FROM users WHERE deleted_at IS NULL AND firebase_uid IS NOT NULL ORDER BY created_at LIMIT 1`,
      and find it in the Firebase console of that project (Authentication, Users).
      If it is not there, stop.
-   - Decided 2026-12-22 (OQ-071, SP-005), not built (F-001 T151): the backend
-     will make this known-account check itself before its first erasure run,
-     and stop erasure and raise an alert if it fails. Keep the manual check.
+   - The backend repeats this check itself (OQ-071, SP-005, F-001 T151).
+     `ERASURE_KNOWN_FIREBASE_UID` names a dedicated test account in the
+     release project: create it once in the Firebase console (Authentication,
+     Users, Add user), never sign in or delete it, and do not use a real
+     person's account, because that person can delete it. The value is a UID,
+     not a secret, but keep it in the server's `.env` with the other settings.
+     Before its first erasure run the worker looks the account up; if it is
+     missing, erasure stops, `erasure.ProjectCheckFailures` rises and the log
+     shows `account_erasure_firebase_project_unconfirmed` (section 7). An empty
+     value keeps erasure off. Keep the manual check above too: the backend
+     check only protects erasure, not sign-in.
 3. **Take a backup** with `/app/backup.sh` (section 8).
 4. **Stop the old backend on every server:** `docker compose stop nginx api`.
 5. **Migrate:**
    `migrate -path backend/migrations -database "$DATABASE_URL" up`, then
-   `migrate ... version` must print the newest number (30 for PR 35). Each
+   `migrate ... version` must print the newest number (36 for this release). Each
    file runs in one transaction. If 000030 stops on its 5-second lock timeout,
    the version shows `29 (dirty)`: run `migrate ... force 29` and run `up`
    again. Then check the release data in the real database; it must print

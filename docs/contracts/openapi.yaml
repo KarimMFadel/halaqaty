@@ -4066,7 +4066,7 @@ components:
       properties:
         type:
           type: string
-          enum: [session, message, recitation_log, circle, invitation, queue, excuse_request, ownership_transfer, join_request]
+          enum: [session, message, recitation_log, circle, invitation, queue, excuse_request, ownership_transfer]
         id:
           type: string
           format: uuid

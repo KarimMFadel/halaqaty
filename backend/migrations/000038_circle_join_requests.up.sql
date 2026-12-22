@@ -46,12 +46,12 @@ CREATE INDEX idx_circle_join_requests_declined
     ON circle_join_requests (circle_id, requester_user_id, resolved_at)
     WHERE state = 'declined';
 
--- The request notice may be turned off; the answer may not.
+-- The request notice may be turned off; the answer may not. Both point at the
+-- circle, so the app can open it; the request ID is in the source event ID.
 LOCK TABLE notifications, notification_preferences IN ACCESS EXCLUSIVE MODE;
 
 ALTER TABLE notifications
     DROP CONSTRAINT ck_notifications_type,
-    DROP CONSTRAINT ck_notifications_source_ref_type,
     ADD CONSTRAINT ck_notifications_type CHECK (type IN (
         'session_reminder', 'group_message', 'private_message', 'grade_posted',
         'circle_invitation', 'queue_next_soon', 'queue_your_turn',
@@ -59,11 +59,7 @@ ALTER TABLE notifications
         'session_started', 'session_ended', 'excuse_requested', 'excuse_decided',
         'ownership_transfer_requested', 'ownership_transfer_decided',
         'circle_join_requested', 'circle_join_resolved'
-    )),
-    ADD CONSTRAINT ck_notifications_source_ref_type CHECK (
-        source_ref_type IN ('session', 'message', 'recitation_log', 'circle', 'invitation', 'queue',
-            'excuse_request', 'ownership_transfer', 'join_request')
-    );
+    ));
 
 ALTER TABLE notification_preferences
     DROP CONSTRAINT ck_notification_preferences_shape,

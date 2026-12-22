@@ -87,7 +87,7 @@ const joinRequestNotificationEligibleQuery = `
 SELECT EXISTS (
  SELECT 1 FROM circle_join_requests r
  JOIN circles c ON c.id = r.circle_id AND NOT c.is_archived
- JOIN circle_members cm ON cm.circle_id = r.circle_id AND cm.user_id = $2
+ JOIN circle_members cm ON cm.circle_id = r.circle_id AND cm.user_id = $3
  JOIN users u ON u.id = cm.user_id AND u.deleted_at IS NULL
- WHERE r.id = $1 AND r.state = 'pending' AND cm.role IN ('teacher', 'supervisor')
+ WHERE r.id = $1 AND r.circle_id = $2 AND r.state = 'pending' AND cm.role IN ('teacher', 'supervisor')
 )`

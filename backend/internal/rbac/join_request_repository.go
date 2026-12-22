@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -131,6 +132,11 @@ func scanJoinRequest(row pgx.Row) (JoinRequest, error) {
 	return request, err
 }
 
+// joinRequestedEventPrefix starts the source event ID of a request notice; the
+// request ID follows. The notice points at the circle, so the app can open its
+// request list.
+const joinRequestedEventPrefix = "circle_join_requested:"
+
 // ProjectJoinRequested tells each active teacher and supervisor about a new
 // request, in the request's transaction (ADR-039: a push for each request).
 func (r *Repository) ProjectJoinRequested(ctx context.Context, request JoinRequest) error {
@@ -145,6 +151,10 @@ func (r *Repository) ProjectJoinRequested(ctx context.Context, request JoinReque
 	if err != nil {
 		return fmt.Errorf("project join request notification: parse request id: %w", err)
 	}
+	circleID, err := uuid.Parse(request.CircleID)
+	if err != nil {
+		return fmt.Errorf("project join request notification: parse circle id: %w", err)
+	}
 	rows, err := tx.Query(ctx, joinRequestNotificationRecipientsQuery, request.CircleID)
 	if err != nil {
 		return fmt.Errorf("project join request notification: list staff: %w", err)
@@ -158,8 +168,8 @@ func (r *Repository) ProjectJoinRequested(ctx context.Context, request JoinReque
 		input := notifications.CreateInput{
 			RecipientID:   recipientID,
 			Type:          notifications.EventCircleJoinRequested,
-			SourceEventID: string(notifications.EventCircleJoinRequested) + ":" + requestID.String(),
-			SourceRef:     notifications.SourceRef{Type: notifications.SourceJoinRequest, ID: requestID},
+			SourceEventID: joinRequestedEventPrefix + requestID.String(),
+			SourceRef:     notifications.SourceRef{Type: notifications.SourceCircle, ID: circleID},
 			Title:         "New join request",
 			Body:          "Someone asked to join your circle. Open the app to answer.",
 			CreatedAt:     &now,
@@ -190,12 +200,16 @@ func (r *Repository) ProjectJoinResolved(ctx context.Context, request JoinReques
 	if err != nil {
 		return fmt.Errorf("project join answer notification: parse requester id: %w", err)
 	}
+	circleID, err := uuid.Parse(request.CircleID)
+	if err != nil {
+		return fmt.Errorf("project join answer notification: parse circle id: %w", err)
+	}
 	now := time.Now().UTC()
 	input := notifications.CreateInput{
 		RecipientID:   recipientID,
 		Type:          notifications.EventCircleJoinResolved,
 		SourceEventID: string(notifications.EventCircleJoinResolved) + ":" + requestID.String(),
-		SourceRef:     notifications.SourceRef{Type: notifications.SourceJoinRequest, ID: requestID},
+		SourceRef:     notifications.SourceRef{Type: notifications.SourceCircle, ID: circleID},
 		Title:         "Answer to your join request",
 		Body:          "Open the app for details.",
 		CreatedAt:     &now,
@@ -210,11 +224,15 @@ func (r *Repository) ProjectJoinResolved(ctx context.Context, request JoinReques
 // JoinRequestEligibilityRecheck sends a request notice only while the request
 // waits and its recipient may still answer it.
 func (r *Repository) JoinRequestEligibilityRecheck(ctx context.Context, intent notifications.DispatchIntent) (bool, error) {
-	if intent.SourceRef.Type != notifications.SourceJoinRequest || intent.SourceRef.ID == uuid.Nil {
+	if intent.SourceRef.Type != notifications.SourceCircle || intent.SourceRef.ID == uuid.Nil {
+		return false, nil
+	}
+	requestID, err := uuid.Parse(strings.TrimPrefix(intent.SourceEventID, joinRequestedEventPrefix))
+	if err != nil || !strings.HasPrefix(intent.SourceEventID, joinRequestedEventPrefix) {
 		return false, nil
 	}
 	var eligible bool
-	if err := r.q.QueryRow(ctx, joinRequestNotificationEligibleQuery, intent.SourceRef.ID, intent.UserID).Scan(&eligible); err != nil {
+	if err := r.q.QueryRow(ctx, joinRequestNotificationEligibleQuery, requestID, intent.SourceRef.ID, intent.UserID).Scan(&eligible); err != nil {
 		return false, fmt.Errorf("check join request notification eligibility: %w", err)
 	}
 	return eligible, nil

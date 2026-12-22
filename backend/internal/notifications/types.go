@@ -48,7 +48,6 @@ const (
 	SourceExcuseRequest SourceRefType = "excuse_request"
 
 	SourceOwnershipTransfer SourceRefType = "ownership_transfer"
-	SourceJoinRequest       SourceRefType = "join_request"
 )
 
 // EventPreference describes a notification type's preference behavior.

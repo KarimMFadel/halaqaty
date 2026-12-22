@@ -94,7 +94,7 @@ func TestJoinRequest_AskWaitsThenAcceptAddsStudent(t *testing.T) {
 	wantStaff := []string{f.owner, f.supervisor}
 	got := f.notices(notifications.EventCircleJoinRequested)
 	for _, person := range wantStaff {
-		if !strings.Contains(got, person+"|join_request|New join request|Someone asked to join your circle. Open the app to answer.") {
+		if !strings.Contains(got, person+"|circle|New join request|Someone asked to join your circle. Open the app to answer.") {
 			t.Fatalf("staff notice missing for %s:\n%s", person, got)
 		}
 	}
@@ -124,7 +124,7 @@ func TestJoinRequest_AskWaitsThenAcceptAddsStudent(t *testing.T) {
 	if by := f.text(`SELECT resolved_by_user_id::text FROM circle_join_requests WHERE id = $1::uuid`, request.ID); by != f.supervisor {
 		t.Fatalf("resolved by %s, want the supervisor", by)
 	}
-	if got := f.notices(notifications.EventCircleJoinResolved); got != f.requester+"|join_request|Answer to your join request|Open the app for details." {
+	if got := f.notices(notifications.EventCircleJoinResolved); got != f.requester+"|circle|Answer to your join request|Open the app for details." {
 		t.Fatalf("answer notice:\n%s", got)
 	}
 	if _, err := f.service.DeclineJoinRequest(context.Background(), f.owner, f.circle, request.ID); !errors.Is(err, rbac.ErrJoinRequestConflict) {
@@ -262,7 +262,8 @@ func TestJoinRequest_PushOnlyWhileTheRequestWaitsForStaff(t *testing.T) {
 		t.Helper()
 		ok, err := f.repo.JoinRequestEligibilityRecheck(context.Background(), notifications.DispatchIntent{
 			Type: notifications.EventCircleJoinRequested, UserID: uuid.MustParse(person),
-			SourceRef: notifications.SourceRef{Type: notifications.SourceJoinRequest, ID: uuid.MustParse(request.ID)},
+			SourceEventID: "circle_join_requested:" + request.ID,
+			SourceRef:     notifications.SourceRef{Type: notifications.SourceCircle, ID: uuid.MustParse(f.circle)},
 		})
 		if err != nil {
 			t.Fatal(err)
@@ -271,6 +272,14 @@ func TestJoinRequest_PushOnlyWhileTheRequestWaitsForStaff(t *testing.T) {
 	}
 	if !check(f.supervisor) || check(f.student) || check(f.requester) {
 		t.Fatal("only staff may get the push while the request waits")
+	}
+	stray, err := f.repo.JoinRequestEligibilityRecheck(context.Background(), notifications.DispatchIntent{
+		Type: notifications.EventCircleJoinRequested, UserID: uuid.MustParse(f.supervisor),
+		SourceEventID: "circle_join_requested:" + request.ID,
+		SourceRef:     notifications.SourceRef{Type: notifications.SourceCircle, ID: uuid.New()},
+	})
+	if err != nil || stray {
+		t.Fatalf("a notice naming another circle must not be sent: %v %v", stray, err)
 	}
 	f.Exec(`UPDATE circle_members SET role = 'student' WHERE user_id = $1::uuid`, f.supervisor)
 	if check(f.supervisor) {

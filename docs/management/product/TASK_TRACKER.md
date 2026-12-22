@@ -1,7 +1,7 @@
 # Open task tracker
 
 Where every unticked `- [ ]` task in `specs/*/tasks.md` on `main` stands, and what closes it.
-Checked against `origin/main` at `cc92a3e` (PR 51), 2026-12-22.
+Checked against `origin/main` at `ce34617` (PR 56), 2026-12-22.
 
 Rules:
 - Every PR that adds a task to a `tasks.md` also adds its row here, with an owner.
@@ -13,21 +13,18 @@ Rules:
 
 | State | Count | Meaning |
 |---|---|---|
-| Waiting to merge | 0 | Built on an open PR, not on `main` yet |
-| Done on main, not ticked | 1 | The code is on `main`; only the tick is missing |
+| Waiting to merge | 6 | Built on an open PR, not on `main` yet |
+| Done on main, not ticked | 0 | The code is on `main`; only the tick is missing |
 | In progress | 7 | A session or branch is building it now |
-| Queued | 7 | Given to a session that starts it after its current PR |
+| Queued | 6 | Given to a session that starts it after its current PR |
 | Deferred | 2 | Left for later by a recorded decision |
 | Blocked | 23 | Needs a device, a release step or Karim |
-| Unowned | 4 | Nobody is on it |
-| **Total** | **44** | |
+| Unowned | 1 | Nobody is on it |
+| **Total** | **45** | |
 
-**Unowned, proposed batch (one F-002 branch, ready once PR 43 merges; the main session starts it):** F-002 T099 (join requests, from ADR-039), T085 (Flutter integration test for named invitations), T079 (invitations in the feature-local OpenAPI) and T100 (disconnect a leaver from the live session). F-002 T078, T086 and T090 stay blocked on review: they need more than the PR 41 reviews (see PR 41).
+**Unowned:** F-004 T102 (report and block in chat), a release gate before store submission (OQ-072, SP-012). The main session starts a session for it after the live-room session finishes its F-004 work, so the two do not collide in chat code.
 
-Also unowned, not on main yet: F-004 T102 (report and block in chat, PR 56), started after the live-room session's F-004 work.
-
-**Done on main, only the tick is missing:**
-- F-020 T050 ("own PR to `main`"): PR 45 merged (`80f97f4`). The live-room session can tick it in its next PR.
+**Done on main, only the tick is missing:** none. F-020 T050 is ticked in PR 57.
 
 ## F-001 Auth, roles and profile
 
@@ -53,15 +50,15 @@ Merged: PR 47 ticked T080; PR 45 ticked T143; PR 51 (`cc92a3e`) ticked T147, T15
 
 | Task | Title | State | Owner | What closes it |
 |---|---|---|---|---|
-| T079 | Invitations in ADR-010, ARCHITECTURE and the feature OpenAPI | Unowned | none | ADR-010 and the canonical OpenAPI already cover invitations; the feature-local `contracts/circle-management.openapi.yaml` does not. Proposed F-002 batch |
-| T085 | Invitation flows with Flutter tests | Unowned (screens and widget tests are on main; no integration test) | none | Proposed F-002 batch |
+| T079 | Invitations in ADR-010, ARCHITECTURE and the feature OpenAPI | In progress | F-002 batch session (`local_f26aae0d`) | Its F-002 PR |
+| T085 | Invitation flows with Flutter tests | In progress | F-002 batch session (`local_f26aae0d`) | Its F-002 PR |
 | T086 | F-002 invitation gates and Karim's review | Blocked: T079, T085, then Karim | none | Karim's RBAC review |
 | T078 | Tech Lead review and Karim's RBAC review | Blocked: Karim (`validation-report.md:122`) | none | Karim's RBAC review |
 | T090 | Attack review of T087–T089, then Karim | Blocked: review. The attack review returned READY, 93% (`tasks.md:229`); PR 41 says what else is needed | none | Karim's RBAC review |
-| T099 | Build join requests | Unowned (ADR-039 and T096 are on main since PR 41) | none | Proposed F-002 batch |
-| T100 | Disconnect a leaver or removed member from the live session | Unowned (found by the PR 41 security review) | none | Proposed F-002 batch |
+| T099 | Build join requests | In progress | F-002 batch session (`local_f26aae0d`) | Its F-002 PR |
+| T100 | Disconnect a leaver or removed member from the live session | In progress | F-002 batch session (`local_f26aae0d`) | Its F-002 PR |
 
-PR 41 merged T093–T098 (`c0b9f7f`). PR 43 (migration 000037) changes no task and merges next.
+PR 41 merged T093–T098 (`c0b9f7f`). PR 43 (migration 000037, `e7be89d`) merged and changed no task.
 
 ## F-003 Recitation queue
 
@@ -71,30 +68,25 @@ PR 41 merged T093–T098 (`c0b9f7f`). PR 43 (migration 000037) changes no task a
 
 ## F-004 Chat
 
-PR 48 merged T098 (`234adca`). PR 50 added T099–T101.
+PR 48 merged T098 (`234adca`). PR 50 added T099–T101; PR 56 (`ce34617`) added T102, a release gate before store submission (OQ-072, SP-012).
 
 | Task | Title | State | Owner | What closes it |
 |---|---|---|---|---|
 | T099 | Send and show `sender_name` on group messages and reply previews | Queued | live-room session, after its F-005 PR | Its F-004 PR |
 | T100 | Same composer in direct chat as in group chat | Queued | live-room session, after its F-005 PR | Its F-004 PR |
 | T101 | Show the sender who read a group message and when | Queued | live-room session, after its F-005 PR | Its F-004 PR |
-
-Not on main yet: PR 56 adds T102, a release gate before store submission (OQ-072, SP-012, approved by Karim 2026-12-22).
-
-| Task | Title | State | Owner | What closes it |
-|---|---|---|---|---|
-| T102 | Report and block in chat | Unowned (on PR 56) | none; the main session starts a session after the live-room session finishes its F-004 work, so the two do not collide in chat code | Its own F-004 PR, before store submission |
+| T102 | Report and block in chat | Unowned | none; the main session starts a session after the live-room session's F-004 work | Its own F-004 PR, before store submission |
 
 ## F-005 Live sessions
 
 | Task | Title | State | Owner | What closes it |
 |---|---|---|---|---|
-| T047 | Focused US3 recovery suites | Queued | live-room session | Its F-005 PR, or the F-005 branch if it fits |
-| T112 | Send the remaining live events from `ws_events.md` | In progress | live-room session, branch `005-live-session-completion` (not pushed yet) | Its F-005 PR |
-| T113 | Audit event for every mute and removal | In progress | live-room session, `005-live-session-completion` | Its F-005 PR |
-| T114 | Refuse a mute unless the session is live and the target present | In progress | live-room session, `005-live-session-completion` | Its F-005 PR |
-| T115 | Log and handle a failed queue open at session start | In progress | live-room session, `005-live-session-completion` | Its F-005 PR |
-| T116 | Refresh the media credential before it expires | In progress | live-room session, `005-live-session-completion` | Its F-005 PR |
+| T047 | Focused US3 recovery suites | Waiting to merge | PR 57 (live-room session) | PR 57 merges |
+| T112 | Send the remaining live events from `ws_events.md` | Waiting to merge | PR 57 (live-room session) | PR 57 merges |
+| T113 | Audit event for every mute and removal | Waiting to merge | PR 57 (live-room session) | PR 57 merges |
+| T114 | Refuse a mute unless the session is live and the target present | Waiting to merge | PR 57 (live-room session) | PR 57 merges |
+| T115 | Log and handle a failed queue open at session start | Waiting to merge | PR 57 (live-room session) | PR 57 merges |
+| T116 | Refresh the media credential before it expires | In progress (needs an ADR-017 amendment first) | live-room session, PR 57 | Ticked in PR 57 after the ADR-017 amendment |
 
 ## F-006 Schedule, calendar and attendance
 
@@ -127,7 +119,7 @@ PR 45 merged (`80f97f4`).
 | T045 | Pictures of every state for Karim | Blocked: emulator, then Karim's review | none | Emulator run, Karim reviews |
 | T046 | Screen reader walk-through | Blocked: device | none | Device run |
 | T047 | Real-phone checks in `quickstart.md` | Blocked: Karim's phones | none | Karim's phone test |
-| T050 | Own PR to `main` | Done on main, not ticked | live-room session | Tick in its next PR |
+| T050 | Own PR to `main` | Waiting to merge (tick only) | PR 57 | PR 57 merges |
 
 ## Other open items (not Spec-Kit tasks)
 

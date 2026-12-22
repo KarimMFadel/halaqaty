@@ -28,6 +28,7 @@ import '../../helpers/fake_session_media.dart';
 import '../../helpers/floating_menu.dart';
 import '../../helpers/small_phone.dart';
 import '../progress/progress_test_app.dart';
+import '../../helpers/fake_room_chat.dart';
 
 const _sessionId = 'queue-dialog-session';
 
@@ -1278,6 +1279,7 @@ Future<_ManagerRoomFixture> _pumpManagerRoom(
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
+        ...fakeRoomChatOverrides(),
         sessionRoomControllerProvider(_sessionId).overrideWith((_) => room),
         if (server != null) ...[
           dioProvider.overrideWithValue(server.dio),

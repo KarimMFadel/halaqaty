@@ -20,6 +20,7 @@ import '../test/helpers/floating_menu.dart';
 import '../test/helpers/halaqaty_test_app.dart';
 import '../test/widget/progress/progress_test_app.dart';
 import 'helpers/real_live_session.dart';
+import '../test/helpers/fake_room_chat.dart';
 
 /// Runs the heart of the product against a real server. The teacher only uses
 /// the screen, so the app's own controllers choose every request. On the phones
@@ -55,6 +56,7 @@ void main() {
     );
     await tester.pumpWidget(ProviderScope(
       overrides: [
+        ...fakeRoomChatOverrides(),
         dioProvider.overrideWithValue(session.dio),
         sessionRoomControllerProvider(session.id).overrideWith((_) => room),
         queueControllerProvider(session.id).overrideWith((_) => queue),

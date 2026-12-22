@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:halaqaty_mobile/core/design/halaqaty_components.dart';
 import 'package:halaqaty_mobile/features/sessions/application/session_room_controller.dart';
-import 'package:halaqaty_mobile/features/sessions/presentation/room_dialog.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/session_ui_labels.dart';
 
 /// The room's header while the person is inside: the circle, whether it is
@@ -102,62 +101,6 @@ class RoomHeader extends StatelessWidget implements PreferredSizeWidget {
               ),
             )
           : null,
-    );
-  }
-}
-
-/// The fixed controls at the bottom of the room. It sits in the Scaffold's
-/// bottom slot, so floating messages appear above it and never cover the
-/// microphone, and it rises with the keyboard (F-020 FR-015, FR-016).
-class RoomBar extends StatelessWidget {
-  const RoomBar({super.key, required this.sessionId, required this.onChat});
-
-  final String sessionId;
-
-  /// Null while the chat cannot open.
-  final VoidCallback? onChat;
-
-  @override
-  Widget build(BuildContext context) {
-    final rtl = Directionality.of(context) == TextDirection.rtl;
-    final media = MediaQuery.of(context);
-    return Material(
-      key: const Key('sessionRoomBar'),
-      elevation: 3,
-      child: Padding(
-        padding: EdgeInsets.only(bottom: media.viewInsets.bottom),
-        child: SafeArea(
-          top: false,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                Expanded(
-                  flex: 3,
-                  child: SessionRoomMicrophone(
-                    sessionId: sessionId,
-                    maxNoticeHeight: media.size.height * 0.2,
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  flex: 2,
-                  child: OutlinedButton.icon(
-                    key: const Key('sessionRoomChat'),
-                    style: OutlinedButton.styleFrom(
-                        minimumSize: const Size(48, 48)),
-                    onPressed: onChat,
-                    icon: const Icon(Icons.chat_bubble_outline),
-                    label: Text(SessionUiLabels.chat(rtl),
-                        textAlign: TextAlign.center),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
     );
   }
 }

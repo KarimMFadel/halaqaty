@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:halaqaty_mobile/features/sessions/application/session_room_controller.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/floating_menu_field.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/room/leave_questions.dart';
+import 'package:halaqaty_mobile/features/sessions/presentation/room/room_views.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/session_ui_labels.dart';
 
 /// The room screens that are open, including covered ones.
@@ -104,6 +105,8 @@ class _SessionRoomPresenceState extends ConsumerState<SessionRoomPresence> {
         onPopInvokedWithResult: (didPop, _) {
           if (!didPop) {
             if (FloatingMenuField.takesBack) return;
+            // FR-004: chat or people return to the turn before any question.
+            if (roomBackClosesView(ref, widget.sessionId)) return;
             unawaited(requestLeave());
             return;
           }

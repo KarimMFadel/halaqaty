@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:halaqaty_mobile/features/circles/data/circle_api_client.dart';
 import 'package:halaqaty_mobile/features/sessions/application/session_room_controller.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/session_ui_labels.dart';
+import 'package:halaqaty_mobile/features/sessions/presentation/room/room_views.dart';
 
 /// Shows a manager's request to speak over [child] (XF-006).
 ///
@@ -15,22 +16,18 @@ class SpeakRequestHost extends ConsumerStatefulWidget {
     super.key,
     required this.sessionId,
     required this.child,
-    this.isOverChat = false,
   });
 
   final String sessionId;
   final Widget child;
-
-  /// Opening from chat returns to the room first, so the button is visible.
-  final bool isOverChat;
 
   @override
   ConsumerState<SpeakRequestHost> createState() => _SpeakRequestHostState();
 }
 
 class _SpeakRequestHostState extends ConsumerState<SpeakRequestHost> {
-  /// The request that arrived while this host was visible. Only that host
-  /// announces it, so moving between room and chat does not repeat it.
+  /// The request that arrived while the room was visible. Only then is it
+  /// announced, so returning to the room does not repeat it.
   String? _announcedEventId;
 
   @override
@@ -44,6 +41,9 @@ class _SpeakRequestHostState extends ConsumerState<SpeakRequestHost> {
     final isMicrophoneOn =
         ref.watch(provider.select((state) => state.isMicrophoneOn));
     final controller = ref.read(provider.notifier);
+    // Over chat the banner sits at the top, so it never covers the composer.
+    final overChat = ref.watch(roomViewProvider(widget.sessionId)
+        .select((views) => views.view == RoomView.chat));
     return Stack(
       fit: StackFit.expand,
       children: [
@@ -51,12 +51,10 @@ class _SpeakRequestHostState extends ConsumerState<SpeakRequestHost> {
         if (request != null)
           SafeArea(
             child: Padding(
-              padding: EdgeInsets.fromLTRB(
-                  12, widget.isOverChat ? kToolbarHeight + 8 : 8, 12, 8),
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
               child: Align(
-                alignment: widget.isOverChat
-                    ? Alignment.topCenter
-                    : Alignment.bottomCenter,
+                alignment:
+                    overChat ? Alignment.topCenter : Alignment.bottomCenter,
                 child: _SpeakRequestBanner(
                   key: ValueKey(request.eventId),
                   role: request.requestedByRole,
@@ -64,7 +62,6 @@ class _SpeakRequestHostState extends ConsumerState<SpeakRequestHost> {
                   isAnnounced: _announcedEventId == request.eventId,
                   onDismiss: controller.dismissSpeakRequest,
                   onOpenMicrophone: () {
-                    if (widget.isOverChat) Navigator.of(context).pop();
                     controller.dismissSpeakRequest();
                     unawaited(controller.openMicrophone());
                   },

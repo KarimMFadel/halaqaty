@@ -73,12 +73,12 @@ run beside its neighbours. Paths under `room/` are in
 - [ ] T040 [US4] [US5] Throwaway trial on Android and iPhone: connect, play a voice message, record one, reopen the microphone, then receive a call. Record the result in `research.md`, items 7 and 8. Needs Karim's phones
 
 - [ ] T033 [US4] Widget tests: microphone stays open in chat and people; closes before recording and before playing; cannot open during either; two players, a failure, the session ending, and hiding the app during loading release it correctly; a cancelled permission prompt starts nothing
-- [ ] T034 [US4] Widget tests: bar reachable with the keyboard open at 320 dp and 200% text; a draft survives a change of view; the new message sign appears and clears; messages are marked as read only while chat is visible
-- [ ] T035 [US4] Split the body from `group_chat_screen.dart`; its existing tests pass unchanged
+- [X] T034 [US4] Widget tests: bar reachable with the keyboard open at 320 dp and 200% text; a draft survives a change of view; the new message sign appears and clears; messages are marked as read only while chat is visible — Done 2026-12-22: `flutter test test` 1,757 passed; session, chat and journey files 387 passed after the last layout fix; `flutter analyze` clean. Both directions. While typing at large text the microphone shows as a named icon, the chat strip and attach bar hide, and the bar's chat button and Back still return to the turn.
+- [X] T035 [US4] Split the body from `group_chat_screen.dart`; its existing tests pass unchanged — Done 2026-12-22: `flutter test test` 1,757 passed; session, chat and journey files 387 passed after the last layout fix; `flutter analyze` clean. Body in `group_chat_body.dart`; chat tests (147) unchanged and passing.
 - [ ] T036 [US4] Voice-message gate in `mobile/lib/core/audio/`, used by the recorder and both players
-- [ ] T037 [US4] Chat view, kept alive, and the new message sign
-- [ ] T038 [US4] Back order: menu, then chat or people, then leave. People view with raised hands, mute, ask to speak, and remove with a confirmation; More menu with hand, mute everyone, and lock
-- [ ] T039 [US4] Update `session_room_chat_entry_test.dart`, `session_room_microphone_test.dart`, `session_room_moderation_test.dart`
+- [X] T037 [US4] Chat view, kept alive, and the new message sign — Done 2026-12-22: `flutter test test` 1,757 passed; session, chat and journey files 387 passed after the last layout fix; `flutter analyze` clean. `GroupChatController.setVisible` defers reads while hidden.
+- [X] T038 [US4] Back order: menu, then chat or people, then leave. People view with raised hands, mute, ask to speak, and remove with a confirmation; More menu with hand, mute everyone, and lock — Done 2026-12-22: `flutter test test` 1,757 passed; session, chat and journey files 387 passed after the last layout fix; `flutter analyze` clean.
+- [X] T039 [US4] Update `session_room_chat_entry_test.dart`, `session_room_microphone_test.dart`, `session_room_moderation_test.dart` — Done 2026-12-22: `flutter test test` 1,757 passed; session, chat and journey files 387 passed after the last layout fix; `flutter analyze` clean. Also the other room tests, and integration/visual files (`queue_flow`, `queue_late_join_opt_out`, `teacher_round_journey`, `wave2_sessions_visual`) take the fake chat; the visual moderation picture now opens People. The Linux integration and visual runs were not run here.
 
 ## Phase 6: Interruptions (US5, P2)
 

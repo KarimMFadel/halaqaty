@@ -5,17 +5,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:halaqaty_mobile/core/deleted_user.dart';
 import 'package:halaqaty_mobile/core/quran/recitation_range.dart';
 import 'package:halaqaty_mobile/core/design/halaqaty_components.dart';
-import 'package:halaqaty_mobile/features/circles/data/circle_api_client.dart';
-import 'package:halaqaty_mobile/features/chat/presentation/group_chat_screen.dart';
 import 'package:halaqaty_mobile/features/attendance/presentation/attendance_screen.dart';
 import 'package:halaqaty_mobile/features/notifications/application/notification_permission_controller.dart';
 import 'package:halaqaty_mobile/features/sessions/application/queue_controller.dart';
 import 'package:halaqaty_mobile/features/sessions/application/session_room_controller.dart';
 import 'package:halaqaty_mobile/features/sessions/data/queue_api_client.dart';
-import 'package:halaqaty_mobile/features/sessions/domain/session_models.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/floating_menu_field.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/room/leave_questions.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/room/room_layout.dart';
+import 'package:halaqaty_mobile/features/sessions/presentation/room/room_views.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/queue/queue_manager_panel.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/queue/queue_student_panel.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/queue/queue_grading_panel.dart';
@@ -118,22 +116,9 @@ class SessionRoomScreen extends ConsumerWidget {
       appBar: RoomHeader(circleName: circleName, state: state, onLeave: leave),
       bottomNavigationBar: RoomBar(
         sessionId: sessionId,
-        onChat: circleId == null ||
-                state.status != SessionRoomStatus.connected ||
-                state.isDeparting
-            ? null
-            : () {
-                closeMicrophoneForCover(context, controller);
-                Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => SpeakRequestHost(
-                      sessionId: sessionId,
-                      isOverChat: true,
-                      child: GroupChatScreen(circleId: circleId),
-                    ),
-                  ),
-                );
-              },
+        circleId: circleId,
+        chatAvailable:
+            state.status == SessionRoomStatus.connected && !state.isDeparting,
       ),
       // Under the body only, so a request to speak sits above the bar.
       body: SpeakRequestHost(
@@ -164,7 +149,10 @@ class SessionRoomScreen extends ConsumerWidget {
                           color: Theme.of(context).colorScheme.error)),
                 ),
               Expanded(
-                child: SingleChildScrollView(
+                  child: _RoomViews(
+                sessionId: sessionId,
+                circleId: circleId,
+                turn: SingleChildScrollView(
                   padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -328,48 +316,6 @@ class SessionRoomScreen extends ConsumerWidget {
                           ),
                       ],
                       if (showRoomControls) ...[
-                        _RoomCard(
-                            child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                              SectionHeader(
-                                  title: rtl
-                                      ? SessionUiLabels.participantsTitle
-                                      : 'Participants'),
-                              if (!state.participants
-                                  .any((p) => p.isCurrentlyPresent))
-                                Text(
-                                  rtl
-                                      ? SessionUiLabels.noParticipants
-                                      : 'No participants are present yet',
-                                  style: Theme.of(context)
-                                      .textTheme
-                                      .bodyMedium
-                                      ?.copyWith(
-                                          color: Theme.of(context)
-                                              .colorScheme
-                                              .onSurfaceVariant),
-                                ),
-                              _ParticipantList(
-                                  participants: state.participants,
-                                  isModerator: state.isModerator,
-                                  rtl: rtl,
-                                  currentUserId: state.currentUserId,
-                                  askedToSpeakUserIds:
-                                      state.askedToSpeakUserIds,
-                                  onMute: controller.muteParticipant,
-                                  onAskToSpeak: controller.askToSpeak,
-                                  onRemove: controller.removeParticipant),
-                              const SizedBox(height: 8),
-                              _RoomControls(
-                                  state: state,
-                                  rtl: rtl,
-                                  onRaiseHand: controller.raiseHand,
-                                  onLowerHand: controller.lowerHand,
-                                  onToggleLock: () =>
-                                      controller.setLock(!state.isLocked),
-                                  onMuteAll: controller.muteAll),
-                            ])),
                         // Destructive session actions are separated from the primary
                         // queue and moderation controls.
                         if (state.isModerator) ...[
@@ -396,10 +342,49 @@ class SessionRoomScreen extends ConsumerWidget {
                     ],
                   ),
                 ),
-              ),
+              )),
             ],
           )),
     );
+  }
+}
+
+/// The turn, people, and chat views in one place. Chat stays built once it
+/// has been shown, so a draft survives switching views (plan item 7).
+class _RoomViews extends ConsumerWidget {
+  const _RoomViews({
+    required this.sessionId,
+    required this.circleId,
+    required this.turn,
+  });
+
+  final String sessionId;
+  final String? circleId;
+  final Widget turn;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final views = ref.watch(roomViewProvider(sessionId));
+    final circleId = this.circleId;
+    final showChat = views.view == RoomView.chat && circleId != null;
+    final content = Stack(
+      fit: StackFit.expand,
+      children: [
+        if (views.view == RoomView.turn) turn,
+        if (views.view == RoomView.people) RoomPeopleView(sessionId: sessionId),
+        if (circleId != null && views.chatShown)
+          Offstage(
+            offstage: !showChat,
+            child: TickerMode(
+              enabled: showChat,
+              child: RoomChatView(sessionId: sessionId, circleId: circleId),
+            ),
+          ),
+      ],
+    );
+    if (circleId == null) return content;
+    return RoomChatLink(
+        sessionId: sessionId, circleId: circleId, child: content);
   }
 }
 
@@ -1213,204 +1198,4 @@ class _RoomCard extends StatelessWidget {
         margin: const EdgeInsets.only(bottom: 16),
         child: Padding(padding: const EdgeInsets.all(16), child: child),
       );
-}
-
-class _ParticipantList extends StatelessWidget {
-  const _ParticipantList(
-      {required this.participants,
-      required this.isModerator,
-      required this.rtl,
-      required this.currentUserId,
-      required this.askedToSpeakUserIds,
-      required this.onMute,
-      required this.onAskToSpeak,
-      required this.onRemove});
-
-  final List<SessionParticipant> participants;
-  final bool isModerator;
-  final bool rtl;
-  final String? currentUserId;
-  final Set<String> askedToSpeakUserIds;
-  final void Function(String userId) onMute;
-  final void Function(String userId) onAskToSpeak;
-  final void Function(String userId) onRemove;
-
-  @override
-  Widget build(BuildContext context) {
-    return ListView(
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      children: [
-        for (final participant
-            in participants.where((p) => p.isCurrentlyPresent))
-          // A row without an identity is an erased person: never acted on.
-          if (participant
-              case SessionParticipant(
-                userId: final userId?,
-                displayName: final name?
-              ))
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: ExcludeSemantics(child: HalaqatyBadge.initial(name)),
-              title: Row(children: [
-                Flexible(child: Text(name)),
-                if (participant.isHandRaised) ...[
-                  const SizedBox(width: 8),
-                  Semantics(
-                      container: true,
-                      label: rtl ? SessionUiLabels.handRaised : 'Hand raised',
-                      child: Icon(Icons.pan_tool,
-                          size: 20,
-                          color: Theme.of(context).colorScheme.primary)),
-                ],
-              ]),
-              subtitle: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(_roleLabel(participant.role, rtl)),
-                  if (askedToSpeakUserIds.contains(userId))
-                    Semantics(
-                      liveRegion: true,
-                      child: Text(
-                          rtl ? SessionUiLabels.requestSent : 'Request sent'),
-                    ),
-                ],
-              ),
-              trailing: isModerator
-                  ? Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        TextButton(
-                          onPressed: () => onMute(userId),
-                          style: TextButton.styleFrom(
-                              minimumSize: const Size(48, 48)),
-                          child: Text(
-                            rtl ? SessionUiLabels.muteParticipant : 'Mute',
-                            semanticsLabel:
-                                SessionUiLabels.muteNamed(name, rtl),
-                          ),
-                        ),
-                        _ParticipantMenu(
-                          userId: userId,
-                          name: name,
-                          rtl: rtl,
-                          canAskToSpeak: userId != currentUserId,
-                          wasAsked: askedToSpeakUserIds.contains(userId),
-                          onAskToSpeak: () => onAskToSpeak(userId),
-                          onRemove: () => onRemove(userId),
-                        ),
-                      ],
-                    )
-                  : null,
-            ),
-      ],
-    );
-  }
-
-  String _roleLabel(CircleRole role, bool rtl) => switch (role) {
-        CircleRole.teacher => rtl ? SessionUiLabels.roleTeacher : 'Teacher',
-        CircleRole.supervisor =>
-          rtl ? SessionUiLabels.roleSupervisor : 'Supervisor',
-        CircleRole.student => rtl ? SessionUiLabels.roleStudent : 'Student',
-      };
-}
-
-/// Less frequent manager actions, kept in a menu so the row fits a phone with
-/// large text while Mute stays one tap away.
-class _ParticipantMenu extends StatelessWidget {
-  const _ParticipantMenu({
-    required this.userId,
-    required this.name,
-    required this.rtl,
-    required this.canAskToSpeak,
-    required this.wasAsked,
-    required this.onAskToSpeak,
-    required this.onRemove,
-  });
-
-  final String userId;
-  final String name;
-  final bool rtl;
-  final bool canAskToSpeak;
-  final bool wasAsked;
-  final VoidCallback onAskToSpeak;
-  final VoidCallback onRemove;
-
-  @override
-  Widget build(BuildContext context) {
-    return PopupMenuButton<VoidCallback>(
-      key: Key('participantMenu-$userId'),
-      tooltip: SessionUiLabels.moreActionsNamed(name, rtl),
-      onSelected: (action) => action(),
-      itemBuilder: (_) => [
-        if (canAskToSpeak)
-          PopupMenuItem(
-            value: onAskToSpeak,
-            enabled: !wasAsked,
-            child: wasAsked
-                ? Text(rtl ? SessionUiLabels.requestSent : 'Request sent')
-                : Text(
-                    SessionUiLabels.askToSpeak(rtl),
-                    semanticsLabel: SessionUiLabels.askToSpeakNamed(name, rtl),
-                  ),
-          ),
-        PopupMenuItem(
-          value: onRemove,
-          child: Text(
-            rtl ? SessionUiLabels.removeParticipant : 'Remove',
-            semanticsLabel: SessionUiLabels.removeNamed(name, rtl),
-            style: TextStyle(color: Theme.of(context).colorScheme.error),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _RoomControls extends StatelessWidget {
-  const _RoomControls(
-      {required this.state,
-      required this.rtl,
-      required this.onRaiseHand,
-      required this.onLowerHand,
-      required this.onToggleLock,
-      required this.onMuteAll});
-
-  final SessionRoomState state;
-  final bool rtl;
-  final VoidCallback onRaiseHand;
-  final VoidCallback onLowerHand;
-  final VoidCallback onToggleLock;
-  final VoidCallback onMuteAll;
-
-  @override
-  Widget build(BuildContext context) {
-    return Wrap(
-      spacing: 8,
-      runSpacing: 8,
-      alignment: WrapAlignment.center,
-      children: [
-        OutlinedButton(
-          onPressed: onRaiseHand,
-          child: Text(rtl ? SessionUiLabels.raiseHand : 'Raise hand'),
-        ),
-        OutlinedButton(
-          onPressed: onLowerHand,
-          child: Text(rtl ? SessionUiLabels.lowerHand : 'Lower hand'),
-        ),
-        if (state.isModerator) ...[
-          OutlinedButton(
-            onPressed: onToggleLock,
-            child: Text(state.isLocked
-                ? (rtl ? SessionUiLabels.unlockSession : 'Unlock session')
-                : (rtl ? SessionUiLabels.lockSession : 'Lock session')),
-          ),
-          OutlinedButton(
-            onPressed: onMuteAll,
-            child: Text(rtl ? SessionUiLabels.muteAll : 'Mute all'),
-          ),
-        ],
-      ],
-    );
-  }
 }

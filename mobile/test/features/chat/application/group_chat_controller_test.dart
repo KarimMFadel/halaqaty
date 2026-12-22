@@ -62,6 +62,87 @@ void main() {
 
     expect(api.groupReadIds, ['incoming']);
   });
+  group('F-020 T037: a chat hidden behind another room view', () {
+    late _FakeChatApi api;
+    late _FakeChatRealtimeClient realtime;
+    late GroupChatController controller;
+
+    setUp(() async {
+      api = _FakeChatApi()
+        ..pages.add(_page([_message('old', senderId: 'other')]));
+      realtime = _FakeChatRealtimeClient();
+      final presence = ChatPresenceController(
+        api,
+        () async => (token: 'token', sessionId: 'session', userId: 'user'),
+      );
+      controller = GroupChatController(
+        api,
+        () async => (token: 'token', sessionId: 'session', userId: 'user'),
+        realtime: realtime,
+        presence: presence,
+      )..setVisible(false);
+      addTearDown(() {
+        controller.dispose();
+        presence.dispose();
+      });
+      await controller.open(_circleId);
+    });
+
+    Future<void> receive(String id, {String senderId = 'other'}) async {
+      realtime.emit(ChatMessageEvent(
+          eventId: 'event-$id', message: _message(id, senderId: senderId)));
+      await pumpEventQueue();
+    }
+
+    test('loading the history reads nothing', () {
+      expect(api.groupReadIds, isEmpty);
+      expect(controller.state.hasUnseen, isFalse,
+          reason: 'old messages are not new');
+    });
+
+    test('a new message raises the sign without being read', () async {
+      await receive('new');
+
+      expect(controller.state.hasUnseen, isTrue);
+      expect(api.groupReadIds, isEmpty);
+    });
+
+    test('their own message, or the same one twice, raises nothing', () async {
+      await receive('mine', senderId: 'user');
+      expect(controller.state.hasUnseen, isFalse);
+
+      controller.setVisible(true);
+      await receive('seen');
+      controller.setVisible(false);
+      await receive('seen');
+      expect(controller.state.hasUnseen, isFalse);
+    });
+
+    test('showing the chat reads what it holds, once, and clears the sign',
+        () async {
+      await receive('new');
+      controller.setVisible(true);
+      await pumpEventQueue();
+
+      expect(controller.state.hasUnseen, isFalse);
+      expect(api.groupReadIds, unorderedEquals(['old', 'new']));
+
+      controller
+        ..setVisible(false)
+        ..setVisible(true);
+      await pumpEventQueue();
+      expect(api.groupReadIds, hasLength(2));
+    });
+
+    test('while shown, a new message is read at once', () async {
+      controller.setVisible(true);
+      await receive('live');
+
+      expect(api.groupReadIds, contains('live'));
+      expect(controller.state.hasUnseen, isFalse);
+    });
+  });
+
   test('open loads the authoritative newest-first page and subscribes',
       () async {
     final api = _FakeChatApi()

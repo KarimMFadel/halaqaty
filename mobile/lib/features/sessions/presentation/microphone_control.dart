@@ -14,6 +14,7 @@ class MicrophoneControl extends StatelessWidget {
     required this.onClose,
     required this.onOpenSettings,
     this.highlighted = false,
+    this.iconOnly = false,
   });
 
   final SessionRoomState state;
@@ -29,6 +30,11 @@ class MicrophoneControl extends StatelessWidget {
   /// and still opens only when they press it (FR-018).
   final bool highlighted;
 
+  /// Shows the state as an icon, its words kept for the screen reader and the
+  /// tooltip. Used only while typing with very large text, where the words
+  /// would leave no room for the chat.
+  final bool iconOnly;
+
   @override
   Widget build(BuildContext context) {
     final isOn = state.isMicrophoneOn;
@@ -42,11 +48,34 @@ class MicrophoneControl extends StatelessWidget {
     const key = Key('sessionRoomMicrophone');
     const minimumSize = Size(48, 48);
     final notice = state.microphoneNotice;
+    final words = SessionUiLabels.microphoneAction(isOn: isOn, rtl: rtl);
+    final onPressed = isEnabled ? (isOn ? onClose : onOpen) : null;
     return Column(
       mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment:
+          iconOnly ? CrossAxisAlignment.start : CrossAxisAlignment.stretch,
       children: [
-        if (isOn)
+        if (iconOnly)
+          Semantics(
+            label: words,
+            button: true,
+            excludeSemantics: true,
+            onTap: onPressed,
+            child: isOn || highlighted
+                ? IconButton.filled(
+                    key: key,
+                    tooltip: words,
+                    onPressed: onPressed,
+                    icon: icon,
+                  )
+                : IconButton.outlined(
+                    key: key,
+                    tooltip: words,
+                    onPressed: onPressed,
+                    icon: icon,
+                  ),
+          )
+        else if (isOn)
           FilledButton.icon(
             key: key,
             style: FilledButton.styleFrom(minimumSize: minimumSize),

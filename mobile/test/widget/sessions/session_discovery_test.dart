@@ -18,6 +18,7 @@ import 'package:halaqaty_mobile/features/sessions/presentation/session_room_scre
 
 import '../../helpers/fake_excuse_server.dart';
 import '../../helpers/stub_auth_notifier.dart';
+import '../../helpers/fake_room_chat.dart';
 
 void main() {
   test('session-card discovery reuses the canonical circle sessions path',
@@ -522,6 +523,7 @@ Future<void> _pumpDetail(
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
+        ...fakeRoomChatOverrides(),
         circleDetailProvider('circle-1').overrideWith(
           (_) => Future.value(_circle(isArchived: archived)),
         ),

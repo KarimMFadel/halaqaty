@@ -20,6 +20,7 @@ import 'package:integration_test/integration_test.dart';
 
 import 'helpers/disposable_accounts.dart';
 import '../test/helpers/halaqaty_test_app.dart';
+import '../test/helpers/fake_room_chat.dart';
 
 const _poll = Duration(milliseconds: 100);
 
@@ -501,6 +502,7 @@ Widget _studentApp({
 
   return ProviderScope(
     overrides: [
+      ...fakeRoomChatOverrides(),
       dioProvider.overrideWithValue(dio),
       sessionRoomControllerProvider(liveSessionId).overrideWith((_) => room),
       queueControllerProvider(liveSessionId).overrideWith((_) => queue),

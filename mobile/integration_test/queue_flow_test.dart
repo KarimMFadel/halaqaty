@@ -21,6 +21,7 @@ import 'package:integration_test/integration_test.dart';
 import '../test/helpers/floating_menu.dart';
 import '../test/widget/progress/progress_test_app.dart';
 import '../test/helpers/halaqaty_test_app.dart';
+import '../test/helpers/fake_room_chat.dart';
 
 const _liveSessionId = 'live-session-1';
 
@@ -66,6 +67,7 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            ...fakeRoomChatOverrides(),
             sessionRoomControllerProvider(_liveSessionId).overrideWith(
               (_) => room,
             ),
@@ -228,6 +230,7 @@ void main() {
     await room.join(_liveSessionId);
     await tester.pumpWidget(ProviderScope(
       overrides: [
+        ...fakeRoomChatOverrides(),
         sessionRoomControllerProvider(_liveSessionId).overrideWith((_) => room),
       ],
       child: const HalaqatyTestApp(
@@ -295,6 +298,7 @@ void main() {
     );
     await tester.pumpWidget(ProviderScope(
       overrides: [
+        ...fakeRoomChatOverrides(),
         sessionRoomControllerProvider(_liveSessionId).overrideWith((_) => room),
       ],
       child: const HalaqatyTestApp(

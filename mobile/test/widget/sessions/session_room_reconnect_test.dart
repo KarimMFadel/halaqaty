@@ -14,6 +14,7 @@ import 'package:halaqaty_mobile/features/sessions/data/realtime_session_client.d
 import 'package:halaqaty_mobile/features/sessions/data/session_api_client.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/session_room_screen.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/session_ui_labels.dart';
+import '../../helpers/fake_room_chat.dart';
 
 void main() {
   testWidgets('reconnect refreshes the participant credential', (tester) async {
@@ -55,6 +56,7 @@ void main() {
     await tester.pump();
     await tester.tap(find.byKey(const Key('sessionRoomRetry')));
     await _pumpAsync(tester);
+    await _showPeople(tester);
 
     expect(find.text('student-1'), findsNothing);
     expect(find.text('student-2'), findsOneWidget);
@@ -150,6 +152,7 @@ void main() {
     await tester.pumpWidget(_app(api, realtime: realtime));
     await tester.tap(find.text('Join'));
     await _pumpAsync(tester);
+    await _showPeople(tester);
     expect(find.text('student-1'), findsOneWidget);
 
     realtime.emit(const ParticipantRemovedEvent(
@@ -182,7 +185,9 @@ void main() {
     // frame, so the post-event state needs a second pump.
     await tester.pump();
 
-    expect(find.text(SessionUiLabels.unlockSession), findsOneWidget);
+    await tester.tap(find.byKey(const Key('sessionRoomMore')));
+    await tester.pumpAndSettle();
+    expect(find.text('إلغاء قفل الجلسة'), findsOneWidget);
   });
 
   testWidgets('moderator end action reaches Arabic terminal state',
@@ -282,6 +287,7 @@ Widget _app(
 }) {
   return ProviderScope(
     overrides: [
+      ...fakeRoomChatOverrides(),
       sessionRoomControllerProvider('session-1').overrideWith(
         (ref) => SessionRoomController(
           api,
@@ -487,3 +493,9 @@ SessionModel _session({String status = 'active', bool locked = false}) =>
       participantCount: 1,
       isLocked: locked,
     );
+
+/// People open in place of the turn (F-020 story 4).
+Future<void> _showPeople(WidgetTester tester) async {
+  await tester.tap(find.byKey(const Key('sessionRoomPeople')));
+  await tester.pump();
+}

@@ -16,10 +16,12 @@ import 'package:halaqaty_mobile/features/sessions/application/session_room_contr
 import 'package:halaqaty_mobile/features/sessions/data/queue_api_client.dart';
 import 'package:halaqaty_mobile/features/sessions/data/realtime_session_client.dart';
 import 'package:halaqaty_mobile/features/sessions/data/session_api_client.dart';
+import 'package:halaqaty_mobile/features/sessions/presentation/room/room_views.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/session_room_screen.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/session_ui_labels.dart';
 
 import '../test/helpers/halaqaty_test_app.dart';
+import '../test/helpers/fake_room_chat.dart';
 
 /// Wave 2 (US3) visual evidence harness: renders the circle sessions section
 /// and the session room (student and manager) with stubbed providers and
@@ -54,7 +56,7 @@ void main() {
     await tester.pump();
     await tester.pumpWidget(
       ProviderScope(
-        overrides: overrides,
+        overrides: [...fakeRoomChatOverrides(), ...overrides],
         child: HalaqatyTestApp(
           brightness: brightness,
           // Root Directionality via builder (as in `main.dart`) so dialogs,
@@ -364,11 +366,7 @@ void main() {
           snapshot: _queueSnapshot(entries: managerEntries),
           participants: _participants(locale),
         );
-        const endSessionKey = Key('sessionRoomEndSession');
-        // Anchor the scroll at the participants header: centering the
-        // end-session button leaves the top moderation row half-clipped.
-        final participantsHeader =
-            find.text(rtl ? SessionUiLabels.participantsTitle : 'Participants');
+        // People open in place of the turn (F-020 story 4).
         await capture(
           tester,
           'manager_moderation',
@@ -376,8 +374,11 @@ void main() {
           locale,
           brightness,
           [_roomOverride(managerModeration)],
-          find.byKey(endSessionKey),
-          prepare: () => tester.ensureVisible(participantsHeader),
+          find.byType(RoomPeopleView),
+          prepare: () async {
+            await tester.tap(find.byKey(const Key('sessionRoomPeople')));
+            await tester.pump(const Duration(milliseconds: 400));
+          },
         );
 
         final managerDialog = await _RoomFixture.connected(

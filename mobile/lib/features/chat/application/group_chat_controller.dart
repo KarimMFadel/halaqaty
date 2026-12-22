@@ -33,6 +33,7 @@ class GroupChatControllerState {
     this.actionErrorMessage,
     this.terminalFailures = const {},
     this.readOnly = false,
+    this.hasUnseen = false,
   });
 
   final GroupChatStatus status;
@@ -44,6 +45,9 @@ class GroupChatControllerState {
   final Map<String, String> terminalFailures;
   final bool readOnly;
 
+  /// Someone else wrote while the chat was hidden (the room's chat sign).
+  final bool hasUnseen;
+
   GroupChatControllerState copyWith({
     GroupChatStatus? status,
     List<ChatMessage>? messages,
@@ -53,6 +57,7 @@ class GroupChatControllerState {
     bool clearActionError = false,
     Map<String, String>? terminalFailures,
     bool? readOnly,
+    bool? hasUnseen,
   }) =>
       GroupChatControllerState(
         status: status ?? this.status,
@@ -65,6 +70,7 @@ class GroupChatControllerState {
             : (actionErrorMessage ?? this.actionErrorMessage),
         terminalFailures: terminalFailures ?? this.terminalFailures,
         readOnly: readOnly ?? this.readOnly,
+        hasUnseen: hasUnseen ?? this.hasUnseen,
       );
 }
 
@@ -100,12 +106,42 @@ class GroupChatController extends StateNotifier<GroupChatControllerState> {
   int _lifecycleEpoch = 0;
   int _refreshGeneration = 0;
   bool _readOnly = false;
+  bool _visible = true;
+  String? _userId;
+
+  /// Messages loaded while the chat was hidden, read once it shows.
+  final List<ChatMessage> _unread = [];
 
   /// Switches the projection to retained-history mode after circle archival.
   void setReadOnly(bool value) {
     _readOnly = value;
     if (!mounted) return;
     state = state.copyWith(readOnly: value);
+  }
+
+  /// Tells whether the person can see the messages. A page always can; the
+  /// live room shows its chat only as one view, so it hides it in between.
+  /// Messages count as read only while visible.
+  void setVisible(bool visible) {
+    if (_visible == visible) return;
+    _visible = visible;
+    if (!visible || !mounted) return;
+    final circleId = _circleId;
+    if (circleId != null) {
+      for (final message in _unread) {
+        unawaited(presence?.markGroupMessageRead(message, circleId));
+      }
+    }
+    _unread.clear();
+    if (state.hasUnseen) state = state.copyWith(hasUnseen: false);
+  }
+
+  void _markRead(ChatMessage message, String circleId) {
+    if (_visible) {
+      unawaited(presence?.markGroupMessageRead(message, circleId));
+    } else {
+      _unread.add(message);
+    }
   }
 
   /// Loads the authoritative newest-first page and subscribes to the circle
@@ -116,6 +152,7 @@ class GroupChatController extends StateNotifier<GroupChatControllerState> {
     _subscription = null;
     _circleId = circleId;
     _refreshGeneration++;
+    _unread.clear();
     state = GroupChatControllerState(
       status: GroupChatStatus.loading,
       readOnly: _readOnly,
@@ -123,6 +160,7 @@ class GroupChatController extends StateNotifier<GroupChatControllerState> {
     try {
       final credentials = await _credentials();
       if (!_isCurrentLifecycle(circleId, lifecycleEpoch)) return;
+      _userId = credentials.userId;
       _subscription = _realtime
           .circleChatEvents(
             circleId,
@@ -138,7 +176,7 @@ class GroupChatController extends StateNotifier<GroupChatControllerState> {
         return;
       }
       for (final message in state.messages) {
-        unawaited(presence?.markGroupMessageRead(message, circleId));
+        _markRead(message, circleId);
       }
       await _restorePending(circleId, credentials.userId);
       if (!_isCurrentLifecycle(circleId, lifecycleEpoch) ||
@@ -165,6 +203,7 @@ class GroupChatController extends StateNotifier<GroupChatControllerState> {
   /// Leaves the circle chat: stops realtime updates and clears projection.
   Future<void> close() async {
     _circleId = null;
+    _unread.clear();
     _lifecycleEpoch++;
     _refreshGeneration++;
     await _subscription?.cancel();
@@ -195,8 +234,13 @@ class GroupChatController extends StateNotifier<GroupChatControllerState> {
         messages: mergeChatMessages(state.messages, page.messages),
         hasMore: page.hasMore,
         nextBefore: page.nextBefore,
+        hasUnseen: state.hasUnseen,
       );
       for (final message in page.messages) {
+        if (!_visible) {
+          _unread.add(message);
+          continue;
+        }
         await presence?.markGroupMessageRead(message, circleId);
       }
     } catch (error) {
@@ -575,12 +619,13 @@ class GroupChatController extends StateNotifier<GroupChatControllerState> {
     switch (event) {
       case final ChatMessageEvent message:
         final circleId = _circleId;
-        if (circleId != null) {
-          unawaited(presence?.markGroupMessageRead(message.message, circleId));
-        }
+        if (circleId != null) _markRead(message.message, circleId);
         if (state.status == GroupChatStatus.accessLost) return;
+        final known = state.messages.any((m) => m.id == event.message.id);
         state = state.copyWith(
           messages: mergeChatMessages(state.messages, [event.message]),
+          hasUnseen: state.hasUnseen ||
+              (!_visible && !known && event.message.senderId != _userId),
         );
       case ChatUnknownEvent():
         unawaited(_reconcile());
@@ -656,6 +701,7 @@ class GroupChatController extends StateNotifier<GroupChatControllerState> {
         hasMore: page.hasMore,
         nextBefore: page.nextBefore,
         actionErrorMessage: state.actionErrorMessage,
+        hasUnseen: state.hasUnseen,
         terminalFailures: state.terminalFailures,
       );
     } catch (error) {

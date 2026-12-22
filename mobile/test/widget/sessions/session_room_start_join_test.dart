@@ -11,6 +11,7 @@ import 'package:halaqaty_mobile/features/sessions/application/session_room_contr
 import 'package:halaqaty_mobile/features/sessions/data/realtime_session_client.dart';
 import 'package:halaqaty_mobile/features/sessions/data/session_api_client.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/session_room_screen.dart';
+import '../../helpers/fake_room_chat.dart';
 
 void main() {
   testWidgets('renders Arabic RTL loading and student join action',
@@ -161,6 +162,7 @@ Widget _app(SessionApiClient api,
         bool isEnded = false}) =>
     ProviderScope(
       overrides: [
+        ...fakeRoomChatOverrides(),
         sessionRoomControllerProvider('session-1').overrideWith(
           (ref) => SessionRoomController(
               api,

@@ -10,10 +10,14 @@ class SessionRoomMicrophone extends ConsumerWidget {
     super.key,
     required this.sessionId,
     required this.maxNoticeHeight,
+    this.iconOnly = false,
   });
 
   final String sessionId;
   final double maxNoticeHeight;
+
+  /// See [MicrophoneControl.iconOnly].
+  final bool iconOnly;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -30,6 +34,7 @@ class SessionRoomMicrophone extends ConsumerWidget {
       onOpen: controller.openMicrophone,
       onClose: controller.closeMicrophone,
       onOpenSettings: controller.openMicrophoneSettings,
+      iconOnly: iconOnly,
       highlighted: highlightMicrophone(
           state.queueState?.queue, state.currentUserId,
           isModerator: state.isModerator),

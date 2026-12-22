@@ -168,6 +168,14 @@ class SessionUiLabels {
 
   static String leaveAction(bool rtl) => rtl ? leave : 'Leave';
   static String chat(bool rtl) => rtl ? 'المحادثة' : 'Chat';
+  static String people(bool rtl) => rtl ? 'المشاركون' : 'People';
+  static String peopleTitle(int present, bool rtl) =>
+      rtl ? 'المشاركون ($present)' : 'People ($present)';
+  static String more(bool rtl) => rtl ? 'المزيد' : 'More';
+  static String newMessages(bool rtl) => rtl ? 'رسائل جديدة' : 'New messages';
+  static String handsRaised(int count, bool rtl) => rtl
+      ? (count == 1 ? 'يد مرفوعة واحدة' : 'الأيدي المرفوعة: $count')
+      : (count == 1 ? '1 hand raised' : '$count hands raised');
   static String livePresent(int present, bool rtl) =>
       rtl ? 'مباشر · $present حاضرون' : 'Live · $present present';
   static String presentCount(int present, bool rtl) =>

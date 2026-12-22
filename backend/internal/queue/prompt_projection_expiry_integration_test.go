@@ -20,9 +20,9 @@ func (s *deadlinePushSender) Send(_ context.Context, _ notifications.PushMessage
 }
 
 func TestQueuePromptProjectionReplayKeepsSourceDeadline(t *testing.T) {
+	repo := newQueueRepository(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
 	defer cancel()
-	repo := newQueueRepository(t)
 	teacher := qSeedUser(t, repo, "expiry-teacher")
 	first := qSeedUser(t, repo, "expiry-first")
 	second := qSeedUser(t, repo, "expiry-second")

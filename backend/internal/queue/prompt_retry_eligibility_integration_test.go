@@ -23,9 +23,9 @@ func (s *transientQueueRetrySender) Send(context.Context, notifications.PushMess
 }
 
 func TestQueueRetrySuppressesOccurrenceInvalidatedDuringBackoff(t *testing.T) {
+	f := newOptOutFixture(t, OptOutPolicyAutoApprove, 3)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	f := newOptOutFixture(t, OptOutPolicyAutoApprove, 3)
 	turns := NewTurnService(f.repo)
 	if _, err := turns.Advance(ctx, f.round.ID, f.round.Version); err != nil {
 		t.Fatal(err)

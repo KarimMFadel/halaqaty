@@ -645,9 +645,9 @@ func TestReminderCreationRechecksArchiveInsideTransaction(t *testing.T) {
 }
 
 func TestReminderCreationRechecksMembershipAfterCircleLock(t *testing.T) {
+	f := seedReminderFixtureWithLead(t, context.Background(), 21*time.Minute, 0)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	f := seedReminderFixtureWithLead(t, ctx, 21*time.Minute, 0)
 	schedules, err := f.sched.ListSchedulesForReminders(ctx)
 	if err != nil || len(schedules) != 1 {
 		t.Fatalf("schedules=%v err=%v", schedules, err)
@@ -670,7 +670,7 @@ func TestReminderCreationRechecksMembershipAfterCircleLock(t *testing.T) {
 		_, err := f.sched.createReminderNotifications(ctx, f.circleID.String(), due, []uuid.UUID{f.student})
 		done <- err
 	}()
-	waitReminderLockWait(t, ctx, f.pool, <-pid)
+	waitReminderLockWait(t, ctx, f.pool, reminderBackend(t, pid, done))
 	if err := tx.Commit(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -703,9 +703,9 @@ func waitReminderLockWait(t *testing.T, ctx context.Context, pool *pgxpool.Pool,
 }
 
 func TestReminderCreationDoesNotDeadlockManagerClosureLockOrder(t *testing.T) {
+	f := seedReminderFixtureWithLead(t, context.Background(), 21*time.Minute, 0)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	f := seedReminderFixtureWithLead(t, ctx, 21*time.Minute, 0)
 	schedules, err := f.sched.ListSchedulesForReminders(ctx)
 	if err != nil || len(schedules) != 1 {
 		t.Fatalf("schedules=%v err=%v", schedules, err)
@@ -725,7 +725,7 @@ func TestReminderCreationDoesNotDeadlockManagerClosureLockOrder(t *testing.T) {
 		_, err := f.sched.createReminderNotifications(ctx, f.circleID.String(), due, []uuid.UUID{f.teacher})
 		done <- err
 	}()
-	waitReminderLockWait(t, ctx, f.pool, <-pid)
+	waitReminderLockWait(t, ctx, f.pool, reminderBackend(t, pid, done))
 	if _, err := tx.Exec(ctx, `UPDATE circles SET is_archived=TRUE WHERE id=$1`, f.circleID); err != nil {
 		t.Fatalf("archive while user locked: %v", err)
 	}
@@ -737,6 +737,19 @@ func TestReminderCreationDoesNotDeadlockManagerClosureLockOrder(t *testing.T) {
 	}
 	if count := reminderRowCount(t, ctx, f.pool, f.circleID.String(), nil); count != 0 {
 		t.Fatalf("archived circle history=%d, want 0", count)
+	}
+}
+
+// reminderBackend returns the backend of the reminder transaction, or fails if
+// reminder creation ended before it began that transaction.
+func reminderBackend(t *testing.T, pid <-chan int32, done <-chan error) int32 {
+	t.Helper()
+	select {
+	case backend := <-pid:
+		return backend
+	case err := <-done:
+		t.Fatalf("reminder creation ended before its transaction: %v", err)
+		return 0
 	}
 }
 
@@ -757,9 +770,9 @@ func captureReminderPID(repo *Repository) <-chan int32 {
 func TestReminderCreationRechecksOccurrenceAfterMutation(t *testing.T) {
 	for _, mutation := range []string{"cancel", "supersede"} {
 		t.Run(mutation, func(t *testing.T) {
+			f := seedReminderFixtureWithLead(t, context.Background(), 21*time.Minute, 0)
 			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 			defer cancel()
-			f := seedReminderFixtureWithLead(t, ctx, 21*time.Minute, 0)
 			schedules, err := f.sched.ListSchedulesForReminders(ctx)
 			if err != nil || len(schedules) != 1 {
 				t.Fatalf("schedules=%v err=%v", schedules, err)
@@ -795,7 +808,7 @@ func TestReminderCreationRechecksOccurrenceAfterMutation(t *testing.T) {
 				_, err := f.sched.createReminderNotifications(ctx, f.circleID.String(), due, []uuid.UUID{f.student})
 				done <- err
 			}()
-			waitReminderScheduleLockWait(t, ctx, f.pool, <-pid)
+			waitReminderScheduleLockWait(t, ctx, f.pool, reminderBackend(t, pid, done))
 			if err := tx.Commit(ctx); err != nil {
 				t.Fatal(err)
 			}
@@ -830,9 +843,9 @@ func waitReminderScheduleLockWait(t *testing.T, ctx context.Context, pool *pgxpo
 }
 
 func TestStandaloneExceptionSerializesWithReminderScheduleLock(t *testing.T) {
+	f := seedReminderFixtureWithLead(t, context.Background(), 21*time.Minute, 0)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	f := seedReminderFixtureWithLead(t, ctx, 21*time.Minute, 0)
 	schedules, err := f.sched.ListSchedulesForReminders(ctx)
 	if err != nil || len(schedules) != 1 {
 		t.Fatalf("schedules=%v err=%v", schedules, err)

@@ -36,9 +36,9 @@ func (s *membershipChangingSender) Send(ctx context.Context, message notificatio
 func TestQueuePromptEligibilityChangesDuringSendStopNextDevice(t *testing.T) {
 	for _, kind := range []string{"queue.next_soon", "queue.your_turn"} {
 		t.Run(kind, func(t *testing.T) {
+			f := newOptOutFixture(t, OptOutPolicyAutoApprove, 3)
 			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 			defer cancel()
-			f := newOptOutFixture(t, OptOutPolicyAutoApprove, 3)
 			turns := NewTurnService(f.repo)
 			advanced, err := turns.Advance(ctx, f.round.ID, f.round.Version)
 			if err != nil {

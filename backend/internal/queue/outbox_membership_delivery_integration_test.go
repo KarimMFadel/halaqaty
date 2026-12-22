@@ -564,9 +564,9 @@ func TestRealtimeOutboxProjector_QueueEventsRequireOwnBackendSession(t *testing.
 // A grade visibility change that commits while a delivery is waiting to read
 // its audience must decide that delivery; an earlier policy read must not.
 func TestRealtimeOutboxProjector_GradeUsesVisibilityCurrentAtDelivery(t *testing.T) {
+	f := newMembershipDeliveryFixture(t, GradeVisibilityAllParticipants)
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
-	f := newMembershipDeliveryFixture(t, GradeVisibilityAllParticipants)
 	event := f.gradeEvent(t)
 	tx, err := f.repo.pool.Begin(ctx)
 	if err != nil {

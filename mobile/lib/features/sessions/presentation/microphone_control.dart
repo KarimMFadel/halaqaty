@@ -15,6 +15,7 @@ class MicrophoneControl extends StatelessWidget {
     required this.onOpenSettings,
     this.highlighted = false,
     this.iconOnly = false,
+    this.saysHeard = true,
   });
 
   final SessionRoomState state;
@@ -35,6 +36,10 @@ class MicrophoneControl extends StatelessWidget {
   /// would leave no room for the chat.
   final bool iconOnly;
 
+  /// Says under an open microphone that everyone hears this person. Off in
+  /// a dialog, which covers the room only for a moment.
+  final bool saysHeard;
+
   @override
   Widget build(BuildContext context) {
     final isOn = state.isMicrophoneOn;
@@ -52,7 +57,10 @@ class MicrophoneControl extends StatelessWidget {
     const key = Key('sessionRoomMicrophone');
     const minimumSize = Size(48, 48);
     final notice = state.microphoneNotice;
-    final words = SessionUiLabels.microphoneAction(isOn: isOn, rtl: rtl);
+    final words = isOn
+        ? '${SessionUiLabels.everyoneHears(rtl)}. '
+            '${SessionUiLabels.microphoneAction(isOn: isOn, rtl: rtl)}'
+        : SessionUiLabels.microphoneAction(isOn: isOn, rtl: rtl);
     final onPressed = isEnabled ? (isOn ? onClose : onOpen) : null;
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -102,6 +110,22 @@ class MicrophoneControl extends StatelessWidget {
             onPressed: isEnabled ? onOpen : null,
             icon: icon,
             label: label,
+          ),
+        // With the keyboard up the words would push the bar off screen;
+        // the tooltip and the screen reader still say them.
+        if (isOn &&
+            saysHeard &&
+            !iconOnly &&
+            notice == null &&
+            MediaQuery.viewInsetsOf(context).bottom == 0)
+          Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: Text(
+              SessionUiLabels.everyoneHears(rtl),
+              key: const Key('sessionRoomMicrophoneHeard'),
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
           ),
         if (notice != null)
           ConstrainedBox(

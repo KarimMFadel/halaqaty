@@ -590,6 +590,10 @@ func (h *Handler) RequestOptOut(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if replay {
+		if receipt == nil || receipt.ResourceID == nil {
+			phttp.WriteError(w, httpconst.ErrorCodeQueueDuplicateCommand, httpconst.ErrorMessageQueueDuplicateCommand, http.StatusConflict)
+			return
+		}
 		// The first request, even if it was declined since (F-020 FR-008).
 		result, err := h.repo.OwnOptOutResult(r.Context(), *receipt.ResourceID, actorID)
 		if err != nil {

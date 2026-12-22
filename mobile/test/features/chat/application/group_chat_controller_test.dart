@@ -134,6 +134,19 @@ void main() {
       expect(api.groupReadIds, hasLength(2));
     });
 
+    test('F-020: a room closing without showing its chat reads nothing',
+        () async {
+      await receive('new');
+      controller.setVisible(true, readHeld: false);
+      await pumpEventQueue();
+
+      expect(api.groupReadIds, isEmpty);
+      expect(controller.state.hasUnseen, isFalse);
+      await receive('live');
+      expect(api.groupReadIds, ['live'],
+          reason: 'a chat shown afterwards reads as usual');
+    });
+
     test('while shown, a new message is read at once', () async {
       controller.setVisible(true);
       await receive('live');

@@ -270,8 +270,8 @@ Cross-Cutting: Offline Behavior
 3. **System:**
    - Executes the canonical F-003 grade-and-complete operation defined during contract planning
    - Creates or idempotently updates the completed turn's progress/practice record
-   - Advances queue pointer to next student
-   - Notifies next student: "You're next — get ready"
+   - Clears the current turn; nobody is called by itself. The teacher's main button becomes **Next: *name*** (T-12), and pressing it calls that student (F-020)
+   - The student coming up soon gets "You're next" (`queue.next_soon`)
 
 **Decision from MVP Register:** Multiple passes allowed, full history retained (OQ-021). No self-logging (OQ-020). Five-grade scale (GRADE-ENUM, ADR-013).
 
@@ -338,8 +338,8 @@ Cross-Cutting: Offline Behavior
    - Persists session status → `ended` first, then closes the session media room through the configured adapter (LiveKit in MVP; all participants disconnected)
    - A provider-close failure does not undo the committed end; background reconciliation retries it
    - All joined participants receive the metadata-only `session.ended` event with `end_reason`; general push delivery belongs to F-008.
-4. The teacher or supervisor navigates to the Session Summary screen (T-18).
-5. Students return to Circle view.
+4. Everyone stays in the room, which shows that the session ended and why; **Leave** or Back returns to the page they came from. Teachers and supervisors also get **Review attendance** (F-020).
+5. There is no Session Summary screen yet; T-18 below describes the planned one.
 
 **Leaving without ending:** The last present teacher or supervisor who leaves chooses "End for everyone" or "Leave only" and sees how many students are present. If they only leave, or lose connection, students continue.
 
@@ -350,7 +350,7 @@ Cross-Cutting: Offline Behavior
 ## T-18 — Post-Session: Progress Review
 
 **Actor:** Teacher or Supervisor  
-**Entry:** Session Summary screen (auto-navigate after T-17)
+**Entry:** Session Summary screen (planned, not built; today the ended room offers **Review attendance**, T-17)
 
 1. Screen shows:
    - Students recited: count and list with grades when given

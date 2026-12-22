@@ -122,12 +122,15 @@ class GroupChatController extends StateNotifier<GroupChatControllerState> {
   /// Tells whether the person can see the messages. A page always can; the
   /// live room shows its chat only as one view, so it hides it in between.
   /// Messages count as read only while visible.
-  void setVisible(bool visible) {
+  /// Shows or hides the chat. Showing it reads what it held back, unless
+  /// [readHeld] is false: a room that closes without showing its chat drops
+  /// them unread (F-020 FR-012).
+  void setVisible(bool visible, {bool readHeld = true}) {
     if (_visible == visible) return;
     _visible = visible;
     if (!visible || !mounted) return;
     final circleId = _circleId;
-    if (circleId != null) {
+    if (circleId != null && readHeld) {
       for (final message in _unread) {
         unawaited(presence?.markGroupMessageRead(message, circleId));
       }

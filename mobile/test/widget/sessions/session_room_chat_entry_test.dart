@@ -18,6 +18,7 @@ import 'package:halaqaty_mobile/features/sessions/data/session_api_client.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/room/room_views.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/session_room_screen.dart';
 import '../../helpers/fake_room_chat.dart';
+import '../../helpers/fake_session_media.dart' show FakeMicrophonePermission;
 import '../../helpers/stub_auth_notifier.dart';
 
 void main() {
@@ -93,6 +94,32 @@ void main() {
         reason: 'built once, chat stays offstage');
     expect(find.byType(GroupChatBody, skipOffstage: false), findsOneWidget);
   });
+
+  for (final (direction, heard) in [
+    (TextDirection.ltr, 'Everyone hears you'),
+    (TextDirection.rtl, 'الجميع يسمعونك'),
+  ]) {
+    testWidgets(
+        'US4.1: an open microphone keeps saying everyone hears you, in chat '
+        'and people (${direction.name})', (tester) async {
+      await enter(tester, direction: direction);
+      expect(find.text(heard), findsNothing);
+      await tester.tap(find.byKey(const Key('sessionRoomMicrophone')));
+      await tester.pumpAndSettle();
+      expect(find.text(heard).hitTestable(), findsOneWidget);
+
+      for (final view in [
+        const Key('sessionRoomChat'),
+        const Key('sessionRoomPeople')
+      ]) {
+        await show(tester, view);
+        expect(find.text(heard).hitTestable(), findsOneWidget);
+      }
+      await tester.tap(find.byKey(const Key('sessionRoomMicrophone')));
+      await tester.pumpAndSettle();
+      expect(find.text(heard), findsNothing);
+    });
+  }
 
   testWidgets('a draft survives a change of view', (tester) async {
     await enter(tester);
@@ -173,6 +200,7 @@ Widget _app({
             () async => (token: 'token', sessionId: 'backend-session'),
             _MediaSession(),
             realtime: _SessionRealtime(),
+            microphonePermission: FakeMicrophonePermission(),
           ),
         ),
         ...fakeRoomChatOverrides(realtime: chatEvents, api: chatApi),
@@ -241,7 +269,8 @@ class _MediaSession implements MediaSession {
   @override
   Future<void> disconnect() async {}
   @override
-  Future<void> setMicrophoneEnabled(bool enabled) async {}
+  Future<void> setMicrophoneEnabled(bool enabled) async =>
+      microphoneEnabled.value = enabled;
 }
 
 class _SessionRealtime implements RealtimeSessionClient {

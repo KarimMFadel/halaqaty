@@ -370,7 +370,12 @@ class _RoomViews extends ConsumerWidget {
     final content = Stack(
       fit: StackFit.expand,
       children: [
-        if (views.view == RoomView.turn) turn,
+        // Kept built while hidden, like the chat, so a grade being written
+        // survives a look at People or Chat.
+        Offstage(
+          offstage: views.view != RoomView.turn,
+          child: TickerMode(enabled: views.view == RoomView.turn, child: turn),
+        ),
         if (views.view == RoomView.people) RoomPeopleView(sessionId: sessionId),
         if (circleId != null && views.chatShown)
           Offstage(

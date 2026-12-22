@@ -19,8 +19,9 @@ const (
 	connectionGrace = time.Minute
 	// endingSideEffectsTimeout bounds the steps after an ending is committed.
 	endingSideEffectsTimeout = 10 * time.Second
-	// endedNoticeTimeout keeps slow delivery from using up the time to close the room.
-	endedNoticeTimeout = 3 * time.Second
+	// eventNoticeTimeout bounds the delivery of a session event, so a slow
+	// delivery never uses up the time to close the room.
+	eventNoticeTimeout = 3 * time.Second
 	// departureDisconnectTimeout is below the time the app waits for a departure
 	// before coming back.
 	departureDisconnectTimeout = 2 * time.Second
@@ -196,7 +197,7 @@ func (s *Service) announceEnding(ctx context.Context, ended Session, endedBy str
 	if s.notifyEvent != nil {
 		// Before closing the room, so people see an ending and not a lost call.
 		// Someone who misses it learns it from the session list.
-		noticeCtx, cancelNotice := context.WithTimeout(ctx, endedNoticeTimeout)
+		noticeCtx, cancelNotice := context.WithTimeout(ctx, eventNoticeTimeout)
 		_ = s.notifyEvent(noticeCtx, ended.ID, endedEventID(ended), endedEvent(ended, endedBy))
 		cancelNotice()
 	}

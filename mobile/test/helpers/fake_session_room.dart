@@ -30,6 +30,7 @@ SessionRoomController fakeRoomController({
   bool isModerator = false,
   String currentUserId = 'me',
   QueueController? queue,
+  DateTime Function()? now,
 }) =>
     SessionRoomController(
       api,
@@ -40,6 +41,7 @@ SessionRoomController fakeRoomController({
       isModerator: isModerator,
       currentUserId: currentUserId,
       queue: queue,
+      now: now ?? DateTime.now,
     );
 
 SpeakRequestedEvent speakRequest(String eventId,
@@ -55,6 +57,9 @@ class FakeRoomApi extends SessionApiClient {
   Object? joinError;
   int joins = 0;
   int participantReads = 0;
+
+  /// Thrown by every participants read while set.
+  Object? participantsError;
 
   /// What the server says about this person's role on each join.
   bool joinsAsModerator = false;
@@ -164,6 +169,8 @@ class FakeRoomApi extends SessionApiClient {
     required String liveSessionId,
   }) async {
     participantReads++;
+    final error = participantsError;
+    if (error != null) throw error;
     return participantsList;
   }
 

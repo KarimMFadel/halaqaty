@@ -161,7 +161,9 @@ class SessionRoomController extends StateNotifier<SessionRoomState> {
     String? currentUserId,
     MicrophonePermission microphonePermission = const MicrophonePermission(),
     AudioInterruptions? interruptions,
+    @visibleForTesting DateTime Function() now = DateTime.now,
   })  : _realtime = realtime,
+        _now = now,
         _moderatorFloor = isModerator,
         _microphonePermission = microphonePermission,
         _interruptions = interruptions,
@@ -220,6 +222,7 @@ class SessionRoomController extends StateNotifier<SessionRoomState> {
   /// passes none, so the server's answer alone decides (T007a).
   final bool _moderatorFloor;
   final AudioInterruptions? _interruptions;
+  final DateTime Function() _now;
   StreamSubscription<void>? _interruptionWatch;
   final QueueController? _queue;
   RemoveListener? _queueListener;
@@ -724,12 +727,14 @@ class SessionRoomController extends StateNotifier<SessionRoomState> {
   void _listenRealtime(
       String liveSessionId, ({String token, String sessionId}) credentials) {
     unawaited(_subscription?.cancel());
-    _realtimeOpenedAt = DateTime.now();
+    _realtimeOpenedAt = _now();
     _subscription = _realtime
         .sessionEvents(liveSessionId,
             token: credentials.token, backendSessionId: credentials.sessionId)
         .listen((event) {
-      _realtimeFailures = 0;
+      // Every subscribe brings a snapshot, so only a later event proves the
+      // connection works.
+      if (event is! SessionSnapshotEvent) _realtimeFailures = 0;
       _applyEvent(event);
     }, onDone: _handleRealtimeDisconnect);
   }
@@ -738,8 +743,11 @@ class SessionRoomController extends StateNotifier<SessionRoomState> {
     if (!mounted || state.status != SessionRoomStatus.connected) return;
     _subscription = null;
     final openedAt = _realtimeOpenedAt;
+    // Only the socket that just dropped counts: a reconnect that fails
+    // before a new one opens must not reset the retries.
+    _realtimeOpenedAt = null;
     if (openedAt != null &&
-        DateTime.now().difference(openedAt) >= realtimeSteadyAfter) {
+        _now().difference(openedAt) >= realtimeSteadyAfter) {
       _realtimeFailures = 0;
     }
     final liveSessionId = _liveSessionId;

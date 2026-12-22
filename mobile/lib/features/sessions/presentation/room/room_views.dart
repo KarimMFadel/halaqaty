@@ -88,7 +88,8 @@ class _RoomChatLinkState extends ConsumerState<RoomChatLink> {
 
   @override
   void dispose() {
-    _chat.setVisible(true);
+    // Nothing the person never saw counts as read when the room closes.
+    _chat.setVisible(true, readHeld: false);
     unawaited(_pageHadChat ? _chat.open(widget.circleId) : _chat.close());
     super.dispose();
   }

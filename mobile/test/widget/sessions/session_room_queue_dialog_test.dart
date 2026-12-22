@@ -158,6 +158,24 @@ void main() {
     expect(find.text('not_assessed'), findsNothing);
   });
 
+  testWidgets('F-020: a grade being written survives a look at People',
+      (tester) async {
+    final fixture = await _pumpManagerRoom(tester, gradingRequired: true);
+    addTearDown(fixture.queue.dispose);
+    await tester.tap(find.text('Finish recitation'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+        find.widgetWithText(TextField, 'Teacher notes'), 'Stopped at verse 5');
+
+    await tester.tap(find.byKey(const Key('sessionRoomPeople')));
+    await tester.pumpAndSettle();
+    expect(find.byType(QueueGradingPanel), findsNothing);
+    await tester.tap(find.byKey(const Key('sessionRoomPeople')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Stopped at verse 5'), findsOneWidget);
+  });
+
   testWidgets(
       'F-020 T043: queue actions are off while the connection is lost, and '
       'back when it returns (FR-019)', (tester) async {

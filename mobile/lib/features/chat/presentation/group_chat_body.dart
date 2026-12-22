@@ -53,6 +53,7 @@ class _GroupChatBodyState extends ConsumerState<GroupChatBody> {
   late final GroupChatController _controller;
   late final ChatDiscoveryController _discovery;
   final _messagesScrollController = ScrollController();
+  void Function()? _removePresenceListener;
 
   @override
   void initState() {
@@ -61,7 +62,8 @@ class _GroupChatBodyState extends ConsumerState<GroupChatBody> {
         ref.read(groupChatControllerProvider(widget.circleId).notifier);
     _discovery =
         ref.read(chatDiscoveryControllerProvider(widget.circleId).notifier);
-    _controller.presence?.addListener(_onPresenceChanged);
+    _removePresenceListener =
+        _controller.presence?.addListener(_onPresenceChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) unawaited(_discovery.loadPinned(widget.circleId));
     });
@@ -76,6 +78,7 @@ class _GroupChatBodyState extends ConsumerState<GroupChatBody> {
 
   @override
   void dispose() {
+    _removePresenceListener?.call();
     _messagesScrollController.dispose();
     if (widget.ownsChat) unawaited(_controller.close());
     super.dispose();

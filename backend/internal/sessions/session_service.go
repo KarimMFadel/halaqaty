@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"time"
 
 	"github.com/KarimMFadel/halaqaty/backend/internal/rbac"
@@ -385,12 +386,12 @@ func (s *Service) announceLock(ctx context.Context, sess Session, changedBy stri
 	if s.notifyEvent == nil {
 		return
 	}
-	noticeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), endedNoticeTimeout)
+	noticeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), eventNoticeTimeout)
 	defer cancel()
 	now := time.Now().UTC()
 	// Every change is its own event, also a replay of the same value.
 	eventID := fmt.Sprintf("%s:%s:%t:%d", sessionEventLockChanged, sess.ID, sess.IsLocked, now.UnixNano())
-	_ = s.notifyEvent(noticeCtx, sess.ID, eventID, map[string]any{
+	err := s.notifyEvent(noticeCtx, sess.ID, eventID, map[string]any{
 		"type":      sessionEventLockChanged,
 		"event_id":  eventID,
 		"timestamp": now.Format(time.RFC3339),
@@ -398,6 +399,9 @@ func (s *Service) announceLock(ctx context.Context, sess Session, changedBy stri
 			"session_id": sess.ID, "locked": sess.IsLocked, "changed_by": changedBy,
 		},
 	})
+	if err != nil {
+		slog.WarnContext(noticeCtx, "lock change not announced", "session_id", sess.ID, "error", err)
+	}
 }
 
 // EndSession ends the durable session, tells everyone in it, and closes its

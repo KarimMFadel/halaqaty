@@ -193,6 +193,7 @@ sequenceDiagram
 | `session.participant_joined` | A participant joined the session |
 | `session.participant_left` | A participant left the session |
 | `session.hand_raised` | A participant raised their hand |
+| `session.lock_changed` | A teacher or supervisor locked or unlocked the room; every accepted change is announced (F-020) |
 | `chat.message` | New circle message delivered |
 | `chat.message_read` | Recipient read a message (sent to sender) |
 | `chat.typing` | Typing indicator |

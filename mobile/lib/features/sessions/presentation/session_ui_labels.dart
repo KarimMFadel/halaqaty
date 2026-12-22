@@ -133,6 +133,11 @@ class SessionUiLabels {
           ? (rtl ? 'إغلاق الميكروفون' : 'Turn off microphone')
           : (rtl ? 'فتح الميكروفون' : 'Turn on microphone');
 
+  /// Said for as long as the microphone is open, wherever the person looks
+  /// in the room (F-020 US4.1).
+  static String everyoneHears(bool rtl) =>
+      rtl ? 'الجميع يسمعونك' : 'Everyone hears you';
+
   static String microphoneNotice(MicrophoneNotice notice, bool rtl) =>
       switch (notice) {
         MicrophoneNotice.muted => rtl

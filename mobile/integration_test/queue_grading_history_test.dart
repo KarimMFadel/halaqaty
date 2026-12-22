@@ -152,14 +152,27 @@ void main() {
     expect(corrected.grade, 'good');
     expect(corrected.gradeNotes, 'T062 corrected note');
 
-    final reset = await queue.reset(
+    // The next round is prepared behind this one, then this one is
+    // finished, which starts it (F-020).
+    await queue.prepareRound(
       token: teacher.token,
       sessionId: teacher.sessionId,
       liveSessionId: session.id,
       roundType: 'revision',
       range: (surahId: 1, fromAyah: 1, toSurahId: 1, toAyah: 7),
       gradingRequired: true,
-      expectedVersion: state.version,
+    );
+    final running = await queue.getQueue(
+      token: teacher.token,
+      sessionId: teacher.sessionId,
+      liveSessionId: session.id,
+    );
+    final reset = await queue.finishRound(
+      token: teacher.token,
+      sessionId: teacher.sessionId,
+      liveSessionId: session.id,
+      roundId: running.roundId,
+      expectedVersion: running.version,
     );
     expect(reset.roundId, isNot(state.roundId));
     expect(reset.entries, isNotEmpty);

@@ -15,4 +15,11 @@ abstract interface class MediaSession {
   /// Whether audio is connected. Automatic reconnects do not change it; it
   /// turns false when the connection is closed or lost for good.
   ValueListenable<bool> get connected;
+
+  /// Counts arrivals and departures of other people, so that the room can
+  /// read again who is present. Nothing else announces them.
+  ValueListenable<int> get participantChanges;
+
+  /// Whether the last connection ended because this person was removed.
+  bool get wasRemoved;
 }

@@ -47,12 +47,8 @@ class SessionUiLabels {
   static const prepareRound = 'إعداد الجولة';
   static const reorderQueue = 'إعادة ترتيب الدور';
   static const moveStudent = 'نقل الطالب';
-  static const selectNext = 'اختيار التالي';
   static const startRecitation = 'بدء التلاوة';
-  static const skipTurn = 'تخطي الدور';
   static const queuePolicy = 'سياسة القائمة';
-  static const resetQueue = 'إعادة تعيين الجولة';
-  static const resetConsequence = 'سيُتجاهل تقدم الجولة الحالية.';
   static const confirm = 'تأكيد';
   static const cancel = 'إلغاء';
   static const roundType = 'نوع الجولة';
@@ -86,7 +82,45 @@ class SessionUiLabels {
   static const optOutDeclined = 'يبقى دورك محفوظًا لك';
   static const optOutApproved = 'تم اعتماد الاعتذار';
   static const optOutAutoApproved = 'تم اعتماد الاعتذار تلقائيًا';
-  static const queueEmptyGuidance = 'لم تبدأ جولة التلاوة بعد؛ سيظهر دورك هنا';
+  static const queueEmptyGuidance = 'سيظهر دورك عندما يُعدّ المعلم جولة';
+
+  /// How many waiting turns come before the student's own.
+  static String studentsBefore(int count, bool rtl) {
+    if (!rtl) {
+      return switch (count) {
+        0 => 'You are next',
+        1 => '1 student before you',
+        _ => '$count students before you',
+      };
+    }
+    return switch (count) {
+      0 => 'أنت التالي',
+      1 => 'أمامك طالب واحد',
+      2 => 'أمامك طالبان',
+      <= 10 => 'أمامك $count طلاب',
+      _ => 'أمامك $count طالبًا',
+    };
+  }
+
+  static String yourTurnNow(bool rtl) => rtl
+      ? 'جاء دورك. افتح الميكروفون عندما تكون جاهزًا.'
+      : "It's your turn. Open your microphone when you are ready.";
+  static String youAreReciting(bool rtl) =>
+      rtl ? 'أنت تتلو الآن' : 'You are reciting now';
+  static String yourTurnDone(bool rtl) =>
+      rtl ? 'انتهى دورك' : 'Your turn is done';
+  static String yourTurnSkipped(bool rtl) =>
+      rtl ? 'تم تخطي دورك' : 'Your turn was skipped';
+  static String teacherFinishedRound(bool rtl) =>
+      rtl ? 'أنهى المعلم هذه الجولة' : 'The teacher finished this round';
+  static String youOptedOut(bool rtl) =>
+      rtl ? 'اعتذرت عن هذا الدور' : 'You opted out of this turn';
+  static String notInRound(bool rtl) =>
+      rtl ? 'لست ضمن هذه الجولة' : 'You are not in this round';
+  static String recitingNow(String name, bool rtl) =>
+      rtl ? 'يتلو الآن: $name' : 'Reciting now: $name';
+  static String upNow(String name, bool rtl) =>
+      rtl ? 'عليه الدور الآن: $name' : 'Up now: $name';
   static const retryUnavailable =
       'إعادة المحاولة غير متاحة. يمكنك مغادرة الجلسة.';
   static const noParticipants = 'لا يوجد مشاركون حاضرون بعد';
@@ -98,6 +132,11 @@ class SessionUiLabels {
       isOn
           ? (rtl ? 'إغلاق الميكروفون' : 'Turn off microphone')
           : (rtl ? 'فتح الميكروفون' : 'Turn on microphone');
+
+  /// Said for as long as the microphone is open, wherever the person looks
+  /// in the room (F-020 US4.1).
+  static String everyoneHears(bool rtl) =>
+      rtl ? 'الجميع يسمعونك' : 'Everyone hears you';
 
   static String microphoneNotice(MicrophoneNotice notice, bool rtl) =>
       switch (notice) {
@@ -115,6 +154,15 @@ class SessionUiLabels {
                 'ما زال بإمكانك الاستماع.'
             : 'Microphone access is blocked. Allow it in your phone settings '
                 'to speak. You can still listen.',
+        MicrophoneNotice.interrupted => rtl
+            ? 'تم إغلاق ميكروفونك لأن مكالمة أو تطبيقًا آخر استخدم الصوت. '
+                'يمكنك فتحه مرة أخرى.'
+            : 'Your microphone was turned off because a call or another app '
+                'took the sound. You can turn it on again.',
+        MicrophoneNotice.voiceMessage => rtl
+            ? 'الميكروفون مغلق أثناء الرسالة الصوتية. يمكنك فتحه بعدها.'
+            : 'Your microphone is off during the voice message. You can '
+                'turn it on after.',
       };
 
   static String speakRequest(CircleRole role, bool rtl,
@@ -131,6 +179,50 @@ class SessionUiLabels {
         ? '$request. ميكروفونك مفتوح.'
         : '$request. Your microphone is on.';
   }
+
+  static String leaveAction(bool rtl) => rtl ? leave : 'Leave';
+  static String chat(bool rtl) => rtl ? 'المحادثة' : 'Chat';
+  static String people(bool rtl) => rtl ? 'المشاركون' : 'People';
+  static String peopleTitle(int present, bool rtl) =>
+      rtl ? 'المشاركون ($present)' : 'People ($present)';
+  static String more(bool rtl) => rtl ? 'المزيد' : 'More';
+  static String newMessages(bool rtl) => rtl ? 'رسائل جديدة' : 'New messages';
+  static String handsRaised(int count, bool rtl) => rtl
+      ? (count == 1 ? 'يد مرفوعة واحدة' : 'الأيدي المرفوعة: $count')
+      : (count == 1 ? '1 hand raised' : '$count hands raised');
+  static String livePresent(int present, bool rtl) =>
+      rtl ? 'مباشر · $present حاضرون' : 'Live · $present present';
+  static String presentCount(int present, bool rtl) =>
+      rtl ? '$present حاضرون' : '$present present';
+  static String locked(bool rtl) => rtl ? 'الجلسة مقفلة' : 'Session locked';
+  static String notStarted(bool rtl) =>
+      rtl ? 'لم تبدأ الجلسة بعد' : 'The session has not started';
+  static String sessionLive(bool rtl) =>
+      rtl ? 'الجلسة مباشرة الآن' : 'The session is live';
+  static String enterMicrophoneOff(bool rtl) => rtl
+      ? 'تدخل وميكروفونك مغلق حتى تفتحه.'
+      : 'You enter with your microphone off until you turn it on.';
+  static String entering(bool rtl) =>
+      rtl ? 'جارٍ دخول الحلقة...' : 'Entering the circle...';
+  static String microphoneIsOff(bool rtl) =>
+      rtl ? 'ميكروفونك مغلق.' : 'Your microphone is off.';
+  static String checkInternet(bool rtl) => rtl
+      ? 'تحقق من الإنترنت ثم حاول مرة أخرى.'
+      : 'Check your internet, then try again.';
+  static String removedTitle(bool rtl) =>
+      rtl ? 'تمت إزالتك من الجلسة' : 'You were removed from the session';
+  static String removedDetail(bool rtl) => rtl
+      ? 'تواصل مع معلم الحلقة لمعرفة السبب.'
+      : 'Contact the circle teacher to ask why.';
+  static String endedForManager(bool rtl) => rtl
+      ? 'يمكنك الآن مراجعة الحضور وتصحيحه.'
+      : 'You can now review and correct attendance.';
+  static String leaveQuestion(bool rtl) =>
+      rtl ? 'هل تريد مغادرة الجلسة؟' : 'Leave the session?';
+  static String stayInCircle(bool rtl) =>
+      rtl ? 'البقاء في الحلقة' : 'Stay in the circle';
+  static String leaveSession(bool rtl) =>
+      rtl ? 'مغادرة الجلسة' : 'Leave the session';
 
   static String lastManagerTitle(bool rtl) =>
       rtl ? 'أنت آخر مسؤول في الجلسة' : 'You are the last one in charge';

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'dart:async';
 
 import 'package:dio/dio.dart';
@@ -13,6 +14,8 @@ import 'package:halaqaty_mobile/features/sessions/data/realtime_session_client.d
 import 'package:halaqaty_mobile/features/sessions/data/session_api_client.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/session_room_screen.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/session_ui_labels.dart';
+import '../../helpers/fake_room_chat.dart';
+import '../../helpers/fake_session_room.dart' show outlastRealtimeRetries;
 
 void main() {
   testWidgets('reconnect refreshes the participant credential', (tester) async {
@@ -29,8 +32,9 @@ void main() {
     // A reconnect must use a fresh authenticated join response, not reuse the
     // short-lived credential from the first media connection. The connected
     // room offers no re-join action; the retry affordance owns recovery.
-    await realtime.close();
-    await tester.pump();
+    await realtime.close(offline: true);
+    await outlastRealtimeRetries(tester);
+    realtime.offline = false;
     await tester.tap(find.byKey(const Key('sessionRoomRetry')));
     await _pumpAsync(tester);
 
@@ -50,10 +54,12 @@ void main() {
     await _pumpAsync(tester);
 
     api.participantsList = [_participant('student-2')];
-    await realtime.close();
-    await tester.pump();
+    await realtime.close(offline: true);
+    await outlastRealtimeRetries(tester);
+    realtime.offline = false;
     await tester.tap(find.byKey(const Key('sessionRoomRetry')));
     await _pumpAsync(tester);
+    await _showPeople(tester);
 
     expect(find.text('student-1'), findsNothing);
     expect(find.text('student-2'), findsOneWidget);
@@ -68,8 +74,9 @@ void main() {
     await tester.tap(find.text('Join'));
     await _pumpAsync(tester);
 
-    await realtime.close();
-    await tester.pump();
+    await realtime.close(offline: true);
+    await outlastRealtimeRetries(tester);
+    realtime.offline = false;
     // Dropping the focused dominant action on connect defers the rebuild one
     // frame, so the retry affordance needs a second pump before it is tappable.
     await tester.pump();
@@ -87,7 +94,8 @@ void main() {
     // Dropping the focused dominant action on reconnect defers the rebuild one
     // frame, so the connected copy needs a second pump.
     await tester.pump();
-    expect(find.text('Connected. You can listen now.'), findsOneWidget);
+    expect(find.bySemanticsLabel('Connected. You can listen now.'),
+        findsOneWidget);
   });
 
   testWidgets('ended event is terminal and stops the room state',
@@ -148,6 +156,7 @@ void main() {
     await tester.pumpWidget(_app(api, realtime: realtime));
     await tester.tap(find.text('Join'));
     await _pumpAsync(tester);
+    await _showPeople(tester);
     expect(find.text('student-1'), findsOneWidget);
 
     realtime.emit(const ParticipantRemovedEvent(
@@ -180,7 +189,9 @@ void main() {
     // frame, so the post-event state needs a second pump.
     await tester.pump();
 
-    expect(find.text(SessionUiLabels.unlockSession), findsOneWidget);
+    await tester.tap(find.byKey(const Key('sessionRoomMore')));
+    await tester.pumpAndSettle();
+    expect(find.text('إلغاء قفل الجلسة'), findsOneWidget);
   });
 
   testWidgets('moderator end action reaches Arabic terminal state',
@@ -213,8 +224,8 @@ void main() {
     await tester.tap(find.text(SessionUiLabels.join));
     await _pumpAsync(tester);
 
-    await realtime.close();
-    await tester.pump();
+    await realtime.close(offline: true);
+    await outlastRealtimeRetries(tester);
 
     expect(find.text(SessionUiLabels.retry), findsOneWidget);
     expect(find.text(SessionUiLabels.endSession), findsOneWidget);
@@ -280,6 +291,7 @@ Widget _app(
 }) {
   return ProviderScope(
     overrides: [
+      ...fakeRoomChatOverrides(),
       sessionRoomControllerProvider('session-1').overrideWith(
         (ref) => SessionRoomController(
           api,
@@ -308,6 +320,11 @@ Widget _app(
 }
 
 class RecordingMediaSession implements MediaSession {
+  @override
+  ValueListenable<int> get participantChanges => ValueNotifier(0);
+
+  @override
+  bool get wasRemoved => false;
   @override
   final ValueNotifier<bool> microphoneEnabled = ValueNotifier(false);
 
@@ -356,11 +373,19 @@ class RecordingRealtimeClient implements RealtimeSessionClient {
     scheduleMicrotask(() => _events.add(event));
   }
 
-  Future<void> close() => _events.close();
+  /// While true, every new connection closes at once.
+  bool offline = false;
+
+  /// Loses the connection; with [offline], the automatic reconnects too.
+  Future<void> close({bool offline = false}) {
+    this.offline = offline;
+    return _events.close();
+  }
 
   @override
   Stream<RealtimeSessionEvent> sessionEvents(String liveSessionId,
       {required String token, required String backendSessionId}) {
+    if (offline) return const Stream.empty();
     // A retry reopens the channel, like a fresh WebSocket connection;
     // reusing the closed controller would replay an immediate done event.
     if (_events.isClosed) {
@@ -480,3 +505,9 @@ SessionModel _session({String status = 'active', bool locked = false}) =>
       participantCount: 1,
       isLocked: locked,
     );
+
+/// People open in place of the turn (F-020 story 4).
+Future<void> _showPeople(WidgetTester tester) async {
+  await tester.tap(find.byKey(const Key('sessionRoomPeople')));
+  await tester.pump();
+}

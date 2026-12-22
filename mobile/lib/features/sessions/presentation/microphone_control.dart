@@ -13,6 +13,9 @@ class MicrophoneControl extends StatelessWidget {
     required this.onOpen,
     required this.onClose,
     required this.onOpenSettings,
+    this.highlighted = false,
+    this.iconOnly = false,
+    this.saysHeard = true,
   });
 
   final SessionRoomState state;
@@ -24,11 +27,28 @@ class MicrophoneControl extends StatelessWidget {
   final VoidCallback onClose;
   final VoidCallback onOpenSettings;
 
+  /// The student's chosen turn waits for this microphone. It stands out,
+  /// and still opens only when they press it (FR-018).
+  final bool highlighted;
+
+  /// Shows the state as an icon, its words kept for the screen reader and the
+  /// tooltip. Used only while typing with very large text, where the words
+  /// would leave no room for the chat.
+  final bool iconOnly;
+
+  /// Says under an open microphone that everyone hears this person. Off in
+  /// a dialog, which covers the room only for a moment.
+  final bool saysHeard;
+
   @override
   Widget build(BuildContext context) {
     final isOn = state.isMicrophoneOn;
-    final isEnabled =
-        !state.isMicrophonePending && state.status != SessionRoomStatus.loading;
+    // An open microphone can always close (FR-019). It opens only in a
+    // connected room, and not during a voice message.
+    final isEnabled = !state.isMicrophonePending &&
+        (isOn ||
+            (state.status == SessionRoomStatus.connected &&
+                !state.isVoiceBusy));
     final icon = Icon(isOn ? Icons.mic : Icons.mic_off);
     final label = Text(
       SessionUiLabels.microphoneAction(isOn: isOn, rtl: rtl),
@@ -37,14 +57,49 @@ class MicrophoneControl extends StatelessWidget {
     const key = Key('sessionRoomMicrophone');
     const minimumSize = Size(48, 48);
     final notice = state.microphoneNotice;
+    final words = isOn
+        ? '${SessionUiLabels.everyoneHears(rtl)}. '
+            '${SessionUiLabels.microphoneAction(isOn: isOn, rtl: rtl)}'
+        : SessionUiLabels.microphoneAction(isOn: isOn, rtl: rtl);
+    final onPressed = isEnabled ? (isOn ? onClose : onOpen) : null;
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment:
+          iconOnly ? CrossAxisAlignment.start : CrossAxisAlignment.stretch,
       children: [
-        if (isOn)
+        if (iconOnly)
+          Semantics(
+            label: words,
+            button: true,
+            excludeSemantics: true,
+            onTap: onPressed,
+            child: isOn || highlighted
+                ? IconButton.filled(
+                    key: key,
+                    tooltip: words,
+                    onPressed: onPressed,
+                    icon: icon,
+                  )
+                : IconButton.outlined(
+                    key: key,
+                    tooltip: words,
+                    onPressed: onPressed,
+                    icon: icon,
+                  ),
+          )
+        else if (isOn)
           FilledButton.icon(
             key: key,
             style: FilledButton.styleFrom(minimumSize: minimumSize),
             onPressed: isEnabled ? onClose : null,
+            icon: icon,
+            label: label,
+          )
+        else if (highlighted)
+          FilledButton.icon(
+            key: key,
+            style: FilledButton.styleFrom(minimumSize: minimumSize),
+            onPressed: isEnabled ? onOpen : null,
             icon: icon,
             label: label,
           )
@@ -55,6 +110,22 @@ class MicrophoneControl extends StatelessWidget {
             onPressed: isEnabled ? onOpen : null,
             icon: icon,
             label: label,
+          ),
+        // With the keyboard up the words would push the bar off screen;
+        // the tooltip and the screen reader still say them.
+        if (isOn &&
+            saysHeard &&
+            !iconOnly &&
+            notice == null &&
+            MediaQuery.viewInsetsOf(context).bottom == 0)
+          Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: Text(
+              SessionUiLabels.everyoneHears(rtl),
+              key: const Key('sessionRoomMicrophoneHeard'),
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
           ),
         if (notice != null)
           ConstrainedBox(

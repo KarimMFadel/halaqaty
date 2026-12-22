@@ -186,18 +186,104 @@ void main() {
       expect(room.state.recovery, SessionRoomRecovery.retryable);
     });
 
-    test('a dropped realtime socket keeps audio and the microphone working',
-        () async {
+    testWidgets(
+        'a dropped realtime socket keeps audio and the microphone, which can '
+        'close but not open until it is back (FR-019)', (tester) async {
       await joinWithMicrophoneOn();
 
-      await realtime.drop();
-      await pumpEventQueue();
-
-      expect(room.state.status, SessionRoomStatus.error);
+      await realtime.drop(offline: true);
+      await tester.pump();
+      expect(room.state.status, SessionRoomStatus.loading);
       expect(room.state.isAudioLive, isTrue);
+      expect(room.state.isMicrophoneOn, isTrue, reason: 'XF-005');
+
+      await outlastRealtimeRetries(tester);
+      expect(room.state.status, SessionRoomStatus.error);
       expect(room.state.isMicrophoneOn, isTrue);
       await room.closeMicrophone();
       expect(media.microphoneEnabled.value, isFalse);
+      await room.openMicrophone();
+      expect(media.microphoneEnabled.value, isFalse);
+    });
+
+    testWidgets(
+        'the realtime connection comes back by itself with fresh credentials, '
+        'and the microphone stays as it was (OQ-052, XF-005)', (tester) async {
+      await joinWithMicrophoneOn();
+      final joins = api.joins;
+      final participantReads = api.participantReads;
+
+      await realtime.drop();
+      await tester.pump();
+      expect(room.state.status, SessionRoomStatus.loading);
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump();
+
+      expect(room.state.status, SessionRoomStatus.connected);
+      expect(room.state.isMicrophoneOn, isTrue);
+      expect(api.joins, joins, reason: 'media stays; only realtime returns');
+      expect(api.participantReads, participantReads + 1,
+          reason: 'what changed meanwhile is read again');
+      expect(media.microphoneCommands, [true]);
+    });
+
+    testWidgets('a drop after the connection came back gets all its retries',
+        (tester) async {
+      await room.join(roomSessionId);
+      for (var drop = 0; drop < 4; drop++) {
+        await realtime.drop();
+        await tester.pump();
+        // An event proves the connection worked.
+        await tester.pump(const Duration(seconds: 4));
+        realtime.emit(speakRequest('event-$drop'));
+        room.dismissSpeakRequest();
+      }
+      expect(room.state.status, SessionRoomStatus.connected);
+    });
+
+    testWidgets(
+        'a long-lived connection whose reconnects keep failing ends in '
+        'Try again, not endless retries (OQ-052)', (tester) async {
+      var now = DateTime.utc(2026, 12, 22, 10);
+      room.dispose();
+      room = fakeRoomController(
+          api: api,
+          media: media,
+          permission: permission,
+          realtime: realtime,
+          now: () => now);
+      await room.join(roomSessionId);
+      now = now.add(const Duration(minutes: 5));
+      api.participantsError = DioException(
+          requestOptions: RequestOptions(path: '/participants'),
+          type: DioExceptionType.connectionError);
+
+      await realtime.drop();
+      await tester.pump();
+      for (var i = 0;
+          i < 6 && room.state.status != SessionRoomStatus.error;
+          i++) {
+        now = now.add(const Duration(seconds: 30));
+        await tester.pump(const Duration(seconds: 4));
+      }
+
+      expect(room.state.status, SessionRoomStatus.error);
+      expect(room.state.recovery, SessionRoomRecovery.retryable);
+    });
+
+    testWidgets(
+        'a socket that drops right after its snapshot still runs out '
+        'of retries', (tester) async {
+      await room.join(roomSessionId);
+      for (var drop = 0; drop < 4; drop++) {
+        await realtime.drop();
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 4));
+        if (room.state.status != SessionRoomStatus.connected) break;
+        realtime.emit(SessionSnapshotEvent(
+            sessionId: roomSessionId, participants: const [], isLocked: false));
+      }
+      expect(room.state.status, SessionRoomStatus.error);
     });
 
     test('audio lost for good shows a failure that Retry can fix', () async {
@@ -367,6 +453,72 @@ void main() {
       realtime.emit(const SessionEndedEvent(sessionId: roomSessionId));
 
       expect(room.state.speakRequest, isNull);
+    });
+  });
+
+  group('F-020 T007a: the role follows the server', () {
+    const me = SessionParticipant(
+        userId: 'me',
+        displayName: 'Sara',
+        role: CircleRole.teacher,
+        isCurrentlyPresent: true);
+    const meAsStudent = SessionParticipant(
+        userId: 'me',
+        displayName: 'Sara',
+        role: CircleRole.student,
+        isCurrentlyPresent: true);
+
+    testWidgets('Try again takes the role the server gives now',
+        (tester) async {
+      api.joinsAsModerator = true;
+      await room.join(roomSessionId);
+      expect(room.state.isModerator, isTrue);
+
+      api.joinsAsModerator = false;
+      await realtime.drop(offline: true);
+      await outlastRealtimeRetries(tester);
+      realtime.offline = false;
+      await room.retry();
+      expect(room.state.isModerator, isFalse);
+    });
+
+    testWidgets('an automatic reconnect reads the role from who is present',
+        (tester) async {
+      api
+        ..joinsAsModerator = true
+        ..participantsList = const [me];
+      await room.join(roomSessionId);
+
+      api.participantsList = const [meAsStudent];
+      await realtime.drop();
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump();
+      expect(room.state.status, SessionRoomStatus.connected);
+      expect(room.state.isModerator, isFalse);
+    });
+
+    testWidgets('a refused action reads the role again', (tester) async {
+      api
+        ..joinsAsModerator = true
+        ..participantsList = const [me];
+      await room.join(roomSessionId);
+
+      api
+        ..participantsList = const [meAsStudent]
+        ..lockError = FakeRoomApi.forbidden();
+      await room.setLock(true);
+      expect(room.state.actionErrorMessage, isNotNull);
+      expect(room.state.isModerator, isFalse);
+    });
+
+    testWidgets('another failure keeps the role', (tester) async {
+      api
+        ..joinsAsModerator = true
+        ..participantsList = const [meAsStudent]
+        ..lockError = FakeRoomApi.conflict();
+      await room.join(roomSessionId);
+      await room.setLock(true);
+      expect(room.state.isModerator, isTrue);
     });
   });
 

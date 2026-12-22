@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'dart:async';
 
 import 'package:dio/dio.dart';
@@ -15,10 +16,12 @@ import 'package:halaqaty_mobile/features/sessions/application/session_room_contr
 import 'package:halaqaty_mobile/features/sessions/data/queue_api_client.dart';
 import 'package:halaqaty_mobile/features/sessions/data/realtime_session_client.dart';
 import 'package:halaqaty_mobile/features/sessions/data/session_api_client.dart';
+import 'package:halaqaty_mobile/features/sessions/presentation/room/room_views.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/session_room_screen.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/session_ui_labels.dart';
 
 import '../test/helpers/halaqaty_test_app.dart';
+import '../test/helpers/fake_room_chat.dart';
 
 /// Wave 2 (US3) visual evidence harness: renders the circle sessions section
 /// and the session room (student and manager) with stubbed providers and
@@ -53,7 +56,7 @@ void main() {
     await tester.pump();
     await tester.pumpWidget(
       ProviderScope(
-        overrides: overrides,
+        overrides: [...fakeRoomChatOverrides(), ...overrides],
         child: HalaqatyTestApp(
           brightness: brightness,
           // Root Directionality via builder (as in `main.dart`) so dialogs,
@@ -222,9 +225,7 @@ void main() {
           locale,
           brightness,
           [_roomOverride(studentConnected)],
-          find.text(rtl
-              ? SessionUiLabels.connected
-              : 'Connected. You can listen now.'),
+          find.byKey(const Key('sessionRoomHeader')),
         );
 
         final studentTurn = await _RoomFixture.connected(
@@ -365,11 +366,7 @@ void main() {
           snapshot: _queueSnapshot(entries: managerEntries),
           participants: _participants(locale),
         );
-        const endSessionKey = Key('sessionRoomEndSession');
-        // Anchor the scroll at the participants header: centering the
-        // end-session button leaves the top moderation row half-clipped.
-        final participantsHeader =
-            find.text(rtl ? SessionUiLabels.participantsTitle : 'Participants');
+        // People open in place of the turn (F-020 story 4).
         await capture(
           tester,
           'manager_moderation',
@@ -377,8 +374,11 @@ void main() {
           locale,
           brightness,
           [_roomOverride(managerModeration)],
-          find.byKey(endSessionKey),
-          prepare: () => tester.ensureVisible(participantsHeader),
+          find.byType(RoomPeopleView),
+          prepare: () async {
+            await tester.tap(find.byKey(const Key('sessionRoomPeople')));
+            await tester.pump(const Duration(milliseconds: 400));
+          },
         );
 
         final managerDialog = await _RoomFixture.connected(
@@ -386,19 +386,22 @@ void main() {
           snapshot: _queueSnapshot(entries: managerEntries),
           participants: _participants(locale),
         );
-        final resetLabel = rtl ? SessionUiLabels.resetQueue : 'Reset round';
+        final manage = find.byKey(const Key('queueManageRound'));
         await capture(
           tester,
-          'dialog_reset_confirm',
+          'dialog_finish_round_confirm',
           const SessionRoomScreen(sessionId: _sessionId, canStart: true),
           locale,
           brightness,
           [_roomOverride(managerDialog)],
-          find.bySemanticsLabel(rtl ? SessionUiLabels.confirm : 'Confirm'),
+          find.byType(AlertDialog),
           prepare: () async {
-            await tester.ensureVisible(find.text(resetLabel));
+            await tester.ensureVisible(manage);
             await tester.pump();
-            await tester.tap(find.text(resetLabel));
+            await tester.tap(manage);
+            await tester.pump(const Duration(milliseconds: 400));
+            await tester
+                .tap(find.text(rtl ? 'إنهاء الجولة 1' : 'Finish round 1'));
             await tester.pump(const Duration(milliseconds: 400));
           },
         );
@@ -667,6 +670,11 @@ class _VisualQueueApi extends QueueApiClient {
 }
 
 class _VisualMedia implements MediaSession {
+  @override
+  ValueListenable<int> get participantChanges => ValueNotifier(0);
+
+  @override
+  bool get wasRemoved => false;
   @override
   final ValueNotifier<bool> microphoneEnabled = ValueNotifier(false);
 

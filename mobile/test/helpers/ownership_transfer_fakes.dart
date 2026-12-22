@@ -46,7 +46,6 @@ void openTransferNotice(BuildContext context, String type) =>
         createdAt: DateTime(2026),
         isRead: false,
       ),
-      isInLiveRoom: false,
       invalidate: ProviderScope.containerOf(context, listen: false).invalidate,
     );
 

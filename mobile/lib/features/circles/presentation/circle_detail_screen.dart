@@ -243,6 +243,7 @@ class CircleDetailScreen extends ConsumerWidget {
                 isManager: isStaff,
                 isArchived: circle.isArchived,
                 canCorrectAttendance: isStaff && !circle.isArchived,
+                circleName: circle.name,
               ),
               const SizedBox(height: 16),
               Card(

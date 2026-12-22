@@ -90,6 +90,7 @@ const (
 	routeSessionQueueGet            = "GET /api/v1/sessions/{sessionId}/queue"
 	routeSessionQueueRoundsCreate   = "POST /api/v1/sessions/{sessionId}/queue/rounds"
 	routeSessionQueueReset          = "POST /api/v1/sessions/{sessionId}/queue/reset"
+	routeSessionQueueRoundFinish    = "POST /api/v1/sessions/{sessionId}/queue/rounds/{roundId}/finish"
 	routeSessionQueueAdvance        = "POST /api/v1/sessions/{sessionId}/queue/advance"
 	routeSessionQueueOrder          = "PUT /api/v1/sessions/{sessionId}/queue/order"
 	routeSessionQueueEntryMove      = "POST /api/v1/sessions/{sessionId}/queue/entries/{entryId}/move"

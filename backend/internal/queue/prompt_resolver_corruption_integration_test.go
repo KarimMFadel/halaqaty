@@ -22,7 +22,7 @@ func TestPromptResolverRejectsDatabaseMismatches(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, err = turns.Start(ctx, *advanced.SelectedEntryID, 1); err != nil {
+			if _, err = turns.Start(ctx, *advanced.SelectedEntryID, 1, f.teacher); err != nil {
 				t.Fatal(err)
 			}
 			var id, parent, recipient, entry string

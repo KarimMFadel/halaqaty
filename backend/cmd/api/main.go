@@ -225,7 +225,7 @@ func main() {
 		liveSessionService.SetQueueObserver(sessions.NewBoundedQueueObserver(queue.NewSessionObserver(queueRounds, queueConvergence), 0))
 		wireSessionRealtime(realtimeHub, liveSessionService, queueProjector)
 		liveSessionService.SetSpeakRequestNotifier(speakRequestNotifier(realtimeHub, queueProjector.AuthorizeSessionRecipients))
-		liveSessionService.SetSessionEndedNotifier(sessionEndedNotifier(realtimeHub, queueProjector.AuthorizeSessionRecipients))
+		liveSessionService.SetSessionEventNotifier(sessionEventNotifier(realtimeHub, queueProjector.AuthorizeSessionRecipients))
 	}
 
 	// ── Chat (F-004 US1) ──────────────────────────────────────────────────────

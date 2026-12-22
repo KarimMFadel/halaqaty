@@ -64,7 +64,7 @@ func TestClosedAccount_GetsNoQueueOrGradeNotice(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := turns.Start(ctx, *advanced.SelectedEntryID, 1); err != nil {
+	if _, err := turns.Start(ctx, *advanced.SelectedEntryID, 1, f.teacher); err != nil {
 		t.Fatal(err)
 	}
 	grade := GradeExcellent

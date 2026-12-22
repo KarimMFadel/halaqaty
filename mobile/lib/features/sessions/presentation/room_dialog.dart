@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:halaqaty_mobile/features/sessions/application/session_room_controller.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/microphone_control.dart';
+import 'package:halaqaty_mobile/features/sessions/presentation/room/student_turn.dart';
 
 /// This person's microphone button in one session, while its audio is live.
 class SessionRoomMicrophone extends ConsumerWidget {
@@ -9,10 +10,18 @@ class SessionRoomMicrophone extends ConsumerWidget {
     super.key,
     required this.sessionId,
     required this.maxNoticeHeight,
+    this.iconOnly = false,
+    this.saysHeard = true,
   });
 
   final String sessionId;
+
+  /// See [MicrophoneControl.saysHeard].
+  final bool saysHeard;
   final double maxNoticeHeight;
+
+  /// See [MicrophoneControl.iconOnly].
+  final bool iconOnly;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -29,6 +38,11 @@ class SessionRoomMicrophone extends ConsumerWidget {
       onOpen: controller.openMicrophone,
       onClose: controller.closeMicrophone,
       onOpenSettings: controller.openMicrophoneSettings,
+      iconOnly: iconOnly,
+      saysHeard: saysHeard,
+      highlighted: highlightMicrophone(
+          state.queueState?.queue, state.currentUserId,
+          isModerator: state.isModerator),
     );
   }
 }
@@ -72,6 +86,7 @@ class RoomDialog extends StatelessWidget {
             SessionRoomMicrophone(
               sessionId: sessionId,
               maxNoticeHeight: MediaQuery.sizeOf(context).height * 0.15,
+              saysHeard: false,
             ),
             Flexible(
               child: CustomScrollView(

@@ -17,6 +17,7 @@ class CircleSessionsSection extends ConsumerStatefulWidget {
     required this.isManager,
     required this.isArchived,
     this.canCorrectAttendance = false,
+    this.circleName,
   });
 
   final String circleId;
@@ -25,6 +26,9 @@ class CircleSessionsSection extends ConsumerStatefulWidget {
   final bool isManager;
   final bool isArchived;
   final bool canCorrectAttendance;
+
+  /// Shown in the room's header.
+  final String? circleName;
 
   @override
   ConsumerState<CircleSessionsSection> createState() =>
@@ -134,6 +138,7 @@ class _CircleSessionsSectionState extends ConsumerState<CircleSessionsSection> {
                 enabled: !degraded && (session.status == 'ended' || canMutate),
                 canStart: widget.isManager && session.status == 'scheduled',
                 canCorrectAttendance: widget.canCorrectAttendance,
+                circleName: widget.circleName,
               )),
       ],
     );
@@ -158,14 +163,14 @@ class _CircleSessionsSectionState extends ConsumerState<CircleSessionsSection> {
       );
       return;
     }
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => SessionRoomScreen(
-          sessionId: created.id,
-          canStart: created.status == 'scheduled',
-          canCorrectAttendance: widget.canCorrectAttendance,
-          isEnded: created.status == 'ended',
-        ),
+    await openSessionRoom(
+      context,
+      SessionRoomScreen(
+        sessionId: created.id,
+        circleName: widget.circleName,
+        canStart: created.status == 'scheduled',
+        canCorrectAttendance: widget.canCorrectAttendance,
+        isEnded: created.status == 'ended',
       ),
     );
   }
@@ -178,9 +183,11 @@ class _SessionTile extends ConsumerWidget {
     required this.enabled,
     required this.canStart,
     required this.canCorrectAttendance,
+    this.circleName,
   });
 
   final SessionModel session;
+  final String? circleName;
   final bool rtl;
   final bool enabled;
   final bool canStart;
@@ -220,15 +227,15 @@ class _SessionTile extends ConsumerWidget {
                 '$participants'),
         trailing: const Icon(Icons.chevron_right),
         onTap: enabled
-            ? () => Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => SessionRoomScreen(
-                      sessionId: session.id,
-                      canStart: canStart,
-                      canCorrectAttendance: canCorrectAttendance,
-                      isEnded: session.status == 'ended',
-                      startedAt: startedAt,
-                    ),
+            ? () => openSessionRoom(
+                  context,
+                  SessionRoomScreen(
+                    sessionId: session.id,
+                    circleName: circleName,
+                    canStart: canStart,
+                    canCorrectAttendance: canCorrectAttendance,
+                    isEnded: session.status == 'ended',
+                    startedAt: startedAt,
                   ),
                 )
             : null,

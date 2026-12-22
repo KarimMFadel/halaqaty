@@ -429,7 +429,7 @@ func TestRecitationQueueConcurrency_AdvanceAndStart(t *testing.T) {
 			return err
 		},
 		func(ctx context.Context) error {
-			_, err := turns.Start(ctx, firstEntry.ID, firstEntry.Version)
+			_, err := turns.Start(ctx, firstEntry.ID, firstEntry.Version, f.teacher)
 			return err
 		},
 	)
@@ -478,7 +478,7 @@ func TestRecitationQueueConcurrency_ResetAndComplete(t *testing.T) {
 	if _, err := turns.Advance(context.Background(), round.ID, round.Version); err != nil {
 		t.Fatalf("prepare reset/complete race selection: %v", err)
 	}
-	if _, err := turns.Start(context.Background(), entry.ID, entry.Version); err != nil {
+	if _, err := turns.Start(context.Background(), entry.ID, entry.Version, f.teacher); err != nil {
 		t.Fatalf("prepare reset/complete race start: %v", err)
 	}
 	before := cqState(t, f, round.ID)
@@ -494,7 +494,7 @@ func TestRecitationQueueConcurrency_ResetAndComplete(t *testing.T) {
 	rounds := queue.NewRoundService(f.repo)
 	results := cqRace(t,
 		func(ctx context.Context) error {
-			_, err := rounds.Reset(ctx, resetInput)
+			_, err := rounds.Reset(ctx, resetInput, before.Round.Version)
 			return err
 		},
 		func(ctx context.Context) error {
@@ -514,18 +514,23 @@ func TestRecitationQueueConcurrency_ResetAndComplete(t *testing.T) {
 			}
 			continue
 		}
-		if code, ok := cqQueueErrorCode(raceErr); !ok || (code != queue.QueueErrorCodeRoundFinalized && code != queue.QueueErrorCodeInvalidTransition) {
+		if code, ok := cqQueueErrorCode(raceErr); !ok || (code != queue.QueueErrorCodeRoundFinalized && code != queue.QueueErrorCodeInvalidTransition && code != queue.QueueErrorCodeStaleVersion) {
 			t.Fatalf("reset/complete race returned unexpected error: %v", raceErr)
 		}
 	}
-	if resetSuccesses != 1 {
-		t.Fatalf("reset/complete race reset successes = %d, want 1: %v", resetSuccesses, results)
+	// Reset names the version it saw, so a completion that commits first
+	// makes it stale (F-020 T020); a reset that commits first closes the turn.
+	if resetSuccesses+completeSuccesses != 1 {
+		t.Fatalf("reset/complete race successes = %d reset, %d complete, want exactly one: %v", resetSuccesses, completeSuccesses, results)
 	}
-	_ = completeSuccesses
 
 	current := cqState(t, f, round.ID)
-	if current.Round.Lifecycle != queue.RoundLifecycleFinalized {
-		t.Fatalf("reset/complete current lifecycle = %s, want finalized", current.Round.Lifecycle)
+	wantLifecycle := queue.RoundLifecycleActive
+	if resetSuccesses == 1 {
+		wantLifecycle = queue.RoundLifecycleFinalized
+	}
+	if current.Round.Lifecycle != wantLifecycle {
+		t.Fatalf("reset/complete current lifecycle = %s, want %s", current.Round.Lifecycle, wantLifecycle)
 	}
 	if currentEntry := cqEntryByID(t, current, entry.ID); currentEntry.Status != queue.EntryStatusCompleted && currentEntry.Status != queue.EntryStatusSkipped {
 		t.Fatalf("reset/complete entry status = %s, want completed or skipped", currentEntry.Status)

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:dio/dio.dart';
+import 'package:flutter_test/flutter_test.dart';
 import 'package:halaqaty_mobile/features/circles/data/circle_api_client.dart';
 import 'package:halaqaty_mobile/features/sessions/application/queue_controller.dart';
 import 'package:halaqaty_mobile/features/sessions/application/session_room_controller.dart';
@@ -12,6 +13,15 @@ import 'fake_session_media.dart';
 
 const roomSessionId = 'session-1';
 
+/// Waits through the automatic reconnects of the realtime connection, 1s,
+/// 2s and 4s (OQ-052), until the room offers "Try again".
+Future<void> outlastRealtimeRetries(WidgetTester tester) async {
+  for (var second = 0; second < 8; second++) {
+    await tester.pump(const Duration(seconds: 1));
+  }
+  await tester.pump();
+}
+
 SessionRoomController fakeRoomController({
   required FakeRoomApi api,
   required FakeMicrophoneMedia media,
@@ -20,6 +30,7 @@ SessionRoomController fakeRoomController({
   bool isModerator = false,
   String currentUserId = 'me',
   QueueController? queue,
+  DateTime Function()? now,
 }) =>
     SessionRoomController(
       api,
@@ -30,6 +41,7 @@ SessionRoomController fakeRoomController({
       isModerator: isModerator,
       currentUserId: currentUserId,
       queue: queue,
+      now: now ?? DateTime.now,
     );
 
 SpeakRequestedEvent speakRequest(String eventId,
@@ -43,6 +55,17 @@ class FakeRoomApi extends SessionApiClient {
   /// Holds the next join open when set.
   Completer<void>? joinGate;
   Object? joinError;
+  int joins = 0;
+  int participantReads = 0;
+
+  /// Thrown by every participants read while set.
+  Object? participantsError;
+
+  /// What the server says about this person's role on each join.
+  bool joinsAsModerator = false;
+
+  /// Thrown by the next lock change when set.
+  Object? lockError;
   List<SessionParticipant> participantsList = const [];
   final List<String> speakRequests = [];
   int speakRequestStatus = 204;
@@ -89,6 +112,27 @@ class FakeRoomApi extends SessionApiClient {
   }) async =>
       [_session(listedStatus)];
 
+  @override
+  Future<SessionModel> setLock({
+    required String token,
+    required String sessionId,
+    required String liveSessionId,
+    required bool locked,
+  }) async {
+    final error = lockError;
+    if (error != null) throw error;
+    return _session('active');
+  }
+
+  /// A refusal, as the server sends to someone who no longer manages.
+  static DioException forbidden() {
+    final options = RequestOptions();
+    return DioException.badResponse(
+        statusCode: 403,
+        requestOptions: options,
+        response: Response(requestOptions: options, statusCode: 403));
+  }
+
   static DioException conflict() {
     final options = RequestOptions();
     return DioException.badResponse(
@@ -103,10 +147,12 @@ class FakeRoomApi extends SessionApiClient {
     required String sessionId,
     required String liveSessionId,
   }) async {
+    joins++;
     await joinGate?.future;
     final error = joinError;
     if (error != null) throw error;
     return SessionConnection(
+      isModerator: joinsAsModerator,
       session: _session('active'),
       mediaConnection: MediaConnection(
         endpoint: 'wss://media.example',
@@ -121,8 +167,12 @@ class FakeRoomApi extends SessionApiClient {
     required String token,
     required String sessionId,
     required String liveSessionId,
-  }) async =>
-      participantsList;
+  }) async {
+    participantReads++;
+    final error = participantsError;
+    if (error != null) throw error;
+    return participantsList;
+  }
 
   @override
   Future<SessionModel> end({
@@ -172,6 +222,9 @@ class FakeRecitingQueueApi extends QueueApiClient {
 
   String entryStatus = 'reciting';
 
+  /// A graded round opens the grading panel after the recitation.
+  bool gradingRequired = false;
+
   @override
   Future<QueueState> getQueue({
     required String token,
@@ -187,7 +240,7 @@ class FakeRecitingQueueApi extends QueueApiClient {
         'surah_id': 2,
         'from_ayah': 1,
         'to_ayah': 5,
-        'grading_required': false,
+        'grading_required': gradingRequired,
         'selected_entry_id': entryStatus == 'reciting' ? 'entry-1' : null,
         'version': 1,
         'policy': const {
@@ -219,12 +272,20 @@ class FakeRoomRealtime implements RealtimeSessionClient {
 
   void emit(RealtimeSessionEvent event) => _events.add(event);
 
-  /// Loses the socket while media stays connected.
-  Future<void> drop() => _events.close();
+  /// While true, every new connection closes at once.
+  bool offline = false;
+
+  /// Loses the socket while media stays connected. With [offline], the
+  /// automatic reconnects fail too, until [offline] is set back.
+  Future<void> drop({bool offline = false}) {
+    this.offline = offline;
+    return _events.close();
+  }
 
   @override
   Stream<RealtimeSessionEvent> sessionEvents(String liveSessionId,
       {required String token, required String backendSessionId}) {
+    if (offline) return const Stream.empty();
     if (_events.isClosed) {
       _events = StreamController<RealtimeSessionEvent>.broadcast(sync: true);
     }

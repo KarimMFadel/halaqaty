@@ -325,7 +325,7 @@ Run in parallel: `T062`, `T063`, `T064`, `T066`, `T067`, `T068`
 - [X] T131 [US8] Add the overdue count, oldest age, and failures by step in `backend/internal/platform/metrics/`, with an alert rule in the operations docs. Dep: T130. (FR-050, SC-008) Evidence (2026-12-21): `ErasureMetrics` is on `/metrics` under `erasure`, its worker and route tests passed, and the alert rules are in section 7 of `docs/engineering/deployment/DEPLOYMENT.md`.
 
 - [X] T142 [US8] Write contract tests, then return null for the ID and name of a nameless erased person in sessions, queue, attendance, progress, and chat responses, and leave them out of staff lists and per-student pages. Update the contract and `docs/contracts/ws_events.md`. Dep: T129. (FR-056) Evidence (2026-12-21): `historysql.PersonShown` is the one rule; `TestDepartedPerson_InHistory`, `TestErasedPerson_IsLeftOutOfStaffListsAndStudentPages`, the erased-person contract and realtime tests, all contract tests, and every integration package passed.
-- [ ] T143 [US8] Write widget tests, then show "Deleted user" or «مستخدم محذوف» in every history screen in `mobile/lib/features/`, with no link to a profile or student page (CQ30). Dep: T092, T142. (FR-056)
+- [X] T143 [US8] Write widget tests, then show "Deleted user" or «مستخدم محذوف» in every history screen in `mobile/lib/features/`, with no link to a profile or student page (CQ30). Dep: T092, T142. (FR-056) Done 2026-12-22 on branch `020-live-circle-room`: attendance, progress, and chat in 1b399ba, eabeea7, and fa04535 (`flutter test test` 1,665 passed); the live room in b15496d (1,688 passed).
 
 ## Phase 14: Release gates
 

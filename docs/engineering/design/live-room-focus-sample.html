@@ -36,8 +36,8 @@ strong,h2,h3{font-weight:600}
 .head{display:flex;align-items:center;gap:8px;padding:12px 16px 8px;background:var(--stage);color:var(--stageink);flex:none;position:relative;z-index:4}
 .head div:first-of-type{flex:1;min-width:0}
 .head h2{margin:0;font-size:1.06em;line-height:1.4;overflow-wrap:anywhere}
-.head p{margin:0;font-size:.8em;color:var(--stagemuted);display:flex;align-items:center;gap:6px;flex-wrap:wrap}
-.head p svg{width:16px;height:16px}
+.head>div:first-of-type p{margin:0;font-size:.8em;color:var(--stagemuted);display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.head>div:first-of-type p svg{width:16px;height:16px}
 .live{width:8px;height:8px;border-radius:50%;background:var(--now)}
 .phone .leave{border:1px solid var(--stageink);border-radius:8px;padding:0 14px;font-weight:600;font-size:.88em}
 
@@ -120,13 +120,32 @@ strong,h2,h3{font-weight:600}
 .nav span{display:grid;justify-items:center;font-size:.75em;color:var(--muted);gap:2px;text-align:center}.nav .on{color:var(--ink);font-weight:600}.phone .nav .on svg{background:var(--goldsoft);color:var(--ongold);border-radius:99px;width:56px;padding:3px 0;height:30px}.phone .nav svg{height:30px;padding:3px 0}
 .big .nav{font-size:16px}
 
-/* 200% text: the ring becomes a sentence and the controls go two by two */
+/* 200% text: every size doubles. The ring becomes a sentence and controls stack or wrap. */
 .big .ring,.line .ring{display:none}.phone:not(.big) .stage:not(.line) .plain{display:none}
-.big .stage{padding-block:4px 16px}.big .bar{grid-template-columns:1.25fr 1fr;padding:6px 8px}
-.phone.big .bar button{flex-direction:row;justify-content:center;align-items:center;min-height:52px;font-size:.62em;gap:6px;padding:4px}
-.big .grades{grid-template-columns:1fr}.big .list li{flex-wrap:wrap}.big .who{flex-basis:60%}.big .dock{padding-top:8px}.big .dock .btn{padding:4px 8px;font-size:.72em}
-.big .head h2{font-size:.85em}.big .head p{font-size:.65em}.phone.big .leave{font-size:.7em}.big .menu{width:350px;font-size:.8em;max-height:55vh;overflow:auto}.big .n{width:44px;height:44px;font-size:24px}.big .count{position:static}.big .open{font-size:.62em}
-.big .title{flex-wrap:wrap}.big .compose .btn{font-size:.7em}
+.big .stage{padding-block:4px 16px}.big .grades{grid-template-columns:1fr}
+.big .list li,.big .title{flex-wrap:wrap}.big .who{flex-basis:60%}.big .n{width:48px;height:48px;font-size:28px}
+.big .menu{width:350px;max-height:60vh;overflow:auto}
+.big .dock{flex-wrap:wrap;padding:8px 12px 0;gap:6px}.big .dock .btn{flex:1 1 auto!important;padding:4px 10px;line-height:1.25}
+.big .bar{display:flex;flex-wrap:wrap;gap:4px;padding:6px 8px}.phone.big .head>div:first-of-type p{display:block;line-height:1.3}.big .live{display:inline-block;margin-inline-end:8px}
+.phone.big .bar button{justify-content:center;min-height:52px;padding:4px;line-height:1.2;gap:0}
+.phone.big .bar button:not(.mic) svg{display:none}.phone.big .bar button:not(.mic){flex:1 1 auto;flex-direction:row;gap:4px}.phone.big .bar .mic{flex:1 0 100%;flex-direction:row;gap:8px}
+.big .count{position:static;font-size:24px;min-width:36px;height:36px;line-height:36px;border-radius:18px}
+.phone.big .open{padding:2px 8px 0;line-height:1.25;text-align:center}
+/* With chat or people open, large text keeps the microphone's words and shows the rest as icons with names. */
+.phone.big.side .bar{flex-wrap:nowrap}.phone.big.side .bar .mic{flex:1 1 0}
+.phone.big.side .bar button:not(.mic){flex:none;width:48px}.phone.big.side .bar button:not(.mic) svg{display:block}
+.phone.big.side .bar button:not(.mic)>span:not(.count){position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.phone.big.side .bar .mic svg,.phone.big.side .open i{display:none}
+.phone.big.side .count{position:absolute;inset-block-start:-8px;inset-inline-end:-4px}
+.big .compose{gap:6px;padding:6px 8px 0}.big .compose input{font-size:1em;padding:4px 8px}.phone.big .compose .btn{padding:4px 10px}.big .strip{line-height:1.25}
+.acts{display:flex;gap:8px;flex-wrap:wrap;width:100%}.list .asks{flex-wrap:wrap;padding-bottom:10px}.ask{font-weight:600}
+.phone .note.slim{padding:8px 16px}.note.slim strong{display:inline}.phone h2:focus,.phone h3:focus,.mine:focus{outline:none}
+.page-state{flex:1;overflow:auto;background:var(--stage);color:var(--stageink);padding:24px 20px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;text-align:center}
+.page-state h2{margin:0;font-size:1.06em}.page-state strong{font-size:1.25em}.page-state p{margin:4px 0 0;color:var(--stagemuted)}
+.disc{width:96px;height:96px;border-radius:50%;display:grid;place-items:center;background:var(--seat);color:var(--seatink);box-shadow:0 0 0 2px var(--track);flex:none}.phone .disc svg{width:40px;height:40px}
+.phone .page-state .btn{background:var(--now);color:var(--nowink)}.phone .page-state .btn.line{background:none;color:var(--stageink);border-color:var(--stageink)}
+.spin{width:40px;height:40px;border:4px solid var(--track);border-top-color:var(--now);border-radius:50%;animation:spin 1s linear infinite}@keyframes spin{to{transform:rotate(1turn)}}@media(prefers-reduced-motion:reduce){.spin{animation:none}}
+.big .nav{font-size:16px}
 .vh{position:absolute;width:1px;height:1px;margin:0;overflow:hidden;clip-path:inset(50%)}
 @media(max-width:820px){.page{grid-template-columns:minmax(0,1fr);padding:0;gap:0}.panel{padding:4px 16px}.panel h1,.panel p{display:none}.phone{width:100%;height:calc(100dvh - 56px);min-height:480px;border-radius:0;box-shadow:none}}
 @media(max-width:340px){.phone:not(.big) .bar button{font-size:.7em}}
@@ -145,9 +164,10 @@ const S={lang:q.get('lang')||'ar',theme:q.get('theme')||'light',role:q.get('role
 const t=(ar,en)=>S.lang==='ar'?ar:en;
 const I={mic:'<path d="M12 3a3 3 0 0 1 3 3v6a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3zM5 11a7 7 0 0 0 14 0M12 18v3"/>',micoff:'<path d="M15 9V6a3 3 0 0 0-6-.5M9 9v3a3 3 0 0 0 5 2.2M5 11a7 7 0 0 0 11.5 5.3M12 18v3M4 3l16 18"/>',hand:'<path d="M8 12.500V6.500a1.500 1.500 0 0 1 3 0V11 4.500a1.500 1.500 0 0 1 3 0V11 6.500a1.500 1.500 0 0 1 3 0V14a7 7 0 0 1-7 7c-3 0-4.500-2-6-5l-1-2.200a1.500 1.500 0 0 1 2.700-1.300L8 15"/>',chat:'<path d="M4 5h16v11H9l-5 4z"/>',people:'<circle cx="9" cy="8" r="3.500"/><path d="M2.500 20a6.500 6.500 0 0 1 13 0M16 5a3.500 3.500 0 0 1 0 6.500M18 14.500a6 6 0 0 1 3.500 5.500"/>',more:'<path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="4"/>',lock:'<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',check:'<path d="M5 13l4 4L19 7"/>',back:'<path d="M15 5l-7 7 7 7"/>',up:'<path d="M12 19V5M6 11l6-6 6 6"/>',down:'<path d="M12 5v14M6 13l6 6 6-6"/>',home:'<path d="M4 11l8-7 8 7v9H4z"/>',me:'<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',net:'<path d="M3 9a14 14 0 0 1 18 0M6.500 13a9 9 0 0 1 11 0M12 18h.01M4 3l16 18"/>',phone:'<path d="M5 4h4l2 5-2.500 1.500a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z"/>'};
 const ic=(n,c='')=>`<svg viewBox="0 0 24 24" aria-hidden="true" class="${c}">${I[n]}</svg>`;
-const P={sara:['سارة','Sara'],yousef:['يوسف','Yousef'],maryam:['مريم','Maryam'],omar:['عمر','Omar'],ahmad:['أحمد','Ahmad']};
+const P={sara:['سارة','Sara'],yousef:['يوسف','Yousef'],maryam:['مريم','Maryam'],omar:['عمر','Omar'],ahmad:['أحمد','Ahmad'],khalid:['خالد','Khalid']};
 const nm=k=>P[k][S.lang==='ar'?0:1],esc=s=>s.replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'})[c]);
-const ME='yousef';let Q,phase,round,prepared,myAsk,asker;
+const ME='yousef';let Q,phase,round,prepared,myAsk,askers=[],gone=[];
+const PAGES=['start','joining','failed','finished','removed'],last=()=>S.event==='last',net=()=>S.event==='net',present=()=>(last()?5:6)-gone.length,students=()=>4-gone.length;
 const G=[['ممتاز','Excellent'],['جيد','Good'],['مقبول','Acceptable'],['يحتاج مراجعة','Needs review'],['إعادة','Repeat']],grade=i=>G[i][S.lang==='ar'?0:1];
 const RANGE={1:['الفاتحة 1 – البقرة 141','Al-Fatihah 1 – Al-Baqarah 141'],2:['البقرة 142 – 252','Al-Baqarah 142 – 252']},range=n=>RANGE[n>1?2:1][S.lang==='ar'?0:1];
 const pending=e=>['waiting','selected','reciting'].includes(e.s);
@@ -155,34 +175,46 @@ const pending=e=>['waiting','selected','reciting'].includes(e.s);
 function seed(){const m=S.moment;round=1;prepared=m!=='empty';myAsk='none';S.grade=null;S.order=false;
  Q=['sara','yousef','maryam','omar'].map(k=>({k,s:'waiting',g:null}));
  const done=n=>Q.slice(0,n).forEach((e,i)=>{e.s='done';e.g=i%2});
- phase=m==='outside'?'out':m==='empty'?'none':'on';
+ gone=[];phase=m==='outside'?'out':PAGES.includes(m)?'page':m==='empty'?'none':'on';
  if(['selected','reciting','grade'].includes(m)){done(1);Q[1].s=m==='selected'?'selected':'reciting'}
  if(m==='after')done(2);if(m==='end')done(4);
- S.grading=m==='grade'&&S.role==='teacher';asker=S.event==='skip'&&phase==='on'&&Q[2].s==='waiting'?'maryam':null;
- if(['net','call'].includes(S.event))S.mic=false}
+ S.grading=m==='grade'&&S.role==='teacher';askers=S.event==='skip'&&phase==='on'?['maryam','omar'].filter(k=>Q.find(e=>e.k===k).s==='waiting'):[];
+ if(['call','muted','denied'].includes(S.event)||phase==='page')S.mic=false}
 const cur=()=>Q.find(e=>e.s==='selected'||e.s==='reciting'),next=()=>Q.find(e=>e.s==='waiting'),ended=()=>phase==='on'&&!Q.some(pending);
-const label=e=>({waiting:t('بانتظار الدور','Waiting'),selected:t('جاء الدور','Up now'),reciting:t('يتلو الآن','Reciting'),done:t('تمت التلاوة','Finished'),skipped:t('تم التخطي','Skipped'),out:t('معتذر','Opted out')})[e.s];
+const label=e=>({waiting:t('بانتظار الدور','Waiting'),selected:t('جاء الدور','Up now'),reciting:t('يتلو الآن','Reciting'),done:t('تمت التلاوة','Completed'),skipped:t('تم التخطي','Skipped'),out:t('معتذر','Opted out')})[e.s];
 function say(x){const e=document.getElementById('say');e.textContent='';setTimeout(()=>e.textContent=x,30)}
 const B=(k,html,c='btn',x='')=>`<button type="button" data-k="${k}" class="${c}" ${x}>${html}</button>`,M=(k,html,x='')=>B(k,html,'','role="menuitem" '+x);
 const menu=(at,name,items)=>`<div class="menu ${at}" role="menu" aria-label="${name}">${items}</div>`;
 
-const head=()=>`<header class="head"><div><h2>${t('حلقة الفجر','Fajr circle')}</h2><p><i class="live"></i>${t('مباشر · 5 حاضرون','Live · 5 present')}${S.locked?ic('lock')+t('مقفلة','Locked'):''}</p></div>${B('leave',t('خروج','Leave'),'leave',`aria-haspopup="menu" aria-expanded="${S.menu==='leave'}"`)}${S.menu==='leave'?leaveMenu():S.menu==='endall'?endMenu():''}</header>`;
-const leaveMenu=()=>menu('at-top',t('خروج','Leave'),(S.role==='teacher'?M('out',`<span>${t('مغادرتي فقط','Leave only')}<small>${t('تستمر الحلقة مع المشرف','The circle continues with the supervisor')}</small></span>`)+M('endall',`<span class="bad">${t('إنهاء الجلسة للجميع','End for everyone')}</span>`):M('out',`<span class="bad">${t('مغادرة الجلسة','Leave the session')}</span>`))+M('stay',t('البقاء في الحلقة','Stay in the circle')));
-const endMenu=()=>menu('at-top',t('إنهاء الجلسة','End session'),`<p>${t('ستنتهي الجلسة للجميع ولن يستطيع أحد الرجوع إليها.','The session ends for everyone and nobody can come back to it.')}</p>${M('ended',`<span class="bad">${t('نعم، إنهاء الجلسة','Yes, end the session')}</span>`)}${M('stay',t('إلغاء','Cancel'))}`);
+const head=()=>`<header class="head"><div><h2 tabindex="-1">${t('حلقة الفجر','Fajr circle')}</h2><p><i class="live"></i>${t(`مباشر · ${present()} حاضرون`,`Live · ${present()} present`)}${S.locked?ic('lock')+t('مقفلة','Locked'):''}</p></div>${B('leave',t('مغادرة','Leave'),'leave',`aria-haspopup="menu" aria-expanded="${S.menu==='leave'}"`)}${S.menu==='leave'?leaveMenu():S.menu==='endall'?endMenu():''}</header>`;
+const still=()=>{const n=students();return t(n===0?'لا يوجد طلاب حاضرون الآن.':n===1?'ما زال طالب واحد حاضرًا.':n===2?'ما زال طالبان حاضرين.':`ما زال ${n} طلاب حاضرين.`,n===0?'No students are present now.':n===1?'1 student is still present.':`${n} students are still present.`)};
+const confirmBox=(at,name,text,k,yes)=>menu(at,name,`<p><strong>${name}</strong><br>${text}</p>${M(k,`<span class="bad">${yes}</span>`)}${M('stay',t('إلغاء','Cancel'))}`);
+const leaveMenu=()=>{const stay=M('stay',t('البقاء في الحلقة','Stay in the circle')),only=x=>M('out',`<span>${t('مغادرتي فقط','Leave only')}${x}</span>`),end=k=>M(k,`<span class="bad">${t('إنهاء الجلسة للجميع','End for everyone')}</span>`);
+ if(S.role!=='teacher')return menu('at-top',t('مغادرة','Leave'),stay+M('out',`<span class="bad">${t('مغادرة الجلسة','Leave the session')}</span>`));
+ if(!last())return menu('at-top',t('مغادرة','Leave'),stay+only(`<small>${t('تستمر الحلقة مع المشرف خالد','The circle continues with the supervisor, Khalid')}</small>`)+end('endall'));
+ const name=t('أنت آخر مسؤول في الجلسة','You are the last one in charge');
+ return menu('at-top',name,`<p><strong>${name}</strong><br>${still()} ${t('إذا أنهيت الجلسة فلن يستطيع أحد الرجوع إليها. وإذا غادرت وحدك فستستمر بدون معلم أو مشرف.','If you end the session, nobody can come back to it. If you only leave, it continues without a teacher or supervisor.')}</p>`+stay+only('')+end('ended'))};
+const endMenu=()=>confirmBox('at-top',t('إنهاء الجلسة للجميع؟','End the session for everyone?'),still()+' '+t('لن يستطيع أحد الرجوع إليها.','Nobody can come back to it.'),'ended',t('إنهاء الجلسة للجميع','End for everyone'));
+const finishLabel=()=>prepared?t(`إنهاء الجولة ${round} وبدء الجولة ${round+1}`,`Finish round ${round} and start round ${round+1}`):t(`إنهاء الجولة ${round}`,`Finish round ${round}`);
+function finishMenu(){const c=cur(),n=Q.filter(pending).filter(e=>e!==c||c.s!=='reciting').length;
+ const now=c&&c.s==='reciting'?t(`${nm(c.k)} يتلو الآن. `,`${nm(c.k)} is reciting now. `):'';
+ return confirmBox('at-row',t(`إنهاء الجولة ${round}؟`,`Finish round ${round}?`),now+t(`عدد المنتظرين: ${n}. `,`Still waiting: ${n}. `)+t('من لم يُكمل تلاوته يُسجَّل «تم التخطي» حسب إعدادات الجلسة. التقييمات المحفوظة تبقى، ولا يمكن التراجع.','By this session\'s settings, anyone who has not completed is marked skipped. Saved grades are kept. This cannot be undone.'),'dofinish',finishLabel())}
 
 function stage(){const c=cur(),end=ended(),n=Q.filter(e=>e.s==='done').length;
  const small=phase==='none'?t('لم تبدأ جولة بعد','No round yet'):end?t('انتهت الجولة','Round finished'):c?label(c):t('التالي','Next');
  const big=phase==='none'?t('أهلًا بك','Welcome'):end?t(`${n} من ${Q.length}`,`${n} of ${Q.length}`):nm((c||next()).k);
- const T=S.role==='teacher',D=T?172:216,O=T?67:86,seats=[{k:'ahmad'},...Q],dir=S.lang==='ar'?-1:1,on=phase==='on';
+ const T=S.role==='teacher',D=T?172:216,O=T?67:86,seats=[{k:'ahmad'},...(last()?[]:[{k:'khalid'}]),...Q],dir=S.lang==='ar'?-1:1,on=phase==='on';
  return `<section class="stage ${T?'small':''} ${S.grading?'line':''}"><div class="ring ${S.enter?'enter':''}" aria-hidden="true">${seats.map((e,i)=>{const a=(-90+dir*i*360/seats.length)*Math.PI/180;return `<span class="seat ${!on?'':e.s==='done'?'done':e===c?'now':['skipped','out'].includes(e.s)?'off':''}" style="left:${D/2+O*Math.cos(a)}px;top:${D/2+O*Math.sin(a)}px">${nm(e.k)[0]}${on&&e.s==='done'?ic('check'):''}</span>`}).join('')}<div class="centre"><small>${small}</small><strong>${big}</strong></div></div>
  <div class="plain" aria-hidden="true"><small>${small}</small><strong>${big}</strong></div><p class="vh">${small}: ${big}</p>
  ${on?`<p class="task"><span>${t('الجولة','Round')} ${round} · ${t('مراجعة','Revision')}</span><br>${range(round)}</p>`:''}</section>`}
 
-function notes(){let h='';
- if(S.event==='net')h+=`<div class="note" role="alert">${ic('net')}<span><strong>${t('انقطع الاتصال','Connection lost')}</strong>${t('نحاول إعادتك إلى الحلقة. ميكروفونك مغلق.','Bringing you back to the circle. Your microphone is off.')}</span><div class="acts">${B('fix',t('إعادة المحاولة','Try again'),'btn line')}</div></div>`;
- if(S.event==='call')h+=`<div class="note" role="status">${ic('phone')}<span><strong>${t('أُغلق ميكروفونك بسبب مكالمة','A phone call turned your microphone off')}</strong>${t('لن يفتح وحده. افتحه عندما تكون جاهزًا.','It stays off until you turn it on again.')}</span>${B('fix',t('حسنًا','OK'),'text')}</div>`;
- if(S.event==='speak'&&S.role==='student'&&!S.mic)h+=`<div class="note" role="status">${ic('people')}<span><strong>${t('المعلم يطلب منك التحدث','The teacher is asking you to speak')}</strong></span><div class="acts">${B('mic2',t('فتح الميكروفون','Turn on microphone'))}${B('fix',t('ليس الآن','Not now'),'btn line')}</div></div>`;
- if(S.role==='teacher'&&asker)h+=`<div class="note" role="status"><span><strong>${t(`طلب اعتذار عن الدور: ${nm(asker)}`,`Skip request: ${nm(asker)}`)}</strong>${t('الموافقة لا تؤثر على أي تقييم.','Accepting does not affect any grade.')}</span><div class="acts">${B('yes',t('موافقة','Accept'))}${B('no',t('إبقاء الدور','Keep the turn'),'btn line')}</div></div>`;
+function notes(){let h='';const note=(icon,title,text,acts='')=>`<div class="note">${icon?ic(icon):''}<span><strong>${title}</strong>${text}</span>${acts&&`<div class="acts">${acts}</div>`}</div>`,ok=B('fix',t('حسنًا','OK'),'btn line');
+ if(net())h+=note('net',t('انقطع الاتصال','Connection lost'),t('نحاول إعادتك إلى الحلقة. ','Bringing you back to the circle. ')+(S.mic?t('ميكروفونك ما زال مفتوحًا، ويمكنك إغلاقه.','Your microphone is still on. You can turn it off.'):t('ميكروفونك مغلق.','Your microphone is off.')),B('fix',t('إعادة المحاولة','Try again'),'btn line'));
+ if(S.event==='call')h+=note('phone',t('أُغلق ميكروفونك بسبب مكالمة','A phone call turned your microphone off'),t('لن يفتح وحده. افتحه عندما تكون جاهزًا.','It stays off until you turn it on again.'),ok);
+ if(S.event==='muted'&&!S.mic)h+=note('micoff',t('تم كتم ميكروفونك','Your microphone was muted'),t('يمكنك فتحه مرة أخرى.','You can turn it on again.'),ok);
+ if(S.event==='denied'&&!S.mic)h+=note('micoff',t('الميكروفون غير مسموح به','Microphone access is blocked'),t('اسمح به من إعدادات الهاتف لتتحدث. ما زال بإمكانك الاستماع.','Allow it in your phone settings to speak. You can still listen.'),B('settings',t('فتح الإعدادات','Open settings'))+B('fix',t('ليس الآن','Not now'),'btn line'));
+ if(S.event==='speak'&&S.role==='student'&&!S.mic)h+=note('people',t('المعلم يطلب منك التحدث','The teacher is asking you to speak'),'',B('mic2',t('فتح الميكروفون','Turn on microphone'))+B('fix',t('ليس الآن','Not now'),'btn line'));
+ const n=askers.length;if(S.role==='teacher'&&n)h+=`<div class="note slim"><span><strong>${t(n===1?'طلب اعتذار واحد':'طلبا اعتذار',n===1?'1 skip request':`${n} skip requests`)}:</strong> ${S.grading?t('بعد حفظ التقييم','after you save the grade'):S.view==='turn'?t('الرد بجوار الاسم','answer beside the name'):t('الرد في ترتيب التلاوة','answer in the recitation order')}</span></div>`;
  return h&&`<div class="notes">${h}</div>`}
 
 function mine(){if(phase==='none')return `<div class="mine quiet"><strong>${t('أنت في الحلقة الآن','You are in the circle')}</strong><span>${t('سيظهر دورك هنا عندما يجهّز المعلم الجولة.','Your turn appears here when the teacher prepares the round.')}</span></div>`;
@@ -190,74 +222,85 @@ function mine(){if(phase==='none')return `<div class="mine quiet"><strong>${t('�
  if(e.s==='done'){a=t('تمت تلاوتك','Your recitation is finished');b=t('التقييم: ','Grade: ')+grade(e.g)}
  else if(e.s==='skipped')a=t('تم تخطي دورك','Your turn was skipped');
  else if(e.s==='out'){a=t('قُبل اعتذارك عن الدور','Your skip request was accepted');b=t('يمكنك متابعة الاستماع.','You can keep listening.')}
- else if(e.s==='waiting')a=n?t(n===1?'قبلك طالب واحد':n===2?'قبلك طالبان':`قبلك ${n} طلاب`,`${n} before you`):t('أنت التالي','You are next');
+ else if(e.s==='waiting')a=n?t(n===1?'قبلك طالب واحد':n===2?'قبلك طالبان':n<11?`قبلك ${n} طلاب`:`قبلك ${n} طالبًا`,`${n} before you`):t('أنت التالي','You are next');
  else{a=e.s==='selected'?t('استعد، جاء دورك','Get ready, it is your turn'):t('دورك الآن','It is your turn');b=S.mic?t('ميكروفونك مفتوح. ابدأ التلاوة.','Your microphone is on. You can begin.'):t('افتح الميكروفون من أسفل الشاشة.','Turn on your microphone at the bottom.')}
- if(pending(e)&&myAsk==='pending')b+=(b?'<br>':'')+t('اعتذارك بانتظار رد المعلم','Waiting for the teacher to answer your request');
- return `<div class="mine ${['selected','reciting'].includes(e.s)?'':'quiet'}" role="status"><strong>${a}</strong><span>${b}</span></div>`}
+ if(pending(e)&&myAsk==='pending')b+=(b?'<br>':'')+t('اعتذارك بانتظار موافقة المعلم','Waiting for the teacher to answer your request');
+ return `<div class="mine ${['selected','reciting'].includes(e.s)?'':'quiet'}" tabindex="-1"><strong>${a}</strong><span>${b}</span></div>`}
 
 function list(){if(phase==='none')return '';const T=S.role==='teacher',c=cur(),movable=Q.filter(e=>e.s==='waiting');
- const manage=!T?'':S.order?B('ordered',t('تم','Done'),'text'):B('round',t('إدارة الجولة','Manage round'),'text',`aria-haspopup="menu" aria-expanded="${S.menu==='round'}"`);
- const items=S.menu!=='round'?'':menu('at-row',t('إدارة الجولة','Manage round'),M('prep',`<span>${t('إعداد الجولة التالية','Prepare the next round')}<small>${prepared?t('جاهزة: ','Ready: ')+range(round+1):t('لم تُجهّز بعد','Not prepared yet')}</small></span>`)+M('order',t('تغيير الترتيب','Change the order'),movable.length<2?'disabled':'')+M('policy',t('إعدادات الدور','Queue settings'))+(ended()?'':M('finish',`<span><span class="bad">${t('إنهاء الجولة الآن','Finish this round now')}</span><small>${t('التقييمات محفوظة، ومن لم يقرأ يُسجَّل «تم التخطي».','Grades are kept. Anyone who has not recited is marked skipped.')}</small></span>`)));
+ const manage=!T?'':S.order?B('ordered',t('تم','Done'),'text'):B('round',t('إدارة الجولة','Manage round'),'text',`aria-haspopup="menu" aria-expanded="${['round','finish'].includes(S.menu)}" ${net()?'disabled':''}`);
+ const items=S.menu==='finish'?finishMenu():S.menu!=='round'?'':menu('at-row',t('إدارة الجولة','Manage round'),(c&&c.s==='selected'&&next()?M('pass',`<span>${t('اختيار التالي: ','Choose the next student: ')+nm(next().k)}<small>${t(`يبقى دور ${nm(c.k)} محفوظًا`,`${nm(c.k)} keeps their turn`)}</small></span>`):'')+M('prep',`<span>${t('إعداد الجولة التالية','Prepare the next round')}<small>${prepared?t('جاهزة: ','Ready: ')+range(round+1):t('لم تُجهّز بعد','Not prepared yet')}</small></span>`)+M('order',t(`تغيير ترتيب الجولة ${round}`,`Change the order of round ${round}`),movable.length<2?'disabled':'')+M('policy',t('إعدادات الدور','Queue settings'))+(ended()?'':M('finish',`<span class="bad">${finishLabel()}</span>`)));
  return `<div class="title"><h3>${t('ترتيب التلاوة','Recitation order')}</h3>${manage}${items}</div><ol class="list">${Q.map((e,i)=>{const me=!T&&e.k===ME,m=movable.indexOf(e);
  const end=S.order&&m>=0?B('up-'+i,ic('up'),'',`aria-label="${t('نقل للأعلى: ','Move up: ')+nm(e.k)}" ${m===0?'disabled':''}`)+B('dn-'+i,ic('down'),'',`aria-label="${t('نقل للأسفل: ','Move down: ')+nm(e.k)}" ${m===movable.length-1?'disabled':''}`):me&&['waiting','selected'].includes(e.s)&&myAsk==='none'?B('ask',t('الاعتذار عن الدور','Skip my turn'),'text',S.event==='net'?'disabled':''):`<span class="st">${label(e)}</span>`;
- return `<li class="${e===c?'now':''}"><span class="n">${i+1}</span><span class="who">${nm(e.k)}${me?`<span class="you">${t('أنت','You')}</span>`:''}${e.s==='done'&&(T||me)?`<small>${grade(e.g)}</small>`:''}</span>${end}</li>`}).join('')}</ol>`}
+ const asks=T&&askers.includes(e.k)&&!S.order,o=net()?'disabled':'';
+ return `<li class="${e===c?'now':''} ${asks?'asks':''}"><span class="n">${i+1}</span><span class="who">${nm(e.k)}${me?`<span class="you">${t('أنت','You')}</span>`:''}${e.s==='done'&&(T||me)?`<small>${grade(e.g)}</small>`:''}${asks?`<small class="ask">${t('يعتذر عن هذا الدور','Wants to skip this turn')}</small>`:''}</span>${end}${asks?`<div class="acts">${B('yes-'+e.k,t('قبول الاعتذار','Accept'),'btn',`aria-label="${t(`قبول اعتذار ${nm(e.k)}`,`Accept ${nm(e.k)}'s request`)}" ${o}`)}${B('no-'+e.k,t('إبقاء الدور','Keep the turn'),'btn line',`aria-label="${t(`إبقاء دور ${nm(e.k)}`,`Keep ${nm(e.k)}'s turn`)}" ${o}`)}</div>`:''}</li>`}).join('')}</ol>`}
 
-const grading=()=>`<div class="title"><h3>${t('تقييم التلاوة: ','Grade: ')+nm(cur().k)}</h3></div><div class="title" style="font-size:.9em"><span>${t('المقروء: ','Recited: ')+range(round)}</span>${B('recited',t('تغيير','Change'),'text',`aria-label="${t('تغيير المقروء','Change what was recited')}"`)}</div>
+const grading=()=>`<div class="title"><h3 id="gh" tabindex="-1">${t('تقييم التلاوة: ','Grade: ')+nm(cur().k)}</h3></div><div class="title" style="font-size:.9em"><span>${t('المقروء: ','Recited: ')+range(round)}</span>${B('recited',t('تغيير','Change'),'text',`aria-label="${t('تغيير المقروء','Change what was recited')}"`)}</div>
  <div class="grades" role="group" aria-label="${t('التقييم','Grade')}">${G.map((g,i)=>B('g'+i,grade(i),'',`aria-pressed="${S.grade===i}"`)).join('')}</div><label class="field">${t('ملاحظة للطالب (اختياري)','Note for the student (optional)')}<input id="gnote"></label>`;
 
-function dock(){if(S.role!=='teacher'||S.view!=='turn'||S.order)return '';const c=cur(),n=next(),off=S.event==='net'?'disabled':'',skip=B('skip',t('تخطي','Skip'),'btn line',off);
+function dock(){if(S.role!=='teacher'||S.view!=='turn'||S.order)return '';const c=cur(),n=next(),off=S.event==='net'?'disabled':'',skip=B('skip',t('تخطي','Skip'),'btn line',off+(c&&c.s==='reciting'?` aria-haspopup="menu" aria-expanded="${S.menu==='skipask'}"`:''));
  const a=S.grading?B('save',t('حفظ التقييم','Save grade'),'btn',S.grade===null?'disabled':off)+B('nograde',t('رجوع','Back'),'btn line')
  :phase==='none'?B('prep',t('إعداد جولة','Prepare a round'),'btn',off)
- :c?B(c.s==='selected'?'start':'finishturn',c.s==='selected'?t('بدء التلاوة','Start recitation'):t('تمت التلاوة','Recitation finished'),'btn',off)+skip
+ :c?B(c.s==='selected'?'start':'finishturn',c.s==='selected'?t('بدء التلاوة','Start recitation'):t('إنهاء التلاوة','Finish recitation'),'btn',off)+skip
  :n?B('advance',t('التالي: ','Next: ')+nm(n.k),'btn',off)
  :prepared?B('nextround',t(`بدء الجولة ${round+1}`,`Start round ${round+1}`),'btn',off):B('prep',t('إعداد جولة جديدة','Prepare a new round'),'btn',off);
- return `<div class="dock">${a}</div>`}
+ return `<div class="dock">${a}${S.menu==='skipask'?confirmBox('at-foot',t(`تخطي ${nm(c.k)}؟`,`Skip ${nm(c.k)}?`),t('يتوقف دوره في هذه الجولة دون تقييم.','Their turn ends for this round, with no grade.'),'doskip',t('تخطي الدور','Skip the turn')):''}</div>`}
 
-function bar(){const T=S.role==='teacher',c=cur(),myTurn=!T&&phase==='on'&&c&&c.k===ME&&!S.mic,net=S.event==='net',off=net?'disabled':'';
+function bar(){const T=S.role==='teacher',c=cur(),myTurn=!T&&phase==='on'&&c&&c.k===ME&&!S.mic,off=net()?'disabled':'';
  const b=(k,i,l,x='',extra='')=>B(k,ic(i)+`<span>${l}</span>`+extra,'',x);
- const mic=B('mic',ic(S.mic?'mic':'micoff')+`<span>${S.mic?t('إغلاق الميكروفون','Turn off mic'):t('فتح الميكروفون','Turn on mic')}</span>`,'mic'+(S.mic?' on':myTurn&&!net?' call':''),off);
- const ppl=b('people','people',t('الحاضرون','People'),`aria-pressed="${S.view==='people'}"`,T?`<span class="count" role="img" aria-label="${t('يد مرفوعة واحدة','1 hand raised')}">1</span>`:'');
+ const mic=B('mic',ic(S.mic?'mic':'micoff')+`<span>${S.mic?t('إغلاق الميكروفون','Turn off mic'):t('فتح الميكروفون','Turn on mic')}</span>`,'mic'+(S.mic?' on':myTurn&&!net()?' call':''),S.mic?'':off);
+ const ppl=b('people','people',t('المشاركون','People'),`aria-pressed="${S.view==='people'}"`,T?`<span class="count" role="img" aria-label="${t('يد مرفوعة واحدة','1 hand raised')}">1</span>`:'');
  const chat=b('chat','chat',t('المحادثة','Chat'),`aria-pressed="${S.view==='chat'}"`);
  const own=T?b('more','more',t('المزيد','More'),`aria-haspopup="menu" aria-expanded="${S.menu==='more'}"`):b('hand','hand',S.hand?t('إنزال اليد','Lower hand'):t('رفع اليد','Raise hand'),off);
- const compose=S.view==='chat'?`<form class="compose" id="compose"><input id="msg" autocomplete="off" aria-label="${t('اكتب رسالة','Write a message')}" placeholder="${t('اكتب رسالة','Write a message')}"><button data-k="send" class="btn" style="flex:none">${t('إرسال','Send')}</button></form>`:'';
- const more=S.menu==='more'?menu('at-foot',t('المزيد','More'),M('hand',ic('hand')+(S.hand?t('إنزال يدي','Lower my hand'):t('رفع يدي','Raise my hand')))+M('muteall',ic('micoff')+t('كتم الجميع','Mute everyone'))+M('lock',ic('lock')+`<span>${S.locked?t('إلغاء قفل الجلسة','Unlock the session'):t('قفل الجلسة','Lock the session')}<small>${S.locked?t('يستطيع آخرون الدخول من جديد','Others can join again'):t('لا يدخل أحد جديد','Nobody new can join')}</small></span>`)):'';
- return `<footer class="foot">${dock()}${compose}${S.mic?`<div class="open"><i></i>${t('ميكروفونك مفتوح، والجميع يسمعك','Your microphone is on. Everyone hears you')}</div>`:''}<nav class="bar" aria-label="${t('أدوات الحلقة','Circle controls')}">${mic}${T?ppl+chat+own:own+chat+ppl}</nav>${more}</footer>`}
+ const compose=S.view==='chat'?`<form class="compose" id="compose"><input id="msg" autocomplete="off" aria-label="${t('اكتب رسالة','Write a message')}" placeholder="${t('اكتب رسالة','Write a message')}"><button data-k="send" class="btn" style="flex:none" ${off}>${t('إرسال','Send')}</button></form>`:'';
+ const more=S.menu==='more'?menu('at-foot',t('المزيد','More'),M('hand',ic('hand')+(S.hand?t('إنزال يدي','Lower my hand'):t('رفع يدي','Raise my hand')))+M('muteall',ic('micoff')+t('كتم الجميع','Mute everyone'),off)+M('lock',ic('lock')+`<span>${S.locked?t('إلغاء قفل الجلسة','Unlock the session'):t('قفل الجلسة','Lock the session')}<small>${S.locked?t('يستطيع آخرون الدخول من جديد','Others can join again'):t('لا يدخل أحد جديد','Nobody new can join')}</small></span>`,off)):'';
+ return `<footer class="foot">${dock()}${compose}${S.mic?`<div class="open"><i></i>${net()?t('ميكروفونك مفتوح','Your microphone is on'):t('ميكروفونك مفتوح، والجميع يسمعك','Your microphone is on. Everyone hears you')}</div>`:''}<nav class="bar" aria-label="${t('أدوات الحلقة','Circle controls')}">${mic}${T?ppl+chat+own:own+chat+ppl}</nav>${more}</footer>`}
 
 const strip=n=>{const c=phase==='on'&&cur();return `<div class="strip">${B('turn',ic('back','flip'),'',`aria-label="${t('العودة إلى الدور','Back to the recitation')}"`)}<span><strong>${n}</strong>${c?`<br>${label(c)}: ${nm(c.k)}`:''}</span></div>`};
 function people(){const T=S.role==='teacher',tr=t('طالب','Student');
- const r=[['omar',tr,true],['ahmad',t('معلم','Teacher'),T&&S.hand],['sara',tr],['yousef',tr,!T&&S.hand],['maryam',tr]];
- return strip(t('الحاضرون (5)','People (5)'))+`<div class="scroll">${notes()}<div class="in"><ul class="list">${r.map(([k,ro,h])=>{const self=k===(T?'ahmad':ME);
- const act=!T?'':B('mute-'+k,t('كتم','Mute'),'text',`aria-label="${t('كتم ','Mute ')+nm(k)}"`)+(self?'<span style="width:48px"></span>':B('p-'+k,ic('more'),'',`aria-haspopup="menu" aria-expanded="${S.menu==='p-'+k}" aria-label="${t('إجراءات أخرى: ','More actions for ')+nm(k)}"`));
- return `<li><span class="n">${nm(k)[0]}</span><span class="who">${nm(k)}${self?`<span class="you">${t('أنت','You')}</span>`:''}<small>${ro}${h?' · '+t('يد مرفوعة','Hand raised'):''}</small></span>${h?ic('hand'):''}${act}${S.menu==='p-'+k?menu('at-row',nm(k),M('askspeak',t('اطلب منه التحدث','Ask to speak'))+M('remove',`<span class="bad">${t('إزالة من الجلسة','Remove from the session')}</span>`)):''}</li>`}).join('')}</ul></div></div>`}
+ const o=net()?'disabled':'',r=[['omar',tr,true],['ahmad',t('معلم','Teacher'),T&&S.hand],['khalid',t('مشرف','Supervisor')],['sara',tr],['yousef',tr,!T&&S.hand],['maryam',tr]].filter(x=>!gone.includes(x[0])&&!(last()&&x[0]==='khalid'));
+ return strip(t(`المشاركون (${present()})`,`People (${present()})`))+`<div class="scroll">${notes()}<div class="in"><ul class="list">${r.map(([k,ro,h])=>{const self=k===(T?'ahmad':ME);
+ const act=!T?'':B('mute-'+k,t('كتم','Mute'),'text',`aria-label="${t('كتم ','Mute ')+nm(k)}" ${o}`)+(self?'<span style="width:48px"></span>':B('p-'+k,ic('more'),'',`aria-haspopup="menu" aria-expanded="${S.menu==='p-'+k}" aria-label="${t('إجراءات أخرى: ','More actions for ')+nm(k)}" ${o}`));
+ return `<li><span class="n">${nm(k)[0]}</span><span class="who">${nm(k)}${self?`<span class="you">${t('أنت','You')}</span>`:''}<small>${ro}${h?' · '+t('يد مرفوعة','Hand raised'):''}</small></span>${h?ic('hand'):''}${act}${S.menu==='p-'+k?menu('at-row',nm(k),M('askspeak',t('اطلب منه التحدث','Ask to speak'))+M('rm-'+k,`<span class="bad">${t('إزالة من الجلسة','Remove from the session')}</span>`)):S.menu==='rm-'+k?confirmBox('at-row',t(`إزالة ${nm(k)} من الجلسة؟`,`Remove ${nm(k)} from the session?`),t('ينتهي حضور هذا المشارك في الجلسة ويتوقف الصوت عنه.','They leave the session and stop hearing it.'),'dormv',t('إزالة','Remove')):''}</li>`}).join('')}</ul></div></div>`}
 const chat=()=>strip(t('محادثة الحلقة','Circle chat'))+`<div class="scroll">${notes()}<div class="in"><div class="bubble"><small>${nm('ahmad')} · ${t('معلم','Teacher')}</small>${t('السلام عليكم. نبدأ بالمراجعة ثم الحفظ الجديد.','Assalamu alaikum. We start with revision, then new memorization.')}</div><div class="bubble"><small>${nm('sara')}</small>${t('وعليكم السلام ورحمة الله','Wa alaikum assalam')}</div>${S.msgs.map(m=>`<div class="bubble me">${esc(m)}</div>`).join('')}</div></div>`;
-const outside=()=>`<div class="appbar">${ic('back','flip')}<h2>${t('حلقة الفجر','Fajr circle')}</h2></div><div class="scroll"><div class="in"><div class="card"><strong>${t('الجلسة مباشرة الآن','The session is live')}</strong><p>${t('5 حاضرون · تدخل وميكروفونك مغلق','5 present · you enter with your microphone off')}</p>${B('join',t('دخول الحلقة','Enter the circle'))}</div><div class="card"><strong>${t('عن الحلقة','About the circle')}</strong><p style="margin-bottom:0">${t('تلاوة ومراجعة بعد الفجر','Recitation and revision after Fajr')}</p></div></div></div><div class="nav" aria-hidden="true"><span>${ic('home')}${t('الرئيسية','Home')}</span><span class="on">${ic('people')}${t('الحلقات','Circles')}</span><span>${ic('chat')}${t('المحادثات','Chats')}</span><span>${ic('me')}${t('حسابي','Profile')}</span></div>`;
+const outside=()=>`<div class="appbar">${ic('back','flip')}<h2>${t('حلقة الفجر','Fajr circle')}</h2></div><div class="scroll"><div class="in"><div class="card"><strong>${t('الجلسة مباشرة الآن','The session is live')}</strong><p>${t('6 حاضرون · تدخل وميكروفونك مغلق','6 present · you enter with your microphone off')}</p>${B('join',t('دخول الحلقة','Enter the circle'))}</div><div class="card"><strong>${t('عن الحلقة','About the circle')}</strong><p style="margin-bottom:0">${t('تلاوة ومراجعة بعد الفجر','Recitation and revision after Fajr')}</p></div></div></div><div class="nav" aria-hidden="true"><span>${ic('home')}${t('الرئيسية','Home')}</span><span class="on">${ic('people')}${t('الحلقات','Circles')}</span><span>${ic('chat')}${t('المحادثات','Chats')}</span><span>${ic('me')}${t('حسابي','Profile')}</span></div>`;
+
+function page(){const T=S.role==='teacher',m=S.moment,back=B('home',t('رجوع','Back'),'btn line');
+ const [i,a,b,c]={start:['people',t('لم تبدأ الجلسة بعد','The session has not started'),T?t('ميكروفونك يبقى مغلقًا حتى تفتحه.','Your microphone stays off until you turn it on.'):t('ستدخل عندما يبدأ المعلم الجلسة.','You can enter when the teacher starts it.'),T?B('join',t('بدء الجلسة','Start session')):''],
+ joining:['live',t('جارٍ دخول الحلقة...','Entering the circle...'),t('ميكروفونك مغلق.','Your microphone is off.'),''],
+ failed:['net',t('تعذر الاتصال','Could not connect'),t('تحقق من الإنترنت ثم حاول مرة أخرى.','Check your internet, then try again.'),B('join',t('إعادة المحاولة','Try again'))],
+ finished:['check',t('انتهت الجلسة','The session has ended'),T?t('يمكنك الآن مراجعة الحضور وتصحيحه.','You can now review and correct attendance.'):t('تجد تقييمك في صفحة تقدمك.','Your grade is on your progress page.'),T?B('attendance',t('مراجعة الحضور','Review attendance')):''],
+ removed:['me',t('تمت إزالتك من الجلسة','You were removed from the session'),t('تواصل مع معلم الحلقة لمعرفة السبب.','Contact the circle teacher to ask why.'),'']}[m];
+ return `<section class="page-state"><h2 tabindex="-1">${t('حلقة الفجر','Fajr circle')}</h2><span class="disc">${i==='live'?'<i class="spin"></i>':ic(i)}</span><div><strong>${a}</strong><p>${b}</p></div><div class="acts">${c}${back}</div></section>`}
 
 const phone=document.getElementById('phone');
-function render(){const root=document.documentElement;root.lang=S.lang;root.dir=S.lang==='ar'?'rtl':'ltr';root.dataset.theme=S.theme;phone.classList.toggle('big',S.size==='2');
+const HOME={endall:'leave',finish:'round',skipask:'skip'},opener=m=>HOME[m]||(m.startsWith('rm-')?'p-'+m.slice(3):m);let from=null;
+function render(refocus){const root=document.documentElement;root.lang=S.lang;root.dir=S.lang==='ar'?'rtl':'ltr';root.dataset.theme=S.theme;phone.classList.toggle('big',S.size==='2');phone.classList.toggle('side',S.view!=='turn');
  const f=document.activeElement?.dataset?.k,top=phone.querySelector('.scroll')?.scrollTop,v=phone.dataset.v,note=document.getElementById('gnote')?.value,vk=phase+S.view+S.grading;
- phone.innerHTML=phase==='out'?outside():head()+(S.view==='people'?people():S.view==='chat'?chat():`<div class="scroll">${notes()}${stage()}<div class="in">${S.role==='student'?mine():''}${S.grading?grading():list()}</div></div>`)+bar();
+ phone.innerHTML=phase==='out'?outside():phase==='page'?page():head()+(S.view==='people'?people():S.view==='chat'?chat():`<div class="scroll">${notes()}${stage()}<div class="in">${S.role==='student'?mine():''}${S.grading?grading():list()}</div></div>`)+bar();
  if(v===vk&&top)phone.querySelector('.scroll').scrollTop=top;phone.dataset.v=vk;if(note&&S.grading)document.getElementById('gnote').value=note;
- if(S.menu){const m=phone.querySelector('.menu');m?.scrollIntoView({block:'nearest'});m?.querySelector('button')?.focus({preventScroll:true})}else if(f)phone.querySelector(`[data-k="${f}"]`)?.focus({preventScroll:true});
+ if(S.menu){const m=phone.querySelector('.menu');m?.scrollIntoView({block:'nearest'});(m?.querySelector('[data-k=stay]')||m?.querySelector('button:not(:disabled)'))?.focus({preventScroll:true})}else if(f||refocus){const g=x=>x&&phone.querySelector(x),k=x=>x&&g(`[data-k="${x}"]:not(:disabled)`);
+  (k(f)||k({order:'ordered',ordered:'round'}[f])||k(from)||g('#gh')||g('.dock button:not(:disabled)')||g('.mine')||k('join')||g('h2[tabindex]')||g('button'))?.focus({preventScroll:true});from=null}
  S.enter=false;controls()}
 const X={title:()=>t('شاشة الحلقة المباشرة','The live circle screen'),intro:()=>t('تصور للاختيار، وليس التطبيق. جرّب الأزرار داخل الهاتف، وغيّر العرض من هنا.','A sample to choose from, not the app. Try the buttons in the phone and change the view here.'),opts:()=>t('خيارات العرض','View options'),role:()=>t('من يستخدمها','Person'),lang:()=>t('اللغة','Language'),theme:()=>t('المظهر','Theme'),size:()=>t('حجم الخط','Text size'),moment:()=>t('اللحظة','Moment'),event:()=>t('موقف خاص','Special case')};
 const O={role:()=>[['student',t('الطالب','Student')],['teacher',t('المعلم','Teacher')]],lang:()=>[['ar','العربية'],['en','English']],theme:()=>[['light',t('فاتح','Light')],['dark',t('داكن','Dark')]],size:()=>[['1',t('عادي','Normal')],['2',t('كبير جدًا','Very large')]],
-moment:()=>[['outside',t('قبل الدخول','Before entering')],['empty',t('لم تبدأ جولة','No round yet')],['waiting',t('الجولة بدأت','Round started')],['selected',t('جاء دور يوسف','Yousef is up')],['reciting',t('يوسف يتلو','Yousef is reciting')],['grade',t('تقييم يوسف (المعلم)','Grading Yousef (teacher)')],['after',t('بعد تلاوة يوسف','After Yousef recites')],['end',t('انتهت الجولة','Round finished')]],
-event:()=>[['none',t('بدون','None')],['skip',t('طالب يعتذر عن دوره (المعلم)','A student asks to skip (teacher)')],['speak',t('المعلم يطلب منك التحدث (الطالب)','Asked to speak (student)')],['net',t('انقطع الاتصال','Connection lost')],['call',t('مكالمة واردة','Incoming phone call')]]};
+moment:()=>[['outside',t('قبل الدخول','Before entering')],['empty',t('لم تبدأ جولة','No round yet')],['waiting',t('الجولة بدأت','Round started')],['selected',t('جاء دور يوسف','Yousef is up')],['reciting',t('يوسف يتلو','Yousef is reciting')],['grade',t('تقييم يوسف (المعلم)','Grading Yousef (teacher)')],['after',t('بعد تلاوة يوسف','After Yousef recites')],['end',t('انتهت الجولة','Round finished')],['start',t('قبل بدء الجلسة','Before the session starts')],['joining',t('أثناء الدخول','Joining')],['failed',t('تعذر الدخول','Joining failed')],['finished',t('انتهت الجلسة','Session ended')],['removed',t('تمت الإزالة','Removed')]],
+event:()=>[['none',t('بدون','None')],['skip',t('طالبان يعتذران (المعلم)','Two students ask to skip (teacher)')],['speak',t('المعلم يطلب منك التحدث (الطالب)','Asked to speak (student)')],['net',t('انقطع الاتصال','Connection lost')],['call',t('مكالمة واردة','Incoming phone call')],['muted',t('كتمك المعلم','Muted by the teacher')],['denied',t('الميكروفون غير مسموح به','Microphone not allowed')],['last',t('آخر مسؤول في الجلسة (المعلم)','Last one in charge (teacher)')]]};
 function controls(){document.querySelectorAll('[data-t]').forEach(e=>e.textContent=X[e.dataset.t]());for(const k in O)document.getElementById(k).innerHTML=O[k]().map(([v,l])=>`<option value="${v}" ${S[k]===v?'selected':''}>${l}</option>`).join('')}
-for(const k in O)document.getElementById(k).onchange=e=>{S[k]=e.target.value;S.menu=null;if(['role','moment','event'].includes(k)){if(k!=='event')S.view='turn';if(k==='role')S.mic=S.hand=false;seed()}render()};
+for(const k in O)document.getElementById(k).onchange=e=>{S[k]=e.target.value;S.menu=null;if(['role','moment','event'].includes(k)){if(k!=='event')S.view='turn';if(k==='role')S.mic=S.hand=false;seed()}render();if(k==='event'||k==='moment')say(phone.querySelector('.note,.mine,.page-state div')?.innerText||'')};
 
-const A={leave(){S.menu=['leave','endall'].includes(S.menu)?null:'leave'},stay(){S.menu=null},endall(){S.menu='endall'},out(){phase='out';S.moment='outside';S.event='none';S.menu=null;S.mic=S.hand=false;S.view='turn';say(t('غادرت الجلسة','You left the session'))},ended(){A.out();say(t('انتهت الجلسة','Session ended'))},join(){S.moment='waiting';S.event='none';seed();S.enter=true;say(t('دخلت الحلقة. ميكروفونك مغلق.','You entered the circle. Your microphone is off.'))},
-mic(){S.mic=!S.mic;if(S.mic&&['speak','call'].includes(S.event))S.event='none';say(S.mic?t('ميكروفونك مفتوح','Your microphone is on'):t('ميكروفونك مغلق','Your microphone is off'))},mic2(){A.mic()},fix(){S.event='none'},hand(){S.hand=!S.hand;S.menu=null;say(S.hand?t('يدك مرفوعة','Your hand is raised'):t('أنزلت يدك','Your hand is lowered'))},
+const A={leave(){S.menu=['leave','endall'].includes(S.menu)?null:'leave'},stay(){S.menu=null},endall(){S.menu='endall'},out(){phase='out';S.moment='outside';S.event='none';S.menu=null;S.mic=S.hand=false;S.view='turn';say(t('غادرت الجلسة','You left the session'))},ended(){S.menu=null;S.moment='finished';S.event='none';S.view='turn';S.hand=false;seed();say(t('انتهت الجلسة','The session has ended'))},home(){S.moment='outside';seed()},attendance(){say(t('تفتح شاشة مراجعة الحضور الحالية','Opens the existing attendance screen'))},settings(){say(t('تفتح إعدادات الهاتف','Opens the phone settings'))},join(){S.moment='waiting';S.event='none';seed();S.enter=true;say(t('دخلت الحلقة. ميكروفونك مغلق.','You entered the circle. Your microphone is off.'))},
+mic(){S.mic=!S.mic;if(S.mic&&['speak','call','muted','denied'].includes(S.event))S.event='none';say(S.mic?t('ميكروفونك مفتوح','Your microphone is on'):t('ميكروفونك مغلق','Your microphone is off'))},mic2(){A.mic()},fix(){if(net()){S.mic=false;say(t('عاد الاتصال. ميكروفونك مغلق.','Connected again. Your microphone is off.'))}S.event='none'},hand(){S.hand=!S.hand;S.menu=null;say(S.hand?t('يدك مرفوعة','Your hand is raised'):t('أنزلت يدك','Your hand is lowered'))},
 people(){S.view=S.view==='people'?'turn':'people'},chat(){S.view=S.view==='chat'?'turn':'chat'},turn(){S.view='turn'},more(){S.menu=S.menu==='more'?null:'more'},round(){S.menu=S.menu==='round'?null:'round'},
-muteall(){S.menu=null;say(t('تم كتم الجميع','Everyone is muted'))},lock(){S.locked=!S.locked;S.menu=null},prep(){S.menu=null;if(phase==='none'){S.moment='waiting';seed();prepared=false}else prepared=true;say(t('الجولة جاهزة','The round is ready'))},order(){S.order=true;S.menu=null},ordered(){S.order=false},policy(){S.menu=null},
-advance(){next().s='selected';say(t('الدور الآن: ','Turn: ')+nm(cur().k))},start(){cur().s='reciting'},skip(){cur().s='skipped'},finishturn(){S.grading=true;S.grade=null},nograde(){S.grading=false},save(){const c=cur();c.s='done';c.g=S.grade;S.grading=false;say(t('حُفظ التقييم','Grade saved'))},recited(){},
-finish(){S.menu=null;Q.forEach(e=>{if(pending(e))e.s='skipped'});S.grading=false;asker=null},nextround(){round++;prepared=false;Q.forEach(e=>{e.s='waiting';e.g=null});myAsk='none';say(t('بدأت الجولة ','Started round ')+round)},
-ask(){myAsk='pending';say(t('اعتذارك بانتظار رد المعلم','Waiting for the teacher'))},yes(){Q.find(e=>e.k===asker).s='out';asker=null;S.event='none'},no(){asker=null;S.event='none'},askspeak(){S.menu=null;say(t('تم إرسال الطلب','Request sent'))},remove(){S.menu=null}};
-phone.addEventListener('click',e=>{const b=e.target.closest('[data-k]');if(!b){if(S.menu&&!e.target.closest('.menu')){S.menu=null;render()}return}
- const k=b.dataset.k;if(k==='send')return;if(!b.closest('.menu')&&S.menu&&k!==S.menu&&k!=='leave')S.menu=null;
- if(/^g\d$/.test(k))S.grade=+k[1];else if(k.startsWith('p-'))S.menu=S.menu===k?null:k;else if(k.startsWith('mute-'))say(t('تم الكتم','Muted'));else if(/^(up|dn)-/.test(k)){const i=+k.slice(3),d=k[0]==='u'?-1:1;let j=i+d;while(Q[j]&&Q[j].s!=='waiting')j+=d;if(Q[j])[Q[i],Q[j]]=[Q[j],Q[i]]}else A[k]();render()});
+muteall(){S.menu=null;say(t('تم كتم الجميع','Everyone is muted'))},lock(){S.locked=!S.locked;S.menu=null;say(S.locked?t('الجلسة مقفلة','The session is locked'):t('الجلسة مفتوحة','The session is unlocked'))},prep(){S.menu=null;if(phase==='none'){S.moment='waiting';seed();prepared=false}else prepared=true;say(t('الجولة جاهزة','The round is ready'))},order(){S.order=true;S.menu=null},ordered(){S.order=false},policy(){S.menu=null},
+advance(){next().s='selected';say(t('الدور الآن: ','Turn: ')+nm(cur().k))},pass(){const c=cur(),n=next();c.s='waiting';n.s='selected';S.menu=null;say(t('الدور الآن: ','Turn: ')+nm(n.k))},start(){const c=cur();c.s='reciting';const had=askers.includes(c.k);askers=askers.filter(k=>k!==c.k);say(label(c)+': '+nm(c.k)+(had?t('. أُغلق طلب الاعتذار وبقي الدور.','. The skip request closed and the turn was kept.'):''))},skip(){if(cur().s==='reciting')S.menu='skipask';else A.doskip()},doskip(){const c=cur();c.s='skipped';askers=askers.filter(k=>k!==c.k);S.menu=null;say(label(c)+': '+nm(c.k))},finishturn(){S.grading=true;S.grade=null},nograde(){S.grading=false},save(){const c=cur();c.s='done';c.g=S.grade;S.grading=false;say(t('حُفظ التقييم','Grade saved'))},recited(){},
+finish(){S.menu='finish'},dofinish(){S.menu=null;Q.forEach(e=>{if(pending(e))e.s='skipped'});S.grading=false;askers=[];if(prepared)A.nextround();else say(t('انتهت الجولة','Round finished'))},nextround(){round++;prepared=false;Q.forEach(e=>{e.s='waiting';e.g=null});myAsk='none';say(t('بدأت الجولة ','Started round ')+round)},
+ask(){myAsk='pending';say(t('اعتذارك بانتظار موافقة المعلم','Waiting for the teacher'))},answer(k,yes){askers=askers.filter(x=>x!==k);const e=Q.find(x=>x.k===k);if(yes)e.s='out';say(yes?label(e)+': '+nm(k):t(`بقي دور ${nm(k)}`,`${nm(k)} keeps the turn`))},askspeak(){S.menu=null;say(t('تم إرسال الطلب','Request sent'))},dormv(){const k=S.menu.slice(3);gone.push(k);S.menu=null;say(t('تمت الإزالة: ','Removed: ')+nm(k))}};
+phone.addEventListener('click',e=>{const b=e.target.closest('[data-k]');if(!b){if(S.menu&&!e.target.closest('.menu')){from=opener(S.menu);S.menu=null;render(true)}return}
+ const k=b.dataset.k,was=S.menu;if(k==='send')return;if(!b.closest('.menu')&&S.menu&&k!==S.menu&&k!=='leave')S.menu=null;
+ if(/^g\d$/.test(k))S.grade=+k[1];else if(k.startsWith('p-'))S.menu=S.menu===k?null:k;else if(k.startsWith('rm-'))S.menu=k;else if(k.startsWith('yes-'))A.answer(k.slice(4),true);else if(k.startsWith('no-'))A.answer(k.slice(3),false);else if(k.startsWith('mute-'))say(t('تم الكتم','Muted'));else if(/^(up|dn)-/.test(k)){const i=+k.slice(3),d=k[0]==='u'?-1:1;let j=i+d;while(Q[j]&&Q[j].s!=='waiting')j+=d;if(Q[j])[Q[i],Q[j]]=[Q[j],Q[i]]}else A[k]();from=was?opener(was):null;render()});
 phone.addEventListener('submit',e=>{e.preventDefault();const v=document.getElementById('msg').value.trim();if(v){S.msgs.push(v);render();document.getElementById('msg').focus()}});
-addEventListener('keydown',e=>{if(e.key==='Escape'&&S.menu){const k=S.menu==='endall'?'leave':S.menu;S.menu=null;render();phone.querySelector(`[data-k="${k}"]`)?.focus()}});
+addEventListener('keydown',e=>{if(e.key==='Escape'&&S.menu){from=opener(S.menu);S.menu=null;render(true)}});
 document.getElementById('opts').open=innerWidth>820;seed();S.menu=q.get('menu');S.mic=!!q.get('mic');S.locked=!!q.get('locked');render();
 </script>
 <style>

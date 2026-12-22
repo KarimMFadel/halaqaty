@@ -462,6 +462,7 @@ func (r *Router) registerRoutes() {
 			r.mux.Handle(routeSessionQueueGet, r.requireWithUserLimit(http.HandlerFunc(queueHandler.GetQueue)))
 			r.mux.Handle(routeSessionQueueRoundsCreate, r.requireWithUserLimit(http.HandlerFunc(queueHandler.CreateRound)))
 			r.mux.Handle(routeSessionQueueReset, r.requireWithUserLimit(http.HandlerFunc(queueHandler.ResetQueue)))
+			r.mux.Handle(routeSessionQueueRoundFinish, r.requireWithUserLimit(http.HandlerFunc(queueHandler.FinishRound)))
 			r.mux.Handle(routeSessionQueueAdvance, r.requireWithUserLimit(http.HandlerFunc(queueHandler.Advance)))
 			r.mux.Handle(routeSessionQueueOrder, r.requireWithUserLimit(http.HandlerFunc(queueHandler.Reorder)))
 			r.mux.Handle(routeSessionQueueEntryMove, r.requireWithUserLimit(http.HandlerFunc(queueHandler.MoveEntry)))

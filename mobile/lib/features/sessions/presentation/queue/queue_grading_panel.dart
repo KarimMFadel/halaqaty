@@ -13,6 +13,8 @@ class QueueGradingPanel extends StatefulWidget {
     required this.lifecycle,
     required this.onComplete,
     required this.onCorrect,
+    this.onBack,
+    this.enabled = true,
   });
 
   final QueueEntry entry;
@@ -26,6 +28,12 @@ class QueueGradingPanel extends StatefulWidget {
   final void Function(
       String? grade, String? notes, RecitationRange? recitedRange) onComplete;
   final void Function(String? grade, String? notes, bool clearNotes) onCorrect;
+
+  /// Back from grading in place, without finishing the turn.
+  final VoidCallback? onBack;
+
+  /// False while the queue cannot accept the grade, such as reconnecting.
+  final bool enabled;
 
   @override
   State<QueueGradingPanel> createState() => _QueueGradingPanelState();
@@ -105,31 +113,49 @@ class _QueueGradingPanelState extends State<QueueGradingPanel> {
         TextField(
           controller: _notes,
           maxLength: 500,
+          minLines: 1,
+          maxLines: 4,
+          keyboardType: TextInputType.multiline,
           onChanged: (_) => setState(() {}),
           decoration: InputDecoration(labelText: labels.notes),
         ),
-        Align(
-          alignment: rtl ? Alignment.centerLeft : Alignment.centerRight,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-            child: FilledButton(
-              onPressed: canSave
-                  ? () {
-                      final note = _notes.text.isEmpty ? null : _notes.text;
-                      if (_completion) {
-                        widget.onComplete(_grade, note,
-                            _recited == widget.assignedRange ? null : _recited);
-                      } else {
-                        final clearNotes = note == null &&
-                            (widget.entry.gradeNotes?.isNotEmpty ?? false);
-                        widget.onCorrect(_grade, note, clearNotes);
-                      }
-                    }
-                  : null,
-              child: Text(saveLabel),
-            ),
-          ),
-        ),
+        Wrap(
+            alignment: WrapAlignment.end,
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              if (widget.onBack case final onBack?)
+                OutlinedButton(
+                  key: const Key('queueGradingBack'),
+                  style:
+                      OutlinedButton.styleFrom(minimumSize: const Size(48, 48)),
+                  onPressed: onBack,
+                  child: Text(labels.back),
+                ),
+              ConstrainedBox(
+                constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                child: FilledButton(
+                  onPressed: canSave && widget.enabled
+                      ? () {
+                          final note = _notes.text.isEmpty ? null : _notes.text;
+                          if (_completion) {
+                            widget.onComplete(
+                                _grade,
+                                note,
+                                _recited == widget.assignedRange
+                                    ? null
+                                    : _recited);
+                          } else {
+                            final clearNotes = note == null &&
+                                (widget.entry.gradeNotes?.isNotEmpty ?? false);
+                            widget.onCorrect(_grade, note, clearNotes);
+                          }
+                        }
+                      : null,
+                  child: Text(saveLabel),
+                ),
+              ),
+            ]),
       ],
     );
   }
@@ -200,6 +226,7 @@ class _Labels {
       rtl ? 'ملاحظة المعلم الحالية' : 'Current teacher note';
   String get saveCompletion => rtl ? 'حفظ التقييم' : 'Save grade';
   String get saveCorrection => rtl ? 'حفظ التصحيح' : 'Save correction';
+  String get back => rtl ? 'رجوع' : 'Back';
   String get finalized => 'Round finalized; grading is read-only';
 
   String grade(String value) => SessionUiLabels.gradeLabel(value, rtl);

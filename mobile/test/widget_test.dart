@@ -618,7 +618,7 @@ void main() {
     });
   }
 
-  testWidgets('a grade push stays in a live room, and opens once it is left',
+  testWidgets('a grade push in a live room asks first, and opens once left',
       (tester) async {
     const id = '11111111-1111-1111-1111-111111111111';
     final taps = StreamController<RemoteMessage>.broadcast();
@@ -656,11 +656,11 @@ void main() {
                   realtime: realtime)),
         ]);
     await tester.pumpAndSettle();
-    unawaited(Navigator.of(tester.element(find.byType(HomeScreen))).push(
-        MaterialPageRoute<void>(
-            builder: (_) =>
-                const SessionRoomScreen(sessionId: roomSessionId))));
+    unawaited(openSessionRoom(tester.element(find.byType(HomeScreen)),
+        const SessionRoomScreen(sessionId: roomSessionId)));
     await tester.pumpAndSettle();
+    expect(find.byType(NavigationBar).hitTestable(), findsNothing,
+        reason: 'the room covers the main bar');
     await tester.tap(find.byKey(const Key('sessionRoomPrimaryAction')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('sessionRoomMicrophone')));
@@ -668,7 +668,9 @@ void main() {
 
     taps.add(const RemoteMessage(data: {'notification_id': id}));
     await tester.pumpAndSettle();
-    expect(history.calls, [id], reason: 'the notice is still marked read');
+    expect(history.calls, [id], reason: 'the notice is marked read first');
+    await tester.tap(find.byKey(const Key('leaveQuestionStay')));
+    await tester.pumpAndSettle();
     expect(fcm.state.pendingOpen, isNull);
     expect(find.byType(RecitationDetailScreen), findsNothing);
     expect(media.microphoneEnabled.value, isTrue,
@@ -677,12 +679,17 @@ void main() {
     await tester.pump();
     expect(find.byKey(const Key('speakRequestBanner')).hitTestable(), findsOne);
 
-    await tester.binding.handlePopRoute();
-    await tester.pumpAndSettle();
-    expect(media.isConnected, isFalse);
     taps.add(const RemoteMessage(data: {'notification_id': id}));
     await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('leaveQuestionLeave')));
+    await tester.pumpAndSettle();
+    expect(media.isConnected, isFalse);
+    expect(find.byType(SessionRoomScreen), findsNothing);
     expect(find.byType(RecitationDetailScreen), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.byType(HomeScreen), findsOneWidget,
+        reason: 'no closed room is left underneath');
   });
 
   testWidgets('progress screens open from Home and Profile, and Back returns',

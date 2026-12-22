@@ -33,6 +33,7 @@ const (
 	EventQueueOptOutDeclined  = "queue.opt_out_declined"
 	EventQueueGradeSubmitted  = "queue.grade_submitted"
 	EventQueueRoundFinalized  = "queue.round_finalized"
+	EventQueueRoundPrepared   = "queue.round_prepared"
 )
 
 // ConnectionIdentity identifies one authenticated realtime connection to an

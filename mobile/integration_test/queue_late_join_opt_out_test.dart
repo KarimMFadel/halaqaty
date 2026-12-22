@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'dart:async';
 import 'dart:io';
 
@@ -19,6 +20,7 @@ import 'package:integration_test/integration_test.dart';
 
 import 'helpers/disposable_accounts.dart';
 import '../test/helpers/halaqaty_test_app.dart';
+import '../test/helpers/fake_room_chat.dart';
 
 const _poll = Duration(milliseconds: 100);
 
@@ -350,15 +352,27 @@ void main() {
       expect(find.text('تم اعتماد الاعتذار'), findsOneWidget);
 
       // ── Auto-approve: fresh round, opt-out approved immediately ───────────
-      // Reset creates a new active round; the student gets a new waiting entry.
-      final resetState = await queue.reset(
+      // A new round is prepared and the running one finished, which starts
+      // it; the student gets a new waiting entry.
+      await queue.prepareRound(
         token: teacher.token,
         sessionId: teacher.sessionId,
         liveSessionId: liveSessionId,
         roundType: 'revision',
         range: (surahId: 1, fromAyah: 1, toSurahId: 1, toAyah: 7),
         gradingRequired: false,
-        expectedVersion: studentQueue.state.queue!.version,
+      );
+      final running = await queue.getQueue(
+        token: teacher.token,
+        sessionId: teacher.sessionId,
+        liveSessionId: liveSessionId,
+      );
+      final resetState = await queue.finishRound(
+        token: teacher.token,
+        sessionId: teacher.sessionId,
+        liveSessionId: liveSessionId,
+        roundId: running.roundId,
+        expectedVersion: running.version,
       );
       // Reset is setup for the auto-approve case. Queue versions are scoped to
       // a round, so replace the completed round with the authoritative new
@@ -488,6 +502,7 @@ Widget _studentApp({
 
   return ProviderScope(
     overrides: [
+      ...fakeRoomChatOverrides(),
       dioProvider.overrideWithValue(dio),
       sessionRoomControllerProvider(liveSessionId).overrideWith((_) => room),
       queueControllerProvider(liveSessionId).overrideWith((_) => queue),
@@ -505,6 +520,11 @@ Widget _studentApp({
 }
 
 class _NoopMediaSession implements MediaSession {
+  @override
+  ValueListenable<int> get participantChanges => ValueNotifier(0);
+
+  @override
+  bool get wasRemoved => false;
   @override
   final ValueNotifier<bool> microphoneEnabled = ValueNotifier(false);
 

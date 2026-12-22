@@ -455,8 +455,8 @@ class _StudentPanelLabels {
   String get reconnecting =>
       rtl ? 'جارٍ إعادة الاتصال بقائمة التلاوة...' : 'Reconnecting to queue...';
   String get emptyGuidance => rtl
-      ? 'لم تبدأ جولة التلاوة بعد؛ سيظهر دورك هنا'
-      : 'No recitation round yet; your turn will appear here';
+      ? 'سيظهر دورك عندما يُعدّ المعلم جولة'
+      : 'Your turn will appear when the teacher prepares a round';
 
   String yourPosition(int position) =>
       rtl ? 'موضعك: $position' : 'Your position: $position';

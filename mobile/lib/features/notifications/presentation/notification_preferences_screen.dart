@@ -154,10 +154,7 @@ class _NotificationPreferencesScreenState
 
   List<Widget> _types(
       List<NotificationTypePreference> types, bool isSaving, bool rtl) {
-    final byType = {
-      for (final type in types)
-        if (!unsentNotificationTypes.contains(type.type)) type.type: type,
-    };
+    final byType = {for (final type in types) type.type: type};
     String text(NotificationLabel label) => rtl ? label.$1 : label.$2;
     final rows = <Widget>[];
     for (final (title, labels) in notificationSettingGroups) {

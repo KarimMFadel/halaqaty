@@ -206,18 +206,33 @@ void main() {
       cancel: true,
       idempotencyKey: 't037-cancel-occurrence-$runId',
     );
-    await dio.patch<Map<String, dynamic>>(
-      '/sessions/${oneOff.sessionId}/planned-details',
-      data: {
-        'expected_version': oneOff.version,
-        'cancelled': true,
-        'confirm_overlaps': false,
-      },
-      options: Options(headers: {
-        'Authorization': 'Bearer ${teacher.token}',
-        'X-Halaqaty-Session-ID': teacher.sessionId,
-        'Idempotency-Key': 't037-cancel-one-off-$runId',
-      }),
+    // T070: the calendar edits, then cancels, the unstarted one-off.
+    final edited = await calendar.changeOneOff(
+      token: teacher.token,
+      sessionId: teacher.sessionId,
+      plannedSessionId: oneOff.sessionId!,
+      expectedVersion: oneOff.version!,
+      idempotencyKey: 't037-edit-one-off-$runId',
+      plan: SchedulePlanInput(
+        mode: 'one_off',
+        anchorLocalDate: dayAfter,
+        localStartTime: '16:00',
+        localEndTime: '17:00',
+        durationMinutes: 60,
+        timezone: planZone,
+        title: 'T037 One Off Moved',
+      ),
+    );
+    expect(edited.title, 'T037 One Off Moved');
+    expect(edited.version, greaterThan(oneOff.version!));
+    expect(edited.endsAt.difference(edited.startsAt).inMinutes, 60);
+    await calendar.changeOneOff(
+      token: teacher.token,
+      sessionId: teacher.sessionId,
+      plannedSessionId: oneOff.sessionId!,
+      expectedVersion: edited.version!,
+      idempotencyKey: 't037-cancel-one-off-$runId',
+      cancelled: true,
     );
 
     final afterLifecycle = await calendar.getMonth(

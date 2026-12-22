@@ -530,6 +530,21 @@ _Requests _scheduleRequests(RecordingDio dio) {
         plan: plan('one_off'),
         idempotencyKey: _key,
         confirmedWarningIDs: ['warning']),
+    () => calendar.changeOneOff(
+        token: _token,
+        sessionId: _session,
+        plannedSessionId: _otherId,
+        expectedVersion: 1,
+        idempotencyKey: _key,
+        plan: plan('one_off'),
+        confirmedWarningIDs: ['warning']),
+    () => calendar.changeOneOff(
+        token: _token,
+        sessionId: _session,
+        plannedSessionId: _otherId,
+        expectedVersion: 1,
+        idempotencyKey: _key,
+        cancelled: true),
   ];
 }
 

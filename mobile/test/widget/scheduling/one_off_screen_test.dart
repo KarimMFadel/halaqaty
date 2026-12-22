@@ -1,6 +1,9 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:halaqaty_mobile/features/scheduling/application/calendar_controller.dart';
+import 'package:halaqaty_mobile/features/scheduling/data/calendar_api_client.dart';
 import 'package:halaqaty_mobile/features/scheduling/presentation/one_off_screen.dart';
 
 import '../../helpers/floating_menu.dart';
@@ -47,6 +50,60 @@ void main() {
     // 18:00 has passed in Riyadh, where it is 20:00.
     expect(find.text('Start time must be now or later'), findsOneWidget);
   });
+
+  for (final rtl in [false, true]) {
+    testWidgets('an edit of a changed or started session says so, rtl: $rtl',
+        (tester) async {
+      final dio = Dio(BaseOptions(baseUrl: 'http://localhost'))
+        ..interceptors.add(InterceptorsWrapper(
+          onRequest: (options, handler) => handler.reject(DioException(
+              requestOptions: options,
+              response: Response<Map<String, dynamic>>(
+                  requestOptions: options,
+                  statusCode: 409,
+                  data: {
+                    'error': {'code': 'conflict'}
+                  }))),
+        ));
+      await tester.pumpWidget(ProviderScope(
+        overrides: [
+          oneOffControllerProvider.overrideWith((ref, circleId) =>
+              OneOffController(CalendarApiClient(dio),
+                  () async => (token: 't', sessionId: 's'), circleId)),
+        ],
+        child: MaterialApp(
+          home: Directionality(
+            textDirection: rtl ? TextDirection.rtl : TextDirection.ltr,
+            child: OneOffScreen.edit(
+              editing: CalendarItem(
+                occurrenceKey: 'one-1',
+                sessionId: 'one-1',
+                version: 3,
+                viewerRole: 'teacher',
+                circleId: 'circle-1',
+                circleName: 'Tajweed Circle',
+                title: 'One lesson',
+                startsAt: DateTime.utc(2026, 10, 7, 15),
+                endsAt: DateTime.utc(2026, 10, 7, 16),
+                planningTimezone: 'UTC',
+                state: 'scheduled',
+              ),
+              now: () => DateTime.utc(2026, 10, 6, 17),
+            ),
+          ),
+        ),
+      ));
+      await tester.tap(find.byKey(const Key('oneOffSave')));
+      await tester.pumpAndSettle();
+
+      expect(
+          find.text(rtl
+              ? 'تغيرت الجلسة أو بدأت. ارجع إلى التقويم وحاول مرة أخرى.'
+              : 'The session changed or has started. Go back to the calendar and try again.'),
+          findsOneWidget);
+      expect(find.byType(OneOffScreen), findsOneWidget);
+    });
+  }
 }
 
 Widget _screen({required DateTime now}) => ProviderScope(

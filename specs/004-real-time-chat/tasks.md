@@ -299,4 +299,4 @@ Karim decided on 2026-12-19 that an archived circle gets no live updates and no 
 
 ## Follow-up: plan-vs-code gaps (audit 2026-12-22)
 
-- [ ] T098 (senior-golang-developer) Send `media_type` and `media_size` on every message with an attachment, as `docs/contracts/openapi.yaml` documents (`backend/internal/chat/`). Check `deleted_at` the same way: send it on a deleted message or remove it from the contract. Write the failing contract test first. No mobile change. (audit G-25)
+- [X] T098 (senior-golang-developer) Send `media_type` and `media_size` on every message with an attachment, as `docs/contracts/openapi.yaml` documents (`backend/internal/chat/`). Check `deleted_at` the same way: send it on a deleted message or remove it from the contract. Write the failing contract test first. No mobile change. (audit G-25)

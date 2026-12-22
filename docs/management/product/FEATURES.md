@@ -140,14 +140,14 @@ retention review task T078 remains open in the [F-002 task record](../../../spec
 
 #### Acceptance Criteria
 
-- Create circle: name (required, max 100 chars), description (optional, max 500 chars), circle rules (optional, max 1000 chars), max capacity (at most **30 students**; approved 2026-12-20, code still uses default 50 and max 200)
+- Create circle: name (required, max 100 chars), description (optional, max 500 chars), circle rules (optional, max 1000 chars), max capacity (at most **30 students**, default 30; approved 2026-12-20, built in F-002 T094)
 - Auto-generate a unique invite code on creation: `HLQ-` followed by 12 characters
 - Shareable deep link: `halaqaty.app/join/{code}`
 - In an active circle, teachers and supervisors can invite a person as teacher or student; students can invite a person as student only
 - The selected role is bound to the invitation and cannot be changed during acceptance
 - Invite code can be regenerated (old code invalidated) by teacher
-- A user can be in up to **10 circles** (approved 2026-12-20; code still uses 5)
-- Every member can leave a circle; the last teacher first needs an accepted replacement teacher, or archives the circle; history is kept (OQ-067; not built yet)
+- A user can be in up to **10 circles** (approved 2026-12-20, built in F-002 T093)
+- Every member can leave a circle; the owner first transfers the circle to a teacher or supervisor of that circle who accepts, or archives it, and leaving never moves ownership; history is kept (OQ-067, OQ-006; built in F-002 T095; the app offers the transfer in the account-closure screens)
 - Teacher or supervisor can assign the Supervisor role to another circle member at any time (before session, during session, after session)
 - A teacher or another supervisor can revoke the Supervisor role at any time
 - Circle privacy: **Public** (discoverable in explore/search) vs **Private** (invite-only)

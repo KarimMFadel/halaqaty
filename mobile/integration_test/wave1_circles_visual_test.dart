@@ -12,6 +12,7 @@ import 'package:halaqaty_mobile/features/circles/presentation/circle_detail_scre
 import 'package:halaqaty_mobile/features/circles/presentation/circle_discovery_screen.dart';
 import 'package:halaqaty_mobile/features/circles/presentation/circle_join_screen.dart';
 import 'package:halaqaty_mobile/features/circles/presentation/create_circle_screen.dart';
+import 'package:halaqaty_mobile/features/circles/presentation/edit_circle_screen.dart';
 import 'package:halaqaty_mobile/features/sessions/application/circle_sessions_controller.dart';
 import 'package:halaqaty_mobile/features/sessions/data/session_api_client.dart';
 
@@ -42,7 +43,7 @@ class _Wave1CircleApi extends CircleApiClient {
         name: locale.languageCode == 'ar' ? 'حلقة النور' : 'Light Circle',
         description:
             locale.languageCode == 'ar' ? 'حفظ القرآن' : 'Quran memorization',
-        maxCapacity: 50,
+        maxCapacity: 30,
         genderRestriction: 'female',
         language: locale.languageCode,
         createdAt: DateTime.utc(2026, 1, 1),
@@ -298,6 +299,20 @@ void main() {
             ),
           ],
           find.byKey(const Key('createCircleNameField')),
+        );
+
+        await capture(
+          tester,
+          'edit_form',
+          EditCircleScreen(circle: _Wave1CircleApi.detail(locale)),
+          locale,
+          brightness,
+          [
+            circleCredentialsProvider.overrideWith(
+              (_) => Future.value((token: 'visual-token', sessionId: 'visual')),
+            ),
+          ],
+          find.byKey(const Key('editCircleSaveButton')),
         );
 
         await capture(

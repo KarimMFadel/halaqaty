@@ -453,10 +453,10 @@ Cross-Cutting: Offline Behavior
 ### S-05 — Leave a Circle
 
 1. Any member: Circle → "Leave circle" → confirmation.
-2. The last teacher cannot leave yet: they invite a replacement teacher and wait for acceptance (T-06), or archive the circle (T-19).
+2. The circle's owner cannot leave yet: they transfer the circle to a current teacher or supervisor who accepts, or archive it (T-19). Nothing is transferred automatically, and nobody can demote or remove the owner (OQ-006). The app offers the transfer in the account-closure screens (T-22).
 3. Recitation and attendance history is kept; the member keeps read-only access to their own (S-02).
 
-**Decision from MVP Register:** OQ-067.
+**Decision from MVP Register:** OQ-067, OQ-006.
 
 ---
 

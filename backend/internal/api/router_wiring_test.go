@@ -230,6 +230,7 @@ func TestRegisterRoutes_EveryProtectedRouteRejectsUnauthenticatedRequests(t *tes
 		{http.MethodPut, "/api/v1/circles/" + wiringCircleID + "/members/" + wiringOtherUserID + "/role"},
 		{http.MethodDelete, "/api/v1/circles/" + wiringCircleID + "/members/" + wiringOtherUserID},
 		{http.MethodPost, "/api/v1/circles/" + wiringCircleID + "/invite-code/refresh"},
+		{http.MethodPost, "/api/v1/circles/" + wiringCircleID + "/leave"},
 		{http.MethodDelete, "/api/v1/circles/" + wiringCircleID},
 		{http.MethodGet, "/api/v1/users/search"},
 		{http.MethodPost, "/api/v1/circles/" + wiringCircleID + "/sessions"},

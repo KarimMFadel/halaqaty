@@ -135,7 +135,7 @@ _Requests _accountRequests(RecordingDio dio) {
             preferredLanguage: 'en',
             timezone: 'Africa/Cairo',
             phone: '+201000000000',
-            birthYear: 2001)),
+            birthDate: '2001-04-17')),
     for (final kind in AccountClosureKind.values)
       () => profile.closeAccount(kind,
           firebaseIdToken: _token,

@@ -8,7 +8,7 @@ import 'package:halaqaty_mobile/features/auth/presentation/auth_screens.dart';
 import 'package:halaqaty_mobile/features/profile/application/profile_controller.dart';
 import 'package:halaqaty_mobile/features/profile/data/profile_api_client.dart';
 import 'package:halaqaty_mobile/features/profile/presentation/account_closure_screen.dart';
-import 'package:halaqaty_mobile/features/profile/presentation/birth_year_field.dart';
+import 'package:halaqaty_mobile/features/profile/presentation/birth_date_field.dart';
 import 'package:halaqaty_mobile/features/profile/presentation/data_sources_screen.dart';
 import 'package:halaqaty_mobile/features/progress/presentation/former_circles_screen.dart';
 import 'package:halaqaty_mobile/features/progress/presentation/progress_routes.dart';
@@ -26,8 +26,8 @@ enum _LanguageSave { idle, saving, saved, failed }
 /// Approved future-intended settings (appearance, privacy, support) stay
 /// visible but invoke only the shared under-implementation
 /// notice (FR-032/FR-033). The first save completes sign-up and needs the
-/// birth year (OQ-069); there is no picture, only the first letter of the
-/// name (T157).
+/// date of birth, checked to the day; only its year is kept (OQ-069). There
+/// is no picture, only the first letter of the name (T157).
 class ProfileScreen extends ConsumerStatefulWidget {
   const ProfileScreen({super.key, this.onSaved});
 
@@ -43,7 +43,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   final _displayNameController = TextEditingController();
   final _bioController = TextEditingController();
   final _countryController = TextEditingController();
-  final _birthYearController = TextEditingController();
+  final _birthDate = BirthDateInput();
   final _phoneController = TextEditingController();
 
   String _timezone = 'UTC';
@@ -51,6 +51,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   _LanguageSave _languageSave = _LanguageSave.idle;
   bool _didSeedFromProfile = false;
   bool _saveSucceeded = false;
+
+  /// The typed date is under 13, found here before any request.
+  bool _isBelowMinimumAgeHere = false;
 
   @override
   void initState() {
@@ -65,7 +68,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     _displayNameController.dispose();
     _bioController.dispose();
     _countryController.dispose();
-    _birthYearController.dispose();
+    _birthDate.dispose();
     _phoneController.dispose();
     super.dispose();
   }
@@ -256,10 +259,11 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                             },
                           ),
                           const SizedBox(height: 16),
-                          BirthYearField(
-                            key: const Key('profileBirthYearField'),
-                            controller: _birthYearController,
-                            errorText: state.fieldErrors['birth_year'],
+                          BirthDateField(
+                            key: const Key('profileBirthDateField'),
+                            input: _birthDate,
+                            savedYear: profile?.birthYear,
+                            errorText: state.fieldErrors['birth_date'],
                           ),
                           const SizedBox(height: 16),
                           TextFormField(
@@ -357,7 +361,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                   )
                                 : Text(isRtl ? 'حفظ' : 'Save'),
                           ),
-                          if (state.isBelowMinimumAge) ...[
+                          if (state.isBelowMinimumAge ||
+                              _isBelowMinimumAgeHere) ...[
                             const SizedBox(height: 12),
                             _MinimumAgeNotice(
                               message: isRtl
@@ -434,7 +439,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     _displayNameController.text = profile.displayName;
     _bioController.text = profile.bio ?? '';
     _countryController.text = profile.country ?? '';
-    _birthYearController.text = profile.birthYear?.toString() ?? '';
     _phoneController.text = profile.phone ?? '';
     _timezone = profile.timezone;
     _selectedLanguage = profile.preferredLanguage;
@@ -477,6 +481,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     setState(() {
       _saveSucceeded = false;
       _languageSave = _LanguageSave.idle;
+      _isBelowMinimumAgeHere = false;
     });
     final invalidFields = _formKey.currentState!.validateGranularly();
     if (invalidFields.isNotEmpty) {
@@ -490,6 +495,13 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       );
       return;
     }
+    // The same day rule as the server, so the gentle message shows before
+    // any request; the server still decides (OQ-069).
+    final birthDate = _birthDate.date;
+    if (birthDate != null && isBelowMinimumAge(birthDate)) {
+      setState(() => _isBelowMinimumAgeHere = true);
+      return;
+    }
 
     final success =
         await ref.read(profileControllerProvider.notifier).updateProfile(
@@ -501,7 +513,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 preferredLanguage: _selectedLanguage,
                 timezone: _timezone,
                 phone: _phoneController.text.trim(),
-                birthYear: int.parse(_birthYearController.text),
+                birthDate: birthDate == null ? null : birthDateToIso(birthDate),
               ),
             );
 

@@ -103,7 +103,8 @@ class _StubProfileNotifier extends StateNotifier<ProfileState>
         country: request.country,
         preferredLanguage: request.preferredLanguage ?? 'ar',
         timezone: request.timezone ?? 'UTC',
-        birthYear: request.birthYear,
+        birthYear: int.tryParse(request.birthDate?.split('-').first ?? '') ??
+            birthYear,
         phone: request.phone,
         createdAt: DateTime.parse('2026-01-01T00:00:00Z'),
       ),
@@ -204,6 +205,27 @@ Widget _buildLocalizedScreen(
     ),
   );
 }
+
+Widget _buildDirectedScreen(
+  _StubProfileNotifier stub,
+  TextDirection direction, {
+  VoidCallback? onSaved,
+}) =>
+    ProviderScope(
+      overrides: [
+        profileControllerProvider.overrideWith((_) => stub),
+        authControllerProvider.overrideWith((_) => StubAuthNotifier(
+                initialState: const AuthState(
+              status: AuthStatus.authenticated,
+              sessionId: 'session-1',
+            ))),
+      ],
+      child: HalaqatyTestApp(
+        builder: (context, child) =>
+            Directionality(textDirection: direction, child: child!),
+        home: ProfileScreen(onSaved: onSaved),
+      ),
+    );
 
 TextField _field(WidgetTester tester, Key key) => tester.widget<TextField>(
       find.descendant(of: find.byKey(key), matching: find.byType(TextField)),
@@ -436,8 +458,18 @@ void main() {
     });
   });
 
-  group('birth year (T150)', () {
-    Finder birthYear() => find.byKey(const Key('profileBirthYearField'));
+  group('date of birth (T150)', () {
+    Finder day() => find.byKey(const Key('profileBirthDayField'));
+    Finder month() => find.byKey(const Key('profileBirthMonthField'));
+    Finder year() => find.byKey(const Key('profileBirthYearField'));
+
+    Future<void> enterDate(
+        WidgetTester tester, String d, String m, String y) async {
+      await tester.ensureVisible(year());
+      await tester.enterText(day(), d);
+      await tester.enterText(month(), m);
+      await tester.enterText(year(), y);
+    }
 
     Future<void> save(WidgetTester tester) async {
       await tester.ensureVisible(find.byKey(const Key('profileSaveButton')));
@@ -445,21 +477,26 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    testWidgets('is seeded from the profile and saved with it', (tester) async {
+    testWidgets('a saved account sees its year and may leave the date empty',
+        (tester) async {
       final stub = _StubProfileNotifier(birthYear: 1998);
       await tester.pumpWidget(_buildScreen(stub));
       await tester.pump();
 
-      final field = _field(tester, const Key('profileBirthYearField'));
-      expect(field.controller?.text, '1998');
-      expect(field.keyboardType, TextInputType.number);
+      expect(
+          _field(tester, const Key('profileBirthYearField')).controller?.text,
+          isEmpty);
+      expect(_field(tester, const Key('profileBirthDayField')).keyboardType,
+          TextInputType.number);
+      expect(find.textContaining('1998'), findsOneWidget);
       await save(tester);
 
-      expect(stub.lastRequest?.birthYear, 1998);
+      expect(stub.updateCalled, isTrue);
+      expect(stub.lastRequest?.birthDate, isNull);
       expect(stub.lastRequest?.toJson().containsKey('avatar_url'), isFalse);
     });
 
-    testWidgets('a profile that never completed must give a year',
+    testWidgets('a profile that never completed must give a real date',
         (tester) async {
       final stub = _StubProfileNotifier(birthYear: null);
       await tester.pumpWidget(_buildScreen(stub));
@@ -467,33 +504,42 @@ void main() {
 
       await save(tester);
 
-      expect(find.text('Year of birth is required'), findsOneWidget);
+      expect(find.text('Date of birth is required'), findsOneWidget);
       expect(stub.updateCalled, isFalse);
 
-      await tester.enterText(birthYear(), '1899');
+      await enterDate(tester, '30', '2', '2001');
       await save(tester);
 
-      expect(find.text('Enter a year from 1900 to ${DateTime.now().year}'),
-          findsOneWidget);
+      expect(find.text('Enter a real date from 1900 to today'), findsOneWidget);
+      expect(stub.updateCalled, isFalse);
+
+      await enterDate(tester, '1', '1', '1899');
+      await save(tester);
+
+      expect(find.text('Enter a real date from 1900 to today'), findsOneWidget);
       expect(stub.updateCalled, isFalse);
     });
 
-    testWidgets('a year typed in Arabic digits is saved', (tester) async {
+    testWidgets('a date typed in Arabic digits is saved as YYYY-MM-DD',
+        (tester) async {
       final stub = _StubProfileNotifier(birthYear: null);
       await tester.pumpWidget(_buildLocalizedScreen(stub));
       await tester.pump();
 
       expect(find.text('سنة الميلاد'), findsOneWidget);
-      await tester.enterText(birthYear(), '٢٠٠٥');
+      expect(find.text('يوم الميلاد'), findsOneWidget);
+      expect(find.text('شهر الميلاد'), findsOneWidget);
+      await enterDate(tester, '٥', '٤', '٢٠٠٥');
       await save(tester);
 
-      expect(stub.lastRequest?.birthYear, 2005);
+      expect(stub.lastRequest?.birthDate, '2005-04-05');
     });
 
-    testWidgets('a server field error shows on the field', (tester) async {
-      const message = 'birth_year must be a year from 1900 to the current year';
+    testWidgets('a server field error shows under the date', (tester) async {
+      const message =
+          'birth_date must be a past date in YYYY-MM-DD form from 1900 on';
       final stub = _StubProfileNotifier(
-        serverFieldErrors: const {'birth_year': message},
+        serverFieldErrors: const {'birth_date': message},
       );
       await tester.pumpWidget(_buildScreen(stub));
       await tester.pump();
@@ -508,30 +554,21 @@ void main() {
       (TextDirection.rtl, 'حلقاتي حاليًا لمن عمره 13 سنة فأكثر'),
     ]) {
       testWidgets(
-          'under 13 shows the gentle message and does not continue '
+          'under 13 shows the gentle message before any request '
           '(${direction.name})', (tester) async {
         var saved = false;
-        final stub = _StubProfileNotifier(belowMinimumAge: true);
-        await tester.pumpWidget(ProviderScope(
-          overrides: [
-            profileControllerProvider.overrideWith((_) => stub),
-            authControllerProvider.overrideWith((_) => StubAuthNotifier(
-                    initialState: const AuthState(
-                  status: AuthStatus.authenticated,
-                  sessionId: 'session-1',
-                ))),
-          ],
-          child: HalaqatyTestApp(
-            builder: (context, child) =>
-                Directionality(textDirection: direction, child: child!),
-            home: ProfileScreen(onSaved: () => saved = true),
-          ),
-        ));
+        final stub = _StubProfileNotifier(birthYear: null);
+        await tester.pumpWidget(
+            _buildDirectedScreen(stub, direction, onSaved: () => saved = true));
         await tester.pump();
 
-        await tester.enterText(birthYear(), '${DateTime.now().year - 10}');
+        // One day short of the 13th birthday, in UTC.
+        final now = DateTime.now().toUtc();
+        final born = DateTime.utc(now.year - 13, now.month, now.day + 1);
+        await enterDate(tester, '${born.day}', '${born.month}', '${born.year}');
         await save(tester);
 
+        expect(stub.updateCalled, isFalse);
         final notice = find.byKey(const Key('profileMinimumAgeNotice'));
         expect(notice, findsOneWidget);
         expect(find.descendant(of: notice, matching: find.text(message)),
@@ -545,6 +582,25 @@ void main() {
           findsOneWidget,
         );
         expect(find.byKey(const Key('profileSaveSuccess')), findsNothing);
+        expect(saved, isFalse);
+      });
+
+      testWidgets(
+          'a server refusal under 13 shows the same message '
+          '(${direction.name})', (tester) async {
+        var saved = false;
+        final stub = _StubProfileNotifier(belowMinimumAge: true);
+        await tester.pumpWidget(
+            _buildDirectedScreen(stub, direction, onSaved: () => saved = true));
+        await tester.pump();
+
+        await enterDate(tester, '1', '1', '2000');
+        await save(tester);
+
+        expect(stub.lastRequest?.birthDate, '2000-01-01');
+        final notice = find.byKey(const Key('profileMinimumAgeNotice'));
+        expect(find.descendant(of: notice, matching: find.text(message)),
+            findsOneWidget);
         expect(saved, isFalse);
       });
     }
@@ -588,6 +644,9 @@ void main() {
         const Key('profileBioField'),
         const Key('profileCountryField'),
         const Key('profileLanguageDropdown'),
+        const Key('profileBirthDateField'),
+        const Key('profileBirthDayField'),
+        const Key('profileBirthMonthField'),
         const Key('profileBirthYearField'),
         const Key('profilePhoneField'),
         const Key('profileSaveButton'),

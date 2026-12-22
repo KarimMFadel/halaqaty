@@ -99,7 +99,7 @@ class _IntegrationProfileNotifier extends StateNotifier<ProfileState>
         country: request.country,
         preferredLanguage: request.preferredLanguage ?? 'ar',
         phone: request.phone,
-        birthYear: request.birthYear,
+        birthYear: 2001,
         createdAt: DateTime.parse('2026-01-01T00:00:00Z'),
       ),
     );
@@ -173,6 +173,7 @@ void main() {
     expect(profileNotifier.lastRequest?.fullName, 'Ahmad Kareem');
     expect(profileNotifier.lastRequest?.country, 'SA');
     expect(profileNotifier.lastRequest?.bio, 'Updated bio');
-    expect(profileNotifier.lastRequest?.birthYear, 2001);
+    // The saved year stays; an empty date is not sent (OQ-069).
+    expect(profileNotifier.lastRequest?.birthDate, isNull);
   });
 }

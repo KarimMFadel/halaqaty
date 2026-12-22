@@ -46,7 +46,7 @@ class ProfileState {
   }
 }
 
-/// The server's refusal of a birth year under 13 (OQ-069, ADR-037).
+/// The server's refusal of a date of birth under 13 (OQ-069, ADR-040).
 const belowMinimumAgeCode = 'ERR_BELOW_MINIMUM_AGE';
 
 typedef ReadAuthState = AuthState Function();

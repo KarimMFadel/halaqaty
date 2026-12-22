@@ -59,7 +59,7 @@ class UpdateProfileRequest {
     this.preferredLanguage,
     this.timezone,
     this.phone,
-    this.birthYear,
+    this.birthDate,
   });
 
   final String? fullName;
@@ -73,9 +73,11 @@ class UpdateProfileRequest {
   final String? timezone;
   final String? phone;
 
-  /// Required at the first completion; under 13 is refused (OQ-069). There
-  /// is no picture link: the app shows the first letter of the name (T156).
-  final int? birthYear;
+  /// The date of birth as `YYYY-MM-DD`. Required at the first completion;
+  /// under 13 on the current UTC day is refused (OQ-069). The server keeps
+  /// only the year. There is no picture link: the app shows the first letter
+  /// of the name (T156).
+  final String? birthDate;
 
   Map<String, dynamic> toJson() => {
         if (fullName != null) 'full_name': fullName,
@@ -85,7 +87,7 @@ class UpdateProfileRequest {
         if (preferredLanguage != null) 'preferred_language': preferredLanguage,
         if (timezone != null) 'timezone': timezone,
         if (phone != null) 'phone': phone,
-        if (birthYear != null) 'birth_year': birthYear,
+        if (birthDate != null) 'birth_date': birthDate,
       };
 }
 

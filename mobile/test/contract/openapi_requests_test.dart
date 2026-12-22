@@ -222,6 +222,21 @@ _Requests _circleRequests(RecordingDio dio) {
         firebaseIdToken: _token, sessionId: _session, circleId: _id),
     () => circles.archiveCircle(
         firebaseIdToken: _token, sessionId: _session, circleId: _id),
+    () => circles.updateCircle(
+        firebaseIdToken: _token,
+        sessionId: _session,
+        circleId: _id,
+        request: const UpdateCircleRequest(
+          name: 'Circle',
+          description: null,
+          rules: 'Rules',
+          maxCapacity: 30,
+          isPrivate: false,
+          genderRestriction: 'unspecified',
+          language: 'ar',
+        )),
+    () => circles.leaveCircle(
+        firebaseIdToken: _token, sessionId: _session, circleId: _id),
     () => circles.searchUsers(
         firebaseIdToken: _token, sessionId: _session, query: 'name'),
   ];
@@ -515,6 +530,21 @@ _Requests _scheduleRequests(RecordingDio dio) {
         plan: plan('one_off'),
         idempotencyKey: _key,
         confirmedWarningIDs: ['warning']),
+    () => calendar.changeOneOff(
+        token: _token,
+        sessionId: _session,
+        plannedSessionId: _otherId,
+        expectedVersion: 1,
+        idempotencyKey: _key,
+        plan: plan('one_off'),
+        confirmedWarningIDs: ['warning']),
+    () => calendar.changeOneOff(
+        token: _token,
+        sessionId: _session,
+        plannedSessionId: _otherId,
+        expectedVersion: 1,
+        idempotencyKey: _key,
+        cancelled: true),
   ];
 }
 

@@ -88,6 +88,17 @@ func (s *scheduleServiceStub) OccurrenceView(_ context.Context, circleID, schedu
 
 // ---- request / assertion helpers -------------------------------------------
 
+// selectedDatesPlanBody builds a selected_dates plan with count consecutive
+// dates starting at the anchor.
+func selectedDatesPlanBody(count int) string {
+	anchor := time.Date(2030, 1, 6, 0, 0, 0, 0, time.UTC)
+	dates := make([]string, count)
+	for i := range dates {
+		dates[i] = `"` + anchor.AddDate(0, 0, i).Format(time.DateOnly) + `"`
+	}
+	return `{"mode":"selected_dates","anchor_local_date":"2030-01-06","local_start_time":"22:30","local_end_time":"23:00","duration_minutes":30,"timezone":"Asia/Riyadh","selected_dates":[` + strings.Join(dates, ",") + `]}`
+}
+
 func contractPlanBody() string {
 	return `{
 		"mode": "weekday_pattern",
@@ -421,6 +432,7 @@ func TestScheduleHandler_CreateSchedule(t *testing.T) {
 			{name: "invalid end date", body: `{"mode":"interval","anchor_local_date":"2030-01-06","local_start_time":"22:30","local_end_time":"23:00","duration_minutes":30,"timezone":"Asia/Riyadh","end_local_date":"tomorrow"}`, key: "k"},
 			{name: "missing idempotency key", body: contractPlanBody(), key: ""},
 			{name: "idempotency key too long", body: contractPlanBody(), key: strings.Repeat("k", 129)},
+			{name: "more than 366 selected dates", body: selectedDatesPlanBody(MaxSelectedDates + 1), key: "k"},
 		}
 		for _, tc := range cases {
 			t.Run(tc.name, func(t *testing.T) {

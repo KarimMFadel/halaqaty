@@ -3,6 +3,7 @@ package scheduling
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"regexp"
 	"time"
@@ -426,6 +427,12 @@ func decodePlan(w http.ResponseWriter, req planInputRequest) (RevisionRecord, bo
 		record.IntervalUnit = IntervalUnit(*req.IntervalUnit)
 	}
 	if req.SelectedDates != nil {
+		if len(*req.SelectedDates) > MaxSelectedDates {
+			phttp.WriteValidationError(w, httpconst.ErrorMessageValidationFailed, map[string]string{
+				"selected_dates": fmt.Sprintf("selected_dates must have at most %d dates", MaxSelectedDates),
+			})
+			return RevisionRecord{}, false
+		}
 		for _, value := range *req.SelectedDates {
 			date, ok := dateField(w, "selected_dates", value)
 			if !ok {

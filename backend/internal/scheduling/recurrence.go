@@ -19,6 +19,10 @@ const (
 	ModeSelectedDates RecurrenceMode = "selected_dates"
 )
 
+// MaxSelectedDates is the largest number of selected dates one schedule
+// revision may carry (security review item 5).
+const MaxSelectedDates = 366
+
 // IntervalUnit identifies the stepping unit of ModeInterval.
 type IntervalUnit string
 
@@ -124,6 +128,9 @@ func (r Revision) validateSelectedDates() error {
 	}
 	if len(r.SelectedDates) == 0 {
 		return fmt.Errorf("no selected dates: %w", ErrInvalidSelectedDates)
+	}
+	if len(r.SelectedDates) > MaxSelectedDates {
+		return fmt.Errorf("%d selected dates exceed %d: %w", len(r.SelectedDates), MaxSelectedDates, ErrInvalidSelectedDates)
 	}
 	anchor := civilOf(r.AnchorLocalDate)
 	first := civilOf(r.SelectedDates[0])

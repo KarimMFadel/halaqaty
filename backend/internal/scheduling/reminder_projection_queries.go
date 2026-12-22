@@ -73,3 +73,41 @@ ORDER BY user_id FOR SHARE`
 
 const lockReminderScheduleQuery = `
 SELECT id FROM schedules WHERE id = $1 AND circle_id = $2 FOR SHARE`
+
+// listOneOffPlansForRemindersQuery reads unstarted, uncancelled one-off
+// planned sessions in active circles whose start falls in ($1, $2].
+const listOneOffPlansForRemindersQuery = `
+SELECT s.id::text, s.circle_id::text, s.scheduled_at
+FROM sessions s
+JOIN planned_session_details d ON d.session_id = s.id AND d.schedule_id IS NULL
+JOIN circles c ON c.id = s.circle_id AND c.is_archived = FALSE
+WHERE s.status = 'scheduled' AND s.actual_start IS NULL AND d.cancelled_at IS NULL
+  AND s.scheduled_at > $1 AND s.scheduled_at <= $2
+ORDER BY s.scheduled_at, s.id
+`
+
+// oneOffReminderStateQuery reads one one-off plan's reminder-relevant state.
+const oneOffReminderStateQuery = `
+SELECT s.scheduled_at, s.status, s.actual_start IS NOT NULL, d.cancelled_at IS NOT NULL
+FROM sessions s
+JOIN planned_session_details d ON d.session_id = s.id AND d.schedule_id IS NULL
+WHERE s.id = $1::uuid
+`
+
+// lockReminderOneOffQuery serializes reminder creation with one-off edits and
+// cancellations, which lock the same rows FOR UPDATE.
+const lockReminderOneOffQuery = `
+SELECT s.id
+FROM sessions s
+JOIN planned_session_details d ON d.session_id = s.id AND d.schedule_id IS NULL
+WHERE s.id = $1::uuid AND s.circle_id = $2
+FOR SHARE OF s, d`
+
+const oneOffReminderRecipientEligibleQuery = `
+SELECT EXISTS (
+ SELECT 1 FROM sessions s
+ JOIN circles c ON c.id = s.circle_id AND c.is_archived = FALSE
+ JOIN circle_members cm ON cm.circle_id = s.circle_id AND cm.user_id = $3
+ JOIN users u ON u.id = cm.user_id AND u.deleted_at IS NULL
+ WHERE s.id = $1::uuid AND s.circle_id = $2
+)`

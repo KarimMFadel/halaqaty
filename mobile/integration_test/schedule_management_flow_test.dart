@@ -20,7 +20,7 @@ import 'package:integration_test/integration_test.dart';
 /// All three identities (teacher, supervisor, student) are disposable
 /// Firebase accounts created by the test itself and deleted on teardown,
 /// so shared fixture accounts' accumulated memberships cannot contaminate
-/// the run (the active-membership budget is five circles per user).
+/// the run (the active-membership budget is ten circles per user).
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 

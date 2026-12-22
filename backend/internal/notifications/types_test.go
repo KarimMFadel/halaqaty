@@ -16,7 +16,6 @@ func TestEventCatalogCoversActiveMatrix(t *testing.T) {
 		notifications.EventCircleInvitation,
 		notifications.EventQueueNextSoon,
 		notifications.EventQueueYourTurn,
-		notifications.EventStudentJoinedSession,
 		notifications.EventStudentJoinedCircle,
 		notifications.EventCircleArchived,
 		notifications.EventSessionStarted,
@@ -36,6 +35,14 @@ func TestEventCatalogCoversActiveMatrix(t *testing.T) {
 		}
 		if !got[i].DefaultEnabled {
 			t.Errorf("%q default_enabled=false, want true", expected)
+		}
+	}
+}
+
+func TestEventCatalogHasNoStudentJoinedSession(t *testing.T) {
+	for _, preference := range notifications.EventPreferences() {
+		if preference.Type == "student_joined_session" {
+			t.Fatal("the catalog still lists student_joined_session, which FR-013 removed")
 		}
 	}
 }

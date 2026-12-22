@@ -7,6 +7,8 @@
 ---
 
 > **Current layout:** the package list and workflow names below are the original plan. The packages are the folders in `backend/internal/`; the workflows are `lint.yml`, `tests-unit-integration.yml`, and `pr-title-ticket-check.yml`.
+>
+> **Update 2026-12-22:** The layout diagram below is the original plan. Today: `backend/internal/` holds `api`, `attendance`, `auth`, `chat`, `middleware`, `notifications`, `platform`, `profile`, `progress`, `queue`, `rbac`, `realtime`, `scheduling`, `sessions`, and `testsupport` (there are no `schedule/` or `shared/` packages). Migrations in `backend/migrations/` start at `000010_auth_roles_profile`, not `000001_create_users`. The repo root also has `docker/`, `web/`, and `artifacts/`. Workflows in `.github/workflows/` are `lint.yml`, `tests-unit-integration.yml`, and `pr-title-ticket-check.yml`, not `ci-backend.yml`, `ci-mobile.yml`, or `ci-security.yml`.
 
 ## Context
 

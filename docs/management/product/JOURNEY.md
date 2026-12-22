@@ -119,7 +119,8 @@ Cross-Cutting: Offline Behavior
    - Description (optional, max 500 chars)
    - Curriculum (dropdown: Quran memorization / Revision / Tajweed rules / Custom)
    - Max students (up to 30)
-   - Privacy: Public (discoverable/joinable) / Private (invite-only); both retain invite links
+   - Discovery: Public (listed in discovery) / Private (link or named invitation only); both keep the circle link
+   - Joining: Open (join at once) / Approval (a teacher or supervisor accepts each request), separate from discovery (OQ-070)
    - Backup supervisor (optional, an existing registered user)
 2. Tap **"Create Circle"**.
 3. **System:** `POST /api/v1/circles` → creates `circles` row + `circle_members` row (teacher role) → returns circle with invite code.
@@ -133,10 +134,11 @@ Cross-Cutting: Offline Behavior
 
 ## T-06 — Invite Members
 
-**Actor:** Teacher or supervisor; a student may invite students by name only (step 5)  
+**Actor:** Any member may share the circle link (OQ-070). Named invitations follow step 5  
 **Entry:** Circle Dashboard → "Invite" button
 
-1. Teacher sees: **Invite link** (halaqaty.app/join/[code]) and **QR code**. Public circles are also discoverable and joinable without an invite.
+1. The member sees the **circle link** (halaqaty.app/join/[code]) and **QR code**, and may share it anywhere. Public circles are also discoverable and joinable without an invite.
+   - Teachers and supervisors set how the link works: **open** (anyone with it joins at once) or **approval** (they accept or decline each request). Approval is not built yet (OQ-070).
 2. "Copy link" and "Share" (native share sheet) buttons.
 3. Optionally: "Send invite by email" (enters email → system sends invite email).
 4. Teacher can revoke and regenerate the invite code at any time.
@@ -156,6 +158,7 @@ Cross-Cutting: Offline Behavior
 2. If logged in: "Join [Circle Name]?" confirmation screen with circle details.
 3. Tap **"Join"**.
 4. **System:** `POST /api/v1/circles/:id/join` → creates `circle_members` row (student role) → sends notification to teacher.
+   - If the circle needs approval, the request waits until a current teacher or supervisor accepts or declines it, and the student is told the result (OQ-070, not built yet).
 5. Student lands on Circle view (member list, upcoming sessions).
 6. Teacher receives push notification: "[Student Name] has joined [Circle Name]".
 
@@ -450,10 +453,10 @@ Cross-Cutting: Offline Behavior
 ### S-05 — Leave a Circle
 
 1. Any member: Circle → "Leave circle" → confirmation.
-2. The last teacher cannot leave yet: they invite a replacement teacher and wait for acceptance (T-06), or archive the circle (T-19).
+2. The circle's owner cannot leave yet: they transfer the circle to a current teacher or supervisor who accepts, or archive it (T-19). Nothing is transferred automatically, and nobody can demote or remove the owner (OQ-006). The app offers the transfer in the account-closure screens (T-22).
 3. Recitation and attendance history is kept; the member keeps read-only access to their own (S-02).
 
-**Decision from MVP Register:** OQ-067.
+**Decision from MVP Register:** OQ-067, OQ-006.
 
 ---
 

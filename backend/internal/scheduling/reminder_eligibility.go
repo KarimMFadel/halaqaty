@@ -3,8 +3,11 @@ package scheduling
 import "time"
 
 // ReminderEligibility is the stable occurrence and timing data F-008 can use
-// to decide whether to deliver a configured reminder.
+// to decide whether to deliver a configured reminder. Series occurrences set
+// ScheduleID, OriginalLocalDate and Version; one-off planned sessions set
+// SessionID only.
 type ReminderEligibility struct {
+	SessionID         string
 	ScheduleID        string
 	OriginalLocalDate time.Time
 	Version           int
@@ -63,4 +66,42 @@ func reminderRevision(revisions []RevisionRecord, scheduleID string, version int
 		return RevisionRecord{}, false
 	}
 	return revisionFor(selectedRecords, version)
+}
+
+// OneOffPlannedState is the reminder-relevant state of one one-off planned
+// session: its planned start, F-005 lifecycle status and F-006 cancellation.
+type OneOffPlannedState struct {
+	SessionID string
+	StartsAt  time.Time
+	Status    string
+	Started   bool
+	Cancelled bool
+}
+
+// EligibleOneOffReminders derives reminder times for a one-off planned
+// session that is still scheduled, not started and not cancelled.
+func EligibleOneOffReminders(state OneOffPlannedState, offsets []time.Duration) []ReminderEligibility {
+	if state.Status != "scheduled" || state.Started || state.Cancelled {
+		return nil
+	}
+	result := make([]ReminderEligibility, 0, len(offsets))
+	for _, offset := range offsets {
+		if offset <= 0 {
+			continue
+		}
+		result = append(result, ReminderEligibility{
+			SessionID: state.SessionID,
+			StartsAt:  state.StartsAt,
+			Offset:    offset,
+			NotifyAt:  state.StartsAt.Add(-offset),
+		})
+	}
+	return result
+}
+
+// OneOffReminderStillEligible reanswers eligibility for one stored one-off
+// reminder: the plan must still start at plannedStart (a moved plan
+// supersedes the reminder) and must still be unstarted and uncancelled.
+func OneOffReminderStillEligible(state OneOffPlannedState, plannedStart time.Time, offset time.Duration) bool {
+	return state.StartsAt.Equal(plannedStart) && len(EligibleOneOffReminders(state, []time.Duration{offset})) == 1
 }

@@ -170,6 +170,20 @@ class _VisualCalendarController extends CalendarController {
           planningTimezone: 'Africa/Cairo',
           state: 'scheduled',
         ),
+        // A teacher's unstarted one-off shows edit and cancel (T070).
+        CalendarItem(
+          occurrenceKey: 'visual-one-off',
+          sessionId: 'visual-one-off',
+          version: 1,
+          viewerRole: 'teacher',
+          circleId: 'visual-circle',
+          circleName: 'حلقة الإتقان',
+          title: 'جلسة تعويضية',
+          startsAt: startsAt.add(const Duration(hours: 3)),
+          endsAt: startsAt.add(const Duration(hours: 4)),
+          planningTimezone: 'Africa/Cairo',
+          state: 'scheduled',
+        ),
       ],
     );
   }

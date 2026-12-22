@@ -884,6 +884,7 @@ erDiagram
         uuid user_id FK
         text token UK
         varchar platform
+        varchar device_label
         timestamptz last_seen_at
     }
     notifications {
@@ -893,6 +894,81 @@ erDiagram
         varchar title
         bool is_read
         timestamptz created_at
+    }
+    circle_invitations {
+        uuid id PK
+        uuid circle_id FK
+        uuid inviter_user_id FK
+        uuid recipient_user_id FK
+        varchar role
+        varchar state
+        timestamptz created_at
+        timestamptz resolved_at
+    }
+    recitation_queue_preorder {
+        uuid queue_id PK,FK
+        uuid student_id PK,FK
+        int position
+        uuid added_by FK
+        timestamptz created_at
+    }
+    queue_opt_out_requests {
+        uuid id PK
+        uuid queue_entry_id FK
+        uuid requested_by FK
+        varchar status
+        uuid decided_by FK
+        timestamptz requested_at
+        timestamptz decided_at
+        varchar idempotency_key
+    }
+    queue_command_receipts {
+        uuid session_id PK
+        uuid actor_id PK
+        varchar idempotency_key PK
+        varchar command
+        uuid resource_id
+        bigint result_version
+        timestamptz created_at
+    }
+    queue_event_outbox {
+        uuid event_id PK
+        uuid session_id FK
+        uuid round_id FK
+        varchar event_type
+        uuid resource_id
+        bigint round_version
+        jsonb event_metadata
+        timestamptz source_event_at
+        timestamptz available_at
+        timestamptz delivered_at
+        int attempt_count
+        timestamptz parked_at
+    }
+    queue_prompt_occurrence_index {
+        uuid projected_event_id PK
+        uuid parent_event_id FK
+        int occurrence_ordinal
+        varchar prompt_type
+        uuid recipient_id FK
+        uuid queue_entry_id FK
+        timestamptz invalidated_at
+    }
+    notification_device_attempts {
+        uuid id PK
+        uuid notification_id FK
+        uuid device_token_id FK
+        varchar state
+        int attempt_count
+        timestamptz next_attempt_at
+    }
+    notification_preferences {
+        uuid id PK
+        uuid user_id FK
+        varchar notification_type
+        bool enabled
+        time quiet_hours_start
+        time quiet_hours_end
     }
     circle_ownership_transfers {
         uuid id PK
@@ -950,9 +1026,19 @@ erDiagram
     users ||--o{ user_sessions : "has"
     users ||--o{ notifications : "receives"
     quran_surahs ||--o{ recitation_queue : "referenced by"
+    circles ||--o{ circle_invitations : "has invitations"
+    users ||--o{ circle_invitations : "is invited"
+    recitation_queue ||--o{ recitation_queue_preorder : "has preorder"
+    recitation_queue_entries ||--o{ queue_opt_out_requests : "has opt-out requests"
+    sessions ||--o{ queue_event_outbox : "projects queue events"
+    queue_event_outbox ||--o{ queue_prompt_occurrence_index : "has prompt occurrences"
+    recitation_queue_entries ||--o{ queue_prompt_occurrence_index : "prompts"
+    notifications ||--o{ notification_device_attempts : "has device attempts"
+    device_tokens ||--o{ notification_device_attempts : "is attempted"
+    users ||--o{ notification_preferences : "sets"
 ```
 
-The diagram leaves out supporting tables: `circle_invitations`, `recitation_queue_preorder`, `queue_opt_out_requests`, `queue_command_receipts`, `queue_event_outbox`, `queue_prompt_occurrence_index`, `notification_device_attempts`, and `notification_preferences`. Section 4.2 defines them.
+Section 4.2 defines every table. `queue_command_receipts` declares no foreign keys.
 
 ### 4.2 Table Definitions
 
@@ -1001,7 +1087,7 @@ The cleanup worker selects on `erased_at`, so a backend older than this migratio
 | id | UUID | PK, DEFAULT gen_random_uuid() | Device-token row ID |
 | user_id | UUID | FK → users.id NOT NULL | Authenticated token owner |
 | token | TEXT | NOT NULL | FCM registration token; write-only and redacted from logs |
-| platform | VARCHAR(10) | CHECK IN ('ios','android') NOT NULL | Supported mobile target |
+| platform | VARCHAR(16) | CHECK IN ('android','ios','web') NOT NULL | Push target platform |
 | device_label | VARCHAR(100) | | Optional non-sensitive label |
 | created_at | TIMESTAMPTZ | DEFAULT NOW() | |
 | last_seen_at | TIMESTAMPTZ | DEFAULT NOW() | Refreshed on registration/token refresh |
@@ -1029,9 +1115,9 @@ Invalid/unregistered tokens are removed through the authenticated device-token o
 | name | VARCHAR(100) | NOT NULL | Circle display name |
 | description | TEXT | | Circle description |
 | rules | TEXT | | Circle rules/guidelines |
-| teacher_id | UUID | FK → users.id NOT NULL | Current primary teacher reference; must point to an active teacher membership |
+| teacher_id | UUID | FK → users.id NOT NULL | The circle's one owner; an active teacher membership. Changes only by an accepted ownership transfer (OQ-006) |
 | invite_code | VARCHAR(20) | UNIQUE NOT NULL | Join code (e.g., HLQ-7X2K) |
-| max_capacity | INTEGER | DEFAULT 50 | Maximum student capacity (min 2, max 200) |
+| max_capacity | INTEGER | DEFAULT 30 | Maximum student capacity (min 2, max 30; migration `000034` lowered larger values to 30 without removing members) |
 | is_private | BOOLEAN | DEFAULT FALSE | Whether circle requires invite to join |
 | gender_restriction | VARCHAR(20) | CHECK IN ('male','female','mixed','unspecified') DEFAULT 'unspecified' | Student-audience setting; independent of teacher gender |
 | language | VARCHAR(10) | DEFAULT 'ar' | Primary language |
@@ -1465,7 +1551,7 @@ token remains valid.
 | POST | `/circles/join` | ✅ | Join a circle by invite code `{ invite_code }` |
 | GET | `/circles/{id}/members` | ✅ | List members with roles |
 | DELETE | `/circles/{id}/members/{userId}` | ✅ | Remove member from circle (teacher only) |
-| POST | `/circles/{id}/leave` | 🔲 | Leave a circle (OQ-067) |
+| POST | `/circles/{id}/leave` | ✅ | Leave a circle (OQ-067); the owner must first transfer (accepted) or archive the circle (OQ-006) |
 | PUT | `/circles/{id}/members/{userId}/role` | ✅ | Teacher or supervisor changes another member's circle role |
 | POST | `/circles/{id}/invite-code/refresh` | ✅ | Generate new invite code |
 | GET | `/circles/discover` | ✅ | Discover public circles |
@@ -1628,7 +1714,7 @@ receive warnings for their own calendar only. Current membership gates all reads
 - **Firebase token lifecycle:** Firebase ID tokens expire after 1 hour; the Flutter Firebase SDK refreshes them silently. Firebase owns refresh-token rotation and reuse detection.
 - **Backend session lifecycle:** The backend creates one opaque session per device after a verified Firebase sign-in. Every protected request includes its session ID; session activity extends the 30-day inactivity window. Current-device logout revokes only that session. A future logout-all-devices operation must revoke every session for the authenticated user. Backend sessions do not mint access or refresh tokens.
 - **Media credentials:** Generated exclusively by the Go backend through the LiveKit MVP adapter; never by the Flutter client, persisted client-side, logged, or broadcast. Authorized students receive non-admin audio-publish scope; video remains disabled. F-003 does not alter that scope.
-- **Circle role lifecycle:** Roles are stored only in `circle_members`. The creator starts as teacher. Another person becomes a teacher only after accepting a named invitation; once that teacher accepts, another manager may change the creator to supervisor. Additional teachers and supervisors are optional, and there is no distinct backup-teacher role. Demotion or removal of the current `teacher_id` reference transfers it to a remaining accepted teacher in the same transaction. Managers may change another member between student and supervisor but cannot change their own role or leave the circle without a teacher. See ADR-010.
+- **Circle role lifecycle:** Roles are stored only in `circle_members`. The creator starts as teacher. Another person becomes a teacher only after accepting a named invitation. Additional teachers and supervisors are optional, and there is no distinct backup-teacher role. The owner (`teacher_id`) cannot be demoted or removed (409 `ERR_CIRCLE_OWNER_PROTECTED`), and accepting a teacher invitation never changes it; ownership moves only by an accepted `circle_ownership_transfers` request (OQ-006). Managers may change another member between student and supervisor but cannot change their own role. Any member may leave (`POST /circles/{id}/leave`, OQ-067), and the leaver's history stays. The owner (`teacher_id`) is refused until the circle is transferred to someone who accepts or archived (OQ-006); leaving never transfers ownership. See ADR-010.
 
 #### Circle permission matrix
 

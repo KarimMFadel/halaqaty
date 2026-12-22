@@ -592,6 +592,42 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
 
+  /circles/{circleId}/leave:
+    parameters:
+      - $ref: '#/components/parameters/CircleId'
+    post:
+      operationId: leaveCircle
+      description: |
+        Leave the circle as the caller, in any role (OQ-067). The membership ends; recitation, attendance
+        and staff-period history is kept, and the person may join again later. The circle's owner cannot
+        leave: ownership moves only when another teacher or supervisor accepts a transfer, or the owner
+        archives the circle (OQ-006); nothing is transferred automatically. Another teacher cannot leave
+        when no other active teacher would remain.
+      tags: [Circles]
+      summary: Leave a circle
+      responses:
+        '204':
+          description: The caller is no longer a member
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: |
+            The circle is archived (ERR_CONFLICT); the caller owns the circle (ERR_CIRCLE_OWNER_LEAVE) and
+            must first have the circle transferred (accepted) or archive it; or the caller is the last active
+            teacher (ERR_CIRCLE_LAST_TEACHER).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
   /circles/{circleId}/join:
     parameters:
       - $ref: '#/components/parameters/CircleId'
@@ -614,7 +650,7 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          description: Circle is private, full, archived, or already joined
+          description: Circle is private, full, archived, or already joined, or the ten-circle limit is reached
           content:
             application/json:
               schema:
@@ -829,6 +865,8 @@ paths:
       responses:
         '204':
           description: Member removed
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -836,7 +874,13 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          $ref: '#/components/responses/Conflict'
+          description: |
+            The circle is archived (ERR_CONFLICT), or the target is the
+            circle's owner (ERR_CIRCLE_OWNER_PROTECTED): ownership moves only by an accepted transfer (OQ-006).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
 
   /circles/{circleId}/members/{userId}/role:
     parameters:
@@ -853,7 +897,8 @@ paths:
         An active teacher or supervisor may update another active member to student,
         or supervisor. Assigning teacher requires a named invitation accepted by the
         target. The actor cannot change their own role, this endpoint cannot leave
-        the circle without a teacher, and it never changes a role in another circle.
+        the circle without a teacher, it never changes the circle owner's role (OQ-006),
+        and it never changes a role in another circle.
       tags: [Circles]
       summary: Manage another circle member's role (teacher or supervisor)
       requestBody:
@@ -865,6 +910,8 @@ paths:
       responses:
         '200':
           description: Role updated
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -872,7 +919,13 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          $ref: '#/components/responses/Conflict'
+          description: |
+            The circle is archived or teacher needs an invitation
+            (ERR_CONFLICT); or the target is the circle's owner (ERR_CIRCLE_OWNER_PROTECTED).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
 
   /circles/{circleId}/invitations:
     parameters:
@@ -1046,7 +1099,7 @@ paths:
         '404':
           description: Invite code not found or expired
         '409':
-          description: Circle is full or archived, the user is already a member, or the five-circle limit is reached
+          description: Circle is full or archived, the user is already a member, or the ten-circle limit is reached
           content:
             application/json:
               schema:
@@ -3773,7 +3826,7 @@ components:
           format: uuid
         type:
           type: string
-          enum: [session_reminder, group_message, private_message, grade_posted, circle_invitation, queue_next_soon, queue_your_turn, student_joined_session, student_joined_circle, circle_archived, session_started, session_ended, excuse_requested, excuse_decided, ownership_transfer_requested, ownership_transfer_decided]
+          enum: [session_reminder, group_message, private_message, grade_posted, circle_invitation, queue_next_soon, queue_your_turn, student_joined_circle, circle_archived, session_started, session_ended, excuse_requested, excuse_decided, ownership_transfer_requested, ownership_transfer_decided]
         title:
           type: string
           description: Generic, lock-screen-safe display title.
@@ -3825,7 +3878,7 @@ components:
       properties:
         type:
           type: string
-          enum: [session_reminder, group_message, private_message, grade_posted, circle_invitation, queue_next_soon, queue_your_turn, student_joined_session, student_joined_circle, circle_archived, session_started, session_ended, excuse_requested, excuse_decided, ownership_transfer_requested, ownership_transfer_decided]
+          enum: [session_reminder, group_message, private_message, grade_posted, circle_invitation, queue_next_soon, queue_your_turn, student_joined_circle, circle_archived, session_started, session_ended, excuse_requested, excuse_decided, ownership_transfer_requested, ownership_transfer_decided]
         enabled:
           type: boolean
         configurable:
@@ -3863,7 +3916,7 @@ components:
             properties:
               type:
                 type: string
-                enum: [session_reminder, group_message, private_message, grade_posted, circle_invitation, queue_next_soon, queue_your_turn, student_joined_session, student_joined_circle, circle_archived, session_started, session_ended, excuse_requested, excuse_decided, ownership_transfer_requested, ownership_transfer_decided]
+                enum: [session_reminder, group_message, private_message, grade_posted, circle_invitation, queue_next_soon, queue_your_turn, student_joined_circle, circle_archived, session_started, session_ended, excuse_requested, excuse_decided, ownership_transfer_requested, ownership_transfer_decided]
               enabled:
                 type: boolean
         quiet_hours:
@@ -4151,9 +4204,10 @@ components:
           nullable: true
         max_capacity:
           type: integer
+          description: Largest number of students. Default and maximum are 30 (FR-002).
           minimum: 2
-          maximum: 200
-          default: 50
+          maximum: 30
+          default: 30
         is_private:
           type: boolean
           default: false
@@ -4198,8 +4252,9 @@ components:
           nullable: true
         max_capacity:
           type: integer
+          description: Largest number of students, at most 30 (FR-002).
           minimum: 2
-          maximum: 200
+          maximum: 30
         is_private:
           type: boolean
         gender_restriction:
@@ -5139,7 +5194,7 @@ components:
         weekdays: { type: array, minItems: 1, uniqueItems: true, items: { type: integer, minimum: 0, maximum: 6 } }
         interval_count: { type: integer, minimum: 1 }
         interval_unit: { type: string, enum: [day, week] }
-        selected_dates: { type: array, items: { type: string, format: date } }
+        selected_dates: { type: array, maxItems: 366, items: { type: string, format: date }, description: At most 366 dates per schedule revision }
         confirm_overlaps: { type: boolean, default: false, description: Relevant on writes only; true also requires all current warning IDs in confirmed_warning_ids }
         confirmed_warning_ids: { $ref: '#/components/schemas/ConfirmedWarningIds' }
     ConfirmedWarningIds:

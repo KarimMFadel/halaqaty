@@ -891,7 +891,7 @@ Stop the old backend, migrate, start the new one. There is no rollback: fix
 forward with a new release. Every step runs on the server, from the release
 commit. The first real rollout (F-001 account closure, PR 35) brings
 migrations 000025–000030; the release-decisions work (F-001 T150) adds
-000033 (nullable `profiles.birth_year`, ADR-040). Release the app that sends
+000035 (nullable `profiles.birth_year`, ADR-040). Release the app that sends
 `birth_date` with that backend, or new sign-ups fail their first completion
 (the server keeps only the year).
 

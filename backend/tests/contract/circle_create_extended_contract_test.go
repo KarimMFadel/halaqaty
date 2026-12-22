@@ -28,9 +28,9 @@ func TestCircleCreateContract_SettingsAndLimits(t *testing.T) {
 		{"rules at maximum", `{"name":"Circle","rules":"` + strings.Repeat("r", 1000) + `"}`, http.StatusCreated, nil},
 		{"rules over maximum", `{"name":"Circle","rules":"` + strings.Repeat("r", 1001) + `"}`, http.StatusBadRequest, nil},
 		{"capacity minimum", `{"name":"Circle","max_capacity":2}`, http.StatusCreated, nil},
-		{"capacity maximum", `{"name":"Circle","max_capacity":200}`, http.StatusCreated, nil},
+		{"capacity maximum", `{"name":"Circle","max_capacity":30}`, http.StatusCreated, nil},
 		{"capacity below minimum", `{"name":"Circle","max_capacity":1}`, http.StatusBadRequest, nil},
-		{"capacity above maximum", `{"name":"Circle","max_capacity":201}`, http.StatusBadRequest, nil},
+		{"capacity above maximum", `{"name":"Circle","max_capacity":31}`, http.StatusBadRequest, nil},
 		{"custom language", `{"name":"Circle","language":"fr"}`, http.StatusCreated, func(t *testing.T, response rbac.CircleResponse) {
 			if response.Language != "fr" {
 				t.Fatalf("language: got %q", response.Language)
@@ -38,7 +38,7 @@ func TestCircleCreateContract_SettingsAndLimits(t *testing.T) {
 		}},
 		{"language over maximum", `{"name":"Circle","language":"` + strings.Repeat("l", 11) + `"}`, http.StatusBadRequest, nil},
 		{"defaults and invite link", `{"name":"Circle"}`, http.StatusCreated, func(t *testing.T, response rbac.CircleResponse) {
-			if response.MaxCapacity != 50 || response.GenderRestriction != "unspecified" || response.Language != "ar" {
+			if response.MaxCapacity != 30 || response.GenderRestriction != "unspecified" || response.Language != "ar" {
 				t.Fatalf("defaults: %+v", response)
 			}
 			if response.InviteLink != "https://halaqaty.app/join/"+response.InviteCode {

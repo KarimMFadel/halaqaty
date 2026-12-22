@@ -1,4 +1,4 @@
--- 000033_profile_birth_year.down.sql
+-- 000035_profile_birth_year.down.sql
 -- Drops the stored birth years. Run the previous backend afterwards: it does
 -- not read the column, and sign-up no longer checks the age.
 

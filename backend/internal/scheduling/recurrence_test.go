@@ -246,6 +246,33 @@ func TestValidatePattern_SelectedDatesFirstDateIsAnchor(t *testing.T) {
 	}
 }
 
+func TestValidatePattern_SelectedDatesCappedAt366(t *testing.T) {
+	t.Parallel()
+	anchor := civilDate(2030, 1, 1)
+	dates := func(n int) []time.Time {
+		out := make([]time.Time, n)
+		for i := range out {
+			out[i] = anchor.AddDate(0, 0, i)
+		}
+		return out
+	}
+	rev := Revision{
+		ScheduleID:         "sched-cap",
+		Version:            1,
+		EffectiveLocalDate: anchor,
+		Mode:               ModeSelectedDates,
+		AnchorLocalDate:    anchor,
+		SelectedDates:      dates(MaxSelectedDates),
+	}
+	if err := rev.ValidatePattern(); err != nil {
+		t.Fatalf("%d dates: got %v, want nil", MaxSelectedDates, err)
+	}
+	rev.SelectedDates = dates(MaxSelectedDates + 1)
+	if err := rev.ValidatePattern(); !errors.Is(err, ErrInvalidSelectedDates) {
+		t.Fatalf("%d dates: got %v, want ErrInvalidSelectedDates", MaxSelectedDates+1, err)
+	}
+}
+
 func TestOccurrenceDates_InclusiveEndLocalDate(t *testing.T) {
 	t.Parallel()
 	// An occurrence starting ON the end date is included; the end date applies

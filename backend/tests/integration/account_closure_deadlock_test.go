@@ -214,13 +214,8 @@ func TestAccountClosure_RacesLeaveNoMixedState(t *testing.T) {
 		prepare func(a *excuseAPI, pool *pgxpool.Pool, owner, circle string) race
 	}{
 		{"session start", start},
-		{"membership change", func(a *excuseAPI, pool *pgxpool.Pool, owner, circle string) race {
-			a.Exec(`UPDATE circle_members SET role = 'teacher' WHERE circle_id = $1::uuid AND user_id = $2::uuid`, circle, a.supervisor)
-			return race{settles: true, write: func(ctx context.Context) error {
-				_, err := rbac.NewService(rbac.NewRepository(pool), nil).AssignRole(ctx, a.supervisor, circle, owner, "student")
-				return err
-			}}
-		}},
+		// Demoting the owner no longer moves the circle (OQ-006), so only an
+		// accepted transfer can race the closure for it.
 		{"transfer acceptance", func(a *excuseAPI, pool *pgxpool.Pool, owner, circle string) race {
 			circles := rbac.NewService(rbac.NewRepository(pool), nil)
 			transfer, err := circles.CreateOwnershipTransfer(context.Background(), owner, circle, a.supervisor)

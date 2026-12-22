@@ -30,7 +30,7 @@ var profileRepoMigrations = []string{
 	"000018_real_time_chat.up.sql",
 	"000019_account_deletion_tombstone.up.sql",
 	"000020_schedule_calendar_attendance.up.sql",
-	"000033_profile_birth_year.up.sql",
+	"000035_profile_birth_year.up.sql",
 }
 
 // newProfileRepository opens an isolated schema with the auth/profile migration

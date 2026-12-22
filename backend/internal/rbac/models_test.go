@@ -75,7 +75,7 @@ func TestMergeCircleUpdate(t *testing.T) {
 	newName := "Renamed Hall"
 	description := "new description"
 	rules := "new rules"
-	capacity := 100
+	capacity := 25
 	notPrivate := false
 	gender := "mixed"
 	language := "en"
@@ -109,7 +109,7 @@ func TestMergeCircleUpdate(t *testing.T) {
 			wantName: "Blank Circle",
 			assertSet: func(t *testing.T, s CircleSettings) {
 				t.Helper()
-				if s.MaxCapacity != 50 || s.IsPrivate || s.GenderRestriction != "unspecified" ||
+				if s.MaxCapacity != 30 || s.IsPrivate || s.GenderRestriction != "unspecified" ||
 					s.Language != "ar" || s.GradingPolicy != "required" {
 					t.Fatalf("expected MVP defaults, got %+v", s)
 				}

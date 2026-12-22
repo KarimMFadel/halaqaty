@@ -1,7 +1,7 @@
 # Open task tracker
 
 Where every unticked `- [ ]` task in `specs/*/tasks.md` on `main` stands, and what closes it.
-Checked against `origin/main` at `c0b9f7f` (PR 41), 2026-12-22.
+Checked against `origin/main` at `2cded45` (PR 49), 2026-12-22.
 
 Rules:
 - Every PR that adds a task to a `tasks.md` also adds its row here, with an owner.
@@ -13,16 +13,16 @@ Rules:
 
 | State | Count | Meaning |
 |---|---|---|
-| Waiting to merge | 12 | Built on an open PR, not on `main` yet |
+| Waiting to merge | 9 | Built on an open PR, not on `main` yet |
 | Done on main, not ticked | 2 | The code is on `main`; only the tick is missing |
 | In progress | 2 | A session or branch is building it now |
 | Queued | 4 | Given to a session that starts it after its current PR |
 | Deferred | 2 | Left for later by a recorded decision |
 | Blocked | 18 | Needs a device, a release step or Karim |
 | Unowned | 4 | Nobody is on it |
-| **Total** | **44** | |
+| **Total** | **41** | |
 
-**Unowned, proposed batch (one F-002 branch, after PR 43 merges; the main session starts it):** F-002 T099 (join requests, from ADR-039), T085 (Flutter integration test for named invitations), T079 (invitations in the feature-local OpenAPI) and T100 (disconnect a leaver from the live session). T100 changes `backend/internal/sessions/presence.go`, which PR 45 also changes, so the batch starts after PR 45 merges or leaves T100 for last. F-002 T078, T086 and T090 stay blocked on review: they need more than the PR 41 reviews (see PR 41).
+**Unowned, proposed batch (one F-002 branch, after PR 43 and PR 45 merge; the main session starts it):** F-002 T099 (join requests, from ADR-039), T085 (Flutter integration test for named invitations), T079 (invitations in the feature-local OpenAPI) and T100 (disconnect a leaver from the live session). It waits for PR 45 because T100 and PR 45 both change `backend/internal/sessions/presence.go`. F-002 T078, T086 and T090 stay blocked on review: they need more than the PR 41 reviews (see PR 41).
 
 **Done on main, only the tick is missing:**
 - F-001 T080: `make coverage` is the gate (`backend/Makefile:42`); `specs/001-auth-roles-profile/validation-report.md:7` records 81.1%. PR 47 ticks it.
@@ -69,7 +69,7 @@ PR 51 (`001-release-tasks`) ticks T147, T150–T152 and T156–T160. Its migrati
 | T078 | Tech Lead review and Karim's RBAC review | Blocked: Karim (`validation-report.md:122`) | none | Karim's RBAC review |
 | T090 | Attack review of T087–T089, then Karim | Blocked: review. The attack review returned READY, 93% (`tasks.md:229`); PR 41 says what else is needed | none | Karim's RBAC review |
 | T099 | Build join requests | Unowned (ADR-039 and T096 are on main since PR 41) | none | Proposed F-002 batch |
-| T100 | Disconnect a leaver or removed member from the live session | Unowned (found by the PR 41 security review) | none | Proposed F-002 batch, after PR 45 |
+| T100 | Disconnect a leaver or removed member from the live session | Unowned (found by the PR 41 security review) | none | Proposed F-002 batch |
 
 PR 41 merged T093–T098 (`c0b9f7f`). PR 43 (migration 000037) changes no task.
 
@@ -81,9 +81,7 @@ PR 41 merged T093–T098 (`c0b9f7f`). PR 43 (migration 000037) changes no task.
 
 ## F-004 Chat
 
-| Task | Title | State | Owner | What closes it |
-|---|---|---|---|---|
-| T098 | `media_type`, `media_size`, `deleted_at` as the contract says | Waiting to merge | PR 48 (F-004 T098 session) | PR 48 merges |
+No open task on main: PR 48 merged T098 (`234adca`).
 
 ## F-005 Live sessions
 
@@ -93,15 +91,15 @@ PR 41 merged T093–T098 (`c0b9f7f`). PR 43 (migration 000037) changes no task.
 
 ## F-006 Schedule, calendar and attendance
 
+PR 49 merged T074 and T076 (`2cded45`).
+
 | Task | Title | State | Owner | What closes it |
 |---|---|---|---|---|
 | T063 | Flutter gates with the device integration suite | Blocked: device | none | Device run |
 | T066 | Label the partial pilot; SC-009 waits for delivery on devices | Blocked: reminders on a real phone | none | Device check of 1h/30m/15m/5m delivery |
 | T067 | Timed schedule journeys on a device | Blocked: device | none | Device run |
 | T073 | Start on a recurring occurrence card | Queued | live-room session, after PR 45 | Its next PR |
-| T074 | Readable attendance 404 and 409 messages | Waiting to merge | PR 49 (F-006 T074/T076 session) | PR 49 merges |
 | T075 | Localized date and time pickers | Queued | live-room session, after PR 45 | Its next PR |
-| T076 | Remove `planning-preview` | Waiting to merge | PR 49 (F-006 T074/T076 session) | PR 49 merges |
 
 ## F-007 Student progress
 
@@ -117,10 +115,10 @@ Owned by the live-room session. Open on the branch: T009 (three test layers), T0
 
 ## Not on main yet: PR 50, live-session audit gaps
 
-Adds F-004 T099–T101 and F-005 T112–T116. Owner: the live-room session, after PR 45 merges. They join the tables when PR 50 merges.
+Adds F-004 T099–T101 and F-005 T112–T116. Owner: the live-room session, after PR 45 merges (confirmed by the main session). They join the tables when PR 50 merges.
 
 ## Other open items (not Spec-Kit tasks)
 
 | Item | State | Owner | What closes it |
 |---|---|---|---|
-| Flaky integration test `TestCorrectAttendance_SharesTheCircleLock` (`backend/internal/attendance/attendance_repository_integration_test.go:418`): failed PR 47's CI and once locally; passed on re-run | Unowned | none | Find why it races and make it deterministic, in a small F-006 fix PR |
+| Flaky integration test `TestCorrectAttendance_SharesTheCircleLock` (`backend/internal/attendance/attendance_repository_integration_test.go:418`): failed PR 47's CI and once locally; passed on re-run | In progress | main session is starting a small F-006 fix PR | Find why it races and make it deterministic |

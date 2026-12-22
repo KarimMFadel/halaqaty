@@ -5,8 +5,6 @@
 **Decision reference:** OQ-070 in [MVP_DECISION_REGISTER.md](../../../management/product/MVP_DECISION_REGISTER.md)
 **Amends:** ADR-010 (circle roles and invitations) only by adding a way in; named invitations are unchanged.
 
-> Numbering: ADR-037 and ADR-038 are left for the two ADRs that F-001 T150 (birth year) and T154 (erasure email) need on branch `001-release-tasks`. Renumber before merge if that changes.
-
 ## Context
 
 OQ-070: any member may share the circle link. Each circle's teachers and supervisors choose whether joining is **open** (anyone with the link, or from discovery, joins at once) or needs **approval** (the person asks, and a current teacher or supervisor accepts or declines). Approval applies to joins from discovery and from the link. Discovery (public or private) is a separate setting, and any combination is allowed. Capacity (30, FR-002) and the membership limit (10, FR-008) still apply. Named invitations stay as they are.

@@ -17,6 +17,7 @@ import (
 	"time"
 
 	firebase "firebase.google.com/go/v4"
+	firebaseauth "firebase.google.com/go/v4/auth"
 	"github.com/KarimMFadel/halaqaty/backend/internal/auth"
 	"github.com/KarimMFadel/halaqaty/backend/internal/chat"
 	"github.com/KarimMFadel/halaqaty/backend/internal/platform/logging"
@@ -53,6 +54,20 @@ func (f *fakeFirebase) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		delete(f.identities, request.LocalID)
 		_, _ = w.Write([]byte(`{}`))
 	}
+}
+
+// knownAccount is a Firebase project that holds the known account.
+type knownAccount struct{}
+
+func (knownAccount) GetUser(_ context.Context, uid string) (*firebaseauth.UserRecord, error) {
+	return &firebaseauth.UserRecord{UserInfo: &firebaseauth.UserInfo{UID: uid}}, nil
+}
+
+// missingAccount is a wrong Firebase project: the known account is not there.
+type missingAccount struct{}
+
+func (missingAccount) GetUser(context.Context, string) (*firebaseauth.UserRecord, error) {
+	return nil, errors.New("no user record found")
 }
 
 // fakeFiles stores nothing but the names of the files that are left.
@@ -115,6 +130,7 @@ func (f *workerFixture) worker(t *testing.T) *auth.AccountDeletionService {
 	service.SetAuditLogger(f.audit)
 	service.SetLogger(slog.New(slog.NewTextHandler(f.logs, nil)))
 	service.SetErasureMetrics(f.metrics)
+	service.SetFirebaseProjectCheck(knownAccount{}, "known-account")
 	return service
 }
 
@@ -188,6 +204,25 @@ func TestErasureWorker_FinishesInTwoRunsWithoutNamingThePerson(t *testing.T) {
 	}
 	if strings.Contains(f.logs.String(), uid) || strings.Contains(f.logs.String(), personalMark) {
 		t.Errorf("the log names the person: %s", f.logs)
+	}
+}
+
+// SP-005: in a project without the known account nothing is erased, so a wrong
+// project cannot clear the UIDs of identities that stay.
+func TestErasureWorker_StopsWhenTheFirebaseProjectIsNotConfirmed(t *testing.T) {
+	f := newWorkerFixture(t)
+	deletionDue(f.closureFixture, t)
+	worker := f.worker(t)
+	worker.SetFirebaseProjectCheck(missingAccount{}, "known-account")
+	if _, err := worker.ReconcilePending(context.Background(), 50); !errors.Is(err, auth.ErrFirebaseProjectUnconfirmed) {
+		t.Fatalf("ReconcilePending = %v, want ErrFirebaseProjectUnconfirmed", err)
+	}
+	if f.firebase.calls != 0 || len(f.mentions(t, personalMark)) == 0 || !f.files.stored["chat/"+f.student] ||
+		f.holds(t, `erased_at IS NOT NULL`, f.student) {
+		t.Fatalf("erasure ran: Firebase calls %d, left %v, files %v", f.firebase.calls, f.mentions(t, personalMark), f.files.stored)
+	}
+	if got := f.metrics.Summary(); got.ProjectCheckFailures != 1 || got.OverdueAccounts != 1 {
+		t.Fatalf("metrics = %+v, want one refused run and the account still overdue", got)
 	}
 }
 

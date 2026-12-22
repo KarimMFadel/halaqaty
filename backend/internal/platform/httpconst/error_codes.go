@@ -27,12 +27,22 @@ const (
 	ErrorCodeConflict = "ERR_CONFLICT"
 	// ErrorCodeCircleSessionActive is returned when archiving a circle that still has an active session (409).
 	ErrorCodeCircleSessionActive = "ERR_CIRCLE_SESSION_ACTIVE"
+	// ErrorCodeCircleLastTeacher is returned when the circle's last teacher tries to leave (409).
+	ErrorCodeCircleLastTeacher = "ERR_CIRCLE_LAST_TEACHER"
+	// ErrorCodeCircleOwnerLeave is returned when the circle's owner tries to leave (409).
+	ErrorCodeCircleOwnerLeave = "ERR_CIRCLE_OWNER_LEAVE"
+	// ErrorCodeCircleOwnerProtected is returned when someone tries to demote or remove the circle's owner (409).
+	ErrorCodeCircleOwnerProtected = "ERR_CIRCLE_OWNER_PROTECTED"
 	// ErrorCodeAccountPendingDeletion is returned when a fresh sign-in reaches an account waiting for erasure (403).
 	ErrorCodeAccountPendingDeletion = "ERR_ACCOUNT_PENDING_DELETION"
 	// ErrorCodeAccountInSession is returned when closing an account whose owner is in a live session (409).
 	ErrorCodeAccountInSession = "ERR_ACCOUNT_IN_SESSION"
 	// ErrorCodeCirclesUnsettled is returned when the circles to archive differ from the active circles still owned (409).
 	ErrorCodeCirclesUnsettled = "ERR_CIRCLES_UNSETTLED"
+	// ErrorCodeBelowMinimumAge is returned when a date of birth makes the person younger than 13 on the current UTC day (422, OQ-069).
+	ErrorCodeBelowMinimumAge = "ERR_BELOW_MINIMUM_AGE"
+	// ErrorCodeProfileIncomplete is returned when a person whose profile and date of birth are not complete tries to create, join or accept a place in a circle (403, ADR-040).
+	ErrorCodeProfileIncomplete = "ERR_PROFILE_INCOMPLETE"
 	// ErrorCodeNotFound is returned when a referenced resource does not exist.
 	ErrorCodeNotFound = "ERR_NOT_FOUND"
 	// ErrorCodeInternalServerError is returned when an unexpected server error occurs.
@@ -90,6 +100,7 @@ const (
 	FieldAvatarURL         = "avatar_url"
 	FieldPhone             = "phone"
 	FieldTimezone          = "timezone"
+	FieldBirthDate         = "birth_date"
 	FieldCircleID          = "circle_id"
 	FieldUserID            = "user_id"
 	FieldRole              = "role"
@@ -117,6 +128,7 @@ const (
 	FieldRecitedRange         = "recited_range"
 	FieldGradingRequired      = "grading_required"
 	FieldOrderedIDs           = "ordered_ids"
+	FieldRoundID              = "round_id"
 	FieldNewPosition          = "new_position"
 	FieldExpectedVersion      = "expected_version"
 	FieldStatus               = "status"

@@ -81,6 +81,7 @@ void main() {
     final cleanup = <Future<void> Function()>[];
     final identityPaths = <String>[];
     final backendPaths = <String>[];
+    Map<String, dynamic>? completion;
     final identity = Dio()
       ..interceptors.add(InterceptorsWrapper(
         onRequest: (request, handler) {
@@ -99,6 +100,11 @@ void main() {
         onRequest: (request, handler) {
           backendPaths.add(request.path);
           expect(request.headers['Authorization'], 'Bearer fixture-token');
+          if (request.path == '/auth/me') {
+            expect(request.method, 'PUT');
+            expect(request.headers['X-Halaqaty-Session-ID'], 'session');
+            completion = request.data as Map<String, dynamic>;
+          }
           handler.resolve(Response(requestOptions: request, data: {
             'session_id': 'session',
             'user': {'id': 'user'},
@@ -113,7 +119,10 @@ void main() {
     final session = await fixture.create('student');
     expect((session.token, session.sessionId, session.userId),
         ('fixture-token', 'session', 'user'));
-    expect(backendPaths, ['/auth/register']);
+    // The account completes its profile so circles accept it (ADR-040).
+    expect(backendPaths, ['/auth/register', '/auth/me']);
+    expect(completion?['birth_date'], '1990-01-01');
+    expect(completion?['country'], 'EG');
     await cleanup.single();
     expect(identityPaths, ['/v1/accounts:signUp', '/v1/accounts:delete']);
     identity.close();

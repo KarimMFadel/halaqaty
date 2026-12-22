@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"time"
 
 	"github.com/KarimMFadel/halaqaty/backend/internal/rbac"
@@ -65,7 +66,7 @@ type Service struct {
 	queueObserver      QueueObserver
 	speakRequests      *speakRequestLimiter
 	notifySpeakRequest SpeakRequestNotifier
-	notifyEnded        SessionEndedNotifier
+	notifyEvent        SessionEventNotifier
 }
 
 type moderationStore interface {
@@ -369,7 +370,38 @@ func (s *Service) SetLock(ctx context.Context, actorID, sessionID string, locked
 	if err != nil {
 		return Session{}, err
 	}
-	return store.SetLock(ctx, sessionID, locked)
+	updated, err := store.SetLock(ctx, sessionID, locked)
+	if err != nil {
+		return Session{}, err
+	}
+	s.announceLock(ctx, updated, actorID)
+	return updated, nil
+}
+
+// announceLock tells everyone in the session that the lock changed, so the
+// room shows it at all times (F-020 FR-005). The lock is already committed:
+// a failed delivery does not undo it, and a reconnecting client reads it
+// from REST.
+func (s *Service) announceLock(ctx context.Context, sess Session, changedBy string) {
+	if s.notifyEvent == nil {
+		return
+	}
+	noticeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), eventNoticeTimeout)
+	defer cancel()
+	now := time.Now().UTC()
+	// Every change is its own event, also a replay of the same value.
+	eventID := fmt.Sprintf("%s:%s:%t:%d", sessionEventLockChanged, sess.ID, sess.IsLocked, now.UnixNano())
+	err := s.notifyEvent(noticeCtx, sess.ID, eventID, map[string]any{
+		"type":      sessionEventLockChanged,
+		"event_id":  eventID,
+		"timestamp": now.Format(time.RFC3339),
+		"payload": map[string]any{
+			"session_id": sess.ID, "locked": sess.IsLocked, "changed_by": changedBy,
+		},
+	})
+	if err != nil {
+		slog.WarnContext(noticeCtx, "lock change not announced", "session_id", sess.ID, "error", err)
+	}
 }
 
 // EndSession ends the durable session, tells everyone in it, and closes its

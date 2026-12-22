@@ -135,6 +135,62 @@ func TestModeration_AllModeratorRolesCanLockAndUnlock(t *testing.T) {
 	_ = roles
 }
 
+// F-020 T043a: everyone in the room learns of each lock change (FR-005);
+// a refused change and a failed delivery send or undo nothing.
+func TestModeration_LockChangeIsAnnounced(t *testing.T) {
+	svc, _, _, roles := newUS1Service()
+	roles.roles[us1CircleID] = map[string]string{us1Teacher: roleTeacher, us1Super: roleSupervisor, us1Student: "student"}
+	created, err := svc.CreateAdHocSession(context.Background(), us1Teacher, us1CircleID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	started, _, err := svc.StartSession(context.Background(), us1Teacher, created.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	type sent struct {
+		sessionID, eventID string
+		payload            map[string]any
+	}
+	var events []sent
+	deliver := error(nil)
+	svc.SetSessionEventNotifier(func(_ context.Context, sessionID, eventID string, payload map[string]any) error {
+		events = append(events, sent{sessionID, eventID, payload})
+		return deliver
+	})
+
+	if _, err := svc.SetLock(context.Background(), us1Super, started.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.SetLock(context.Background(), us1Student, started.ID, false); !errors.Is(err, ErrModeratorRoleRequired) {
+		t.Fatalf("student unlock error = %v", err)
+	}
+	deliver = errors.New("hub down")
+	unlocked, err := svc.SetLock(context.Background(), us1Teacher, started.ID, false)
+	if err != nil || unlocked.IsLocked {
+		t.Fatalf("a failed delivery must not undo the unlock: %v, %+v", err, unlocked)
+	}
+
+	if len(events) != 2 {
+		t.Fatalf("events = %d, want one per accepted change", len(events))
+	}
+	for i, want := range []struct {
+		locked bool
+		by     string
+	}{{true, us1Super}, {false, us1Teacher}} {
+		got := events[i]
+		body, _ := got.payload["payload"].(map[string]any)
+		if got.sessionID != started.ID || got.payload["type"] != sessionEventLockChanged ||
+			got.payload["event_id"] != got.eventID || body["session_id"] != started.ID ||
+			body["locked"] != want.locked || body["changed_by"] != want.by {
+			t.Fatalf("event %d = %+v", i, got)
+		}
+	}
+	if events[0].eventID == events[1].eventID {
+		t.Fatal("each change needs its own event id")
+	}
+}
+
 func TestModeration_RemovalBlocksReconnectAndHand(t *testing.T) {
 	svc, store, gw, roles := newUS1Service()
 	roles.roles[us1CircleID] = map[string]string{us1Teacher: roleTeacher, us1Super: roleSupervisor, us1Student: "student"}

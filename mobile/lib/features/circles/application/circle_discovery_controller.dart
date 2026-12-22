@@ -92,6 +92,16 @@ class CircleDiscoveryController extends StateNotifier<CircleDiscoveryState> {
   final AuthState Function() _readAuthState;
   final Future<void> Function() _logout;
 
+  /// Drops a circle the user has just left from the loaded list.
+  void forgetCircle(String circleId) {
+    state = state.copyWith(
+      myCircles: [
+        for (final circle in state.myCircles)
+          if (circle.id != circleId) circle,
+      ],
+    );
+  }
+
   Future<void> loadMyCircles() async {
     state = state.copyWith(
       isLoading: true,
@@ -297,7 +307,7 @@ class CircleDiscoveryController extends StateNotifier<CircleDiscoveryState> {
       'user is already a circle member' => CircleJoinFailure.alreadyMember,
       'circle has reached its maximum capacity' => CircleJoinFailure.full,
       'circle is archived' => CircleJoinFailure.archived,
-      'user has reached the maximum of 5 circles' =>
+      'user has reached the maximum of 10 circles' =>
         CircleJoinFailure.membershipLimit,
       'circle is private' => CircleJoinFailure.privateCircle,
       _ when error.response?.statusCode == 404 => invite

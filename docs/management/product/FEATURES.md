@@ -140,14 +140,14 @@ retention review task T078 remains open in the [F-002 task record](../../../spec
 
 #### Acceptance Criteria
 
-- Create circle: name (required, max 100 chars), description (optional, max 500 chars), circle rules (optional, max 1000 chars), max capacity (at most **30 students**; approved 2026-12-20, code still uses default 50 and max 200)
+- Create circle: name (required, max 100 chars), description (optional, max 500 chars), circle rules (optional, max 1000 chars), max capacity (at most **30 students**, default 30; approved 2026-12-20, built in F-002 T094)
 - Auto-generate a unique invite code on creation: `HLQ-` followed by 12 characters
 - Shareable deep link: `halaqaty.app/join/{code}`
 - In an active circle, teachers and supervisors can invite a person as teacher or student; students can invite a person as student only
 - The selected role is bound to the invitation and cannot be changed during acceptance
 - Invite code can be regenerated (old code invalidated) by teacher
-- A user can be in up to **10 circles** (approved 2026-12-20; code still uses 5)
-- Every member can leave a circle; the last teacher first needs an accepted replacement teacher, or archives the circle; history is kept (OQ-067; not built yet)
+- A user can be in up to **10 circles** (approved 2026-12-20, built in F-002 T093)
+- Every member can leave a circle; the owner first transfers the circle to a teacher or supervisor of that circle who accepts, or archives it, and leaving never moves ownership; history is kept (OQ-067, OQ-006; built in F-002 T095; the app offers the transfer in the account-closure screens)
 - Teacher or supervisor can assign the Supervisor role to another circle member at any time (before session, during session, after session)
 - A teacher or another supervisor can revoke the Supervisor role at any time
 - Circle privacy: **Public** (discoverable in explore/search) vs **Private** (invite-only)
@@ -172,6 +172,11 @@ The most unique and differentiating feature of Halaqaty. An intelligent, real-ti
 
 **Status — 🟢 Done:** All F-003 implementation and verification tasks are
 closed in the [F-003 task record](../../../specs/003-recitation-queue-system/tasks.md).
+
+**Amended by [F-020](#f-020-live-circle-room) (2026-12-21):** the queue panels
+become one next step for the teacher and a "Manage round" menu; a student may ask
+to skip only before their recitation starts; a teacher may finish a round without
+creating another. Amends F-003 FR-001, FR-004, FR-006, and OQ-007.
 
 #### User Stories
 
@@ -330,6 +335,11 @@ Audio-only sessions powered by LiveKit (open-source, self-hosted WebRTC SFU). Ha
 Karim directed that F-005 be marked Done. F-005 task T047 remains open for the
 focused provider-failure, credential-refresh, and reconnect-flow verification
 listed in the [F-005 task record](../../../specs/005-live-sessions-livekit/tasks.md).
+
+**Amended by [F-020](#f-020-live-circle-room) (2026-12-21):** the session room
+becomes a full-screen circle room with chat and people inside it. The microphone
+may stay open in chat and closes before a voice message or when a call takes the
+audio. A dropped realtime connection retries by itself (OQ-052).
 
 #### User Stories
 
@@ -935,6 +945,8 @@ Define the production Flutter implementation of Halaqaty's approved Calm Contemp
 
 F-019 is the approved umbrella feature for Waves 0–5, preserving each wave as a coherent implementation and review batch within one Spec-Kit lifecycle.
 
+**Amended by [F-020](#f-020-live-circle-room) (2026-12-21):** the main bar no longer shows inside a live session; the room covers the whole phone.
+
 #### Implemented Screens
 
 The approved Waves 0–5 scope is implemented across these screen groups:
@@ -985,7 +997,7 @@ This records completed implementation and acceptance work; it does not claim a p
 
 **Priority:** P1 | **Status:** 🟡 Approved | **Phase:** 3
 
-The live session becomes a full-screen room without the main bar, with one next step for the teacher. Karim chose this direction on 2026-12-21; its behaviour changes are being confirmed in the [specification](../../../specs/020-live-circle-room/spec.md). It amends the screens of F-003 and F-005 and the main-bar rule of F-019.
+The live session becomes a full-screen room without the main bar, with one next step for the teacher. Karim chose this direction on 2026-12-21 and approved its behaviour changes the same day, in the [specification](../../../specs/020-live-circle-room/spec.md). It amends the screens of F-003 and F-005 and the main-bar rule of F-019.
 
 ---
 

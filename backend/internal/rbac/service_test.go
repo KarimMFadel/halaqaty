@@ -40,6 +40,10 @@ type stubStore struct {
 	searchLimit      int
 	invitations      map[string]CircleInvitation
 	nextInvitationID int
+	// incompleteProfiles names users who have not finished the profile and
+	// date of birth; everyone else has (ADR-040).
+	incompleteProfiles map[string]bool
+	profileErr         error
 }
 
 func newStubStore() *stubStore {
@@ -74,6 +78,13 @@ func (s *stubStore) LockUser(_ context.Context, userID string) error {
 		return ErrMemberNotFound
 	}
 	return nil
+}
+
+func (s *stubStore) ProfileComplete(_ context.Context, userID string) (bool, error) {
+	if s.profileErr != nil {
+		return false, s.profileErr
+	}
+	return !s.incompleteProfiles[userID], nil
 }
 
 func (s *stubStore) LockInviter(ctx context.Context, userID string) error {
@@ -810,7 +821,7 @@ func TestCircleSettings_DefaultToApprovedMVPValues(t *testing.T) {
 	if len(fields) != 0 {
 		t.Fatalf("unexpected validation fields: %v", fields)
 	}
-	if settings.MaxCapacity != 50 || settings.GenderRestriction != "unspecified" || settings.Language != "ar" || settings.GradingPolicy != "required" {
+	if settings.MaxCapacity != 30 || settings.GenderRestriction != "unspecified" || settings.Language != "ar" || settings.GradingPolicy != "required" {
 		t.Fatalf("unexpected defaults: %+v", settings)
 	}
 }
@@ -820,7 +831,7 @@ func TestUpdateCircle_ExplicitNullClearsNullableFields(t *testing.T) {
 	store := newStubStore()
 	store.circles[unitCircleID] = Circle{
 		ID: unitCircleID, Name: "Circle", Description: &description, Rules: &rules,
-		MaxCapacity: 50, GenderRestriction: "unspecified", Language: "ar", GradingPolicy: "required",
+		MaxCapacity: 30, GenderRestriction: "unspecified", Language: "ar", GradingPolicy: "required",
 	}
 	store.members[unitCircleID] = map[string]string{unitCreatorID: RoleTeacher}
 	var request UpdateCircleRequest

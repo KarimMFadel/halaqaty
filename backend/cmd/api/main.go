@@ -133,6 +133,7 @@ func main() {
 	authHandler.SetAccountDeletionService(accountDeletion)
 	profileRepo := profile.NewRepository(pool)
 	profileService := profile.NewService(profileRepo)
+	profileService.SetAuditLogger(auditLogger)
 	profileHandler := profile.NewHandler(profileService)
 	rbacRepo := rbac.NewRepository(pool)
 	rbacService := rbac.NewService(rbacRepo, auditLogger)
@@ -144,7 +145,6 @@ func main() {
 	// F-006 schedule management and personal calendar share the ADR-026 persistence.
 	scheduleRepo := scheduling.NewScheduleRepository(pool)
 	scheduleHandler := scheduling.NewScheduleHandler(scheduling.NewScheduleService(scheduleRepo))
-	overlapHandler := scheduling.NewOverlapHandler(scheduling.NewOverlapService(scheduleRepo))
 	attendanceRepo := attendance.NewRepository(pool)
 	attendanceHandler := attendance.NewHandler(attendance.NewCorrectionService(attendanceRepo))
 	excuseRepo := attendance.NewExcuseRepository(pool)
@@ -210,6 +210,7 @@ func main() {
 	rateLimitMW.SetTrustedProxyCount(cfg.TrustedProxyCount)
 
 	realtimeHub := realtime.NewHub(ticketService, sessionTopicAuthorizer)
+	realtimeHub.SetLimits(cfg.WSMaxConnectionsPerUsr, cfg.WSMaxMessagesPerMin)
 	queueProjector := queue.NewRealtimeOutboxProjector(queueRepo, realtimeHub)
 	queueMetrics := new(metrics.QueueMetrics)
 	queueConvergence := queue.NewConvergence(queueRepo, queueMetrics, logger)
@@ -226,7 +227,7 @@ func main() {
 		liveSessionService.SetQueueObserver(sessions.NewBoundedQueueObserver(queue.NewSessionObserver(queueRounds, queueConvergence), 0))
 		wireSessionRealtime(realtimeHub, liveSessionService, queueProjector)
 		liveSessionService.SetSpeakRequestNotifier(speakRequestNotifier(realtimeHub, queueProjector.AuthorizeSessionRecipients))
-		liveSessionService.SetSessionEndedNotifier(sessionEndedNotifier(realtimeHub, queueProjector.AuthorizeSessionRecipients))
+		liveSessionService.SetSessionEventNotifier(sessionEventNotifier(realtimeHub, queueProjector.AuthorizeSessionRecipients))
 	}
 
 	// ── Chat (F-004 US1) ──────────────────────────────────────────────────────
@@ -316,6 +317,10 @@ func main() {
 	sessionRepo.SetChatErasure(chat.EraseMessagesAndUploads)
 	erasureMetrics := new(metrics.ErasureMetrics)
 	accountDeletion.SetErasureMetrics(erasureMetrics)
+	// Erasure stops until this account is found in the Firebase project, so a
+	// wrong project cannot clear the UIDs of identities that stay (SP-005).
+	// Startup and the API do not wait for it.
+	accountDeletion.SetFirebaseProjectCheck(firebaseAuthClient, cfg.ErasureKnownFirebaseUID)
 	rbacRepo.SetNotificationRepository(notificationRepo)
 	queueProjector.SetNotificationCreator(notificationRepo)
 	chatProjector.SetNotificationProjection(notificationRepo, chatRepo.ListNotificationRecipients)
@@ -379,7 +384,6 @@ func main() {
 		ChatUploadHandler:   chatUploadHandler,
 		ChatMediaHandler:    chatMediaHandler,
 		ScheduleHandler:     scheduleHandler,
-		OverlapHandler:      overlapHandler,
 		CalendarHandler:     calendarHandler,
 		AttendanceHandler:   attendanceHandler,
 		ExcuseHandler:       excuseHandler,

@@ -134,8 +134,8 @@ _Requests _accountRequests(RecordingDio dio) {
             country: 'EG',
             preferredLanguage: 'en',
             timezone: 'Africa/Cairo',
-            avatarUrl: 'https://media.example/a.png',
-            phone: '+201000000000')),
+            phone: '+201000000000',
+            birthDate: '2001-04-17')),
     for (final kind in AccountClosureKind.values)
       () => profile.closeAccount(kind,
           firebaseIdToken: _token,
@@ -222,6 +222,21 @@ _Requests _circleRequests(RecordingDio dio) {
         firebaseIdToken: _token, sessionId: _session, circleId: _id),
     () => circles.archiveCircle(
         firebaseIdToken: _token, sessionId: _session, circleId: _id),
+    () => circles.updateCircle(
+        firebaseIdToken: _token,
+        sessionId: _session,
+        circleId: _id,
+        request: const UpdateCircleRequest(
+          name: 'Circle',
+          description: null,
+          rules: 'Rules',
+          maxCapacity: 30,
+          isPrivate: false,
+          genderRestriction: 'unspecified',
+          language: 'ar',
+        )),
+    () => circles.leaveCircle(
+        firebaseIdToken: _token, sessionId: _session, circleId: _id),
     () => circles.searchUsers(
         firebaseIdToken: _token, sessionId: _session, query: 'name'),
   ];
@@ -297,6 +312,7 @@ _Requests _queueRequests(RecordingDio dio) {
     for (final approve in [true, false])
       () => teacher.answerOptOut(_id, approve: approve),
     () => teacher.reorder([_otherId]),
+    () => teacher.reorder([_otherId], expectedVersion: 2, roundId: _otherId),
     () => teacher.moveEntry(_id, 1),
     () => teacher.updatePolicy(
         population: 'all_active_students',
@@ -304,11 +320,7 @@ _Requests _queueRequests(RecordingDio dio) {
         optOut: 'auto_approve',
         gradeVisibility: 'all_participants',
         gradeCorrection: 'immutable'),
-    () => teacher.reset(
-        roundType: 'revision',
-        range: _range,
-        gradingRequired: false,
-        studentOrder: [_otherId]),
+    teacher.finishRound,
     student.requestOptOut,
   ];
 }

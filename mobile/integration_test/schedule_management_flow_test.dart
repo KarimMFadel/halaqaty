@@ -5,6 +5,8 @@ import 'package:halaqaty_mobile/features/profile/data/profile_api_client.dart';
 import 'package:halaqaty_mobile/features/scheduling/data/schedule_api_client.dart';
 import 'package:integration_test/integration_test.dart';
 
+import 'helpers/complete_profile.dart';
+
 /// T024 [US1]: teacher/supervisor end-to-end schedule create/edit/stop
 /// journey against the real local backend, covering US1 acceptance
 /// scenarios 1–5: multiple entries across recurrence modes, versioned
@@ -20,7 +22,7 @@ import 'package:integration_test/integration_test.dart';
 /// All three identities (teacher, supervisor, student) are disposable
 /// Firebase accounts created by the test itself and deleted on teardown,
 /// so shared fixture accounts' accumulated memberships cannot contaminate
-/// the run (the active-membership budget is five circles per user).
+/// the run (the active-membership budget is ten circles per user).
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
@@ -318,8 +320,8 @@ void main() {
     // ── Scenario 3 + FR-006/FR-012: the student reads the schedule with
     // their stored viewer timezone while the planning zone is preserved,
     // and every student mutation is denied. ──────────────────────────────
-    // A fresh profile must complete full_name/country on its first update;
-    // the timezone rides along with that first completion.
+    // A fresh profile must complete full_name/country/birth_date on its
+    // first update (OQ-069); the timezone rides along with that completion.
     final updatedProfile = await profiles.updateMe(
       firebaseIdToken: student.token,
       sessionId: student.sessionId,
@@ -327,6 +329,7 @@ void main() {
         fullName: 'T024 Student',
         country: 'US',
         timezone: 'America/New_York',
+        birthDate: '2000-03-15',
       ),
     );
     expect(updatedProfile.timezone, 'America/New_York');
@@ -427,7 +430,10 @@ Future<_Session> _disposableSession(
     data: {'display_name': displayName},
     options: Options(headers: {'Authorization': 'Bearer $token'}),
   );
-  return _openBackendSession(dio, token);
+  final session = await _openBackendSession(dio, token);
+  await completeFixtureProfile(dio,
+      token: token, sessionId: session.sessionId, fullName: displayName);
+  return session;
 }
 
 Future<_Session> _openBackendSession(Dio dio, String token) async {

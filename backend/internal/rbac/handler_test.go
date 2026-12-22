@@ -128,7 +128,7 @@ func TestUpdateCircleHandler_ZeroService_FoldsInto401(t *testing.T) {
 func newUpdateCircleHandler() (*Handler, *stubStore) {
 	store := newStubStore()
 	store.circles[unitCircleID] = Circle{
-		ID: unitCircleID, Name: "Old Name", MaxCapacity: 50,
+		ID: unitCircleID, Name: "Old Name", MaxCapacity: 30,
 		GenderRestriction: "unspecified", Language: "ar", GradingPolicy: "required",
 	}
 	store.members[unitCircleID] = map[string]string{unitCreatorID: RoleTeacher}
@@ -139,7 +139,7 @@ func TestUpdateCircleHandler_ValidRequest_ReturnsUpdatedCircle(t *testing.T) {
 	t.Parallel()
 
 	handler, _ := newUpdateCircleHandler()
-	req := withUserPrincipal(newHandlerRequest(http.MethodPut, "/circles/{circleId}", `{"name":"New Name","max_capacity":80}`), unitCreatorID)
+	req := withUserPrincipal(newHandlerRequest(http.MethodPut, "/circles/{circleId}", `{"name":"New Name","max_capacity":25}`), unitCreatorID)
 	req.SetPathValue("circleId", unitCircleID)
 	rec := httptest.NewRecorder()
 	handler.UpdateCircle(rec, req)
@@ -151,7 +151,7 @@ func TestUpdateCircleHandler_ValidRequest_ReturnsUpdatedCircle(t *testing.T) {
 	if err := json.NewDecoder(rec.Body).Decode(&circle); err != nil {
 		t.Fatalf("decode circle response: %v", err)
 	}
-	if circle.ID != unitCircleID || circle.Name != "New Name" || circle.MaxCapacity != 80 {
+	if circle.ID != unitCircleID || circle.Name != "New Name" || circle.MaxCapacity != 25 {
 		t.Fatalf("unexpected circle projection: %+v", circle)
 	}
 }

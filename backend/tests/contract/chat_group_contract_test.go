@@ -965,7 +965,7 @@ type chatGroupMediaServiceStub struct {
 }
 
 func (s *chatGroupMediaServiceStub) RenewMediaURL(context.Context, uuid.UUID, uuid.UUID) (chat.MediaAccess, error) {
-	return chat.MediaAccess{URL: &url.URL{Scheme: "https", Host: "media.example", Path: "/signed"}, ExpiresAt: time.Date(2026, 9, 20, 0, 0, 0, 0, time.UTC), FileName: "lesson.ogg", VoiceDurationSeconds: 2}, nil
+	return chat.MediaAccess{URL: &url.URL{Scheme: "https", Host: "media.example", Path: "/signed"}, ExpiresAt: time.Date(2026, 9, 20, 0, 0, 0, 0, time.UTC), FileName: "lesson.ogg", MIMEType: "audio/ogg", SizeBytes: 2048, VoiceDurationSeconds: 2}, nil
 }
 
 func TestChatGroupHistoryProjectsMedia(t *testing.T) {
@@ -988,11 +988,14 @@ func TestChatGroupHistoryProjectsMedia(t *testing.T) {
 	if err := json.Unmarshal(response.Body.Bytes(), &page); err != nil {
 		t.Fatal(err)
 	}
-	if len(page.Data) != 2 || page.Data[0]["media_url"] != "https://media.example/signed" || page.Data[0]["voice_duration_seconds"] != float64(2) || page.Data[0]["file_name"] != "lesson.ogg" || page.Data[0]["media_url_expires_at"] == nil {
+	if len(page.Data) != 2 || page.Data[0]["media_url"] != "https://media.example/signed" || page.Data[0]["voice_duration_seconds"] != float64(2) || page.Data[0]["file_name"] != "lesson.ogg" || page.Data[0]["media_url_expires_at"] == nil ||
+		page.Data[0]["media_type"] != "audio/ogg" || page.Data[0]["media_size"] != float64(2048) {
 		t.Fatalf("incomplete history media: %s", response.Body.String())
 	}
-	if _, exists := page.Data[1]["media_url"]; exists {
-		t.Fatal("text response gained media URL")
+	for _, key := range []string{"media_url", "media_type", "media_size", "deleted_at"} {
+		if _, exists := page.Data[1][key]; exists {
+			t.Fatalf("text response gained %s", key)
+		}
 	}
 }
 
@@ -1048,7 +1051,7 @@ func TestChatGroupMediaSendContract(t *testing.T) {
 			t.Fatalf("status: got %d, want %d body=%s", rec.Code, http.StatusCreated, rec.Body.String())
 		}
 		// Media messages carry no content, so the safe projection omits the key.
-		assertJSONKeySet(t, rec.Body.Bytes(), []string{"id", "circle_id", "sender_id", "message_type", "sent_at", "delivery_status", "media_url", "media_url_expires_at", "file_name", "voice_duration_seconds"})
+		assertJSONKeySet(t, rec.Body.Bytes(), []string{"id", "circle_id", "sender_id", "message_type", "sent_at", "delivery_status", "media_url", "media_url_expires_at", "file_name", "media_type", "media_size", "voice_duration_seconds"})
 		var message struct {
 			MessageType string `json:"message_type"`
 		}

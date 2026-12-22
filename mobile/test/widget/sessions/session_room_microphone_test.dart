@@ -4,24 +4,28 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:halaqaty_mobile/core/audio/voice_gate.dart';
 import 'package:go_router/go_router.dart';
 import 'package:halaqaty_mobile/core/theme/halaqaty_theme.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 import 'package:halaqaty_mobile/features/chat/application/group_chat_controller.dart';
 import 'package:halaqaty_mobile/features/chat/data/chat_api_client.dart';
 import 'package:halaqaty_mobile/features/chat/data/chat_realtime_client.dart';
-import 'package:halaqaty_mobile/features/chat/presentation/group_chat_screen.dart';
+import 'package:halaqaty_mobile/features/chat/presentation/group_chat_body.dart';
 import 'package:halaqaty_mobile/features/circles/data/circle_api_client.dart';
 import 'package:halaqaty_mobile/features/sessions/application/microphone_permission.dart';
 import 'package:halaqaty_mobile/features/sessions/application/session_room_controller.dart';
 import 'package:halaqaty_mobile/features/sessions/data/realtime_session_client.dart';
 import 'package:halaqaty_mobile/features/sessions/data/session_api_client.dart';
+import 'package:halaqaty_mobile/features/sessions/presentation/room/room_views.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/session_room_screen.dart';
+import 'package:halaqaty_mobile/features/sessions/presentation/session_ui_labels.dart';
 
 import '../../helpers/fake_session_media.dart';
 import '../../helpers/fake_session_room.dart';
 import '../../helpers/small_phone.dart';
 import '../../helpers/stub_auth_notifier.dart';
+import '../../helpers/fake_room_chat.dart';
 
 const _microphone = Key('sessionRoomMicrophone');
 const _banner = Key('speakRequestBanner');
@@ -39,7 +43,8 @@ void main() {
 
     expect(
         find.widgetWithText(OutlinedButton, 'فتح الميكروفون'), findsOneWidget);
-    expect(find.text('تم الاتصال. يمكنك الاستماع الآن.'), findsOneWidget);
+    expect(find.bySemanticsLabel('تم الاتصال. يمكنك الاستماع الآن.'),
+        findsOneWidget);
     expect(room.permission.requests, 0);
     expect(tester.getSize(find.byKey(_microphone)).height,
         greaterThanOrEqualTo(48));
@@ -100,7 +105,8 @@ void main() {
         find.text('Microphone access was not allowed. You can still listen.'),
         findsOneWidget);
     expect(find.text('Open settings'), findsNothing);
-    expect(find.text('Connected. You can listen now.'), findsOneWidget);
+    expect(find.bySemanticsLabel('Connected. You can listen now.'),
+        findsOneWidget);
   });
 
   testWidgets('a permanently denied permission opens the settings',
@@ -122,7 +128,8 @@ void main() {
     await tester.tap(find.byKey(_microphone));
     await tester.pumpAndSettle();
 
-    await room.realtime.drop();
+    await room.realtime.drop(offline: true);
+    await outlastRealtimeRetries(tester);
     await tester.pumpAndSettle();
     expect(find.text('Connection was interrupted'), findsOneWidget);
     expect(find.text('Turn off microphone'), findsOneWidget);
@@ -132,11 +139,90 @@ void main() {
     expect(room.media.microphoneEnabled.value, isFalse);
   });
 
+  group('F-020 T033/T036: voice messages and the microphone', () {
+    /// Starts a voice message the way chat does, and returns its hold.
+    Future<VoiceToken?> startVoice(WidgetTester tester) async {
+      VoiceToken? token;
+      unawaited(room.voice.acquire().then((held) => token = held));
+      await tester.pumpAndSettle();
+      return token;
+    }
+
+    for (final direction in TextDirection.values) {
+      testWidgets(
+          'closes first, says why, stays shut, and never reopens by itself '
+          '(${direction.name})', (tester) async {
+        final rtl = direction == TextDirection.rtl;
+        await room.enterWithMicrophoneOn(tester, direction: direction);
+
+        final token = await startVoice(tester);
+        expect(token, isNotNull, reason: 'granted once confirmed closed');
+        expect(room.media.microphoneCommands, [true, false]);
+        expect(
+            find.text(SessionUiLabels.microphoneNotice(
+                MicrophoneNotice.voiceMessage, rtl)),
+            findsOneWidget);
+
+        // A teacher asking to speak cannot open it meanwhile.
+        await tester.tap(find.byKey(_microphone), warnIfMissed: false);
+        await tester.pumpAndSettle();
+        expect(room.media.microphoneEnabled.value, isFalse);
+
+        token!.release();
+        await tester.pumpAndSettle();
+        expect(room.media.microphoneCommands, [true, false]);
+        expect(
+            find.text(SessionUiLabels.microphoneNotice(
+                MicrophoneNotice.voiceMessage, rtl)),
+            findsNothing);
+
+        await tester.tap(find.byKey(_microphone));
+        await tester.pumpAndSettle();
+        expect(room.media.microphoneEnabled.value, isTrue,
+            reason: 'their own tap opens it again');
+      });
+    }
+
+    testWidgets(
+        'a voice message with the microphone off keeps it shut, '
+        'and says why', (tester) async {
+      await room.enter(tester);
+      final token = await startVoice(tester);
+      expect(room.media.microphoneCommands, isEmpty);
+      expect(
+          find.text(SessionUiLabels.microphoneNotice(
+              MicrophoneNotice.voiceMessage, false)),
+          findsOneWidget);
+      await tester.tap(find.byKey(_microphone), warnIfMissed: false);
+      await tester.pumpAndSettle();
+      expect(room.permission.requests, 0, reason: 'opening is blocked');
+      token!.release();
+    });
+
+    testWidgets('after the session ends, voice messages no longer touch it',
+        (tester) async {
+      await room.enterWithMicrophoneOn(tester);
+      await tester.tap(find.byKey(const Key('sessionRoomLeave')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('leaveQuestionLeave')));
+      await tester.pumpAndSettle();
+      final commands = [...room.media.microphoneCommands];
+
+      final token = await startVoice(tester);
+      expect(token, isNotNull);
+      expect(room.media.microphoneCommands, commands);
+      token!.release();
+      expect(room.voice.isBusy, isFalse);
+    });
+  });
+
   group('leaving or covering the room', () {
     testWidgets('Back disconnects media', (tester) async {
       await room.enterWithMicrophoneOn(tester);
 
-      await tester.pageBack();
+      await tester.tap(find.byKey(const Key('sessionRoomLeave')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('leaveQuestionLeave')));
       await tester.pumpAndSettle();
 
       expect(find.byType(SessionRoomScreen), findsNothing);
@@ -232,20 +318,17 @@ void main() {
       expect(room.media.microphoneEnabled.value, isTrue);
     });
 
-    testWidgets('opening chat closes the microphone at once and says so',
+    testWidgets('chat and people keep the microphone open (F-020 FR-016)',
         (tester) async {
       await room.enterWithMicrophoneOn(tester, direction: TextDirection.rtl);
 
-      await tester.tap(find.text('المحادثة'));
-      await tester.pump();
-      expect(room.media.microphoneEnabled.value, isFalse);
-      await tester.pumpAndSettle();
-
-      expect(find.byType(GroupChatScreen), findsOneWidget);
-      expect(
-          find.text(
-              'أُغلق ميكروفونك لأنك غادرت شاشة الجلسة. ما زال بإمكانك الاستماع.'),
-          findsOneWidget);
+      for (final view in ['المحادثة', 'المشاركون']) {
+        await tester.tap(find.text(view));
+        await tester.pumpAndSettle();
+        expect(room.media.microphoneEnabled.value, isTrue);
+        expect(find.byKey(_closedSnackBar), findsNothing);
+        expect(find.byKey(_microphone).hitTestable(), findsOneWidget);
+      }
     });
 
     testWidgets('session end disconnects media and removes the button',
@@ -381,7 +464,8 @@ void main() {
       expect(tester.hasRunningAnimations, isFalse);
     });
 
-    testWidgets('over chat, opening returns to the room first', (tester) async {
+    testWidgets('over chat, it opens the microphone and chat stays',
+        (tester) async {
       await room.enter(tester);
       await tester.tap(find.text('Chat'));
       await tester.pumpAndSettle();
@@ -392,7 +476,7 @@ void main() {
       await tester.tap(find.byKey(_openFromBanner));
       await tester.pumpAndSettle();
 
-      expect(find.byType(GroupChatScreen), findsNothing);
+      expect(find.byType(GroupChatBody), findsOneWidget);
       expect(find.text('Turn off microphone'), findsOneWidget);
       expect(room.media.microphoneEnabled.value, isTrue);
     });
@@ -404,12 +488,12 @@ void main() {
       room.realtime.emit(speakRequest('event-1'));
       await tester.pumpAndSettle();
 
+      final banner = tester.element(find.byKey(_banner));
       await tester.tap(find.text('Chat'));
       await tester.pumpAndSettle();
 
-      expect(
-          tester.getSemantics(find.text('The teacher is asking you to speak')),
-          isSemantics(isLiveRegion: false));
+      // The same banner stays, so a screen reader hears it once.
+      expect(tester.element(find.byKey(_banner)), same(banner));
       semantics.dispose();
     });
   });
@@ -434,9 +518,8 @@ void main() {
       await tester.tapAt(Offset.zero);
       await tester.pumpAndSettle();
 
-      await _openMenu(tester, 'me');
-      expect(find.text('Ask to speak'), findsNothing);
-      expect(find.text('Remove'), findsOneWidget);
+      // Nobody removes or asks themselves (sample).
+      expect(find.byKey(const Key('participantMenu-me')), findsNothing);
       semantics.dispose();
     });
 
@@ -483,15 +566,14 @@ void main() {
       await useSmallPhone(tester);
       await room.enter(tester,
           direction: direction, textScale: 2, disableAnimations: true);
-      await tapReachable(tester,
-          find.text(direction == TextDirection.rtl ? 'المحادثة' : 'Chat'));
+      await tapReachable(tester, find.byKey(const Key('sessionRoomChat')));
       room.realtime.emit(speakRequest('event-1', role: CircleRole.supervisor));
       await tester.pumpAndSettle();
 
       await expectReachable(tester, find.byType(TextField));
       await expectReachable(tester, find.byKey(_dismissBanner));
       await tapReachable(tester, find.byKey(_openFromBanner));
-      expect(find.byType(GroupChatScreen), findsNothing);
+      expect(find.byType(GroupChatBody), findsOneWidget);
       expect(room.media.microphoneEnabled.value, isTrue);
     });
   }
@@ -504,6 +586,10 @@ MaterialPageRoute<void> _page(String title) => MaterialPageRoute<void>(
     builder: (_) => Scaffold(appBar: AppBar(title: Text(title))));
 
 Future<void> _openMenu(WidgetTester tester, String userId) async {
+  if (find.byType(RoomPeopleView).evaluate().isEmpty) {
+    await tester.tap(find.byKey(const Key('sessionRoomPeople')));
+    await tester.pumpAndSettle();
+  }
   final menu = find.byKey(Key('participantMenu-$userId'));
   await tester.ensureVisible(menu);
   await tester.pumpAndSettle();
@@ -515,6 +601,7 @@ Future<void> _openMenu(WidgetTester tester, String userId) async {
 class _Room {
   final media = FakeMicrophoneMedia();
   final permission = FakeMicrophonePermission();
+  final voice = VoiceGate();
   final realtime = FakeRoomRealtime();
   final navigator = GlobalKey<NavigatorState>();
   final api = FakeRoomApi()
@@ -541,6 +628,8 @@ class _Room {
     await tester.pumpWidget(ProviderScope(
       key: UniqueKey(),
       overrides: [
+        ...fakeRoomChatOverrides(),
+        voiceGateProvider.overrideWithValue(voice),
         authControllerProvider.overrideWith((_) => StubAuthNotifier()),
         sessionRoomControllerProvider(roomSessionId).overrideWith((_) =>
             fakeRoomController(
@@ -581,6 +670,7 @@ class _Room {
   Future<void> pumpRouter(WidgetTester tester, GoRouter router) =>
       tester.pumpWidget(ProviderScope(
         overrides: [
+          ...fakeRoomChatOverrides(),
           sessionRoomControllerProvider(roomSessionId).overrideWith((_) =>
               fakeRoomController(
                   api: api,

@@ -13,8 +13,8 @@ class ProfileUser {
     this.country,
     required this.preferredLanguage,
     this.timezone = 'UTC',
-    this.avatarUrl,
     this.phone,
+    this.birthYear,
     required this.createdAt,
   });
 
@@ -29,8 +29,10 @@ class ProfileUser {
   /// The viewer's stored IANA timezone (F-006). Pre-F-006 profiles were
   /// backfilled to `UTC`, so an old payload without the key falls back to it.
   final String timezone;
-  final String? avatarUrl;
   final String? phone;
+
+  /// Seen only by the owner; null until the first completion (OQ-069).
+  final int? birthYear;
   final DateTime createdAt;
 
   factory ProfileUser.fromJson(Map<String, dynamic> json) => ProfileUser(
@@ -42,8 +44,8 @@ class ProfileUser {
         country: json['country'] as String?,
         preferredLanguage: json['preferred_language'] as String? ?? 'ar',
         timezone: json['timezone'] as String? ?? 'UTC',
-        avatarUrl: json['avatar_url'] as String?,
         phone: json['phone'] as String?,
+        birthYear: json['birth_year'] as int?,
         createdAt: DateTime.parse(json['created_at'] as String),
       );
 }
@@ -56,8 +58,8 @@ class UpdateProfileRequest {
     this.country,
     this.preferredLanguage,
     this.timezone,
-    this.avatarUrl,
     this.phone,
+    this.birthDate,
   });
 
   final String? fullName;
@@ -69,8 +71,13 @@ class UpdateProfileRequest {
   /// Optional IANA timezone update; omitted keys preserve the stored value
   /// (contracts/profile-timezone.md).
   final String? timezone;
-  final String? avatarUrl;
   final String? phone;
+
+  /// The date of birth as `YYYY-MM-DD`. Required at the first completion;
+  /// under 13 on the current UTC day is refused (OQ-069). The server keeps
+  /// only the year. There is no picture link: the app shows the first letter
+  /// of the name (T156).
+  final String? birthDate;
 
   Map<String, dynamic> toJson() => {
         if (fullName != null) 'full_name': fullName,
@@ -79,8 +86,8 @@ class UpdateProfileRequest {
         if (country != null) 'country': country,
         if (preferredLanguage != null) 'preferred_language': preferredLanguage,
         if (timezone != null) 'timezone': timezone,
-        if (avatarUrl != null) 'avatar_url': avatarUrl,
         if (phone != null) 'phone': phone,
+        if (birthDate != null) 'birth_date': birthDate,
       };
 }
 

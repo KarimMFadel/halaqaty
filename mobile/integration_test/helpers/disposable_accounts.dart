@@ -5,6 +5,8 @@ import 'dart:math';
 import 'package:dio/dio.dart';
 import 'package:halaqaty_mobile/firebase_options.dart';
 
+import 'complete_profile.dart';
+
 const useDisposableAndroidAccounts =
     bool.fromEnvironment('T024_DISPOSABLE_ANDROID');
 const disposableWebApiKey = String.fromEnvironment('T024_FIREBASE_WEB_API_KEY');
@@ -128,7 +130,12 @@ class DisposableAccounts {
         () => backend.post<Map<String, dynamic>>('/auth/register',
             data: {'display_name': 'T024 $role $id'}, options: options));
     final data = response.data!;
-    return DisposableSession(token, data['session_id'] as String,
+    final sessionId = data['session_id'] as String;
+    await _request(
+        'profile completion',
+        () => completeFixtureProfile(backend,
+            token: token, sessionId: sessionId, fullName: 'T024 $role'));
+    return DisposableSession(token, sessionId,
         (data['user'] as Map<String, dynamic>)['id'] as String);
   }
 

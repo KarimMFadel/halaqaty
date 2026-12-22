@@ -56,7 +56,7 @@ func TestRealtimeOutboxProjector_DeliversVersionedRedactedEventsToAuthorizedReci
 	if err != nil {
 		t.Fatalf("advance: %v", err)
 	}
-	if _, err := turns.Start(ctx, *advanced.SelectedEntryID, 1); err != nil {
+	if _, err := turns.Start(ctx, *advanced.SelectedEntryID, 1, teacherID); err != nil {
 		t.Fatalf("start: %v", err)
 	}
 	events, err := repo.ClaimDueOutboxEvents(ctx, 10)

@@ -208,6 +208,16 @@ class QueueRealtimeEventDecoder {
       if (roundId is! String || roundId.isEmpty || version is! int) {
         return null;
       }
+      if (type == SessionRealtimeTypes.queueRoundPrepared) {
+        // About a round waiting behind the current one: it must not change
+        // which round the version checks follow.
+        return QueueChangeEvent(
+          sessionId: _liveSessionId,
+          eventId: eventId,
+          version: version,
+          type: type,
+        );
+      }
       final sameRound = _roundId == roundId;
       if (sameRound && _roundVersion != null && version < _roundVersion!) {
         return null;
@@ -246,6 +256,7 @@ class QueueRealtimeEventDecoder {
     SessionRealtimeTypes.queueGradeSubmitted,
     SessionRealtimeTypes.queueAdvanced,
     SessionRealtimeTypes.queueRoundFinalized,
+    SessionRealtimeTypes.queueRoundPrepared,
     SessionRealtimeTypes.queuePolicyChanged,
     SessionRealtimeTypes.queueOptOutRequested,
     SessionRealtimeTypes.queueOptOutDeclined,

@@ -43,6 +43,7 @@ const (
 	routeCircleRemoveMember        = "DELETE /api/v1/circles/{circleId}/members/{userId}"
 	routeCircleRefreshInvite       = "POST /api/v1/circles/{circleId}/invite-code/refresh"
 	routeCircleArchive             = "DELETE /api/v1/circles/{circleId}"
+	routeCircleLeave               = "POST /api/v1/circles/{circleId}/leave"
 	routeUsersSearch               = "GET /api/v1/users/search"
 )
 
@@ -89,6 +90,7 @@ const (
 	routeSessionQueueGet            = "GET /api/v1/sessions/{sessionId}/queue"
 	routeSessionQueueRoundsCreate   = "POST /api/v1/sessions/{sessionId}/queue/rounds"
 	routeSessionQueueReset          = "POST /api/v1/sessions/{sessionId}/queue/reset"
+	routeSessionQueueRoundFinish    = "POST /api/v1/sessions/{sessionId}/queue/rounds/{roundId}/finish"
 	routeSessionQueueAdvance        = "POST /api/v1/sessions/{sessionId}/queue/advance"
 	routeSessionQueueOrder          = "PUT /api/v1/sessions/{sessionId}/queue/order"
 	routeSessionQueueEntryMove      = "POST /api/v1/sessions/{sessionId}/queue/entries/{entryId}/move"
@@ -145,7 +147,6 @@ const (
 // with T021/T034/T045/T052; these constants are the single source for the
 // route strings.
 const (
-	routeCirclePlanningPreview       = "POST /api/v1/circles/{circleId}/planning-preview"
 	routeCircleSchedulesGet          = "GET /api/v1/circles/{circleId}/schedules"
 	routeCircleSchedulesCreate       = "POST /api/v1/circles/{circleId}/schedules"
 	routeCircleScheduleChange        = "PATCH /api/v1/circles/{circleId}/schedules/{scheduleId}"
@@ -223,7 +224,6 @@ const (
 // Exported F-006 schedule/calendar/attendance route aliases consumed by the
 // cmd/api route-parity composition tests.
 const (
-	RouteCirclePlanningPreview       = routeCirclePlanningPreview
 	RouteCircleSchedulesGet          = routeCircleSchedulesGet
 	RouteCircleSchedulesCreate       = routeCircleSchedulesCreate
 	RouteCircleScheduleChange        = routeCircleScheduleChange

@@ -927,3 +927,52 @@ func TestRecitationQueueOptOut_SkippedTurnShowsNoRequest(t *testing.T) {
 		t.Fatalf("teacher sees %v for a skipped turn, want nothing", shown)
 	}
 }
+
+// F-020 T018: a repeat with the same key returns the first request even after
+// it was declined; a new request without a key (or a new key) asks again.
+func TestRecitationQueueOptOut_RepeatAndAskAgainAfterDecline(t *testing.T) {
+	env := setupRqoEnv(t)
+	sessionID, state := env.liveRound(t)
+	entries := rqcObjects(t, state, "entries")
+	requester := rqcStr(t, entries[0], "student_id")
+	entryID := rqcStr(t, entries[0], "id")
+	optOut := "/api/v1/sessions/" + sessionID + "/queue/opt-out"
+
+	rec := env.req(t, requester, http.MethodPost, optOut, "", "skip-key-1")
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("request: got %d body=%s", rec.Code, rec.Body.String())
+	}
+	first, _ := rqoAssertOptOutResult(t, rqcDecode(t, rec))
+	body := fmt.Sprintf(`{"decision":"declined","expected_entry_version":%d}`, int(rqcEntryVersion(t, state, entryID)))
+	rec = env.req(t, env.teacherID, http.MethodPost,
+		"/api/v1/sessions/"+sessionID+"/queue/opt-out-requests/"+rqcStr(t, first, "id")+"/decision", body, "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("decline: got %d body=%s", rec.Code, rec.Body.String())
+	}
+
+	rec = env.req(t, requester, http.MethodPost, optOut, "", "skip-key-1")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("repeat with the same key: got %d want 200 body=%s", rec.Code, rec.Body.String())
+	}
+	replayed, _ := rqoAssertOptOutResult(t, rqcDecode(t, rec))
+	if rqcStr(t, replayed, "id") != rqcStr(t, first, "id") || rqcStr(t, replayed, "status") != "declined" {
+		t.Fatalf("repeat returned %v, want the first request, declined", replayed)
+	}
+	if got := env.pendingRequestCount(t, entryID); got != 0 {
+		t.Fatalf("a repeat with the same key opened a request: %d pending", got)
+	}
+
+	for _, key := range []string{"", "skip-key-2"} {
+		rec = env.req(t, requester, http.MethodPost, optOut, "", key)
+		if rec.Code != http.StatusCreated && rec.Code != http.StatusOK {
+			t.Fatalf("asking again with key %q: got %d body=%s", key, rec.Code, rec.Body.String())
+		}
+		again, _ := rqoAssertOptOutResult(t, rqcDecode(t, rec))
+		if rqcStr(t, again, "id") == rqcStr(t, first, "id") || rqcStr(t, again, "status") != "pending" {
+			t.Fatalf("asking again with key %q returned %v, want a new pending request", key, again)
+		}
+	}
+	if got := env.pendingRequestCount(t, entryID); got != 1 {
+		t.Fatalf("pending requests after asking again twice = %d, want 1", got)
+	}
+}

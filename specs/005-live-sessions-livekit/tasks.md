@@ -151,3 +151,13 @@ Evidence: F-003 `tasks.md`, 2026-12-19 entry for T105–T109 and T111.
 ## Follow-up: confirm before ending (phone test, 2026-12-21)
 
 - [X] T061 (senior-flutter-mobile-engineer) Ask before End session ends it for everyone (`mobile/lib/features/sessions/presentation/last_manager_dialog.dart`). Verify: cancel changes nothing, one question per action, the question closes if the session ends another way; both directions in `mobile/test/widget/sessions/session_room_leave_test.dart`.
+
+## Follow-up: plan-vs-code gaps (audit 2026-12-22)
+
+F-020 delivers the client retry at 1, 2 and 4 seconds (G-07) and `session.lock_changed` (part of G-10). The tasks below are the rest.
+
+- [ ] T112 (senior-golang-developer) Built by the live-room session after F-020 merges, one PR per feature; skip a task F-020 already delivered and record that as its evidence. Send the remaining live events listed as not sent in `docs/contracts/ws_events.md`: started, participant joined and left, muted and removed (`session.ended` and the lock event already exist). Contract and integration tests first. (FR-011, FR-013, T033; audit G-10)
+- [ ] T113 (senior-golang-developer) Built by the live-room session after F-020 merges, one PR per feature; skip a task F-020 already delivered and record that as its evidence. Write an audit event for every mute and removal, with actor, target and session and no message content (`backend/internal/sessions`, `platform/logging/audit_logger.go`). Failing test first. (FR-023; audit G-11)
+- [ ] T114 (senior-golang-developer) Built by the live-room session after F-020 merges, one PR per feature; skip a task F-020 already delivered and record that as its evidence. Refuse a mute unless the session is live and the target is present in it (`session_service.go` mute path), with the existing error codes. Failing tests first. (FR-014, FR-016; audit G-12)
+- [ ] T115 (senior-golang-developer) Built by the live-room session after F-020 merges, one PR per feature; skip a task F-020 already delivered and record that as its evidence. When opening the queue fails as a session starts, log it with the session id and return or retry as FR-001 of F-003 requires, instead of dropping the error (`session_service.go` start path). Failing test first. (F-003 FR-001; audit G-24)
+- [ ] T116 (senior-flutter-mobile-engineer) Built by the live-room session after F-020 merges, one PR per feature; skip a task F-020 already delivered and record that as its evidence. Refresh the media credential before it expires during a session, so a long session does not drop. Test with a short expiry. (ADR-017; audit G-07, second half)

@@ -182,7 +182,8 @@ sequenceDiagram
 | `queue.reordered` | Teacher manually reordered the queue |
 | `queue.round_started` | New recitation round started |
 | `queue.advanced` | Manager selected the next waiting entry without starting it |
-| `queue.round_finalized` | Prior round became immutable after reset/session end |
+| `queue.round_finalized` | A round became immutable: after a reset, a manager finishing it (F-020; the lowest prepared round then starts), or the session end |
+| `queue.round_prepared` | Targeted to current teachers and supervisors: a round was prepared while another is active (F-020) |
 | `queue.policy_changed` | Closed session queue policy changed prospectively |
 | `queue.opt_out_requested` | Targeted to managers for a pending approval |
 | `queue.opt_out_declined` | Targeted to managers and the requesting student when the turn is kept |
@@ -192,6 +193,7 @@ sequenceDiagram
 | `session.participant_joined` | A participant joined the session |
 | `session.participant_left` | A participant left the session |
 | `session.hand_raised` | A participant raised their hand |
+| `session.lock_changed` | A teacher or supervisor locked or unlocked the room; every accepted change is announced (F-020) |
 | `chat.message` | New circle message delivered |
 | `chat.message_read` | Recipient read a message (sent to sender) |
 | `chat.typing` | Typing indicator |
@@ -207,7 +209,7 @@ sequenceDiagram
 
 > **Source of truth for all event schemas and payloads:** [`docs/contracts/ws_events.md`](../../contracts/ws_events.md)
 
-> **Reconnection:** on reconnect, clients re-fetch state via REST (`GET /api/v1/sessions/{id}/queue`, etc.) rather than relying solely on buffered WebSocket events.
+> **Reconnection:** on reconnect, clients re-fetch state via REST (`GET /api/v1/sessions/{id}/queue`, etc.) rather than relying solely on buffered WebSocket events. The live room retries a dropped connection after 1 s, 2 s, and 4 s with a fresh ticket, then offers Try again (OQ-052); media is not reconnected for a realtime drop.
 
 ### 2.3 Session Media via Provider Boundary (MVP Audio-Only with LiveKit)
 
@@ -606,6 +608,7 @@ erDiagram
         text avatar_url
         varchar preferred_language
         varchar timezone
+        smallint birth_year
     }
     user_sessions {
         uuid session_id PK
@@ -1067,7 +1070,7 @@ its down migration refuses to discard invitation history.
 | created_at | TIMESTAMPTZ | NOT NULL DEFAULT NOW() | |
 | updated_at | TIMESTAMPTZ | NOT NULL DEFAULT NOW() | |
 
-`profiles` (created by F-001 migrations) is the 1:1 extension keyed by `user_id` with `display_name`, `full_name`, `country`, `phone`, `bio`, `avatar_url`, `preferred_language`, and completion/audit timestamps. F-006 adds a stored IANA `timezone` there, with `UTC` backfill for existing profiles and additive `/auth/me` read/update; the viewer's stored zone determines the calendar month and local display. Account deletion retains `display_name` for authorized history attribution, clears all non-retained profile fields, resets the language preference, and resets timezone to `UTC`. `users.id` remains for historical foreign keys. The deletion migration/worker protocol is defined by [ADR-024](adr/ADR-024-account-deletion-tombstone-and-firebase-cleanup.md); `DELETE /auth/me` is implemented for eligible student accounts.
+`profiles` (created by F-001 migrations) is the 1:1 extension keyed by `user_id` with `display_name`, `full_name`, `country`, `phone`, `bio`, `avatar_url`, `preferred_language`, and completion/audit timestamps. F-006 adds a stored IANA `timezone` there, with `UTC` backfill for existing profiles and additive `/auth/me` read/update; F-001 adds a nullable `birth_year` for the 13-and-over rule (OQ-069, [ADR-040](adr/ADR-040-profile-birth-year.md)): `PUT /auth/me` takes the full `birth_date`, checks 13 years to the day in UTC and stores only the year, never the date; the year is returned only to its owner and erased with the profile; `avatar_url` is no longer written (the first release shows the first letter of the name, F-001 T156) and stays only so erasure clears it; the viewer's stored zone determines the calendar month and local display. Account deletion retains `display_name` for authorized history attribution, clears all non-retained profile fields, resets the language preference, and resets timezone to `UTC`. `users.id` remains for historical foreign keys. The deletion migration/worker protocol is defined by [ADR-024](adr/ADR-024-account-deletion-tombstone-and-firebase-cleanup.md); `DELETE /auth/me` is implemented for eligible student accounts.
 
 #### Account closure (F-001; ADR-035; migration `000030`)
 
@@ -1114,9 +1117,9 @@ Invalid/unregistered tokens are removed through the authenticated device-token o
 | name | VARCHAR(100) | NOT NULL | Circle display name |
 | description | TEXT | | Circle description |
 | rules | TEXT | | Circle rules/guidelines |
-| teacher_id | UUID | FK → users.id NOT NULL | Current primary teacher reference; must point to an active teacher membership |
+| teacher_id | UUID | FK → users.id NOT NULL | The circle's one owner; an active teacher membership. Changes only by an accepted ownership transfer (OQ-006) |
 | invite_code | VARCHAR(20) | UNIQUE NOT NULL | Join code (e.g., HLQ-7X2K) |
-| max_capacity | INTEGER | DEFAULT 50 | Maximum student capacity (min 2, max 200) |
+| max_capacity | INTEGER | DEFAULT 30 | Maximum student capacity (min 2, max 30; migration `000034` lowered larger values to 30 without removing members) |
 | is_private | BOOLEAN | DEFAULT FALSE | Whether circle requires invite to join |
 | gender_restriction | VARCHAR(20) | CHECK IN ('male','female','mixed','unspecified') DEFAULT 'unspecified' | Student-audience setting; independent of teacher gender |
 | language | VARCHAR(10) | DEFAULT 'ar' | Primary language |
@@ -1550,7 +1553,7 @@ token remains valid.
 | POST | `/circles/join` | ✅ | Join a circle by invite code `{ invite_code }` |
 | GET | `/circles/{id}/members` | ✅ | List members with roles |
 | DELETE | `/circles/{id}/members/{userId}` | ✅ | Remove member from circle (teacher only) |
-| POST | `/circles/{id}/leave` | 🔲 | Leave a circle (OQ-067) |
+| POST | `/circles/{id}/leave` | ✅ | Leave a circle (OQ-067); the owner must first transfer (accepted) or archive the circle (OQ-006) |
 | PUT | `/circles/{id}/members/{userId}/role` | ✅ | Teacher or supervisor changes another member's circle role |
 | POST | `/circles/{id}/invite-code/refresh` | ✅ | Generate new invite code |
 | GET | `/circles/discover` | ✅ | Discover public circles |
@@ -1664,7 +1667,6 @@ receive warnings for their own calendar only. Current membership gates all reads
 
 | Method | Path | Status | Description |
 |--------|------|--------|-------------|
-| POST | `/circles/{circleId}/planning-preview` | ✅ | Preview authorized overlap warnings |
 | GET/POST | `/circles/{circleId}/schedules` | ✅ | List/create versioned circle schedules |
 | PATCH | `/circles/{circleId}/schedules/{scheduleId}` | ✅ | Change or stop future series occurrences |
 | PATCH | `/circles/{circleId}/schedules/{scheduleId}/occurrences/{localDate}` | ✅ | Edit or cancel one unstarted occurrence |
@@ -1713,7 +1715,7 @@ receive warnings for their own calendar only. Current membership gates all reads
 - **Firebase token lifecycle:** Firebase ID tokens expire after 1 hour; the Flutter Firebase SDK refreshes them silently. Firebase owns refresh-token rotation and reuse detection.
 - **Backend session lifecycle:** The backend creates one opaque session per device after a verified Firebase sign-in. Every protected request includes its session ID; session activity extends the 30-day inactivity window. Current-device logout revokes only that session. A future logout-all-devices operation must revoke every session for the authenticated user. Backend sessions do not mint access or refresh tokens.
 - **Media credentials:** Generated exclusively by the Go backend through the LiveKit MVP adapter; never by the Flutter client, persisted client-side, logged, or broadcast. Authorized students receive non-admin audio-publish scope; video remains disabled. F-003 does not alter that scope.
-- **Circle role lifecycle:** Roles are stored only in `circle_members`. The creator starts as teacher. Another person becomes a teacher only after accepting a named invitation; once that teacher accepts, another manager may change the creator to supervisor. Additional teachers and supervisors are optional, and there is no distinct backup-teacher role. Demotion or removal of the current `teacher_id` reference transfers it to a remaining accepted teacher in the same transaction. Managers may change another member between student and supervisor but cannot change their own role or leave the circle without a teacher. See ADR-010.
+- **Circle role lifecycle:** Roles are stored only in `circle_members`. The creator starts as teacher. Another person becomes a teacher only after accepting a named invitation. Additional teachers and supervisors are optional, and there is no distinct backup-teacher role. The owner (`teacher_id`) cannot be demoted or removed (409 `ERR_CIRCLE_OWNER_PROTECTED`), and accepting a teacher invitation never changes it; ownership moves only by an accepted `circle_ownership_transfers` request (OQ-006). Managers may change another member between student and supervisor but cannot change their own role. Any member may leave (`POST /circles/{id}/leave`, OQ-067), and the leaver's history stays. The owner (`teacher_id`) is refused until the circle is transferred to someone who accepts or archived (OQ-006); leaving never transfers ownership. See ADR-010.
 
 #### Circle permission matrix
 
@@ -1774,7 +1776,7 @@ sequenceDiagram
 ### Rate Limiting
 
 - REST API: rate limited by IP and by user ID
-- WebSocket: connections limited per user (max 3 active connections per user)
+- WebSocket: connections limited per user (max 3 active connections per user) and inbound frames per connection (max 30 per minute); the realtime hub reads both from `AUTH_WS_MAX_CONNECTIONS_PER_USER` and `AUTH_WS_MAX_MESSAGES_PER_MIN`
 - Message sending: max 30 messages per minute per user per circle
 - File uploads: max 10 uploads per hour per user
 

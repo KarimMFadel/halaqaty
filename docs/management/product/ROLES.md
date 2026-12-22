@@ -37,7 +37,7 @@ The primary power user of Halaqaty.
 - View session-level progress per student in MVP (comprehensive analytics post-MVP)
 - Set and manage weekly schedules
 - Pin important announcements in circle chat
-- As the circle's owner, before closing their account: ask a teacher or supervisor to take ownership, or archive the circle (OQ-006, not built yet)
+- As the circle's owner, before closing their account or leaving: ask a teacher or supervisor of that circle to take ownership, or archive the circle (OQ-006). Ownership moves only when that person accepts
 
 ---
 
@@ -78,7 +78,7 @@ A trusted member appointed during circle creation or by a circle manager to help
 
 **Explicit restrictions — enforced by authorization middleware:**
 
-- **Cannot change their own role** or leave the circle without a teacher
+- **Cannot change their own role**, and the owner cannot leave until the circle is transferred (accepted) or archived
 
 > **Decision reference:** Co-teacher / Supervisor boundary — see [MVP_DECISION_REGISTER.md](./MVP_DECISION_REGISTER.md) entry PRD-4.
 
@@ -105,10 +105,10 @@ A trusted member appointed during circle creation or by a circle manager to help
 | Multi-circle participation | A user can be a Teacher in one circle and a Student in another |
 | Initial assignments | The creator becomes the circle's teacher and may select one existing registered user as an optional backup supervisor. Other teachers join by accepting a teacher invitation |
 | Invitations | In an active circle, teachers and supervisors may invite a teacher or student; students may invite a student only. The invitation's role cannot be altered during acceptance. Any member may share the circle link; teachers and supervisors choose whether it joins at once or needs their approval (OQ-070) |
-| Role management | A teacher or supervisor may change another member's role to supervisor or student. Promotion to teacher requires a named invitation accepted by that person. They cannot change their own role or remove the final teacher |
+| Role management | A teacher or supervisor may change another member's role to supervisor or student. Promotion to teacher requires a named invitation accepted by that person. They cannot change their own role, remove the final teacher, or demote or remove the circle's owner: ownership moves only by a transfer the recipient accepts (OQ-006) |
 | Supervisor timing | Can be assigned before session creation, before session start, or during a live session |
 | Teacher count | A circle may have multiple teachers and must always retain at least one |
-| Leaving | Every member may leave a circle. The last teacher first needs a replacement who accepted a teacher invitation, or archives the circle (OQ-067) |
+| Leaving | Every member may leave a circle. The owner cannot leave until the circle is transferred to a teacher or supervisor of that circle who accepts, or archived (OQ-006, OQ-067). History is kept |
 
 ---
 

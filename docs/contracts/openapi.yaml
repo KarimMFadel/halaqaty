@@ -288,9 +288,21 @@ paths:
           $ref: '#/components/responses/Unauthorized'
     put:
       operationId: updateCurrentUser
-      description: Update profile (name, avatar, language, stored IANA timezone). Omitted timezone preserves its current value. A request with only preferred_language needs no completed profile and does not complete it.
+      description: >-
+        Update profile (name, language, stored IANA timezone, date of birth).
+        Omitted timezone or birth_date preserves the current value. A request with
+        only preferred_language needs no completed profile and does not complete it.
+        The first completion (sign-up) requires full_name, country and birth_date
+        (OQ-069, ADR-040). Until it succeeds the profile has no birth_year, the app
+        shows only the completion form, and creating, joining or accepting a place
+        in a circle answers 403 ERR_PROFILE_INCOMPLETE. Later updates may change
+        birth_date under the same rule.
+        The full date is only used for the age check: the server stores and
+        returns only its year (birth_year) and never keeps or logs the date.
+        A non-empty avatar_url is a field error: the first release shows the
+        first letter of the name instead of a picture (F-001 T156).
       tags: [Auth]
-      summary: Update profile (name, avatar, language)
+      summary: Update profile (name, language)
       requestBody:
         required: true
         content:
@@ -308,6 +320,17 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '422':
+          description: |
+            Nothing changed. ERR_BELOW_MINIMUM_AGE when the person has not yet
+            completed 13 years on the current UTC day (exact to the day; a 29 February
+            birthday is reached on 1 March in years without it): Halaqaty is for
+            people aged 13 and over for now (OQ-069). It takes precedence over field
+            validation errors.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
     delete:
       operationId: deleteCurrentUser
       tags: [Auth]
@@ -446,6 +469,9 @@ paths:
         Create a circle with the creator as its first accepted teacher. A backup
         supervisor may be selected. Other teachers must receive and accept a
         named, role-bound invitation; direct teacher assignments are rejected.
+        The creator must have completed the profile with the date of birth (403).
+        A backup supervisor who has not is refused like an unknown account
+        (400, field backup_supervisor_user_id).
       tags: [Circles]
       summary: Create a new circle
       requestBody:
@@ -465,6 +491,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/ProfileIncomplete'
 
   /users/search:
     get:
@@ -572,6 +600,42 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
 
+  /circles/{circleId}/leave:
+    parameters:
+      - $ref: '#/components/parameters/CircleId'
+    post:
+      operationId: leaveCircle
+      description: |
+        Leave the circle as the caller, in any role (OQ-067). The membership ends; recitation, attendance
+        and staff-period history is kept, and the person may join again later. The circle's owner cannot
+        leave: ownership moves only when another teacher or supervisor accepts a transfer, or the owner
+        archives the circle (OQ-006); nothing is transferred automatically. Another teacher cannot leave
+        when no other active teacher would remain.
+      tags: [Circles]
+      summary: Leave a circle
+      responses:
+        '204':
+          description: The caller is no longer a member
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: |
+            The circle is archived (ERR_CONFLICT); the caller owns the circle (ERR_CIRCLE_OWNER_LEAVE) and
+            must first have the circle transferred (accepted) or archive it; or the caller is the last active
+            teacher (ERR_CIRCLE_LAST_TEACHER).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
   /circles/{circleId}/join:
     parameters:
       - $ref: '#/components/parameters/CircleId'
@@ -591,10 +655,12 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/ProfileIncomplete'
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          description: Circle is private, full, archived, or already joined
+          description: Circle is private, full, archived, or already joined, or the ten-circle limit is reached
           content:
             application/json:
               schema:
@@ -809,6 +875,8 @@ paths:
       responses:
         '204':
           description: Member removed
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -816,7 +884,13 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          $ref: '#/components/responses/Conflict'
+          description: |
+            The circle is archived (ERR_CONFLICT), or the target is the
+            circle's owner (ERR_CIRCLE_OWNER_PROTECTED): ownership moves only by an accepted transfer (OQ-006).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
 
   /circles/{circleId}/members/{userId}/role:
     parameters:
@@ -833,7 +907,8 @@ paths:
         An active teacher or supervisor may update another active member to student,
         or supervisor. Assigning teacher requires a named invitation accepted by the
         target. The actor cannot change their own role, this endpoint cannot leave
-        the circle without a teacher, and it never changes a role in another circle.
+        the circle without a teacher, it never changes the circle owner's role (OQ-006),
+        and it never changes a role in another circle.
       tags: [Circles]
       summary: Manage another circle member's role (teacher or supervisor)
       requestBody:
@@ -845,6 +920,8 @@ paths:
       responses:
         '200':
           description: Role updated
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -852,7 +929,13 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          $ref: '#/components/responses/Conflict'
+          description: |
+            The circle is archived or teacher needs an invitation
+            (ERR_CONFLICT); or the target is the circle's owner (ERR_CIRCLE_OWNER_PROTECTED).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
 
   /circles/{circleId}/invitations:
     parameters:
@@ -957,6 +1040,8 @@ paths:
                 $ref: '#/components/schemas/CircleInvitation'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/ProfileIncomplete'
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
@@ -1023,10 +1108,12 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/ProfileIncomplete'
         '404':
           description: Invite code not found or expired
         '409':
-          description: Circle is full or archived, the user is already a member, or the five-circle limit is reached
+          description: Circle is full or archived, the user is already a member, or the ten-circle limit is reached
           content:
             application/json:
               schema:
@@ -1593,8 +1680,11 @@ paths:
     post:
       operationId: optOutOfQueue
       description: |
-        Student requests opt-out. The result is pending under
-        `approval_required` or immediately approved under `auto_approve`.
+        Student requests opt-out of a waiting turn. The result is pending under
+        `approval_required` or immediately approved under `auto_approve`. Once the
+        recitation has started the answer is `409`, also under `auto_approve`. A
+        repeat with the same `Idempotency-Key` returns the first result; a student
+        whose request was declined may ask again while still waiting.
       tags: [Queue]
       summary: Request opt-out under the session policy
       parameters:
@@ -1631,7 +1721,8 @@ paths:
       tags: [Queue]
       summary: Finalize the current round and create the next round
       description: |
-        Requires the session's active round on a live session. Finalizes it under the
+        Requires the session's active round on a live session, at `expected_version`;
+        a stale version is `409` and changes nothing. Finalizes the round under the
         session finalization policy (history retained), creates the next sequential
         round from the request. The automatic activation rule activates the next
         prepared round in round-number order without changing participant audio
@@ -1647,6 +1738,48 @@ paths:
       responses:
         '201':
           description: Prior round finalized and successor created; it activates under the normal round-number rule without changing participant audio permission
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QueueState'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
+  /sessions/{sessionId}/queue/rounds/{roundId}/finish:
+    parameters:
+      - $ref: '#/components/parameters/SessionId'
+      - $ref: '#/components/parameters/RoundId'
+    post:
+      operationId: finishQueueRound
+      tags: [Queue]
+      summary: Finish the active round and start the next prepared one
+      description: |
+        Current teachers and supervisors only. Finalizes the named round under the
+        session finalization policy, with the reason `finished`, and activates the
+        lowest prepared round, if any, without changing participant audio permission.
+        Under `mark_unfinished_skipped`, the turns it closes are reported with
+        `skipped_by_finish`. A repeat with the same `Idempotency-Key` returns the
+        current state. `409`, with nothing changed: the session or round is not
+        active, the version changed, or the key was used for another round. A round
+        of another session is `404`.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VersionRequest'
+      responses:
+        '200':
+          description: >-
+            The round that is now current: the one that started, or the finished
+            round when none was prepared
           content:
             application/json:
               schema:
@@ -1698,7 +1831,9 @@ paths:
       summary: Replace the complete pre-set candidate order (pre-activation only)
       description: |
         Full-list reorder of pre-set candidates; valid only while the round is
-        `prepared` (before activation). After activation the only order mutation is the
+        `prepared` (before activation). With `round_id`, the command applies only when
+        that round is still the lowest prepared one, else `409`; this keeps a reorder
+        from reaching the wrong round when another manager has just started one. After activation the only order mutation is the
         single-entry move operation. Manager-surface only.
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
@@ -2233,34 +2368,6 @@ paths:
         '500': { $ref: '#/components/responses/InternalServerError' }
 
   # ── Schedules (F-006) ──
-  /circles/{circleId}/planning-preview:
-    post:
-      operationId: previewCirclePlan
-      summary: Preview authorized overlap warnings before a scheduling write
-      description: Evaluates only commitments visible to the acting teacher or supervisor; does not save.
-      tags: [Schedules]
-      parameters:
-        - $ref: '#/components/parameters/CircleId'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/PlanInput'
-      responses:
-        '200':
-          description: Preview of the first 31 local days or finite selected dates; later windows are evaluated when viewed
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/WarningResult'
-        '400': { $ref: '#/components/responses/BadRequest' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/NotFound' }
-        '422': { $ref: '#/components/responses/UnprocessableEntity' }
-        '429': { $ref: '#/components/responses/TooManyRequests' }
-        '500': { $ref: '#/components/responses/InternalServerError' }
   /circles/{circleId}/schedules:
     get:
       operationId: listCircleSchedules
@@ -2539,7 +2646,7 @@ paths:
     patch:
       operationId: correctSessionAttendance
       summary: Audited correction of one student's completed attendance
-      description: Current circle teachers and supervisors only, and never on their own attendance. Adds an append-only correction without changing F-005 presence.
+      description: Current circle teachers and supervisors only, and never on their own attendance. Adds an append-only correction without changing F-005 presence. Returns 404 when the record is missing or outside the caller's circles, and 409 when attendance is not final yet or the Idempotency-Key was used for a different correction.
       tags: [Schedules]
       parameters:
         - $ref: '#/components/parameters/SessionId'
@@ -3079,8 +3186,9 @@ paths:
       summary: Upload user avatar image
       description: |
         Accepts `multipart/form-data` with a single `file` field. Stores the
-        image in MinIO and returns a pre-signed URL. The caller must then pass
-        this URL as `avatar_url` in `PUT /auth/me`.
+        image in MinIO and returns a pre-signed URL. Not built and not used in
+        the first release: `PUT /auth/me` no longer accepts `avatar_url`
+        (F-001 T156).
 
         Accepted MIME types: `image/jpeg`, `image/png`, `image/webp`.
         Maximum file size: 5 MB.
@@ -3585,6 +3693,13 @@ components:
       schema:
         type: string
         format: uuid
+    RoundId:
+      name: roundId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
     EntryId:
       name: entryId
       in: path
@@ -3656,6 +3771,16 @@ components:
     Cursor: { name: cursor, in: query, schema: { type: string } }
 
   responses:
+    ProfileIncomplete:
+      description: |
+        ERR_PROFILE_INCOMPLETE. The caller has not completed the profile with the
+        date of birth (PUT /auth/me), so may not create, join or accept a place in
+        a circle. Membership is what opens circle chat, direct messages and live
+        sessions (OQ-069, ADR-040). Nothing changed.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
     PendingDeletion:
       description: ERR_ACCOUNT_PENDING_DELETION. Only for a sign-in made after the closure. Nothing changed.
       content:
@@ -4040,12 +4165,27 @@ components:
           example: Africa/Cairo
         avatar_url:
           type: string
-          format: uri
-          description: Pre-signed MinIO URL returned by the upload endpoint
+          maxLength: 0
+          deprecated: true
+          description: >-
+            No longer accepted (F-001 T156). A non-empty value is refused with
+            400 ERR_VALIDATION_FAILED and fields.avatar_url; an empty value is
+            ignored.
         phone:
           type: string
           nullable: true
           maxLength: 50
+        birth_date:
+          type: string
+          format: date
+          description: >-
+            Date of birth as YYYY-MM-DD, from 1900-01-01 to the current UTC day.
+            Required at the first completion. A malformed, impossible, future or
+            pre-1900 date is refused with 400 ERR_VALIDATION_FAILED and
+            fields.birth_date; under 13 on the current UTC day is refused with 422
+            ERR_BELOW_MINIMUM_AGE. Only the year is stored (birth_year in
+            UserProfile); the full date is not kept (ADR-040).
+          example: '2001-04-17'
 
     UserProfile:
       type: object
@@ -4069,6 +4209,8 @@ components:
         avatar_url:
           type: string
           nullable: true
+          deprecated: true
+          description: Always null; the app shows the first letter of the name (F-001 T156).
         preferred_language:
           type: string
           enum: [ar, en]
@@ -4080,6 +4222,16 @@ components:
           type: string
           nullable: true
           maxLength: 50
+        birth_year:
+          type: integer
+          nullable: true
+          description: >-
+            The year of the birth_date sent at sign-up; the full date is not
+            stored. Returned to the account owner only (here and in session
+            responses), never to other members. Null only for accounts made before OQ-069
+            (test accounts, filled by a one-off data update); erased with the
+            profile.
+          example: 2001
         created_at:
           type: string
           format: date-time
@@ -4103,9 +4255,10 @@ components:
           nullable: true
         max_capacity:
           type: integer
+          description: Largest number of students. Default and maximum are 30 (FR-002).
           minimum: 2
-          maximum: 200
-          default: 50
+          maximum: 30
+          default: 30
         is_private:
           type: boolean
           default: false
@@ -4150,8 +4303,9 @@ components:
           nullable: true
         max_capacity:
           type: integer
+          description: Largest number of students, at most 30 (FR-002).
           minimum: 2
-          maximum: 200
+          maximum: 30
         is_private:
           type: boolean
         gender_restriction:
@@ -4597,6 +4751,10 @@ components:
             type: string
             format: uuid
           description: Complete new pre-set candidate order; must contain exactly the current candidates.
+        round_id:
+          type: string
+          format: uuid
+          description: The prepared round being reordered. Optional for older apps.
         expected_version:
           type: integer
           format: int64
@@ -4804,6 +4962,12 @@ components:
             status:
               type: string
               enum: [pending, approved, declined]
+        skipped_by_finish:
+          type: boolean
+          enum: [true]
+          description: >-
+            Present only when true: the turn was still open when a manager finished
+            the round under `mark_unfinished_skipped`.
         version:
           type: integer
           format: int64
@@ -4888,6 +5052,60 @@ components:
           maxItems: 50
           items:
             $ref: '#/components/schemas/QueueEntry'
+        next_prepared_round:
+          $ref: '#/components/schemas/NextPreparedRound'
+
+    NextPreparedRound:
+      type: object
+      description: >-
+        Teachers and supervisors only, and only while another round is active: the
+        lowest prepared round, which starts when the current one finishes. Its order
+        is changed with `PUT /queue/order` and its `round_id`.
+      required: [round_id, round_number, round_type, version, surah_id, surah_name_arabic, surah_name_transliterated, from_ayah, to_ayah, grading_required, preorder]
+      properties:
+        round_id:
+          type: string
+          format: uuid
+        round_number:
+          type: integer
+          minimum: 1
+        round_type:
+          type: string
+          enum: [new_memorization, revision, old_revision, test]
+        version:
+          type: integer
+          format: int64
+          minimum: 1
+        surah_id:
+          type: integer
+          minimum: 1
+          maximum: 114
+        surah_name_arabic: { type: string }
+        surah_name_transliterated: { type: string }
+        from_ayah:
+          type: integer
+          minimum: 1
+        to_surah_id:
+          type: integer
+          minimum: 1
+          maximum: 114
+          description: Present only when it differs from `surah_id`
+        to_surah_name_arabic:
+          type: string
+          description: Present only with `to_surah_id`
+        to_surah_name_transliterated:
+          type: string
+          description: Present only with `to_surah_id`
+        to_ayah:
+          type: integer
+          minimum: 1
+        grading_required:
+          type: boolean
+        preorder:
+          type: array
+          maxItems: 50
+          items:
+            $ref: '#/components/schemas/QueuePreorderItem'
 
     OptOutRequest:
       type: object

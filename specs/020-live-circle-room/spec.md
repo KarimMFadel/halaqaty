@@ -1,8 +1,8 @@
 # Feature Specification: Live Circle Room
 
-**Feature Branch**: `007-completion` (Karim asked on 2026-12-21 to build it on the F-007 completion branch)
+**Feature Branch**: `020-live-circle-room`, cut from `007-completion` and merged back into it (Karim, 2026-12-21)
 **Created**: 2026-12-21
-**Status**: Draft, waiting for Karim's approval of the four behaviour changes under Clarifications
+**Status**: Approved by Karim on 2026-12-21, with the four behaviour changes under Clarifications
 **Input**: Joining a session does not feel like entering the circle: the main bar stays and people wander off. Karim chose option B of the [live room study](../../docs/engineering/design/LIVE_ROOM_FOCUS_STUDY.md) on 2026-12-21.
 
 ## Scope
@@ -12,10 +12,7 @@ what matters at this moment, keeps the main controls at the bottom, and gives th
 teacher one next step at a time.
 
 The visual reference is [live-room-focus-sample.html](../../docs/engineering/design/live-room-focus-sample.html).
-It is a sample, not product behaviour; this specification decides behaviour. The sample is
-wrong in three places: it finishes a round and skips a reciting student without asking,
-it says the microphone is off whenever the connection is lost, and it says the circle
-continues with the supervisor even when none is present.
+It is a sample, not product behaviour; this specification decides behaviour.
 
 It amends the queue panels of F-003, the room screen of F-005, and the F-019 rule
 for when the main bar shows. It changes journey steps T-10 to T-17 and S-03.
@@ -39,10 +36,13 @@ microphone state, editing or cancelling a prepared round (not possible today eit
 - Q: Is a student asked before leaving? → A: Yes, from both Leave and Back, with no reason
   and no permission needed. (Karim)
 
-**Waiting for Karim** (they came with option B and change how the app behaves today;
-corrected after the [attack review](evidence/attack-review-2026-12-21.md)):
+- Q: Are the four behaviour changes below accepted? → A: Yes, after the attack review of the
+  study and sample was run and its findings corrected. (Karim)
 
-| # | Today | Proposed |
+These changes came with option B, in the wording corrected after the
+[attack review](evidence/attack-review-2026-12-21.md):
+
+| # | Today | From F-020 |
 |---|---|---|
 | 1 | Opening the chat closes the microphone | It may stay open while reading or writing, because its button stays visible. Recording **or playing** a voice message closes it first |
 | 2 | The microphone closes only when a call hides the app | It closes as soon as the phone reports that a call or another app took the audio, and at the latest when a call is answered. It never reopens by itself. A silent phone may not report ringing |
@@ -104,7 +104,7 @@ prepared second round using only the main button and the one beside it.
 | No round | Prepare a round | |
 | Nobody chosen | Next: *name* | |
 | Student chosen | Start recitation | Skip |
-| Reciting | Recitation finished | Skip |
+| Reciting | Finish recitation | Skip |
 | Grading | Save grade | Back |
 | Every turn ended, another round prepared | Start round *n* | |
 | Every turn ended, or no round running, and none prepared | Prepare a new round | |
@@ -181,18 +181,18 @@ microphone open, on two real phones.
 
 - **FR-007**: The room MUST show the current person and their state, the round and its range, and the order.
 - **FR-008**: A student MUST see their own state and how many are before them.
-- **FR-009**: A student MUST be able to ask to skip only while waiting or chosen. The server MUST refuse a new request afterwards, checked together with the start of the recitation so the two cannot cross. Starting MUST close a waiting request with the turn kept. *(Waiting for Karim, 3)*
+- **FR-009**: A student MUST be able to ask to skip only while waiting or chosen. The server MUST refuse a new request afterwards, checked together with the start of the recitation so the two cannot cross. Starting MUST close a waiting request with the turn kept.
 - **FR-010**: A teacher MUST see one main button per moment, as in story 3.
 - **FR-011**: Changing the order, preparing a round, finishing a round, and the queue settings MUST be under one "Manage round" menu, open only to teachers, together with choosing the next student without skipping the current one. Each action MUST say which round it changes.
-- **FR-012**: A teacher MUST be able to finish the running round without creating another. Grades are kept, and unfinished turns follow the session policy. *(Waiting for Karim, 4)*
+- **FR-012**: A teacher MUST be able to finish the running round without creating another. Grades are kept, and unfinished turns follow the session policy.
 - **FR-013**: Rounds MUST keep starting in number order and automatically when the previous one is finished; there is no separate start command. While every turn has ended, the round stays open until a teacher presses Start round *n*, which finishes it. Teachers MUST see that a round is prepared while another runs, also when a different teacher prepared it. Every app MUST show a new round as soon as it starts.
 - **FR-014**: Retrying or double-tapping any round action MUST have one effect. Finishing names the round it means; if that round changed or is no longer running, the server refuses and changes nothing. The existing reset MUST follow the same rule.
 
 **Controls**
 
 - **FR-015**: Microphone, hand or More, chat, and people MUST stay reachable at the bottom in every view of the room. No banner, such as a request to speak, may cover the microphone button. Being muted by a teacher and a refused microphone permission MUST keep their explanations.
-- **FR-016**: The microphone state MUST always be visible. It MAY stay open while reading or writing in chat, or viewing people. Its button stays visible and usable with the keyboard open. *(Waiting for Karim, 1)*
-- **FR-017**: The microphone MUST close, with the reason shown, before a voice message is recorded or played, when the phone reports that a call or another app took the audio, and, as today, when the app is hidden or the phone is locked. It MUST never reopen by itself. Recording MUST NOT start until the microphone is confirmed closed, and the microphone MUST NOT open while a voice message is recorded or played. Short notification sounds and connecting a headset do not close it. The app asks for no phone permission. *(Waiting for Karim, 2)*
+- **FR-016**: The microphone state MUST always be visible. It MAY stay open while reading or writing in chat, or viewing people. Its button stays visible and usable with the keyboard open.
+- **FR-017**: The microphone MUST close, with the reason shown, before a voice message is recorded or played, when the phone reports that a call or another app took the audio, and, as today, when the app is hidden or the phone is locked. It MUST never reopen by itself. Recording MUST NOT start until the microphone is confirmed closed, and the microphone MUST NOT open while a voice message is recorded or played. Short notification sounds and connecting a headset do not close it. The app asks for no phone permission.
 - **FR-018**: Nobody can open another person's microphone, and the queue never changes audio (OQ-038, OQ-054).
 - **FR-019**: While disconnected, opening the microphone and every queue action MUST be unavailable, and an open microphone MUST always be closable. An automatic reconnect keeps it as it was (XF-005). Retry limits follow OQ-052.
 
@@ -204,7 +204,8 @@ microphone open, on two real phones.
 
 ### Key Entities
 
-No new stored data. The queue state gains, for teachers, the next prepared round.
+No new stored data. The queue state gains, for teachers, the next prepared round, and for each
+skipped turn, whether an early finish caused it.
 
 ## Success Criteria *(mandatory)*
 

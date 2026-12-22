@@ -87,7 +87,6 @@ class _VisualProfileController extends StateNotifier<ProfileState>
         bio: null,
         country: 'EG',
         preferredLanguage: language,
-        avatarUrl: null,
         phone: null,
         createdAt: DateTime.utc(2026, 1, 1),
       ),
@@ -102,7 +101,7 @@ class _VisualProfileController extends StateNotifier<ProfileState>
 class _VisualAuthController extends StateNotifier<AuthState>
     implements AuthController {
   @override
-  void updateTimezone(String timezone) {}
+  void applySavedProfile({required String timezone, int? birthYear}) {}
 
   @override
   Future<void> restoreAccount() async {}
@@ -122,6 +121,7 @@ class _VisualAuthController extends StateNotifier<AuthState>
             firebaseUid: 'visual-firebase',
             displayName: 'كريم',
             preferredLanguage: 'ar',
+            birthYear: 1990,
             createdAt: DateTime.utc(2026, 1, 1),
           ),
         ));

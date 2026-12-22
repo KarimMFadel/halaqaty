@@ -377,16 +377,16 @@ func TestTurnServiceStartRequiresSelectedWaitingEntry(t *testing.T) {
 	firstEntry := findEntry(t, state, students[0])
 	secondEntry := findEntry(t, state, students[1])
 
-	if _, err := service.Start(context.Background(), firstEntry.ID, firstEntry.Version); err == nil {
+	if _, err := service.Start(context.Background(), firstEntry.ID, firstEntry.Version, teacherID); err == nil {
 		t.Fatal("start without selection succeeded")
 	}
 
 	insertSelectedEntry(t, repo, round.ID, secondEntry.ID, round.Version)
-	if _, err := service.Start(context.Background(), firstEntry.ID, firstEntry.Version); err == nil {
+	if _, err := service.Start(context.Background(), firstEntry.ID, firstEntry.Version, teacherID); err == nil {
 		t.Fatal("start for unselected entry succeeded")
 	}
 
-	if _, err := service.Start(context.Background(), secondEntry.ID, secondEntry.Version); err != nil {
+	if _, err := service.Start(context.Background(), secondEntry.ID, secondEntry.Version, teacherID); err != nil {
 		t.Fatalf("start selected entry: %v", err)
 	}
 
@@ -403,7 +403,7 @@ func TestTurnServiceRecordsTurnsWithoutMediaControl(t *testing.T) {
 	insertSelectedEntry(t, repo, round.ID, entry.ID, round.Version)
 
 	service := NewTurnService(repo)
-	started, err := service.Start(context.Background(), entry.ID, entry.Version)
+	started, err := service.Start(context.Background(), entry.ID, entry.Version, teacherID)
 	if err != nil {
 		t.Fatalf("start without media control: %v", err)
 	}
@@ -426,7 +426,7 @@ func TestTurnServiceStartUsesOneReciterDatabaseGuard(t *testing.T) {
 	reciting := transitionEntryStatus(t, repo, firstEntry.ID, EntryStatusWaiting, EntryStatusReciting)
 	insertSelectedEntry(t, repo, round.ID, secondEntry.ID, round.Version)
 
-	_, err := service.Start(context.Background(), secondEntry.ID, secondEntry.Version)
+	_, err := service.Start(context.Background(), secondEntry.ID, secondEntry.Version, teacherID)
 	if err == nil {
 		t.Fatal("start with existing reciter succeeded")
 	}
@@ -481,7 +481,7 @@ func TestTurnServiceStartWithExistingReciterLeavesCommittedTruth(t *testing.T) {
 	insertSelectedEntry(t, repo, round.ID, secondEntry.ID, round.Version)
 	service := NewTurnService(repo)
 
-	_, err := service.Start(context.Background(), secondEntry.ID, secondEntry.Version)
+	_, err := service.Start(context.Background(), secondEntry.ID, secondEntry.Version, teacherID)
 	if err == nil {
 		t.Fatal("start with existing reciter succeeded")
 	}
@@ -497,7 +497,7 @@ func TestTurnServiceStartWithExistingReciterLeavesCommittedTruth(t *testing.T) {
 }
 
 func TestTurnServiceStartReportsStaleEntryVersion(t *testing.T) {
-	repo, _, _, students, round, state := createTurnServiceFixture(t, 1)
+	repo, teacherID, _, students, round, state := createTurnServiceFixture(t, 1)
 	entry := findEntry(t, state, students[0])
 	insertSelectedEntry(t, repo, round.ID, entry.ID, round.Version)
 
@@ -506,7 +506,7 @@ func TestTurnServiceStartReportsStaleEntryVersion(t *testing.T) {
 	bumped := transitionEntryStatus(t, repo, entry.ID, EntryStatusWaiting, EntryStatusReciting)
 	service := NewTurnService(repo)
 
-	_, err := service.Start(context.Background(), entry.ID, entry.Version)
+	_, err := service.Start(context.Background(), entry.ID, entry.Version, teacherID)
 	if err == nil {
 		t.Fatal("start with stale entry version succeeded")
 	}

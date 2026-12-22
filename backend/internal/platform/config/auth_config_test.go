@@ -61,6 +61,7 @@ func TestLoadAuthConfig_AppliesEnvOverrides(t *testing.T) {
 	env := map[string]string{
 		"FIREBASE_PROJECT_ID":              "halaqaty-test",
 		"METRICS_TOKEN":                    "secret-token",
+		"ERASURE_KNOWN_FIREBASE_UID":       "known-account",
 		"AUTH_SESSION_INACTIVITY_TTL":      "1h",
 		"AUTH_SESSION_ABSOLUTE_TTL":        "2h",
 		"AUTH_REQUEST_TIMEOUT":             "3s",
@@ -77,6 +78,9 @@ func TestLoadAuthConfig_AppliesEnvOverrides(t *testing.T) {
 	}
 	if cfg.FirebaseProjectID != "halaqaty-test" {
 		t.Fatalf("FirebaseProjectID: got %q", cfg.FirebaseProjectID)
+	}
+	if cfg.ErasureKnownFirebaseUID != "known-account" {
+		t.Fatalf("ErasureKnownFirebaseUID: got %q", cfg.ErasureKnownFirebaseUID)
 	}
 	if cfg.MetricsToken != "secret-token" {
 		t.Fatalf("MetricsToken: got %q", cfg.MetricsToken)

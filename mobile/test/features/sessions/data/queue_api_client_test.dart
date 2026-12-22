@@ -181,15 +181,6 @@ void main() {
         range: long,
         gradingRequired: true,
       );
-      await client.reset(
-        token: _token,
-        sessionId: _backendSessionId,
-        liveSessionId: _liveSessionId,
-        roundType: 'revision',
-        range: long,
-        gradingRequired: true,
-        expectedVersion: 4,
-      );
       await client.completeEntry(
         token: _token,
         sessionId: _backendSessionId,
@@ -200,10 +191,8 @@ void main() {
       );
 
       expect(state.range, long);
-      for (final request in requests.take(2)) {
-        expect(request.data, containsPair('to_surah_id', 114));
-        expect(request.data, containsPair('to_ayah', 6));
-      }
+      expect(requests.first.data, containsPair('to_surah_id', 114));
+      expect(requests.first.data, containsPair('to_ayah', 6));
       expect(requests.last.data, {
         'status': 'completed',
         'expected_entry_version': 3,
@@ -278,15 +267,13 @@ void main() {
         expectedEntryVersion: 3,
         idempotencyKey: 'status-retry',
       );
-      await client.reset(
+      await client.finishRound(
         token: _token,
         sessionId: _backendSessionId,
         liveSessionId: _liveSessionId,
-        roundType: 'new_memorization',
-        range: (surahId: 1, fromAyah: 1, toSurahId: 1, toAyah: 7),
-        gradingRequired: false,
+        roundId: 'round-1',
         expectedVersion: 4,
-        idempotencyKey: 'reset-retry',
+        idempotencyKey: 'finish-retry',
       );
       await client.updatePolicy(
         token: _token,
@@ -338,17 +325,10 @@ void main() {
         'idempotencyKey': 'status-retry',
       });
       expect(_request(requests, 5), {
-        'path': '/sessions/$_liveSessionId/queue/reset',
+        'path': '/sessions/$_liveSessionId/queue/rounds/round-1/finish',
         'method': 'POST',
-        'data': {
-          'round_type': 'new_memorization',
-          'surah_id': 1,
-          'from_ayah': 1,
-          'to_ayah': 7,
-          'grading_required': false,
-          'expected_version': 4,
-        },
-        'idempotencyKey': 'reset-retry',
+        'data': {'expected_version': 4},
+        'idempotencyKey': 'finish-retry',
       });
       expect(_request(requests, 6), {
         'path': '/sessions/$_liveSessionId/queue/policy',

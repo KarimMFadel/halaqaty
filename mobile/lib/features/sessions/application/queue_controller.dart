@@ -6,6 +6,7 @@ import 'package:halaqaty_mobile/core/quran/recitation_range.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 import 'package:halaqaty_mobile/features/sessions/data/queue_api_client.dart';
 import 'package:halaqaty_mobile/features/sessions/data/realtime_session_client.dart';
+import 'package:halaqaty_mobile/features/sessions/data/session_protocol_constants.dart';
 
 enum QueueControllerStatus { idle, loading, ready, error, ended }
 
@@ -21,6 +22,7 @@ class QueueControllerState {
     this.optOutFeedback,
     this.preparedRoundNumber,
     this.isAnsweringOptOut = false,
+    this.gradingEntryId,
   });
 
   final QueueControllerStatus status;
@@ -36,6 +38,9 @@ class QueueControllerState {
   /// A manager's answer to an opt-out request is being saved.
   final bool isAnsweringOptOut;
 
+  /// The reciting turn whose grade the teacher opened in place.
+  final String? gradingEntryId;
+
   QueueControllerState copyWith({
     QueueControllerStatus? status,
     QueueState? queue,
@@ -49,6 +54,8 @@ class QueueControllerState {
     int? preparedRoundNumber,
     bool clearPreparedRound = false,
     bool? isAnsweringOptOut,
+    String? gradingEntryId,
+    bool clearGrading = false,
   }) =>
       QueueControllerState(
         status: status ?? this.status,
@@ -65,6 +72,8 @@ class QueueControllerState {
             ? null
             : (preparedRoundNumber ?? this.preparedRoundNumber),
         isAnsweringOptOut: isAnsweringOptOut ?? this.isAnsweringOptOut,
+        gradingEntryId:
+            clearGrading ? null : (gradingEntryId ?? this.gradingEntryId),
       );
 }
 
@@ -90,6 +99,10 @@ class QueueController extends StateNotifier<QueueControllerState> {
   /// The entry that the opt-out feedback is about.
   String? _optOutEntryId;
   int _refreshGeneration = 0;
+
+  /// The key of a finish that may be retried: the same round at the same
+  /// version reuses it, so a retry has one effect (FR-014).
+  ({String roundId, int version, String key})? _finish;
 
   void setManager(bool isManager) {
     state = state.copyWith(isManager: isManager);
@@ -156,7 +169,22 @@ class QueueController extends StateNotifier<QueueControllerState> {
     if (event is! QueueRealtimeEvent || !_eventIds.add(event.eventId)) return;
 
     final current = state.queue;
+    if (event
+        case QueueChangeEvent(type: SessionRealtimeTypes.queueRoundPrepared)) {
+      // Its version is the prepared round's; read what teachers now see.
+      unawaited(_refresh());
+      return;
+    }
     if (event case QueueStateEvent()) {
+      if (current != null && event.queue.roundId != current.roundId) {
+        // A prepared round, or an older one, never replaces the round shown.
+        if (event.queue.roundNumber < current.roundNumber) return;
+        if (event.queue.lifecycle == 'prepared' &&
+            current.lifecycle == 'active') {
+          unawaited(_refresh());
+          return;
+        }
+      }
       if (current != null && event.queue.roundId == current.roundId) {
         // Opt-out requests do not raise the version.
         if (event.queue.version < current.version) return;
@@ -248,14 +276,22 @@ class QueueController extends StateNotifier<QueueControllerState> {
     if (mounted) state = state.copyWith(isAnsweringOptOut: false);
   }
 
-  Future<void> reorder(List<String> orderedIds, {int? expectedVersion}) =>
-      _runManager((credentials, queue) => _api.reorder(
-            token: credentials.token,
-            sessionId: credentials.sessionId,
-            liveSessionId: _liveSessionId!,
-            orderedIds: orderedIds,
-            expectedVersion: expectedVersion ?? queue.version,
-          ));
+  /// Orders a prepared round. [roundId] names the round waiting behind the
+  /// running one, whose own [expectedVersion] is then required.
+  Future<void> reorder(List<String> orderedIds,
+          {int? expectedVersion, String? roundId}) =>
+      _runManager((credentials, queue) async {
+        final ordered = await _api.reorder(
+          token: credentials.token,
+          sessionId: credentials.sessionId,
+          liveSessionId: _liveSessionId!,
+          orderedIds: orderedIds,
+          expectedVersion: expectedVersion ?? queue.version,
+          roundId: roundId,
+        );
+        // The answer is the prepared round; the running one stays shown.
+        return roundId == null ? ordered : _queue(credentials);
+      });
 
   Future<void> moveEntry(String entryId, int newPosition) =>
       _runManager((credentials, queue) => _api.moveEntry(
@@ -344,24 +380,48 @@ class QueueController extends StateNotifier<QueueControllerState> {
         clearNotes: clearNotes,
       );
 
-  Future<void> reset({
-    required String roundType,
-    required RecitationRange range,
-    required bool gradingRequired,
-    List<String>? studentOrder,
-  }) =>
-      _runManager((credentials, queue) => _addRound(
-          credentials,
-          () => _api.reset(
-                token: credentials.token,
-                sessionId: credentials.sessionId,
-                liveSessionId: _liveSessionId!,
-                roundType: roundType,
-                range: range,
-                gradingRequired: gradingRequired,
-                expectedVersion: queue.version,
-                studentOrder: studentOrder,
-              )));
+  /// Finishes the round shown, at the version shown. The server starts the
+  /// lowest prepared round in the same step, or creates none.
+  Future<void> finishRound() => _runManager((credentials, queue) async {
+        final pending = _finish;
+        final finish = pending != null &&
+                pending.roundId == queue.roundId &&
+                pending.version == queue.version
+            ? pending
+            : (
+                roundId: queue.roundId,
+                version: queue.version,
+                key: _newIdempotencyKey()
+              );
+        _finish = finish;
+        try {
+          final current = await _api.finishRound(
+            token: credentials.token,
+            sessionId: credentials.sessionId,
+            liveSessionId: _liveSessionId!,
+            roundId: finish.roundId,
+            expectedVersion: finish.version,
+            idempotencyKey: finish.key,
+          );
+          _finish = null;
+          return current;
+        } on QueueApiException catch (error) {
+          // The server answered; a new attempt is a new command. Without an
+          // answer the finish may have run, so a retry keeps its key.
+          if (error.statusCode != null) _finish = null;
+          rethrow;
+        }
+      });
+
+  /// Opens the grade of the reciting turn in place, after its recitation.
+  void beginGrading(String entryId) {
+    state = state.copyWith(gradingEntryId: entryId);
+  }
+
+  /// Back from grading, without finishing the turn.
+  void cancelGrading() {
+    state = state.copyWith(clearGrading: true);
+  }
 
   Future<void> updatePolicy({
     int? expectedVersion,
@@ -496,9 +556,13 @@ class QueueController extends StateNotifier<QueueControllerState> {
         ? const <QueueEntry>[]
         : queue.entries.where((entry) => entry.optOutRequest != null);
     if (own.isNotEmpty) _optOutEntryId = own.first.id;
+    final grading = state.gradingEntryId;
+    final stillReciting = grading != null &&
+        queue.entries.any((e) => e.id == grading && e.status == 'reciting');
     return state.copyWith(
       status: QueueControllerStatus.ready,
       queue: queue,
+      clearGrading: !stillReciting,
       optOutFeedback: own.isNotEmpty
           ? _feedback(own.first.optOutRequest!.status, queue.policy.optOut)
           : (isApproved ? QueueOptOutFeedback.approved : null),

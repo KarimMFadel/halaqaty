@@ -89,6 +89,7 @@ func (noUploads) AccountsWithErasedUploads(context.Context) ([]string, error)   
 func newErasureWorker(store AccountDeletionStore, admin FirebaseIdentityAdmin) *AccountDeletionService {
 	service := NewAccountDeletionService(store, admin)
 	service.SetErasedUploads(noUploads{})
+	service.SetFirebaseProjectCheck(knownAccount{}, knownAccountUID)
 	return service
 }
 
@@ -96,7 +97,9 @@ func newErasureWorker(store AccountDeletionStore, admin FirebaseIdentityAdmin) *
 func TestAccountDeletionServiceReportsAMissingFilesStep(t *testing.T) {
 	admin := &accountAdminStub{}
 	store := &accountDeletionStoreStub{pending: []PendingFirebaseDeletion{{UserID: "user-id", FirebaseUID: "firebase-user"}}}
-	if _, err := NewAccountDeletionService(store, admin).ReconcilePending(context.Background(), 1); err == nil {
+	service := NewAccountDeletionService(store, admin)
+	service.SetFirebaseProjectCheck(knownAccount{}, knownAccountUID)
+	if _, err := service.ReconcilePending(context.Background(), 1); err == nil {
 		t.Fatal("a worker without the files step reported success")
 	}
 	if len(admin.uids) != 1 {

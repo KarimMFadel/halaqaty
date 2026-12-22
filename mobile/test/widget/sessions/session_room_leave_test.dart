@@ -9,6 +9,7 @@ import 'package:halaqaty_mobile/features/sessions/application/queue_controller.d
 import 'package:halaqaty_mobile/features/sessions/application/session_room_controller.dart';
 import 'package:halaqaty_mobile/features/sessions/data/realtime_session_client.dart';
 import 'package:halaqaty_mobile/features/sessions/domain/session_models.dart';
+import 'package:halaqaty_mobile/features/sessions/presentation/session_room_presence.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/session_room_screen.dart';
 
 import '../../helpers/fake_session_media.dart';
@@ -22,6 +23,10 @@ const _leaveOnly = Key('lastManagerLeaveOnly');
 const _endForEveryone = Key('lastManagerEndForEveryone');
 const _endDialog = Key('endSessionDialog');
 const _confirmEnd = Key('endSessionConfirm');
+const _question = Key('leaveQuestion');
+const _questionStay = Key('leaveQuestionStay');
+const _questionLeave = Key('leaveQuestionLeave');
+const _questionEnd = Key('leaveQuestionEnd');
 
 void main() {
   late FakeRoomApi api;
@@ -74,6 +79,18 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  Future<void> answer(WidgetTester tester, Key choice) async {
+    expect(find.byKey(_question), findsOneWidget);
+    await tester.tap(find.byKey(choice));
+    await tester.pumpAndSettle();
+  }
+
+  /// This person and [students], as the server lists who is present.
+  void presentAsLastManager(int students) => api.participantsList = [
+        _participant('me', 'teacher'),
+        for (var i = 0; i < students; i++) _participant('s-$i', 'student'),
+      ];
+
   Future<void> askToEnd(WidgetTester tester) async {
     final end = find.byKey(const Key('sessionRoomEndSession'));
     await tester.ensureVisible(end);
@@ -92,7 +109,7 @@ void main() {
         openPanelMenu(WidgetTester tester) async {
       await tester.binding.setSurfaceSize(const Size(1000, 1600));
       addTearDown(() => tester.binding.setSurfaceSize(null));
-      final queueApi = FakeRecitingQueueApi();
+      final queueApi = FakeRecitingQueueApi()..gradingRequired = true;
       final queue = QueueController(
         queueApi,
         () async => (token: 'token', sessionId: 'backend-session'),
@@ -101,6 +118,8 @@ void main() {
       );
       addTearDown(queue.dispose);
       await enter(tester, queue: queue);
+      await tester.tap(find.byKey(const Key('queueNextStep')));
+      await tester.pumpAndSettle();
       final edit = find.byKey(const Key('recitedRangeEdit'));
       await tester.ensureVisible(edit);
       await tester.pumpAndSettle();
@@ -124,11 +143,12 @@ void main() {
       expectOnlyMenuClosed();
 
       await goBack(tester);
+      await answer(tester, _questionLeave);
       expectLeft();
     });
 
     testWidgets('takes Back from the last manager', (tester) async {
-      api.othersWithoutManager = 3;
+      presentAsLastManager(3);
       await openPanelMenu(tester);
       await goBack(tester);
       expectOnlyMenuClosed();
@@ -144,6 +164,7 @@ void main() {
       expectOnlyMenuClosed();
 
       await goBack(tester);
+      await answer(tester, _questionLeave);
       expectLeft();
     });
 
@@ -155,6 +176,7 @@ void main() {
       expect(openMenu, findsNothing);
 
       await goBack(tester);
+      await answer(tester, _questionLeave);
       expectLeft();
     });
 
@@ -189,42 +211,162 @@ void main() {
     });
   });
 
-  testWidgets('a student leaves at once and the server is told',
+  for (final isModerator in [false, true]) {
+    final who = isModerator ? 'a manager' : 'a student';
+    testWidgets('$who who stays changes nothing', (tester) async {
+      await enter(tester, isModerator: isModerator);
+      for (final leave in [
+        () => tester.tap(find.byKey(const Key('sessionRoomLeave'))),
+        () => tester.binding.handlePopRoute(),
+      ]) {
+        await leave();
+        await tester.pumpAndSettle();
+        await answer(tester, _questionStay);
+        expectInRoom();
+        expect(media.isConnected, isTrue);
+      }
+      expect(api.departures, isEmpty);
+    });
+  }
+
+  testWidgets('a student is asked once, then leaves and the server is told',
       (tester) async {
     await enter(tester, isModerator: false);
     await goBack(tester);
+    expect(find.text('Leave the session'), findsOneWidget);
+    expect(find.byKey(_questionEnd), findsNothing);
+    await answer(tester, _questionLeave);
 
     expectLeft();
     expect(api.departures, [false]);
   });
 
-  testWidgets('a manager leaves normally while another manager is present',
+  testWidgets('a manager leaves after one question while another is present',
       (tester) async {
+    api.participantsList = [
+      _participant('me', 'teacher'),
+      _participant('teacher-2', 'supervisor'),
+      _participant('s-1', 'student'),
+    ];
     await enter(tester);
     await goBack(tester);
+    expect(find.text('Leave only'), findsOneWidget);
+    await answer(tester, _questionLeave);
 
     expect(find.byKey(_dialog), findsNothing);
     expectLeft();
     expect(api.departures, [true, false]);
   });
 
+  testWidgets('a manager who became the last one meanwhile is asked again',
+      (tester) async {
+    api
+      ..participantsList = [
+        _participant('me', 'teacher'),
+        _participant('teacher-2', 'teacher'),
+      ]
+      ..othersWithoutManager = 2;
+    await enter(tester);
+    await goBack(tester);
+    await answer(tester, _questionLeave);
+
+    expect(find.byKey(_dialog), findsOneWidget);
+    expect(find.textContaining('2 students are still present'), findsOneWidget);
+    expectInRoom();
+  });
+
+  testWidgets('a manager can end the session from the leave question',
+      (tester) async {
+    await enter(tester);
+    await goBack(tester);
+    await answer(tester, _questionEnd);
+    expect(find.byKey(_endDialog), findsOneWidget);
+    await tester.tap(find.byKey(_confirmEnd));
+    await tester.pumpAndSettle();
+
+    expect(api.ends, 1);
+    expect(find.text('Session ended'), findsOneWidget);
+    expect(api.departures, isEmpty);
+  });
+
   testWidgets('the last manager can stay, then leave only', (tester) async {
-    api.othersWithoutManager = 3;
+    presentAsLastManager(3);
     await enter(tester);
 
     await goBack(tester);
+    expect(find.byKey(_question), findsNothing);
     expect(find.textContaining('3 students are still present'), findsOneWidget);
     await tester.tap(find.byKey(_stay));
     await tester.pumpAndSettle();
     expectInRoom();
     expect(media.isConnected, isTrue);
+    expect(api.departures, isEmpty, reason: 'staying tells the server nothing');
 
     await goBack(tester);
     await tester.tap(find.byKey(_leaveOnly));
     await tester.pumpAndSettle();
     expectLeft();
     expect(api.ends, 0);
-    expect(api.departures.last, isFalse);
+    expect(api.departures, [false]);
+  });
+
+  testWidgets('a leave request while the question is open shares its answer',
+      (tester) async {
+    await enter(tester, isModerator: false);
+    final room = tester.element(find.byKey(const Key('sessionRoomLeave')));
+    final first = SessionRoomPresence.requestLeave(room);
+    await tester.pumpAndSettle();
+    final second = SessionRoomPresence.requestLeave(room);
+    await tester.pumpAndSettle();
+    expect(find.byKey(_question), findsOneWidget);
+
+    await answer(tester, _questionStay);
+    expect(await first, isFalse);
+    expect(await second, isFalse);
+    expectInRoom();
+  });
+
+  testWidgets('a notice about this session keeps the room, any other asks',
+      (tester) async {
+    await enter(tester, isModerator: false);
+    final leave = ProviderScope.containerOf(
+            tester.element(find.byType(SessionRoomScreen)))
+        .read(leaveLiveRoomProvider);
+
+    expect(await leave(aboutSessionId: roomSessionId), isFalse);
+    await tester.pumpAndSettle();
+    expect(find.byKey(_question), findsNothing);
+    expectInRoom();
+
+    final other = leave(aboutSessionId: 'another-session');
+    await tester.pumpAndSettle();
+    await answer(tester, _questionLeave);
+    expect(await other, isTrue);
+    expectLeft();
+  });
+
+  testWidgets('no question before joining', (tester) async {
+    final navigator = GlobalKey<NavigatorState>();
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        authControllerProvider.overrideWith((_) => StubAuthNotifier()),
+        sessionRoomControllerProvider(roomSessionId).overrideWith((_) =>
+            fakeRoomController(
+                api: api,
+                media: media,
+                permission: FakeMicrophonePermission(),
+                realtime: realtime)),
+      ],
+      child: MaterialApp(
+          navigatorKey: navigator, home: const Scaffold(body: Text('Circle'))),
+    ));
+    unawaited(navigator.currentState!.push(MaterialPageRoute<void>(
+        builder: (_) => const SessionRoomScreen(sessionId: roomSessionId))));
+    await tester.pumpAndSettle();
+    await goBack(tester);
+
+    expect(find.byKey(_question), findsNothing);
+    expect(find.text('Circle'), findsOneWidget);
   });
 
   for (final direction in TextDirection.values) {
@@ -233,7 +375,7 @@ void main() {
         '(${direction.name})', (tester) async {
       await tester.binding.setSurfaceSize(const Size(320, 568));
       addTearDown(() => tester.binding.setSurfaceSize(null));
-      api.othersWithoutManager = 3;
+      presentAsLastManager(3);
       await enter(tester, direction: direction, textScale: 2);
       await goBack(tester);
 
@@ -254,7 +396,7 @@ void main() {
   }
 
   testWidgets('the last manager ends the session for everyone', (tester) async {
-    api.othersWithoutManager = 0;
+    presentAsLastManager(0);
     await enter(tester);
 
     await goBack(tester);
@@ -271,9 +413,8 @@ void main() {
 
   testWidgets('a failed ending is shown and leaving still works',
       (tester) async {
-    api
-      ..othersWithoutManager = 1
-      ..endError = Exception('offline');
+    presentAsLastManager(1);
+    api.endError = Exception('offline');
     await enter(tester);
 
     await goBack(tester);
@@ -293,6 +434,7 @@ void main() {
     api.leaveError = Exception('offline');
     await enter(tester);
     await goBack(tester);
+    await answer(tester, _questionLeave);
 
     expectLeft();
   });
@@ -301,7 +443,9 @@ void main() {
       (tester) async {
     api.leaveGate = Completer<void>();
     await enter(tester);
-    await tester.binding.handlePopRoute();
+    await goBack(tester);
+    await tester.tap(find.byKey(_questionLeave));
+    await tester.pump();
     await tester.pump();
     expectInRoom();
     expect(find.byKey(const Key('sessionRoomDeparting')), findsOneWidget);
@@ -311,17 +455,18 @@ void main() {
     expectLeft();
   });
 
-  testWidgets('a second Back leaves without waiting and pops one screen',
+  testWidgets(
+      'Back while the server answers waits for it, then pops one screen',
       (tester) async {
-    api
-      ..leaveGate = Completer<void>()
-      ..othersWithoutManager = 2;
+    api.leaveGate = Completer<void>();
     await enter(tester);
+    await goBack(tester);
+    await tester.tap(find.byKey(_questionLeave));
+    // Past the question's closing animation, still short of the wait limit.
+    await tester.pump(const Duration(milliseconds: 500));
     await tester.binding.handlePopRoute();
-    await tester.pump();
-    await tester.binding.handlePopRoute();
-    await tester.pump();
-    // The first answer arrives while the room is already closing.
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.byKey(_question), findsNothing);
     api.leaveGate!.complete();
     await tester.pumpAndSettle();
 
@@ -331,7 +476,7 @@ void main() {
   });
 
   testWidgets('the Leave button asks the last manager too', (tester) async {
-    api.othersWithoutManager = 2;
+    presentAsLastManager(2);
     await enter(tester);
     await realtime.drop();
     await tester.pumpAndSettle();
@@ -351,7 +496,8 @@ void main() {
       ..othersWithoutManager = 2
       ..leaveGate = Completer<void>();
     await enter(tester);
-    await tester.binding.handlePopRoute();
+    await goBack(tester);
+    await tester.tap(find.byKey(_questionLeave));
     await tester.pump();
 
     await media.disconnect();
@@ -472,8 +618,11 @@ void main() {
     await tester.pumpAndSettle();
 
     await tester.tap(find.byKey(const Key('sessionRoomLeave')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(_questionLeave));
     await tester.pump();
-    await tester.tap(find.byKey(const Key('sessionRoomLeave')));
+    await tester.tap(find.byKey(const Key('sessionRoomLeave')),
+        warnIfMissed: false);
     await tester.pump();
     expect(api.departures, [true]);
     api.leaveGate!.complete();
@@ -487,9 +636,11 @@ void main() {
 
   testWidgets('Back while reconnecting still asks the last manager',
       (tester) async {
-    api.othersWithoutManager = 2;
+    presentAsLastManager(2);
     await enter(tester);
-    await realtime.drop();
+    await realtime.drop(offline: true);
+    await outlastRealtimeRetries(tester);
+    realtime.offline = false;
     await tester.pumpAndSettle();
     api.joinGate = Completer<void>();
     await tester.tap(find.byKey(const Key('sessionRoomRetry')));
@@ -508,7 +659,7 @@ void main() {
 
   testWidgets('the question closes when the session ends meanwhile',
       (tester) async {
-    api.othersWithoutManager = 2;
+    presentAsLastManager(2);
     await enter(tester);
     await goBack(tester);
     expect(find.byKey(_dialog), findsOneWidget);
@@ -537,7 +688,9 @@ void main() {
   testWidgets('someone offline during the ending sees it on Retry',
       (tester) async {
     await enter(tester, isModerator: false);
-    await realtime.drop();
+    await realtime.drop(offline: true);
+    await outlastRealtimeRetries(tester);
+    realtime.offline = false;
     await tester.pumpAndSettle();
     api.joinError = FakeRoomApi.conflict();
 
@@ -559,7 +712,7 @@ void main() {
       tester.view.physicalSize = const Size(360, 640);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
-      api.othersWithoutManager = 12;
+      presentAsLastManager(12);
       await enter(tester, direction: direction, textScale: 2);
       await goBack(tester);
 

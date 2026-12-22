@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'dart:async';
 
 import 'package:dio/dio.dart';
@@ -10,6 +11,7 @@ import 'package:halaqaty_mobile/features/sessions/application/session_room_contr
 import 'package:halaqaty_mobile/features/sessions/data/realtime_session_client.dart';
 import 'package:halaqaty_mobile/features/sessions/data/session_api_client.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/session_room_screen.dart';
+import '../../helpers/fake_room_chat.dart';
 
 void main() {
   testWidgets('renders Arabic RTL loading and student join action',
@@ -22,7 +24,8 @@ void main() {
 
     expect(find.byType(CircularProgressIndicator), findsOneWidget);
     await tester.pumpAndSettle();
-    expect(find.text('تم الاتصال. يمكنك الاستماع الآن.'), findsOneWidget);
+    expect(find.bySemanticsLabel('تم الاتصال. يمكنك الاستماع الآن.'),
+        findsOneWidget);
   });
 
   testWidgets('renders Arabic start/join error', (tester) async {
@@ -60,7 +63,8 @@ void main() {
     await tester.tap(find.text('انضمام'));
     await tester.pumpAndSettle();
 
-    expect(find.text('تم الاتصال. يمكنك الاستماع الآن.'), findsOneWidget);
+    expect(find.bySemanticsLabel('تم الاتصال. يمكنك الاستماع الآن.'),
+        findsOneWidget);
     expect(find.byKey(const Key('sessionRoomPrimaryAction')), findsNothing);
     expect(find.text('انضمام'), findsNothing);
   });
@@ -76,14 +80,8 @@ void main() {
 
     expect(find.text('Session ended'), findsOneWidget);
     expect(find.byKey(const Key('sessionReviewAttendance')), findsOneWidget);
-    expect(
-      tester
-          .widget<FilledButton>(
-            find.byKey(const Key('sessionRoomPrimaryAction')),
-          )
-          .onPressed,
-      isNull,
-    );
+    expect(find.byKey(const Key('sessionRoomPrimaryAction')), findsNothing,
+        reason: 'an ended session offers no way in');
   });
 
   testWidgets('the connecting wait uses branded loading, not a bare spinner',
@@ -127,7 +125,8 @@ void main() {
 
     // ...and once connected the status alone carries the state (no
     // contradictory re-join action), still without overflow.
-    expect(find.text('تم الاتصال. يمكنك الاستماع الآن.'), findsOneWidget);
+    expect(find.bySemanticsLabel('تم الاتصال. يمكنك الاستماع الآن.'),
+        findsOneWidget);
     expect(find.byKey(const Key('sessionRoomPrimaryAction')), findsNothing);
     expect(tester.takeException(), isNull);
   });
@@ -147,7 +146,11 @@ void main() {
     expect(find.text('تعذر الاتصال'), findsOneWidget);
     expect(find.byKey(const Key('sessionRoomRetry')), findsOneWidget);
     expect(find.byKey(const Key('sessionRoomLeave')), findsOneWidget);
-    expect(find.byKey(const Key('sessionRoomPrimaryAction')), findsOneWidget);
+    expect(find.byKey(const Key('sessionRoomPrimaryAction')), findsNothing,
+        reason: 'Retry is the way back in');
+    for (final key in ['sessionRoomRetry', 'sessionRoomLeave']) {
+      expect(find.byKey(Key(key)).hitTestable(), findsOneWidget);
+    }
     expect(tester.takeException(), isNull);
   });
 }
@@ -159,6 +162,7 @@ Widget _app(SessionApiClient api,
         bool isEnded = false}) =>
     ProviderScope(
       overrides: [
+        ...fakeRoomChatOverrides(),
         sessionRoomControllerProvider('session-1').overrideWith(
           (ref) => SessionRoomController(
               api,
@@ -184,6 +188,11 @@ Widget _app(SessionApiClient api,
     );
 
 class NoopMediaSession implements MediaSession {
+  @override
+  ValueListenable<int> get participantChanges => ValueNotifier(0);
+
+  @override
+  bool get wasRemoved => false;
   @override
   final ValueNotifier<bool> microphoneEnabled = ValueNotifier(false);
 

@@ -55,6 +55,7 @@ class _MyAppState extends ConsumerState<MyApp> {
   GoRouter? _router;
   AuthStatus? _routerStatus;
   bool _routerReturning = false;
+  bool _routerNeedsProfile = false;
   final _messengerKey = GlobalKey<ScaffoldMessengerState>();
 
   @override
@@ -140,6 +141,9 @@ class _MyAppState extends ConsumerState<MyApp> {
         return;
       }
     }
+    final mayOpen = await leaveLiveRoomForNotice(
+        ref.read(leaveLiveRoomProvider), notification);
+    // A newer notice, or signing out, can replace this one during the question.
     if (!mounted ||
         ref.read(authControllerProvider).status != AuthStatus.authenticated ||
         ref.read(authControllerProvider).sessionId != sessionId ||
@@ -147,12 +151,11 @@ class _MyAppState extends ConsumerState<MyApp> {
       return;
     }
     final router = _router;
-    if (router != null &&
+    if (mayOpen &&
+        router != null &&
         (notification == null ||
-            openNotificationDestination(router, notification,
-                    isInLiveRoom: ref.read(isInLiveRoomProvider)(),
-                    invalidate: ref.invalidate) ==
-                NotificationOpening.noDestination)) {
+            !openNotificationDestination(router, notification,
+                invalidate: ref.invalidate))) {
       router.go('/notifications');
     }
     ref.read(notificationFcmControllerProvider.notifier).consumeOpen();
@@ -182,6 +185,10 @@ class _MyAppState extends ConsumerState<MyApp> {
         ref.watch(authControllerProvider.select((s) => s.status));
     final isReturning = ref
         .watch(authControllerProvider.select((s) => s.accountReturn != null));
+    // Until the date of birth is given, only the profile completion screen
+    // opens; completing it rebuilds the router onto home (ADR-040).
+    final needsProfile = ref
+        .watch(authControllerProvider.select((s) => s.needsProfileCompletion));
     final locale = ref.watch(appLocaleControllerProvider);
     final isArabic = locale.languageCode == 'ar';
     ref.listen<AuthState>(authControllerProvider, (previous, next) {
@@ -274,13 +281,16 @@ class _MyAppState extends ConsumerState<MyApp> {
     // protected stack); locale changes must not reset navigation.
     if (_router == null ||
         _routerStatus != authStatus ||
-        _routerReturning != isReturning) {
+        _routerReturning != isReturning ||
+        _routerNeedsProfile != needsProfile) {
       _routerStatus = authStatus;
       _routerReturning = isReturning;
+      _routerNeedsProfile = needsProfile;
       _router = buildHalaqatyRouter(
         authStatus,
         isAccountClosed: () => ref.read(closedAccountProvider) != null,
         isReturning: isReturning,
+        needsProfileCompletion: needsProfile,
       );
     }
     // F-008 T027 notification-center routing: cold starts and in-app taps

@@ -62,6 +62,8 @@ func TestClosedAccount_FreesItsPlaceInAFullCircle(t *testing.T) {
 	a.Exec(`UPDATE circles SET max_capacity = 2 WHERE id = $1::uuid`, a.circle)
 	circles := rbac.NewService(rbac.NewRepository(a.Pool), nil)
 	newcomer, late := a.User("Newcomer"), a.User("Late")
+	completeTestProfile(t, a.Pool, newcomer)
+	completeTestProfile(t, a.Pool, late)
 	if err := circles.AddStudentMember(ctx, a.circle, newcomer); !errors.Is(err, rbac.ErrCircleFull) {
 		t.Fatalf("joining a full circle = %v, want %v", err, rbac.ErrCircleFull)
 	}

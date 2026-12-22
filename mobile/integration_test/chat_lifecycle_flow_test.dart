@@ -101,7 +101,7 @@ ChatMessage _message(String id, String content) => ChatMessage(
 
 class _Auth extends StateNotifier<AuthState> implements AuthController {
   @override
-  void updateTimezone(String timezone) {}
+  void applySavedProfile({required String timezone, int? birthYear}) {}
 
   @override
   Future<void> restoreAccount() async {}
@@ -120,6 +120,7 @@ class _Auth extends StateNotifier<AuthState> implements AuthController {
                 id: 'member',
                 firebaseUid: 'fb',
                 preferredLanguage: 'ar',
+                birthYear: 1990,
                 createdAt: DateTime.utc(2026))));
   @override
   Future<void> register(

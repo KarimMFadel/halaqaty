@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'dart:async';
 
 import 'package:dio/dio.dart';
@@ -9,7 +10,9 @@ import 'package:halaqaty_mobile/features/sessions/application/media_session.dart
 import 'package:halaqaty_mobile/features/sessions/application/session_room_controller.dart';
 import 'package:halaqaty_mobile/features/sessions/data/realtime_session_client.dart';
 import 'package:halaqaty_mobile/features/sessions/data/session_api_client.dart';
+import 'package:halaqaty_mobile/features/sessions/presentation/room/room_views.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/session_room_screen.dart';
+import '../../helpers/fake_room_chat.dart';
 
 void main() {
   testWidgets('dark participants show an initial and preserve raised hand',
@@ -22,6 +25,7 @@ void main() {
         dark: true));
     await tester.tap(find.text('Start session'));
     await tester.pumpAndSettle();
+    await _showPeople(tester);
     expect(find.text('أ'), findsOneWidget);
     expect(find.byIcon(Icons.pan_tool), findsOneWidget);
   });
@@ -55,36 +59,55 @@ void main() {
       await tester.tap(find.text(
           direction == TextDirection.rtl ? 'بدء الجلسة' : 'Start session'));
       await tester.pumpAndSettle();
+      await _showPeople(tester);
       expect(find.text('👩‍👩‍👧‍👦'), findsOneWidget);
       expect(find.text('?'), findsOneWidget);
+      expect(tester.takeException(), isNull);
     }
   });
 
-  testWidgets(
-      'moderator sees lock, mute-all, remove and end controls in RTL with hand state',
-      (tester) async {
-    final semantics = tester.ensureSemantics();
-    final realtime = RecordingRealtimeClient();
-    await tester.pumpWidget(_app(ModerationSessionApi(),
-        realtime: realtime,
-        canStart: true,
-        isModerator: true,
-        direction: TextDirection.rtl));
-    await tester.tap(find.text('بدء الجلسة'));
-    await tester.pumpAndSettle();
+  for (final direction in TextDirection.values) {
+    final rtl = direction == TextDirection.rtl;
+    testWidgets(
+        'a teacher finds hand, mute everyone and lock under More, and '
+        'per-person actions in people (${direction.name})', (tester) async {
+      final semantics = tester.ensureSemantics();
+      final realtime = RecordingRealtimeClient();
+      await tester.pumpWidget(_app(ModerationSessionApi(),
+          realtime: realtime,
+          canStart: true,
+          isModerator: true,
+          direction: direction));
+      await tester.tap(find.text(rtl ? 'بدء الجلسة' : 'Start session'));
+      await tester.pumpAndSettle();
 
-    expect(find.text('قفل الجلسة'), findsOneWidget);
-    expect(find.text('كتم الجميع'), findsOneWidget);
-    expect(find.text('إنهاء الجلسة'), findsOneWidget);
-    expect(find.text('كتم'), findsWidgets);
-    expect(find.text('عمر عبدالله'), findsOneWidget);
-    expect(find.text('طالب'), findsOneWidget);
-    expect(find.byIcon(Icons.pan_tool), findsOneWidget);
-    expect(find.bySemanticsLabel('رافع اليد'), findsOneWidget);
-    semantics.dispose();
-  });
+      expect(find.text(rtl ? 'إنهاء الجلسة' : 'End session'), findsOneWidget);
+      // The bar shows how many hands are up (story 4, item 5).
+      expect(
+          find.bySemanticsLabel(
+              RegExp(rtl ? 'يد مرفوعة واحدة' : '1 hand raised')),
+          findsOneWidget);
 
-  testWidgets('member does not see moderation controls and can raise hand',
+      await tester.tap(find.byKey(const Key('sessionRoomMore')));
+      await tester.pumpAndSettle();
+      expect(find.text(rtl ? 'رفع يدي' : 'Raise my hand'), findsOneWidget);
+      expect(find.text(rtl ? 'كتم الجميع' : 'Mute everyone'), findsOneWidget);
+      expect(
+          find.text(rtl ? 'قفل الجلسة' : 'Lock the session'), findsOneWidget);
+      await tester.tap(find.text(rtl ? 'رفع يدي' : 'Raise my hand'));
+      await tester.pumpAndSettle();
+      expect(realtime.raiseCalls, 1);
+
+      await _showPeople(tester);
+      expect(find.text(rtl ? 'كتم' : 'Mute'), findsWidgets);
+      expect(find.text(rtl ? 'عمر عبدالله' : 'عمر عبدالله'), findsOneWidget);
+      expect(find.text(rtl ? 'طالب · رافع اليد' : 'Student · Hand raised'),
+          findsOneWidget);
+      semantics.dispose();
+    });
+  }
+
+  testWidgets('a student has a hand button and no teacher actions',
       (tester) async {
     final realtime = RecordingRealtimeClient();
     await tester.pumpWidget(_app(ModerationSessionApi(),
@@ -95,13 +118,13 @@ void main() {
     await tester.tap(find.text('انضمام'));
     await tester.pumpAndSettle();
 
-    expect(find.text('قفل الجلسة'), findsNothing);
-    expect(find.text('كتم الجميع'), findsNothing);
+    expect(find.byKey(const Key('sessionRoomMore')), findsNothing);
     expect(find.text('إنهاء الجلسة'), findsNothing);
+    await _showPeople(tester);
     expect(find.text('كتم'), findsNothing);
-    expect(find.text('إزالة'), findsNothing);
+    expect(find.byKey(const Key('participantMenu-student-1')), findsNothing);
 
-    await tester.tap(find.text('رفع اليد'));
+    await tester.tap(find.byKey(const Key('sessionRoomHand')));
     await tester.pump();
     expect(realtime.raiseCalls, 1);
   });
@@ -119,28 +142,6 @@ void main() {
     expect(find.byKey(const Key('sessionRoomEndSession')), findsNothing);
   });
 
-  testWidgets('renders moderator controls and hand state in LTR',
-      (tester) async {
-    final semantics = tester.ensureSemantics();
-    final realtime = RecordingRealtimeClient();
-    await tester.pumpWidget(_app(ModerationSessionApi(),
-        realtime: realtime,
-        canStart: true,
-        isModerator: true,
-        direction: TextDirection.ltr));
-    await tester.tap(find.text('Start session'));
-    await tester.pumpAndSettle();
-
-    expect(find.text('Lock session'), findsOneWidget);
-    expect(find.text('Mute all'), findsOneWidget);
-    expect(find.text('End session'), findsOneWidget);
-    expect(find.text('Mute'), findsWidgets);
-    expect(find.text('Student'), findsOneWidget);
-    expect(find.byIcon(Icons.pan_tool), findsOneWidget);
-    expect(find.bySemanticsLabel('Hand raised'), findsOneWidget);
-    semantics.dispose();
-  });
-
   testWidgets('destructive actions are separated and use error theme roles',
       (tester) async {
     await tester.pumpWidget(_app(ModerationSessionApi(),
@@ -154,12 +155,11 @@ void main() {
     final scheme = Theme.of(tester.element(find.byType(Scaffold))).colorScheme;
     final end = find.byKey(const Key('sessionRoomEndSession'));
     expect(end, findsOneWidget);
-    // End session is separated from the primary queue/moderation Wrap actions.
-    expect(find.ancestor(of: end, matching: find.byType(Wrap)), findsNothing);
     final endButton = tester.widget<FilledButton>(end);
     expect(endButton.style?.backgroundColor?.resolve(const <WidgetState>{}),
         scheme.errorContainer);
 
+    await _showPeople(tester);
     // Per-participant moderation actions meet the 48dp target floor (FR-013).
     final mute = find.widgetWithText(TextButton, 'كتم').first;
     expect(tester.getSize(mute).height, greaterThanOrEqualTo(48));
@@ -167,18 +167,80 @@ void main() {
 
     final menu = find.byKey(const Key('participantMenu-student-1'));
     expect(tester.getSize(menu).shortestSide, greaterThanOrEqualTo(48));
-    await tester.ensureVisible(menu);
     await tester.tap(menu);
     await tester.pumpAndSettle();
-    expect(tester.widget<Text>(find.text('إزالة')).style?.color, scheme.error);
+    final remove = find.text('إزالة من الجلسة');
+    expect(tester.widget<Text>(remove).style?.color, scheme.error);
     expect(
         tester
             .getSize(find.ancestor(
-                of: find.text('إزالة'),
+                of: remove,
                 matching: find
                     .byWidgetPredicate((widget) => widget is PopupMenuItem)))
             .height,
         greaterThanOrEqualTo(48));
+  });
+
+  testWidgets('removing someone asks once, and Cancel removes nobody',
+      (tester) async {
+    final api = ModerationSessionApi();
+    await tester.pumpWidget(_app(api,
+        realtime: RecordingRealtimeClient(),
+        canStart: true,
+        isModerator: true,
+        direction: TextDirection.ltr));
+    await tester.tap(find.text('Start session'));
+    await tester.pumpAndSettle();
+    await _showPeople(tester);
+
+    Future<void> askToRemove() async {
+      await tester.tap(find.byKey(const Key('participantMenu-student-1')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Remove from the session'));
+      await tester.pumpAndSettle();
+    }
+
+    await askToRemove();
+    expect(find.text('Remove عمر عبدالله from the session?'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(api.removed, isEmpty);
+
+    await askToRemove();
+    await tester.tap(find.byKey(const Key('confirmRemoveParticipant')));
+    await tester.pumpAndSettle();
+    expect(api.removed, ['student-1']);
+  });
+
+  testWidgets('Back closes the menu, then people, and only then asks to leave',
+      (tester) async {
+    await tester.pumpWidget(_app(ModerationSessionApi(),
+        realtime: RecordingRealtimeClient(),
+        canStart: true,
+        isModerator: true,
+        direction: TextDirection.ltr));
+    await tester.tap(find.text('Start session'));
+    await tester.pumpAndSettle();
+    await _showPeople(tester);
+    await tester.tap(find.byKey(const Key('participantMenu-student-1')));
+    await tester.pumpAndSettle();
+
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('Remove from the session'), findsNothing);
+    expect(find.byType(RoomPeopleView), findsOneWidget);
+
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byType(RoomPeopleView), findsNothing);
+    final question = find.byWidgetPredicate((widget) =>
+        widget.key == const Key('leaveQuestion') ||
+        widget.key == const Key('lastManagerDialog'));
+    expect(question, findsNothing);
+
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(question, findsOneWidget, reason: 'the leave question comes last');
   });
 
   testWidgets('a manager can mute the other managers', (tester) async {
@@ -202,6 +264,7 @@ void main() {
         direction: TextDirection.ltr));
     await tester.tap(find.text('Start session'));
     await tester.pumpAndSettle();
+    await _showPeople(tester);
 
     for (final name in ['Ahmad', 'Salem']) {
       final mute = find.bySemanticsLabel('Mute $name');
@@ -222,9 +285,16 @@ void main() {
         direction: TextDirection.ltr));
     await tester.tap(find.text('Join'));
     await tester.pumpAndSettle();
+    await _showPeople(tester);
 
     expect(find.text('No participants are present yet'), findsOneWidget);
   });
+}
+
+/// People open in place of the turn (F-020 story 4).
+Future<void> _showPeople(WidgetTester tester) async {
+  await tester.tap(find.byKey(const Key('sessionRoomPeople')));
+  await tester.pumpAndSettle();
 }
 
 Widget _app(SessionApiClient api,
@@ -236,6 +306,7 @@ Widget _app(SessionApiClient api,
         double textScale = 1}) =>
     ProviderScope(
       overrides: [
+        ...fakeRoomChatOverrides(),
         sessionRoomControllerProvider('session-1').overrideWith(
           (ref) => SessionRoomController(
               api,
@@ -260,6 +331,11 @@ Widget _app(SessionApiClient api,
     );
 
 class NoopMediaSession implements MediaSession {
+  @override
+  ValueListenable<int> get participantChanges => ValueNotifier(0);
+
+  @override
+  bool get wasRemoved => false;
   @override
   final ValueNotifier<bool> microphoneEnabled = ValueNotifier(false);
 
@@ -304,6 +380,15 @@ class ModerationSessionApi extends SessionApiClient {
 
   List<SessionParticipant>? participantsOverride;
   final muted = <String>[];
+  final removed = <String>[];
+
+  @override
+  Future<void> removeParticipant(
+          {required String token,
+          required String sessionId,
+          required String liveSessionId,
+          required String userId}) async =>
+      removed.add(userId);
 
   @override
   Future<void> muteParticipant(

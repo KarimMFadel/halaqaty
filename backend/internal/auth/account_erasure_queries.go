@@ -36,7 +36,7 @@ DELETE FROM profiles WHERE user_id = $1::uuid
 const eraseProfileKeepingNameQuery = `
 UPDATE profiles
 SET full_name = NULL, country = NULL, phone = NULL, bio = NULL, avatar_url = NULL,
-    completed_at = NULL, preferred_language = DEFAULT, timezone = DEFAULT, updated_at = NOW()
+    completed_at = NULL, preferred_language = DEFAULT, timezone = DEFAULT, birth_year = NULL, updated_at = NOW()
 WHERE user_id = $1::uuid
 `
 

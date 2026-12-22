@@ -313,7 +313,7 @@ void main() {
 
 class _StubAuth extends StateNotifier<AuthState> implements AuthController {
   @override
-  void updateTimezone(String timezone) {}
+  void applySavedProfile({required String timezone, int? birthYear}) {}
 
   @override
   Future<void> restoreAccount() async {}
@@ -421,8 +421,8 @@ class _StubProfile extends StateNotifier<ProfileState>
         bio: ar ? 'طالب علم' : 'Seeker of knowledge',
         country: 'EG',
         preferredLanguage: _language,
-        avatarUrl: null,
         phone: null,
+        birthYear: 2001,
         createdAt: DateTime.parse('2026-01-01T00:00:00Z'),
       ),
     );

@@ -15,6 +15,7 @@ import 'package:halaqaty_mobile/features/notifications/presentation/notification
 import 'package:halaqaty_mobile/features/notifications/presentation/notification_preferences_screen.dart';
 import 'package:halaqaty_mobile/features/profile/presentation/account_closed_screen.dart';
 import 'package:halaqaty_mobile/features/profile/presentation/account_closure_routes.dart';
+import 'package:halaqaty_mobile/features/profile/presentation/account_closure_screen.dart';
 import 'package:halaqaty_mobile/features/profile/presentation/profile_screen.dart';
 import 'package:halaqaty_mobile/features/progress/presentation/progress_routes.dart';
 import 'package:halaqaty_mobile/features/scheduling/presentation/calendar_screen.dart';
@@ -29,11 +30,14 @@ final _homeNavigatorKey =
 /// behavior of clearing the protected stack. While [isAccountClosed], every
 /// location leads to the result of the closure. While [isReturning], a
 /// sign-in reached an account waiting for erasure, and every location leads
-/// to the restore screen.
+/// to the restore screen. While [needsProfileCompletion], a signed-in person
+/// has not given the date of birth yet: every location leads to the profile
+/// completion screen, except closing the account (OQ-069, ADR-040).
 GoRouter buildHalaqatyRouter(
   AuthStatus status, {
   bool Function()? isAccountClosed,
   bool isReturning = false,
+  bool needsProfileCompletion = false,
 }) {
   return GoRouter(
     initialLocation: '/home',
@@ -54,12 +58,18 @@ GoRouter buildHalaqatyRouter(
                   location == '/register'
               ? null
               : '/welcome';
+        case AuthStatus.authenticated when needsProfileCompletion:
+          return location == profileCompletionPath ||
+                  location.startsWith(accountClosurePath)
+              ? null
+              : profileCompletionPath;
         case AuthStatus.authenticated:
           return location == '/splash' ||
                   location == '/welcome' ||
                   location == '/login' ||
                   location == '/register' ||
-                  location == accountClosedPath
+                  location == accountClosedPath ||
+                  location == profileCompletionPath
               ? '/home'
               : null;
       }
@@ -88,6 +98,10 @@ GoRouter buildHalaqatyRouter(
       GoRoute(
         path: accountClosedPath,
         builder: (context, state) => const AccountClosedScreen(),
+      ),
+      GoRoute(
+        path: profileCompletionPath,
+        builder: (context, state) => const ProfileScreen(isCompletion: true),
       ),
       accountClosureRoute(),
       // Pushes over the shell (full-screen center with its own app bar).

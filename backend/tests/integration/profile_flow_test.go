@@ -75,7 +75,7 @@ func TestProfileFlow_ReadUpdateRead(t *testing.T) {
 		t.Fatalf("first read status: got %d want %d body=%s", firstRead.Code, http.StatusOK, firstRead.Body.String())
 	}
 
-	update := doJSONRequest(t, mux, http.MethodPut, "/auth/me", `{"full_name":"Ali Mahmoud","country":"eg","bio":"Student"}`, map[string]string{
+	update := doJSONRequest(t, mux, http.MethodPut, "/auth/me", `{"full_name":"Ali Mahmoud","country":"eg","bio":"Student","birth_date":"2000-03-15"}`, map[string]string{
 		httpconst.HeaderAuthorization: profileFlowBearer,
 		httpconst.HeaderSessionID:     session.SessionID,
 		httpconst.HeaderContentType:   httpconst.ContentTypeApplicationJSON,
@@ -104,6 +104,9 @@ func TestProfileFlow_ReadUpdateRead(t *testing.T) {
 	}
 	if got.Bio == nil || *got.Bio != "Student" {
 		t.Fatalf("expected bio Student, got %+v", got.Bio)
+	}
+	if got.BirthYear == nil || *got.BirthYear != 2000 {
+		t.Fatalf("expected birth_year 2000, got %+v", got.BirthYear)
 	}
 }
 
@@ -276,8 +279,8 @@ func (s *profileFlowStore) UpdateByUserID(_ context.Context, in profile.UpdateIn
 	if in.Country != nil {
 		record.Profile.Country = profileStrPtr(*in.Country)
 	}
-	if in.AvatarURL != nil {
-		record.Profile.AvatarURL = profileStrPtr(*in.AvatarURL)
+	if in.BirthYear != nil {
+		record.Profile.BirthYear = in.BirthYear
 	}
 	if in.PreferredLanguage != nil {
 		record.Profile.PreferredLanguage = *in.PreferredLanguage

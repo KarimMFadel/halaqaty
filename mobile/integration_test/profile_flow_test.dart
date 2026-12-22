@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
+import 'package:halaqaty_mobile/features/auth/data/auth_api_client.dart';
 import 'package:halaqaty_mobile/features/auth/presentation/auth_screens.dart';
 import 'package:halaqaty_mobile/features/profile/application/profile_controller.dart';
 import 'package:halaqaty_mobile/features/profile/data/profile_api_client.dart';
@@ -11,8 +12,28 @@ import '../test/helpers/halaqaty_test_app.dart';
 
 class _IntegrationAuthNotifier extends StateNotifier<AuthState>
     implements AuthController {
+  _IntegrationAuthNotifier({this.newAccount = false})
+      : super(const AuthState(status: AuthStatus.unauthenticated));
+
+  /// Signs in to an account that has no date of birth yet (ADR-040).
+  final bool newAccount;
+
   @override
-  void updateTimezone(String timezone) {}
+  void applySavedProfile({required String timezone, int? birthYear}) {
+    final user = state.user;
+    if (user == null) return;
+    state = state.copyWith(
+      user: BackendUser(
+        id: user.id,
+        firebaseUid: user.firebaseUid,
+        displayName: user.displayName,
+        preferredLanguage: user.preferredLanguage,
+        timezone: timezone,
+        birthYear: birthYear ?? user.birthYear,
+        createdAt: user.createdAt,
+      ),
+    );
+  }
 
   @override
   Future<void> restoreAccount() async {}
@@ -23,9 +44,6 @@ class _IntegrationAuthNotifier extends StateNotifier<AuthState>
   @override
   Future<void> leaveAccountReturn() async {}
 
-  _IntegrationAuthNotifier()
-      : super(const AuthState(status: AuthStatus.unauthenticated));
-
   bool signInCalled = false;
 
   @override
@@ -34,9 +52,18 @@ class _IntegrationAuthNotifier extends StateNotifier<AuthState>
     required String password,
   }) async {
     signInCalled = true;
-    state = const AuthState(
+    state = AuthState(
       status: AuthStatus.authenticated,
       sessionId: 'session-123',
+      user: newAccount
+          ? BackendUser(
+              id: 'user-1',
+              firebaseUid: 'firebase-1',
+              displayName: 'Ali',
+              preferredLanguage: 'ar',
+              createdAt: DateTime.parse('2026-01-01T00:00:00Z'),
+            )
+          : null,
     );
   }
 
@@ -62,7 +89,14 @@ class _IntegrationAuthNotifier extends StateNotifier<AuthState>
 
 class _IntegrationProfileNotifier extends StateNotifier<ProfileState>
     implements ProfileController {
-  _IntegrationProfileNotifier() : super(const ProfileState());
+  _IntegrationProfileNotifier({this.birthYear = 2001, this.onSaved})
+      : super(const ProfileState());
+
+  /// The stored year; null for an account that never completed the profile.
+  final int? birthYear;
+
+  /// What the real provider does with a saved profile: tell the session.
+  final void Function(ProfileUser)? onSaved;
 
   bool updateCalled = false;
   UpdateProfileRequest? lastRequest;
@@ -78,8 +112,8 @@ class _IntegrationProfileNotifier extends StateNotifier<ProfileState>
         bio: 'Old bio',
         country: 'EG',
         preferredLanguage: 'ar',
-        avatarUrl: '',
         phone: '',
+        birthYear: birthYear,
         createdAt: DateTime.parse('2026-01-01T00:00:00Z'),
       ),
     );
@@ -98,11 +132,13 @@ class _IntegrationProfileNotifier extends StateNotifier<ProfileState>
         bio: request.bio,
         country: request.country,
         preferredLanguage: request.preferredLanguage ?? 'ar',
-        avatarUrl: request.avatarUrl,
         phone: request.phone,
+        birthYear: int.tryParse(request.birthDate?.split('-').first ?? '') ??
+            birthYear,
         createdAt: DateTime.parse('2026-01-01T00:00:00Z'),
       ),
     );
+    onSaved?.call(state.profile!);
     return true;
   }
 }
@@ -115,6 +151,10 @@ class _FlowApp extends ConsumerWidget {
     final authState = ref.watch(authControllerProvider);
     if (!authState.isAuthenticated) {
       return const LoginScreen();
+    }
+    // As the app router does: no date of birth, only the completion form.
+    if (authState.needsProfileCompletion) {
+      return const ProfileScreen(isCompletion: true);
     }
     return const ProfileScreen();
   }
@@ -173,5 +213,56 @@ void main() {
     expect(profileNotifier.lastRequest?.fullName, 'Ahmad Kareem');
     expect(profileNotifier.lastRequest?.country, 'SA');
     expect(profileNotifier.lastRequest?.bio, 'Updated bio');
+    // The saved year stays; an empty date is not sent (OQ-069).
+    expect(profileNotifier.lastRequest?.birthDate, isNull);
+  });
+
+  testWidgets('a new account completes the profile before anything else',
+      (tester) async {
+    final authNotifier = _IntegrationAuthNotifier(newAccount: true);
+    final profileNotifier = _IntegrationProfileNotifier(
+      birthYear: null,
+      onSaved: (profile) => authNotifier.applySavedProfile(
+        timezone: profile.timezone,
+        birthYear: profile.birthYear,
+      ),
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          authControllerProvider.overrideWith((_) => authNotifier),
+          profileControllerProvider.overrideWith((_) => profileNotifier),
+        ],
+        child: const HalaqatyTestApp(home: _FlowApp()),
+      ),
+    );
+
+    await tester.enterText(find.byKey(const Key('emailField')), 'a@b.com');
+    await tester.enterText(
+        find.byKey(const Key('passwordField')), 'password123');
+    await tester.tap(find.byKey(const Key('submitButton')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('profileCompletionIntro')), findsOneWidget);
+    expect(find.byKey(const Key('profileProgressEntry')), findsNothing);
+    expect(find.byKey(const Key('logoutButton')), findsOneWidget);
+
+    await tester.enterText(find.byKey(const Key('profileCountryField')), 'eg');
+    await tester.enterText(find.byKey(const Key('profileBirthDayField')), '1');
+    await tester.enterText(
+        find.byKey(const Key('profileBirthMonthField')), '6');
+    await tester.enterText(
+        find.byKey(const Key('profileBirthYearField')), '1995');
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('profileSaveButton')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('profileSaveButton')));
+    await tester.pumpAndSettle();
+
+    expect(profileNotifier.lastRequest?.birthDate, '1995-06-01');
+    expect(authNotifier.state.needsProfileCompletion, isFalse);
+    expect(find.byKey(const Key('profileCompletionIntro')), findsNothing);
   });
 }

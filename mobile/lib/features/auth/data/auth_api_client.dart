@@ -11,9 +11,9 @@ class BackendUser {
     this.displayName,
     this.bio,
     this.country,
-    this.avatarUrl,
     required this.preferredLanguage,
     this.timezone = 'UTC',
+    this.birthYear,
     required this.createdAt,
   });
 
@@ -23,13 +23,21 @@ class BackendUser {
   final String? displayName;
   final String? bio;
   final String? country;
-  final String? avatarUrl;
   final String preferredLanguage;
 
   /// The stored IANA timezone (F-006 additive `/auth/me` field); old payloads
   /// without the key fall back to `UTC`.
   final String timezone;
+
+  /// Null until the profile is completed with the date of birth. Until then
+  /// the app shows only the completion screen and the server refuses every
+  /// circle (OQ-069, ADR-040).
+  final int? birthYear;
   final DateTime createdAt;
+
+  /// Whether the person still has to complete the profile with the date of
+  /// birth before using the app.
+  bool get needsProfileCompletion => birthYear == null;
 
   factory BackendUser.fromJson(Map<String, dynamic> json) => BackendUser(
         id: json['id'] as String,
@@ -38,9 +46,9 @@ class BackendUser {
         displayName: json['display_name'] as String?,
         bio: json['bio'] as String?,
         country: json['country'] as String?,
-        avatarUrl: json['avatar_url'] as String?,
         preferredLanguage: json['preferred_language'] as String,
         timezone: json['timezone'] as String? ?? 'UTC',
+        birthYear: json['birth_year'] as int?,
         createdAt: DateTime.parse(json['created_at'] as String),
       );
 }

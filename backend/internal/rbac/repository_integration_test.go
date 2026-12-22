@@ -104,6 +104,7 @@ func TestAcceptCircleInvitation_ConcurrentCreationDoesNotDeadlock(t *testing.T) 
 	defer cancel()
 	inviter := seedIntegrationUser(t, repo, "invite-lock-owner")
 	recipient := seedIntegrationUser(t, repo, "invite-lock-recipient")
+	completeIntegrationProfile(t, repo, recipient)
 	other := seedIntegrationUser(t, repo, "invite-lock-other")
 	circle := seedIntegrationCircle(t, repo, "Invite Lock", inviter, "INV-LOCK")
 	seedIntegrationMember(t, repo, circle, inviter, RoleTeacher)
@@ -272,7 +273,9 @@ func TestCreateCircle_WaitsForAccountClosureAndDoesNotCreateOrphan(t *testing.T)
 	}
 }
 
-func TestAssignRole_ClosedReplacementCannotBecomePrimaryTeacher(t *testing.T) {
+// The owner cannot be demoted (OQ-006); the call still waits for an in-flight
+// closure of another teacher before it answers.
+func TestAssignRole_OwnerDemotionWaitsForClosureAndIsRefused(t *testing.T) {
 	repo := newIntegrationRepository(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
@@ -304,8 +307,8 @@ func TestAssignRole_ClosedReplacementCannotBecomePrimaryTeacher(t *testing.T) {
 	if err := tx.Commit(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if err := <-result; !errors.Is(err, ErrFinalTeacher) {
-		t.Fatalf("role change with closed replacement = %v, want final teacher", err)
+	if err := <-result; !errors.Is(err, ErrOwnerProtected) {
+		t.Fatalf("owner demotion = %v, want ErrOwnerProtected", err)
 	}
 	var owner string
 	if err := repo.pool.QueryRow(ctx, `SELECT teacher_id::text FROM circles WHERE id = $1::uuid`, circleID).Scan(&owner); err != nil {
@@ -399,6 +402,46 @@ func seedIntegrationProfile(t *testing.T, repo *Repository, userID string, displ
 		VALUES ($1::uuid, $2, $3)
 	`, userID, displayName, fullName); err != nil {
 		t.Fatalf("seed profile for %s: %v", userID, err)
+	}
+}
+
+// completeIntegrationProfile marks the user's profile as completed with a
+// date of birth, which joining a circle requires (ADR-040).
+func completeIntegrationProfile(t *testing.T, repo *Repository, userID string) {
+	t.Helper()
+	if _, err := repo.pool.Exec(context.Background(), `
+		INSERT INTO profiles (user_id, completed_at, birth_year)
+		VALUES ($1::uuid, NOW(), 1990)
+		ON CONFLICT (user_id) DO UPDATE SET completed_at = NOW(), birth_year = 1990
+	`, userID); err != nil {
+		t.Fatalf("complete profile for %s: %v", userID, err)
+	}
+}
+
+// TestRepository_ProfileComplete needs both the completion and the year.
+func TestRepository_ProfileComplete(t *testing.T) {
+	repo := newIntegrationRepository(t)
+	ctx := context.Background()
+	for _, tc := range []struct {
+		name string
+		sql  string
+		want bool
+	}{
+		{name: "no profile row"},
+		{name: "completed without a year", sql: `INSERT INTO profiles (user_id, completed_at) VALUES ($1::uuid, NOW())`},
+		{name: "a year without completion", sql: `INSERT INTO profiles (user_id, birth_year) VALUES ($1::uuid, 1990)`},
+		{name: "completed with a year", sql: `INSERT INTO profiles (user_id, completed_at, birth_year) VALUES ($1::uuid, NOW(), 1990)`, want: true},
+	} {
+		user := seedIntegrationUser(t, repo, "profile-complete-"+strings.ReplaceAll(tc.name, " ", "-"))
+		if tc.sql != "" {
+			if _, err := repo.pool.Exec(ctx, tc.sql, user); err != nil {
+				t.Fatalf("%s: seed profile: %v", tc.name, err)
+			}
+		}
+		got, err := repo.ProfileComplete(ctx, user)
+		if err != nil || got != tc.want {
+			t.Fatalf("%s: ProfileComplete = (%v, %v), want (%v, nil)", tc.name, got, err, tc.want)
+		}
 	}
 }
 
@@ -549,6 +592,7 @@ func TestCircleJoinAndArchiveNotificationsUseCommittedEligibleRecipients(t *test
 	repo.SetNotificationRepository(notificationRepo)
 	teacher := seedIntegrationUser(t, repo, "notification-teacher")
 	student := seedIntegrationUser(t, repo, "notification-student")
+	completeIntegrationProfile(t, repo, student)
 	outsider := seedIntegrationUser(t, repo, "notification-outsider")
 	formerMember := seedIntegrationUser(t, repo, "notification-former")
 	circle := seedIntegrationCircle(t, repo, "Notification Circle", teacher, "HLQ-NOTI1")
@@ -659,13 +703,13 @@ func TestRepository_UpdateCircle_PersistsSettings(t *testing.T) {
 	rules := "mutual respect"
 
 	updated, err := repo.UpdateCircle(ctx, circle, "Renamed Circle", CircleSettings{
-		Description: &description, Rules: &rules, MaxCapacity: 40, IsPrivate: true,
+		Description: &description, Rules: &rules, MaxCapacity: 25, IsPrivate: true,
 		GenderRestriction: "female", Language: "en", GradingPolicy: "optional",
 	})
 	if err != nil {
 		t.Fatalf("UpdateCircle: %v", err)
 	}
-	if updated.Name != "Renamed Circle" || updated.MaxCapacity != 40 || !updated.IsPrivate ||
+	if updated.Name != "Renamed Circle" || updated.MaxCapacity != 25 || !updated.IsPrivate ||
 		updated.GenderRestriction != "female" || updated.Language != "en" || updated.GradingPolicy != "optional" {
 		t.Fatalf("returned projection not updated: %+v", updated)
 	}
@@ -680,7 +724,7 @@ func TestRepository_UpdateCircle_PersistsSettings(t *testing.T) {
 	if err != nil {
 		t.Fatalf("FindCircleByID: %v", err)
 	}
-	if reread.Name != "Renamed Circle" || reread.MaxCapacity != 40 || !reread.IsPrivate {
+	if reread.Name != "Renamed Circle" || reread.MaxCapacity != 25 || !reread.IsPrivate {
 		t.Fatalf("settings not persisted: %+v", reread)
 	}
 }

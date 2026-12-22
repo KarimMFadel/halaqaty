@@ -43,7 +43,7 @@ func TestCircleJoin_PublicPrivateAndInvite(t *testing.T) {
 	}
 }
 
-func TestCircleJoin_RejectsDuplicateFullArchivedAndSixthMembership(t *testing.T) {
+func TestCircleJoin_RejectsDuplicateFullArchivedAndEleventhMembership(t *testing.T) {
 	env := setupCircleRoleEnv(t)
 
 	circle := env.createCircle(t, "creator", `{"name":"Duplicate Join Circle"}`)
@@ -72,15 +72,16 @@ func TestCircleJoin_RejectsDuplicateFullArchivedAndSixthMembership(t *testing.T)
 		t.Fatalf("archived join: got %d want %d body=%s", resp.Code, http.StatusConflict, resp.Body.String())
 	}
 
-	for i := 0; i < 5; i++ {
-		memberCircle := env.createCircle(t, "creator", fmt.Sprintf(`{"name":"Membership Limit %d"}`, i))
+	// Two creators share the ten circles: creating counts against the creator's own limit too.
+	for i := 0; i < 10; i++ {
+		memberCircle := env.createCircle(t, []string{"creator", "teacher_a"}[i%2], fmt.Sprintf(`{"name":"Membership Limit %d"}`, i))
 		if err := env.svc.AddStudentMember(context.Background(), memberCircle.ID, env.userIDs["outsider"]); err != nil {
 			t.Fatalf("seed active membership %d: %v", i+1, err)
 		}
 	}
-	sixth := env.createCircle(t, "creator2", `{"name":"Sixth Membership"}`)
-	if resp := env.joinCircle(t, "outsider", "/circles/"+sixth.ID+"/join", ""); resp.Code != http.StatusConflict {
-		t.Fatalf("sixth membership: got %d want %d body=%s", resp.Code, http.StatusConflict, resp.Body.String())
+	eleventh := env.createCircle(t, "creator2", `{"name":"Eleventh Membership"}`)
+	if resp := env.joinCircle(t, "outsider", "/circles/"+eleventh.ID+"/join", ""); resp.Code != http.StatusConflict {
+		t.Fatalf("eleventh membership: got %d want %d body=%s", resp.Code, http.StatusConflict, resp.Body.String())
 	}
 }
 

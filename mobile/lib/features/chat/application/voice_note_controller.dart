@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:record/record.dart';
 
+import 'package:halaqaty_mobile/core/audio/voice_gate.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 import 'package:halaqaty_mobile/features/chat/data/chat_api_client.dart';
 import 'package:halaqaty_mobile/features/chat/data/chat_media_api.dart';
@@ -185,14 +186,20 @@ class VoiceNoteController extends StateNotifier<VoiceNoteState> {
     required VoiceNoteUpload upload,
     required VoiceRecorder recorder,
     required PreviewPlayer player,
+    VoiceGate? gate,
   })  : _upload = upload,
         _recorder = recorder,
         _player = player,
+        _gate = gate ?? VoiceGate(),
         super(const VoiceNoteState());
 
   final VoiceNoteUpload _upload;
   final VoiceRecorder _recorder;
   final PreviewPlayer _player;
+
+  /// Closes the live room's microphone while recording or playing (F-020).
+  final VoiceGate _gate;
+  VoiceToken? _sound;
 
   // ponytail: keep only the newest 100 waveform samples; a longer window can
   // switch to fixed-bucket downsampling if the UI ever needs full history.
@@ -244,11 +251,24 @@ class VoiceNoteController extends StateNotifier<VoiceNoteState> {
       return;
     }
 
+    // Recording starts only once the room's microphone is confirmed closed.
+    if (!await _takeSound()) {
+      if (mounted) {
+        state = state.copyWith(
+          phase: VoiceNotePhase.failed,
+          failure: VoiceNoteFailure.recorder,
+          failureIsRetryable: true,
+        );
+      }
+      return;
+    }
+
     try {
       _recordedPath = _newRecordingPath();
       _ticks = 0;
       await _recorder.start(_recordedPath!);
     } catch (_) {
+      _giveSoundBack();
       state = state.copyWith(
         phase: VoiceNotePhase.failed,
         failure: VoiceNoteFailure.recorder,
@@ -282,7 +302,12 @@ class VoiceNoteController extends StateNotifier<VoiceNoteState> {
     if (state.phase != VoiceNotePhase.recording) return;
     _teardownRecordingClock();
     try {
-      final path = await _recorder.stop();
+      final String? path;
+      try {
+        path = await _recorder.stop();
+      } finally {
+        _giveSoundBack();
+      }
       if (!mounted) return;
       _recordedPath = path ?? _recordedPath;
       state = state.copyWith(
@@ -320,6 +345,8 @@ class VoiceNoteController extends StateNotifier<VoiceNoteState> {
   Future<void> startPreview() async {
     final path = _recordedPath;
     if (path == null || state.phase != VoiceNotePhase.recorded) return;
+    // Taken before previewing shows, so a second tap waits for this one.
+    final taking = _takeSound();
     state = state.copyWith(
       phase: VoiceNotePhase.previewing,
       previewPosition: Duration.zero,
@@ -333,11 +360,14 @@ class VoiceNoteController extends StateNotifier<VoiceNoteState> {
 
     var playbackFailed = false;
     try {
+      if (!await taking) throw StateError('The microphone did not close');
       await _player.playToCompletion(path);
     } catch (_) {
       // Playback failure must not change the recording (spec edge case);
       // the file stays recorded and a retry is exposed below.
       playbackFailed = true;
+    } finally {
+      _giveSoundBack();
     }
     // ponytail: cancel is fire-and-forget; a broadcast cancel future must
     // never gate this state transition (and hangs under fake test clocks).
@@ -393,6 +423,7 @@ class VoiceNoteController extends StateNotifier<VoiceNoteState> {
     unawaited(_positionSubscription?.cancel());
     _positionSubscription = null;
     unawaited(_player.dispose());
+    _giveSoundBack();
     _recordedPath = null;
     _ticks = 0;
     state = const VoiceNoteState();
@@ -406,7 +437,27 @@ class VoiceNoteController extends StateNotifier<VoiceNoteState> {
     unawaited(_positionSubscription?.cancel());
     unawaited(_recorder.dispose());
     unawaited(_player.dispose());
+    _giveSoundBack();
     super.dispose();
+  }
+
+  /// Takes the sound, giving it straight back when this was disposed
+  /// meanwhile. Returns whether it is held.
+  Future<bool> _takeSound() async {
+    final token = await _gate.acquire();
+    if (token == null) return false;
+    if (!mounted) {
+      token.release();
+      return false;
+    }
+    _sound?.release();
+    _sound = token;
+    return true;
+  }
+
+  void _giveSoundBack() {
+    _sound?.release();
+    _sound = null;
   }
 
   void _onTick() {
@@ -460,6 +511,7 @@ final voiceNoteControllerProvider = StateNotifierProvider.autoDispose
   return VoiceNoteController(
     recorder: RecordVoiceRecorder(),
     player: JustAudioPreviewPlayer(),
+    gate: ref.watch(voiceGateProvider),
     upload: (filePath, durationSeconds) async {
       final user = ref.read(firebaseAuthProvider).currentUser;
       final sessionId = auth.sessionId;

@@ -307,6 +307,20 @@ func (h *Handler) RemoveMember(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// LeaveCircle handles POST /circles/{circleId}/leave for the caller's own membership.
+func (h *Handler) LeaveCircle(w http.ResponseWriter, r *http.Request) {
+	principal, ok := auth.CurrentPrincipal(r.Context())
+	if h == nil || h.service == nil || !ok || principal.UserID == "" {
+		phttp.WriteError(w, httpconst.ErrorCodeUnauthorized, httpconst.ErrorMessageUnauthorized, http.StatusUnauthorized)
+		return
+	}
+	if err := h.service.LeaveCircle(r.Context(), principal.UserID, r.PathValue("circleId")); err != nil {
+		writeServiceError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
 // ArchiveCircle handles DELETE /circles/{circleId} as soft retirement only.
 func (h *Handler) ArchiveCircle(w http.ResponseWriter, r *http.Request) {
 	principal, ok := auth.CurrentPrincipal(r.Context())
@@ -384,8 +398,16 @@ func writeServiceError(w http.ResponseWriter, err error) {
 		phttp.WriteError(w, httpconst.ErrorCodeConflict, httpconst.ErrorMessageCircleFull, http.StatusConflict)
 	case errors.Is(err, ErrCircleLimit):
 		phttp.WriteError(w, httpconst.ErrorCodeConflict, httpconst.ErrorMessageCircleLimit, http.StatusConflict)
+	case errors.Is(err, ErrProfileIncomplete):
+		phttp.WriteError(w, httpconst.ErrorCodeProfileIncomplete, httpconst.ErrorMessageProfileIncomplete, http.StatusForbidden)
 	case errors.Is(err, ErrSelfRoleChange):
 		phttp.WriteError(w, httpconst.ErrorCodeForbidden, httpconst.ErrorMessageSelfRoleChangeForbidden, http.StatusForbidden)
+	case errors.Is(err, ErrOwnerProtected):
+		phttp.WriteError(w, httpconst.ErrorCodeCircleOwnerProtected, httpconst.ErrorMessageCircleOwnerProtected, http.StatusConflict)
+	case errors.Is(err, ErrOwnerLeave):
+		phttp.WriteError(w, httpconst.ErrorCodeCircleOwnerLeave, httpconst.ErrorMessageCircleOwnerLeave, http.StatusConflict)
+	case errors.Is(err, ErrLastTeacherLeave):
+		phttp.WriteError(w, httpconst.ErrorCodeCircleLastTeacher, httpconst.ErrorMessageCircleLastTeacher, http.StatusConflict)
 	case errors.Is(err, ErrFinalTeacher):
 		phttp.WriteError(w, httpconst.ErrorCodeForbidden, httpconst.ErrorMessageFinalTeacherRequired, http.StatusForbidden)
 	case errors.Is(err, ErrInvitationNotFound):

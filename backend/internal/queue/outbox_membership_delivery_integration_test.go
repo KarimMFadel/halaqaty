@@ -311,7 +311,7 @@ func (f *membershipDeliveryFixture) gradeIntent(t *testing.T) notifications.Disp
 	if err != nil {
 		t.Fatalf("advance: %v", err)
 	}
-	if _, err := turns.Start(ctx, *advanced.SelectedEntryID, 1); err != nil {
+	if _, err := turns.Start(ctx, *advanced.SelectedEntryID, 1, f.teacherID); err != nil {
 		t.Fatalf("start: %v", err)
 	}
 	grade := GradeGood
@@ -444,7 +444,7 @@ func TestRealtimeOutboxProjector_QueueEventsRequireCurrentMembership(t *testing.
 			if err != nil {
 				t.Fatalf("advance: %v", err)
 			}
-			if _, err := turns.Start(ctx, *advanced.SelectedEntryID, 1); err != nil {
+			if _, err := turns.Start(ctx, *advanced.SelectedEntryID, 1, f.teacherID); err != nil {
 				t.Fatalf("start: %v", err)
 			}
 			events, err := f.repo.ClaimDueOutboxEvents(ctx, 10)
@@ -729,7 +729,7 @@ func TestPromptOccurrenceEligibleRequiresCurrentAccess(t *testing.T) {
 	if err != nil {
 		t.Fatalf("advance: %v", err)
 	}
-	if _, err := turns.Start(ctx, *advanced.SelectedEntryID, 1); err != nil {
+	if _, err := turns.Start(ctx, *advanced.SelectedEntryID, 1, f.teacherID); err != nil {
 		t.Fatalf("start: %v", err)
 	}
 	assertEligible := func(step, userID, kind string, want bool) {

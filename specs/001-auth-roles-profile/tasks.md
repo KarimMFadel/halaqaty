@@ -329,7 +329,7 @@ Run in parallel: `T062`, `T063`, `T064`, `T066`, `T067`, `T068`
 
 ## Phase 14: Release gates
 
-- [ ] T132 Add the erased-account list to the backup step and the repeat-erasure step to the restore runbook in `docs/engineering/deployment/DEPLOYMENT.md`. Rehearse one restore (CQ27). Dep: T130. (FR-053)
+- [X] T132 Add the erased-account list to the backup step and the repeat-erasure step to the restore runbook in `docs/engineering/deployment/DEPLOYMENT.md`. Rehearse one restore (CQ27). Dep: T130. (FR-053) Evidence (2026-12-21): in throwaway databases, a dump taken before two erasures (one keeping the name) was restored with the newer list; with no user traffic, the first worker run erased both again, with the same name answer, and purged a file brought back from storage, all within 2 seconds. A second restore showed that a dump already marked purged gets its file purged again. The Firebase step was not rehearsed (no Firebase).
 - [ ] T133 Write the rollout runbook: stop the old backend, migrate, start the new one, and fix forward only. Rehearse it on an upgraded copy. Dep: T130.
 - [ ] T134 Check logs, metrics, audit events, and push text for personal data in every case (CQ25).
 - [ ] T135 Run the full mobile journey on a device in Arabic and English, with large text and a screen reader (CQ26). Update the three Flutter test layers for changed screens. Dep: T106, T111, T121, T122, T141, T143, T144.

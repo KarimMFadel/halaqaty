@@ -305,7 +305,10 @@ services:
     image: halaqaty/api:latest
     restart: always
     ports:
-      - "8080:8080"
+      # Only the server itself reaches the API directly; users come through
+      # nginx. The restore and rollout runbooks rely on this to start the API
+      # with the service closed.
+      - "127.0.0.1:8080:8080"
     environment:
       - DATABASE_URL=${DATABASE_URL}
       - FIREBASE_PROJECT_ID=${FIREBASE_PROJECT_ID}
@@ -575,16 +578,29 @@ All logs must include request ID, timestamp, level, and context:
 ### Database Backups
 
 **Phase 1 (Docker Compose):**
-```bash
-# Daily cron job at 2:00 AM UTC
-0 2 * * * docker exec halaqaty_postgres_1 \
-  pg_dump -U halaqaty halaqaty | \
-  gzip > /backups/halaqaty_$(date +%Y%m%d).sql.gz
 
-# Rotate: keep 7 days local, upload to Hetzner Object Storage
-0 3 * * * rclone copy /backups/ hetzner:halaqaty-backups/
-find /backups/ -mtime +7 -delete
+Every dump has an erased-account list beside it (F-001 FR-053). The list holds
+only account IDs and the `keep_name` answer. It is taken right after the dump,
+so it includes every erasure the dump holds and any that finished during it.
+A restore needs the newest list, whatever dump it restores.
+
+```bash
+# /app/backup.sh, run by cron daily at 2:00 AM UTC:
+#   0 2 * * * /app/backup.sh
+set -euo pipefail
+day=$(date +%Y%m%d)
+docker exec halaqaty_postgres_1 pg_dump -U halaqaty -Fc halaqaty \
+  > /backups/halaqaty_$day.dump
+docker exec halaqaty_postgres_1 psql -U halaqaty -d halaqaty -At -F, \
+  -c "SELECT id, keep_name FROM users WHERE erased_at IS NOT NULL ORDER BY id" \
+  > /backups/halaqaty_$day.erased.csv
+rclone copy /backups/ hetzner:halaqaty-backups/
+find /backups/ -mtime +7 -delete   # keep 7 days local
 ```
+
+The list keeps every erased account for now. Once the backup retention is
+decided (F-001 T139), drop an ID when no kept backup is older than its erasure:
+add `AND erased_at >= '<time of the oldest kept backup>'` to the query.
 
 **Phase 2+:** Use PostgreSQL continuous archiving (WAL shipping) for point-in-time recovery.
 
@@ -615,6 +631,75 @@ find /backups/ -mtime +7 -delete
 **Scenario 2: Data corruption**
 1. Restore PostgreSQL from last clean daily backup
 2. Point-in-time recovery available from Phase 2+
+
+In both scenarios, every database restore follows the runbook below before
+users come back.
+
+### Restore runbook: erase again before opening
+
+A restored database can hold people who were erased after the dump was taken.
+They must be erased again, with the same answer about their name, before the
+service accepts users (F-001 FR-053). The erasure worker does this, but its
+first run starts with the server and does not hold up startup, so the service
+stays closed until the run is done.
+
+1. **Keep the service closed.** Stop nginx and the API: `docker compose stop nginx api`.
+   The API port is bound to `127.0.0.1` (section 6), so nobody outside the
+   server can reach it.
+2. **Get the newest erased-account list.** Take the newest `*.erased.csv` in
+   Hetzner Object Storage, even when you restore an older dump. If the damaged
+   database still answers, export the list from it too (the query in
+   "Database Backups") and use both files: it holds erasures after the newest
+   backup.
+3. **Restore the dump** into an empty database `halaqaty`:
+   ```bash
+   docker exec -i halaqaty_postgres_1 pg_restore -U halaqaty --no-owner -d halaqaty \
+     < halaqaty_YYYYMMDD.dump
+   ```
+   If the dump is older than the release you run, apply the migrations now
+   (`migrate ... up`), as in the rollout runbook (section 10).
+4. **Mark the listed people for erasure again.** Accounts already erased in the
+   dump are left alone; IDs missing from the dump were created after it and
+   left nothing. The second statement makes the worker delete again any file
+   that a file-store snapshot brought back.
+   ```bash
+   cat halaqaty_*.erased.csv | sort -u | docker exec -i halaqaty_postgres_1 \
+     psql -v ON_ERROR_STOP=1 -U halaqaty -d halaqaty \
+     -c "CREATE TEMP TABLE erased_list (id uuid PRIMARY KEY, keep_name boolean NOT NULL)" \
+     -c "\copy erased_list FROM pstdin WITH (FORMAT csv)" \
+     -c "UPDATE users u SET deleted_at = COALESCE(u.deleted_at, NOW()),
+           erase_after = LEAST(COALESCE(u.erase_after, NOW()), NOW()),
+           keep_name = e.keep_name, updated_at = NOW()
+         FROM erased_list e WHERE u.id = e.id AND u.erased_at IS NULL" \
+     -c "UPDATE chat_uploads c SET purged_at = NULL FROM users o
+         WHERE o.id = c.uploader_id AND o.erased_at IS NOT NULL AND c.purged_at IS NOT NULL" \
+     -c "SELECT c.id FROM circles c JOIN erased_list e ON e.id = c.teacher_id
+         WHERE NOT c.is_archived"
+   ```
+   From this moment sign-in is already refused for these people. The last
+   query lists circles still owned by one of them: the closure had archived or
+   transferred those, and the restore lost that. Do not open while it lists
+   any; ask Karim what to do with them.
+5. **Start the API alone:** `docker compose up -d --no-deps api`. Its first
+   erasure run starts at once.
+6. **Wait until the database and file steps are done.** Repeat this until it
+   prints `0|0` (a few seconds for a handful of accounts; each run takes up to
+   1,000 files):
+   ```bash
+   docker exec halaqaty_postgres_1 psql -U halaqaty -d halaqaty -At -c "
+     SELECT (SELECT count(*) FROM users WHERE erase_after <= NOW() AND erased_at IS NULL),
+            (SELECT count(*) FROM chat_uploads c JOIN users o ON o.id = c.uploader_id
+               AND o.erased_at IS NOT NULL WHERE c.purged_at IS NULL)"
+   ```
+   If a number stops falling, search the log for `account_deletion_cleanup_failed`
+   (section 7) and repair that service. Do not open the service meanwhile.
+7. **Open the service:** `docker compose start nginx`. The Firebase step does
+   not hold up opening: these identities are gone or are removed by the same
+   run, and an erased account cannot sign in. The UIDs are cleared on a later
+   run, at least 10 minutes after Firebase confirms the removal.
+
+Not covered: a person who asked for deletion after the dump was taken comes
+back as an open account, because the list holds only finished erasures.
 
 ---
 

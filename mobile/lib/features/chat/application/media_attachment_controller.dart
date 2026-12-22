@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 import 'package:halaqaty_mobile/features/chat/application/chat_media_picker.dart';
+import 'package:halaqaty_mobile/features/chat/application/direct_chat_controller.dart';
 import 'package:halaqaty_mobile/features/chat/data/chat_api_client.dart';
 import 'package:halaqaty_mobile/features/chat/data/chat_media_api.dart';
 
@@ -320,7 +321,52 @@ class MediaAttachmentController extends StateNotifier<MediaAttachmentState> {
 /// shared credential pattern from that provider.
 final mediaAttachmentControllerProvider = StateNotifierProvider.autoDispose
     .family<MediaAttachmentController, MediaAttachmentState, String>(
-        (ref, circleId) {
+        (ref, circleId) => _mediaAttachmentController(ref,
+            circleId: circleId,
+            attach: (c, type, uploadId, key) =>
+                ref.read(chatApiClientProvider).sendMediaMessage(
+                      token: c.token,
+                      sessionId: c.sessionId,
+                      circleId: circleId,
+                      type: type,
+                      uploadId: uploadId,
+                      idempotencyKey: key,
+                    )));
+
+/// The same attachment surface for one direct chat, keyed by the peer
+/// (FR-017 in direct chat). A sent message is shown in that chat at once.
+final directMediaAttachmentControllerProvider = StateNotifierProvider
+    .autoDispose
+    .family<MediaAttachmentController, MediaAttachmentState, String>(
+        (ref, peerId) => _mediaAttachmentController(ref, dmPeerId: peerId,
+                attach: (c, type, uploadId, key) async {
+              final message =
+                  await ref.read(chatApiClientProvider).sendDirectMediaMessage(
+                        token: c.token,
+                        sessionId: c.sessionId,
+                        userId: peerId,
+                        type: type,
+                        uploadId: uploadId,
+                        idempotencyKey: key,
+                      );
+              ref
+                  .read(directChatControllerProvider(peerId).notifier)
+                  .acceptSent(message);
+              return message;
+            }));
+
+typedef _Credentials = ({String token, String sessionId});
+
+/// Builds an attachment surface that uploads for exactly one of a circle or a
+/// peer and sends through [attach].
+MediaAttachmentController _mediaAttachmentController(
+  Ref ref, {
+  String? circleId,
+  String? dmPeerId,
+  required Future<ChatMessage> Function(_Credentials credentials,
+          ChatMessageType type, String uploadId, String idempotencyKey)
+      attach,
+}) {
   final auth = ref.watch(authControllerProvider);
 
   Future<({String token, String sessionId})> credentials() async {
@@ -342,6 +388,7 @@ final mediaAttachmentControllerProvider = StateNotifierProvider.autoDispose
             sessionId: c.sessionId,
             filePath: filePath,
             circleId: circleId,
+            dmPeerId: dmPeerId,
             onProgress: onProgress,
           );
     },
@@ -352,19 +399,11 @@ final mediaAttachmentControllerProvider = StateNotifierProvider.autoDispose
             sessionId: c.sessionId,
             filePath: filePath,
             circleId: circleId,
+            dmPeerId: dmPeerId,
             onProgress: onProgress,
           );
     },
-    attach: (type, uploadId, idempotencyKey) async {
-      final c = await credentials();
-      return ref.read(chatApiClientProvider).sendMediaMessage(
-            token: c.token,
-            sessionId: c.sessionId,
-            circleId: circleId,
-            type: type,
-            uploadId: uploadId,
-            idempotencyKey: idempotencyKey,
-          );
-    },
+    attach: (type, uploadId, idempotencyKey) async =>
+        attach(await credentials(), type, uploadId, idempotencyKey),
   );
-});
+}

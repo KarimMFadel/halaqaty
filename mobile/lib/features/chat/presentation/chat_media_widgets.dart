@@ -34,8 +34,15 @@ Widget _status(String label) => Semantics(liveRegion: true, child: Text(label));
 
 /// The recording and attachment controls belong to the circle's provider scope.
 class ChatMediaComposerBar extends ConsumerStatefulWidget {
-  const ChatMediaComposerBar({super.key, required this.circleId});
-  final String circleId;
+  const ChatMediaComposerBar({super.key, required String this.circleId})
+      : peerId = null;
+
+  /// The same composer for a direct chat with [peerId] (FR-017, FR-023).
+  const ChatMediaComposerBar.direct({super.key, required String this.peerId})
+      : circleId = null;
+
+  final String? circleId;
+  final String? peerId;
   @override
   ConsumerState<ChatMediaComposerBar> createState() =>
       _ChatMediaComposerBarState();
@@ -55,24 +62,32 @@ class _ChatMediaComposerBarState extends ConsumerState<ChatMediaComposerBar>
     super.dispose();
   }
 
+  AutoDisposeStateNotifierProvider<VoiceNoteController, VoiceNoteState>
+      get _voice => switch (widget.peerId) {
+            final peerId? => directVoiceNoteControllerProvider(peerId),
+            null => voiceNoteControllerProvider(widget.circleId!),
+          };
+
+  AutoDisposeStateNotifierProvider<
+          MediaAttachmentController, MediaAttachmentState>
+      get _media => switch (widget.peerId) {
+            final peerId? => directMediaAttachmentControllerProvider(peerId),
+            null => mediaAttachmentControllerProvider(widget.circleId!),
+          };
+
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state != AppLifecycleState.resumed) {
-      unawaited(ref
-          .read(voiceNoteControllerProvider(widget.circleId).notifier)
-          .interrupt());
+      unawaited(ref.read(_voice.notifier).interrupt());
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final voice = ref.watch(voiceNoteControllerProvider(widget.circleId));
-    final attachment =
-        ref.watch(mediaAttachmentControllerProvider(widget.circleId));
-    final recorder =
-        ref.read(voiceNoteControllerProvider(widget.circleId).notifier);
-    final media =
-        ref.read(mediaAttachmentControllerProvider(widget.circleId).notifier);
+    final voice = ref.watch(_voice);
+    final attachment = ref.watch(_media);
+    final recorder = ref.read(_voice.notifier);
+    final media = ref.read(_media.notifier);
     String l(String ar, String en) => _label(context, ar, en);
     Future<void> sendVoice() async {
       final upload = await recorder.send();

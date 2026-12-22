@@ -506,7 +506,18 @@ class VoiceNoteController extends StateNotifier<VoiceNoteState> {
 /// dropped when the chat screen closes. The upload callback captures the
 /// shared credential pattern from `groupChatControllerProvider`.
 final voiceNoteControllerProvider = StateNotifierProvider.autoDispose
-    .family<VoiceNoteController, VoiceNoteState, String>((ref, circleId) {
+    .family<VoiceNoteController, VoiceNoteState, String>(
+        (ref, circleId) => _voiceNoteController(ref, circleId: circleId));
+
+/// The same recording surface for one direct chat, keyed by the peer
+/// (FR-023 in direct chat).
+final directVoiceNoteControllerProvider = StateNotifierProvider.autoDispose
+    .family<VoiceNoteController, VoiceNoteState, String>(
+        (ref, peerId) => _voiceNoteController(ref, dmPeerId: peerId));
+
+/// Builds a recorder that uploads for exactly one of a circle or a peer.
+VoiceNoteController _voiceNoteController(Ref ref,
+    {String? circleId, String? dmPeerId}) {
   final auth = ref.watch(authControllerProvider);
   return VoiceNoteController(
     recorder: RecordVoiceRecorder(),
@@ -528,7 +539,8 @@ final voiceNoteControllerProvider = StateNotifierProvider.autoDispose
             filePath: filePath,
             durationSeconds: durationSeconds,
             circleId: circleId,
+            dmPeerId: dmPeerId,
           );
     },
   );
-});
+}

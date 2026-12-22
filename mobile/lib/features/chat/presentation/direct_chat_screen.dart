@@ -2,12 +2,15 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:halaqaty_mobile/features/chat/application/chat_discovery_controller.dart';
 import 'package:halaqaty_mobile/features/chat/application/chat_presence_controller.dart';
 import 'package:halaqaty_mobile/features/chat/application/direct_chat_controller.dart';
 import 'package:halaqaty_mobile/features/chat/application/chat_moderation_controller.dart';
 import 'package:halaqaty_mobile/features/chat/data/chat_realtime_client.dart';
 import 'package:halaqaty_mobile/features/chat/domain/chat_models.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
+import 'package:halaqaty_mobile/features/chat/presentation/chat_discovery_widgets.dart';
+import 'package:halaqaty_mobile/features/chat/presentation/chat_media_widgets.dart';
 import 'package:halaqaty_mobile/features/chat/presentation/chat_ui_labels.dart';
 import 'package:halaqaty_mobile/features/chat/presentation/chat_widgets.dart';
 import 'package:halaqaty_mobile/features/chat/presentation/chat_status_widgets.dart';
@@ -130,17 +133,32 @@ class _DirectChatScreenState extends ConsumerState<DirectChatScreen> {
                       : ListView.builder(
                           reverse: true,
                           itemCount: state.messages.length,
-                          itemBuilder: (context, index) => ChatMessageBubble(
-                            message: state.messages[index],
-                            isOwn:
-                                state.messages[index].senderId == currentUserId,
-                            canDelete: moderation.canDelete(
-                                state.messages[index],
-                                userId: currentUserId ?? '',
-                                now: DateTime.now().toUtc()),
-                            onDelete: () => unawaited(_deleteMessage(
-                                moderation, state.messages[index])),
-                          ),
+                          itemBuilder: (context, index) {
+                            final message = state.messages[index];
+                            // Long press chooses the reply target, as in
+                            // group chat (FR-025).
+                            return GestureDetector(
+                              onLongPress: message.deletedAt != null
+                                  ? null
+                                  : () => _controller.selectReplyTarget(
+                                        ChatReplyPreview(
+                                          id: message.id,
+                                          senderName: message.senderName ?? '',
+                                          preview: message.content,
+                                          deleted: false,
+                                        ),
+                                      ),
+                              child: ChatMessageBubble(
+                                message: message,
+                                isOwn: message.senderId == currentUserId,
+                                canDelete: moderation.canDelete(message,
+                                    userId: currentUserId ?? '',
+                                    now: DateTime.now().toUtc()),
+                                onDelete: () => unawaited(
+                                    _deleteMessage(moderation, message)),
+                              ),
+                            );
+                          },
                         ),
                 ),
                 if (_sendFailed)
@@ -159,6 +177,19 @@ class _DirectChatScreenState extends ConsumerState<DirectChatScreen> {
                             color: Theme.of(context).colorScheme.error),
                       ),
                     ),
+                  ),
+                if (MediaQuery.viewInsetsOf(context).bottom == 0)
+                  ChatMediaComposerBar.direct(peerId: widget.peerId),
+                if (state.replyTarget case final reply?)
+                  Row(
+                    children: [
+                      Expanded(child: ChatReplyPreviewView(reply: reply)),
+                      IconButton(
+                        tooltip: rtl ? 'إلغاء الرد' : 'Cancel reply',
+                        icon: const Icon(Icons.close),
+                        onPressed: _controller.clearReplyTarget,
+                      ),
+                    ],
                   ),
                 SafeArea(
                   child: Row(

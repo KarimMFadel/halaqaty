@@ -177,6 +177,72 @@ void main() {
     expect(find.text('Message deleted'), findsOneWidget);
   });
 
+  for (final rtl in [true, false]) {
+    testWidgets(
+        'T100: direct chat has the media composer and text replies '
+        '(${rtl ? 'RTL' : 'LTR'})', (tester) async {
+      final message = ChatMessage(
+        id: 'peer-message',
+        senderId: 'peer',
+        circleId: null,
+        dmPeerId: 'user',
+        content: 'السلام عليكم',
+        type: ChatMessageType.text,
+        sentAt: DateTime.utc(2026),
+        deliveryStatus: ChatDeliveryStatus.delivered,
+        senderName: 'Amina',
+      );
+      final api = _FakeReadyApi(message: message);
+      final chat = DirectChatController(
+        api,
+        () async => (token: 'token', sessionId: 'session', userId: 'user'),
+      );
+      await tester.pumpWidget(ProviderScope(
+        overrides: [
+          authControllerProvider.overrideWith((_) => StubAuthNotifier(
+                initialState: const AuthState(
+                    status: AuthStatus.authenticated, sessionId: 'session'),
+              )),
+          directChatControllerProvider('peer').overrideWith((_) => chat),
+        ],
+        child: MaterialApp(
+          home: Directionality(
+            textDirection: rtl ? TextDirection.rtl : TextDirection.ltr,
+            child: const DirectChatScreen(peerId: 'peer'),
+          ),
+        ),
+      ));
+      await tester.pumpAndSettle();
+
+      // Voice, image and PDF come from the shared media composer.
+      expect(find.text(rtl ? 'تسجيل رسالة صوتية' : 'Record voice note'),
+          findsOneWidget);
+      expect(find.text(rtl ? 'إرفاق' : 'Attach'), findsOneWidget);
+
+      await tester.longPress(find.text('السلام عليكم'));
+      await tester.pumpAndSettle();
+      expect(find.bySemanticsLabel(rtl ? 'الرد على Amina' : 'Reply to Amina'),
+          findsOneWidget);
+
+      // Cancel clears the target; a second choice is sent as a reply.
+      await tester.tap(find.byTooltip(rtl ? 'إلغاء الرد' : 'Cancel reply'));
+      await tester.pumpAndSettle();
+      expect(chat.state.replyTarget, isNull);
+      await tester.longPress(find.text('السلام عليكم'));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(find.byType(TextField), 'وعليكم السلام');
+      await tester.pump();
+      await tester.tap(find.byTooltip(rtl ? 'إرسال' : 'Send'));
+      await tester.pumpAndSettle();
+
+      expect(api.sentReplies, [('وعليكم السلام', 'peer-message')]);
+      expect(api.sentContents, isEmpty);
+      expect(chat.state.replyTarget, isNull);
+      expect(find.byTooltip(rtl ? 'إلغاء الرد' : 'Cancel reply'), findsNothing);
+    });
+  }
+
   testWidgets('load failure keeps a retry path', (tester) async {
     final controller = DirectChatController(
       _FakeFlakyApi(),
@@ -437,6 +503,31 @@ class _FakeReadyApi extends ChatApiClient implements ChatModerationApi {
   }) async =>
       ChatMessagePage(
           messages: [if (message != null) message!], hasMore: false);
+
+  final sentReplies = <(String, String)>[];
+
+  @override
+  Future<ChatMessage> sendDirectReplyMessage({
+    required String token,
+    required String sessionId,
+    required String userId,
+    required String content,
+    required String replyToId,
+    required String idempotencyKey,
+  }) async {
+    sentReplies.add((content, replyToId));
+    return ChatMessage(
+      id: 'reply-${sentReplies.length}',
+      senderId: 'user',
+      circleId: null,
+      dmPeerId: userId,
+      content: content,
+      type: ChatMessageType.text,
+      sentAt: DateTime.utc(2026, 1, 2),
+      deliveryStatus: ChatDeliveryStatus.delivered,
+      replyToId: replyToId,
+    );
+  }
 
   @override
   Future<void> deleteDirectMessage({

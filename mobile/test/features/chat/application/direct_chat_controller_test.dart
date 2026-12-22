@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:halaqaty_mobile/features/chat/application/chat_discovery_controller.dart';
 import 'package:halaqaty_mobile/features/chat/application/chat_presence_controller.dart';
 import 'package:halaqaty_mobile/features/chat/application/direct_chat_controller.dart';
 import 'package:halaqaty_mobile/features/chat/data/chat_api_client.dart';
@@ -250,6 +251,46 @@ void main() {
     expect(api.sentPeerIds, [_peerId]);
   });
 
+  test('T100: a chosen reply target is sent as a reply, then cleared',
+      () async {
+    final api = _FakeDirectApi()
+      ..pages.add(ChatMessagePage(
+          messages: [_directMessage('target')], hasMore: false));
+    final controller = DirectChatController(
+      api,
+      () async => (token: 'token', sessionId: 'session', userId: 'user'),
+    );
+    addTearDown(controller.dispose);
+    await controller.open(_peerId);
+
+    controller.selectReplyTarget(const ChatReplyPreview(
+        id: 'target', senderName: 'Amina', preview: 'سلام', deleted: false));
+    expect(await controller.sendText('وعليكم السلام'), isTrue);
+
+    expect(api.replyTargets, ['target']);
+    expect(api.sentPeerIds, [_peerId]);
+    expect(controller.state.replyTarget, isNull);
+
+    expect(await controller.sendText('رسالة'), isTrue);
+    expect(api.replyTargets, ['target'], reason: 'plain text after a reply');
+  });
+
+  test('T100: a sent attachment shows at once, only in its own chat', () async {
+    final api = _FakeDirectApi()
+      ..pages.add(const ChatMessagePage(messages: [], hasMore: false));
+    final controller = DirectChatController(
+      api,
+      () async => (token: 'token', sessionId: 'session', userId: 'user'),
+    );
+    addTearDown(controller.dispose);
+    await controller.open(_peerId);
+
+    controller.acceptSent(_directMessage('voice', type: ChatMessageType.voice));
+    controller.acceptSent(_directMessage('elsewhere', dmPeerId: 'other-peer'));
+
+    expect(controller.state.messages.map((m) => m.id), ['voice']);
+  });
+
   test('a denied pair becomes an access-lost state with safe copy', () async {
     final api = _FakeDirectApi()
       ..openError = const ChatApiException(
@@ -367,6 +408,21 @@ class _FakeDirectApi extends ChatApiClient {
   final sentPeerIds = <String>[];
   Object? openError;
   Object? sendError;
+  final replyTargets = <String>[];
+
+  @override
+  Future<ChatMessage> sendDirectReplyMessage({
+    required String token,
+    required String sessionId,
+    required String userId,
+    required String content,
+    required String replyToId,
+    required String idempotencyKey,
+  }) async {
+    sentPeerIds.add(userId);
+    replyTargets.add(replyToId);
+    return _directMessage('server-reply');
+  }
 
   @override
   Future<void> markDirectMessageRead({

@@ -10,6 +10,7 @@ import 'package:halaqaty_mobile/features/chat/application/chat_discovery_control
 import 'package:halaqaty_mobile/features/chat/application/chat_media_picker.dart';
 import 'package:halaqaty_mobile/features/chat/application/chat_moderation_controller.dart';
 import 'package:halaqaty_mobile/features/circles/application/circle_detail_controller.dart';
+import 'package:halaqaty_mobile/features/chat/application/direct_chat_controller.dart';
 import 'package:halaqaty_mobile/features/chat/application/group_chat_controller.dart';
 import 'package:halaqaty_mobile/features/chat/application/media_attachment_controller.dart';
 import 'package:halaqaty_mobile/features/chat/application/voice_note_controller.dart';
@@ -17,6 +18,7 @@ import 'package:halaqaty_mobile/features/chat/data/chat_api_client.dart';
 import 'package:halaqaty_mobile/features/chat/data/chat_media_api.dart';
 import 'package:halaqaty_mobile/features/chat/data/chat_realtime_client.dart';
 import 'package:halaqaty_mobile/features/chat/presentation/chat_ui_labels.dart';
+import 'package:halaqaty_mobile/features/chat/presentation/direct_chat_screen.dart';
 import 'package:halaqaty_mobile/features/chat/presentation/group_chat_screen.dart';
 import '../test/helpers/halaqaty_test_app.dart';
 import '../test/helpers/stub_auth_notifier.dart';
@@ -107,9 +109,52 @@ void main() {
           expect(tester.getSize(button).width, greaterThanOrEqualTo(48));
         }
         await binding.takeScreenshot('chat_attachment_sheet_$tag');
+
+        // T100: the direct chat carries the same composer and reply.
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pumpWidget(ProviderScope(
+          overrides: [
+            authControllerProvider.overrideWith((_) => StubAuthNotifier()),
+            directChatControllerProvider(_peer).overrideWith((_) => _Direct()),
+            directVoiceNoteControllerProvider(_peer)
+                .overrideWith((_) => _Voice()),
+            directMediaAttachmentControllerProvider(_peer).overrideWith((_) =>
+                MediaAttachmentController(
+                    picker: _Picker(),
+                    uploadImage: (_, __) async => _upload,
+                    uploadFile: (_, __) async => _upload,
+                    attach: (_, __, ___) async =>
+                        _message('attachment', 'Attachment'))),
+            chatModerationControllerProvider.overrideWith((_) =>
+                ChatModerationController(ChatApiClient(Dio()), _credentials)),
+          ],
+          child: HalaqatyTestApp(
+            brightness: brightness,
+            builder: (context, child) =>
+                Directionality(textDirection: direction, child: child!),
+            home: const DirectChatScreen(peerId: _peer),
+          ),
+        ));
+        await tester.pumpAndSettle();
+        expect(find.bySemanticsLabel(record), findsOneWidget);
+        await tester.longPress(find.text('السلام عليكم'));
+        await tester.pumpAndSettle();
+        await binding.takeScreenshot('direct_chat_reply_$tag');
       }
     }
   });
+}
+
+const _peer = 'visual-peer';
+
+class _Direct extends DirectChatController {
+  _Direct() : super(ChatApiClient(Dio()), _credentials) {
+    state = DirectChatControllerState(
+        status: DirectChatStatus.ready,
+        messages: [_message('dm-one', 'السلام عليكم')]);
+  }
+  @override
+  Future<void> open(String peerId) async {}
 }
 
 const _upload =

@@ -115,6 +115,35 @@ class ChatApiClient implements ChatModerationApi {
     }
   }
 
+  /// Sends a text reply to a message of the same pair (FR-025). Media
+  /// replies are unsupported, as in group chat.
+  Future<ChatMessage> sendDirectReplyMessage({
+    required String token,
+    required String sessionId,
+    required String userId,
+    required String content,
+    required String replyToId,
+    required String idempotencyKey,
+  }) async {
+    try {
+      final response = await _dio.post<Map<String, dynamic>>(
+        ChatApiPaths.directMessages(userId),
+        data: {
+          ChatJsonKeys.messageType: ChatRealtimeTypes.text,
+          ChatJsonKeys.content: content,
+          ChatJsonKeys.replyToId: replyToId,
+        },
+        options: Options(headers: {
+          ...sessionRequestHeaders(token, sessionId),
+          ChatHeaders.idempotencyKey: idempotencyKey,
+        }),
+      );
+      return ChatMessage.fromJson(response.data!);
+    } on DioException catch (error) {
+      throw mapChatApiException(error);
+    }
+  }
+
   /// Authoritative newest-first history page (`listCircleMessages`).
   Future<ChatMessagePage> listMessages({
     required String token,

@@ -649,12 +649,18 @@ func optOutResultResponse(ctx context.Context, repo *Repository, result OptOutRe
 		return nil, err
 	}
 	studentID, studentName := studentIdentity(names, result.Entry.StudentID)
+	var decidedAt *string
+	if result.Request.DecidedAt != nil {
+		formatted := result.Request.DecidedAt.UTC().Format(time.RFC3339Nano)
+		decidedAt = &formatted
+	}
 	return map[string]any{
 		"request": map[string]any{
 			"id":             result.Request.ID,
 			"queue_entry_id": result.Request.QueueEntryID,
 			"status":         result.Request.Status,
 			"requested_at":   result.Request.RequestedAt.UTC().Format(time.RFC3339Nano),
+			"decided_at":     decidedAt,
 		},
 		"entry": map[string]any{
 			"id":           result.Entry.ID,

@@ -76,6 +76,10 @@ var (
 	// ErrOwnerProtected is returned when someone tries to demote or remove the
 	// circle's owner: ownership moves only by an accepted transfer (OQ-006).
 	ErrOwnerProtected = errors.New("the circle owner cannot be demoted or removed")
+	// ErrProfileIncomplete is returned when a person who has not finished the
+	// profile and date of birth tries to create, join or accept a place in a
+	// circle. Membership is what opens chat and live sessions (ADR-040).
+	ErrProfileIncomplete = errors.New("profile and date of birth are not complete")
 )
 
 // ValidationError carries field-level circle validation failures.
@@ -97,6 +101,7 @@ type Store interface {
 	WithinTransaction(ctx context.Context, fn func(tx Store) error) error
 	UsersExist(ctx context.Context, userIDs []string) (map[string]bool, error)
 	LockUser(ctx context.Context, userID string) error
+	ProfileComplete(ctx context.Context, userID string) (bool, error)
 	RoleInCircle(ctx context.Context, circleID, userID string) (string, error)
 	TeacherCandidateIDs(ctx context.Context, circleID, excludingID string) ([]string, error)
 	InsertCircle(ctx context.Context, name, ownerID, inviteCode string, settings CircleSettings) (Circle, error)
@@ -191,6 +196,9 @@ func (s *Service) joinCircle(ctx context.Context, userID string, find func(Store
 	var circle Circle
 	err := s.store.WithinTransaction(ctx, func(tx Store) error {
 		if err := tx.LockUser(ctx, userID); err != nil {
+			return err
+		}
+		if err := requireCompleteProfile(ctx, tx, userID); err != nil {
 			return err
 		}
 		found, err := find(tx)
@@ -353,6 +361,20 @@ func (s *Service) CreateCircle(ctx context.Context, creatorID string, req Create
 			for _, userID := range userIDs {
 				if err := tx.LockUser(ctx, userID); err != nil {
 					return fmt.Errorf("lock circle assignee: %w", err)
+				}
+			}
+			if err := requireCompleteProfile(ctx, tx, creatorID); err != nil {
+				return err
+			}
+			if backupSupervisorID != "" {
+				complete, err := tx.ProfileComplete(ctx, backupSupervisorID)
+				if err != nil {
+					return fmt.Errorf("check backup supervisor profile: %w", err)
+				}
+				if !complete {
+					// Same answer as an unknown account: the creator learns
+					// nothing about another person's profile.
+					return &ValidationError{Fields: map[string]string{httpconst.FieldBackupSupervisor: httpconst.ErrorMessageCircleAssigneeUnknown}}
 				}
 			}
 			for _, userID := range userIDs {
@@ -774,6 +796,9 @@ func (s *Service) AcceptCircleInvitation(ctx context.Context, userID, invitation
 				return err
 			}
 		}
+		if err := requireCompleteProfile(ctx, tx, userID); err != nil {
+			return err
+		}
 		circle, err := tx.FindCircleByIDForUpdate(ctx, initial.CircleID)
 		if err != nil {
 			return err
@@ -932,6 +957,9 @@ func (s *Service) AddStudentMember(ctx context.Context, circleID, userID string)
 
 	err := s.store.WithinTransaction(ctx, func(tx Store) error {
 		if err := tx.LockUser(ctx, userID); err != nil {
+			return err
+		}
+		if err := requireCompleteProfile(ctx, tx, userID); err != nil {
 			return err
 		}
 		circle, err := tx.FindCircleByIDForUpdate(ctx, circleID)
@@ -1250,6 +1278,20 @@ func (s *Service) validateBackupSupervisorExists(ctx context.Context, backupID s
 		fields[httpconst.FieldBackupSupervisor] = httpconst.ErrorMessageCircleAssigneeUnknown
 	}
 	return fields, nil
+}
+
+// requireCompleteProfile refuses a person who has not finished the profile and
+// date of birth. Callers check it after taking the user lock, inside the
+// transaction that adds the membership (ADR-040).
+func requireCompleteProfile(ctx context.Context, store Store, userID string) error {
+	complete, err := store.ProfileComplete(ctx, userID)
+	if err != nil {
+		return fmt.Errorf("check profile completion: %w", err)
+	}
+	if !complete {
+		return ErrProfileIncomplete
+	}
+	return nil
 }
 
 // requireActiveMember rejects retained memberships belonging to closed users.

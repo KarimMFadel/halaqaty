@@ -37,6 +37,9 @@ type circleStoreStub struct {
 	actorRoleErr  bool
 	activeSession bool
 	searchResults []rbac.UserSearchResult
+	// incompleteProfiles names users who have not finished the profile and
+	// date of birth; everyone else has (ADR-040).
+	incompleteProfiles map[string]bool
 }
 
 func newCircleStoreStub() *circleStoreStub {
@@ -66,6 +69,10 @@ func (s *circleStoreStub) UsersExist(_ context.Context, userIDs []string) (map[s
 }
 
 func (s *circleStoreStub) LockUser(context.Context, string) error { return nil }
+
+func (s *circleStoreStub) ProfileComplete(_ context.Context, userID string) (bool, error) {
+	return !s.incompleteProfiles[userID], nil
+}
 
 func (s *circleStoreStub) RoleInCircle(_ context.Context, circleID, userID string) (string, error) {
 	if !s.users[userID] {

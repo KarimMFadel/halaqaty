@@ -41,6 +41,8 @@ const (
 	ErrorCodeCirclesUnsettled = "ERR_CIRCLES_UNSETTLED"
 	// ErrorCodeBelowMinimumAge is returned when a date of birth makes the person younger than 13 on the current UTC day (422, OQ-069).
 	ErrorCodeBelowMinimumAge = "ERR_BELOW_MINIMUM_AGE"
+	// ErrorCodeProfileIncomplete is returned when a person whose profile and date of birth are not complete tries to create, join or accept a place in a circle (403, ADR-040).
+	ErrorCodeProfileIncomplete = "ERR_PROFILE_INCOMPLETE"
 	// ErrorCodeNotFound is returned when a referenced resource does not exist.
 	ErrorCodeNotFound = "ERR_NOT_FOUND"
 	// ErrorCodeInternalServerError is returned when an unexpected server error occurs.

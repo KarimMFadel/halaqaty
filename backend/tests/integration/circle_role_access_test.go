@@ -189,6 +189,7 @@ func (e *circleRoleEnv) registerUser(t *testing.T, user string) {
 	e.tokens[user] = token
 	e.sessions[user] = session.SessionID
 	e.userIDs[user] = session.User.ID
+	completeTestProfile(t, e.pool, session.User.ID)
 }
 
 func (e *circleRoleEnv) createCircle(t *testing.T, creator, body string) rbac.CircleResponse {

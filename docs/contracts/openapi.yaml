@@ -293,7 +293,10 @@ paths:
         Omitted timezone or birth_date preserves the current value. A request with
         only preferred_language needs no completed profile and does not complete it.
         The first completion (sign-up) requires full_name, country and birth_date
-        (OQ-069, ADR-040). Later updates may change birth_date under the same rule.
+        (OQ-069, ADR-040). Until it succeeds the profile has no birth_year, the app
+        shows only the completion form, and creating, joining or accepting a place
+        in a circle answers 403 ERR_PROFILE_INCOMPLETE. Later updates may change
+        birth_date under the same rule.
         The full date is only used for the age check: the server stores and
         returns only its year (birth_year) and never keeps or logs the date.
         A non-empty avatar_url is a field error: the first release shows the
@@ -466,6 +469,9 @@ paths:
         Create a circle with the creator as its first accepted teacher. A backup
         supervisor may be selected. Other teachers must receive and accept a
         named, role-bound invitation; direct teacher assignments are rejected.
+        The creator must have completed the profile with the date of birth (403).
+        A backup supervisor who has not is refused like an unknown account
+        (400, field backup_supervisor_user_id).
       tags: [Circles]
       summary: Create a new circle
       requestBody:
@@ -485,6 +491,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/ProfileIncomplete'
 
   /users/search:
     get:
@@ -647,6 +655,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/ProfileIncomplete'
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
@@ -1030,6 +1040,8 @@ paths:
                 $ref: '#/components/schemas/CircleInvitation'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/ProfileIncomplete'
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
@@ -1096,6 +1108,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/ProfileIncomplete'
         '404':
           description: Invite code not found or expired
         '409':
@@ -3702,6 +3716,16 @@ components:
     Cursor: { name: cursor, in: query, schema: { type: string } }
 
   responses:
+    ProfileIncomplete:
+      description: |
+        ERR_PROFILE_INCOMPLETE. The caller has not completed the profile with the
+        date of birth (PUT /auth/me), so may not create, join or accept a place in
+        a circle. Membership is what opens circle chat, direct messages and live
+        sessions (OQ-069, ADR-040). Nothing changed.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
     PendingDeletion:
       description: ERR_ACCOUNT_PENDING_DELETION. Only for a sign-in made after the closure. Nothing changed.
       content:

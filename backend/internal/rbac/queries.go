@@ -32,7 +32,7 @@ ORDER BY cm.circle_id`
 // insertCircleQuery creates the circle row; the owner is stored in teacher_id.
 const insertCircleQuery = `
 INSERT INTO circles (name, teacher_id, invite_code, description, rules, max_capacity, is_private, gender_restriction, language, grading_policy, join_policy)
-VALUES ($1, $2::uuid, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+VALUES ($1, $2::uuid, $3, $4, $5, $6, $7, $8, $9, $10, COALESCE(NULLIF($11, ''), 'open'))
 RETURNING id::text, created_at
 `
 
@@ -148,7 +148,7 @@ LIMIT $3
 const updateCircleQuery = `
 UPDATE circles
 SET name = $2, description = $3, rules = $4, max_capacity = $5, is_private = $6,
-    gender_restriction = $7, language = $8, grading_policy = $9, join_policy = $10, updated_at = NOW()
+    gender_restriction = $7, language = $8, grading_policy = $9, join_policy = COALESCE(NULLIF($10, ''), join_policy), updated_at = NOW()
 WHERE id = $1::uuid
 RETURNING id::text, name, teacher_id::text, invite_code, description, rules, max_capacity, is_private,
           gender_restriction, language, grading_policy, join_policy, is_archived, created_at

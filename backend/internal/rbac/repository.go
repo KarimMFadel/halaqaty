@@ -96,11 +96,7 @@ func (r *Repository) ListUserCircles(ctx context.Context, userID, role string) (
 
 // FindCircleByInviteCode returns the circle associated with an invite code.
 func (r *Repository) FindCircleByInviteCode(ctx context.Context, inviteCode string) (Circle, error) {
-	circle, err := r.scanCircle(ctx, findCircleByInviteCodeQuery, inviteCode)
-	if err != nil {
-		return Circle{}, fmt.Errorf("find circle by invite code: %w", err)
-	}
-	return circle, nil
+	return r.scanCircle(ctx, findCircleByInviteCodeQuery, inviteCode)
 }
 
 // FindCircleByID returns a circle by its stable identifier.

@@ -14,7 +14,6 @@ void main() {
       'circle_invitation',
       'queue_next_soon',
       'queue_your_turn',
-      'student_joined_session',
       'student_joined_circle',
       'circle_archived',
       'session_started',
@@ -35,6 +34,20 @@ void main() {
       expect(copy.body, isNotEmpty);
       expect(copy.title, isNot(fallbackTitle),
           reason: 'Arabic display copy is primary, not the server fallback');
+    }
+  });
+
+  test('the removed student_joined_session type has no copy (FR-013)', () {
+    for (final isArabic in [true, false]) {
+      final copy = resolveNotificationCopy(
+        type: 'student_joined_session',
+        sourceRefType: 'session',
+        fallbackTitle: fallbackTitle,
+        fallbackBody: fallbackBody,
+        isArabic: isArabic,
+      );
+      expect(copy.title, fallbackTitle);
+      expect(copy.body, fallbackBody);
     }
   });
 

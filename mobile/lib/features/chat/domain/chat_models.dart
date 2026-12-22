@@ -167,6 +167,30 @@ class ChatMessage {
   final DateTime? deletedAt;
   final List<ChatReadReceipt> readReceipts;
 
+  /// This message with a display name; every other field is kept, media
+  /// included (unlike [copyWith], which clears media it is not given).
+  ChatMessage withSenderName(String name) => ChatMessage(
+        id: id,
+        senderId: senderId,
+        circleId: circleId,
+        dmPeerId: dmPeerId,
+        content: content,
+        type: type,
+        sentAt: sentAt,
+        deliveryStatus: deliveryStatus,
+        senderName: name,
+        mediaUrl: mediaUrl,
+        mediaUrlExpiresAt: mediaUrlExpiresAt,
+        fileName: fileName,
+        voiceDurationSeconds: voiceDurationSeconds,
+        replyToId: replyToId,
+        replyPreview: replyPreview,
+        pinnedAt: pinnedAt,
+        pinnedBy: pinnedBy,
+        deletedAt: deletedAt,
+        readReceipts: readReceipts,
+      );
+
   ChatMessage copyWith({
     String? senderName,
     String? content,
@@ -263,6 +287,8 @@ List<ChatMessage> mergeLiveChatMessage(
       knownName = message.senderName;
     }
   }
+  // A late echo never brings deleted text back.
+  if (known?.deletedAt != null) return existing;
   final kept = ChatMessage(
     id: live.id,
     senderId: live.senderId,

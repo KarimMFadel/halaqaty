@@ -194,8 +194,8 @@ class _GroupChatBodyState extends ConsumerState<GroupChatBody> {
                           final shown = state.messages[index];
                           final message = shown.senderName == null &&
                                   memberNames[shown.senderId] != null
-                              ? shown.copyWith(
-                                  senderName: memberNames[shown.senderId])
+                              ? shown
+                                  .withSenderName(memberNames[shown.senderId]!)
                               : shown;
                           final terminalError =
                               state.terminalFailures[message.id];

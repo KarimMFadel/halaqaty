@@ -37,7 +37,7 @@ var authRepoMigrations = []string{
 	"000025_progress_history.up.sql",
 	"000026_attendance_excuses.up.sql",
 	"000030_account_closure_states.up.sql",
-	"000031_profile_birth_year.up.sql",
+	"000033_profile_birth_year.up.sql",
 }
 
 func TestSessionRepository_CloseAccountSerializesSessionCreation(t *testing.T) {

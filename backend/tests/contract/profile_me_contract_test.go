@@ -192,7 +192,7 @@ func strPtrContract(value string) *string {
 }
 
 // OQ-069: under 13 is refused with its own code and nothing is stored; the
-// owner reads the stored birth year, null until given.
+// owner reads the stored birth year, null before sign-up.
 func TestProfileMeContract_BirthYear(t *testing.T) {
 	t.Parallel()
 

@@ -96,7 +96,7 @@ func setupCircleRoleEnv(t *testing.T) *circleRoleEnv {
 		"000028_recitation_range_across_surahs.up.sql",
 		"000029_quran_division_boundaries.up.sql",
 		"000030_account_closure_states.up.sql",
-		"000031_profile_birth_year.up.sql",
+		"000033_profile_birth_year.up.sql",
 	} {
 		runMigrationFile(t, conn, ctx, file)
 	}

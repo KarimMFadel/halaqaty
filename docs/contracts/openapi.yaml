@@ -293,8 +293,7 @@ paths:
         Omitted timezone or birth_year preserves its current value. A request with
         only preferred_language needs no completed profile and does not complete it.
         The first completion (sign-up) requires full_name, country and birth_year
-        (OQ-069, ADR-037). A completed account without a birth year (made before
-        OQ-069) can send birth_year alone.
+        (OQ-069, ADR-037). Later updates may change birth_year under the same rule.
       tags: [Auth]
       summary: Update profile (name, avatar, language)
       requestBody:
@@ -4108,8 +4107,9 @@ components:
           nullable: true
           description: >-
             Returned to the account owner only (here and in session responses),
-            never to other members. Null for accounts made before OQ-069 until
-            the person adds it; erased with the profile.
+            never to other members. Null only for accounts made before OQ-069
+            (test accounts, filled by a one-off data update); erased with the
+            profile.
           example: 2001
         created_at:
           type: string

@@ -4,7 +4,7 @@
 
 `users` holds the immutable local identity: `id` (UUID), `firebase_uid` (unique), `email` (unique), and timestamps. `profiles` is a 1:1 extension keyed by `user_id`, holding `full_name`, `country`, `phone`, `bio`, `avatar_url`, `birth_year`, `completed_at`, and timestamps. There is no global role column.
 
-First profile completion requires trimmed `full_name`, a valid ISO country code, and `birth_year`. `birth_year` (`SMALLINT NULL`, `ck_profiles_birth_year`: 1900..2100, migration 000031, ADR-037) is null for accounts completed before OQ-069. The service accepts 1900..current UTC year and refuses current UTC year minus `birth_year` under 13 with `ERR_BELOW_MINIMUM_AGE`, storing nothing. It is returned only to its owner. Firebase UID is derived only from the verified bearer and is never client supplied.
+First profile completion requires trimmed `full_name`, a valid ISO country code, and `birth_year`. `birth_year` (`SMALLINT NULL`, `ck_profiles_birth_year`: 1900..2100, migration 000033, ADR-037) stays nullable, but the API requires it at sign-up; existing (test) accounts get it by a one-off data update, not by code. The service accepts 1900..current UTC year and refuses current UTC year minus `birth_year` under 13 with `ERR_BELOW_MINIMUM_AGE`, storing nothing. It is returned only to its owner. Firebase UID is derived only from the verified bearer and is never client supplied.
 
 Profile payload validation keeps `display_name` within 2..100 characters for both registration and profile updates.
 

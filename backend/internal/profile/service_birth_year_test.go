@@ -56,8 +56,8 @@ func TestServiceUpdateMe_BirthYearMustBeAPlausibleYear(t *testing.T) {
 	}
 }
 
-// Under 13 is refused before anything is stored, at sign-up and when an older
-// account adds its birth year, even if other fields are also wrong.
+// Under 13 is refused before anything is stored, at sign-up and when a
+// completed account changes its birth year, even if other fields are also wrong.
 func TestServiceUpdateMe_RefusesUnderThirteen(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -99,8 +99,8 @@ func TestServiceUpdateMe_StoresBirthYearFromThirteen(t *testing.T) {
 	}
 }
 
-// Accounts completed before OQ-069 have no birth year. They can still edit
-// other fields; the app asks for the year separately.
+// Only sign-up requires the birth year; a completed account edits other
+// fields without it, and may change it under the same rule.
 func TestServiceUpdateMe_ExistingAccountNeedsNoBirthYearForOtherEdits(t *testing.T) {
 	t.Parallel()
 	svc, store := birthYearService(completedRecord())

@@ -46,7 +46,7 @@ func TestSpeakRequestReachesOnlyItsCurrentRecipient(t *testing.T) {
 func TestSessionEndedReachesOnlyCurrentRecipients(t *testing.T) {
 	for _, mayStill := range []bool{true, false} {
 		delivered := deliversToSubscriber(t, "member", func(hub *realtime.Hub) error {
-			return sessionEndedNotifier(hub, recipientsOfNotifiedSession(mayStill))(
+			return sessionEventNotifier(hub, recipientsOfNotifiedSession(mayStill))(
 				context.Background(), notifiedSessionID, "ended", map[string]any{"type": "notice"})
 		})
 		if delivered != mayStill {

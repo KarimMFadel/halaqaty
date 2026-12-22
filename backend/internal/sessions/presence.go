@@ -36,9 +36,9 @@ type Departure struct {
 	OthersPresent int
 }
 
-// SessionEndedNotifier delivers the live event that a session ended to everyone
-// still subscribed to it.
-type SessionEndedNotifier func(ctx context.Context, sessionID, eventID string, payload map[string]any) error
+// SessionEventNotifier delivers a live session event, such as its ending or a
+// lock change, to everyone still subscribed to the session.
+type SessionEventNotifier func(ctx context.Context, sessionID, eventID string, payload map[string]any) error
 
 // presenceStore is the persistence port for recorded departures and automatic
 // endings.
@@ -59,10 +59,11 @@ func (s *Service) presenceStore() (presenceStore, error) {
 	return store, nil
 }
 
-// SetSessionEndedNotifier injects the realtime delivery used for every ending.
-func (s *Service) SetSessionEndedNotifier(notify SessionEndedNotifier) {
+// SetSessionEventNotifier injects the realtime delivery used for every ending
+// and every lock change.
+func (s *Service) SetSessionEventNotifier(notify SessionEventNotifier) {
 	if s != nil {
-		s.notifyEnded = notify
+		s.notifyEvent = notify
 	}
 }
 
@@ -192,11 +193,11 @@ func (s *Service) disconnectBarred(ctx context.Context, store presenceStore, ses
 func (s *Service) announceEnding(ctx context.Context, ended Session, endedBy string) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), endingSideEffectsTimeout)
 	defer cancel()
-	if s.notifyEnded != nil {
+	if s.notifyEvent != nil {
 		// Before closing the room, so people see an ending and not a lost call.
 		// Someone who misses it learns it from the session list.
 		noticeCtx, cancelNotice := context.WithTimeout(ctx, endedNoticeTimeout)
-		_ = s.notifyEnded(noticeCtx, ended.ID, endedEventID(ended), endedEvent(ended, endedBy))
+		_ = s.notifyEvent(noticeCtx, ended.ID, endedEventID(ended), endedEvent(ended, endedBy))
 		cancelNotice()
 	}
 	if ended.MediaRoomRef != "" {

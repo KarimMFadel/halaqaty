@@ -86,6 +86,16 @@ void main() {
       expect(tester.widget<Icon>(find.byKey(lock)).semanticLabel, locked);
       expect(find.byType(BackButton), findsNothing,
           reason: 'Leave is the only way out of an open room');
+
+      // T043a: the room follows each change another manager makes.
+      realtime.emit(
+          const LockChangedEvent(sessionId: roomSessionId, locked: false));
+      await tester.pump();
+      expect(find.byKey(lock), findsNothing);
+      realtime
+          .emit(const LockChangedEvent(sessionId: roomSessionId, locked: true));
+      await tester.pump();
+      expect(find.byKey(lock), findsOneWidget);
     });
   }
 

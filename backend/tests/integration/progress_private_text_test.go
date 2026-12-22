@@ -45,7 +45,7 @@ func TestPrivateText_StaysOutOfLogsNotificationsPushesAndErrors(t *testing.T) {
 	notices, sent := notifications.NewRepository(a.Pool), &sentTexts{}
 	a.sessions.SetNotificationRepository(notices)
 	a.live.SetSpeakRequestNotifier(func(_ context.Context, _, _ string, payload map[string]any) error { return sent.live(payload) })
-	a.live.SetSessionEndedNotifier(func(_ context.Context, _, _ string, payload map[string]any) error { return sent.live(payload) })
+	a.live.SetSessionEventNotifier(func(_ context.Context, _, _ string, payload map[string]any) error { return sent.live(payload) })
 	a.Exec(`UPDATE profiles SET display_name = 'NAME-CANARY', full_name = 'NAME-CANARY'`)
 	a.Exec(`INSERT INTO device_tokens (user_id, token, platform) SELECT id, 'device-' || id, 'android' FROM users`)
 

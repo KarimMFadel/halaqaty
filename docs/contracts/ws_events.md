@@ -66,8 +66,9 @@ graph LR
 ```
 
 > **Emission status:** of the `session.*` events above, only `session.snapshot`,
-> `session.hand_raised`, and `session.hand_lowered` are emitted in the current
-> build. The rest are contract-only — see [Session Events](#session-events).
+> `session.hand_raised`, `session.hand_lowered`, `session.ended`, and
+> `session.lock_changed` are emitted in the current build. The rest are
+> contract-only — see [Session Events](#session-events).
 
 ---
 
@@ -410,9 +411,9 @@ announced by `queue.entry_updated`.
 ## Session Events
 
 **Emission status:** `session.snapshot`, `session.hand_raised`,
-`session.hand_lowered`, and `session.ended` are implemented and live.
-`session.started`, `session.participant_joined`, `session.participant_left`,
-`session.lock_changed`, `session.participant_muted`, and
+`session.hand_lowered`, `session.ended`, and `session.lock_changed` are
+implemented and live. `session.started`, `session.participant_joined`,
+`session.participant_left`, `session.participant_muted`, and
 `session.participant_removed` are documented contract surface that the current
 build does not emit; lifecycle changes surface through REST session endpoints
 and, for notifications, through `notification.updated` (F-008). Do not rely on
@@ -552,12 +553,24 @@ command delivers the event.
 
 ### `session.lock_changed` (Server → Client)
 
+Implemented (F-020). Broadcast to the session's authorized subscribers, the same
+recipients as `session.ended`, each time a teacher or supervisor locks or
+unlocks the room through `POST /sessions/{id}/lock`. Every accepted request is
+announced, including one that repeats the current value; a refused request
+announces nothing. `changed_by` is the user who made the change. Delivery is
+best effort and never undoes the change: a client that missed it reads
+`is_locked` from the session on reconnect.
+
 ```json
 {
   "type": "session.lock_changed",
+  "event_id": "session.lock_changed:uuid:true:1766397600000000000",
+  "timestamp": "2026-12-22T10:00:00Z",
   "payload": { "session_id": "uuid", "locked": true, "changed_by": "uuid" }
 }
 ```
+
+`event_id` is opaque; clients use it only to drop a repeated delivery.
 
 ### `session.speak_requested` (Server → Client, targeted)
 

@@ -137,7 +137,7 @@ func newPresenceService(t *testing.T) (*Service, *presenceFakeStore, *endingReco
 	store.seedActive(sess)
 	store.room.sessionID = sess.ID
 	svc.SetQueueObserver(gateway)
-	svc.SetSessionEndedNotifier(func(_ context.Context, _, _ string, payload map[string]any) error {
+	svc.SetSessionEventNotifier(func(_ context.Context, _, _ string, payload map[string]any) error {
 		gateway.steps = append(gateway.steps, "event")
 		gateway.events = append(gateway.events, payload)
 		return errors.New("nobody connected")

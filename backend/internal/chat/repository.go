@@ -360,7 +360,7 @@ func (r *Repository) hydrateDeletedReplyPreviews(ctx context.Context, messages [
 			continue
 		}
 		preview := ReplyPreview{ID: *messages[i].ReplyToID, Deleted: true}
-		err := r.pool.QueryRow(ctx, findDeletedReplyPreviewQuery, preview.ID).Scan(&preview.ID)
+		err := r.pool.QueryRow(ctx, findDeletedReplyPreviewQuery, preview.ID).Scan(&preview.ID, &preview.SenderName)
 		if errors.Is(err, pgx.ErrNoRows) {
 			continue
 		}

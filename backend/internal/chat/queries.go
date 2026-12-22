@@ -206,8 +206,10 @@ WHERE id = $1::uuid AND circle_id IS NULL
   AND ((sender_id = $2::uuid AND dm_recipient_id = $3::uuid)
     OR (sender_id = $3::uuid AND dm_recipient_id = $2::uuid))`
 
-const findDeletedReplyPreviewQuery = `
-SELECT id
+// findDeletedReplyPreviewQuery names a deleted target's sender like history
+// does; its content is never selected.
+var findDeletedReplyPreviewQuery = `
+SELECT id, ` + historysql.PersonName("sender_id") + `
 FROM messages
 WHERE id = $1::uuid AND deleted_at IS NOT NULL`
 

@@ -189,7 +189,14 @@ class _GroupChatBodyState extends ConsumerState<GroupChatBody> {
                         reverse: true,
                         itemCount: state.messages.length,
                         itemBuilder: (context, index) {
-                          final message = state.messages[index];
+                          // A live message from someone with no message in
+                          // the loaded page takes their member name.
+                          final shown = state.messages[index];
+                          final message = shown.senderName == null &&
+                                  memberNames[shown.senderId] != null
+                              ? shown.copyWith(
+                                  senderName: memberNames[shown.senderId])
+                              : shown;
                           final terminalError =
                               state.terminalFailures[message.id];
                           return Column(

@@ -40,9 +40,7 @@ class ChatReplyPreviewView extends StatelessWidget {
                   children: [
                     Text(sender, maxLines: 1, overflow: TextOverflow.ellipsis),
                     Text(
-                      reply.deleted
-                          ? '$quote (Original message deleted)'
-                          : reply.preview,
+                      quote,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                     ),

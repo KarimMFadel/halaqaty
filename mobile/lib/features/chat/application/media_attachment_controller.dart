@@ -5,7 +5,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 import 'package:halaqaty_mobile/features/chat/application/chat_media_picker.dart';
-import 'package:halaqaty_mobile/features/chat/application/direct_chat_controller.dart';
 import 'package:halaqaty_mobile/features/chat/data/chat_api_client.dart';
 import 'package:halaqaty_mobile/features/chat/data/chat_media_api.dart';
 
@@ -334,26 +333,22 @@ final mediaAttachmentControllerProvider = StateNotifierProvider.autoDispose
                     )));
 
 /// The same attachment surface for one direct chat, keyed by the peer
-/// (FR-017 in direct chat). A sent message is shown in that chat at once.
+/// (FR-017 in direct chat). The sent message reaches the chat through the
+/// sender's own realtime event, as in group chat.
 final directMediaAttachmentControllerProvider = StateNotifierProvider
     .autoDispose
     .family<MediaAttachmentController, MediaAttachmentState, String>(
-        (ref, peerId) => _mediaAttachmentController(ref, dmPeerId: peerId,
-                attach: (c, type, uploadId, key) async {
-              final message =
-                  await ref.read(chatApiClientProvider).sendDirectMediaMessage(
-                        token: c.token,
-                        sessionId: c.sessionId,
-                        userId: peerId,
-                        type: type,
-                        uploadId: uploadId,
-                        idempotencyKey: key,
-                      );
-              ref
-                  .read(directChatControllerProvider(peerId).notifier)
-                  .acceptSent(message);
-              return message;
-            }));
+        (ref, peerId) => _mediaAttachmentController(ref,
+            dmPeerId: peerId,
+            attach: (c, type, uploadId, key) =>
+                ref.read(chatApiClientProvider).sendDirectMediaMessage(
+                      token: c.token,
+                      sessionId: c.sessionId,
+                      userId: peerId,
+                      type: type,
+                      uploadId: uploadId,
+                      idempotencyKey: key,
+                    )));
 
 typedef _Credentials = ({String token, String sessionId});
 

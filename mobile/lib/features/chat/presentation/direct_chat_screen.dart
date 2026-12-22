@@ -178,8 +178,9 @@ class _DirectChatScreenState extends ConsumerState<DirectChatScreen> {
                       ),
                     ),
                   ),
-                if (MediaQuery.viewInsetsOf(context).bottom == 0)
-                  ChatMediaComposerBar.direct(peerId: widget.peerId),
+                // Always mounted, as in group chat: hiding it while typing
+                // would drop an upload or a recorded note in progress.
+                ChatMediaComposerBar.direct(peerId: widget.peerId),
                 if (state.replyTarget case final reply?)
                   Row(
                     children: [

@@ -124,7 +124,7 @@ class DirectChatController extends StateNotifier<DirectChatControllerState> {
                   message.message.senderId == peerId):
         presence?.handleRealtimeEvent(event);
         state = state.copyWith(
-            messages: mergeChatMessages(state.messages, [message.message]));
+            messages: mergeLiveChatMessage(state.messages, message.message));
         unawaited(presence?.markDirectMessageRead(message.message, peerId));
       case final ChatMessageReadEvent read
           when state.messages.any((message) => message.id == read.messageId):
@@ -134,12 +134,22 @@ class DirectChatController extends StateNotifier<DirectChatControllerState> {
         presence?.handleRealtimeEvent(event);
       case final ChatMessageDeletedEvent deleted
           when state.messages.any((message) => message.id == deleted.messageId):
+        final target = state.replyTarget;
         state = state.copyWith(
           messages: state.messages
               .map((message) => message.id == deleted.messageId
                   ? _redacted(message, deleted.deletedAt)
                   : message)
               .toList(growable: false),
+          // Deleted content is never kept in a chosen reply target.
+          replyTarget: target?.id == deleted.messageId
+              ? ChatReplyPreview(
+                  id: target!.id,
+                  senderName: target.senderName,
+                  preview: '',
+                  deleted: true,
+                )
+              : null,
         );
       default:
         break;
@@ -227,15 +237,6 @@ class DirectChatController extends StateNotifier<DirectChatControllerState> {
 
   void clearReplyTarget() {
     state = state.copyWith(clearReplyTarget: true);
-  }
-
-  /// Shows a message this person sent from another surface, such as the
-  /// media composer, without waiting for its realtime event.
-  void acceptSent(ChatMessage message) {
-    final peerId = _peerId;
-    if (peerId == null || message.dmPeerId != peerId) return;
-    state =
-        state.copyWith(messages: mergeChatMessages(state.messages, [message]));
   }
 
   /// Sends a text message, as a reply when a reply target is chosen. The

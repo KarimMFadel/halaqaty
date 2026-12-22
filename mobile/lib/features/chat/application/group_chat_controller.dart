@@ -626,8 +626,7 @@ class GroupChatController extends StateNotifier<GroupChatControllerState> {
         if (state.status == GroupChatStatus.accessLost) return;
         final known = state.messages.any((m) => m.id == event.message.id);
         state = state.copyWith(
-          messages: mergeChatMessages(
-              state.messages, [_withKnownSenderName(event.message)]),
+          messages: mergeLiveChatMessage(state.messages, event.message),
           hasUnseen: state.hasUnseen ||
               (!_visible && !known && event.message.senderId != _userId),
         );
@@ -671,18 +670,6 @@ class GroupChatController extends StateNotifier<GroupChatControllerState> {
       case ChatReconnectedEvent():
         unawaited(_recoverAfterReconnect());
     }
-  }
-
-  /// Live events carry no name (SR-006), so a live message takes the name
-  /// history already gave its sender; the next REST page confirms it.
-  ChatMessage _withKnownSenderName(ChatMessage message) {
-    if (message.senderName != null) return message;
-    for (final known in state.messages) {
-      if (known.senderId == message.senderId && known.senderName != null) {
-        return message.copyWith(senderName: known.senderName);
-      }
-    }
-    return message;
   }
 
   Future<void> _recoverAfterReconnect() async {

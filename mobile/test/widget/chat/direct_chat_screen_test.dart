@@ -243,6 +243,34 @@ void main() {
     });
   }
 
+  testWidgets('T100: the media bar stays while the keyboard is open',
+      (tester) async {
+    final chat = DirectChatController(
+      _FakeReadyApi(),
+      () async => (token: 'token', sessionId: 'session', userId: 'user'),
+    );
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        authControllerProvider.overrideWith((_) => StubAuthNotifier(
+              initialState: const AuthState(
+                  status: AuthStatus.authenticated, sessionId: 'session'),
+            )),
+        directChatControllerProvider('peer').overrideWith((_) => chat),
+      ],
+      child: MaterialApp(
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context)
+              .copyWith(viewInsets: const EdgeInsets.only(bottom: 200)),
+          child: child!,
+        ),
+        home: const DirectChatScreen(peerId: 'peer'),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    // Hiding it would drop an upload or a recorded note in progress.
+    expect(find.text('Attach'), findsOneWidget);
+  });
+
   testWidgets('load failure keeps a retry path', (tester) async {
     final controller = DirectChatController(
       _FakeFlakyApi(),

@@ -202,7 +202,6 @@ class ChatMessage {
       );
 }
 
-/// One sender-visible, currently authorized read fact.
 /// One person who read a message, named for display (FR-014).
 class ChatReader {
   const ChatReader({required this.name, required this.readAt});
@@ -210,6 +209,7 @@ class ChatReader {
   final DateTime readAt;
 }
 
+/// One sender-visible, currently authorized read fact.
 class ChatReadReceipt {
   const ChatReadReceipt({required this.readerId, required this.readAt});
 
@@ -246,6 +246,50 @@ class ChatMessagePage {
   final List<ChatMessage> messages;
   final bool hasMore;
   final String? nextBefore;
+}
+
+/// Merges one live message: live events carry no name, reply, media link
+/// or receipts (SR-006), so what history already gave for that message is
+/// kept, and a missing name comes from another message by the same sender.
+List<ChatMessage> mergeLiveChatMessage(
+  List<ChatMessage> existing,
+  ChatMessage live,
+) {
+  ChatMessage? known;
+  String? knownName;
+  for (final message in existing) {
+    if (message.id == live.id) known = message;
+    if (knownName == null && message.senderId == live.senderId) {
+      knownName = message.senderName;
+    }
+  }
+  final kept = ChatMessage(
+    id: live.id,
+    senderId: live.senderId,
+    circleId: live.circleId,
+    dmPeerId: live.dmPeerId,
+    content: live.content.isEmpty ? (known?.content ?? '') : live.content,
+    type: live.type,
+    sentAt: live.sentAt,
+    deliveryStatus: known?.deliveryStatus == ChatDeliveryStatus.read
+        ? ChatDeliveryStatus.read
+        : live.deliveryStatus,
+    senderName: live.senderName ?? known?.senderName ?? knownName,
+    mediaUrl: live.mediaUrl ?? known?.mediaUrl,
+    mediaUrlExpiresAt: live.mediaUrlExpiresAt ?? known?.mediaUrlExpiresAt,
+    fileName: live.fileName ?? known?.fileName,
+    voiceDurationSeconds:
+        live.voiceDurationSeconds ?? known?.voiceDurationSeconds,
+    replyToId: live.replyToId ?? known?.replyToId,
+    replyPreview: live.replyPreview ?? known?.replyPreview,
+    pinnedAt: live.pinnedAt ?? known?.pinnedAt,
+    pinnedBy: live.pinnedBy ?? known?.pinnedBy,
+    deletedAt: live.deletedAt ?? known?.deletedAt,
+    readReceipts: live.readReceipts.isNotEmpty
+        ? live.readReceipts
+        : (known?.readReceipts ?? const []),
+  );
+  return mergeChatMessages(existing, [kept]);
 }
 
 /// Merges two message lists by id: incoming entries win (server-authoritative

@@ -275,20 +275,83 @@ void main() {
     expect(api.replyTargets, ['target'], reason: 'plain text after a reply');
   });
 
-  test('T100: a sent attachment shows at once, only in its own chat', () async {
+  test('T100: a live echo keeps the name and reply history gave it', () async {
+    final named = ChatMessage(
+      id: 'reply',
+      senderId: 'peer',
+      circleId: null,
+      dmPeerId: 'user',
+      content: 'نعم',
+      type: ChatMessageType.text,
+      sentAt: DateTime.utc(2026, 9, 3),
+      deliveryStatus: ChatDeliveryStatus.delivered,
+      senderName: 'Amina',
+      replyToId: 'target',
+      replyPreview: const ChatReplyPreviewProjection(
+          id: 'target', senderName: 'Me', preview: 'سؤال', deleted: false),
+    );
     final api = _FakeDirectApi()
-      ..pages.add(const ChatMessagePage(messages: [], hasMore: false));
+      ..pages.add(ChatMessagePage(messages: [named], hasMore: false));
+    final realtime = _FakeDirectRealtimeClient();
+    final controller = DirectChatController(
+      api,
+      () async => (token: 'token', sessionId: 'session', userId: 'user'),
+      realtime: realtime,
+    );
+    addTearDown(controller.dispose);
+    await controller.open(_peerId);
+
+    controller.handleRealtimeEvent(ChatMessageEvent(
+      eventId: 'echo',
+      message: ChatMessage(
+        id: 'reply',
+        senderId: 'peer',
+        circleId: null,
+        dmPeerId: _peerId,
+        content: 'نعم',
+        type: ChatMessageType.text,
+        sentAt: DateTime.utc(2026, 9, 3),
+        deliveryStatus: ChatDeliveryStatus.delivered,
+      ),
+    ));
+    controller.handleRealtimeEvent(ChatMessageEvent(
+      eventId: 'new',
+      message: ChatMessage(
+        id: 'later',
+        senderId: 'peer',
+        circleId: null,
+        dmPeerId: _peerId,
+        content: 'ثم',
+        type: ChatMessageType.text,
+        sentAt: DateTime.utc(2026, 9, 3, 1),
+        deliveryStatus: ChatDeliveryStatus.delivered,
+      ),
+    ));
+
+    final byId = {for (final m in controller.state.messages) m.id: m};
+    expect(byId['reply']!.replyPreview?.preview, 'سؤال');
+    expect(byId['reply']!.senderName, 'Amina');
+    expect(byId['later']!.senderName, 'Amina');
+  });
+
+  test('T100: deleting the chosen reply target redacts it', () async {
+    final api = _FakeDirectApi()
+      ..pages.add(ChatMessagePage(
+          messages: [_directMessage('target')], hasMore: false));
     final controller = DirectChatController(
       api,
       () async => (token: 'token', sessionId: 'session', userId: 'user'),
     );
     addTearDown(controller.dispose);
     await controller.open(_peerId);
+    controller.selectReplyTarget(const ChatReplyPreview(
+        id: 'target', senderName: 'Amina', preview: 'سلام', deleted: false));
 
-    controller.acceptSent(_directMessage('voice', type: ChatMessageType.voice));
-    controller.acceptSent(_directMessage('elsewhere', dmPeerId: 'other-peer'));
+    controller.handleRealtimeEvent(ChatMessageDeletedEvent(
+        eventId: 'del', messageId: 'target', deletedAt: DateTime.utc(2026)));
 
-    expect(controller.state.messages.map((m) => m.id), ['voice']);
+    expect(controller.state.replyTarget?.deleted, isTrue);
+    expect(controller.state.replyTarget?.preview, '');
   });
 
   test('a denied pair becomes an access-lost state with safe copy', () async {

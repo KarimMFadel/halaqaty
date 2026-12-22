@@ -41,8 +41,11 @@ void main() {
         ),
       ));
 
-      expect(
-          find.textContaining('deleted', findRichText: true), findsOneWidget);
+      final deleted = direction == TextDirection.rtl
+          ? 'الرسالة الأصلية محذوفة'
+          : 'Original message deleted';
+      expect(find.text(deleted), findsOneWidget);
+      expect(find.textContaining('(Original'), findsNothing);
       expect(find.text('private text'), findsNothing);
     }
   });

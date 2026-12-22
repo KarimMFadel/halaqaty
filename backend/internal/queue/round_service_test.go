@@ -429,6 +429,17 @@ func TestRoundServicePrepareRejectsEndedSessionAfterLifecycleRace(t *testing.T) 
 	}
 }
 
+// rsCurrentVersion is the version a manager sees on the session's current
+// round, which reset names (F-020).
+func rsCurrentVersion(t *testing.T, repo *Repository, sessionID string) int64 {
+	t.Helper()
+	round, err := repo.CurrentRound(context.Background(), sessionID)
+	if err != nil {
+		t.Fatalf("load current round: %v", err)
+	}
+	return round.Version
+}
+
 func TestRoundServiceResetAndActivationRejectEndedSessionWithoutMutation(t *testing.T) {
 	tests := []struct {
 		name string
@@ -441,10 +452,11 @@ func TestRoundServiceResetAndActivationRejectEndedSessionWithoutMutation(t *test
 				if _, err := service.Prepare(context.Background(), PrepareRoundInput{SessionID: session, Type: RoundTypeRevision, SurahID: 1, FromAyah: 1, ToAyah: 7, GradingRequired: true, CreatedBy: teacher}); err != nil {
 					t.Fatalf("prepare active round: %v", err)
 				}
+				version := rsCurrentVersion(t, repo, session)
 				lock := rsLockSession(t, repo, session)
 				result := make(chan error, 1)
 				go func() {
-					_, err := service.Reset(context.Background(), PrepareRoundInput{SessionID: session, Type: RoundTypeTest, SurahID: 2, FromAyah: 1, ToAyah: 3, GradingRequired: false, CreatedBy: teacher})
+					_, err := service.Reset(context.Background(), PrepareRoundInput{SessionID: session, Type: RoundTypeTest, SurahID: 2, FromAyah: 1, ToAyah: 3, GradingRequired: false, CreatedBy: teacher}, version)
 					result <- err
 				}()
 				rsWaitForQueueTransaction(t, repo)
@@ -868,7 +880,7 @@ func TestRoundServiceResetChainActivatesPreparedRoundsInRoundNumberOrder(t *test
 		ToAyah:          2,
 		GradingRequired: true,
 		CreatedBy:       teacher,
-	})
+	}, rsCurrentVersion(t, repo, session))
 	if err != nil {
 		t.Fatalf("first reset: %v", err)
 	}
@@ -897,7 +909,7 @@ func TestRoundServiceResetChainActivatesPreparedRoundsInRoundNumberOrder(t *test
 		ToAyah:          2,
 		GradingRequired: true,
 		CreatedBy:       teacher,
-	})
+	}, rsCurrentVersion(t, repo, session))
 	if err != nil {
 		t.Fatalf("second reset: %v", err)
 	}
@@ -947,14 +959,14 @@ func TestRoundServiceResetActivatesSuccessorImmediately(t *testing.T) {
 	if _, err := turns.Advance(context.Background(), first.ID, state.Round.Version); err != nil {
 		t.Fatalf("advance round: %v", err)
 	}
-	if _, err := turns.Start(context.Background(), entry.ID, entry.Version); err != nil {
+	if _, err := turns.Start(context.Background(), entry.ID, entry.Version, teacher); err != nil {
 		t.Fatalf("start reciter: %v", err)
 	}
 
 	reset, err := rounds.Reset(context.Background(), PrepareRoundInput{
 		SessionID: session, Type: RoundTypeTest, SurahID: 2, FromAyah: 1,
 		ToAyah: 2, GradingRequired: false, CreatedBy: teacher,
-	})
+	}, rsCurrentVersion(t, repo, session))
 	if err != nil {
 		t.Fatalf("reset round: %v", err)
 	}

@@ -44,13 +44,9 @@ Future<void> openActiveCircleSession(
     return;
   }
   // Only a teacher reaches this action, so attendance correction is allowed.
-  await Navigator.of(context).push(
-    MaterialPageRoute<void>(
-      builder: (_) => SessionRoomScreen(
-        sessionId: active.first.id,
-        canCorrectAttendance: true,
-      ),
-    ),
+  await openSessionRoom(
+    context,
+    SessionRoomScreen(sessionId: active.first.id, canCorrectAttendance: true),
   );
 }
 

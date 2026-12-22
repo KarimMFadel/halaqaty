@@ -182,7 +182,8 @@ sequenceDiagram
 | `queue.reordered` | Teacher manually reordered the queue |
 | `queue.round_started` | New recitation round started |
 | `queue.advanced` | Manager selected the next waiting entry without starting it |
-| `queue.round_finalized` | Prior round became immutable after reset/session end |
+| `queue.round_finalized` | A round became immutable: after a reset, a manager finishing it (F-020; the lowest prepared round then starts), or the session end |
+| `queue.round_prepared` | Targeted to current teachers and supervisors: a round was prepared while another is active (F-020) |
 | `queue.policy_changed` | Closed session queue policy changed prospectively |
 | `queue.opt_out_requested` | Targeted to managers for a pending approval |
 | `queue.opt_out_declined` | Targeted to managers and the requesting student when the turn is kept |
@@ -192,6 +193,7 @@ sequenceDiagram
 | `session.participant_joined` | A participant joined the session |
 | `session.participant_left` | A participant left the session |
 | `session.hand_raised` | A participant raised their hand |
+| `session.lock_changed` | A teacher or supervisor locked or unlocked the room; every accepted change is announced (F-020) |
 | `chat.message` | New circle message delivered |
 | `chat.message_read` | Recipient read a message (sent to sender) |
 | `chat.typing` | Typing indicator |
@@ -207,7 +209,7 @@ sequenceDiagram
 
 > **Source of truth for all event schemas and payloads:** [`docs/contracts/ws_events.md`](../../contracts/ws_events.md)
 
-> **Reconnection:** on reconnect, clients re-fetch state via REST (`GET /api/v1/sessions/{id}/queue`, etc.) rather than relying solely on buffered WebSocket events.
+> **Reconnection:** on reconnect, clients re-fetch state via REST (`GET /api/v1/sessions/{id}/queue`, etc.) rather than relying solely on buffered WebSocket events. The live room retries a dropped connection after 1 s, 2 s, and 4 s with a fresh ticket, then offers Try again (OQ-052); media is not reconnected for a realtime drop.
 
 ### 2.3 Session Media via Provider Boundary (MVP Audio-Only with LiveKit)
 

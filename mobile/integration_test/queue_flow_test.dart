@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'dart:async';
 
 import 'package:dio/dio.dart';
@@ -13,12 +14,14 @@ import 'package:halaqaty_mobile/features/sessions/application/session_room_contr
 import 'package:halaqaty_mobile/features/sessions/data/queue_api_client.dart';
 import 'package:halaqaty_mobile/features/sessions/data/realtime_session_client.dart';
 import 'package:halaqaty_mobile/features/sessions/data/session_api_client.dart';
+import 'package:halaqaty_mobile/features/sessions/presentation/queue/queue_grading_panel.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/session_room_screen.dart';
 import 'package:integration_test/integration_test.dart';
 
 import '../test/helpers/floating_menu.dart';
 import '../test/widget/progress/progress_test_app.dart';
 import '../test/helpers/halaqaty_test_app.dart';
+import '../test/helpers/fake_room_chat.dart';
 
 const _liveSessionId = 'live-session-1';
 
@@ -64,6 +67,7 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            ...fakeRoomChatOverrides(),
             sessionRoomControllerProvider(_liveSessionId).overrideWith(
               (_) => room,
             ),
@@ -86,7 +90,8 @@ void main() {
       expect(room.state.status, SessionRoomStatus.connected);
 
       // Prepare goes through the round-details dialog, not the controller.
-      await tester.tap(find.bySemanticsLabel('Prepare round'));
+      await _tapVisible(
+          tester, find.widgetWithText(FilledButton, 'Prepare a round'));
       await tester.pumpAndSettle();
       await chooseInMenu(tester, 'Surah', '2. Al-Baqarah');
       await chooseInMenu(tester, 'To Ayah', '5');
@@ -94,9 +99,9 @@ void main() {
       await _pumpUntil(tester, () => queue.state.queue?.roundNumber == 1);
       expect(queue.state.queue?.lifecycle, 'active');
 
-      await tester.ensureVisible(find.text('Select next'));
+      await tester.ensureVisible(find.text('Next: Student A'));
       await tester.pumpAndSettle();
-      await tester.tap(find.bySemanticsLabel('Select next'));
+      await tester.tap(find.bySemanticsLabel('Next: Student A'));
       await tester.pump();
       expect(queue.state.queue?.selectedEntryId, 'entry-1');
 
@@ -108,8 +113,7 @@ void main() {
 
       // Move entry-2 to position 1 through the move dialog while entry-1
       // keeps reciting.
-      await _tapVisible(tester, find.bySemanticsLabel('Move student'));
-      await tester.pumpAndSettle();
+      await _manageRound(tester, 'Move a student in round 1');
       expect(find.text('Student B'), findsWidgets);
       await tester.enterText(_editableWithin('New position'), '1');
       await tester.pump();
@@ -117,40 +121,44 @@ void main() {
       await _pumpUntil(tester, () => _entry(queue, 'entry-2').position == 1);
       expect(_entry(queue, 'entry-1').status, 'reciting');
 
-      await _tapVisible(tester, find.bySemanticsLabel('Skip turn'));
-      await tester.pump();
+      // Skipping a student who started is asked once, by name.
+      await _tapVisible(tester, find.byKey(const Key('queueBesideStep')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.descendant(
+          of: find.byType(AlertDialog), matching: find.text('Skip')));
+      await tester.pumpAndSettle();
       expect(_entry(queue, 'entry-1').status, 'skipped');
 
-      // Reset goes through the round-details dialog prefilled from the queue.
-      await _tapVisible(tester, find.bySemanticsLabel('Reset round'));
-      await tester.pumpAndSettle();
+      // The next round is prepared from Manage round.
+      await _manageRound(tester, 'Prepare round 2');
       await tester.tap(find.bySemanticsLabel('Confirm'));
       await _pumpUntil(tester, () => queue.state.queue?.roundNumber == 2);
       expect(queue.state.queue?.lifecycle, 'active');
 
-      // A realtime transport closure, not a participants REST failure, makes
-      // the room retryable. The reconnect then replaces the queue from GET.
+      // A realtime transport closure reconnects by itself after a second
+      // (OQ-052, F-020 T043), then replaces the queue and who is present
+      // from GET, without touching the audio.
       final queueFetchesBeforeReconnect = backend.queueFetches;
       final participantsBeforeDisconnect = sessionApi.participantsCalls;
       backend.replaceAuthoritativeSnapshot(roundNumber: 9);
       await realtime.disconnect();
       await _pumpUntil(
-          tester, () => room.state.status == SessionRoomStatus.error);
-      expect(sessionApi.participantsCalls, participantsBeforeDisconnect);
-      expect(realtime.sessionEventsCalls, 1);
-      await tester.tap(find.text('Retry'));
+          tester, () => room.state.status == SessionRoomStatus.loading);
       await _pumpUntil(
-          tester, () => room.state.status == SessionRoomStatus.connected);
+          tester,
+          () =>
+              realtime.sessionEventsCalls == 2 &&
+              room.state.status == SessionRoomStatus.connected);
+      expect(sessionApi.participantsCalls, participantsBeforeDisconnect + 1);
       expect(backend.queueFetches, queueFetchesBeforeReconnect + 1);
       expect(queue.state.queue?.roundNumber, 9);
-      expect(realtime.sessionEventsCalls, 2);
 
       expect(student.media.microphoneEnabled.value, isTrue);
       expect(student.media.microphoneCommands, isZero);
     },
   );
 
-  testWidgets('T062: complete, correct, reset, and end keeps session usable',
+  testWidgets('T062: complete, correct, prepare, and end keeps session usable',
       (tester) async {
     final backend = _QueueFlowBackend();
     final realtime = _StreamingRealtimeClient();
@@ -191,7 +199,7 @@ void main() {
     expect(backend.correctedGrade, 'good');
     expect(backend.correctedNotes, 'Review tajweed');
 
-    await queueController.reset(
+    await queueController.prepareRound(
       roundType: 'revision',
       range: (surahId: 2, fromAyah: 1, toSurahId: 2, toAyah: 5),
       gradingRequired: false,
@@ -223,13 +231,14 @@ void main() {
     await room.join(_liveSessionId);
     await tester.pumpWidget(ProviderScope(
       overrides: [
+        ...fakeRoomChatOverrides(),
         sessionRoomControllerProvider(_liveSessionId).overrideWith((_) => room),
       ],
       child: const HalaqatyTestApp(
           home: SessionRoomScreen(sessionId: _liveSessionId)),
     ));
     await tester.pumpAndSettle();
-    final dialog = find.byType(AlertDialog);
+    final grading = find.byType(QueueGradingPanel);
     Future<void> tap(Finder target) async {
       await tester.ensureVisible(target);
       await tester.pumpAndSettle();
@@ -237,10 +246,11 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    await tap(find.bySemanticsLabel('Prepare round'));
+    await tap(find.widgetWithText(FilledButton, 'Prepare a round'));
     await chooseInMenu(tester, 'Surah', '78. An-Naba');
     await tap(find.byKey(const Key('rangeEndsElsewhere')));
     await chooseInOpenMenu(tester, '114. An-Nas');
+    await tap(find.byType(SwitchListTile));
     await tap(find.bySemanticsLabel('Confirm'));
     expect(visibleText('Round 1 · Revision · An-Naba 1 – An-Nas 6'),
         findsOneWidget);
@@ -248,17 +258,18 @@ void main() {
     await queue.advance();
     await queue.startEntry('entry-1');
     await tester.pumpAndSettle();
-    await tap(find.bySemanticsLabel('Complete turn'));
+    // Grading opens in place after the recitation.
+    await tap(find.text('Finish recitation'));
     await tap(find.descendant(
-        of: dialog, matching: find.byKey(const Key('recitedRangeEdit'))));
+        of: grading, matching: find.byKey(const Key('recitedRangeEdit'))));
     await tap(menuField('To Surah'));
     await chooseInOpenMenu(tester, '79. An-Naziat');
     await chooseInOpenMenu(tester, '20');
-    await tap(find.descendant(of: dialog, matching: find.text('Save')));
+    await tap(find.descendant(of: grading, matching: find.text('Good')));
+    await tap(find.descendant(of: grading, matching: find.text('Save grade')));
 
     expect(backend.completedRanges,
         [(surahId: 78, fromAyah: 1, toSurahId: 79, toAyah: 20)]);
-    expect(dialog, findsNothing);
   });
 
   testWidgets('prepared queue reorder and policy save update the room snapshot',
@@ -288,6 +299,7 @@ void main() {
     );
     await tester.pumpWidget(ProviderScope(
       overrides: [
+        ...fakeRoomChatOverrides(),
         sessionRoomControllerProvider(_liveSessionId).overrideWith((_) => room),
       ],
       child: const HalaqatyTestApp(
@@ -295,18 +307,14 @@ void main() {
     ));
     await tester.pump();
 
-    await tester.tap(find.bySemanticsLabel('Reorder queue'));
-    await tester.pumpAndSettle();
+    await _manageRound(tester, 'Change the order of round 1');
     await tester.tap(find.byKey(const Key('queueMoveDown-student-1')));
     await tester.pump();
     await tester.tap(find.text('Save'));
     await _pumpUntil(tester, () => backend.preorder.first == 'student-2');
     expect(queue.state.queue!.preorder.first.studentId, 'student-2');
 
-    await tester.ensureVisible(find.text('Queue policy'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.bySemanticsLabel('Queue policy'));
-    await tester.pumpAndSettle();
+    await _manageRound(tester, 'Queue policy');
     await tester.tap(find.byKey(const Key('queuePolicyOptOut')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Auto approve').last);
@@ -316,6 +324,14 @@ void main() {
         tester, () => queue.state.queue!.policy.optOut == 'auto_approve');
     expect(queue.state.actionErrorMessage, isNull);
   });
+}
+
+/// Opens Manage round and picks [item].
+Future<void> _manageRound(WidgetTester tester, String item) async {
+  await _tapVisible(tester, find.byKey(const Key('queueManageRound')));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text(item));
+  await tester.pumpAndSettle();
 }
 
 /// The fixed header, with its microphone button, can cover a queue action on a
@@ -363,6 +379,7 @@ class _QueueFlowBackend extends QueueApiClient {
   List<_BackendEntry> _entries = const [];
   final completedRanges = <RecitationRange?>[];
   RecitationRange _range = (surahId: 2, fromAyah: 1, toSurahId: 2, toAyah: 5);
+  bool _grading = false;
   String? correctedGrade;
   String? correctedNotes;
 
@@ -378,6 +395,11 @@ class _QueueFlowBackend extends QueueApiClient {
     required String liveSessionId,
   }) async {
     queueFetches++;
+    // Like the server: no round yet is a 404.
+    if (_roundNumber == 0) {
+      throw const QueueApiException(
+          statusCode: 404, code: 'ERR_NOT_FOUND', message: 'No round');
+    }
     return _snapshot();
   }
 
@@ -393,6 +415,7 @@ class _QueueFlowBackend extends QueueApiClient {
     String? idempotencyKey,
   }) async {
     _range = range;
+    _grading = gradingRequired;
     _roundNumber++;
     _queueVersion++;
     _selectedEntryId = null;
@@ -410,6 +433,7 @@ class _QueueFlowBackend extends QueueApiClient {
     required String liveSessionId,
     required List<String> orderedIds,
     required int expectedVersion,
+    String? roundId,
     String? idempotencyKey,
   }) async {
     if (expectedVersion != _queueVersion) throw StateError('Stale queue');
@@ -548,29 +572,6 @@ class _QueueFlowBackend extends QueueApiClient {
     });
   }
 
-  @override
-  Future<QueueState> reset({
-    required String token,
-    required String sessionId,
-    required String liveSessionId,
-    required String roundType,
-    required RecitationRange range,
-    required bool gradingRequired,
-    required int expectedVersion,
-    List<String>? studentOrder,
-    String? idempotencyKey,
-  }) async =>
-      prepareRound(
-        token: token,
-        sessionId: sessionId,
-        liveSessionId: liveSessionId,
-        roundType: roundType,
-        range: range,
-        gradingRequired: gradingRequired,
-        studentOrder: studentOrder,
-        idempotencyKey: idempotencyKey,
-      );
-
   QueueState _snapshot() => QueueState.fromJson({
         'session_id': _liveSessionId,
         'round_id': 'round-$_roundNumber',
@@ -578,7 +579,7 @@ class _QueueFlowBackend extends QueueApiClient {
         'round_type': 'revision',
         'lifecycle': preparedMode ? 'prepared' : 'active',
         ..._range.toJson(),
-        'grading_required': false,
+        'grading_required': _grading,
         'selected_entry_id': _selectedEntryId,
         'version': _queueVersion,
         'policy': {
@@ -721,6 +722,11 @@ final _connection = SessionConnection(
 
 class _RecordingMediaSession implements MediaSession {
   @override
+  ValueListenable<int> get participantChanges => ValueNotifier(0);
+
+  @override
+  bool get wasRemoved => false;
+  @override
   final ValueNotifier<bool> microphoneEnabled = ValueNotifier(false);
 
   @override
@@ -749,6 +755,11 @@ class _GrantedMicrophonePermission implements MicrophonePermission {
 }
 
 class _StudentMediaSession implements MediaSession {
+  @override
+  ValueListenable<int> get participantChanges => ValueNotifier(0);
+
+  @override
+  bool get wasRemoved => false;
   @override
   final ValueNotifier<bool> microphoneEnabled = ValueNotifier(false);
 

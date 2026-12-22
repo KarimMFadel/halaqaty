@@ -238,7 +238,7 @@ func (p *RealtimeOutboxProjector) ProjectAndDeliver(ctx context.Context, event O
 	}
 	envelope := realtimeEnvelope(event.EventType, event.EventID, payload)
 	switch event.EventType {
-	case realtime.EventQueueOptOutRequested:
+	case realtime.EventQueueOptOutRequested, realtime.EventQueueRoundPrepared:
 		err = p.deliverToRecipients(ctx, topic, event.SessionID, envelope, isManagerViewer)
 	case realtime.EventQueueOptOutDeclined:
 		studentID := metadataString(metadata, "student_id")
@@ -333,6 +333,8 @@ func (p *RealtimeOutboxProjector) storedEventPayload(ctx context.Context, event 
 	case realtime.EventQueueRoundFinalized:
 		base["round_id"] = event.RoundID
 		base["reason"] = metadataString(metadata, "reason")
+	case realtime.EventQueueRoundPrepared:
+		base["round_number"] = round.RoundNumber
 	case realtime.EventQueueOptOutRequested, realtime.EventQueueOptOutDeclined:
 		base["request_id"] = stringOrEmpty(event.ResourceID)
 		base["queue_entry_id"] = metadataString(metadata, "queue_entry_id")
@@ -551,7 +553,7 @@ func isQueueEvent(eventType string) bool {
 	switch eventType {
 	case realtime.EventQueueRoundStarted, realtime.EventQueueReordered, realtime.EventQueueAdvanced,
 		realtime.EventQueueEntryUpdated, realtime.EventQueuePolicyChanged, realtime.EventQueueOptOutRequested, realtime.EventQueueOptOutDeclined,
-		realtime.EventQueueGradeSubmitted, realtime.EventQueueRoundFinalized:
+		realtime.EventQueueGradeSubmitted, realtime.EventQueueRoundFinalized, realtime.EventQueueRoundPrepared:
 		return true
 	default:
 		return false

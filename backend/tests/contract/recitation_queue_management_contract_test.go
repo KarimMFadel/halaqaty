@@ -196,6 +196,7 @@ func rqcMux(h *queue.Handler) *http.ServeMux {
 	mux.HandleFunc("GET /api/v1/sessions/{sessionId}/queue", h.GetQueue)
 	mux.HandleFunc("POST /api/v1/sessions/{sessionId}/queue/rounds", h.CreateRound)
 	mux.HandleFunc("POST /api/v1/sessions/{sessionId}/queue/reset", h.ResetQueue)
+	mux.HandleFunc("POST /api/v1/sessions/{sessionId}/queue/rounds/{roundId}/finish", h.FinishRound)
 	mux.HandleFunc("POST /api/v1/sessions/{sessionId}/queue/advance", h.Advance)
 	mux.HandleFunc("PUT /api/v1/sessions/{sessionId}/queue/order", h.Reorder)
 	mux.HandleFunc("POST /api/v1/sessions/{sessionId}/queue/entries/{entryId}/move", h.MoveEntry)

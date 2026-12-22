@@ -333,6 +333,80 @@ func TestModerationLockUnlockContract(t *testing.T) {
 	}
 }
 
+// TestModerationLockChangedEventContract pins session.lock_changed as
+// documented in docs/contracts/ws_events.md (F-020 T043a): each accepted lock
+// or unlock through POST /sessions/{id}/lock is announced on the session
+// topic with exactly session_id, locked, and changed_by, and a refused change
+// announces nothing.
+func TestModerationLockChangedEventContract(t *testing.T) {
+	_, _, svc, handler := newModerationFixture()
+	created := startModeratedSession(t, svc)
+	var events []map[string]any
+	var eventIDs []string
+	svc.SetSessionEventNotifier(func(_ context.Context, sessionID, eventID string, event map[string]any) error {
+		if sessionID != created.ID {
+			t.Errorf("event for session %q, want %q", sessionID, created.ID)
+		}
+		events = append(events, event)
+		eventIDs = append(eventIDs, eventID)
+		return nil
+	})
+
+	steps := []struct {
+		actor  string
+		locked bool
+	}{{scTeacher, true}, {scSuper, false}}
+	for _, step := range steps {
+		rec := doSessionReq(handler, step.actor, http.MethodPost,
+			"/api/v1/sessions/"+created.ID+"/lock", fmt.Sprintf(`{"locked":%t}`, step.locked))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("lock(%t) = %d: %s", step.locked, rec.Code, rec.Body.String())
+		}
+	}
+	if rec := doSessionReq(handler, scStudent, http.MethodPost,
+		"/api/v1/sessions/"+created.ID+"/lock", `{"locked":true}`); rec.Code != http.StatusForbidden {
+		t.Fatalf("student lock = %d, want 403", rec.Code)
+	}
+
+	if len(events) != len(steps) {
+		t.Fatalf("events = %d, want %d (one per accepted change, none for a refused one)", len(events), len(steps))
+	}
+	for i, step := range steps {
+		raw, err := json.Marshal(events[i])
+		if err != nil {
+			t.Fatalf("encode event: %v", err)
+		}
+		var wire struct {
+			Type      string         `json:"type"`
+			EventID   string         `json:"event_id"`
+			Timestamp string         `json:"timestamp"`
+			Payload   map[string]any `json:"payload"`
+		}
+		if err := json.Unmarshal(raw, &wire); err != nil {
+			t.Fatalf("decode event: %v", err)
+		}
+		if wire.Type != "session.lock_changed" || wire.EventID == "" || wire.EventID != eventIDs[i] {
+			t.Errorf("event %d envelope = %s", i, raw)
+		}
+		if _, err := time.Parse(time.RFC3339, wire.Timestamp); err != nil {
+			t.Errorf("event %d timestamp %q: %v", i, wire.Timestamp, err)
+		}
+		want := map[string]any{"session_id": created.ID, "locked": step.locked, "changed_by": step.actor}
+		if len(wire.Payload) != len(want) {
+			t.Errorf("event %d payload fields = %v, want exactly %v", i, wire.Payload, want)
+		}
+		for k, v := range want {
+			if wire.Payload[k] != v {
+				t.Errorf("event %d payload[%s] = %v, want %v", i, k, wire.Payload[k], v)
+			}
+		}
+		assertNoProviderLeak(t, "lock_changed event", string(raw))
+	}
+	if eventIDs[0] == eventIDs[1] {
+		t.Error("each change needs its own event_id")
+	}
+}
+
 func TestModerationEndSessionContract(t *testing.T) {
 	_, gw, svc, handler := newModerationFixture()
 	created := startModeratedSession(t, svc)

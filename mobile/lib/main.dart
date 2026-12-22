@@ -141,6 +141,9 @@ class _MyAppState extends ConsumerState<MyApp> {
         return;
       }
     }
+    final mayOpen = await leaveLiveRoomForNotice(
+        ref.read(leaveLiveRoomProvider), notification);
+    // A newer notice, or signing out, can replace this one during the question.
     if (!mounted ||
         ref.read(authControllerProvider).status != AuthStatus.authenticated ||
         ref.read(authControllerProvider).sessionId != sessionId ||
@@ -148,12 +151,11 @@ class _MyAppState extends ConsumerState<MyApp> {
       return;
     }
     final router = _router;
-    if (router != null &&
+    if (mayOpen &&
+        router != null &&
         (notification == null ||
-            openNotificationDestination(router, notification,
-                    isInLiveRoom: ref.read(isInLiveRoomProvider)(),
-                    invalidate: ref.invalidate) ==
-                NotificationOpening.noDestination)) {
+            !openNotificationDestination(router, notification,
+                invalidate: ref.invalidate))) {
       router.go('/notifications');
     }
     ref.read(notificationFcmControllerProvider.notifier).consumeOpen();

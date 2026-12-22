@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:halaqaty_mobile/core/audio/voice_gate.dart';
 import 'package:halaqaty_mobile/features/chat/application/voice_note_controller.dart';
 import 'package:halaqaty_mobile/features/chat/data/chat_api_client.dart';
 import 'package:halaqaty_mobile/features/chat/data/chat_media_api.dart';
@@ -297,12 +298,109 @@ void main() {
     expect(harness.controller.state.phase, VoiceNotePhase.idle);
     harness.controller.dispose();
   });
+
+  group('F-020 T033/T036: recording and preview hold the voice gate', () {
+    /// A gate whose room records what it was asked and answers [closes].
+    (VoiceGate, List<String>) roomGate({bool closes = true}) {
+      final gate = VoiceGate();
+      final log = <String>[];
+      gate.register(() async {
+        log.add('room closed');
+        return closes;
+      });
+      return (gate, log);
+    }
+
+    testWidgets('the room closes before recording starts, and opens after',
+        (tester) async {
+      final (gate, log) = roomGate();
+      final harness = _Harness(gate: gate)..grantPermission();
+      await harness.controller.startRecording();
+      expect(log, ['room closed']);
+      expect(harness.recorder.startCalls, 1);
+      expect(gate.isBusy, isTrue, reason: 'no microphone while recording');
+
+      await harness.controller.stopRecording();
+      expect(gate.isBusy, isFalse);
+      harness.controller.dispose();
+    });
+
+    testWidgets('a cancelled permission prompt starts nothing', (tester) async {
+      final (gate, log) = roomGate();
+      final harness = _Harness(gate: gate);
+      harness.recorder.permission.complete(false);
+      await harness.controller.startRecording();
+      expect(log, isEmpty, reason: 'the microphone stays as it was');
+      expect(gate.isBusy, isFalse);
+      harness.controller.dispose();
+    });
+
+    testWidgets('a room that cannot close means no recording', (tester) async {
+      final (gate, _) = roomGate(closes: false);
+      final harness = _Harness(gate: gate)..grantPermission();
+      await harness.controller.startRecording();
+      expect(harness.recorder.startCalls, 0);
+      expect(harness.controller.state.phase, VoiceNotePhase.failed);
+      expect(gate.isBusy, isFalse);
+      harness.controller.dispose();
+    });
+
+    testWidgets('a recorder that fails to start or stop gives it back',
+        (tester) async {
+      final gate = VoiceGate();
+      final harness = _Harness(gate: gate)..grantPermission();
+      await harness.controller.startRecording();
+      harness.recorder.stopError = StateError('interrupted');
+      await harness.controller.stopRecording();
+      expect(gate.isBusy, isFalse);
+      harness.controller.dispose();
+    });
+
+    testWidgets('hiding the app or closing chat while recording gives it back',
+        (tester) async {
+      final gate = VoiceGate();
+      final hidden = _Harness(gate: gate)..grantPermission();
+      await hidden.controller.startRecording();
+      await hidden.controller.interrupt();
+      expect(gate.isBusy, isFalse);
+      hidden.controller.dispose();
+
+      final closed = _Harness(gate: gate)..grantPermission();
+      await closed.controller.startRecording();
+      closed.controller.dispose();
+      expect(gate.isBusy, isFalse);
+    });
+
+    testWidgets('preview holds it while playing, also when playing fails',
+        (tester) async {
+      final (gate, log) = roomGate();
+      final harness = _Harness(gate: gate)..grantPermission();
+      await harness.controller.startRecording();
+      await harness.controller.stopRecording();
+      log.clear();
+
+      final playing = harness.controller.startPreview();
+      await tester.pump();
+      expect(log, ['room closed']);
+      expect(gate.isBusy, isTrue);
+      harness.player.playback.complete();
+      await playing;
+      expect(gate.isBusy, isFalse);
+
+      harness.player.playError = StateError('codec');
+      await harness.controller.startPreview();
+      expect(gate.isBusy, isFalse);
+      expect(harness.controller.state.failure, VoiceNoteFailure.preview);
+      harness.controller.dispose();
+    });
+  });
 }
 
 /// Shared wiring: real controller over pure-Dart fake seams.
 class _Harness {
-  _Harness() {
+  _Harness({VoiceGate? gate}) {
     controller = VoiceNoteController(
+      gate: gate,
       upload: (filePath, durationSeconds) async {
         uploadCalls.add((filePath, durationSeconds));
         final error = uploadError;

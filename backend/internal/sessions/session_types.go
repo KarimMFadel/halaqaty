@@ -27,6 +27,7 @@ const (
 	sessionEventHandLowered    = "session.hand_lowered"
 	sessionEventSpeakRequested = "session.speak_requested"
 	sessionEventEnded          = "session.ended"
+	sessionEventLockChanged    = "session.lock_changed"
 )
 
 // EndReason is the durable attribution for a session ending. The zero value

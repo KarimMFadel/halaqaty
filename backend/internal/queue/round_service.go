@@ -11,6 +11,7 @@ import (
 )
 
 const (
+	queueEventRoundPrepared  = "queue.round_prepared"
 	queueEventRoundStarted   = "queue.round_started"
 	queueEventReordered      = "queue.reordered"
 	queueEventRoundFinalized = "queue.round_finalized"
@@ -85,8 +86,11 @@ func (s *RoundService) Prepare(ctx context.Context, in PrepareRoundInput) (Round
 		}
 		if activated.ID == created.ID {
 			created = activated
+			return nil
 		}
-		return nil
+		// Another round is running: tell the managers what comes next.
+		return tx.InsertOutboxEvent(ctx, OutboxEvent{EventID: uuid.NewString(), SessionID: in.SessionID, RoundID: created.ID,
+			EventType: queueEventRoundPrepared, RoundVersion: created.Version, EventMetadata: json.RawMessage(`{}`)})
 	})
 	if err != nil {
 		return Round{}, err
@@ -363,9 +367,13 @@ func (s *RoundService) FinalizeActiveRound(ctx context.Context, sessionID, resol
 	})
 }
 
-// Reset finalizes the active round, creates its successor, and restores the
-// normal activation invariant without changing participant audio permission.
-func (s *RoundService) Reset(ctx context.Context, in PrepareRoundInput) (Round, error) {
+// Reset finalizes the active round at expectedVersion, creates its successor,
+// and restores the normal activation invariant without changing participant
+// audio permission. A stale version changes nothing.
+func (s *RoundService) Reset(ctx context.Context, in PrepareRoundInput, expectedVersion int64) (Round, error) {
+	if err := ValidateExpectedVersion(expectedVersion); err != nil {
+		return Round{}, err
+	}
 	if err := validatePrepareInput(in); err != nil {
 		return Round{}, err
 	}
@@ -388,6 +396,9 @@ func (s *RoundService) Reset(ctx context.Context, in PrepareRoundInput) (Round, 
 			active, err := tx.LockActiveRound(ctx, in.SessionID)
 			if err != nil {
 				return err
+			}
+			if active.Version != expectedVersion {
+				return staleVersionError()
 			}
 			finalized, err := tx.FinalizeRound(ctx, active.ID, active.Version, policy.Policy.Finalization, in.CreatedBy)
 			if err != nil {
@@ -437,4 +448,55 @@ func (s *RoundService) Reset(ctx context.Context, in PrepareRoundInput) (Round, 
 		return next, err
 	}
 	return next, nil
+}
+
+// Finish finalizes the named active round under the session policy and starts
+// the lowest prepared round, if any, in the same transaction. It returns the
+// round that is now current: the one that started, or the finished one. A
+// stale version, an inactive session or round, or an actor who stopped
+// managing the circle changes nothing (F-020 FR-013).
+func (s *RoundService) Finish(ctx context.Context, sessionID, roundID, actorID string, expectedVersion int64) (Round, error) {
+	if err := ValidateExpectedVersion(expectedVersion); err != nil {
+		return Round{}, err
+	}
+	var current Round
+	err := s.repo.withOpenCircleTx(ctx, sessionID, func(tx *Tx) error {
+		if err := tx.LockRoundAllocation(ctx, sessionID); err != nil {
+			return err
+		}
+		policy, err := tx.lockSessionAsManager(ctx, sessionID, actorID)
+		if err != nil {
+			return err
+		}
+		round, err := tx.LockRound(ctx, roundID)
+		if err != nil {
+			return err
+		}
+		if round.SessionID != sessionID {
+			return fmt.Errorf("finish queue round: %w", pgx.ErrNoRows)
+		}
+		if policy.Status != "active" || round.Lifecycle != RoundLifecycleActive {
+			return &QueueError{Code: QueueErrorCodeRoundFinalized, Message: "queue round is not active"}
+		}
+		if round.Version != expectedVersion {
+			return staleVersionError()
+		}
+		current, err = tx.FinalizeRound(ctx, round.ID, round.Version, policy.Policy.Finalization, actorID)
+		if err != nil {
+			return err
+		}
+		if err := tx.InsertOutboxEvent(ctx, OutboxEvent{EventID: uuid.NewString(), SessionID: sessionID, RoundID: round.ID,
+			EventType: queueEventRoundFinalized, RoundVersion: current.Version, EventMetadata: json.RawMessage(`{"reason":"finished"}`)}); err != nil {
+			return err
+		}
+		activated, err := activateLowest(ctx, tx, sessionID, policy)
+		if err != nil {
+			return err
+		}
+		if activated.ID != "" {
+			current = activated
+		}
+		return nil
+	})
+	return current, err
 }

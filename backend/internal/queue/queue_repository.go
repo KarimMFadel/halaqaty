@@ -690,6 +690,7 @@ func (r *Repository) LoadQueueState(ctx context.Context, roundID string, viewer 
 			entry.Grade = nil
 			entry.TeacherNotes = nil
 		}
+		entry.SkippedByFinish = skippedByFinish(round, entry)
 		state.Entries = append(state.Entries, entry)
 	}
 	if err := rows.Err(); err != nil {
@@ -701,25 +702,64 @@ func (r *Repository) LoadQueueState(ctx context.Context, roundID string, viewer 
 	if !viewer.IsManager {
 		return state, nil
 	}
-	rows, err = tx.Query(ctx, listPreorderCandidatesQuery, roundID)
-	if err != nil {
-		return QueueState{}, fmt.Errorf("list queue preorder: %w", err)
+	if state.Preorder, err = listPreorder(ctx, tx, roundID); err != nil {
+		return QueueState{}, err
 	}
-	defer rows.Close()
-	for rows.Next() {
-		var candidate PreorderCandidate
-		if err := rows.Scan(&candidate.QueueID, &candidate.StudentID, &candidate.Position, &candidate.AddedBy, &candidate.CreatedAt); err != nil {
-			return QueueState{}, fmt.Errorf("scan queue preorder: %w", err)
+	if round.Lifecycle == RoundLifecycleActive {
+		if state.NextPrepared, err = nextPreparedRound(ctx, tx, round.SessionID); err != nil {
+			return QueueState{}, err
 		}
-		state.Preorder = append(state.Preorder, candidate)
-	}
-	if err := rows.Err(); err != nil {
-		return QueueState{}, fmt.Errorf("iterate queue preorder: %w", err)
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return QueueState{}, fmt.Errorf("commit queue snapshot: %w", err)
 	}
 	return state, nil
+}
+
+// skippedByFinish reports a turn closed by its round's finalization under
+// mark_unfinished_skipped: that transaction sets the entry's updated_at and the
+// round's finalized_at to the same NOW() and names the manager. A turn skipped
+// by hand, or closed when the session ended, does not match.
+func skippedByFinish(round Round, entry QueueEntry) bool {
+	return entry.Status == EntryStatusSkipped && round.Lifecycle == RoundLifecycleFinalized &&
+		round.FinalizedAt != nil && entry.UpdatedAt.Equal(*round.FinalizedAt) && entry.ResolvedBy != nil
+}
+
+func listPreorder(ctx context.Context, tx pgx.Tx, roundID string) ([]PreorderCandidate, error) {
+	rows, err := tx.Query(ctx, listPreorderCandidatesQuery, roundID)
+	if err != nil {
+		return nil, fmt.Errorf("list queue preorder: %w", err)
+	}
+	defer rows.Close()
+	preorder := []PreorderCandidate{}
+	for rows.Next() {
+		var candidate PreorderCandidate
+		if err := rows.Scan(&candidate.QueueID, &candidate.StudentID, &candidate.Position, &candidate.AddedBy, &candidate.CreatedAt); err != nil {
+			return nil, fmt.Errorf("scan queue preorder: %w", err)
+		}
+		preorder = append(preorder, candidate)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate queue preorder: %w", err)
+	}
+	return preorder, nil
+}
+
+// nextPreparedRound returns the round that starts when the active one
+// finishes, or nil when none is prepared.
+func nextPreparedRound(ctx context.Context, tx pgx.Tx, sessionID string) (*PreparedRound, error) {
+	round, err := scanRound(tx.QueryRow(ctx, findLowestPreparedQueueRoundQuery, sessionID))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("load next prepared round: %w", err)
+	}
+	preorder, err := listPreorder(ctx, tx, round.ID)
+	if err != nil {
+		return nil, err
+	}
+	return &PreparedRound{Round: round, Preorder: preorder}, nil
 }
 
 // attachOptOuts sets the opt-out request the viewer may see on each entry.
@@ -1245,6 +1285,20 @@ func (r *Repository) FindOptOutRequestByEntryAndRequester(ctx context.Context, e
 // an entry created by the requesting student inside a transaction.
 func (t *Tx) FindOptOutRequestByEntryAndRequester(ctx context.Context, entryID, studentID string) (OptOutRequest, error) {
 	return findOptOutRequestByEntryAndRequester(ctx, t.tx, entryID, studentID)
+}
+
+// OwnOptOutResult reads a request the student made and its entry as they are
+// now, without locks, to answer a command repeated with the same key.
+func (r *Repository) OwnOptOutResult(ctx context.Context, requestID, studentID string) (OptOutResult, error) {
+	request, err := scanOptOutRequest(r.pool.QueryRow(ctx, findOwnOptOutRequestQuery, requestID, studentID))
+	if err != nil {
+		return OptOutResult{}, fmt.Errorf("find own opt-out request: %w", err)
+	}
+	entry, err := scanEntry(r.pool.QueryRow(ctx, findEntryByIDQuery, request.QueueEntryID))
+	if err != nil {
+		return OptOutResult{}, fmt.Errorf("find opt-out entry: %w", err)
+	}
+	return OptOutResult{Request: request, Entry: entry}, nil
 }
 
 // FindPendingOptOutRequestByEntry returns the single pending request for an

@@ -232,6 +232,9 @@ type QueueEntry struct {
 	CreatedAt    time.Time
 	UpdatedAt    time.Time
 	OptOut       *EntryOptOut // set only by LoadQueueState, for viewers who may see it
+	// SkippedByFinish is set by LoadQueueState: the turn was still open when a
+	// manager finalized its round under mark_unfinished_skipped (F-020).
+	SkippedByFinish bool
 }
 
 // EntryOptOut is the opt-out request shown on a queue entry: the pending one to
@@ -349,6 +352,15 @@ type Viewer struct {
 type QueueState struct {
 	Round    Round
 	Entries  []QueueEntry
+	Preorder []PreorderCandidate
+	// NextPrepared is the lowest prepared round while this one is active,
+	// for managers only.
+	NextPrepared *PreparedRound
+}
+
+// PreparedRound is a round that has not started, with its candidate order.
+type PreparedRound struct {
+	Round    Round
 	Preorder []PreorderCandidate
 }
 

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'dart:async';
 
 import 'package:dio/dio.dart';
@@ -19,13 +20,16 @@ import 'package:halaqaty_mobile/features/sessions/data/queue_api_client.dart';
 import 'package:halaqaty_mobile/features/sessions/data/realtime_session_client.dart';
 import 'package:halaqaty_mobile/features/sessions/data/session_api_client.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/floating_menu_field.dart';
+import 'package:halaqaty_mobile/features/sessions/presentation/queue/queue_grading_panel.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/session_room_screen.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/session_ui_labels.dart';
 
 import '../../helpers/fake_session_media.dart';
+import '../../helpers/fake_session_room.dart' show outlastRealtimeRetries;
 import '../../helpers/floating_menu.dart';
 import '../../helpers/small_phone.dart';
 import '../progress/progress_test_app.dart';
+import '../../helpers/fake_room_chat.dart';
 
 const _sessionId = 'queue-dialog-session';
 
@@ -33,13 +37,13 @@ void main() {
   for (final (direction, prepare, confirm, notice) in [
     (
       TextDirection.ltr,
-      'Prepare round',
+      'Prepare round 2',
       'Confirm',
       'Round 2 is ready. It starts after the current round.'
     ),
     (
       TextDirection.rtl,
-      'إعداد الجولة',
+      'إعداد الجولة 2',
       'تأكيد',
       'تم إعداد الجولة 2، وستبدأ بعد الجولة الحالية.'
     ),
@@ -51,8 +55,7 @@ void main() {
       addTearDown(fixture.queue.dispose);
       fixture.api.waitingRoundNumber = 2;
 
-      await tester.tap(find.text(prepare));
-      await tester.pumpAndSettle();
+      await _manage(tester, prepare);
       await tester.tap(find.text(confirm));
       await tester.pumpAndSettle();
 
@@ -66,8 +69,7 @@ void main() {
     final semantics = tester.ensureSemantics();
     final fixture = await _pumpManagerRoom(tester);
     addTearDown(fixture.queue.dispose);
-    await tester.tap(find.bySemanticsLabel('Prepare round'));
-    await tester.pumpAndSettle();
+    await _manage(tester, 'Prepare round 2');
 
     expect(
         tester.getSemantics(find.bySemanticsLabel('To Ayah')),
@@ -99,8 +101,7 @@ void main() {
     final fixture = await _pumpManagerRoom(tester);
     addTearDown(fixture.queue.dispose);
 
-    await tester.tap(find.bySemanticsLabel('Move student'));
-    await tester.pumpAndSettle();
+    await _manage(tester, 'Move a student in round 1');
     final studentSemantics =
         tester.getSemantics(find.byType(DropdownButton<String>));
     expect(studentSemantics.getSemanticsData().hasAction(SemanticsAction.tap),
@@ -141,12 +142,12 @@ void main() {
     semantics.dispose();
   });
 
-  testWidgets('completion dialog offers only contract grades, localized',
+  testWidgets('grading in place offers only contract grades, localized',
       (tester) async {
-    final fixture = await _pumpManagerRoom(tester);
+    final fixture = await _pumpManagerRoom(tester, gradingRequired: true);
     addTearDown(fixture.queue.dispose);
 
-    await tester.tap(find.bySemanticsLabel('Complete turn'));
+    await tester.tap(find.text('Finish recitation'));
     await tester.pumpAndSettle();
 
     expect(find.text('Acceptable'), findsWidgets);
@@ -157,13 +158,58 @@ void main() {
     expect(find.text('not_assessed'), findsNothing);
   });
 
+  testWidgets('F-020: a grade being written survives a look at People',
+      (tester) async {
+    final fixture = await _pumpManagerRoom(tester, gradingRequired: true);
+    addTearDown(fixture.queue.dispose);
+    await tester.tap(find.text('Finish recitation'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+        find.widgetWithText(TextField, 'Teacher notes'), 'Stopped at verse 5');
+
+    await tester.tap(find.byKey(const Key('sessionRoomPeople')));
+    await tester.pumpAndSettle();
+    expect(find.byType(QueueGradingPanel), findsNothing);
+    await tester.tap(find.byKey(const Key('sessionRoomPeople')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Stopped at verse 5'), findsOneWidget);
+  });
+
+  testWidgets(
+      'F-020 T043: queue actions are off while the connection is lost, and '
+      'back when it returns (FR-019)', (tester) async {
+    final fixture = await _pumpManagerRoom(tester);
+    addTearDown(fixture.queue.dispose);
+    await tester.pumpAndSettle();
+    bool canAct() =>
+        tester
+            .widget<FilledButton>(find.byKey(const Key('queueNextStep')))
+            .onPressed !=
+        null;
+    expect(canAct(), isTrue);
+
+    await fixture.realtime.drop(offline: true);
+    await tester.pump();
+    expect(find.text('Reconnecting to queue...'), findsOneWidget);
+    expect(canAct(), isFalse);
+
+    await outlastRealtimeRetries(tester);
+    expect(find.text('Unable to update queue'), findsOneWidget);
+    expect(canAct(), isFalse);
+
+    fixture.realtime.offline = false;
+    await tester.tap(find.byKey(const Key('sessionRoomRetry')));
+    await tester.pumpAndSettle();
+    expect(canAct(), isTrue);
+  });
+
   testWidgets('manager can review queue policy and cancel without changing it',
       (tester) async {
     final fixture = await _pumpManagerRoom(tester);
     addTearDown(fixture.queue.dispose);
 
-    await tester.tap(find.bySemanticsLabel('Queue policy'));
-    await tester.pumpAndSettle();
+    await _manage(tester, 'Queue policy');
     expect(find.byType(AlertDialog), findsOneWidget);
     expect(find.text('Present at activation'), findsWidgets);
     expect(find.text('Approval required'), findsWidgets);
@@ -181,8 +227,7 @@ void main() {
     final fixture = await _pumpManagerRoom(tester);
     addTearDown(fixture.queue.dispose);
 
-    await tester.tap(find.bySemanticsLabel('Queue policy'));
-    await tester.pumpAndSettle();
+    await _manage(tester, 'Queue policy');
     final approvedValues = <String, List<String>>{
       'Population': ['present_at_activation', 'all_active_students'],
       'Finalization': ['mark_unfinished_skipped', 'preserve_last_state'],
@@ -256,8 +301,7 @@ void main() {
         await _pumpManagerRoom(tester, direction: TextDirection.rtl);
     addTearDown(fixture.queue.dispose);
 
-    await tester.tap(find.bySemanticsLabel(SessionUiLabels.queuePolicy));
-    await tester.pumpAndSettle();
+    await _manage(tester, SessionUiLabels.queuePolicy);
     final control = find.byKey(const Key('queuePolicyVisibility'));
     await tester.ensureVisible(control);
     await tester.tap(control);
@@ -289,9 +333,7 @@ void main() {
         surfaceSize: const Size(320, 640),
       );
       addTearDown(fixture.queue.dispose);
-      await tester.ensureVisible(find.bySemanticsLabel(openLabel));
-      await tester.tap(find.bySemanticsLabel(openLabel));
-      await tester.pumpAndSettle();
+      await _manage(tester, openLabel);
 
       // find.text also matches clipped text, so compare the painted height
       // with the height the wrapped label needs.
@@ -318,9 +360,7 @@ void main() {
     );
     addTearDown(fixture.queue.dispose);
 
-    await tester.ensureVisible(find.bySemanticsLabel('Queue policy'));
-    await tester.tap(find.bySemanticsLabel('Queue policy'));
-    await tester.pumpAndSettle();
+    await _manage(tester, 'Queue policy');
     expect(tester.takeException(), isNull);
     expect(find.text('Choose'), findsOneWidget);
 
@@ -343,8 +383,7 @@ void main() {
         await _pumpManagerRoom(tester, direction: TextDirection.rtl);
     addTearDown(fixture.queue.dispose);
 
-    await tester.tap(find.bySemanticsLabel(SessionUiLabels.queuePolicy));
-    await tester.pumpAndSettle();
+    await _manage(tester, SessionUiLabels.queuePolicy);
     await tester.tap(find.byKey(const Key('queuePolicyOptOut')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('موافقة تلقائية').last);
@@ -359,8 +398,7 @@ void main() {
     final fixture = await _pumpManagerRoom(tester);
     addTearDown(fixture.queue.dispose);
 
-    await tester.tap(find.bySemanticsLabel('Queue policy'));
-    await tester.pumpAndSettle();
+    await _manage(tester, 'Queue policy');
     await tester.tap(find.byKey(const Key('queuePolicyOptOut')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Auto approve').last);
@@ -391,8 +429,7 @@ void main() {
     addTearDown(fixture.queue.dispose);
     fixture.api.rejectPolicy = true;
 
-    await tester.tap(find.bySemanticsLabel('Queue policy'));
-    await tester.pumpAndSettle();
+    await _manage(tester, 'Queue policy');
     await tester.tap(find.byKey(const Key('queuePolicyOptOut')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Auto approve').last);
@@ -411,8 +448,7 @@ void main() {
 
     expect(find.text('No recitation round'), findsNothing);
 
-    await tester.tap(find.bySemanticsLabel('Reorder queue'));
-    await tester.pumpAndSettle();
+    await _manage(tester, 'Change the order of round 1');
     expect(find.byType(AlertDialog), findsOneWidget);
     expect(
         tester
@@ -437,8 +473,7 @@ void main() {
         direction: TextDirection.rtl, prepared: true);
     addTearDown(fixture.queue.dispose);
 
-    await tester.tap(find.bySemanticsLabel(SessionUiLabels.reorderQueue));
-    await tester.pumpAndSettle();
+    await _manage(tester, 'تغيير ترتيب الجولة 1');
     await tester.tap(find.byKey(const Key('queueMoveDown-student-1')));
     await tester.pump();
     await tester.tap(find.text(SessionUiLabels.cancel));
@@ -454,8 +489,7 @@ void main() {
     addTearDown(fixture.queue.dispose);
     fixture.api.rejectReorder = true;
 
-    await tester.tap(find.bySemanticsLabel('Reorder queue'));
-    await tester.pumpAndSettle();
+    await _manage(tester, 'Change the order of round 1');
     await tester.tap(find.byKey(const Key('queueMoveDown-student-1')));
     await tester.pump();
     await tester.tap(find.text('Save'));
@@ -473,8 +507,7 @@ void main() {
     final fixture = await _pumpManagerRoom(tester, prepared: true);
     addTearDown(fixture.queue.dispose);
 
-    await tester.tap(find.bySemanticsLabel('Reorder queue'));
-    await tester.pumpAndSettle();
+    await _manage(tester, 'Change the order of round 1');
     fixture.api.queueVersion = 2;
     fixture.realtime.emit(QueueStateEvent(
       sessionId: _sessionId,
@@ -500,26 +533,22 @@ void main() {
     final fixture = await _pumpManagerRoom(tester);
     addTearDown(fixture.queue.dispose);
 
-    final reorder = find.widgetWithText(OutlinedButton, 'Reorder queue');
-    expect(tester.widget<OutlinedButton>(reorder).onPressed, isNull);
+    await tester.tap(find.byKey(const Key('queueManageRound')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Change the order'), findsNothing);
   });
 
   testWidgets('student and ended rooms cannot edit queue policy',
       (tester) async {
     final student = await _pumpManagerRoom(tester, isManager: false);
     addTearDown(student.queue.dispose);
-    expect(find.bySemanticsLabel('Queue policy'), findsNothing);
+    expect(find.byKey(const Key('queueManageRound')), findsNothing);
 
     final manager = await _pumpManagerRoom(tester);
     addTearDown(manager.queue.dispose);
     manager.realtime.emit(const SessionEndedEvent(sessionId: _sessionId));
     await tester.pump();
-    final policy = find.widgetWithText(OutlinedButton, 'Queue policy');
-    if (policy.evaluate().isNotEmpty) {
-      expect(tester.widget<OutlinedButton>(policy).onPressed, isNull);
-    } else {
-      expect(find.bySemanticsLabel('Queue policy'), findsNothing);
-    }
+    expect(find.byKey(const Key('queueManageRound')), findsNothing);
   });
 
   testWidgets('student queue errors are announced in both directions',
@@ -543,18 +572,6 @@ void main() {
           matchesSemantics(label: message, isLiveRegion: true));
     }
     semantics.dispose();
-  });
-
-  testWidgets('reset dialog warns that current round progress is discarded',
-      (tester) async {
-    final fixture =
-        await _pumpManagerRoom(tester, direction: TextDirection.rtl);
-    addTearDown(fixture.queue.dispose);
-
-    await tester.tap(find.bySemanticsLabel(SessionUiLabels.resetQueue));
-    await tester.pumpAndSettle();
-
-    expect(find.text(SessionUiLabels.resetConsequence), findsOneWidget);
   });
 
   testWidgets('end-session control stays available when the round finalizes',
@@ -604,13 +621,15 @@ void main() {
     await tester.pump();
     await tester.pump();
 
-    // The terminal queue state is rendered read-only...
-    expect(find.text('Round finalized; grading is read-only'), findsOneWidget);
+    // A finished round offers the next one...
+    expect(find.widgetWithText(FilledButton, 'Prepare a new round'),
+        findsOneWidget);
     // ...and the manager can still end the session.
     final endSession = find.widgetWithText(FilledButton, 'End session');
     expect(tester.widget<FilledButton>(endSession).onPressed, isNotNull);
-    final policy = find.widgetWithText(OutlinedButton, 'Queue policy');
-    expect(tester.widget<OutlinedButton>(policy).onPressed, isNull);
+    await tester.tap(find.byKey(const Key('queueManageRound')));
+    await tester.pumpAndSettle();
+    expect(find.text('Queue policy'), findsNothing);
     semantics.dispose();
   });
 
@@ -650,10 +669,7 @@ void main() {
           server: server);
       addTearDown(fixture.queue.dispose);
       final rtl = direction == TextDirection.rtl;
-      await tap(
-          tester,
-          find.bySemanticsLabel(
-              rtl ? SessionUiLabels.prepareRound : 'Prepare round'));
+      await _manage(tester, rtl ? 'إعداد الجولة 2' : 'Prepare round 2');
       expect(server.requestsTo('/quran/divisions'), isEmpty,
           reason: 'divisions are optional');
       await tap(tester, unit(level));
@@ -779,9 +795,8 @@ void main() {
         {TextDirection direction = rtl}) async {
       final fixture = await _pumpManagerRoom(tester, direction: direction);
       addTearDown(fixture.queue.dispose);
-      await tester.tap(find.bySemanticsLabel(
-          direction == rtl ? SessionUiLabels.prepareRound : 'Prepare round'));
-      await tester.pumpAndSettle();
+      await _manage(
+          tester, direction == rtl ? 'إعداد الجولة 2' : 'Prepare round 2');
       return fixture;
     }
 
@@ -883,18 +898,6 @@ void main() {
 
       expect(fixture.api.preparedTypes, ['test']);
     });
-
-    testWidgets('a reset starts from the long range of the round',
-        (tester) async {
-      final fixture =
-          await _pumpManagerRoom(tester, direction: rtl, longRound: true);
-      addTearDown(fixture.queue.dispose);
-      await tester.tap(find.bySemanticsLabel(SessionUiLabels.resetQueue));
-      await tester.pumpAndSettle();
-
-      expect(menuValue(tester, 'من سورة'), '78. النبأ');
-      expect(menuValue(tester, 'إلى سورة'), '114. الناس');
-    });
   });
 
   group('an open menu', () {
@@ -908,12 +911,8 @@ void main() {
         addTearDown(fixture.queue.dispose);
         await fixture.room.openMicrophone();
         await tester.pumpAndSettle();
-        final reset = find.bySemanticsLabel('Reset round');
-        await tester.ensureVisible(reset);
-        await tester.pumpAndSettle();
-        await tester.tap(reset);
-        await tester.pumpAndSettle();
-        await openMenuField(tester, 'From Surah');
+        await _manage(tester, 'Prepare round 2');
+        await openMenuField(tester, 'Surah');
         await tester.enterText(find.byKey(const Key('menuSearch')), '67');
         final keyboard = size.height * 0.45;
         tester.view.viewInsets =
@@ -951,8 +950,7 @@ void main() {
       addTearDown(fixture.queue.dispose);
       await fixture.room.openMicrophone();
       await tester.pump();
-      await tester.tap(find.bySemanticsLabel(SessionUiLabels.prepareRound));
-      await tester.pumpAndSettle();
+      await _manage(tester, 'إعداد الجولة 2');
       await openMenuField(tester, SessionUiLabels.surah);
       expect(openMenu, findsOneWidget);
       return fixture;
@@ -996,11 +994,7 @@ void main() {
       final fixture = await _pumpManagerRoom(tester,
           direction: TextDirection.rtl, surfaceSize: const Size(390, 500));
       addTearDown(fixture.queue.dispose);
-      final prepare = find.bySemanticsLabel(SessionUiLabels.prepareRound);
-      await tester.ensureVisible(prepare);
-      await tester.pumpAndSettle();
-      await tester.tap(prepare);
-      await tester.pumpAndSettle();
+      await _manage(tester, 'إعداد الجولة 2');
       await openMenuField(tester, SessionUiLabels.roundType);
       expect(openMenu, findsOneWidget);
 
@@ -1046,20 +1040,22 @@ void main() {
     });
   });
 
-  group('recited range in the completion dialog', () {
+  group('recited range while grading in place', () {
     Future<_ManagerRoomFixture> openCompletion(WidgetTester tester) async {
       final fixture = await _pumpManagerRoom(tester,
-          direction: TextDirection.rtl, longRound: true);
+          direction: TextDirection.rtl, longRound: true, gradingRequired: true);
       addTearDown(fixture.queue.dispose);
-      await tester.tap(find.bySemanticsLabel('تسجيل الإتمام'));
+      await tester.tap(find.text('إنهاء التلاوة'));
       await tester.pumpAndSettle();
       return fixture;
     }
 
     Finder inDialog(Finder finder) =>
-        find.descendant(of: find.byType(AlertDialog), matching: finder);
+        find.descendant(of: find.byType(QueueGradingPanel), matching: finder);
     Future<void> save(WidgetTester tester) async {
-      await tester.tap(inDialog(find.text('حفظ')));
+      await tester.tap(inDialog(find.text('جيد')));
+      await tester.pump();
+      await tester.tap(inDialog(find.text('حفظ التقييم')));
       await tester.pumpAndSettle();
     }
 
@@ -1071,7 +1067,8 @@ void main() {
       expect(fixture.api.completions, [(recited: null, notes: null)]);
     });
 
-    Finder saveButton() => inDialog(find.widgetWithText(FilledButton, 'حفظ'));
+    Finder saveButton() =>
+        inDialog(find.widgetWithText(FilledButton, 'حفظ التقييم'));
     Future<void> edit(WidgetTester tester) async {
       await tester.tap(inDialog(find.byKey(const Key('recitedRangeEdit'))));
       await tester.pumpAndSettle();
@@ -1080,6 +1077,8 @@ void main() {
     testWidgets('a student who stopped early gets the shorter range',
         (tester) async {
       final fixture = await openCompletion(tester);
+      await tester.tap(inDialog(find.text('جيد')));
+      await tester.pump();
       await edit(tester);
       expect(openMenu, findsOneWidget,
           reason: 'the last Ayah is what usually changes');
@@ -1093,7 +1092,8 @@ void main() {
       expect(tester.widget<FilledButton>(saveButton()).onPressed, isNull,
           reason: 'nothing guesses where the student stopped');
       await chooseInOpenMenu(tester, '20');
-      await save(tester);
+      await tester.tap(saveButton());
+      await tester.pumpAndSettle();
       expect(fixture.api.completions.single.recited,
           (surahId: 78, fromAyah: 1, toSurahId: 79, toAyah: 20));
     });
@@ -1118,19 +1118,22 @@ void main() {
           (surahId: 77, fromAyah: 1, toSurahId: 78, toAyah: 20));
     });
 
-    testWidgets('the keyboard can close while the dialog closes',
+    testWidgets('Back leaves grading while the keyboard closes',
         (tester) async {
+      final fixture = await openCompletion(tester);
       tester.view.viewInsets = const FakeViewPadding(bottom: 900);
       addTearDown(tester.view.resetViewInsets);
-      await openCompletion(tester);
-      await tester.tap(inDialog(find.text('إلغاء')));
+      await tester.pump();
+      await tester.tap(inDialog(find.text('رجوع')));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 20));
       tester.view.resetViewInsets();
       await tester.pumpAndSettle();
 
       expect(tester.takeException(), isNull);
-      expect(find.byType(AlertDialog), findsNothing);
+      expect(find.byType(QueueGradingPanel), findsNothing);
+      expect(fixture.api.completions, isEmpty,
+          reason: 'Back does not finish the turn');
     });
 
     testWidgets('an open menu leaves the microphone its first tap',
@@ -1139,13 +1142,13 @@ void main() {
       await fixture.room.openMicrophone();
       await edit(tester);
       expect(openMenu, findsOneWidget);
-      await tester.tap(inDialog(
-          find.byKey(const Key('sessionRoomMicrophone')).hitTestable()));
+      await tester
+          .tap(find.byKey(const Key('sessionRoomMicrophone')).hitTestable());
       await tester.pumpAndSettle();
 
       expect(fixture.room.state.isMicrophoneOn, isFalse);
       expect(openMenu, findsNothing);
-      expect(find.byType(AlertDialog), findsOneWidget);
+      expect(find.byType(QueueGradingPanel), findsOneWidget);
     });
 
     for (final direction in TextDirection.values) {
@@ -1159,11 +1162,12 @@ void main() {
             surfaceSize: smallPhone,
             textScale: 2,
             longRound: true,
+            gradingRequired: true,
             server: FakeProgressServer());
         addTearDown(fixture.queue.dispose);
         await fixture.room.openMicrophone();
-        await tapReachable(tester,
-            find.bySemanticsLabel(rtl ? 'تسجيل الإتمام' : 'Complete turn'));
+        await tapReachable(
+            tester, find.text(rtl ? 'إنهاء التلاوة' : 'Finish recitation'));
 
         await tapReachable(
             tester, inDialog(find.byKey(const Key('recitedRangeEdit'))));
@@ -1172,8 +1176,9 @@ void main() {
         await tester.enterText(inDialog(find.byType(TextField)), 'One\nTwo');
         await openKeyboard(tester);
         await expectReachable(
-            tester, inDialog(find.byKey(const Key('sessionRoomMicrophone'))));
-        await tapReachable(tester, inDialog(find.text(rtl ? 'حفظ' : 'Save')));
+            tester, find.byKey(const Key('sessionRoomMicrophone')));
+        await tapReachable(
+            tester, inDialog(find.text(rtl ? 'حفظ التقييم' : 'Save grade')));
         expect(fixture.api.completions, [
           (
             recited: (surahId: 78, fromAyah: 1, toSurahId: 114, toAyah: 5),
@@ -1214,12 +1219,7 @@ void main() {
         addTearDown(fixture.queue.dispose);
         await fixture.room.openMicrophone();
         await tester.pumpAndSettle();
-        final reset = find
-            .bySemanticsLabel(rtl ? SessionUiLabels.resetQueue : 'Reset round');
-        await tester.ensureVisible(reset);
-        await tester.pumpAndSettle();
-        await tester.tap(reset);
-        await tester.pumpAndSettle();
+        await _manage(tester, rtl ? 'إعداد الجولة 2' : 'Prepare round 2');
         tester.view.viewInsets = FakeViewPadding(
             bottom: size.height * 0.45 * tester.view.devicePixelRatio);
         addTearDown(tester.view.resetViewInsets);
@@ -1247,8 +1247,7 @@ void main() {
         matching: find.byKey(const Key('sessionRoomMicrophone')));
 
     for (final (name, label) in [
-      ('round form', SessionUiLabels.prepareRound),
-      ('completion form', 'تسجيل الإتمام'),
+      ('round form', 'إعداد الجولة 2'),
       ('policy form', SessionUiLabels.queuePolicy),
     ]) {
       testWidgets('the $name shows and controls the real state',
@@ -1258,8 +1257,7 @@ void main() {
         addTearDown(fixture.queue.dispose);
         await fixture.room.openMicrophone();
         await tester.pump();
-        await tester.tap(find.bySemanticsLabel(label));
-        await tester.pumpAndSettle();
+        await _manage(tester, label);
         expect(
             find.descendant(
                 of: microphone, matching: find.text('إغلاق الميكروفون')),
@@ -1297,6 +1295,7 @@ Future<_ManagerRoomFixture> _pumpManagerRoom(
   bool isManager = true,
   bool longRound = false,
   bool completed = false,
+  bool gradingRequired = false,
   String visibilityPolicy = 'managers_and_student',
   double textScale = 1,
   FakeProgressServer? server,
@@ -1307,6 +1306,7 @@ Future<_ManagerRoomFixture> _pumpManagerRoom(
   final api = _DialogQueueApi(prepared: prepared)
     ..longRound = longRound
     ..completed = completed
+    ..gradingRequired = gradingRequired
     ..visibilityPolicy = visibilityPolicy;
   final queue = QueueController(
     api,
@@ -1326,6 +1326,7 @@ Future<_ManagerRoomFixture> _pumpManagerRoom(
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
+        ...fakeRoomChatOverrides(),
         sessionRoomControllerProvider(_sessionId).overrideWith((_) => room),
         if (server != null) ...[
           dioProvider.overrideWithValue(server.dio),
@@ -1371,6 +1372,7 @@ class _DialogQueueApi extends QueueApiClient {
   int policyVersion = 1;
   bool longRound = false;
   bool completed = false;
+  bool gradingRequired = false;
 
   /// When set, a prepared round waits behind the current one.
   int? waitingRoundNumber;
@@ -1437,6 +1439,7 @@ class _DialogQueueApi extends QueueApiClient {
     required String liveSessionId,
     required List<String> orderedIds,
     required int expectedVersion,
+    String? roundId,
     String? idempotencyKey,
   }) async {
     if (rejectReorder || expectedVersion != queueVersion) {
@@ -1522,7 +1525,7 @@ class _DialogQueueApi extends QueueApiClient {
         'from_ayah': 1,
         'to_ayah': longRound ? 6 : 5,
         if (longRound) 'to_surah_id': 114,
-        'grading_required': false,
+        'grading_required': gradingRequired,
         'selected_entry_id': prepared ? null : 'reciting-entry',
         'version': queueVersion,
         'policy': {
@@ -1616,6 +1619,11 @@ class _DialogSessionApi extends SessionApiClient {
 
 class _NoopMediaSession implements MediaSession {
   @override
+  ValueListenable<int> get participantChanges => ValueNotifier(0);
+
+  @override
+  bool get wasRemoved => false;
+  @override
   final ValueNotifier<bool> microphoneEnabled = ValueNotifier(false);
 
   @override
@@ -1634,10 +1642,19 @@ class _NoopMediaSession implements MediaSession {
 }
 
 class _EmptyRealtimeClient implements RealtimeSessionClient {
-  final StreamController<RealtimeSessionEvent> _events =
+  StreamController<RealtimeSessionEvent> _events =
       StreamController<RealtimeSessionEvent>.broadcast();
 
+  /// While true, every new connection closes at once.
+  bool offline = false;
+
   void emit(RealtimeSessionEvent event) => _events.add(event);
+
+  /// Loses the connection, and keeps it lost while [offline].
+  Future<void> drop({bool offline = false}) {
+    this.offline = offline;
+    return _events.close();
+  }
 
   @override
   Future<void> dispose() => _events.close();
@@ -1653,6 +1670,22 @@ class _EmptyRealtimeClient implements RealtimeSessionClient {
     String liveSessionId, {
     required String token,
     required String backendSessionId,
-  }) =>
-      _events.stream;
+  }) {
+    if (offline) return const Stream.empty();
+    if (_events.isClosed) {
+      _events = StreamController<RealtimeSessionEvent>.broadcast();
+    }
+    return _events.stream;
+  }
+}
+
+/// Opens Manage round and picks [item].
+Future<void> _manage(WidgetTester tester, String item) async {
+  final menu = find.byKey(const Key('queueManageRound'));
+  await tester.ensureVisible(menu);
+  await tester.pumpAndSettle();
+  await tester.tap(menu);
+  await tester.pumpAndSettle();
+  await tester.tap(find.text(item));
+  await tester.pumpAndSettle();
 }

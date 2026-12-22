@@ -4,7 +4,9 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:halaqaty_mobile/core/audio/audio_interruptions.dart';
 import 'package:halaqaty_mobile/core/quran/recitation_range.dart';
+import 'package:halaqaty_mobile/features/circles/data/circle_api_client.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 import 'package:halaqaty_mobile/features/sessions/application/media_session.dart';
 import 'package:halaqaty_mobile/features/sessions/application/media_session_provider.dart';
@@ -25,6 +27,12 @@ enum MicrophoneNotice {
   openFailed,
   permissionDenied,
   permissionPermanentlyDenied,
+
+  /// A voice message is recording or playing; it opens again after (FR-017).
+  voiceMessage,
+
+  /// A call or another app took the phone's audio (FR-017).
+  interrupted,
 }
 
 class SessionRoomState {
@@ -42,10 +50,12 @@ class SessionRoomState {
       this.isAudioLive = false,
       this.isMicrophoneOn = false,
       this.isMicrophonePending = false,
+      this.isVoiceBusy = false,
       this.microphoneNotice,
       this.speakRequest,
       this.askedToSpeakUserIds = const {},
-      this.isDeparting = false});
+      this.isDeparting = false,
+      this.isRemoved = false});
   final SessionRoomStatus status;
   final SessionConnection? connection;
   final String? errorMessage;
@@ -62,6 +72,9 @@ class SessionRoomState {
   final bool isAudioLive;
   final bool isMicrophoneOn;
   final bool isMicrophonePending;
+
+  /// A voice message holds the sound, so the microphone cannot open.
+  final bool isVoiceBusy;
   final MicrophoneNotice? microphoneNotice;
 
   /// The manager request currently shown to this person.
@@ -72,6 +85,18 @@ class SessionRoomState {
 
   /// Whether leaving or ending is waiting for the server.
   final bool isDeparting;
+
+  /// Whether a teacher removed this person from the session.
+  final bool isRemoved;
+
+  /// See [SessionRoomController.asksBeforeLeaving].
+  bool get asksBeforeLeaving =>
+      connection != null &&
+      switch (status) {
+        SessionRoomStatus.connected || SessionRoomStatus.loading => true,
+        SessionRoomStatus.error => recovery == SessionRoomRecovery.retryable,
+        SessionRoomStatus.idle || SessionRoomStatus.ended => false,
+      };
 
   SessionRoomState copyWith(
           {SessionRoomStatus? status,
@@ -89,12 +114,14 @@ class SessionRoomState {
           bool? isAudioLive,
           bool? isMicrophoneOn,
           bool? isMicrophonePending,
+          bool? isVoiceBusy,
           MicrophoneNotice? microphoneNotice,
           bool clearMicrophoneNotice = false,
           SpeakRequestedEvent? speakRequest,
           bool clearSpeakRequest = false,
           Set<String>? askedToSpeakUserIds,
-          bool? isDeparting}) =>
+          bool? isDeparting,
+          bool? isRemoved}) =>
       SessionRoomState(
         status: status ?? this.status,
         connection: connection ?? this.connection,
@@ -111,6 +138,7 @@ class SessionRoomState {
         isAudioLive: isAudioLive ?? this.isAudioLive,
         isMicrophoneOn: isMicrophoneOn ?? this.isMicrophoneOn,
         isMicrophonePending: isMicrophonePending ?? this.isMicrophonePending,
+        isVoiceBusy: isVoiceBusy ?? this.isVoiceBusy,
         microphoneNotice: clearMicrophoneNotice
             ? null
             : (microphoneNotice ?? this.microphoneNotice),
@@ -118,6 +146,7 @@ class SessionRoomState {
             clearSpeakRequest ? null : (speakRequest ?? this.speakRequest),
         askedToSpeakUserIds: askedToSpeakUserIds ?? this.askedToSpeakUserIds,
         isDeparting: isDeparting ?? this.isDeparting,
+        isRemoved: isRemoved ?? this.isRemoved,
       );
 }
 
@@ -131,8 +160,13 @@ class SessionRoomController extends StateNotifier<SessionRoomState> {
     QueueController? queue,
     String? currentUserId,
     MicrophonePermission microphonePermission = const MicrophonePermission(),
+    AudioInterruptions? interruptions,
+    @visibleForTesting DateTime Function() now = DateTime.now,
   })  : _realtime = realtime,
+        _now = now,
+        _moderatorFloor = isModerator,
         _microphonePermission = microphonePermission,
+        _interruptions = interruptions,
         _queue = queue,
         super(SessionRoomState(
           isModerator: isModerator,
@@ -142,6 +176,30 @@ class SessionRoomController extends StateNotifier<SessionRoomState> {
     _queueListener = queue?.addListener(_applyQueueState);
     _mediaSession.microphoneEnabled.addListener(_applyMicrophoneState);
     _mediaSession.connected.addListener(_applyMediaConnection);
+    _mediaSession.participantChanges.addListener(_scheduleParticipantRefresh);
+  }
+
+  /// Arrivals often come together, so the list is read once they settle.
+  static const participantRefreshDelay = Duration(seconds: 1);
+  Timer? _participantRefresh;
+
+  void _scheduleParticipantRefresh() {
+    _participantRefresh?.cancel();
+    _participantRefresh = Timer(participantRefreshDelay, () async {
+      final liveSessionId = _liveSessionId;
+      if (liveSessionId == null ||
+          state.status != SessionRoomStatus.connected) {
+        return;
+      }
+      try {
+        final participants = await _loadParticipants(liveSessionId);
+        if (mounted && _liveSessionId == liveSessionId) {
+          state = state.copyWith(participants: participants);
+        }
+      } catch (error) {
+        debugPrint('Reading who is present failed: ${error.runtimeType}');
+      }
+    });
   }
 
   /// How long a request to speak stays on screen, counted from its arrival so
@@ -159,6 +217,13 @@ class SessionRoomController extends StateNotifier<SessionRoomState> {
   final MediaSession _mediaSession;
   final RealtimeSessionClient _realtime;
   final MicrophonePermission _microphonePermission;
+
+  /// A role given before the server answers, by tests and previews; the app
+  /// passes none, so the server's answer alone decides (T007a).
+  final bool _moderatorFloor;
+  final AudioInterruptions? _interruptions;
+  final DateTime Function() _now;
+  StreamSubscription<void>? _interruptionWatch;
   final QueueController? _queue;
   RemoveListener? _queueListener;
   StreamSubscription<RealtimeSessionEvent>? _subscription;
@@ -189,9 +254,59 @@ class SessionRoomController extends StateNotifier<SessionRoomState> {
     await _connect(liveSessionId, false);
   }
 
+  /// Whether leaving asks first: the person is in the room, also while it
+  /// reconnects. Entering for the first time, a failed entry, a removal and an
+  /// ended session do not.
+  bool get asksBeforeLeaving => state.asksBeforeLeaving;
+
+  bool get isModerator => state.isModerator;
+
+  int get presentStudents => state.participants
+      .where((p) => p.isCurrentlyPresent && p.role == CircleRole.student)
+      .length;
+
   /// How many people would stay without a teacher or supervisor if this person
-  /// left now, or null when they can simply leave. The server decides from
-  /// fresh data; a failure, a slow answer or a second tap never blocks leaving.
+  /// left now, or null when they are not known to be the last one. Reads the
+  /// current list, because nothing announces who came and went, and changes
+  /// nothing on the server.
+  Future<int?> othersIfLastManager() async {
+    final liveSessionId = _liveSessionId;
+    if (liveSessionId == null || !state.isModerator || state.isDeparting) {
+      return null;
+    }
+    state = state.copyWith(isDeparting: true);
+    try {
+      final participants =
+          await _loadParticipants(liveSessionId).timeout(departureWait);
+      if (mounted && _liveSessionId == liveSessionId) {
+        state = state.copyWith(participants: participants);
+      }
+    } catch (error) {
+      debugPrint('Reading who is present failed: ${error.runtimeType}');
+    }
+    if (!mounted) return null;
+    state = state.copyWith(isDeparting: false);
+    _applyMediaConnection();
+    final present = state.participants.where((p) => p.isCurrentlyPresent);
+    final others = present.where((p) => p.userId != state.currentUserId);
+    final isKnownPresent = others.length < present.length;
+    final hasOtherManager = others.any((p) => p.role != CircleRole.student);
+    return isKnownPresent && !hasOtherManager ? others.length : null;
+  }
+
+  Future<List<SessionParticipant>> _loadParticipants(
+      String liveSessionId) async {
+    final credentials = await _credentials();
+    return _api.participants(
+        token: credentials.token,
+        sessionId: credentials.sessionId,
+        liveSessionId: liveSessionId);
+  }
+
+  /// Tells the server this person is leaving, after they said yes. Returns how
+  /// many would stay without a teacher or supervisor if that makes them the
+  /// last one after all, or null when they have left. A failure, a slow answer
+  /// or a second tap never blocks leaving.
   Future<int?> othersLeftWithoutManager() async {
     final liveSessionId = _liveSessionId;
     if (liveSessionId == null || state.isDeparting) return null;
@@ -266,6 +381,8 @@ class SessionRoomController extends StateNotifier<SessionRoomState> {
   Future<void> _stopMedia() async {
     _connectAttempt++;
     _microphoneAttempt++;
+    unawaited(_interruptionWatch?.cancel());
+    _interruptionWatch = null;
     _speakRequestTimer?.cancel();
     state = state.copyWith(
         isAudioLive: false,
@@ -331,6 +448,7 @@ class SessionRoomController extends StateNotifier<SessionRoomState> {
         return;
       }
       state = state.copyWith(isAudioLive: true);
+      _watchInterruptions();
       // REST snapshot stays the source of truth; realtime events refine it.
       final participants = await _api.participants(
           token: credentials.token,
@@ -338,7 +456,9 @@ class SessionRoomController extends StateNotifier<SessionRoomState> {
           liveSessionId: liveSessionId);
       if (isAbandoned()) return;
       _lastEventKey = null;
-      final isModerator = state.isModerator || connection.isModerator;
+      // The server decides the role on every entry, so a changed role is
+      // followed on reconnect (T007a).
+      final isModerator = _moderatorFloor || connection.isModerator;
       state = state.copyWith(
           status: SessionRoomStatus.connected,
           connection: connection,
@@ -350,11 +470,8 @@ class SessionRoomController extends StateNotifier<SessionRoomState> {
       _queue?.setManager(isModerator);
       await _queue?.connect(liveSessionId, listenRealtime: false);
       if (isAbandoned()) return;
-      unawaited(_subscription?.cancel());
-      _subscription = _realtime
-          .sessionEvents(liveSessionId,
-              token: credentials.token, backendSessionId: credentials.sessionId)
-          .listen(_applyEvent, onDone: _handleRealtimeDisconnect);
+      _realtimeFailures = 0;
+      _listenRealtime(liveSessionId, credentials);
     } catch (error) {
       if (isAbandoned()) return;
       if (_isConflict(error) && await _hasEnded(liveSessionId)) {
@@ -376,10 +493,12 @@ class SessionRoomController extends StateNotifier<SessionRoomState> {
 
   /// Opens this person's own microphone. Only their tap may call this.
   Future<void> openMicrophone() async {
+    // FR-019: opening needs the room connected; closing never does.
     if (!state.isAudioLive ||
         state.isMicrophoneOn ||
         state.isMicrophonePending ||
-        state.status == SessionRoomStatus.loading) {
+        state.isVoiceBusy ||
+        state.status != SessionRoomStatus.connected) {
       return;
     }
     final attempt = ++_microphoneAttempt;
@@ -411,7 +530,12 @@ class SessionRoomController extends StateNotifier<SessionRoomState> {
         isMicrophonePending: false,
         isMicrophoneOn: _mediaSession.microphoneEnabled.value,
         microphoneNotice: notice);
-    if (state.isMicrophoneOn) dismissSpeakRequest();
+    if (state.isMicrophoneOn) {
+      dismissSpeakRequest();
+      // Opening may have moved the audio to the media library; ask for it
+      // again so a call that follows is still noticed.
+      unawaited(_interruptions?.reclaim());
+    }
   }
 
   /// Whether this person is in the session, or entering it.
@@ -448,6 +572,55 @@ class SessionRoomController extends StateNotifier<SessionRoomState> {
         isMicrophoneOn: _mediaSession.microphoneEnabled.value);
   }
 
+  /// Closes the microphone for a voice message and says why. Returns whether
+  /// it is confirmed closed; a microphone that cannot close disconnects the
+  /// audio instead, which also counts (FR-017).
+  Future<bool> closeMicrophoneForVoice() async {
+    if (!mounted) return true;
+    await closeMicrophone();
+    if (!mounted) return true;
+    if (state.isVoiceBusy) {
+      state = state.copyWith(microphoneNotice: MicrophoneNotice.voiceMessage);
+    }
+    return !isMicrophoneActive;
+  }
+
+  /// Watches for calls while audio is live, once per connection.
+  void _watchInterruptions() {
+    final interruptions = _interruptions;
+    if (interruptions == null || _interruptionWatch != null) return;
+    _interruptionWatch =
+        interruptions.taken.listen((_) => unawaited(_closeForInterruption()));
+  }
+
+  /// Closes the microphone once, says why, and never reopens it. Our own
+  /// voice messages take the audio too, and are ignored (FR-017).
+  Future<void> _closeForInterruption() async {
+    // While opening, the media library may take the audio itself.
+    if (!mounted ||
+        state.isVoiceBusy ||
+        state.isMicrophonePending ||
+        !state.isMicrophoneOn) {
+      return;
+    }
+    await closeMicrophone();
+    if (!mounted || isMicrophoneActive) return;
+    state = state.copyWith(microphoneNotice: MicrophoneNotice.interrupted);
+  }
+
+  /// Follows the voice-message gate: while it is busy the microphone cannot
+  /// open, and the notice says why.
+  void setVoiceBusy(bool busy) {
+    if (!mounted || busy == state.isVoiceBusy) return;
+    // Our own voice message took the audio; ask for it back.
+    if (!busy && state.isAudioLive) unawaited(_interruptions?.reclaim());
+    final showsVoice = state.microphoneNotice == MicrophoneNotice.voiceMessage;
+    state = busy
+        ? state.copyWith(
+            isVoiceBusy: true, microphoneNotice: MicrophoneNotice.voiceMessage)
+        : state.copyWith(isVoiceBusy: false, clearMicrophoneNotice: showsVoice);
+  }
+
   Future<void> openMicrophoneSettings() async {
     try {
       await _microphonePermission.openSettings();
@@ -468,6 +641,15 @@ class SessionRoomController extends StateNotifier<SessionRoomState> {
     // The server drops the audio of someone who left or ended the session.
     if (state.isDeparting) return;
     if (_mediaSession.connected.value || !state.isAudioLive) return;
+    if (_mediaSession.wasRemoved) {
+      state = state.copyWith(
+          status: SessionRoomStatus.error,
+          errorMessage: 'Removed from the session',
+          recovery: SessionRoomRecovery.terminal,
+          isRemoved: true);
+      unawaited(_stopMedia());
+      return;
+    }
     state = state.copyWith(
         status: SessionRoomStatus.error,
         errorMessage: 'Session audio was lost',
@@ -528,14 +710,102 @@ class SessionRoomController extends StateNotifier<SessionRoomState> {
         message.contains('404');
   }
 
+  /// Automatic reconnects of the realtime connection, then "Try again"
+  /// (OQ-052). Media keeps playing meanwhile.
+  static const realtimeRetryDelays = [
+    Duration(seconds: 1),
+    Duration(seconds: 2),
+    Duration(seconds: 4),
+  ];
+
+  /// A connection that brought an event, or stayed up this long, counts as
+  /// recovered, so a later drop gets all its retries again.
+  static const realtimeSteadyAfter = Duration(seconds: 10);
+  int _realtimeFailures = 0;
+  DateTime? _realtimeOpenedAt;
+
+  void _listenRealtime(
+      String liveSessionId, ({String token, String sessionId}) credentials) {
+    unawaited(_subscription?.cancel());
+    _realtimeOpenedAt = _now();
+    _subscription = _realtime
+        .sessionEvents(liveSessionId,
+            token: credentials.token, backendSessionId: credentials.sessionId)
+        .listen((event) {
+      // Every subscribe brings a snapshot, so only a later event proves the
+      // connection works.
+      if (event is! SessionSnapshotEvent) _realtimeFailures = 0;
+      _applyEvent(event);
+    }, onDone: _handleRealtimeDisconnect);
+  }
+
   void _handleRealtimeDisconnect() {
     if (!mounted || state.status != SessionRoomStatus.connected) return;
     _subscription = null;
+    final openedAt = _realtimeOpenedAt;
+    // Only the socket that just dropped counts: a reconnect that fails
+    // before a new one opens must not reset the retries.
+    _realtimeOpenedAt = null;
+    if (openedAt != null &&
+        _now().difference(openedAt) >= realtimeSteadyAfter) {
+      _realtimeFailures = 0;
+    }
+    final liveSessionId = _liveSessionId;
+    if (liveSessionId == null ||
+        _realtimeFailures >= realtimeRetryDelays.length) {
+      _showRealtimeLost();
+      return;
+    }
+    unawaited(_reconnectRealtime(
+        liveSessionId, realtimeRetryDelays[_realtimeFailures++]));
+  }
+
+  void _showRealtimeLost() => state = state.copyWith(
+        status: SessionRoomStatus.error,
+        errorMessage: 'Realtime connection closed',
+        recovery: SessionRoomRecovery.retryable,
+      );
+
+  /// Reconnects the realtime connection with fresh credentials and reads
+  /// what changed meanwhile. The microphone stays as it was (XF-005): it can
+  /// close, and cannot open until this ends.
+  Future<void> _reconnectRealtime(String liveSessionId, Duration delay) async {
+    final attempt = ++_connectAttempt;
+    bool isAbandoned() => !mounted || attempt != _connectAttempt;
+    _speakRequestTimer?.cancel();
     state = state.copyWith(
-      status: SessionRoomStatus.error,
-      errorMessage: 'Realtime connection closed',
-      recovery: SessionRoomRecovery.retryable,
-    );
+        status: SessionRoomStatus.loading, clearSpeakRequest: true);
+    await Future<void>.delayed(delay);
+    if (isAbandoned()) return;
+    try {
+      final credentials = await _credentials();
+      if (isAbandoned()) return;
+      final participants = await _api.participants(
+          token: credentials.token,
+          sessionId: credentials.sessionId,
+          liveSessionId: liveSessionId);
+      if (isAbandoned()) return;
+      _followRole(participants);
+      await _queue?.connect(liveSessionId, listenRealtime: false);
+      if (isAbandoned()) return;
+      _lastEventKey = null;
+      state = state.copyWith(
+          status: SessionRoomStatus.connected, participants: participants);
+      _listenRealtime(liveSessionId, credentials);
+    } catch (error) {
+      if (isAbandoned()) return;
+      if (_isTerminal(error)) {
+        state = state.copyWith(
+            status: SessionRoomStatus.error,
+            errorMessage: error.toString(),
+            recovery: SessionRoomRecovery.terminal);
+        await _stopMedia();
+        return;
+      }
+      // Counted as a drop of a connected room, so the next delay follows.
+      state = state.copyWith(status: SessionRoomStatus.connected);
+      _handleRealtimeDisconnect();
+    }
   }
 
   /// Hand commands are WS-only per `ws_events.md` (`cmd.raise_hand`).
@@ -566,8 +836,9 @@ class SessionRoomController extends StateNotifier<SessionRoomState> {
       _queue?.moveEntry(entryId, newPosition) ?? Future.value();
 
   Future<void> reorderQueue(List<String> orderedStudentIds,
-          {int? expectedVersion}) =>
-      _queue?.reorder(orderedStudentIds, expectedVersion: expectedVersion) ??
+          {int? expectedVersion, String? roundId}) =>
+      _queue?.reorder(orderedStudentIds,
+          expectedVersion: expectedVersion, roundId: roundId) ??
       Future.value();
 
   Future<void> updateQueuePolicy({
@@ -588,17 +859,14 @@ class SessionRoomController extends StateNotifier<SessionRoomState> {
       ) ??
       Future.value();
 
-  Future<void> resetQueueRound({
-    required String roundType,
-    required RecitationRange range,
-    required bool gradingRequired,
-  }) =>
-      _queue?.reset(
-        roundType: roundType,
-        range: range,
-        gradingRequired: gradingRequired,
-      ) ??
-      Future.value();
+  /// Finishes the round shown; a prepared round starts in the same step.
+  Future<void> finishQueueRound() => _queue?.finishRound() ?? Future.value();
+
+  /// Opens the grade of the reciting turn in place.
+  void beginQueueGrading(String entryId) => _queue?.beginGrading(entryId);
+
+  /// Back from grading, without finishing the turn.
+  void cancelQueueGrading() => _queue?.cancelGrading();
 
   Future<void> startSelectedQueueEntry() {
     final queue = state.queueState?.queue;
@@ -751,6 +1019,40 @@ class SessionRoomController extends StateNotifier<SessionRoomState> {
     } catch (error) {
       // The room stays connected; only the failed action is reported.
       state = state.copyWith(actionErrorMessage: error.toString());
+      // A refusal may mean the role changed: read it again (T007a).
+      if (error is DioException && error.response?.statusCode == 403) {
+        await _refreshRole(liveSessionId);
+      }
+    }
+  }
+
+  Future<void> _refreshRole(String liveSessionId) async {
+    try {
+      final credentials = await _credentials();
+      final participants = await _api.participants(
+          token: credentials.token,
+          sessionId: credentials.sessionId,
+          liveSessionId: liveSessionId);
+      if (!mounted || _liveSessionId != liveSessionId) return;
+      state = state.copyWith(participants: participants);
+      _followRole(participants);
+    } catch (error) {
+      debugPrint('Reading the role again failed: ${error.runtimeType}');
+    }
+  }
+
+  /// Follows the role the server shows for this person in [participants]:
+  /// teachers and supervisors manage the room (the server's moderator rule).
+  void _followRole(List<SessionParticipant> participants) {
+    final me = state.currentUserId;
+    if (me == null || _moderatorFloor) return;
+    for (final participant in participants) {
+      if (participant.userId != me) continue;
+      final isModerator = participant.role != CircleRole.student;
+      if (isModerator == state.isModerator) return;
+      state = state.copyWith(isModerator: isModerator);
+      _queue?.setManager(isModerator);
+      return;
     }
   }
 
@@ -853,12 +1155,16 @@ class SessionRoomController extends StateNotifier<SessionRoomState> {
   void dispose() {
     _queueListener?.call();
     _subscription?.cancel();
+    _interruptionWatch?.cancel();
     _speakRequestTimer?.cancel();
     for (final timer in _askedToSpeakTimers.values) {
       timer.cancel();
     }
     _mediaSession.microphoneEnabled.removeListener(_applyMicrophoneState);
     _mediaSession.connected.removeListener(_applyMediaConnection);
+    _mediaSession.participantChanges
+        .removeListener(_scheduleParticipantRefresh);
+    _participantRefresh?.cancel();
     unawaited(_realtime.dispose());
     _mediaSession.disconnect();
     super.dispose();
@@ -885,5 +1191,6 @@ final sessionRoomControllerProvider = StateNotifierProvider.family<
       realtime: ref.watch(realtimeSessionClientProvider),
       queue: ref.watch(queueControllerProvider(liveSessionId).notifier),
       currentUserId: auth.user?.id,
-      microphonePermission: ref.watch(microphonePermissionProvider));
+      microphonePermission: ref.watch(microphonePermissionProvider),
+      interruptions: ref.watch(audioInterruptionsProvider));
 });

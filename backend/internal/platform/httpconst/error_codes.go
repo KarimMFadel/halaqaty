@@ -128,6 +128,7 @@ const (
 	FieldRecitedRange         = "recited_range"
 	FieldGradingRequired      = "grading_required"
 	FieldOrderedIDs           = "ordered_ids"
+	FieldRoundID              = "round_id"
 	FieldNewPosition          = "new_position"
 	FieldExpectedVersion      = "expected_version"
 	FieldStatus               = "status"

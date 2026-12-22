@@ -56,15 +56,31 @@ func NewOptOutServiceWithAudit(repo *Repository, audit OptOutAuditSink) *OptOutS
 	return &OptOutService{repo: repo, audit: audit}
 }
 
-// Request resolves the caller's own entry and creates or replays an opt-out
-// request under the session's opt-out policy. Under approval_required a pending
+// Request resolves the caller's own waiting entry and creates or replays an
+// opt-out request under the session's opt-out policy. It locks the session,
+// round, and entry in the order that starting a recitation uses, so a request
+// that crosses a start ends either before it (and is declined by it) or after
+// it (and is refused): once the recitation has started the answer is a
+// conflict. A student whose request was declined may ask again while waiting. Under approval_required a pending
 // request row is created (idempotent per entry). Under auto_approve the entry
 // transitions directly to opted_out with an approved request row and no pending
 // state. No memorization_progress or penalty rows are ever written.
 func (s *OptOutService) Request(ctx context.Context, sessionID, studentID string) (OptOutResult, error) {
 	var result OptOutResult
 	err := s.repo.withOpenCircleTx(ctx, sessionID, func(tx *Tx) error {
-		entry, err := tx.FindOwnEntryForSession(ctx, sessionID, studentID)
+		policy, err := tx.LockSessionPolicy(ctx, sessionID)
+		if err != nil {
+			return err
+		}
+		found, err := tx.FindOwnEntryForSession(ctx, sessionID, studentID)
+		if err != nil {
+			return err
+		}
+		round, err := tx.LockRound(ctx, found.QueueID)
+		if err != nil {
+			return err
+		}
+		entry, err := tx.LockEntry(ctx, found.ID)
 		if err != nil {
 			return err
 		}
@@ -79,20 +95,18 @@ func (s *OptOutService) Request(ctx context.Context, sessionID, studentID string
 		if isTerminalEntryStatus(entry.Status) {
 			return &QueueError{Code: QueueErrorCodeEntryTerminal, Message: "entry has already reached a final state"}
 		}
-
-		policy, err := tx.LockSessionPolicy(ctx, sessionID)
-		if err != nil {
-			return err
-		}
-		if policy.Status != "active" {
+		if policy.Status != "active" || round.Lifecycle != RoundLifecycleActive {
 			return &QueueError{Code: QueueErrorCodeRoundFinalized, Message: "round is finalized and no longer accepts changes"}
+		}
+		if entry.Status != EntryStatusWaiting {
+			return &QueueError{Code: QueueErrorCodeEntryReciting, Message: "the recitation has started"}
 		}
 
 		switch policy.Policy.OptOut {
 		case OptOutPolicyApprovalRequired:
-			result, err = s.requestApprovalRequired(ctx, tx, sessionID, entry, studentID)
+			result, err = s.requestApprovalRequired(ctx, tx, sessionID, round, entry, studentID)
 		case OptOutPolicyAutoApprove:
-			result, err = s.requestAutoApprove(ctx, tx, sessionID, entry, studentID)
+			result, err = s.requestAutoApprove(ctx, tx, sessionID, round, entry, studentID)
 		default:
 			err = validationError("invalid opt-out policy")
 		}
@@ -104,17 +118,13 @@ func (s *OptOutService) Request(ctx context.Context, sessionID, studentID string
 	return result, nil
 }
 
-func (s *OptOutService) requestApprovalRequired(ctx context.Context, tx *Tx, sessionID string, entry QueueEntry, studentID string) (OptOutResult, error) {
+func (s *OptOutService) requestApprovalRequired(ctx context.Context, tx *Tx, sessionID string, round Round, entry QueueEntry, studentID string) (OptOutResult, error) {
 	pending, err := tx.FindPendingOptOutRequestByEntry(ctx, entry.ID)
 	if err != nil {
 		return OptOutResult{}, err
 	}
 	if pending != nil {
 		return OptOutResult{Request: *pending, Entry: entry}, nil
-	}
-	round, err := tx.LockRound(ctx, entry.QueueID)
-	if err != nil {
-		return OptOutResult{}, err
 	}
 
 	request, err := tx.InsertOptOutRequest(ctx, entry.ID, studentID, OptOutRequestStatusPending, nil)
@@ -129,7 +139,7 @@ func (s *OptOutService) requestApprovalRequired(ctx context.Context, tx *Tx, ses
 	return OptOutResult{Request: request, Entry: entry}, nil
 }
 
-func (s *OptOutService) requestAutoApprove(ctx context.Context, tx *Tx, sessionID string, entry QueueEntry, studentID string) (OptOutResult, error) {
+func (s *OptOutService) requestAutoApprove(ctx context.Context, tx *Tx, sessionID string, round Round, entry QueueEntry, studentID string) (OptOutResult, error) {
 	existing, err := tx.FindOptOutRequestByEntryAndRequester(ctx, entry.ID, studentID)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return OptOutResult{}, err
@@ -138,10 +148,6 @@ func (s *OptOutService) requestAutoApprove(ctx context.Context, tx *Tx, sessionI
 		return OptOutResult{Request: existing, Entry: entry}, nil
 	}
 
-	round, err := tx.LockRound(ctx, entry.QueueID)
-	if err != nil {
-		return OptOutResult{}, err
-	}
 	updated, err := tx.TransitionEntry(ctx, entry.ID, entry.Status, entry.Version, EntryStatusOptedOut, nil, nil, &studentID)
 	if err != nil {
 		return OptOutResult{}, err
@@ -251,6 +257,9 @@ func (s *OptOutService) decide(ctx context.Context, sessionID, requestID, manage
 		if entry.Version != expectedEntryVersion {
 			return staleVersionError()
 		}
+		if decision == OptOutRequestStatusApproved && entry.Status != EntryStatusWaiting {
+			return &QueueError{Code: QueueErrorCodeEntryReciting, Message: "only a waiting turn can be skipped"}
+		}
 
 		decided, err := tx.DecideOptOutRequest(ctx, requestID, decision, managerID)
 		if err != nil {
@@ -300,6 +309,23 @@ func (s *OptOutService) decide(ctx context.Context, sessionID, requestID, manage
 		return OptOutResult{}, err
 	}
 	return result, nil
+}
+
+// declinePendingOptOut declines the entry's pending request, if any, on behalf
+// of the manager who starts its recitation. The caller holds the session,
+// round, and entry locks.
+func (t *Tx) declinePendingOptOut(ctx context.Context, round Round, entry QueueEntry, managerID string, audit OptOutAuditSink) error {
+	pending, err := t.FindPendingOptOutRequestByEntry(ctx, entry.ID)
+	if err != nil || pending == nil {
+		return err
+	}
+	if _, err := t.DecideOptOutRequest(ctx, pending.ID, OptOutRequestStatusDeclined, managerID); err != nil {
+		return err
+	}
+	t.onCommit(func() {
+		audit.OptOutDecided(ctx, managerID, round.SessionID, pending.ID, string(OptOutRequestStatusDeclined))
+	})
+	return t.insertOptOutEvent(ctx, queueEventOptOutDeclined, round, entry, pending.ID)
 }
 
 // insertOptOutEvent records one event about an opt-out request that leaves its

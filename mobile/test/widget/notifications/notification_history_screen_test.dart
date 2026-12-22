@@ -337,13 +337,14 @@ void main() {
     expect(find.byKey(const Key('myInvitationsRoute')), findsOneWidget);
   });
 
-  for (final (sourceType, isInLiveRoom, opensRecitation) in [
+  for (final (sourceType, staysInRoom, opensRecitation) in [
     ('recitation_log', false, true),
     ('recitation_log', true, false),
     ('session', false, false),
   ]) {
     testWidgets(
-        'a grade notice about a $sourceType (live room: $isInLiveRoom) '
+        'a grade notice about a $sourceType (stays in a live room: '
+        '$staysInRoom) '
         'opens a recitation: $opensRecitation', (tester) async {
       final hub = _SeededHubController(_seed(
         items: [
@@ -366,7 +367,8 @@ void main() {
       ]);
       await tester.pumpWidget(ProviderScope(overrides: [
         notificationHistoryControllerProvider.overrideWith((_) => hub),
-        isInLiveRoomProvider.overrideWithValue(() => isInLiveRoom),
+        leaveLiveRoomProvider
+            .overrideWithValue(({aboutSessionId}) async => !staysInRoom),
         authControllerProvider.overrideWith((_) => StubAuthNotifier(
             initialState: const AuthState(
                 status: AuthStatus.authenticated, sessionId: 'account-a'))),
@@ -378,8 +380,6 @@ void main() {
       expect(hub.markedReadIds, ['grade-1']);
       expect(find.text('opened recitation-9'),
           opensRecitation ? findsOneWidget : findsNothing);
-      expect(find.text('You can open it after leaving the session'),
-          isInLiveRoom ? findsOneWidget : findsNothing);
       if (opensRecitation) router.pop();
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('notificationItem-grade-1')), findsOneWidget,
@@ -397,8 +397,8 @@ void main() {
     ),
     ('ownership_transfer_decided', 'ownership_transfer', '/account-closure'),
   ]) {
-    for (final isInLiveRoom in [false, true]) {
-      testWidgets('$type opens its screen (live room: $isInLiveRoom)',
+    for (final staysInRoom in [false, true]) {
+      testWidgets('$type opens its screen (stays in a live room: $staysInRoom)',
           (tester) async {
         final hub = _SeededHubController(_seed(
           items: [
@@ -427,7 +427,8 @@ void main() {
         ]);
         await tester.pumpWidget(ProviderScope(overrides: [
           notificationHistoryControllerProvider.overrideWith((_) => hub),
-          isInLiveRoomProvider.overrideWithValue(() => isInLiveRoom),
+          leaveLiveRoomProvider
+              .overrideWithValue(({aboutSessionId}) async => !staysInRoom),
           authControllerProvider.overrideWith((_) => StubAuthNotifier(
               initialState: const AuthState(
                   status: AuthStatus.authenticated, sessionId: 'account-a'))),
@@ -438,9 +439,7 @@ void main() {
 
         expect(hub.markedReadIds, ['excuse-1']);
         expect(find.text('opened $path'),
-            isInLiveRoom ? findsNothing : findsOneWidget);
-        expect(find.text('You can open it after leaving the session'),
-            isInLiveRoom ? findsOneWidget : findsNothing);
+            staysInRoom ? findsNothing : findsOneWidget);
       });
     }
   }

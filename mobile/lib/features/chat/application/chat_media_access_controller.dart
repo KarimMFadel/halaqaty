@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:halaqaty_mobile/core/audio/voice_gate.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 import 'package:halaqaty_mobile/features/chat/application/voice_note_controller.dart';
 import 'package:halaqaty_mobile/features/chat/data/chat_api_client.dart';
@@ -56,14 +57,20 @@ class ChatMediaAccessController extends StateNotifier<ChatMediaAccessState> {
   ChatMediaAccessController(
       {required Future<ChatMediaAccess> Function() renew,
       required PreviewPlayer player,
-      required Future<String?> Function(String) download})
+      required Future<String?> Function(String) download,
+      VoiceGate? gate})
       : _renew = renew,
         _player = player,
         _download = download,
+        _gate = gate ?? VoiceGate(),
         super(const ChatMediaAccessState());
   final Future<ChatMediaAccess> Function() _renew;
   final PreviewPlayer _player;
   final Future<String?> Function(String) _download;
+
+  /// Closes the live room's microphone while playing (F-020).
+  final VoiceGate _gate;
+  VoiceToken? _sound;
 
   Future<void> renew() => _open();
   Future<void> play() => _open(play: true);
@@ -83,7 +90,7 @@ class ChatMediaAccessController extends StateNotifier<ChatMediaAccessState> {
           phase:
               play ? ChatMediaAccessPhase.playing : ChatMediaAccessPhase.ready,
           access: access);
-      if (play) await _player.playUrlToCompletion(access.url);
+      if (play) await _playWithSound(access.url);
       final saved = download ? await _download(access.url) : null;
       if (!mounted) return;
       state = ChatMediaAccessState(
@@ -111,9 +118,28 @@ class ChatMediaAccessController extends StateNotifier<ChatMediaAccessState> {
     }
   }
 
+  /// Plays once the room's microphone is confirmed closed, and gives the
+  /// sound back however playing ends, including [stop] while loading.
+  Future<void> _playWithSound(String url) async {
+    final token = await _gate.acquire();
+    if (token == null) throw StateError('The microphone did not close');
+    if (!mounted) {
+      token.release();
+      return;
+    }
+    _sound = token;
+    try {
+      await _player.playUrlToCompletion(url);
+    } finally {
+      token.release();
+      if (identical(_sound, token)) _sound = null;
+    }
+  }
+
   @override
   void dispose() {
     unawaited(_player.dispose());
+    _sound?.release();
     super.dispose();
   }
 }
@@ -123,6 +149,7 @@ final chatMediaAccessControllerProvider = StateNotifierProvider.autoDispose
         (ref, messageId) {
   return ChatMediaAccessController(
     player: JustAudioPreviewPlayer(),
+    gate: ref.watch(voiceGateProvider),
     renew: () async {
       final sessionId = ref.read(authControllerProvider).sessionId;
       final token =

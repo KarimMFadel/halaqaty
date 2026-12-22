@@ -15,8 +15,9 @@ const queueEventGradeSubmitted = "queue.grade_submitted"
 
 // TurnService owns selection and one-displayed-reciting-entry transitions.
 type TurnService struct {
-	repo  *Repository
-	audit GradeCorrectionAuditSink
+	repo        *Repository
+	audit       GradeCorrectionAuditSink
+	optOutAudit OptOutAuditSink
 }
 
 // NewTurnService constructs a turn service that does not audit corrections;
@@ -30,7 +31,13 @@ func NewTurnServiceWithAudit(repo *Repository, audit GradeCorrectionAuditSink) *
 	if audit == nil {
 		audit = noopGradeCorrectionAuditSink{}
 	}
-	return &TurnService{repo: repo, audit: audit}
+	// Starting a recitation declines a pending opt-out request, which the
+	// production sink audits like a manager's decision.
+	optOutAudit, ok := audit.(OptOutAuditSink)
+	if !ok {
+		optOutAudit = noopOptOutAuditSink{}
+	}
+	return &TurnService{repo: repo, audit: audit, optOutAudit: optOutAudit}
 }
 
 // Advance selects the next waiting entry without starting it.
@@ -87,8 +94,9 @@ func (s *TurnService) Advance(ctx context.Context, roundID string, expectedVersi
 // Start transitions only the currently selected waiting entry to the displayed
 // reciting state. expectedEntryVersion is the entry's own optimistic-lock
 // version (EntryStatusRequest.expected_entry_version in the contract); it does
-// not change participant audio permission.
-func (s *TurnService) Start(ctx context.Context, entryID string, expectedEntryVersion int64) (QueueEntry, error) {
+// not change participant audio permission. A pending opt-out request is declined on
+// behalf of actorID, the manager who starts it.
+func (s *TurnService) Start(ctx context.Context, entryID string, expectedEntryVersion int64, actorID string) (QueueEntry, error) {
 	if err := ValidateExpectedVersion(expectedEntryVersion); err != nil {
 		return QueueEntry{}, err
 	}
@@ -125,6 +133,9 @@ func (s *TurnService) Start(ctx context.Context, entryID string, expectedEntryVe
 		}
 		if entry.Status != EntryStatusWaiting {
 			return &QueueError{Code: QueueErrorCodeInvalidTransition, Message: "only the selected waiting entry can start"}
+		}
+		if err := tx.declinePendingOptOut(ctx, round, entry, actorID, s.optOutAudit); err != nil {
+			return err
 		}
 		started, err = tx.TransitionEntry(ctx, entry.ID, EntryStatusWaiting, entry.Version, EntryStatusReciting, nil, nil, nil)
 		if err != nil {

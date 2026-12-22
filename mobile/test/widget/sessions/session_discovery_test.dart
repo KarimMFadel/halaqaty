@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'dart:async';
 
 import 'package:dio/dio.dart';
@@ -17,6 +18,7 @@ import 'package:halaqaty_mobile/features/sessions/presentation/session_room_scre
 
 import '../../helpers/fake_excuse_server.dart';
 import '../../helpers/stub_auth_notifier.dart';
+import '../../helpers/fake_room_chat.dart';
 
 void main() {
   test('session-card discovery reuses the canonical circle sessions path',
@@ -210,7 +212,8 @@ void main() {
       await tester.tap(find.text('Join'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Connected. You can listen now.'), findsOneWidget);
+      expect(find.bySemanticsLabel('Connected. You can listen now.'),
+          findsOneWidget);
     });
 
     testWidgets('manager sees create and starts a scheduled session from it',
@@ -520,6 +523,7 @@ Future<void> _pumpDetail(
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
+        ...fakeRoomChatOverrides(),
         circleDetailProvider('circle-1').overrideWith(
           (_) => Future.value(_circle(isArchived: archived)),
         ),
@@ -667,6 +671,11 @@ SessionConnection _connection() => SessionConnection(
     );
 
 class _NoopMediaSession implements MediaSession {
+  @override
+  ValueListenable<int> get participantChanges => ValueNotifier(0);
+
+  @override
+  bool get wasRemoved => false;
   @override
   final ValueNotifier<bool> microphoneEnabled = ValueNotifier(false);
 

@@ -72,7 +72,6 @@ class _Wave0ProfileController extends StateNotifier<ProfileState>
         bio: null,
         country: 'EG',
         preferredLanguage: 'ar',
-        avatarUrl: null,
         phone: null,
         createdAt: DateTime.utc(2026, 1, 1),
       ),

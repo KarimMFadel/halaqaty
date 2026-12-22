@@ -78,8 +78,8 @@ class _IntegrationProfileNotifier extends StateNotifier<ProfileState>
         bio: 'Old bio',
         country: 'EG',
         preferredLanguage: 'ar',
-        avatarUrl: '',
         phone: '',
+        birthYear: 2001,
         createdAt: DateTime.parse('2026-01-01T00:00:00Z'),
       ),
     );
@@ -98,8 +98,8 @@ class _IntegrationProfileNotifier extends StateNotifier<ProfileState>
         bio: request.bio,
         country: request.country,
         preferredLanguage: request.preferredLanguage ?? 'ar',
-        avatarUrl: request.avatarUrl,
         phone: request.phone,
+        birthYear: request.birthYear,
         createdAt: DateTime.parse('2026-01-01T00:00:00Z'),
       ),
     );
@@ -173,5 +173,6 @@ void main() {
     expect(profileNotifier.lastRequest?.fullName, 'Ahmad Kareem');
     expect(profileNotifier.lastRequest?.country, 'SA');
     expect(profileNotifier.lastRequest?.bio, 'Updated bio');
+    expect(profileNotifier.lastRequest?.birthYear, 2001);
   });
 }

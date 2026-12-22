@@ -1,6 +1,6 @@
 # ADR-037: Birth Year in the Profile
 
-**Status:** Proposed. Karim decided the product rule on 2026-12-22 (OQ-069). The backend part is built (migration `000033`, F-001 T150); the app part is not. Karim accepts or changes decision 3.
+**Status:** Proposed. Karim decided the product rule on 2026-12-22 (OQ-069). The backend part (migration `000033`) and the app part (year of birth in the profile form, gentle message under 13) are built (F-001 T150, 2026-12-22). Karim accepts or changes decision 3.
 **Date:** 2026-12-22
 **Decider:** Karim (product owner)
 
@@ -19,7 +19,7 @@ Halaqaty is for people aged 13 and over for now (OQ-069, SP-010 in `docs/enginee
 
 ## Consequences
 
-- **App not yet updated.** Until the app sends `birth_year`, a new sign-up fails its first completion with a `birth_year` field error. Existing accounts can still edit other fields. Release the app part (F-001 T150) with this backend.
+- **App.** The profile form asks the year (four digits, Arabic digits accepted) and sends it with every save; under 13 it shows the gentle message and the save stays refused. Release the app and this backend together.
 - **Refused child.** The refusal stores nothing, but the account created at registration (Firebase identity, email) stays, incomplete. The app shows the message; removing such accounts is not decided.
 - **Changing to a year under 13.** A completed account that changes its year to one under 13 is refused and keeps working with its stored year.
 - **Rollout.** The column is additive and nullable, so the previous backend still runs on the new schema. The down migration drops the column and the stored years.

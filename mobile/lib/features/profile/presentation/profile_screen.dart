@@ -3,10 +3,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:halaqaty_mobile/app/app_locale_controller.dart';
 import 'package:halaqaty_mobile/core/design/halaqaty_components.dart';
+import 'package:halaqaty_mobile/core/person_initial.dart';
 import 'package:halaqaty_mobile/features/auth/presentation/auth_screens.dart';
 import 'package:halaqaty_mobile/features/profile/application/profile_controller.dart';
 import 'package:halaqaty_mobile/features/profile/data/profile_api_client.dart';
 import 'package:halaqaty_mobile/features/profile/presentation/account_closure_screen.dart';
+import 'package:halaqaty_mobile/features/profile/presentation/birth_year_field.dart';
 import 'package:halaqaty_mobile/features/profile/presentation/data_sources_screen.dart';
 import 'package:halaqaty_mobile/features/progress/presentation/former_circles_screen.dart';
 import 'package:halaqaty_mobile/features/progress/presentation/progress_routes.dart';
@@ -23,7 +25,9 @@ enum _LanguageSave { idle, saving, saved, failed }
 ///
 /// Approved future-intended settings (appearance, privacy, support) stay
 /// visible but invoke only the shared under-implementation
-/// notice (FR-032/FR-033); avatar upload stays omitted.
+/// notice (FR-032/FR-033). The first save completes sign-up and needs the
+/// birth year (OQ-069); there is no picture, only the first letter of the
+/// name (T157).
 class ProfileScreen extends ConsumerStatefulWidget {
   const ProfileScreen({super.key, this.onSaved});
 
@@ -39,7 +43,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   final _displayNameController = TextEditingController();
   final _bioController = TextEditingController();
   final _countryController = TextEditingController();
-  final _avatarUrlController = TextEditingController();
+  final _birthYearController = TextEditingController();
   final _phoneController = TextEditingController();
 
   String _timezone = 'UTC';
@@ -61,7 +65,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     _displayNameController.dispose();
     _bioController.dispose();
     _countryController.dispose();
-    _avatarUrlController.dispose();
+    _birthYearController.dispose();
     _phoneController.dispose();
     super.dispose();
   }
@@ -113,8 +117,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                               key: const Key('profileIdentitySummary'),
                               margin: EdgeInsets.zero,
                               child: ListTile(
-                                leading: const HalaqatyBadge.icon(
-                                    Icons.person_outline),
+                                leading: PersonInitial(profile.displayName),
                                 title: Text(
                                   profile.fullName?.trim().isNotEmpty == true
                                       ? profile.fullName!.trim()
@@ -253,16 +256,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                             },
                           ),
                           const SizedBox(height: 16),
-                          TextFormField(
-                            key: const Key('profileAvatarUrlField'),
-                            controller: _avatarUrlController,
-                            keyboardType: TextInputType.url,
-                            textInputAction: TextInputAction.next,
-                            decoration: InputDecoration(
-                              labelText: isRtl ? 'رابط الصورة' : 'Avatar URL',
-                              hintText: isRtl ? 'اختياري' : 'Optional',
-                              errorText: state.fieldErrors['avatar_url'],
-                            ),
+                          BirthYearField(
+                            key: const Key('profileBirthYearField'),
+                            controller: _birthYearController,
+                            errorText: state.fieldErrors['birth_year'],
                           ),
                           const SizedBox(height: 16),
                           TextFormField(
@@ -360,6 +357,14 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                   )
                                 : Text(isRtl ? 'حفظ' : 'Save'),
                           ),
+                          if (state.isBelowMinimumAge) ...[
+                            const SizedBox(height: 12),
+                            _MinimumAgeNotice(
+                              message: isRtl
+                                  ? 'حلقاتي حاليًا لمن عمره 13 سنة فأكثر'
+                                  : 'Halaqaty is for people aged 13 and over for now',
+                            ),
+                          ],
                           if (_saveSucceeded) ...[
                             const SizedBox(height: 12),
                             _SaveSuccessBanner(
@@ -429,7 +434,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     _displayNameController.text = profile.displayName;
     _bioController.text = profile.bio ?? '';
     _countryController.text = profile.country ?? '';
-    _avatarUrlController.text = profile.avatarUrl ?? '';
+    _birthYearController.text = profile.birthYear?.toString() ?? '';
     _phoneController.text = profile.phone ?? '';
     _timezone = profile.timezone;
     _selectedLanguage = profile.preferredLanguage;
@@ -495,8 +500,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 country: _countryController.text.trim().toUpperCase(),
                 preferredLanguage: _selectedLanguage,
                 timezone: _timezone,
-                avatarUrl: _avatarUrlController.text.trim(),
                 phone: _phoneController.text.trim(),
+                birthYear: int.parse(_birthYearController.text),
               ),
             );
 
@@ -588,6 +593,46 @@ class _SaveSuccessBanner extends StatelessWidget {
                     .textTheme
                     .bodyMedium
                     ?.copyWith(color: scheme.onSecondaryContainer),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The gentle refusal under 13 (OQ-069): neutral colors, not an error, and
+/// announced once. The save stays refused, so sign-up does not complete.
+class _MinimumAgeNotice extends StatelessWidget {
+  const _MinimumAgeNotice({required this.message});
+
+  final String message;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Semantics(
+      container: true,
+      liveRegion: true,
+      child: Container(
+        key: const Key('profileMinimumAgeNotice'),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        decoration: BoxDecoration(
+          color: scheme.surfaceContainerHighest,
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Row(
+          children: [
+            Icon(Icons.info_outline, color: scheme.onSurfaceVariant),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                message,
+                style: Theme.of(context)
+                    .textTheme
+                    .bodyMedium
+                    ?.copyWith(color: scheme.onSurface),
               ),
             ),
           ],

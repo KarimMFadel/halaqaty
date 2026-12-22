@@ -867,8 +867,8 @@ class _CaptureProfile extends StateNotifier<ProfileState>
         bio: ar ? 'طالب علم' : 'Seeker of knowledge',
         country: 'EG',
         preferredLanguage: _language,
-        avatarUrl: null,
         phone: null,
+        birthYear: 2001,
         createdAt: DateTime.utc(2026, 1, 1),
       ),
     );

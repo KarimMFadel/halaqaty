@@ -318,8 +318,8 @@ void main() {
     // ── Scenario 3 + FR-006/FR-012: the student reads the schedule with
     // their stored viewer timezone while the planning zone is preserved,
     // and every student mutation is denied. ──────────────────────────────
-    // A fresh profile must complete full_name/country on its first update;
-    // the timezone rides along with that first completion.
+    // A fresh profile must complete full_name/country/birth_year on its
+    // first update (OQ-069); the timezone rides along with that completion.
     final updatedProfile = await profiles.updateMe(
       firebaseIdToken: student.token,
       sessionId: student.sessionId,
@@ -327,6 +327,7 @@ void main() {
         fullName: 'T024 Student',
         country: 'US',
         timezone: 'America/New_York',
+        birthYear: 2000,
       ),
     );
     expect(updatedProfile.timezone, 'America/New_York');

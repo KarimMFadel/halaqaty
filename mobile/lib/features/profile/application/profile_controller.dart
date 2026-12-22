@@ -11,6 +11,7 @@ class ProfileState {
     this.isSaving = false,
     this.errorMessage,
     this.fieldErrors = const {},
+    this.isBelowMinimumAge = false,
   });
 
   final ProfileUser? profile;
@@ -19,12 +20,16 @@ class ProfileState {
   final String? errorMessage;
   final Map<String, String> fieldErrors;
 
+  /// The last save was refused because the person is under 13 (OQ-069).
+  final bool isBelowMinimumAge;
+
   ProfileState copyWith({
     ProfileUser? profile,
     bool? isLoading,
     bool? isSaving,
     String? errorMessage,
     Map<String, String>? fieldErrors,
+    bool? isBelowMinimumAge,
     bool clearErrorMessage = false,
     bool clearFieldErrors = false,
   }) {
@@ -36,9 +41,13 @@ class ProfileState {
           clearErrorMessage ? null : (errorMessage ?? this.errorMessage),
       fieldErrors:
           clearFieldErrors ? const {} : (fieldErrors ?? this.fieldErrors),
+      isBelowMinimumAge: isBelowMinimumAge ?? this.isBelowMinimumAge,
     );
   }
 }
+
+/// The server's refusal of a birth year under 13 (OQ-069, ADR-037).
+const belowMinimumAgeCode = 'ERR_BELOW_MINIMUM_AGE';
 
 typedef ReadAuthState = AuthState Function();
 typedef Logout = Future<void> Function();
@@ -110,6 +119,7 @@ class ProfileController extends StateNotifier<ProfileState> {
       isSaving: true,
       clearErrorMessage: true,
       clearFieldErrors: true,
+      isBelowMinimumAge: false,
     );
 
     try {
@@ -144,6 +154,12 @@ class ProfileController extends StateNotifier<ProfileState> {
         );
         return false;
       }
+      if (e.response?.statusCode == 422 &&
+          _extractErrorCode(e) == belowMinimumAgeCode) {
+        // The screen says it gently; nothing was stored.
+        state = state.copyWith(isSaving: false, isBelowMinimumAge: true);
+        return false;
+      }
       final fieldErrors = _extractFieldErrors(e);
       state = state.copyWith(
         isSaving: false,
@@ -170,16 +186,19 @@ class ProfileController extends StateNotifier<ProfileState> {
     return _ProfileCredentials(token: token, sessionId: sessionId);
   }
 
-  String? _extractErrorMessage(DioException e) {
+  String? _extractErrorMessage(DioException e) =>
+      _errorBody(e)?['message'] as String?;
+
+  String? _extractErrorCode(DioException e) =>
+      _errorBody(e)?['code'] as String?;
+
+  Map<String, dynamic>? _errorBody(DioException e) {
     final data = e.response?.data;
     if (data is! Map<String, dynamic>) {
       return null;
     }
     final error = data['error'];
-    if (error is! Map<String, dynamic>) {
-      return null;
-    }
-    return error['message'] as String?;
+    return error is Map<String, dynamic> ? error : null;
   }
 
   Map<String, String> _extractFieldErrors(DioException e) {

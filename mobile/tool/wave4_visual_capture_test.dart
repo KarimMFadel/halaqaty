@@ -421,8 +421,8 @@ class _StubProfile extends StateNotifier<ProfileState>
         bio: ar ? 'طالب علم' : 'Seeker of knowledge',
         country: 'EG',
         preferredLanguage: _language,
-        avatarUrl: null,
         phone: null,
+        birthYear: 2001,
         createdAt: DateTime.parse('2026-01-01T00:00:00Z'),
       ),
     );

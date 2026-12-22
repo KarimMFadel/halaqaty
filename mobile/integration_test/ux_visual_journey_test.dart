@@ -87,7 +87,6 @@ class _VisualProfileController extends StateNotifier<ProfileState>
         bio: null,
         country: 'EG',
         preferredLanguage: language,
-        avatarUrl: null,
         phone: null,
         createdAt: DateTime.utc(2026, 1, 1),
       ),

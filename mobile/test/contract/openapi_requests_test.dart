@@ -134,8 +134,8 @@ _Requests _accountRequests(RecordingDio dio) {
             country: 'EG',
             preferredLanguage: 'en',
             timezone: 'Africa/Cairo',
-            avatarUrl: 'https://media.example/a.png',
-            phone: '+201000000000')),
+            phone: '+201000000000',
+            birthYear: 2001)),
     for (final kind in AccountClosureKind.values)
       () => profile.closeAccount(kind,
           firebaseIdToken: _token,

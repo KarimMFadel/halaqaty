@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:halaqaty_mobile/app/app_locale_controller.dart';
 import 'package:halaqaty_mobile/core/design/halaqaty_components.dart';
+import 'package:halaqaty_mobile/core/person_initial.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 import 'package:halaqaty_mobile/features/profile/application/profile_controller.dart';
 import 'package:halaqaty_mobile/features/profile/data/profile_api_client.dart';
@@ -22,11 +23,19 @@ class _StubProfileNotifier extends StateNotifier<ProfileState>
     this.loadErrorMessage,
     this.hangLoad = false,
     this.saveErrorMessage,
+    this.belowMinimumAge = false,
+    this.birthYear = 2001,
     String preferredLanguage = 'ar',
     String timezone = 'UTC',
   })  : _preferredLanguage = preferredLanguage,
         _timezone = timezone,
         super(const ProfileState());
+
+  /// When true, [updateProfile] is refused as under 13 (T150).
+  final bool belowMinimumAge;
+
+  /// The stored birth year; null for a profile that never completed.
+  final int? birthYear;
 
   final Map<String, String> serverFieldErrors;
 
@@ -59,7 +68,7 @@ class _StubProfileNotifier extends StateNotifier<ProfileState>
       return;
     }
     state = ProfileState(
-      profile: _profile(_preferredLanguage, _timezone),
+      profile: _profile(_preferredLanguage, _timezone, birthYear),
     );
   }
 
@@ -73,6 +82,10 @@ class _StubProfileNotifier extends StateNotifier<ProfileState>
         errorMessage: 'validation failed',
         fieldErrors: serverFieldErrors,
       );
+      return false;
+    }
+    if (belowMinimumAge) {
+      state = state.copyWith(isSaving: false, isBelowMinimumAge: true);
       return false;
     }
     final saveError = saveErrorMessage;
@@ -90,7 +103,7 @@ class _StubProfileNotifier extends StateNotifier<ProfileState>
         country: request.country,
         preferredLanguage: request.preferredLanguage ?? 'ar',
         timezone: request.timezone ?? 'UTC',
-        avatarUrl: request.avatarUrl,
+        birthYear: request.birthYear,
         phone: request.phone,
         createdAt: DateTime.parse('2026-01-01T00:00:00Z'),
       ),
@@ -98,7 +111,8 @@ class _StubProfileNotifier extends StateNotifier<ProfileState>
     return true;
   }
 
-  static ProfileUser _profile(String preferredLanguage, String timezone) =>
+  static ProfileUser _profile(
+          String preferredLanguage, String timezone, int? birthYear) =>
       ProfileUser(
         id: 'user-1',
         firebaseUid: 'firebase-1',
@@ -108,7 +122,7 @@ class _StubProfileNotifier extends StateNotifier<ProfileState>
         country: 'EG',
         preferredLanguage: preferredLanguage,
         timezone: timezone,
-        avatarUrl: null,
+        birthYear: birthYear,
         phone: null,
         createdAt: DateTime.parse('2026-01-01T00:00:00Z'),
       );
@@ -240,7 +254,6 @@ void main() {
 
       for (final key in [
         const Key('profileBioField'),
-        const Key('profileAvatarUrlField'),
         const Key('profilePhoneField'),
       ]) {
         final decorator = tester.widget<InputDecorator>(
@@ -423,6 +436,136 @@ void main() {
     });
   });
 
+  group('birth year (T150)', () {
+    Finder birthYear() => find.byKey(const Key('profileBirthYearField'));
+
+    Future<void> save(WidgetTester tester) async {
+      await tester.ensureVisible(find.byKey(const Key('profileSaveButton')));
+      await tester.tap(find.byKey(const Key('profileSaveButton')));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('is seeded from the profile and saved with it', (tester) async {
+      final stub = _StubProfileNotifier(birthYear: 1998);
+      await tester.pumpWidget(_buildScreen(stub));
+      await tester.pump();
+
+      final field = _field(tester, const Key('profileBirthYearField'));
+      expect(field.controller?.text, '1998');
+      expect(field.keyboardType, TextInputType.number);
+      await save(tester);
+
+      expect(stub.lastRequest?.birthYear, 1998);
+      expect(stub.lastRequest?.toJson().containsKey('avatar_url'), isFalse);
+    });
+
+    testWidgets('a profile that never completed must give a year',
+        (tester) async {
+      final stub = _StubProfileNotifier(birthYear: null);
+      await tester.pumpWidget(_buildScreen(stub));
+      await tester.pump();
+
+      await save(tester);
+
+      expect(find.text('Year of birth is required'), findsOneWidget);
+      expect(stub.updateCalled, isFalse);
+
+      await tester.enterText(birthYear(), '1899');
+      await save(tester);
+
+      expect(find.text('Enter a year from 1900 to ${DateTime.now().year}'),
+          findsOneWidget);
+      expect(stub.updateCalled, isFalse);
+    });
+
+    testWidgets('a year typed in Arabic digits is saved', (tester) async {
+      final stub = _StubProfileNotifier(birthYear: null);
+      await tester.pumpWidget(_buildLocalizedScreen(stub));
+      await tester.pump();
+
+      expect(find.text('سنة الميلاد'), findsOneWidget);
+      await tester.enterText(birthYear(), '٢٠٠٥');
+      await save(tester);
+
+      expect(stub.lastRequest?.birthYear, 2005);
+    });
+
+    testWidgets('a server field error shows on the field', (tester) async {
+      const message = 'birth_year must be a year from 1900 to the current year';
+      final stub = _StubProfileNotifier(
+        serverFieldErrors: const {'birth_year': message},
+      );
+      await tester.pumpWidget(_buildScreen(stub));
+      await tester.pump();
+
+      await save(tester);
+
+      expect(find.text(message), findsOneWidget);
+    });
+
+    for (final (direction, message) in [
+      (TextDirection.ltr, 'Halaqaty is for people aged 13 and over for now'),
+      (TextDirection.rtl, 'حلقاتي حاليًا لمن عمره 13 سنة فأكثر'),
+    ]) {
+      testWidgets(
+          'under 13 shows the gentle message and does not continue '
+          '(${direction.name})', (tester) async {
+        var saved = false;
+        final stub = _StubProfileNotifier(belowMinimumAge: true);
+        await tester.pumpWidget(ProviderScope(
+          overrides: [
+            profileControllerProvider.overrideWith((_) => stub),
+            authControllerProvider.overrideWith((_) => StubAuthNotifier(
+                    initialState: const AuthState(
+                  status: AuthStatus.authenticated,
+                  sessionId: 'session-1',
+                ))),
+          ],
+          child: HalaqatyTestApp(
+            builder: (context, child) =>
+                Directionality(textDirection: direction, child: child!),
+            home: ProfileScreen(onSaved: () => saved = true),
+          ),
+        ));
+        await tester.pump();
+
+        await tester.enterText(birthYear(), '${DateTime.now().year - 10}');
+        await save(tester);
+
+        final notice = find.byKey(const Key('profileMinimumAgeNotice'));
+        expect(notice, findsOneWidget);
+        expect(find.descendant(of: notice, matching: find.text(message)),
+            findsOneWidget);
+        expect(
+          find.ancestor(
+            of: find.text(message),
+            matching: find.byWidgetPredicate((widget) =>
+                widget is Semantics && widget.properties.liveRegion == true),
+          ),
+          findsOneWidget,
+        );
+        expect(find.byKey(const Key('profileSaveSuccess')), findsNothing);
+        expect(saved, isFalse);
+      });
+    }
+  });
+
+  group('first letter instead of a picture (T157)', () {
+    testWidgets('the summary shows the first letter of the display name',
+        (tester) async {
+      await tester.pumpWidget(_buildScreen(_StubProfileNotifier()));
+      await tester.pump();
+
+      final initial = find.descendant(
+        of: find.byKey(const Key('profileIdentitySummary')),
+        matching: find.byType(PersonInitial),
+      );
+      expect(initial, findsOneWidget);
+      expect(find.descendant(of: initial, matching: find.text('A')),
+          findsOneWidget);
+    });
+  });
+
   group('ProfileScreen — US5 structure and states', () {
     testWidgets(
         'groups existing fields under profile, preferences, and '
@@ -445,7 +588,7 @@ void main() {
         const Key('profileBioField'),
         const Key('profileCountryField'),
         const Key('profileLanguageDropdown'),
-        const Key('profileAvatarUrlField'),
+        const Key('profileBirthYearField'),
         const Key('profilePhoneField'),
         const Key('profileSaveButton'),
         const Key('logoutButton'),
@@ -630,7 +773,7 @@ void main() {
         TextInputAction.next,
       );
       expect(
-        _field(tester, const Key('profileAvatarUrlField')).textInputAction,
+        _field(tester, const Key('profileBirthYearField')).textInputAction,
         TextInputAction.next,
       );
       expect(
@@ -736,6 +879,7 @@ void main() {
       await tester.pump();
 
       expect(find.text('Change photo'), findsNothing);
+      expect(find.byKey(const Key('profileAvatarUrlField')), findsNothing);
       expect(find.text('تغيير الصورة'), findsNothing);
       final label = find.descendant(
           of: find.byKey(const Key('deleteAccountTile')),

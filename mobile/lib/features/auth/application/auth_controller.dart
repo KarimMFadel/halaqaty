@@ -556,7 +556,6 @@ class AuthController extends StateNotifier<AuthState> {
         displayName: user.displayName,
         bio: user.bio,
         country: user.country,
-        avatarUrl: user.avatarUrl,
         preferredLanguage: user.preferredLanguage,
         timezone: timezone,
         createdAt: user.createdAt,

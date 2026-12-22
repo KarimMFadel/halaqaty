@@ -11,7 +11,6 @@ class BackendUser {
     this.displayName,
     this.bio,
     this.country,
-    this.avatarUrl,
     required this.preferredLanguage,
     this.timezone = 'UTC',
     required this.createdAt,
@@ -23,7 +22,6 @@ class BackendUser {
   final String? displayName;
   final String? bio;
   final String? country;
-  final String? avatarUrl;
   final String preferredLanguage;
 
   /// The stored IANA timezone (F-006 additive `/auth/me` field); old payloads
@@ -38,7 +36,6 @@ class BackendUser {
         displayName: json['display_name'] as String?,
         bio: json['bio'] as String?,
         country: json['country'] as String?,
-        avatarUrl: json['avatar_url'] as String?,
         preferredLanguage: json['preferred_language'] as String,
         timezone: json['timezone'] as String? ?? 'UTC',
         createdAt: DateTime.parse(json['created_at'] as String),

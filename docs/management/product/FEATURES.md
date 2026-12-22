@@ -147,7 +147,7 @@ retention review task T078 remains open in the [F-002 task record](../../../spec
 - The selected role is bound to the invitation and cannot be changed during acceptance
 - Invite code can be regenerated (old code invalidated) by teacher
 - A user can be in up to **10 circles** (approved 2026-12-20, built in F-002 T093)
-- Every member can leave a circle; the owner first transfers the circle to a teacher or supervisor of that circle who accepts, or archives it, and leaving never moves ownership; history is kept (OQ-067, OQ-006; leaving built in F-002 T095, the transfer not built yet)
+- Every member can leave a circle; the owner first transfers the circle to a teacher or supervisor of that circle who accepts, or archives it, and leaving never moves ownership; history is kept (OQ-067, OQ-006; built in F-002 T095; the app offers the transfer in the account-closure screens)
 - Teacher or supervisor can assign the Supervisor role to another circle member at any time (before session, during session, after session)
 - A teacher or another supervisor can revoke the Supervisor role at any time
 - Circle privacy: **Public** (discoverable in explore/search) vs **Private** (invite-only)

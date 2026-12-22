@@ -73,6 +73,7 @@ All error paths, including request timeouts, use the JSON envelope above.
 | `ERR_CONFLICT` | 409 | Resource already exists (e.g. duplicate email from a different Firebase UID) |
 | `ERR_CIRCLE_SESSION_ACTIVE` | 409 | The circle cannot be archived while it has an active session |
 | `ERR_CIRCLE_OWNER_LEAVE` | 409 | The circle's owner cannot leave until the circle is transferred to someone who accepts, or archived (OQ-006) |
+| `ERR_CIRCLE_OWNER_PROTECTED` | 409 | Nobody can demote or remove the circle's owner; ownership moves only by an accepted transfer (OQ-006) |
 | `ERR_CIRCLE_LAST_TEACHER` | 409 | The last teacher cannot leave until another teacher accepts an invitation, or the circle is archived |
 | `ERR_VALIDATION_FAILED` | 400 | Request body or parameters failed validation; `fields` map contains per-field messages |
 | `ERR_RATE_LIMIT_EXCEEDED` | 429 | Per-IP or per-user request budget exhausted |

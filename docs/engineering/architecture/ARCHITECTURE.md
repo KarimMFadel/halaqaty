@@ -1114,7 +1114,7 @@ Invalid/unregistered tokens are removed through the authenticated device-token o
 | name | VARCHAR(100) | NOT NULL | Circle display name |
 | description | TEXT | | Circle description |
 | rules | TEXT | | Circle rules/guidelines |
-| teacher_id | UUID | FK → users.id NOT NULL | Current primary teacher reference; must point to an active teacher membership |
+| teacher_id | UUID | FK → users.id NOT NULL | The circle's one owner; an active teacher membership. Changes only by an accepted ownership transfer (OQ-006) |
 | invite_code | VARCHAR(20) | UNIQUE NOT NULL | Join code (e.g., HLQ-7X2K) |
 | max_capacity | INTEGER | DEFAULT 30 | Maximum student capacity (min 2, max 30; migration `000034` lowered larger values to 30 without removing members) |
 | is_private | BOOLEAN | DEFAULT FALSE | Whether circle requires invite to join |
@@ -1713,7 +1713,7 @@ receive warnings for their own calendar only. Current membership gates all reads
 - **Firebase token lifecycle:** Firebase ID tokens expire after 1 hour; the Flutter Firebase SDK refreshes them silently. Firebase owns refresh-token rotation and reuse detection.
 - **Backend session lifecycle:** The backend creates one opaque session per device after a verified Firebase sign-in. Every protected request includes its session ID; session activity extends the 30-day inactivity window. Current-device logout revokes only that session. A future logout-all-devices operation must revoke every session for the authenticated user. Backend sessions do not mint access or refresh tokens.
 - **Media credentials:** Generated exclusively by the Go backend through the LiveKit MVP adapter; never by the Flutter client, persisted client-side, logged, or broadcast. Authorized students receive non-admin audio-publish scope; video remains disabled. F-003 does not alter that scope.
-- **Circle role lifecycle:** Roles are stored only in `circle_members`. The creator starts as teacher. Another person becomes a teacher only after accepting a named invitation; once that teacher accepts, another manager may change the creator to supervisor. Additional teachers and supervisors are optional, and there is no distinct backup-teacher role. Demotion or removal of the current `teacher_id` reference transfers it to a remaining accepted teacher in the same transaction. Managers may change another member between student and supervisor but cannot change their own role. Any member may leave (`POST /circles/{id}/leave`, OQ-067), and the leaver's history stays. The owner (`teacher_id`) is refused until the circle is transferred to someone who accepts or archived (OQ-006); leaving never transfers ownership. See ADR-010.
+- **Circle role lifecycle:** Roles are stored only in `circle_members`. The creator starts as teacher. Another person becomes a teacher only after accepting a named invitation. Additional teachers and supervisors are optional, and there is no distinct backup-teacher role. The owner (`teacher_id`) cannot be demoted or removed (409 `ERR_CIRCLE_OWNER_PROTECTED`), and accepting a teacher invitation never changes it; ownership moves only by an accepted `circle_ownership_transfers` request (OQ-006). Managers may change another member between student and supervisor but cannot change their own role. Any member may leave (`POST /circles/{id}/leave`, OQ-067), and the leaver's history stays. The owner (`teacher_id`) is refused until the circle is transferred to someone who accepts or archived (OQ-006); leaving never transfers ownership. See ADR-010.
 
 #### Circle permission matrix
 

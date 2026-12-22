@@ -64,18 +64,25 @@ class _CircleJoinRequestsScreenState
             const Divider(height: 24),
             requests.when(
               loading: () => const HalaqatyLoading(),
-              error: (_, __) => Column(
-                children: [
-                  Text(rtl
-                      ? 'تعذر تحميل الطلبات'
-                      : 'Could not load the requests'),
-                  const SizedBox(height: 8),
-                  FilledButton(
-                    onPressed: _reload,
-                    child: Text(rtl ? 'إعادة المحاولة' : 'Retry'),
-                  ),
-                ],
-              ),
+              error: (error, _) => _noLongerStaff(error)
+                  ? Text(
+                      key: const Key('joinRequestsNotStaff'),
+                      rtl
+                          ? 'لم تعد تدير هذه الحلقة'
+                          : 'You no longer manage this circle',
+                    )
+                  : Column(
+                      children: [
+                        Text(rtl
+                            ? 'تعذر تحميل الطلبات'
+                            : 'Could not load the requests'),
+                        const SizedBox(height: 8),
+                        FilledButton(
+                          onPressed: _reload,
+                          child: Text(rtl ? 'إعادة المحاولة' : 'Retry'),
+                        ),
+                      ],
+                    ),
               data: (waiting) => waiting.isEmpty
                   ? Text(
                       key: const Key('noJoinRequests'),
@@ -195,6 +202,12 @@ class _CircleJoinRequestsScreenState
     ScaffoldMessenger.maybeOf(context)
         ?.showSnackBar(SnackBar(content: Text(text)));
   }
+}
+
+/// The person lost the role, left, or the circle is gone: retrying cannot help.
+bool _noLongerStaff(Object error) {
+  final status = error is DioException ? error.response?.statusCode : null;
+  return status == 403 || status == 404;
 }
 
 String _failureText(DioException error, bool rtl) {

@@ -23,6 +23,9 @@ enum CircleJoinFailure {
 /// approval and their request now waits ([requested]), or it [failed].
 enum CircleJoinAttempt { joined, requested, failed }
 
+/// How withdrawing a join request ended.
+enum JoinRequestWithdrawal { withdrawn, alreadyAnswered, failed }
+
 class CircleDiscoveryState {
   const CircleDiscoveryState({
     this.myCircles = const [],
@@ -135,8 +138,14 @@ class CircleDiscoveryController extends StateNotifier<CircleDiscoveryState> {
         sessionId: credentials.$2,
       );
       debugPrint('loadMyCircles: loaded ${circles.length} circles');
+      final joined = {for (final circle in circles) circle.id};
       state = state.copyWith(
         myCircles: circles,
+        // A request that was accepted is a membership now.
+        myJoinRequests: [
+          for (final request in state.myJoinRequests)
+            if (!joined.contains(request.circleId)) request,
+        ],
         isLoading: false,
         clearFailure: true,
         clearMyCirclesFailure: true,
@@ -294,28 +303,29 @@ class CircleDiscoveryController extends StateNotifier<CircleDiscoveryState> {
     }
   }
 
-  /// Withdraws the person's waiting request to join [circleId]. Returns false
-  /// when it could not be withdrawn.
-  Future<bool> cancelMyJoinRequest(String circleId) async {
+  /// Withdraws the person's waiting request to join [circleId].
+  Future<JoinRequestWithdrawal> cancelMyJoinRequest(String circleId) async {
     try {
       final credentials = await _credentials(onFailure: (_) {});
-      if (credentials == null) return false;
+      if (credentials == null) return JoinRequestWithdrawal.failed;
       await _apiClient.cancelMyJoinRequest(
         firebaseIdToken: credentials.$1,
         sessionId: credentials.$2,
         circleId: circleId,
       );
       state = state.copyWith(myJoinRequests: _withoutRequest(circleId));
-      return true;
+      return JoinRequestWithdrawal.withdrawn;
     } on FirebaseAuthException {
-      return false;
+      return JoinRequestWithdrawal.failed;
     } on DioException catch (error) {
       if (error.response?.statusCode == 401) await _logout();
-      // Already answered or withdrawn: the list is out of date.
-      if (error.response?.statusCode == 404) {
-        state = state.copyWith(myJoinRequests: _withoutRequest(circleId));
+      if (error.response?.statusCode != 404) {
+        return JoinRequestWithdrawal.failed;
       }
-      return false;
+      // Answered or withdrawn meanwhile: an accepted one is a membership now.
+      state = state.copyWith(myJoinRequests: _withoutRequest(circleId));
+      await loadMyCircles();
+      return JoinRequestWithdrawal.alreadyAnswered;
     }
   }
 
@@ -424,6 +434,10 @@ class CircleDiscoveryController extends StateNotifier<CircleDiscoveryState> {
     );
   }
 }
+
+/// Invalidate to make an open circles screen load My circles and the waiting
+/// requests again, for example after a join request was answered.
+final myCirclesRefreshProvider = Provider<Object>((ref) => Object());
 
 final circleDiscoveryControllerProvider =
     StateNotifierProvider<CircleDiscoveryController, CircleDiscoveryState>(

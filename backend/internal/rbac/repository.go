@@ -393,10 +393,14 @@ func (r *Repository) InsertCircle(ctx context.Context, name, ownerID, inviteCode
 	return circle, nil
 }
 
-// InsertMember adds one membership; existing memberships keep their role.
+// InsertMember adds one membership; existing memberships keep their role. It
+// also ends the person's waiting join request for the circle (ADR-039).
 func (r *Repository) InsertMember(ctx context.Context, circleID, userID, role string) error {
 	if _, err := r.q.Exec(ctx, insertCircleMemberQuery, circleID, userID, role); err != nil {
 		return fmt.Errorf("insert circle member: %w", err)
+	}
+	if _, err := r.q.Exec(ctx, endMemberJoinRequestQuery, circleID, userID); err != nil {
+		return fmt.Errorf("end member join request: %w", err)
 	}
 	return nil
 }

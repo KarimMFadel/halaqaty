@@ -66,6 +66,15 @@ WHERE r.requester_user_id = $1::uuid AND r.state = 'pending' AND c.is_archived =
 ORDER BY r.created_at DESC, r.id DESC
 `
 
+// endMemberJoinRequestQuery ends a person's waiting request once they are a
+// member by another way (an open join, an invitation, being added), so an old
+// request cannot add them back after they leave or are removed.
+const endMemberJoinRequestQuery = `
+UPDATE circle_join_requests
+SET state = 'cancelled', resolved_at = NOW()
+WHERE circle_id = $1::uuid AND requester_user_id = $2::uuid AND state = 'pending'
+`
+
 // cancelCircleJoinRequestsQuery ends the waiting requests of a circle that is
 // being archived. The requesters get no notice (ADR-039).
 const cancelCircleJoinRequestsQuery = `

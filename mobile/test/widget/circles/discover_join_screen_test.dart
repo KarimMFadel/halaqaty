@@ -78,6 +78,7 @@ class _StubCircleApiClient extends CircleApiClient {
   JoinRequest? requestOnJoin;
   List<JoinRequest> myRequests = const [];
   List<String> cancelledRequestCircleIds = [];
+  DioException? cancelError;
 
   @override
   Future<List<JoinRequest>> listMyJoinRequests({
@@ -93,6 +94,7 @@ class _StubCircleApiClient extends CircleApiClient {
     required String circleId,
   }) async {
     cancelledRequestCircleIds.add(circleId);
+    if (cancelError case final error?) throw error;
   }
 
   @override
@@ -1087,6 +1089,50 @@ void main() {
       await tester.pumpAndSettle();
       expect(
           find.byKey(const Key('joinCircle-circle-approval')), findsOneWidget);
+    });
+
+    testWidgets(
+        'withdrawing a request that was already accepted shows the '
+        'circle', (tester) async {
+      final apiClient = _StubCircleApiClient()
+        ..myRequests = [_waiting('circle-member', 'حلقتي')]
+        ..cancelError = DioException(
+          requestOptions: RequestOptions(path: '/mine'),
+          response: Response<Map<String, dynamic>>(
+            requestOptions: RequestOptions(path: '/mine'),
+            statusCode: 404,
+            data: const {
+              'error': {'code': 'ERR_NOT_FOUND', 'message': 'not found'},
+            },
+          ),
+        );
+      await tester.pumpWidget(
+        _buildThemed(const CircleDiscoveryScreen(), _controller(apiClient)),
+      );
+      await tester.pumpAndSettle();
+      // Accepted meanwhile: the next load of My circles has it.
+      apiClient.memberships = [_memberCircle];
+      await tester
+          .tap(find.byKey(const Key('cancelJoinRequest-circle-member')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('تمت الإجابة على هذا الطلب بالفعل'), findsOneWidget);
+      expect(
+          find.byKey(const Key('myJoinRequest-circle-member')), findsNothing);
+      expect(find.byKey(const Key('openCircle-circle-member')), findsOneWidget);
+    });
+
+    testWidgets('loading My circles drops a request that became a membership',
+        (tester) async {
+      final apiClient = _StubCircleApiClient()
+        ..myRequests = [_waiting('circle-member', 'حلقتي')];
+      final controller = _controller(apiClient);
+      await controller.loadMyJoinRequests();
+      apiClient.memberships = [_memberCircle];
+      await controller.loadMyCircles();
+
+      expect(controller.state.myJoinRequests, isEmpty);
+      controller.dispose();
     });
 
     testWidgets('an invite link to an approval circle returns with the request',

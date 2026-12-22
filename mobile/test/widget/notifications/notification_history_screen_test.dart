@@ -397,6 +397,7 @@ void main() {
     ),
     ('ownership_transfer_decided', 'ownership_transfer', '/account-closure'),
     ('circle_join_requested', 'circle', '/circles/request-9/join-requests'),
+    ('circle_join_resolved', 'circle', '/circles'),
   ]) {
     for (final staysInRoom in [false, true]) {
       testWidgets('$type opens its screen (stays in a live room: $staysInRoom)',
@@ -421,6 +422,7 @@ void main() {
             '/ownership-requests/:id',
             '/account-closure',
             '/circles/:id/join-requests',
+            '/circles',
           ])
             GoRoute(
                 path: route,

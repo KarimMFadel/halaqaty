@@ -17,9 +17,10 @@ JoinRequest _request(String id, String name) => JoinRequest(
     );
 
 class _FakeCircleApi extends CircleApiClient {
-  _FakeCircleApi({this.answerError}) : super(Dio());
+  _FakeCircleApi({this.answerError, this.listError}) : super(Dio());
 
   final DioException? answerError;
+  final DioException? listError;
   List<JoinRequest> waiting = [_request('r1', 'سارة'), _request('r2', 'Omar')];
   String joinPolicy = joinPolicyApproval;
   final answers = <(String, bool)>[];
@@ -45,8 +46,10 @@ class _FakeCircleApi extends CircleApiClient {
     required String firebaseIdToken,
     required String sessionId,
     required String circleId,
-  }) async =>
-      waiting;
+  }) async {
+    if (listError case final error?) throw error;
+    return waiting;
+  }
 
   @override
   Future<JoinRequest> answerJoinRequest({
@@ -147,6 +150,24 @@ void main() {
 
     expect(api.policies, [joinPolicyOpen]);
     expect(tester.widget<SwitchListTile>(toggle).value, isFalse);
+  });
+
+  testWidgets('someone who is no longer staff is told so, without Retry',
+      (tester) async {
+    await _pump(
+        tester,
+        _FakeCircleApi(
+          listError: DioException(
+            requestOptions: RequestOptions(path: '/join-requests'),
+            response: Response<Map<String, dynamic>>(
+              requestOptions: RequestOptions(path: '/join-requests'),
+              statusCode: 403,
+            ),
+          ),
+        ));
+
+    expect(find.byKey(const Key('joinRequestsNotStaff')), findsOneWidget);
+    expect(find.text('إعادة المحاولة'), findsNothing);
   });
 
   testWidgets('the screen reads in English', (tester) async {

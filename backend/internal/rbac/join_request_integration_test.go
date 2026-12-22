@@ -226,6 +226,31 @@ func TestJoinRequest_OpenCircleJoinsAtOnceAndKeepsPendingRequests(t *testing.T) 
 	}
 }
 
+func TestJoinRequest_JoiningAnotherWayEndsTheRequest(t *testing.T) {
+	f := newJoinFixture(t)
+	request := f.ask(f.requester)
+	open := rbac.JoinPolicyOpen
+	if _, err := f.service.UpdateCircle(context.Background(), f.supervisor, f.circle, rbac.UpdateCircleRequest{JoinPolicy: &open}); err != nil {
+		t.Fatalf("switch to open: %v", err)
+	}
+	if _, err := f.service.JoinCircle(context.Background(), f.requester, f.invite); err != nil {
+		t.Fatalf("open join: %v", err)
+	}
+	if state := f.text(`SELECT state FROM circle_join_requests WHERE id = $1::uuid`, request.ID); state != "cancelled" {
+		t.Fatalf("a member's waiting request must end, got %s", state)
+	}
+	// Removed later, the person must not come back through the old request.
+	if err := f.service.RemoveMember(context.Background(), f.owner, f.circle, f.requester); err != nil {
+		t.Fatalf("remove: %v", err)
+	}
+	if _, err := f.service.AcceptJoinRequest(context.Background(), f.supervisor, f.circle, request.ID); !errors.Is(err, rbac.ErrJoinRequestConflict) {
+		t.Fatalf("an ended request must not be accepted: %v", err)
+	}
+	if role := f.role(f.requester); role != "" {
+		t.Fatalf("the removed member came back as %q", role)
+	}
+}
+
 func TestJoinRequest_ArchiveClosureAndCancelEndRequests(t *testing.T) {
 	f := newJoinFixture(t)
 	request := f.ask(f.requester)

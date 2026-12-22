@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:halaqaty_mobile/features/attendance/presentation/excuse_routes.dart';
 import 'package:halaqaty_mobile/features/circles/application/circle_detail_controller.dart';
+import 'package:halaqaty_mobile/features/circles/application/circle_discovery_controller.dart';
 import 'package:halaqaty_mobile/features/circles/presentation/circle_join_requests_screen.dart';
 import 'package:halaqaty_mobile/features/circles/presentation/ownership_request_screen.dart';
 import 'package:halaqaty_mobile/features/notifications/domain/notification_models.dart';
@@ -28,6 +29,7 @@ bool openNotificationDestination(
   // The answer to a join request: My circles shows the circle when it was
   // accepted, and no longer shows the request either way.
   if (notification.type == 'circle_join_resolved') {
+    invalidate(myCirclesRefreshProvider);
     router.go('/circles');
     return true;
   }

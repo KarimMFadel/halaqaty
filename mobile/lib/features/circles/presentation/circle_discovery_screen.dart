@@ -26,6 +26,7 @@ class CircleDiscoveryScreen extends ConsumerStatefulWidget {
 
 class _CircleDiscoveryScreenState extends ConsumerState<CircleDiscoveryScreen> {
   bool _confirmingJoin = false;
+  final Set<String> _withdrawing = {};
   int _feedbackGeneration = 0;
 
   void _clearJoinFeedback() {
@@ -50,6 +51,7 @@ class _CircleDiscoveryScreenState extends ConsumerState<CircleDiscoveryScreen> {
   Widget build(BuildContext context) {
     final state = ref.watch(circleDiscoveryControllerProvider);
     final joinFailure = ref.watch(_publicJoinFailureProvider);
+    ref.listen(myCirclesRefreshProvider, (_, __) => _refresh());
     final rtl = Directionality.of(context) == TextDirection.rtl;
     return DefaultTabController(
       length: 2,
@@ -324,7 +326,9 @@ class _CircleDiscoveryScreenState extends ConsumerState<CircleDiscoveryScreen> {
         subtitle: Text(joinRequestWaitingLabel(rtl)),
         trailing: TextButton(
           key: Key('cancelJoinRequest-${request.circleId}'),
-          onPressed: () => _cancelRequest(request, rtl),
+          onPressed: _withdrawing.contains(request.circleId)
+              ? null
+              : () => _cancelRequest(request, rtl),
           child: Text(rtl ? 'سحب الطلب' : 'Withdraw'),
         ),
       ),
@@ -332,13 +336,22 @@ class _CircleDiscoveryScreenState extends ConsumerState<CircleDiscoveryScreen> {
   }
 
   Future<void> _cancelRequest(JoinRequest request, bool rtl) async {
-    final cancelled = await ref
+    setState(() => _withdrawing.add(request.circleId));
+    final result = await ref
         .read(circleDiscoveryControllerProvider.notifier)
         .cancelMyJoinRequest(request.circleId);
-    if (cancelled || !mounted) return;
-    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-      SnackBar(content: Text(circleMutationErrorLabel(rtl))),
-    );
+    if (!mounted) return;
+    setState(() => _withdrawing.remove(request.circleId));
+    final message = switch (result) {
+      JoinRequestWithdrawal.withdrawn => null,
+      JoinRequestWithdrawal.alreadyAnswered => rtl
+          ? 'تمت الإجابة على هذا الطلب بالفعل'
+          : 'This request was already answered',
+      JoinRequestWithdrawal.failed => circleMutationErrorLabel(rtl),
+    };
+    if (message == null) return;
+    ScaffoldMessenger.maybeOf(context)
+        ?.showSnackBar(SnackBar(content: Text(message)));
   }
 
   Widget _circleCard(

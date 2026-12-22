@@ -258,7 +258,7 @@ The `store-compliance` role owns it (brief: `.github/agents/store-compliance.age
 
 **Recommendation.** Treat F-002 T099 (join approval, ADR-039) as a release gate: build it before store submission, so a teacher can require approval in circles with younger students.
 
-**Status.** Closed 2026-12-22. F-002 T099 built join approval (ADR-039): a teacher or supervisor can switch any circle to approval, and then nobody joins from discovery or the link until a current teacher or supervisor accepts them. New circles stay open by default; the teacher chooses.
+**Status.** Closed 2026-12-22. F-002 T099 built join approval (ADR-039): a teacher or supervisor can switch any circle to approval, and then nobody joins from discovery or the link until a current teacher or supervisor accepts them. New circles stay open by default; the teacher chooses. This closes only the link risk: the app still has no way to report or block users or content, which Apple 1.2 and Google's user-generated content policy require. That gap is older than this change and is not tracked here yet.
 
 ---
 

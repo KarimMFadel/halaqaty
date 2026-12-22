@@ -157,23 +157,26 @@ func (s *Service) AcceptJoinRequest(ctx context.Context, actorID, circleID, requ
 		if request.State != JoinRequestPending || request.RequesterUserID != initial.RequesterUserID {
 			return ErrJoinRequestConflict
 		}
-		if _, isMember := memberRole(members, request.RequesterUserID); !isMember {
-			if countStudents(members) >= circleCapacity(circle) {
-				return ErrCircleFull
-			}
-			count, err := tx.CountActiveMemberships(ctx, request.RequesterUserID)
-			if err != nil {
-				return fmt.Errorf("count requester memberships: %w", err)
-			}
-			if count >= maxActiveMemberships {
-				return ErrCircleLimit
-			}
-			if err := tx.InsertMember(ctx, circleID, request.RequesterUserID, RoleStudent); err != nil {
-				return err
-			}
+		// Joining another way ends the request; one left pending is stale.
+		if _, isMember := memberRole(members, request.RequesterUserID); isMember {
+			return ErrJoinRequestConflict
 		}
+		if countStudents(members) >= circleCapacity(circle) {
+			return ErrCircleFull
+		}
+		count, err := tx.CountActiveMemberships(ctx, request.RequesterUserID)
+		if err != nil {
+			return fmt.Errorf("count requester memberships: %w", err)
+		}
+		if count >= maxActiveMemberships {
+			return ErrCircleLimit
+		}
+		// Resolve first: adding the member ends any request still waiting.
 		accepted, err = resolveJoinRequest(ctx, tx, txRequests, request, JoinRequestAccepted, actorID)
-		return err
+		if err != nil {
+			return err
+		}
+		return tx.InsertMember(ctx, circleID, request.RequesterUserID, RoleStudent)
 	})
 	if err != nil {
 		return JoinRequest{}, fmt.Errorf("accept join request: %w", err)
@@ -187,6 +190,9 @@ func (s *Service) AcceptJoinRequest(ctx context.Context, actorID, circleID, requ
 func (s *Service) DeclineJoinRequest(ctx context.Context, actorID, circleID, requestID string) (JoinRequest, error) {
 	if !isUUID(circleID) || !isUUID(requestID) {
 		return JoinRequest{}, ErrJoinRequestNotFound
+	}
+	if err := s.requireCircleStaff(ctx, circleID, actorID); err != nil {
+		return JoinRequest{}, err
 	}
 	var declined JoinRequest
 	err := s.store.WithinTransaction(ctx, func(tx Store) error {

@@ -11,20 +11,19 @@ import (
 type EventType string
 
 const (
-	EventSessionReminder      EventType = "session_reminder"
-	EventGroupMessage         EventType = "group_message"
-	EventPrivateMessage       EventType = "private_message"
-	EventGradePosted          EventType = "grade_posted"
-	EventCircleInvitation     EventType = "circle_invitation"
-	EventQueueNextSoon        EventType = "queue_next_soon"
-	EventQueueYourTurn        EventType = "queue_your_turn"
-	EventStudentJoinedSession EventType = "student_joined_session"
-	EventStudentJoinedCircle  EventType = "student_joined_circle"
-	EventCircleArchived       EventType = "circle_archived"
-	EventSessionStarted       EventType = "session_started"
-	EventSessionEnded         EventType = "session_ended"
-	EventExcuseRequested      EventType = "excuse_requested"
-	EventExcuseDecided        EventType = "excuse_decided"
+	EventSessionReminder     EventType = "session_reminder"
+	EventGroupMessage        EventType = "group_message"
+	EventPrivateMessage      EventType = "private_message"
+	EventGradePosted         EventType = "grade_posted"
+	EventCircleInvitation    EventType = "circle_invitation"
+	EventQueueNextSoon       EventType = "queue_next_soon"
+	EventQueueYourTurn       EventType = "queue_your_turn"
+	EventStudentJoinedCircle EventType = "student_joined_circle"
+	EventCircleArchived      EventType = "circle_archived"
+	EventSessionStarted      EventType = "session_started"
+	EventSessionEnded        EventType = "session_ended"
+	EventExcuseRequested     EventType = "excuse_requested"
+	EventExcuseDecided       EventType = "excuse_decided"
 
 	EventOwnershipTransferRequested EventType = "ownership_transfer_requested"
 	EventOwnershipTransferDecided   EventType = "ownership_transfer_decided"
@@ -141,7 +140,6 @@ var eventPreferences = [...]EventPreference{
 	{Type: EventCircleInvitation, DefaultEnabled: true},
 	{Type: EventQueueNextSoon, DefaultEnabled: true},
 	{Type: EventQueueYourTurn, DefaultEnabled: true},
-	{Type: EventStudentJoinedSession, Configurable: true, DefaultEnabled: true},
 	{Type: EventStudentJoinedCircle, Configurable: true, DefaultEnabled: true},
 	{Type: EventCircleArchived, Configurable: true, DefaultEnabled: true},
 	{Type: EventSessionStarted, Configurable: true, DefaultEnabled: true},

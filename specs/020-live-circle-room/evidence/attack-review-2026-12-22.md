@@ -2,12 +2,10 @@
 
 **Date:** 2026-12-22 | **Mode:** implementation | **Reviewed:** `git diff origin/main...HEAD` at `9cab56c` (F-020 plus F-001 T143)
 
-**Verdict after the fixes: NOT READY on one item, the native code.** The Kotlin and
-Swift for call detection have never compiled: Gradle cannot run on this machine, a
-Docker build failed twice for network and unknown reasons, and the iPhone needs a Mac.
-Everything else is READY WITH MINOR IMPROVEMENTS. Compiling the native code is the
-first step of the phone trial T040; the pictures (T045) and phone checks (T046, T047)
-are also open.
+**Verdict after the fixes: READY WITH MINOR IMPROVEMENTS.** The last Must fix, the
+uncompiled native code, was closed by CI: the new `mobile-build.yml` workflow compiled
+the Android and iPhone apps (`cfecf1e`, both jobs green). How calls behave on a real
+phone stays with T040; the pictures (T045) and phone checks (T046, T047) are also open.
 
 Four reviewers ran in parallel, independent of each other. Each read the code and
 documents only; nobody ran tests or used a phone. I checked every Must fix in the
@@ -31,7 +29,7 @@ The scores are from before the fixes. The QA percentage is the criteria completi
 | A grade being written was lost when the teacher looked at People or Chat | Flutter | The turn view was built only while shown | Kept built offstage, like the chat | `session_room_queue_dialog_test.dart` |
 | On a dead network, reconnecting never stopped and never offered Try again | Architect | A failed reconnect reused the old socket's age; the snapshot on every subscribe reset the count | Clear the age once a drop is handled; only a non-snapshot event resets | Two tests in `session_microphone_controller_test.dart`; both fail without the fix |
 | US4.1: nothing said "everyone hears you" while the microphone was open | QA | `microphone_control.dart` | "Everyone hears you" / «الجميع يسمعونك» under an open microphone, also read by the screen reader | `session_room_chat_entry_test.dart`, both directions |
-| The Kotlin and Swift were never compiled | QA | `tasks.md` T042 note | **Still open.** Two Docker builds failed (network, then an unshown error). T042 is reopened; compile on T040 | — |
+| The Kotlin and Swift were never compiled | QA | `tasks.md` T042 note | Local and Docker builds failed for environment reasons; CI now compiles both apps (`mobile-build.yml`, `cfecf1e`) | `android` and `ios` CI jobs |
 
 Also fixed, from Should improve and Nice to have: the chat body removes its presence
 listener; an opt-out replay without a receipt answers a conflict instead of crashing;
@@ -80,5 +78,6 @@ Play web deletion page) and SP-008 (privacy policy and data forms) stay open.
 | Linux integration (`queue_late_join_opt_out_test`, `teacher_round_journey_test`) | Skipped: real-server accounts not set up |
 | Android build on this machine | Not run: Gradle cannot open a loopback connection here |
 | Android build in Docker | Failed twice: a dependency download, then after 24 minutes with the cause not in the log |
-| iPhone build | Not run: needs a Mac |
+| Android and iPhone builds in CI (`mobile-build.yml`) | Pass |
+| iPhone build on this machine | Not possible: needs a Mac |
 | Pictures (T045), screen reader (T046), phones (T047, T040) | Not run |

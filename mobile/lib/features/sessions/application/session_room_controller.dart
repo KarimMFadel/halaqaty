@@ -26,6 +26,9 @@ enum MicrophoneNotice {
   openFailed,
   permissionDenied,
   permissionPermanentlyDenied,
+
+  /// A voice message is recording or playing; it opens again after (FR-017).
+  voiceMessage,
 }
 
 class SessionRoomState {
@@ -43,6 +46,7 @@ class SessionRoomState {
       this.isAudioLive = false,
       this.isMicrophoneOn = false,
       this.isMicrophonePending = false,
+      this.isVoiceBusy = false,
       this.microphoneNotice,
       this.speakRequest,
       this.askedToSpeakUserIds = const {},
@@ -64,6 +68,9 @@ class SessionRoomState {
   final bool isAudioLive;
   final bool isMicrophoneOn;
   final bool isMicrophonePending;
+
+  /// A voice message holds the sound, so the microphone cannot open.
+  final bool isVoiceBusy;
   final MicrophoneNotice? microphoneNotice;
 
   /// The manager request currently shown to this person.
@@ -103,6 +110,7 @@ class SessionRoomState {
           bool? isAudioLive,
           bool? isMicrophoneOn,
           bool? isMicrophonePending,
+          bool? isVoiceBusy,
           MicrophoneNotice? microphoneNotice,
           bool clearMicrophoneNotice = false,
           SpeakRequestedEvent? speakRequest,
@@ -126,6 +134,7 @@ class SessionRoomState {
         isAudioLive: isAudioLive ?? this.isAudioLive,
         isMicrophoneOn: isMicrophoneOn ?? this.isMicrophoneOn,
         isMicrophonePending: isMicrophonePending ?? this.isMicrophonePending,
+        isVoiceBusy: isVoiceBusy ?? this.isVoiceBusy,
         microphoneNotice: clearMicrophoneNotice
             ? null
             : (microphoneNotice ?? this.microphoneNotice),
@@ -469,6 +478,7 @@ class SessionRoomController extends StateNotifier<SessionRoomState> {
     if (!state.isAudioLive ||
         state.isMicrophoneOn ||
         state.isMicrophonePending ||
+        state.isVoiceBusy ||
         state.status == SessionRoomStatus.loading) {
       return;
     }
@@ -536,6 +546,30 @@ class SessionRoomController extends StateNotifier<SessionRoomState> {
     state = state.copyWith(
         isMicrophonePending: false,
         isMicrophoneOn: _mediaSession.microphoneEnabled.value);
+  }
+
+  /// Closes the microphone for a voice message and says why. Returns whether
+  /// it is confirmed closed; a microphone that cannot close disconnects the
+  /// audio instead, which also counts (FR-017).
+  Future<bool> closeMicrophoneForVoice() async {
+    if (!mounted) return true;
+    await closeMicrophone();
+    if (!mounted) return true;
+    if (state.isVoiceBusy) {
+      state = state.copyWith(microphoneNotice: MicrophoneNotice.voiceMessage);
+    }
+    return !isMicrophoneActive;
+  }
+
+  /// Follows the voice-message gate: while it is busy the microphone cannot
+  /// open, and the notice says why.
+  void setVoiceBusy(bool busy) {
+    if (!mounted || busy == state.isVoiceBusy) return;
+    final showsVoice = state.microphoneNotice == MicrophoneNotice.voiceMessage;
+    state = busy
+        ? state.copyWith(
+            isVoiceBusy: true, microphoneNotice: MicrophoneNotice.voiceMessage)
+        : state.copyWith(isVoiceBusy: false, clearMicrophoneNotice: showsVoice);
   }
 
   Future<void> openMicrophoneSettings() async {

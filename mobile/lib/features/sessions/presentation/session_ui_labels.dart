@@ -149,6 +149,10 @@ class SessionUiLabels {
                 'ما زال بإمكانك الاستماع.'
             : 'Microphone access is blocked. Allow it in your phone settings '
                 'to speak. You can still listen.',
+        MicrophoneNotice.voiceMessage => rtl
+            ? 'الميكروفون مقفول أثناء الرسالة الصوتية. تقدر تفتحه بعدها.'
+            : 'Your microphone is off during the voice message. You can '
+                'turn it on after.',
       };
 
   static String speakRequest(CircleRole role, bool rtl,

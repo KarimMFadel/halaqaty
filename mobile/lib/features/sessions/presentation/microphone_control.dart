@@ -38,8 +38,10 @@ class MicrophoneControl extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isOn = state.isMicrophoneOn;
-    final isEnabled =
-        !state.isMicrophonePending && state.status != SessionRoomStatus.loading;
+    // An open microphone can always close; a voice message keeps it shut.
+    final isEnabled = !state.isMicrophonePending &&
+        state.status != SessionRoomStatus.loading &&
+        (isOn || !state.isVoiceBusy);
     final icon = Icon(isOn ? Icons.mic : Icons.mic_off);
     final label = Text(
       SessionUiLabels.microphoneAction(isOn: isOn, rtl: rtl),

@@ -4,6 +4,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:halaqaty_mobile/core/audio/voice_gate.dart';
 import 'package:go_router/go_router.dart';
 import 'package:halaqaty_mobile/core/theme/halaqaty_theme.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
@@ -18,6 +19,7 @@ import 'package:halaqaty_mobile/features/sessions/data/realtime_session_client.d
 import 'package:halaqaty_mobile/features/sessions/data/session_api_client.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/room/room_views.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/session_room_screen.dart';
+import 'package:halaqaty_mobile/features/sessions/presentation/session_ui_labels.dart';
 
 import '../../helpers/fake_session_media.dart';
 import '../../helpers/fake_session_room.dart';
@@ -134,6 +136,83 @@ void main() {
     await tester.tap(find.byKey(_microphone));
     await tester.pumpAndSettle();
     expect(room.media.microphoneEnabled.value, isFalse);
+  });
+
+  group('F-020 T033/T036: voice messages and the microphone', () {
+    /// Starts a voice message the way chat does, and returns its hold.
+    Future<VoiceToken?> startVoice(WidgetTester tester) async {
+      VoiceToken? token;
+      unawaited(room.voice.acquire().then((held) => token = held));
+      await tester.pumpAndSettle();
+      return token;
+    }
+
+    for (final direction in TextDirection.values) {
+      testWidgets(
+          'closes first, says why, stays shut, and never reopens by itself '
+          '(${direction.name})', (tester) async {
+        final rtl = direction == TextDirection.rtl;
+        await room.enterWithMicrophoneOn(tester, direction: direction);
+
+        final token = await startVoice(tester);
+        expect(token, isNotNull, reason: 'granted once confirmed closed');
+        expect(room.media.microphoneCommands, [true, false]);
+        expect(
+            find.text(SessionUiLabels.microphoneNotice(
+                MicrophoneNotice.voiceMessage, rtl)),
+            findsOneWidget);
+
+        // A teacher asking to speak cannot open it meanwhile.
+        await tester.tap(find.byKey(_microphone), warnIfMissed: false);
+        await tester.pumpAndSettle();
+        expect(room.media.microphoneEnabled.value, isFalse);
+
+        token!.release();
+        await tester.pumpAndSettle();
+        expect(room.media.microphoneCommands, [true, false]);
+        expect(
+            find.text(SessionUiLabels.microphoneNotice(
+                MicrophoneNotice.voiceMessage, rtl)),
+            findsNothing);
+
+        await tester.tap(find.byKey(_microphone));
+        await tester.pumpAndSettle();
+        expect(room.media.microphoneEnabled.value, isTrue,
+            reason: 'their own tap opens it again');
+      });
+    }
+
+    testWidgets(
+        'a voice message with the microphone off keeps it shut, '
+        'and says why', (tester) async {
+      await room.enter(tester);
+      final token = await startVoice(tester);
+      expect(room.media.microphoneCommands, isEmpty);
+      expect(
+          find.text(SessionUiLabels.microphoneNotice(
+              MicrophoneNotice.voiceMessage, false)),
+          findsOneWidget);
+      await tester.tap(find.byKey(_microphone), warnIfMissed: false);
+      await tester.pumpAndSettle();
+      expect(room.permission.requests, 0, reason: 'opening is blocked');
+      token!.release();
+    });
+
+    testWidgets('after the session ends, voice messages no longer touch it',
+        (tester) async {
+      await room.enterWithMicrophoneOn(tester);
+      await tester.tap(find.byKey(const Key('sessionRoomLeave')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('leaveQuestionLeave')));
+      await tester.pumpAndSettle();
+      final commands = [...room.media.microphoneCommands];
+
+      final token = await startVoice(tester);
+      expect(token, isNotNull);
+      expect(room.media.microphoneCommands, commands);
+      token!.release();
+      expect(room.voice.isBusy, isFalse);
+    });
   });
 
   group('leaving or covering the room', () {
@@ -521,6 +600,7 @@ Future<void> _openMenu(WidgetTester tester, String userId) async {
 class _Room {
   final media = FakeMicrophoneMedia();
   final permission = FakeMicrophonePermission();
+  final voice = VoiceGate();
   final realtime = FakeRoomRealtime();
   final navigator = GlobalKey<NavigatorState>();
   final api = FakeRoomApi()
@@ -548,6 +628,7 @@ class _Room {
       key: UniqueKey(),
       overrides: [
         ...fakeRoomChatOverrides(),
+        voiceGateProvider.overrideWithValue(voice),
         authControllerProvider.overrideWith((_) => StubAuthNotifier()),
         sessionRoomControllerProvider(roomSessionId).overrideWith((_) =>
             fakeRoomController(

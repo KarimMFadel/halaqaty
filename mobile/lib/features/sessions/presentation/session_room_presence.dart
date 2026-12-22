@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:halaqaty_mobile/core/audio/voice_gate.dart';
 import 'package:halaqaty_mobile/features/sessions/application/session_room_controller.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/floating_menu_field.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/room/leave_questions.dart';
@@ -67,6 +68,8 @@ class _SessionRoomPresenceState extends ConsumerState<SessionRoomPresence> {
   Future<bool>? _leaving;
   late final AppLifecycleListener _lifecycle;
   late final Set<_SessionRoomPresenceState> _openRooms;
+  late final VoiceGate _voice;
+  late final VoidCallback _leaveVoice;
 
   @override
   void initState() {
@@ -76,6 +79,16 @@ class _SessionRoomPresenceState extends ConsumerState<SessionRoomPresence> {
     // the app inactive, with the room still on screen.
     _lifecycle = AppLifecycleListener(
         onHide: () => closeMicrophoneForCover(context, widget.controller));
+    // A voice message in this room's chat closes the microphone first and
+    // keeps it shut until it ends (FR-017).
+    _voice = ref.read(voiceGateProvider)..addListener(_followVoice);
+    _leaveVoice = _voice.register(widget.controller.closeMicrophoneForVoice);
+    // Providers cannot change while this is being built.
+    if (_voice.isBusy) scheduleMicrotask(_followVoice);
+  }
+
+  void _followVoice() {
+    if (mounted) widget.controller.setVoiceBusy(_voice.isBusy);
   }
 
   @override
@@ -93,6 +106,8 @@ class _SessionRoomPresenceState extends ConsumerState<SessionRoomPresence> {
   void dispose() {
     _openRooms.remove(this);
     _lifecycle.dispose();
+    _leaveVoice();
+    _voice.removeListener(_followVoice);
     // Covers removal without a pop, such as opening a notification. Deferred
     // because providers cannot change while the tree is being torn down.
     if (!_wasPopped) scheduleMicrotask(widget.controller.leave);

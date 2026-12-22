@@ -210,7 +210,7 @@ Cross-Cutting: Offline Behavior
    - Backend returns the teacher's required participant-specific `MediaConnection`; the LiveKit MVP adapter maps it to `CanPublishAudio: true`, `CanPublishVideo: false`, `RoomAdmin: true`
    - Session status → `active`
    - Broadcasts metadata-only `session.started { session_id, circle_id }`; it never contains endpoint, credential, or room reference
-3. Teacher or supervisor enters the **Session Room** screen: participant list, audio state, hand state, and moderation controls. Queue and chat panels are composed later by F-003 and F-004.
+3. Teacher or supervisor enters the **circle room**, which covers the whole phone with no main bar and no minimising (F-020). The top always shows the circle name, that it is live, how many are present, and the lock. The bottom bar holds the microphone, chat, people, and **More** (raise hand, mute everyone, lock).
 4. The starting manager's microphone is **off** on entry; they turn it on themselves.
 
 **Decision from MVP Register:** Audio-only, video disabled (OQ-015). Max session 4 hours (OQ-016). Participant media credentials come from the backend only; LiveKit is the MVP adapter (constitution security invariant).
@@ -226,37 +226,43 @@ Cross-Cutting: Offline Behavior
 2. **System:**
    - `POST /api/v1/sessions/:id/join` → returns the student's required `MediaConnection`; the LiveKit MVP adapter maps it to `CanPublishAudio: true` and `CanSubscribe: true`
    - Student added to participant list
-3. Participant enters Session Room: sees participant presence, audio state, and hand controls. Queue and chat are provided by F-003/F-004 later.
+3. Participant enters the same full-screen circle room (F-020). The bottom bar holds the microphone, raise hand, chat, and people.
 4. The student's microphone is **off** on entry. They can turn it on or off at any time; the queue does not control audio (ADR-020). A teacher or supervisor can mute any participant or everyone, but can never open someone else's microphone.
 
 **Request to speak:** A teacher or supervisor can ask a participant to speak. Only that person sees the prompt, and only they can open their microphone. The queue does not change.
+
+**Leaving:** Leave and Back ask everyone once. Back first closes an open menu, then chat or people. The last teacher or supervisor present gets the end-or-leave question of T-17 instead (F-020).
+
+**Connection:** A dropped connection reconnects by itself after 1, 2, and 4 seconds, then offers Try again (OQ-052). Meanwhile the microphone stays as it was and can be closed, but cannot be opened, and queue actions are unavailable.
 
 ---
 
 ## T-12 — Queue: Mark Student Reciting
 
 **Actor:** Teacher or Supervisor
-**Entry:** Session Room → Queue panel → Tap student name → "Start Recitation"
+**Entry:** Circle room → the one main button: **Next: *name*** chooses the student, then **Start recitation** (F-020)
 
-1. **System:**
+1. The teacher sees one main button for the moment, and at most one beside it (Skip). Changing the order, choosing the next student without skipping the current one, preparing a round, finishing a round, and the queue policy are under one **Manage round** menu, open only to teachers.
+2. **System:**
    - Executes the canonical F-003 start-turn operation defined during contract planning
    - Broadcasts queue state update to all session participants
    - Persists the queue entry's recitation start
-2. No microphone changes: marking a student `reciting` only updates the displayed queue state (ADR-020).
-3. No per-student timer is shown or enforced; the teacher manages timing verbally.
+3. No microphone changes: marking a student `reciting` only updates the displayed queue state (ADR-020).
+4. No per-student timer is shown or enforced; the teacher manages timing verbally.
+5. The student sees their own state and how many are before them.
 
 ---
 
 ## T-13 — Queue: Rate / Complete Recitation
 
 **Actor:** Teacher or Supervisor  
-**Entry:** Session Room → Queue panel → active student → "Complete"
+**Entry:** Circle room → main button **Finish recitation**
 
-1. The teacher or supervisor sees the recitation rating panel:
+1. If the round needs a grade, grading opens in the same place; **Back** returns without finishing the turn. A round without grades completes the turn with no grading step (F-020). The grading panel has:
    - **Grade:** Excellent / Good / Acceptable / Needs Review / Repeat (optional unless the round requires it). When the range covers several Surahs: the grader chooses one grade for everything recited, or grades by Juz, Hizb, or selected Surahs; the application works out each Surah's result (approved 2026-12-20, not built yet)
    - **Surah + Ayah range** (from Mushaf picker or manual entry)
    - **Notes** (optional, free text, max 500 chars)
-2. Tap **"Save & Advance"**.
+2. Tap **"Save grade"**.
 3. **System:**
    - Executes the canonical F-003 grade-and-complete operation defined during contract planning
    - Creates or idempotently updates the completed turn's progress/practice record
@@ -270,15 +276,17 @@ Cross-Cutting: Offline Behavior
 ## T-14 — Queue: Advance Queue (Skip / Opt-Out)
 
 **Actor:** Teacher or Supervisor  
-**Entry:** Queue panel → swipe student row → "Skip" or student requests to opt out
+**Entry:** Circle room → **Skip** beside the main button, or a student's request to skip
 
-1. Tap **"Skip"** (manager decision) or receive a durable student opt-out request through the queue UI.
+1. Tap **"Skip"** (manager decision; skipping someone already reciting asks once, by name) or receive a durable student opt-out request. A student can ask only while waiting or chosen; starting the recitation closes a waiting request and keeps the turn (F-020).
 2. If the session uses `approval_required`, a teacher or supervisor approves or declines beside the student's name, also when they join after the request; the student sees the answer. Under `auto_approve`, the request is accepted immediately.
 3. **System:**
    - Executes the canonical F-003 skip or opt-out operation defined during contract planning
    - Logs the action and actor without creating a practice record
    - Advances queue to next student
 4. `skipped` and `opted_out` are terminal for that round; neither student is moved back into its active order.
+
+**Finishing a round early:** Under Manage round, the teacher finishes the running round without creating another. The question names the round and anyone reciting or being graded, gives how many are still waiting and what happens to them under the session's policy, and says grades are kept. With a round prepared, one button finishes this round and starts that one (F-020).
 
 **Decision from MVP Register:** Opt-out approval is session-configurable with approval required by default, and every outcome is logged without penalty (OQ-007/OQ-053). No per-student timer (OQ-008).
 
@@ -287,9 +295,9 @@ Cross-Cutting: Offline Behavior
 ## T-15 — Chat During Session
 
 **Actor:** Any participant  
-**Entry:** Session Room → chat icon (bottom right)
+**Entry:** Circle room → **Chat** in the bottom bar
 
-1. Chat panel slides up (bottom sheet).
+1. The chat opens in place of the turn, inside the room; the bottom bar stays, and a dot on Chat marks new messages. Messages are read only while the chat is visible. The microphone may stay open while reading or writing (F-020).
 2. Text messages visible to all circle members (teacher, supervisor, students).
 3. Compose area: text input + voice note button + send.
 4. Messages sent via `POST /api/v1/circles/:id/messages`.
@@ -303,7 +311,7 @@ Cross-Cutting: Offline Behavior
 **Actor:** Any participant  
 **Entry:** Chat panel → hold microphone icon
 
-1. Hold: recording starts (system mic permission requested if not yet granted).
+1. Hold: recording starts (system mic permission requested if not yet granted). In a live session, the room's microphone closes first, with the reason shown, and cannot open until the voice message ends; the same holds for playing one (F-020).
 2. Release: recording stops.
 3. Duration indicator visible during recording. Max 5 minutes (300s).
 4. Preview playback before sending (user can discard or send).
@@ -317,7 +325,7 @@ Cross-Cutting: Offline Behavior
 ## T-17 — End Session
 
 **Actor:** Teacher or Supervisor  
-**Entry:** Session Room → "End Session" button
+**Entry:** Circle room → **End session**, or Leave as the last teacher or supervisor present
 
 1. Confirmation dialog: "End the session for everyone?", with how many students are still present.
 2. Tap **"End for everyone"**. (The last manager who chooses to leave is asked once, in the leave dialog.)
@@ -434,8 +442,8 @@ Cross-Cutting: Offline Behavior
 
 1. Push notification or session card → "Join".
 2. Completes T-11: authorized `POST /sessions/:id/join` returns only their participant-specific `MediaConnection`.
-3. Enters Session Room with the microphone off, subscribed to audio.
-4. Sees their queue position highlighted.
+3. Enters the full-screen circle room with the microphone off, subscribed to audio (F-020).
+4. Sees their own state and how many are before them.
 5. When called (T-12): their queue entry shows as reciting; the microphone does not change.
 6. When done (T-13): the entry shows as completed. They stay in the room and can still speak and hear others.
 

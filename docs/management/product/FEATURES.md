@@ -171,6 +171,11 @@ The most unique and differentiating feature of Halaqaty. An intelligent, real-ti
 **Status — 🟢 Done:** All F-003 implementation and verification tasks are
 closed in the [F-003 task record](../../../specs/003-recitation-queue-system/tasks.md).
 
+**Amended by [F-020](#f-020-live-circle-room) (2026-12-21):** the queue panels
+become one next step for the teacher and a "Manage round" menu; a student may ask
+to skip only before their recitation starts; a teacher may finish a round without
+creating another. Amends F-003 FR-001, FR-004, FR-006, and OQ-007.
+
 #### User Stories
 
 - As a teacher, I can see all students in an ordered queue during a live session
@@ -328,6 +333,11 @@ Audio-only sessions powered by LiveKit (open-source, self-hosted WebRTC SFU). Ha
 Karim directed that F-005 be marked Done. F-005 task T047 remains open for the
 focused provider-failure, credential-refresh, and reconnect-flow verification
 listed in the [F-005 task record](../../../specs/005-live-sessions-livekit/tasks.md).
+
+**Amended by [F-020](#f-020-live-circle-room) (2026-12-21):** the session room
+becomes a full-screen circle room with chat and people inside it. The microphone
+may stay open in chat and closes before a voice message or when a call takes the
+audio. A dropped realtime connection retries by itself (OQ-052).
 
 #### User Stories
 
@@ -933,6 +943,8 @@ Keep secure file attachments and live audio independent of the currently selecte
 Define the production Flutter implementation of Halaqaty's approved Calm Contemporary visual direction. The work is governed by [UI_UX_GOVERNANCE.md](../../engineering/design/UI_UX_GOVERNANCE.md), [DESIGN.md](../../engineering/design/DESIGN.md), and, for Waves 0–5 only, [screen-samples-a-v2.html](../../engineering/design/screen-samples-a-v2.html). Karim retired that sample on 2026-12-19 as an old design; new work follows the references in UI_UX_GOVERNANCE.md. It is not executable product code and does not create or change backend behavior.
 
 F-019 is the approved umbrella feature for Waves 0–5, preserving each wave as a coherent implementation and review batch within one Spec-Kit lifecycle.
+
+**Amended by [F-020](#f-020-live-circle-room) (2026-12-21):** the main bar no longer shows inside a live session; the room covers the whole phone.
 
 #### Implemented Screens
 

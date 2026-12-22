@@ -171,6 +171,12 @@ const (
 	ErrorMessageProgressIdempotencyKeyInvalid = "Idempotency-Key header is required and must be at most 128 characters"
 	ErrorMessageProgressIdempotencyConflict   = "idempotency key was already used for a different assessment"
 
+	// Attendance messages (F-006). User-safe: they never say whether the
+	// session or the member exists in another circle.
+	ErrorMessageAttendanceNotFound            = "attendance record not found"
+	ErrorMessageAttendanceNotFinal            = "attendance is not final yet; try again after the session ends"
+	ErrorMessageAttendanceIdempotencyConflict = "idempotency key was already used for a different correction"
+
 	// Excuse messages (F-007). User-safe: no reason, name, or identifier
 	// appears in these strings.
 	ErrorMessageExcuseNotFound          = "excuse request not found"

@@ -2306,34 +2306,6 @@ paths:
         '500': { $ref: '#/components/responses/InternalServerError' }
 
   # ── Schedules (F-006) ──
-  /circles/{circleId}/planning-preview:
-    post:
-      operationId: previewCirclePlan
-      summary: Preview authorized overlap warnings before a scheduling write
-      description: Evaluates only commitments visible to the acting teacher or supervisor; does not save.
-      tags: [Schedules]
-      parameters:
-        - $ref: '#/components/parameters/CircleId'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/PlanInput'
-      responses:
-        '200':
-          description: Preview of the first 31 local days or finite selected dates; later windows are evaluated when viewed
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/WarningResult'
-        '400': { $ref: '#/components/responses/BadRequest' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/NotFound' }
-        '422': { $ref: '#/components/responses/UnprocessableEntity' }
-        '429': { $ref: '#/components/responses/TooManyRequests' }
-        '500': { $ref: '#/components/responses/InternalServerError' }
   /circles/{circleId}/schedules:
     get:
       operationId: listCircleSchedules
@@ -2612,7 +2584,7 @@ paths:
     patch:
       operationId: correctSessionAttendance
       summary: Audited correction of one student's completed attendance
-      description: Current circle teachers and supervisors only, and never on their own attendance. Adds an append-only correction without changing F-005 presence.
+      description: Current circle teachers and supervisors only, and never on their own attendance. Adds an append-only correction without changing F-005 presence. Returns 404 when the record is missing or outside the caller's circles, and 409 when attendance is not final yet or the Idempotency-Key was used for a different correction.
       tags: [Schedules]
       parameters:
         - $ref: '#/components/parameters/SessionId'

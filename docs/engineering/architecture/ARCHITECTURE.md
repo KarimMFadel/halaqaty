@@ -1665,7 +1665,6 @@ receive warnings for their own calendar only. Current membership gates all reads
 
 | Method | Path | Status | Description |
 |--------|------|--------|-------------|
-| POST | `/circles/{circleId}/planning-preview` | ✅ | Preview authorized overlap warnings |
 | GET/POST | `/circles/{circleId}/schedules` | ✅ | List/create versioned circle schedules |
 | PATCH | `/circles/{circleId}/schedules/{scheduleId}` | ✅ | Change or stop future series occurrences |
 | PATCH | `/circles/{circleId}/schedules/{scheduleId}/occurrences/{localDate}` | ✅ | Edit or cancel one unstarted occurrence |

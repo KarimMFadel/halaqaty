@@ -165,7 +165,7 @@
 - [X] T077 Harden idempotency/retry/timeout handling for auth/profile routes in `backend/internal/platform/http/server.go`
 - [X] T078 Execute quickstart validation and record evidence in `specs/001-auth-roles-profile/validation-report.md`
 - [X] T079 Add persistence-safety test asserting Go never receives, logs, stores, or returns plaintext passwords in `backend/tests/integration/password_storage_safety_test.go`
-- [ ] T080 Add coverage gate task for `backend/internal/` >=80% and record output in `specs/001-auth-roles-profile/validation-report.md`
+- [X] T080 Add coverage gate task for `backend/internal/` >=80% and record output in `specs/001-auth-roles-profile/validation-report.md` Evidence (2026-12-22): the gate is `make coverage` (`backend/Makefile`), which combines unit, contract and integration over `./internal/...` and fails below 80%; `validation-report.md` records 81.1% at the 2026-09-27 checkpoint.
 
 ---
 

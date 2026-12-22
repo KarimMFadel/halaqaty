@@ -82,8 +82,21 @@ func TestDirectContract_MediaHistoryProjectsOnlyCurrentlyAuthorizedActiveMedia(t
 			if tc.wantURL && projection["media_url"] != "https://media.example/signed" {
 				t.Fatalf("missing authorized media: %s", rec.Body.String())
 			}
-			if !tc.wantURL && projection["media_url"] != nil {
-				t.Fatalf("deleted media leaked URL: %s", rec.Body.String())
+			if tc.wantURL && (projection["media_type"] != "audio/ogg" || projection["media_size"] != float64(2048)) {
+				t.Fatalf("missing attachment type or size: %s", rec.Body.String())
+			}
+			if !tc.wantURL {
+				for _, key := range []string{"media_url", "media_type", "media_size", "file_name"} {
+					if projection[key] != nil {
+						t.Fatalf("deleted media leaked %s: %s", key, rec.Body.String())
+					}
+				}
+			}
+			if tc.deleted != nil && projection["deleted_at"] != tc.deleted.Format(time.RFC3339Nano) {
+				t.Fatalf("deleted message lost deleted_at: %s", rec.Body.String())
+			}
+			if tc.deleted == nil && projection["deleted_at"] != nil {
+				t.Fatalf("active message carries deleted_at: %s", rec.Body.String())
 			}
 			if projection["object_key"] != nil {
 				t.Fatalf("private object key leaked: %s", rec.Body.String())

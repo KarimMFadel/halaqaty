@@ -145,7 +145,6 @@ func main() {
 	// F-006 schedule management and personal calendar share the ADR-026 persistence.
 	scheduleRepo := scheduling.NewScheduleRepository(pool)
 	scheduleHandler := scheduling.NewScheduleHandler(scheduling.NewScheduleService(scheduleRepo))
-	overlapHandler := scheduling.NewOverlapHandler(scheduling.NewOverlapService(scheduleRepo))
 	attendanceRepo := attendance.NewRepository(pool)
 	attendanceHandler := attendance.NewHandler(attendance.NewCorrectionService(attendanceRepo))
 	excuseRepo := attendance.NewExcuseRepository(pool)
@@ -385,7 +384,6 @@ func main() {
 		ChatUploadHandler:   chatUploadHandler,
 		ChatMediaHandler:    chatMediaHandler,
 		ScheduleHandler:     scheduleHandler,
-		OverlapHandler:      overlapHandler,
 		CalendarHandler:     calendarHandler,
 		AttendanceHandler:   attendanceHandler,
 		ExcuseHandler:       excuseHandler,

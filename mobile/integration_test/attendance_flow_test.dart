@@ -6,6 +6,8 @@ import 'package:halaqaty_mobile/features/scheduling/data/schedule_api_client.dar
 import 'package:halaqaty_mobile/features/sessions/data/session_api_client.dart';
 import 'package:integration_test/integration_test.dart';
 
+import 'helpers/complete_profile.dart';
+
 /// T048 [US3]: planned/ad-hoc attendance, role denial and archived history.
 ///
 /// Supply the disposable Firebase fixture using `T024_FIREBASE_WEB_API_KEY`;
@@ -236,9 +238,12 @@ Future<_Account> _disposableSession(
     options: Options(headers: {'Authorization': 'Bearer $token'}),
   );
   final body = response.data!;
+  final sessionId = body['session_id'] as String;
+  await completeFixtureProfile(dio,
+      token: token, sessionId: sessionId, fullName: 'T048 $label');
   return _Account(
     token,
-    body['session_id'] as String,
+    sessionId,
     (body['user'] as Map<String, dynamic>)['id'] as String,
   );
 }

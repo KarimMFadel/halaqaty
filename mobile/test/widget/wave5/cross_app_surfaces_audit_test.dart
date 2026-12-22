@@ -32,7 +32,7 @@ class _TestAuthController extends StateNotifier<AuthState>
   _TestAuthController(super.initialState);
 
   @override
-  void updateTimezone(String timezone) {}
+  void applySavedProfile({required String timezone, int? birthYear}) {}
 
   @override
   Future<void> restoreAccount() async {}

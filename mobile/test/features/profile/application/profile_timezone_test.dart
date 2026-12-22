@@ -102,7 +102,7 @@ void main() {
   group('ProfileController timezone', () {
     test('updateProfile passes the requested timezone to the API', () async {
       final api = _RecordingProfileApi();
-      String? updatedTimezone;
+      ProfileUser? savedProfile;
       final controller = ProfileController(
         apiClient: api,
         firebaseAuth: _FakeFirebaseAuth(_FakeFirebaseUser()),
@@ -111,7 +111,7 @@ void main() {
           sessionId: 'session-1',
         ),
         logout: () async {},
-        onTimezoneSaved: (timezone) => updatedTimezone = timezone,
+        onProfileSaved: (profile) => savedProfile = profile,
       );
       addTearDown(controller.dispose);
 
@@ -122,7 +122,8 @@ void main() {
       expect(saved, isTrue);
       expect(api.lastRequest?.timezone, 'Africa/Cairo');
       expect(controller.state.profile?.timezone, 'Africa/Cairo');
-      expect(updatedTimezone, 'Africa/Cairo');
+      expect(savedProfile?.timezone, 'Africa/Cairo');
+      expect(savedProfile?.birthYear, 1995);
     });
   });
 }
@@ -137,6 +138,7 @@ Map<String, dynamic> _profileJson({String? timezone}) => {
       'preferred_language': 'ar',
       'avatar_url': null,
       'phone': null,
+      'birth_year': 1995,
       'created_at': '2026-01-01T00:00:00Z',
       if (timezone != null) 'timezone': timezone,
     };

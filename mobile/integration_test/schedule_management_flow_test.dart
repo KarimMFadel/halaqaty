@@ -5,6 +5,8 @@ import 'package:halaqaty_mobile/features/profile/data/profile_api_client.dart';
 import 'package:halaqaty_mobile/features/scheduling/data/schedule_api_client.dart';
 import 'package:integration_test/integration_test.dart';
 
+import 'helpers/complete_profile.dart';
+
 /// T024 [US1]: teacher/supervisor end-to-end schedule create/edit/stop
 /// journey against the real local backend, covering US1 acceptance
 /// scenarios 1–5: multiple entries across recurrence modes, versioned
@@ -428,7 +430,10 @@ Future<_Session> _disposableSession(
     data: {'display_name': displayName},
     options: Options(headers: {'Authorization': 'Bearer $token'}),
   );
-  return _openBackendSession(dio, token);
+  final session = await _openBackendSession(dio, token);
+  await completeFixtureProfile(dio,
+      token: token, sessionId: session.sessionId, fullName: displayName);
+  return session;
 }
 
 Future<_Session> _openBackendSession(Dio dio, String token) async {

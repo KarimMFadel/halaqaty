@@ -58,19 +58,19 @@ class ProfileController extends StateNotifier<ProfileState> {
     required FirebaseAuth firebaseAuth,
     required ReadAuthState readAuthState,
     required Logout logout,
-    void Function(String)? onTimezoneSaved,
+    void Function(ProfileUser)? onProfileSaved,
   })  : _apiClient = apiClient,
         _firebaseAuth = firebaseAuth,
         _readAuthState = readAuthState,
         _logout = logout,
-        _onTimezoneSaved = onTimezoneSaved,
+        _onProfileSaved = onProfileSaved,
         super(const ProfileState());
 
   final ProfileApiClient _apiClient;
   final FirebaseAuth _firebaseAuth;
   final ReadAuthState _readAuthState;
   final Logout _logout;
-  final void Function(String)? _onTimezoneSaved;
+  final void Function(ProfileUser)? _onProfileSaved;
 
   Future<void> loadProfile() async {
     state = state.copyWith(
@@ -143,7 +143,7 @@ class ProfileController extends StateNotifier<ProfileState> {
         clearErrorMessage: true,
         clearFieldErrors: true,
       );
-      _onTimezoneSaved?.call(profile.timezone);
+      _onProfileSaved?.call(profile);
       return true;
     } on DioException catch (e) {
       if (e.response?.statusCode == 401) {
@@ -243,7 +243,10 @@ final profileControllerProvider =
     firebaseAuth: ref.watch(firebaseAuthProvider),
     readAuthState: () => ref.read(authControllerProvider),
     logout: () => ref.read(authControllerProvider.notifier).logout(),
-    onTimezoneSaved: (timezone) =>
-        ref.read(authControllerProvider.notifier).updateTimezone(timezone),
+    onProfileSaved: (profile) =>
+        ref.read(authControllerProvider.notifier).applySavedProfile(
+              timezone: profile.timezone,
+              birthYear: profile.birthYear,
+            ),
   );
 });

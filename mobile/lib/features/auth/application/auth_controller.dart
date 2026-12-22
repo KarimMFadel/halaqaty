@@ -64,6 +64,12 @@ class AuthState {
 
   bool get isAuthenticated => status == AuthStatus.authenticated;
 
+  /// A signed-in person whose profile has no date of birth yet. An unknown
+  /// user (the profile could not be read) is not held back here; the server
+  /// still refuses every circle until the profile is complete (ADR-040).
+  bool get needsProfileCompletion =>
+      isAuthenticated && (user?.needsProfileCompletion ?? false);
+
   AuthState copyWith({
     AuthStatus? status,
     String? sessionId,
@@ -545,7 +551,9 @@ class AuthController extends StateNotifier<AuthState> {
 
   /// Keep timezone-dependent planning and calendar providers in sync after a
   /// successful profile save, without waiting for the next auth refresh.
-  void updateTimezone(String timezone) {
+  /// Takes the timezone and date-of-birth year of a saved profile, so the
+  /// calendar and the profile-completion gate follow it at once.
+  void applySavedProfile({required String timezone, int? birthYear}) {
     final user = state.user;
     if (user == null) return;
     state = state.copyWith(
@@ -558,6 +566,7 @@ class AuthController extends StateNotifier<AuthState> {
         country: user.country,
         preferredLanguage: user.preferredLanguage,
         timezone: timezone,
+        birthYear: birthYear ?? user.birthYear,
         createdAt: user.createdAt,
       ),
     );

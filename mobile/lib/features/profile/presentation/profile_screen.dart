@@ -20,6 +20,10 @@ const _languages = {'ar': 'العربية', 'en': 'English'};
 
 enum _LanguageSave { idle, saving, saved, failed }
 
+/// Where a signed-in person without a date of birth is held until the profile
+/// is complete (OQ-069, ADR-040).
+const profileCompletionPath = '/complete-profile';
+
 /// Profile screen: the existing F-001 profile form grouped into profile
 /// details, preferences, and account sections.
 ///
@@ -28,10 +32,17 @@ enum _LanguageSave { idle, saving, saved, failed }
 /// notice (FR-032/FR-033). The first save completes sign-up and needs the
 /// date of birth, checked to the day; only its year is kept (OQ-069). There
 /// is no picture, only the first letter of the name (T157).
+///
+/// With [isCompletion] the same form is the first step after sign-up: no way
+/// back and no links into the app, only the form, closing the account and
+/// signing out. The router opens home once the date of birth is saved.
 class ProfileScreen extends ConsumerStatefulWidget {
-  const ProfileScreen({super.key, this.onSaved});
+  const ProfileScreen({super.key, this.onSaved, this.isCompletion = false});
 
   final VoidCallback? onSaved;
+
+  /// The person has not completed the profile yet (ADR-040).
+  final bool isCompletion;
 
   @override
   ConsumerState<ProfileScreen> createState() => _ProfileScreenState();
@@ -96,8 +107,14 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       _seedFromProfile(state.profile!);
     }
 
+    final isCompletion = widget.isCompletion;
     return Scaffold(
-      appBar: AppBar(title: Text(isRtl ? 'الملف الشخصي' : 'Profile')),
+      appBar: AppBar(
+        automaticallyImplyLeading: !isCompletion,
+        title: Text(isCompletion
+            ? (isRtl ? 'أكمل ملفك الشخصي' : 'Complete your profile')
+            : (isRtl ? 'الملف الشخصي' : 'Profile')),
+      ),
       body: SafeArea(
         child: state.isLoading && state.profile == null
             ? const HalaqatyLoading()
@@ -115,7 +132,17 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          if (profile != null) ...[
+                          if (isCompletion) ...[
+                            Text(
+                              isRtl
+                                  ? 'قبل أن تبدأ، اكتب اسمك وبلدك وتاريخ ميلادك. حلقاتي حاليًا لمن عمره 13 سنة فأكثر، ونحفظ سنة الميلاد فقط.'
+                                  : 'Before you start, add your name, country and date of birth. Halaqaty is for people aged 13 and over for now, and only the year is kept.',
+                              key: const Key('profileCompletionIntro'),
+                              style: Theme.of(context).textTheme.bodyLarge,
+                            ),
+                            const SizedBox(height: 20),
+                          ],
+                          if (profile != null && !isCompletion) ...[
                             Card(
                               key: const Key('profileIdentitySummary'),
                               margin: EdgeInsets.zero,
@@ -335,15 +362,18 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                             icon: Icons.palette_outlined,
                             label: isRtl ? 'المظهر' : 'Appearance',
                           ),
-                          ListTile(
-                            key: const Key('profileNotificationsEntry'),
-                            contentPadding: EdgeInsets.zero,
-                            leading: const Icon(Icons.notifications_outlined),
-                            title: Text(isRtl ? 'الإشعارات' : 'Notifications'),
-                            trailing:
-                                const Icon(Icons.arrow_forward_ios, size: 16),
-                            onTap: () => context.push('/notification-settings'),
-                          ),
+                          if (!isCompletion)
+                            ListTile(
+                              key: const Key('profileNotificationsEntry'),
+                              contentPadding: EdgeInsets.zero,
+                              leading: const Icon(Icons.notifications_outlined),
+                              title:
+                                  Text(isRtl ? 'الإشعارات' : 'Notifications'),
+                              trailing:
+                                  const Icon(Icons.arrow_forward_ios, size: 16),
+                              onTap: () =>
+                                  context.push('/notification-settings'),
+                            ),
                           const SizedBox(height: 24),
                           FilledButton(
                             key: const Key('profileSaveButton'),
@@ -359,7 +389,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                           .onPrimary,
                                     ),
                                   )
-                                : Text(isRtl ? 'حفظ' : 'Save'),
+                                : Text(isCompletion
+                                    ? (isRtl ? 'متابعة' : 'Continue')
+                                    : (isRtl ? 'حفظ' : 'Save')),
                           ),
                           if (state.isBelowMinimumAge ||
                               _isBelowMinimumAgeHere) ...[

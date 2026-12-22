@@ -6,6 +6,8 @@ import 'package:halaqaty_mobile/features/scheduling/data/schedule_api_client.dar
 import 'package:halaqaty_mobile/features/sessions/data/session_api_client.dart';
 import 'package:integration_test/integration_test.dart';
 
+import 'helpers/complete_profile.dart';
+
 /// T037 [US2]: real-backend planned-session calendar lifecycle and membership.
 ///
 /// Supply `T024_FIREBASE_WEB_API_KEY` using the existing disposable-account
@@ -407,9 +409,12 @@ Future<_Session> _disposableSession(
     options: Options(headers: {'Authorization': 'Bearer $token'}),
   );
   final data = response.data!;
+  final sessionId = data['session_id'] as String;
+  await completeFixtureProfile(dio,
+      token: token, sessionId: sessionId, fullName: 'T037 fixture');
   return _Session(
     token,
-    data['session_id'] as String,
+    sessionId,
     (data['user'] as Map<String, dynamic>)['id'] as String,
   );
 }

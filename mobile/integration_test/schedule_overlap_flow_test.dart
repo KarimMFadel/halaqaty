@@ -4,6 +4,8 @@ import 'package:halaqaty_mobile/features/circles/data/circle_api_client.dart';
 import 'package:halaqaty_mobile/features/scheduling/data/schedule_api_client.dart';
 import 'package:integration_test/integration_test.dart';
 
+import 'helpers/complete_profile.dart';
+
 /// T057: verify the overlap warning returned by an unconfirmed save, explicit
 /// manager confirmation, half-open touching intervals and privacy across
 /// circles against the live API.
@@ -204,10 +206,10 @@ Future<_Session> _disposableSession(
     options: Options(headers: {'Authorization': 'Bearer $token'}),
   );
   final data = response.data!;
-  return _Session(
-    token: token,
-    sessionId: data['session_id'] as String,
-  );
+  final sessionId = data['session_id'] as String;
+  await completeFixtureProfile(dio,
+      token: token, sessionId: sessionId, fullName: displayName);
+  return _Session(token: token, sessionId: sessionId);
 }
 
 String _dateOnly(DateTime date) => '${date.year.toString().padLeft(4, '0')}-'

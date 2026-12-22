@@ -313,7 +313,7 @@ void main() {
 
 class _StubAuth extends StateNotifier<AuthState> implements AuthController {
   @override
-  void updateTimezone(String timezone) {}
+  void applySavedProfile({required String timezone, int? birthYear}) {}
 
   @override
   Future<void> restoreAccount() async {}

@@ -18,7 +18,7 @@ import 'package:halaqaty_mobile/main.dart';
 class _Wave0AuthController extends StateNotifier<AuthState>
     implements AuthController {
   @override
-  void updateTimezone(String timezone) {}
+  void applySavedProfile({required String timezone, int? birthYear}) {}
 
   @override
   Future<void> restoreAccount() async {}

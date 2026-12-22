@@ -25,6 +25,7 @@ const (
 	ActionCircleInvitationAccepted = "circle.invitation_accepted"
 	ActionCircleInvitationRevoked  = "circle.invitation_revoked"
 	ActionMemberRemoval            = "circle.member_remove"
+	ActionCircleLeave              = "circle.leave"
 	ActionCircleArchive            = "circle.archive"
 	ActionCircleOwnershipChange    = "circle.ownership_change"
 
@@ -231,6 +232,11 @@ func CircleInvitationRevokedEvent(actorUserID, circleID, invitationID string) Au
 // MemberRemovalEvent builds a member-removal audit event.
 func MemberRemovalEvent(actorUserID, targetUserID, circleID string) AuditEvent {
 	return AuditEvent{Action: ActionMemberRemoval, ActorUserID: actorUserID, TargetUser: targetUserID, CircleID: circleID}
+}
+
+// CircleLeaveEvent records a member leaving a circle by their own choice.
+func CircleLeaveEvent(actorUserID, circleID string) AuditEvent {
+	return AuditEvent{Action: ActionCircleLeave, ActorUserID: actorUserID, CircleID: circleID}
 }
 
 // CircleArchiveEvent builds a circle-archive audit event.

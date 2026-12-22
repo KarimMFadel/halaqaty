@@ -18,7 +18,7 @@ class _CreateCircleScreenState extends ConsumerState<CreateCircleScreen> {
   final _name = TextEditingController();
   final _description = TextEditingController();
   final _rules = TextEditingController();
-  final _capacity = TextEditingController(text: '50');
+  final _capacity = TextEditingController(text: '$circleMaxCapacity');
   final _userSearch = TextEditingController();
   List<CircleUser> _results = const [];
   CircleUser? _backupSupervisor;
@@ -140,8 +140,10 @@ class _CreateCircleScreenState extends ConsumerState<CreateCircleScreen> {
                   ),
                   validator: (value) {
                     final capacity = int.tryParse(value ?? '');
-                    return capacity == null || capacity < 2 || capacity > 200
-                        ? (rtl ? 'السعة بين 2 و200' : 'Capacity must be 2–200')
+                    return capacity == null ||
+                            capacity < circleMinCapacity ||
+                            capacity > circleMaxCapacity
+                        ? (rtl ? 'السعة بين 2 و30' : 'Capacity must be 2–30')
                         : null;
                   },
                 ),

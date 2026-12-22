@@ -30,7 +30,6 @@ const (
 	routeUploadsFile     = apirouter.RouteUploadsFile
 	routeMessageMediaURL = apirouter.RouteMessageMediaURL
 
-	routeCirclePlanningPreview       = apirouter.RouteCirclePlanningPreview
 	routeCircleSchedulesGet          = apirouter.RouteCircleSchedulesGet
 	routeCircleSchedulesCreate       = apirouter.RouteCircleSchedulesCreate
 	routeCircleScheduleChange        = apirouter.RouteCircleScheduleChange

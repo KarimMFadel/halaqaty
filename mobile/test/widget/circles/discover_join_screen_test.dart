@@ -958,8 +958,8 @@ void main() {
     ('circle has reached its maximum capacity', 'الحلقة مكتملة السعة'),
     ('circle is archived', 'هذه الحلقة مؤرشفة ومتاحة للقراءة فقط'),
     (
-      'user has reached the maximum of 5 circles',
-      'لا يمكنك الانضمام إلى أكثر من 5 حلقات',
+      'user has reached the maximum of 10 circles',
+      'لا يمكنك الانضمام إلى أكثر من 10 حلقات',
     ),
   ]) {
     testWidgets('CircleJoinScreen: shows the ${errorCase.$1} state',

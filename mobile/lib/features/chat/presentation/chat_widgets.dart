@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:halaqaty_mobile/core/localized_dates.dart';
 import 'package:halaqaty_mobile/features/chat/application/chat_discovery_controller.dart';
 import 'package:halaqaty_mobile/features/chat/presentation/chat_discovery_widgets.dart';
 import 'package:halaqaty_mobile/features/chat/data/chat_protocol_constants.dart';
@@ -20,10 +21,15 @@ class ChatMessageBubble extends StatelessWidget {
     this.onDelete,
     this.onTogglePin,
     this.hasTerminalFailure = false,
+    this.readers = const [],
   });
 
   final ChatMessage message;
   final bool isOwn;
+
+  /// Who read this message and when. Given only for the sender's own group
+  /// messages; the read mark then opens a small list of them (FR-014).
+  final List<ChatReader> readers;
   final bool canDelete;
   final VoidCallback? onDelete;
   final VoidCallback? onTogglePin;
@@ -141,15 +147,84 @@ class ChatMessageBubble extends StatelessWidget {
                 ),
               ),
             if (isOwn && !hasTerminalFailure)
-              _DeliveryStatusBadge(
-                status: message.deliveryStatus,
-                labels: labels,
-                colorScheme: colorScheme,
-              ),
+              if (readers.isEmpty)
+                _DeliveryStatusBadge(
+                  status: message.deliveryStatus,
+                  labels: labels,
+                  colorScheme: colorScheme,
+                )
+              else
+                _ReadersMenu(
+                  readers: readers,
+                  child: _DeliveryStatusBadge(
+                    status: ChatDeliveryStatus.read,
+                    labels: labels,
+                    colorScheme: colorScheme,
+                  ),
+                ),
           ],
         ),
       ),
     );
+  }
+}
+
+/// The read mark as a button that drops down a small list of who read the
+/// message and when; a tap anywhere else closes it.
+class _ReadersMenu extends StatelessWidget {
+  const _ReadersMenu({required this.readers, required this.child});
+
+  final List<ChatReader> readers;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final rtl = Directionality.of(context) == TextDirection.rtl;
+    final title = rtl ? ChatUiLabels.readBy : ChatUiLabels.readByEn;
+    final textTheme = Theme.of(context).textTheme;
+    return MenuAnchor(
+      menuChildren: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+          child: Text(title, style: textTheme.titleSmall),
+        ),
+        // The menu scrolls by itself when the list is long.
+        for (final reader in readers)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+            child: Text(
+              '${reader.name} · ${_readTime(reader.readAt, rtl)}',
+              style: textTheme.bodyMedium,
+            ),
+          ),
+      ],
+      builder: (context, menu, _) => Semantics(
+        button: true,
+        label: title,
+        child: InkWell(
+          onTap: () => menu.isOpen ? menu.close() : menu.open(),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+            child: Align(
+              widthFactor: 1,
+              alignment: AlignmentDirectional.centerStart,
+              child: ExcludeSemantics(child: child),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// The time alone today, with the day before it on earlier days.
+  static String _readTime(DateTime readAt, bool rtl) {
+    final local = readAt.toLocal();
+    final now = DateTime.now();
+    final time = localizedTime(local, rtl);
+    final sameDay = local.year == now.year &&
+        local.month == now.month &&
+        local.day == now.day;
+    return sameDay ? time : '${localizedDayMonth(local, rtl)} $time';
   }
 }
 

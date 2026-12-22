@@ -90,4 +90,54 @@ void main() {
       });
     });
   }
+
+  for (final (direction, readBy) in [
+    (TextDirection.rtl, 'قرأها'),
+    (TextDirection.ltr, 'Read by'),
+  ]) {
+    group('T101 ${direction.name}', () {
+      final readers = [
+        ChatReader(name: 'فاطمة', readAt: DateTime.utc(2026, 9, 3, 9, 5)),
+        ChatReader(name: 'أحمد', readAt: DateTime.utc(2026, 9, 3, 9, 7)),
+      ];
+
+      testWidgets('the sender opens a small list of who read it and when',
+          (tester) async {
+        final semantics = tester.ensureSemantics();
+        await tester.pumpWidget(_host(
+            direction,
+            ChatMessageBubble(
+                message: _message(), isOwn: true, readers: readers)));
+        final button = find.bySemanticsLabel(readBy);
+        expect(button, findsOneWidget);
+        expect(tester.getSize(button).height, greaterThanOrEqualTo(48));
+        expect(find.textContaining('فاطمة'), findsNothing);
+
+        await tester.tap(button);
+        await tester.pumpAndSettle();
+        expect(find.textContaining('فاطمة · '), findsOneWidget);
+        expect(find.textContaining('أحمد · '), findsOneWidget);
+        expect(
+          tester.getTopLeft(find.textContaining('فاطمة · ')).dy,
+          lessThan(tester.getTopLeft(find.textContaining('أحمد · ')).dy),
+        );
+
+        // A tap anywhere else closes the list.
+        await tester.tapAt(const Offset(5, 5));
+        await tester.pumpAndSettle();
+        expect(find.textContaining('فاطمة · '), findsNothing);
+        semantics.dispose();
+      });
+
+      testWidgets('nobody else sees who read a message', (tester) async {
+        final semantics = tester.ensureSemantics();
+        await tester.pumpWidget(_host(
+            direction,
+            ChatMessageBubble(
+                message: _message(), isOwn: false, readers: readers)));
+        expect(find.bySemanticsLabel(readBy), findsNothing);
+        semantics.dispose();
+      });
+    });
+  }
 }

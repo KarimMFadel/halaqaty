@@ -34,6 +34,37 @@ void main() {
     expect(api.directReads, contains('peer-1:message-1'));
   });
 
+  test('T101: read receipts merge history with live reads, oldest first', () {
+    final controller = buildController();
+    addTearDown(controller.dispose);
+    final message = ChatMessage(
+      id: 'message-1',
+      senderId: 'me',
+      circleId: 'circle-1',
+      content: 'نص',
+      type: ChatMessageType.text,
+      sentAt: DateTime.utc(2026, 1, 1),
+      deliveryStatus: ChatDeliveryStatus.read,
+      readReceipts: [
+        ChatReadReceipt(readerId: 'b', readAt: DateTime.utc(2026, 1, 1, 9, 5)),
+        ChatReadReceipt(readerId: null, readAt: DateTime.utc(2026, 1, 1, 9, 1)),
+      ],
+    );
+    for (final (reader, minute) in [('a', 3), ('b', 6)]) {
+      controller.handleRealtimeEvent(ChatMessageReadEvent(
+        eventId: 'read-$reader',
+        messageId: 'message-1',
+        readerId: reader,
+        readAt: DateTime.utc(2026, 1, 1, 9, minute),
+      ));
+    }
+
+    final receipts = controller.readReceiptsFor(message);
+    expect(receipts.map((r) => r.readerId), [null, 'a', 'b']);
+    expect(receipts.last.readAt, DateTime.utc(2026, 1, 1, 9, 5),
+        reason: 'history wins for a reader it already has');
+  });
+
   test('keeps group read details and deduplicates repeated reader facts', () {
     final controller = buildController();
     addTearDown(controller.dispose);

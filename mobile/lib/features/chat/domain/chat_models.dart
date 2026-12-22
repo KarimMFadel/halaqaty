@@ -203,6 +203,13 @@ class ChatMessage {
 }
 
 /// One sender-visible, currently authorized read fact.
+/// One person who read a message, named for display (FR-014).
+class ChatReader {
+  const ChatReader({required this.name, required this.readAt});
+  final String name;
+  final DateTime readAt;
+}
+
 class ChatReadReceipt {
   const ChatReadReceipt({required this.readerId, required this.readAt});
 

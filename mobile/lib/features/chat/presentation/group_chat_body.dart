@@ -133,13 +133,16 @@ class _GroupChatBodyState extends ConsumerState<GroupChatBody> {
     final discovery =
         ref.watch(chatDiscoveryControllerProvider(widget.circleId));
     final currentUserId = ref.watch(authControllerProvider).user?.id;
-    final isTeacher = ref
-            .watch(circleMembersProvider(widget.circleId))
-            .valueOrNull
-            ?.any((member) =>
-                member.userId == currentUserId &&
-                member.role == CircleRole.teacher) ??
+    final members =
+        ref.watch(circleMembersProvider(widget.circleId)).valueOrNull;
+    final isTeacher = members?.any((member) =>
+            member.userId == currentUserId &&
+            member.role == CircleRole.teacher) ??
         false;
+    final memberNames = {
+      for (final member in members ?? const <CircleMember>[])
+        member.userId: member.displayName,
+    };
     final moderation = ref.read(chatModerationControllerProvider.notifier);
     final labels =
         GroupChatLabels(Directionality.of(context) == TextDirection.rtl);
@@ -204,6 +207,9 @@ class _GroupChatBodyState extends ConsumerState<GroupChatBody> {
                                 child: ChatMessageBubble(
                                   message: message,
                                   isOwn: message.senderId == currentUserId,
+                                  readers: message.senderId == currentUserId
+                                      ? _readers(message, memberNames, labels)
+                                      : const [],
                                   hasTerminalFailure: terminalError != null,
                                   // A read-only (archived) conversation must
                                   // not offer any mutation affordance.
@@ -292,6 +298,21 @@ class _GroupChatBodyState extends ConsumerState<GroupChatBody> {
           ),
         ),
     };
+  }
+
+  /// Who read an own message, named from the circle's members. A reader no
+  /// longer in the circle, or erased, is a Member (FR-014, FR-056).
+  List<ChatReader> _readers(ChatMessage message,
+      Map<String, String> memberNames, GroupChatLabels labels) {
+    final receipts =
+        _controller.presence?.readReceiptsFor(message) ?? message.readReceipts;
+    return [
+      for (final receipt in receipts)
+        ChatReader(
+          name: memberNames[receipt.readerId] ?? labels.memberFallback,
+          readAt: receipt.readAt,
+        ),
+    ];
   }
 
   Future<void> _deleteMessage(ChatModerationController moderation,

@@ -182,6 +182,70 @@ void main() {
     semantics.dispose();
   });
 
+  for (final (direction, readBy, member) in [
+    (TextDirection.rtl, 'قرأها', 'عضو'),
+    (TextDirection.ltr, 'Read by', 'Member'),
+  ]) {
+    testWidgets(
+        'T101: the sender sees who read their message (${direction.name})',
+        (tester) async {
+      final semantics = tester.ensureSemantics();
+      final own = ChatMessage(
+        id: 'own',
+        senderId: _meId,
+        circleId: _circleId,
+        content: 'سؤال',
+        type: ChatMessageType.text,
+        sentAt: DateTime.utc(2026, 9, 3, 12),
+        deliveryStatus: ChatDeliveryStatus.read,
+        readReceipts: [
+          ChatReadReceipt(
+              readerId: _otherId, readAt: DateTime.utc(2026, 9, 3, 12, 1)),
+          ChatReadReceipt(
+              readerId: 'left-the-circle',
+              readAt: DateTime.utc(2026, 9, 3, 12, 2)),
+        ],
+      );
+      final other = _message('theirs', sentAt: DateTime.utc(2026, 9, 3, 11));
+      final api = _FakeChatApi()..pages.add(_page([own, other]));
+      final chat = GroupChatController(
+        api,
+        () async =>
+            (token: 'token', sessionId: 'backend-session', userId: _meId),
+        realtime: _FakeChatRealtimeClient(),
+      );
+      await tester.pumpWidget(ProviderScope(
+        overrides: [
+          authControllerProvider.overrideWith((_) => _authenticatedAuth()),
+          circleMembersProvider(_circleId).overrideWith((_) async => [
+                CircleMember(
+                  userId: _otherId,
+                  displayName: 'مريم',
+                  role: CircleRole.student,
+                  joinedAt: DateTime.utc(2026, 1, 1),
+                ),
+              ]),
+          groupChatControllerProvider(_circleId).overrideWith((_) => chat),
+        ],
+        child: MaterialApp(
+          home: Directionality(
+            textDirection: direction,
+            child: const GroupChatScreen(circleId: _circleId),
+          ),
+        ),
+      ));
+      await tester.pumpAndSettle();
+
+      // Only the sender's own message offers the list.
+      expect(find.bySemanticsLabel(readBy), findsOneWidget);
+      await tester.tap(find.bySemanticsLabel(readBy));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('مريم · '), findsOneWidget);
+      expect(find.textContaining('$member · '), findsOneWidget);
+      semantics.dispose();
+    });
+  }
+
   testWidgets('teacher can delete another member message', (tester) async {
     final message = _message('other-message');
     final api = _FakeChatApi()..pages.add(_page([message]));

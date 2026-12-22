@@ -52,6 +52,27 @@ class ChatPresenceController extends StateNotifier<ChatPresenceState> {
   List<String> get typingUserIds =>
       state.typing.values.map((user) => user.userId).toList(growable: false);
 
+  /// Who read [message] and when, oldest first: the receipts history gave
+  /// it plus any read event since, one entry per reader. Only the sender
+  /// receives receipts in history (FR-014).
+  List<ChatReadReceipt> readReceiptsFor(ChatMessage message) {
+    final byReader = <String, ChatReadReceipt>{};
+    final unnamed = <ChatReadReceipt>[];
+    for (final receipt in [
+      ...message.readReceipts,
+      ...?state.readReceipts[message.id],
+    ]) {
+      final reader = receipt.readerId;
+      if (reader == null) {
+        unnamed.add(receipt);
+      } else {
+        byReader.putIfAbsent(reader, () => receipt);
+      }
+    }
+    return [...byReader.values, ...unnamed]
+      ..sort((a, b) => a.readAt.compareTo(b.readAt));
+  }
+
   /// Returns typing users only for one active group or direct conversation.
   List<String> typingUserIdsFor({String? circleId, String? dmPeerId}) {
     if ((circleId == null) == (dmPeerId == null)) return const [];

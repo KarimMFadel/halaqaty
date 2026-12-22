@@ -316,6 +316,10 @@ func main() {
 	sessionRepo.SetChatErasure(chat.EraseMessagesAndUploads)
 	erasureMetrics := new(metrics.ErasureMetrics)
 	accountDeletion.SetErasureMetrics(erasureMetrics)
+	// Erasure stops until this account is found in the Firebase project, so a
+	// wrong project cannot clear the UIDs of identities that stay (SP-005).
+	// Startup and the API do not wait for it.
+	accountDeletion.SetFirebaseProjectCheck(firebaseAuthClient, cfg.ErasureKnownFirebaseUID)
 	rbacRepo.SetNotificationRepository(notificationRepo)
 	queueProjector.SetNotificationCreator(notificationRepo)
 	chatProjector.SetNotificationProjection(notificationRepo, chatRepo.ListNotificationRecipients)

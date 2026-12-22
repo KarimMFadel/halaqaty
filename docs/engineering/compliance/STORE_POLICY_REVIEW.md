@@ -140,7 +140,7 @@ The `store-compliance` role owns it (brief: `.github/agents/store-compliance.age
 
 **Recommendation.** Route to the architect and Karim. From the store side only: any check that fails closed protects review and sign-in.
 
-**Status.** Decided 2026-12-22. Karim: "أيوه، نضيفه". Before the first erasure run, the backend confirms that a known account exists in the configured Firebase project. If it does not, erasure stops and an alert is raised. Recorded as OQ-071. **Not built** (F-001 T151); the manual check in DEPLOYMENT.md section 10, step 2, stays until then.
+**Status.** Decided 2026-12-22. Karim: "أيوه، نضيفه". Before the first erasure run, the backend confirms that a known account exists in the configured Firebase project. If it does not, erasure stops and an alert is raised. Recorded as OQ-071. **Built** 2026-12-22 (F-001 T151): the account is named by `ERASURE_KNOWN_FIREBASE_UID`; the alert is `erasure.ProjectCheckFailures` and the log `account_erasure_firebase_project_unconfirmed` (DEPLOYMENT.md sections 7 and 10, step 2). The manual check in step 2 stays, because the backend check protects only erasure.
 
 ## SP-006: Google Play web deletion page
 

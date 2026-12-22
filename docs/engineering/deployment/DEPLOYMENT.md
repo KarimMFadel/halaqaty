@@ -313,6 +313,9 @@ services:
       - DATABASE_URL=${DATABASE_URL}
       - FIREBASE_PROJECT_ID=${FIREBASE_PROJECT_ID}
       - METRICS_TOKEN=${METRICS_TOKEN}
+      # Firebase UID of a dedicated test account in the release project. The
+      # erasure worker stays off until it is found (SP-005, rollout step 2).
+      - ERASURE_KNOWN_FIREBASE_UID=${ERASURE_KNOWN_FIREBASE_UID}
       - LIVEKIT_API_KEY=${LIVEKIT_API_KEY}
       - LIVEKIT_API_SECRET=${LIVEKIT_API_SECRET}
       - LIVEKIT_HOST=livekit:7880
@@ -499,6 +502,7 @@ graph TD
 | Error rate (5xx) | > 1% | Immediate investigation |
 | `erasure.OldestOverdueSeconds` | > 86400 for 2 hours | Personal data of a deleted account is still stored a day after its date (F-001 SC-008). See below |
 | `erasure.DatabaseFailures`, `FileFailures`, `IdentityFailures` | Rising for 3 hours | One step of the erasure keeps failing. See below |
+| `erasure.ProjectCheckFailures` | Any rise | The erasure worker did not find the known account in the Firebase project and erased nothing (SP-005). See rollout step 2 |
 | `erasure.LastMeasuredUnix` | More than 2 hours old, or 0 an hour after startup | The worker has stopped or never finishes a run, so the values above are stale (F-001 FR-050). It measures at the start and end of every run |
 
 **Account erasure:** the worker runs at startup and then every hour. `erasure.OverdueAccounts`
@@ -511,6 +515,14 @@ To find the cause, search the log for `account_deletion_cleanup_failed`. `stage`
 step: `database_erasure`, `file_purge`, `firebase_identity_removal`, or `firebase_uid_clear`.
 `operation_id` is the user ID, or the upload ID for `file_purge`. The worker retries by
 itself, so repair the service and do not erase by hand.
+
+Before its first run the worker looks up the account named by `ERASURE_KNOWN_FIREBASE_UID`
+in the configured Firebase project. Until it is found, every run stops before any step and
+logs `account_erasure_firebase_project_unconfirmed` (error level) with `failure_class`:
+`not_configured` (the setting is empty), `known_account_missing` (wrong project or the
+account was deleted) or `provider` (Firebase could not be reached; the next run checks
+again). The log never holds the UID. Once found, the check is not repeated until restart.
+The API and sign-in do not wait for this check.
 
 **Alerting:** Grafana AlertManager → Telegram bot notification to dev team channel.
 
@@ -856,9 +868,17 @@ but this runbook.
      `SELECT firebase_uid FROM users WHERE deleted_at IS NULL AND firebase_uid IS NOT NULL ORDER BY created_at LIMIT 1`,
      and find it in the Firebase console of that project (Authentication, Users).
      If it is not there, stop.
-   - Decided 2026-12-22 (OQ-071, SP-005), not built (F-001 T151): the backend
-     will make this known-account check itself before its first erasure run,
-     and stop erasure and raise an alert if it fails. Keep the manual check.
+   - The backend repeats this check itself (OQ-071, SP-005, F-001 T151).
+     `ERASURE_KNOWN_FIREBASE_UID` names a dedicated test account in the
+     release project: create it once in the Firebase console (Authentication,
+     Users, Add user), never sign in or delete it, and do not use a real
+     person's account, because that person can delete it. The value is a UID,
+     not a secret, but keep it in the server's `.env` with the other settings.
+     Before its first erasure run the worker looks the account up; if it is
+     missing, erasure stops, `erasure.ProjectCheckFailures` rises and the log
+     shows `account_erasure_firebase_project_unconfirmed` (section 7). An empty
+     value keeps erasure off. Keep the manual check above too: the backend
+     check only protects erasure, not sign-in.
 3. **Take a backup** with `/app/backup.sh` (section 8).
 4. **Stop the old backend on every server:** `docker compose stop nginx api`.
 5. **Migrate:**

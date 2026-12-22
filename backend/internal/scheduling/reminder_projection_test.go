@@ -204,3 +204,37 @@ func TestReminderStillEligibleReturnsFalseForStaleSources(t *testing.T) {
 		}
 	}
 }
+
+func TestOneOffReminderSourceEventIDRoundTrip(t *testing.T) {
+	sessionID := "3f1c2b8e-7d4a-4c1e-9a2b-1c2d3e4f5a6b"
+	startsAt := time.Date(2030, time.January, 6, 19, 30, 0, 0, time.UTC)
+	id := OneOffReminderSourceEventID(sessionID, startsAt, 30*time.Minute)
+	if want := "session.reminder.one_off:" + sessionID + ":1893958200:30"; id != want {
+		t.Fatalf("id=%q, want %q", id, want)
+	}
+	gotSession, gotStart, gotOffset, err := ParseOneOffReminderSourceEventID(id)
+	if err != nil || gotSession != sessionID || !gotStart.Equal(startsAt) || gotOffset != 30*time.Minute {
+		t.Fatalf("parse = (%q, %s, %s, %v)", gotSession, gotStart, gotOffset, err)
+	}
+	if _, _, _, _, err := ParseReminderSourceEventID(id); err == nil {
+		t.Fatal("series parser accepted a one-off identity")
+	}
+	if !IsOneOffReminderSourceEventID(id) || IsOneOffReminderSourceEventID(ReminderSourceEventID(sessionID, startsAt, 1, time.Hour)) {
+		t.Fatal("one-off identity detection is wrong")
+	}
+}
+
+func TestOneOffReminderSourceEventIDRejectsMalformedValues(t *testing.T) {
+	for _, id := range []string{
+		"",
+		"session.reminder.one_off:not-a-uuid:1893958200:30",
+		"session.reminder.one_off:3f1c2b8e-7d4a-4c1e-9a2b-1c2d3e4f5a6b:x:30",
+		"session.reminder.one_off:3f1c2b8e-7d4a-4c1e-9a2b-1c2d3e4f5a6b:1893958200:0",
+		"session.reminder.one_off:3f1c2b8e-7d4a-4c1e-9a2b-1c2d3e4f5a6b:1893958200",
+		"session.reminder:3f1c2b8e-7d4a-4c1e-9a2b-1c2d3e4f5a6b:1893958200:30",
+	} {
+		if _, _, _, err := ParseOneOffReminderSourceEventID(id); err == nil {
+			t.Errorf("accepted malformed one-off identity %q", id)
+		}
+	}
+}

@@ -176,6 +176,36 @@ class CalendarApiClient {
     return CalendarItem.fromJson(response.data!);
   }
 
+  /// Edits ([plan]) or cancels ([cancelled]) one unstarted one-off planned
+  /// session through `PATCH /sessions/{id}/planned-details`.
+  Future<CalendarItem> changeOneOff({
+    required String token,
+    required String sessionId,
+    required String plannedSessionId,
+    required int expectedVersion,
+    required String idempotencyKey,
+    SchedulePlanInput? plan,
+    bool? cancelled,
+    bool confirmOverlaps = false,
+    List<String> confirmedWarningIDs = const [],
+  }) async {
+    final response = await _dio.patch<Map<String, dynamic>>(
+      '/sessions/$plannedSessionId/planned-details',
+      data: {
+        'expected_version': expectedVersion,
+        if (plan != null) 'plan': plan.toJson(),
+        if (cancelled != null) 'cancelled': cancelled,
+        'confirm_overlaps': confirmOverlaps,
+        if (plan != null) 'confirmed_warning_ids': confirmedWarningIDs,
+      },
+      options: Options(headers: {
+        ..._authHeaders(token, sessionId),
+        'Idempotency-Key': idempotencyKey,
+      }),
+    );
+    return CalendarItem.fromJson(response.data!);
+  }
+
   Map<String, String> _authHeaders(String token, String sessionId) => {
         'Authorization': 'Bearer $token',
         'X-Halaqaty-Session-ID': sessionId,

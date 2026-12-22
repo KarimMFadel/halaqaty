@@ -653,7 +653,6 @@ Approved by Karim on 2026-09-30. Owns foreground notification history/preference
 | Circle invitation (role-bound, addressed recipient) | ✅ | ✅ | ❌ |
 | Queue: "You're next!" | ✅ | ✅ | ❌ |
 | Queue: "Your turn!" | ✅ | ✅ | ❌ |
-| Student joined session (→ teacher) — not built yet; only its preference exists | ❌ | ✅ | ✅ |
 | Student joined circle (→ eligible teacher) | ✅ | ✅ | ✅ (default ON; global) |
 | Circle archived (→ eligible members) | ✅ | ✅ | ✅ (default ON; global) |
 | Session started (→ authorized subscribers) | ✅ | ✅ | ✅ (default ON; global) |

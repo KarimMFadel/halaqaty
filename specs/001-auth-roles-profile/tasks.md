@@ -369,3 +369,8 @@ Run in parallel: `T062`, `T063`, `T064`, `T066`, `T067`, `T068`
 
 - [X] T145 (senior-golang-developer) Accept a `preferred_language`-only update before the profile is complete, without completing it (`backend/internal/profile/service.go`). Verify in `service_test.go`; any other field still needs `full_name` and `country`.
 - [X] T146 (senior-flutter-mobile-engineer) Save the language when it is chosen and keep unsaved edits (`mobile/lib/features/profile/presentation/profile_screen.dart`). Verify success and failure in `mobile/test/widget/profile/profile_form_test.dart`.
+
+## Follow-up: first letter instead of a picture URL (Karim, 2026-12-22)
+
+- [ ] T147 (senior-golang-developer) Stop accepting `avatar_url` on profile update: reject a non-empty value with a validation error and clear stored values in a migration (`backend/internal/profile/service.go`). Update `docs/contracts/openapi.yaml` and the contract tests. (plan-vs-code audit E-04)
+- [ ] T148 (senior-flutter-mobile-engineer) Remove the picture URL field from the profile screen and show the first letter of the display name wherever a profile picture would appear (`mobile/lib/features/profile/presentation/profile_screen.dart`). Verify in Arabic and English with widget tests. Dep: T147.

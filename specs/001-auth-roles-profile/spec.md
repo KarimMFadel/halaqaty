@@ -361,5 +361,5 @@ These are outside this implementation and must be complete before a public store
 - The 30 days are counted as 30 × 24 hours from closure.
 - Ownership transfer is offered only inside the closure flow. A general "transfer my circle" screen is not part of this work.
 - Email/password is the only sign-in method in the app, so reauthentication uses the password.
-- Avatar upload does not exist. Whoever adds it must add its files to erasure.
+- Avatar upload does not exist. Whoever adds it must add its files to erasure. Until then the first version shows the first letter of the name and accepts no picture URL (Karim, 2026-12-22). When upload comes, any picture is allowed, not only a real face; the only rule is no inappropriate content.
 - Avatar upload, email verification, Google/Apple sign-in, and password reset remain separate F-001 work.

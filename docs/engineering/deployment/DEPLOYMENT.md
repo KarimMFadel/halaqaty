@@ -776,6 +776,70 @@ jobs:
 - ArgoCD detects new image → applies Kubernetes manifests
 - Blue-green or rolling deployment strategy
 - Automatic rollback on health check failure
+- Neither a rolling update nor an automatic rollback may run an older backend
+  after a fix-forward migration such as 000030 (see the rollout runbook below)
+
+### Rollout runbook (Phase 1)
+
+Stop the old backend, migrate, start the new one. There is no rollback: fix
+forward with a new release. Every step runs on the server, from the release
+commit. The first real rollout (F-001 account closure, PR 35) brings
+migrations 000025–000030.
+
+Release order: migrations and `make release-check` before the new backend,
+then every server runs the new backend, then the app is released. An older
+backend must never run after migration 000030. Its worker deletes the Firebase
+identity of every closed account, including deactivated people who can still
+come back. It starts without any error on the new schema, so nothing stops it
+but this runbook.
+
+1. **Check the release data** on a scratch database, never production:
+   `DATABASE_URL=<scratch database> make release-check` (from `backend/`). It
+   applies the release's migrations in a temporary schema, checks the Quran
+   divisions, and drops the schema. It does not read production data.
+2. **Check the Firebase project.** A wrong project answers "not found" for
+   every identity. The worker then takes the identities of erased people as
+   removed and clears their UIDs, while the real identities stay, and every
+   sign-in fails. `FIREBASE_PROJECT_ID` wins over the project in the
+   credentials file, so the SDK does not notice a mismatch. Before starting:
+   - These three must be the same project ID:
+     `FIREBASE_PROJECT_ID`; `grep -o '"project_id": *"[^"]*"' "$GOOGLE_APPLICATION_CREDENTIALS"`;
+     `projectId` in the release app's `mobile/lib/firebase_options.dart`.
+   - That project must hold a known identity. Take one UID:
+     `SELECT firebase_uid FROM users WHERE deleted_at IS NULL AND firebase_uid IS NOT NULL ORDER BY created_at LIMIT 1`,
+     and find it in the Firebase console of that project (Authentication, Users).
+     If it is not there, stop.
+3. **Take a backup** with `/app/backup.sh` (section 8).
+4. **Stop the old backend on every server:** `docker compose stop nginx api`.
+5. **Migrate:**
+   `migrate -path backend/migrations -database "$DATABASE_URL" up`, then
+   `migrate ... version` must print the newest number (30 for PR 35). Each
+   file runs in one transaction. If 000030 stops on its 5-second lock timeout,
+   the version shows `29 (dirty)`: run `migrate ... force 29` and run `up`
+   again. Then check the release data in the real database; it must print
+   `240|6236`:
+   ```sql
+   SELECT count(DISTINCT rub_number),
+          (SELECT count(*) FROM quran_divisions d
+             CROSS JOIN generate_series(d.from_ayah, d.to_ayah))
+   FROM quran_divisions;
+   ```
+6. **Start the new backend, still closed:** `docker compose up -d --no-deps api`.
+   `curl -s localhost:8080/health` must answer 200, the log must show no
+   `ERROR`, and `/metrics` must show `erasure.LastMeasuredUnix` above 0. Accounts
+   closed under the old rule are erased in this first run (section 7).
+7. **Replace every server** before opening. Old and new backends never run
+   side by side.
+8. **Open:** `docker compose start nginx`. Sign in with your own account in
+   the release app. If sign-in is refused for everyone, suspect the Firebase
+   project and stop the API at once (step 2).
+9. **Release the app** to the stores.
+
+**Fix forward only.** The down migration of 000030 refuses once any account was
+closed or a transfer exists. The refusal leaves the version at `29 (dirty)`
+with nothing changed: run `migrate ... force 30`. Do not restore the dump of
+step 3 to go back: it would undo closures and erasures made since. Fix the
+fault in a new release and roll it out with this runbook.
 
 ### Deployment Checklist (Per Release)
 

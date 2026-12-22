@@ -388,3 +388,9 @@ Decisions in OQ-069, OQ-071 and `docs/engineering/compliance/STORE_POLICY_REVIEW
 
 - [ ] T156 (senior-golang-developer) Stop accepting `avatar_url` on profile update: reject a non-empty value with a validation error and clear stored values in a migration (`backend/internal/profile/service.go`). Update `docs/contracts/openapi.yaml` and the contract tests. (plan-vs-code audit E-04)
 - [ ] T157 (senior-flutter-mobile-engineer) Remove the picture URL field from the profile screen and show the first letter of the display name wherever a profile picture would appear (`mobile/lib/features/profile/presentation/profile_screen.dart`). Verify in Arabic and English with widget tests. Dep: T156.
+
+## Follow-up: plan-vs-code gaps (audit 2026-12-22)
+
+- [ ] T158 (senior-golang-developer) Write a profile-update audit event after every successful profile update, with the changed field names only and no values, using the existing `ProfileUpdateEvent` (`backend/internal/profile/service.go`, `backend/internal/platform/logging/audit_logger.go`). Write the failing test first. (T025, `research.md`; audit G-21)
+- [ ] T159 (senior-golang-developer) Make the realtime hub read its connection and message limits from `AUTH_WS_MAX_CONNECTIONS_PER_USER` and `AUTH_WS_MAX_MESSAGES_PER_MIN` (already parsed in `platform/config/auth_config.go`) instead of the constants in `backend/internal/realtime/hub.go`. Delete the unused `ws_rate_limit_middleware.go` and its test, and point the T076 integration cases in `tests/integration/rate_limit_policy_test.go` at the hub. Defaults stay 3 and 30. (T017, T076; audit E-01)
+- [ ] T160 (senior-flutter-mobile-engineer) Delete the unused `RoleGuard` (`mobile/lib/features/auth/presentation/role_guard.dart`) and its tests. Role checks stay in the screens and the backend, which already enforce them. (T071; audit E-02)

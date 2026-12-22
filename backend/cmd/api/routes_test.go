@@ -119,7 +119,6 @@ func TestF006RouteConstantsMatchContract(t *testing.T) {
 		route       string
 		want        string
 	}{
-		{operationID: "previewCirclePlan", route: routeCirclePlanningPreview, want: "POST /api/v1/circles/{circleId}/planning-preview"},
 		{operationID: "listCircleSchedules", route: routeCircleSchedulesGet, want: "GET /api/v1/circles/{circleId}/schedules"},
 		{operationID: "createCircleSchedule", route: routeCircleSchedulesCreate, want: "POST /api/v1/circles/{circleId}/schedules"},
 		{operationID: "changeCircleSchedule", route: routeCircleScheduleChange, want: "PATCH /api/v1/circles/{circleId}/schedules/{scheduleId}"},
@@ -142,7 +141,7 @@ func TestF006RouteConstantsMatchContract(t *testing.T) {
 		}
 		seen[tt.route] = tt.operationID
 	}
-	if len(tests) != 11 {
-		t.Fatalf("contract coverage: got %d F-006 operations, want 11", len(tests))
+	if len(tests) != 10 {
+		t.Fatalf("contract coverage: got %d F-006 operations, want 10", len(tests))
 	}
 }

@@ -22,17 +22,17 @@ Rules:
 | Unowned | 3 | Nobody is on it |
 | **Total** | **49** | |
 
-**Unowned, proposed batch (one F-002 branch, after PR 41 and PR 43 merge):** F-002 T099 (join requests, from ADR-039), T085 (Flutter integration test for named invitations) and T079 (invitations in the feature-local OpenAPI). Once it merges, F-002 T086, T078 and T090 need only Karim's RBAC review.
+**Unowned, proposed batch (one F-002 branch, after PR 41 and PR 43 merge; the main session starts it):** F-002 T099 (join requests, from ADR-039), T085 (Flutter integration test for named invitations) and T079 (invitations in the feature-local OpenAPI). Once it merges, F-002 T086, T078 and T090 need only Karim's RBAC review.
 
 **Done on main, only the tick is missing:**
-- F-001 T080: `make coverage` is the gate (`backend/Makefile:42`); `specs/001-auth-roles-profile/validation-report.md:7` records 81.1%. Needs a tick-with-evidence PR.
+- F-001 T080: `make coverage` is the gate (`backend/Makefile:42`); `specs/001-auth-roles-profile/validation-report.md:7` records 81.1%. PR 47 ticks it.
 - F-001 T143: the "Deleted user" label landed with PR 36 (`c4afd9e`, `mobile/lib/core/deleted_user.dart`). PR 45 ticks it (`9cab56c`); nothing else needed.
 
 ## F-001 Auth, roles and profile
 
 | Task | Title | State | Owner | What closes it |
 |---|---|---|---|---|
-| T080 | Coverage gate ≥80% recorded | Done on main, not ticked | none | Tick-with-evidence PR |
+| T080 | Coverage gate ≥80% recorded | Done on main, not ticked | PR 47 (tick with evidence) | PR 47 merges |
 | T089 | Deletion journey on a device, pending-cleanup outcome | Blocked: device and live Firebase | none | Live 202 pending-cleanup run on the emulator |
 | T090 | F-001 deletion gates and review | Blocked: needs T089 | none | Close after T089; Karim's review is already recorded |
 | T143 | "Deleted user" in every history screen | Done on main, not ticked | PR 45 (`9cab56c` ticks it) | PR 45 merges |
@@ -43,8 +43,8 @@ Rules:
 | T139 | Give Karim RC-001–RC-005 | Blocked: needs T137, then Karim | none | Release closeout batch |
 | T140 | Wire owner and staff closure | Blocked: T137, F-008 in target env, Karim's approval | none | Karim's explicit approval |
 | T147 | Backup and log retention | Waiting to merge | `001-release-tasks` (`33170f7`) | Branch PR merges |
-| T148 | Export erased and pending list off the server | In progress (not built yet) | `001-release-tasks` | Built on that branch before its PR |
-| T149 | Archive circles of an erased owner; take over and reopen | In progress (not built yet; Karim's takeover rule recorded on the branch) | `001-release-tasks` | Spec change and build on that branch |
+| T148 | Export erased and pending list off the server | In progress (not built yet) | main session, `001-release-tasks` | Built on that branch before its PR |
+| T149 | Archive circles of an erased owner; take over and reopen | In progress (not built yet; Karim's takeover rule recorded on the branch) | main session, `001-release-tasks` | Spec change and build on that branch |
 | T150 | Date of birth, refuse under 13 | Waiting to merge | `001-release-tasks` (`1ec4f94`, `b533756`, `7294614`) | Branch PR merges |
 | T151 | Stop erasure until the Firebase project is confirmed | Waiting to merge | `001-release-tasks` (`2601297`) | Branch PR merges |
 | T152 | Kept-name wording and App Review note | Waiting to merge | `001-release-tasks` (`84ff042`) | Branch PR merges |

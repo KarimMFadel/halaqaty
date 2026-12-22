@@ -659,13 +659,13 @@ func TestRepository_UpdateCircle_PersistsSettings(t *testing.T) {
 	rules := "mutual respect"
 
 	updated, err := repo.UpdateCircle(ctx, circle, "Renamed Circle", CircleSettings{
-		Description: &description, Rules: &rules, MaxCapacity: 40, IsPrivate: true,
+		Description: &description, Rules: &rules, MaxCapacity: 25, IsPrivate: true,
 		GenderRestriction: "female", Language: "en", GradingPolicy: "optional",
 	})
 	if err != nil {
 		t.Fatalf("UpdateCircle: %v", err)
 	}
-	if updated.Name != "Renamed Circle" || updated.MaxCapacity != 40 || !updated.IsPrivate ||
+	if updated.Name != "Renamed Circle" || updated.MaxCapacity != 25 || !updated.IsPrivate ||
 		updated.GenderRestriction != "female" || updated.Language != "en" || updated.GradingPolicy != "optional" {
 		t.Fatalf("returned projection not updated: %+v", updated)
 	}
@@ -680,7 +680,7 @@ func TestRepository_UpdateCircle_PersistsSettings(t *testing.T) {
 	if err != nil {
 		t.Fatalf("FindCircleByID: %v", err)
 	}
-	if reread.Name != "Renamed Circle" || reread.MaxCapacity != 40 || !reread.IsPrivate {
+	if reread.Name != "Renamed Circle" || reread.MaxCapacity != 25 || !reread.IsPrivate {
 		t.Fatalf("settings not persisted: %+v", reread)
 	}
 }

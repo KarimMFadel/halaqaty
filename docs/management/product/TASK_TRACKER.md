@@ -24,6 +24,8 @@ Rules:
 
 **Unowned, proposed batch (one F-002 branch, ready once PR 43 merges; the main session starts it):** F-002 T099 (join requests, from ADR-039), T085 (Flutter integration test for named invitations), T079 (invitations in the feature-local OpenAPI) and T100 (disconnect a leaver from the live session). F-002 T078, T086 and T090 stay blocked on review: they need more than the PR 41 reviews (see PR 41).
 
+Also unowned, not on main yet: F-004 T102 (report and block in chat, PR 56), started after the live-room session's F-004 work.
+
 **Done on main, only the tick is missing:**
 - F-020 T050 ("own PR to `main`"): PR 45 merged (`80f97f4`). The live-room session can tick it in its next PR.
 
@@ -76,6 +78,12 @@ PR 48 merged T098 (`234adca`). PR 50 added T099–T101.
 | T099 | Send and show `sender_name` on group messages and reply previews | Queued | live-room session, after its F-005 PR | Its F-004 PR |
 | T100 | Same composer in direct chat as in group chat | Queued | live-room session, after its F-005 PR | Its F-004 PR |
 | T101 | Show the sender who read a group message and when | Queued | live-room session, after its F-005 PR | Its F-004 PR |
+
+Not on main yet: PR 56 adds T102, a release gate before store submission (OQ-072, SP-012, approved by Karim 2026-12-22).
+
+| Task | Title | State | Owner | What closes it |
+|---|---|---|---|---|
+| T102 | Report and block in chat | Unowned (on PR 56) | none; the main session starts a session after the live-room session finishes its F-004 work, so the two do not collide in chat code | Its own F-004 PR, before store submission |
 
 ## F-005 Live sessions
 

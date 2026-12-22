@@ -554,7 +554,8 @@ All logs must include request ID, timestamp, level, and context:
 - `ERROR`: Permanent failures, data loss risks, auth failures
 - `FATAL`: Unrecoverable system errors
 
-**Retention:** 30 days in Loki; older logs archived to S3.
+**Retention:** 30 days in Loki; older logs archived to S3 and deleted after
+90 days (OQ-071, SP-001; the deletion is not built yet, F-001 T147).
 
 ### 7.6 Metric Naming & Dashboard Guidance
 
@@ -609,9 +610,20 @@ rclone copy /backups/ hetzner:halaqaty-backups/
 find /backups/ -mtime +7 -delete   # keep 7 days local
 ```
 
-The list keeps every erased account for now. Once the backup retention is
-decided (F-001 T139), drop an ID when no kept backup is older than its erasure:
-add `AND erased_at >= '<time of the oldest kept backup>'` to the query.
+The list keeps every erased account for now. The retention is decided (OQ-071,
+SP-001: no dump older than about 5 weeks). **Not built yet (F-001 T147):** drop
+an ID when no kept backup is older than its erasure: add
+`AND erased_at >= '<time of the oldest kept backup>'` to the query.
+
+**Decided, not built yet (OQ-071, SP-002/SP-003, F-001 T148):** the list also
+carries people waiting for erasure, with their erasure date, so its columns
+become account ID, erasure date (`erase_after`) and `keep_name`. Besides the
+daily copy above, the hourly erasure worker writes the same list at the end of a
+run, only when it changed since its last export; most runs write nothing. No new
+scheduled job is added. A change reaches the export within about an hour. The
+destination must survive losing the server; it is still to be chosen. If review
+rejects the worker design, the fallback is a fixed interval longer than an hour
+(for example every 6 hours), and the data-loss window grows to that interval.
 
 **Phase 2+:** Use PostgreSQL continuous archiving (WAL shipping) for point-in-time recovery.
 
@@ -627,9 +639,16 @@ add `AND erased_at >= '<time of the oldest kept backup>'` to the query.
 |------------|-----------|---------|
 | PostgreSQL daily dump | 7 days | Hetzner Object Storage |
 | PostgreSQL weekly dump | 4 weeks | Hetzner Object Storage |
-| PostgreSQL monthly dump | 12 months | Hetzner Object Storage |
+| PostgreSQL monthly dump | None (dropped) | — |
 | Hetzner Server Snapshot | 3 snapshots | Hetzner (auto-rotated) |
+| Archived logs | 90 days, then deleted | Object storage (section 7.5) |
 | MinIO voice notes | Until deleted by user | MinIO (server volume) |
+
+Decided by Karim 2026-12-22 (OQ-071, SP-001). Users are told: erased 30 days
+after the request, and gone from backups about 5 weeks later. **Not built yet
+(F-001 T147):** `backup.sh` above makes only the daily dump, `rclone copy`
+never deletes old dumps in object storage, and the log archive has no end.
+Until T147 is done, these periods are not enforced.
 
 ### Recovery Procedures
 
@@ -661,7 +680,9 @@ stays closed until the run is done.
    Hetzner Object Storage, even when you restore an older dump. If the damaged
    database still answers, export the list from it too (the query in
    "Database Backups") and use both files: it holds erasures after the newest
-   backup.
+   backup. **Once T148 is built:** also take the newest list written by the
+   erasure worker; it is at most about an hour old and needs no readable
+   database.
 3. **Restore the dump** into an empty database `halaqaty`:
    ```bash
    docker exec -i halaqaty_postgres_1 pg_restore -U halaqaty --no-owner -d halaqaty \
@@ -690,7 +711,19 @@ stays closed until the run is done.
    From this moment sign-in is already refused for these people. The last
    query lists circles still owned by one of them: the closure had archived or
    transferred those, and the restore lost that. Do not open while it lists
-   any; ask Karim what to do with them.
+   any. **Decided 2026-12-22 (OQ-071, SP-004):** archive them. They stay
+   archived until a current teacher or supervisor of the circle accepts
+   responsibility and reopens it. **Not built (F-001 T149):** how to archive
+   them with the audit event and notices, and the take-over and reopen
+   capability (today no route reopens an archived circle). Until T149 gives a
+   safe archive step, ask Karim before archiving.
+
+   **Decided, not built (OQ-071, SP-003, F-001 T148):** the list will carry
+   the erasure date, and this step will re-apply each person with that
+   original date (`erase_after = e.erase_after`) instead of `NOW()`. People
+   whose date has passed are erased in step 6; people still waiting keep the
+   date they were told. The statement above only fits today's list, which
+   holds finished erasures.
 5. **Start the API alone:** `docker compose up -d --no-deps api`. Its first
    erasure run starts at once.
 6. **Wait until the database and file steps are done.** Repeat this until it
@@ -709,8 +742,11 @@ stays closed until the run is done.
    run, and an erased account cannot sign in. The UIDs are cleared on a later
    run, at least 10 minutes after Firebase confirms the removal.
 
-Not covered: a person who asked for deletion after the dump was taken comes
-back as an open account, because the list holds only finished erasures.
+Not covered until T148 is built: a person who asked for deletion after the dump
+was taken comes back as an open account, because today's list holds only
+finished erasures. After T148, only changes from the last hour or so can be
+lost, and a person who cancelled their deletion inside that hour may be marked
+again.
 
 ---
 
@@ -820,6 +856,9 @@ but this runbook.
      `SELECT firebase_uid FROM users WHERE deleted_at IS NULL AND firebase_uid IS NOT NULL ORDER BY created_at LIMIT 1`,
      and find it in the Firebase console of that project (Authentication, Users).
      If it is not there, stop.
+   - Decided 2026-12-22 (OQ-071, SP-005), not built (F-001 T151): the backend
+     will make this known-account check itself before its first erasure run,
+     and stop erasure and raise an alert if it fails. Keep the manual check.
 3. **Take a backup** with `/app/backup.sh` (section 8).
 4. **Stop the old backend on every server:** `docker compose stop nginx api`.
 5. **Migrate:**

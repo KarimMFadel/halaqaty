@@ -64,6 +64,7 @@ abstract final class SessionRealtimeTypes {
   static const queueGradeSubmitted = 'queue.grade_submitted';
   static const queueAdvanced = 'queue.advanced';
   static const queueRoundFinalized = 'queue.round_finalized';
+  static const queueRoundPrepared = 'queue.round_prepared';
   static const queuePolicyChanged = 'queue.policy_changed';
   static const queueOptOutRequested = 'queue.opt_out_requested';
   static const queueOptOutDeclined = 'queue.opt_out_declined';

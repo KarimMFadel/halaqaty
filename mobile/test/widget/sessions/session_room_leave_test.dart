@@ -109,7 +109,7 @@ void main() {
         openPanelMenu(WidgetTester tester) async {
       await tester.binding.setSurfaceSize(const Size(1000, 1600));
       addTearDown(() => tester.binding.setSurfaceSize(null));
-      final queueApi = FakeRecitingQueueApi();
+      final queueApi = FakeRecitingQueueApi()..gradingRequired = true;
       final queue = QueueController(
         queueApi,
         () async => (token: 'token', sessionId: 'backend-session'),
@@ -118,6 +118,8 @@ void main() {
       );
       addTearDown(queue.dispose);
       await enter(tester, queue: queue);
+      await tester.tap(find.byKey(const Key('queueNextStep')));
+      await tester.pumpAndSettle();
       final edit = find.byKey(const Key('recitedRangeEdit'));
       await tester.ensureVisible(edit);
       await tester.pumpAndSettle();

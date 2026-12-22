@@ -385,19 +385,22 @@ void main() {
           snapshot: _queueSnapshot(entries: managerEntries),
           participants: _participants(locale),
         );
-        final resetLabel = rtl ? SessionUiLabels.resetQueue : 'Reset round';
+        final manage = find.byKey(const Key('queueManageRound'));
         await capture(
           tester,
-          'dialog_reset_confirm',
+          'dialog_finish_round_confirm',
           const SessionRoomScreen(sessionId: _sessionId, canStart: true),
           locale,
           brightness,
           [_roomOverride(managerDialog)],
-          find.bySemanticsLabel(rtl ? SessionUiLabels.confirm : 'Confirm'),
+          find.byType(AlertDialog),
           prepare: () async {
-            await tester.ensureVisible(find.text(resetLabel));
+            await tester.ensureVisible(manage);
             await tester.pump();
-            await tester.tap(find.text(resetLabel));
+            await tester.tap(manage);
+            await tester.pump(const Duration(milliseconds: 400));
+            await tester
+                .tap(find.text(rtl ? 'إنهاء الجولة 1' : 'Finish round 1'));
             await tester.pump(const Duration(milliseconds: 400));
           },
         );

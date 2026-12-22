@@ -128,6 +128,7 @@ class QueueState {
     required this.preorder,
     required this.entries,
     this.selectedEntryId,
+    this.nextPrepared,
   });
 
   final String sessionId;
@@ -142,6 +143,10 @@ class QueueState {
   final QueuePolicy policy;
   final List<QueuePreorderItem> preorder;
   final List<QueueEntry> entries;
+
+  /// For teachers only, while this round is active: the round that starts
+  /// when it finishes.
+  final NextPreparedRound? nextPrepared;
 
   factory QueueState.fromJson(Map<String, dynamic> json) => QueueState(
         sessionId: json['session_id'] as String,
@@ -161,12 +166,51 @@ class QueueState {
         entries: _items(json['entries']).map(QueueEntry.fromJson).toList(
               growable: false,
             ),
+        nextPrepared: switch (json['next_prepared_round']) {
+          final Map<String, dynamic> round => NextPreparedRound.fromJson(round),
+          _ => null,
+        },
       );
 
   static List<Map<String, dynamic>> _items(Object? value) =>
       (value as List<dynamic>? ?? const [])
           .whereType<Map<String, dynamic>>()
           .toList(growable: false);
+}
+
+/// The lowest prepared round of the session, shown to teachers while another
+/// round runs.
+class NextPreparedRound {
+  const NextPreparedRound({
+    required this.roundId,
+    required this.roundNumber,
+    required this.roundType,
+    required this.version,
+    required this.range,
+    required this.gradingRequired,
+    required this.preorder,
+  });
+
+  final String roundId;
+  final int roundNumber;
+  final String roundType;
+  final int version;
+  final RecitationRange range;
+  final bool gradingRequired;
+  final List<QueuePreorderItem> preorder;
+
+  factory NextPreparedRound.fromJson(Map<String, dynamic> json) =>
+      NextPreparedRound(
+        roundId: json['round_id'] as String,
+        roundNumber: json['round_number'] as int,
+        roundType: json['round_type'] as String,
+        version: json['version'] as int,
+        range: recitationRangeFromJson(json),
+        gradingRequired: json['grading_required'] as bool,
+        preorder: QueueState._items(json['preorder'])
+            .map(QueuePreorderItem.fromJson)
+            .toList(growable: false),
+      );
 }
 
 class OptOutRequest {
@@ -281,12 +325,32 @@ class QueueApiClient {
             ),
           ));
 
+  /// Finishes the named active round at [expectedVersion] and returns the
+  /// round now current: the next prepared one, or the finished one.
+  Future<QueueState> finishRound({
+    required String token,
+    required String sessionId,
+    required String liveSessionId,
+    required String roundId,
+    required int expectedVersion,
+    String? idempotencyKey,
+  }) =>
+      _state(() => _dio.post<Map<String, dynamic>>(
+            '${_queuePath(liveSessionId)}/rounds/$roundId/finish',
+            data: {'expected_version': expectedVersion},
+            options: Options(
+              headers: _headers(token, sessionId, idempotencyKey),
+            ),
+          ));
+
+  /// Orders a prepared round; [roundId] names it when another round runs.
   Future<QueueState> reorder({
     required String token,
     required String sessionId,
     required String liveSessionId,
     required List<String> orderedIds,
     required int expectedVersion,
+    String? roundId,
     String? idempotencyKey,
   }) =>
       _state(() => _dio.put<Map<String, dynamic>>(
@@ -294,6 +358,7 @@ class QueueApiClient {
             data: {
               'ordered_ids': orderedIds,
               'expected_version': expectedVersion,
+              if (roundId != null) 'round_id': roundId,
             },
             options: Options(
               headers: _headers(token, sessionId, idempotencyKey),
@@ -430,31 +495,6 @@ class QueueApiClient {
       throw _exception(error);
     }
   }
-
-  Future<QueueState> reset({
-    required String token,
-    required String sessionId,
-    required String liveSessionId,
-    required String roundType,
-    required RecitationRange range,
-    required bool gradingRequired,
-    required int expectedVersion,
-    List<String>? studentOrder,
-    String? idempotencyKey,
-  }) =>
-      _state(() => _dio.post<Map<String, dynamic>>(
-            '${_queuePath(liveSessionId)}/reset',
-            data: {
-              'round_type': roundType,
-              ...range.toJson(),
-              'grading_required': gradingRequired,
-              if (studentOrder != null) 'student_order': studentOrder,
-              'expected_version': expectedVersion,
-            },
-            options: Options(
-              headers: _headers(token, sessionId, idempotencyKey),
-            ),
-          ));
 
   Future<QueuePolicy> updatePolicy({
     required String token,

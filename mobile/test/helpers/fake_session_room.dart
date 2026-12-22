@@ -172,6 +172,9 @@ class FakeRecitingQueueApi extends QueueApiClient {
 
   String entryStatus = 'reciting';
 
+  /// A graded round opens the grading panel after the recitation.
+  bool gradingRequired = false;
+
   @override
   Future<QueueState> getQueue({
     required String token,
@@ -187,7 +190,7 @@ class FakeRecitingQueueApi extends QueueApiClient {
         'surah_id': 2,
         'from_ayah': 1,
         'to_ayah': 5,
-        'grading_required': false,
+        'grading_required': gradingRequired,
         'selected_entry_id': entryStatus == 'reciting' ? 'entry-1' : null,
         'version': 1,
         'policy': const {

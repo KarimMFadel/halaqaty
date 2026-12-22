@@ -176,6 +176,7 @@ class SessionRoomScreen extends ConsumerWidget {
                           queue: queueState.queue,
                           status: _queuePanelStatus(state),
                           currentUserId: state.currentUserId,
+                          gradingEntryId: queueState.gradingEntryId,
                           onPrepare: () => _showRoundDetailsDialog(
                             context,
                             sessionId: sessionId,
@@ -185,22 +186,17 @@ class SessionRoomScreen extends ConsumerWidget {
                                 : 'Prepare round',
                             onConfirm: controller.prepareQueueRound,
                           ),
-                          onReorder: () {
-                            final queue = queueState.queue;
-                            if (queue != null &&
-                                queue.lifecycle == 'prepared') {
-                              _showQueueReorderDialog(
-                                context,
-                                sessionId: sessionId,
-                                rtl: rtl,
-                                preorder: queue.preorder,
-                                onConfirm: (order) => controller.reorderQueue(
-                                  order,
-                                  expectedVersion: queue.version,
-                                ),
-                              );
-                            }
-                          },
+                          onReorder: (target) => _showQueueReorderDialog(
+                            context,
+                            sessionId: sessionId,
+                            rtl: rtl,
+                            preorder: target.preorder,
+                            onConfirm: (order) => controller.reorderQueue(
+                              order,
+                              expectedVersion: target.version,
+                              roundId: target.roundId,
+                            ),
+                          ),
                           onMove: () => _showMoveEntryDialog(
                             context,
                             sessionId: sessionId,
@@ -212,30 +208,18 @@ class SessionRoomScreen extends ConsumerWidget {
                           onAdvance: controller.advanceQueue,
                           onStart: controller.startSelectedQueueEntry,
                           onSkip: controller.skipSelectedQueueEntry,
-                          onComplete: () => _showGradeDialog(
-                            context,
-                            sessionId: sessionId,
-                            rtl: rtl,
-                            entryId: queueState.queue?.selectedEntryId,
-                            assignedRange: queueState.queue?.range,
-                            title: rtl
-                                ? 'تسجيل إتمام التلاوة'
-                                : 'Complete recitation',
-                            onConfirm: (
-                                    {required entryId,
-                                    grade,
-                                    notes,
-                                    recitedRange,
-                                    required clearNotes}) =>
-                                controller.completeQueueEntry(
-                              entryId: entryId,
-                              grade: grade,
-                              // A round without grading refuses any note,
-                              // also an empty one.
-                              notes: notes == '' ? null : notes,
-                              recitedRange: recitedRange,
-                            ),
+                          onBeginGrading: controller.beginQueueGrading,
+                          onCancelGrading: controller.cancelQueueGrading,
+                          onCompleteWithoutGrade: (entryId) =>
+                              controller.completeQueueEntry(entryId: entryId),
+                          onSaveGrade: (entryId, grade, notes, recitedRange) =>
+                              controller.completeQueueEntry(
+                            entryId: entryId,
+                            grade: grade,
+                            notes: notes,
+                            recitedRange: recitedRange,
                           ),
+                          onFinishRound: controller.finishQueueRound,
                           onCorrect: (entryId) {
                             final entries = queueState.queue?.entries ??
                                 const <QueueEntry>[];
@@ -270,19 +254,6 @@ class SessionRoomScreen extends ConsumerWidget {
                           isAnsweringOptOut: queueState.isAnsweringOptOut,
                           onAnswerOptOut: (entryId, approve) => controller
                               .answerQueueOptOut(entryId, approve: approve),
-                          onReset: () => _showRoundDetailsDialog(
-                            context,
-                            sessionId: sessionId,
-                            rtl: rtl,
-                            title: rtl
-                                ? SessionUiLabels.resetQueue
-                                : 'Reset round',
-                            consequence: rtl
-                                ? SessionUiLabels.resetConsequence
-                                : 'Current round progress will be discarded.',
-                            initialQueue: queueState.queue,
-                            onConfirm: controller.resetQueueRound,
-                          ),
                           onEditPolicy: () {
                             final policy = queueState.queue?.policy;
                             if (policy != null) {
@@ -327,35 +298,6 @@ class SessionRoomScreen extends ConsumerWidget {
                                 ?.copyWith(
                                     color: Theme.of(context).colorScheme.error),
                           ),
-                        if (queueGradingEntry(
-                                queueState.queue, state.currentUserId)
-                            case final entry?)
-                          _RoomCard(
-                              child: QueueGradingPanel(
-                            entry: entry,
-                            assignedRange: queueState.queue!.range,
-                            gradingRequired: queueState.queue!.gradingRequired,
-                            lifecycle: queueState.queue!.lifecycle,
-                            onComplete: (grade, notes, recitedRange) =>
-                                unawaited(
-                              ref
-                                  .read(queueControllerProvider(sessionId)
-                                      .notifier)
-                                  .completeQueueEntry(entry.id,
-                                      grade: grade,
-                                      notes: notes,
-                                      recitedRange: recitedRange),
-                            ),
-                            onCorrect: (grade, notes, clearNotes) => unawaited(
-                              ref
-                                  .read(queueControllerProvider(sessionId)
-                                      .notifier)
-                                  .correctQueueEntry(entry.id,
-                                      grade: grade,
-                                      notes: notes,
-                                      clearNotes: clearNotes),
-                            ),
-                          )),
                       ],
                       if (!state.isModerator && queueState != null) ...[
                         const SizedBox(height: 8),
@@ -533,27 +475,6 @@ class _StatusAnnouncement extends StatelessWidget {
                 ? Text(label, style: style)
                 : const SizedBox.shrink()),
       );
-}
-
-/// The turn to grade or correct. Nobody grades their own recitation, so a
-/// manager who was its student does not get it.
-@visibleForTesting
-QueueEntry? queueGradingEntry(QueueState? queue, String? currentUserId) {
-  if (queue == null) return null;
-  // An erased student's turn is never graded, like one's own.
-  bool ownGrade(QueueEntry entry) =>
-      entry.studentId == null ||
-      entry.studentId == currentUserId &&
-          (queue.gradingRequired || entry.status == 'completed');
-  for (final entry in queue.entries) {
-    if (entry.id == queue.selectedEntryId || entry.status == 'reciting') {
-      return ownGrade(entry) ? null : entry;
-    }
-  }
-  for (final entry in queue.entries) {
-    if (entry.status == 'completed' && !ownGrade(entry)) return entry;
-  }
-  return null;
 }
 
 bool _showRoomControls(SessionRoomState state) =>
@@ -1026,8 +947,6 @@ Future<void> _showRoundDetailsDialog(
   required String sessionId,
   required bool rtl,
   required String title,
-  String? consequence,
-  QueueState? initialQueue,
   required _RoundDetailsAction onConfirm,
 }) =>
     showDialog<void>(
@@ -1036,31 +955,22 @@ Future<void> _showRoundDetailsDialog(
         sessionId: sessionId,
         rtl: rtl,
         title: title,
-        consequence: consequence,
-        initialQueue: initialQueue,
         onConfirm: onConfirm,
       ),
     );
 
-/// Collects the StartRoundRequest fields. Defaults stay contract-valid;
-/// [initialQueue] prefills the current round when resetting.
+/// Collects the StartRoundRequest fields. Defaults stay contract-valid.
 class _RoundDetailsDialog extends StatefulWidget {
   const _RoundDetailsDialog({
     required this.sessionId,
     required this.rtl,
     required this.title,
-    this.consequence,
-    this.initialQueue,
     required this.onConfirm,
   });
 
   final String sessionId;
   final bool rtl;
   final String title;
-
-  /// Consequence warning for destructive uses (e.g. reset); null for prepare.
-  final String? consequence;
-  final QueueState? initialQueue;
   final _RoundDetailsAction onConfirm;
 
   @override
@@ -1068,22 +978,11 @@ class _RoundDetailsDialog extends StatefulWidget {
 }
 
 class _RoundDetailsDialogState extends State<_RoundDetailsDialog> {
-  late RecitationRange? _range = _initialRange;
-  late String _roundType;
-  late bool _gradingRequired;
-
-  RecitationRange get _initialRange =>
-      widget.initialQueue?.range ??
+  static const RecitationRange _initialRange =
       (surahId: 1, fromAyah: 1, toSurahId: 1, toAyah: 7);
-
-  @override
-  void initState() {
-    super.initState();
-    final queue = widget.initialQueue;
-    final roundType = queue?.roundType;
-    _roundType = _roundTypeValues.contains(roundType) ? roundType! : 'revision';
-    _gradingRequired = queue?.gradingRequired ?? false;
-  }
+  RecitationRange? _range = _initialRange;
+  String _roundType = 'revision';
+  bool _gradingRequired = false;
 
   @override
   Widget build(BuildContext context) {
@@ -1098,15 +997,6 @@ class _RoundDetailsDialogState extends State<_RoundDetailsDialog> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (widget.consequence != null)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: Text(
-                    widget.consequence!,
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                        color: Theme.of(context).colorScheme.onSurfaceVariant),
-                  ),
-                ),
               FloatingMenuField(
                 key: const Key('roundType'),
                 label: rtl ? SessionUiLabels.roundType : 'Round type',

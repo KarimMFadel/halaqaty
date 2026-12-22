@@ -297,6 +297,7 @@ _Requests _queueRequests(RecordingDio dio) {
     for (final approve in [true, false])
       () => teacher.answerOptOut(_id, approve: approve),
     () => teacher.reorder([_otherId]),
+    () => teacher.reorder([_otherId], expectedVersion: 2, roundId: _otherId),
     () => teacher.moveEntry(_id, 1),
     () => teacher.updatePolicy(
         population: 'all_active_students',
@@ -304,11 +305,7 @@ _Requests _queueRequests(RecordingDio dio) {
         optOut: 'auto_approve',
         gradeVisibility: 'all_participants',
         gradeCorrection: 'immutable'),
-    () => teacher.reset(
-        roundType: 'revision',
-        range: _range,
-        gradingRequired: false,
-        studentOrder: [_otherId]),
+    teacher.finishRound,
     student.requestOptOut,
   ];
 }

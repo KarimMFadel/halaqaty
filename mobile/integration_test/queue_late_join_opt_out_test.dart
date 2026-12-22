@@ -351,15 +351,27 @@ void main() {
       expect(find.text('تم اعتماد الاعتذار'), findsOneWidget);
 
       // ── Auto-approve: fresh round, opt-out approved immediately ───────────
-      // Reset creates a new active round; the student gets a new waiting entry.
-      final resetState = await queue.reset(
+      // A new round is prepared and the running one finished, which starts
+      // it; the student gets a new waiting entry.
+      await queue.prepareRound(
         token: teacher.token,
         sessionId: teacher.sessionId,
         liveSessionId: liveSessionId,
         roundType: 'revision',
         range: (surahId: 1, fromAyah: 1, toSurahId: 1, toAyah: 7),
         gradingRequired: false,
-        expectedVersion: studentQueue.state.queue!.version,
+      );
+      final running = await queue.getQueue(
+        token: teacher.token,
+        sessionId: teacher.sessionId,
+        liveSessionId: liveSessionId,
+      );
+      final resetState = await queue.finishRound(
+        token: teacher.token,
+        sessionId: teacher.sessionId,
+        liveSessionId: liveSessionId,
+        roundId: running.roundId,
+        expectedVersion: running.version,
       );
       // Reset is setup for the auto-approve case. Queue versions are scoped to
       // a round, so replace the completed round with the authoritative new

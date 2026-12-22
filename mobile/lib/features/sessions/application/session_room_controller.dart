@@ -665,8 +665,9 @@ class SessionRoomController extends StateNotifier<SessionRoomState> {
       _queue?.moveEntry(entryId, newPosition) ?? Future.value();
 
   Future<void> reorderQueue(List<String> orderedStudentIds,
-          {int? expectedVersion}) =>
-      _queue?.reorder(orderedStudentIds, expectedVersion: expectedVersion) ??
+          {int? expectedVersion, String? roundId}) =>
+      _queue?.reorder(orderedStudentIds,
+          expectedVersion: expectedVersion, roundId: roundId) ??
       Future.value();
 
   Future<void> updateQueuePolicy({
@@ -687,17 +688,14 @@ class SessionRoomController extends StateNotifier<SessionRoomState> {
       ) ??
       Future.value();
 
-  Future<void> resetQueueRound({
-    required String roundType,
-    required RecitationRange range,
-    required bool gradingRequired,
-  }) =>
-      _queue?.reset(
-        roundType: roundType,
-        range: range,
-        gradingRequired: gradingRequired,
-      ) ??
-      Future.value();
+  /// Finishes the round shown; a prepared round starts in the same step.
+  Future<void> finishQueueRound() => _queue?.finishRound() ?? Future.value();
+
+  /// Opens the grade of the reciting turn in place.
+  void beginQueueGrading(String entryId) => _queue?.beginGrading(entryId);
+
+  /// Back from grading, without finishing the turn.
+  void cancelQueueGrading() => _queue?.cancelGrading();
 
   Future<void> startSelectedQueueEntry() {
     final queue = state.queueState?.queue;

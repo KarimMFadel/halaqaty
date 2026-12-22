@@ -55,14 +55,16 @@ run beside its neighbours. Paths under `room/` are in
 
 ## Phase 4: The teacher has one next step (US3, P1)
 
-- [ ] T025 [P] [US3] Unit tests: every row of the story 3 table, plus a late joiner, an empty round, and a role change
-- [ ] T026 [US3] Controller tests: a new round shows even with a lower version; an event or a new order of a prepared round never replaces the running one; finish reuses its key on retry; a conflict refreshes the state
-- [ ] T027 [US3] Widget tests: confirmations for finishing, and for skipping someone reciting; none before the start; Choose the next student keeps the turn
-- [ ] T028 [US3] API client and controller: finish, prepared round, early-finish reason; stop using reset
-- [ ] T029 [US3] Next-step function and buttons; grading in place, with Back
-- [ ] T030 [US3] Manage round menu: choose the next student, prepare, change the order of a named round, queue settings, finish
-- [ ] T031 [US3] Skip requests beside the name, with a count line that does not interrupt grading
-- [ ] T032 [US3] Delete the old panels and dialogs that nothing uses; update their tests in all three layers: `queue_manager_panel_test.dart`, `queue_grading_*`, `session_room_queue_*`, `queue_flow_test.dart`, `queue_late_join_opt_out_test.dart`, `queue_grading_history_test.dart`, `teacher_round_journey_test.dart`
+- [X] T025 [P] [US3] Unit tests: every row of the story 3 table, plus a late joiner, an empty round, and a role change
+- [X] T026 [US3] Controller tests: a new round shows even with a lower version; an event or a new order of a prepared round never replaces the running one; finish reuses its key on retry; a conflict refreshes the state
+- [X] T027 [US3] Widget tests: confirmations for finishing, and for skipping someone reciting; none before the start; Choose the next student keeps the turn
+- [X] T028 [US3] API client and controller: finish, prepared round, early-finish reason; stop using reset
+- [X] T029 [US3] Next-step function and buttons; grading in place, with Back
+- [X] T030 [US3] Manage round menu: choose the next student, prepare, change the order of a named round, queue settings, finish
+- [X] T031 [US3] Skip requests beside the name, with a count line that does not interrupt grading
+- [X] T032 [US3] Delete the old panels and dialogs that nothing uses; update their tests in all three layers: `queue_manager_panel_test.dart`, `queue_grading_*`, `session_room_queue_*`, `queue_flow_test.dart`, `queue_late_join_opt_out_test.dart`, `queue_grading_history_test.dart`, `teacher_round_journey_test.dart`
+
+**Evidence for T025–T032 (2026-12-22):** `test/unit/sessions/next_step_test.dart` covers every row of the story 3 table plus a late joiner, an empty round, a role change and an erased student. The new `F-020 T026` group in `queue_controller_test.dart` and the `F-020 T027` group in `queue_manager_panel_test.dart` were written first and failed, then passed. The full `flutter test test` passes (1,746 tests, including the fake-backed run of `queue_flow_test.dart`); analyze and format are clean. The next step lives in `room/next_step.dart`. The client's `reset` call is gone, and so are the always-shown grading card and the reset dialog. Grading now opens in place after "Finish recitation" in a graded round, with Back. The empty-session state could not prepare a round in the first build; the test `a session with no round yet can prepare one` now covers that. Not run: `teacher_round_journey_test.dart`, `queue_grading_history_test.dart` and `queue_late_join_opt_out_test.dart` (they need a real server), and the picture suites (no device); all were analyzed. Open: the two confirmation dialogs (finish, skip while reciting) use a plain dialog and do not yet close by themselves when the session ends.
 
 ## Phase 5: Fixed controls, chat, and people (US4, P2)
 

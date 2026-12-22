@@ -47,12 +47,8 @@ class SessionUiLabels {
   static const prepareRound = 'إعداد الجولة';
   static const reorderQueue = 'إعادة ترتيب الدور';
   static const moveStudent = 'نقل الطالب';
-  static const selectNext = 'اختيار التالي';
   static const startRecitation = 'بدء التلاوة';
-  static const skipTurn = 'تخطي الدور';
   static const queuePolicy = 'سياسة القائمة';
-  static const resetQueue = 'إعادة تعيين الجولة';
-  static const resetConsequence = 'سيُتجاهل تقدم الجولة الحالية.';
   static const confirm = 'تأكيد';
   static const cancel = 'إلغاء';
   static const roundType = 'نوع الجولة';

@@ -143,7 +143,6 @@ void main() {
       ));
 
       expect(find.text(SessionUiLabels.reorderQueue), findsNothing);
-      expect(find.text(SessionUiLabels.resetQueue), findsNothing);
       expect(
         find.bySemanticsLabel(
           direction == TextDirection.rtl

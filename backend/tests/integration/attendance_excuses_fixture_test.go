@@ -26,6 +26,7 @@ import (
 	"github.com/KarimMFadel/halaqaty/backend/internal/scheduling"
 	"github.com/KarimMFadel/halaqaty/backend/internal/sessions"
 	"github.com/KarimMFadel/halaqaty/backend/internal/testsupport"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // excuseMedia accepts every room. ensure lets a test stop a session start while
@@ -68,7 +69,28 @@ type excuseAPI struct {
 
 func newExcuseAPI(t *testing.T) *excuseAPI {
 	t.Helper()
+	return newExcuseAPIOn(t, testsupport.NewProgressFixture(t))
+}
+
+// newExcuseAPIWithDeadlockTimeout serves the API from a pool whose sessions
+// look for a deadlock only after waiting this long. Only the side whose timeout
+// passes first looks, and PostgreSQL cancels that side.
+func newExcuseAPIWithDeadlockTimeout(t *testing.T, timeout string) *excuseAPI {
+	t.Helper()
 	f := testsupport.NewProgressFixture(t)
+	config := f.Pool.Config()
+	config.ConnConfig.RuntimeParams["deadlock_timeout"] = timeout
+	pool, err := pgxpool.NewWithConfig(context.Background(), config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	f.Pool = pool
+	return newExcuseAPIOn(t, f)
+}
+
+func newExcuseAPIOn(t *testing.T, f *testsupport.ProgressFixture) *excuseAPI {
+	t.Helper()
 	a := &excuseAPI{
 		t: t, media: &excuseMedia{}, logs: new(bytes.Buffer),
 		attendance: attendance.NewRepository(f.Pool), excuses: attendance.NewExcuseRepository(f.Pool),

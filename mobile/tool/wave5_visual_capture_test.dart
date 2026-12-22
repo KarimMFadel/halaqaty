@@ -797,7 +797,7 @@ class _CaptureSchedule extends StateNotifier<ScheduleEditorState>
 
 class _CaptureAuth extends StateNotifier<AuthState> implements AuthController {
   @override
-  void updateTimezone(String timezone) {}
+  void applySavedProfile({required String timezone, int? birthYear}) {}
 
   @override
   Future<void> restoreAccount() async {}
@@ -816,6 +816,7 @@ class _CaptureAuth extends StateNotifier<AuthState> implements AuthController {
             id: userId,
             firebaseUid: 'fb-$userId',
             preferredLanguage: 'ar',
+            birthYear: 1990,
             createdAt: DateTime.utc(2026, 1, 1),
           ),
         ));
@@ -867,8 +868,8 @@ class _CaptureProfile extends StateNotifier<ProfileState>
         bio: ar ? 'طالب علم' : 'Seeker of knowledge',
         country: 'EG',
         preferredLanguage: _language,
-        avatarUrl: null,
         phone: null,
+        birthYear: 2001,
         createdAt: DateTime.utc(2026, 1, 1),
       ),
     );

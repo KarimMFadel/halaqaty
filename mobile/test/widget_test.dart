@@ -116,7 +116,22 @@ class _TestAuthController extends StateNotifier<AuthState>
   String? lastPreferredLanguage;
 
   @override
-  void updateTimezone(String timezone) {}
+  void applySavedProfile({required String timezone, int? birthYear}) {}
+
+  /// What a saved profile with a date of birth does to the signed-in user.
+  void applySavedProfileForTest({required int birthYear}) {
+    final user = state.user!;
+    state = state.copyWith(
+      user: BackendUser(
+        id: user.id,
+        firebaseUid: user.firebaseUid,
+        displayName: user.displayName,
+        preferredLanguage: user.preferredLanguage,
+        birthYear: birthYear,
+        createdAt: user.createdAt,
+      ),
+    );
+  }
 
   @override
   Future<void> restoreAccount() async {}
@@ -207,7 +222,6 @@ class _TestProfileController extends StateNotifier<ProfileState>
           country: profile.country,
           preferredLanguage:
               request.preferredLanguage ?? profile.preferredLanguage,
-          avatarUrl: profile.avatarUrl,
           phone: profile.phone,
           createdAt: profile.createdAt,
         ),
@@ -1101,6 +1115,7 @@ void main() {
             firebaseUid: 'firebase-1',
             displayName: 'كريم',
             preferredLanguage: 'ar',
+            birthYear: 1990,
             createdAt: DateTime.utc(2026, 1, 1),
           ),
         ),
@@ -1612,6 +1627,7 @@ void main() {
           id: 'user-1',
           firebaseUid: 'firebase-1',
           preferredLanguage: 'en',
+          birthYear: 1990,
           createdAt: DateTime.utc(2026),
         ),
       );
@@ -1670,7 +1686,6 @@ void main() {
           bio: null,
           country: 'EG',
           preferredLanguage: 'en',
-          avatarUrl: null,
           phone: null,
           createdAt: DateTime.utc(2026, 1, 1),
         ),
@@ -1712,7 +1727,6 @@ void main() {
           bio: null,
           country: 'EG',
           preferredLanguage: 'ar',
-          avatarUrl: null,
           phone: null,
           createdAt: DateTime.utc(2026, 1, 1),
         ),
@@ -1758,7 +1772,6 @@ void main() {
           bio: null,
           country: 'EG',
           preferredLanguage: 'ar',
-          avatarUrl: null,
           phone: null,
           createdAt: DateTime.utc(2026, 1, 1),
         ),
@@ -2180,6 +2193,153 @@ void main() {
 
       expect(find.byKey(const Key('chatCircle-circle-1')), findsOneWidget);
       expect(find.byKey(const Key('circleLoadError')), findsOneWidget);
+    });
+  });
+
+  group('profile completion gate (OQ-069, ADR-040)', () {
+    BackendUser user({int? birthYear}) => BackendUser(
+          id: 'user-1',
+          firebaseUid: 'firebase-1',
+          displayName: 'Ali',
+          preferredLanguage: 'ar',
+          birthYear: birthYear,
+          createdAt: DateTime.utc(2026),
+        );
+
+    final incompleteProfile = ProfileUser(
+      id: 'user-1',
+      firebaseUid: 'firebase-1',
+      displayName: 'Ali',
+      preferredLanguage: 'ar',
+      createdAt: DateTime.utc(2026),
+    );
+
+    Future<_TestAuthController> pumpIncomplete(WidgetTester tester) async {
+      tester.view.physicalSize = const Size(800, 2400);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+      final auth = _TestAuthController(AuthState(
+        status: AuthStatus.authenticated,
+        sessionId: 'session-1',
+        user: user(),
+      ));
+      await _pumpApp(
+        tester,
+        auth,
+        platformLocale: const Locale('ar'),
+        profileToLoad: incompleteProfile,
+        firebaseToken: 'firebase-token',
+      );
+      await tester.pumpAndSettle();
+      return auth;
+    }
+
+    void expectCompletionScreen(WidgetTester tester) {
+      expect(find.byKey(const Key('profileCompletionIntro')), findsOneWidget);
+      expect(find.text('أكمل ملفك الشخصي'), findsOneWidget);
+      expect(find.byType(HomeScreen), findsNothing);
+      expect(find.byKey(const Key('appNavigationBar')), findsNothing);
+    }
+
+    testWidgets('a person without a date of birth sees only the Arabic form',
+        (tester) async {
+      await pumpIncomplete(tester);
+
+      expectCompletionScreen(tester);
+      final screen = find.byType(ProfileScreen);
+      expect(Directionality.of(tester.element(screen)), TextDirection.rtl);
+      expect(find.byType(BackButton), findsNothing);
+      expect(find.byKey(const Key('profileProgressEntry')), findsNothing);
+      expect(find.byKey(const Key('profileNotificationsEntry')), findsNothing);
+      expect(find.byKey(const Key('profileBirthYearField')), findsOneWidget);
+      expect(find.text('متابعة'), findsOneWidget);
+    });
+
+    testWidgets('every other place leads back to the form', (tester) async {
+      await pumpIncomplete(tester);
+      final router = GoRouter.of(tester.element(find.byType(ProfileScreen)));
+
+      for (final location in [
+        '/home',
+        '/circles',
+        '/chats',
+        '/profile',
+        '/notifications',
+        '/my-invitations',
+      ]) {
+        router.go(location);
+        await tester.pumpAndSettle();
+        expect(router.state.matchedLocation, profileCompletionPath,
+            reason: location);
+        expectCompletionScreen(tester);
+      }
+    });
+
+    testWidgets('the form still signs out', (tester) async {
+      await pumpIncomplete(tester);
+
+      await tester.ensureVisible(find.byKey(const Key('logoutButton')));
+      await tester.tap(find.byKey(const Key('logoutButton')));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('openLogin')), findsOneWidget);
+      expect(find.byType(ProfileScreen), findsNothing);
+    });
+
+    testWidgets('the form still opens closing the account', (tester) async {
+      await pumpIncomplete(tester);
+
+      await tester.ensureVisible(find.byKey(const Key('deleteAccountTile')));
+      await tester.tap(find.byKey(const Key('deleteAccountTile')));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(AccountClosureScreen), findsOneWidget);
+    });
+
+    testWidgets('an age under 13 keeps the person on the form', (tester) async {
+      await pumpIncomplete(tester);
+      final now = DateTime.now().toUtc();
+
+      await tester.enterText(
+          find.byKey(const Key('profileFullNameField')), 'علي محمود');
+      await tester.enterText(
+          find.byKey(const Key('profileCountryField')), 'EG');
+      await tester.enterText(
+          find.byKey(const Key('profileBirthDayField')), now.day.toString());
+      await tester.enterText(find.byKey(const Key('profileBirthMonthField')),
+          now.month.toString());
+      await tester.enterText(find.byKey(const Key('profileBirthYearField')),
+          (now.year - 10).toString());
+      await tester.ensureVisible(find.byKey(const Key('profileSaveButton')));
+      await tester.tap(find.byKey(const Key('profileSaveButton')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('حلقاتي حاليًا لمن عمره 13 سنة فأكثر'), findsOneWidget);
+      expectCompletionScreen(tester);
+    });
+
+    testWidgets('a saved date of birth opens home', (tester) async {
+      final auth = await pumpIncomplete(tester);
+
+      auth.applySavedProfileForTest(birthYear: 1995);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(HomeScreen), findsOneWidget);
+      expect(find.byKey(const Key('appNavigationBar')), findsOneWidget);
+      expect(find.byKey(const Key('profileCompletionIntro')), findsNothing);
+    });
+
+    testWidgets('an unread profile does not hold a signed-in person back',
+        (tester) async {
+      await _pumpApp(
+        tester,
+        _TestAuthController(const AuthState(
+            status: AuthStatus.authenticated, sessionId: 'session-1')),
+        firebaseToken: 'firebase-token',
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byType(HomeScreen), findsOneWidget);
     });
   });
 }

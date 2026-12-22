@@ -15,9 +15,12 @@ const (
 	ErasureStepFiles
 	// ErasureStepIdentity deletes the Firebase identity.
 	ErasureStepIdentity
+	// ErasureStepProjectCheck confirms the configured Firebase project before
+	// the first run; a failure stops every step (SP-005).
+	ErasureStepProjectCheck
 )
 
-const erasureStepCount = int(ErasureStepIdentity) + 1
+const erasureStepCount = int(ErasureStepProjectCheck) + 1
 
 // ErasureMetrics counts failures of the erasure worker by step and holds what
 // its last run found overdue. It never holds an account ID.
@@ -58,6 +61,9 @@ type ErasureMetricsSummary struct {
 	DatabaseFailures int64
 	FileFailures     int64
 	IdentityFailures int64
+	// ProjectCheckFailures counts runs refused because the known account was
+	// not found in the configured Firebase project, or could not be checked.
+	ProjectCheckFailures int64
 }
 
 // Summary returns the current values.
@@ -72,5 +78,6 @@ func (m *ErasureMetrics) Summary() ErasureMetricsSummary {
 		DatabaseFailures:     m.failures[ErasureStepDatabase].Load(),
 		FileFailures:         m.failures[ErasureStepFiles].Load(),
 		IdentityFailures:     m.failures[ErasureStepIdentity].Load(),
+		ProjectCheckFailures: m.failures[ErasureStepProjectCheck].Load(),
 	}
 }

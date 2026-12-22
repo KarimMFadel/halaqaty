@@ -83,6 +83,17 @@ WHERE id = $1::uuid AND deleted_at IS NULL
 FOR NO KEY UPDATE
 `
 
+// profileCompleteQuery reports whether a person finished the profile with a
+// date of birth. Only then may they create, join or accept a place in a circle
+// (OQ-069, ADR-040).
+const profileCompleteQuery = `
+SELECT EXISTS (
+    SELECT 1
+    FROM profiles
+    WHERE user_id = $1::uuid AND completed_at IS NOT NULL AND birth_year IS NOT NULL
+)
+`
+
 const lockInviterQuery = `
 SELECT id::text
 FROM users

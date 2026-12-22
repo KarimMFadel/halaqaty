@@ -40,6 +40,10 @@ type stubStore struct {
 	searchLimit      int
 	invitations      map[string]CircleInvitation
 	nextInvitationID int
+	// incompleteProfiles names users who have not finished the profile and
+	// date of birth; everyone else has (ADR-040).
+	incompleteProfiles map[string]bool
+	profileErr         error
 }
 
 func newStubStore() *stubStore {
@@ -74,6 +78,13 @@ func (s *stubStore) LockUser(_ context.Context, userID string) error {
 		return ErrMemberNotFound
 	}
 	return nil
+}
+
+func (s *stubStore) ProfileComplete(_ context.Context, userID string) (bool, error) {
+	if s.profileErr != nil {
+		return false, s.profileErr
+	}
+	return !s.incompleteProfiles[userID], nil
 }
 
 func (s *stubStore) LockInviter(ctx context.Context, userID string) error {

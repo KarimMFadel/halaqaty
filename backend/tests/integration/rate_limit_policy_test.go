@@ -1,19 +1,27 @@
 //go:build integration
 
 // Package integration contains feature-001 integration tests.
-// RateLimitPolicy tests exercise the in-memory rate limiters and do not
-// require a database connection; they are tagged integration to run in the
+// RateLimitPolicy tests exercise the in-memory rate limiters and the realtime
+// hub limits and do not require a database connection; they are tagged integration to run in the
 // same suite as other integration tests.
 package integration
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
+	"strings"
 	"testing"
+	"time"
+
+	"github.com/gorilla/websocket"
 
 	"github.com/KarimMFadel/halaqaty/backend/internal/auth"
 	"github.com/KarimMFadel/halaqaty/backend/internal/middleware"
+	"github.com/KarimMFadel/halaqaty/backend/internal/platform/config"
 	"github.com/KarimMFadel/halaqaty/backend/internal/platform/httpconst"
+	"github.com/KarimMFadel/halaqaty/backend/internal/realtime"
 )
 
 // ratePrincipal returns a principal-injecting handler that sets the given userID.
@@ -97,96 +105,157 @@ func TestRateLimitPolicy_DifferentIPsNotBlocked(t *testing.T) {
 	}
 }
 
-// wsRateMock satisfies the auth principal requirement for WS tests.
-func newWSReq(userID string) *http.Request {
-	req := httptest.NewRequest(http.MethodGet, "/ws", nil)
-	return req.WithContext(auth.WithPrincipal(req.Context(), auth.AuthPrincipal{UserID: userID}))
+// wsCircleReader gives every realtime ticket one circle; the hub limits do not
+// depend on it.
+type wsCircleReader struct{}
+
+func (wsCircleReader) ListCircleIDs(context.Context, string) ([]string, error) {
+	return []string{"11111111-1111-1111-1111-111111111111"}, nil
 }
 
-// TestRateLimitPolicy_WSConnectionLimit asserts that the 4th connection attempt
-// is rejected when maxConnectionsPerUser is 3.
+// newLimitedHub serves a realtime hub whose limits come from
+// AUTH_WS_MAX_CONNECTIONS_PER_USER and AUTH_WS_MAX_MESSAGES_PER_MIN, as in
+// cmd/api, and returns a ticket token for userID.
+func newLimitedHub(t *testing.T, maxConnections, maxMessages, userID string) (*httptest.Server, string) {
+	t.Helper()
+	t.Setenv("AUTH_WS_MAX_CONNECTIONS_PER_USER", maxConnections)
+	t.Setenv("AUTH_WS_MAX_MESSAGES_PER_MIN", maxMessages)
+	cfg, err := config.LoadAuthConfig()
+	if err != nil {
+		t.Fatalf("load config: %v", err)
+	}
+	tickets := realtime.NewTicketService(wsCircleReader{})
+	hub := realtime.NewHub(tickets, nil)
+	hub.SetLimits(cfg.WSMaxConnectionsPerUsr, cfg.WSMaxMessagesPerMin)
+	server := httptest.NewServer(hub)
+	t.Cleanup(server.Close)
+	ticket, err := tickets.Issue(context.Background(), userID)
+	if err != nil {
+		t.Fatalf("issue ticket: %v", err)
+	}
+	return server, ticket.Token
+}
+
+// dialWS opens one realtime connection and returns the HTTP status of the
+// upgrade, 101 when it succeeded.
+func dialWS(t *testing.T, server *httptest.Server, token string) (*websocket.Conn, int) {
+	t.Helper()
+	conn, response, err := websocket.DefaultDialer.Dial("ws"+strings.TrimPrefix(server.URL, "http")+"?token="+token, nil)
+	if response == nil {
+		t.Fatalf("dial: %v", err)
+	}
+	if conn != nil {
+		t.Cleanup(func() { _ = conn.Close() })
+	}
+	return conn, response.StatusCode
+}
+
+// pingWS sends one ping and returns the type of the reply.
+func pingWS(t *testing.T, conn *websocket.Conn) (string, map[string]any) {
+	t.Helper()
+	if err := conn.WriteJSON(map[string]any{"type": "ping"}); err != nil {
+		t.Fatalf("write ping: %v", err)
+	}
+	var reply map[string]any
+	if err := conn.ReadJSON(&reply); err != nil {
+		t.Fatalf("read reply: %v", err)
+	}
+	kind, _ := reply["type"].(string)
+	payload, _ := reply["payload"].(map[string]any)
+	return kind, payload
+}
+
+// TestRateLimitPolicy_WSConnectionLimit asserts that the hub refuses the 4th
+// connection with 429 when AUTH_WS_MAX_CONNECTIONS_PER_USER is 3.
 func TestRateLimitPolicy_WSConnectionLimit(t *testing.T) {
-	const max = 3
-	wsrl := middleware.NewWSRateLimitMiddleware(max, 1000)
+	server, token := newLimitedHub(t, "3", "30", "ws-user-1")
 
-	for i := range max {
-		if !wsrl.OpenConnection("ws-user-1") {
-			t.Fatalf("connection %d should be accepted (max=%d)", i+1, max)
+	for i := range 3 {
+		if _, status := dialWS(t, server, token); status != http.StatusSwitchingProtocols {
+			t.Fatalf("connection %d status = %d, want 101", i+1, status)
 		}
 	}
-	if wsrl.OpenConnection("ws-user-1") {
-		t.Error("4th connection should be rejected when max=3")
+	if _, status := dialWS(t, server, token); status != http.StatusTooManyRequests {
+		t.Errorf("4th connection status = %d, want 429", status)
 	}
 }
 
-// TestRateLimitPolicy_WSConnectionLimitUpgradeHandler asserts LimitUpgrade returns
-// 429 when the connection budget is exhausted.
-func TestRateLimitPolicy_WSConnectionLimitUpgradeHandler(t *testing.T) {
-	const max = 2
-	wsrl := middleware.NewWSRateLimitMiddleware(max, 1000)
+// TestRateLimitPolicy_WSConnectionLimitFromEnv asserts a different
+// AUTH_WS_MAX_CONNECTIONS_PER_USER value reaches the hub.
+func TestRateLimitPolicy_WSConnectionLimitFromEnv(t *testing.T) {
+	server, token := newLimitedHub(t, "1", "30", "ws-user-2")
 
-	// Pre-fill the budget.
-	for range max {
-		wsrl.OpenConnection("ws-user-2")
+	if _, status := dialWS(t, server, token); status != http.StatusSwitchingProtocols {
+		t.Fatalf("first connection status = %d, want 101", status)
 	}
-
-	handler := wsrl.LimitUpgrade(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.WriteHeader(http.StatusSwitchingProtocols)
-	}))
-
-	req := newWSReq("ws-user-2")
-	rec := httptest.NewRecorder()
-	handler.ServeHTTP(rec, req)
-	if rec.Code != http.StatusTooManyRequests {
-		t.Errorf("expected 429 when WS connection budget exhausted, got %d", rec.Code)
+	if _, status := dialWS(t, server, token); status != http.StatusTooManyRequests {
+		t.Errorf("second connection status = %d, want 429 when the limit is 1", status)
 	}
 }
 
-// TestRateLimitPolicy_WSCloseConnection asserts that CloseConnection frees a slot.
+// TestRateLimitPolicy_WSCloseConnection asserts that closing a connection
+// frees its slot.
 func TestRateLimitPolicy_WSCloseConnection(t *testing.T) {
-	const max = 1
-	wsrl := middleware.NewWSRateLimitMiddleware(max, 1000)
+	server, token := newLimitedHub(t, "1", "30", "ws-user-3")
 
-	if !wsrl.OpenConnection("ws-user-3") {
-		t.Fatal("first connection should be accepted")
+	conn, status := dialWS(t, server, token)
+	if status != http.StatusSwitchingProtocols {
+		t.Fatalf("first connection status = %d, want 101", status)
 	}
-	if wsrl.OpenConnection("ws-user-3") {
-		t.Fatal("second connection should be rejected when max=1")
-	}
-	wsrl.CloseConnection("ws-user-3")
-	if !wsrl.OpenConnection("ws-user-3") {
-		t.Error("connection after close should be accepted")
-	}
-}
+	_ = conn.Close()
 
-// TestRateLimitPolicy_WSMessageLimit asserts per-user/circle message cap.
-func TestRateLimitPolicy_WSMessageLimit(t *testing.T) {
-	const max = 5
-	wsrl := middleware.NewWSRateLimitMiddleware(100, max)
-
-	allowed := 0
-	for i := range max + 3 {
-		if wsrl.AllowMessage("msg-user-1", "circle-1") {
-			allowed++
+	// The hub frees the slot when its read loop sees the close.
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		if _, status = dialWS(t, server, token); status == http.StatusSwitchingProtocols {
+			return
 		}
-		_ = i
-	}
-	if allowed != max {
-		t.Errorf("expected %d allowed messages before cap, got %d", max, allowed)
+		if time.Now().After(deadline) {
+			t.Fatalf("connection after close status = %d, want 101", status)
+		}
+		time.Sleep(20 * time.Millisecond)
 	}
 }
 
-// TestRateLimitPolicy_WSMessageDifferentCircles asserts circle budgets are independent.
-func TestRateLimitPolicy_WSMessageDifferentCircles(t *testing.T) {
-	const max = 3
-	wsrl := middleware.NewWSRateLimitMiddleware(100, max)
-
-	for range max {
-		wsrl.AllowMessage("msg-user-2", "circle-A")
+// TestRateLimitPolicy_WSMessageLimit asserts that the hub answers RATE_LIMITED
+// after AUTH_WS_MAX_MESSAGES_PER_MIN messages in a minute.
+func TestRateLimitPolicy_WSMessageLimit(t *testing.T) {
+	const limit = 5
+	server, token := newLimitedHub(t, "3", strconv.Itoa(limit), "msg-user-1")
+	conn, status := dialWS(t, server, token)
+	if status != http.StatusSwitchingProtocols {
+		t.Fatalf("connection status = %d, want 101", status)
 	}
-	// circle-B should still have full budget.
-	if !wsrl.AllowMessage("msg-user-2", "circle-B") {
-		t.Error("different circle should have independent message budget")
+
+	for i := range limit {
+		if kind, _ := pingWS(t, conn); kind != "pong" {
+			t.Fatalf("message %d reply = %q, want pong", i+1, kind)
+		}
+	}
+	kind, payload := pingWS(t, conn)
+	if kind != "error" || payload["code"] != "RATE_LIMITED" {
+		t.Errorf("message %d reply = %q %v, want RATE_LIMITED error", limit+1, kind, payload)
+	}
+}
+
+// TestRateLimitPolicy_WSDefaults asserts the hub keeps 3 connections and 30
+// messages a minute when the variables are not set.
+func TestRateLimitPolicy_WSDefaults(t *testing.T) {
+	server, token := newLimitedHub(t, "", "", "default-user")
+	conn, _ := dialWS(t, server, token)
+	for range 2 {
+		dialWS(t, server, token)
+	}
+	if _, status := dialWS(t, server, token); status != http.StatusTooManyRequests {
+		t.Errorf("4th connection status = %d, want 429", status)
+	}
+	for i := range 30 {
+		if kind, _ := pingWS(t, conn); kind != "pong" {
+			t.Fatalf("message %d reply = %q, want pong", i+1, kind)
+		}
+	}
+	if kind, payload := pingWS(t, conn); kind != "error" || payload["code"] != "RATE_LIMITED" {
+		t.Errorf("31st message reply = %q %v, want RATE_LIMITED error", kind, payload)
 	}
 }
 

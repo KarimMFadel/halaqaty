@@ -104,6 +104,7 @@ func TestAcceptCircleInvitation_ConcurrentCreationDoesNotDeadlock(t *testing.T) 
 	defer cancel()
 	inviter := seedIntegrationUser(t, repo, "invite-lock-owner")
 	recipient := seedIntegrationUser(t, repo, "invite-lock-recipient")
+	completeIntegrationProfile(t, repo, recipient)
 	other := seedIntegrationUser(t, repo, "invite-lock-other")
 	circle := seedIntegrationCircle(t, repo, "Invite Lock", inviter, "INV-LOCK")
 	seedIntegrationMember(t, repo, circle, inviter, RoleTeacher)
@@ -404,6 +405,46 @@ func seedIntegrationProfile(t *testing.T, repo *Repository, userID string, displ
 	}
 }
 
+// completeIntegrationProfile marks the user's profile as completed with a
+// date of birth, which joining a circle requires (ADR-040).
+func completeIntegrationProfile(t *testing.T, repo *Repository, userID string) {
+	t.Helper()
+	if _, err := repo.pool.Exec(context.Background(), `
+		INSERT INTO profiles (user_id, completed_at, birth_year)
+		VALUES ($1::uuid, NOW(), 1990)
+		ON CONFLICT (user_id) DO UPDATE SET completed_at = NOW(), birth_year = 1990
+	`, userID); err != nil {
+		t.Fatalf("complete profile for %s: %v", userID, err)
+	}
+}
+
+// TestRepository_ProfileComplete needs both the completion and the year.
+func TestRepository_ProfileComplete(t *testing.T) {
+	repo := newIntegrationRepository(t)
+	ctx := context.Background()
+	for _, tc := range []struct {
+		name string
+		sql  string
+		want bool
+	}{
+		{name: "no profile row"},
+		{name: "completed without a year", sql: `INSERT INTO profiles (user_id, completed_at) VALUES ($1::uuid, NOW())`},
+		{name: "a year without completion", sql: `INSERT INTO profiles (user_id, birth_year) VALUES ($1::uuid, 1990)`},
+		{name: "completed with a year", sql: `INSERT INTO profiles (user_id, completed_at, birth_year) VALUES ($1::uuid, NOW(), 1990)`, want: true},
+	} {
+		user := seedIntegrationUser(t, repo, "profile-complete-"+strings.ReplaceAll(tc.name, " ", "-"))
+		if tc.sql != "" {
+			if _, err := repo.pool.Exec(ctx, tc.sql, user); err != nil {
+				t.Fatalf("%s: seed profile: %v", tc.name, err)
+			}
+		}
+		got, err := repo.ProfileComplete(ctx, user)
+		if err != nil || got != tc.want {
+			t.Fatalf("%s: ProfileComplete = (%v, %v), want (%v, nil)", tc.name, got, err, tc.want)
+		}
+	}
+}
+
 func seedIntegrationCircle(t *testing.T, repo *Repository, name, teacherID, inviteCode string) string {
 	t.Helper()
 	var id string
@@ -551,6 +592,7 @@ func TestCircleJoinAndArchiveNotificationsUseCommittedEligibleRecipients(t *test
 	repo.SetNotificationRepository(notificationRepo)
 	teacher := seedIntegrationUser(t, repo, "notification-teacher")
 	student := seedIntegrationUser(t, repo, "notification-student")
+	completeIntegrationProfile(t, repo, student)
 	outsider := seedIntegrationUser(t, repo, "notification-outsider")
 	formerMember := seedIntegrationUser(t, repo, "notification-former")
 	circle := seedIntegrationCircle(t, repo, "Notification Circle", teacher, "HLQ-NOTI1")

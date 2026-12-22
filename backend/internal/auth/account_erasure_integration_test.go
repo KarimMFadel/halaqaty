@@ -55,7 +55,7 @@ func newErasureFixture(t *testing.T) (f *closureFixture, neighbor string) {
 	}
 	f.Exec(`UPDATE users SET email = $2 || '@example.com', firebase_uid = 'uid-' || $2 WHERE id = $1::uuid`, f.student, personalMark)
 	f.Exec(`UPDATE profiles SET display_name = $2, full_name = $2, country = $2, phone = $2, bio = $2, avatar_url = $2, timezone = $2,
-		preferred_language = 'en', completed_at = NOW() WHERE user_id = $1::uuid`, f.student, personalMark)
+		preferred_language = 'en', completed_at = NOW(), birth_year = 1990 WHERE user_id = $1::uuid`, f.student, personalMark)
 	elsewhere := f.Circle("Elsewhere", f.teacher)
 	f.Exec(`INSERT INTO circle_invitations (circle_id, inviter_user_id, recipient_user_id, role) VALUES ($1::uuid, $2::uuid, $3::uuid, 'student')`, elsewhere, f.teacher, f.student)
 	f.Exec(`INSERT INTO circle_invitations (circle_id, inviter_user_id, recipient_user_id, role) VALUES ($1::uuid, $2::uuid, $3::uuid, 'student')`, elsewhere, f.student, neighbor)
@@ -145,7 +145,7 @@ func TestEraseAccount_LeavesNoTextAboutThePerson(t *testing.T) {
 			t.Errorf("the inventory does not erase %s", column)
 		}
 	}
-	notText := []string{"profiles.completed_at", "profiles.preferred_language", "messages.is_pinned", "messages.pinned_at",
+	notText := []string{"profiles.completed_at", "profiles.preferred_language", "profiles.birth_year", "messages.is_pinned", "messages.pinned_at",
 		"chat_uploads.state", "circle_invitations.state", "circle_ownership_transfers.state"}
 	for _, column := range planned {
 		if !slices.Contains(seeded, column) && !slices.Contains(notText, column) {
@@ -194,6 +194,7 @@ func TestEraseAccount_LeavesNoTextAboutThePerson(t *testing.T) {
 				`notification_preferences WHERE user_id = $1::uuid`:                                                                   0,
 				`circle_invitations WHERE state = 'pending' AND $1::uuid IN (inviter_user_id, recipient_user_id)`:                     0,
 				`profiles WHERE user_id = $1::uuid AND (preferred_language <> 'ar' OR timezone <> 'UTC' OR completed_at IS NOT NULL)`: 0,
+				`profiles WHERE user_id = $1::uuid AND birth_year IS NOT NULL`:                                                        0,
 				`memorization_progress WHERE student_id = $1::uuid AND grade = 'good'`:                                                1,
 				`recitation_queue_entries WHERE student_id = $1::uuid AND grade = 'good'`:                                             1,
 				`session_attendance WHERE user_id = $1::uuid`:                                                                         1,

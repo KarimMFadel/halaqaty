@@ -14,8 +14,12 @@ import (
 )
 
 const (
-	maxConnectionsPerUser     = 3
-	maxMessagesPerMinute      = 30
+	// defaultMaxConnectionsPerUser and defaultMaxMessagesPerMinute apply until
+	// SetLimits passes AUTH_WS_MAX_CONNECTIONS_PER_USER and
+	// AUTH_WS_MAX_MESSAGES_PER_MIN.
+	defaultMaxConnectionsPerUser = 3
+	defaultMaxMessagesPerMinute  = 30
+
 	realtimeActionSubscribe   = "subscribe"
 	realtimeTypePing          = "ping"
 	realtimeTypePong          = "pong"
@@ -109,6 +113,10 @@ type Hub struct {
 	userCounts   map[string]int
 	seenEvents   map[string]map[string]struct{}
 	writeTimeout time.Duration
+	// maxConnections caps open connections per user; maxMessages caps
+	// inbound messages per connection per minute.
+	maxConnections int
+	maxMessages    int
 }
 
 type hubClient struct {
@@ -122,13 +130,30 @@ type hubClient struct {
 	mu        sync.Mutex
 	window    time.Time
 	count     int
+	// maxMessages is the hub's per-minute message limit when it connected.
+	maxMessages int
 
 	writeTimeout time.Duration
 }
 
 // NewHub constructs a realtime WebSocket hub.
 func NewHub(tickets *TicketService, sessions SessionTopicAuthorizer) *Hub {
-	return &Hub{tickets: tickets, sessions: sessions, upgrader: websocket.Upgrader{}, writeTimeout: realtimeWriteTimeout, clients: map[*hubClient]struct{}{}, userCounts: map[string]int{}, seenEvents: map[string]map[string]struct{}{}}
+	return &Hub{tickets: tickets, sessions: sessions, upgrader: websocket.Upgrader{}, writeTimeout: realtimeWriteTimeout, clients: map[*hubClient]struct{}{}, userCounts: map[string]int{}, seenEvents: map[string]map[string]struct{}{}, maxConnections: defaultMaxConnectionsPerUser, maxMessages: defaultMaxMessagesPerMinute}
+}
+
+// SetLimits sets the connections allowed per user and the messages allowed per
+// connection each minute. A value of zero or less keeps the default (3, 30).
+// Call it before the hub serves connections.
+func (h *Hub) SetLimits(maxConnectionsPerUser, maxMessagesPerMinute int) {
+	if h == nil {
+		return
+	}
+	if maxConnectionsPerUser > 0 {
+		h.maxConnections = maxConnectionsPerUser
+	}
+	if maxMessagesPerMinute > 0 {
+		h.maxMessages = maxMessagesPerMinute
+	}
 }
 
 // SetSessionSnapshotProvider configures the sessions-owned snapshot callback.
@@ -175,9 +200,9 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "unauthorized", http.StatusUnauthorized)
 		return
 	}
-	client := &hubClient{userID: ticket.UserID, sessionID: ticket.SessionID, token: r.URL.Query().Get("token"), topics: map[string]struct{}{}, send: make(chan []byte, realtimeSendBuffer), window: time.Now(), writeTimeout: h.writeTimeout}
+	client := &hubClient{userID: ticket.UserID, sessionID: ticket.SessionID, token: r.URL.Query().Get("token"), topics: map[string]struct{}{}, send: make(chan []byte, realtimeSendBuffer), window: time.Now(), writeTimeout: h.writeTimeout, maxMessages: h.maxMessages}
 	h.mu.Lock()
-	if h.userCounts[client.userID] >= maxConnectionsPerUser {
+	if h.userCounts[client.userID] >= h.maxConnections {
 		h.mu.Unlock()
 		http.Error(w, "connection limit exceeded", http.StatusTooManyRequests)
 		return
@@ -406,7 +431,7 @@ func (c *hubClient) allowMessage() bool {
 	if now.Sub(c.window) >= time.Minute {
 		c.window, c.count = now, 0
 	}
-	if c.count >= maxMessagesPerMinute {
+	if c.count >= c.maxMessages {
 		return false
 	}
 	c.count++

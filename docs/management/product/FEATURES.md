@@ -259,7 +259,7 @@ The following **5-grade scale** applies to all recitation entries. This is the c
 
 - **DD-020:** Queue state is stored server-side in PostgreSQL (not just in-memory). This ensures history is preserved and reconnecting clients can recover state.
 - **DD-021:** WebSocket events are the delivery mechanism, but PostgreSQL is the source of truth.
-- **DD-022:** Circle grading policy supplies the default; each round records whether grading is required.
+- **DD-022:** Each round records whether grading is required. In the first version grading is optional by default and the teacher chooses per round; the circle default is a later improvement (Karim, 2026-12-22; `AFTER_PILOT.md`).
 - **DD-023:** Temporary student opt-out is allowed for operational issues and is logged in queue history. Approval is required by default; a session manager may configure automatic approval.
 - **DD-024:** Late-joining students append to the active round by default. Session managers may instead pre-populate all active students and preserve their pre-set positions.
 - **DD-025:** A **5-grade** recitation scale was chosen to reflect the nuanced evaluation used in traditional Quranic teaching: `excellent / good / acceptable / needs_review / repeat`. The distinction between "needs targeted revision" (`needs_review`) and "must fully repeat" (`repeat`) is pedagogically significant in tajweed assessment, and aligns with established practice in Quran circles and the ijazah tradition. *(Updated from original 6-grade proposal — `very_good` was merged into `good` to reduce cognitive overhead for teachers while preserving all meaningful distinctions. Decision locked 2026-06-30.)*
@@ -663,7 +663,6 @@ Approved by Karim on 2026-09-30. Owns foreground notification history/preference
 | Circle invitation (role-bound, addressed recipient) | ✅ | ✅ | ❌ |
 | Queue: "You're next!" | ✅ | ✅ | ❌ |
 | Queue: "Your turn!" | ✅ | ✅ | ❌ |
-| Student joined session (→ teacher) — not built yet; only its preference exists | ❌ | ✅ | ✅ |
 | Student joined circle (→ eligible teacher) | ✅ | ✅ | ✅ (default ON; global) |
 | Circle archived (→ eligible members) | ✅ | ✅ | ✅ (default ON; global) |
 | Session started (→ authorized subscribers) | ✅ | ✅ | ✅ (default ON; global) |

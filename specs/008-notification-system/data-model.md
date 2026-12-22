@@ -21,7 +21,7 @@ One row represents one approved event for one recipient, regardless of the numbe
 
 Message text and grades are not duplicated. The stored display projection uses generic lock-screen-safe text and typed navigation metadata. Authorized details load from their source after opening.
 
-Active projection types follow the notification matrix: `session_reminder`, `group_message`, `private_message`, `grade_posted`, `circle_invitation`, `queue_next_soon`, `queue_your_turn`, `student_joined_circle`, `circle_archived`, `session_started`, and `session_ended`. `student_joined_circle` is active. `student_joined_session` may remain a reserved event type, but its projection is deferred until F-005 defines recipient scope; it is not an active matrix obligation or projection trigger. `circle_invitation` is projected only from F-002's authorized named-invitation send and its recipient-scoped transactional notification projection.
+Active projection types follow the notification matrix: `session_reminder`, `group_message`, `private_message`, `grade_posted`, `circle_invitation`, `queue_next_soon`, `queue_your_turn`, `student_joined_circle`, `circle_archived`, `session_started`, and `session_ended`. `student_joined_circle` is active. `student_joined_session` was removed on 2026-12-22 (FR-013); migration 000032 deletes its stored settings and drops it from the type allowlists. `circle_invitation` is projected only from F-002's authorized named-invitation send and its recipient-scoped transactional notification projection.
 
 ## DeviceToken
 

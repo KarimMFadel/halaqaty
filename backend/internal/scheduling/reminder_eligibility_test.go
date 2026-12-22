@@ -50,3 +50,47 @@ func TestEligibleReminders_OffsetsAndCancelledOrSupersededOccurrences(t *testing
 		})
 	}
 }
+
+func TestEligibleOneOffReminders_UnstartedPlansGetAllOffsets(t *testing.T) {
+	startsAt := time.Date(2030, time.January, 6, 19, 30, 0, 0, time.UTC)
+	live := OneOffPlannedState{SessionID: "session-1", StartsAt: startsAt, Status: "scheduled"}
+	offsets := ReminderOffsets()
+	got := EligibleOneOffReminders(live, offsets)
+	if len(got) != len(offsets) {
+		t.Fatalf("got %d reminder times, want %d", len(got), len(offsets))
+	}
+	for i, offset := range offsets {
+		if got[i].SessionID != live.SessionID || got[i].ScheduleID != "" || got[i].Offset != offset ||
+			!got[i].StartsAt.Equal(startsAt) || !got[i].NotifyAt.Equal(startsAt.Add(-offset)) {
+			t.Errorf("reminder %d = %+v, want session %s offset %s", i, got[i], live.SessionID, offset)
+		}
+	}
+
+	for name, state := range map[string]OneOffPlannedState{
+		"cancelled":                          {SessionID: "session-1", StartsAt: startsAt, Status: "scheduled", Cancelled: true},
+		"started":                            {SessionID: "session-1", StartsAt: startsAt, Status: "active", Started: true},
+		"ended":                              {SessionID: "session-1", StartsAt: startsAt, Status: "ended", Started: true},
+		"early start keeps status scheduled": {SessionID: "session-1", StartsAt: startsAt, Status: "scheduled", Started: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if reminders := EligibleOneOffReminders(state, offsets); len(reminders) != 0 {
+				t.Fatalf("got reminders for ineligible one-off: %+v", reminders)
+			}
+		})
+	}
+}
+
+func TestOneOffReminderStillEligible_SupersededWhenStartMoves(t *testing.T) {
+	startsAt := time.Date(2030, time.January, 6, 19, 30, 0, 0, time.UTC)
+	state := OneOffPlannedState{SessionID: "session-1", StartsAt: startsAt, Status: "scheduled"}
+	if !OneOffReminderStillEligible(state, startsAt, 15*time.Minute) {
+		t.Fatal("live one-off reminder reported ineligible")
+	}
+	if OneOffReminderStillEligible(state, startsAt.Add(-time.Hour), 15*time.Minute) {
+		t.Fatal("reminder for the old start reported eligible after the plan moved")
+	}
+	state.Cancelled = true
+	if OneOffReminderStillEligible(state, startsAt, 15*time.Minute) {
+		t.Fatal("cancelled one-off reminder reported eligible")
+	}
+}

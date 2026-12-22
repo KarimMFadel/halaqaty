@@ -69,14 +69,15 @@ Cross-Cutting: Offline Behavior
 **Actor:** New user (teacher or student)  
 **Entry:** "Get Started" → "Create Account"
 
-1. Fills: full name, email, password (8+ chars, 1 uppercase, 1 digit).
+1. Fills: full name, email, password (8+ chars, 1 uppercase, 1 digit), and birth year (OQ-069; approved 2026-12-22, not built yet).
 2. Taps **"Create Account"**.
 3. **System:** Creates Firebase account → calls `POST /api/v1/auth/register` with the verified Firebase token and display name → creates the user without a role.
 4. Navigate to T-03 (Email Verification).
 
-**Decision from MVP Register:** Roles belong to a circle, not to an account (OQ-005, OQ-036). The same person may teach in one circle and study in another.
+**Decision from MVP Register:** Roles belong to a circle, not to an account (OQ-005, OQ-036). The same person may teach in one circle and study in another. Halaqaty is for 13 and over for now (OQ-069).
 
 **Error cases:**
+- Birth year makes the person under 13 → a gentle message that Halaqaty is for 13 and over for now; no account is created.
 - Email already registered → "This email is already in use. Sign in instead?" with link.
 - Weak password → inline field error, not a toast.
 - Network error → retry banner (not modal), state preserved.
@@ -118,7 +119,8 @@ Cross-Cutting: Offline Behavior
    - Description (optional, max 500 chars)
    - Curriculum (dropdown: Quran memorization / Revision / Tajweed rules / Custom)
    - Max students (up to 30)
-   - Privacy: Public (discoverable/joinable) / Private (invite-only); both retain invite links
+   - Discovery: Public (listed in discovery) / Private (link or named invitation only); both keep the circle link
+   - Joining: Open (join at once) / Approval (a teacher or supervisor accepts each request), separate from discovery (OQ-070)
    - Backup supervisor (optional, an existing registered user)
 2. Tap **"Create Circle"**.
 3. **System:** `POST /api/v1/circles` → creates `circles` row + `circle_members` row (teacher role) → returns circle with invite code.
@@ -132,10 +134,11 @@ Cross-Cutting: Offline Behavior
 
 ## T-06 — Invite Members
 
-**Actor:** Teacher or supervisor; a student may invite students by name only (step 5)  
+**Actor:** Any member may share the circle link (OQ-070). Named invitations follow step 5  
 **Entry:** Circle Dashboard → "Invite" button
 
-1. Teacher sees: **Invite link** (halaqaty.app/join/[code]) and **QR code**. Public circles are also discoverable and joinable without an invite.
+1. The member sees the **circle link** (halaqaty.app/join/[code]) and **QR code**, and may share it anywhere. Public circles are also discoverable and joinable without an invite.
+   - Teachers and supervisors set how the link works: **open** (anyone with it joins at once) or **approval** (they accept or decline each request). Approval is not built yet (OQ-070).
 2. "Copy link" and "Share" (native share sheet) buttons.
 3. Optionally: "Send invite by email" (enters email → system sends invite email).
 4. Teacher can revoke and regenerate the invite code at any time.
@@ -155,6 +158,7 @@ Cross-Cutting: Offline Behavior
 2. If logged in: "Join [Circle Name]?" confirmation screen with circle details.
 3. Tap **"Join"**.
 4. **System:** `POST /api/v1/circles/:id/join` → creates `circle_members` row (student role) → sends notification to teacher.
+   - If the circle needs approval, the request waits until a current teacher or supervisor accepts or declines it, and the student is told the result (OQ-070, not built yet).
 5. Student lands on Circle view (member list, upcoming sessions).
 6. Teacher receives push notification: "[Student Name] has joined [Circle Name]".
 

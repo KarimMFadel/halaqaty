@@ -24,7 +24,7 @@ F-008 must also enable the already-approved manager-deletion path in ADR-024: de
 
 ### Amendment 2026-11-24: Notification destinations and invitation status
 
-Karim approved opening a new My Invitations inbox when a `circle_invitation` notice is tapped, and a minimal authorized recitation-log view when a `grade_posted` notice is tapped. The F-002 named invitation lifecycle was approved on 2026-11-22 under ADR-010; committed code now includes invitation send and its notification projection. This supersedes the 2026-10-25 inert invitation-gap status without changing the source ownership and authorization rules above. The separate `student_joined_session` projection remains deferred under the 2026-10-25 decision.
+Karim approved opening a new My Invitations inbox when a `circle_invitation` notice is tapped, and a minimal authorized recitation-log view when a `grade_posted` notice is tapped. The F-002 named invitation lifecycle was approved on 2026-11-22 under ADR-010; committed code now includes invitation send and its notification projection. This supersedes the 2026-10-25 inert invitation-gap status without changing the source ownership and authorization rules above. The separate `student_joined_session` type was removed on 2026-12-22 (F-008 FR-013, migration 000032).
 
 Before each invitation push attempt, recheck that the invitation is pending, the circle and recipient are active, and the inviter remains active and authorized for the invited role. An ineligible intent is terminally suppressed while notification history and unread state remain.
 

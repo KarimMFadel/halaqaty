@@ -48,6 +48,15 @@ type reminderFixture struct {
 // occurrence starts scanLead + startIn after the injected scan instant.
 func seedReminderFixtureWithLead(t *testing.T, ctx context.Context, scanLead, startIn time.Duration) *reminderFixture {
 	t.Helper()
+	f := seedReminderCircleFixture(t, ctx, scanLead, startIn)
+	f.seedSchedule(t, ctx, civilOf(f.startAt), f.startAt.Hour(), f.startAt.Minute())
+	return f
+}
+
+// seedReminderCircleFixture builds the circle, members and clocks of a
+// reminder fixture without any schedule or one-off plan.
+func seedReminderCircleFixture(t *testing.T, ctx context.Context, scanLead, startIn time.Duration) *reminderFixture {
+	t.Helper()
 	pool := openReminderProjectionTestPool(t, ctx)
 	f := &reminderFixture{pool: pool, scanLead: scanLead, startIn: startIn}
 	f.teacher = uuid.New()
@@ -76,8 +85,6 @@ func seedReminderFixtureWithLead(t *testing.T, ctx context.Context, scanLead, st
 	f.sched = NewScheduleRepository(pool)
 	f.scanner = NewReminderScanner(f.sched, func() time.Time { return f.scanNow })
 	f.notices = notifications.NewRepository(pool)
-
-	f.seedSchedule(t, ctx, civilOf(f.startAt), f.startAt.Hour(), f.startAt.Minute())
 	return f
 }
 

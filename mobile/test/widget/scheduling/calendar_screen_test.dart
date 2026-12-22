@@ -440,7 +440,11 @@ void main() {
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
       await tester.pumpWidget(_buildScreen(
-          _calendarDio([_item(), _item(key: 'two', excuse: 'pending')]),
+          _calendarDio([
+            _item(),
+            _item(key: 'two', excuse: 'pending'),
+            _oneOff(),
+          ]),
           rtl: rtl,
           textScale: 2));
       await tester.pumpAndSettle();
@@ -448,6 +452,178 @@ void main() {
       if (rtl) expect(find.textContaining('·'), findsNothing);
     });
   }
+
+  group('one-off session actions', () {
+    final edit = find.byKey(const Key('oneOffEdit-one-1'));
+    final cancel = find.byKey(const Key('oneOffCancel-one-1'));
+
+    for (final role in ['teacher', 'supervisor']) {
+      for (final rtl in [false, true]) {
+        testWidgets('a $role sees edit and cancel, rtl: $rtl', (tester) async {
+          await tester.pumpWidget(
+              _buildScreen(_calendarDio([_oneOff(role: role)]), rtl: rtl));
+          await tester.pumpAndSettle();
+          expect(
+              find.descendant(
+                  of: edit, matching: find.text(rtl ? 'تعديل' : 'Edit')),
+              findsOneWidget);
+          expect(
+              find.descendant(
+                  of: cancel,
+                  matching: find.text(rtl ? 'إلغاء الجلسة' : 'Cancel session')),
+              findsOneWidget);
+          expect(tester.getSize(edit).height, greaterThanOrEqualTo(48));
+          expect(tester.getSize(cancel).height, greaterThanOrEqualTo(48));
+        });
+      }
+    }
+
+    for (final (name, item) in [
+      ('a student', _oneOff(role: 'student')),
+      ('a started session', _oneOff(state: 'active')),
+      ('an ended session', _oneOff(state: 'completed')),
+      ('a cancelled session', _oneOff(state: 'cancelled')),
+      ('a recurring occurrence', _item(role: 'teacher', sessionId: 'one-1')),
+    ]) {
+      testWidgets('$name has no edit or cancel', (tester) async {
+        await tester.pumpWidget(_buildScreen(_calendarDio([item])));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('calendarItems')), findsOneWidget);
+        expect(find.textContaining('Edit'), findsNothing);
+        expect(find.text('Cancel session'), findsNothing);
+      });
+    }
+
+    testWidgets('cancelling asks first, then patches and reloads',
+        (tester) async {
+      final patches = <RequestOptions>[];
+      var cancelled = false;
+      final dio = _calendarDio(const [], onRequest: (options, handler) {
+        if (options.method == 'PATCH') {
+          patches.add(options);
+          cancelled = true;
+          handler.resolve(Response<Json>(
+              requestOptions: options,
+              statusCode: 200,
+              data: _oneOff(state: 'cancelled')));
+          return;
+        }
+        handler.resolve(
+            Response<Json>(requestOptions: options, statusCode: 200, data: {
+          'items': [_oneOff(state: cancelled ? 'cancelled' : 'scheduled')],
+          'warnings': {'warnings': <Json>[]},
+        }));
+      });
+      await tester.pumpWidget(_buildScreen(dio, rtl: true));
+      await tester.pumpAndSettle();
+
+      await tester.tap(cancel);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('إبقاء الجلسة'));
+      await tester.pumpAndSettle();
+      expect(patches, isEmpty);
+
+      await tester.tap(cancel);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('oneOffCancelConfirm')));
+      await tester.pumpAndSettle();
+      expect(patches.single.path, '/sessions/one-1/planned-details');
+      expect(patches.single.data, {
+        'expected_version': 2,
+        'cancelled': true,
+        'confirm_overlaps': false
+      });
+      expect(patches.single.headers['Idempotency-Key'], isNotEmpty);
+      expect(find.text('ملغاة'), findsOneWidget);
+      expect(cancel, findsNothing);
+    });
+
+    testWidgets('a failed cancel says so and keeps the session',
+        (tester) async {
+      final dio = _calendarDio(const [], onRequest: (options, handler) {
+        if (options.method == 'PATCH') {
+          handler.reject(DioException(
+              requestOptions: options,
+              response:
+                  Response<Json>(requestOptions: options, statusCode: 409)));
+          return;
+        }
+        handler.resolve(
+            Response<Json>(requestOptions: options, statusCode: 200, data: {
+          'items': [_oneOff()],
+          'warnings': {'warnings': <Json>[]},
+        }));
+      });
+      await tester.pumpWidget(_buildScreen(dio));
+      await tester.pumpAndSettle();
+      await tester.tap(cancel);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('oneOffCancelConfirm')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('oneOffChangeFailed')), findsOneWidget);
+      expect(cancel, findsOneWidget);
+    });
+
+    testWidgets('editing opens the plan filled in and patches the change',
+        (tester) async {
+      final patches = <RequestOptions>[];
+      final dio = _calendarDio(const [], onRequest: (options, handler) {
+        if (options.method == 'PATCH') {
+          patches.add(options);
+          handler.resolve(Response<Json>(
+              requestOptions: options,
+              statusCode: 200,
+              data: _oneOff(title: 'Moved lesson')));
+          return;
+        }
+        handler.resolve(
+            Response<Json>(requestOptions: options, statusCode: 200, data: {
+          'items': [
+            _oneOff(title: patches.isEmpty ? 'One lesson' : 'Moved lesson')
+          ],
+          'warnings': {'warnings': <Json>[]},
+        }));
+      });
+      await tester.pumpWidget(_buildScreen(dio));
+      await tester.pumpAndSettle();
+      await tester.tap(edit);
+      await tester.pumpAndSettle();
+
+      String field(String key) =>
+          tester.widget<TextFormField>(find.byKey(Key(key))).controller!.text;
+      expect(find.text('Edit session'), findsOneWidget);
+      expect(field('oneOffDate'), '2026-10-06');
+      expect(field('oneOffStart'), '18:00');
+      expect(field('oneOffEnd'), '19:30');
+      expect(field('oneOffDuration'), '90');
+      expect(field('oneOffTitle'), 'One lesson');
+
+      await tester.enterText(
+          find.byKey(const Key('oneOffTitle')), 'Moved lesson');
+      await tester.enterText(find.byKey(const Key('oneOffStart')), '19:00');
+      await tester.enterText(find.byKey(const Key('oneOffEnd')), '20:30');
+      await tester.tap(find.byKey(const Key('oneOffSave')));
+      await tester.pumpAndSettle();
+
+      expect(patches.single.path, '/sessions/one-1/planned-details');
+      expect(patches.single.data, {
+        'expected_version': 2,
+        'plan': {
+          'mode': 'one_off',
+          'title': 'Moved lesson',
+          'anchor_local_date': '2026-10-06',
+          'local_start_time': '19:00',
+          'local_end_time': '20:30',
+          'duration_minutes': 90,
+          'timezone': 'Africa/Cairo',
+        },
+        'confirm_overlaps': false,
+        'confirmed_warning_ids': <String>[],
+      });
+      expect(find.text('Moved lesson'), findsOneWidget);
+      expect(find.text('Edit session'), findsNothing);
+    });
+  });
 
   testWidgets('navigates to earlier and later months', (tester) async {
     final requestedMonths = <String>[];
@@ -506,6 +682,12 @@ Widget _buildScreen(
               timezone: 'Africa/Cairo',
               now: () => DateTime.utc(2026, 9, 30, 22, 30),
             )),
+        oneOffControllerProvider
+            .overrideWith((ref, circleId) => OneOffController(
+                  ref.watch(calendarApiClientProvider),
+                  () async => (token: 'firebase-token', sessionId: 'session-1'),
+                  circleId,
+                )),
       ],
       child: MaterialApp(
         theme: halaqatyLightTheme(),
@@ -573,4 +755,22 @@ Map<String, dynamic> _item({
           .toIso8601String(),
       'planning_timezone': 'Africa/Cairo',
       'state': state,
+    };
+
+Map<String, dynamic> _oneOff({
+  String state = 'scheduled',
+  String role = 'teacher',
+  String title = 'One lesson',
+}) =>
+    {
+      ..._item(
+          key: 'one-1',
+          title: title,
+          state: state,
+          sessionId: 'one-1',
+          role: role),
+      'schedule_id': null,
+      'original_local_date': null,
+      'version': 2,
+      'ends_at': '2026-10-06T16:30:00Z',
     };

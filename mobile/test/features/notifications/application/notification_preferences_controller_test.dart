@@ -278,13 +278,11 @@ void main() {
     expect(repository.lastRequest?.types?.single.enabled, isFalse);
   });
 
-  testWidgets('groups the settings and hides an event nobody receives',
-      (tester) async {
+  testWidgets('groups the settings by topic', (tester) async {
     tester.view.physicalSize = const Size(400, 1800);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(_screen(_PreferencesRepository(_types([
-      'student_joined_session',
       'future_event',
       'group_message',
       'circle_archived',
@@ -310,9 +308,6 @@ void main() {
       for (final row in rows) tester.getTopLeft(find.text(row).first).dy
     ];
     expect(tops, [...tops]..sort());
-    expect(
-        find.byKey(const Key('notificationPreference-student_joined_session')),
-        findsNothing);
   });
 
   testWidgets('a failed save is announced above the list', (tester) async {

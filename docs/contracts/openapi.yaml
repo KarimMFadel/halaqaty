@@ -3807,7 +3807,7 @@ components:
           format: uuid
         type:
           type: string
-          enum: [session_reminder, group_message, private_message, grade_posted, circle_invitation, queue_next_soon, queue_your_turn, student_joined_session, student_joined_circle, circle_archived, session_started, session_ended, excuse_requested, excuse_decided, ownership_transfer_requested, ownership_transfer_decided]
+          enum: [session_reminder, group_message, private_message, grade_posted, circle_invitation, queue_next_soon, queue_your_turn, student_joined_circle, circle_archived, session_started, session_ended, excuse_requested, excuse_decided, ownership_transfer_requested, ownership_transfer_decided]
         title:
           type: string
           description: Generic, lock-screen-safe display title.
@@ -3859,7 +3859,7 @@ components:
       properties:
         type:
           type: string
-          enum: [session_reminder, group_message, private_message, grade_posted, circle_invitation, queue_next_soon, queue_your_turn, student_joined_session, student_joined_circle, circle_archived, session_started, session_ended, excuse_requested, excuse_decided, ownership_transfer_requested, ownership_transfer_decided]
+          enum: [session_reminder, group_message, private_message, grade_posted, circle_invitation, queue_next_soon, queue_your_turn, student_joined_circle, circle_archived, session_started, session_ended, excuse_requested, excuse_decided, ownership_transfer_requested, ownership_transfer_decided]
         enabled:
           type: boolean
         configurable:
@@ -3897,7 +3897,7 @@ components:
             properties:
               type:
                 type: string
-                enum: [session_reminder, group_message, private_message, grade_posted, circle_invitation, queue_next_soon, queue_your_turn, student_joined_session, student_joined_circle, circle_archived, session_started, session_ended, excuse_requested, excuse_decided, ownership_transfer_requested, ownership_transfer_decided]
+                enum: [session_reminder, group_message, private_message, grade_posted, circle_invitation, queue_next_soon, queue_your_turn, student_joined_circle, circle_archived, session_started, session_ended, excuse_requested, excuse_decided, ownership_transfer_requested, ownership_transfer_decided]
               enabled:
                 type: boolean
         quiet_hours:
@@ -5210,7 +5210,7 @@ components:
         weekdays: { type: array, minItems: 1, uniqueItems: true, items: { type: integer, minimum: 0, maximum: 6 } }
         interval_count: { type: integer, minimum: 1 }
         interval_unit: { type: string, enum: [day, week] }
-        selected_dates: { type: array, items: { type: string, format: date } }
+        selected_dates: { type: array, maxItems: 366, items: { type: string, format: date }, description: At most 366 dates per schedule revision }
         confirm_overlaps: { type: boolean, default: false, description: Relevant on writes only; true also requires all current warning IDs in confirmed_warning_ids }
         confirmed_warning_ids: { $ref: '#/components/schemas/ConfirmedWarningIds' }
     ConfirmedWarningIds:

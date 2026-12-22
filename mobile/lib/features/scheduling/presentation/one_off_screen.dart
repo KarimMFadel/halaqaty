@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:halaqaty_mobile/features/scheduling/application/calendar_controller.dart';
+import 'package:halaqaty_mobile/features/scheduling/data/calendar_api_client.dart';
 import 'package:halaqaty_mobile/features/scheduling/data/schedule_api_client.dart';
 import 'package:halaqaty_mobile/features/scheduling/presentation/overlap_warning.dart';
 import 'package:halaqaty_mobile/features/scheduling/presentation/time_zone_field.dart';
@@ -13,12 +14,22 @@ class OneOffScreen extends ConsumerStatefulWidget {
     required this.circleName,
     required this.initialTimezone,
     this.now,
-  });
+  }) : editing = null;
+
+  /// Edits the plan of the unstarted one-off [editing].
+  OneOffScreen.edit({
+    super.key,
+    required CalendarItem this.editing,
+    this.now,
+  })  : circleId = editing.circleId,
+        circleName = editing.circleName,
+        initialTimezone = editing.planningTimezone;
 
   final String circleId;
   final String circleName;
   final String initialTimezone;
   final DateTime Function()? now;
+  final CalendarItem? editing;
 
   @override
   ConsumerState<OneOffScreen> createState() => _OneOffScreenState();
@@ -41,7 +52,25 @@ class _OneOffScreenState extends ConsumerState<OneOffScreen> {
         _localTime(instant, 'UTC')!;
     _date = TextEditingController(text: _dateValue(today));
     _timezone = widget.initialTimezone;
+    final editing = widget.editing;
+    if (editing != null) _fill(editing);
   }
+
+  /// Shows [item]'s plan as it was entered, in its planning time zone.
+  void _fill(CalendarItem item) {
+    final start = _localTime(item.startsAt, item.planningTimezone);
+    if (start == null) return;
+    final duration = item.endsAt.difference(item.startsAt).inMinutes;
+    final startMinutes = start.hour * 60 + start.minute;
+    _date.text = _dateValue(start);
+    _title.text = item.title;
+    _start.text = _clock(startMinutes);
+    _end.text = _clock((startMinutes + duration) % (24 * 60));
+    _duration.text = '$duration';
+  }
+
+  String _clock(int minutes) => '${(minutes ~/ 60).toString().padLeft(2, '0')}:'
+      '${(minutes % 60).toString().padLeft(2, '0')}';
 
   @override
   void dispose() {
@@ -58,7 +87,10 @@ class _OneOffScreenState extends ConsumerState<OneOffScreen> {
     final rtl = Directionality.of(context) == TextDirection.rtl;
     final state = ref.watch(oneOffControllerProvider(widget.circleId));
     return Scaffold(
-      appBar: AppBar(title: Text(rtl ? 'جلسة لمرة واحدة' : 'One-off session')),
+      appBar: AppBar(
+          title: Text(widget.editing != null
+              ? (rtl ? 'تعديل الجلسة' : 'Edit session')
+              : (rtl ? 'جلسة لمرة واحدة' : 'One-off session'))),
       body: SafeArea(
         child: Form(
           key: _formKey,
@@ -134,11 +166,17 @@ class _OneOffScreenState extends ConsumerState<OneOffScreen> {
               if (state.failure != null)
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 8),
-                  child: Text(_failureCopy(state.failure!, rtl)),
+                  child: Text(
+                      widget.editing == null
+                          ? _failureCopy(state.failure!, rtl)
+                          : oneOffChangeFailureCopy(
+                              state.failure!, state.overlapWarnings, rtl),
+                      key: const Key('oneOffFailure')),
                 ),
               const SizedBox(height: 16),
               FilledButton.icon(
-                key: const Key('oneOffCreate'),
+                key:
+                    Key(widget.editing == null ? 'oneOffCreate' : 'oneOffSave'),
                 onPressed: state.isSaving ? null : () => _submit(rtl),
                 icon: state.isSaving
                     ? const SizedBox.square(
@@ -146,7 +184,9 @@ class _OneOffScreenState extends ConsumerState<OneOffScreen> {
                         child: CircularProgressIndicator(strokeWidth: 2),
                       )
                     : const Icon(Icons.event_available_outlined),
-                label: Text(rtl ? 'إنشاء الجلسة' : 'Create session'),
+                label: Text(widget.editing != null
+                    ? (rtl ? 'حفظ التغييرات' : 'Save changes')
+                    : (rtl ? 'إنشاء الجلسة' : 'Create session')),
               ),
             ],
           ),
@@ -183,17 +223,25 @@ class _OneOffScreenState extends ConsumerState<OneOffScreen> {
     );
     final controller =
         ref.read(oneOffControllerProvider(widget.circleId).notifier);
+    final editing = widget.editing;
     final created = await saveWithOverlapReconfirmation(
       context: context,
       rtl: rtl,
       timezone: plan.timezone,
       currentWarnings: () =>
           ref.read(oneOffControllerProvider(widget.circleId)).overlapWarnings,
-      save: (confirmed, warningIDs) => controller.create(
-        plan,
-        confirmOverlaps: confirmed,
-        confirmedWarningIDs: warningIDs,
-      ),
+      save: (confirmed, warningIDs) => editing == null
+          ? controller.create(
+              plan,
+              confirmOverlaps: confirmed,
+              confirmedWarningIDs: warningIDs,
+            )
+          : controller.change(
+              editing,
+              plan,
+              confirmOverlaps: confirmed,
+              confirmedWarningIDs: warningIDs,
+            ),
     );
     if (created && mounted) {
       Navigator.of(context).pop(true);
@@ -286,3 +334,24 @@ class _OneOffScreenState extends ConsumerState<OneOffScreen> {
             : 'Could not create the session. Check the details and retry.',
       };
 }
+
+/// What went wrong when an edit or cancel of a one-off session failed.
+String oneOffChangeFailureCopy(
+        CalendarFailure failure, List<CalendarWarning> warnings, bool rtl) =>
+    switch (failure) {
+      CalendarFailure.network => rtl
+          ? 'تعذر الاتصال. تحقق من اتصالك ثم أعد المحاولة.'
+          : 'Could not connect. Check your connection and try again.',
+      CalendarFailure.permission => rtl
+          ? 'لم يعد لديك إذن تعديل هذه الجلسة.'
+          : 'You no longer have permission to change this session.',
+      CalendarFailure.conflict when warnings.isNotEmpty => rtl
+          ? 'تغيرت التعارضات. راجع التحذيرات وحدّث تأكيدك.'
+          : 'The conflicts changed. Review the warnings and confirm again.',
+      CalendarFailure.conflict => rtl
+          ? 'تغيرت الجلسة أو بدأت. ارجع إلى التقويم وحاول مرة أخرى.'
+          : 'The session changed or has started. Go back to the calendar and try again.',
+      _ => rtl
+          ? 'تعذر حفظ التغيير. تحقق من البيانات ثم أعد المحاولة.'
+          : 'Could not save the change. Check the details and retry.',
+    };

@@ -48,10 +48,6 @@ const _arabicByType = {
     'جاء دورك في التلاوة',
     'اختيارك أنت للتلاوة في هذا الدور؛ كن مستعداً.'
   ),
-  'student_joined_session': (
-    'انضم عضو إلى الجلسة',
-    'انضم أحد الطلاب إلى جلسة نشطة.'
-  ),
   'student_joined_circle': (
     'انضم عضو جديد إلى حلقتك',
     'انضم طالب إلى الحلقة التي تديرها.'
@@ -106,10 +102,6 @@ const _englishByType = {
     'You are next in the recitation queue; get ready.'
   ),
   'queue_your_turn': ('Your turn!', 'You are the selected reciter this round.'),
-  'student_joined_session': (
-    'A member joined the session',
-    'A student joined an active session.'
-  ),
   'student_joined_circle': (
     'A member joined your circle',
     'A student joined the circle you manage.'
@@ -203,6 +195,3 @@ const notificationSettingGroups =
     },
   ),
 ];
-
-/// Reserved types that no one receives yet (FR-013), so they need no setting.
-const unsentNotificationTypes = {'student_joined_session'};

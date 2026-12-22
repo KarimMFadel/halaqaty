@@ -11,6 +11,7 @@ import 'package:halaqaty_mobile/features/progress/presentation/progress_layout.d
 import 'package:halaqaty_mobile/features/scheduling/application/calendar_controller.dart';
 import 'package:halaqaty_mobile/features/scheduling/data/calendar_api_client.dart';
 import 'package:halaqaty_mobile/features/scheduling/presentation/calendar_day_picker.dart';
+import 'package:halaqaty_mobile/features/scheduling/presentation/one_off_actions.dart';
 import 'package:halaqaty_mobile/features/scheduling/presentation/overlap_warning.dart';
 import 'package:halaqaty_mobile/features/scheduling/presentation/time_zone_field.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/session_room_presence.dart';
@@ -144,6 +145,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                   timezone: timezone,
                   onOpen: () => _openSession(item),
                   onOpenExcuse: () => _openExcuse(item),
+                  onChanged: _reload,
                 )),
             if (state.items.isEmpty) _EmptyMonth(rtl: rtl),
           ])
@@ -218,6 +220,7 @@ class _CalendarItemCard extends StatelessWidget {
     required this.timezone,
     required this.onOpen,
     required this.onOpenExcuse,
+    required this.onChanged,
   });
 
   final CalendarItem item;
@@ -225,6 +228,9 @@ class _CalendarItemCard extends StatelessWidget {
   final String timezone;
   final VoidCallback onOpen;
   final VoidCallback onOpenExcuse;
+
+  /// Reloads the month after staff edit or cancel a one-off session.
+  final VoidCallback onChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -266,7 +272,9 @@ class _CalendarItemCard extends StatelessWidget {
               labels: labels,
               onOpen: onOpenExcuse,
             )
-          : null,
+          : OneOffActions.applies(item)
+              ? OneOffActions(item: item, rtl: rtl, onChanged: onChanged)
+              : null,
       onTap: onOpen,
     );
   }

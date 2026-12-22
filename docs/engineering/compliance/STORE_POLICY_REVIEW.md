@@ -1,0 +1,253 @@
+# Store Policy Review
+
+This file tracks open questions about the Google Play and Apple App Store rules for Halaqaty.
+The `store-compliance` role owns it (brief: `.github/agents/store-compliance.agent.md`).
+
+- Every rule below was read live from the official page on the date shown. Policies change, so read them again before release.
+- Answers here are **advice**. A question is **Decided** only when Karim decides it, with his words quoted.
+- Laws (GDPR, COPPA, Egypt's data protection law) are outside this role. Where one may apply, the question is routed to Karim.
+- "Architect/SRE view" notes are the store-compliance reading of those roles' briefs and the repo evidence. They are not a review by those roles.
+
+## Sources read on 2026-12-22
+
+| Key | Page |
+|---|---|
+| A-GL | Apple App Review Guidelines, https://developer.apple.com/app-store/review/guidelines/ |
+| A-DEL | Apple, 5.1.1(v) Offering account deletion in your app, https://developer.apple.com/support/offering-account-deletion-in-your-app/ |
+| A-PRIV | Apple, App Privacy Details, https://developer.apple.com/app-store/app-privacy-details/ |
+| A-KIDS | Apple, Design safe and age-appropriate experiences (Kids Category, age ratings), https://developer.apple.com/app-store/kids-apps/ |
+| G-DEL | Google Play, Understanding app account deletion requirements, https://support.google.com/googleplay/android-developer/answer/13327111 |
+| G-UD | Google Play, User Data policy, https://support.google.com/googleplay/android-developer/answer/10144311 |
+| G-DS | Google Play, Data safety section, https://support.google.com/googleplay/android-developer/answer/10787469 |
+| G-FAM | Google Play Families Policies, https://support.google.com/googleplay/android-developer/answer/9893335 |
+| G-TA | Google Play, Manage target audience and app content settings, https://support.google.com/googleplay/android-developer/answer/9867159 |
+| G-API | Google Play, Target API level requirements, https://support.google.com/googleplay/android-developer/answer/11926878 |
+
+**Rules used by several questions:**
+
+- **R1, delete the data (both stores).** Apple: offer to delete "the entire account record, along with associated personal data"; deactivation alone "is insufficient" (A-DEL). Google: "you must also delete the user data associated with that app account"; deactivation or freezing "does not qualify" (G-UD, G-DEL).
+- **R2, say what is kept (both).** Apple: if you must keep some data, "let people know what information will and won't be retained" (A-DEL). Google: data may be kept "for legitimate reasons such as security, fraud prevention, or regulatory compliance", and users must be told clearly, for example in the privacy policy (G-UD).
+- **R3, timing (both).** Apple: tell the person how long deletion takes "and provide a confirmation when the deletion is complete" (A-DEL). Google: complete requests "within a reasonably quick period of time" and tell users what to expect (G-DEL).
+- **R4, privacy policy states retention (both).** Apple 5.1.1(i): the policy must "explain its data retention/deletion policies" (A-GL). Google: the policy must include "the developer's data retention and deletion policy" (G-UD).
+- **No page mentions backups or logs.** Neither store sets a retention period. Backup and log retention is a disclosure duty under R2 and R4, and a legal question for Karim.
+
+## Summary
+
+| ID | Question | Status | Decision or recommendation in one line |
+|---|---|---|---|
+| SP-001 | Backup, snapshot and archived-log retention | Decided 2026-12-22 | Daily dumps 7 days, weekly 4 weeks, no monthly; archived logs 90 days (OQ-071) |
+| SP-002 | Export the erased-account list every hour? | Decided 2026-12-22 | No new job: the hourly erasure worker writes the list only when it changed (OQ-071) |
+| SP-003 | Pending deletion lost by a restore | Decided 2026-12-22 | The same list carries pending deletions; restore re-applies them with their original dates (OQ-071) |
+| SP-004 | Circles still owned by an erased person after a restore | Decided 2026-12-22 | Archive them until a current teacher or supervisor takes responsibility and reopens; not built (OQ-071) |
+| SP-005 | Startup check of the Firebase project | Decided 2026-12-22 | Check a known account before the first erasure run; stop erasure and alert if missing (OQ-071) |
+| SP-006 | Google Play web deletion page | Decided 2026-12-22, deferred | Simplest static page; proposal in `web/account-deletion/README.md` (OQ-071) |
+| SP-007 | Apple confirmation when erasure completes | Decided 2026-12-22, deferred | One short email after erasure, then the address is erased; ADR when built (OQ-071) |
+| SP-008 | Privacy policy | Open | Required by both stores before submission; can now be written |
+| SP-009 | Kept teacher name (isnad) | Decided 2026-12-22 | Kept only on explicit choice, disclosed, removable on request (OQ-071) |
+| SP-010 | Children: Families, Kids Category, age rating | Decided 2026-12-22 | 13 and over for now; sign-up asks the birth year (OQ-069) |
+
+---
+
+## SP-001: How long to keep backups, snapshots and archived logs
+
+**Question.** How long should we keep database dumps, server snapshots and archived logs? After that period, the erased-account list can be pruned (DEPLOYMENT.md section 8).
+
+**Rules found (2026-12-22).** R2 and R4. No store sets a number or mentions backups (A-DEL, G-DEL, G-UD, G-DS all checked). Google Data safety lets you claim deletion even when some data is kept "for legitimate reasons" (G-DS). Apple asks you to follow "local laws where your app is available" (A-DEL).
+
+**Halaqaty today.** Daily dumps 7 days, weekly 4 weeks, monthly 12 months; 3 server snapshots; Loki logs 30 days, then archived to S3 with no end (DEPLOYMENT.md sections 7.5 and 8). Logs hold user IDs and no names; backups hold everything until they expire (specs/001-auth-roles-profile/plan.md, "Logs hold user IDs"). RC-003 in the F-001 spec already asks Karim to decide both periods. **Store status: Partly.** Keeping backups is allowed, but an unlimited log archive and a 12-month copy of erased people's data are hard to state honestly in a privacy policy.
+
+**Options.**
+1. Keep today's plan and publish it: "backups up to 12 months, logs kept indefinitely". Allowed by text; weak against R2 ("legitimate reasons") and a likely legal problem.
+2. Short, finite periods: dumps at most about 5 weeks (daily 7 days + weekly 4 weeks, no monthly), snapshots as today, archived logs a fixed period (for example 90 days) or no archive. Easy to state: "erased within 30 days, gone from backups within about 5 more weeks".
+3. Keep monthly dumps but give each a fixed end, and state it.
+
+**Recommendation.** Option 2. Then prune the erased-account list as the runbook already describes.
+
+**Architect/SRE view (my reading).** The SRE brief owns retention and recovery points. Dropping monthly dumps loses old restore points; that only matters for slow, unnoticed corruption, which a 4-week window still covers at pilot scale. The archived logs hold user IDs; together with the database they link back to a person, so they are personal data while kept.
+
+**Input needed.** SRE: the shortest periods that still give a safe restore. Karim: the legal side and the final numbers.
+
+**Status.** Decided 2026-12-22. Karim chose option 2 ("أ"): daily database dumps kept 7 days, weekly dumps kept 4 weeks, no monthly dumps; archived logs kept 90 days, then deleted; server snapshots as today (3). Users are told: erased 30 days after the request, and gone from backups about 5 weeks later. Recorded as OQ-071. **Not built:** the weekly dump, deleting old dumps in object storage, and the 90-day end of the log archive (DEPLOYMENT.md section 8, F-001 T147). The legal side stays with Karim.
+
+## SP-002: Export the erased-account list every hour?
+
+**Question.** Erasures after the newest backup are re-applied only if the damaged database can still be read (DEPLOYMENT.md section 8, restore runbook step 2). Should the list be exported every hour?
+
+**Rules found (2026-12-22).** R1 and R3. No store mentions restores. A restore that brings back an erased person's data, and lets it stay, means the deletion was not done.
+
+**Halaqaty today.** The list is written once a day, right after the dump. Erasures from the rest of the day depend on the old database. **Store status: Partly.**
+
+**Options.**
+1. Hourly export of the list (IDs and `keep_name` only) to object storage. Cheap; the gap shrinks from 24 hours to 1.
+2. Export after every erasure run (the worker already runs hourly).
+3. Keep daily and accept the risk.
+
+**Recommendation.** Option 1 or 2, and include pending deletions (SP-003) in the same export.
+
+**Architect/SRE view (my reading).** The list holds no personal data beyond account IDs, so copying it often adds little risk. Phase 2 WAL archiving (DEPLOYMENT.md section 8) would close the gap further.
+
+**Input needed.** SRE: cron or worker, and where the file goes. Architect: whether one export serves SP-002 and SP-003.
+
+**Status.** Decided 2026-12-22, together with SP-003. Karim approved the export but not a frequent job that loads the server: "موافق، بس ما يبقاش ... schedule job كل شوية ... عشان بس ميبقاش لود على السيرفر". Decision: no new scheduled job. The existing hourly erasure worker writes the list (account ID, erasure date, `keep_name` only) at the end of a run, and only when the list changed since the last export, so most runs write nothing. The daily list beside each dump stays. Data-loss window: a change reaches the export within about one hour. If review rejects this design, the fallback is a fixed export interval longer than an hour (for example every 6 hours), with a window of up to that interval. Recorded as OQ-071. **Not built** (F-001 T148). Open for the architect and SRE: where the file goes so that it survives the loss of the server.
+
+## SP-003: A pending deletion comes back as an open account after a restore
+
+**Question.** Someone who asked for deletion after the newest backup (still inside the 30-day wait) comes back as an open account after a restore. What do the stores require, and what should we do?
+
+**Rules found (2026-12-22).** R1 and R3. Apple: tell the person how long deletion takes and confirm when it is done (A-DEL). Google: complete the request in "a reasonably quick period of time" (G-DEL). The person was told a date. After the restore, nothing will erase them and nothing tells them.
+
+**Halaqaty today.** The runbook says so itself: "a person who asked for deletion after the dump was taken comes back as an open account, because the list holds only finished erasures" (DEPLOYMENT.md section 8). **Store status: Breaks** for those people, until fixed. It only happens after a restore.
+
+**Options.**
+1. Export pending deletions as well (account ID, erasure date, `keep_name`), and re-apply them in restore step 4 with their original erasure date. Smallest fix.
+2. After a restore, contact affected people and ask them to delete again. Puts the work on the user; hard to justify under R1.
+3. Accept the risk and disclose it. Not recommended.
+
+**Recommendation.** Option 1, in the same export as SP-002. Deactivations lost by a restore are not a store issue, but the same export could carry them.
+
+**Input needed.** Architect: the export columns and the restore statement. SRE: runbook steps. Karim: approval.
+
+**Status.** Decided 2026-12-22 (option 1, approved with SP-002). The export of SP-002 includes people waiting for erasure. Restore step 4 re-applies erased and pending people with their original erasure dates, so a pending person is erased on the date they were told. Deactivations are not in the list. A person who cancelled their deletion after the last export would be marked again by a restore; that is inside the same window. Recorded as OQ-071. **Not built** (F-001 T148).
+
+## SP-004: Circles still owned by an erased person after a restore
+
+**Question.** The restore runbook lists circles still owned by an erased person and stops to ask Karim. Should they be archived?
+
+**Rules found (2026-12-22).** No store rule decides this. R1 only requires that the erased person's data stays erased; circle history without identity is OQ-056.
+
+**Halaqaty today.** Restore step 4 lists the circles and says "do not open while it lists any; ask Karim" (DEPLOYMENT.md section 8). At closure, each owned circle was transferred or archived (OQ-006). A transfer accepted after the dump is lost by the restore.
+
+**Options.**
+1. Archive them. Members keep read access (archived-circle rule, 2026-12-19). A circle can later be handed over again.
+2. Assign them to a current teacher or supervisor without their acceptance. Goes against OQ-006, which requires acceptance.
+3. Keep stopping and deciding each time.
+
+**Recommendation.** Option 1 as the default runbook step.
+
+**Architect/SRE view (my reading).** Archiving with raw SQL would skip the `circle.archive` audit event and the archive notices that the closure flow writes (F-001 T118). The architect should say whether to call the service path or add the audit row in the runbook.
+
+**Input needed.** Architect: how to archive safely. Karim: product decision.
+
+**Status.** Decided 2026-12-22. Karim: archive them, "أرشفها لغاية لما حد يبقى موجود ويخش يبقى مسؤول عنها". The circles stay archived until a current teacher or supervisor of that circle accepts responsibility; that person then reopens the circle and continues. Recorded as OQ-071. **Not implemented:** today an archived circle cannot be reopened or taken over; no route exists. This needs a new F-001/F-002 capability, and a spec decision on who may take over (F-001 T149). Until then the runbook archives them and they stay archived. The architect question above (service path or audit row) still applies.
+
+## SP-005: Startup check of the Firebase project
+
+**Question.** Add a startup check that the backend uses the right Firebase project before the first erasure run?
+
+**Rules found (2026-12-22).** None directly. The nearest angle is Apple 2.1(a): include a demo account "and turn on your back-end service" (A-GL). A wrong project makes every sign-in fail (DEPLOYMENT.md section 10, step 2), so a review during that state would fail.
+
+**Halaqaty today.** A manual check in the rollout runbook. **Store status: not a store question.**
+
+**Recommendation.** Route to the architect and Karim. From the store side only: any check that fails closed protects review and sign-in.
+
+**Status.** Decided 2026-12-22. Karim: "أيوه، نضيفه". Before the first erasure run, the backend confirms that a known account exists in the configured Firebase project. If it does not, erasure stops and an alert is raised. Recorded as OQ-071. **Not built** (F-001 T151); the manual check in DEPLOYMENT.md section 10, step 2, stays until then.
+
+## SP-006: Google Play web deletion page
+
+**Question.** What page does Google Play need, and when?
+
+**Rules found (2026-12-22).** Google: apps must "provide a web link resource where users can request app account deletion and associated data deletion", usable without the app, and the link goes in the Data safety form (G-DEL, G-UD). Apple has no such rule; if a website is needed to finish deletion, the app must link straight to it (A-DEL).
+
+**Halaqaty today.** In-app deletion exists (F-001). The web page is RC-001, "Deferred by Karim on 2026-12-20" (specs/001-auth-roles-profile/spec.md). **Store status: Breaks** for Google Play until the page exists. Required before the first Play submission, including closed tests that need the Data safety form.
+
+**Options.**
+1. A static page on `halaqaty.app` that explains the in-app steps and gives a request route (a form or a monitored address). Staff verify the person and start the same 30-day deletion. Small; manual work per request.
+2. A web page with Firebase sign-in that calls the existing closure endpoint. More work; no manual step.
+
+**Recommendation.** Option 1 for the first release. The page must also say what is kept and for how long (SP-001, SP-009).
+
+**Input needed.** Architect: identity check for manual requests. UX: page text in Arabic and English. Karim: who handles requests.
+
+**Status.** Decided 2026-12-22 (option 1), deferred. Karim approved the page but not now: "دوكومنت الموضوع ده وقول اقتراحاتك وخليها على جنب". The proposal and the open questions (domain, hosting, who handles requests and how) are in `web/account-deletion/README.md`; no page code yet. Priority: same as SP-007; both are built once the core features are ready for testing, and before store submission. Recorded as OQ-071 (F-001 T153). **Store status unchanged:** Breaks for Google Play until the page is live.
+
+## SP-007: Apple confirmation when erasure completes
+
+**Question.** How do we confirm to the person that erasure is complete?
+
+**Rules found (2026-12-22).** Apple: if deletion takes time, "inform the person how long it will take to delete the account and provide a confirmation when the deletion is complete" (A-DEL). Google asks only to tell users what to expect (G-DEL).
+
+**Halaqaty today.** The closure screens show the exact erasure date before and after confirmation (plan.md, "Store rules"). No message at completion: RC-002, which "needs an email service and an ADR". **Store status: Partly** (Apple).
+
+**Options.**
+1. The erasure worker sends one short email, then erases the address in the same run. Needs an email provider and an ADR.
+2. A push before erasure. Not reliable: the app may be uninstalled, and the token is erased too.
+3. State at request time "your data will be erased on DATE; no further message will be sent". Not a confirmation; likely to fail Apple review.
+
+**Recommendation.** Option 1. The email contains no personal data beyond the greeting.
+
+**Input needed.** Architect: ADR for the email provider and the step order (send, then erase). Karim: provider choice and cost.
+
+**Status.** Decided 2026-12-22 (option 1), deferred. Karim: "خلينا هنسبورتها بس يعني نحطها في وقتها، مش دلوقتي". After erasure, the worker sends one short email through a free provider, then erases the address in the same run. Needs an ADR when built. Same priority as SP-006: built together once the core features are ready for testing, before store submission. Recorded as OQ-071 (F-001 T154). **Store status unchanged** until built.
+
+## SP-008: Privacy policy
+
+**Question.** What must the privacy policy contain before release?
+
+**Rules found (2026-12-22).**
+- Apple 5.1.1(i): a link in App Store Connect and in the app; what data is collected, how, and all uses; third parties give equal protection; retention and deletion; how to withdraw consent or ask for deletion (A-GL). App Privacy details need a public policy URL (A-PRIV).
+- Google User Data: linked in Play Console and in the app; developer details and a privacy contact; data types collected and shared; secure handling; "the developer's data retention and deletion policy"; a public, non-geofenced URL, not a PDF (G-UD). The Data safety form must match it (G-DS).
+- Apple 5.1.4: apps that can collect personal data from a minor, including chat, "must include a privacy policy" and follow children's privacy laws (A-GL). See SP-010.
+
+**Halaqaty today.** No policy. RC-003 lists the content: what is erased, what is kept and why, the 30 days, the isnad choice, backup and log periods, a contact for removing a kept name, and no claim that the remaining history is anonymous. **Store status: Breaks** (both) until published.
+
+**Recommendation.** Write it once SP-001, SP-009 and SP-010 are decided. Name Firebase (Google), LiveKit and the hosting provider as processors. Do not call kept history "anonymous": Google treats data as anonymous only when it "can no longer be associated with an individual user" (G-DS), and Apple treats it as linked unless identifiers are stripped and re-linking is prevented (A-PRIV).
+
+**Input needed.** Karim: legal review and the contact. Architect: the list of processors and data flows.
+
+**Status.** Open. It can now be written: SP-001, SP-009 and SP-010 are decided (2026-12-22). Still needed from Karim: legal review and the contact (F-001 T155).
+
+## SP-009: The kept teacher name (isnad) as a review risk
+
+**Question.** Is keeping a deleted teacher's display name, by their choice, acceptable to the stores?
+
+**Rules found (2026-12-22).**
+- Apple: deletion includes "user-generated content that's shared with others"; the stated exception is "if local laws or regulations require you to maintain some data" (A-DEL). Isnad is not a legal duty.
+- Apple 5.1.1(ii): apps must give "an easily accessible and understandable way to withdraw consent" (A-GL).
+- Google: data may be kept for legitimate reasons "such as" security, fraud prevention or compliance, if disclosed (G-UD). The list is examples, not a closed list.
+
+**Halaqaty today.** OQ-056 and FR-054–FR-057: the person is asked, with no answer preselected; deletion does not depend on the answer; notes they wrote about students stay. The "Later" sentence waits for a support contact (T141, T139). OQ-056 itself records this as a review risk. **Store status: Partly.** Allowed by Google's text if disclosed; a **review risk** with Apple, because Apple's only named exception is law.
+
+**Options.**
+1. Keep the choice, disclose it in the policy and the deletion screen, and give a way to withdraw it later (contact or in-app). Fits Apple 5.1.1(ii) and Google R2.
+2. Always erase the name (no choice). No risk; loses the isnad.
+3. Keep the name without any later withdrawal path. Higher risk.
+
+**Recommendation.** Option 1. Prepare a short note for App Review explaining that the name stays only on the person's explicit choice and can be removed on request. Notes a deleted teacher wrote about students are a smaller risk: they are part of the students' records; state this in the policy.
+
+**Input needed.** Karim: the published justification (RC-005) and the withdrawal contact.
+
+**Status.** Decided 2026-12-22. Karim chose option 1 ("أيوه"). The name is kept only on the person's explicit choice, and this is stated on the deletion screen and in the privacy policy. After erasure, the person can ask through the web deletion route (SP-006) to remove the name. A short note for Apple App Review explains this. Recorded as OQ-071. **Not built:** the screen and policy wording and the App Review note (F-001 T152); removal on request depends on SP-006.
+
+## SP-010: Children
+
+**Question.** Students may be children. Does Halaqaty fall under the Google Families policy or the Apple Kids rules, and what follows for the target audience, age rating and SDKs?
+
+**What the repo decides about ages.** No decision found. Evidence only:
+- DESIGN.md "Target Audience": students "ages 10–60", and parents monitoring children.
+- MVP_DECISION_REGISTER.md PRD-6: recording consent "protects minors who may be in circles".
+- FEATURES.md: parent/guardian access is post-MVP.
+- Sign-up collects no birth date (FR-045 field list).
+
+**Rules found (2026-12-22).**
+- Google: you must select target age groups before publishing (5 and under, 6–8, 9–12, 13–15, 16–17, 18+) (G-TA). "Any apps that include children in their target audience must comply" with the Families policy (G-TA). Families requires: disclosure of personal and sensitive data from children, which "includes ... authentication information, microphone and camera sensor data" (G-FAM); for mixed audiences, no APIs or SDKs that are not approved for child-directed services unless behind a neutral age screen or collecting no data from children (G-FAM); compliance with COPPA, GDPR and other laws (G-FAM). Listing art that appeals to children while targeting 13+ may be rejected (G-TA).
+- Apple: the Kids Category is optional and for ages 11 and under (A-KIDS); it forbids links out and purchases except behind a parental gate, and limits third parties (1.3). Apps outside it may not use "For Kids" style metadata (5.1.4, 2.3.8). Any app that can collect personal data from a minor, including "the ability to chat", must have a privacy policy and follow children's privacy laws (5.1.4) (A-GL). The age rating comes from the App Store Connect questionnaire, and apps with social features show a Social Media descriptor (A-KIDS).
+
+**Halaqaty today.** **Can't verify** compliance: the audience is not decided. The app has chat, voice notes, live audio and Firebase sign-in, all of which collect data a child would share. SDKs: `firebase_auth`, `firebase_messaging`, `livekit_client` (mobile/pubspec.yaml); no ads or analytics SDK. Whether Google treats these as approved for child-directed use is **Can't verify**: Google publishes a self-certified list only for ads SDKs.
+
+**Options.**
+1. **13 and over.** Google target audience 13+; Apple not in the Kids Category; no child-oriented listing art. Families does not apply. Only honest if younger students are really excluded, which DESIGN.md (ages 10+) contradicts.
+2. **Everyone, including children (mixed audience).** Families applies on Google: declare the data, check each SDK, possibly a neutral age screen; Apple 5.1.4 and children's privacy laws apply. Needs legal advice and probably guardian consent.
+3. **Apple Kids Category.** Poor fit: chat and links out would need parental gates; not recommended.
+
+**Recommendation.** Karim decides the minimum age first. If students under 13 are expected, choose option 2 and plan the Families work and a legal review before release; do not declare 13+ while expecting younger users. If not, choose option 1 and say "13 and over" in the terms and listing.
+
+**Input needed.** Karim: minimum age and legal advice (COPPA, GDPR, Egypt). Architect: SDK data flows and whether an age screen is needed. UX: age question wording if one is added.
+
+**Status.** Decided 2026-12-22. Karim: "13 وفوق دلوقتي" (13 and over for now), after being told that letting under-13s in "with a parent's help" would still bring in the Families policy and children's-privacy laws. Option 1 applies: Google target audience 13+, not in the Apple Kids Category, no child-oriented listing art, "13 and over" in the terms, listing and privacy policy. Younger children come later through a parent-managed account, which will reopen this question. Recorded as OQ-069. On 2026-12-22 Karim chose to ask for and store the birth year rather than a checkbox: "هنعدل قاعدة البيانات ونضيف فيها سنة الميلاد ونحفظها". Under 13 is refused with a gentle message that the app is for 13 and over for now. Still to do: the F-001 spec change, an ADR for the new column, the migration, API and app (F-001 T150).
+
+---
+
+## Notes
+
+- OQ-056 in MVP_DECISION_REGISTER.md still says "Not implemented" for closure, while the 30-day erasure is built. T138 of F-001 updates it; this file does not.
+- Target API level: new apps and updates must target Android 16 (API level 36) from 2026-08-31 (G-API). The app uses `flutter.targetSdkVersion`; check the built value before the first submission.

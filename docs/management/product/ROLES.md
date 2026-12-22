@@ -49,6 +49,7 @@ The primary power user of Halaqaty.
 
 - Join multiple circles with different teachers, and leave any of them
 - Invite another person to an active circle as a student only
+- Share the circle link (OQ-070)
 - Participate in live sessions; join recitation queue
 - Send and receive messages (group and private)
 - View own progress via F-007: Quran Map (114 Surahs), attendance vs practiced history, recitation log, and progress analytics
@@ -103,7 +104,7 @@ A trusted member appointed during circle creation or by a circle manager to help
 | Circle creation | Any authenticated user may create a circle; their role in an existing circle does not restrict it |
 | Multi-circle participation | A user can be a Teacher in one circle and a Student in another |
 | Initial assignments | The creator becomes the circle's teacher and may select one existing registered user as an optional backup supervisor. Other teachers join by accepting a teacher invitation |
-| Invitations | In an active circle, teachers and supervisors may invite a teacher or student; students may invite a student only. The invitation's role cannot be altered during acceptance |
+| Invitations | In an active circle, teachers and supervisors may invite a teacher or student; students may invite a student only. The invitation's role cannot be altered during acceptance. Any member may share the circle link; teachers and supervisors choose whether it joins at once or needs their approval (OQ-070) |
 | Role management | A teacher or supervisor may change another member's role to supervisor or student. Promotion to teacher requires a named invitation accepted by that person. They cannot change their own role or remove the final teacher |
 | Supervisor timing | Can be assigned before session creation, before session start, or during a live session |
 | Teacher count | A circle may have multiple teachers and must always retain at least one |

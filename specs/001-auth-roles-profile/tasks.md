@@ -329,9 +329,9 @@ Run in parallel: `T062`, `T063`, `T064`, `T066`, `T067`, `T068`
 
 ## Phase 14: Release gates
 
-- [ ] T132 Add the erased-account list to the backup step and the repeat-erasure step to the restore runbook in `docs/engineering/deployment/DEPLOYMENT.md`. Rehearse one restore (CQ27). Dep: T130. (FR-053)
-- [ ] T133 Write the rollout runbook: stop the old backend, migrate, start the new one, and fix forward only. Rehearse it on an upgraded copy. Dep: T130.
-- [ ] T134 Check logs, metrics, audit events, and push text for personal data in every case (CQ25).
+- [X] T132 Add the erased-account list to the backup step and the repeat-erasure step to the restore runbook in `docs/engineering/deployment/DEPLOYMENT.md`. Rehearse one restore (CQ27). Dep: T130. (FR-053) Evidence (2026-12-21): in throwaway databases, a dump taken before two erasures (one keeping the name) was restored with the newer list; with no user traffic, the first worker run erased both again, with the same name answer, and purged a file brought back from storage, all within 2 seconds. A second restore showed that a dump already marked purged gets its file purged again. The Firebase step was not rehearsed (no Firebase).
+- [X] T133 Write the rollout runbook: stop the old backend, migrate, start the new one, and fix forward only. Rehearse it on an upgraded copy. Dep: T130. Evidence (2026-12-21): a throwaway database at migration 000024 (`main` before PR 35) with open accounts and one closed under the old rule ran the `main` backend, which was stopped; 000025–000030 applied in 2 seconds, `make release-check` passed, the real-data check printed `240|6236`, and the new backend started healthy and erased the old closed account in its first run, leaving open accounts untouched. The down migration refused and left `29 (dirty)`, fixed by `force 30`. The Firebase project check was run only on fake values.
+- [X] T134 Check logs, metrics, audit events, and push text for personal data in every case (CQ25). Evidence (2026-12-21): every backend log call, error string, audit constructor, metric, push title and body, request path, LiveKit grant, and mobile `debugPrint` holds only IDs, codes, counts, or fixed text. The audit, push, erasure, dispatcher, and erased-person unit, integration, and contract tests passed. One leak was outside the code: by default PostgreSQL logs the whole failing row (seen with a message text) and slow-query parameters. Three settings, each tested on the local server, are now in the production compose in `DEPLOYMENT.md`. Panic values are still logged as they are.
 - [ ] T135 Run the full mobile journey on a device in Arabic and English, with large text and a screen reader (CQ26). Update the three Flutter test layers for changed screens. Dep: T106, T111, T121, T122, T141, T143, T144.
 - [ ] T136 Run every quality gate in `AGENTS.md` unfiltered, and record results and skipped checks in `validation-report.md`. Dep: T091–T135, T141–T144.
 - [ ] T137 Get a new independent security review of the scope listed in `plan.md`, saved in `docs/engineering/security/`. Fix its findings and repeat T136. The 2026-12-03 review does not count. Dep: T136. (FR-044)
@@ -369,3 +369,22 @@ Run in parallel: `T062`, `T063`, `T064`, `T066`, `T067`, `T068`
 
 - [X] T145 (senior-golang-developer) Accept a `preferred_language`-only update before the profile is complete, without completing it (`backend/internal/profile/service.go`). Verify in `service_test.go`; any other field still needs `full_name` and `country`.
 - [X] T146 (senior-flutter-mobile-engineer) Save the language when it is chosen and keep unsaved edits (`mobile/lib/features/profile/presentation/profile_screen.dart`). Verify success and failure in `mobile/test/widget/profile/profile_form_test.dart`.
+
+## Follow-up: release decisions on personal data (Karim, 2026-12-22)
+
+Decisions in OQ-069, OQ-071 and `docs/engineering/compliance/STORE_POLICY_REVIEW.md`. None of these is built.
+
+- [ ] T147 (devops-automator) Apply the SP-001 retention in the backup step: daily dumps 7 days, weekly 4 weeks, no monthly, in object storage as well as locally; archived logs deleted after 90 days; prune the erased list as DEPLOYMENT.md section 8 describes.
+- [ ] T148 (senior-golang-developer) Let the hourly erasure worker write the erased and pending-deletion list (account ID, erasure date, `keep_name`) only when it changed since the last export, and update restore step 4 to re-apply both with their original dates (SP-002, SP-003); the architect and SRE choose a destination that survives losing the server.
+- [ ] T149 (architect) Archive circles still owned by an erased person in restore step 4, and add the capability for a current teacher or supervisor to accept responsibility for an archived circle and reopen it (SP-004; F-001/F-002); needs a spec decision first on who may take over.
+- [ ] T150 (senior-golang-developer, senior-flutter-mobile-engineer) Ask for and store the birth year at sign-up and refuse under 13 with a gentle message (OQ-069): F-001 spec change, ADR for the new column, migration, API (`docs/contracts/openapi.yaml`), app.
+- [ ] T151 (senior-golang-developer) Before the first erasure run, confirm a known account exists in the configured Firebase project; if not, stop erasure and raise an alert (SP-005).
+- [ ] T152 (ux-designer) Word the kept-name choice on the deletion screen and in the privacy policy, with how to ask for removal after erasure, and write the short note for Apple App Review (SP-009).
+- [ ] T153 (devops-automator) Build the web deletion page (SP-006). Deferred: see `web/account-deletion/README.md`; built with T154 once the core features are ready for testing, before store submission.
+- [ ] T154 (architect, senior-golang-developer) Send one short email after erasure through a free provider, then erase the address in the same run (SP-007). Deferred, with T153; needs an ADR first.
+- [ ] T155 (team-leader) Write the privacy policy (SP-008, RC-003) from OQ-056, OQ-069 and OQ-071, and get Karim's legal review and contact.
+
+## Follow-up: first letter instead of a picture URL (Karim, 2026-12-22)
+
+- [ ] T156 (senior-golang-developer) Stop accepting `avatar_url` on profile update: reject a non-empty value with a validation error and clear stored values in a migration (`backend/internal/profile/service.go`). Update `docs/contracts/openapi.yaml` and the contract tests. (plan-vs-code audit E-04)
+- [ ] T157 (senior-flutter-mobile-engineer) Remove the picture URL field from the profile screen and show the first letter of the display name wherever a profile picture would appear (`mobile/lib/features/profile/presentation/profile_screen.dart`). Verify in Arabic and English with widget tests. Dep: T156.

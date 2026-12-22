@@ -67,7 +67,7 @@ The `store-compliance` role owns it (brief: `.github/agents/store-compliance.age
 
 **Input needed.** SRE: the shortest periods that still give a safe restore. Karim: the legal side and the final numbers.
 
-**Status.** Decided 2026-12-22. Karim chose option 2 ("أ"): daily database dumps kept 7 days, weekly dumps kept 4 weeks, no monthly dumps; archived logs kept 90 days, then deleted; server snapshots as today (3). Users are told: erased 30 days after the request, and gone from backups about 5 weeks later. Recorded as OQ-071. **Not built:** the weekly dump, deleting old dumps in object storage, and the 90-day end of the log archive (DEPLOYMENT.md section 8, F-001 T147). The legal side stays with Karim.
+**Status.** Decided 2026-12-22. Karim chose option 2 ("أ"): daily database dumps kept 7 days, weekly dumps kept 4 weeks, no monthly dumps; archived logs kept 90 days, then deleted; server snapshots as today (3). Users are told: erased 30 days after the request, and gone from backups about 5 weeks later. Recorded as OQ-071. **Applied 2026-12-22 (F-001 T147):** `backup.sh` in DEPLOYMENT.md section 8 makes the weekly dump, prunes dumps by date on the server and in object storage, limits the erased list to 35 days, and deletes archived logs after 90 days; the pruning was rehearsed locally. It runs once the server exists. The legal side stays with Karim.
 
 ## SP-002: Export the erased-account list every hour?
 

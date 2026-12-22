@@ -374,7 +374,8 @@ Run in parallel: `T062`, `T063`, `T064`, `T066`, `T067`, `T068`
 
 Decisions in OQ-069, OQ-071 and `docs/engineering/compliance/STORE_POLICY_REVIEW.md`. None of these is built.
 
-- [ ] T147 (devops-automator) Apply the SP-001 retention in the backup step: daily dumps 7 days, weekly 4 weeks, no monthly, in object storage as well as locally; archived logs deleted after 90 days; prune the erased list as DEPLOYMENT.md section 8 describes.
+- [X] T147 (devops-automator) Apply the SP-001 retention in the backup step: daily dumps 7 days, weekly 4 weeks, no monthly, in object storage as well as locally; archived logs deleted after 90 days; prune the erased list as DEPLOYMENT.md section 8 describes.
+  - Evidence 2026-12-22: `backup.sh` in DEPLOYMENT.md section 8 (weekly Sunday dump, date-based pruning of `/backups` and the bucket separately, erased list limited to 35 days, `rclone delete --min-age 90d` on the log archive); pruning rehearsed over 70 simulated days with local directories (7 daily + 4 weekly left in both). Not run on a real server: none exists yet.
 - [ ] T148 (senior-golang-developer) Let the hourly erasure worker write the erased and pending-deletion list (account ID, erasure date, `keep_name`) only when it changed since the last export, and update restore step 4 to re-apply both with their original dates (SP-002, SP-003); the architect and SRE choose a destination that survives losing the server.
 - [ ] T149 (architect) Archive circles still owned by an erased person in restore step 4, and add the capability for a current teacher or supervisor to accept responsibility for an archived circle and reopen it (SP-004; F-001/F-002); needs a spec decision first on who may take over.
 - [ ] T150 (senior-golang-developer, senior-flutter-mobile-engineer) Ask for and store the birth year at sign-up and refuse under 13 with a gentle message (OQ-069): F-001 spec change, ADR for the new column, migration, API (`docs/contracts/openapi.yaml`), app.

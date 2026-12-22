@@ -566,8 +566,9 @@ All logs must include request ID, timestamp, level, and context:
 - `ERROR`: Permanent failures, data loss risks, auth failures
 - `FATAL`: Unrecoverable system errors
 
-**Retention:** 30 days in Loki; older logs archived to S3 and deleted after
-90 days (OQ-071, SP-001; the deletion is not built yet, F-001 T147).
+**Retention:** 30 days in Loki; older logs archived to object storage
+(`hetzner:halaqaty-log-archive`) and deleted after 90 days by the daily
+`backup.sh` (section 8; OQ-071, SP-001, F-001 T147).
 
 ### 7.6 Metric Naming & Dashboard Guidance
 
@@ -608,24 +609,66 @@ only account IDs and the `keep_name` answer. It is taken right after the dump,
 so it includes every erasure the dump holds and any that finished during it.
 A restore needs the newest list, whatever dump it restores.
 
+Retention (OQ-071, SP-001, F-001 T147): daily dumps 7 days, weekly dumps 4
+weeks, no monthly dumps, each kept on the server and in object storage. The
+Sunday dump is also the weekly dump. Old files are found by the date in their
+name, not by file age, so a late or repeated run never deletes one too many.
+Each copy is pruned on its own: losing `/backups` never deletes anything in
+object storage. The same run deletes archived logs older than 90 days
+(section 7.5), so no other scheduled job is needed.
+
 ```bash
+#!/usr/bin/env bash
 # /app/backup.sh, run by cron daily at 2:00 AM UTC:
 #   0 2 * * * /app/backup.sh
 set -euo pipefail
-day=$(date +%Y%m%d)
+today=$(date -u +%Y%m%d)
+dir=/backups
+remote=hetzner:halaqaty-backups
+log_archive=hetzner:halaqaty-log-archive
+
+# prune DAYS: read file names on stdin and print those dated DAYS or more days
+# before today. Names are halaqaty_YYYYMMDD.*; other names are left alone.
+prune() {
+  local cutoff name
+  cutoff=$(date -u -d "$today -$1 days" +%Y%m%d)
+  while read -r name; do
+    if [[ $name =~ ^halaqaty_([0-9]{8})\. ]] && [ "${BASH_REMATCH[1]}" -le "$cutoff" ]; then
+      printf '%s\n' "$name"
+    fi
+  done
+}
+
+mkdir -p "$dir/daily" "$dir/weekly"
 docker exec halaqaty_postgres_1 pg_dump -U halaqaty -Fc halaqaty \
-  > /backups/halaqaty_$day.dump
+  > "$dir/daily/halaqaty_$today.dump"
+# Only IDs erased in the last 35 days: no kept dump is older than 28 days, so
+# no kept dump can hold an older erasure.
 docker exec halaqaty_postgres_1 psql -U halaqaty -d halaqaty -At -F, \
-  -c "SELECT id, keep_name FROM users WHERE erased_at IS NOT NULL ORDER BY id" \
-  > /backups/halaqaty_$day.erased.csv
-rclone copy /backups/ hetzner:halaqaty-backups/
-find /backups/ -mtime +7 -delete   # keep 7 days local
+  -c "SELECT id, keep_name FROM users WHERE erased_at >= NOW() - INTERVAL '35 days' ORDER BY id" \
+  > "$dir/daily/halaqaty_$today.erased.csv"
+if [ "$(date -u +%u)" = 7 ]; then   # Sunday
+  cp "$dir/daily/halaqaty_$today.dump" "$dir/daily/halaqaty_$today.erased.csv" "$dir/weekly/"
+fi
+rclone copy "$dir/daily" "$remote/daily"
+rclone copy "$dir/weekly" "$remote/weekly"
+
+# Keep 7 daily and 4 weekly dumps, here and in object storage.
+for kind_days in daily:7 weekly:28; do
+  kind=${kind_days%:*}; days=${kind_days#*:}
+  ls "$dir/$kind" | prune "$days" | while read -r f; do rm -- "$dir/$kind/$f"; done
+  rclone lsf --files-only "$remote/$kind" | prune "$days" \
+    | while read -r f; do rclone deletefile "$remote/$kind/$f"; done
+done
+# Archived logs: 90 days, then deleted.
+rclone delete --min-age 90d "$log_archive"
 ```
 
-The list keeps every erased account for now. The retention is decided (OQ-071,
-SP-001: no dump older than about 5 weeks). **Not built yet (F-001 T147):** drop
-an ID when no kept backup is older than its erasure: add
-`AND erased_at >= '<time of the oldest kept backup>'` to the query.
+The pruning was rehearsed on 2026-12-22 over 70 simulated days with local
+directories in place of `/backups` and the bucket: each ended with 7 daily and 4
+weekly dumps, each with its list. A restore of the oldest weekly dump re-erases
+everyone in the newest list, which reaches back 35 days. Older erasures cannot
+be in any kept dump.
 
 **Decided, not built yet (OQ-071, SP-002/SP-003, F-001 T148):** the list also
 carries people waiting for erasure, with their erasure date, so its columns
@@ -649,18 +692,18 @@ rejects the worker design, the fallback is a fixed interval longer than an hour
 
 | Backup Type | Retention | Location |
 |------------|-----------|---------|
-| PostgreSQL daily dump | 7 days | Hetzner Object Storage |
-| PostgreSQL weekly dump | 4 weeks | Hetzner Object Storage |
+| PostgreSQL daily dump | 7 days | Server `/backups/daily` and Hetzner Object Storage |
+| PostgreSQL weekly dump (Sunday) | 4 weeks | Server `/backups/weekly` and Hetzner Object Storage |
 | PostgreSQL monthly dump | None (dropped) | — |
 | Hetzner Server Snapshot | 3 snapshots | Hetzner (auto-rotated) |
 | Archived logs | 90 days, then deleted | Object storage (section 7.5) |
 | MinIO voice notes | Until deleted by user | MinIO (server volume) |
 
 Decided by Karim 2026-12-22 (OQ-071, SP-001). Users are told: erased 30 days
-after the request, and gone from backups about 5 weeks later. **Not built yet
-(F-001 T147):** `backup.sh` above makes only the daily dump, `rclone copy`
-never deletes old dumps in object storage, and the log archive has no end.
-Until T147 is done, these periods are not enforced.
+after the request, and gone from backups about 5 weeks later. `backup.sh` above
+applies these periods (F-001 T147); every dump is kept on the server and in
+Hetzner Object Storage. The archive job, when it is set up, writes logs to
+`hetzner:halaqaty-log-archive`, which `backup.sh` prunes.
 
 ### Recovery Procedures
 
@@ -689,7 +732,7 @@ stays closed until the run is done.
    The API port is bound to `127.0.0.1` (section 6), so nobody outside the
    server can reach it.
 2. **Get the newest erased-account list.** Take the newest `*.erased.csv` in
-   Hetzner Object Storage, even when you restore an older dump. If the damaged
+   `hetzner:halaqaty-backups/daily`, even when you restore an older dump. If the damaged
    database still answers, export the list from it too (the query in
    "Database Backups") and use both files: it holds erasures after the newest
    backup. **Once T148 is built:** also take the newest list written by the
@@ -843,7 +886,9 @@ jobs:
 Stop the old backend, migrate, start the new one. There is no rollback: fix
 forward with a new release. Every step runs on the server, from the release
 commit. The first real rollout (F-001 account closure, PR 35) brings
-migrations 000025–000030.
+migrations 000025–000030; the release-decisions work (F-001 T150) adds
+000033 (nullable `profiles.birth_year`, ADR-037). Release the app that sends
+`birth_year` with that backend, or new sign-ups fail their first completion.
 
 Release order: migrations and `make release-check` before the new backend,
 then every server runs the new backend, then the app is released. An older
@@ -883,7 +928,7 @@ but this runbook.
 4. **Stop the old backend on every server:** `docker compose stop nginx api`.
 5. **Migrate:**
    `migrate -path backend/migrations -database "$DATABASE_URL" up`, then
-   `migrate ... version` must print the newest number (30 for PR 35). Each
+   `migrate ... version` must print the newest number (30 for PR 35, 33 with T150). Each
    file runs in one transaction. If 000030 stops on its 5-second lock timeout,
    the version shows `29 (dirty)`: run `migrate ... force 29` and run `up`
    again. Then check the release data in the real database; it must print

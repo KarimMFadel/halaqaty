@@ -44,7 +44,7 @@ The `store-compliance` role owns it (brief: `.github/agents/store-compliance.age
 | SP-007 | Apple confirmation when erasure completes | Open | One email from the erasure worker before the email is erased |
 | SP-008 | Privacy policy | Open | Required by both stores before submission |
 | SP-009 | Kept teacher name (isnad) | Open | Keep it as a consent choice, plus a way to withdraw it |
-| SP-010 | Children: Families, Kids Category, age rating | Open | Karim decides the minimum age first |
+| SP-010 | Children: Families, Kids Category, age rating | Decided 2026-12-22 | 13 and over for now (OQ-069) |
 
 ---
 
@@ -243,7 +243,7 @@ The `store-compliance` role owns it (brief: `.github/agents/store-compliance.age
 
 **Input needed.** Karim: minimum age and legal advice (COPPA, GDPR, Egypt). Architect: SDK data flows and whether an age screen is needed. UX: age question wording if one is added.
 
-**Status.** Open.
+**Status.** Decided 2026-12-22. Karim: "13 وفوق دلوقتي" (13 and over for now), after being told that letting under-13s in "with a parent's help" would still bring in the Families policy and children's-privacy laws. Option 1 applies: Google target audience 13+, not in the Apple Kids Category, no child-oriented listing art, "13 and over" in the terms, listing and privacy policy. Younger children come later through a parent-managed account, which will reopen this question. Recorded as OQ-069. Still to do: the sign-up age confirmation (F-001 spec change).
 
 ---
 

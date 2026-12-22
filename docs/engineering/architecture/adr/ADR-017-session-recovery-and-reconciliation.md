@@ -4,6 +4,17 @@
 **Date:** 2026-08-19  
 **Deciders:** Karim (product owner)
 
+> **Amended 2026-12-22 (F-005 T116, technical, no product change):** the app
+> does not refresh a media credential with a timer. While connected, the
+> LiveKit server pushes each participant a fresh token about every 5 minutes
+> (`tokenRefreshInterval` in LiveKit's `pkg/service/roommanager.go`, valid for
+> at least 10 minutes), and the SDK uses it for its own reconnects; the SDK
+> offers the app no way to set a token. Every reconnect the app makes asks the
+> server for a new credential through authenticated join. Test:
+> `mobile/test/features/sessions/application/session_microphone_controller_test.dart`,
+> "after a short credential runs out, Retry connects with a new one". This
+> replaces "refreshed through authenticated start/join" under Decision.
+
 ## Context
 
 F-005 crosses a PostgreSQL lifecycle transaction with LiveKit room creation,

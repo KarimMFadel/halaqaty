@@ -3,9 +3,9 @@ import 'package:halaqaty_mobile/core/deleted_user.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:halaqaty_mobile/core/quran/recitation_range.dart';
 import 'package:halaqaty_mobile/core/localized_dates.dart';
+import 'package:halaqaty_mobile/core/text/arabic_count.dart';
 import 'package:halaqaty_mobile/features/attendance/data/attendance_api_client.dart';
 import 'package:halaqaty_mobile/features/attendance/presentation/attendance_screen.dart';
-import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 import 'package:halaqaty_mobile/features/progress/domain/progress_models.dart';
 import 'package:halaqaty_mobile/features/progress/domain/progress_statistics.dart';
 import 'package:halaqaty_mobile/features/progress/domain/quran_divisions.dart';
@@ -16,8 +16,7 @@ import 'package:halaqaty_mobile/features/sessions/presentation/session_ui_labels
 ProgressLabels watchMyProgressLabels(BuildContext context, WidgetRef ref) =>
     ProgressLabels(
       rtl: Directionality.of(context) == TextDirection.rtl,
-      timezone: ref.watch(authControllerProvider
-          .select((auth) => auth.user?.timezone ?? 'UTC')),
+      timezone: ref.watch(viewerTimeZoneProvider),
     );
 
 /// Text and dates shared by the progress screens.
@@ -135,7 +134,7 @@ class ProgressLabels {
           1 => 'جلسة واحدة',
           2 => 'جلستين',
           _ =>
-            '$count ${_counted(count, few: 'جلسات', many: 'جلسة', other: 'جلسة')}',
+            '$count ${arabicCounted(count, few: 'جلسات', many: 'جلسة', other: 'جلسة')}',
         },
         '$count session${count == 1 ? '' : 's'}',
       );
@@ -152,7 +151,8 @@ class ProgressLabels {
     required int total,
     required double percent,
   }) {
-    final ayahWord = _counted(total, few: 'آيات', many: 'آية', other: 'آية');
+    final ayahWord =
+        arabicCounted(total, few: 'آيات', many: 'آية', other: 'آية');
     return facts([
       text('$covered من $total $ayahWord', '$covered of $total Ayahs'),
       this.percent(percent),
@@ -183,24 +183,11 @@ class ProgressLabels {
     final arabic = switch (days) {
       1 => 'يوم',
       2 => 'يومين',
-      _ => '$days ${_counted(days, few: 'أيام', many: 'يومًا', other: 'يوم')}',
+      _ =>
+        '$days ${arabicCounted(days, few: 'أيام', many: 'يومًا', other: 'يوم')}',
     };
     return text('منذ $arabic', '$days day${days == 1 ? '' : 's'} ago');
   }
-
-  /// The Arabic noun form after [count], which its last two digits decide:
-  /// [few] for 3 to 10, [many] for 11 to 99, and [other] after round hundreds.
-  static String _counted(
-    int count, {
-    required String few,
-    required String many,
-    required String other,
-  }) =>
-      switch (count % 100) {
-        >= 3 && <= 10 => few,
-        >= 11 => many,
-        _ => other,
-      };
 
   ({IconData icon, String label}) attendance(SessionHistoryItem session) {
     final status = session.attendanceStatus;

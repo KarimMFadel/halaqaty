@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -50,6 +51,7 @@ void main() {
   test('real websocket path subscribes, receives snapshot, and heartbeats',
       () async {
     final frames = <Map<String, dynamic>>[];
+    final pinged = Completer<void>();
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     server.listen((request) async {
       if (request.method == 'POST' &&
@@ -64,6 +66,7 @@ void main() {
       socket.listen((raw) {
         final frame = jsonDecode(raw as String) as Map<String, dynamic>;
         frames.add(frame);
+        if (frame['type'] == 'ping' && !pinged.isCompleted) pinged.complete();
         if (frame['action'] == 'subscribe') {
           socket.add(
               jsonEncode({'type': 'subscribed', 'topic': 'session.live-1'}));
@@ -91,15 +94,125 @@ void main() {
       await server.close(force: true);
     });
 
-    final event = await client
+    final snapshot = Completer<RealtimeSessionEvent>();
+    // Still listening while it waits for the ping: leaving closes the socket.
+    final room = client
         .sessionEvents('live-1', token: 'firebase', backendSessionId: 'session')
-        .first
-        .timeout(const Duration(seconds: 2));
-    await Future<void>.delayed(const Duration(milliseconds: 10));
+        .listen(snapshot.complete);
+    addTearDown(room.cancel);
 
-    expect(event, isA<SessionSnapshotEvent>());
+    expect(await snapshot.future.timeout(const Duration(seconds: 2)),
+        isA<SessionSnapshotEvent>());
+    await pinged.future.timeout(const Duration(seconds: 2));
     expect(frames.first, realtimeSubscribeMessage('session.live-1'));
-    expect(frames.any((frame) => frame['type'] == 'ping'), isTrue);
+  });
+
+  for (final leavesEarly in [false, true]) {
+    test(
+        'leaving ${leavesEarly ? 'before the connection opens' : 'the room'} '
+        'closes its connection', () async {
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      final ticketAsked = Completer<void>();
+      final answerTicket = Completer<void>();
+      final subscribed = Completer<void>();
+      final closed = Completer<void>();
+      server.listen((request) async {
+        if (request.method == 'POST') {
+          ticketAsked.complete();
+          await answerTicket.future;
+          request.response.headers.contentType = ContentType.json;
+          request.response.write(jsonEncode({'token': 'ticket'}));
+          await request.response.close();
+          return;
+        }
+        final socket = await WebSocketTransformer.upgrade(request);
+        socket.listen((_) => subscribed.complete(), onDone: closed.complete);
+      });
+      final client = WebSocketRealtimeSessionClient(
+          Dio(BaseOptions(baseUrl: 'http://127.0.0.1:${server.port}/api/v1')));
+      addTearDown(() async {
+        await client.dispose();
+        await server.close(force: true);
+      });
+
+      final room = client
+          .sessionEvents('live-1', token: 'token', backendSessionId: 'session')
+          .listen((_) {});
+      await ticketAsked.future;
+      if (leavesEarly) await room.cancel();
+      answerTicket.complete();
+      if (!leavesEarly) {
+        await subscribed.future;
+        await room.cancel();
+      }
+
+      await closed.future.timeout(const Duration(seconds: 5));
+    });
+  }
+
+  test('a network that vanishes without a close ends the stream', () async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    server.listen((request) async {
+      if (request.method == 'POST') {
+        request.response.headers.contentType = ContentType.json;
+        request.response.write(jsonEncode({'token': 'ticket'}));
+        await request.response.close();
+        return;
+      }
+      final socket = await WebSocketTransformer.upgrade(request);
+      socket.listen((_) => socket.add(jsonEncode({
+            'type': 'session.snapshot',
+            'timestamp': '2026-01-01T00:00:00Z',
+            'payload': {
+              'session': {
+                'id': 'live-1',
+                'status': 'active',
+                'is_locked': false
+              },
+              'participants': []
+            }
+          })));
+    });
+    // The network between the phone and the server: once lost, it carries
+    // nothing in either direction and closes nothing.
+    var isLost = false;
+    final network = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+    final open = <Socket>[];
+    network.listen((phone) async {
+      final far = await Socket.connect(server.address, server.port);
+      open.addAll([phone, far]);
+      for (final (from, to) in [(phone, far), (far, phone)]) {
+        from.listen((data) {
+          if (!isLost) to.add(data);
+        }, onError: (Object _) {}, onDone: isLost ? null : to.destroy);
+      }
+    });
+    final client = WebSocketRealtimeSessionClient(
+        Dio(BaseOptions(baseUrl: 'http://127.0.0.1:${network.port}/api/v1')),
+        livenessInterval: const Duration(milliseconds: 100));
+    addTearDown(() async {
+      for (final socket in open) {
+        socket.destroy();
+      }
+      await client.dispose();
+      await network.close();
+      await server.close(force: true);
+    });
+
+    final arrived = Completer<void>();
+    final ended = Completer<void>();
+    client
+        .sessionEvents('live-1', token: 'firebase', backendSessionId: 'session')
+        .listen((_) {
+      if (!arrived.isCompleted) arrived.complete();
+    }, onDone: ended.complete);
+    await arrived.future.timeout(const Duration(seconds: 3));
+
+    await Future<void>.delayed(const Duration(milliseconds: 400));
+    expect(ended.isCompleted, isFalse, reason: 'a working network stays open');
+
+    isLost = true;
+    await ended.future.timeout(const Duration(seconds: 3));
   });
 
   test('parses a session snapshot with participants', () {

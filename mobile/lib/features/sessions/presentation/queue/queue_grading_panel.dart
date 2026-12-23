@@ -137,6 +137,7 @@ class _QueueGradingPanelState extends State<QueueGradingPanel> {
                 child: FilledButton(
                   onPressed: canSave && widget.enabled
                       ? () {
+                          FocusManager.instance.primaryFocus?.unfocus();
                           final note = _notes.text.isEmpty ? null : _notes.text;
                           if (_completion) {
                             widget.onComplete(

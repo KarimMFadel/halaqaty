@@ -58,7 +58,8 @@ const _areas = {
   'Pacific',
 };
 
-/// Arab cities, then universal time, then the rest by name.
+/// Arab cities, then the rest by name. Universal time is not offered, because
+/// the server stores it for a person who has not chosen a zone.
 final List<String> _zones = () {
   initializeCalendarTimeZones();
   final rest = tz.timeZoneDatabase.locations.keys
@@ -67,7 +68,7 @@ final List<String> _zones = () {
           !_arabCities.containsKey(zone))
       .toList()
     ..sort((a, b) => timeZoneCity(a, false).compareTo(timeZoneCity(b, false)));
-  return [..._arabCities.keys, 'UTC', ...rest];
+  return [..._arabCities.keys, ...rest];
 }();
 
 /// The name people know a time zone by: its city.
@@ -82,9 +83,7 @@ String timeZoneCity(String zone, bool rtl) {
 /// City of [zone] with its difference from UTC today.
 String timeZoneLabel(String zone, bool rtl) {
   final city = timeZoneCity(zone, rtl);
-  return _zones.contains(zone) && zone != 'UTC'
-      ? '$city · ${_offset(zone)}'
-      : city;
+  return _zones.contains(zone) ? '$city · ${_offset(zone)}' : city;
 }
 
 /// Calculated for today, because daylight saving changes it.

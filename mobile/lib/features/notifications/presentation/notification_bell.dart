@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:halaqaty_mobile/core/text/arabic_count.dart';
 import 'package:halaqaty_mobile/features/notifications/application/notification_history_controller.dart';
 
 /// Shell AppBar action opening the notification center.
@@ -30,10 +31,17 @@ class NotificationBell extends ConsumerWidget {
             : Text(badgeLabel(count),
                 textDirection: TextDirection.ltr,
                 semanticsLabel: isRtl
-                    ? '$count إشعارات غير مقروءة'
+                    ? _unreadArabic(count)
                     : '$count unread notifications'),
         child: const Icon(Icons.notifications_none_outlined),
       ),
     );
   }
 }
+
+String _unreadArabic(int count) => switch (count) {
+      1 => 'إشعار واحد غير مقروء',
+      2 => 'إشعاران غير مقروءين',
+      _ =>
+        '$count ${arabicCounted(count, few: 'إشعارات غير مقروءة', many: 'إشعارًا غير مقروء', other: 'إشعار غير مقروء')}',
+    };

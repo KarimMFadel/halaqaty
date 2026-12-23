@@ -125,7 +125,7 @@ for the bound role, recipient membership and capacity limits, and final-teacher
 invariants in the same transaction. Role is immutable per invitation. Failure or
 replay must not create partial membership or notifications.
 
-Before implementation, amend ADR-010 and architecture for durable invitation
+Done (T079): ADR-010 and the architecture were amended and architecture for durable invitation
 persistence and a paired migration, including pending uniqueness and concurrency
 constraints; define request/response and error shapes in canonical and feature
 OpenAPI via this Spec-Kit workflow. Design the minimal authenticated send, list,

@@ -120,3 +120,5 @@ New non-blocking findings and disposition:
 3. Self-removal reuses `ErrSelfRoleChange`, producing a misleading message for remove/leave attempts. **Deferred**: correcting the message changes a contract-asserted error envelope, and leave-circle semantics belong to a separate story; filed as follow-up hardening.
 
 Karim's mandatory manual RBAC/data-retention approval has not been recorded. T078 remains open until Karim signs off on the RBAC, archive/data-retention, and audit paths (all flagged mandatory-review in AGENTS.md).
+
+**2026-12-23:** Karim accepted the independent agent reviews in place of his manual review for F-002 (2026-12-22: "مراجعة الإيجنتس تكفي بدل مراجعتي"; 2026-12-23: "اقفلهم بمراجعة الإيجنتس"). T078 is closed on the second-pass Tech Lead review above.

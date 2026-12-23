@@ -1059,7 +1059,14 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
-          $ref: '#/components/responses/ProfileIncomplete'
+          description: |
+            ERR_PROFILE_INCOMPLETE when the recipient has not completed the profile
+            (OQ-069, ADR-040), or ERR_FORBIDDEN when accepting a student place in a
+            circle that has no teacher. Nothing changed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '404':
           $ref: '#/components/responses/NotFound'
         '409':

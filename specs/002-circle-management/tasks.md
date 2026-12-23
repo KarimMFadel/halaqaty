@@ -6,7 +6,7 @@ These new tasks are separate from the completed historical F-002 tasks below.
 Reconciled 2026-12-19 against `main`: PR 26 (`182a289`) implemented the
 remediation, and direct teacher assignment is no longer permitted. T080-T084 are
 complete. T079 and T085 were finished on 2026-12-22 (see the evidence below). Still open:
-T086 (no recorded Spec-Kit analysis or manual RBAC/security review by Karim).
+none. T086 closed on 2026-12-23 (see below).
 
 - [X] T079 [US0] Amend ADR-010 and `docs/engineering/architecture/ARCHITECTURE.md` with the durable named-invitation schema, lifecycle and transaction constraints; align feature and canonical OpenAPI through the Spec-Kit workflow.
 - [X] T080 [US0] Add paired migration and integration tests for pending uniqueness, replacement, rollback and existing-data preservation.
@@ -15,7 +15,9 @@ T086 (no recorded Spec-Kit analysis or manual RBAC/security review by Karim).
 - [X] T083 [US4] Require accepted invitation for promotion to teacher; preserve self-change and final-teacher safeguards and test creator handoff by another manager.
 - [X] T084 [US4] Connect the approved F-008 invitation notification handoff at the committed send transition, preserving rollback and replacement semantics.
 - [X] T085 [US1] Implement accessible Arabic-first and RTL-aware invitation, acceptance, revocation, role and creation flows with Flutter unit, widget and integration tests.
-- [ ] T086 [US0] Complete contract, fresh/upgrade/rollback migration, Go and Flutter gates, project guards, Spec-Kit cross-artifact analysis and Karim's manual RBAC/security review.
+- [X] T086 [US0] Complete contract, fresh/upgrade/rollback migration, Go and Flutter gates, project guards, Spec-Kit cross-artifact analysis and Karim's manual RBAC/security review.
+
+**2026-12-23 evidence for T086:** Gates for T079 and T085 were recorded with PR 61 (`a68a6d5`): Go unit, contract and integration, lint, gofmt, Spectral, gitleaks and 1890 Flutter tests with analyze and format clean. A cross-artifact analysis of T079–T085 (spec, plan, data model, both OpenAPI files, ADR-010, ARCHITECTURE, migration `000022`, handlers and the app) found no critical or high issues and 100% requirement and task coverage. Its four document findings are fixed in this change: the stale data-model and plan wording, the missing 403 `ERR_FORBIDDEN` case for accepting in both OpenAPI files, and "Revoke" in ARCHITECTURE. Spectral reports 0 errors on both files, and the Go contract suite passes. Karim's review is replaced by the independent agent reviews (Karim, 2026-12-22 and 2026-12-23; PR 61 attack review by three reviewers, no Must-fix). Not run: the invitation journey on an emulator or Linux xvfb (CI runs the Linux suite). Left as a follow-up: the inbox shows one generic message for every failed accept (`circle_invitation_inbox_screen.dart:120-127`).
 
 **Input**: Design documents from `/specs/002-circle-management/`  
 **Prerequisites**: `spec.md`, `checklists/requirements.md`, `plan.md`, `research.md`, `data-model.md`, `contracts/circle-management.openapi.yaml`, `quickstart.md`  
@@ -202,7 +204,7 @@ T086 (no recorded Spec-Kit analysis or manual RBAC/security review by Karim).
 - [X] T075 [US0] Run `$test-guard` on changed Go/Dart tests; record findings in `specs/002-circle-management/validation-report.md`.
 - [X] T076 [US0] Run `$docs-guard` on changed product, ADR, architecture, OpenAPI, and feature-contract files; record findings in `specs/002-circle-management/validation-report.md`.
 - [X] T077 [US0] Run focused Go/Flutter suites and full applicable gates (`go test -short ./...`, `flutter test test`, formatters, analyzers, lint, Spectral, and gitleaks); record current output in `specs/002-circle-management/validation-report.md`.
-- [ ] T078 [US0] Send the completed MVP batch to Tech Lead review and preserve Karim's manual RBAC/data-retention review evidence in `specs/002-circle-management/validation-report.md`.
+- [X] T078 [US0] Send the completed MVP batch to Tech Lead review and preserve Karim's manual RBAC/data-retention review evidence in `specs/002-circle-management/validation-report.md`.
 
 ---
 
@@ -213,12 +215,14 @@ Karim approved on 2026-12-19 that a circle cannot be archived while it has an ac
 - [X] T087 [US5] (senior-golang-developer) Add red tests: archiving a circle with an active session returns 409 `ERR_CIRCLE_SESSION_ACTIVE` and changes nothing, while another circle, a repeated archive, and the 403/404 answers keep their behavior (`backend/tests/contract/circle_retirement_contract_test.go`, `backend/internal/rbac/service_test.go`, `backend/tests/integration/circle_archive_session_guard_test.go`); both orders of the archive/start race never leave an archived circle with an active session (same integration file). Verify: the refusal and race cases fail on the current code.
 - [X] T088 [US5] (senior-golang-developer) Check for an active session in `ArchiveCircle` under the circle lock, and take the same lock first in session start (`backend/internal/rbac`, `backend/internal/sessions/session_repository.go`). Dep: T087. Verify: T087 green; session end is unchanged.
 - [X] T089 [US5] (senior-flutter-mobile-engineer) Show "end the session first" in Arabic and English on the retirement screen for that code only, with a button to the active session, widget tests and `mobile/integration_test/circle_retirement_flow_test.dart`; update both OpenAPI files, `spec.md`, `data-model.md`, ADR-011 and the error table in `docs/contracts/README.md`. Dep: T088. Verify: Flutter tests, analyze and format pass; Spectral passes.
-- [ ] T090 (tech-lead) Run one independent attack review, with a percentage, of T087–T089 and F-003 T112–T113, then hand it to Karim for the mandatory RBAC review. Dep: T089. Verify: findings closed or reported and applicable gates recorded, with skipped environment-dependent runs named.
+- [X] T090 (tech-lead) Run one independent attack review, with a percentage, of T087–T089 and F-003 T112–T113, then hand it to Karim for the mandatory RBAC review. Dep: T089. Verify: findings closed or reported and applicable gates recorded, with skipped environment-dependent runs named.
 
 **2026-12-19 evidence for T087–T089 and F-003 T112–T113:** The refusal, replay and race cases failed before the change and pass after it. On commit `30827c1` with a disposable PostgreSQL 16 migrated through `000024`, the unfiltered Go unit, contract and integration suites passed (packages run serially), aggregate coverage is 81.3%, and `golangci-lint`, gofmt, Spectral (canonical file) and gitleaks are clean. All 952 Flutter unit and widget tests, analyze and format pass, and `circle_retirement_flow_test.dart` passes on the Linux runner. Not run: that flow on the Android emulator (Gradle could not open a loopback connection on this machine), the other Flutter integration files, and Go cases that skip without their chat-media prerequisites. One independent reviewer first returned NOT READY, 86%: queue changes holding the circle row deadlocked with role changes and session joins. The archive advisory lock (ADR-011) fixed it, and the re-review returned READY, 100% (7 of 7 requirements). T090 stays open for Karim's RBAC review.
 
 Found in review and not changed here:
 - Manager account deletion (route not registered) can archive a circle while someone else leads its session, and does not take the archive lock. It can also deadlock with a session start (review of 2026-12-19: 25 of 25 forced rounds, 24 of 25 before T091).
+
+**2026-12-23 review substitution (T078, T090):** Karim accepted the independent agent reviews in place of his manual RBAC review for F-002 (2026-12-22: "مراجعة الإيجنتس تكفي بدل مراجعتي"; confirmed 2026-12-23: "اقفلهم بمراجعة الإيجنتس"). T078 rests on the second-pass Tech Lead review (approve-with-comments; RBAC, archive/data-retention and audit paths PASS, `validation-report.md`). T090 rests on the attack review of T087–T089 and F-003 T112–T113 (READY, 100% after the advisory-lock fix) and the follow-up review (READY, 93%). The substitution covers the review gate only; release and operational gates are unchanged.
 
 ## Follow-up: session start deadlock and archive role check (identified 2026-12-19)
 

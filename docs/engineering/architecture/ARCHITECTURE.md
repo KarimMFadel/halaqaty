@@ -1589,7 +1589,7 @@ token remains valid.
 | GET | `/circles/discover` | ✅ | Discover public circles |
 | POST | `/circles/{id}/join` | ✅ | Join a public circle |
 | GET/POST | `/circles/{id}/invitations` | ✅ | List or send named invitations |
-| DELETE | `/circles/{id}/invitations/{invitationId}` | ✅ | Withdraw a pending invitation |
+| DELETE | `/circles/{id}/invitations/{invitationId}` | ✅ | Revoke a pending invitation |
 | POST/DELETE | `/circles/{id}/ownership-transfer` | ✅ | Owner asks a teacher or supervisor to take the circle, or cancels the pending request |
 | GET | `/users/me/ownership-transfers` | ✅ | Requests waiting for my answer |
 | POST | `/ownership-transfers/{transferId}/accept` or `/refuse` | ✅ | The named recipient answers |

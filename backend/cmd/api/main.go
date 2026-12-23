@@ -332,6 +332,7 @@ func main() {
 	// reported as overdue.
 	accountDeletion.SetErasedUploads(chat.NewUploadPurger(chatRepo, chatMediaStore))
 	sessionRepo.SetChatErasure(chat.EraseMessagesAndUploads)
+	sessionRepo.EnableOwnerErasedNotices(notifications.ProjectCircleOwnerErased)
 	erasureMetrics := new(metrics.ErasureMetrics)
 	accountDeletion.SetErasureMetrics(erasureMetrics)
 	// Erasure stops until this account is found in the Firebase project, so a

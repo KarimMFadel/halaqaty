@@ -172,6 +172,12 @@ class ChatDiscoveryController extends StateNotifier<ChatDiscoveryState> {
     state = state.copyWith(clearReplyTarget: true);
   }
 
+  /// Puts away the failure the person has read, with its safe message,
+  /// giving its room back to the thread. The next failed request shows again.
+  void dismissFailure() {
+    state = state.copyWith(clearFailure: true, clearError: true);
+  }
+
   Future<bool> sendReply(String circleId, String content) async {
     final target = state.replyTarget;
     if (target == null ||

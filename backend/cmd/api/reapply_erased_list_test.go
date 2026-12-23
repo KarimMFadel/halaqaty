@@ -16,12 +16,13 @@ import (
 
 type reapplierStub struct {
 	got    []auth.ErasedListEntry
+	ran    bool
 	result auth.ErasedListRestore
 	err    error
 }
 
-func (s *reapplierStub) ReapplyErasedList(_ context.Context, entries []auth.ErasedListEntry) (auth.ErasedListRestore, error) {
-	s.got = entries
+func (s *reapplierStub) ReapplyErasedList(_ context.Context, lists auth.ErasedLists) (auth.ErasedListRestore, error) {
+	s.got, s.ran = lists.Entries, true
 	return s.result, s.err
 }
 
@@ -46,7 +47,7 @@ func TestReapplyErasedListCommandAuditsEachArchivedCircle(t *testing.T) {
 	if len(audit.events) != 1 || !reflect.DeepEqual(audit.events[0], logging.CircleArchiveEvent(owner.String(), circle.String())) {
 		t.Fatalf("audit = %+v", audit.events)
 	}
-	if got := out.String(); got != "listed=1 reapplied=1 archived_circles=1\n" {
+	if got := out.String(); got != "listed=1 reapplied=1 cancelled=0 reopened=0 archived_circles=1\n" {
 		t.Fatalf("summary = %q", got)
 	}
 }
@@ -57,7 +58,7 @@ func TestReapplyErasedListCommandRefusesAnEmptyList(t *testing.T) {
 	if err := reapplyErasedList(context.Background(), stub, strings.NewReader(""), &auditStub{}, &bytes.Buffer{}); err == nil {
 		t.Fatal("an empty list was accepted")
 	}
-	if stub.got != nil {
+	if stub.ran {
 		t.Fatal("the database step ran for an empty list")
 	}
 }

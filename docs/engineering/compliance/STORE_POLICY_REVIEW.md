@@ -37,7 +37,7 @@ The `store-compliance` role owns it (brief: `.github/agents/store-compliance.age
 |---|---|---|---|
 | SP-001 | Backup, snapshot and archived-log retention | Decided 2026-12-22 | Daily dumps 7 days, weekly 4 weeks, no monthly; archived logs 90 days (OQ-071) |
 | SP-002 | Export the erased-account list every hour? | Decided 2026-12-22 | No new job: the hourly erasure worker writes the list only when it changed (OQ-071) |
-| SP-003 | Pending deletion lost by a restore | Decided 2026-12-22 | The same list carries pending deletions; restore re-applies them with their original dates (OQ-071) |
+| SP-003 | Pending deletion lost by a restore | Decided 2026-12-22 | The same list carries pending deletions; restore re-applies them with their original dates, and reopens people who cancelled after the dump (OQ-071, built 2026-12-23) |
 | SP-004 | Circles still owned by an erased person after a restore | Decided 2026-12-22 | Archive them until a current teacher or supervisor takes responsibility and reopens; built 2026-12-23 (T149, ADR-041) |
 | SP-005 | Startup check of the Firebase project | Decided 2026-12-22 | Check a known account before the first erasure run; stop erasure and alert if missing (OQ-071) |
 | SP-006 | Google Play web deletion page | Decided 2026-12-22, deferred | Simplest static page; proposal in `web/account-deletion/README.md` (OQ-071) |

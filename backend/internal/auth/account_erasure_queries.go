@@ -135,6 +135,26 @@ FROM users o
 WHERE o.id = c.uploader_id AND o.erased_at IS NOT NULL AND c.purged_at IS NOT NULL
 `
 
+// ownerErasedCircleMembersQuery lists the current members, with open
+// accounts, of the archived circles the erased person owned, and whether each
+// one is a teacher or supervisor.
+const ownerErasedCircleMembersQuery = `
+SELECT cm.circle_id, cm.user_id, cm.role IN ('teacher', 'supervisor')
+FROM circles c
+JOIN circle_members cm ON cm.circle_id = c.id
+JOIN users u ON u.id = cm.user_id AND u.deleted_at IS NULL
+WHERE c.teacher_id = $1::uuid AND c.is_archived AND cm.user_id <> $1::uuid
+ORDER BY cm.circle_id, cm.user_id
+`
+
+// reopenCancelledDeletionsQuery does what cancelling a deletion did for people
+// who cancelled after the dump: the restore brought their request back.
+const reopenCancelledDeletionsQuery = `
+UPDATE users
+SET deleted_at = NULL, erase_after = NULL, keep_name = FALSE, updated_at = NOW()
+WHERE id = ANY($1::uuid[]) AND erased_at IS NULL AND erase_after IS NOT NULL
+`
+
 // listedOwnedActiveCirclesQuery finds the circles a listed person still owns:
 // the closure had transferred or archived them, and the restore lost that.
 const listedOwnedActiveCirclesQuery = `

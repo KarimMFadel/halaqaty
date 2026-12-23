@@ -50,7 +50,7 @@ func TestReapplyErasedList_RestoresDatesAndArchivesOwnedCircles(t *testing.T) {
 		{UserID: missing, EraseAfter: time.Now().UTC()},
 	}
 
-	result, err := f.repo.ReapplyErasedList(context.Background(), entries)
+	result, err := f.repo.ReapplyErasedList(context.Background(), auth.ErasedLists{Entries: entries})
 	if err != nil {
 		t.Fatalf("ReapplyErasedList: %v", err)
 	}
@@ -99,10 +99,10 @@ func TestReapplyErasedList_IsRepeatableAndLeavesErasedAccounts(t *testing.T) {
 	before := f.text(t, `SELECT to_jsonb(u)::text FROM users u WHERE id = $1::uuid`, erased)
 	entries := []auth.ErasedListEntry{{UserID: f.teacher, EraseAfter: f.waitingFor}, {UserID: erased, EraseAfter: time.Now().UTC(), KeepName: true}}
 
-	if _, err := f.repo.ReapplyErasedList(context.Background(), entries); err != nil {
+	if _, err := f.repo.ReapplyErasedList(context.Background(), auth.ErasedLists{Entries: entries}); err != nil {
 		t.Fatal(err)
 	}
-	second, err := f.repo.ReapplyErasedList(context.Background(), entries)
+	second, err := f.repo.ReapplyErasedList(context.Background(), auth.ErasedLists{Entries: entries})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -123,7 +123,7 @@ func TestReapplyErasedList_IsRepeatableAndLeavesErasedAccounts(t *testing.T) {
 // The step needs both notices; without them it changes nothing.
 func TestReapplyErasedList_RefusesWithoutArchiveNotices(t *testing.T) {
 	f := newClosureFixture(t)
-	_, err := f.repo.ReapplyErasedList(context.Background(), []auth.ErasedListEntry{{UserID: f.teacher, EraseAfter: time.Now()}})
+	_, err := f.repo.ReapplyErasedList(context.Background(), auth.ErasedLists{Entries: []auth.ErasedListEntry{{UserID: f.teacher, EraseAfter: time.Now()}}})
 	if err == nil || !strings.Contains(err.Error(), "notices are not configured") {
 		t.Fatalf("err = %v, want a refusal without archive notices", err)
 	}
@@ -139,4 +139,32 @@ func (f *closureFixture) text(t *testing.T, sql string, args ...any) string {
 		t.Fatalf("%v\n%s", err, sql)
 	}
 	return value
+}
+
+// A person who cancelled their deletion after the dump gets their account back,
+// as the cancel did; nobody erased is reopened (Karim, 2026-12-23).
+func TestReapplyErasedList_ReopensWhoCancelledAfterTheDump(t *testing.T) {
+	f := newRestoreFixture(t)
+	cancelled, erased := f.User("Stayed"), f.User("Erased")
+	f.Exec(`UPDATE users SET deleted_at = NOW() - INTERVAL '40 days', erase_after = NOW() - INTERVAL '10 days', keep_name = TRUE WHERE id = $1::uuid`, cancelled)
+	f.Exec(`UPDATE users SET deleted_at = NOW() - INTERVAL '31 days', erase_after = NOW() - INTERVAL '1 day', erased_at = NOW() - INTERVAL '1 day', email = NULL
+		WHERE id = $1::uuid`, erased)
+	before := f.text(t, `SELECT to_jsonb(u)::text FROM users u WHERE id = $1::uuid`, erased)
+
+	result, err := f.repo.ReapplyErasedList(context.Background(), auth.ErasedLists{
+		Entries:   []auth.ErasedListEntry{{UserID: f.teacher, EraseAfter: f.waitingFor}},
+		Cancelled: []string{cancelled, erased},
+	})
+	if err != nil {
+		t.Fatalf("ReapplyErasedList: %v", err)
+	}
+	if result.Reopened != 1 {
+		t.Fatalf("Reopened = %d, want 1", result.Reopened)
+	}
+	if got := f.text(t, `SELECT (deleted_at IS NULL AND erase_after IS NULL AND NOT keep_name)::text FROM users WHERE id = $1::uuid`, cancelled); got != "true" {
+		t.Fatalf("the person who cancelled is not open again: %s", got)
+	}
+	if after := f.text(t, `SELECT to_jsonb(u)::text FROM users u WHERE id = $1::uuid`, erased); after != before {
+		t.Fatalf("an erased account changed:\nbefore %s\nafter  %s", before, after)
+	}
 }

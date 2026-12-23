@@ -28,8 +28,8 @@ class LiveKitMediaSession implements MediaSession {
     _room.createListener()
       ..on<LocalTrackPublishedEvent>((_) => _syncMicrophone())
       ..on<LocalTrackUnpublishedEvent>((_) => _syncMicrophone())
-      ..on<TrackMutedEvent>((_) => _syncMicrophone())
-      ..on<TrackUnmutedEvent>((_) => _syncMicrophone())
+      ..on<TrackMutedEvent>((event) => _syncOwnMicrophone(event.participant))
+      ..on<TrackUnmutedEvent>((event) => _syncOwnMicrophone(event.participant))
       ..on<RoomReconnectedEvent>((_) => _syncMicrophone())
       ..on<ParticipantConnectedEvent>((_) => _participantChanges.value++)
       ..on<ParticipantDisconnectedEvent>((_) => _participantChanges.value++)
@@ -77,6 +77,7 @@ class LiveKitMediaSession implements MediaSession {
   Future<void> _disconnect() async {
     try {
       await _stopCapture();
+      _syncMicrophone();
       await _disconnectRoom();
     } finally {
       _disconnecting = null;
@@ -121,6 +122,12 @@ class LiveKitMediaSession implements MediaSession {
     // The SDK updates its own flag a moment later, which would look like
     // someone else muting this person.
     _microphoneEnabled.value = enabled && publication != null;
+  }
+
+  /// While the SDK reconnects, this person's own track is briefly missing, and
+  /// someone else's mute must not report their microphone as closed.
+  void _syncOwnMicrophone(Participant participant) {
+    if (identical(participant, _room.localParticipant)) _syncMicrophone();
   }
 
   void _syncMicrophone() => _microphoneEnabled.value =

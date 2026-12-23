@@ -237,6 +237,8 @@ Cross-Cutting: Offline Behavior
 
 **Leaving:** Leave and Back ask everyone once. Back first closes an open menu, then chat or people. The last teacher or supervisor present gets the end-or-leave question of T-17 instead (F-020).
 
+**Phone locked or another app open:** The microphone stays as it was and listening goes on. On Android a lasting notification says whether the microphone is open and can turn it off. A phone call closes the microphone (F-020 FR-017a).
+
 **Connection:** A dropped connection reconnects by itself after 1, 2, and 4 seconds, then offers Try again (OQ-052). Meanwhile the microphone stays as it was and can be closed, but cannot be opened, and queue actions are unavailable.
 
 ---

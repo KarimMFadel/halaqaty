@@ -31,6 +31,8 @@ SessionRoomController fakeRoomController({
   String currentUserId = 'me',
   QueueController? queue,
   DateTime Function()? now,
+  FakeLiveRoomService? service,
+  bool Function()? isAppHidden,
 }) =>
     SessionRoomController(
       api,
@@ -42,6 +44,8 @@ SessionRoomController fakeRoomController({
       currentUserId: currentUserId,
       queue: queue,
       now: now ?? DateTime.now,
+      liveRoomService: service,
+      isAppHidden: isAppHidden ?? () => false,
     );
 
 SpeakRequestedEvent speakRequest(String eventId,

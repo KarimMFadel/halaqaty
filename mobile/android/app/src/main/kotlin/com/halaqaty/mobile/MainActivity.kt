@@ -26,6 +26,7 @@ class MainActivity : FlutterActivity() {
     // permission. Our own focus request is how a loss is noticed, because the
     // media library listens to its own with an empty listener.
     private var interruptionSink: EventChannel.EventSink? = null
+    private var muteSink: EventChannel.EventSink? = null
     private var focusRequest: AudioFocusRequest? = null
     private var callModeListener: AudioManager.OnModeChangedListener? = null
     private val audioManager get() = getSystemService(Context.AUDIO_SERVICE) as AudioManager
@@ -87,9 +88,53 @@ class MainActivity : FlutterActivity() {
                 else -> result.notImplemented()
             }
         }
+        configureLiveRoomService(flutterEngine)
+    }
+
+    private fun configureLiveRoomService(flutterEngine: FlutterEngine) {
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            "halaqaty/live_room_service",
+        ).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "show" -> LiveRoomService.show(
+                    this,
+                    LiveRoomNotice(
+                        microphoneOpen = call.argument<Boolean>("microphoneOpen") == true,
+                        channelName = call.argument<String>("channelName").orEmpty(),
+                        title = call.argument<String>("title").orEmpty(),
+                        text = call.argument<String>("text").orEmpty(),
+                        muteLabel = call.argument<String>("muteLabel").orEmpty(),
+                    ),
+                ) { result.success(it) }
+                "stop" -> {
+                    LiveRoomService.stop()
+                    result.success(null)
+                }
+                else -> result.notImplemented()
+            }
+        }
+        EventChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            "halaqaty/live_room_mute",
+        ).setStreamHandler(object : EventChannel.StreamHandler {
+            override fun onListen(arguments: Any?, events: EventChannel.EventSink) {
+                muteSink = events
+                LiveRoomService.onMute = { muteSink?.success(null) }
+            }
+
+            override fun onCancel(arguments: Any?) {
+                muteSink = null
+                LiveRoomService.onMute = null
+            }
+        })
     }
 
     override fun onDestroy() {
+        // The session lives in this screen's engine, so it ends with it.
+        muteSink = null
+        LiveRoomService.onMute = null
+        LiveRoomService.stop()
         interruptionSink = null
         releaseAudioFocus()
         stopWatchingCallMode()

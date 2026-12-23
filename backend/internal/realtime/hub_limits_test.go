@@ -35,6 +35,7 @@ func TestHub_SetLimitsAppliesConnectionLimit(t *testing.T) {
 	ticket, _ := tickets.Issue(context.Background(), "user-1")
 	conn := dialHub(t, server, ticket.Token)
 	defer func() { _ = conn.Close() }()
+	answerPings(conn)
 
 	url := "ws" + server.URL[len("http"):]
 	_, response, err := websocket.DefaultDialer.Dial(url+"?token="+ticket.Token, nil)

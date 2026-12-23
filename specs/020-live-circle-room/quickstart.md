@@ -29,5 +29,5 @@ environment inventory before starting a container or an emulator.
 
 Calls that ring, ring silently, are declined, and are answered, by mobile network and by one
 internet calling app; one network drop; playing a voice message and then reopening the
-microphone; the whole session with a screen reader. On Android 11 or older, Android 12 or
-newer, and an iPhone. Record what was not tested.
+microphone; the whole session with a screen reader. On Android 11 or older and Android 12 or
+newer; iPhone after the first Android release. Record what was not tested.

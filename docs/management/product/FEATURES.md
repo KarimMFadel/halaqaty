@@ -47,7 +47,7 @@ Acceptance criteria below describe scope, not progress. Feature status is the st
 | [F-001](#f-001-user-management--authentication) | User Management & Authentication | P0 | 🟢 Done† | 1 | Backend |
 | [F-002](#f-002-circle-management) | Circle Management | P0 | 🟢 Done† | 1 | Full Stack |
 | [F-003](#f-003-recitation-queue-system) | 🔥 Recitation Queue System | P0 | 🟢 Done | 2 | Full Stack |
-| [F-004](#f-004-real-time-chat) | Real-time Chat | P0 | 🟢 Done (fault being fixed‡) | 1 | Backend |
+| [F-004](#f-004-real-time-chat) | Real-time Chat | P0 | 🟢 Done | 1 | Backend |
 | [F-005](#f-005-live-sessions-livekit) | Live Sessions (Audio-only, LiveKit) | P0 | 🟢 Done† | 2 | Full Stack |
 | [F-006](#f-006-schedule--calendar) | Schedule & Calendar | P0 | 🟢 Done† | 2 | Full Stack |
 | [F-007](#f-007-enhanced-student-progress-tracking) | Enhanced Student Progress Tracking | P1 | 🟢 Done† | 3 | Full Stack |
@@ -69,9 +69,6 @@ Acceptance criteria below describe scope, not progress. Feature status is the st
 F-002, F-005 and F-006 on 2026-09-30, and accepted the untested phone checks of
 F-007 on 2026-12-23. An accepted check did not pass; it was not run.
 
-‡ Live chat stops reaching an open chat about 60 seconds after it opens. Found on two phones on
-2026-12-23; the fix is not merged yet.
-
 ### Built, tested on phones, ready to release
 
 "Done" means the approved scope is built and merged. It does not mean every check ran on a real
@@ -87,14 +84,14 @@ later, so what they added was not tried on a phone.
 | F-001 | Yes; closing an owner's or staff account is built but switched off | Sign-up, profile, closing and restoring a student account. Not tried: the terms of use screen, taking over a circle | T135 (Karim accepted its untested parts on 2026-12-23; its tick is on the way), T090, T136–T140, T153–T155 |
 | F-002 | Yes | Joining, members, invitations, transfer | Nothing |
 | F-003 | Yes | One graded turn by a teacher and a student; queue screens | Nothing. Two teachers finishing a round together was accepted without a test |
-| F-004 | Yes, with the fault above | Group, direct and media chat, in runs shorter than the fault. Not tried: report and block | The 60-second fix |
-| F-005 | Yes | Speaking, muting, a dropped connection, a declined call | The 60-second fault also stops the circle's live "session started" event; its fix covers both. Reconnecting after a sudden network change needs a check ([release gaps](TASK_TRACKER.md#release-gaps), step 1) |
+| F-004 | Yes | Group, direct and media chat, and live messages more than two minutes after opening the room. Not tried: report and block | Nothing |
+| F-005 | Yes | Speaking, muting, a dropped connection, a declined call | Reconnecting after a sudden network change needs a check ([release gaps](TASK_TRACKER.md#release-gaps), step 1) |
 | F-006 | Yes | Schedules, calendar and attendance, in Arabic. Not tried: Start appearing only from the start time | T066 (reminders on a phone), T067 (English run and a timed run) |
 | F-007 | Yes | In part; the rest was accepted by Karim without a test | Run migration `000026` before the backend at the first deployment |
 | F-008 | Yes, checked with the test server only | In-app history. A push reached a phone from the test server | Delivery from the real server; reminders are F-006 T066 |
 | F-018 | Yes | Not applicable | Nothing |
 | F-019 | Yes | The screens above | Nothing |
-| F-020 | Yes, except the screen-lock change | The teacher's and student's room, in Arabic | The 60-second fix, keeping the microphone open when the phone locks, and Karim's look at the pictures (T045) |
+| F-020 | Yes, except the screen-lock change | The teacher's and student's room, in Arabic | Keeping the microphone open when the phone locks, and Karim's look at the pictures (T045) |
 
 **Ready to release: none yet.** Nothing is deployed, and there is no signed release build or published
 privacy policy. See [release gaps](TASK_TRACKER.md#release-gaps). iPhone checks come after the first Android release.
@@ -308,16 +305,15 @@ The following **5-grade scale** applies to all recitation entries. This is the c
 
 ### F-004: Real-time Chat
 
-**Priority:** P0 | **Status:** 🟢 Done (fault being fixed) | **Phase:** 1
+**Priority:** P0 | **Status:** 🟢 Done | **Phase:** 1
 
 #### Description
 
 Full-featured messaging within circles, replacing WhatsApp/Telegram group chats and enabling structured communication between teachers and students.
 
-**Status — 🟢 Done (built), with a fault being fixed:** All tasks are closed in the
-[F-004 task record](../../../specs/004-real-time-chat/tasks.md). On 2026-12-23 a phone test showed
-that live messages stop reaching an open chat about 60 seconds after it opens; push notifications and
-reloading still work. The same cause affects direct messages, typing and read receipts. The fix is not merged yet.
+**Status — 🟢 Done (built):** All tasks are closed in the
+[F-004 task record](../../../specs/004-real-time-chat/tasks.md). Live messages used to stop about 60
+seconds after a chat opened; this was found on two phones and fixed on 2026-12-23.
 
 #### User Stories
 
@@ -363,8 +359,8 @@ reloading still work. The same cause affects direct messages, typing and read re
 Audio-only sessions powered by LiveKit (open-source, self-hosted WebRTC SFU). Halaqaty has no third-party 40-minute meeting limit, but caps each MVP session at 4 hours per OQ-016. This is the primary replacement for Zoom/Google Meet in MVP. Video is deferred to a separately approved post-MVP feature.
 
 **Status — 🟢 Done (built; Karim's closure of 2026-09-30):** No open tasks; T047 and
-T112–T116 were completed on 2026-12-22. The fault described under F-004 also stops the live "session
-started" event, and reconnecting after a sudden network change still needs a check. See the
+T112–T116 were completed on 2026-12-22. Reconnecting after a sudden network
+change still needs a check. See the
 [F-005 task record](../../../specs/005-live-sessions-livekit/tasks.md).
 
 **Amended by [F-020](#f-020-live-circle-room) (2026-12-21):** the session room

@@ -167,7 +167,7 @@ func TestChatLifecycleSecurity_RemovalRejoinAndArchive(t *testing.T) {
 
 	typingTickets := realtime.NewTicketService(env.circleRepo)
 	typingHub := realtime.NewHub(typingTickets, nil)
-	typingProjector := chat.NewRealtimeProjector(env.circleRepo, typingHub, typingTickets, func(context.Context, string, string) (bool, error) { return true, nil })
+	typingProjector := chat.NewRealtimeProjector(env.circleRepo, typingHub, func(context.Context, string, string) (bool, error) { return true, nil })
 	typing := chat.NewTypingCommandHandler(typingProjector)
 	if err := typing(ctx, realtime.ChatCommand{
 		Connection: realtime.ConnectionIdentity{UserID: studentID.String()},
@@ -274,7 +274,7 @@ func TestChatLifecycleSecurity_RealtimeAuthorizationRecheckedBeforeEveryWrite(t 
 			subscribeLifecycleCircle(t, conn, circle.ID)
 
 			sessionRepo := auth.NewSessionRepository(env.pool)
-			projector := chat.NewRealtimeProjector(env.circleRepo, hub, tickets, func(ctx context.Context, sessionID, userID string) (bool, error) {
+			projector := chat.NewRealtimeProjector(env.circleRepo, hub, func(ctx context.Context, sessionID, userID string) (bool, error) {
 				session, err := sessionRepo.GetByIDAndUserID(ctx, sessionID, userID)
 				if err != nil {
 					return false, err

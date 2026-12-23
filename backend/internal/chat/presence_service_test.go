@@ -249,17 +249,13 @@ func TestPresenceService_TypingDoesNotPersistChatFacts(t *testing.T) {
 	seedMember(t, repo, circleID, userID, "teacher", time.Now().UTC().Add(-time.Hour))
 	membership := rbac.NewRepository(repo.pool)
 	tickets := realtime.NewTicketService(membership)
-	ticket, err := tickets.IssueForSession(ctx, userID.String(), "typing-session")
-	if err != nil {
-		t.Fatalf("issue realtime ticket: %v", err)
-	}
-	projector := NewRealtimeProjector(membership, realtime.NewHub(tickets, nil), tickets, func(context.Context, string, string) (bool, error) { return true, nil })
+	projector := NewRealtimeProjector(membership, realtime.NewHub(tickets, nil), func(context.Context, string, string) (bool, error) { return true, nil })
 	handler := NewTypingCommandHandler(projector)
 	beforeMessages := countRows(t, repo, `SELECT COUNT(*) FROM messages`)
 	beforeOutbox := countRows(t, repo, `SELECT COUNT(*) FROM chat_event_outbox`)
 
-	err = handler(ctx, realtime.ChatCommand{
-		Connection: realtime.ConnectionIdentity{UserID: userID.String(), RealtimeTicket: ticket.Token},
+	err := handler(ctx, realtime.ChatCommand{
+		Connection: realtime.ConnectionIdentity{UserID: userID.String(), SessionID: "typing-session"},
 		RequestID:  uuid.NewString(),
 		Payload:    map[string]any{"circle_id": circleID.String(), "is_typing": true},
 	})

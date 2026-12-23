@@ -1539,6 +1539,48 @@ void main() {
     TextDirection directionOf(WidgetTester tester, Finder finder) =>
         Directionality.of(tester.element(finder));
 
+    // T075 (audit G-28): Flutter's own date and time pickers, used by the
+    // schedule editor and notification preferences, follow the app language.
+    for (final (language, cancel, selectDate, selectTime) in [
+      ('ar', 'الإلغاء', 'اختيار التاريخ', 'اختيار الوقت'),
+      ('en', 'Cancel', 'Select date', 'Select time'),
+    ]) {
+      testWidgets('date and time pickers speak the app language ($language)',
+          (WidgetTester tester) async {
+        await _pumpApp(
+          tester,
+          _TestAuthController(
+            const AuthState(status: AuthStatus.unauthenticated),
+          ),
+          platformLocale: Locale(language),
+        );
+        final context = tester.element(find.byType(WelcomeScreen));
+        expect(Localizations.localeOf(context).languageCode, language);
+
+        unawaited(showDatePicker(
+          context: context,
+          initialDate: DateTime(2026, 10, 6),
+          firstDate: DateTime(2026),
+          lastDate: DateTime(2027),
+        ));
+        await tester.pumpAndSettle();
+        expect(find.text(selectDate), findsOneWidget);
+        expect(find.text(cancel), findsOneWidget);
+        await tester.tap(find.text(cancel));
+        await tester.pumpAndSettle();
+
+        unawaited(showTimePicker(
+          context: context,
+          initialTime: const TimeOfDay(hour: 9, minute: 30),
+        ));
+        await tester.pumpAndSettle();
+        expect(find.text(selectTime), findsOneWidget);
+        expect(find.text(cancel), findsOneWidget);
+        await tester.tap(find.text(cancel));
+        await tester.pumpAndSettle();
+      });
+    }
+
     testWidgets('unsupported platform locale falls back to Arabic RTL',
         (WidgetTester tester) async {
       await _pumpApp(

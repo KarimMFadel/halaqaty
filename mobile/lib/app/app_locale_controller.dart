@@ -6,6 +6,9 @@ final platformLocaleProvider = Provider<Locale>((ref) {
   return WidgetsBinding.instance.platformDispatcher.locale;
 });
 
+/// The languages the app speaks, Arabic first.
+const appSupportedLocales = [Locale('ar'), Locale('en')];
+
 /// Owns the normalized `ar`/`en` UI locale (FR-029). Registration selection
 /// applies immediately; profile load/save replaces it; logout restores the
 /// platform fallback. Unsupported or missing values normalize to `ar`.

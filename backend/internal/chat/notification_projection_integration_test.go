@@ -23,7 +23,7 @@ func newDirectNotificationFixture(t *testing.T) (*Repository, *notifications.Rep
 	membership := rbac.NewRepository(repo.pool)
 	tickets := realtime.NewTicketService(membership)
 	hub := realtime.NewHub(tickets, nil)
-	projector := NewRealtimeProjector(membership, hub, tickets, validProjectorSession)
+	projector := NewRealtimeProjector(membership, hub, validProjectorSession)
 	projector.SetDMEligibilityChecker(func(ctx context.Context, userA, userB uuid.UUID) (bool, error) {
 		_, eligible, err := repo.FindQualifyingDMCircle(ctx, userA, userB)
 		return eligible, err

@@ -25,7 +25,7 @@ func TestChatDeliveryPerformance_SC006(t *testing.T) {
 	userID, circleID := f.users[0][0], f.circles[0]
 	tickets := realtime.NewTicketService(chatDeliveryCircleReader{pool: f.pool})
 	hub := realtime.NewHub(tickets, nil)
-	projector := chat.NewRealtimeProjector(rbac.NewRepository(f.pool), hub, tickets, chatDeliverySessionValid)
+	projector := chat.NewRealtimeProjector(rbac.NewRepository(f.pool), hub, chatDeliverySessionValid)
 	dispatcher := chat.NewOutboxDispatcher(chat.NewPGOutboxStore(f.repo), projector, new(metrics.ChatMetrics), nil, nil, func(delay time.Duration) time.Duration { return delay })
 	server := httptest.NewServer(hub)
 	defer server.Close()

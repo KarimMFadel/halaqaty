@@ -39,7 +39,7 @@
 | 25 | Student turns their microphone on while not reciting | Others hear them; the queue does not change |
 | 26 | Supervisor mutes a speaking student, then the student reopens | The student's button shows off, then on |
 | 27 | Teacher or supervisor tries to unmute anyone, in the app and through the old API route | No such action in the app; the route returns `404`; the microphone stays off |
-| 28 | Device microphone permission denied, then permanently denied, on Android and iOS | Clear message, then Open settings; the student stays in the session and can listen |
+| 28 | Device microphone permission denied, then permanently denied, on Android; iOS after the first Android release | Clear message, then Open settings; the student stays in the session and can listen |
 | 29 | Recitation through the app on a real device | No noise suppression, gain control, or echo cancellation; at least 48 kbps |
 | 30 | Network drops and returns with the microphone on | Stays on and the button shows it; Retry or rejoining starts off |
 | 31 | One participant leaves during mute-all | Everyone else is muted |

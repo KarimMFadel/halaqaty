@@ -120,6 +120,19 @@ void main() {
     expect(room.participant.commands, [true]);
   });
 
+  test("someone else's mute during a reconnect does not report it closed",
+      () async {
+    await session.connect(_connection);
+    await session.setMicrophoneEnabled(true);
+
+    room.participant.isOn = false;
+    room.events.emit(TrackMutedEvent(
+        participant: _OtherParticipant(), publication: _FakePublication()));
+    await pumpEventQueue();
+
+    expect(session.microphoneEnabled.value, isTrue);
+  });
+
   test('losing the room for good reports the microphone off', () async {
     await session.connect(_connection);
     await session.setMicrophoneEnabled(true);
@@ -248,3 +261,5 @@ class _FakeLocalParticipant extends Fake implements LocalParticipant {
 }
 
 class _FakePublication extends Fake implements LocalTrackPublication {}
+
+class _OtherParticipant extends Fake implements RemoteParticipant {}

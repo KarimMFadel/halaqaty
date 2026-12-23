@@ -3,7 +3,22 @@
 **Date:** 2026-04-21  
 **Scope:** Existing software/competitors for Quran memorization (hifz), their strengths/weaknesses, and implementation methodology for Halaqaty.
 
-## Key answer (updated)
+## Update 2026-12-23: what users and teachers say
+
+The text after this section is from April 2026. Its AI-first roadmap no longer applies ([FEATURES.md](../product/FEATURES.md)).
+Evidence is thin: applications built for circles have few public reviews, and no Arabic study of remote teaching was found. Ask real teachers before relying on it.
+
+| Finding | Kind of evidence | Source |
+|---|---|---|
+| Reports to parents took mentors in one Indonesian unit an estimated 4 to 7 hours a month, about 85 WhatsApp messages by hand | Study, ten mentors | [JICAI](https://ejournal.unuja.ac.id/index.php/jicai/article/download/17749/6758) |
+| Users ask for a plan they can share before the work, and for new memorisation and revision kept apart | Store reviews, about 90 read | [Mofassal](https://play.google.com/store/apps/details?id=com.mofassal.app&hl=ar) |
+| A redesign that crashed and lost plans brought many one-star reviews | Store reviews | Same |
+| Sound cuts hid mistakes, and turns overran the session | Interviews in 27 Malaysian institutions during Covid | [Turath](https://ukm.my/turath/wp-content/uploads/2024/05/turath_2022_vol.7_no.1_56-64.pdf) |
+| Late voice notes took teachers' time, and some students read instead of reciting from memory | Interviews with 27 Indonesian teachers | [UIN Antasari](https://idr.uin-antasari.ac.id/20427/7/BAB%20IV.pdf) |
+| Some demand for marking mistakes on the text; none found for a shared live page | One feature request, 7 votes | [Quran.com](https://feedback.quran.com/feature-requests/p/highlighting-mistakes-option) |
+| No review asking for certificates was found | Absence in the reviews read | — |
+
+## Key answer (April 2026)
 
 1. **Not all apps provide live online halaqa (teacher-student) workflows.**  
 2. **Not all apps depend on AI recitation scanning.**  

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:halaqaty_mobile/core/audio/live_room_service.dart';
 import 'package:halaqaty_mobile/features/sessions/application/media_session.dart';
 import 'package:halaqaty_mobile/features/sessions/application/microphone_permission.dart';
 import 'package:halaqaty_mobile/features/sessions/domain/media_connection.dart';
@@ -40,6 +41,9 @@ class FakeMicrophoneMedia implements MediaSession {
   /// Holds the next connect open when set.
   Completer<void>? connectGate;
 
+  /// Holds disconnects open when set.
+  Completer<void>? disconnectGate;
+
   /// Holds microphone commands open when set.
   Completer<void>? microphoneGate;
 
@@ -56,6 +60,7 @@ class FakeMicrophoneMedia implements MediaSession {
   @override
   Future<void> disconnect() async {
     disconnections++;
+    await disconnectGate?.future;
     isConnected = false;
     connected.value = false;
     microphoneEnabled.value = false;
@@ -69,6 +74,38 @@ class FakeMicrophoneMedia implements MediaSession {
     if (error != null) throw error;
     microphoneEnabled.value = enabled;
   }
+}
+
+/// A phone whose lasting notification can be watched, and which can refuse
+/// to keep the microphone.
+class FakeLiveRoomService implements LiveRoomService {
+  final _mutes = StreamController<void>.broadcast();
+  bool keepsMicrophone = true;
+
+  /// What the notification says about the microphone; null when there is none.
+  bool? shownMicrophoneOpen;
+  int stops = 0;
+
+  /// Every time the notification said the microphone is open.
+  final claims = <bool>[];
+
+  void tapMute() => _mutes.add(null);
+
+  @override
+  Future<bool> show({required bool microphoneOpen}) async {
+    shownMicrophoneOpen = microphoneOpen;
+    if (microphoneOpen) claims.add(true);
+    return keepsMicrophone;
+  }
+
+  @override
+  Future<void> stop() async {
+    stops++;
+    shownMicrophoneOpen = null;
+  }
+
+  @override
+  Stream<void> get muteRequests => _mutes.stream;
 }
 
 class FakeMicrophonePermission implements MicrophonePermission {

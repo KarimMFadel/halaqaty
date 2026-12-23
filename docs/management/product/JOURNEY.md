@@ -58,7 +58,8 @@ Cross-Cutting: Offline Behavior
 1. **Splash screen** — Halaqaty logo, 2s, then navigate to Onboarding.
 2. **Onboarding carousel** — 3 screens (circles, queue, progress). Skip button visible on all.
 3. **"Get Started"** button → navigate to T-02 (Register) or login screen.
-4. **Login screen** shows: Email/password, "Continue with Google", "Continue with Apple" (iOS only).
+4. **Forgot password** on the login screen (OQ-079, approved 2026-12-23, not built yet): the person enters their email and gets a reset link. The screen gives the same answer whether or not the email has an account.
+5. **Login screen** shows: Email/password, "Continue with Google", "Continue with Apple" (iOS only).
 
 **Decision from MVP Register:** No phone-only accounts (OQ-001). Apple Sign-In required on iOS (App Store rule).
 
@@ -237,6 +238,8 @@ Cross-Cutting: Offline Behavior
 
 **Leaving:** Leave and Back ask everyone once. Back first closes an open menu, then chat or people. The last teacher or supervisor present gets the end-or-leave question of T-17 instead (F-020).
 
+**Phone locked or another app open:** The microphone stays as it was and listening goes on. On Android a lasting notification says whether the microphone is open and can turn it off. A phone call closes the microphone (F-020 FR-017a).
+
 **Connection:** A dropped connection reconnects by itself after 1, 2, and 4 seconds, then offers Try again (OQ-052). Meanwhile the microphone stays as it was and can be closed, but cannot be opened, and queue actions are unavailable.
 
 ---
@@ -266,6 +269,7 @@ Cross-Cutting: Offline Behavior
    - **Grade:** Excellent / Good / Acceptable / Needs Review / Repeat (optional unless the round requires it). When the range covers several Surahs: the grader chooses one grade for everything recited, or grades by Juz, Hizb, or selected Surahs; the application works out each Surah's result (approved 2026-12-20, not built yet)
    - **Surah + Ayah range** (from Mushaf picker or manual entry)
    - **Notes** (optional, free text, max 500 chars)
+   - **Next assignment** (F-021, approved 2026-12-23, not built yet): new memorisation and revision for this student, optional
 2. Tap **"Save grade"**.
 3. **System:**
    - Executes the canonical F-003 grade-and-complete operation defined during contract planning
@@ -359,7 +363,7 @@ Cross-Cutting: Offline Behavior
    - Duration: session start to end time
    - Juz/Surah coverage across all students
 2. "View full progress" → navigates to Circle Progress: attendance and practice rates per student, last practice date, and a support flag for students who keep attending without reciting. It is a prompt to help, never a penalty.
-3. "Export" → PDF summary (P2 feature, not MVP).
+3. "Share follow-up" (F-011, approved 2026-12-23, not built yet) → a ready message for one student that the teacher reads, edits, and shares from their own phone. The application sends nothing by itself.
 
 **Decision from MVP Register:** Attendance and recitation are separate facts. A completed recitation is always kept, whatever the attendance status; §7 of the register holds the counting rules.
 
@@ -443,6 +447,7 @@ Cross-Cutting: Offline Behavior
 2. Four views: attendance history, Quran Map, recitation log, and statistics, for all circles or one.
 3. Tap a session or Surah → see its recitations with their own grades and teacher notes.
 4. **Cannot** edit own progress (no self-logging — OQ-020).
+   The student also sees the next assignment for each circle (F-021, approved 2026-12-23, not built yet).
 5. After leaving a circle, keeps read-only access to their own history from it.
 
 ### S-03 — Join a Live Session (Student)

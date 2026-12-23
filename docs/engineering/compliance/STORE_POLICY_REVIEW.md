@@ -23,6 +23,20 @@ The `store-compliance` role owns it (brief: `.github/agents/store-compliance.age
 | G-TA | Google Play, Manage target audience and app content settings, https://support.google.com/googleplay/android-developer/answer/9867159 |
 | G-API | Google Play, Target API level requirements, https://support.google.com/googleplay/android-developer/answer/11926878 |
 
+Read on 2026-12-23 for SP-013 (G-UD and G-DS were read again the same day):
+
+| Key | Page |
+|---|---|
+| G-FGS | Google Play, Understanding foreground service and full-screen intent requirements, https://support.google.com/googleplay/android-developer/answer/13392821 |
+| G-DNA | Google Play, Device and Network Abuse (foreground service permission policy), https://support.google.com/googleplay/android-developer/answer/16559646 |
+| D-TYPE | Android, Foreground service types, https://developer.android.com/develop/background-work/services/fgs/service-types |
+| D-NOTIF | Android, Notification runtime permission, https://developer.android.com/develop/ui/views/notifications/notification-permission |
+| D-STOP | Android, Handle user stopping a foreground service, https://developer.android.com/develop/background-work/services/fgs/handle-user-stopping |
+| D-MIC | Android, Explain access to sensitive information (microphone indicator), https://developer.android.com/training/permissions/explaining-access |
+| D-A17 | Android 17, Background audio hardening, https://developer.android.com/about/versions/17/changes/bg-audio |
+| D-WL | Android, Wake lock best practices, https://developer.android.com/develop/background-work/background-tasks/awake/wakelock/best-practices, and Identify wake locks, https://developer.android.com/develop/background-work/background-tasks/awake/wakelock/identify-wls |
+| D-VIT | Android vitals, Excessive partial wake locks, https://developer.android.com/topic/performance/vitals/excessive-wakelock |
+
 **Rules used by several questions:**
 
 - **R1, delete the data (both stores).** Apple: offer to delete "the entire account record, along with associated personal data"; deactivation alone "is insufficient" (A-DEL). Google: "you must also delete the user data associated with that app account"; deactivation or freezing "does not qualify" (G-UD, G-DEL).
@@ -47,6 +61,7 @@ The `store-compliance` role owns it (brief: `.github/agents/store-compliance.age
 | SP-010 | Children: Families, Kids Category, age rating | Decided 2026-12-22 | 13 and over for now; sign-up asks the date of birth, checked to the day, and keeps only the year (OQ-069) |
 | SP-011 | Any member shares a link that joins at once | Closed | Join approval built (F-002 T099, ADR-039); each circle may require it |
 | SP-012 | Chat has no way to report or block a person | Built 2026-12-23; follow-ups decided 2026-12-23 | Report and block built (F-004 T102, ADR-042); 48-hour response with a 24-hour alert, report from the member list and live room, reports kept without the erased reporter, category Education; terms of use accepted at sign-up built (F-001 T161, ADR-043) (OQ-073 to OQ-078) |
+| SP-013 | Microphone and listening while the phone is locked (Android) | Open | The two service types fit; before release add a disclosure before the first microphone use and complete the Play Console declaration with two videos |
 
 ---
 
@@ -285,6 +300,51 @@ The `store-compliance` role owns it (brief: `.github/agents/store-compliance.age
 - **Reports and erasure.** Decided (OQ-077) and **built** (F-004 T105, migration `000041`, ADR-042 amendment): a report stays for staff when its reporter is erased, without their ID or note; reports about an erased person are still deleted. Checked first against OQ-056, OQ-069, OQ-071, OQ-072, ADR-024, ADR-035 and ADR-042, as Karim asked: no conflict.
 - **Filtering objectionable content (Apple 1.2).** There is no word filter. What limits content, for the App Review notes: only circle members can post; direct messages exist only between people who share a circle; a teacher can make a circle accept members only on approval (ADR-039); teachers and supervisors delete group messages and remove members; blocking hides a person's messages from the blocker; staff hide any reported message (DEPLOYMENT.md 7.7). Whether a server word list is also wanted is for Karim; not decided.
 - **Join requests.** Recorded (OQ-076): no limit on asking, withdrawing and asking again; only a decline makes the person wait 24 hours. Karim: "ممكن يطلب ويمسح براحته". No code change.
+
+---
+
+## SP-013: Microphone and listening while the phone is locked (Android)
+
+**Question.** F-020 FR-017a keeps listening, and a microphone the person opened, running while the phone is locked or another app is on screen. What does Google Play require? Android only; the iPhone is deferred.
+
+**Rules found (2026-12-23).**
+- Types: `mediaPlayback` is to "continue audio or video playback from the background"; `microphone` is to "continue microphone capture from the background, such as voice recorders or communication apps"; `phoneCall` is to continue a call "using the ConnectionService APIs" and needs `MANAGE_OWN_CALLS` or the dialer role (D-TYPE).
+- Use: the service must serve a core feature, be started by the user or noticeable to them, be stoppable by them, and run only as long as needed (G-DNA).
+- Declaration: for each type, a description, the effect on the user if the system defers or interrupts the task, a use case (it can be typed by hand), and a video link showing the steps that start the feature (G-FGS).
+- Disclosure: where use may be outside what the person expects, "for example, if data collection occurs in the background when the user is not engaging with your app", the app itself must say what is collected and why, immediately before the permission request, and get a clear consent action (G-UD).
+- Data safety: audio processed only in memory must still be entered in the form, but is not shown on the listing (G-DS).
+- Notifications refused: a foreground service does not need the permission; the person still sees the app in the Task Manager, but not in the notification drawer (D-NOTIF). Stop there ends the whole app (D-STOP). Android 12 and later show a microphone icon in the status bar (D-MIC).
+- Wake locks: more than 2 hours in 24 hours counts as excessive; more than 5% of sessions over 28 days can lower visibility on Play. Locks made by the audio system are exempt (D-VIT), and apps using the media APIs "shouldn't need to acquire wake locks directly" (D-WL).
+
+**Halaqaty today.**
+- **Types: Meets.** Listening uses `mediaPlayback`; `microphone` is added only while it is open, and only from the screen. **Review risk:** Google's form lists internet calls under `phoneCall`, and the only listed microphone use case is background audio access, with voice commands and recording as examples. Type the use case by hand. Starting the service on screen also fits the Android 17 audio limits (D-A17).
+- **Stopping: Meets.** The notification closes the microphone; leaving, removal, session end, lost audio and swiping the app away stop the service.
+- **Disclosure: Breaks** (my reading of the background example). The system prompt appears with no explanation before it, and "everyone hears you" appears only after opening.
+- **Notifications refused: Partly** (my reading). The microphone stays open on lock (Karim, 2026-12-23). Google does not need the notification, but the app itself then shows nothing. Items 1 and 3 below close this.
+- **Wake lock: Partly.** The name, the six-hour limit and the release are right. The lock is our own (`halaqaty:liveRoom`), so it is probably not exempt, and it is held for the whole session. Members with over 2 hours of sessions a day would count as excessive.
+- **Privacy policy:** none yet (SP-008).
+
+**Play Console text (draft).**
+
+| | `mediaPlayback` | `microphone` |
+|---|---|---|
+| Use case | Media playback | Typed by hand: "Live group voice session: the user's open microphone continues in the background" |
+| Description | "The user joins a live Quran circle and hears the other participants. Listening continues when the screen is locked or another app is open, until the user leaves or the session ends." | "In a live Quran circle, the user taps the microphone button to recite to the group. It stays open when the screen is locked, with an ongoing notification that can turn it off. The app never opens it by itself." |
+| If deferred | "The user joins but hears nothing." | "The user recites and nobody hears them." |
+| If interrupted | "The user misses part of the live session, which cannot be replayed." | "The recitation is cut off and the teacher cannot correct it." |
+| Video | Join a session, hear someone, lock the phone, audio continues, show the notification, leave, notification gone | Tap the microphone, disclosure, permission, speak, lock the phone, a second phone still hears, turn it off from the notification |
+
+**Recommendation.**
+1. Before release: before the first microphone request, a short screen with a button to agree. Draft: "Halaqaty sends your voice to the people in your session so they can hear your recitation, even when the phone is locked or another app is open, until you turn the microphone off." People who already gave the permission see it once too.
+2. Before release: the declaration and two videos; the same facts in the privacy policy (SP-008); Data safety: voice or sound recordings, collected, for app functionality. Stored voice messages mean this type cannot be declared as only ephemeral.
+3. Should: when notifications are off, say so in the room when the microphone opens, with a link to turn them on.
+4. Should: test whether the wake lock is needed while audio plays or the microphone is open, hold it only where it is, and watch Android vitals during testing.
+
+**Can't verify.** Whether reviewers accept the typed use case; the required video hosting (G-FGS does not say; use a link that opens without sign-in); whether Android vitals exempts our lock while audio plays.
+
+**Input needed.** Karim: the disclosure wording. Flutter engineer: items 1, 3 and 4.
+
+**Status.** Open. Karim decided the behaviour itself on 2026-12-23 (FR-017a), also when notifications are off. Nothing else in this entry's recommendation is decided.
 
 ---
 

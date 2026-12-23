@@ -1,10 +1,11 @@
 import 'dart:async';
 
 import 'package:dio/dio.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:halaqaty_mobile/core/audio/audio_interruptions.dart';
+import 'package:halaqaty_mobile/core/audio/live_room_service.dart';
 import 'package:halaqaty_mobile/core/quran/recitation_range.dart';
 import 'package:halaqaty_mobile/features/circles/data/circle_api_client.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
@@ -168,12 +169,16 @@ class SessionRoomController extends StateNotifier<SessionRoomState> {
     String? currentUserId,
     MicrophonePermission microphonePermission = const MicrophonePermission(),
     AudioInterruptions? interruptions,
+    LiveRoomService? liveRoomService,
+    bool Function() isAppHidden = _isAppHidden,
     @visibleForTesting DateTime Function() now = DateTime.now,
   })  : _realtime = realtime,
         _now = now,
         _moderatorFloor = isModerator,
         _microphonePermission = microphonePermission,
         _interruptions = interruptions,
+        _liveRoomService = liveRoomService,
+        _appIsHidden = isAppHidden,
         _queue = queue,
         super(SessionRoomState(
           isModerator: isModerator,
@@ -181,6 +186,8 @@ class SessionRoomController extends StateNotifier<SessionRoomState> {
           currentUserId: currentUserId,
         )) {
     _queueListener = queue?.addListener(_applyQueueState);
+    _serviceListener =
+        addListener(_followMicrophoneInService, fireImmediately: false);
     _mediaSession.microphoneEnabled.addListener(_applyMicrophoneState);
     _mediaSession.connected.addListener(_applyMediaConnection);
     _mediaSession.participantChanges.addListener(_scheduleParticipantRefresh);
@@ -229,6 +236,28 @@ class SessionRoomController extends StateNotifier<SessionRoomState> {
   /// passes none, so the server's answer alone decides (T007a).
   final bool _moderatorFloor;
   final AudioInterruptions? _interruptions;
+  final LiveRoomService? _liveRoomService;
+  final bool Function() _appIsHidden;
+  RemoveListener? _serviceListener;
+  StreamSubscription<void>? _muteRequests;
+
+  /// What the lasting notification says about the microphone, or null while
+  /// there is none.
+  bool? _serviceShowsMicrophone;
+  bool _phoneKeepsService = false;
+
+  /// Counts the notifications shown, so an older room's end cannot remove a
+  /// newer one.
+  int _serviceRun = 0;
+
+  static bool _isAppHidden() =>
+      switch (WidgetsBinding.instance.lifecycleState) {
+        AppLifecycleState.hidden ||
+        AppLifecycleState.paused ||
+        AppLifecycleState.detached =>
+          true,
+        _ => false,
+      };
   final DateTime Function() _now;
   StreamSubscription<void>? _interruptionWatch;
   final QueueController? _queue;
@@ -390,6 +419,7 @@ class SessionRoomController extends StateNotifier<SessionRoomState> {
     _microphoneAttempt++;
     unawaited(_interruptionWatch?.cancel());
     _interruptionWatch = null;
+    final wasMicrophoneActive = isMicrophoneActive;
     _speakRequestTimer?.cancel();
     state = state.copyWith(
         isAudioLive: false,
@@ -398,10 +428,36 @@ class SessionRoomController extends StateNotifier<SessionRoomState> {
         clearMicrophoneNotice: true,
         clearSpeakRequest: true);
     try {
-      await _mediaSession.disconnect();
+      await _disconnectMedia(wasMicrophoneActive);
     } catch (error) {
       // The type only: provider messages can carry the endpoint.
       debugPrint('Media disconnect failed: ${error.runtimeType}');
+    }
+  }
+
+  /// Removes the notification at once, or, for an open microphone, as soon as
+  /// it stops: never before it, and without waiting for a dead network.
+  Future<void> _disconnectMedia(bool wasMicrophoneActive) async {
+    if (!wasMicrophoneActive) {
+      _stopService();
+      return _mediaSession.disconnect();
+    }
+    final run = _serviceRun;
+    final microphone = _mediaSession.microphoneEnabled;
+    void stopService() {
+      if (run == _serviceRun) _stopService();
+    }
+
+    void onMicrophone() {
+      if (!microphone.value) stopService();
+    }
+
+    microphone.addListener(onMicrophone);
+    try {
+      await _mediaSession.disconnect();
+    } finally {
+      microphone.removeListener(onMicrophone);
+      stopService();
     }
   }
 
@@ -457,6 +513,7 @@ class SessionRoomController extends StateNotifier<SessionRoomState> {
       }
       state = state.copyWith(isAudioLive: true);
       _watchInterruptions();
+      unawaited(_showInService(microphoneOpen: false));
       // REST snapshot stays the source of truth; realtime events refine it.
       final participants = await _api.participants(
           token: credentials.token,
@@ -528,6 +585,10 @@ class SessionRoomController extends StateNotifier<SessionRoomState> {
       if (isAbandoned()) return;
       switch (access) {
         case MicrophoneAccess.granted:
+          // Before the capture, because Android gives a hidden app no
+          // microphone it did not hold while on screen.
+          await _showInService(microphoneOpen: true);
+          if (isAbandoned()) return;
           await _mediaSession.setMicrophoneEnabled(true);
           if (!_mediaSession.microphoneEnabled.value) {
             notice = MicrophoneNotice.openFailed;
@@ -563,6 +624,60 @@ class SessionRoomController extends StateNotifier<SessionRoomState> {
   /// Whether the microphone is open or about to open.
   bool get isMicrophoneActive =>
       state.isMicrophoneOn || state.isMicrophonePending;
+
+  /// Whether an open microphone survives the phone being locked or another app
+  /// being on screen (FR-017a). Where the phone refuses, it closes instead.
+  bool get keepsMicrophoneWhenHidden =>
+      state.isMicrophoneOn &&
+      _serviceShowsMicrophone == true &&
+      _phoneKeepsService;
+
+  /// Asks again for what the phone refused while the app was hidden.
+  void appShown() {
+    final shown = _serviceShowsMicrophone;
+    if (shown == null || _phoneKeepsService || !state.isAudioLive) return;
+    unawaited(_showInService(microphoneOpen: shown));
+  }
+
+  Future<void> _showInService({required bool microphoneOpen}) async {
+    final service = _liveRoomService;
+    if (service == null) return;
+    _muteRequests ??=
+        service.muteRequests.listen((_) => unawaited(closeMicrophone()));
+    _serviceShowsMicrophone = microphoneOpen;
+    _phoneKeepsService = false;
+    final run = ++_serviceRun;
+    final kept = await service.show(microphoneOpen: microphoneOpen);
+    if (run != _serviceRun) return;
+    _phoneKeepsService = kept;
+    // A phone that refuses would cut the microphone off without saying so.
+    if (microphoneOpen && !kept && mounted && _appIsHidden()) {
+      await closeMicrophone();
+    }
+  }
+
+  /// However the microphone opens or closes, such as a manager's mute or the
+  /// media library reconnecting, the notification says so. While it is
+  /// changing, the outcome is not known yet.
+  void _followMicrophoneInService(SessionRoomState room) {
+    final shown = _serviceShowsMicrophone;
+    if (shown == null ||
+        !room.isAudioLive ||
+        room.isMicrophonePending ||
+        room.isMicrophoneOn == shown) {
+      return;
+    }
+    unawaited(_showInService(microphoneOpen: room.isMicrophoneOn));
+  }
+
+  void _stopService() {
+    if (_serviceShowsMicrophone == null) return;
+    _serviceShowsMicrophone = null;
+    _phoneKeepsService = false;
+    unawaited(_muteRequests?.cancel());
+    _muteRequests = null;
+    unawaited(_liveRoomService?.stop());
+  }
 
   /// Closes the microphone, or cancels one that is still opening. If it cannot
   /// be closed, audio is disconnected instead of staying open.
@@ -1177,7 +1292,9 @@ class SessionRoomController extends StateNotifier<SessionRoomState> {
 
   @override
   void dispose() {
+    final wasMicrophoneActive = isMicrophoneActive;
     _queueListener?.call();
+    _serviceListener?.call();
     _subscription?.cancel();
     _interruptionWatch?.cancel();
     _speakRequestTimer?.cancel();
@@ -1190,7 +1307,7 @@ class SessionRoomController extends StateNotifier<SessionRoomState> {
         .removeListener(_scheduleParticipantRefresh);
     _participantRefresh?.cancel();
     unawaited(_realtime.dispose());
-    _mediaSession.disconnect();
+    unawaited(_disconnectMedia(wasMicrophoneActive));
     super.dispose();
   }
 }
@@ -1216,5 +1333,6 @@ final sessionRoomControllerProvider = StateNotifierProvider.family<
       queue: ref.watch(queueControllerProvider(liveSessionId).notifier),
       currentUserId: auth.user?.id,
       microphonePermission: ref.watch(microphonePermissionProvider),
-      interruptions: ref.watch(audioInterruptionsProvider));
+      interruptions: ref.watch(audioInterruptionsProvider),
+      liveRoomService: ref.watch(liveRoomServiceProvider));
 });

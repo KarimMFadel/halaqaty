@@ -44,6 +44,31 @@ func ProjectCircleTakeoverAvailable(ctx context.Context, tx pgx.Tx, recipientID,
 	return nil
 }
 
+// ProjectCircleOwnerErased tells one current member, in the erasure
+// transaction, that the owner of their archived circle was erased. Teachers and
+// supervisors learn they may take it over; everyone else that it stays
+// archived until one of them does (Karim, 2026-12-23). The source names the
+// owner, so a later owner's erasure is announced again.
+func ProjectCircleOwnerErased(ctx context.Context, tx pgx.Tx, recipientID, circleID, ownerID uuid.UUID, staff bool, now time.Time) error {
+	input := CreateInput{
+		RecipientID:   recipientID,
+		SourceEventID: fmt.Sprintf("circle_owner_erased:%s:%s", circleID, ownerID),
+		SourceRef:     SourceRef{Type: SourceCircle, ID: circleID},
+		CreatedAt:     &now, PushExpiresAt: now.Add(30 * 24 * time.Hour),
+	}
+	if staff {
+		input.Type, input.Title = EventCircleTakeoverAvailable, "You can take over a circle"
+		input.Body = "The account of the owner of a circle you teach or supervise in was removed. You can take it over and reopen it."
+	} else {
+		input.Type, input.Title, input.PreferenceOverride = EventCircleArchived, "Circle archived", true
+		input.Body = "The account of the owner of a circle you joined was removed. The circle stays archived until one of its teachers or supervisors takes it over."
+	}
+	if _, _, err := CreateInTx(ctx, tx, input); err != nil {
+		return fmt.Errorf("project circle owner erased notice: %w", err)
+	}
+	return nil
+}
+
 // Create atomically stores one recipient history item and durable delivery intent.
 func (r *Repository) Create(ctx context.Context, input CreateInput) (uuid.UUID, bool, error) {
 	tx, err := r.pool.Begin(ctx)

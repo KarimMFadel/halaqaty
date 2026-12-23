@@ -685,9 +685,15 @@ docker exec halaqaty_postgres_1 pg_dump -U halaqaty -Fc halaqaty \
   > "$dir/daily/halaqaty_$today.dump"
 # People waiting for erasure, and people erased in the last 35 days: no kept
 # dump is older than 28 days, so no kept dump can hold an older erasure.
-docker exec halaqaty_postgres_1 psql -U halaqaty -d halaqaty -At -F, \
+# The time goes first and the line count last, both only after the query
+# worked, so restore step 4 can tell who cancelled later and refuses a list
+# cut short.
+written=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+rows=$(docker exec halaqaty_postgres_1 psql -U halaqaty -d halaqaty -At -F, -v ON_ERROR_STOP=1 \
   -c "SELECT id, erase_after, keep_name FROM users WHERE erase_after IS NOT NULL
-        AND (erased_at IS NULL OR erased_at >= NOW() - INTERVAL '35 days') ORDER BY id" \
+        AND (erased_at IS NULL OR erased_at >= NOW() - INTERVAL '35 days') ORDER BY id") || exit 1
+count=$(printf '%s' "$rows" | grep -c . || true)
+{ echo "# written $written"; [ -n "$rows" ] && printf '%s\n' "$rows"; echo "# end $count"; } \
   > "$dir/daily/halaqaty_$today.erased.csv"
 if [ "$(date -u +%u)" = 7 ]; then   # Sunday
   cp "$dir/daily/halaqaty_$today.dump" "$dir/daily/halaqaty_$today.erased.csv" "$dir/weekly/"
@@ -788,8 +794,10 @@ stays closed until the run is done.
 2. **Get the newest erased-account list.** Take the newest `*.erased.csv` in
    `hetzner:halaqaty-backups/daily`, even when you restore an older dump. If the damaged
    database still answers, export the list from it too (the query in
-   "Database Backups") and use both files: it holds erasures after the newest
-   backup. Also take the newest list written by the erasure worker; it is at
+   "Database Backups", the `psql` command alone, **without** the `# written`
+   and `# end` lines) and use both files: it holds erasures after the newest
+   backup. A list without a time only adds people, so a damaged database can
+   never make the step reopen anyone. Also take the newest list written by the erasure worker; it is at
    most about an hour old and needs no readable database:
    ```bash
    rclone copy "hetzner:halaqaty-backups/erased-hourly/$(rclone lsf --files-only \
@@ -811,7 +819,8 @@ stays closed until the run is done.
    cat halaqaty_*.erased.csv halaqaty_erased_*.csv | docker compose run --rm -T --no-deps \
      --entrypoint /app/api api reapply-erased-list
    ```
-   It prints `listed=… reapplied=… archived_circles=…` and changes nothing
+   It prints `listed=… reapplied=… cancelled=… reopened=… archived_circles=…`
+   and changes nothing
    unless every line is readable, all in one transaction, so it can be run
    again. For each listed account that the dump shows open or waiting, it sets
    the erasure date from the list, so a person still waiting is erased on the
@@ -829,12 +838,19 @@ stays closed until the run is done.
    members, and cancels its waiting requests (OQ-071, SP-004). It stays
    archived until one of its teachers or supervisors takes it over (F-001
    T149). From this moment sign-in shows these people the closed-account
-   screen. A person who cancelled their deletion after the dump is still
-   waiting in the dump and in its daily list, so the step marks them again;
-   if their date has passed, step 6 erases them. Before step 5, compare the
-   newest hourly list with the dump's daily list: anyone waiting in the daily
-   list but missing from a newer hourly list cancelled; ask Karim before
-   starting the API.
+   screen.
+
+   Each list written by the worker or `backup.sh` starts with a `# written`
+   line and ends with `# end <count>`; a list without its end line, or with a
+   wrong count, stops the step, because it may be cut short. A person in an
+   older timed list but missing from the newest one cancelled their deletion
+   after it: the step opens their account again, as the cancel did, and counts
+   them as `cancelled` (Karim, 2026-12-23). Nobody counts as cancelled when
+   the newest list is not newer than the others, for example when the worker's
+   export was failing, or when the person is also in a list without a time
+   (lists written before 2026-12-23, or the damaged database's export); then
+   the person stays marked, and if `ExportFailures` was rising, ask Karim
+   before step 5.
 5. **Start the API alone:** `docker compose up -d --no-deps api`. Its first
    erasure run starts at once.
 6. **Wait until the database and file steps are done.** Repeat this until it

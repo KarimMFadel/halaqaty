@@ -51,17 +51,20 @@ func (s *AccountDeletionService) exportErasedList(ctx context.Context) error {
 	}
 	ctx, cancel := context.WithTimeout(ctx, erasedListExportTimeout)
 	defer cancel()
+	// The time is taken before the read, so the list is never stamped later
+	// than what it holds.
+	now := s.nowFn().UTC()
 	entries, err := s.exportSource.ListErasedForExport(ctx)
 	if err != nil {
 		return s.exportFailed(ctx, "store", fmt.Errorf("export the erased list: %w", err))
 	}
-	body := encodeErasedList(entries)
-	sum := sha256.Sum256(body)
+	// The written time changes every run, so only the lines decide a write.
+	sum := sha256.Sum256(encodeErasedList(entries, time.Time{}))
 	if s.exported && sum == s.exportedSum {
 		return nil
 	}
-	name := "halaqaty_erased_" + s.nowFn().UTC().Format("20060102T150405Z") + ".csv"
-	if err := s.exportDestination.PutErasedList(ctx, name, body); err != nil {
+	name := "halaqaty_erased_" + now.Format("20060102T150405Z") + ".csv"
+	if err := s.exportDestination.PutErasedList(ctx, name, encodeErasedList(entries, now)); err != nil {
 		return s.exportFailed(ctx, "storage", errors.New("export the erased list: the write failed"))
 	}
 	s.exported, s.exportedSum = true, sum
@@ -74,17 +77,24 @@ func (s *AccountDeletionService) exportFailed(ctx context.Context, failureClass 
 	return err
 }
 
-// encodeErasedList writes one CSV line per account, without a header: ID,
-// erasure date in UTC (RFC 3339), and t or f for keep_name. Restore step 4
-// reads these columns from this list and from the daily list beside each dump.
-func encodeErasedList(entries []ErasedListEntry) []byte {
+// encodeErasedList writes a "# written" line with the time, unless it is zero,
+// then one CSV line per account, then "# end <count>" after a time: ID, erasure date in UTC (RFC 3339), and t or
+// f for keep_name. Restore step 4 reads these columns from this list and from
+// the daily list beside each dump, and uses the time to see who cancelled.
+func encodeErasedList(entries []ErasedListEntry, written time.Time) []byte {
 	var body bytes.Buffer
+	if !written.IsZero() {
+		fmt.Fprintf(&body, "%s%s\n", erasedListHeader, written.UTC().Format(time.RFC3339))
+	}
 	for _, entry := range entries {
 		keep := "f"
 		if entry.KeepName {
 			keep = "t"
 		}
 		fmt.Fprintf(&body, "%s,%s,%s\n", entry.UserID, entry.EraseAfter.UTC().Format(time.RFC3339Nano), keep)
+	}
+	if !written.IsZero() {
+		fmt.Fprintf(&body, "%s%d\n", erasedListFooter, len(entries))
 	}
 	return body.Bytes()
 }

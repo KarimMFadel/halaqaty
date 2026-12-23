@@ -69,8 +69,10 @@ func TestErasedListExportWritesTheListOffTheServer(t *testing.T) {
 	if len(destination.names) != 1 || destination.names[0] != "halaqaty_erased_20261223T140506Z.csv" {
 		t.Fatalf("written objects = %v", destination.names)
 	}
-	want := "11111111-1111-1111-1111-111111111111,2026-12-01T08:00:00Z,t\n" +
-		"22222222-2222-2222-2222-222222222222,2027-01-20T08:30:00.000123Z,f\n"
+	want := "# written 2026-12-23T14:05:06Z\n" +
+		"11111111-1111-1111-1111-111111111111,2026-12-01T08:00:00Z,t\n" +
+		"22222222-2222-2222-2222-222222222222,2027-01-20T08:30:00.000123Z,f\n" +
+		"# end 2\n"
 	if destination.bodies[0] != want {
 		t.Fatalf("body = %q, want %q", destination.bodies[0], want)
 	}
@@ -102,7 +104,8 @@ func TestErasedListExportWritesOnlyWhenTheListChanged(t *testing.T) {
 	if _, err := service.ReconcilePending(context.Background(), 1); err != nil {
 		t.Fatalf("run with an empty list: %v", err)
 	}
-	if len(destination.bodies) != 3 || destination.bodies[2] != "" {
+	// It still carries its time, which tells a restore who cancelled.
+	if len(destination.bodies) != 3 || destination.bodies[2] != "# written 2026-12-23T14:05:06Z\n# end 0\n" {
 		t.Fatalf("an emptied list was not written: %q", destination.bodies)
 	}
 }

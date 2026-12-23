@@ -159,15 +159,15 @@ func TestTakeOverCircle_RefusesWhileTheOwnerIsNotErased(t *testing.T) {
 	}
 }
 
-// Reopening adds an active membership, so the circle limit applies to the
-// person who takes over.
-func TestTakeOverCircle_RespectsTheCircleLimit(t *testing.T) {
+// The circle limit is a guide: a person with 10 active circles may still take
+// one over, and reopening it may take them to 11 (Karim, 2026-12-23).
+func TestTakeOverCircle_MayGoPastTheCircleLimit(t *testing.T) {
 	f := newTakeoverFixture(t)
 	for i := range 10 {
 		f.Join(f.Circle(fmt.Sprintf("Other %d", i), f.User(fmt.Sprintf("Owner %d", i))), f.teacher, "student")
 	}
-	if _, err := f.service.TakeOverCircle(context.Background(), f.teacher, f.circle); !errors.Is(err, rbac.ErrCircleLimit) {
-		t.Fatalf("err = %v, want ErrCircleLimit", err)
+	if _, err := f.service.TakeOverCircle(context.Background(), f.teacher, f.circle); err != nil {
+		t.Fatalf("TakeOverCircle: %v", err)
 	}
-	f.expectOwner(f.owner)
+	f.expectOwner(f.teacher)
 }

@@ -101,7 +101,8 @@ graph TD
     Internet(["🌍 Internet"]) --> CF --> Nginx
     Nginx --> Go
     Nginx --> MinIO
-    Nginx -->|"UDP 7880-7900\n(WebRTC — DNS only, no proxy)"| LK
+    Nginx -->|"signalling (wss)"| LK
+    Internet -->|"audio: UDP 7882, TCP 7881\n(direct, DNS only)"| LK
     Go <--> PG
     Go <--> LK
     Go <--> MinIO
@@ -171,7 +172,7 @@ graph LR
     end
 
     subgraph LKServer["🎙️ LiveKit Server — Hetzner CX32\n4 vCPU · 8 GB RAM · ~$10/mo"]
-        LK["LiveKit SFU\nUDP 7880-7900 · TCP 7880"]
+        LK["LiveKit SFU\nUDP 7882 · TCP 7881 · TCP 443"]
     end
 
     Internet(["🌍 Internet"]) --> CF
@@ -293,49 +294,85 @@ All LiveKit nodes → Go Backend → PostgreSQL (primary in EU)
 
 ## 6. Docker Compose Configuration
 
-Below is the Phase 1 Docker Compose structure. Actual values use `.env` file for secrets.
+This is the Phase 1 setup. It matches the settings the API reads in
+`backend/internal/platform/config/`. Replace `halaqaty.app` with the real domain.
+It has been tested on one computer with dummy values, not yet on a real server.
+
+The server keeps these files in `/app`:
+
+| Path | What it is |
+|---|---|
+| `docker-compose.yml`, `nginx.conf` | The two examples below |
+| `cloudflare-ips.conf` | Cloudflare's addresses, made in "First start" below |
+| `.env` | Settings and secrets, `chmod 600`. Never commit it |
+| `firebase-service-account.json` | Firebase Admin key of the release project. The API runs as user 10001, so run `chown 10001 firebase-service-account.json` and `chmod 400 firebase-service-account.json`. Never commit it |
+| `src/` | A checkout of this repository at the release commit, for the image builds and the migrations |
+| `backup.sh` | Section 8 |
 
 ```yaml
-# docker-compose.yml (Phase 1)
-version: '3.8'
+# /app/docker-compose.yml (Phase 1)
+name: halaqaty
+
+x-database-url: &database-url postgres://halaqaty:${DB_PASSWORD:?}@postgres:5432/halaqaty?sslmode=disable
 
 services:
   # Go Backend (REST API + WebSocket)
   api:
-    image: halaqaty/api:latest
+    image: halaqaty/api:${API_TAG:?}
+    build:
+      context: ./src
+      dockerfile: docker/api.Dockerfile
     restart: always
     ports:
       # Only the server itself reaches the API directly; users come through
       # nginx. The restore and rollout runbooks rely on this to start the API
       # with the service closed.
       - "127.0.0.1:8080:8080"
+    volumes:
+      - ./firebase-service-account.json:/run/secrets/firebase-service-account.json:ro
     environment:
-      - DATABASE_URL=${DATABASE_URL}
-      - FIREBASE_PROJECT_ID=${FIREBASE_PROJECT_ID}
-      - METRICS_TOKEN=${METRICS_TOKEN}
+      DATABASE_URL: *database-url
+      FIREBASE_PROJECT_ID: ${FIREBASE_PROJECT_ID:?}
+      GOOGLE_APPLICATION_CREDENTIALS: /run/secrets/firebase-service-account.json
+      METRICS_TOKEN: ${METRICS_TOKEN:?}
       # Firebase UID of a dedicated test account in the release project. The
       # erasure worker stays off until it is found (SP-005, rollout step 2).
-      - ERASURE_KNOWN_FIREBASE_UID=${ERASURE_KNOWN_FIREBASE_UID}
+      ERASURE_KNOWN_FIREBASE_UID: ${ERASURE_KNOWN_FIREBASE_UID:-}
+      # Cloudflare, then nginx. nginx.conf refuses API calls that skip
+      # Cloudflare; without that, callers could forge their address and avoid
+      # the per-address limit.
+      AUTH_TRUSTED_PROXY_COUNT: "2"
+      # Realtime limits read by the WebSocket hub: open connections per user
+      # and messages per connection each minute. Defaults 3 and 30.
+      AUTH_WS_MAX_CONNECTIONS_PER_USER: ${AUTH_WS_MAX_CONNECTIONS_PER_USER:-3}
+      AUTH_WS_MAX_MESSAGES_PER_MIN: ${AUTH_WS_MAX_MESSAGES_PER_MIN:-30}
+      # The API hands this address to phones and also calls it itself, so it is
+      # the public one. Anything but https or wss is refused.
+      LIVEKIT_ENDPOINT: wss://lk.halaqaty.app
+      LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:?}
+      LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:?}
+      SESSION_MEDIA_ROOM_HMAC_KEY: ${SESSION_MEDIA_ROOM_HMAC_KEY:?}
+      # File links are signed for this host and opened by phones, so it is the
+      # public one too: host only, no scheme.
+      CHAT_MEDIA_ENDPOINT: files.halaqaty.app
+      CHAT_MEDIA_USE_SSL: "true"
+      CHAT_MEDIA_ACCESS_KEY_ID: ${MINIO_ROOT_USER:?}
+      CHAT_MEDIA_SECRET_ACCESS_KEY: ${MINIO_ROOT_PASSWORD:?}
+      CHAT_MEDIA_BUCKET: halaqaty-chat
       # Off-server copy of the erased and pending list (section 8, SP-002):
       # the backup bucket in Hetzner Object Storage, host without scheme. TLS
       # stays on unless ERASED_LIST_EXPORT_USE_SSL=false.
-      - ERASED_LIST_EXPORT_ENDPOINT=${ERASED_LIST_EXPORT_ENDPOINT}
-      - ERASED_LIST_EXPORT_ACCESS_KEY_ID=${ERASED_LIST_EXPORT_ACCESS_KEY_ID}
-      - ERASED_LIST_EXPORT_SECRET_ACCESS_KEY=${ERASED_LIST_EXPORT_SECRET_ACCESS_KEY}
-      - ERASED_LIST_EXPORT_BUCKET=halaqaty-backups
-      # Realtime limits read by the WebSocket hub: open connections per user
-      # and messages per connection each minute. Defaults 3 and 30.
-      - AUTH_WS_MAX_CONNECTIONS_PER_USER=${AUTH_WS_MAX_CONNECTIONS_PER_USER:-3}
-      - AUTH_WS_MAX_MESSAGES_PER_MIN=${AUTH_WS_MAX_MESSAGES_PER_MIN:-30}
-      - LIVEKIT_API_KEY=${LIVEKIT_API_KEY}
-      - LIVEKIT_API_SECRET=${LIVEKIT_API_SECRET}
-      - LIVEKIT_HOST=livekit:7880
-      - MINIO_ENDPOINT=minio:9000
-      - MINIO_ACCESS_KEY=${MINIO_ACCESS_KEY}
-      - MINIO_SECRET_KEY=${MINIO_SECRET_KEY}
+      ERASED_LIST_EXPORT_ENDPOINT: ${ERASED_LIST_EXPORT_ENDPOINT:?}
+      ERASED_LIST_EXPORT_ACCESS_KEY_ID: ${ERASED_LIST_EXPORT_ACCESS_KEY_ID:?}
+      ERASED_LIST_EXPORT_SECRET_ACCESS_KEY: ${ERASED_LIST_EXPORT_SECRET_ACCESS_KEY:?}
+      ERASED_LIST_EXPORT_BUCKET: halaqaty-backups
     depends_on:
-      - postgres
-      - minio
+      postgres:
+        condition: service_healthy
+      minio-init:
+        condition: service_completed_successfully
+      nginx-internal:
+        condition: service_started
     networks:
       - halaqaty
 
@@ -357,52 +394,116 @@ services:
     volumes:
       - postgres_data:/var/lib/postgresql/data
     environment:
-      - POSTGRES_DB=halaqaty
-      - POSTGRES_USER=${DB_USER}
-      - POSTGRES_PASSWORD=${DB_PASSWORD}
+      POSTGRES_DB: halaqaty
+      # backup.sh and the runbooks use this name.
+      POSTGRES_USER: halaqaty
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U halaqaty -d halaqaty"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
     networks:
       - halaqaty
 
-  # LiveKit SFU Server
-  livekit:
-    image: livekit/livekit-server:latest
-    restart: always
-    ports:
-      - "7880:7880"         # HTTP/WebSocket
-      - "7881:7881"         # RTC TCP
-      - "50000-60000:50000-60000/udp"  # UDP for WebRTC
+  # Run by hand: docker compose run --rm migrate up
+  migrate:
+    image: migrate/migrate:v4.18.3
+    profiles: ["tools"]
+    entrypoint: ["migrate", "-path", "/migrations", "-database", *database-url]
     volumes:
-      - ./livekit.yaml:/etc/livekit.yaml
-    command: --config /etc/livekit.yaml
+      - ./src/backend/migrations:/migrations:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
     networks:
       - halaqaty
 
-  # MinIO Object Storage
-  minio:
-    image: minio/minio:latest
+  # LiveKit SFU Server. nginx serves its port 7880 as lk.halaqaty.app; audio
+  # goes straight to 7882/udp, or 7881/tcp where UDP is blocked.
+  livekit:
+    image: livekit/livekit-server:v1.8.3
     restart: always
-    command: server /data --console-address ":9001"
     ports:
-      - "9000:9000"
-      - "9001:9001"
+      - "7881:7881"
+      - "7882:7882/udp"
+    environment:
+      # The configuration is here and not in a livekit.yaml, so the key in
+      # `keys`, the webhook key and the API's key are always the same one.
+      LIVEKIT_CONFIG: |
+        port: 7880
+        rtc:
+          tcp_port: 7881
+          udp_port: 7882
+          # The address phones send audio to.
+          node_ip: ${SERVER_PUBLIC_IP:?}
+        keys:
+          "${LIVEKIT_API_KEY:?}": "${LIVEKIT_API_SECRET:?}"
+        room:
+          auto_create: false  # rooms only created via API
+        webhook:
+          # Reports departures at once. Without it the API still notices them,
+          # within about 90 seconds, when its recovery sweep checks who is
+          # connected.
+          api_key: "${LIVEKIT_API_KEY:?}"
+          urls:
+            - http://api:8080/api/v1/webhooks/livekit
+    networks:
+      - halaqaty
+
+  # MinIO Object Storage, built from the pinned source release (ADR-021). No
+  # published ports: files go through nginx, and the console stays private.
+  minio:
+    image: halaqaty-minio:local
+    build:
+      context: ./src
+      dockerfile: docker/minio.Dockerfile
+    restart: always
     volumes:
       - minio_data:/data
     environment:
-      - MINIO_ROOT_USER=${MINIO_ACCESS_KEY}
-      - MINIO_ROOT_PASSWORD=${MINIO_SECRET_KEY}
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?}
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:9000/minio/health/live || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
     networks:
       - halaqaty
 
-  # Nginx Reverse Proxy
+  # Creates the private chat bucket with versioning, then exits. The API does
+  # not start without both.
+  minio-init:
+    image: minio/mc:latest
+    depends_on:
+      minio:
+        condition: service_healthy
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?}
+    entrypoint:
+      - /bin/sh
+      - -ec
+      - |
+        mc alias set chatmedia http://minio:9000 "$$MINIO_ROOT_USER" "$$MINIO_ROOT_PASSWORD"
+        mc mb --ignore-existing chatmedia/halaqaty-chat
+        mc version enable chatmedia/halaqaty-chat
+    networks:
+      - halaqaty
+
+  # Nginx Reverse Proxy: the public door. Stopping it closes the service.
   nginx:
-    image: nginx:alpine
+    image: nginx:1.28-alpine
     restart: always
     ports:
       - "80:80"
       - "443:443"
-    volumes:
+    volumes: &nginx-volumes
       - ./nginx.conf:/etc/nginx/nginx.conf:ro
-      - certbot_data:/etc/letsencrypt
+      - ./cloudflare-ips.conf:/etc/nginx/cloudflare-ips.conf:ro
+      - certbot_data:/etc/letsencrypt:ro
+      - certbot_webroot:/var/www/certbot:ro
     depends_on:
       - api
       - livekit
@@ -410,15 +511,173 @@ services:
     networks:
       - halaqaty
 
+  # The same nginx for the API alone, with no published ports. The API reaches
+  # the public names of LiveKit and MinIO here, without leaving the server. It
+  # checks the chat bucket at startup and exits if it cannot reach it, so keep
+  # this one running when the runbooks stop `nginx` and start the API.
+  nginx-internal:
+    image: nginx:1.28-alpine
+    restart: always
+    volumes: *nginx-volumes
+    networks:
+      halaqaty:
+        aliases:
+          - lk.halaqaty.app
+          - files.halaqaty.app
+
+  # Run by hand, see "First start" and section 9
+  certbot:
+    image: certbot/certbot:latest
+    profiles: ["tools"]
+    volumes:
+      - certbot_data:/etc/letsencrypt
+      - certbot_webroot:/var/www/certbot
+
 volumes:
   postgres_data:
   minio_data:
   certbot_data:
+  certbot_webroot:
 
 networks:
   halaqaty:
     driver: bridge
 ```
+
+### Settings (`.env`)
+
+Compose stops with the name of the missing setting if a required one is empty.
+Dummy values are shown; `openssl rand -hex 32` makes a good password or secret.
+
+```bash
+API_TAG=<release commit>
+SERVER_PUBLIC_IP=203.0.113.10
+# Goes inside a database URL: letters and digits only.
+DB_PASSWORD=<openssl rand -hex 32>
+FIREBASE_PROJECT_ID=<release project>
+ERASURE_KNOWN_FIREBASE_UID=<UID, rollout step 2>
+METRICS_TOKEN=<openssl rand -hex 32>
+LIVEKIT_API_KEY=<name of your choice, letters and digits>
+LIVEKIT_API_SECRET=<openssl rand -hex 32>
+# Base64 of at least 32 random bytes. Do not change it while a session is live.
+SESSION_MEDIA_ROOM_HMAC_KEY=<openssl rand -base64 32>
+MINIO_ROOT_USER=<name of your choice>
+MINIO_ROOT_PASSWORD=<openssl rand -hex 32>
+# The bucket halaqaty-backups must exist (section 8).
+ERASED_LIST_EXPORT_ENDPOINT=<object storage host>
+ERASED_LIST_EXPORT_ACCESS_KEY_ID=<key that can only write erased-hourly/>
+ERASED_LIST_EXPORT_SECRET_ACCESS_KEY=<its secret>
+```
+
+The other optional settings in [`.env.example`](../../../.env.example) keep
+their defaults. To change one, add it to `api.environment` too: Compose passes
+only what is listed there. The API stops at startup when a LiveKit or
+`CHAT_MEDIA_*` setting is wrong; the log names it.
+
+### Nginx Configuration (`nginx.conf`)
+
+```nginx
+# /app/nginx.conf
+events {}
+
+http {
+  # Docker's own name server. With the names in variables, nginx finds a
+  # container again after it is recreated.
+  resolver 127.0.0.11 valid=10s;
+
+  # No query strings: they hold signed file links and connection tokens.
+  log_format no_query '$remote_addr [$time_local] "$request_method $uri" $status $body_bytes_sent';
+  access_log /dev/stdout no_query;
+
+  map $http_upgrade $connection_upgrade {
+    default upgrade;
+    ''      close;
+  }
+
+  ssl_certificate     /etc/letsencrypt/live/halaqaty/fullchain.pem;
+  ssl_certificate_key /etc/letsencrypt/live/halaqaty/privkey.pem;
+  ssl_protocols       TLSv1.2 TLSv1.3;
+  add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
+
+  # Chat uploads reach 21 MB with their form fields; the API sets the exact limit.
+  client_max_body_size 25m;
+
+  proxy_http_version 1.1;
+  # File links are signed for the public host name, so it must arrive unchanged.
+  proxy_set_header Host $http_host;
+  proxy_set_header Upgrade $http_upgrade;
+  proxy_set_header Connection $connection_upgrade;
+  # AUTH_TRUSTED_PROXY_COUNT=2 counts on this line.
+  proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+  # Longer than the API's 90-second limit for a silent WebSocket.
+  proxy_read_timeout 120s;
+
+  server {
+    listen 80 default_server;
+    location /.well-known/acme-challenge/ { root /var/www/certbot; }
+    location / { return 301 https://$host$request_uri; }
+  }
+
+  # Any other name
+  server {
+    listen 443 ssl default_server;
+    return 444;
+  }
+
+  server {
+    listen 443 ssl;
+    server_name api.halaqaty.app;
+    # Cloudflare only: `allow` lines, then deny everyone else.
+    include /etc/nginx/cloudflare-ips.conf;
+    deny all;
+    # Read metrics on the server itself, at 127.0.0.1:8080/metrics.
+    location = /metrics { return 404; }
+    location / {
+      set $api http://api:8080;
+      proxy_pass $api;
+    }
+  }
+
+  server {
+    listen 443 ssl;
+    server_name files.halaqaty.app;
+    location / {
+      set $files http://minio:9000;
+      proxy_pass $files;
+    }
+  }
+
+  server {
+    listen 443 ssl;
+    server_name lk.halaqaty.app;
+    location / {
+      set $lk http://livekit:7880;
+      proxy_pass $lk;
+    }
+  }
+}
+```
+
+### First start
+
+Set up DNS first (section 9). In the Hetzner firewall, open only SSH, 80/tcp,
+443/tcp, 7881/tcp and 7882/udp. Then, in `/app`:
+
+```bash
+# Cloudflare's addresses. Repeat, and restart `nginx`, when Cloudflare changes
+# them: a missing range locks out the people behind it.
+curl -fsS https://www.cloudflare.com/ips-v4 | sed 's/.*/allow &;/' > cloudflare-ips.conf
+
+docker compose config --quiet          # names any missing setting
+docker compose build api minio
+docker compose run --rm -p 80:80 certbot certonly --standalone --agree-tos \
+  -m <operator email> --cert-name halaqaty \
+  -d api.halaqaty.app -d files.halaqaty.app -d lk.halaqaty.app
+docker compose run --rm migrate up
+docker compose up -d
+```
+
+Later releases follow the rollout runbook (section 10).
 
 ### Mobile API URL and Metrics
 
@@ -428,38 +687,8 @@ default is `http://localhost:8080/api/v1`.
 
 When `METRICS_TOKEN` is set, the API exposes `GET /metrics` outside the
 versioned product API. The caller must send `Authorization: Bearer <METRICS_TOKEN>`.
-Keep this token in deployment secrets and allow access only from the monitoring
-system at the reverse proxy.
-
-### LiveKit Configuration (`livekit.yaml`)
-
-```yaml
-# livekit.yaml
-port: 7880
-rtc:
-  tcp_port: 7881
-  port_range_start: 50000
-  port_range_end: 60000
-  use_external_ip: true
-
-keys:
-  # Set via environment variables in production
-  # halaqaty_api_key: "halaqaty_api_secret"
-
-room:
-  auto_create: false  # rooms only created via API
-  empty_timeout: 300  # 5 min after all participants leave
-
-webhook:
-  # Reports departures at once. Without it the API still notices them, within
-  # about 90 seconds, when its recovery sweep checks who is connected.
-  api_key: halaqaty_api_key
-  urls:
-    - https://api.halaqaty.app/api/v1/webhooks/livekit
-
-audio:
-  active_speaker_threshold: -30  # dBFS
-```
+Keep this token in deployment secrets. `nginx.conf` hides `/metrics` from the
+internet, so read it on the server or through an SSH tunnel.
 
 ---
 
@@ -695,7 +924,7 @@ prune() {
 }
 
 mkdir -p "$dir/daily" "$dir/weekly"
-docker exec halaqaty_postgres_1 pg_dump -U halaqaty -Fc halaqaty \
+docker exec halaqaty-postgres-1 pg_dump -U halaqaty -Fc halaqaty \
   > "$dir/daily/halaqaty_$today.dump"
 # People waiting for erasure, and people erased in the last 35 days: no kept
 # dump is older than 28 days, so no kept dump can hold an older erasure.
@@ -703,7 +932,7 @@ docker exec halaqaty_postgres_1 pg_dump -U halaqaty -Fc halaqaty \
 # worked, so restore step 4 can tell who cancelled later and refuses a list
 # cut short.
 written=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-rows=$(docker exec halaqaty_postgres_1 psql -U halaqaty -d halaqaty -At -F, -v ON_ERROR_STOP=1 \
+rows=$(docker exec halaqaty-postgres-1 psql -U halaqaty -d halaqaty -At -F, -v ON_ERROR_STOP=1 \
   -c "SELECT id, erase_after, keep_name FROM users WHERE erase_after IS NOT NULL
         AND (erased_at IS NULL OR erased_at >= NOW() - INTERVAL '35 days') ORDER BY id") || exit 1
 count=$(printf '%s' "$rows" | grep -c . || true)
@@ -804,7 +1033,10 @@ stays closed until the run is done.
 
 1. **Keep the service closed.** Stop nginx and the API: `docker compose stop nginx api`.
    The API port is bound to `127.0.0.1` (section 6), so nobody outside the
-   server can reach it.
+   server can reach it. The other services must be running, because the API
+   does not start without them; on a new server, follow "First start" in
+   section 6 up to the certificate, then run
+   `docker compose up -d postgres minio minio-init livekit nginx-internal`.
 2. **Get the newest erased-account list.** Take the newest `*.erased.csv` in
    `hetzner:halaqaty-backups/daily`, even when you restore an older dump. If the damaged
    database still answers, export the list from it too (the query in
@@ -820,18 +1052,18 @@ stays closed until the run is done.
    Take it before step 5: from then on the restored API writes its own lists.
 3. **Restore the dump** into an empty database `halaqaty`:
    ```bash
-   docker exec -i halaqaty_postgres_1 pg_restore -U halaqaty --no-owner -d halaqaty \
+   docker exec -i halaqaty-postgres-1 pg_restore -U halaqaty --no-owner -d halaqaty \
      < halaqaty_YYYYMMDD.dump
    ```
    If the dump is older than the release you run, apply the migrations now
-   (`migrate ... up`), as in the rollout runbook (section 10).
+   (`docker compose run --rm migrate up`), as in the rollout runbook (section 10).
 4. **Mark the listed people for erasure again, and archive their circles.**
    The API binary runs this step when its first argument is
    `reapply-erased-list`, then exits; it needs only `DATABASE_URL` (F-001 T148,
-   T149). `/app/api` stands for the binary's path in the image:
+   T149):
    ```bash
    cat halaqaty_*.erased.csv halaqaty_erased_*.csv | docker compose run --rm -T --no-deps \
-     --entrypoint /app/api api reapply-erased-list
+     api reapply-erased-list
    ```
    It prints `listed=… reapplied=… cancelled=… reopened=… archived_circles=…`
    and changes nothing
@@ -871,14 +1103,14 @@ stays closed until the run is done.
    prints `0|0` (a few seconds for a handful of accounts; each run takes up to
    1,000 files):
    ```bash
-   docker exec halaqaty_postgres_1 psql -U halaqaty -d halaqaty -At -c "
+   docker exec halaqaty-postgres-1 psql -U halaqaty -d halaqaty -At -c "
      SELECT (SELECT count(*) FROM users WHERE erase_after <= NOW() AND erased_at IS NULL),
             (SELECT count(*) FROM chat_uploads c JOIN users o ON o.id = c.uploader_id
                AND o.erased_at IS NOT NULL WHERE c.purged_at IS NULL)"
    ```
    If a number stops falling, search the log for `account_deletion_cleanup_failed`
    (section 7) and repair that service. Do not open the service meanwhile.
-7. **Open the service:** `docker compose start nginx`. The Firebase step does
+7. **Open the service:** `docker compose up -d nginx`. The Firebase step does
    not hold up opening: these identities are gone or are removed by the same
    run, and an erased account cannot sign in. The UIDs are cleared on a later
    run, at least 10 minutes after Firebase confirms the removal.
@@ -900,19 +1132,24 @@ lk.halaqaty.app      A      → LiveKit Server IP (DNS only ⚡)
 files.halaqaty.app   A      → Server IP (Proxied ✅)
 ```
 
+Do not add AAAA records for the server: `cloudflare-ips.conf` (section 6) lists IPv4 addresses only.
+
 **Note:** LiveKit must be "DNS only" (not proxied) because WebRTC requires direct UDP connections — Cloudflare's proxy doesn't support UDP.
 
 ### SSL/TLS
 
-- **halaqaty.app, api.halaqaty.app, files.halaqaty.app:** Cloudflare manages SSL (free, automatic)
-- **lk.halaqaty.app:** Let's Encrypt via certbot (direct connection, bypasses Cloudflare proxy)
+- **Between phones and Cloudflare (api, files):** Cloudflare manages SSL (free, automatic)
+- **On the server (api, files, lk):** one Let's Encrypt certificate from certbot (section 6, "First start"). Cloudflare checks it in mode "Full (strict)", and phones and the API check it on lk
+- **Renewal:** run daily from cron in `/app`; it does nothing until the certificate is near its end:
+  `docker compose run --rm certbot renew --webroot -w /var/www/certbot && docker compose exec -T nginx nginx -s reload && docker compose exec -T nginx-internal nginx -s reload`
+- **"Always Use HTTPS" in Cloudflare:** keep it off. nginx already redirects, and certbot needs port 80
 - TLS minimum version: 1.2
 - HSTS: Strict-Transport-Security: max-age=31536000; includeSubDomains
 
 ### Cloudflare Settings
 
 - **Security:** Bot Fight Mode ON, DDoS protection (automatic)
-- **Performance:** Caching for static assets only; API is "Bypass" cache
+- **Performance:** Caching for static assets only; API and files are "Bypass" cache, so a deleted file cannot be served from Cloudflare
 - **WebSocket:** Enabled (required for our real-time features)
 - **Firewall Rules:** Block countries/IPs as needed based on traffic analysis
 
@@ -928,32 +1165,27 @@ verification limits. The phase descriptions below describe the deployment plan.
 ### Phase 1: Simple Pipeline (GitHub Actions)
 
 ```yaml
-# .github/workflows/deploy.yml
+# .github/workflows/release-image.yml (example, not in the repository yet)
 on:
   push:
     branches: [main]
 
 jobs:
-  deploy:
+  image:
     runs-on: ubuntu-latest
     steps:
-      - name: Build Go backend
+      - uses: actions/checkout@v4
+      # Sign in to the chosen registry here.
+      - name: Build and push the API image
         run: |
-          go build -o halaqaty-api ./backend/cmd/api
-          
-      - name: Build Docker image
-        run: |
-          docker build -t halaqaty/api:${{ github.sha }} .
-          docker tag halaqaty/api:${{ github.sha }} halaqaty/api:latest
-          
-      - name: Push to registry
-        run: docker push halaqaty/api:latest
-        
-      - name: Deploy to server
-        run: |
-          ssh deploy@${{ secrets.SERVER_IP }} \
-            "cd /app && docker-compose pull && docker-compose up -d"
+          docker build -f docker/api.Dockerfile -t halaqaty/api:${{ github.sha }} .
+          docker push halaqaty/api:${{ github.sha }}
 ```
+
+It does not deploy. A push to `main` must not restart the API by itself: the
+old backend has to stop before the migrations run, so every release follows the
+rollout runbook below. Until this workflow and a registry exist, build the image
+on the server.
 
 ### Phase 2+: GitOps with ArgoCD
 
@@ -968,7 +1200,7 @@ jobs:
 
 Stop the old backend, migrate, start the new one. There is no rollback: fix
 forward with a new release. Every step runs on the server, from the release
-commit. The first real rollout (F-001 account closure, PR 35) brings
+commit in `/app/src`. The first real rollout (F-001 account closure, PR 35) brings
 migrations 000025–000030; the release-decisions work (F-001 T150) adds
 000035 (nullable `profiles.birth_year`, ADR-040). Release the app that sends
 `birth_date` with that backend, or new sign-ups fail their first completion
@@ -991,7 +1223,7 @@ but this runbook.
    sign-in fails. `FIREBASE_PROJECT_ID` wins over the project in the
    credentials file, so the SDK does not notice a mismatch. Before starting:
    - These three must be the same project ID:
-     `FIREBASE_PROJECT_ID`; `grep -o '"project_id": *"[^"]*"' "$GOOGLE_APPLICATION_CREDENTIALS"`;
+     `FIREBASE_PROJECT_ID`; `grep -o '"project_id": *"[^"]*"' /app/firebase-service-account.json`;
      `projectId` in the release app's `mobile/lib/firebase_options.dart`.
    - That project must hold a known identity. Take one UID:
      `SELECT firebase_uid FROM users WHERE deleted_at IS NULL AND firebase_uid IS NOT NULL ORDER BY created_at LIMIT 1`,
@@ -1009,12 +1241,14 @@ but this runbook.
      value keeps erasure off. Keep the manual check above too: the backend
      check only protects erasure, not sign-in.
 3. **Take a backup** with `/app/backup.sh` (section 8).
-4. **Stop the old backend on every server:** `docker compose stop nginx api`.
-5. **Migrate:**
-   `migrate -path backend/migrations -database "$DATABASE_URL" up`, then
-   `migrate ... version` must print the newest number (36 for this release). Each
-   file runs in one transaction. If 000030 stops on its 5-second lock timeout,
-   the version shows `29 (dirty)`: run `migrate ... force 29` and run `up`
+4. **Build, then stop the old backend on every server:** check out the release
+   commit in `/app/src`, set `API_TAG` in `.env` to it, and run
+   `docker compose build api` (or `docker compose pull api` from a registry).
+   Then `docker compose stop nginx api`.
+5. **Migrate:** `docker compose run --rm migrate up`. Then
+   `docker compose run --rm migrate version` must print the newest number in
+   `src/backend/migrations` (42 on 2026-12-23). Each file runs in one transaction. If 000030 stops on its 5-second lock timeout,
+   the version shows `29 (dirty)`: run `docker compose run --rm migrate force 29` and run `up`
    again. Then check the release data in the real database; it must print
    `240|6236`:
    ```sql
@@ -1029,14 +1263,14 @@ but this runbook.
    closed under the old rule are erased in this first run (section 7).
 7. **Replace every server** before opening. Old and new backends never run
    side by side.
-8. **Open:** `docker compose start nginx`. Sign in with your own account in
+8. **Open:** `docker compose up -d nginx`. Sign in with your own account in
    the release app. If sign-in is refused for everyone, suspect the Firebase
    project and stop the API at once (step 2).
 9. **Release the app** to the stores.
 
 **Fix forward only.** The down migration of 000030 refuses once any account was
 closed or a transfer exists. The refusal leaves the version at `29 (dirty)`
-with nothing changed: run `migrate ... force 30`. Do not restore the dump of
+with nothing changed: run `docker compose run --rm migrate force 30`. Do not restore the dump of
 step 3 to go back: it would undo closures and erasures made since. Fix the
 fault in a new release and roll it out with this runbook.
 

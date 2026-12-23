@@ -377,6 +377,40 @@ paths:
           $ref: '#/components/responses/TooManyRequests'
         '503':
           $ref: '#/components/responses/ServiceUnavailable'
+  /auth/me/terms:
+    put:
+      operationId: acceptTermsOfUse
+      tags: [Auth]
+      summary: Accept the current terms of use
+      description: >-
+        Records that the caller accepted the terms of use (no abuse, no
+        inappropriate content) and when (OQ-078, ADR-043). The app asks at
+        sign-up, before the profile form, and asks existing accounts once.
+        Only the current version is accepted; any other answers 422
+        ERR_TERMS_VERSION_UNKNOWN and stores nothing. Repeating the stored
+        version succeeds and keeps the first acceptance time. The terms text
+        lives in the app.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AcceptTermsRequest'
+      responses:
+        '204':
+          description: The current terms are recorded as accepted
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          description: ERR_TERMS_VERSION_UNKNOWN when version is not the current terms version. Nothing changed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
   /auth/me/deactivation:
     post:
       operationId: deactivateCurrentUser
@@ -4507,6 +4541,15 @@ components:
             UserProfile); the full date is not kept (ADR-040).
           example: '2001-04-17'
 
+    AcceptTermsRequest:
+      type: object
+      required: [version]
+      properties:
+        version:
+          type: string
+          maxLength: 20
+          description: The terms of use version the app showed.
+          example: "2026-12-23"
     UserProfile:
       type: object
       properties:
@@ -4552,6 +4595,15 @@ components:
             (test accounts, filled by a one-off data update); erased with the
             profile.
           example: 2001
+        terms_version:
+          type: string
+          nullable: true
+          description: >-
+            The version of the terms of use the person accepted (PUT
+            /auth/me/terms), or null before they accept any. The app shows its
+            terms until this equals the version it ships (OQ-078, ADR-043).
+            Returned to the account owner only; erased with the account.
+          example: "2026-12-23"
         created_at:
           type: string
           format: date-time

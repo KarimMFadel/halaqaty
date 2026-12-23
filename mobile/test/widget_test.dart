@@ -27,6 +27,7 @@ import 'package:halaqaty_mobile/features/circles/application/circle_discovery_co
 import 'package:halaqaty_mobile/features/circles/application/create_circle_controller.dart';
 import 'package:halaqaty_mobile/features/circles/data/circle_api_client.dart';
 import 'package:halaqaty_mobile/features/auth/presentation/auth_screens.dart';
+import 'package:halaqaty_mobile/features/auth/presentation/terms_of_use_screen.dart';
 import 'package:halaqaty_mobile/features/circles/presentation/circle_discovery_screen.dart';
 import 'package:halaqaty_mobile/features/circles/presentation/circle_join_screen.dart';
 import 'package:halaqaty_mobile/features/profile/application/profile_controller.dart';
@@ -115,6 +116,28 @@ class _TestAuthController extends StateNotifier<AuthState>
   int registerCalls = 0;
   String? lastPreferredLanguage;
 
+  int acceptTermsCalls = 0;
+  bool acceptTermsFails = false;
+
+  @override
+  Future<bool> acceptTerms() async {
+    acceptTermsCalls++;
+    final user = state.user;
+    if (acceptTermsFails || user == null) return false;
+    state = state.copyWith(
+      user: BackendUser(
+        termsVersion: currentTermsVersion,
+        id: user.id,
+        firebaseUid: user.firebaseUid,
+        displayName: user.displayName,
+        preferredLanguage: user.preferredLanguage,
+        birthYear: user.birthYear,
+        createdAt: user.createdAt,
+      ),
+    );
+    return true;
+  }
+
   @override
   void applySavedProfile({required String timezone, int? birthYear}) {}
 
@@ -123,6 +146,7 @@ class _TestAuthController extends StateNotifier<AuthState>
     final user = state.user!;
     state = state.copyWith(
       user: BackendUser(
+        termsVersion: currentTermsVersion,
         id: user.id,
         firebaseUid: user.firebaseUid,
         displayName: user.displayName,
@@ -1111,6 +1135,7 @@ void main() {
           status: AuthStatus.authenticated,
           sessionId: 'session-1',
           user: BackendUser(
+            termsVersion: currentTermsVersion,
             id: 'user-1',
             firebaseUid: 'firebase-1',
             displayName: 'كريم',
@@ -1666,6 +1691,7 @@ void main() {
         status: AuthStatus.authenticated,
         sessionId: 'session-1',
         user: BackendUser(
+          termsVersion: currentTermsVersion,
           id: 'user-1',
           firebaseUid: 'firebase-1',
           preferredLanguage: 'en',
@@ -2240,6 +2266,7 @@ void main() {
 
   group('profile completion gate (OQ-069, ADR-040)', () {
     BackendUser user({int? birthYear}) => BackendUser(
+          termsVersion: currentTermsVersion,
           id: 'user-1',
           firebaseUid: 'firebase-1',
           displayName: 'Ali',
@@ -2382,6 +2409,101 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byType(HomeScreen), findsOneWidget);
+    });
+  });
+
+  group('terms of use gate (OQ-078)', () {
+    BackendUser user({String? termsVersion, int? birthYear = 1990}) =>
+        BackendUser(
+          termsVersion: termsVersion,
+          id: 'user-1',
+          firebaseUid: 'firebase-1',
+          displayName: 'Ali',
+          preferredLanguage: 'ar',
+          birthYear: birthYear,
+          createdAt: DateTime.utc(2026),
+        );
+
+    Future<_TestAuthController> pumpWithoutTerms(WidgetTester tester,
+        {Locale locale = const Locale('ar'), int? birthYear = 1990}) async {
+      tester.view.physicalSize = const Size(800, 2400);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+      final auth = _TestAuthController(AuthState(
+        status: AuthStatus.authenticated,
+        sessionId: 'session-1',
+        user: user(birthYear: birthYear),
+      ));
+      await _pumpApp(tester, auth,
+          platformLocale: locale, firebaseToken: 'firebase-token');
+      await tester.pumpAndSettle();
+      return auth;
+    }
+
+    testWidgets('an account without the terms sees only the Arabic terms',
+        (tester) async {
+      await pumpWithoutTerms(tester);
+
+      final screen = find.byType(TermsOfUseScreen);
+      expect(screen, findsOneWidget);
+      expect(Directionality.of(tester.element(screen)), TextDirection.rtl);
+      expect(find.text('شروط الاستخدام'), findsOneWidget);
+      expect(find.text('أوافق على الشروط'), findsOneWidget);
+      expect(find.byKey(const Key('appNavigationBar')), findsNothing);
+      expect(find.byType(BackButton), findsNothing);
+
+      final router = GoRouter.of(tester.element(screen));
+      for (final location in ['/home', '/circles', '/chats', '/profile']) {
+        router.go(location);
+        await tester.pumpAndSettle();
+        expect(router.state.matchedLocation, termsOfUsePath, reason: location);
+      }
+    });
+
+    testWidgets('the terms read in English too', (tester) async {
+      await pumpWithoutTerms(tester, locale: const Locale('en'));
+
+      expect(find.text('Terms of use'), findsOneWidget);
+      expect(find.text('I agree'), findsOneWidget);
+      expect(find.textContaining('48 hours'), findsOneWidget);
+    });
+
+    testWidgets('agreeing opens home', (tester) async {
+      final auth = await pumpWithoutTerms(tester);
+
+      await tester.tap(find.byKey(const Key('termsAcceptButton')));
+      await tester.pumpAndSettle();
+
+      expect(auth.acceptTermsCalls, 1);
+      expect(find.byType(TermsOfUseScreen), findsNothing);
+      expect(find.byType(HomeScreen), findsOneWidget);
+    });
+
+    testWidgets('at sign-up the terms come before the profile form',
+        (tester) async {
+      await pumpWithoutTerms(tester, birthYear: null);
+      expect(find.byType(TermsOfUseScreen), findsOneWidget);
+      expect(find.byType(ProfileScreen), findsNothing);
+    });
+
+    testWidgets('a failed save keeps the terms and says so', (tester) async {
+      final auth = await pumpWithoutTerms(tester);
+      auth.acceptTermsFails = true;
+
+      await tester.tap(find.byKey(const Key('termsAcceptButton')));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(TermsOfUseScreen), findsOneWidget);
+      expect(find.text('تعذر حفظ موافقتك، حاول مرة أخرى'), findsOneWidget);
+    });
+
+    testWidgets('the terms screen still signs out', (tester) async {
+      await pumpWithoutTerms(tester);
+
+      await tester.tap(find.byKey(const Key('termsSignOutButton')));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('openLogin')), findsOneWidget);
     });
   });
 }

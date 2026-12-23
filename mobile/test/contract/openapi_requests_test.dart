@@ -124,6 +124,10 @@ _Requests _accountRequests(RecordingDio dio) {
     () => auth.unregisterFcmToken(
         firebaseIdToken: _token, sessionId: _session, token: 'fcm'),
     () => auth.getMe(firebaseIdToken: _token, sessionId: _session),
+    () => auth.acceptTerms(
+        firebaseIdToken: _token,
+        sessionId: _session,
+        version: currentTermsVersion),
     () => profile.getMe(firebaseIdToken: _token, sessionId: _session),
     () => profile.updateMe(
         firebaseIdToken: _token,

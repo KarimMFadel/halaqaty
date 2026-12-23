@@ -75,6 +75,8 @@ var rqcMigrations = []string{
 	"000038_circle_join_requests.up.sql",
 	"000039_chat_reports_and_blocks.up.sql",
 	"000040_circle_takeover_notices.up.sql",
+	"000041_keep_reports_after_reporter_erasure.up.sql",
+	"000042_terms_acceptance.up.sql",
 }
 
 type rqcEnv struct {

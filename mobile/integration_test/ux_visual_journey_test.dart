@@ -101,6 +101,9 @@ class _VisualProfileController extends StateNotifier<ProfileState>
 class _VisualAuthController extends StateNotifier<AuthState>
     implements AuthController {
   @override
+  Future<bool> acceptTerms() async => true;
+
+  @override
   void applySavedProfile({required String timezone, int? birthYear}) {}
 
   @override
@@ -117,6 +120,7 @@ class _VisualAuthController extends StateNotifier<AuthState>
           status: AuthStatus.authenticated,
           sessionId: 'visual-session',
           user: BackendUser(
+            termsVersion: currentTermsVersion,
             id: 'visual-user',
             firebaseUid: 'visual-firebase',
             displayName: 'كريم',

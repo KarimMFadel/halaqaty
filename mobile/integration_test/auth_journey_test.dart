@@ -11,6 +11,9 @@ import '../test/helpers/halaqaty_test_app.dart';
 class _IntegrationAuthNotifier extends StateNotifier<AuthState>
     implements AuthController {
   @override
+  Future<bool> acceptTerms() async => true;
+
+  @override
   void applySavedProfile({required String timezone, int? birthYear}) {}
 
   @override

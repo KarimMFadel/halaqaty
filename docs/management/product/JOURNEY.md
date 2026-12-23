@@ -69,7 +69,7 @@ Cross-Cutting: Offline Behavior
 **Actor:** New user (teacher or student)  
 **Entry:** "Get Started" → "Create Account"
 
-1. Fills: full name, email, password (8+ chars, 1 uppercase, 1 digit), and date of birth (OQ-069; approved 2026-12-22; checked to the day, only the year is kept). In the app today, registration takes the display name, email, password and language; full name, country and date of birth are asked right after sign-up, before anything else, on the profile completion screen, whose first save completes sign-up (F-001 T150, ADR-040). Until it is saved the app opens nothing else (only closing the account and signing out stay available) and the server refuses creating, joining or accepting a place in any circle.
+1. Fills: full name, email, password (8+ chars, 1 uppercase, 1 digit), and date of birth (OQ-069; approved 2026-12-22; checked to the day, only the year is kept). In the app today, registration takes the display name, email, password and language; full name, country and date of birth are asked right after sign-up, before anything else, on the profile completion screen, whose first save completes sign-up (F-001 T150, ADR-040). Before that form the person accepts short terms of use (no abuse, no inappropriate content; Arabic and English); accounts made before the terms are asked once (OQ-078, ADR-043). Until it is saved the app opens nothing else (only closing the account and signing out stay available) and the server refuses creating, joining or accepting a place in any circle.
 2. Taps **"Create Account"**.
 3. **System:** Creates Firebase account → calls `POST /api/v1/auth/register` with the verified Firebase token and display name → creates the user without a role.
 4. Navigate to T-03 (Email Verification). In the app today, the next screen is the profile completion screen; saving it opens Home.
@@ -433,7 +433,7 @@ Cross-Cutting: Offline Behavior
 
 ### S-01 — App Install & Join Circle
 
-1. Download app → register (T-02; email or Google/Apple) → complete the profile with the date of birth, before anything else.
+1. Download app → register (T-02; email or Google/Apple) → accept the terms of use (OQ-078) → complete the profile with the date of birth, before anything else.
 2. Tap invite link, enter circle code manually, or accept a named invitation in My Invitations.
 3. Land on Circle view: upcoming sessions, member list.
 

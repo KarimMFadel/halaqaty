@@ -191,6 +191,7 @@ void main() {
                 status: AuthStatus.authenticated,
                 sessionId: 'session',
                 user: BackendUser(
+                  termsVersion: currentTermsVersion,
                   id: 'me',
                   firebaseUid: 'firebase-me',
                   preferredLanguage: 'en',
@@ -232,6 +233,7 @@ void main() {
                 status: AuthStatus.authenticated,
                 sessionId: 'session',
                 user: BackendUser(
+                  termsVersion: currentTermsVersion,
                   id: 'me',
                   firebaseUid: 'firebase-me',
                   preferredLanguage: 'en',

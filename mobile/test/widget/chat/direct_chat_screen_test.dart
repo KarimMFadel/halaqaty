@@ -30,6 +30,7 @@ void main() {
                   status: AuthStatus.authenticated,
                   sessionId: 'session',
                   user: BackendUser(
+                    termsVersion: currentTermsVersion,
                     id: 'user',
                     firebaseUid: 'firebase-user',
                     preferredLanguage: 'en',
@@ -102,6 +103,7 @@ void main() {
                   status: AuthStatus.authenticated,
                   sessionId: 'session',
                   user: BackendUser(
+                    termsVersion: currentTermsVersion,
                     id: 'user',
                     firebaseUid: 'firebase-user',
                     preferredLanguage: 'en',
@@ -154,6 +156,7 @@ void main() {
                   status: AuthStatus.authenticated,
                   sessionId: 'session',
                   user: BackendUser(
+                    termsVersion: currentTermsVersion,
                     id: 'user',
                     firebaseUid: 'firebase-user',
                     preferredLanguage: 'en',
@@ -288,6 +291,7 @@ void main() {
                   status: AuthStatus.authenticated,
                   sessionId: 'session',
                   user: BackendUser(
+                    termsVersion: currentTermsVersion,
                     id: 'user',
                     firebaseUid: 'firebase-user',
                     preferredLanguage: 'en',
@@ -327,6 +331,7 @@ void main() {
                   status: AuthStatus.authenticated,
                   sessionId: 'session',
                   user: BackendUser(
+                    termsVersion: currentTermsVersion,
                     id: 'user',
                     firebaseUid: 'firebase-user',
                     preferredLanguage: 'en',
@@ -363,6 +368,7 @@ void main() {
                   status: AuthStatus.authenticated,
                   sessionId: 'session',
                   user: BackendUser(
+                    termsVersion: currentTermsVersion,
                     id: 'user',
                     firebaseUid: 'firebase-user',
                     preferredLanguage: 'en',

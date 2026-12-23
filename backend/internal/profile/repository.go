@@ -58,6 +58,7 @@ func (r *Repository) GetByUserID(ctx context.Context, userID string) (Record, er
 		&profile.PreferredLanguage,
 		&profile.Timezone,
 		&profile.BirthYear,
+		&profile.TermsVersion,
 		&profile.CreatedAt,
 		&completedAt,
 	)
@@ -123,4 +124,25 @@ func derefOrNil(value *string) any {
 		return nil
 	}
 	return *value
+}
+
+// AcceptTerms stores version as the accepted terms of an open account. It
+// reports whether anything changed, and auth.ErrUserNotFound for a closed or
+// unknown account.
+func (r *Repository) AcceptTerms(ctx context.Context, userID, version string) (bool, error) {
+	tag, err := r.pool.Exec(ctx, acceptTermsQuery, userID, version)
+	if err != nil {
+		return false, fmt.Errorf("accept terms: %w", err)
+	}
+	if tag.RowsAffected() == 1 {
+		return true, nil
+	}
+	var open bool
+	if err := r.pool.QueryRow(ctx, openUserExistsQuery, userID).Scan(&open); err != nil {
+		return false, fmt.Errorf("accept terms: %w", err)
+	}
+	if !open {
+		return false, auth.ErrUserNotFound
+	}
+	return false, nil
 }

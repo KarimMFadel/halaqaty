@@ -391,6 +391,7 @@ void main() {
 }
 
 final _owner = BackendUser(
+  termsVersion: currentTermsVersion,
   id: ownerId,
   firebaseUid: 'firebase-owner',
   preferredLanguage: 'ar',

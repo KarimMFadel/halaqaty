@@ -32,6 +32,9 @@ class _TestAuthController extends StateNotifier<AuthState>
   _TestAuthController(super.initialState);
 
   @override
+  Future<bool> acceptTerms() async => true;
+
+  @override
   void applySavedProfile({required String timezone, int? birthYear}) {}
 
   @override

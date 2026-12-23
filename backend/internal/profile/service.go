@@ -76,6 +76,7 @@ func (e *ValidationError) Error() string {
 // Service groups profile use cases.
 type Service struct {
 	store Store
+	terms TermsStore
 	audit auth.AuditLogger
 	nowFn func() time.Time
 }

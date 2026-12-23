@@ -53,7 +53,7 @@ func newErasureFixture(t *testing.T) (f *closureFixture, neighbor string) {
 			VALUES ($1::uuid, 'grade_posted', 'erasure-' || $1, 'session', $2::uuid, $3, $3, NOW())`, record.student, session, record.mark)
 		f.Exec(`INSERT INTO notification_preferences (user_id, notification_type, enabled) VALUES ($1::uuid, 'grade_posted', FALSE)`, record.student)
 	}
-	f.Exec(`UPDATE users SET email = $2 || '@example.com', firebase_uid = 'uid-' || $2 WHERE id = $1::uuid`, f.student, personalMark)
+	f.Exec(`UPDATE users SET email = $2 || '@example.com', firebase_uid = 'uid-' || $2, terms_version = $2, terms_accepted_at = NOW() WHERE id = $1::uuid`, f.student, personalMark)
 	f.Exec(`UPDATE profiles SET display_name = $2, full_name = $2, country = $2, phone = $2, bio = $2, avatar_url = $2, timezone = $2,
 		preferred_language = 'en', completed_at = NOW(), birth_year = 1990 WHERE user_id = $1::uuid`, f.student, personalMark)
 	// A report the person made stays for staff without their ID or note (OQ-077).
@@ -135,7 +135,7 @@ func TestEraseAccount_LeavesNoTextAboutThePerson(t *testing.T) {
 		"memorization_progress.notes", "messages.content", "messages.search_vector", "notifications.body", "notifications.title",
 		"profiles.avatar_url", "profiles.bio", "profiles.country", "profiles.display_name", "profiles.full_name", "profiles.phone", "profiles.timezone",
 		"recitation_grade_changes.new_notes", "recitation_grade_changes.previous_notes", "recitation_queue_entries.teacher_notes",
-		"users.email", "users.firebase_uid",
+		"users.email", "users.firebase_uid", "users.terms_version",
 	}
 	var planned []string
 	for table, rule := range erasureInventory {
@@ -149,7 +149,7 @@ func TestEraseAccount_LeavesNoTextAboutThePerson(t *testing.T) {
 		}
 	}
 	notText := []string{"profiles.completed_at", "profiles.preferred_language", "profiles.birth_year", "messages.is_pinned", "messages.pinned_at",
-		"chat_uploads.state", "circle_invitations.state", "circle_ownership_transfers.state", "chat_reports.reporter_user_id"}
+		"chat_uploads.state", "circle_invitations.state", "circle_ownership_transfers.state", "chat_reports.reporter_user_id", "users.terms_accepted_at"}
 	for _, column := range planned {
 		if !slices.Contains(seeded, column) && !slices.Contains(notText, column) {
 			t.Errorf("the fixture does not fill %s", column)
@@ -189,7 +189,7 @@ func TestEraseAccount_LeavesNoTextAboutThePerson(t *testing.T) {
 			if got := f.mentions(t, othersMark); !slices.Equal(got, aboutOthers) {
 				t.Errorf("columns about others = %v, want %v", got, aboutOthers)
 			}
-			if !f.holds(t, `erased_at IS NOT NULL AND deleted_at IS NOT NULL AND email IS NULL`, f.student) {
+			if !f.holds(t, `erased_at IS NOT NULL AND deleted_at IS NOT NULL AND email IS NULL AND terms_accepted_at IS NULL`, f.student) {
 				t.Error("the account is not marked as erased")
 			}
 			for query, want := range map[string]int{

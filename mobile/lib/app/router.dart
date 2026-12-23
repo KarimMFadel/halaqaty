@@ -8,6 +8,7 @@ import 'package:halaqaty_mobile/features/attendance/presentation/excuse_routes.d
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 import 'package:halaqaty_mobile/features/auth/presentation/account_return_screen.dart';
 import 'package:halaqaty_mobile/features/auth/presentation/auth_screens.dart';
+import 'package:halaqaty_mobile/features/auth/presentation/terms_of_use_screen.dart';
 import 'package:halaqaty_mobile/features/circles/presentation/circle_detail_screen.dart';
 import 'package:halaqaty_mobile/features/circles/presentation/circle_discovery_screen.dart';
 import 'package:halaqaty_mobile/features/circles/presentation/circle_invitation_inbox_screen.dart';
@@ -34,11 +35,14 @@ final _homeNavigatorKey =
 /// sign-in reached an account waiting for erasure, and every location leads
 /// to the restore screen. While [needsProfileCompletion], a signed-in person
 /// has not given the date of birth yet: every location leads to the profile
-/// completion screen, except closing the account (OQ-069, ADR-040).
+/// completion screen, except closing the account (OQ-069, ADR-040). Before
+/// that, while [needsTermsAcceptance], every location leads to the terms of
+/// use, except closing the account (OQ-078).
 GoRouter buildHalaqatyRouter(
   AuthStatus status, {
   bool Function()? isAccountClosed,
   bool isReturning = false,
+  bool needsTermsAcceptance = false,
   bool needsProfileCompletion = false,
 }) {
   return GoRouter(
@@ -60,6 +64,11 @@ GoRouter buildHalaqatyRouter(
                   location == '/register'
               ? null
               : '/welcome';
+        case AuthStatus.authenticated when needsTermsAcceptance:
+          return location == termsOfUsePath ||
+                  location.startsWith(accountClosurePath)
+              ? null
+              : termsOfUsePath;
         case AuthStatus.authenticated when needsProfileCompletion:
           return location == profileCompletionPath ||
                   location.startsWith(accountClosurePath)
@@ -71,6 +80,7 @@ GoRouter buildHalaqatyRouter(
                   location == '/login' ||
                   location == '/register' ||
                   location == accountClosedPath ||
+                  location == termsOfUsePath ||
                   location == profileCompletionPath
               ? '/home'
               : null;
@@ -100,6 +110,10 @@ GoRouter buildHalaqatyRouter(
       GoRoute(
         path: accountClosedPath,
         builder: (context, state) => const AccountClosedScreen(),
+      ),
+      GoRoute(
+        path: termsOfUsePath,
+        builder: (context, state) => const TermsOfUseScreen(),
       ),
       GoRoute(
         path: profileCompletionPath,

@@ -115,6 +115,7 @@ SELECT
     COALESCE(p.preferred_language, 'ar') AS preferred_language,
     COALESCE(p.timezone, 'UTC') AS timezone,
     p.birth_year,
+    u.terms_version,
     u.created_at
 FROM users u
 LEFT JOIN profiles p ON p.user_id = u.id

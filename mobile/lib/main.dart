@@ -57,6 +57,7 @@ class _MyAppState extends ConsumerState<MyApp> {
   AuthStatus? _routerStatus;
   bool _routerReturning = false;
   bool _routerNeedsProfile = false;
+  bool _routerNeedsTerms = false;
   final _messengerKey = GlobalKey<ScaffoldMessengerState>();
 
   @override
@@ -190,6 +191,10 @@ class _MyAppState extends ConsumerState<MyApp> {
     // opens; completing it rebuilds the router onto home (ADR-040).
     final needsProfile = ref
         .watch(authControllerProvider.select((s) => s.needsProfileCompletion));
+    // The terms of use come first, at sign-up and once for older accounts
+    // (OQ-078).
+    final needsTerms =
+        ref.watch(authControllerProvider.select((s) => s.needsTermsAcceptance));
     final locale = ref.watch(appLocaleControllerProvider);
     final isArabic = locale.languageCode == 'ar';
     ref.listen<AuthState>(authControllerProvider, (previous, next) {
@@ -283,14 +288,17 @@ class _MyAppState extends ConsumerState<MyApp> {
     if (_router == null ||
         _routerStatus != authStatus ||
         _routerReturning != isReturning ||
-        _routerNeedsProfile != needsProfile) {
+        _routerNeedsProfile != needsProfile ||
+        _routerNeedsTerms != needsTerms) {
       _routerStatus = authStatus;
       _routerReturning = isReturning;
       _routerNeedsProfile = needsProfile;
+      _routerNeedsTerms = needsTerms;
       _router = buildHalaqatyRouter(
         authStatus,
         isAccountClosed: () => ref.read(closedAccountProvider) != null,
         isReturning: isReturning,
+        needsTermsAcceptance: needsTerms,
         needsProfileCompletion: needsProfile,
       );
     }

@@ -109,6 +109,7 @@ func (r *SessionRepository) GetUserProfileByUserID(ctx context.Context, userID s
 		&profile.PreferredLanguage,
 		&profile.Timezone,
 		&profile.BirthYear,
+		&profile.TermsVersion,
 		&profile.CreatedAt,
 	)
 	if err != nil {

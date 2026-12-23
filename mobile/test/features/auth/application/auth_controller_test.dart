@@ -219,6 +219,7 @@ class _FakeAuthApiClient implements AuthApiClient {
     await getMeBarrier?.future;
     if (getMeError case final error?) throw error;
     return BackendUser(
+        termsVersion: currentTermsVersion,
         id: 'restored-user',
         firebaseUid: 'restored-uid',
         preferredLanguage: 'ar',
@@ -250,12 +251,28 @@ class _FakeAuthApiClient implements AuthApiClient {
     return _session();
   }
 
+  /// The terms version new sessions report; null for an account made
+  /// before the terms (OQ-078).
+  String? sessionTermsVersion = currentTermsVersion;
+  DioException? acceptTermsError;
+
+  @override
+  Future<void> acceptTerms({
+    required String firebaseIdToken,
+    required String sessionId,
+    required String version,
+  }) async {
+    log.add('acceptTerms:$sessionId:$version');
+    if (acceptTermsError case final error?) throw error;
+  }
+
   BackendSessionResponse _session() {
     sessionCounter++;
     return BackendSessionResponse(
       sessionId: 'session-$sessionCounter',
       expiresAt: DateTime(2030),
       user: BackendUser(
+        termsVersion: sessionTermsVersion,
         id: 'user-$sessionCounter',
         firebaseUid: 'uid-$sessionCounter',
         preferredLanguage: 'ar',
@@ -371,6 +388,54 @@ DioException _backendError({int statusCode = 401}) => DioException(
     );
 
 void main() {
+  group('terms of use (OQ-078)', () {
+    test('an account without the current terms is held, and accepting opens it',
+        () async {
+      final harness = _Harness();
+      addTearDown(harness.dispose);
+      harness.api.sessionTermsVersion = null;
+      await harness.settle();
+      await harness.signIn();
+      expect(harness.controller.state.needsTermsAcceptance, isTrue);
+
+      expect(await harness.controller.acceptTerms(), isTrue);
+
+      expect(
+          harness.log, contains('acceptTerms:session-1:$currentTermsVersion'));
+      expect(harness.controller.state.user?.termsVersion, currentTermsVersion);
+      expect(harness.controller.state.needsTermsAcceptance, isFalse);
+    });
+
+    test('a failed acceptance changes nothing', () async {
+      final harness = _Harness();
+      addTearDown(harness.dispose);
+      harness.api
+        ..sessionTermsVersion = '2020-01-01'
+        ..acceptTermsError = _backendError(statusCode: 422);
+      await harness.settle();
+      await harness.signIn();
+
+      expect(await harness.controller.acceptTerms(), isFalse);
+
+      expect(harness.controller.state.user?.termsVersion, '2020-01-01');
+      expect(harness.controller.state.needsTermsAcceptance, isTrue);
+    });
+
+    test('the server field is read, and an older version needs acceptance', () {
+      BackendUser parse(Object? version) => BackendUser.fromJson({
+            'id': 'u',
+            'firebase_uid': 'f',
+            'preferred_language': 'ar',
+            'created_at': '2026-12-23T00:00:00Z',
+            if (version != null) 'terms_version': version,
+          });
+      expect(parse(null).needsTermsAcceptance, isTrue);
+      expect(parse('2020-01-01').needsTermsAcceptance, isTrue);
+      expect(parse(currentTermsVersion).termsVersion, currentTermsVersion);
+      expect(parse(currentTermsVersion).needsTermsAcceptance, isFalse);
+    });
+  });
+
   group('account return', () {
     final eraseAfter = DateTime.utc(2027, 1, 19, 9, 30);
 

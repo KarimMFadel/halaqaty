@@ -34,8 +34,8 @@ final leaveLiveRoomProvider =
 });
 
 /// Ties live audio to the room being on screen (XF-005): going back or losing
-/// the screen leaves the session, and covering the room or sending the app to the
-/// background closes the microphone.
+/// the screen leaves the session, and covering the room closes the microphone.
+/// Locking the phone or changing app does not (FR-017a).
 class SessionRoomPresence extends ConsumerStatefulWidget {
   const SessionRoomPresence({
     super.key,
@@ -78,7 +78,13 @@ class _SessionRoomPresenceState extends ConsumerState<SessionRoomPresence> {
     // Not onInactive: a permission prompt or the notification shade only makes
     // the app inactive, with the room still on screen.
     _lifecycle = AppLifecycleListener(
-        onHide: () => closeMicrophoneForCover(context, widget.controller));
+        onShow: widget.controller.appShown,
+        onHide: () {
+          // FR-017a: an open microphone stays open while the phone is locked,
+          // unless the phone would cut it off without saying so.
+          if (widget.controller.keepsMicrophoneWhenHidden) return;
+          closeMicrophoneForCover(context, widget.controller);
+        });
     // A voice message in this room's chat closes the microphone first and
     // keeps it shut until it ends (FR-017).
     _voice = ref.read(voiceGateProvider)..addListener(_followVoice);

@@ -286,8 +286,31 @@ void main() {
       expect(find.byKey(_closedSnackBar), findsOneWidget);
     });
 
-    testWidgets('sending the app to the background closes the microphone',
+    testWidgets('locking the phone keeps the microphone open (FR-017a)',
         (tester) async {
+      await room.enterWithMicrophoneOn(tester);
+      expect(room.service.shownMicrophoneOpen, isTrue);
+
+      for (final state in [
+        AppLifecycleState.inactive,
+        AppLifecycleState.hidden,
+        AppLifecycleState.paused,
+        AppLifecycleState.hidden,
+        AppLifecycleState.inactive,
+        AppLifecycleState.resumed,
+      ]) {
+        tester.binding.handleAppLifecycleStateChanged(state);
+      }
+      await tester.pumpAndSettle();
+
+      expect(room.media.microphoneCommands, [true]);
+      expect(room.media.isConnected, isTrue);
+      expect(find.byKey(_closedSnackBar), findsNothing);
+    });
+
+    testWidgets('a phone that cannot keep the microphone closes it when hidden',
+        (tester) async {
+      room.service.keepsMicrophone = false;
       await room.enter(tester);
       await tester.tap(find.byKey(_microphone));
       await tester.pumpAndSettle();
@@ -599,6 +622,7 @@ Future<void> _openMenu(WidgetTester tester, String userId) async {
 
 /// A joined room pushed over a first page, like the app does.
 class _Room {
+  final service = FakeLiveRoomService();
   final media = FakeMicrophoneMedia();
   final permission = FakeMicrophonePermission();
   final voice = VoiceGate();
@@ -637,6 +661,7 @@ class _Room {
                 media: media,
                 permission: permission,
                 realtime: realtime,
+                service: service,
                 isModerator: isModerator)),
         groupChatControllerProvider('circle-1').overrideWith((_) =>
             GroupChatController(

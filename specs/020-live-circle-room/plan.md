@@ -132,7 +132,7 @@ branch edits `main.dart`, `router.dart`, the notification, retirement, and calen
 
 | Risk | Answer |
 |---|---|
-| A call is not detected on some phones | Closing when the app is hidden stays. Real phones are tested before the feature is called done (SC-006) |
+| A call is not detected on some phones | On Android, FR-017a replaced closing when the app is hidden (`research.md` section 11). Real phones are tested before the feature is called done (SC-006) |
 | Playing a voice message changes the phone's audio mode and the circle goes silent | A throwaway trial on Android comes before step 5 (T040). If it fails, voice messages wait until the person leaves, and Karim decides |
 | Splitting the chat breaks the normal chat screen | Its existing tests must pass unchanged |
 | 200% text on a small phone leaves little space | The header may shrink to one line while chat is open; pictures at 320 dp decide |

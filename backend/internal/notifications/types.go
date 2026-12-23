@@ -33,6 +33,14 @@ const (
 	EventCircleJoinRequested EventType = "circle_join_requested"
 	// EventCircleJoinResolved tells the person who asked that staff answered.
 	EventCircleJoinResolved EventType = "circle_join_resolved"
+
+	// EventCircleTakeoverAvailable tells a circle's current teachers and
+	// supervisors that restore step 4 archived it and that they may take it
+	// over once its owner is erased (F-001 T149, OQ-071).
+	EventCircleTakeoverAvailable EventType = "circle_takeover_available"
+	// EventCircleReopened tells every current member that someone took the
+	// circle over and reopened it.
+	EventCircleReopened EventType = "circle_reopened"
 )
 
 // SourceRefType identifies the source feature's authorized detail resource.
@@ -156,6 +164,8 @@ var eventPreferences = [...]EventPreference{
 	{Type: EventOwnershipTransferDecided, DefaultEnabled: true},
 	{Type: EventCircleJoinRequested, Configurable: true, DefaultEnabled: true},
 	{Type: EventCircleJoinResolved, DefaultEnabled: true},
+	{Type: EventCircleTakeoverAvailable, DefaultEnabled: true},
+	{Type: EventCircleReopened, DefaultEnabled: true},
 }
 
 // EventPreferences returns the active event catalog in matrix order.

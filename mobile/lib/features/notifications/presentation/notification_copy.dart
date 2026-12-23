@@ -82,6 +82,14 @@ const _arabicByType = {
     'رد على طلب الانضمام',
     'افتح التطبيق لمعرفة التفاصيل.'
   ),
+  'circle_takeover_available': (
+    'حلقة تحتاج من يتولّاها',
+    'أُرشفت حلقة تعلّم أو تشرف فيها. بعد حذف حساب صاحبها يمكنك أن تتولّاها وتعيد فتحها.'
+  ),
+  'circle_reopened': (
+    'فُتحت الحلقة من جديد',
+    'تولّى أحد معلمي الحلقة أو مشرفيها مسؤوليتها، وعادت مفتوحة.'
+  ),
 };
 
 const _englishByType = {
@@ -146,6 +154,14 @@ const _englishByType = {
   'circle_join_resolved': (
     'Answer to your join request',
     'Open the app for details.'
+  ),
+  'circle_takeover_available': (
+    'A circle needs someone in charge',
+    "A circle you teach or supervise in was archived. Once its owner's account is removed, you can take it over and reopen it."
+  ),
+  'circle_reopened': (
+    'Circle open again',
+    'One of its teachers or supervisors took the circle over, and it is open again.'
   ),
 };
 

@@ -26,6 +26,7 @@ func newRestoreFixture(t *testing.T) *restoreFixture {
 	t.Helper()
 	f := &restoreFixture{closureFixture: newClosureFixture(t)}
 	f.repo.EnableStaffClosure(notifications.ProjectAccountClosureNotice)
+	f.repo.EnableCircleTakeoverNotices(notifications.ProjectCircleTakeoverAvailable)
 	f.supervisor = f.User("Sara")
 	f.Join(f.circle, f.supervisor, "supervisor")
 	f.Exec(`INSERT INTO user_sessions (session_id, user_id, last_activity_at) VALUES (gen_random_uuid(), $1::uuid, NOW())`, f.teacher)
@@ -78,6 +79,8 @@ func TestReapplyErasedList_RestoresDatesAndArchivesOwnedCircles(t *testing.T) {
 		"signed out":                `SELECT (count(*) = 0)::text FROM user_sessions WHERE user_id = '` + f.teacher + `'`,
 		"student notified":          `SELECT (count(*) = 1)::text FROM notifications WHERE user_id = '` + f.student + `' AND type = 'circle_archived'`,
 		"owner not notified":        `SELECT (count(*) = 0)::text FROM notifications WHERE user_id = '` + f.teacher + `'`,
+		"supervisor may take over":  `SELECT (count(*) = 1)::text FROM notifications WHERE user_id = '` + f.supervisor + `' AND type = 'circle_takeover_available'`,
+		"student not offered":       `SELECT (count(*) = 0)::text FROM notifications WHERE user_id = '` + f.student + `' AND type = 'circle_takeover_available'`,
 		"supervisor keeps the role": `SELECT (role = 'supervisor')::text FROM circle_members WHERE user_id = '` + f.supervisor + `'`,
 	} {
 		if got := f.text(t, sql); got != "true" {
@@ -109,16 +112,19 @@ func TestReapplyErasedList_IsRepeatableAndLeavesErasedAccounts(t *testing.T) {
 	if got := f.text(t, `SELECT count(*)::text FROM notifications WHERE user_id = $1::uuid`, f.student); got != "1" {
 		t.Fatalf("student notices after two runs = %s, want 1", got)
 	}
+	if got := f.text(t, `SELECT count(*)::text FROM notifications WHERE user_id = $1::uuid AND type = 'circle_takeover_available'`, f.supervisor); got != "1" {
+		t.Fatalf("supervisor takeover notices after two runs = %s, want 1", got)
+	}
 	if after := f.text(t, `SELECT to_jsonb(u)::text FROM users u WHERE id = $1::uuid`, erased); after != before {
 		t.Fatalf("an erased account changed:\nbefore %s\nafter  %s", before, after)
 	}
 }
 
-// The step needs the archive notices; without them it changes nothing.
+// The step needs both notices; without them it changes nothing.
 func TestReapplyErasedList_RefusesWithoutArchiveNotices(t *testing.T) {
 	f := newClosureFixture(t)
 	_, err := f.repo.ReapplyErasedList(context.Background(), []auth.ErasedListEntry{{UserID: f.teacher, EraseAfter: time.Now()}})
-	if err == nil || !strings.Contains(err.Error(), "archive notices") {
+	if err == nil || !strings.Contains(err.Error(), "notices are not configured") {
 		t.Fatalf("err = %v, want a refusal without archive notices", err)
 	}
 	if got := f.text(t, `SELECT (deleted_at IS NULL)::text FROM users WHERE id = $1::uuid`, f.teacher); got != "true" {

@@ -83,16 +83,23 @@ func parseErasedListTime(value string) (time.Time, error) {
 	return time.Time{}, fmt.Errorf("the erasure date %q is not a date with a time zone", value)
 }
 
+// EnableCircleTakeoverNotices sets the notice that restore step 4 writes to the
+// current teachers and supervisors of each circle it archives (F-001 T149).
+func (r *SessionRepository) EnableCircleTakeoverNotices(notice ArchiveNoticeProjector) {
+	r.takeoverNotice = notice
+}
+
 // ReapplyErasedList is restore step 4 (DEPLOYMENT.md section 8). In one
 // transaction it marks every listed account for erasure again with its original
 // date, signs it out and cancels its waiting requests, makes the worker delete
 // again files that a file-store snapshot brought back, and archives the circles
-// a listed person still owns, with the archive notices (SP-003, SP-004). It
-// needs the archive notices (EnableStaffClosure). Running it again changes
-// nothing more.
+// a listed person still owns, with the archive notices to their members and the
+// takeover notice to their teachers and supervisors (SP-003, SP-004, T149). It
+// needs both notices (EnableStaffClosure, EnableCircleTakeoverNotices). Running
+// it again changes nothing more.
 func (r *SessionRepository) ReapplyErasedList(ctx context.Context, entries []ErasedListEntry) (ErasedListRestore, error) {
-	if r.archiveNotice == nil {
-		return ErasedListRestore{}, errors.New("re-apply the erased list: archive notices are not configured")
+	if r.archiveNotice == nil || r.takeoverNotice == nil {
+		return ErasedListRestore{}, errors.New("re-apply the erased list: archive and takeover notices are not configured")
 	}
 	tx, err := r.pool.BeginTx(ctx, pgx.TxOptions{})
 	if err != nil {
@@ -169,10 +176,33 @@ func (r *SessionRepository) archiveListedCircles(ctx context.Context, tx pgx.Tx,
 		if err := r.notifyCircleMembers(ctx, tx, circle.OwnerID.String(), []uuid.UUID{circle.CircleID}); err != nil {
 			return err
 		}
+		if err := r.offerCircleTakeover(ctx, tx, circle); err != nil {
+			return err
+		}
 	}
 	for _, query := range []string{archiveCirclesQuery, cancelArchivedCirclesJoinRequestsQuery, cancelCirclesOwnershipTransfersQuery} {
 		if _, err := tx.Exec(ctx, query, ids); err != nil {
 			return fmt.Errorf("archive owned circles of listed accounts: %w", err)
+		}
+	}
+	return nil
+}
+
+// offerCircleTakeover tells the circle's current teachers and supervisors, with
+// open accounts, that they may take it over (OQ-071, Karim 2026-12-23).
+func (r *SessionRepository) offerCircleTakeover(ctx context.Context, tx pgx.Tx, circle ArchivedCircle) error {
+	rows, err := tx.Query(ctx, circleTakeoverNoticeRecipientsQuery, circle.CircleID, circle.OwnerID)
+	if err != nil {
+		return fmt.Errorf("list staff to offer the circle: %w", err)
+	}
+	staff, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+	if err != nil {
+		return fmt.Errorf("read staff to offer the circle: %w", err)
+	}
+	now := time.Now().UTC()
+	for _, member := range staff {
+		if err := r.takeoverNotice(ctx, tx, member, circle.CircleID, now); err != nil {
+			return fmt.Errorf("create takeover notice: %w", err)
 		}
 	}
 	return nil

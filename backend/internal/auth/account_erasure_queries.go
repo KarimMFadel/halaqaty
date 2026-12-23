@@ -148,3 +148,13 @@ UPDATE circle_ownership_transfers
 SET state = 'cancelled', resolved_at = NOW()
 WHERE circle_id = ANY($1::uuid[]) AND state = 'pending'
 `
+
+// circleTakeoverNoticeRecipientsQuery lists the current teachers and
+// supervisors of a circle, with open accounts, other than its owner.
+const circleTakeoverNoticeRecipientsQuery = `
+SELECT cm.user_id
+FROM circle_members cm
+JOIN users u ON u.id = cm.user_id AND u.deleted_at IS NULL
+WHERE cm.circle_id = $1::uuid AND cm.user_id <> $2::uuid AND cm.role IN ('teacher', 'supervisor')
+ORDER BY cm.user_id
+`

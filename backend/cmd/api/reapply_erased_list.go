@@ -44,6 +44,7 @@ func runReapplyErasedList(logger *slog.Logger) int {
 	defer pool.Close()
 	repo := auth.NewSessionRepository(pool)
 	repo.EnableStaffClosure(notifications.ProjectAccountClosureNotice)
+	repo.EnableCircleTakeoverNotices(notifications.ProjectCircleTakeoverAvailable)
 	if err := reapplyErasedList(ctx, repo, os.Stdin, logging.NewAuditLogger(logger), os.Stdout); err != nil {
 		logger.Error("re-applying the erased list failed; nothing was changed", "error", err)
 		return 1

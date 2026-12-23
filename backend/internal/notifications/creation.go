@@ -26,6 +26,24 @@ func ProjectAccountClosureNotice(ctx context.Context, tx pgx.Tx, recipientID, ci
 	return nil
 }
 
+// ProjectCircleTakeoverAvailable tells one current teacher or supervisor, in the
+// caller's transaction, that restore step 4 archived their circle and that they
+// may take it over once its owner is erased (F-001 T149). Each archive is its
+// own event, so a circle archived again is announced again.
+func ProjectCircleTakeoverAvailable(ctx context.Context, tx pgx.Tx, recipientID, circleID uuid.UUID, now time.Time) error {
+	_, _, err := CreateInTx(ctx, tx, CreateInput{
+		RecipientID: recipientID, Type: EventCircleTakeoverAvailable,
+		SourceEventID: fmt.Sprintf("%s:%s:%d", EventCircleTakeoverAvailable, circleID, now.UnixNano()),
+		SourceRef:     SourceRef{Type: SourceCircle, ID: circleID},
+		Title:         "Circle archived", Body: "A circle you teach in was archived. Once its owner's account is removed, you can take it over and reopen it.",
+		CreatedAt: &now, PushExpiresAt: now.Add(30 * 24 * time.Hour),
+	})
+	if err != nil {
+		return fmt.Errorf("project circle takeover notice: %w", err)
+	}
+	return nil
+}
+
 // Create atomically stores one recipient history item and durable delivery intent.
 func (r *Repository) Create(ctx context.Context, input CreateInput) (uuid.UUID, bool, error) {
 	tx, err := r.pool.Begin(ctx)

@@ -8,6 +8,7 @@ import 'package:halaqaty_mobile/features/attendance/presentation/excuse_routes.d
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 import 'package:halaqaty_mobile/features/auth/presentation/account_return_screen.dart';
 import 'package:halaqaty_mobile/features/auth/presentation/auth_screens.dart';
+import 'package:halaqaty_mobile/features/circles/presentation/circle_detail_screen.dart';
 import 'package:halaqaty_mobile/features/circles/presentation/circle_discovery_screen.dart';
 import 'package:halaqaty_mobile/features/circles/presentation/circle_invitation_inbox_screen.dart';
 import 'package:halaqaty_mobile/features/circles/presentation/circle_join_requests_screen.dart';
@@ -120,6 +121,7 @@ GoRouter buildHalaqatyRouter(
       ),
       ownershipRequestRoute(),
       joinRequestsRoute(),
+      circleDetailRoute(),
       // A notification opens a recitation or an excuse over whatever is on
       // screen, so Back returns there.
       progressRoute(notificationProgressPath),

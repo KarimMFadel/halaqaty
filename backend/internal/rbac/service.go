@@ -1464,7 +1464,11 @@ func (s *Service) GetCircle(ctx context.Context, userID, circleID string) (Circl
 		return CircleResponse{}, ErrForbidden
 	}
 
-	return circleResponse(circle), nil
+	response := circleResponse(circle)
+	if response.CanTakeOver, err = s.canTakeOver(ctx, circle, userID); err != nil {
+		return CircleResponse{}, fmt.Errorf("get circle: %w", err)
+	}
+	return response, nil
 }
 
 // ListMembers returns the circle's member list to authorized members.

@@ -115,6 +115,7 @@ class CircleResponse {
     this.joinPolicy = joinPolicyOpen,
     required this.createdAt,
     this.isArchived = false,
+    this.canTakeOver = false,
   });
 
   final String id;
@@ -131,6 +132,10 @@ class CircleResponse {
   final DateTime createdAt;
   final bool isArchived;
 
+  /// The caller may take this archived circle over and reopen it: they are its
+  /// teacher or supervisor and its owner's account is erased (F-001 T149).
+  final bool canTakeOver;
+
   factory CircleResponse.fromJson(Map<String, dynamic> json) => CircleResponse(
         id: json['id'] as String,
         name: json['name'] as String,
@@ -146,6 +151,7 @@ class CircleResponse {
         joinPolicy: json['join_policy'] as String? ?? joinPolicyOpen,
         createdAt: DateTime.parse(json['created_at'] as String),
         isArchived: json['is_archived'] as bool? ?? false,
+        canTakeOver: json['can_take_over'] as bool? ?? false,
       );
 
   CircleSummary toSummary() => CircleSummary(
@@ -746,6 +752,19 @@ class CircleApiClient {
         '/circles/$circleId/leave',
         options: Options(headers: _authHeaders(firebaseIdToken, sessionId)),
       );
+
+  /// Takes over an archived circle whose owner is erased, and reopens it.
+  Future<CircleResponse> takeOverCircle({
+    required String firebaseIdToken,
+    required String sessionId,
+    required String circleId,
+  }) async {
+    final response = await _dio.post<Map<String, dynamic>>(
+      '/circles/$circleId/takeover',
+      options: Options(headers: _authHeaders(firebaseIdToken, sessionId)),
+    );
+    return CircleResponse.fromJson(response.data!);
+  }
 
   Future<void> archiveCircle({
     required String firebaseIdToken,

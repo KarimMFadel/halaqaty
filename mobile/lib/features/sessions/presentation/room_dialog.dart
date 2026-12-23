@@ -9,15 +9,19 @@ class SessionRoomMicrophone extends ConsumerWidget {
   const SessionRoomMicrophone({
     super.key,
     required this.sessionId,
-    required this.maxNoticeHeight,
+    this.maxNoticeHeight = 0,
     this.iconOnly = false,
-    this.saysHeard = true,
+    this.stacked = false,
+    this.showsNotice = true,
   });
 
   final String sessionId;
 
-  /// See [MicrophoneControl.saysHeard].
-  final bool saysHeard;
+  /// See [MicrophoneControl.stacked].
+  final bool stacked;
+
+  /// See [MicrophoneControl.showsNotice].
+  final bool showsNotice;
   final double maxNoticeHeight;
 
   /// See [MicrophoneControl.iconOnly].
@@ -39,10 +43,11 @@ class SessionRoomMicrophone extends ConsumerWidget {
       onClose: controller.closeMicrophone,
       onOpenSettings: controller.openMicrophoneSettings,
       iconOnly: iconOnly,
-      saysHeard: saysHeard,
-      highlighted: highlightMicrophone(
-          state.queueState?.queue, state.currentUserId,
-          isModerator: state.isModerator),
+      stacked: stacked,
+      showsNotice: showsNotice,
+      highlighted: state.status == SessionRoomStatus.connected &&
+          highlightMicrophone(state.queueState?.queue, state.currentUserId,
+              isModerator: state.isModerator),
     );
   }
 }
@@ -86,7 +91,6 @@ class RoomDialog extends StatelessWidget {
             SessionRoomMicrophone(
               sessionId: sessionId,
               maxNoticeHeight: MediaQuery.sizeOf(context).height * 0.15,
-              saysHeard: false,
             ),
             Flexible(
               child: CustomScrollView(

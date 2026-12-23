@@ -81,7 +81,6 @@ void main() {
       await tester.tap(find.text(rtl ? 'بدء الجلسة' : 'Start session'));
       await tester.pumpAndSettle();
 
-      expect(find.text(rtl ? 'إنهاء الجلسة' : 'End session'), findsOneWidget);
       // The bar shows how many hands are up (story 4, item 5).
       expect(
           find.bySemanticsLabel(
@@ -119,7 +118,6 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byKey(const Key('sessionRoomMore')), findsNothing);
-    expect(find.text('إنهاء الجلسة'), findsNothing);
     await _showPeople(tester);
     expect(find.text('كتم'), findsNothing);
     expect(find.byKey(const Key('participantMenu-student-1')), findsNothing);
@@ -201,10 +199,13 @@ void main() {
     await tester.tap(find.text('Join'));
     await tester.pumpAndSettle();
 
-    expect(find.byKey(const Key('sessionRoomEndSession')), findsNothing);
+    await tester.tap(find.byKey(const Key('sessionRoomLeave')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('leaveQuestion')), findsOneWidget);
+    expect(find.byKey(const Key('leaveQuestionEnd')), findsNothing);
   });
 
-  testWidgets('destructive actions are separated and use error theme roles',
+  testWidgets('removing a person is under their own menu, in the error colour',
       (tester) async {
     await tester.pumpWidget(_app(ModerationSessionApi(),
         realtime: RecordingRealtimeClient(),
@@ -215,12 +216,6 @@ void main() {
     await tester.pumpAndSettle();
 
     final scheme = Theme.of(tester.element(find.byType(Scaffold))).colorScheme;
-    final end = find.byKey(const Key('sessionRoomEndSession'));
-    expect(end, findsOneWidget);
-    final endButton = tester.widget<FilledButton>(end);
-    expect(endButton.style?.backgroundColor?.resolve(const <WidgetState>{}),
-        scheme.errorContainer);
-
     await _showPeople(tester);
     // Per-participant moderation actions meet the 48dp target floor (FR-013).
     final mute = find.widgetWithText(TextButton, 'كتم').first;

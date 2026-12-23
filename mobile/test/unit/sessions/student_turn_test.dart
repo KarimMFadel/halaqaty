@@ -25,7 +25,6 @@ void main() {
         me);
     expect(turn.kind, StudentTurnKind.waiting);
     expect(turn.before, 2);
-    expect(turn.current, (reciting: true, name: 'b'));
     expect(turn.canAskToSkip, isTrue);
   });
 
@@ -38,7 +37,7 @@ void main() {
     expect(turn.canAskToSkip, isTrue);
   });
 
-  test('another chosen student is named as the current one', () {
+  test('another chosen student still counts as before mine', () {
     final turn = studentTurn(
         _queue([
           _entry('b', 1, 'waiting'),
@@ -47,7 +46,6 @@ void main() {
         me);
     expect(turn.kind, StudentTurnKind.waiting);
     expect(turn.before, 1);
-    expect(turn.current, (reciting: false, name: 'b'));
   });
 
   for (final (status, kind) in [

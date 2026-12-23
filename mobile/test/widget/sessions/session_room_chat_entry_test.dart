@@ -96,8 +96,8 @@ void main() {
   });
 
   for (final (direction, heard) in [
-    (TextDirection.ltr, 'Everyone hears you'),
-    (TextDirection.rtl, 'الجميع يسمعونك'),
+    (TextDirection.ltr, 'Your microphone is on. Everyone hears you'),
+    (TextDirection.rtl, 'ميكروفونك مفتوح، والجميع يسمعك'),
   ]) {
     testWidgets(
         'US4.1: an open microphone keeps saying everyone hears you, in chat '

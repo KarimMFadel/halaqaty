@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:ui' show SemanticsRole;
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:halaqaty_mobile/features/circles/data/circle_api_client.dart';
 import 'package:halaqaty_mobile/features/sessions/application/session_room_controller.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/room_dialog.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/session_ui_labels.dart';
@@ -18,7 +20,8 @@ Future<bool> confirmLeaving(BuildContext context, String sessionId,
   // The session can end while the server answers, and the room shows that.
   if (!context.mounted || !controller.asksBeforeLeaving) return false;
   if (others == null) {
-    final choice = await _askToLeave(context, controller, canEnd: isManager);
+    final choice =
+        await _askToLeave(context, sessionId, controller, canEnd: isManager);
     if (!context.mounted) return false;
     if (choice == _Choice.endForEveryone) {
       await confirmEndingSession(context, sessionId, controller);
@@ -33,14 +36,33 @@ Future<bool> confirmLeaving(BuildContext context, String sessionId,
   return _askLastManager(context, sessionId, controller, others);
 }
 
+/// Another teacher or supervisor who is present, teachers first.
+String? _otherManager(BuildContext context, String sessionId) {
+  final room = ProviderScope.containerOf(context, listen: false)
+      .read(sessionRoomControllerProvider(sessionId));
+  for (final role in [CircleRole.teacher, CircleRole.supervisor]) {
+    for (final person in room.participants) {
+      if (person.role == role &&
+          person.isCurrentlyPresent &&
+          person.userId != room.currentUserId &&
+          person.displayName != null) {
+        return person.displayName;
+      }
+    }
+  }
+  return null;
+}
+
 /// A small menu at the top, clear of the microphone at the bottom.
 Future<_Choice?> _askToLeave(
-    BuildContext context, SessionRoomController controller,
+    BuildContext context, String sessionId, SessionRoomController controller,
     {required bool canEnd}) {
   final rtl = Directionality.of(context) == TextDirection.rtl;
   final error = Theme.of(context).colorScheme.error;
+  final muted = Theme.of(context).colorScheme.onSurfaceVariant;
+  final staying = canEnd ? _otherManager(context, sessionId) : null;
   Widget option(Key key, String label, VoidCallback onPressed,
-          {Color? color, bool autofocus = false}) =>
+          {Color? color, bool autofocus = false, String? detail}) =>
       TextButton(
         key: key,
         autofocus: autofocus,
@@ -50,7 +72,20 @@ Future<_Choice?> _askToLeave(
           alignment: AlignmentDirectional.centerStart,
         ),
         onPressed: onPressed,
-        child: Text(label),
+        child: detail == null
+            ? Text(label)
+            : Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(label),
+                  Text(detail,
+                      style: Theme.of(context)
+                          .textTheme
+                          .bodySmall
+                          ?.copyWith(color: muted)),
+                ],
+              ),
       );
   return _askWhileOpen<_Choice>(
     context,
@@ -83,7 +118,10 @@ Future<_Choice?> _askToLeave(
                       ? SessionUiLabels.leaveOnly(rtl)
                       : SessionUiLabels.leaveSession(rtl),
                   () => close(_Choice.leaveOnly),
-                  color: canEnd ? null : error),
+                  color: canEnd ? null : error,
+                  detail: staying == null
+                      ? null
+                      : SessionUiLabels.continuesWith(staying, rtl)),
               if (canEnd)
                 option(
                     const Key('leaveQuestionEnd'),
@@ -137,7 +175,7 @@ Future<bool> _askLastManager(BuildContext context, String sessionId,
   return choice == _Choice.leaveOnly;
 }
 
-/// Asks before the End session button ends the session for everyone.
+/// Asks before End for everyone, in the Leave menu, ends the session.
 Future<void> confirmEndingSession(BuildContext context, String sessionId,
     SessionRoomController controller) async {
   final rtl = Directionality.of(context) == TextDirection.rtl;

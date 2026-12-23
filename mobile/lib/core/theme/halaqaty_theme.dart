@@ -90,6 +90,35 @@ extension HalaqatyFills on ColorScheme {
   Color get pageTitle => brightness == Brightness.light ? primary : onSurface;
 }
 
+/// The live room's circle area (F-020): green in light mode, charcoal in dark.
+/// Every role reuses an existing token.
+extension RoomStageColors on ColorScheme {
+  bool get _isLight => brightness == Brightness.light;
+
+  /// Behind the header, the notices, and the circle.
+  Color get stage => _isLight ? primary : surface;
+
+  /// Names and actions on [stage]: 5.1:1 in light mode, 12.4:1 in dark.
+  Color get onStage => _isLight ? onPrimary : onSurface;
+
+  /// Captions on [stage]: 4.7:1 in light mode, 8.1:1 in dark.
+  Color get onStageMuted =>
+      _isLight ? surfaceContainerHighest : onSurfaceVariant;
+
+  /// A person's seat, and the letter on it is [onStage].
+  Color get stageSeat =>
+      _isLight ? HalaqatyColors.primaryDark : surfaceContainerHighest;
+
+  /// The ring that joins the seats.
+  Color get stageRing => _isLight ? primaryContainer : outlineVariant;
+
+  /// The person whose turn it is, and the mark of a finished seat.
+  Color get stageNow => _isLight ? secondaryContainer : primary;
+
+  /// Letters and marks on [stageNow].
+  Color get onStageNow => _isLight ? onSecondaryContainer : onPrimary;
+}
+
 /// Font family names declared in `pubspec.yaml`.
 abstract final class HalaqatyFonts {
   /// Latin headings/body.

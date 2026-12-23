@@ -3,7 +3,10 @@ import 'package:halaqaty_mobile/core/deleted_user.dart';
 import 'package:halaqaty_mobile/core/quran/recitation_range.dart';
 import 'package:halaqaty_mobile/features/sessions/data/queue_api_client.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/queue/queue_grading_panel.dart';
+import 'package:halaqaty_mobile/features/sessions/domain/session_models.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/room/next_step.dart';
+import 'package:halaqaty_mobile/features/sessions/presentation/room/room_stage.dart';
+import 'package:halaqaty_mobile/features/sessions/presentation/room/turn_layout.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/session_ui_labels.dart';
 
 enum QueueManagerPanelStatus {
@@ -24,14 +27,16 @@ typedef QueueReorderTarget = ({
   List<QueuePreorderItem> preorder,
 });
 
-/// The teacher's view of the round: who is where, one main button for the
-/// moment with at most one beside it, and the rest under Manage round
-/// (F-020 story 3).
+/// The teacher's turn view: the circle, the order, one main button for the
+/// moment with at most one beside it fixed at the bottom, and the rest under
+/// Manage round (F-020 story 3). It fills the height it is given.
 class QueueManagerPanel extends StatelessWidget {
   const QueueManagerPanel({
     super.key,
     required this.queue,
     required this.status,
+    this.participants = const [],
+    this.preparedRoundNumber,
     this.currentUserId,
     this.gradingEntryId,
     required this.onPrepare,
@@ -53,6 +58,12 @@ class QueueManagerPanel extends StatelessWidget {
 
   final QueueState? queue;
   final QueueManagerPanelStatus status;
+
+  /// The people in the session, for the circle.
+  final List<SessionParticipant> participants;
+
+  /// The round this teacher just prepared, until the queue itself names it.
+  final int? preparedRoundNumber;
 
   /// Nobody grades their own recitation, for example after a change of role.
   final String? currentUserId;
@@ -97,151 +108,44 @@ class QueueManagerPanel extends StatelessWidget {
       ..sort((a, b) => a.position.compareTo(b.position));
     final step = teacherNextStep(queue,
         currentUserId: currentUserId, gradingEntryId: gradingEntryId);
-    final current = _current(entries);
-    final pendingRequests =
-        entries.where((e) => e.optOutRequest?.status == 'pending').length;
-    final grading = step.main == NextStepAction.saveGrade
+    final current = currentTurn(queue);
+    final grading = !isTerminal && step.main == NextStepAction.saveGrade
         ? entries.where((e) => e.id == step.entryId).firstOrNull
         : null;
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        // Wraps at large text so the menu never pushes the title off screen.
-        Wrap(
-          alignment: WrapAlignment.spaceBetween,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: 8,
-          children: [
-            Text(labels.title, style: Theme.of(context).textTheme.titleMedium),
-            if (!isTerminal)
-              _ManageRound(
-                queue: queue,
-                labels: labels,
-                enabled: interactive,
-                chosenNotStarted: step.main == NextStepAction.start,
-                onAdvance: onAdvance,
-                onMove: onMove,
-                onPrepare: onPrepare,
-                onReorder: onReorder,
-                onEditPolicy: onEditPolicy,
-                onFinishRound: () => _confirmFinish(context, labels),
-              ),
-          ],
+    final stage = RoomStage(
+      queue: queue,
+      participants: participants,
+      isLoading: status == QueueManagerPanelStatus.loading,
+      small: true,
+      asLine: grading != null,
+    );
+    if (grading != null && queue != null) {
+      return QueueGradingPanel(
+        key: ValueKey('grading-${grading.id}'),
+        entry: grading,
+        assignedRange: queue.range,
+        gradingRequired: queue.gradingRequired,
+        lifecycle: queue.lifecycle,
+        enabled: interactive,
+        onComplete: (grade, notes, range) =>
+            onSaveGrade(grading.id, grade, notes, range),
+        onCorrect: (_, __, ___) {},
+        onBack: onCancelGrading,
+        layout: (fields, buttons) => TurnLayout(
+          stage: stage,
+          dock: buttons,
+          children: [_StatusMessage(status: status, labels: labels), ...fields],
         ),
-        if (queue != null) ...[
-          const SizedBox(height: 4),
-          Semantics(
-            container: true,
-            label: labels.roundSummary(queue),
-            child: ExcludeSemantics(
-              child: Text(
-                labels.roundSummary(queue),
-                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: Theme.of(context).colorScheme.onSurfaceVariant),
-              ),
-            ),
-          ),
-        ],
-        const SizedBox(height: 8),
-        _StatusMessage(status: status, labels: labels),
-        if (queue?.lifecycle == 'prepared' && preorder.isEmpty)
-          Text(rtl
-              ? 'لا يوجد طلاب في الجولة المحضّرة'
-              : 'No students in the prepared round'),
-        if (queue?.lifecycle == 'prepared')
-          for (final student in preorder)
-            Text.rich(
-              TextSpan(children: [
-                TextSpan(
-                  text: '${student.position}. ',
-                  style: Theme.of(context).brightness == Brightness.dark
-                      ? TextStyle(color: Theme.of(context).colorScheme.primary)
-                      : null,
-                ),
-                TextSpan(text: student.studentName),
-              ]),
-              key: Key('queuePrepared-${student.studentId}'),
-            ),
-        if (current != null) ...[
-          const SizedBox(height: 8),
-          Semantics(
-            container: true,
-            liveRegion: true,
-            label: labels.turnAnnouncement(
-                nameOrDeletedUser(current.studentName, rtl: rtl)),
-            child: ExcludeSemantics(
-              child: Text(
-                labels.turnAnnouncement(
-                    nameOrDeletedUser(current.studentName, rtl: rtl)),
-                style: Theme.of(context).textTheme.titleSmall,
-              ),
-            ),
-          ),
-        ],
-        if (entries.isNotEmpty) ...[
-          const SizedBox(height: 8),
-          for (final entry in entries) ...[
-            _EntryRow(
-              entry: entry,
-              labels: labels,
-              rtl: rtl,
-              canCorrect: entry.status == 'completed' &&
-                  entry.studentId != null &&
-                  entry.studentId != currentUserId &&
-                  onCorrect != null,
-              onCorrect: isTerminal || queue?.lifecycle == 'finalized'
-                  ? null
-                  : () => onCorrect?.call(entry.id),
-            ),
-            if (entry.optOutRequest?.status == 'pending')
-              _OptOutAnswer(
-                key: Key('queueOptOut-${entry.id}'),
-                studentName: nameOrDeletedUser(entry.studentName, rtl: rtl),
-                rtl: rtl,
-                onAnswer: interactive && !isAnsweringOptOut
-                    ? (approve) => onAnswerOptOut(entry.id, approve)
-                    : null,
-              ),
-          ],
-        ],
-        if (queue?.nextPrepared case final prepared?) ...[
-          const SizedBox(height: 8),
-          Text(SessionUiLabels.roundPrepared(prepared.roundNumber, rtl),
-              key: const Key('queueNextPrepared')),
-        ],
-        if (step.waitingForStudents && queue != null) ...[
-          const SizedBox(height: 8),
-          Text(labels.waitingForStudents(queue.roundNumber)),
-        ],
-        if (!isTerminal) ...[
-          if (pendingRequests > 0) ...[
-            const SizedBox(height: 8),
-            // Waits visibly and never interrupts a grade (edge case).
-            Semantics(
-              container: true,
-              liveRegion: true,
-              child: Text(labels.pendingRequests(pendingRequests),
-                  key: const Key('queuePendingRequests'),
-                  style: Theme.of(context).textTheme.bodyMedium),
-            ),
-          ],
-          const SizedBox(height: 8),
-          if (grading != null && queue != null)
-            QueueGradingPanel(
-              key: ValueKey('grading-${grading.id}'),
-              entry: grading,
-              assignedRange: queue.range,
-              gradingRequired: queue.gradingRequired,
-              lifecycle: queue.lifecycle,
-              enabled: interactive,
-              onComplete: (grade, notes, range) =>
-                  onSaveGrade(grading.id, grade, notes, range),
-              onCorrect: (_, __, ___) {},
-              onBack: onCancelGrading,
-            )
-          else
-            _NextStepButtons(
+      );
+    }
+    // The running queue names the round behind it; right after preparing,
+    // the answer to that command does.
+    final prepared = queue?.nextPrepared?.roundNumber ?? preparedRoundNumber;
+    return TurnLayout(
+      stage: stage,
+      dock: isTerminal || step.main == null
+          ? null
+          : _NextStepButtons(
               step: step,
               labels: labels,
               // A session with no round yet is empty, and preparing one is
@@ -252,21 +156,107 @@ class QueueManagerPanel extends StatelessWidget {
               onMain: () => _main(context, step, labels),
               onBeside: () => _beside(context, step, labels),
             ),
+      children: [
+        _StatusMessage(status: status, labels: labels),
+        if (queue != null)
+          // Wraps at large text so the menu never pushes the title off screen.
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            children: [
+              Text(labels.title,
+                  style: Theme.of(context).textTheme.titleMedium),
+              if (!isTerminal)
+                _ManageRound(
+                  queue: queue,
+                  labels: labels,
+                  enabled: interactive,
+                  chosenName: step.main == NextStepAction.start
+                      ? nameOrDeletedUser(step.studentName, rtl: rtl)
+                      : null,
+                  onAdvance: onAdvance,
+                  onMove: onMove,
+                  onPrepare: onPrepare,
+                  onReorder: onReorder,
+                  onEditPolicy: onEditPolicy,
+                  onFinishRound: () => _confirmFinish(context, labels),
+                ),
+            ],
+          ),
+        if (queue?.lifecycle == 'prepared' && preorder.isEmpty)
+          Text(rtl
+              ? 'لا يوجد طلاب في الجولة المحضّرة'
+              : 'No students in the prepared round'),
+        if (queue?.lifecycle == 'prepared')
+          for (final student in preorder)
+            OrderRow(
+              key: Key('queuePrepared-${student.studentId}'),
+              position: student.position,
+              positionLabel: labels.entryLabel(student.position),
+              name: student.studentName,
+              isLast: student == preorder.last,
+            ),
+        for (final entry in entries)
+          OrderRow(
+            key: Key('queueEntry-${entry.id}'),
+            position: entry.position,
+            positionLabel: labels.entryLabel(entry.position),
+            name: entry.studentName,
+            isCurrent: entry.id == current?.id,
+            status: entry.id == current?.id && entry.status == 'waiting'
+                ? 'selected'
+                : entry.status,
+            isLast: entry == entries.last,
+            under: switch (entry.grade) {
+              null => null,
+              final grade => Semantics(
+                  container: true,
+                  label: labels.grade(grade),
+                  child: ExcludeSemantics(
+                    child: Text(SessionUiLabels.gradeLabel(grade, rtl),
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                            color: Theme.of(context)
+                                .colorScheme
+                                .onSurfaceVariant)),
+                  ),
+                ),
+            },
+            // An erased student's turn is history and is never regraded.
+            action: entry.status == 'completed' &&
+                    entry.studentId != null &&
+                    entry.studentId != currentUserId &&
+                    onCorrect != null
+                ? IconButton(
+                    tooltip: labels.correct,
+                    onPressed: isTerminal || queue?.lifecycle == 'finalized'
+                        ? null
+                        : () => onCorrect?.call(entry.id),
+                    icon: const Icon(Icons.edit_outlined, size: 20),
+                  )
+                : null,
+            below: entry.optOutRequest?.status == 'pending'
+                ? _OptOutAnswer(
+                    key: Key('queueOptOut-${entry.id}'),
+                    studentName: nameOrDeletedUser(entry.studentName, rtl: rtl),
+                    rtl: rtl,
+                    onAnswer: interactive && !isAnsweringOptOut
+                        ? (approve) => onAnswerOptOut(entry.id, approve)
+                        : null,
+                  )
+                : null,
+          ),
+        if (prepared != null) ...[
+          const SizedBox(height: 8),
+          Semantics(
+            container: true,
+            liveRegion: true,
+            child: Text(SessionUiLabels.roundPrepared(prepared, rtl),
+                key: const Key('queueNextPrepared')),
+          ),
         ],
       ],
     );
-  }
-
-  QueueEntry? _current(List<QueueEntry> entries) {
-    for (final entry in entries) {
-      if (entry.status == 'reciting') return entry;
-    }
-    for (final entry in entries) {
-      if (entry.id == queue?.selectedEntryId && entry.status == 'waiting') {
-        return entry;
-      }
-    }
-    return null;
   }
 
   void _main(BuildContext context, NextStep step, _QueueLabels labels) {
@@ -316,7 +306,7 @@ class QueueManagerPanel extends StatelessWidget {
   Future<void> _confirmFinish(BuildContext context, _QueueLabels labels) async {
     final queue = this.queue;
     if (queue == null) return;
-    final current = _current(queue.entries);
+    final current = currentTurn(queue);
     final reciting = current?.status == 'reciting' ? current : null;
     final waiting = queue.entries
         .where((e) => e.status == 'waiting' && e.id != reciting?.id)
@@ -393,69 +383,6 @@ class QueueManagerPanel extends StatelessWidget {
   }
 }
 
-class _EntryRow extends StatelessWidget {
-  const _EntryRow({
-    required this.entry,
-    required this.labels,
-    required this.rtl,
-    required this.canCorrect,
-    required this.onCorrect,
-  });
-
-  final QueueEntry entry;
-  final _QueueLabels labels;
-  final bool rtl;
-  final bool canCorrect;
-
-  /// Null while the round is closed.
-  final VoidCallback? onCorrect;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Wrap(
-        crossAxisAlignment: WrapCrossAlignment.center,
-        spacing: 8,
-        children: [
-          Semantics(
-            container: true,
-            label: labels.entryLabel(entry.position),
-            child: ExcludeSemantics(
-              child: Text('${entry.position}. ',
-                  style: Theme.of(context).brightness == Brightness.dark
-                      ? TextStyle(color: Theme.of(context).colorScheme.primary)
-                      : null),
-            ),
-          ),
-          PersonNameText(entry.studentName),
-          if (entry.grade != null)
-            Semantics(
-              container: true,
-              label: labels.grade(entry.grade!),
-              child: ExcludeSemantics(
-                  child: Text(SessionUiLabels.gradeLabel(entry.grade!, rtl))),
-            ),
-          // An erased student's turn is history and is never regraded.
-          if (canCorrect)
-            IconButton(
-              tooltip: labels.correct,
-              onPressed: onCorrect,
-              icon: const Icon(Icons.edit_outlined),
-            ),
-          Semantics(
-            container: true,
-            label: labels.entryStatus(entry.status),
-            child: ExcludeSemantics(
-              child: Text(labels.entryStatus(entry.status)),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 /// The main button for the moment, and the one beside it.
 class _NextStepButtons extends StatelessWidget {
   const _NextStepButtons({
@@ -482,27 +409,18 @@ class _NextStepButtons extends StatelessWidget {
       onPressed: enabled && step.mainEnabled ? onMain : null,
       child: Text(labels.action(main, step), textAlign: TextAlign.center),
     );
-    final beside = step.beside;
-    if (beside == null) return mainButton;
-    final besideButton = OutlinedButton(
-      key: const Key('queueBesideStep'),
-      style: OutlinedButton.styleFrom(minimumSize: const Size(48, 48)),
-      onPressed: enabled ? onBeside : null,
-      child: Text(labels.action(beside, step), textAlign: TextAlign.center),
-    );
-    // Large text needs the whole row for each button.
-    if (MediaQuery.textScalerOf(context).scale(1) >= 1.5) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [mainButton, const SizedBox(height: 8), besideButton],
-      );
-    }
-    return Row(
-      children: [
-        Expanded(flex: 2, child: mainButton),
-        const SizedBox(width: 8),
-        Expanded(child: besideButton),
-      ],
+    return DockButtons(
+      main: mainButton,
+      beside: switch (step.beside) {
+        null => null,
+        final beside => OutlinedButton(
+            key: const Key('queueBesideStep'),
+            style: OutlinedButton.styleFrom(minimumSize: const Size(48, 48)),
+            onPressed: enabled ? onBeside : null,
+            child:
+                Text(labels.action(beside, step), textAlign: TextAlign.center),
+          ),
+      },
     );
   }
 }
@@ -514,7 +432,7 @@ class _ManageRound extends StatelessWidget {
     required this.queue,
     required this.labels,
     required this.enabled,
-    required this.chosenNotStarted,
+    required this.chosenName,
     required this.onAdvance,
     required this.onMove,
     required this.onPrepare,
@@ -526,7 +444,9 @@ class _ManageRound extends StatelessWidget {
   final QueueState? queue;
   final _QueueLabels labels;
   final bool enabled;
-  final bool chosenNotStarted;
+
+  /// The chosen student who has not started, if any.
+  final String? chosenName;
   final VoidCallback onAdvance;
   final VoidCallback onMove;
   final VoidCallback onPrepare;
@@ -565,8 +485,10 @@ class _ManageRound extends StatelessWidget {
       tooltip: labels.manageRound,
       onSelected: (action) => action(),
       itemBuilder: (_) => [
-        if (chosenNotStarted)
-          PopupMenuItem(value: onAdvance, child: Text(labels.chooseNext)),
+        if (chosenName case final name?)
+          PopupMenuItem(
+              value: onAdvance,
+              child: _MenuLines(labels.chooseNext, labels.keepsTurn(name))),
         if (active && queue!.entries.length > 1)
           PopupMenuItem(
               value: onMove, child: Text(labels.moveIn(queue.roundNumber))),
@@ -576,7 +498,12 @@ class _ManageRound extends StatelessWidget {
             child: Text(labels.reorderRound(reorder.roundNumber)),
           ),
         PopupMenuItem(
-            value: onPrepare, child: Text(labels.prepareNumbered(latest + 1))),
+            value: onPrepare,
+            child: _MenuLines(
+                labels.prepareNumbered(latest + 1),
+                next == null
+                    ? null
+                    : labels.readyRound(next.roundNumber, next.range))),
         // A finished round's policy no longer changes anything.
         if (queue != null && queue.lifecycle != 'finalized')
           PopupMenuItem(value: onEditPolicy, child: Text(labels.policy)),
@@ -584,7 +511,7 @@ class _ManageRound extends StatelessWidget {
           PopupMenuItem(
             value: onFinishRound,
             child: Text(
-              labels.finishRound(queue!.roundNumber, null),
+              labels.finishRound(queue!.roundNumber, next?.roundNumber),
               style: TextStyle(color: Theme.of(context).colorScheme.error),
             ),
           ),
@@ -593,20 +520,43 @@ class _ManageRound extends StatelessWidget {
         constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 8),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Flexible(
-                child: Text(labels.manageRound,
-                    style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                        color: enabled
-                            ? Theme.of(context).colorScheme.primary
-                            : Theme.of(context).disabledColor)),
-              ),
-              const Icon(Icons.arrow_drop_down),
-            ],
+          child: Center(
+            widthFactor: 1,
+            heightFactor: 1,
+            child: Text(labels.manageRound,
+                style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                    color: enabled
+                        ? Theme.of(context).colorScheme.primary
+                        : Theme.of(context).disabledColor)),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// A menu item, with what it means in a smaller line under it.
+class _MenuLines extends StatelessWidget {
+  const _MenuLines(this.title, this.detail);
+
+  final String title;
+  final String? detail;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(title),
+          if (detail case final detail?)
+            Text(detail,
+                style: theme.textTheme.bodySmall
+                    ?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+        ],
       ),
     );
   }
@@ -622,18 +572,23 @@ class _StatusMessage extends StatelessWidget {
   Widget build(BuildContext context) {
     final message = switch (status) {
       QueueManagerPanelStatus.loading => labels.loading,
-      QueueManagerPanelStatus.empty => labels.empty,
-      QueueManagerPanelStatus.reconnecting => labels.reconnecting,
+      // The circle says that no round has started.
+      QueueManagerPanelStatus.empty => null,
+      // The room's own notice says it.
+      QueueManagerPanelStatus.reconnecting => null,
       QueueManagerPanelStatus.recoverableError => labels.recoverableError,
       QueueManagerPanelStatus.terminal => labels.terminal,
       QueueManagerPanelStatus.ready => null,
     };
     if (message == null) return const SizedBox.shrink();
-    return Text(
-      message,
-      style: status == QueueManagerPanelStatus.recoverableError
-          ? TextStyle(color: Theme.of(context).colorScheme.error)
-          : null,
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Text(
+        message,
+        style: status == QueueManagerPanelStatus.recoverableError
+            ? TextStyle(color: Theme.of(context).colorScheme.error)
+            : null,
+      ),
     );
   }
 }
@@ -653,17 +608,24 @@ class _OptOutAnswer extends StatelessWidget {
   /// Null while no answer can be sent.
   final ValueChanged<bool>? onAnswer;
 
-  Widget _button(String label, String spoken, bool approve) => OutlinedButton(
-        style: OutlinedButton.styleFrom(minimumSize: const Size(48, 48)),
-        onPressed: onAnswer == null ? null : () => onAnswer!(approve),
-        child: Text(label, semanticsLabel: spoken),
-      );
+  Widget _button(String label, String spoken, bool approve) {
+    final onPressed = onAnswer == null ? null : () => onAnswer!(approve);
+    const style =
+        ButtonStyle(minimumSize: WidgetStatePropertyAll(Size(48, 48)));
+    final text =
+        Text(label, semanticsLabel: spoken, textAlign: TextAlign.center);
+    return approve
+        ? FilledButton(style: style, onPressed: onPressed, child: text)
+        : OutlinedButton(style: style, onPressed: onPressed, child: text);
+  }
 
   @override
   Widget build(BuildContext context) {
     final asked = SessionUiLabels.optOutAsked(rtl);
     return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
+      // Under the name, past the place's circle.
+      padding: EdgeInsetsDirectional.only(
+          start: roomUsesLargeText(context) ? 0 : 40, bottom: 8),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -672,7 +634,9 @@ class _OptOutAnswer extends StatelessWidget {
             liveRegion: true,
             label: '$studentName: $asked',
             child: ExcludeSemantics(
-              child: Text(asked, style: Theme.of(context).textTheme.bodyMedium),
+              child: Text(asked,
+                  style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant)),
             ),
           ),
           const SizedBox(height: 4),
@@ -693,20 +657,22 @@ class _QueueLabels {
 
   final bool rtl;
 
-  String get title => rtl ? SessionUiLabels.queueTitle : 'Recitation queue';
+  String get title => rtl ? SessionUiLabels.queueTitle : 'Recitation order';
   String get loading => rtl ? SessionUiLabels.queueLoading : 'Loading queue...';
-  String get empty => rtl ? SessionUiLabels.queueEmpty : 'No recitation round';
-  String get reconnecting =>
-      rtl ? SessionUiLabels.queueReconnecting : 'Reconnecting to queue...';
   String get recoverableError =>
       rtl ? SessionUiLabels.queueUpdateFailed : 'Unable to update queue';
   String get terminal =>
       rtl ? SessionUiLabels.queueEnded : 'Recitation round ended';
   String get correct => rtl ? 'تصحيح التقييم' : 'Correct grade';
-  String get policy => rtl ? SessionUiLabels.queuePolicy : 'Queue policy';
+  String get policy => rtl ? SessionUiLabels.queuePolicy : 'Queue settings';
   String get manageRound => rtl ? 'إدارة الجولة' : 'Manage round';
   String get chooseNext =>
       rtl ? 'اختيار الطالب التالي' : 'Choose the next student';
+  String keepsTurn(String name) =>
+      rtl ? 'يبقى دور $name محفوظًا' : '$name keeps their turn';
+  String readyRound(int number, RecitationRange range) => rtl
+      ? 'الجولة $number جاهزة: ${range.text(rtl: true)}'
+      : 'Round $number is ready: ${range.text(rtl: false)}';
   String get skip => rtl ? 'تخطي' : 'Skip';
   String get gradesKept => rtl
       ? 'التقييمات محفوظة، ولا يمكن التراجع عن هذا.'
@@ -767,22 +733,6 @@ class _QueueLabels {
   String skipBody(String name) => rtl
       ? 'بدأ $name التلاوة. لن يُسجَّل تقييم ولا تلاوة.'
       : '$name has started reciting. No grade or recitation will be recorded.';
-  String pendingRequests(int count) => rtl
-      ? 'طلبات تخطٍّ بانتظار الرد: $count'
-      : 'Skip requests waiting: $count';
-  String waitingForStudents(int number) => rtl
-      ? 'بانتظار انضمام الطلاب إلى الجولة $number'
-      : 'Waiting for students to join round $number';
-
-  String roundTypeName(String value) =>
-      SessionUiLabels.roundTypeLabel(value, rtl);
-
-  String roundSummary(QueueState queue) => [
-        rtl ? 'الجولة ${queue.roundNumber}' : 'Round ${queue.roundNumber}',
-        roundTypeName(queue.roundType),
-        queue.range.text(rtl: rtl),
-      ].join(' · ');
-
   String entryLabel(int position) =>
       rtl ? 'الموضع $position' : 'Position $position';
 
@@ -791,8 +741,4 @@ class _QueueLabels {
   String grade(String value) => rtl
       ? 'التقييم ${SessionUiLabels.gradeLabel(value, true)}'
       : 'Grade ${SessionUiLabels.gradeLabel(value, false)}';
-
-  String turnAnnouncement(String studentName) => rtl
-      ? 'دور التلاوة الحالي: $studentName'
-      : 'Current recitation turn: $studentName';
 }

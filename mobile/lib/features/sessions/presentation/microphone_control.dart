@@ -15,7 +15,8 @@ class MicrophoneControl extends StatelessWidget {
     required this.onOpenSettings,
     this.highlighted = false,
     this.iconOnly = false,
-    this.saysHeard = true,
+    this.stacked = false,
+    this.showsNotice = true,
   });
 
   final SessionRoomState state;
@@ -36,9 +37,12 @@ class MicrophoneControl extends StatelessWidget {
   /// would leave no room for the chat.
   final bool iconOnly;
 
-  /// Says under an open microphone that everyone hears this person. Off in
-  /// a dialog, which covers the room only for a moment.
-  final bool saysHeard;
+  /// Shows the icon above a short name, as the room's bar does.
+  final bool stacked;
+
+  /// Shows the reason under the button. The room shows it with its other
+  /// notices instead, and a dialog, which covers those, shows it here.
+  final bool showsNotice;
 
   @override
   Widget build(BuildContext context) {
@@ -50,17 +54,53 @@ class MicrophoneControl extends StatelessWidget {
             (state.status == SessionRoomStatus.connected &&
                 !state.isVoiceBusy));
     final icon = Icon(isOn ? Icons.mic : Icons.mic_off);
-    final label = Text(
-      SessionUiLabels.microphoneAction(isOn: isOn, rtl: rtl),
-      textAlign: TextAlign.center,
-    );
+    final action = SessionUiLabels.microphoneAction(isOn: isOn, rtl: rtl);
     const key = Key('sessionRoomMicrophone');
-    const minimumSize = Size(48, 48);
-    final notice = state.microphoneNotice;
-    final words = isOn
-        ? '${SessionUiLabels.everyoneHears(rtl)}. '
-            '${SessionUiLabels.microphoneAction(isOn: isOn, rtl: rtl)}'
-        : SessionUiLabels.microphoneAction(isOn: isOn, rtl: rtl);
+    final notice = showsNotice ? state.microphoneNotice : null;
+    final words =
+        isOn ? '${SessionUiLabels.everyoneHears(rtl)}. $action' : action;
+    final scheme = Theme.of(context).colorScheme;
+    final waits = highlighted && !isOn;
+    final style = ButtonStyle(
+      minimumSize: WidgetStatePropertyAll(Size(48, stacked ? 64 : 48)),
+      padding: stacked
+          ? const WidgetStatePropertyAll(
+              EdgeInsets.symmetric(horizontal: 4, vertical: 8))
+          : null,
+      shape: WidgetStatePropertyAll(
+          RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))),
+      // Gold, as the student's own card: this is what their turn waits for.
+      backgroundColor:
+          waits ? WidgetStatePropertyAll(scheme.secondaryContainer) : null,
+      foregroundColor:
+          waits ? WidgetStatePropertyAll(scheme.onSecondaryContainer) : null,
+      side: waits
+          ? WidgetStatePropertyAll(
+              BorderSide(color: scheme.onSecondaryContainer, width: 2))
+          : null,
+    );
+    final content = stacked
+        ? Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              icon,
+              const SizedBox(height: 2),
+              Text(
+                SessionUiLabels.microphoneShort(isOn: isOn, rtl: rtl),
+                semanticsLabel: action,
+                textAlign: TextAlign.center,
+                style: const TextStyle(fontSize: 12, height: 1.35),
+              ),
+            ],
+          )
+        : Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              icon,
+              const SizedBox(width: 8),
+              Flexible(child: Text(action, textAlign: TextAlign.center)),
+            ],
+          );
     final onPressed = isEnabled ? (isOn ? onClose : onOpen) : null;
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -87,46 +127,12 @@ class MicrophoneControl extends StatelessWidget {
                     icon: icon,
                   ),
           )
-        else if (isOn)
-          FilledButton.icon(
-            key: key,
-            style: FilledButton.styleFrom(minimumSize: minimumSize),
-            onPressed: isEnabled ? onClose : null,
-            icon: icon,
-            label: label,
-          )
-        else if (highlighted)
-          FilledButton.icon(
-            key: key,
-            style: FilledButton.styleFrom(minimumSize: minimumSize),
-            onPressed: isEnabled ? onOpen : null,
-            icon: icon,
-            label: label,
-          )
+        else if (isOn || highlighted)
+          FilledButton(
+              key: key, style: style, onPressed: onPressed, child: content)
         else
-          OutlinedButton.icon(
-            key: key,
-            style: OutlinedButton.styleFrom(minimumSize: minimumSize),
-            onPressed: isEnabled ? onOpen : null,
-            icon: icon,
-            label: label,
-          ),
-        // With the keyboard up the words would push the bar off screen;
-        // the tooltip and the screen reader still say them.
-        if (isOn &&
-            saysHeard &&
-            !iconOnly &&
-            notice == null &&
-            MediaQuery.viewInsetsOf(context).bottom == 0)
-          Padding(
-            padding: const EdgeInsets.only(top: 2),
-            child: Text(
-              SessionUiLabels.everyoneHears(rtl),
-              key: const Key('sessionRoomMicrophoneHeard'),
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-          ),
+          OutlinedButton(
+              key: key, style: style, onPressed: onPressed, child: content),
         if (notice != null)
           ConstrainedBox(
             constraints: BoxConstraints(maxHeight: maxNoticeHeight),
@@ -144,13 +150,7 @@ class MicrophoneControl extends StatelessWidget {
                     ),
                   ),
                   if (notice == MicrophoneNotice.permissionPermanentlyDenied)
-                    TextButton(
-                      key: const Key('sessionRoomMicrophoneSettings'),
-                      style: TextButton.styleFrom(minimumSize: minimumSize),
-                      onPressed: onOpenSettings,
-                      child: Text(
-                          rtl ? SessionUiLabels.openSettings : 'Open settings'),
-                    ),
+                    MicrophoneSettingsButton(onPressed: onOpenSettings),
                 ],
               ),
             ),
@@ -158,4 +158,21 @@ class MicrophoneControl extends StatelessWidget {
       ],
     );
   }
+}
+
+/// Opens the phone's settings, where a blocked microphone can be allowed.
+class MicrophoneSettingsButton extends StatelessWidget {
+  const MicrophoneSettingsButton({super.key, required this.onPressed});
+
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => TextButton(
+        key: const Key('sessionRoomMicrophoneSettings'),
+        style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+        onPressed: onPressed,
+        child: Text(Directionality.of(context) == TextDirection.rtl
+            ? SessionUiLabels.openSettings
+            : 'Open settings'),
+      );
 }

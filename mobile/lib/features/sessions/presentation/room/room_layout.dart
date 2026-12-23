@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:halaqaty_mobile/core/design/halaqaty_components.dart';
+import 'package:halaqaty_mobile/core/theme/halaqaty_theme.dart';
 import 'package:halaqaty_mobile/features/sessions/application/session_room_controller.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/session_ui_labels.dart';
 
@@ -30,7 +30,7 @@ class RoomHeader extends StatelessWidget implements PreferredSizeWidget {
   Widget build(BuildContext context) {
     final rtl = Directionality.of(context) == TextDirection.rtl;
     final theme = Theme.of(context);
-    final appBarTheme = theme.appBarTheme;
+    final scheme = theme.colorScheme;
     final present = state.participants.where((p) => p.isCurrentlyPresent);
     final live = state.status == SessionRoomStatus.connected;
     final status = switch (state.status) {
@@ -39,17 +39,11 @@ class RoomHeader extends StatelessWidget implements PreferredSizeWidget {
       // The body says what happened to the connection.
       _ => SessionUiLabels.presentCount(present.length, rtl),
     };
-    final background = appBarTheme.backgroundColor ?? theme.colorScheme.surface;
-    // As an app bar does: status bar icons that read on this background.
-    final overlay = appBarTheme.systemOverlayStyle ??
-        (ThemeData.estimateBrightnessForColor(background) == Brightness.dark
-            ? SystemUiOverlayStyle.light
-            : SystemUiOverlayStyle.dark);
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: overlay,
+      value: _stageOverlay,
       child: Material(
         key: const Key('sessionRoomHeader'),
-        color: background,
+        color: scheme.stage,
         child: SafeArea(
           bottom: false,
           child: Column(
@@ -60,7 +54,7 @@ class RoomHeader extends StatelessWidget implements PreferredSizeWidget {
                     const BoxConstraints(minHeight: kToolbarHeight + 12),
                 child: Padding(
                   padding: const EdgeInsetsDirectional.only(
-                      start: 16, end: 8, top: 6, bottom: 6),
+                      start: 16, end: 16, top: 8, bottom: 8),
                   child: Row(
                     children: [
                       Expanded(
@@ -78,8 +72,10 @@ class RoomHeader extends StatelessWidget implements PreferredSizeWidget {
                                         : 'Live session'),
                                 maxLines: 2,
                                 overflow: TextOverflow.ellipsis,
-                                style: appBarTheme.titleTextStyle ??
-                                    theme.textTheme.titleLarge,
+                                style: theme.textTheme.titleMedium?.copyWith(
+                                    fontSize: 17,
+                                    height: 1.4,
+                                    color: scheme.onStage),
                               ),
                             ),
                             Row(
@@ -91,7 +87,7 @@ class RoomHeader extends StatelessWidget implements PreferredSizeWidget {
                                     margin: const EdgeInsetsDirectional.only(
                                         end: 6),
                                     decoration: BoxDecoration(
-                                        color: theme.colorScheme.error,
+                                        color: scheme.stageNow,
                                         shape: BoxShape.circle),
                                   ),
                                 Flexible(
@@ -100,7 +96,9 @@ class RoomHeader extends StatelessWidget implements PreferredSizeWidget {
                                     key: const Key('sessionRoomHeaderStatus'),
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
-                                    style: theme.textTheme.bodySmall,
+                                    style: theme.textTheme.bodySmall?.copyWith(
+                                        fontSize: 13,
+                                        color: scheme.onStageMuted),
                                   ),
                                 ),
                                 if (state.isLocked)
@@ -109,6 +107,7 @@ class RoomHeader extends StatelessWidget implements PreferredSizeWidget {
                                         start: 6),
                                     child: Icon(Icons.lock_outline,
                                         size: 16,
+                                        color: scheme.onStageMuted,
                                         semanticLabel:
                                             SessionUiLabels.locked(rtl),
                                         key: const Key(
@@ -119,10 +118,10 @@ class RoomHeader extends StatelessWidget implements PreferredSizeWidget {
                           ],
                         ),
                       ),
-                      TextButton(
+                      const SizedBox(width: 8),
+                      OutlinedButton(
                         key: const Key('sessionRoomLeave'),
-                        style: TextButton.styleFrom(
-                            minimumSize: const Size(48, 48)),
+                        style: _stageOutline(scheme),
                         onPressed: state.isDeparting ? null : onLeave,
                         child: Text(SessionUiLabels.leaveAction(rtl)),
                       ),
@@ -144,6 +143,17 @@ class RoomHeader extends StatelessWidget implements PreferredSizeWidget {
     );
   }
 }
+
+/// Status bar icons that read on the stage, which is dark in both themes.
+const _stageOverlay = SystemUiOverlayStyle.light;
+
+ButtonStyle _stageOutline(ColorScheme scheme) => OutlinedButton.styleFrom(
+      minimumSize: const Size(48, 48),
+      padding: const EdgeInsets.symmetric(horizontal: 14),
+      foregroundColor: scheme.onStage,
+      disabledForegroundColor: scheme.onStage.withValues(alpha: 0.55),
+      side: BorderSide(color: scheme.onStage),
+    );
 
 /// What the person sees outside the room: before entering, while entering,
 /// after a failed entry, after removal, and after the session ended. Back
@@ -173,6 +183,8 @@ class RoomStatePage extends StatelessWidget {
     final rtl = Directionality.of(context) == TextDirection.rtl;
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final filled = FilledButton.styleFrom(
+        backgroundColor: scheme.stageNow, foregroundColor: scheme.onStageNow);
     final terminal = state.recovery == SessionRoomRecovery.terminal;
     final (icon, heading, detail, actions) = switch (state.status) {
       SessionRoomStatus.idle => (
@@ -184,6 +196,7 @@ class RoomStatePage extends StatelessWidget {
           <Widget>[
             FilledButton(
               key: const Key('sessionRoomPrimaryAction'),
+              style: filled,
               onPressed: onEnter,
               child: Text(canStart
                   ? (rtl ? SessionUiLabels.start : 'Start session')
@@ -201,13 +214,13 @@ class RoomStatePage extends StatelessWidget {
           Icons.schedule,
           SessionUiLabels.tooEarlyTitle(rtl),
           SessionUiLabels.tooEarlyDetail(rtl),
-          <Widget>[_leaveButton(rtl)],
+          <Widget>[_leaveButton(rtl, scheme)],
         ),
       SessionRoomStatus.error when state.isRemoved => (
           Icons.person_off_outlined,
           SessionUiLabels.removedTitle(rtl),
           SessionUiLabels.removedDetail(rtl),
-          <Widget>[_leaveButton(rtl)],
+          <Widget>[_leaveButton(rtl, scheme)],
         ),
       SessionRoomStatus.error => (
           Icons.wifi_off,
@@ -227,10 +240,11 @@ class RoomStatePage extends StatelessWidget {
             if (!terminal)
               FilledButton(
                 key: const Key('sessionRoomRetry'),
+                style: filled,
                 onPressed: onRetry,
                 child: Text(rtl ? SessionUiLabels.retry : 'Retry'),
               ),
-            _leaveButton(rtl),
+            _leaveButton(rtl, scheme),
           ],
         ),
       SessionRoomStatus.ended => (
@@ -240,6 +254,7 @@ class RoomStatePage extends StatelessWidget {
           <Widget>[
             OutlinedButton(
               key: const Key('sessionReviewAttendance'),
+              style: _stageOutline(scheme),
               onPressed: onReviewAttendance,
               child: Text(rtl ? 'مراجعة الحضور' : 'Review attendance'),
             ),
@@ -247,6 +262,7 @@ class RoomStatePage extends StatelessWidget {
         ),
     };
     return Scaffold(
+      backgroundColor: scheme.stage,
       // Fixed at the bottom, so large text never pushes them out of reach.
       bottomNavigationBar: actions.isEmpty
           ? null
@@ -266,6 +282,11 @@ class RoomStatePage extends StatelessWidget {
               ),
             ),
       appBar: AppBar(
+        backgroundColor: scheme.stage,
+        foregroundColor: scheme.onStage,
+        systemOverlayStyle: _stageOverlay,
+        titleTextStyle:
+            theme.appBarTheme.titleTextStyle?.copyWith(color: scheme.onStage),
         title:
             Text(circleName ?? (rtl ? SessionUiLabels.title : 'Live session')),
       ),
@@ -279,12 +300,26 @@ class RoomStatePage extends StatelessWidget {
                 key: Key('sessionRoomState-${state.status.name}'),
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  if (icon == null)
-                    const HalaqatyLoading()
-                  else
-                    ExcludeSemantics(
-                      child: Icon(icon, size: 48, color: scheme.primary),
+                  Center(
+                    child: Container(
+                      width: 96,
+                      height: 96,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: scheme.stageSeat,
+                        border: Border.all(color: scheme.stageRing, width: 2),
+                      ),
+                      child: icon == null
+                          ? CircularProgressIndicator(
+                              color: scheme.stageNow,
+                              semanticsLabel: rtl ? 'جارٍ التحميل' : 'Loading',
+                            )
+                          : ExcludeSemantics(
+                              child:
+                                  Icon(icon, size: 40, color: scheme.onStage)),
                     ),
+                  ),
                   const SizedBox(height: 16),
                   Semantics(
                     container: true,
@@ -293,10 +328,8 @@ class RoomStatePage extends StatelessWidget {
                     child: ExcludeSemantics(
                       child: Text(heading,
                           textAlign: TextAlign.center,
-                          style: theme.textTheme.titleLarge?.copyWith(
-                              color: state.status == SessionRoomStatus.error
-                                  ? scheme.error
-                                  : null)),
+                          style: theme.textTheme.titleLarge
+                              ?.copyWith(color: scheme.onStage)),
                     ),
                   ),
                   if (detail.isNotEmpty) ...[
@@ -304,14 +337,14 @@ class RoomStatePage extends StatelessWidget {
                     Text(detail,
                         textAlign: TextAlign.center,
                         style: theme.textTheme.bodyMedium
-                            ?.copyWith(color: scheme.onSurfaceVariant)),
+                            ?.copyWith(color: scheme.onStageMuted)),
                   ],
                   if (state.status == SessionRoomStatus.idle) ...[
                     const SizedBox(height: 4),
                     Text(rtl ? SessionUiLabels.audioOnly : 'Audio-only session',
                         textAlign: TextAlign.center,
                         style: theme.textTheme.bodyMedium
-                            ?.copyWith(color: scheme.onSurfaceVariant)),
+                            ?.copyWith(color: scheme.onStageMuted)),
                   ],
                 ],
               ),
@@ -322,9 +355,9 @@ class RoomStatePage extends StatelessWidget {
     );
   }
 
-  Widget _leaveButton(bool rtl) => OutlinedButton(
+  Widget _leaveButton(bool rtl, ColorScheme scheme) => OutlinedButton(
         key: const Key('sessionRoomLeave'),
-        style: OutlinedButton.styleFrom(minimumSize: const Size(48, 48)),
+        style: _stageOutline(scheme),
         onPressed: onLeave,
         child: Text(SessionUiLabels.leaveAction(rtl)),
       );

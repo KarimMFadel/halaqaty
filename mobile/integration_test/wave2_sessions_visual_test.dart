@@ -221,7 +221,8 @@ void main() {
         await capture(
           tester,
           'student_connected',
-          const SessionRoomScreen(sessionId: _sessionId),
+          SessionRoomScreen(
+              sessionId: _sessionId, circleName: _circle(locale).name),
           locale,
           brightness,
           [_roomOverride(studentConnected)],
@@ -244,11 +245,12 @@ void main() {
         await capture(
           tester,
           'student_current_turn',
-          const SessionRoomScreen(sessionId: _sessionId),
+          SessionRoomScreen(
+              sessionId: _sessionId, circleName: _circle(locale).name),
           locale,
           brightness,
           [_roomOverride(studentTurn)],
-          find.text(rtl ? SessionUiLabels.reciting : 'Reciting'),
+          find.text(rtl ? 'دورك الآن' : 'It is your turn now'),
         );
 
         final studentOptOut = await _RoomFixture.connected(
@@ -261,13 +263,14 @@ void main() {
         await capture(
           tester,
           'student_optout_pending',
-          const SessionRoomScreen(sessionId: _sessionId),
+          SessionRoomScreen(
+              sessionId: _sessionId, circleName: _circle(locale).name),
           locale,
           brightness,
           [_roomOverride(studentOptOut)],
           find.text(rtl
               ? SessionUiLabels.optOutPending
-              : 'Awaiting teacher approval'),
+              : 'Waiting for the teacher to answer your request'),
         );
 
         final studentReconnect = await _RoomFixture.connected(
@@ -280,13 +283,12 @@ void main() {
         await capture(
           tester,
           'student_reconnecting',
-          const SessionRoomScreen(sessionId: _sessionId),
+          SessionRoomScreen(
+              sessionId: _sessionId, circleName: _circle(locale).name),
           locale,
           brightness,
           [_roomOverride(studentReconnect)],
-          find.text(rtl
-              ? SessionUiLabels.queueReconnecting
-              : 'Reconnecting to queue...'),
+          find.text(rtl ? SessionUiLabels.reconnecting : 'Reconnecting...'),
         );
 
         final terminalApi = _VisualSessionApi(terminal: true);
@@ -301,7 +303,8 @@ void main() {
         await capture(
           tester,
           'student_terminal',
-          const SessionRoomScreen(sessionId: _sessionId),
+          SessionRoomScreen(
+              sessionId: _sessionId, circleName: _circle(locale).name),
           locale,
           brightness,
           [
@@ -327,11 +330,14 @@ void main() {
         await capture(
           tester,
           'manager_queue_ready',
-          const SessionRoomScreen(sessionId: _sessionId, canStart: true),
+          SessionRoomScreen(
+              sessionId: _sessionId,
+              circleName: _circle(locale).name,
+              canStart: true),
           locale,
           brightness,
           [_roomOverride(managerReady)],
-          find.text(rtl ? SessionUiLabels.queueTitle : 'Recitation queue'),
+          find.text(rtl ? SessionUiLabels.queueTitle : 'Recitation order'),
         );
 
         final managerGrading = await _RoomFixture.connected(
@@ -352,11 +358,14 @@ void main() {
         // (F-020); a reciting student alone shows "Finish recitation".
         managerGrading.queue!.beginGrading('entry-1');
         final gradingTitle =
-            find.text(rtl ? 'تقييم التلاوة' : 'Grade recitation');
+            find.text(rtl ? 'تقييم التلاوة: أحمد' : 'Grade: Ahmed');
         await capture(
           tester,
           'manager_grading',
-          const SessionRoomScreen(sessionId: _sessionId, canStart: true),
+          SessionRoomScreen(
+              sessionId: _sessionId,
+              circleName: _circle(locale).name,
+              canStart: true),
           locale,
           brightness,
           [_roomOverride(managerGrading)],
@@ -373,7 +382,10 @@ void main() {
         await capture(
           tester,
           'manager_moderation',
-          const SessionRoomScreen(sessionId: _sessionId, canStart: true),
+          SessionRoomScreen(
+              sessionId: _sessionId,
+              circleName: _circle(locale).name,
+              canStart: true),
           locale,
           brightness,
           [_roomOverride(managerModeration)],
@@ -393,7 +405,10 @@ void main() {
         await capture(
           tester,
           'dialog_finish_round_confirm',
-          const SessionRoomScreen(sessionId: _sessionId, canStart: true),
+          SessionRoomScreen(
+              sessionId: _sessionId,
+              circleName: _circle(locale).name,
+              canStart: true),
           locale,
           brightness,
           [_roomOverride(managerDialog)],

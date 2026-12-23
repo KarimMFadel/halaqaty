@@ -99,9 +99,9 @@ void main() {
       await _pumpUntil(tester, () => queue.state.queue?.roundNumber == 1);
       expect(queue.state.queue?.lifecycle, 'active');
 
-      await tester.ensureVisible(find.text('Next: Student A'));
+      await tester.ensureVisible(find.byKey(const Key('queueNextStep')));
       await tester.pumpAndSettle();
-      await tester.tap(find.bySemanticsLabel('Next: Student A'));
+      await tester.tap(find.byKey(const Key('queueNextStep')));
       await tester.pump();
       expect(queue.state.queue?.selectedEntryId, 'entry-1');
 
@@ -252,8 +252,8 @@ void main() {
     await chooseInOpenMenu(tester, '114. An-Nas');
     await tap(find.byType(SwitchListTile));
     await tap(find.bySemanticsLabel('Confirm'));
-    expect(visibleText('Round 1 · Revision · An-Naba 1 – An-Nas 6'),
-        findsOneWidget);
+    expect(find.text('Round 1 · Revision'), findsOneWidget);
+    expect(visibleText('An-Naba 1 – An-Nas 6'), findsOneWidget);
 
     await queue.advance();
     await queue.startEntry('entry-1');
@@ -314,7 +314,7 @@ void main() {
     await _pumpUntil(tester, () => backend.preorder.first == 'student-2');
     expect(queue.state.queue!.preorder.first.studentId, 'student-2');
 
-    await _manageRound(tester, 'Queue policy');
+    await _manageRound(tester, 'Queue settings');
     await tester.tap(find.byKey(const Key('queuePolicyOptOut')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Auto approve').last);

@@ -38,7 +38,7 @@ The `store-compliance` role owns it (brief: `.github/agents/store-compliance.age
 | SP-001 | Backup, snapshot and archived-log retention | Decided 2026-12-22 | Daily dumps 7 days, weekly 4 weeks, no monthly; archived logs 90 days (OQ-071) |
 | SP-002 | Export the erased-account list every hour? | Decided 2026-12-22 | No new job: the hourly erasure worker writes the list only when it changed (OQ-071) |
 | SP-003 | Pending deletion lost by a restore | Decided 2026-12-22 | The same list carries pending deletions; restore re-applies them with their original dates (OQ-071) |
-| SP-004 | Circles still owned by an erased person after a restore | Decided 2026-12-22 | Archive them until a current teacher or supervisor takes responsibility and reopens; not built (OQ-071) |
+| SP-004 | Circles still owned by an erased person after a restore | Decided 2026-12-22 | Archive them until a current teacher or supervisor takes responsibility and reopens; built 2026-12-23 (T149, ADR-041) |
 | SP-005 | Startup check of the Firebase project | Decided 2026-12-22 | Check a known account before the first erasure run; stop erasure and alert if missing (OQ-071) |
 | SP-006 | Google Play web deletion page | Decided 2026-12-22, deferred | Simplest static page; proposal in `web/account-deletion/README.md` (OQ-071) |
 | SP-007 | Apple confirmation when erasure completes | Decided 2026-12-22, deferred | One short email after erasure, then the address is erased; ADR when built (OQ-071) |
@@ -90,7 +90,7 @@ The `store-compliance` role owns it (brief: `.github/agents/store-compliance.age
 
 **Input needed.** SRE: cron or worker, and where the file goes. Architect: whether one export serves SP-002 and SP-003.
 
-**Status.** Decided 2026-12-22, together with SP-003. Karim approved the export but not a frequent job that loads the server: "موافق، بس ما يبقاش ... schedule job كل شوية ... عشان بس ميبقاش لود على السيرفر". Decision: no new scheduled job. The existing hourly erasure worker writes the list (account ID, erasure date, `keep_name` only) at the end of a run, and only when the list changed since the last export, so most runs write nothing. The daily list beside each dump stays. Data-loss window: a change reaches the export within about one hour. If review rejects this design, the fallback is a fixed export interval longer than an hour (for example every 6 hours), with a window of up to that interval. Recorded as OQ-071. **Not built** (F-001 T148). Open for the architect and SRE: where the file goes so that it survives the loss of the server. Karim (2026-12-22, second round): the list is stored off the server, in the same place as the off-server backup copies (T147).
+**Status.** Decided 2026-12-22, together with SP-003. Karim approved the export but not a frequent job that loads the server: "موافق، بس ما يبقاش ... schedule job كل شوية ... عشان بس ميبقاش لود على السيرفر". Decision: no new scheduled job. The existing hourly erasure worker writes the list (account ID, erasure date, `keep_name` only) at the end of a run, and only when the list changed since the last export, so most runs write nothing. The daily list beside each dump stays. Data-loss window: a change reaches the export within about one hour. If review rejects this design, the fallback is a fixed export interval longer than an hour (for example every 6 hours), with a window of up to that interval. Recorded as OQ-071. Karim (2026-12-22, second round): the list is stored off the server, in the same place as the off-server backup copies (T147). **Built** 2026-12-23 (F-001 T148): the worker writes a new object under `erased-hourly/` in the backup bucket when the list changed; the alert is `erasure.ExportFailures` (DEPLOYMENT.md sections 7 and 8).
 
 ## SP-003: A pending deletion comes back as an open account after a restore
 
@@ -109,7 +109,7 @@ The `store-compliance` role owns it (brief: `.github/agents/store-compliance.age
 
 **Input needed.** Architect: the export columns and the restore statement. SRE: runbook steps. Karim: approval.
 
-**Status.** Decided 2026-12-22 (option 1, approved with SP-002). The export of SP-002 includes people waiting for erasure. Restore step 4 re-applies erased and pending people with their original erasure dates, so a pending person is erased on the date they were told. Deactivations are not in the list. A person who cancelled their deletion after the last export would be marked again by a restore; that is inside the same window. Recorded as OQ-071. **Not built** (F-001 T148).
+**Status.** Decided 2026-12-22 (option 1, approved with SP-002). The export of SP-002 includes people waiting for erasure. Restore step 4 re-applies erased and pending people with their original erasure dates, so a pending person is erased on the date they were told. Deactivations are not in the list. A person who cancelled their deletion after the last export would be marked again by a restore; that is inside the same window. Recorded as OQ-071. **Built** 2026-12-23 (F-001 T148): both lists carry the erasure date, and restore step 4 is the `reapply-erased-list` command, which re-applies each person with the latest date listed (DEPLOYMENT.md section 8).
 
 ## SP-004: Circles still owned by an erased person after a restore
 
@@ -130,7 +130,7 @@ The `store-compliance` role owns it (brief: `.github/agents/store-compliance.age
 
 **Input needed.** Architect: how to archive safely. Karim: product decision.
 
-**Status.** Decided 2026-12-22. Karim: archive them, "أرشفها لغاية لما حد يبقى موجود ويخش يبقى مسؤول عنها". The circles stay archived until a current teacher or supervisor of that circle accepts responsibility; that person then reopens the circle and continues. Recorded as OQ-071. **Not implemented:** today an archived circle cannot be reopened or taken over; no route exists. This needs a new F-001/F-002 capability, and a spec decision on who may take over (F-001 T149). Until then the runbook archives them and they stay archived. The architect question above (service path or audit row) still applies. Karim (2026-12-22, second round): only a teacher or supervisor who was a member of that circle may take it over, never someone from outside; the first to accept becomes responsible, the circle reopens and the others are notified (T149).
+**Status.** Decided 2026-12-22. Karim: archive them, "أرشفها لغاية لما حد يبقى موجود ويخش يبقى مسؤول عنها". The circles stay archived until a current teacher or supervisor of that circle accepts responsibility; that person then reopens the circle and continues. Recorded as OQ-071. Karim (2026-12-22, second round): only a teacher or supervisor who was a member of that circle may take it over, never someone from outside; the first to accept becomes responsible, the circle reopens and the others are notified (T149). **Built 2026-12-23 (T149, ADR-041):** restore step 4 archives these circles through a tested server command, which writes the audit event and the notices, so the architect question is settled. Once the owner is fully erased, a current teacher or supervisor may take the circle over from its screen; the first wins.
 
 ## SP-005: Startup check of the Firebase project
 

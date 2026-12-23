@@ -31,6 +31,9 @@ const (
 	ErrorCodeCircleLastTeacher = "ERR_CIRCLE_LAST_TEACHER"
 	// ErrorCodeCircleOwnerLeave is returned when the circle's owner tries to leave (409).
 	ErrorCodeCircleOwnerLeave = "ERR_CIRCLE_OWNER_LEAVE"
+	// ErrorCodeCircleTakeoverUnavailable is returned when an archived circle
+	// can no longer be taken over, or not yet (409).
+	ErrorCodeCircleTakeoverUnavailable = "ERR_CIRCLE_TAKEOVER_UNAVAILABLE"
 	// ErrorCodeCircleOwnerProtected is returned when someone tries to demote or remove the circle's owner (409).
 	ErrorCodeCircleOwnerProtected = "ERR_CIRCLE_OWNER_PROTECTED"
 	// ErrorCodeJoinRequestTooSoon is returned when someone asks to join again

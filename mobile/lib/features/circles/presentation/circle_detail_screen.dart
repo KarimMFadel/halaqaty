@@ -2,12 +2,14 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:halaqaty_mobile/core/design/halaqaty_components.dart';
 import 'package:halaqaty_mobile/features/attendance/presentation/circle_excuses_screen.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 import 'package:halaqaty_mobile/features/chat/presentation/group_chat_screen.dart';
 import 'package:halaqaty_mobile/features/circles/application/circle_detail_controller.dart';
 import 'package:halaqaty_mobile/features/circles/application/circle_leave_controller.dart';
+import 'package:halaqaty_mobile/features/circles/application/circle_takeover_controller.dart';
 import 'package:halaqaty_mobile/features/circles/data/circle_api_client.dart';
 import 'package:halaqaty_mobile/features/circles/presentation/circle_management_screen.dart';
 import 'package:halaqaty_mobile/features/circles/presentation/circle_invitation_management_screen.dart';
@@ -21,6 +23,16 @@ import 'package:halaqaty_mobile/features/progress/presentation/circle_progress_s
 import 'package:halaqaty_mobile/features/scheduling/presentation/schedule_editor_screen.dart';
 import 'package:halaqaty_mobile/features/scheduling/presentation/one_off_screen.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/circle_sessions_section.dart';
+
+/// One circle, opened from a notice about it. Archived circles are not in My
+/// circles, so this is how staff reach one they may take over.
+String circleDetailPath(String circleId) => '/circles/$circleId/details';
+
+GoRoute circleDetailRoute() => GoRoute(
+      path: circleDetailPath(':id'),
+      builder: (_, state) =>
+          CircleDetailScreen(circleId: state.pathParameters['id']!),
+    );
 
 class CircleDetailScreen extends ConsumerWidget {
   const CircleDetailScreen({
@@ -104,6 +116,60 @@ class CircleDetailScreen extends ConsumerWidget {
           ),
         );
     }
+  }
+
+  Future<void> _confirmTakeOver(
+    BuildContext context,
+    WidgetRef ref,
+    bool rtl,
+  ) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        key: const Key('takeOverCircleDialog'),
+        title: Text(rtl
+            ? CircleDetailLabels.takeOverTitleAr
+            : CircleDetailLabels.takeOverTitleEn),
+        content: Text(rtl
+            ? CircleDetailLabels.takeOverBodyAr
+            : CircleDetailLabels.takeOverBodyEn),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: Text(circleCancelLabel(rtl)),
+          ),
+          FilledButton(
+            key: const Key('confirmTakeOverCircle'),
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: Text(rtl
+                ? CircleDetailLabels.takeOverConfirmAr
+                : CircleDetailLabels.takeOverConfirmEn),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !context.mounted) return;
+    final result =
+        await ref.read(circleTakeoverControllerProvider).takeOver(circleId);
+    if (!context.mounted) return;
+    final (key, text) = switch (result) {
+      CircleTakeoverResult.tookOver => (
+          'circleTookOver',
+          rtl ? CircleDetailLabels.tookOverAr : CircleDetailLabels.tookOverEn
+        ),
+      CircleTakeoverResult.unavailable => (
+          'circleTakeOverGone',
+          rtl
+              ? CircleDetailLabels.takeOverGoneAr
+              : CircleDetailLabels.takeOverGoneEn
+        ),
+      CircleTakeoverResult.failed => (
+          'circleMutationError',
+          circleMutationErrorLabel(rtl)
+        ),
+    };
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(key: Key(key), content: Text(text)));
   }
 
   /// Explains why the owner or the last teacher cannot leave yet, and offers
@@ -210,6 +276,31 @@ class CircleDetailScreen extends ConsumerWidget {
                     ],
                   ),
                 ),
+              if (circle.isArchived && circle.canTakeOver) ...[
+                const SizedBox(height: 12),
+                Text(
+                  rtl
+                      ? CircleDetailLabels.takeOverHintAr
+                      : CircleDetailLabels.takeOverHintEn,
+                  key: const Key('takeOverCircleHint'),
+                ),
+                const SizedBox(height: 8),
+                FilledButton.icon(
+                  key: const Key('takeOverCircle'),
+                  icon: ref.watch(circleTakeoverRunningProvider(circleId))
+                      ? const SizedBox.square(
+                          dimension: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.how_to_reg_outlined),
+                  label: Text(rtl
+                      ? CircleDetailLabels.takeOverAr
+                      : CircleDetailLabels.takeOverEn),
+                  onPressed: ref.watch(circleTakeoverRunningProvider(circleId))
+                      ? null
+                      : () => _confirmTakeOver(context, ref, rtl),
+                ),
+              ],
               const SizedBox(height: 16),
               Card(
                 key: const Key('circleIdentityHeader'),

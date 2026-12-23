@@ -50,6 +50,27 @@ abstract final class CircleDetailLabels {
   static const titleEn = 'Circle details';
   static const archivedAr = 'هذه الحلقة مؤرشفة ومتاحة للقراءة فقط';
   static const archivedEn = 'This circle is archived and read-only.';
+  // Taking over a circle whose owner's account was removed (F-001 T149).
+  static const takeOverAr = 'تولَّ الحلقة وأعد فتحها';
+  static const takeOverEn = 'Take over and reopen';
+  static const takeOverHintAr =
+      'حُذف حساب صاحب هذه الحلقة. يمكنك أن تتولّاها لأنك معلم أو مشرف فيها.';
+  static const takeOverHintEn =
+      "This circle's owner's account was removed. You can take it over because you teach or supervise in it.";
+  static const takeOverTitleAr = 'تتولّى هذه الحلقة؟';
+  static const takeOverTitleEn = 'Take over this circle?';
+  static const takeOverBodyAr =
+      'ستصبح صاحب الحلقة ومعلمًا فيها، وتُفتح الحلقة من جديد، ويصل إشعار إلى كل أعضائها.';
+  static const takeOverBodyEn =
+      'You will own the circle and teach in it. The circle opens again, and all its members are told.';
+  static const takeOverConfirmAr = 'تولَّ الحلقة';
+  static const takeOverConfirmEn = 'Take over';
+  static const tookOverAr = 'أصبحت صاحب الحلقة، وفُتحت من جديد.';
+  static const tookOverEn = 'You now own this circle, and it is open again.';
+  static const takeOverGoneAr =
+      'تولّى شخص آخر هذه الحلقة، أو لم يعد ذلك ممكنًا.';
+  static const takeOverGoneEn =
+      'Someone else took over this circle, or it can no longer be taken over.';
   static const capacityAr = 'السعة القصوى';
   static const capacityEn = 'Maximum capacity';
   static const visibilityAr = 'نوع الحلقة';

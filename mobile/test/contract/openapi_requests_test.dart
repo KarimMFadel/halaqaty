@@ -256,6 +256,8 @@ _Requests _circleRequests(RecordingDio dio) {
         firebaseIdToken: _token, sessionId: _session, circleId: _id),
     () => circles.leaveCircle(
         firebaseIdToken: _token, sessionId: _session, circleId: _id),
+    () => circles.takeOverCircle(
+        firebaseIdToken: _token, sessionId: _session, circleId: _id),
     () => circles.searchUsers(
         firebaseIdToken: _token, sessionId: _session, query: 'name'),
   ];

@@ -101,12 +101,21 @@ type workerFixture struct {
 	audit    *auditLog
 	metrics  *metrics.ErasureMetrics
 	logs     *bytes.Buffer
+	lists    *keptLists
+}
+
+// keptLists stands in for the off-server copy of the erased list (T148).
+type keptLists struct{ names []string }
+
+func (k *keptLists) PutErasedList(_ context.Context, name string, _ []byte) error {
+	k.names = append(k.names, name)
+	return nil
 }
 
 func newWorkerFixture(t *testing.T) *workerFixture {
 	t.Helper()
 	closure, _ := newErasureFixture(t)
-	f := &workerFixture{closureFixture: closure, audit: &auditLog{}, metrics: &metrics.ErasureMetrics{}, logs: &bytes.Buffer{},
+	f := &workerFixture{closureFixture: closure, audit: &auditLog{}, metrics: &metrics.ErasureMetrics{}, logs: &bytes.Buffer{}, lists: &keptLists{},
 		firebase: &fakeFirebase{identities: map[string]bool{closure.uid(t): true}, stuck: map[string]bool{}},
 		files:    &fakeFiles{stored: map[string]bool{"chat/" + closure.student: true}, stuck: map[string]bool{}}}
 	server := httptest.NewServer(f.firebase)
@@ -131,6 +140,7 @@ func (f *workerFixture) worker(t *testing.T) *auth.AccountDeletionService {
 	service.SetLogger(slog.New(slog.NewTextHandler(f.logs, nil)))
 	service.SetErasureMetrics(f.metrics)
 	service.SetFirebaseProjectCheck(knownAccount{}, "known-account")
+	service.SetErasedListExport(f.repo, f.lists)
 	return service
 }
 

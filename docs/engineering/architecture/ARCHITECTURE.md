@@ -1086,6 +1086,15 @@ rows and clears them as the decider. Notices `circle_join_requested` (to staff,
 configurable) and `circle_join_resolved` (to the requester, always on) point at
 the circle.
 
+[ADR-041](adr/ADR-041-erased-list-export-and-circle-takeover.md) adds no table
+or column. The erasure worker writes the pending and recently erased list off
+the server when it changed; restore step 4 re-applies it with
+`api reapply-erased-list` and archives circles still owned by a listed person.
+A current teacher or supervisor of such a circle may take it over once its owner
+is erased (`POST /circles/{circleId}/takeover`). Always-on notices
+`circle_takeover_available` (to that circle's staff) and `circle_reopened` (to
+its members) point at the circle.
+
 #### `users`
 | Column | Type | Constraints | Description |
 |--------|------|-------------|-------------|

@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:halaqaty_mobile/features/attendance/presentation/excuse_routes.dart';
 import 'package:halaqaty_mobile/features/circles/application/circle_detail_controller.dart';
 import 'package:halaqaty_mobile/features/circles/application/circle_discovery_controller.dart';
+import 'package:halaqaty_mobile/features/circles/presentation/circle_detail_screen.dart';
 import 'package:halaqaty_mobile/features/circles/presentation/circle_join_requests_screen.dart';
 import 'package:halaqaty_mobile/features/circles/presentation/ownership_request_screen.dart';
 import 'package:halaqaty_mobile/features/notifications/domain/notification_models.dart';
@@ -42,6 +43,8 @@ bool openNotificationDestination(
       invalidate(accountClosureStatusProvider);
     case 'circle_join_requested':
       invalidate(circleJoinRequestsProvider(notification.source.id));
+    case 'circle_archived' || 'circle_takeover_available' || 'circle_reopened':
+      invalidate(circleDetailProvider(notification.source.id));
   }
   // Pushed, so Back returns to the notification list or whatever the push
   // notice interrupted.
@@ -72,6 +75,13 @@ String? _recordPath(NotificationItem notification) {
     // The owner's own circles show what the answer was.
     ('ownership_transfer_decided', 'ownership_transfer') => accountClosurePath,
     ('circle_join_requested', 'circle') => joinRequestsPath(source.id),
+    // Archived circles are not in My circles, so the notice opens the circle,
+    // where staff may take it over once its owner is erased (T149).
+    (
+      'circle_archived' || 'circle_takeover_available' || 'circle_reopened',
+      'circle'
+    ) =>
+      circleDetailPath(source.id),
     _ => null,
   };
 }

@@ -172,8 +172,8 @@ class ChatDiscoveryController extends StateNotifier<ChatDiscoveryState> {
     state = state.copyWith(clearReplyTarget: true);
   }
 
-  /// Puts away the failure the person has read, giving its room back to the
-  /// thread. The next failed request shows again.
+  /// Puts away the failure the person has read, with its safe message,
+  /// giving its room back to the thread. The next failed request shows again.
   void dismissFailure() {
     state = state.copyWith(clearFailure: true, clearError: true);
   }

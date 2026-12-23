@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:halaqaty_mobile/core/design/halaqaty_components.dart';
 import 'package:halaqaty_mobile/features/sessions/application/session_room_controller.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/session_ui_labels.dart';
@@ -38,95 +39,106 @@ class RoomHeader extends StatelessWidget implements PreferredSizeWidget {
       // The body says what happened to the connection.
       _ => SessionUiLabels.presentCount(present.length, rtl),
     };
-    return Material(
-      key: const Key('sessionRoomHeader'),
-      color: appBarTheme.backgroundColor ?? theme.colorScheme.surface,
-      child: SafeArea(
-        bottom: false,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: kToolbarHeight + 12),
-              child: Padding(
-                padding: const EdgeInsetsDirectional.only(
-                    start: 16, end: 8, top: 6, bottom: 6),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Semantics(
-                            header: true,
-                            child: Text(
-                              circleName ??
-                                  (rtl
-                                      ? SessionUiLabels.title
-                                      : 'Live session'),
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: appBarTheme.titleTextStyle ??
-                                  theme.textTheme.titleLarge,
-                            ),
-                          ),
-                          Row(
-                            children: [
-                              if (live)
-                                Container(
-                                  width: 8,
-                                  height: 8,
-                                  margin:
-                                      const EdgeInsetsDirectional.only(end: 6),
-                                  decoration: BoxDecoration(
-                                      color: theme.colorScheme.error,
-                                      shape: BoxShape.circle),
-                                ),
-                              Flexible(
-                                child: Text(
-                                  status,
-                                  key: const Key('sessionRoomHeaderStatus'),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: theme.textTheme.bodySmall,
-                                ),
+    final background = appBarTheme.backgroundColor ?? theme.colorScheme.surface;
+    // As an app bar does: status bar icons that read on this background.
+    final overlay = appBarTheme.systemOverlayStyle ??
+        (ThemeData.estimateBrightnessForColor(background) == Brightness.dark
+            ? SystemUiOverlayStyle.light
+            : SystemUiOverlayStyle.dark);
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: overlay,
+      child: Material(
+        key: const Key('sessionRoomHeader'),
+        color: background,
+        child: SafeArea(
+          bottom: false,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ConstrainedBox(
+                constraints:
+                    const BoxConstraints(minHeight: kToolbarHeight + 12),
+                child: Padding(
+                  padding: const EdgeInsetsDirectional.only(
+                      start: 16, end: 8, top: 6, bottom: 6),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Semantics(
+                              header: true,
+                              namesRoute: true,
+                              child: Text(
+                                circleName ??
+                                    (rtl
+                                        ? SessionUiLabels.title
+                                        : 'Live session'),
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: appBarTheme.titleTextStyle ??
+                                    theme.textTheme.titleLarge,
                               ),
-                              if (state.isLocked)
-                                Padding(
-                                  padding: const EdgeInsetsDirectional.only(
-                                      start: 6),
-                                  child: Icon(Icons.lock_outline,
-                                      size: 16,
-                                      semanticLabel:
-                                          SessionUiLabels.locked(rtl),
-                                      key:
-                                          const Key('sessionRoomHeaderLocked')),
+                            ),
+                            Row(
+                              children: [
+                                if (live)
+                                  Container(
+                                    width: 8,
+                                    height: 8,
+                                    margin: const EdgeInsetsDirectional.only(
+                                        end: 6),
+                                    decoration: BoxDecoration(
+                                        color: theme.colorScheme.error,
+                                        shape: BoxShape.circle),
+                                  ),
+                                Flexible(
+                                  child: Text(
+                                    status,
+                                    key: const Key('sessionRoomHeaderStatus'),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: theme.textTheme.bodySmall,
+                                  ),
                                 ),
-                            ],
-                          ),
-                        ],
+                                if (state.isLocked)
+                                  Padding(
+                                    padding: const EdgeInsetsDirectional.only(
+                                        start: 6),
+                                    child: Icon(Icons.lock_outline,
+                                        size: 16,
+                                        semanticLabel:
+                                            SessionUiLabels.locked(rtl),
+                                        key: const Key(
+                                            'sessionRoomHeaderLocked')),
+                                  ),
+                              ],
+                            ),
+                          ],
+                        ),
                       ),
-                    ),
-                    TextButton(
-                      key: const Key('sessionRoomLeave'),
-                      style:
-                          TextButton.styleFrom(minimumSize: const Size(48, 48)),
-                      onPressed: state.isDeparting ? null : onLeave,
-                      child: Text(SessionUiLabels.leaveAction(rtl)),
-                    ),
-                  ],
+                      TextButton(
+                        key: const Key('sessionRoomLeave'),
+                        style: TextButton.styleFrom(
+                            minimumSize: const Size(48, 48)),
+                        onPressed: state.isDeparting ? null : onLeave,
+                        child: Text(SessionUiLabels.leaveAction(rtl)),
+                      ),
+                    ],
+                  ),
                 ),
               ),
-            ),
-            if (state.isDeparting)
-              Semantics(
-                liveRegion: true,
-                label: SessionUiLabels.waitingForServer(rtl),
-                child: const LinearProgressIndicator(
-                    key: Key('sessionRoomDeparting')),
-              ),
-          ],
+              if (state.isDeparting)
+                Semantics(
+                  liveRegion: true,
+                  label: SessionUiLabels.waitingForServer(rtl),
+                  child: const LinearProgressIndicator(
+                      key: Key('sessionRoomDeparting')),
+                ),
+            ],
+          ),
         ),
       ),
     );

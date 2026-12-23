@@ -221,7 +221,9 @@ class _GroupChatBodyState extends ConsumerState<GroupChatBody> {
                 // messages keep their room.
                 ConstrainedBox(
                   constraints: BoxConstraints(
-                      maxHeight: constraints.maxHeight * _noticesShare),
+                      maxHeight: isChatLargeText(context)
+                          ? constraints.maxHeight * _noticesShare
+                          : double.infinity),
                   child: SingleChildScrollView(
                     child: Column(
                       children: [
@@ -416,7 +418,8 @@ class _GroupChatBodyState extends ConsumerState<GroupChatBody> {
   }
 }
 
-/// The most of the thread's height the notices above it may take.
+/// The most of the thread's height the notices above it may take at large
+/// text.
 const _noticesShare = 0.2;
 
 class _LoadingStatus extends StatelessWidget {

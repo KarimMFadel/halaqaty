@@ -98,6 +98,17 @@ void main() {
         expect(find.byTooltip(name), findsOneWidget);
       }
       expect(find.text(rtl ? 'إرفاق' : 'Attach'), findsNothing);
+      // Assistive services can still act on the icons.
+      final semantics = tester.ensureSemantics();
+      await tester.pump();
+      tester.semantics.tap(find.semantics.byLabel(rtl ? 'إرفاق' : 'Attach'));
+      await tester.pumpAndSettle();
+      expect(find.text(rtl ? 'إرفاق صورة' : 'Attach photo'), findsOneWidget);
+      Navigator.of(
+              tester.element(find.text(rtl ? 'إرفاق صورة' : 'Attach photo')))
+          .pop();
+      await tester.pumpAndSettle();
+      semantics.dispose();
 
       await tester.showKeyboard(find.byType(TextField));
       await openKeyboard(tester);

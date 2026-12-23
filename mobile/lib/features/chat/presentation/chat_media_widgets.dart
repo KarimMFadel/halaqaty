@@ -14,10 +14,14 @@ String _label(BuildContext context, String ar, String en) =>
     Directionality.of(context) == TextDirection.rtl ? ar : en;
 String _duration(Duration duration) =>
     '${duration.inMinutes}:${(duration.inSeconds % 60).toString().padLeft(2, '0')}';
+// The label, tap and enabled state are given here because the button's own
+// semantics are excluded, so assistive services can still press it.
 Widget _action(String label, VoidCallback? onPressed, {Widget? icon}) =>
     Semantics(
         button: true,
+        enabled: onPressed != null,
         label: label,
+        onTap: onPressed,
         child: ConstrainedBox(
             constraints: const BoxConstraints(minHeight: 48),
             child: TextButton(
@@ -47,12 +51,15 @@ InputDecoration chatComposerDecoration(BuildContext context) => InputDecoration(
         ? const EdgeInsets.symmetric(horizontal: 12, vertical: 8)
         : null);
 
-/// An icon-only action that keeps its name for screen readers and on a long
-/// press, for large text where a labelled button takes a whole row.
+/// An icon-only action, for large text where a labelled button takes a whole
+/// row. It keeps its name for screen readers and, as a tooltip, on a long
+/// press.
 Widget _iconAction(String label, IconData icon, VoidCallback? onPressed) =>
     Semantics(
         button: true,
+        enabled: onPressed != null,
         label: label,
+        onTap: onPressed,
         child: ExcludeSemantics(
             child: IconButton(
                 tooltip: label, onPressed: onPressed, icon: Icon(icon))));

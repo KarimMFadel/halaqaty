@@ -21,6 +21,8 @@ void main() {
           'the whole title is readable at 200% '
           '(${direction.name}, locked: $locked)', (tester) async {
         await useSmallPhone(tester);
+        tester.view.padding = const FakeViewPadding(top: 24);
+        addTearDown(tester.view.resetPadding);
         await tester.pumpWidget(HalaqatyTestApp(
           brightness: Brightness.light,
           builder: largeText(direction),
@@ -31,7 +33,7 @@ void main() {
                   status: SessionRoomStatus.connected, isLocked: locked),
               onLeave: () {},
             ),
-            body: const SizedBox.expand(),
+            body: const SizedBox.expand(key: Key('body')),
           ),
         ));
         await tester.pumpAndSettle();
@@ -54,6 +56,11 @@ void main() {
         }
         expect(find.byKey(const Key('sessionRoomLeave')).hitTestable(),
             findsOneWidget);
+        expect(tester.getRect(find.text(title)).top, greaterThanOrEqualTo(24),
+            reason: 'the title sits under the status bar');
+        expect(
+            tester.getTopLeft(find.byKey(const Key('body'))).dy, header.bottom,
+            reason: 'the body starts where the header ends');
       });
     }
   }

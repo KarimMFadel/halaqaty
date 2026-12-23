@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
+import 'package:halaqaty_mobile/features/profile/presentation/account_closure_screen.dart';
 
 /// Where a signed-in person accepts the terms of use (OQ-078).
 const termsOfUsePath = '/terms';
@@ -23,24 +25,28 @@ class TermsOfUseText {
           'لا محتوى غير لائق: لا كلام ولا صور ولا ملفات فاحشة أو مسيئة أو مخالفة للقانون.',
           'لا رسائل مزعجة، ولا تنتحل شخصية أحد.',
           'يمكنك الإبلاغ عن أي رسالة أو شخص، ويراجع المسؤولون كل بلاغ خلال 48 ساعة.',
-          'قد يُخرَج من يخالف هذه الشروط من الحلقة، أو يُغلق حسابه.',
+          'لا تسامح مع المحتوى المسيء أو مع من يسيء لغيره: يُحذف هذا المحتوى، ويُخرَج من يخالف هذه الشروط من الحلقة أو يُغلق حسابه.',
         ]
       : const [
           'Respect everyone: no abuse, harassment or threats.',
           'No inappropriate content: no obscene, offensive or unlawful words, pictures or files.',
           'No spam, and do not pretend to be someone else.',
           'You can report any message or person, and staff review every report within 48 hours.',
-          'Anyone who breaks these terms may be removed from a circle or have their account closed.',
+          'There is no tolerance for objectionable content or abusive users: such content is removed, and anyone who breaks these terms is removed from the circle or has their account closed.',
         ];
-  String get accept => rtl ? 'أوافق على الشروط' : 'I agree';
+  String get accept => rtl ? 'أوافق على الشروط' : 'I agree to the terms';
+  String get saving => rtl ? 'جارٍ الحفظ' : 'Saving';
   String get signOut => rtl ? 'تسجيل الخروج' : 'Sign out';
+  String get closeAccount =>
+      rtl ? 'إيقاف الحساب أو حذفه' : 'Deactivate or delete account';
   String get failed => rtl
       ? 'تعذر حفظ موافقتك، حاول مرة أخرى'
-      : 'Could not save your answer. Try again.';
+      : 'Could not save your agreement. Try again.';
 }
 
 /// Shown at sign-up and, once, to accounts made before the terms. Until the
-/// person agrees, the app opens nothing else; they may sign out instead.
+/// person agrees, the app opens nothing else; they may sign out, or close
+/// their account, instead (ADR-043).
 class TermsOfUseScreen extends ConsumerStatefulWidget {
   const TermsOfUseScreen({super.key});
 
@@ -79,7 +85,10 @@ class _TermsOfUseScreenState extends ConsumerState<TermsOfUseScreen> {
           key: const Key('termsOfUseBody'),
           padding: const EdgeInsets.all(20),
           children: [
-            Text(text.intro, style: theme.textTheme.bodyLarge),
+            Semantics(
+              header: true,
+              child: Text(text.intro, style: theme.textTheme.bodyLarge),
+            ),
             const SizedBox(height: 16),
             for (final rule in text.rules)
               Padding(
@@ -105,9 +114,12 @@ class _TermsOfUseScreenState extends ConsumerState<TermsOfUseScreen> {
               style: FilledButton.styleFrom(minimumSize: const Size(48, 48)),
               onPressed: _saving ? null : _accept,
               child: _saving
-                  ? const SizedBox.square(
+                  ? SizedBox.square(
                       dimension: 20,
-                      child: CircularProgressIndicator(strokeWidth: 2),
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        semanticsLabel: text.saving,
+                      ),
                     )
                   : Text(text.accept),
             ),
@@ -119,6 +131,13 @@ class _TermsOfUseScreenState extends ConsumerState<TermsOfUseScreen> {
                   ? null
                   : () => ref.read(authControllerProvider.notifier).logout(),
               child: Text(text.signOut),
+            ),
+            TextButton(
+              key: const Key('termsCloseAccount'),
+              style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+              onPressed:
+                  _saving ? null : () => context.push(accountClosurePath),
+              child: Text(text.closeAccount),
             ),
           ],
         ),

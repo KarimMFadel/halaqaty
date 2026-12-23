@@ -2464,8 +2464,31 @@ void main() {
       await pumpWithoutTerms(tester, locale: const Locale('en'));
 
       expect(find.text('Terms of use'), findsOneWidget);
-      expect(find.text('I agree'), findsOneWidget);
+      expect(find.text('I agree to the terms'), findsOneWidget);
       expect(find.textContaining('48 hours'), findsOneWidget);
+    });
+
+    // Apple 1.2 asks the terms to say that abuse is not tolerated.
+    for (final (locale, text) in [
+      (const Locale('ar'), 'لا تسامح'),
+      (const Locale('en'), 'no tolerance'),
+    ]) {
+      testWidgets('the terms say abuse is not tolerated ($locale)',
+          (tester) async {
+        await pumpWithoutTerms(tester, locale: locale);
+        expect(find.textContaining(text), findsOneWidget);
+      });
+    }
+
+    testWidgets('the terms screen still opens closing the account',
+        (tester) async {
+      await pumpWithoutTerms(tester);
+
+      await tester.ensureVisible(find.byKey(const Key('termsCloseAccount')));
+      await tester.tap(find.byKey(const Key('termsCloseAccount')));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(AccountClosureScreen), findsOneWidget);
     });
 
     testWidgets('agreeing opens home', (tester) async {

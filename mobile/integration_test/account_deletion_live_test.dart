@@ -203,6 +203,9 @@ void main() {
     ));
     await tester.pumpAndSettle();
     expect(find.text('Your account is closed'), findsOneWidget);
+    // Large text can put it below the screen.
+    await tester.ensureVisible(find.byKey(const Key('accountReturnRestore')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('accountReturnRestore')));
     await tester.runAsync(() async {
       final deadline = DateTime.now().add(const Duration(seconds: 30));
@@ -220,6 +223,9 @@ void main() {
     expect(
         find.text('Your account is back, and the erasure date is cancelled.'),
         findsOneWidget);
+    // Large text can put it below the screen.
+    await tester.ensureVisible(find.byKey(const Key('accountReturnContinue')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('accountReturnContinue')));
     await tester.runAsync(() async {
       final deadline = DateTime.now().add(const Duration(seconds: 30));

@@ -103,6 +103,10 @@ void main() {
     // 4. The realtime event is received once: an at-least-once duplicate
     //    delivery (two distinct event ids, one message id) projects exactly
     //    one visible message.
+    // At large text the open keyboard leaves the history about one line
+    // tall, so the new message would be built below the screen.
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.pumpAndSettle();
     final live = _message(
       'm3',
       content: 'الرسالة الحية',

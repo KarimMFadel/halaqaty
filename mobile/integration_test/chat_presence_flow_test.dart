@@ -36,11 +36,15 @@ void main() {
     );
     addTearDown(presence.dispose);
 
+    // A Scaffold gives the labels the app's text style; without it Flutter
+    // falls back to its large debug style, which overflows at large text.
     await tester.pumpWidget(HalaqatyTestApp(
-      home: Column(
-        children: ChatDeliveryStatus.values
-            .map((status) => ChatDeliveryStatusView(status: status))
-            .toList(),
+      home: Scaffold(
+        body: Column(
+          children: ChatDeliveryStatus.values
+              .map((status) => ChatDeliveryStatusView(status: status))
+              .toList(),
+        ),
       ),
     ));
     for (final status in ChatDeliveryStatus.values) {

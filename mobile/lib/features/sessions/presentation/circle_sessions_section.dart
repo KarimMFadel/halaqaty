@@ -139,6 +139,7 @@ class _CircleSessionsSectionState extends ConsumerState<CircleSessionsSection> {
                 canStart: widget.isManager && session.status == 'scheduled',
                 canCorrectAttendance: widget.canCorrectAttendance,
                 circleName: widget.circleName,
+                onOpen: _openRoom,
               )),
       ],
     );
@@ -163,16 +164,19 @@ class _CircleSessionsSectionState extends ConsumerState<CircleSessionsSection> {
       );
       return;
     }
-    await openSessionRoom(
-      context,
-      SessionRoomScreen(
-        sessionId: created.id,
-        circleName: widget.circleName,
-        canStart: created.status == 'scheduled',
-        canCorrectAttendance: widget.canCorrectAttendance,
-        isEnded: created.status == 'ended',
-      ),
-    );
+    await _openRoom(SessionRoomScreen(
+      sessionId: created.id,
+      circleName: widget.circleName,
+      canStart: created.status == 'scheduled',
+      canCorrectAttendance: widget.canCorrectAttendance,
+      isEnded: created.status == 'ended',
+    ));
+  }
+
+  /// Opens [room], then shows what changed there, such as a started session.
+  Future<void> _openRoom(SessionRoomScreen room) async {
+    await openSessionRoom(context, room);
+    if (mounted) await _reload();
   }
 }
 
@@ -183,6 +187,7 @@ class _SessionTile extends ConsumerWidget {
     required this.enabled,
     required this.canStart,
     required this.canCorrectAttendance,
+    required this.onOpen,
     this.circleName,
   });
 
@@ -192,6 +197,7 @@ class _SessionTile extends ConsumerWidget {
   final bool enabled;
   final bool canStart;
   final bool canCorrectAttendance;
+  final ValueChanged<SessionRoomScreen> onOpen;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -227,17 +233,14 @@ class _SessionTile extends ConsumerWidget {
                 '$participants'),
         trailing: const Icon(Icons.chevron_right),
         onTap: enabled
-            ? () => openSessionRoom(
-                  context,
-                  SessionRoomScreen(
-                    sessionId: session.id,
-                    circleName: circleName,
-                    canStart: canStart,
-                    canCorrectAttendance: canCorrectAttendance,
-                    isEnded: session.status == 'ended',
-                    startedAt: startedAt,
-                  ),
-                )
+            ? () => onOpen(SessionRoomScreen(
+                  sessionId: session.id,
+                  circleName: circleName,
+                  canStart: canStart,
+                  canCorrectAttendance: canCorrectAttendance,
+                  isEnded: session.status == 'ended',
+                  startedAt: startedAt,
+                ))
             : null,
       ),
     );

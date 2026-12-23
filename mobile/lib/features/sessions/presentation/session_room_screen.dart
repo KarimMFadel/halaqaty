@@ -26,9 +26,17 @@ import 'package:halaqaty_mobile/features/sessions/presentation/session_ui_labels
 import 'package:halaqaty_mobile/features/sessions/presentation/speak_request_banner.dart';
 
 /// Opens [room] over the whole app, so that no main bar shows (F-020 FR-001).
-Future<void> openSessionRoom(BuildContext context, SessionRoomScreen room) =>
-    Navigator.of(context, rootNavigator: true)
-        .push(MaterialPageRoute<void>(builder: (_) => room));
+/// Completes once the room is closed and the server was told, so a list
+/// reloaded next does not still count this person.
+Future<void> openSessionRoom(
+    BuildContext context, SessionRoomScreen room) async {
+  await Navigator.of(context, rootNavigator: true)
+      .push(MaterialPageRoute<void>(builder: (_) => room));
+  if (!context.mounted) return;
+  await ProviderScope.containerOf(context, listen: false)
+      .read(sessionRoomControllerProvider(room.sessionId).notifier)
+      .departureReported();
+}
 
 class SessionRoomScreen extends ConsumerWidget {
   const SessionRoomScreen(

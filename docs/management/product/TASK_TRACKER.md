@@ -15,16 +15,16 @@ Rules:
 |---|---|---|
 | Waiting to merge | 0 | Built on an open PR, not on `main` yet |
 | Done on main, not ticked | 0 | The code is on `main`; only the tick is missing |
-| In progress | 0 | A session or branch is building it now |
+| In progress | 1 | A session or branch is building it now |
 | Queued | 0 | Given to a session that starts it after its current PR |
 | Deferred | 2 | Left for later by a recorded decision |
 | Blocked | 10 | Needs a device, a release step or Karim |
 | Unowned | 1 | Nobody is on it |
-| **Total** | **13** | |
+| **Total** | **14** | |
 
 **Unowned:** F-001 T090. PR 73 ticked T089, its last dependency, and Karim's deletion review is already recorded; what is left is recording fresh F-001 gate results and ticking it, which could ride with T136.
 
-**In progress now:** none.
+**In progress now:** F-001 T163.
 
 **Closed by Karim on 2026-12-23 with untested parts written down:** F-001 T135, F-007 T015 and T065, and F-020 T046 and T047. F-020 T040 is done on Android.
 
@@ -45,6 +45,7 @@ Rules:
 | T153 | Web deletion page | Deferred: `web/account-deletion/README.md`, before store submission | none | Picked up with T154 before store submission |
 | T154 | Email after erasure | Deferred with T153; needs an ADR | none | Same as T153 |
 | T155 | Privacy policy | Blocked: Karim's legal review and the app email | none (draft notes on main) | Karim gives the contact and reviews |
+| T163 | Close the password reset (T162 built it) | In progress: independent security review | Password reset session | The review recorded, then one reset on a phone after Karim checks the Firebase settings |
 
 Merged: PR 47 ticked T080; PR 45 ticked T143; PR 51 (`cc92a3e`) ticked T147, T150–T152 and T156–T160; PR 74 (`2ffa3b7`) ticked T148 and T149; PR 73 (`5eea411`) ticked T089.
 
@@ -92,6 +93,7 @@ PR 45 merged (`80f97f4`); PR 57 ticked T050; PR 73 (`5eea411`) ticked T009.
 | Item | State | Owner | What closes it |
 |---|---|---|---|
 | Flaky integration test `TestCorrectAttendance_SharesTheCircleLock` (`backend/internal/attendance/attendance_repository_integration_test.go:418`): failed PR 47's CI and once locally; passed on re-run | Done | PR 60 (`6f43d55`) | Merged; tests only, nothing to tick |
+| Signing out other devices after a password reset: an open live connection and push notifications can outlast the reset (F-001 spec, "Limits" under FR-062) | Waiting | none | Karim decides on the small backend change |
 
 ## Release gaps
 

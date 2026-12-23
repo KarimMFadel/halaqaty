@@ -3,9 +3,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 
+import 'package:halaqaty_mobile/app/app_locale_controller.dart';
+import 'package:halaqaty_mobile/app/router.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 import 'package:halaqaty_mobile/features/auth/presentation/account_return_screen.dart';
 import 'package:halaqaty_mobile/features/auth/presentation/auth_screens.dart';
+import '../test/helpers/fake_password_reset_auth.dart';
 import '../test/helpers/halaqaty_test_app.dart';
 
 class _IntegrationAuthNotifier extends StateNotifier<AuthState>
@@ -177,5 +180,49 @@ void main() {
     await tester.pumpAndSettle();
     expect(notifier.state.isAuthenticated, isTrue);
     expect(notifier.state.sessionId, 'restored');
+  });
+
+  testWidgets('a forgotten password is reset from sign-in, then back to it',
+      (WidgetTester tester) async {
+    final firebaseAuth = FakePasswordResetAuth();
+    final router = buildHalaqatyRouter(AuthStatus.unauthenticated);
+    addTearDown(router.dispose);
+
+    Future<void> tapVisible(String key) async {
+      FocusManager.instance.primaryFocus?.unfocus();
+      await tester.pumpAndSettle();
+      // Large text can put it below the screen.
+      await tester.ensureVisible(find.byKey(Key(key)));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(Key(key)));
+      await tester.pumpAndSettle();
+    }
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          authControllerProvider
+              .overrideWith((_) => _IntegrationAuthNotifier()),
+          firebaseAuthProvider.overrideWithValue(firebaseAuth),
+          platformLocaleProvider.overrideWithValue(const Locale('ar')),
+        ],
+        child: HalaqatyTestApp.router(
+          routerConfig: router,
+          builder: (context, child) =>
+              Directionality(textDirection: TextDirection.rtl, child: child!),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tapVisible('openLogin');
+    await tester.enterText(find.byKey(const Key('emailField')), 'a@b.com');
+    await tapVisible('forgotPasswordLink');
+    await tapVisible('passwordResetSendButton');
+
+    expect(firebaseAuth.requestedEmails, ['a@b.com']);
+    expect(firebaseAuth.requestedLanguages, ['ar']);
+
+    await tapVisible('passwordResetBackToLogin');
+    expect(find.byType(LoginScreen), findsOneWidget);
   });
 }

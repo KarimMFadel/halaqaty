@@ -18,6 +18,12 @@ The generic ticket establishes shared transport only. It never authorizes a medi
 - Server responds `{"type": "pong", "server_time": "<ISO8601>"}`.
 - Connection is considered dead after 3 missed pong responses; client reconnects automatically.
 
+### Connection limit
+
+- A user may hold 3 open connections by default (`AUTH_WS_MAX_CONNECTIONS_PER_USER`).
+- When a handshake arrives at the limit, the server sends a WebSocket protocol ping to that user's open connections and waits up to 3 seconds. It closes those that send no frame in that time, so sockets left behind by a network change do not block a reconnect. Connections that answer stay open. WebSocket libraries answer protocol pings automatically; the app does nothing.
+- If the user is still at the limit, the handshake is refused with HTTP 429. A handshake at the limit can therefore take up to about 3 seconds.
+
 ---
 
 ## Event Envelope

@@ -1856,7 +1856,7 @@ sequenceDiagram
 ### Rate Limiting
 
 - REST API: rate limited by IP and by user ID
-- WebSocket: connections limited per user (max 3 active connections per user) and inbound frames per connection (max 30 per minute); the realtime hub reads both from `AUTH_WS_MAX_CONNECTIONS_PER_USER` and `AUTH_WS_MAX_MESSAGES_PER_MIN`
+- WebSocket: connections limited per user (max 3 active connections per user; at the limit, connections that do not answer a ping within 3 seconds are closed first) and inbound frames per connection (max 30 per minute); the realtime hub reads both from `AUTH_WS_MAX_CONNECTIONS_PER_USER` and `AUTH_WS_MAX_MESSAGES_PER_MIN`
 - Message sending: max 30 messages per minute per user per circle
 - File uploads: max 10 uploads per hour per user
 

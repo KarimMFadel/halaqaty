@@ -102,7 +102,6 @@ What still stands between `main` and a first release, in order. Checked in the c
 
 | Step | Gap | Evidence | Waits for |
 |---|---|---|---|
-| 1 | Live chat stops about 60 seconds after a chat opens, when its connection ticket expires. Direct messages, typing, read receipts and the circle's "session started" event share the cause | `authorizeSession` and `authorizeCircleDelivery` in `backend/internal/chat/realtime_projector.go` | Fix in progress |
 | 1 | Reconnecting may be refused after a sudden network change. With the notification connection also active, a room with chat open uses all three connections a person may have by default; the server keeps a dead one for up to 90 seconds; the room tries again only after 1, 2 and 4 seconds. Found by reading, not reproduced | `backend/internal/realtime/hub.go` (`maxConnections`, 90-second read deadline); `mobile/lib/features/sessions/application/session_room_controller.dart` | A check with Wi-Fi switched to mobile data, then a fix if it happens |
 | 1 | Locking the phone closes the microphone; Karim wants it to stay open | F-020 FR-017 still requires closing it; Karim decided otherwise on 2026-12-23 | Spec change and fix in progress |
 | 2 | Done: the production example in `DEPLOYMENT.md` matches the code. It ran on one computer with dummy values; a real server, certificate and Cloudflare are step 5 | `DEPLOYMENT.md` sections 6, 8, 9 and 10 (PR 91) | Nothing |

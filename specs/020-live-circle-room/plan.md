@@ -17,7 +17,7 @@ round is prepared. Decisions and rejected options are in [research.md](research.
 - **Dependencies**: existing Riverpod, go_router, dio, livekit_client, record, just_audio; nothing new
 - **Storage**: PostgreSQL, no migration
 - **Testing**: Go unit, contract, integration; Flutter unit, widget, integration, visual
-- **Platform**: Android and iPhone, Arabic RTL first
+- **Platform**: Android first; the iPhone code stays and must compile, and its phone checks come after the first Android release (Karim, 2026-12-23). Arabic RTL first
 - **Constraints**: no new phone permission; LiveKit stays in its adapter (ADR-015); audio processing stays off (constitution V)
 - **Scale**: 30 students per circle; the server allows 50 entries per round
 
@@ -133,7 +133,7 @@ branch edits `main.dart`, `router.dart`, the notification, retirement, and calen
 | Risk | Answer |
 |---|---|
 | A call is not detected on some phones | Closing when the app is hidden stays. Real phones are tested before the feature is called done (SC-006) |
-| Playing a voice message changes the phone's audio mode and the circle goes silent | A throwaway trial on Android and iPhone comes before step 5 (T040). If it fails, voice messages wait until the person leaves, and Karim decides |
+| Playing a voice message changes the phone's audio mode and the circle goes silent | A throwaway trial on Android comes before step 5 (T040). If it fails, voice messages wait until the person leaves, and Karim decides |
 | Splitting the chat breaks the normal chat screen | Its existing tests must pass unchanged |
 | 200% text on a small phone leaves little space | The header may shrink to one line while chat is open; pictures at 320 dp decide |
 | Many tests change at once | All three Flutter test layers change in the same step as the screen |

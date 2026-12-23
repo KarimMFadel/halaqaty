@@ -142,6 +142,7 @@ func TestHub_EnforcesThreeConnectionsPerUser(t *testing.T) {
 	connections := make([]*websocket.Conn, 0, defaultMaxConnectionsPerUser)
 	for i := 0; i < defaultMaxConnectionsPerUser; i++ {
 		conn := dialHub(t, server, ticket.Token)
+		answerPings(conn)
 		connections = append(connections, conn)
 	}
 	defer func() {
@@ -329,6 +330,18 @@ func dialHub(t *testing.T, server *httptest.Server, token string) *websocket.Con
 		t.Fatal(err)
 	}
 	return conn
+}
+
+// answerPings reads in the background, as a live client does, so pings get
+// their pong.
+func answerPings(conn *websocket.Conn) {
+	go func() {
+		for {
+			if _, _, err := conn.ReadMessage(); err != nil {
+				return
+			}
+		}
+	}()
 }
 
 func writeHub(t *testing.T, conn *websocket.Conn, value map[string]any) {

@@ -215,7 +215,7 @@ skipped turn, whether an early finish caused it.
 - **SC-003**: Starting a prepared round creates zero extra rounds in 100 repeated and concurrent attempts.
 - **SC-004**: In every tested interruption, the microphone is never open without the room saying so.
 - **SC-005**: Every state has reviewed pictures in both languages and themes, at 320 dp and with 200% text, with no cut text and no control smaller than 48 dp.
-- **SC-006**: A student and a teacher each finish a full session on real phones, including one network drop, and calls that ring, ring silently, are declined, and are answered, by mobile network and by one internet calling app, on Android 11 or older, Android 12 or newer, and an iPhone.
+- **SC-006**: A student and a teacher each finish a full session on real phones, including one network drop, and calls that ring, ring silently, are declined, and are answered, by mobile network and by one internet calling app, on Android 11 or older and Android 12 or newer; iPhone after the first Android release (Karim, 2026-12-23).
 
 ## Assumptions
 

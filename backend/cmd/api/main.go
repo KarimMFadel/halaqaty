@@ -244,7 +244,7 @@ func main() {
 	chatRepo := chat.NewRepository(pool)
 	chatMetrics := new(metrics.ChatMetrics)
 	chatService := chat.NewGroupService(chatRepo, rbacRepo, chatMetrics, auditLogger)
-	chatProjector := chat.NewRealtimeProjector(rbacRepo, realtimeHub, ticketService, realtimeSessionValidator(sessionRepo))
+	chatProjector := chat.NewRealtimeProjector(rbacRepo, realtimeHub, realtimeSessionValidator(sessionRepo, sessionService))
 	chatProjector.SetDMEligibilityChecker(func(ctx context.Context, userA, userB uuid.UUID) (bool, error) {
 		_, eligible, err := chatRepo.FindQualifyingDMCircle(ctx, userA, userB)
 		return eligible, err
@@ -391,7 +391,7 @@ func main() {
 	// The REST handler serves history/read-state; the notifier publishes
 	// best-effort unread-count hints over the user-targeted hub seam while
 	// REST stays authoritative (contracts/realtime.md).
-	notificationNotifier := notifications.NewNotifier(realtimeHub, realtimeSessionValidator(sessionRepo))
+	notificationNotifier := notifications.NewNotifier(realtimeHub, realtimeSessionValidator(sessionRepo, sessionService))
 	creationSignals := notifications.NewCreationSignals(pool, notificationNotifier)
 	notificationRepo.SetCreationSignals(creationSignals)
 	scheduleRepo.SetNotificationTransactionWrapper(notificationRepo.WrapCreationTx)

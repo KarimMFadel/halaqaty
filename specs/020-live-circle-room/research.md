@@ -48,12 +48,14 @@ Read from the code on `007-completion` at `130561f` on 2026-12-21. Nothing was r
 - Short notification sounds ask others only to lower their volume. That signal is ignored.
 - `just_audio` and `record` take permanent focus, which ends our own request. It must be made again afterwards.
 - LiveKit already sets the in-communication mode, so that mode alone does not prove an internet call.
+- **Phone result, 2026-12-23 (Android 14):** a ringing and a declined mobile call closed the microphone with the reason. Playback of the others went on in the session. While in the room, this mode also makes other apps refuse to record. An answered call and iPhone were not tried.
 
 ## 8. Voice messages in the room
 
 - **Decision:** an app-wide gate with a default that does nothing, replaced while a room is live.
 - **Rejected:** chat importing the sessions feature, because it would tie the two together.
 - **Risk:** `just_audio` activates its own audio session, which on iPhone falls back to a playback-only mode. The microphone may then fail to reopen. Recording changes the iPhone session as well.
+- **Phone result, 2026-12-23 (Android 9):** the microphone reopened after recording and after playing, and was heard. iPhone was not tried.
 
 ## 9. New message sign
 

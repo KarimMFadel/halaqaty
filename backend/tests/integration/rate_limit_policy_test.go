@@ -150,6 +150,18 @@ func dialWS(t *testing.T, server *httptest.Server, token string) (*websocket.Con
 	return conn, response.StatusCode
 }
 
+// answerWS reads in the background, as a live client does, so the hub's pings
+// get their pong and the connection keeps its slot.
+func answerWS(conn *websocket.Conn) {
+	go func() {
+		for {
+			if _, _, err := conn.ReadMessage(); err != nil {
+				return
+			}
+		}
+	}()
+}
+
 // pingWS sends one ping and returns the type of the reply.
 func pingWS(t *testing.T, conn *websocket.Conn) (string, map[string]any) {
 	t.Helper()
@@ -171,9 +183,11 @@ func TestRateLimitPolicy_WSConnectionLimit(t *testing.T) {
 	server, token := newLimitedHub(t, "3", "30", "ws-user-1")
 
 	for i := range 3 {
-		if _, status := dialWS(t, server, token); status != http.StatusSwitchingProtocols {
+		conn, status := dialWS(t, server, token)
+		if status != http.StatusSwitchingProtocols {
 			t.Fatalf("connection %d status = %d, want 101", i+1, status)
 		}
+		answerWS(conn)
 	}
 	if _, status := dialWS(t, server, token); status != http.StatusTooManyRequests {
 		t.Errorf("4th connection status = %d, want 429", status)
@@ -185,9 +199,11 @@ func TestRateLimitPolicy_WSConnectionLimit(t *testing.T) {
 func TestRateLimitPolicy_WSConnectionLimitFromEnv(t *testing.T) {
 	server, token := newLimitedHub(t, "1", "30", "ws-user-2")
 
-	if _, status := dialWS(t, server, token); status != http.StatusSwitchingProtocols {
+	conn, status := dialWS(t, server, token)
+	if status != http.StatusSwitchingProtocols {
 		t.Fatalf("first connection status = %d, want 101", status)
 	}
+	answerWS(conn)
 	if _, status := dialWS(t, server, token); status != http.StatusTooManyRequests {
 		t.Errorf("second connection status = %d, want 429 when the limit is 1", status)
 	}
@@ -243,12 +259,6 @@ func TestRateLimitPolicy_WSMessageLimit(t *testing.T) {
 func TestRateLimitPolicy_WSDefaults(t *testing.T) {
 	server, token := newLimitedHub(t, "", "", "default-user")
 	conn, _ := dialWS(t, server, token)
-	for range 2 {
-		dialWS(t, server, token)
-	}
-	if _, status := dialWS(t, server, token); status != http.StatusTooManyRequests {
-		t.Errorf("4th connection status = %d, want 429", status)
-	}
 	for i := range 30 {
 		if kind, _ := pingWS(t, conn); kind != "pong" {
 			t.Fatalf("message %d reply = %q, want pong", i+1, kind)
@@ -256,6 +266,14 @@ func TestRateLimitPolicy_WSDefaults(t *testing.T) {
 	}
 	if kind, payload := pingWS(t, conn); kind != "error" || payload["code"] != "RATE_LIMITED" {
 		t.Errorf("31st message reply = %q %v, want RATE_LIMITED error", kind, payload)
+	}
+	answerWS(conn)
+	for range 2 {
+		sibling, _ := dialWS(t, server, token)
+		answerWS(sibling)
+	}
+	if _, status := dialWS(t, server, token); status != http.StatusTooManyRequests {
+		t.Errorf("4th connection status = %d, want 429", status)
 	}
 }
 

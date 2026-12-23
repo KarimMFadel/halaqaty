@@ -33,6 +33,10 @@ const (
 	// cannot accept a frame within this window is closed as a slow client so
 	// one stalled connection can never wedge the hub's fan-out.
 	realtimeWriteTimeout = 10 * time.Second
+	// realtimeProbeTimeout is how long a user's open connections have to answer
+	// a ping when that user reaches the connection limit. It leaves room for a
+	// slow mobile round trip and ends well inside the client's retries.
+	realtimeProbeTimeout = 3 * time.Second
 	// realtimeSendBuffer is the per-connection outbound queue depth. It is
 	// deep enough to absorb legitimate enqueue bursts while the write pump
 	// drains at wire speed; a consumer that falls this far behind is closed
@@ -117,6 +121,10 @@ type Hub struct {
 	// inbound messages per connection per minute.
 	maxConnections int
 	maxMessages    int
+	probeTimeout   time.Duration
+	// probes holds the running liveness probe of each user at the connection
+	// limit; its channel closes when the probe ends.
+	probes map[string]chan struct{}
 }
 
 type hubClient struct {
@@ -132,13 +140,16 @@ type hubClient struct {
 	count     int
 	// maxMessages is the hub's per-minute message limit when it connected.
 	maxMessages int
+	// answered is set while a probe waits for this connection; the read loop
+	// closes it on the next frame.
+	answered chan struct{}
 
 	writeTimeout time.Duration
 }
 
 // NewHub constructs a realtime WebSocket hub.
 func NewHub(tickets *TicketService, sessions SessionTopicAuthorizer) *Hub {
-	return &Hub{tickets: tickets, sessions: sessions, upgrader: websocket.Upgrader{}, writeTimeout: realtimeWriteTimeout, clients: map[*hubClient]struct{}{}, userCounts: map[string]int{}, seenEvents: map[string]map[string]struct{}{}, maxConnections: defaultMaxConnectionsPerUser, maxMessages: defaultMaxMessagesPerMinute}
+	return &Hub{tickets: tickets, sessions: sessions, upgrader: websocket.Upgrader{}, writeTimeout: realtimeWriteTimeout, clients: map[*hubClient]struct{}{}, userCounts: map[string]int{}, seenEvents: map[string]map[string]struct{}{}, maxConnections: defaultMaxConnectionsPerUser, maxMessages: defaultMaxMessagesPerMinute, probeTimeout: realtimeProbeTimeout, probes: map[string]chan struct{}{}}
 }
 
 // SetLimits sets the connections allowed per user and the messages allowed per
@@ -202,6 +213,12 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	client := &hubClient{userID: ticket.UserID, sessionID: ticket.SessionID, token: r.URL.Query().Get("token"), topics: map[string]struct{}{}, send: make(chan []byte, realtimeSendBuffer), window: time.Now(), writeTimeout: h.writeTimeout, maxMessages: h.maxMessages}
 	h.mu.Lock()
+	full := h.userCounts[client.userID] >= h.maxConnections
+	h.mu.Unlock()
+	if full {
+		h.dropSilentConnections(r.Context(), client.userID)
+	}
+	h.mu.Lock()
 	if h.userCounts[client.userID] >= h.maxConnections {
 		h.mu.Unlock()
 		http.Error(w, "connection limit exceeded", http.StatusTooManyRequests)
@@ -220,12 +237,16 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	go client.writePump()
 	conn.SetReadLimit(64 * 1024)
 	_ = conn.SetReadDeadline(time.Now().Add(90 * time.Second))
-	conn.SetPongHandler(func(string) error { return conn.SetReadDeadline(time.Now().Add(90 * time.Second)) })
+	conn.SetPongHandler(func(string) error {
+		client.markAnswered()
+		return conn.SetReadDeadline(time.Now().Add(90 * time.Second))
+	})
 	for {
 		_, raw, err := conn.ReadMessage()
 		if err != nil {
 			return
 		}
+		client.markAnswered()
 		if !client.allowMessage() {
 			writeRealtimeError(client, realtimeErrorRateLimit, "rate limit exceeded")
 			continue
@@ -414,7 +435,7 @@ func (c *hubClient) writePump() {
 }
 
 func (c *hubClient) identity() ConnectionIdentity {
-	return ConnectionIdentity{UserID: c.userID, SessionID: c.sessionID, RealtimeTicket: c.token}
+	return ConnectionIdentity{UserID: c.userID, SessionID: c.sessionID}
 }
 
 func (h *Hub) authorized(ctx context.Context, ticket Ticket, userID string, topic Topic) bool {
@@ -438,10 +459,96 @@ func (c *hubClient) allowMessage() bool {
 	return true
 }
 
+// markAnswered tells a waiting probe that the connection is alive.
+func (c *hubClient) markAnswered() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.answered != nil {
+		close(c.answered)
+		c.answered = nil
+	}
+}
+
+// answersPing pings the connection and reports whether any frame arrives
+// within timeout.
+func (c *hubClient) answersPing(timeout time.Duration) bool {
+	answered := make(chan struct{})
+	c.mu.Lock()
+	c.answered = answered
+	c.mu.Unlock()
+	timer := time.NewTimer(timeout)
+	defer timer.Stop()
+	// WriteControl is safe beside the write pump and gives up at the deadline.
+	if err := c.conn.WriteControl(websocket.PingMessage, nil, time.Now().Add(timeout)); err != nil {
+		// A stalled outbound write can block the ping while the client is
+		// still sending, so a frame that arrived meanwhile counts.
+		select {
+		case <-answered:
+			return true
+		default:
+			return false
+		}
+	}
+	select {
+	case <-answered:
+		return true
+	case <-timer.C:
+		return false
+	}
+}
+
+// dropSilentConnections pings the user's open connections and removes those
+// that do not answer, so sockets left behind by a network change do not hold
+// the user's slots until their read deadline. Connections that answer are
+// never removed. The read loop handles one message at a time, so one that
+// spends the whole timeout inside a command also counts as silent; its client
+// reconnects. Handshakes that arrive during a probe wait for that probe, so
+// each user has at most one running.
+func (h *Hub) dropSilentConnections(ctx context.Context, userID string) {
+	h.mu.Lock()
+	if running, ok := h.probes[userID]; ok {
+		h.mu.Unlock()
+		select {
+		case <-running:
+		case <-ctx.Done():
+		}
+		return
+	}
+	done := make(chan struct{})
+	h.probes[userID] = done
+	open := make([]*hubClient, 0, h.maxConnections)
+	for client := range h.clients {
+		if client.userID == userID {
+			open = append(open, client)
+		}
+	}
+	h.mu.Unlock()
+
+	var wait sync.WaitGroup
+	for _, client := range open {
+		wait.Go(func() {
+			if !client.answersPing(h.probeTimeout) {
+				h.remove(client)
+			}
+		})
+	}
+	wait.Wait()
+
+	h.mu.Lock()
+	delete(h.probes, userID)
+	h.mu.Unlock()
+	close(done)
+}
+
+// remove closes the connection and frees its slot. It is safe to call more
+// than once.
 func (h *Hub) remove(client *hubClient) {
 	client.closeOutbound()
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	if _, registered := h.clients[client]; !registered {
+		return
+	}
 	delete(h.clients, client)
 	h.userCounts[client.userID]--
 }

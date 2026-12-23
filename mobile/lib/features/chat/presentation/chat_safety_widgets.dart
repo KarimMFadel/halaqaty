@@ -20,6 +20,8 @@ class ChatSafetyLabels {
   String block(String name) => rtl ? 'حظر $name' : 'Block $name';
   String get unblock => rtl ? 'إلغاء الحظر' : 'Unblock';
   String get moreActions => rtl ? 'خيارات' : 'More options';
+  String moreActionsNamed(String name) =>
+      rtl ? 'خيارات $name' : 'Options for $name';
   String get reportMessageTitle =>
       rtl ? 'الإبلاغ عن رسالة' : 'Report a message';
   String reportPersonTitle(String name) =>
@@ -444,3 +446,62 @@ class ChatBlockedPeerView extends ConsumerWidget {
     );
   }
 }
+
+/// Report or block one person outside chat: from the circle member list and
+/// the live room (F-004 T104, OQ-075). A blocked person is offered unblock
+/// instead of block. The block list loads the first time a menu opens; until
+/// it arrives block is offered, which is harmless, since the server keeps one
+/// block per pair.
+class ChatPersonSafetyMenu extends ConsumerWidget {
+  const ChatPersonSafetyMenu(
+      {super.key, required this.personId, required this.personName});
+
+  final String personId;
+  final String personName;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final labels =
+        ChatSafetyLabels(Directionality.of(context) == TextDirection.rtl);
+    // The list is read when the menu opens, so a screen that shows this menu
+    // does not build the controller until someone uses it.
+    return PopupMenuButton<_PersonSafetyAction>(
+      key: Key('personSafetyMenu-$personId'),
+      tooltip: labels.moreActionsNamed(personName),
+      icon: const Icon(Icons.more_vert),
+      onOpened: () {
+        final state = ref.read(chatSafetyControllerProvider);
+        if (!state.loaded) {
+          unawaited(ref.read(chatSafetyControllerProvider.notifier).load());
+        }
+      },
+      onSelected: (action) => unawaited(switch (action) {
+        _PersonSafetyAction.report => runChatSafetyAction(
+            context, ref, ChatMessageAction.reportPerson,
+            personId: personId, personName: personName),
+        _PersonSafetyAction.block => runChatSafetyAction(
+            context, ref, ChatMessageAction.block,
+            personId: personId, personName: personName),
+        _PersonSafetyAction.unblock => runChatUnblock(context, ref, personId),
+      }),
+      itemBuilder: (context) => [
+        PopupMenuItem(
+          value: _PersonSafetyAction.report,
+          child: Text(labels.reportPerson),
+        ),
+        if (ref.read(chatSafetyControllerProvider).isBlocked(personId))
+          PopupMenuItem(
+            value: _PersonSafetyAction.unblock,
+            child: Text(labels.unblock),
+          )
+        else
+          PopupMenuItem(
+            value: _PersonSafetyAction.block,
+            child: Text(labels.block(personName)),
+          ),
+      ],
+    );
+  }
+}
+
+enum _PersonSafetyAction { report, block, unblock }

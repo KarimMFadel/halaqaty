@@ -129,6 +129,44 @@ void main() {
     expect(realtime.raiseCalls, 1);
   });
 
+  testWidgets('T104: a student can report or block a person in the room',
+      (tester) async {
+    await tester.pumpWidget(_app(ModerationSessionApi(),
+        realtime: RecordingRealtimeClient(),
+        canStart: false,
+        isModerator: false,
+        direction: TextDirection.rtl));
+    await tester.tap(find.text('انضمام'));
+    await tester.pumpAndSettle();
+    await _showPeople(tester);
+
+    final menu = find.byKey(const Key('personSafetyMenu-student-1'));
+    expect(menu, findsOneWidget);
+    expect(tester.getSize(menu).shortestSide, greaterThanOrEqualTo(48));
+    await tester.tap(menu);
+    await tester.pumpAndSettle();
+    expect(find.text('الإبلاغ عن هذا الشخص'), findsOneWidget);
+    expect(find.textContaining('حظر '), findsOneWidget);
+  });
+
+  testWidgets('T104: a teacher reports or blocks from the participant menu',
+      (tester) async {
+    await tester.pumpWidget(_app(ModerationSessionApi(),
+        realtime: RecordingRealtimeClient(),
+        canStart: true,
+        isModerator: true,
+        direction: TextDirection.ltr));
+    await tester.tap(find.text('Start session'));
+    await tester.pumpAndSettle();
+    await _showPeople(tester);
+
+    expect(find.byKey(const Key('personSafetyMenu-student-1')), findsNothing);
+    await tester.tap(find.byKey(const Key('participantMenu-student-1')));
+    await tester.pumpAndSettle();
+    expect(find.text('Report this person'), findsOneWidget);
+    expect(find.textContaining('Block '), findsOneWidget);
+  });
+
   testWidgets('non-moderator never sees the end-session control',
       (tester) async {
     await tester.pumpWidget(_app(ModerationSessionApi(),

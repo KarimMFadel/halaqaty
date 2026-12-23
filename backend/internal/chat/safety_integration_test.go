@@ -12,6 +12,7 @@ import (
 
 	"github.com/KarimMFadel/halaqaty/backend/internal/notifications"
 	"github.com/KarimMFadel/halaqaty/backend/internal/platform/logging"
+	"github.com/KarimMFadel/halaqaty/backend/internal/platform/metrics"
 )
 
 // safetyFixture is one active circle with a teacher and two students. The
@@ -314,12 +315,14 @@ func TestSafety_ReportsAreStoredForVisibleTargetsOnly(t *testing.T) {
 	}
 }
 
-// Erasure removes the person's blocks in both directions and every report by
-// or about them (ADR-042).
-func TestSafety_ErasureRemovesBlocksAndReports(t *testing.T) {
+// ADR-042 as amended by OQ-077: erasing a person removes their blocks both
+// ways and every report about them. A report they made stays for staff
+// without their ID or note.
+func TestSafety_ErasureRemovesBlocksAndReportsAndKeepsTheirReportsAnonymous(t *testing.T) {
 	f := newSafetyFixture(t)
 	ctx := context.Background()
 	message := seedMessage(t, f.repo, f.blocked, &f.circle, nil, f.joined.Add(time.Minute), "رسالة")
+	teacherMessage := seedMessage(t, f.repo, f.teacher, &f.circle, nil, f.joined.Add(2*time.Minute), "رسالة المعلم")
 	if err := f.safety.Block(ctx, f.blocker, f.blocked); err != nil {
 		t.Fatalf("block: %v", err)
 	}
@@ -329,8 +332,11 @@ func TestSafety_ErasureRemovesBlocksAndReports(t *testing.T) {
 	if err := f.safety.ReportMessage(ctx, f.blocker, message, ReportReasonSpam, ""); err != nil {
 		t.Fatalf("report: %v", err)
 	}
-	if err := f.safety.ReportPerson(ctx, f.blocked, f.teacher, ReportReasonOther, ""); err != nil {
+	if err := f.safety.ReportPerson(ctx, f.blocked, f.teacher, ReportReasonHarassment, "قال كلامًا مسيئًا"); err != nil {
 		t.Fatalf("report back: %v", err)
+	}
+	if err := f.safety.ReportMessage(ctx, f.blocked, teacherMessage, ReportReasonInappropriate, "ملاحظة"); err != nil {
+		t.Fatalf("report a message back: %v", err)
 	}
 	if err := f.safety.Block(ctx, f.blocker, f.teacher); err != nil {
 		t.Fatalf("unrelated block: %v", err)
@@ -350,9 +356,91 @@ func TestSafety_ErasureRemovesBlocksAndReports(t *testing.T) {
 		t.Fatalf("blocks left for the erased person = %d", n)
 	}
 	if n := countRows(t, f.repo, `SELECT COUNT(*) FROM chat_reports WHERE $1 IN (reporter_user_id, reported_user_id)`, f.blocked); n != 0 {
-		t.Fatalf("reports left for the erased person = %d", n)
+		t.Fatalf("reports naming the erased person = %d", n)
 	}
 	if n := countRows(t, f.repo, `SELECT COUNT(*) FROM user_blocks`); n != 1 {
 		t.Fatalf("unrelated blocks = %d, want 1", n)
+	}
+	// Their two reports about the teacher stay, open, with reason and target.
+	if n := countRows(t, f.repo, `SELECT COUNT(*) FROM chat_reports
+		WHERE reporter_user_id IS NULL AND note IS NULL AND reported_user_id = $1 AND status = 'open'`, f.teacher); n != 2 {
+		t.Fatalf("anonymous reports about the teacher = %d, want 2", n)
+	}
+	if n := countRows(t, f.repo, `SELECT COUNT(*) FROM chat_reports
+		WHERE reporter_user_id IS NULL AND reason = 'inappropriate' AND message_id = $1`, teacherMessage); n != 1 {
+		t.Fatalf("anonymous message report kept = %d, want 1", n)
+	}
+	if n := countRows(t, f.repo, `SELECT COUNT(*) FROM chat_reports`); n != 2 {
+		t.Fatalf("reports = %d, want the two anonymous ones", n)
+	}
+
+	// Erasing the teacher later removes the reports about them too.
+	tx, err = f.repo.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := EraseMessagesAndUploads(ctx, tx, f.teacher.String()); err != nil {
+		t.Fatalf("erase teacher: %v", err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if n := countRows(t, f.repo, `SELECT COUNT(*) FROM chat_reports`); n != 0 {
+		t.Fatalf("reports about an erased person left = %d", n)
+	}
+}
+
+// OQ-073: staff see how many open reports have waited 24 hours, and how long
+// the oldest open one has waited. Reviewed reports do not count.
+func TestSafety_ReportWatchMeasuresOverdueReports(t *testing.T) {
+	f := newSafetyFixture(t)
+	ctx := context.Background()
+	m := new(metrics.ReportMetrics)
+	watch := NewReportWatch(f.repo, m)
+
+	if err := watch.Measure(ctx); err != nil {
+		t.Fatalf("measure empty: %v", err)
+	}
+	if got := m.Summary(); got.OverdueReports != 0 || got.OldestOpenSeconds != 0 || got.LastMeasuredUnix == 0 {
+		t.Fatalf("empty queue summary = %+v", got)
+	}
+
+	insert := func(age time.Duration, status string) {
+		t.Helper()
+		var reviewed *time.Time
+		if status == "reviewed" {
+			now := time.Now()
+			reviewed = &now
+		}
+		if _, err := f.repo.pool.Exec(ctx, `INSERT INTO chat_reports (reporter_user_id, reported_user_id, reason, status, created_at, reviewed_at)
+			VALUES ($1, $2, 'spam', $3, NOW() - make_interval(secs => $4), $5)`, f.blocker, f.blocked, status, age.Seconds(), reviewed); err != nil {
+			t.Fatalf("seed report: %v", err)
+		}
+	}
+	insert(time.Hour, "open")
+	insert(25*time.Hour, "reviewed")
+	if err := watch.Measure(ctx); err != nil {
+		t.Fatalf("measure: %v", err)
+	}
+	if got := m.Summary(); got.OverdueReports != 0 || got.OldestOpenSeconds < 3500 || got.OldestOpenSeconds > 3700 {
+		t.Fatalf("one fresh open report: %+v", got)
+	}
+
+	// The person-report index allows one open report per pair; a message
+	// report has its own.
+	message := seedMessage(t, f.repo, f.blocked, &f.circle, nil, f.joined.Add(time.Minute), "رسالة")
+	if _, err := f.repo.pool.Exec(ctx, `INSERT INTO chat_reports (reporter_user_id, reported_user_id, message_id, reason, created_at)
+		VALUES ($1, $2, $3, 'spam', NOW() - INTERVAL '30 hours')`, f.blocker, f.blocked, message); err != nil {
+		t.Fatalf("seed overdue report: %v", err)
+	}
+	if err := watch.Measure(ctx); err != nil {
+		t.Fatalf("measure: %v", err)
+	}
+	got := m.Summary()
+	if got.OverdueReports != 1 {
+		t.Fatalf("OverdueReports = %d, want 1", got.OverdueReports)
+	}
+	if want := int64(30 * 3600); got.OldestOpenSeconds < want-100 || got.OldestOpenSeconds > want+100 {
+		t.Fatalf("OldestOpenSeconds = %d, want about %d", got.OldestOpenSeconds, want)
 	}
 }

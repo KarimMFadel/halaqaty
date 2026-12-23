@@ -46,7 +46,7 @@ The `store-compliance` role owns it (brief: `.github/agents/store-compliance.age
 | SP-009 | Kept teacher name (isnad) | Decided 2026-12-22 | Kept only on explicit choice, disclosed, removable on request (OQ-071) |
 | SP-010 | Children: Families, Kids Category, age rating | Decided 2026-12-22 | 13 and over for now; sign-up asks the date of birth, checked to the day, and keeps only the year (OQ-069) |
 | SP-011 | Any member shares a link that joins at once | Closed | Join approval built (F-002 T099, ADR-039); each circle may require it |
-| SP-012 | Chat has no way to report or block a person | Built 2026-12-23 | Report and block built (F-004 T102, ADR-042); staff review on the server |
+| SP-012 | Chat has no way to report or block a person | Built 2026-12-23; follow-ups decided 2026-12-23 | Report and block built (F-004 T102, ADR-042); 48-hour response with a 24-hour alert, report from the member list and live room, reports kept without the erased reporter, category Education; terms of use decided (OQ-073 to OQ-078) |
 
 ---
 
@@ -275,14 +275,15 @@ The `store-compliance` role owns it (brief: `.github/agents/store-compliance.age
 
 **Status.** Built 2026-12-23 by F-004 T102 ([ADR-042](../architecture/adr/ADR-042-chat-reports-and-blocks.md)). A long press on someone else's message offers reply, report the message, report the person, and block; the direct chat menu offers the same for the peer, and a blocked list unblocks. Blocking also stops direct uploads and media link renewal both ways. Reports are read on the server (DEPLOYMENT.md 7.7). How quickly staff answer a report is still to be set before submission, since Apple asks for a timely response.
 
-**Still open before submission** (store-compliance review of T102, 2026-12-23; Karim decides each):
+**Still open before submission** (store-compliance review of T102, 2026-12-23). Karim decided each item on 2026-12-23:
 
-- **Response time.** Apple 1.2 asks for a timely response, and Google UGC counts complaints left unanswered as a violation. Set a target (for example a first look within a day), add an alert or daily digest on the `chat.report` audit line, and state the target in DEPLOYMENT.md 7.7 and the App Review note.
-- **Terms of use accepted before chatting.** Google UGC asks users to accept terms that define and forbid objectionable content. The app has no terms screen; only the privacy policy is tracked (SP-008).
-- **Published contact.** Apple 1.2 asks for published contact information. "Help & support" in the profile still opens the not-yet-built notice.
-- **Child safety standards.** Google's child safety standards apply to Social apps: a published standards page, an in-app feedback route (the report sheet can serve), action on abuse material, and a named contact. Decide the store category first; either way, DEPLOYMENT.md 7.7 should say how staff handle such material.
-- **Reports outside chat.** A person can be reported or blocked only from a message or the direct chat bar, not from the member list or the live room, and only while both share a circle. Google UGC asks for reporting of users as well as content.
-- **Reports and erasure.** Erasing either account deletes reports by or about it (ADR-042), so a victim who closes their account removes their complaint, and an abuser who closes theirs removes reports about them. Keeping reports without the reporter's ID needs an ADR change.
+- **Response time.** Decided (OQ-073): staff handle every report within 48 hours; the team is alerted when one has waited 24 hours. **Built** (F-004 T103): `reports.OverdueReports` on `/metrics`, alerted above 0, and the commitment in DEPLOYMENT.md 7.7. Still to do at submission: state the 48 hours in the App Review notes.
+- **Terms of use accepted before chatting.** Decided (OQ-078): short terms (no abuse, no inappropriate content), in Arabic and English, accepted at sign-up; the version and time are stored on the account; existing accounts are asked once. Karim: "اعملها طبعا". To be built by F-001 T161.
+- **Published contact.** Still open: it waits for the app name, domain and contact email, with the privacy policy (T155, SP-008).
+- **Store category and child safety standards.** Decided (OQ-074): **Education** on both stores. Karim: "أكيد تعليم". The T102 review applied Google's child safety standards to Social apps; under Education they do not apply by category. The report sheet still serves as the in-app route for any abuse, and how staff handle abuse material in DEPLOYMENT.md 7.7 stays to be written before submission.
+- **Reports outside chat.** Decided (OQ-075) and **built** (F-004 T104): the circle member list and the live room's people list offer report and block for each other person, with the same sheet and rules. A person can still be reported only while both share a circle.
+- **Reports and erasure.** Decided (OQ-077) and **built** (F-004 T105, migration `000041`, ADR-042 amendment): a report stays for staff when its reporter is erased, without their ID or note; reports about an erased person are still deleted. Checked first against OQ-056, OQ-069, OQ-071, OQ-072, ADR-024, ADR-035 and ADR-042, as Karim asked: no conflict.
+- **Join requests.** Recorded (OQ-076): no limit on asking, withdrawing and asking again; only a decline makes the person wait 24 hours. Karim: "ممكن يطلب ويمسح براحته". No code change.
 
 ---
 

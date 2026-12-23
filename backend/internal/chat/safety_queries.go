@@ -80,8 +80,20 @@ const openPersonReportExistsQuery = `
 SELECT EXISTS (SELECT 1 FROM chat_reports
 WHERE reporter_user_id = $1::uuid AND reported_user_id = $2::uuid AND message_id IS NULL AND status = 'open')`
 
-// Erasure removes the person's blocks both ways and every report by or about
-// them (ADR-042).
+// Erasure removes the person's blocks both ways and every report about them.
+// A report they made stays for staff without their ID or note (ADR-042,
+// amended by OQ-077).
 const eraseBlocksQuery = `DELETE FROM user_blocks WHERE blocker_user_id = $1::uuid OR blocked_user_id = $1::uuid`
 
-const eraseReportsQuery = `DELETE FROM chat_reports WHERE reporter_user_id = $1::uuid OR reported_user_id = $1::uuid`
+const eraseReportsAboutQuery = `DELETE FROM chat_reports WHERE reported_user_id = $1::uuid`
+
+const anonymizeReportsByQuery = `UPDATE chat_reports SET reporter_user_id = NULL, note = NULL WHERE reporter_user_id = $1::uuid`
+
+// waitingReportsQuery counts open reports that waited $1 seconds or more and
+// gives the age of the oldest open one, from the partial index on open
+// reports.
+const waitingReportsQuery = `
+SELECT COUNT(*) FILTER (WHERE created_at <= NOW() - make_interval(secs => $1)),
+       COALESCE(EXTRACT(EPOCH FROM NOW() - MIN(created_at)), 0)::float8
+FROM chat_reports
+WHERE status = 'open'`

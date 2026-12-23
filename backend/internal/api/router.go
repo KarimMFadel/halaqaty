@@ -76,7 +76,9 @@ type MiddlewareSet struct {
 	// parked device attempts) on the metrics route; nil-safe like the others.
 	NotificationMetrics *notifications.NotificationMetrics
 	ErasureMetrics      *metrics.ErasureMetrics
-	MetricsToken        string
+	// ReportMetrics says how long open chat reports have waited (OQ-073).
+	ReportMetrics *metrics.ReportMetrics
+	MetricsToken  string
 }
 
 // Router wires API routes and middleware in one place.
@@ -636,6 +638,7 @@ func (r *Router) metricsHandler() http.Handler {
 			Chat:           r.mw.ChatMetrics.Summary(),
 			Notifications:  r.mw.NotificationMetrics.Summary(),
 			Erasure:        r.mw.ErasureMetrics.Summary(),
+			Reports:        r.mw.ReportMetrics.Summary(),
 		})
 	})
 }
@@ -646,6 +649,7 @@ type metricsResponse struct {
 	Chat          metrics.ChatMetricsSummary               `json:"chat"`
 	Notifications notifications.NotificationMetricsSummary `json:"notifications"`
 	Erasure       metrics.ErasureMetricsSummary            `json:"erasure"`
+	Reports       metrics.ReportMetricsSummary             `json:"reports"`
 }
 
 func validationMiddleware(next http.Handler) http.Handler {

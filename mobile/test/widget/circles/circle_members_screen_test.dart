@@ -233,6 +233,45 @@ void main() {
     expect(find.text('Student'), findsOneWidget);
     expect(find.textContaining('Joined:'), findsOneWidget);
   });
+
+  for (final direction in [TextDirection.rtl, TextDirection.ltr]) {
+    testWidgets(
+        'T104: other members can be reported or blocked, not oneself '
+        '($direction)', (tester) async {
+      await tester.pumpWidget(ProviderScope(
+        overrides: [
+          circleMembersProvider('circle-1').overrideWith((ref) async => [
+                CircleMember(
+                  userId: 'me',
+                  displayName: 'Me',
+                  role: CircleRole.student,
+                  joinedAt: DateTime(2023, 1, 1),
+                ),
+                CircleMember(
+                  userId: 'u2',
+                  displayName: 'Maryam',
+                  role: CircleRole.student,
+                  joinedAt: DateTime(2023, 1, 2),
+                ),
+              ]),
+          circleDetailProvider('circle-1')
+              .overrideWith((ref) async => _mockCircle(isArchived: false)),
+        ],
+        child: MaterialApp(
+          theme: halaqatyLightTheme(),
+          home: Directionality(
+            textDirection: direction,
+            child: const CircleMembersScreen(
+                circleId: 'circle-1', currentUserId: 'me'),
+          ),
+        ),
+      ));
+      await tester.pump();
+
+      expect(find.byKey(const Key('personSafetyMenu-u2')), findsOneWidget);
+      expect(find.byKey(const Key('personSafetyMenu-me')), findsNothing);
+    });
+  }
 }
 
 CircleResponse _mockCircle({required bool isArchived}) {

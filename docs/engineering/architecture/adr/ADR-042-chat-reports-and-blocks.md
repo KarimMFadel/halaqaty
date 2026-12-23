@@ -3,6 +3,7 @@
 **Status:** Accepted and built by F-004 T102 on 2026-12-23 (migration `000039_chat_reports_and_blocks`).
 **Date:** 2026-12-23
 **Decision reference:** OQ-072 in [MVP_DECISION_REGISTER.md](../../../management/product/MVP_DECISION_REGISTER.md); SP-012 in [STORE_POLICY_REVIEW.md](../../compliance/STORE_POLICY_REVIEW.md)
+**Amended:** 2026-12-23 (response time, reports outside chat, reporter erasure; see the amendment below).
 **Amends:** ADR-021 (chat persistence) only by adding two tables and a block check to existing chat reads; no message, upload or outbox column changes.
 
 ## Context
@@ -30,6 +31,18 @@ Apple App Review Guideline 1.2 and Google Play's user-generated content policy r
 - Group read receipts are not filtered: the blocker can still see that the blocked person read the blocker's group message, and a blocker who still holds a hidden message's ID can mark it read. Hiding it was left out to keep the change small. Direct read receipts use the pair check, so they stop both ways.
 - The pin limit counts pins the blocker cannot see, and a moderator can still pin or unpin a hidden message by its ID.
 - While blocked, neither person can delete a direct message they sent, since deletion asks the pair check too; the message stays hidden from both until unblock.
+
+## Amendment 2026-12-23: response time, reports outside chat, reporter erasure
+
+Karim decided three points from the store-compliance review of T102 (SP-012). The register holds the rules: OQ-073, OQ-075 and OQ-077.
+
+1. **Response time (OQ-073).** Staff handle every report within 48 hours. A watch counts the open reports every 15 minutes from the partial index on open reports, and `/metrics` shows `reports.OverdueReports` (open 24 hours or longer), `reports.OldestOpenSeconds` and `reports.LastMeasuredUnix`. Any overdue report raises an alert (DEPLOYMENT.md 7.4 and 7.7). No column changes.
+2. **Reports outside chat (OQ-075).** The circle member list and the live room's people list offer "report this person" and block, with the same sheet and routes as chat. The rules of decision 3 still apply: the two people share a circle now. No API change.
+3. **Reporter erasure (OQ-077).** Decision 8 changes. Erasing an account still deletes its blocks both ways and every report about it. A report it made stays, with `reporter_user_id` and `note` cleared, so staff keep the complaint. Migration `000041_keep_reports_after_reporter_erasure` makes `reporter_user_id` nullable and adds a check that a report without a reporter has no note. Its down migration refuses while such reports exist, rather than delete them.
+
+Checked against the earlier erasure decisions before building (Karim's condition): OQ-056 erases the person's own text (messages, files, what staff wrote about them) and keeps history without identity, which is what clearing the ID and note does; the reason, the reported person and the reported message are about someone else. OQ-071's restore step re-runs the same erasure step, so a restore clears these reports again. OQ-069 and the birth year are not involved. ADR-035's note on history without a name applies here too: in a direct-message report, the reported message still names its recipient, who is the erased reporter's tombstone ID with no profile, as in every other kept history row. Nothing conflicted.
+
+**Consequences.** The erasure inventory lists `chat_reports.reporter_user_id` and `note` as erased instead of the whole row. A report by an erased person cannot be deduplicated against a later one, since it has no reporter. How long reviewed reports are kept is not decided; they stay until the reported person is erased.
 
 ## Alternatives considered
 

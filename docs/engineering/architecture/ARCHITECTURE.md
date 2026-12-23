@@ -1118,8 +1118,10 @@ renewal stop both ways. `chat_reports` stores a report about one message
 (`spam`, `harassment`, `inappropriate`, `other`), an optional `note` of at most
 300 characters, and `status` `open` or `reviewed` with `reviewed_at`. Content is
 never copied. One report per reporter and message; one open report per reporter
-and person. Erasure deletes a person's blocks both ways and every report by or
-about them.
+and person. Erasure deletes a person's blocks both ways and every report about
+them; a report they made stays with `reporter_user_id` and `note` cleared
+(migration `000041`, OQ-077). Staff are alerted when a report has waited 24
+hours (OQ-073).
 
 [ADR-041](adr/ADR-041-erased-list-export-and-circle-takeover.md) adds no table
 or column. The erasure worker writes the pending and recently erased list off

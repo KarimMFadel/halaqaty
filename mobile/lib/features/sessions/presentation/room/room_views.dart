@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:halaqaty_mobile/core/deleted_user.dart';
 import 'package:halaqaty_mobile/core/design/halaqaty_components.dart';
 import 'package:halaqaty_mobile/features/chat/application/group_chat_controller.dart';
+import 'package:halaqaty_mobile/features/chat/presentation/chat_safety_widgets.dart';
 import 'package:halaqaty_mobile/features/chat/presentation/group_chat_body.dart';
 import 'package:halaqaty_mobile/features/circles/data/circle_api_client.dart';
 import 'package:halaqaty_mobile/features/sessions/application/session_room_controller.dart';
@@ -561,6 +562,9 @@ class RoomPeopleView extends ConsumerWidget {
                 onAskToSpeak: () => controller.askToSpeak(userId),
                 onRemove: () => _confirmRemove(
                     context, name, () => controller.removeParticipant(userId)),
+                onSafety: (action) => unawaited(runChatSafetyAction(
+                    context, ref, action,
+                    personId: userId, personName: name)),
               ),
             ),
       ],
@@ -613,6 +617,7 @@ class _PersonRow extends StatelessWidget {
     required this.onMute,
     required this.onAskToSpeak,
     required this.onRemove,
+    required this.onSafety,
   });
 
   final SessionParticipant participant;
@@ -626,9 +631,17 @@ class _PersonRow extends StatelessWidget {
   final VoidCallback onAskToSpeak;
   final VoidCallback onRemove;
 
+  /// Reports or blocks this person (T104, OQ-075).
+  final ValueChanged<ChatMessageAction> onSafety;
+
   @override
   Widget build(BuildContext context) {
     final rtl = Directionality.of(context) == TextDirection.rtl;
+    final safety = ChatSafetyLabels(rtl);
+    final hand = participant.isHandRaised
+        ? Icon(Icons.pan_tool,
+            size: 20, color: Theme.of(context).colorScheme.primary)
+        : null;
     final role = switch (participant.role) {
       CircleRole.teacher => rtl ? SessionUiLabels.roleTeacher : 'Teacher',
       CircleRole.supervisor =>
@@ -653,10 +666,15 @@ class _PersonRow extends StatelessWidget {
         ],
       ),
       trailing: !isModerator
-          ? (participant.isHandRaised
-              ? Icon(Icons.pan_tool,
-                  size: 20, color: Theme.of(context).colorScheme.primary)
-              : null)
+          ? (isSelf
+              ? hand
+              : Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (hand != null) ExcludeSemantics(child: hand),
+                    ChatPersonSafetyMenu(personId: userId, personName: name),
+                  ],
+                ))
           : Row(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -694,6 +712,14 @@ class _PersonRow extends StatelessWidget {
                                 semanticsLabel:
                                     SessionUiLabels.askToSpeakNamed(name, rtl),
                               ),
+                      ),
+                      PopupMenuItem(
+                        value: () => onSafety(ChatMessageAction.reportPerson),
+                        child: Text(safety.reportPerson),
+                      ),
+                      PopupMenuItem(
+                        value: () => onSafety(ChatMessageAction.block),
+                        child: Text(safety.block(name)),
                       ),
                       PopupMenuItem(
                         value: onRemove,

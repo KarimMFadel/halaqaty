@@ -637,12 +637,15 @@ func TestRouter_MetricsHandler_RequiresBearerToken(t *testing.T) {
 	notificationMetrics.RecordCleanupDeleted(2, 3)
 	erasureMetrics := new(metrics.ErasureMetrics)
 	erasureMetrics.SetOverdue(1, time.Hour)
+	reportMetrics := new(metrics.ReportMetrics)
+	reportMetrics.SetWaiting(2, 26*time.Hour)
 	router := NewRouter(MiddlewareSet{
 		Metrics:             authMetrics,
 		QueueMetrics:        queueMetrics,
 		ChatMetrics:         chatMetrics,
 		NotificationMetrics: notificationMetrics,
 		ErasureMetrics:      erasureMetrics,
+		ReportMetrics:       reportMetrics,
 		MetricsToken:        "wiring-metrics-token",
 	})
 
@@ -668,7 +671,7 @@ func TestRouter_MetricsHandler_RequiresBearerToken(t *testing.T) {
 		}
 	})
 
-	t.Run("valid token returns auth, queue, chat, notification, and erasure summaries", func(t *testing.T) {
+	t.Run("valid token returns auth, queue, chat, notification, erasure, and report summaries", func(t *testing.T) {
 		req := httptest.NewRequest(http.MethodGet, "/metrics", nil)
 		req.Header.Set(httpconst.HeaderAuthorization, "Bearer wiring-metrics-token")
 		rec := httptest.NewRecorder()
@@ -683,6 +686,7 @@ func TestRouter_MetricsHandler_RequiresBearerToken(t *testing.T) {
 			Chat          metrics.ChatMetricsSummary               `json:"chat"`
 			Notifications notifications.NotificationMetricsSummary `json:"notifications"`
 			Erasure       metrics.ErasureMetricsSummary            `json:"erasure"`
+			Reports       metrics.ReportMetricsSummary             `json:"reports"`
 		}
 		if err := json.Unmarshal(rec.Body.Bytes(), &summary); err != nil {
 			t.Fatalf("decode metrics response: %v", err)
@@ -705,6 +709,9 @@ func TestRouter_MetricsHandler_RequiresBearerToken(t *testing.T) {
 		}
 		if want := erasureMetrics.Summary(); summary.Erasure != want {
 			t.Fatalf("erasure = %+v, want %+v", summary.Erasure, want)
+		}
+		if want := reportMetrics.Summary(); summary.Reports != want {
+			t.Fatalf("reports = %+v, want %+v", summary.Reports, want)
 		}
 	})
 

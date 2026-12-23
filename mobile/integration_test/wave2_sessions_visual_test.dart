@@ -348,6 +348,9 @@ void main() {
           ),
           participants: _participants(locale),
         );
+        // Grading opens only after the teacher finishes the recitation
+        // (F-020); a reciting student alone shows "Finish recitation".
+        managerGrading.queue!.beginGrading('entry-1');
         final gradingTitle =
             find.text(rtl ? 'تقييم التلاوة' : 'Grade recitation');
         await capture(

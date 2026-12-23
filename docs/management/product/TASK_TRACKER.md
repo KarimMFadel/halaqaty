@@ -1,7 +1,7 @@
 # Open task tracker
 
 Where every unticked `- [ ]` task in `specs/*/tasks.md` on `main` stands, and what closes it.
-Checked against `origin/main` at `bc1b8a7` (PR 69), 2026-12-23.
+Checked against `origin/main` at `b3c8768` (PR 83), 2026-12-23.
 
 Rules:
 - Every PR that adds a task to a `tasks.md` also adds its row here, with an owner.
@@ -13,16 +13,18 @@ Rules:
 
 | State | Count | Meaning |
 |---|---|---|
-| Waiting to merge | 6 | Built on an open PR, not on `main` yet |
+| Waiting to merge | 0 | Built on an open PR, not on `main` yet |
 | Done on main, not ticked | 0 | The code is on `main`; only the tick is missing |
-| In progress | 0 | A session or branch is building it now |
+| In progress | 6 | A session or branch is building it now |
 | Queued | 0 | Given to a session that starts it after its current PR |
 | Deferred | 2 | Left for later by a recorded decision |
-| Blocked | 17 | Needs a device, a release step or Karim |
-| Unowned | 0 | Nobody is on it |
-| **Total** | **25** | |
+| Blocked | 10 | Needs a device, a release step or Karim |
+| Unowned | 1 | Nobody is on it |
+| **Total** | **19** | |
 
-**Unowned:** none. PR 73 (branch `device-trial`) ticks F-001 T089, F-006 T063 and F-020 T009, and records phone evidence for T135, T067 and T045.
+**Unowned:** F-001 T090. PR 73 ticked T089, its last dependency, and Karim's deletion review is already recorded; what is left is recording fresh F-001 gate results and ticking it, which could ride with T136.
+
+**In progress now:** Karim's phone session in the device-tests session (microphone, two devices, TalkBack) covers F-001 T135, F-007 T015 and T065, and F-020 T040, T046 and T047.
 
 **Done on main, only the tick is missing:** none.
 
@@ -30,9 +32,8 @@ Rules:
 
 | Task | Title | State | Owner | What closes it |
 |---|---|---|---|---|
-| T089 | Deletion journey on a device, pending-cleanup outcome | Waiting to merge: ticked in PR 73. Since the closure amendment the only success is 202 with an erase date; it passed live on two phones (2026-12-23) | device-test session | PR 73 merges |
-| T090 | F-001 deletion gates and review | Blocked: needs T089 (ticked in PR 73) | none | Close after PR 73; Karim's review is already recorded |
-| T135 | Full mobile journey on a device, both languages, large text, screen reader | Blocked: Karim. Arabic and 200% text pass on two phones (2026-12-23); English functional journeys and the screen reader remain | none | TalkBack walk-through with Karim; English journeys |
+| T090 | F-001 deletion gates and review | Unowned: T089 ticked in PR 73; Karim's review already recorded | none | Record fresh F-001 gate results and tick, possibly with T136 |
+| T135 | Full mobile journey on a device, both languages, large text, screen reader | In progress: Karim's phone session (microphone, two devices, TalkBack); Arabic and 200% text already passed on two phones | device-tests session | Phone session results |
 | T136 | Every gate unfiltered, recorded | Blocked: needs T135 | none | Release closeout batch |
 | T137 | New independent security review | Blocked: needs T136 | none | Release closeout batch |
 | T138 | Update FEATURES, register, JOURNEY, ADR-024/027 | Blocked: needs T137 | none | Release closeout batch |
@@ -42,7 +43,7 @@ Rules:
 | T154 | Email after erasure | Deferred with T153; needs an ADR | none | Same as T153 |
 | T155 | Privacy policy | Blocked: Karim's legal review and the app email | none (draft notes on main) | Karim gives the contact and reviews |
 
-Merged: PR 47 ticked T080; PR 45 ticked T143; PR 51 (`cc92a3e`) ticked T147, T150–T152 and T156–T160; PR 74 (`2ffa3b7`) ticked T148 and T149.
+Merged: PR 47 ticked T080; PR 45 ticked T143; PR 51 (`cc92a3e`) ticked T147, T150–T152 and T156–T160; PR 74 (`2ffa3b7`) ticked T148 and T149; PR 73 (`5eea411`) ticked T089.
 
 ## F-002 Circle management
 
@@ -54,11 +55,7 @@ No open task on main: PR 66 (`b253b77`) merged T116.
 
 ## F-004 Chat
 
-PR 48 merged T098 (`234adca`); PR 64 (`bd59c7a`) merged T099–T101. PR 56 (`ce34617`) added T102, a release gate before store submission (OQ-072, SP-012).
-
-| Task | Title | State | Owner | What closes it |
-|---|---|---|---|---|
-| T102 | Report and block in chat | Waiting to merge | PR 72 | PR 72 merges, before store submission |
+No open task on main: PR 48 (`234adca`) merged T098, PR 64 (`bd59c7a`) T099–T101, and PR 72 (`137b1e0`) T102.
 
 ## F-005 Live sessions
 
@@ -66,35 +63,31 @@ No open task on main: PR 57 (`68393a1`) merged T047 and T112–T116.
 
 ## F-006 Schedule, calendar and attendance
 
-PR 49 merged T074 and T076 (`2cded45`). PR 70 also fixes the excuse Send button.
+PR 49 merged T074 and T076 (`2cded45`); PR 70 (`e69a59d`) T073 and T075; PR 73 (`5eea411`) ticked T063.
 
 | Task | Title | State | Owner | What closes it |
 |---|---|---|---|---|
-| T063 | Flutter gates with the device integration suite | Waiting to merge: ticked in PR 73 (33 of 34 on two phones, LiveKit skips by design; host gates green) | device-test session | PR 73 merges |
 | T066 | Label the partial pilot; SC-009 waits for delivery on devices | Blocked: reminders on a real phone | none | Device check of 1h/30m/15m/5m delivery |
 | T067 | Timed schedule journeys on a device | Blocked: the three files pass on two phones with the supervisor (2026-12-23); English LTR and a person's timing remain | none | English run and a timed run by a person |
-| T073 | Start on a recurring occurrence card | Waiting to merge | PR 70 (live-room session) | PR 70 merges |
-| T075 | Localized date and time pickers | Waiting to merge | PR 70 (live-room session) | PR 70 merges |
 
 ## F-007 Student progress
 
 | Task | Title | State | Owner | What closes it |
 |---|---|---|---|---|
-| T015 | Microphone checks on real phones and LiveKit | Blocked: real phones | none | Karim's phone test |
+| T015 | Microphone checks on real phones and LiveKit | In progress: Karim's phone session (microphone, two devices, TalkBack) | device-tests session | Phone session results |
 | Release rule for T048 | Run migration `000026` before this backend | Blocked: release step | none | Done at the first deployment |
-| T065 | Quickstart end to end (5 scenarios on phones, screen reader) | Blocked: real phones | none | Karim's phone test |
+| T065 | Quickstart end to end (5 scenarios on phones, screen reader) | In progress: Karim's phone session (microphone, two devices, TalkBack) | device-tests session | Phone session results |
 
 ## F-020 Live circle room
 
-PR 45 merged (`80f97f4`); PR 57 ticked T050. PR 71 (the declined re-ask fix) changes no task.
+PR 45 merged (`80f97f4`); PR 57 ticked T050; PR 73 (`5eea411`) ticked T009.
 
 | Task | Title | State | Owner | What closes it |
 |---|---|---|---|---|
-| T009 | Update shell and room tests in all three layers | Waiting to merge: ticked in PR 73 (all four files pass on two phones) | device-test session | PR 73 merges |
-| T040 | Throwaway trial on Android and iPhone | Blocked: Karim's phones | none | Karim's phone test |
+| T040 | Throwaway trial on Android and iPhone | In progress: Karim's phone session (microphone, two devices, TalkBack) | device-tests session | Phone session results |
 | T045 | Pictures of every state for Karim | Blocked: Karim's review of 48 pictures at 320 dp and 200% text (PR 73) | none | Karim reviews |
-| T046 | Screen reader walk-through | Blocked: device | none | Device run |
-| T047 | Real-phone checks in `quickstart.md` | Blocked: Karim's phones | none | Karim's phone test |
+| T046 | Screen reader walk-through | In progress: Karim's phone session (microphone, two devices, TalkBack) | device-tests session | Phone session results |
+| T047 | Real-phone checks in `quickstart.md` | In progress: Karim's phone session (microphone, two devices, TalkBack) | device-tests session | Phone session results |
 
 ## Other open items (not Spec-Kit tasks)
 

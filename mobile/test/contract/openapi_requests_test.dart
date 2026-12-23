@@ -568,6 +568,13 @@ _Requests _scheduleRequests(RecordingDio dio) {
         expectedVersion: 1,
         idempotencyKey: _key,
         cancelled: true),
+    () => calendar.startOccurrence(
+        token: _token,
+        sessionId: _session,
+        circleId: _id,
+        scheduleId: _otherId,
+        localDate: '2026-12-01',
+        idempotencyKey: _key),
   ];
 }
 

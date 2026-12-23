@@ -176,6 +176,28 @@ class CalendarApiClient {
     return CalendarItem.fromJson(response.data!);
   }
 
+  /// Starts recurring occurrence [localDate] of [scheduleId] once, creating
+  /// its session on first start, and returns the live session ID. Starting an
+  /// already-live occurrence again returns the same session.
+  Future<String> startOccurrence({
+    required String token,
+    required String sessionId,
+    required String circleId,
+    required String scheduleId,
+    required String localDate,
+    required String idempotencyKey,
+  }) async {
+    final response = await _dio.post<Map<String, dynamic>>(
+      '/circles/$circleId/schedules/$scheduleId/occurrences/$localDate/start',
+      options: Options(headers: {
+        ..._authHeaders(token, sessionId),
+        'Idempotency-Key': idempotencyKey,
+      }),
+    );
+    final session = response.data!['session'] as Map<String, dynamic>;
+    return session['id'] as String;
+  }
+
   /// Edits ([plan]) or cancels ([cancelled]) one unstarted one-off planned
   /// session through `PATCH /sessions/{id}/planned-details`.
   Future<CalendarItem> changeOneOff({

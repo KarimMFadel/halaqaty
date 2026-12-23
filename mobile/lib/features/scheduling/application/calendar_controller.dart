@@ -18,6 +18,7 @@ class CalendarState {
     this.items = const [],
     this.warnings = const [],
     this.error,
+    this.startingKey,
   });
 
   final CalendarStatus status;
@@ -29,6 +30,9 @@ class CalendarState {
   final List<CalendarWarning> warnings;
   final CalendarFailure? error;
 
+  /// The occurrence being started, while its start is sent.
+  final String? startingKey;
+
   CalendarState copyWith({
     CalendarStatus? status,
     DateTime? month,
@@ -38,6 +42,8 @@ class CalendarState {
     List<CalendarWarning>? warnings,
     CalendarFailure? error,
     bool clearError = false,
+    String? startingKey,
+    bool clearStartingKey = false,
   }) =>
       CalendarState(
         status: status ?? this.status,
@@ -47,6 +53,8 @@ class CalendarState {
         items: items ?? this.items,
         warnings: warnings ?? this.warnings,
         error: clearError ? null : (error ?? this.error),
+        startingKey:
+            clearStartingKey ? null : (startingKey ?? this.startingKey),
       );
 }
 
@@ -106,6 +114,62 @@ class CalendarController extends StateNotifier<CalendarState> {
         selectedDay: day,
         clearSelectedDay: day == null || day == state.selectedDay,
       );
+
+  /// Whether staff may start recurring occurrence [item] from the calendar:
+  /// it is planned, not cancelled, and falls on today in the viewer's zone,
+  /// so a later session is never started by mistake.
+  bool canStartOccurrence(CalendarItem item) {
+    if (item.scheduleId == null || item.originalLocalDate == null) {
+      return false;
+    }
+    if (item.state != 'scheduled') return false;
+    if (item.viewerRole != 'teacher' && item.viewerRole != 'supervisor') {
+      return false;
+    }
+    final start = calendarTimeInZone(item.startsAt, timezone);
+    final now = today;
+    return start.year == now.year &&
+        start.month == now.month &&
+        start.day == now.day;
+  }
+
+  /// Starts recurring occurrence [item] and returns its live session ID, or
+  /// the failure. A retry of the same occurrence reuses its idempotency key.
+  Future<({String? sessionId, CalendarFailure? failure})> startOccurrence(
+      CalendarItem item) async {
+    if (state.startingKey != null) return (sessionId: null, failure: null);
+    state = state.copyWith(startingKey: item.occurrenceKey);
+    try {
+      final credentials = await _credentials();
+      final key = _startKeys[item.occurrenceKey] ??=
+          'occurrence-start-${DateTime.now().toUtc().microsecondsSinceEpoch}-${++_startKeyCounter}';
+      final sessionId = await _api.startOccurrence(
+        token: credentials.token,
+        sessionId: credentials.sessionId,
+        circleId: item.circleId,
+        scheduleId: item.scheduleId!,
+        localDate: item.originalLocalDate!,
+        idempotencyKey: key,
+      );
+      _startKeys.remove(item.occurrenceKey);
+      return (sessionId: sessionId, failure: null);
+    } catch (error) {
+      if (error is DioException && error.response?.statusCode == 401) {
+        await _logout();
+      }
+      final failure = error is DioException &&
+              (error.response?.statusCode == 404 ||
+                  error.response?.statusCode == 409)
+          ? CalendarFailure.conflict
+          : _failure(error);
+      return (sessionId: null, failure: failure);
+    } finally {
+      if (mounted) state = state.copyWith(clearStartingKey: true);
+    }
+  }
+
+  final _startKeys = <String, String>{};
+  static int _startKeyCounter = 0;
 
   /// Today in the viewer's own time zone.
   DateTime get today => calendarTimeInZone(_now(), timezone);

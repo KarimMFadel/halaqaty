@@ -103,6 +103,49 @@ void main() {
     expect(frames.any((frame) => frame['type'] == 'ping'), isTrue);
   });
 
+  for (final leavesEarly in [false, true]) {
+    test(
+        'leaving ${leavesEarly ? 'before the connection opens' : 'the room'} '
+        'closes its connection', () async {
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      final ticketAsked = Completer<void>();
+      final answerTicket = Completer<void>();
+      final subscribed = Completer<void>();
+      final closed = Completer<void>();
+      server.listen((request) async {
+        if (request.method == 'POST') {
+          ticketAsked.complete();
+          await answerTicket.future;
+          request.response.headers.contentType = ContentType.json;
+          request.response.write(jsonEncode({'token': 'ticket'}));
+          await request.response.close();
+          return;
+        }
+        final socket = await WebSocketTransformer.upgrade(request);
+        socket.listen((_) => subscribed.complete(), onDone: closed.complete);
+      });
+      final client = WebSocketRealtimeSessionClient(
+          Dio(BaseOptions(baseUrl: 'http://127.0.0.1:${server.port}/api/v1')));
+      addTearDown(() async {
+        await client.dispose();
+        await server.close(force: true);
+      });
+
+      final room = client
+          .sessionEvents('live-1', token: 'token', backendSessionId: 'session')
+          .listen((_) {});
+      await ticketAsked.future;
+      if (leavesEarly) await room.cancel();
+      answerTicket.complete();
+      if (!leavesEarly) {
+        await subscribed.future;
+        await room.cancel();
+      }
+
+      await closed.future.timeout(const Duration(seconds: 5));
+    });
+  }
+
   test('a network that vanishes without a close ends the stream', () async {
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     server.listen((request) async {

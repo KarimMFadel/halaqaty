@@ -457,7 +457,20 @@ class WebSocketRealtimeSessionClient implements RealtimeSessionClient {
           .replace(queryParameters: {'token': ticket});
       final socket = await WebSocket.connect(url.toString())
         ..pingInterval = _livenessInterval;
+      if (sink.isClosed || !sink.hasListener) {
+        // The person left before the connection opened.
+        await socket.close();
+        return;
+      }
       _socket = socket;
+      Timer? heartbeat;
+      // Without this the socket outlives the room and uses up one of the few
+      // connections a person may have, so entering again is refused.
+      sink.onCancel = () {
+        heartbeat?.cancel();
+        if (_socket == socket) _socket = null;
+        unawaited(socket.close());
+      };
       final queueDecoder = QueueRealtimeEventDecoder(liveSessionId);
       socket.listen((data) {
         if (data is! String || sink.isClosed) return;
@@ -468,16 +481,16 @@ class WebSocketRealtimeSessionClient implements RealtimeSessionClient {
           // ponytail: transport errors close the stream instead of surfacing;
           // reconnect/backoff arrives with US3 (T039+).
           onError: (Object _) {
-        _heartbeat?.cancel();
+        heartbeat?.cancel();
         unawaited(sink.close());
       }, onDone: () {
-        _heartbeat?.cancel();
+        heartbeat?.cancel();
         unawaited(sink.close());
       }, cancelOnError: true);
       socket
           .add(jsonEncode(realtimeSubscribeMessage('session.$liveSessionId')));
       _heartbeat?.cancel();
-      _heartbeat = Timer.periodic(_heartbeatInterval, (_) {
+      _heartbeat = heartbeat = Timer.periodic(_heartbeatInterval, (_) {
         if (_socket == socket) socket.add(jsonEncode(realtimePingMessage));
       });
     } catch (_) {

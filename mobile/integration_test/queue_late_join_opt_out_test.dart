@@ -151,9 +151,12 @@ void main() {
             SessionRoomStatus.connected,
         timeout: const Duration(seconds: 10),
       );
-      await tester.pumpAndSettle();
-
       final studentQueue = studentControllers.queue!;
+      await _waitFor(
+        () => studentQueue.state.queue != null,
+        timeout: const Duration(seconds: 10),
+      );
+      await tester.pumpAndSettle();
       expect(studentQueue.state.queue?.entries, hasLength(1));
       final studentEntry = studentQueue.state.queue!.entries.single;
       expect(studentEntry.studentId, student.userId);

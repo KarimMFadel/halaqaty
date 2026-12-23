@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:halaqaty_mobile/core/theme/halaqaty_theme.dart';
 import 'package:halaqaty_mobile/features/circles/data/circle_api_client.dart';
 import 'package:halaqaty_mobile/features/sessions/data/queue_api_client.dart';
 import 'package:halaqaty_mobile/features/sessions/domain/session_models.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/room/room_stage.dart';
+import 'package:halaqaty_mobile/features/sessions/presentation/room/turn_layout.dart';
 
 import '../../../helpers/small_phone.dart';
 
@@ -32,6 +34,39 @@ const _people = [
 ];
 
 void main() {
+  for (final scale in [1.0, 1.3, 1.5]) {
+    testWidgets('the button beside keeps its word whole at 320dp and ${scale}x',
+        (tester) async {
+      await useSmallPhone(tester);
+      await tester.pumpWidget(MaterialApp(
+        theme: halaqatyLightTheme(),
+        builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: TextScaler.linear(scale)),
+            child: Directionality(
+                textDirection: TextDirection.rtl, child: child!)),
+        home: Scaffold(
+          body: Padding(
+            padding: const EdgeInsets.all(16),
+            child: DockButtons(
+              main: FilledButton(
+                  onPressed: () {}, child: const Text('إنهاء التلاوة')),
+              beside: OutlinedButton(
+                  style: OutlinedButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(horizontal: 12)),
+                  onPressed: () {},
+                  child: const Text('تخطي')),
+            ),
+          ),
+        ),
+      ));
+      expect(tester.takeException(), isNull);
+      final text = tester.renderObject<RenderParagraph>(find.text('تخطي'));
+      expect(text.getMaxIntrinsicWidth(double.infinity),
+          lessThanOrEqualTo(text.size.width + 0.01));
+    });
+  }
+
   group('the seats', () {
     test('are the teachers present, then the round in order', () {
       final seats = roomSeats(

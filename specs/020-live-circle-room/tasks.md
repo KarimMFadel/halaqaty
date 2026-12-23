@@ -103,13 +103,13 @@ run beside its neighbours. Paths under `room/` are in
 
 T013 said only "circle drawing", so plain dots were built and closed. Karim noticed on the phone that the room was not the sample he approved on 2026-12-21 (option B, [live-room-focus-sample.html](../../docs/engineering/design/live-room-focus-sample.html)). These tasks bring the room to that sample; the spec still decides behaviour.
 
-- [ ] T051 [US1] [US2] [US3] The circle on the room's stage for the teacher and the student: a ring, seats with initials, a check on finished turns, the current person highlighted, and who is next or reciting in the centre, then the round and range (FR-021, FR-022; research.md, item 10)
-- [ ] T052 [US1] Header with the circle's name, one bar of controls as in the sample, state pages and notices in the same look; ending the session moves into Leave
-- [ ] T053 [US3] Teacher: the next step stays above the bar, order rows, grading and its recited range as in the sample
-- [ ] T054 [US2] Student: "Your turn now" card, order rows, and their own skip action on their row
-- [ ] T055 Tests in all three layers (widget, `integration_test/`, visual suites), `flutter analyze`, format, and the full `flutter test test`
-- [ ] T056 Teacher and student on the Android emulator with a real local server and LiveKit; the app beside the sample, light and dark
-- [ ] T057 Review by someone who did not write the code; fix the findings
+- [X] T051 [US1] [US2] [US3] The circle on the room's stage for the teacher and the student: a ring, seats with initials, a check on finished turns, the current person highlighted, and who is next or reciting in the centre, then the round and range (FR-021, FR-022; research.md, item 10) — Done 2026-12-23: `room/room_stage.dart`, tests in `room/room_stage_test.dart`. Before a round the circle shows everyone present
+- [X] T052 [US1] Header with the circle's name, one bar of controls as in the sample, state pages and notices in the same look; ending the session moves into Leave — Done 2026-12-23: `room/room_layout.dart`, `room/room_views.dart`, `room/room_notices.dart`; the last teacher still gets the question of T-17 in `JOURNEY.md`
+- [X] T053 [US3] Teacher: the next step stays above the bar, order rows, grading and its recited range as in the sample — Done 2026-12-23: `room/turn_layout.dart`, `queue/queue_manager_panel.dart`, `queue/queue_grading_panel.dart`
+- [X] T054 [US2] Student: "Your turn now" card, order rows, and their own skip action on their row — Done 2026-12-23: `room/student_turn.dart`, `queue/queue_student_panel.dart`. The card says nothing about the microphone while disconnected (FR-019), which the sample does
+- [X] T055 Tests in all three layers (widget, `integration_test/`, visual suites), `flutter analyze`, format, and the full `flutter test test` — Done 2026-12-23. On the emulator: `queue_flow`, `teacher_round_journey`, `queue_late_join_opt_out` (the last two against a real server) and `wave2_sessions_visual` (48 pictures) pass
+- [X] T056 Teacher and student on the Android emulator with a real local server and LiveKit; the app beside the sample, light and dark — Done 2026-12-23 on `Halaqaty_API35`: a teacher and a student on their own database, API, Firebase Auth emulator and LiveKit; joining, both microphones, one graded turn each way, and the end passed. The room screen ran in a test app with an empty chat, not from the app's own sign-in
+- [X] T057 Review by someone who did not write the code; fix the findings — Done 2026-12-23: an independent agent reviewed the change; no Must fix, four Should fix and seven Minor. All fixed
 
 ## Coverage
 

@@ -56,6 +56,7 @@ type fakeUploadStore struct {
 	foundMessage Message
 	foundUpload  Upload
 	txErr        error
+	blocked      bool
 }
 
 func (f *fakeUploadStore) CountRecentUploads(_ context.Context, uploaderID uuid.UUID, since time.Time) (int, error) {
@@ -85,6 +86,10 @@ func (f *fakeUploadStore) InsertUploadWithinBudget(ctx context.Context, upload U
 func (f *fakeUploadStore) FindQualifyingDMCircle(_ context.Context, userA, userB uuid.UUID) (uuid.UUID, bool, error) {
 	f.gotDMUserA, f.gotDMUserB = userA, userB
 	return f.witness, f.eligible, nil
+}
+
+func (f *fakeUploadStore) IsBlocked(context.Context, uuid.UUID, uuid.UUID) (bool, error) {
+	return f.blocked, nil
 }
 
 func (f *fakeUploadStore) FindMessageUpload(context.Context, uuid.UUID) (Message, Upload, error) {
@@ -853,6 +858,13 @@ func TestUploadService_RenewMediaURL(t *testing.T) {
 			message:    groupVoiceMessage(),
 			upload:     attachedUpload,
 			membership: &stubMembershipReader{circle: rbac.Circle{ID: circle.String(), IsArchived: true}, member: true, joinedAt: now.Add(-time.Hour)},
+		},
+		{
+			name:    "group media of a person the viewer blocked does not renew",
+			message: groupVoiceMessage(),
+			upload:  attachedUpload,
+			repo:    &fakeUploadStore{blocked: true},
+			want:    ErrMessageNotVisible,
 		},
 		{
 			name:    "dm viewer outside the pair cannot renew",

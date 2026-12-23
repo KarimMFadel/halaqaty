@@ -249,6 +249,7 @@ func main() {
 		return eligible, err
 	})
 	chatProjector.SetReadReceiptLoader(chatRepo.FindMessageRead)
+	chatProjector.SetBlockChecker(chatRepo.IsBlocked)
 	chatDispatcher := chat.NewOutboxDispatcher(
 		chat.NewPGOutboxStore(chatRepo),
 		chatProjector,
@@ -310,6 +311,7 @@ func main() {
 		chatMediaHandler = chat.NewMediaHandler(chatUploadService)
 	}
 	chatModerationHandler := chat.NewModerationHandler(chat.NewModerationService(chatRepo, chatMediaStore))
+	chatSafetyHandler := chat.NewSafetyHandler(chat.NewSafetyService(chatRepo, auditLogger))
 
 	// ── Notifications (F-008) ─────────────────────────────────────────────────
 	// The dispatcher projects durable intents to FCM with bounded retry and
@@ -411,6 +413,7 @@ func main() {
 		// upload/renewal routes unregistered in that case.
 		ChatUploadHandler:   chatUploadHandler,
 		ChatMediaHandler:    chatMediaHandler,
+		ChatSafetyHandler:   chatSafetyHandler,
 		ScheduleHandler:     scheduleHandler,
 		CalendarHandler:     calendarHandler,
 		AttendanceHandler:   attendanceHandler,

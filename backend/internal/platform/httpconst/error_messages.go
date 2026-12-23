@@ -159,6 +159,14 @@ const (
 	ErrorMessageChatUploadTargetInvalid = "exactly one of circle_id or dm_peer_id is required"
 	ErrorMessageChatMessageIDInvalid    = "message_id must be a valid UUID"
 
+	// Report and block (F-004 T102, ADR-042). The same not-found message covers
+	// a missing person or message and one the caller cannot see.
+	ErrorMessageChatSafetyTargetNotFound = "person or message not found"
+	ErrorMessageChatReportTargetInvalid  = "exactly one of message_id or user_id is required"
+	ErrorMessageChatReportReasonInvalid  = "reason must be one of: spam, harassment, inappropriate, other"
+	ErrorMessageChatReportNoteInvalid    = "note must be at most 300 characters"
+	ErrorMessageChatUserIDInvalid        = "user_id must be a valid UUID other than your own"
+
 	// Progress messages (F-007). User-safe: no grade, note, or identifier
 	// appears in these strings.
 	ErrorMessageProgressNotFound              = "progress record not found"

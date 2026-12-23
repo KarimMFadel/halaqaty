@@ -7,11 +7,13 @@ import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 import 'package:halaqaty_mobile/features/chat/application/chat_discovery_controller.dart';
 import 'package:halaqaty_mobile/features/chat/application/chat_moderation_controller.dart';
 import 'package:halaqaty_mobile/features/chat/application/chat_presence_controller.dart';
+import 'package:halaqaty_mobile/features/chat/application/chat_safety_controller.dart';
 import 'package:halaqaty_mobile/features/chat/application/group_chat_controller.dart';
 import 'package:halaqaty_mobile/features/chat/data/chat_realtime_client.dart';
 import 'package:halaqaty_mobile/features/chat/domain/chat_models.dart';
 import 'package:halaqaty_mobile/features/chat/presentation/chat_discovery_widgets.dart';
 import 'package:halaqaty_mobile/features/chat/presentation/chat_media_widgets.dart';
+import 'package:halaqaty_mobile/features/chat/presentation/chat_safety_widgets.dart';
 import 'package:halaqaty_mobile/features/chat/presentation/chat_status_widgets.dart';
 import 'package:halaqaty_mobile/features/chat/presentation/chat_ui_labels.dart';
 import 'package:halaqaty_mobile/features/chat/presentation/chat_widgets.dart';
@@ -66,7 +68,11 @@ class _GroupChatBodyState extends ConsumerState<GroupChatBody> {
     _removePresenceListener =
         _controller.presence?.addListener(_onPresenceChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) unawaited(_discovery.loadPinned(widget.circleId));
+      if (!mounted) return;
+      unawaited(_discovery.loadPinned(widget.circleId));
+      if (!ref.read(chatSafetyControllerProvider).loaded) {
+        unawaited(ref.read(chatSafetyControllerProvider.notifier).load());
+      }
     });
     if (!widget.ownsChat) return;
     // Riverpod forbids provider writes during mount; defer the projection
@@ -87,6 +93,41 @@ class _GroupChatBodyState extends ConsumerState<GroupChatBody> {
 
   void _onPresenceChanged(ChatPresenceState _) {
     if (mounted) setState(() {});
+  }
+
+  /// A long press on one's own message chooses it as the reply target; on
+  /// someone else's it opens a small menu: reply, report the message, report
+  /// the person, or block them (OQ-072).
+  Future<void> _onLongPress(BuildContext anchor, ChatMessage message,
+      {required bool own, required String senderName}) async {
+    void reply() => _discovery.selectReplyTarget(ChatReplyPreview(
+          id: message.id,
+          senderName: senderName,
+          preview: message.content,
+          deleted: message.deletedAt != null,
+        ));
+    if (own) {
+      reply();
+      return;
+    }
+    final readOnly =
+        ref.read(groupChatControllerProvider(widget.circleId)).readOnly;
+    final action = await showChatMessageActions(anchor,
+        personName: senderName, canReply: !readOnly);
+    if (action == null || !mounted) return;
+    if (action == ChatMessageAction.reply) {
+      reply();
+      return;
+    }
+    final blocked = await runChatSafetyAction(context, ref, action,
+        personId: message.senderId,
+        personName: senderName,
+        messageId: message.id);
+    if (blocked && action == ChatMessageAction.block && mounted) {
+      // Reload so replies quoting the blocked person drop the quote too.
+      unawaited(_controller.open(widget.circleId));
+      unawaited(_discovery.loadPinned(widget.circleId));
+    }
   }
 
   /// Opens the edit sheet for one terminally failed draft (FR-008): the
@@ -146,6 +187,15 @@ class _GroupChatBodyState extends ConsumerState<GroupChatBody> {
         member.userId: localizedPersonName(member.displayName, rtl: rtl),
     };
     final moderation = ref.read(chatModerationControllerProvider.notifier);
+    // The server already leaves out a blocked person's messages; this drops
+    // the ones loaded or delivered before the block.
+    final safety = ref.watch(chatSafetyControllerProvider);
+    final visibleMessages = safety.blocked.isEmpty
+        ? state.messages
+        : [
+            for (final message in state.messages)
+              if (!safety.isBlocked(message.senderId)) message
+          ];
     final labels = GroupChatLabels(rtl);
 
     final presence = _controller.presence;
@@ -183,16 +233,16 @@ class _GroupChatBodyState extends ConsumerState<GroupChatBody> {
                 // Controller state is newest-first; the thread displays it
                 // reversed once per build so the newest message sits above
                 // the composer.
-                child: state.messages.isEmpty
+                child: visibleMessages.isEmpty
                     ? Center(child: Text(labels.empty))
                     : ListView.builder(
                         controller: _messagesScrollController,
                         reverse: true,
-                        itemCount: state.messages.length,
+                        itemCount: visibleMessages.length,
                         itemBuilder: (context, index) {
                           // A live message from someone with no message in
                           // the loaded page takes their member name.
-                          final shown = state.messages[index];
+                          final shown = visibleMessages[index];
                           final message = shown.senderName == null &&
                                   memberNames[shown.senderId] != null
                               ? shown
@@ -202,42 +252,46 @@ class _GroupChatBodyState extends ConsumerState<GroupChatBody> {
                               state.terminalFailures[message.id];
                           return Column(
                             children: [
-                              GestureDetector(
-                                onLongPress: () => _discovery.selectReplyTarget(
-                                  ChatReplyPreview(
-                                    id: message.id,
-                                    senderName: message.senderName ??
-                                        labels.memberFallback,
-                                    preview: message.content,
-                                    deleted: message.deletedAt != null,
+                              Builder(
+                                builder: (anchor) => GestureDetector(
+                                  onLongPress: () => unawaited(_onLongPress(
+                                    anchor,
+                                    message,
+                                    own: message.senderId == currentUserId,
+                                    senderName: message.senderName == null
+                                        ? labels.memberFallback
+                                        : localizedPersonName(
+                                            message.senderName!,
+                                            rtl: rtl),
+                                  )),
+                                  child: ChatMessageBubble(
+                                    message: message,
+                                    isOwn: message.senderId == currentUserId,
+                                    readers: message.senderId == currentUserId
+                                        ? _readers(message, memberNames, labels)
+                                        : const [],
+                                    hasTerminalFailure: terminalError != null,
+                                    // A read-only (archived) conversation must
+                                    // not offer any mutation affordance.
+                                    canDelete: !state.readOnly &&
+                                        moderation.canDelete(message,
+                                            userId: currentUserId ?? '',
+                                            isTeacher: isTeacher,
+                                            now: DateTime.now().toUtc()),
+                                    onTogglePin: state.readOnly
+                                        ? null
+                                        : () => unawaited(
+                                              message.pinnedAt == null
+                                                  ? _discovery.pin(
+                                                      widget.circleId,
+                                                      message.id)
+                                                  : _discovery.unpin(
+                                                      widget.circleId,
+                                                      message.id),
+                                            ),
+                                    onDelete: () => unawaited(_deleteMessage(
+                                        moderation, message, isTeacher)),
                                   ),
-                                ),
-                                child: ChatMessageBubble(
-                                  message: message,
-                                  isOwn: message.senderId == currentUserId,
-                                  readers: message.senderId == currentUserId
-                                      ? _readers(message, memberNames, labels)
-                                      : const [],
-                                  hasTerminalFailure: terminalError != null,
-                                  // A read-only (archived) conversation must
-                                  // not offer any mutation affordance.
-                                  canDelete: !state.readOnly &&
-                                      moderation.canDelete(message,
-                                          userId: currentUserId ?? '',
-                                          isTeacher: isTeacher,
-                                          now: DateTime.now().toUtc()),
-                                  onTogglePin: state.readOnly
-                                      ? null
-                                      : () => unawaited(
-                                            message.pinnedAt == null
-                                                ? _discovery.pin(
-                                                    widget.circleId, message.id)
-                                                : _discovery.unpin(
-                                                    widget.circleId,
-                                                    message.id),
-                                          ),
-                                  onDelete: () => unawaited(_deleteMessage(
-                                      moderation, message, isTeacher)),
                                 ),
                               ),
                               if (terminalError != null)

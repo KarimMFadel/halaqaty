@@ -918,6 +918,22 @@ erDiagram
         timestamptz resolved_at
         uuid resolved_by_user_id FK
     }
+    user_blocks {
+        uuid blocker_user_id PK,FK
+        uuid blocked_user_id PK,FK
+        timestamptz created_at
+    }
+    chat_reports {
+        uuid id PK
+        uuid reporter_user_id FK
+        uuid reported_user_id FK
+        uuid message_id FK
+        varchar reason
+        varchar note
+        varchar status
+        timestamptz created_at
+        timestamptz reviewed_at
+    }
     recitation_queue_preorder {
         uuid queue_id PK,FK
         uuid student_id PK,FK
@@ -1043,6 +1059,9 @@ erDiagram
     users ||--o{ circle_invitations : "is invited"
     circles ||--o{ circle_join_requests : "has join requests"
     users ||--o{ circle_join_requests : "asks to join"
+    users ||--o{ user_blocks : "blocks"
+    users ||--o{ chat_reports : "reports"
+    messages ||--o{ chat_reports : "is reported"
     recitation_queue ||--o{ recitation_queue_preorder : "has preorder"
     recitation_queue_entries ||--o{ queue_opt_out_requests : "has opt-out requests"
     sessions ||--o{ queue_event_outbox : "projects queue events"
@@ -1085,6 +1104,22 @@ or closing the account cancels pending requests; erasure deletes the person's
 rows and clears them as the decider. Notices `circle_join_requested` (to staff,
 configurable) and `circle_join_resolved` (to the requester, always on) point at
 the circle.
+
+#### `user_blocks` and `chat_reports` (F-004 T102; migration `000039`)
+
+[ADR-042](adr/ADR-042-chat-reports-and-blocks.md) adds report and block in chat
+(OQ-072). `user_blocks` holds one row per blocker and blocked person while the
+block lasts (primary key on the pair, no self-block, index on the blocked person
+for the two-way check). The blocker stops seeing the blocked person's group
+messages, live events, notices and media links; the direct-pair check requires
+that neither has blocked the other, so direct messages, uploads and media
+renewal stop both ways. `chat_reports` stores a report about one message
+(`message_id`) or one person (`message_id` null) with a fixed `reason`
+(`spam`, `harassment`, `inappropriate`, `other`), an optional `note` of at most
+300 characters, and `status` `open` or `reviewed` with `reviewed_at`. Content is
+never copied. One report per reporter and message; one open report per reporter
+and person. Erasure deletes a person's blocks both ways and every report by or
+about them.
 
 [ADR-041](adr/ADR-041-erased-list-export-and-circle-takeover.md) adds no table
 or column. The erasure worker writes the pending and recently erased list off

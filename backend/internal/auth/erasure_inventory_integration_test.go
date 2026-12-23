@@ -47,6 +47,8 @@ var erasureInventory = map[string]erasureRule{
 	"circle_invitations":         {erase: "state", keep: "id circle_id inviter_user_id recipient_user_id role created_at resolved_at"},
 	"circle_ownership_transfers": {erase: "state", keep: "id circle_id from_user_id to_user_id created_at expires_at resolved_at"},
 	"circle_join_requests":       {rowsDeleted: true},
+	"user_blocks":                {rowsDeleted: true},
+	"chat_reports":               {rowsDeleted: true},
 
 	"memorization_progress":         {unlessNameKept: "notes", keep: "id student_id circle_id session_id queue_entry_id surah_id surah_name from_ayah to_surah_id to_ayah type grade date created_at updated_at"},
 	"recitation_queue_entries":      {unlessNameKept: "teacher_notes", keep: "id queue_id student_id position status grade version started_at completed_at resolved_by created_at updated_at"},

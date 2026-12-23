@@ -372,3 +372,34 @@ List<ChatMessage> reconcileChatMessages(
     return newerThanNewest || olderThanOldest;
   }).toList(growable: false);
 }
+
+/// The closed list a reporter picks from (F-004 T102, ADR-042).
+enum ChatReportReason {
+  spam('spam'),
+  harassment('harassment'),
+  inappropriate('inappropriate'),
+  other('other');
+
+  const ChatReportReason(this.wire);
+
+  /// The contract value.
+  final String wire;
+}
+
+/// Longest optional report note, in characters (ADR-042).
+const chatReportNoteMaxLength = 300;
+
+/// One person the caller has blocked. [displayName] is null for a person
+/// erased without a kept name.
+class ChatBlockedPerson {
+  const ChatBlockedPerson({required this.userId, this.displayName});
+
+  factory ChatBlockedPerson.fromJson(Map<String, dynamic> json) =>
+      ChatBlockedPerson(
+        userId: json[ChatJsonKeys.userId] as String,
+        displayName: json[ChatJsonKeys.displayName] as String?,
+      );
+
+  final String userId;
+  final String? displayName;
+}

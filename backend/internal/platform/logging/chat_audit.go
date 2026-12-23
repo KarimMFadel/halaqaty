@@ -25,6 +25,9 @@ const (
 	ActionChatReconnect = "chat.reconnect"
 	ActionChatSearch    = "chat.search"
 	ActionChatDenied    = "chat.denied"
+	ActionChatReport    = "chat.report"
+	ActionChatBlock     = "chat.block"
+	ActionChatUnblock   = "chat.unblock"
 )
 
 // ChatMessageAuditEvent builds a redacted message audit event.
@@ -71,6 +74,26 @@ func ChatDenialAuditEvent(actorUserID, circleID, resourceID string, outcome Chat
 		"resource_id": resourceID,
 		"outcome":     string(outcome),
 	})
+}
+
+// ChatReportAuditEvent records that a report is waiting for staff review. It
+// holds IDs only; staff read the reason and note from chat_reports.
+func ChatReportAuditEvent(reporterUserID, reportID, target string) AuditEvent {
+	return chatAuditEvent(ActionChatReport, reporterUserID, "", map[string]any{
+		"report_id": reportID,
+		"target":    target,
+	})
+}
+
+// ChatBlockAuditEvent records a block or an unblock between two people.
+func ChatBlockAuditEvent(blockerUserID, blockedUserID string, blocked bool) AuditEvent {
+	action := ActionChatUnblock
+	if blocked {
+		action = ActionChatBlock
+	}
+	event := chatAuditEvent(action, blockerUserID, "", nil)
+	event.TargetUser = blockedUserID
+	return event
 }
 
 // LogChat writes a chat audit event without the generic live-session field.

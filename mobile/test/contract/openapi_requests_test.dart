@@ -58,6 +58,7 @@ const _areas = <String, _Requests Function(RecordingDio)>{
   'realtime ticket': _ticketRequests,
   'chat': _chatRequests,
   'chat media': _chatMediaRequests,
+  'chat report and block': _chatSafetyRequests,
   'schedule and calendar': _scheduleRequests,
   'attendance and excuse': _attendanceRequests,
   'progress': _progressRequests,
@@ -466,6 +467,27 @@ _Requests _chatRequests(RecordingDio dio) {
         token: _token, sessionId: _session, circleId: _id, messageId: _otherId),
     () => discovery.unpinMessage(
         token: _token, sessionId: _session, circleId: _id, messageId: _otherId),
+  ];
+}
+
+_Requests _chatSafetyRequests(RecordingDio dio) {
+  final chat = ChatApiClient(dio);
+  return [
+    () => chat.reportMessage(
+        token: _token,
+        sessionId: _session,
+        messageId: _id,
+        reason: ChatReportReason.harassment,
+        note: 'note'),
+    () => chat.reportPerson(
+        token: _token,
+        sessionId: _session,
+        userId: _otherId,
+        reason: ChatReportReason.spam),
+    () => chat.listBlocks(token: _token, sessionId: _session),
+    () => chat.blockUser(token: _token, sessionId: _session, userId: _otherId),
+    () =>
+        chat.unblockUser(token: _token, sessionId: _session, userId: _otherId),
   ];
 }
 

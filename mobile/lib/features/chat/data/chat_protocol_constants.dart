@@ -26,6 +26,15 @@ abstract final class ChatApiPaths {
 
   static String pinnedCircleMessages(String circleId) =>
       '/circles/$circleId/messages/pinned';
+
+  /// `POST /reports` (createChatReport, F-004 T102).
+  static const reports = '/reports';
+
+  /// `GET /users/me/blocks` (listBlockedUsers).
+  static const blocks = '/users/me/blocks';
+
+  /// `PUT/DELETE /users/me/blocks/{userId}` (blockUser / unblockUser).
+  static String block(String userId) => '/users/me/blocks/$userId';
 }
 
 abstract final class ChatMediaApiPaths {
@@ -70,6 +79,10 @@ abstract final class ChatJsonKeys {
   static const readerId = 'reader_id';
   static const readAt = 'read_at';
   static const isTyping = 'is_typing';
+  static const reason = 'reason';
+  static const note = 'note';
+  static const displayName = 'display_name';
+  static const blockedAt = 'blocked_at';
 
   /// Multipart `ChatUpload` field names and upload/media response keys.
   static const file = 'file';

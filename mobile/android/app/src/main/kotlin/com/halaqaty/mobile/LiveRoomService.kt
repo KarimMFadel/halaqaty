@@ -13,7 +13,6 @@ import android.os.IBinder
 import android.os.PowerManager
 import android.util.Log
 import androidx.core.app.NotificationCompat
-import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 
@@ -28,8 +27,9 @@ data class LiveRoomNotice(
 
 /**
  * Keeps a live session heard, and an open microphone open, while the phone is
- * locked or another app is on screen (F-020 FR-017a). It always shows a
- * notification, and says so when the microphone is open.
+ * locked or another app is on screen (F-020 FR-017a). Its notification says so
+ * when the microphone is open. If the person blocked notifications, the
+ * session goes on without it (Karim, 2026-12-23).
  *
  * It never opens the microphone itself, and it takes the microphone type only
  * while the person has it open.
@@ -42,8 +42,7 @@ class LiveRoomService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_MUTE -> onMute?.invoke()
-            // Newer phones let a person swipe it away; the microphone must not
-            // stay open without it.
+            // Newer phones let a person swipe it away.
             ACTION_SHOW_AGAIN -> if (running === this && notice?.let(::display) == false) onMute?.invoke()
             else -> return start()
         }
@@ -79,20 +78,12 @@ class LiveRoomService : Service() {
         return try {
             ServiceCompat.startForeground(this, NOTIFICATION_ID, build(notice), type)
             keepAwake()
-            // An open microphone that nobody can see is not kept.
-            !notice.microphoneOpen || isNoticeVisible()
+            true
         } catch (error: RuntimeException) {
             // Android refuses the microphone to an app that is not on screen.
             Log.w(TAG, "Live session notice refused: ${error.javaClass.simpleName}")
             false
         }
-    }
-
-    private fun isNoticeVisible(): Boolean {
-        val manager = NotificationManagerCompat.from(this)
-        val channel = manager.getNotificationChannelCompat(CHANNEL_ID)
-        return manager.areNotificationsEnabled() &&
-            channel?.importance != NotificationManagerCompat.IMPORTANCE_NONE
     }
 
     // With nobody speaking and the microphone closed, nothing else keeps the

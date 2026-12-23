@@ -320,7 +320,7 @@ Read on 2026-12-23 for SP-013 (G-UD and G-DS were read again the same day):
 - **Types: Meets.** Listening uses `mediaPlayback`; `microphone` is added only while it is open, and only from the screen. **Review risk:** Google's form lists internet calls under `phoneCall`, and the only listed microphone use case is background audio access, with voice commands and recording as examples. Type the use case by hand. Starting the service on screen also fits the Android 17 audio limits (D-A17).
 - **Stopping: Meets.** The notification closes the microphone; leaving, removal, session end, lost audio and swiping the app away stop the service.
 - **Disclosure: Breaks** (my reading of the background example). The system prompt appears with no explanation before it, and "everyone hears you" appears only after opening.
-- **Notifications refused: Meets.** An open microphone closes when the app is hidden, because no notice would show it. Listening goes on.
+- **Notifications refused: Partly** (my reading). The microphone stays open on lock (Karim, 2026-12-23). Google does not need the notification, but the app itself then shows nothing. Items 1 and 3 below close this.
 - **Wake lock: Partly.** The name, the six-hour limit and the release are right. The lock is our own (`halaqaty:liveRoom`), so it is probably not exempt, and it is held for the whole session. Members with over 2 hours of sessions a day would count as excessive.
 - **Privacy policy:** none yet (SP-008).
 
@@ -342,9 +342,9 @@ Read on 2026-12-23 for SP-013 (G-UD and G-DS were read again the same day):
 
 **Can't verify.** Whether reviewers accept the typed use case; the required video hosting (G-FGS does not say; use a link that opens without sign-in); whether Android vitals exempts our lock while audio plays.
 
-**Input needed.** Karim: the disclosure wording; and whether an open microphone should stay open on lock when notifications are off (recommended: yes, with the in-room message) or close, as built now. Flutter engineer: items 1, 3 and 4.
+**Input needed.** Karim: the disclosure wording. Flutter engineer: items 1, 3 and 4.
 
-**Status.** Open. Karim decided the behaviour itself on 2026-12-23 (FR-017a). Nothing in this entry's recommendation is decided.
+**Status.** Open. Karim decided the behaviour itself on 2026-12-23 (FR-017a), also when notifications are off. Nothing else in this entry's recommendation is decided.
 
 ---
 

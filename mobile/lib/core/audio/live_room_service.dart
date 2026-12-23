@@ -8,7 +8,8 @@ import 'package:halaqaty_mobile/app/app_locale_controller.dart';
 abstract interface class LiveRoomService {
   /// Shows the lasting notification of a live session. Returns whether the
   /// phone keeps the session, and the microphone when [microphoneOpen], once
-  /// the app is hidden. Call it only while the app is on screen.
+  /// the app is hidden. Blocked notifications hide it, and the session is kept
+  /// all the same. Call it only while the app is on screen.
   Future<bool> show({required bool microphoneOpen});
 
   /// Removes the notification and gives up the background right at once.

@@ -650,7 +650,7 @@ class SessionRoomController extends StateNotifier<SessionRoomState> {
     final kept = await service.show(microphoneOpen: microphoneOpen);
     if (run != _serviceRun) return;
     _phoneKeepsService = kept;
-    // Nobody may be heard from a hidden app without the notification.
+    // A phone that refuses would cut the microphone off without saying so.
     if (microphoneOpen && !kept && mounted && _appIsHidden()) {
       await closeMicrophone();
     }

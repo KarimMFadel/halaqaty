@@ -169,6 +169,7 @@ AuthState signedInAs(String userId) => AuthState(
       status: AuthStatus.authenticated,
       sessionId: 'account-a',
       user: BackendUser(
+        termsVersion: currentTermsVersion,
         id: userId,
         firebaseUid: 'firebase-1',
         preferredLanguage: 'ar',

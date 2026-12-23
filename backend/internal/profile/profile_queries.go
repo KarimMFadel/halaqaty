@@ -13,6 +13,7 @@ SELECT
     COALESCE(p.preferred_language, 'ar') AS preferred_language,
     COALESCE(p.timezone, 'UTC') AS timezone,
     p.birth_year,
+    u.terms_version,
     u.created_at,
     p.completed_at
 FROM users u
@@ -55,3 +56,15 @@ ON CONFLICT (user_id) DO UPDATE SET
     birth_year         = COALESCE($10, profiles.birth_year),
     updated_at         = NOW()
 `
+
+// acceptTermsQuery stores the accepted terms version and time on an open
+// account. A repeat of the stored version changes nothing, so the first
+// acceptance time stays (OQ-078). The second query tells a repeat from a
+// closed account.
+const acceptTermsQuery = `
+UPDATE users
+SET terms_version = $2, terms_accepted_at = NOW(), updated_at = NOW()
+WHERE id = $1::uuid AND deleted_at IS NULL AND terms_version IS DISTINCT FROM $2
+`
+
+const openUserExistsQuery = `SELECT EXISTS (SELECT 1 FROM users WHERE id = $1::uuid AND deleted_at IS NULL)`

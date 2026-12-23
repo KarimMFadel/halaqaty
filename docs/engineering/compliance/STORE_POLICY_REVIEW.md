@@ -46,7 +46,7 @@ The `store-compliance` role owns it (brief: `.github/agents/store-compliance.age
 | SP-009 | Kept teacher name (isnad) | Decided 2026-12-22 | Kept only on explicit choice, disclosed, removable on request (OQ-071) |
 | SP-010 | Children: Families, Kids Category, age rating | Decided 2026-12-22 | 13 and over for now; sign-up asks the date of birth, checked to the day, and keeps only the year (OQ-069) |
 | SP-011 | Any member shares a link that joins at once | Closed | Join approval built (F-002 T099, ADR-039); each circle may require it |
-| SP-012 | Chat has no way to report or block a person | Built 2026-12-23; follow-ups decided 2026-12-23 | Report and block built (F-004 T102, ADR-042); 48-hour response with a 24-hour alert, report from the member list and live room, reports kept without the erased reporter, category Education; terms of use decided (OQ-073 to OQ-078) |
+| SP-012 | Chat has no way to report or block a person | Built 2026-12-23; follow-ups decided 2026-12-23 | Report and block built (F-004 T102, ADR-042); 48-hour response with a 24-hour alert, report from the member list and live room, reports kept without the erased reporter, category Education; terms of use accepted at sign-up built (F-001 T161, ADR-043) (OQ-073 to OQ-078) |
 
 ---
 
@@ -278,7 +278,7 @@ The `store-compliance` role owns it (brief: `.github/agents/store-compliance.age
 **Still open before submission** (store-compliance review of T102, 2026-12-23). Karim decided each item on 2026-12-23:
 
 - **Response time.** Decided (OQ-073): staff handle every report within 48 hours; the team is alerted when one has waited 24 hours. **Built** (F-004 T103): `reports.OverdueReports` on `/metrics`, alerted above 0, and the commitment in DEPLOYMENT.md 7.7. Still to do at submission: state the 48 hours in the App Review notes.
-- **Terms of use accepted before chatting.** Decided (OQ-078): short terms (no abuse, no inappropriate content), in Arabic and English, accepted at sign-up; the version and time are stored on the account; existing accounts are asked once. Karim: "اعملها طبعا". To be built by F-001 T161.
+- **Terms of use accepted before chatting.** Decided (OQ-078): short terms (no abuse, no inappropriate content), in Arabic and English, accepted at sign-up; the version and time are stored on the account; existing accounts are asked once. Karim: "اعملها طبعا". **Built** (F-001 T161, ADR-043, migration `000042`): the terms screen comes before the profile form at sign-up and is shown once to older accounts.
 - **Published contact.** Still open: it waits for the app name, domain and contact email, with the privacy policy (T155, SP-008).
 - **Store category and child safety standards.** Decided (OQ-074): **Education** on both stores. Karim: "أكيد تعليم". The T102 review applied Google's child safety standards to Social apps; under Education they do not apply by category. The report sheet still serves as the in-app route for any abuse, and how staff handle abuse material in DEPLOYMENT.md 7.7 stays to be written before submission.
 - **Reports outside chat.** Decided (OQ-075) and **built** (F-004 T104): the circle member list and the live room's people list offer report and block for each other person, with the same sheet and rules. A person can still be reported only while both share a circle.

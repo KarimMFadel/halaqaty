@@ -137,6 +137,7 @@ func main() {
 	profileRepo := profile.NewRepository(pool)
 	profileService := profile.NewService(profileRepo)
 	profileService.SetAuditLogger(auditLogger)
+	profileService.SetTermsStore(profileRepo)
 	profileHandler := profile.NewHandler(profileService)
 	rbacRepo := rbac.NewRepository(pool)
 	rbacService := rbac.NewService(rbacRepo, auditLogger)

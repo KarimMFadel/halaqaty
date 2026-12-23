@@ -41,6 +41,7 @@ void main() {
                     status: AuthStatus.authenticated,
                     sessionId: 'session',
                     user: BackendUser(
+                      termsVersion: currentTermsVersion,
                       id: 'me',
                       firebaseUid: 'firebase',
                       preferredLanguage:

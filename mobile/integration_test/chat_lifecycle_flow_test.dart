@@ -101,6 +101,9 @@ ChatMessage _message(String id, String content) => ChatMessage(
 
 class _Auth extends StateNotifier<AuthState> implements AuthController {
   @override
+  Future<bool> acceptTerms() async => true;
+
+  @override
   void applySavedProfile({required String timezone, int? birthYear}) {}
 
   @override
@@ -117,6 +120,7 @@ class _Auth extends StateNotifier<AuthState> implements AuthController {
             status: AuthStatus.authenticated,
             sessionId: 'session',
             user: BackendUser(
+                termsVersion: currentTermsVersion,
                 id: 'member',
                 firebaseUid: 'fb',
                 preferredLanguage: 'ar',

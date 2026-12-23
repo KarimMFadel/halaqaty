@@ -48,6 +48,7 @@ void main() {
           return auth
             ..state = auth.state.copyWith(
               user: BackendUser(
+                termsVersion: currentTermsVersion,
                 id: 'sara',
                 firebaseUid: 'firebase-sara',
                 preferredLanguage: 'ar',

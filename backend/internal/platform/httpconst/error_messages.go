@@ -104,6 +104,7 @@ const (
 	ErrorMessageBirthDateRequired    = "birth_date is required for first profile completion"
 	ErrorMessageBirthDateInvalid     = "birth_date must be a past date in YYYY-MM-DD form from 1900 on"
 	ErrorMessageBelowMinimumAge      = "Halaqaty is for people aged 13 and over for now"
+	ErrorMessageTermsVersionUnknown  = "these terms of use are out of date; update the app and accept the current terms"
 	ErrorMessageProfileIncomplete    = "complete your profile and date of birth before joining or creating a circle"
 
 	// Queue messages (F-003). User-safe: no internal, media, provider, or

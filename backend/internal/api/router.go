@@ -252,13 +252,15 @@ func (r *Router) registerRoutes() {
 		var profileGetHandler http.Handler = http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 			phttp.WriteError(w, httpconst.ErrorCodeInternalServerError, httpconst.ErrorMessageProfileHandlerNotConfigured, http.StatusInternalServerError)
 		})
-		profilePutHandler := profileGetHandler
+		profilePutHandler, termsPutHandler := profileGetHandler, profileGetHandler
 		if r.mw.ProfileHandler != nil {
 			profileGetHandler = http.HandlerFunc(r.mw.ProfileHandler.GetMe)
 			profilePutHandler = http.HandlerFunc(r.mw.ProfileHandler.UpdateMe)
+			termsPutHandler = http.HandlerFunc(r.mw.ProfileHandler.AcceptTerms)
 		}
 		r.mux.Handle(routeAuthMeGet, r.requireWithUserLimit(profileGetHandler))
 		r.mux.Handle(routeAuthMePut, r.requireWithUserLimit(profilePutHandler))
+		r.mux.Handle(routeAuthMeTermsPut, r.requireWithUserLimit(termsPutHandler))
 		closureUnavailable := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 			phttp.WriteError(w, httpconst.ErrorCodeInternalServerError, httpconst.ErrorMessageAuthHandlerNotConfigured, http.StatusInternalServerError)
 		})

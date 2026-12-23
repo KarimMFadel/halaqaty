@@ -598,6 +598,8 @@ erDiagram
         timestamptz erase_after
         timestamptz erased_at
         bool keep_name
+        varchar terms_version
+        timestamptz terms_accepted_at
         varchar email UK
         timestamptz created_at
         timestamptz updated_at
@@ -1142,6 +1144,8 @@ its members) point at the circle.
 | erase_after | TIMESTAMPTZ | NULL; migration `000030` | Erasure date of a deletion request; NULL for a deactivated account |
 | erased_at | TIMESTAMPTZ | NULL; migration `000030` | Database erasure finished. Only now may the worker delete the Firebase identity |
 | keep_name | BOOLEAN | NOT NULL DEFAULT FALSE; migration `000030` | The person agreed at deletion to leave their display name |
+| terms_version | VARCHAR(20) | NULL; migration `000042` | Version of the terms of use the person accepted ([ADR-043](adr/ADR-043-terms-of-use-acceptance.md), OQ-078); erased |
+| terms_accepted_at | TIMESTAMPTZ | NULL, set with `terms_version`; migration `000042` | When they accepted it; erased |
 | created_at | TIMESTAMPTZ | NOT NULL DEFAULT NOW() | |
 | updated_at | TIMESTAMPTZ | NOT NULL DEFAULT NOW() | |
 

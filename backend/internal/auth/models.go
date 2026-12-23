@@ -63,18 +63,21 @@ type CreateBackendSessionRequest struct {
 
 // UserProfile is the API projection joining users and profiles.
 type UserProfile struct {
-	ID                string    `json:"id"`
-	FirebaseUID       string    `json:"firebase_uid"`
-	FullName          *string   `json:"full_name"`
-	DisplayName       *string   `json:"display_name"`
-	Bio               *string   `json:"bio"`
-	Country           *string   `json:"country"`
-	AvatarURL         *string   `json:"avatar_url"`
-	Phone             *string   `json:"phone"`
-	PreferredLanguage string    `json:"preferred_language"`
-	Timezone          string    `json:"timezone"`
-	BirthYear         *int      `json:"birth_year"` // owner only; required at sign-up (OQ-069)
-	CreatedAt         time.Time `json:"created_at"`
+	ID                string  `json:"id"`
+	FirebaseUID       string  `json:"firebase_uid"`
+	FullName          *string `json:"full_name"`
+	DisplayName       *string `json:"display_name"`
+	Bio               *string `json:"bio"`
+	Country           *string `json:"country"`
+	AvatarURL         *string `json:"avatar_url"`
+	Phone             *string `json:"phone"`
+	PreferredLanguage string  `json:"preferred_language"`
+	Timezone          string  `json:"timezone"`
+	BirthYear         *int    `json:"birth_year"` // owner only; required at sign-up (OQ-069)
+	// TermsVersion is the version of the terms of use the person accepted,
+	// or nil before they accept any (OQ-078, ADR-043).
+	TermsVersion *string   `json:"terms_version"`
+	CreatedAt    time.Time `json:"created_at"`
 }
 
 // BackendSessionResponse is returned by registration and session creation.

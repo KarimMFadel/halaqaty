@@ -3,6 +3,10 @@ import 'dart:io';
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+/// The terms of use this app shows (OQ-078, ADR-043). It must equal the
+/// server's `CurrentTermsVersion`; change both, and the text, together.
+const currentTermsVersion = '2026-12-23';
+
 class BackendUser {
   const BackendUser({
     required this.id,
@@ -14,6 +18,7 @@ class BackendUser {
     required this.preferredLanguage,
     this.timezone = 'UTC',
     this.birthYear,
+    this.termsVersion,
     required this.createdAt,
   });
 
@@ -33,11 +38,18 @@ class BackendUser {
   /// the app shows only the completion screen and the server refuses every
   /// circle (OQ-069, ADR-040).
   final int? birthYear;
+
+  /// The terms of use version the person accepted, or null before any.
+  final String? termsVersion;
   final DateTime createdAt;
 
   /// Whether the person still has to complete the profile with the date of
   /// birth before using the app.
   bool get needsProfileCompletion => birthYear == null;
+
+  /// Whether the person still has to accept the terms this app shows. Asked
+  /// at sign-up and, once, of accounts made before the terms (OQ-078).
+  bool get needsTermsAcceptance => termsVersion != currentTermsVersion;
 
   factory BackendUser.fromJson(Map<String, dynamic> json) => BackendUser(
         id: json['id'] as String,
@@ -49,6 +61,7 @@ class BackendUser {
         preferredLanguage: json['preferred_language'] as String,
         timezone: json['timezone'] as String? ?? 'UTC',
         birthYear: json['birth_year'] as int?,
+        termsVersion: json['terms_version'] as String?,
         createdAt: DateTime.parse(json['created_at'] as String),
       );
 }
@@ -184,6 +197,22 @@ class AuthApiClient {
     await _dio.delete<void>(
       '/auth/fcm-token',
       data: {'token': token},
+      options: Options(headers: {
+        ..._bearerHeader(firebaseIdToken),
+        'X-Halaqaty-Session-ID': sessionId,
+      }),
+    );
+  }
+
+  /// Records that the person accepted [version] of the terms of use.
+  Future<void> acceptTerms({
+    required String firebaseIdToken,
+    required String sessionId,
+    required String version,
+  }) async {
+    await _dio.put<void>(
+      '/auth/me/terms',
+      data: {'version': version},
       options: Options(headers: {
         ..._bearerHeader(firebaseIdToken),
         'X-Halaqaty-Session-ID': sessionId,

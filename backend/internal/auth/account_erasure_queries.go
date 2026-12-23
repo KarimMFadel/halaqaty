@@ -99,11 +99,12 @@ UPDATE attendance_corrections SET reason = NULL
 WHERE user_id = $1::uuid AND reason IS NOT NULL
 `
 
-// markAccountErasedQuery also erases the excuse reasons, by a trigger. The
-// Firebase UID stays until Firebase reports the identity as gone.
+// markAccountErasedQuery also erases the excuse reasons, by a trigger, and the
+// accepted terms (OQ-078). The Firebase UID stays until Firebase reports the
+// identity as gone.
 const markAccountErasedQuery = `
 UPDATE users
-SET email = NULL, erased_at = NOW(), updated_at = NOW()
+SET email = NULL, terms_version = NULL, terms_accepted_at = NULL, erased_at = NOW(), updated_at = NOW()
 WHERE id = $1::uuid
 `
 

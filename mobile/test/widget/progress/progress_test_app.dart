@@ -433,6 +433,7 @@ AuthState signedIn(String sessionId) => AuthState(
       status: AuthStatus.authenticated,
       sessionId: sessionId,
       user: BackendUser(
+        termsVersion: currentTermsVersion,
         id: 'student-1',
         firebaseUid: 'firebase-1',
         preferredLanguage: 'ar',

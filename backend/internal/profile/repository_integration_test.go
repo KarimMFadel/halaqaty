@@ -31,6 +31,7 @@ var profileRepoMigrations = []string{
 	"000019_account_deletion_tombstone.up.sql",
 	"000020_schedule_calendar_attendance.up.sql",
 	"000035_profile_birth_year.up.sql",
+	"000042_terms_acceptance.up.sql",
 }
 
 // newProfileRepository opens an isolated schema with the auth/profile migration
@@ -274,5 +275,62 @@ func TestRepository_BirthYearRoundTrips(t *testing.T) {
 	impossible := 1899
 	if err := repo.UpdateByUserID(ctx, UpdateInput{UserID: userID, BirthYear: &impossible}); err == nil || !strings.Contains(err.Error(), "ck_profiles_birth_year") {
 		t.Fatalf("year 1899: err %v, want the ck_profiles_birth_year check", err)
+	}
+}
+
+// OQ-078: accepting the terms stores the version and the time on the account.
+// Accepting the same version again keeps the first time; a new version
+// replaces both.
+func TestRepository_AcceptTerms_StoresVersionAndTimeOnce(t *testing.T) {
+	repo := newProfileRepository(t)
+	ctx := context.Background()
+	userID := seedProfileUser(t, repo, "terms")
+
+	record, err := repo.GetByUserID(ctx, userID)
+	if err != nil {
+		t.Fatalf("GetByUserID: %v", err)
+	}
+	if record.Profile.TermsVersion != nil {
+		t.Fatalf("terms version before acceptance = %q, want none", *record.Profile.TermsVersion)
+	}
+
+	changed, err := repo.AcceptTerms(ctx, userID, "2026-12-23")
+	if err != nil || !changed {
+		t.Fatalf("AcceptTerms = %v, %v; want changed", changed, err)
+	}
+	var first time.Time
+	if err := repo.pool.QueryRow(ctx, `SELECT terms_accepted_at FROM users WHERE id = $1`, userID).Scan(&first); err != nil {
+		t.Fatalf("read acceptance time: %v", err)
+	}
+	record, err = repo.GetByUserID(ctx, userID)
+	if err != nil {
+		t.Fatalf("GetByUserID: %v", err)
+	}
+	if record.Profile.TermsVersion == nil || *record.Profile.TermsVersion != "2026-12-23" {
+		t.Fatalf("terms version = %v, want 2026-12-23", record.Profile.TermsVersion)
+	}
+
+	changed, err = repo.AcceptTerms(ctx, userID, "2026-12-23")
+	if err != nil || changed {
+		t.Fatalf("repeat AcceptTerms = %v, %v; want unchanged", changed, err)
+	}
+	var again time.Time
+	if err := repo.pool.QueryRow(ctx, `SELECT terms_accepted_at FROM users WHERE id = $1`, userID).Scan(&again); err != nil {
+		t.Fatalf("read acceptance time: %v", err)
+	}
+	if !again.Equal(first) {
+		t.Fatalf("acceptance time moved from %v to %v on a repeat", first, again)
+	}
+
+	changed, err = repo.AcceptTerms(ctx, userID, "2027-01-01")
+	if err != nil || !changed {
+		t.Fatalf("new version AcceptTerms = %v, %v; want changed", changed, err)
+	}
+
+	if _, err := repo.pool.Exec(ctx, `UPDATE users SET deleted_at = NOW() WHERE id = $1`, userID); err != nil {
+		t.Fatalf("close account: %v", err)
+	}
+	if _, err := repo.AcceptTerms(ctx, userID, "2027-02-02"); !errors.Is(err, auth.ErrUserNotFound) {
+		t.Fatalf("AcceptTerms on a closed account = %v, want ErrUserNotFound", err)
 	}
 }

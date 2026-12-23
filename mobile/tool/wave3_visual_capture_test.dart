@@ -521,6 +521,9 @@ ChatMessage _message(
 class _VisualAuthController extends StateNotifier<AuthState>
     implements AuthController {
   @override
+  Future<bool> acceptTerms() async => true;
+
+  @override
   void applySavedProfile({required String timezone, int? birthYear}) {}
 
   @override
@@ -538,6 +541,7 @@ class _VisualAuthController extends StateNotifier<AuthState>
             status: AuthStatus.authenticated,
             sessionId: 'visual-session',
             user: BackendUser(
+              termsVersion: currentTermsVersion,
               id: _currentUserId,
               firebaseUid: 'visual-firebase',
               preferredLanguage: 'ar',

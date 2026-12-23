@@ -62,6 +62,7 @@ StubAuthNotifier _authenticatedAuth() => StubAuthNotifier(
         status: AuthStatus.authenticated,
         sessionId: 'backend-session',
         user: BackendUser(
+          termsVersion: currentTermsVersion,
           id: _meId,
           firebaseUid: 'fb-$_meId',
           preferredLanguage: 'ar',

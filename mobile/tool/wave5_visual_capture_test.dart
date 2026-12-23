@@ -797,6 +797,9 @@ class _CaptureSchedule extends StateNotifier<ScheduleEditorState>
 
 class _CaptureAuth extends StateNotifier<AuthState> implements AuthController {
   @override
+  Future<bool> acceptTerms() async => true;
+
+  @override
   void applySavedProfile({required String timezone, int? birthYear}) {}
 
   @override
@@ -813,6 +816,7 @@ class _CaptureAuth extends StateNotifier<AuthState> implements AuthController {
           status: AuthStatus.authenticated,
           sessionId: 'capture-session',
           user: BackendUser(
+            termsVersion: currentTermsVersion,
             id: userId,
             firebaseUid: 'fb-$userId',
             preferredLanguage: 'ar',

@@ -19,11 +19,15 @@ class _IntegrationAuthNotifier extends StateNotifier<AuthState>
   final bool newAccount;
 
   @override
+  Future<bool> acceptTerms() async => true;
+
+  @override
   void applySavedProfile({required String timezone, int? birthYear}) {
     final user = state.user;
     if (user == null) return;
     state = state.copyWith(
       user: BackendUser(
+        termsVersion: currentTermsVersion,
         id: user.id,
         firebaseUid: user.firebaseUid,
         displayName: user.displayName,
@@ -57,6 +61,7 @@ class _IntegrationAuthNotifier extends StateNotifier<AuthState>
       sessionId: 'session-123',
       user: newAccount
           ? BackendUser(
+              termsVersion: currentTermsVersion,
               id: 'user-1',
               firebaseUid: 'firebase-1',
               displayName: 'Ali',

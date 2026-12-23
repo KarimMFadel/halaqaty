@@ -18,6 +18,9 @@ import 'package:halaqaty_mobile/main.dart';
 class _Wave0AuthController extends StateNotifier<AuthState>
     implements AuthController {
   @override
+  Future<bool> acceptTerms() async => true;
+
+  @override
   void applySavedProfile({required String timezone, int? birthYear}) {}
 
   @override

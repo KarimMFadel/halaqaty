@@ -178,6 +178,9 @@ ChatMessagePage _page(
 class _IntegrationAuthNotifier extends StateNotifier<AuthState>
     implements AuthController {
   @override
+  Future<bool> acceptTerms() async => true;
+
+  @override
   void applySavedProfile({required String timezone, int? birthYear}) {}
 
   @override
@@ -194,6 +197,7 @@ class _IntegrationAuthNotifier extends StateNotifier<AuthState>
           status: AuthStatus.authenticated,
           sessionId: 'backend-session',
           user: BackendUser(
+            termsVersion: currentTermsVersion,
             id: userId,
             firebaseUid: 'fb-$userId',
             preferredLanguage: 'ar',

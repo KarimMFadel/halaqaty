@@ -50,6 +50,8 @@ const (
 	ErrorCodeCirclesUnsettled = "ERR_CIRCLES_UNSETTLED"
 	// ErrorCodeBelowMinimumAge is returned when a date of birth makes the person younger than 13 on the current UTC day (422, OQ-069).
 	ErrorCodeBelowMinimumAge = "ERR_BELOW_MINIMUM_AGE"
+	// ErrorCodeTermsVersionUnknown is returned when a person accepts terms of use other than the current version (422, OQ-078).
+	ErrorCodeTermsVersionUnknown = "ERR_TERMS_VERSION_UNKNOWN"
 	// ErrorCodeProfileIncomplete is returned when a person whose profile and date of birth are not complete tries to create, join or accept a place in a circle (403, ADR-040).
 	ErrorCodeProfileIncomplete = "ERR_PROFILE_INCOMPLETE"
 	// ErrorCodeNotFound is returned when a referenced resource does not exist.
@@ -110,6 +112,7 @@ const (
 	FieldPhone             = "phone"
 	FieldTimezone          = "timezone"
 	FieldBirthDate         = "birth_date"
+	FieldTermsVersion      = "terms_version"
 	FieldCircleID          = "circle_id"
 	FieldUserID            = "user_id"
 	FieldRole              = "role"

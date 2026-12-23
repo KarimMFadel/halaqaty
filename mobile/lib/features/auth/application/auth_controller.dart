@@ -70,6 +70,11 @@ class AuthState {
   bool get needsProfileCompletion =>
       isAuthenticated && (user?.needsProfileCompletion ?? false);
 
+  /// A signed-in person who has not accepted the current terms of use. Like
+  /// the profile gate, an unknown user is not held back (OQ-078).
+  bool get needsTermsAcceptance =>
+      isAuthenticated && (user?.needsTermsAcceptance ?? false);
+
   AuthState copyWith({
     AuthStatus? status,
     String? sessionId,
@@ -567,9 +572,49 @@ class AuthController extends StateNotifier<AuthState> {
         preferredLanguage: user.preferredLanguage,
         timezone: timezone,
         birthYear: birthYear ?? user.birthYear,
+        termsVersion: user.termsVersion,
         createdAt: user.createdAt,
       ),
     );
+  }
+
+  /// Records that the person accepted the current terms of use, and lets
+  /// the terms gate open at once. Answers false on any failure; nothing then
+  /// changes here (OQ-078).
+  Future<bool> acceptTerms() async {
+    final sessionId = state.sessionId;
+    final user = state.user;
+    if (sessionId == null || user == null) return false;
+    try {
+      final token = await _requireFirebaseIDToken();
+      if (token == null) return false;
+      await _apiClient.acceptTerms(
+          firebaseIdToken: token,
+          sessionId: sessionId,
+          version: currentTermsVersion);
+    } catch (_) {
+      return false;
+    }
+    final current = state.user;
+    if (!mounted || state.sessionId != sessionId || current?.id != user.id) {
+      return false;
+    }
+    state = state.copyWith(
+      user: BackendUser(
+        id: current!.id,
+        firebaseUid: current.firebaseUid,
+        fullName: current.fullName,
+        displayName: current.displayName,
+        bio: current.bio,
+        country: current.country,
+        preferredLanguage: current.preferredLanguage,
+        timezone: current.timezone,
+        birthYear: current.birthYear,
+        termsVersion: currentTermsVersion,
+        createdAt: current.createdAt,
+      ),
+    );
+    return true;
   }
 
   Future<String?> _requireFirebaseIDToken() async {

@@ -10,13 +10,14 @@ Goes into `docs/contracts/openapi.yaml` (task T002) before any handler. No WebSo
 AssignmentPart:
   type: object
   additionalProperties: false
-  required: [part, range]
+  required: [part, range, set_at]
   properties:
     part: { type: string, enum: [new_memorization, revision, old_revision] }
     range: { $ref: "#/components/schemas/RecitedRange" }
     rest:
       allOf: [{ $ref: "#/components/schemas/RecitedRange" }]
-      description: Staff only. Present when some of the part was recited since it was set.
+      description: What is left. Present when some of the part was recited. The range itself is unchanged.
+    set_at: { type: string, format: date-time, description: The part applies to sessions whose actual_start is later. }
 StudentAssignment:
   type: object
   additionalProperties: false
@@ -30,7 +31,7 @@ StudentAssignment:
 
 `operationId: listMyAssignments`. The caller's open parts in active circles where they are a student.
 
-`200`: `{ "data": [ { "circle_id", "circle_name", "parts": [AssignmentPart] } ] }`. Circles with no open part are left out. `rest` is never present. Errors: `401`, `429`, `500`.
+`200`: `{ "data": [ { "circle_id", "circle_name", "parts": [AssignmentPart] } ] }`. Circles with no open part are left out. The app shows `rest` on the student's own turn, and `range` everywhere else. Errors: `401`, `429`, `500`.
 
 ## `GET /circles/{circleId}/assignments`
 
@@ -46,7 +47,7 @@ StudentAssignment:
 { "new_memorization": { "surah_id": 67, "from_ayah": 11, "to_ayah": 15 }, "revision": null }
 ```
 
-A range sets the part, `null` clears it, and a missing part is unchanged. At least one part is required. All changes are saved together or not at all. `200` returns the student's `StudentAssignment`.
+A range sets the part and its `set_at`, also when it equals the stored range. `null` clears it, and a missing part is unchanged. The app sends only the parts staff chose, cleared, or accepted. There is no version: for the same part, the last save wins. At least one part is required. All changes are saved together or not at all. `200` returns the student's `StudentAssignment`.
 
 | Status | When |
 |---|---|

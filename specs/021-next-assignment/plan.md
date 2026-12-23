@@ -3,7 +3,7 @@
 **Branch**: `021-next-assignment` | **Date**: 2026-12-23 | **Spec**: [spec.md](spec.md)
 **Input**: Feature specification from `/specs/021-next-assignment/spec.md`
 
-**Status**: Design complete, not approved. No code exists. Q1 to Q5 in the spec and [ADR-044](../../docs/engineering/architecture/adr/ADR-044-next-assignment-storage.md) wait for Karim.
+**Status**: Design complete, not approved. No code exists. Q1 to Q8 in the spec and [ADR-044](../../docs/engineering/architecture/adr/ADR-044-next-assignment-storage.md) wait for Karim.
 
 ## Summary
 
@@ -39,8 +39,8 @@ room. Choices and rejected options are in [research.md](research.md).
 | Schema change needs an ADR | Required | **Open**: ADR-044 is Proposed |
 | Contract before endpoint | Required | Pass: [proposal](contracts/assignments.md), T002 first |
 
-The two open gates are approvals, not design faults. Planning finished on the "Until
-answered" column of the spec; implementation may not start on it.
+The two open gates are approvals, not design faults. Planning finished on the
+recommendations in the spec; implementation may not start on them.
 
 ## Design: server
 
@@ -48,8 +48,8 @@ answered" column of the spec; implementation may not start on it.
 `handler.go` and `circle_handler.go`; paths in `backend/internal/api/routes.go` and
 `backend/cmd/api/routes.go`.
 
-1. **Read**: one query for the caller's circles, and one for a circle. Both join `circle_members` with `role = 'student'`, open accounts, and `NOT is_archived`. Both use the same expression for the rest. The circle query also requires the caller to be current staff.
-2. **Change**: in one transaction, lock the two accounts, then the circle and both memberships, in the order of `lockAssessmentAccess`, allowing `teacher` and `supervisor`. No matching row means `403`. Then write or delete only the named parts.
+1. **Read**: one query for the caller's circles, and one for a circle. Both join `circle_members` with `role = 'student'`, open accounts, and `NOT is_archived`. Both use the same expression for the rest, which joins `sessions` on `actual_start > set_at`. The circle query also requires the caller to be current staff.
+2. **Change**: in one transaction, lock the two accounts, then the circle and both memberships, in the order of `lockAssessmentAccess`, allowing `teacher` and `supervisor`. No matching row means `403`. Then write or delete only the named parts. No version: the last save of a part wins.
 3. **Erasure**: one delete in the list in `account_erasure.go`, before the account is marked erased.
 4. `Resolver` in `scope.go` is not used: it admits former staff and other circles, which FR-012 refuses.
 
@@ -57,8 +57,8 @@ answered" column of the spec; implementation may not start on it.
 
 - **Data**: `NextAssignment` in `features/progress/domain/`, three calls in `progress_api_client.dart`, and two providers, for my assignments and for a circle's.
 - **Student**: `NextAssignmentCard` above the tabs in My progress, following its circle filter, and under the grade in `RecitationDetailScreen`. With nothing open it takes no space. A failed load shows one line with "Try again".
-- **Staff, any time**: `NextAssignmentEditor` in the same place on the student's page: three rows, each opening `RecitationRangeFields(isAssigning: true)` in place, with Clear, and one Save. A rest appears filled in and labelled as a suggestion. Former staff do not see it.
-- **Staff, in the room** (after the approved look merges): the part shows by the current student's name; grading starts from it; `NextAssignmentStep` holds the same editor and uses `DockButtons` for "Save assignment" and "Not now".
+- **Staff, any time**: `NextAssignmentEditor` in the same place on the student's page: three rows, each opening `RecitationRangeFields(isAssigning: true)` in place with "Use this range", plus Clear, and one Save for the rows that were confirmed, cleared, or accepted. A rest shows on its row as a suggestion and is accepted by tapping it. A fixed line says the assignment starts from the next session. Former staff do not see it.
+- **Staff, in the room** (after the approved look merges): what is left of a part set before the session shows by the current student's name; grading starts from it; `NextAssignmentStep` holds the same editor with the rest of the part just recited already accepted, and uses `DockButtons` for "Save assignment" and "Not now".
 
 ### The room on the coming branch
 
@@ -66,19 +66,19 @@ Read from `claude/live-room-approved-design-27c34c` with git; not changed.
 
 | File there | What F-021 does |
 |---|---|
-| `queue/queue_manager_panel.dart` | Shows the current student's part; opens the panel for a round without grades when there is a part; shows the step after a completed turn |
-| `queue/queue_grading_panel.dart` | Takes the part as a separate starting range (research 6); can hide grade and note |
+| `queue/queue_manager_panel.dart` | Shows the current student's part; opens the panel for a round without grades when there is a part (Q7); shows the step after a completed turn |
+| `queue/queue_grading_panel.dart` | Takes what is left of the part as a separate starting range (research 6); can hide grade and note |
 | `recitation_range_fields.dart` | Its `RecitedRangeEditor` starts from the part. `RecitationRangeFields` keeps its interface on both branches, so the editor for story 1 does not wait |
 | `room/student_turn.dart` | One line with the student's own part |
 | `room/turn_layout.dart`, `room/next_step.dart` | Reused; the step is a state of the panel, not a new `NextStepAction` |
-| `session_room_screen.dart` | Loads assignments and passes them down |
+| `session_room_screen.dart` | Loads assignments, leaves out those set after the session started, and passes them down |
 
 ## Privacy
 
 An assignment is about one student and is as private as a grade. It never enters a queue
 payload, a notification, or a log line. Tests cover each role in FR-012, leaving, and
 erasure. The access and erasure parts need Karim's own review, or an independent review he
-names instead (T038).
+names instead (T039).
 
 ## Project Structure
 
@@ -107,6 +107,11 @@ mobile/
 ```
 
 **Structure Decision**: Extend the progress package and feature. No new package or feature folder.
+
+## Texts of other features
+
+A yes to Q3 changes `JOURNEY.md` T-13, and a yes to Q7 changes F-020 and the journey in both
+languages. The spec lists them under the questions. T037 makes the changes with the code.
 
 ## Rollout
 

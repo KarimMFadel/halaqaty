@@ -21,15 +21,16 @@ One new table, proposed in [ADR-044](../../docs/engineering/architecture/adr/ADR
 
 ## Worked out when reading
 
-- **Counted turns**: `memorization_progress` rows with the same `student_id` and `circle_id`, `type = part`, and `created_at > set_at`. Q4 would leave out rows graded `repeat`.
+- **Counted turns**: `memorization_progress` rows with the same `student_id` and `circle_id`, `type = part`, in a session (`session_id`) whose `actual_start > set_at` (Q6), and `grade IS DISTINCT FROM 'repeat'` (Q4), so that turns without a grade count. Both times come from the database clock. `recitation_queue_entries.started_at` cannot be used: completing a turn sets it to null.
 - **Done**: the counted turns together cover the part. A done part is not returned.
-- **Rest**: when they cover some of it, the shortest continuous range holding the Ayahs left. Staff only.
+- **Rest**: when they cover some of it, the shortest continuous range holding the Ayahs left. Staff see it as a suggestion; it is also what is filled in on the next turn (Q8). The stored range does not change.
 
 ## Life of a part
 
 | Event | Effect |
 |---|---|
-| Set or changed by staff | Row written, `set_at` now |
+| Set by staff, also to the same range | Row written, `set_at` now; applies to sessions that start later |
+| Recited in a session that started before `set_at` | Unchanged |
 | Cleared by staff | Row deleted |
 | Recited in full | Row stays, not returned |
 | Recited in part | Unchanged; the rest is offered |

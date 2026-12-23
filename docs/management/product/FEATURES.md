@@ -993,7 +993,7 @@ After a student recites, the teacher sets what that student prepares for next ti
 
 **Specification:** [written, waiting for Karim](../../../specs/021-next-assignment/spec.md), with a [plan](../../../specs/021-next-assignment/plan.md) and [tasks](../../../specs/021-next-assignment/tasks.md). Storage is proposed in [ADR-044](../../engineering/architecture/adr/ADR-044-next-assignment-storage.md). No code exists.
 
-**Still open:** Q1 to Q5 in the specification: a date, the grade notification, when the step appears, a turn graded "Repeat", and the names of the revision rounds.
+**Still open:** Q1 to Q8 in the specification: a date, the grade notification, when the step appears, a turn graded "Repeat", the names of the revision rounds, whether it applies from the next session or the next turn (this section says both), confirming the range in a round without grades, and what is ready after "Not now".
 
 Work on the live room screens starts after the F-020 look merges, because both change the grading panel.
 

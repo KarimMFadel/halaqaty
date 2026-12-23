@@ -40,6 +40,8 @@ strong,h2,h3{font-weight:600}h2,h3,p{margin:0}
 .row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.row>div{flex:1;min-width:55%}
 .name{font-size:.85em;color:var(--muted)}.range{font-weight:600}.none{color:var(--muted)}
 .tag{display:inline-block;background:var(--goldsoft);color:var(--ongold);border-radius:99px;padding:0 10px;font-size:.78em}
+.phone .take{display:block;width:100%;margin-top:8px;padding:8px 12px;border:1px dashed var(--edge);border-radius:8px;text-align:start}
+.part>.btn{width:100%;margin-top:8px}
 .phone .text{color:var(--primary);font-weight:600;font-size:.9em;padding:0 8px}
 .pick{display:grid;grid-template-columns:2fr 1fr 1fr;gap:8px;margin-top:8px}.big .pick{grid-template-columns:1fr}
 .pick label{font-size:.8em;color:var(--muted);display:grid;gap:2px}
@@ -120,7 +122,7 @@ strong,h2,h3{font-weight:600}h2,h3,p{margin:0}
     <div class="scroll">
       <p class="saved" role="status">✓ حُفظ تقييم يوسف: <span id="given">جيد</span></p>
       <h3>واجب يوسف للمرة القادمة</h3>
-      <p class="sub">اختياري. لا يراه غيره من الطلاب.</p>
+      <p class="sub">اختياري، ويبدأ من الجلسة القادمة. لا يراه غيره من الطلاب.</p>
       <div class="parts"></div>
     </div>
     <div class="dock"><button class="btn" data-save>حفظ الواجب</button><button class="btn line" data-skip>ليس الآن</button></div>
@@ -146,7 +148,7 @@ strong,h2,h3{font-weight:600}h2,h3,p{margin:0}
   <section data-s="later" hidden>
     <div class="appbar"><h2>تقدم الطالب: يوسف أحمد</h2></div>
     <div class="scroll">
-      <div class="card"><h3>واجب المرة القادمة</h3><small>يحدده المعلم أو المشرف في أي وقت</small><div class="parts"></div><button class="btn" data-save>حفظ الواجب</button></div>
+      <div class="card"><h3>واجب المرة القادمة</h3><small>يحدده المعلم أو المشرف في أي وقت، ويبدأ من الجلسة القادمة</small><div class="parts"></div><button class="btn" data-save>حفظ الواجب</button></div>
       <p class="saved" id="note" role="status"></p>
     </div>
   </section>
@@ -157,23 +159,26 @@ const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelecto
 const surahs={'الملك':30,'القلم':52,'نوح':28,'الجن':28,'النبأ':40};
 const names=['حفظ جديد','مراجعة قريبة','مراجعة بعيدة'];
 const why={
-turn:'الجولة كما هي للجميع، ويظهر بجوار اسم الطالب الجزء المناسب من واجبه.',
+turn:'الجولة كما هي للجميع، ويظهر بجوار اسم الطالب الجزء المناسب من واجبه المحدد قبل الجلسة.',
 grade:'المقروء جاهز من واجب يوسف، لا من نطاق الجولة. غيّره إلى آية 10 لترى اقتراح الباقي.',
 step:'يفتح بعد حفظ التقييم، فلا يعطله. الباقي جاهز كاقتراح، و«ليس الآن» لا يغير شيئًا.',
 me:'يرى الطالب الأجزاء المحددة فقط، ولا يظهر الجزء الفارغ.',
 detail:'يفتح إشعار الدرجة الحالي هذه الصفحة، والواجب تحت الدرجة. لا يوجد إشعار جديد.',
-later:'للتحديد أو التغيير بعد الجلسة، أو إذا اختار المعلم «ليس الآن».'};
+later:'للتحديد أو التغيير بعد الجلسة، أو بعد «ليس الآن». الباقي اقتراح يُقبل بالضغط عليه، فلا يتغير عند حفظ جزء آخر.'};
 // A part is [surah, from, to] or null. stored is saved; draft is on screen.
-let stored=[['الملك',1,15],['نوح',1,28],null],draft=stored.slice(),readTo=15,done=false,open=-1,suggested=false;
+let stored=[['الملك',1,15],['نوح',1,28],null],draft=stored.slice(),readTo=15,done=false,open=-1,suggested=false,pending=null;
+// suggested: the rest waits on its row. accepted: it is in the draft. pending: the open row, until it is confirmed.
+let accepted=false;
 const text=p=>p[0]+' <bdi dir="rtl">'+(p[1]===p[2]?p[1]:p[1]+'–'+p[2])+'</bdi>';
 function numbers(from,to,chosen){let s='';for(let i=from;i<=to;i++)s+='<option'+(i===chosen?' selected':'')+'>'+i+'</option>';return s}
 function fields(p){return '<div class="pick"><label>السورة<select data-f="0">'+Object.keys(surahs).map(s=>'<option'+(s===p[0]?' selected':'')+'>'+s+'</option>').join('')+'</select></label><label>من آية<select data-f="1">'+numbers(1,surahs[p[0]],p[1])+'</select></label><label>إلى آية<select data-f="2">'+numbers(p[1],surahs[p[0]],p[2])+'</select></label></div>'}
 function row(p,i){
   const action=p?'تغيير':'اختيار';
   return '<div class="part"><div class="row"><div><div class="name">'+names[i]+'</div>'+
-    (p?'<span class="range">'+text(p)+'</span>'+(i===0&&suggested?' <span class="tag">اقتراح: الباقي</span>':''):'<span class="none">لم يُحدد</span>')+'</div>'+
+    (p?'<span class="range">'+text(p)+'</span>'+(i===0&&accepted?' <span class="tag">الباقي</span>':''):'<span class="none">لم يُحدد</span>')+'</div>'+
     '<button class="text" data-open="'+i+'" aria-expanded="'+(open===i)+'" aria-label="'+action+' '+names[i]+'">'+action+'</button>'+
-    (p?'<button class="text" data-clear="'+i+'" aria-label="مسح '+names[i]+'">مسح</button>':'')+'</div>'+(open===i&&p?fields(p):'')+'</div>'}
+    (p?'<button class="text" data-clear="'+i+'" aria-label="مسح '+names[i]+'">مسح</button>':'')+'</div>'+(i===0&&suggested?'<button class="text take" data-take>اقتراح: الباقي '+text(rest())+'، اضغط للقبول</button>':'')+(open===i?fields(pending)+'<button class="btn line" data-use>اختيار هذا النطاق</button>':'')+'</div>'}
+const rest=()=>['الملك',readTo+1,15];
 function draw(){
   $$('.parts').forEach(box=>box.innerHTML=draft.map(row).join(''));
   const set=stored.map((p,i)=>p?'<div class="part"><div class="name">'+names[i]+'</div><span class="range">'+text(p)+'</span></div>':'').join('');
@@ -183,11 +188,13 @@ function draw(){
 function finish(to){
   readTo=to;$('#readTo').value=to;done=true;
   if(to>=15)stored[0]=null;
-  draft=stored.slice();suggested=to<15;if(suggested)draft[0]=['الملك',to+1,15];
+  draft=stored.slice();suggested=false;accepted=to<15;if(accepted)draft[0]=rest();
 }
 function show(name){
   // Opened from the list, the later screens need a finished turn to make sense.
   if(!done&&['step','me','detail','later'].includes(name))finish(10);
+  // Only the step right after the turn accepts the rest in advance.
+  if(name==='later'&&accepted){accepted=false;suggested=true;draft=stored.slice()}
   $$('.phone section').forEach(x=>x.hidden=x.dataset.s!==name);
   $('#screen').value=name;$('#why').textContent=why[name];$('#note').textContent='';open=-1;draw();
 }
@@ -195,10 +202,12 @@ document.addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;const d=b.dataset;
   if(d.go){if(d.go==='step')finish(readTo);show(d.go)}
   else if(b.id==='readEdit')$('#readPick').hidden=!$('#readPick').hidden;
-  else if(d.open){const i=+d.open;open=open===i?-1:i;if(!draft[i])draft[i]=['الملك',1,30];draw()}
-  else if(d.clear){const i=+d.clear;draft[i]=null;if(i===0)suggested=false;open=-1;draw()}
-  else if('save' in d){stored=draft.slice();suggested=false;open=-1;if($('[data-s=later]').hidden)show('me');else{draw();$('#note').textContent='✓ حُفظ الواجب'}}
-  else if('skip' in d){const to=readTo;finish(to);show('later')}
+  else if(d.open){const i=+d.open;open=open===i?-1:i;pending=draft[i]||['الملك',1,30];draw()}
+  else if('use' in d){draft[open]=pending;if(open===0)suggested=accepted=false;open=-1;draw()}
+  else if('take' in d){draft[0]=rest();suggested=false;accepted=true;open=-1;draw()}
+  else if(d.clear){const i=+d.clear;draft[i]=null;if(i===0)suggested=accepted=false;open=-1;draw()}
+  else if('save' in d){stored=draft.slice();accepted=false;open=-1;if($('[data-s=later]').hidden)show('me');else{draw();$('#note').textContent='✓ حُفظ الواجب'}}
+  else if('skip' in d){finish(readTo);show('later')}
   else if(b.closest('#grades')){$$('#grades button').forEach(x=>x.setAttribute('aria-pressed',x===b));$('#given').textContent=$('#detailGrade').textContent=b.textContent}
 });
 document.addEventListener('change',e=>{
@@ -208,9 +217,9 @@ document.addEventListener('change',e=>{
   else if(t.id==='size')$('#phone').classList.toggle('big',t.value==='2');
   else if(t.id==='readTo'){readTo=+t.value;draw()}
   else if(t.dataset.f){
-    const p=draft[open].slice(),f=+t.dataset.f;p[f]=f?+t.value:t.value;
+    const p=pending.slice(),f=+t.dataset.f;p[f]=f?+t.value:t.value;
     if(f===0){p[1]=1;p[2]=surahs[p[0]]}else if(p[2]<p[1])p[2]=surahs[p[0]];
-    draft[open]=p;if(open===0)suggested=false;draw()}
+    pending=p;draw()}
 });
 const q=new URLSearchParams(location.search);
 if(q.get('theme')==='dark'){document.documentElement.dataset.theme='dark';$('#theme').value='dark'}

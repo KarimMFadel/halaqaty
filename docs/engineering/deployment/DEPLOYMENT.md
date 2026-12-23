@@ -703,9 +703,12 @@ run after a start always writes. Each write is a new object,
 write never replaces an earlier one; `backup.sh` deletes them after 35 days.
 The bucket is the one that holds the off-server dumps, so the list survives
 losing the server. A change reaches it within about an hour. The settings are
-`ERASED_LIST_EXPORT_*` (section 6). The API uses the same object-storage
-credentials that `backup.sh` already holds on this server, so they add no new
-access; keep them in the server's `.env`. The list holds account IDs, dates and
+`ERASED_LIST_EXPORT_*` (section 6). Give the API its own key, not the one
+`backup.sh` uses: the API faces the internet, and the backup key can read and
+delete every dump. Limit the API's key with a bucket policy to writing objects
+under `erased-hourly/` (no read, list or delete); keep it in the server's
+`.env`. Restore step 4 trusts what is in `erased-hourly/`, so this limit is
+also what stops anyone else from adding accounts to the list. The list holds account IDs, dates and
 `keep_name` only. If review rejects the worker design, the fallback is a fixed
 interval longer than an hour (for example every 6 hours), and the data-loss
 window grows to that interval.
@@ -727,6 +730,7 @@ window grows to that interval.
 | PostgreSQL monthly dump | None (dropped) | — |
 | Hetzner Server Snapshot | 3 snapshots | Hetzner (auto-rotated) |
 | Archived logs | 90 days, then deleted | Object storage (section 7.5) |
+| Erased and pending lists (daily, next to each dump, and `erased-hourly/`) | 35 days per file; account ID, erasure date and `keep_name` only. A list names people erased in the last 35 days, so an account ID alone can stay up to about 10 weeks after erasure | Server `/backups` and Hetzner Object Storage |
 | MinIO voice notes | Until deleted by user | MinIO (server volume) |
 
 Decided by Karim 2026-12-22 (OQ-071, SP-001). Users are told: erased 30 days
@@ -804,9 +808,13 @@ stays closed until the run is done.
    does, with the `circle.archive` audit event and the archive notice to its
    members, and cancels its waiting requests (OQ-071, SP-004). It stays
    archived until one of its teachers or supervisors takes it over (F-001
-   T149). From this moment sign-in is already refused for these people. A
-   person who cancelled their deletion after the last list was written is
-   marked again; they can cancel again by signing in before their date.
+   T149). From this moment sign-in shows these people the closed-account
+   screen. A person who cancelled their deletion after the dump is still
+   waiting in the dump and in its daily list, so the step marks them again;
+   if their date has passed, step 6 erases them. Before step 5, compare the
+   newest hourly list with the dump's daily list: anyone waiting in the daily
+   list but missing from a newer hourly list cancelled; ask Karim before
+   starting the API.
 5. **Start the API alone:** `docker compose up -d --no-deps api`. Its first
    erasure run starts at once.
 6. **Wait until the database and file steps are done.** Repeat this until it

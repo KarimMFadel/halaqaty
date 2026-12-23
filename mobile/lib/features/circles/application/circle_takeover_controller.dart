@@ -15,6 +15,17 @@ class CircleTakeoverController {
   final Ref _ref;
 
   Future<CircleTakeoverResult> takeOver(String circleId) async {
+    final running = _ref.read(circleTakeoverRunningProvider(circleId).notifier);
+    if (running.state) return CircleTakeoverResult.failed;
+    running.state = true;
+    try {
+      return await _takeOver(circleId);
+    } finally {
+      running.state = false;
+    }
+  }
+
+  Future<CircleTakeoverResult> _takeOver(String circleId) async {
     try {
       final credentials = await _ref.read(circleCredentialsProvider.future);
       await _ref.read(circleApiClientProvider).takeOverCircle(
@@ -49,5 +60,10 @@ class CircleTakeoverController {
     _ref.invalidate(myCirclesRefreshProvider);
   }
 }
+
+/// True while a takeover of this circle is on its way, so the button cannot
+/// send a second one.
+final circleTakeoverRunningProvider =
+    StateProvider.autoDispose.family<bool, String>((_, __) => false);
 
 final circleTakeoverControllerProvider = Provider(CircleTakeoverController.new);

@@ -140,6 +140,14 @@ const listedOwnedActiveCirclesQuery = `
 SELECT id, teacher_id FROM circles
 WHERE teacher_id = ANY($1::uuid[]) AND NOT is_archived
 ORDER BY id
+`
+
+// lockListedOwnedCirclesQuery locks those circles once their archive locks are
+// held, keeping those still active and still owned by a listed person.
+const lockListedOwnedCirclesQuery = `
+SELECT id, teacher_id FROM circles
+WHERE id = ANY($1::uuid[]) AND teacher_id = ANY($2::uuid[]) AND NOT is_archived
+ORDER BY id
 FOR UPDATE
 `
 

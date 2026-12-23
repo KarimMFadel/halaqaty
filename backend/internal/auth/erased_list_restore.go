@@ -154,14 +154,24 @@ func lockListedOwnedCircles(ctx context.Context, tx pgx.Tx, ids []string) ([]Arc
 	if err != nil {
 		return nil, fmt.Errorf("list owned circles of listed accounts: %w", err)
 	}
-	circles, err := pgx.CollectRows(rows, pgx.RowToStructByPos[ArchivedCircle])
+	found, err := pgx.CollectRows(rows, pgx.RowToStructByPos[ArchivedCircle])
 	if err != nil {
 		return nil, fmt.Errorf("read owned circles of listed accounts: %w", err)
 	}
-	for _, circle := range circles {
+	circleIDs := make([]uuid.UUID, len(found))
+	for i, circle := range found {
 		if _, err := tx.Exec(ctx, lockCircleArchiveQuery, circle.CircleID); err != nil {
 			return nil, fmt.Errorf("lock circle archive: %w", err)
 		}
+		circleIDs[i] = circle.CircleID
+	}
+	rows, err = tx.Query(ctx, lockListedOwnedCirclesQuery, circleIDs, ids)
+	if err != nil {
+		return nil, fmt.Errorf("lock owned circles of listed accounts: %w", err)
+	}
+	circles, err := pgx.CollectRows(rows, pgx.RowToStructByPos[ArchivedCircle])
+	if err != nil {
+		return nil, fmt.Errorf("read locked circles of listed accounts: %w", err)
 	}
 	return circles, nil
 }

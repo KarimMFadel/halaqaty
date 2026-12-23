@@ -39,7 +39,7 @@ func loadErasedListExportConfig(getenv func(string) string) (ErasedListExportCon
 	cfg := ErasedListExportConfig{
 		Endpoint:        strings.TrimSpace(getenv("ERASED_LIST_EXPORT_ENDPOINT")),
 		AccessKeyID:     strings.TrimSpace(getenv("ERASED_LIST_EXPORT_ACCESS_KEY_ID")),
-		SecretAccessKey: getenv("ERASED_LIST_EXPORT_SECRET_ACCESS_KEY"),
+		SecretAccessKey: strings.TrimSpace(getenv("ERASED_LIST_EXPORT_SECRET_ACCESS_KEY")),
 		Bucket:          strings.TrimSpace(getenv("ERASED_LIST_EXPORT_BUCKET")),
 	}
 	useSSL := getenv("ERASED_LIST_EXPORT_USE_SSL")

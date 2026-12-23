@@ -35,7 +35,7 @@ func ProjectCircleTakeoverAvailable(ctx context.Context, tx pgx.Tx, recipientID,
 		RecipientID: recipientID, Type: EventCircleTakeoverAvailable,
 		SourceEventID: fmt.Sprintf("%s:%s:%d", EventCircleTakeoverAvailable, circleID, now.UnixNano()),
 		SourceRef:     SourceRef{Type: SourceCircle, ID: circleID},
-		Title:         "Circle archived", Body: "A circle you teach in was archived. Once its owner's account is removed, you can take it over and reopen it.",
+		Title:         "Circle archived", Body: "A circle you teach or supervise in was archived. Once its owner's account is removed, you can take it over and reopen it.",
 		CreatedAt: &now, PushExpiresAt: now.Add(30 * 24 * time.Hour),
 	})
 	if err != nil {

@@ -43,7 +43,7 @@ bool openNotificationDestination(
       invalidate(accountClosureStatusProvider);
     case 'circle_join_requested':
       invalidate(circleJoinRequestsProvider(notification.source.id));
-    case 'circle_takeover_available' || 'circle_reopened':
+    case 'circle_archived' || 'circle_takeover_available' || 'circle_reopened':
       invalidate(circleDetailProvider(notification.source.id));
   }
   // Pushed, so Back returns to the notification list or whatever the push
@@ -75,8 +75,12 @@ String? _recordPath(NotificationItem notification) {
     // The owner's own circles show what the answer was.
     ('ownership_transfer_decided', 'ownership_transfer') => accountClosurePath,
     ('circle_join_requested', 'circle') => joinRequestsPath(source.id),
-    // Archived circles are not in My circles, so the notice opens the circle.
-    ('circle_takeover_available' || 'circle_reopened', 'circle') =>
+    // Archived circles are not in My circles, so the notice opens the circle,
+    // where staff may take it over once its owner is erased (T149).
+    (
+      'circle_archived' || 'circle_takeover_available' || 'circle_reopened',
+      'circle'
+    ) =>
       circleDetailPath(source.id),
     _ => null,
   };

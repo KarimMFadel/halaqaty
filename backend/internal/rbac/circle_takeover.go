@@ -42,7 +42,14 @@ func (s *Service) TakeOverCircle(ctx context.Context, userID, circleID string) (
 			return errors.New("circle takeover store is not configured")
 		}
 		// People, then the archive lock, then the circle: the order ownership
-		// requests and archiving use.
+		// requests and archiving use. The update lock is the one joins take, so
+		// two takeovers at once cannot both pass the circle limit.
+		if err := tx.LockUser(ctx, userID); err != nil {
+			if errors.Is(err, ErrMemberNotFound) {
+				return ErrForbidden
+			}
+			return fmt.Errorf("lock user: %w", err)
+		}
 		open, err := lockPeople(ctx, tx, userID)
 		if err != nil {
 			return err

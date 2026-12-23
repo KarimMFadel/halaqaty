@@ -56,7 +56,7 @@ abstract final class CircleDetailLabels {
   static const takeOverHintAr =
       'حُذف حساب صاحب هذه الحلقة. يمكنك أن تتولّاها لأنك معلم أو مشرف فيها.';
   static const takeOverHintEn =
-      "This circle's owner deleted their account. You can take it over because you teach or supervise in it.";
+      "This circle's owner's account was removed. You can take it over because you teach or supervise in it.";
   static const takeOverTitleAr = 'تتولّى هذه الحلقة؟';
   static const takeOverTitleEn = 'Take over this circle?';
   static const takeOverBodyAr =

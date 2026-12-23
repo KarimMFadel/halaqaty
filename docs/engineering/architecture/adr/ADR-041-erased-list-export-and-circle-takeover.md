@@ -20,4 +20,5 @@ A restored database dump can bring back people who were erased, or lose a deleti
 
 - The data-loss window for deletions after a restore is one hour instead of a day.
 - An archived circle of an erased owner stays read-only until a staff member takes it over; if it has no current teacher or supervisor, it stays archived.
+- Restore lists and audit events (`circle.takeover` with `previous_owner_id`, and restore's `circle.archive`, a system action recorded under the erased owner's ID) keep account IDs alone: up to about 10 weeks in lists, 90 days in archived logs. The privacy policy (SP-008) must say so.
 - Known gap: archive notices use a fixed source ID per circle, so a circle archived a second time after a takeover may not notify its members again.

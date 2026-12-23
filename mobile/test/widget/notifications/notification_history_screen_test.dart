@@ -398,6 +398,7 @@ void main() {
     ('ownership_transfer_decided', 'ownership_transfer', '/account-closure'),
     ('circle_join_requested', 'circle', '/circles/request-9/join-requests'),
     ('circle_join_resolved', 'circle', '/circles'),
+    ('circle_archived', 'circle', '/circles/request-9/details'),
     ('circle_takeover_available', 'circle', '/circles/request-9/details'),
     ('circle_reopened', 'circle', '/circles/request-9/details'),
   ]) {

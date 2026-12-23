@@ -287,11 +287,18 @@ class CircleDetailScreen extends ConsumerWidget {
                 const SizedBox(height: 8),
                 FilledButton.icon(
                   key: const Key('takeOverCircle'),
-                  icon: const Icon(Icons.how_to_reg_outlined),
+                  icon: ref.watch(circleTakeoverRunningProvider(circleId))
+                      ? const SizedBox.square(
+                          dimension: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.how_to_reg_outlined),
                   label: Text(rtl
                       ? CircleDetailLabels.takeOverAr
                       : CircleDetailLabels.takeOverEn),
-                  onPressed: () => _confirmTakeOver(context, ref, rtl),
+                  onPressed: ref.watch(circleTakeoverRunningProvider(circleId))
+                      ? null
+                      : () => _confirmTakeOver(context, ref, rtl),
                 ),
               ],
               const SizedBox(height: 16),

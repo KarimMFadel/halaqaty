@@ -18,9 +18,13 @@ const (
 	// ErasureStepProjectCheck confirms the configured Firebase project before
 	// the first run; a failure stops every step (SP-005).
 	ErasureStepProjectCheck
+	// ErasureStepExport writes the erased and pending list off the server; a
+	// failure, or no destination, means a restore could lose recent changes
+	// (SP-002, SP-003).
+	ErasureStepExport
 )
 
-const erasureStepCount = int(ErasureStepProjectCheck) + 1
+const erasureStepCount = int(ErasureStepExport) + 1
 
 // ErasureMetrics counts failures of the erasure worker by step and holds what
 // its last run found overdue. It never holds an account ID.
@@ -64,6 +68,9 @@ type ErasureMetricsSummary struct {
 	// ProjectCheckFailures counts runs refused because the known account was
 	// not found in the configured Firebase project, or could not be checked.
 	ProjectCheckFailures int64
+	// ExportFailures counts runs whose erased list did not reach its off-server
+	// destination, including runs on a server with no destination configured.
+	ExportFailures int64
 }
 
 // Summary returns the current values.
@@ -79,5 +86,6 @@ func (m *ErasureMetrics) Summary() ErasureMetricsSummary {
 		FileFailures:         m.failures[ErasureStepFiles].Load(),
 		IdentityFailures:     m.failures[ErasureStepIdentity].Load(),
 		ProjectCheckFailures: m.failures[ErasureStepProjectCheck].Load(),
+		ExportFailures:       m.failures[ErasureStepExport].Load(),
 	}
 }

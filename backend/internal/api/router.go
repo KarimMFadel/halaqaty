@@ -442,7 +442,9 @@ func (r *Router) registerRoutes() {
 		archiveCircleHandler := refreshInviteHandler
 		updateCircleHandler := refreshInviteHandler
 		leaveCircleHandler := refreshInviteHandler
+		takeOverCircleHandler := refreshInviteHandler
 		if rbacH != nil {
+			takeOverCircleHandler = http.HandlerFunc(rbacH.TakeOverCircle)
 			refreshInviteHandler = http.HandlerFunc(rbacH.RefreshInviteCode)
 			removeMemberHandler = http.HandlerFunc(rbacH.RemoveMember)
 			archiveCircleHandler = http.HandlerFunc(rbacH.ArchiveCircle)
@@ -455,6 +457,9 @@ func (r *Router) registerRoutes() {
 		// Supervisors may change only the join policy; the service checks that (ADR-039).
 		r.mux.Handle(routeCircleUpdate, r.requireWithUserLimit(managerCircleRoles(updateCircleHandler)))
 		r.mux.Handle(routeCircleLeave, r.requireWithUserLimit(memberCircleRoles(leaveCircleHandler)))
+		// Only a current teacher or supervisor of an archived circle whose owner
+		// is erased; the service checks that under its locks (F-001 T149).
+		r.mux.Handle(routeCircleTakeover, r.requireWithUserLimit(managerCircleRoles(takeOverCircleHandler)))
 	}
 
 	if r.mw.Auth != nil {
@@ -544,7 +549,7 @@ func (r *Router) registerRoutes() {
 		if r.mw.ChatMediaHandler != nil {
 			r.mux.Handle(routeMessageMediaURL, r.requireWithUserLimit(http.HandlerFunc(r.mw.ChatMediaHandler.RenewMessageMediaURL)))
 		}
-		// F-004 T102 report and block (ADR-041). The service checks what the
+		// F-004 T102 report and block (ADR-042). The service checks what the
 		// caller can see, so the routes need only authentication and the
 		// per-user budget.
 		if r.mw.ChatSafetyHandler != nil {

@@ -453,6 +453,137 @@ void main() {
     });
   }
 
+  group('starting a recurring occurrence (T073)', () {
+    // The test clock is 1 October in Cairo.
+    Map<String, dynamic> today(
+            {String role = 'teacher', String state = 'scheduled'}) =>
+        {
+          ..._item(
+              key: 'sched-1:2026-10-01',
+              role: role,
+              state: state,
+              startsAt: '2026-10-01T15:00:00Z'),
+          'original_local_date': '2026-10-01',
+        };
+    final start = find.byKey(const Key('calendarStart-sched-1:2026-10-01'));
+
+    Dio startDio(
+      List<RequestOptions> starts, {
+      int status = 200,
+    }) =>
+        _calendarDio(const [], onRequest: (options, handler) {
+          if (options.method == 'POST') {
+            starts.add(options);
+            if (status != 200) {
+              handler.reject(DioException.badResponse(
+                  statusCode: status,
+                  requestOptions: options,
+                  response:
+                      Response(requestOptions: options, statusCode: status)));
+              return;
+            }
+            handler.resolve(
+                Response<Json>(requestOptions: options, statusCode: 200, data: {
+              'session': {'id': 'live-9', 'status': 'active'},
+            }));
+            return;
+          }
+          handler.resolve(
+              Response<Json>(requestOptions: options, statusCode: 200, data: {
+            'items': [today()],
+            'warnings': {'warnings': <Json>[]},
+          }));
+        });
+
+    for (final role in ['teacher', 'supervisor']) {
+      for (final rtl in [false, true]) {
+        testWidgets('a $role sees Start on today\'s occurrence, rtl: $rtl',
+            (tester) async {
+          await tester.pumpWidget(
+              _buildScreen(_calendarDio([today(role: role)]), rtl: rtl));
+          await tester.pumpAndSettle();
+          expect(
+              find.descendant(
+                  of: start,
+                  matching: find.text(rtl ? 'بدء الجلسة' : 'Start session')),
+              findsOneWidget);
+          expect(tester.getSize(start).height, greaterThanOrEqualTo(48));
+        });
+      }
+    }
+
+    for (final (name, item) in [
+      ('a student', today(role: 'student')),
+      ('a live session', today(state: 'active')),
+      ('a completed session', today(state: 'completed')),
+      ('a cancelled session', today(state: 'cancelled')),
+      ('a later day', _item(role: 'teacher')),
+      ('a one-off session', _oneOff()),
+    ]) {
+      testWidgets('$name has no Start', (tester) async {
+        await tester.pumpWidget(_buildScreen(_calendarDio([item])));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('calendarItems')), findsOneWidget);
+        expect(find.text('Start session'), findsNothing);
+      });
+    }
+
+    testWidgets('Start sends the occurrence start and enters its room',
+        (tester) async {
+      final starts = <RequestOptions>[];
+      await tester.pumpWidget(_buildScreen(startDio(starts)));
+      await tester.pumpAndSettle();
+
+      await tester.tap(start);
+      await tester.pumpAndSettle();
+
+      expect(starts.single.path,
+          '/circles/circle-1/schedules/sched-1/occurrences/2026-10-01/start');
+      expect(starts.single.headers['Idempotency-Key'], isNotEmpty);
+      final room =
+          tester.widget<SessionRoomScreen>(find.byType(SessionRoomScreen));
+      expect(room.sessionId, 'live-9');
+      expect(room.canStart, isTrue);
+      final container = ProviderScope.containerOf(
+          tester.element(find.byType(SessionRoomScreen)));
+      expect(container.read(sessionRoomControllerProvider('live-9')).status,
+          SessionRoomStatus.connected);
+    });
+
+    for (final rtl in [false, true]) {
+      testWidgets('a refused start says so and opens no room, rtl: $rtl',
+          (tester) async {
+        final starts = <RequestOptions>[];
+        await tester
+            .pumpWidget(_buildScreen(startDio(starts, status: 409), rtl: rtl));
+        await tester.pumpAndSettle();
+
+        await tester.tap(start);
+        await tester.pumpAndSettle();
+
+        expect(starts, hasLength(1));
+        expect(find.byType(SessionRoomScreen), findsNothing);
+        expect(
+            find.text(rtl
+                ? 'لا يمكن بدء هذه الجلسة الآن. ربما أُلغيت أو انتهت.'
+                : 'This session can no longer be started. It may have been cancelled or ended.'),
+            findsOneWidget);
+      });
+    }
+
+    testWidgets('Start does not open a second room', (tester) async {
+      final starts = <RequestOptions>[];
+      await tester
+          .pumpWidget(_buildScreen(startDio(starts), isInLiveRoom: true));
+      await tester.pumpAndSettle();
+      await tester.tap(start);
+      await tester.pumpAndSettle();
+      expect(starts, isEmpty);
+      expect(find.byType(SessionRoomScreen), findsNothing);
+      expect(find.byKey(const Key('calendarAlreadyInRoom')), findsOneWidget);
+    });
+  });
+
   group('one-off session actions', () {
     final edit = find.byKey(const Key('oneOffEdit-one-1'));
     final cancel = find.byKey(const Key('oneOffCancel-one-1'));

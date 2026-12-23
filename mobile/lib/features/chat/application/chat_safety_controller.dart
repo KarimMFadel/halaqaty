@@ -3,7 +3,7 @@ import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 import 'package:halaqaty_mobile/features/chat/application/chat_moderation_controller.dart';
 import 'package:halaqaty_mobile/features/chat/data/chat_api_client.dart';
 
-/// The caller's blocks (F-004 T102, ADR-041). The server already hides a
+/// The caller's blocks (F-004 T102, ADR-042). The server already hides a
 /// blocked person's messages; the app also drops them at once after a block,
 /// before the conversation reloads.
 class ChatSafetyState {

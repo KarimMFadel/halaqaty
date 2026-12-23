@@ -28,6 +28,7 @@ const (
 	ActionCircleLeave              = "circle.leave"
 	ActionCircleArchive            = "circle.archive"
 	ActionCircleOwnershipChange    = "circle.ownership_change"
+	ActionCircleTakeover           = "circle.takeover"
 
 	// Queue audit actions carry redacted metadata only: no note text, no grade
 	// values, no student display names, no media/room references.
@@ -270,6 +271,13 @@ func CircleArchiveEvent(actorUserID, circleID string) AuditEvent {
 // owner, by an accepted transfer or because its owner was demoted or removed.
 func CircleOwnershipChangeEvent(actorUserID, newOwnerID, previousOwnerID, circleID string) AuditEvent {
 	return AuditEvent{Action: ActionCircleOwnershipChange, ActorUserID: actorUserID, TargetUser: newOwnerID, CircleID: circleID, Metadata: map[string]any{"previous_owner_id": previousOwnerID}}
+}
+
+// CircleTakeoverEvent builds the audit event for an archived circle whose
+// erased owner was replaced by the teacher or supervisor who took it over and
+// reopened it (F-001 T149).
+func CircleTakeoverEvent(newOwnerID, previousOwnerID, circleID string) AuditEvent {
+	return AuditEvent{Action: ActionCircleTakeover, ActorUserID: newOwnerID, TargetUser: newOwnerID, CircleID: circleID, Metadata: map[string]any{"previous_owner_id": previousOwnerID}}
 }
 
 // QueuePolicyChangeEvent builds a queue policy-change audit event. Each

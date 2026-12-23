@@ -116,7 +116,13 @@ func newTransferStore(ownerID, callerRole string) *transferStore {
 	return store
 }
 
-func sendTransfer(store *transferStore, method, path, body string, signedIn bool) *httptest.ResponseRecorder {
+// routedStore is a circle store the role middleware can read too.
+type routedStore interface {
+	rbac.Store
+	middleware.CircleMembershipRepository
+}
+
+func sendTransfer(store routedStore, method, path, body string, signedIn bool) *httptest.ResponseRecorder {
 	sessions := &stubSessionRepo{sessionID: testSessionID, userID: testLocalUserID, expiresAt: time.Now().Add(time.Hour)}
 	router := api.NewRouter(api.MiddlewareSet{
 		Auth:        middleware.NewAuthMiddleware(&alwaysOKVerifier{}, auth.NewSessionService(time.Hour), sessions),

@@ -281,7 +281,7 @@ FOR SHARE OF m`
 
 // lockEligibleDirectMessageForReadQuery verifies the reader is the recipient
 // of a visible DM and that the unordered pair still has an active qualifying
-// circle relationship, and that neither has blocked the other (ADR-041). The
+// circle relationship, and that neither has blocked the other (ADR-042). The
 // sender is returned for targeted delivery.
 var lockEligibleDirectMessageForReadQuery = `
 SELECT m.sender_id

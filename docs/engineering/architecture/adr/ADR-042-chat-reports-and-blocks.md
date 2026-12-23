@@ -1,4 +1,4 @@
-# ADR-041: Chat Reports and Blocks
+# ADR-042: Chat Reports and Blocks
 
 **Status:** Accepted and built by F-004 T102 on 2026-12-23 (migration `000039_chat_reports_and_blocks`).
 **Date:** 2026-12-23

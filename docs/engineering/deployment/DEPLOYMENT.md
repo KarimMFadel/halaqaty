@@ -316,6 +316,13 @@ services:
       # Firebase UID of a dedicated test account in the release project. The
       # erasure worker stays off until it is found (SP-005, rollout step 2).
       - ERASURE_KNOWN_FIREBASE_UID=${ERASURE_KNOWN_FIREBASE_UID}
+      # Off-server copy of the erased and pending list (section 8, SP-002):
+      # the backup bucket in Hetzner Object Storage, host without scheme. TLS
+      # stays on unless ERASED_LIST_EXPORT_USE_SSL=false.
+      - ERASED_LIST_EXPORT_ENDPOINT=${ERASED_LIST_EXPORT_ENDPOINT}
+      - ERASED_LIST_EXPORT_ACCESS_KEY_ID=${ERASED_LIST_EXPORT_ACCESS_KEY_ID}
+      - ERASED_LIST_EXPORT_SECRET_ACCESS_KEY=${ERASED_LIST_EXPORT_SECRET_ACCESS_KEY}
+      - ERASED_LIST_EXPORT_BUCKET=halaqaty-backups
       # Realtime limits read by the WebSocket hub: open connections per user
       # and messages per connection each minute. Defaults 3 and 30.
       - AUTH_WS_MAX_CONNECTIONS_PER_USER=${AUTH_WS_MAX_CONNECTIONS_PER_USER:-3}
@@ -506,6 +513,7 @@ graph TD
 | Error rate (5xx) | > 1% | Immediate investigation |
 | `erasure.OldestOverdueSeconds` | > 86400 for 2 hours | Personal data of a deleted account is still stored a day after its date (F-001 SC-008). See below |
 | `erasure.DatabaseFailures`, `FileFailures`, `IdentityFailures` | Rising for 3 hours | One step of the erasure keeps failing. See below |
+| `erasure.ExportFailures` | Any rise | The erased and pending list did not reach object storage, or no destination is set; a restore now could lose deletion requests (SP-002, SP-003). See below |
 | `erasure.ProjectCheckFailures` | Any rise | The erasure worker did not find the known account in the Firebase project and erased nothing (SP-005). See rollout step 2 |
 | `erasure.LastMeasuredUnix` | More than 2 hours old, or 0 an hour after startup | The worker has stopped or never finishes a run, so the values above are stale (F-001 FR-050). It measures at the start and end of every run |
 
@@ -527,6 +535,13 @@ logs `account_erasure_firebase_project_unconfirmed` (error level) with `failure_
 account was deleted) or `provider` (Firebase could not be reached; the next run checks
 again). The log never holds the UID. Once found, the check is not repeated until restart.
 The API and sign-in do not wait for this check.
+
+At the end of every run, even one stopped by that check, the worker writes the erased and
+pending list to `hetzner:halaqaty-backups/erased-hourly/` when it changed since its last
+write (section 8). A failure logs `account_erasure_list_export_failed` with `failure_class`
+`not_configured` (the `ERASED_LIST_EXPORT_*` settings are empty; warning level, every run),
+`store` (the database) or `storage` (the bucket), and the next run writes again. The log
+never holds an account ID.
 
 **Alerting:** Grafana AlertManager → Telegram bot notification to dev team channel.
 
@@ -602,7 +617,7 @@ All logs must include request ID, timestamp, level, and context:
 
 ### 7.7 Chat reports (staff review)
 
-People report a message or a person from the app (F-004 T102, [ADR-041](../architecture/adr/ADR-041-chat-reports-and-blocks.md)). There is no report screen or API for staff; each new report writes a `chat.report` audit line with the report ID, and the report itself is read on the server:
+People report a message or a person from the app (F-004 T102, [ADR-042](../architecture/adr/ADR-042-chat-reports-and-blocks.md)). There is no report screen or API for staff; each new report writes a `chat.report` audit line with the report ID, and the report itself is read on the server:
 
 ```sql
 -- Open reports, oldest first, with the reported message when there is one.
@@ -629,9 +644,11 @@ Staff act with the existing tools: a teacher or supervisor removes the member fr
 **Phase 1 (Docker Compose):**
 
 Every dump has an erased-account list beside it (F-001 FR-053). The list holds
-only account IDs and the `keep_name` answer. It is taken right after the dump,
-so it includes every erasure the dump holds and any that finished during it.
-A restore needs the newest list, whatever dump it restores.
+people erased in the last 35 days and people waiting for erasure, with three
+columns only: account ID, erasure date (`erase_after`) and the `keep_name`
+answer (OQ-071, SP-002, SP-003). It is taken right after the dump, so it
+includes every erasure the dump holds and any that finished during it. A
+restore needs the newest list, whatever dump it restores.
 
 Retention (OQ-071, SP-001, F-001 T147): daily dumps 7 days, weekly dumps 4
 weeks, no monthly dumps, each kept on the server and in object storage. The
@@ -666,10 +683,11 @@ prune() {
 mkdir -p "$dir/daily" "$dir/weekly"
 docker exec halaqaty_postgres_1 pg_dump -U halaqaty -Fc halaqaty \
   > "$dir/daily/halaqaty_$today.dump"
-# Only IDs erased in the last 35 days: no kept dump is older than 28 days, so
-# no kept dump can hold an older erasure.
+# People waiting for erasure, and people erased in the last 35 days: no kept
+# dump is older than 28 days, so no kept dump can hold an older erasure.
 docker exec halaqaty_postgres_1 psql -U halaqaty -d halaqaty -At -F, \
-  -c "SELECT id, keep_name FROM users WHERE erased_at >= NOW() - INTERVAL '35 days' ORDER BY id" \
+  -c "SELECT id, erase_after, keep_name FROM users WHERE erase_after IS NOT NULL
+        AND (erased_at IS NULL OR erased_at >= NOW() - INTERVAL '35 days') ORDER BY id" \
   > "$dir/daily/halaqaty_$today.erased.csv"
 if [ "$(date -u +%u)" = 7 ]; then   # Sunday
   cp "$dir/daily/halaqaty_$today.dump" "$dir/daily/halaqaty_$today.erased.csv" "$dir/weekly/"
@@ -684,6 +702,8 @@ for kind_days in daily:7 weekly:28; do
   rclone lsf --files-only "$remote/$kind" | prune "$days" \
     | while read -r f; do rclone deletefile "$remote/$kind/$f"; done
 done
+# Lists written by the erasure worker: 35 days, like the daily lists.
+rclone delete --min-age 35d "$remote/erased-hourly"
 # Archived logs: 90 days, then deleted.
 rclone delete --min-age 90d "$log_archive"
 ```
@@ -694,15 +714,24 @@ weekly dumps, each with its list. A restore of the oldest weekly dump re-erases
 everyone in the newest list, which reaches back 35 days. Older erasures cannot
 be in any kept dump.
 
-**Decided, not built yet (OQ-071, SP-002/SP-003, F-001 T148):** the list also
-carries people waiting for erasure, with their erasure date, so its columns
-become account ID, erasure date (`erase_after`) and `keep_name`. Besides the
-daily copy above, the hourly erasure worker writes the same list at the end of a
-run, only when it changed since its last export; most runs write nothing. No new
-scheduled job is added. A change reaches the export within about an hour. The
-destination must survive losing the server; it is still to be chosen. If review
-rejects the worker design, the fallback is a fixed interval longer than an hour
-(for example every 6 hours), and the data-loss window grows to that interval.
+**Hourly copy by the erasure worker (OQ-071, SP-002, SP-003, F-001 T148).**
+Besides the daily copy above, the hourly erasure worker writes the same list,
+in the same columns, at the end of a run, only when it changed since its last
+write; most runs write nothing, and no new scheduled job is added. The first
+run after a start always writes. Each write is a new object,
+`hetzner:halaqaty-backups/erased-hourly/halaqaty_erased_<UTC time>.csv`, so a
+write never replaces an earlier one; `backup.sh` deletes them after 35 days.
+The bucket is the one that holds the off-server dumps, so the list survives
+losing the server. A change reaches it within about an hour. The settings are
+`ERASED_LIST_EXPORT_*` (section 6). Give the API its own key, not the one
+`backup.sh` uses: the API faces the internet, and the backup key can read and
+delete every dump. Limit the API's key with a bucket policy to writing objects
+under `erased-hourly/` (no read, list or delete); keep it in the server's
+`.env`. Restore step 4 trusts what is in `erased-hourly/`, so this limit is
+also what stops anyone else from adding accounts to the list. The list holds account IDs, dates and
+`keep_name` only. If review rejects the worker design, the fallback is a fixed
+interval longer than an hour (for example every 6 hours), and the data-loss
+window grows to that interval.
 
 **Phase 2+:** Use PostgreSQL continuous archiving (WAL shipping) for point-in-time recovery.
 
@@ -721,6 +750,7 @@ rejects the worker design, the fallback is a fixed interval longer than an hour
 | PostgreSQL monthly dump | None (dropped) | — |
 | Hetzner Server Snapshot | 3 snapshots | Hetzner (auto-rotated) |
 | Archived logs | 90 days, then deleted | Object storage (section 7.5) |
+| Erased and pending lists (daily, next to each dump, and `erased-hourly/`) | 35 days per file; account ID, erasure date and `keep_name` only. A list names people erased in the last 35 days, so an account ID alone can stay up to about 10 weeks after erasure | Server `/backups` and Hetzner Object Storage |
 | MinIO voice notes | Until deleted by user | MinIO (server volume) |
 
 Decided by Karim 2026-12-22 (OQ-071, SP-001). Users are told: erased 30 days
@@ -759,9 +789,13 @@ stays closed until the run is done.
    `hetzner:halaqaty-backups/daily`, even when you restore an older dump. If the damaged
    database still answers, export the list from it too (the query in
    "Database Backups") and use both files: it holds erasures after the newest
-   backup. **Once T148 is built:** also take the newest list written by the
-   erasure worker; it is at most about an hour old and needs no readable
-   database.
+   backup. Also take the newest list written by the erasure worker; it is at
+   most about an hour old and needs no readable database:
+   ```bash
+   rclone copy "hetzner:halaqaty-backups/erased-hourly/$(rclone lsf --files-only \
+     hetzner:halaqaty-backups/erased-hourly | sort | tail -1)" .
+   ```
+   Take it before step 5: from then on the restored API writes its own lists.
 3. **Restore the dump** into an empty database `halaqaty`:
    ```bash
    docker exec -i halaqaty_postgres_1 pg_restore -U halaqaty --no-owner -d halaqaty \
@@ -769,40 +803,38 @@ stays closed until the run is done.
    ```
    If the dump is older than the release you run, apply the migrations now
    (`migrate ... up`), as in the rollout runbook (section 10).
-4. **Mark the listed people for erasure again.** Accounts already erased in the
-   dump are left alone; IDs missing from the dump were created after it and
-   left nothing. The second statement makes the worker delete again any file
-   that a file-store snapshot brought back.
+4. **Mark the listed people for erasure again, and archive their circles.**
+   The API binary runs this step when its first argument is
+   `reapply-erased-list`, then exits; it needs only `DATABASE_URL` (F-001 T148,
+   T149). `/app/api` stands for the binary's path in the image:
    ```bash
-   cat halaqaty_*.erased.csv | sort -u | docker exec -i halaqaty_postgres_1 \
-     psql -v ON_ERROR_STOP=1 -U halaqaty -d halaqaty \
-     -c "CREATE TEMP TABLE erased_list (id uuid PRIMARY KEY, keep_name boolean NOT NULL)" \
-     -c "\copy erased_list FROM pstdin WITH (FORMAT csv)" \
-     -c "UPDATE users u SET deleted_at = COALESCE(u.deleted_at, NOW()),
-           erase_after = LEAST(COALESCE(u.erase_after, NOW()), NOW()),
-           keep_name = e.keep_name, updated_at = NOW()
-         FROM erased_list e WHERE u.id = e.id AND u.erased_at IS NULL" \
-     -c "UPDATE chat_uploads c SET purged_at = NULL FROM users o
-         WHERE o.id = c.uploader_id AND o.erased_at IS NOT NULL AND c.purged_at IS NOT NULL" \
-     -c "SELECT c.id FROM circles c JOIN erased_list e ON e.id = c.teacher_id
-         WHERE NOT c.is_archived"
+   cat halaqaty_*.erased.csv halaqaty_erased_*.csv | docker compose run --rm -T --no-deps \
+     --entrypoint /app/api api reapply-erased-list
    ```
-   From this moment sign-in is already refused for these people. The last
-   query lists circles still owned by one of them: the closure had archived or
-   transferred those, and the restore lost that. Do not open while it lists
-   any. **Decided 2026-12-22 (OQ-071, SP-004):** archive them. They stay
-   archived until a current teacher or supervisor of the circle accepts
-   responsibility and reopens it. **Not built (F-001 T149):** how to archive
-   them with the audit event and notices, and the take-over and reopen
-   capability (today no route reopens an archived circle). Until T149 gives a
-   safe archive step, ask Karim before archiving.
+   It prints `listed=… reapplied=… archived_circles=…` and changes nothing
+   unless every line is readable, all in one transaction, so it can be run
+   again. For each listed account that the dump shows open or waiting, it sets
+   the erasure date from the list, so a person still waiting is erased on the
+   day they were told and a person already due is erased in step 6 (SP-003).
+   When an ID is in more than one file, the latest date wins: that is the
+   newest request. It signs those accounts out and cancels their waiting
+   ownership and join requests. Accounts already erased in the dump are left
+   alone; IDs missing from the dump were created after it and left nothing.
+   It also makes the worker delete again any file that a file-store snapshot
+   brought back.
 
-   **Decided, not built (OQ-071, SP-003, F-001 T148):** the list will carry
-   the erasure date, and this step will re-apply each person with that
-   original date (`erase_after = e.erase_after`) instead of `NOW()`. People
-   whose date has passed are erased in step 6; people still waiting keep the
-   date they were told. The statement above only fits today's list, which
-   holds finished erasures.
+   A circle still owned by a listed person had been transferred or archived
+   at closure, and the restore lost that. The step archives it the way closure
+   does, with the `circle.archive` audit event and the archive notice to its
+   members, and cancels its waiting requests (OQ-071, SP-004). It stays
+   archived until one of its teachers or supervisors takes it over (F-001
+   T149). From this moment sign-in shows these people the closed-account
+   screen. A person who cancelled their deletion after the dump is still
+   waiting in the dump and in its daily list, so the step marks them again;
+   if their date has passed, step 6 erases them. Before step 5, compare the
+   newest hourly list with the dump's daily list: anyone waiting in the daily
+   list but missing from a newer hourly list cancelled; ask Karim before
+   starting the API.
 5. **Start the API alone:** `docker compose up -d --no-deps api`. Its first
    erasure run starts at once.
 6. **Wait until the database and file steps are done.** Repeat this until it
@@ -821,11 +853,8 @@ stays closed until the run is done.
    run, and an erased account cannot sign in. The UIDs are cleared on a later
    run, at least 10 minutes after Firebase confirms the removal.
 
-Not covered until T148 is built: a person who asked for deletion after the dump
-was taken comes back as an open account, because today's list holds only
-finished erasures. After T148, only changes from the last hour or so can be
-lost, and a person who cancelled their deletion inside that hour may be marked
-again.
+Only changes from the last hour or so can be lost: the newest worker list is at
+most about an hour old.
 
 ---
 

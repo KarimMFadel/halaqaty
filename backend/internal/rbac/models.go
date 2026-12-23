@@ -153,20 +153,23 @@ type Member struct {
 
 // CircleResponse is the POST /circles 201 response body.
 type CircleResponse struct {
-	ID                string    `json:"id"`
-	Name              string    `json:"name"`
-	InviteCode        string    `json:"invite_code"`
-	InviteLink        string    `json:"invite_link"`
-	Description       *string   `json:"description,omitempty"`
-	Rules             *string   `json:"rules,omitempty"`
-	MaxCapacity       int       `json:"max_capacity"`
-	IsPrivate         bool      `json:"is_private"`
-	GenderRestriction string    `json:"gender_restriction"`
-	Language          string    `json:"language"`
-	GradingPolicy     string    `json:"grading_policy"`
-	JoinPolicy        string    `json:"join_policy"`
-	IsArchived        bool      `json:"is_archived"`
-	CreatedAt         time.Time `json:"created_at"`
+	ID                string  `json:"id"`
+	Name              string  `json:"name"`
+	InviteCode        string  `json:"invite_code"`
+	InviteLink        string  `json:"invite_link"`
+	Description       *string `json:"description,omitempty"`
+	Rules             *string `json:"rules,omitempty"`
+	MaxCapacity       int     `json:"max_capacity"`
+	IsPrivate         bool    `json:"is_private"`
+	GenderRestriction string  `json:"gender_restriction"`
+	Language          string  `json:"language"`
+	GradingPolicy     string  `json:"grading_policy"`
+	JoinPolicy        string  `json:"join_policy"`
+	IsArchived        bool    `json:"is_archived"`
+	// CanTakeOver is true when the caller may take this archived circle over:
+	// they are its teacher or supervisor and its owner's account is erased.
+	CanTakeOver bool      `json:"can_take_over"`
+	CreatedAt   time.Time `json:"created_at"`
 }
 
 // PublicCircleSummary is the redacted projection used by public discovery.

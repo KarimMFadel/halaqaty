@@ -50,6 +50,7 @@ const (
 	routeCircleRefreshInvite       = "POST /api/v1/circles/{circleId}/invite-code/refresh"
 	routeCircleArchive             = "DELETE /api/v1/circles/{circleId}"
 	routeCircleLeave               = "POST /api/v1/circles/{circleId}/leave"
+	routeCircleTakeover            = "POST /api/v1/circles/{circleId}/takeover"
 	routeUsersSearch               = "GET /api/v1/users/search"
 )
 
@@ -149,7 +150,7 @@ const (
 	routeMessageMediaURL  = "POST /api/v1/messages/{messageId}/media-url"
 )
 
-// F-004 T102 report and block route patterns (ADR-041).
+// F-004 T102 report and block route patterns (ADR-042).
 const (
 	routeChatReportCreate = "POST /api/v1/reports"
 	routeUserBlocksGet    = "GET /api/v1/users/me/blocks"

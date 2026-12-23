@@ -40,6 +40,7 @@ var (
 type SessionRepository struct {
 	pool               *pgxpool.Pool
 	archiveNotice      ArchiveNoticeProjector
+	takeoverNotice     ArchiveNoticeProjector
 	wrapNotificationTx func(pgx.Tx) pgx.Tx
 	deviceTokenWake    func(context.Context, string)
 	eraseChat          ChatErasure

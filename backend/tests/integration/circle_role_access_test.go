@@ -101,6 +101,7 @@ func setupCircleRoleEnv(t *testing.T) *circleRoleEnv {
 		"000035_profile_birth_year.up.sql",
 		"000038_circle_join_requests.up.sql",
 		"000039_chat_reports_and_blocks.up.sql",
+		"000040_circle_takeover_notices.up.sql",
 	} {
 		runMigrationFile(t, conn, ctx, file)
 	}

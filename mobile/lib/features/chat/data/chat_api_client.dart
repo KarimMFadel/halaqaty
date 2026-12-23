@@ -20,7 +20,7 @@ abstract interface class ChatModerationApi {
       required String messageId});
 }
 
-/// Report and block (F-004 T102, ADR-041).
+/// Report and block (F-004 T102, ADR-042).
 abstract interface class ChatSafetyApi {
   Future<void> reportMessage(
       {required String token,

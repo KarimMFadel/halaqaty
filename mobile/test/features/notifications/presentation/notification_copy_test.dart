@@ -24,6 +24,8 @@ void main() {
       'ownership_transfer_decided',
       'circle_join_requested',
       'circle_join_resolved',
+      'circle_takeover_available',
+      'circle_reopened',
     ]) {
       final copy = resolveNotificationCopy(
         type: type,

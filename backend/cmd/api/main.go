@@ -64,6 +64,9 @@ func main() {
 	// Route package-level structured logs (dispatcher, retention cleaner)
 	// through the same JSON logger.
 	slog.SetDefault(logger)
+	if len(os.Args) > 1 && os.Args[1] == reapplyErasedListCommand {
+		os.Exit(runReapplyErasedList(logger))
+	}
 
 	cfg, err := config.LoadAuthConfig()
 	if err != nil {
@@ -330,6 +333,24 @@ func main() {
 	// wrong project cannot clear the UIDs of identities that stay (SP-005).
 	// Startup and the API do not wait for it.
 	accountDeletion.SetFirebaseProjectCheck(firebaseAuthClient, cfg.ErasureKnownFirebaseUID)
+	// Each run writes the erased and pending list off the server when it
+	// changed (SP-002, SP-003). Without a destination every run raises
+	// erasure.ExportFailures.
+	erasedListCfg, err := config.LoadErasedListExportConfig()
+	if err != nil {
+		logger.Error("failed to load erased-list export config", "error", err)
+		os.Exit(1)
+	}
+	if erasedListCfg != (config.ErasedListExportConfig{}) {
+		erasedListBucket, err := chatminio.NewErasedListBucket(erasedListCfg)
+		if err != nil {
+			logger.Error("failed to init erased-list object-store client", "error", err)
+			os.Exit(1)
+		}
+		accountDeletion.SetErasedListExport(sessionRepo, erasedListBucket)
+	} else {
+		logger.Warn("erased-list export is not configured: a restore can lose recent deletion requests")
+	}
 	rbacRepo.SetNotificationRepository(notificationRepo)
 	queueProjector.SetNotificationCreator(notificationRepo)
 	chatProjector.SetNotificationProjection(notificationRepo, chatRepo.ListNotificationRecipients)

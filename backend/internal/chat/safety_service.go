@@ -14,7 +14,7 @@ import (
 	"github.com/KarimMFadel/halaqaty/backend/internal/platform/logging"
 )
 
-// ReportReason is the closed list a reporter picks from (ADR-041).
+// ReportReason is the closed list a reporter picks from (ADR-042).
 type ReportReason string
 
 const (

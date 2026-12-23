@@ -1,4 +1,4 @@
--- ADR-041 (OQ-072, SP-012, Karim 2026-12-22): a person can report a message
+-- ADR-042 (OQ-072, SP-012, Karim 2026-12-22): a person can report a message
 -- or a person for staff review, and block a person. Blocking hides the blocked
 -- person's group messages from the blocker and stops direct messages between
 -- them in both directions.

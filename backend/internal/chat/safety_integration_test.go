@@ -315,7 +315,7 @@ func TestSafety_ReportsAreStoredForVisibleTargetsOnly(t *testing.T) {
 }
 
 // Erasure removes the person's blocks in both directions and every report by
-// or about them (ADR-041).
+// or about them (ADR-042).
 func TestSafety_ErasureRemovesBlocksAndReports(t *testing.T) {
 	f := newSafetyFixture(t)
 	ctx := context.Background()

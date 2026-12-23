@@ -2,7 +2,7 @@ package chat
 
 import "github.com/KarimMFadel/halaqaty/backend/internal/platform/historysql"
 
-// Report and block (ADR-041, OQ-072). Both fragments take SQL expressions
+// Report and block (ADR-042, OQ-072). Both fragments take SQL expressions
 // written as literals in the calling query.
 
 // notBlockedBy is true unless viewer has blocked the person in person.
@@ -81,7 +81,7 @@ SELECT EXISTS (SELECT 1 FROM chat_reports
 WHERE reporter_user_id = $1::uuid AND reported_user_id = $2::uuid AND message_id IS NULL AND status = 'open')`
 
 // Erasure removes the person's blocks both ways and every report by or about
-// them (ADR-041).
+// them (ADR-042).
 const eraseBlocksQuery = `DELETE FROM user_blocks WHERE blocker_user_id = $1::uuid OR blocked_user_id = $1::uuid`
 
 const eraseReportsQuery = `DELETE FROM chat_reports WHERE reporter_user_id = $1::uuid OR reported_user_id = $1::uuid`

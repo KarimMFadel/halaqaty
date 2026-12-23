@@ -373,7 +373,7 @@ List<ChatMessage> reconcileChatMessages(
   }).toList(growable: false);
 }
 
-/// The closed list a reporter picks from (F-004 T102, ADR-041).
+/// The closed list a reporter picks from (F-004 T102, ADR-042).
 enum ChatReportReason {
   spam('spam'),
   harassment('harassment'),
@@ -386,7 +386,7 @@ enum ChatReportReason {
   final String wire;
 }
 
-/// Longest optional report note, in characters (ADR-041).
+/// Longest optional report note, in characters (ADR-042).
 const chatReportNoteMaxLength = 300;
 
 /// One person the caller has blocked. [displayName] is null for a person

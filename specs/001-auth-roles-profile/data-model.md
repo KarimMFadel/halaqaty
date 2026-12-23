@@ -109,8 +109,8 @@ A pending row is **valid** only while all of these hold: `expires_at` is in the 
 | Pending `circle_invitations` to or from the person | `revoked` |
 | Pending transfers to or from the person | `cancelled` |
 | `circle_join_requests` the person made (ADR-039) | Deleted. Pending ones were already `cancelled` at closure. Where the person answered someone else's request, `resolved_by_user_id` becomes null |
-| `user_blocks` where the person blocked or was blocked (ADR-041) | Deleted, in both directions |
-| `chat_reports` the person made or that name them (ADR-041) | Deleted. The reported message keeps its own erasure rule |
+| `user_blocks` where the person blocked or was blocked (ADR-042) | Deleted, in both directions |
+| `chat_reports` the person made or that name them (ADR-042) | Deleted. The reported message keeps its own erasure rule |
 | `user_sessions`, `device_tokens` | Already removed at closure |
 | Notes about the person in `memorization_progress`, `recitation_queue_entries`, and `recitation_grade_changes` | Null, unless `keep_name` |
 | `attendance_corrections.reason` about the person | Null, unless `keep_name` |

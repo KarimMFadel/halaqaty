@@ -82,6 +82,7 @@ const (
 	ErrorMessageCircleSessionActive              = "end the active session before archiving the circle"
 	ErrorMessageCircleLastTeacher                = "invite another teacher and wait until they accept, or archive the circle, before leaving"
 	ErrorMessageCircleOwnerLeave                 = "transfer ownership or archive the circle before leaving"
+	ErrorMessageCircleTakeoverUnavailable        = "this circle cannot be taken over"
 	ErrorMessageCircleOwnerProtected             = "the circle owner cannot be demoted or removed; the owner transfers ownership or archives the circle"
 	ErrorMessageCircleFull                       = "circle has reached its maximum capacity"
 	ErrorMessageCircleLimit                      = "user has reached the maximum of 10 circles"
@@ -158,7 +159,7 @@ const (
 	ErrorMessageChatUploadTargetInvalid = "exactly one of circle_id or dm_peer_id is required"
 	ErrorMessageChatMessageIDInvalid    = "message_id must be a valid UUID"
 
-	// Report and block (F-004 T102, ADR-041). The same not-found message covers
+	// Report and block (F-004 T102, ADR-042). The same not-found message covers
 	// a missing person or message and one the caller cannot see.
 	ErrorMessageChatSafetyTargetNotFound = "person or message not found"
 	ErrorMessageChatReportTargetInvalid  = "exactly one of message_id or user_id is required"

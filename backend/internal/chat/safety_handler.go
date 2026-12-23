@@ -13,7 +13,7 @@ import (
 	"github.com/KarimMFadel/halaqaty/backend/internal/platform/httpconst"
 )
 
-// ChatSafetyService is the HTTP seam for report and block (ADR-041).
+// ChatSafetyService is the HTTP seam for report and block (ADR-042).
 type ChatSafetyService interface {
 	ReportMessage(ctx context.Context, reporterID, messageID uuid.UUID, reason ReportReason, note string) error
 	ReportPerson(ctx context.Context, reporterID, personID uuid.UUID, reason ReportReason, note string) error
@@ -23,7 +23,7 @@ type ChatSafetyService interface {
 }
 
 // SafetyHandler exposes report and block. There is no route that reads
-// reports: staff review them on the server (ADR-041).
+// reports: staff review them on the server (ADR-042).
 type SafetyHandler struct {
 	service ChatSafetyService
 }

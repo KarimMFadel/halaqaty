@@ -1457,7 +1457,14 @@ paths:
         '403':
           $ref: '#/components/responses/Forbidden'
         '409':
-          description: Session cannot be started from its current state, such as an ended session. Repeating start for an active session returns 200.
+          description: |
+            Session cannot be started from its current state, such as an ended session, or a planned
+            session's start time has not arrived yet (ERR_SESSION_TOO_EARLY). Repeating start for an
+            active session returns 200.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '503':
           description: Session media provider is temporarily unavailable; return error code ERR_MEDIA_UNAVAILABLE without a credential or presence mutation
           content:
@@ -2807,7 +2814,7 @@ paths:
     post:
       operationId: startPlannedOccurrence
       summary: Materialize and start a recurring occurrence once using F-005 start semantics
-      description: Denies cancelled, ended, archived or unauthorized occurrences; an already-active replay returns 200 with a fresh caller-specific media connection and does not create a duplicate session.
+      description: Denies cancelled, ended, archived or unauthorized occurrences, and occurrences whose start time has not arrived yet; an already-active replay returns 200 with a fresh caller-specific media connection and does not create a duplicate session.
       tags: [Schedules]
       parameters:
         - $ref: '#/components/parameters/CircleId'
@@ -2827,7 +2834,11 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
-        '409': { $ref: '#/components/responses/Conflict' }
+        '409':
+          description: The occurrence changed, was cancelled or ended, or its start time has not arrived yet (ERR_SESSION_TOO_EARLY)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
         '500': { $ref: '#/components/responses/InternalServerError' }
         '503': { $ref: '#/components/responses/ServiceUnavailable' }

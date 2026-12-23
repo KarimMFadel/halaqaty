@@ -206,7 +206,7 @@ Cross-Cutting: Offline Behavior
 ## T-10 — Start a Live Session
 
 **Actor:** Teacher or Supervisor
-**Entry:** Ad-hoc session card → "Start Session"
+**Entry:** Ad-hoc session card → "Start Session", or a planned session's calendar card → "Start session". A planned session's Start shows from its start minute until its end, and the server refuses an earlier start (Karim, 2026-12-23).
 
 1. Tap **"Start Session"**.
 2. **System:**

@@ -286,7 +286,7 @@ class _CalendarItemCard extends StatelessWidget {
   /// Reloads the month after staff edit or cancel a one-off session.
   final VoidCallback onChanged;
 
-  /// Staff may start this recurring occurrence today.
+  /// Staff may start this recurring occurrence now.
   final bool canStart;
   final bool isStarting;
 
@@ -477,6 +477,9 @@ String _startFailureCopy(CalendarFailure failure, bool rtl) =>
       CalendarFailure.conflict => rtl
           ? 'لا يمكن بدء هذه الجلسة الآن. ربما أُلغيت أو انتهت.'
           : 'This session can no longer be started. It may have been cancelled or ended.',
+      CalendarFailure.tooEarly => rtl
+          ? 'لم يحن موعد هذه الجلسة بعد. ابدأها عند وقتها.'
+          : 'This session has not reached its start time yet. Start it when it is due.',
       CalendarFailure.permission => rtl
           ? 'لا يمكنك بدء جلسات هذه الحلقة.'
           : 'You cannot start sessions in this circle.',

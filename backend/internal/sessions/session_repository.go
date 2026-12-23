@@ -26,6 +26,7 @@ type Repository struct {
 	pool          *pgxpool.Pool
 	attendance    AttendanceLifecycle
 	notifications *notifications.Repository
+	now           func() time.Time
 }
 
 // AttendanceLifecycle runs F-006 persistence inside existing F-005 transactions.
@@ -38,7 +39,13 @@ type AttendanceLifecycle interface {
 
 // NewSessionRepository constructs a live-session repository on a pgx pool.
 func NewSessionRepository(pool *pgxpool.Pool) *Repository {
-	return &Repository{pool: pool}
+	return &Repository{pool: pool, now: time.Now}
+}
+
+// SetClock replaces the clock that decides whether a planned start time has
+// arrived; tests use it.
+func (r *Repository) SetClock(now func() time.Time) {
+	r.now = now
 }
 
 // SetAttendanceLifecycle configures transactional F-006 attendance hooks.
@@ -340,6 +347,10 @@ func (r *Repository) startSessionWithConnectionInTx(ctx context.Context, q queri
 	}
 	if err != nil {
 		return Session{}, MediaConnection{}, fmt.Errorf("start session with connection: lock session: %w", err)
+	}
+	// A planned session starts from its planned minute, never before.
+	if sess.Status == SessionStatusScheduled && sess.ScheduledAt != nil && r.now().Before(*sess.ScheduledAt) {
+		return Session{}, MediaConnection{}, ErrSessionTooEarly
 	}
 	if sess.Status == SessionStatusScheduled && r.attendance != nil {
 		tx, err := attendanceTransaction(q)

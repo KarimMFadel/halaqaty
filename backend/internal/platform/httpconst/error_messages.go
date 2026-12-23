@@ -141,6 +141,7 @@ const (
 	// data, or identifiers appear in these strings.
 	ErrorMessageScheduleNotFound             = "schedule not found"
 	ErrorMessageScheduleOccurrenceNotFound   = "schedule occurrence not found"
+	ErrorMessageSessionTooEarly              = "this session cannot start before its planned start time"
 	ErrorMessageScheduleConflict             = "schedule has changed; refresh and retry with the current version"
 	ErrorMessageScheduleOccurrenceStarted    = "occurrence has already started"
 	ErrorMessageSchedulePlanInvalid          = "schedule plan is invalid"

@@ -239,6 +239,8 @@ func writeCalendarError(w http.ResponseWriter, err error) {
 		phttp.WriteError(w, httpconst.ErrorCodeMediaUnavailable, httpconst.ErrorCodeMediaUnavailable, http.StatusServiceUnavailable)
 	case errors.Is(err, sessions.ErrSessionNotFound):
 		phttp.WriteError(w, httpconst.ErrorCodeNotFound, httpconst.ErrorCodeNotFound, http.StatusNotFound)
+	case errors.Is(err, sessions.ErrSessionTooEarly):
+		phttp.WriteError(w, httpconst.ErrorCodeSessionTooEarly, httpconst.ErrorMessageSessionTooEarly, http.StatusConflict)
 	case errors.Is(err, sessions.ErrSessionNotStartable), errors.Is(err, sessions.ErrSessionAlreadyActive), errors.Is(err, sessions.ErrSessionAlreadyEnded):
 		writeScheduleConflict(w, httpconst.ErrorMessageScheduleConflict)
 	case errors.Is(err, sessions.ErrNotCircleMember), errors.Is(err, sessions.ErrModeratorRoleRequired):

@@ -135,6 +135,9 @@ var (
 	// requested lifecycle transition or join (for example a still scheduled
 	// session).
 	ErrSessionNotStartable = errors.New("session is not in a startable state")
+	// ErrSessionTooEarly means a planned session's start time has not
+	// arrived yet (Karim, 2026-12-23).
+	ErrSessionTooEarly = errors.New("session start time has not arrived")
 	// ErrSessionAlreadyActive means the session has already been started.
 	ErrSessionAlreadyActive = errors.New("session is already active")
 	// ErrSessionAlreadyEnded means the session has already ended; no further

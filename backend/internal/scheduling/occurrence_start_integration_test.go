@@ -359,6 +359,31 @@ func TestOccurrenceStart_DuplicateRecurringStartsConvergeOnOneSession(t *testing
 	}
 }
 
+// A recurring occurrence starts from its planned minute, never before (Karim,
+// 2026-12-23); the refused start leaves nothing behind.
+func TestOccurrenceStart_RefusesAStartBeforeThePlannedTime(t *testing.T) {
+	ctx := context.Background()
+	pool := openRepoTestPool(t, ctx)
+	fx := newOccurrenceStartFixture(t, ctx, pool)
+	gate := newOccurrenceStartGateway()
+	close(gate.release)
+	early := NewOccurrenceStartService(fx.repo, fx.sessionServiceAt(gate, fx.date))
+	if _, _, err := early.StartOccurrence(ctx, occurrenceStartCommand(fx, "start-too-early")); !errors.Is(err, sessions.ErrSessionTooEarly) {
+		t.Fatalf("start before the planned time = %v, want ErrSessionTooEarly", err)
+	}
+	var count int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM sessions WHERE circle_id=$1::uuid`, fx.circle).Scan(&count); err != nil {
+		t.Fatal(err)
+	}
+	if count != 0 || gate.ensureCalls.Load() != 0 {
+		t.Fatalf("early start left %d sessions and %d room calls, want none", count, gate.ensureCalls.Load())
+	}
+	session, _, err := fx.occurrenceStartService(gate).StartOccurrence(ctx, occurrenceStartCommand(fx, "start-on-time"))
+	if err != nil || session.Status != sessions.SessionStatusActive {
+		t.Fatalf("start after the planned time = %+v, %v; want active", session, err)
+	}
+}
+
 // A recurring start holds the circle while membership changes hold users, so it
 // must not wait for their user lock (the other half of a deadlock).
 func TestOccurrenceStart_DoesNotWaitForMembershipUserLocks(t *testing.T) {
@@ -425,8 +450,14 @@ func (f occurrenceStartFixture) occurrenceStartService(gateway *occurrenceStartG
 	return NewOccurrenceStartService(f.repo, f.sessionService(gateway))
 }
 
+// sessionService starts sessions as if every planned 2030 start had arrived.
 func (f occurrenceStartFixture) sessionService(gateway *occurrenceStartGateway) *sessions.Service {
+	return f.sessionServiceAt(gateway, civilDate(2031, 1, 1))
+}
+
+func (f occurrenceStartFixture) sessionServiceAt(gateway *occurrenceStartGateway, now time.Time) *sessions.Service {
 	sessionRepo := sessions.NewSessionRepository(f.pool)
+	sessionRepo.SetClock(func() time.Time { return now })
 	service, err := sessions.NewServiceWithRoomKey(sessionRepo, gateway, rbac.NewRepository(f.pool), []byte("integration-test-room-key"))
 	if err != nil {
 		panic(err)

@@ -18,6 +18,48 @@ Evidence is thin: applications built for circles have few public reviews, and no
 | Some demand for marking mistakes on the text; none found for a shared live page | One feature request, 7 votes | [Quran.com](https://feedback.quran.com/feature-requests/p/highlighting-mistakes-option) |
 | No review asking for certificates was found | Absence in the reviews read | — |
 
+### Circle applications compared with Halaqaty
+
+Read on 2026-12-23 from the vendors' own pages and store pages; no application was tried. "Others" counts eight circle applications: Qurtas, Hifz, Motqin, Mosaed Almohafez, Maarij, Misbah, Halaqat (Trip3apps) and Mofassal. A page that does not mention something is not proof that the application lacks it, so each count is a minimum.
+
+| Feature | Others | Halaqaty |
+|---|---|---|
+| Live audio inside the application | 1 (Motqin); Misbah links to Zoom or Meet | Built |
+| Recitation turns | 1 names it (Qurtas), without explaining | Built |
+| Chat inside the circle | None stated; one has private messages | Built |
+| Attendance | 8 | Built, with excuse requests |
+| New memorisation and revision apart | 6 or more | Built, with near and far revision |
+| Plan or next portion | 7 | Approved, F-021 |
+| Message or view for parents | 8, mostly by WhatsApp | Approved, F-011 |
+| Recording mistakes, as a count or on the text | 7 | Not built; F-009, after the trial. Today the teacher writes a note |
+| PDF | 7; Maarij mentions certificates only | Not approved; later part of F-011 |
+| Points or ranking | 6, plus streaks in Mofassal | Left out on purpose: no ranking |
+| Exams | 4 | A test round only, with no score sheet |
+| Certificates | 4 | F-015, after the trial |
+| Recording without internet | 4 | No |
+| Many circles under one body | 6 or more | F-017, after the trial |
+
+**Signs of use.** Installs come from Google Play. Vendor counts are marketing and were not checked.
+
+| Application | Signs | Lesson |
+|---|---|---|
+| [Mofassal](https://play.google.com/store/apps/details?id=com.mofassal.app&hl=ar) | 100K+ installs, 3.2 stars, 1.5K reviews | Personal plans draw people; an unstable rewrite drove them away |
+| [Qurtas](https://qurtas.abukm.com/) | 5K+ installs; vendor says 631 mosques | Free recording with quick news for parents |
+| [Halaqat, Trip3apps](https://play.google.com/store/apps/details?id=solutions.tripapps.halaqat) | 5K+ installs; vendor says 3,500 circles | Free for a small teacher |
+| [Maarij](https://maarij.sa/ar) | Vendor says 241 complexes | Its [guide](https://maarij.sa/ar/guides/parent-reports) advises parents' reports weekly or every two weeks, because daily ones get ignored. Opinion, no data |
+| [Misbah](https://misbah.pro/) | 500+ installs | Priced per seat |
+| [Motqin](https://www.motqinsystem.com/) | 100+ installs; vendor says 121 circles | Closest to live circles, still small |
+| [Hifz](https://hifzplatform.com/) | Calls itself new | A weekly private link for parents |
+| [Mosaed Almohafez](https://mosaedalmohafez.com/) | Too few ratings | A button to send one student's report |
+| [Maqraa](https://play.google.com/store/apps/details?id=sa.maqraa.student&hl=ar) (remote recitation) | 10K+ installs, 4.9 stars, 282 reviews | One user asked for turn numbers to come back; others report echo and a back button that leaves the room |
+| [Haramain Maqraa](https://play.google.com/store/apps/details?id=com.eqrra.muqra.macca&hl=ar) (remote recitation) | 50K+ installs, 4.0 stars, 314 reviews | Complaints of no sound and slow entry |
+
+**What this suggests.** Halaqaty differs by joining live audio, recitation turns, chat and progress in one place; none of the pages read describes that whole set. Live sound and simple steps matter more than extra features. Recording mistakes is the most common thing Halaqaty lacks, so ask the first teacher about it.
+
+**Useful template.** A [printed follow-up record](https://www.id4arab.com/2026/12/quran-memorization-tracking-record-pdf.html) has, for each session, the date, new memorisation, near revision, far revision, grade, teacher's note and the parent's signature. Its monthly parent report adds pages memorised, attendance days, one positive note and one instruction for home.
+
+**Not checked:** the Syrian ministry's Halakat page did not open. Etqan wa Bayan sells private lessons and is not circle software.
+
 ## Key answer (April 2026)
 
 1. **Not all apps provide live online halaqa (teacher-student) workflows.**  

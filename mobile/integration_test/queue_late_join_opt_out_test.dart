@@ -151,9 +151,12 @@ void main() {
             SessionRoomStatus.connected,
         timeout: const Duration(seconds: 10),
       );
-      await tester.pumpAndSettle();
-
       final studentQueue = studentControllers.queue!;
+      await _waitFor(
+        () => studentQueue.state.queue != null,
+        timeout: const Duration(seconds: 10),
+      );
+      await tester.pumpAndSettle();
       expect(studentQueue.state.queue?.entries, hasLength(1));
       final studentEntry = studentQueue.state.queue!.entries.single;
       expect(studentEntry.studentId, student.userId);
@@ -190,10 +193,10 @@ void main() {
       await tester.tap(find.bySemanticsLabel('الاعتذار عن الدور'));
       await tester.pumpAndSettle();
       await _waitFor(
-        () => find.text('بانتظار موافقة المعلم').evaluate().isNotEmpty,
+        () => find.text('اعتذارك بانتظار موافقة المعلم').evaluate().isNotEmpty,
         timeout: const Duration(seconds: 5),
       );
-      expect(find.text('بانتظار موافقة المعلم'), findsOneWidget);
+      expect(find.text('اعتذارك بانتظار موافقة المعلم'), findsOneWidget);
 
       // The manager (and only the manager) receives queue.opt_out_requested.
       await _waitFor(
@@ -248,7 +251,7 @@ void main() {
       await tester.tap(find.bySemanticsLabel('الاعتذار عن الدور'));
       await tester.pumpAndSettle();
       await _waitFor(
-        () => find.text('بانتظار موافقة المعلم').evaluate().isNotEmpty,
+        () => find.text('اعتذارك بانتظار موافقة المعلم').evaluate().isNotEmpty,
         timeout: const Duration(seconds: 5),
       );
 
@@ -290,7 +293,7 @@ void main() {
         timeout: const Duration(seconds: 5),
       );
       await tester.pumpAndSettle();
-      expect(find.text('تم اعتماد الاعتذار'), findsOneWidget);
+      expect(find.text('قُبل اعتذارك عن الدور'), findsOneWidget);
       expect(studentQueue.state.queue?.entries.single.status, 'opted_out');
 
       // ── Duplicate queue.entry_updated replay is deduplicated ──────────────
@@ -356,7 +359,7 @@ void main() {
         timeout: const Duration(seconds: 5),
       );
       expect(studentQueue.state.queue?.policy.optOut, 'auto_approve');
-      expect(find.text('تم اعتماد الاعتذار'), findsOneWidget);
+      expect(find.text('قُبل اعتذارك عن الدور'), findsOneWidget);
 
       // ── Auto-approve: fresh round, opt-out approved immediately ───────────
       // A new round is prepared and the running one finished, which starts

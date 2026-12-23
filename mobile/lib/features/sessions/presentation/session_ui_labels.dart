@@ -36,20 +36,17 @@ class SessionUiLabels {
   static const notNow = 'ليس الآن';
   static const acknowledge = 'حسنًا';
   static const requestSent = 'تم إرسال الطلب';
-  static const endSession = 'إنهاء الجلسة';
   static const sessionEnded = 'انتهت الجلسة';
   static const actionFailed = 'تعذر تنفيذ الإجراء';
-  static const queueTitle = 'قائمة التلاوة';
+  static const queueTitle = 'ترتيب التلاوة';
   static const queueLoading = 'جارٍ تحميل قائمة التلاوة...';
-  static const queueEmpty = 'لا توجد جولة تلاوة حالية';
-  static const queueReconnecting = 'جارٍ إعادة الاتصال بقائمة التلاوة...';
   static const queueUpdateFailed = 'تعذر تحديث قائمة التلاوة';
   static const queueEnded = 'انتهت جولة التلاوة';
   static const prepareRound = 'إعداد الجولة';
   static const reorderQueue = 'إعادة ترتيب الدور';
   static const moveStudent = 'نقل الطالب';
   static const startRecitation = 'بدء التلاوة';
-  static const queuePolicy = 'سياسة القائمة';
+  static const queuePolicy = 'إعدادات الدور';
   static const confirm = 'تأكيد';
   static const cancel = 'إلغاء';
   static const roundType = 'نوع الجولة';
@@ -65,7 +62,7 @@ class SessionUiLabels {
   static const roundTypeTest = 'اختبار';
   static const reciting = 'يتلو الآن';
   static const waiting = 'بانتظار الدور';
-  static const selected = 'تم اختيار الدور';
+  static const selected = 'جاء الدور';
   static const completed = 'تمت التلاوة';
   static const skipped = 'تم التخطي';
   static const optedOut = 'معتذر';
@@ -79,11 +76,10 @@ class SessionUiLabels {
   static String optOutKeepNamed(String name, bool rtl) =>
       rtl ? 'إبقاء دور $name' : "Keep $name's turn";
   static const optOutRequesting = 'جارٍ إرسال الاعتذار...';
-  static const optOutPending = 'بانتظار موافقة المعلم';
+  static const optOutPending = 'اعتذارك بانتظار موافقة المعلم';
   static const optOutDeclined = 'يبقى دورك محفوظًا لك';
-  static const optOutApproved = 'تم اعتماد الاعتذار';
   static const optOutAutoApproved = 'تم اعتماد الاعتذار تلقائيًا';
-  static const queueEmptyGuidance = 'سيظهر دورك عندما يُعدّ المعلم جولة';
+  static const queueEmptyGuidance = 'سيظهر دورك هنا عندما يجهّز المعلم الجولة.';
 
   /// How many waiting turns come before the student's own.
   static String studentsBefore(int count, bool rtl) {
@@ -96,32 +92,44 @@ class SessionUiLabels {
     }
     return switch (count) {
       0 => 'أنت التالي',
-      1 => 'أمامك طالب واحد',
-      2 => 'أمامك طالبان',
-      <= 10 => 'أمامك $count طلاب',
-      _ => 'أمامك $count طالبًا',
+      1 => 'قبلك طالب واحد',
+      2 => 'قبلك طالبان',
+      <= 10 => 'قبلك $count طلاب',
+      _ => 'قبلك $count طالبًا',
     };
   }
 
   static String yourTurnNow(bool rtl) => rtl
       ? 'جاء دورك. افتح الميكروفون عندما تكون جاهزًا.'
       : "It's your turn. Open your microphone when you are ready.";
+  static String getReady(bool rtl) =>
+      rtl ? 'استعد، جاء دورك' : 'Get ready, it is your turn';
+  static String turnOnBelow(bool rtl) => rtl
+      ? 'افتح الميكروفون من أسفل الشاشة.'
+      : 'Turn on your microphone at the bottom.';
+  static String beginReciting(bool rtl) => rtl
+      ? 'ميكروفونك مفتوح. ابدأ التلاوة.'
+      : 'Your microphone is on. You can begin.';
+  static String keepListening(bool rtl) =>
+      rtl ? 'يمكنك متابعة الاستماع.' : 'You can keep listening.';
+  static String inTheCircle(bool rtl) =>
+      rtl ? 'أنت في الحلقة الآن' : 'You are in the circle';
   static String youAreReciting(bool rtl) =>
-      rtl ? 'أنت تتلو الآن' : 'You are reciting now';
+      rtl ? 'دورك الآن' : 'It is your turn now';
   static String yourTurnDone(bool rtl) =>
-      rtl ? 'انتهى دورك' : 'Your turn is done';
+      rtl ? 'تمت تلاوتك' : 'Your recitation is finished';
   static String yourTurnSkipped(bool rtl) =>
       rtl ? 'تم تخطي دورك' : 'Your turn was skipped';
   static String teacherFinishedRound(bool rtl) =>
       rtl ? 'أنهى المعلم هذه الجولة' : 'The teacher finished this round';
   static String youOptedOut(bool rtl) =>
-      rtl ? 'اعتذرت عن هذا الدور' : 'You opted out of this turn';
+      rtl ? 'قُبل اعتذارك عن الدور' : 'Your skip request was accepted';
   static String notInRound(bool rtl) =>
       rtl ? 'لست ضمن هذه الجولة' : 'You are not in this round';
   static String recitingNow(String name, bool rtl) =>
       rtl ? 'يتلو الآن: $name' : 'Reciting now: $name';
   static String upNow(String name, bool rtl) =>
-      rtl ? 'عليه الدور الآن: $name' : 'Up now: $name';
+      rtl ? 'جاء الدور: $name' : 'Up now: $name';
   static const retryUnavailable =
       'إعادة المحاولة غير متاحة. يمكنك مغادرة الجلسة.';
   static const noParticipants = 'لا يوجد مشاركون حاضرون بعد';
@@ -136,8 +144,23 @@ class SessionUiLabels {
 
   /// Said for as long as the microphone is open, wherever the person looks
   /// in the room (F-020 US4.1).
-  static String everyoneHears(bool rtl) =>
-      rtl ? 'الجميع يسمعونك' : 'Everyone hears you';
+  static String everyoneHears(bool rtl) => rtl
+      ? 'ميكروفونك مفتوح، والجميع يسمعك'
+      : 'Your microphone is on. Everyone hears you';
+
+  /// The same at large text, where the full words would fill the room; the
+  /// button above it already says that the microphone is on.
+  static String everyoneHearsShort(bool rtl) =>
+      rtl ? 'الجميع يسمعك' : 'Everyone hears you';
+
+  /// The same while the connection is lost, when nobody may hear.
+  static String microphoneIsOn(bool rtl) =>
+      rtl ? 'ميكروفونك مفتوح' : 'Your microphone is on';
+
+  /// The bar's short name for [microphoneAction], which is spoken in full.
+  static String microphoneShort({required bool isOn, required bool rtl}) => rtl
+      ? microphoneAction(isOn: isOn, rtl: true)
+      : (isOn ? 'Turn off mic' : 'Turn on mic');
 
   static String microphoneNotice(MicrophoneNotice notice, bool rtl) =>
       switch (notice) {
@@ -188,6 +211,44 @@ class SessionUiLabels {
       rtl ? 'المشاركون ($present)' : 'People ($present)';
   static String more(bool rtl) => rtl ? 'المزيد' : 'More';
   static String newMessages(bool rtl) => rtl ? 'رسائل جديدة' : 'New messages';
+  static String skipRequests(int count, bool rtl,
+      {required bool grading, required bool inOrder}) {
+    final requests = rtl
+        ? switch (count) {
+            1 => 'طلب اعتذار واحد',
+            2 => 'طلبا اعتذار',
+            _ =>
+              '$count ${arabicCounted(count, few: 'طلبات', many: 'طلبًا', other: 'طلب')} اعتذار',
+          }
+        : (count == 1 ? '1 skip request' : '$count skip requests');
+    final where = grading
+        ? (rtl ? 'بعد حفظ التقييم' : 'after you save the grade')
+        : inOrder
+            ? (rtl ? 'الرد بجوار الاسم' : 'answer beside the name')
+            : (rtl
+                ? 'الرد في ترتيب التلاوة'
+                : 'answer in the recitation order');
+    return '$requests: $where';
+  }
+
+  static String noRoundYet(bool rtl) =>
+      rtl ? 'لم تبدأ جولة بعد' : 'No round yet';
+  static String welcome(bool rtl) => rtl ? 'أهلًا بك' : 'Welcome';
+  static String roundFinished(bool rtl) =>
+      rtl ? 'انتهت الجولة' : 'Round finished';
+  static String countOf(int done, int all, bool rtl) =>
+      rtl ? '$done من $all' : '$done of $all';
+  static String next(bool rtl) => rtl ? 'التالي' : 'Next';
+  static String roundNumber(int number, bool rtl) =>
+      rtl ? 'الجولة $number' : 'Round $number';
+  static String ready(bool rtl) => rtl ? 'جاهزة' : 'Ready';
+  static String waitingForStudents(bool rtl) =>
+      rtl ? 'بانتظار الطلاب' : 'Waiting for students';
+  static String moreSeats(int count, bool rtl) =>
+      rtl ? '+$count آخرون' : '+$count more';
+  static String you(bool rtl) => rtl ? 'أنت' : 'You';
+  static String continuesWith(String name, bool rtl) =>
+      rtl ? 'تستمر الحلقة مع $name' : 'The circle continues with $name';
   static String handsRaised(int count, bool rtl) => rtl
       ? (count == 1 ? 'يد مرفوعة واحدة' : 'الأيدي المرفوعة: $count')
       : (count == 1 ? '1 hand raised' : '$count hands raised');
@@ -310,7 +371,7 @@ class SessionUiLabels {
   static String entryStatus(String value, bool rtl) => switch (value) {
         'reciting' => rtl ? reciting : 'Reciting',
         'waiting' => rtl ? waiting : 'Waiting',
-        'selected' => rtl ? selected : 'Selected',
+        'selected' => rtl ? selected : 'Up now',
         'completed' => rtl ? completed : 'Completed',
         'skipped' => rtl ? skipped : 'Skipped',
         'opted_out' => rtl ? optedOut : 'Opted out',

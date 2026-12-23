@@ -37,11 +37,12 @@ void main() {
       onCorrect: (grade, note, clear) {},
     ));
 
-    expect(find.bySemanticsLabel('تقييم التلاوة'), findsOneWidget);
+    expect(find.bySemanticsLabel('تقييم التلاوة: Maryam'), findsOneWidget);
     expect(find.bySemanticsLabel('ممتاز'), findsOneWidget);
-    expect(find.bySemanticsLabel('ملاحظات المعلم'), findsOneWidget);
+    expect(find.bySemanticsLabel('ملاحظة للطالب (اختياري)'), findsOneWidget);
     await tester.tap(find.bySemanticsLabel('جيد'));
-    await tester.enterText(find.bySemanticsLabel('ملاحظات المعلم'), 'أحسنت');
+    await tester.enterText(
+        find.bySemanticsLabel('ملاحظة للطالب (اختياري)'), 'أحسنت');
     await tester.tap(find.bySemanticsLabel('حفظ التقييم'));
 
     expect(calls, ['good:أحسنت']);
@@ -159,7 +160,8 @@ void main() {
     ));
 
     await tester.enterText(
-        find.bySemanticsLabel('Teacher notes'), 'Needs another listen');
+        find.bySemanticsLabel('Note for the student (optional)'),
+        'Needs another listen');
     await tester.pump();
     await tester.tap(find.bySemanticsLabel('Save correction'));
 
@@ -176,7 +178,8 @@ void main() {
       onCorrect: (grade, note, clear) => corrections.add('$grade:$note:$clear'),
     ));
 
-    await tester.enterText(find.bySemanticsLabel('Teacher notes'), '');
+    await tester.enterText(
+        find.bySemanticsLabel('Note for the student (optional)'), '');
     await tester.pump();
     await tester.tap(find.bySemanticsLabel('Save correction'));
 
@@ -223,7 +226,8 @@ void main() {
       onCorrect: (_, __, ___) {},
     ));
 
-    await tester.enterText(find.bySemanticsLabel('ملاحظات المعلم'), 'م' * 501);
+    await tester.enterText(
+        find.bySemanticsLabel('ملاحظة للطالب (اختياري)'), 'م' * 501);
     await tester.pump();
 
     final notes =

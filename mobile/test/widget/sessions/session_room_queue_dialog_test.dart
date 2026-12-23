@@ -178,7 +178,8 @@ void main() {
     await tester.tap(find.text('Finish recitation'));
     await tester.pumpAndSettle();
     await tester.enterText(
-        find.widgetWithText(TextField, 'Teacher notes'), 'Stopped at verse 5');
+        find.widgetWithText(TextField, 'Note for the student (optional)'),
+        'Stopped at verse 5');
 
     await tester.tap(find.byKey(const Key('sessionRoomPeople')));
     await tester.pumpAndSettle();
@@ -204,11 +205,11 @@ void main() {
 
     await fixture.realtime.drop(offline: true);
     await tester.pump();
-    expect(find.text('Reconnecting to queue...'), findsOneWidget);
+    expect(find.text('Reconnecting...'), findsOneWidget);
     expect(canAct(), isFalse);
 
     await outlastRealtimeRetries(tester);
-    expect(find.text('Unable to update queue'), findsOneWidget);
+    expect(find.text('Connection was interrupted'), findsOneWidget);
     expect(canAct(), isFalse);
 
     fixture.realtime.offline = false;
@@ -222,7 +223,7 @@ void main() {
     final fixture = await _pumpManagerRoom(tester);
     addTearDown(fixture.queue.dispose);
 
-    await _manage(tester, 'Queue policy');
+    await _manage(tester, 'Queue settings');
     expect(find.byType(AlertDialog), findsOneWidget);
     expect(find.text('Present at activation'), findsWidgets);
     expect(find.text('Approval required'), findsWidgets);
@@ -240,7 +241,7 @@ void main() {
     final fixture = await _pumpManagerRoom(tester);
     addTearDown(fixture.queue.dispose);
 
-    await _manage(tester, 'Queue policy');
+    await _manage(tester, 'Queue settings');
     final approvedValues = <String, List<String>>{
       'Population': ['present_at_activation', 'all_active_students'],
       'Finalization': ['mark_unfinished_skipped', 'preserve_last_state'],
@@ -329,7 +330,7 @@ void main() {
   for (final (direction, openLabel, choiceLabel) in [
     (
       TextDirection.ltr,
-      'Queue policy',
+      'Queue settings',
       'Teachers, supervisors and the graded student'
     ),
     (
@@ -373,7 +374,7 @@ void main() {
     );
     addTearDown(fixture.queue.dispose);
 
-    await _manage(tester, 'Queue policy');
+    await _manage(tester, 'Queue settings');
     expect(tester.takeException(), isNull);
     expect(find.text('Choose'), findsOneWidget);
 
@@ -411,7 +412,7 @@ void main() {
     final fixture = await _pumpManagerRoom(tester);
     addTearDown(fixture.queue.dispose);
 
-    await _manage(tester, 'Queue policy');
+    await _manage(tester, 'Queue settings');
     await tester.tap(find.byKey(const Key('queuePolicyOptOut')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Auto approve').last);
@@ -442,7 +443,7 @@ void main() {
     addTearDown(fixture.queue.dispose);
     fixture.api.rejectPolicy = true;
 
-    await _manage(tester, 'Queue policy');
+    await _manage(tester, 'Queue settings');
     await tester.tap(find.byKey(const Key('queuePolicyOptOut')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Auto approve').last);
@@ -459,7 +460,7 @@ void main() {
     final fixture = await _pumpManagerRoom(tester, prepared: true);
     addTearDown(fixture.queue.dispose);
 
-    expect(find.text('No recitation round'), findsNothing);
+    expect(find.text('No round yet'), findsNothing);
 
     await _manage(tester, 'Change the order of round 1');
     expect(find.byType(AlertDialog), findsOneWidget);
@@ -592,7 +593,6 @@ void main() {
     final semantics = tester.ensureSemantics();
     final fixture = await _pumpManagerRoom(tester);
     addTearDown(fixture.queue.dispose);
-    expect(find.bySemanticsLabel('End session'), findsOneWidget);
 
     fixture.realtime.emit(QueueStateEvent(
       sessionId: _sessionId,
@@ -637,13 +637,62 @@ void main() {
     // A finished round offers the next one...
     expect(find.widgetWithText(FilledButton, 'Prepare a new round'),
         findsOneWidget);
-    // ...and the manager can still end the session.
-    final endSession = find.widgetWithText(FilledButton, 'End session');
-    expect(tester.widget<FilledButton>(endSession).onPressed, isNotNull);
     await tester.tap(find.byKey(const Key('queueManageRound')));
     await tester.pumpAndSettle();
-    expect(find.text('Queue policy'), findsNothing);
+    expect(find.text('Queue settings'), findsNothing);
+    await tester.tapAt(Offset.zero);
+    await tester.pumpAndSettle();
+    // ...and the manager can still leave, or end the session.
+    await tester.tap(find.byKey(const Key('sessionRoomLeave')));
+    await tester.pumpAndSettle();
+    expect(find.text('End for everyone'), findsOneWidget);
     semantics.dispose();
+  });
+
+  testWidgets(
+      "the teacher's button stays above the bar while the order scrolls",
+      (tester) async {
+    final fixture =
+        await _pumpManagerRoom(tester, surfaceSize: const Size(400, 800));
+    addTearDown(fixture.queue.dispose);
+    await tester.pumpAndSettle();
+    final dock = find.byKey(const Key('roomDock'));
+    final before = tester.getRect(dock);
+    expect(before.bottom,
+        tester.getRect(find.byKey(const Key('sessionRoomBar'))).top);
+    expect(
+        find.descendant(
+            of: dock, matching: find.byKey(const Key('queueNextStep'))),
+        findsOneWidget);
+
+    await tester.drag(find.byKey(const Key('roomStage')), const Offset(0, -80));
+    await tester.pumpAndSettle();
+    expect(tester.getRect(dock), before);
+  });
+
+  testWidgets('skip requests are counted in every view, with where to answer',
+      (tester) async {
+    final fixture = await _pumpManagerRoom(tester, gradingRequired: true);
+    addTearDown(fixture.queue.dispose);
+    const count = Key('queuePendingRequests');
+    expect(find.byKey(count), findsNothing);
+
+    fixture.api.skipRequested = true;
+    await fixture.queue.connect(_sessionId);
+    await tester.pumpAndSettle();
+    expect(find.text('1 skip request: answer beside the name'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('sessionRoomPeople')));
+    await tester.pumpAndSettle();
+    expect(find.text('1 skip request: answer in the recitation order'),
+        findsOneWidget);
+    await tester.tap(find.byKey(const Key('sessionRoomPeople')));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Finish recitation'));
+    await tester.pumpAndSettle();
+    expect(
+        find.text('1 skip request: after you save the grade'), findsOneWidget);
   });
 
   testWidgets('manager queue room scrolls at a short viewport without overflow',
@@ -654,7 +703,7 @@ void main() {
     );
     addTearDown(fixture.queue.dispose);
 
-    expect(find.text('Recitation queue'), findsOneWidget);
+    expect(find.text('Recitation order'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -916,6 +965,8 @@ void main() {
   group('an open menu', () {
     for (final size in const [Size(320, 568), Size(568, 320)]) {
       testWidgets('finds a Surah over the keyboard at $size', (tester) async {
+        // The app's own fonts; the size is set below.
+        await useSmallPhone(tester);
         final fixture = await _pumpManagerRoom(tester,
             surfaceSize: size,
             textScale: 2,
@@ -1074,7 +1125,8 @@ void main() {
 
     testWidgets('finishing the round sends no range', (tester) async {
       final fixture = await openCompletion(tester);
-      expect(inDialog(visibleText('النبأ 1 – الناس 6')), findsOneWidget);
+      expect(
+          inDialog(visibleText('المقروء: النبأ 1 – الناس 6')), findsOneWidget);
       await save(tester);
 
       expect(fixture.api.completions, [(recited: null, notes: null)]);
@@ -1134,7 +1186,7 @@ void main() {
     testWidgets('Back leaves grading while the keyboard closes',
         (tester) async {
       final fixture = await openCompletion(tester);
-      tester.view.viewInsets = const FakeViewPadding(bottom: 900);
+      tester.view.viewInsets = const FakeViewPadding(bottom: 300);
       addTearDown(tester.view.resetViewInsets);
       await tester.pump();
       await tester.tap(inDialog(find.text('رجوع')));
@@ -1179,6 +1231,7 @@ void main() {
             server: FakeProgressServer());
         addTearDown(fixture.queue.dispose);
         await fixture.room.openMicrophone();
+        await tester.pumpAndSettle();
         await tapReachable(
             tester, find.text(rtl ? 'إنهاء التلاوة' : 'Finish recitation'));
 
@@ -1222,6 +1275,8 @@ void main() {
       testWidgets(
           'it stays in reach over the keyboard at $size (${direction.name})',
           (tester) async {
+        // The app's own fonts; the size is set below.
+        await useSmallPhone(tester);
         final rtl = direction == TextDirection.rtl;
         final fixture = await _pumpManagerRoom(tester,
             direction: direction,
@@ -1313,8 +1368,9 @@ Future<_ManagerRoomFixture> _pumpManagerRoom(
   double textScale = 1,
   FakeProgressServer? server,
 }) async {
-  await tester.binding.setSurfaceSize(surfaceSize);
-  addTearDown(() => tester.binding.setSurfaceSize(null));
+  tester.view.physicalSize = surfaceSize;
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
   final realtime = _EmptyRealtimeClient();
   final api = _DialogQueueApi(prepared: prepared)
     ..longRound = longRound
@@ -1387,6 +1443,9 @@ class _DialogQueueApi extends QueueApiClient {
   bool longRound = false;
   bool completed = false;
   bool gradingRequired = false;
+
+  /// The waiting student asked to skip their turn.
+  bool skipRequested = false;
 
   /// When set, a prepared round waits behind the current one.
   int? waitingRoundNumber;
@@ -1574,12 +1633,14 @@ class _DialogQueueApi extends QueueApiClient {
                   if (completed) 'grade': 'good',
                   'version': 1,
                 },
-                const {
+                {
                   'id': 'waiting-entry',
                   'student_id': 'student-2',
                   'student_name': 'Waiting student',
                   'position': 2,
                   'status': 'waiting',
+                  if (skipRequested)
+                    'opt_out_request': {'id': 'request-1', 'status': 'pending'},
                   'version': 1,
                 },
                 const {

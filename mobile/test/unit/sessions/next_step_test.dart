@@ -101,7 +101,6 @@ void main() {
     final step = teacherNextStep(_queue(const [], nextPreparedNumber: 2),
         currentUserId: teacher);
     expect(step.main, isNull);
-    expect(step.waitingForStudents, isTrue);
   });
 
   test('a round that has not started yet offers no turn action', () {

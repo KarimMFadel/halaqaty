@@ -5,7 +5,6 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:halaqaty_mobile/core/design/halaqaty_components.dart';
 import 'package:halaqaty_mobile/features/sessions/application/media_session.dart';
 import 'package:halaqaty_mobile/features/sessions/application/session_room_controller.dart';
 import 'package:halaqaty_mobile/features/sessions/data/realtime_session_client.dart';
@@ -84,14 +83,19 @@ void main() {
         reason: 'an ended session offers no way in');
   });
 
-  testWidgets('the connecting wait uses branded loading, not a bare spinner',
+  testWidgets('the connecting wait shows a named progress circle',
       (tester) async {
     await tester.pumpWidget(_app(WidgetSessionApi(),
         canStart: false, direction: TextDirection.rtl));
     await tester.tap(find.text('انضمام'));
     await tester.pump();
 
-    expect(find.byType(HalaqatyLoading), findsOneWidget);
+    expect(
+        tester
+            .widget<CircularProgressIndicator>(
+                find.byType(CircularProgressIndicator))
+            .semanticsLabel,
+        'جارٍ التحميل');
     await tester.pumpAndSettle();
   });
 

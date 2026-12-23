@@ -5,6 +5,7 @@ import 'package:halaqaty_mobile/features/sessions/application/session_room_contr
 import 'package:halaqaty_mobile/features/sessions/data/queue_api_client.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/microphone_control.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/queue/queue_student_panel.dart';
+import 'package:halaqaty_mobile/features/sessions/presentation/room/room_stage.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/room/student_turn.dart';
 
 import '../../../helpers/small_phone.dart';
@@ -15,7 +16,7 @@ void main() {
   group('the student reads their turn', () {
     for (final (direction, before, next) in [
       (TextDirection.ltr, '2 students before you', 'You are next'),
-      (TextDirection.rtl, 'أمامك طالبان', 'أنت التالي'),
+      (TextDirection.rtl, 'قبلك طالبان', 'أنت التالي'),
     ]) {
       testWidgets('how many are before them (${direction.name})',
           (tester) async {
@@ -40,9 +41,10 @@ void main() {
       await tester.pumpWidget(_panel(
           TextDirection.ltr, [_entry('mine', 1, 'waiting', mine: true)],
           selected: 'mine'));
-      expect(find.textContaining('your turn'), findsOneWidget);
-      expect(find.widgetWithText(OutlinedButton, 'Opt out of turn'),
-          findsOneWidget);
+      expect(find.text('Get ready, it is your turn'), findsOneWidget);
+      expect(
+          find.text('Turn on your microphone at the bottom.'), findsOneWidget);
+      expect(find.widgetWithText(TextButton, 'Skip my turn'), findsOneWidget);
     });
 
     testWidgets('a new turn is announced once', (tester) async {
@@ -61,17 +63,47 @@ void main() {
       ]);
     });
 
+    testWidgets('while disconnected nobody is told to speak', (tester) async {
+      for (final on in [true, false]) {
+        await tester.pumpWidget(_panel(
+            TextDirection.ltr, [_entry('mine', 1, 'waiting', mine: true)],
+            selected: 'mine',
+            isMicrophoneOn: on,
+            status: QueueStudentPanelStatus.reconnecting));
+        expect(find.text('Get ready, it is your turn'), findsOneWidget);
+        expect(find.textContaining('mic'), findsNothing);
+      }
+    });
+
+    testWidgets('a queue that did not load is not called an empty one',
+        (tester) async {
+      await tester.pumpWidget(_panel(TextDirection.ltr, null,
+          status: QueueStudentPanelStatus.recoverableError));
+      expect(find.text('No round yet'), findsNothing);
+      await tester.pumpWidget(_panel(TextDirection.ltr, null,
+          status: QueueStudentPanelStatus.empty));
+      expect(find.text('No round yet'), findsOneWidget);
+    });
+
+    testWidgets('an open microphone changes what to do next', (tester) async {
+      await tester.pumpWidget(_panel(
+          TextDirection.ltr, [_entry('mine', 1, 'waiting', mine: true)],
+          selected: 'mine', isMicrophoneOn: true));
+      expect(
+          find.text('Your microphone is on. You can begin.'), findsOneWidget);
+    });
+
     testWidgets('reciting: the skip action is gone', (tester) async {
       await tester.pumpWidget(_panel(
           TextDirection.ltr, [_entry('mine', 1, 'reciting', mine: true)]));
-      expect(find.text('You are reciting now'), findsOneWidget);
-      expect(find.byType(OutlinedButton), findsNothing);
+      expect(find.text('It is your turn now'), findsOneWidget);
+      expect(find.byType(TextButton), findsNothing);
     });
 
     // F-020 contracts/queue-changes.md: a declined student may ask again
     // while waiting.
     for (final (direction, note, action) in [
-      (TextDirection.ltr, 'Your turn stays saved for you', 'Opt out of turn'),
+      (TextDirection.ltr, 'Your turn stays saved for you', 'Skip my turn'),
       (TextDirection.rtl, 'يبقى دورك محفوظًا لك', 'الاعتذار عن الدور'),
     ]) {
       testWidgets('declined while waiting: may ask again (${direction.name})',
@@ -84,9 +116,9 @@ void main() {
             ],
             optOut: StudentOptOutStatus.declined));
         expect(find.text(note), findsOneWidget);
-        final ask = find.widgetWithText(OutlinedButton, action);
+        final ask = find.widgetWithText(TextButton, action);
         expect(ask, findsOneWidget);
-        expect(tester.widget<OutlinedButton>(ask).onPressed, isNotNull);
+        expect(tester.widget<TextButton>(ask).onPressed, isNotNull);
         expect(tester.getSize(ask).height, greaterThanOrEqualTo(48));
       });
     }
@@ -97,7 +129,7 @@ void main() {
           TextDirection.ltr, [_entry('mine', 1, 'reciting', mine: true)],
           optOut: StudentOptOutStatus.declined));
       expect(find.text('Your turn stays saved for you'), findsOneWidget);
-      expect(find.byType(OutlinedButton), findsNothing);
+      expect(find.byType(TextButton), findsNothing);
     });
 
     testWidgets('an early finish is not reported as a skip', (tester) async {
@@ -113,7 +145,8 @@ void main() {
       await tester.pumpWidget(_panel(TextDirection.ltr, null,
           status: QueueStudentPanelStatus.empty));
       expect(
-          find.text('Your turn will appear when the teacher prepares a round'),
+          find.text(
+              'Your turn appears here when the teacher prepares the round.'),
           findsOneWidget);
     });
   });
@@ -125,11 +158,11 @@ void main() {
         _entry('a', 1, 'reciting'),
         _entry('mine', 2, 'waiting', mine: true),
       ]));
-      expect(find.byKey(studentCircleKey), findsOneWidget);
+      expect(find.byKey(roomCircleKey), findsOneWidget);
       expect(
           find.descendant(
               of: find.byType(ExcludeSemantics),
-              matching: find.byKey(studentCircleKey)),
+              matching: find.byKey(roomCircleKey)),
           findsOneWidget);
       semantics.dispose();
     });
@@ -142,11 +175,7 @@ void main() {
               ? _entry('mine', i, 'waiting', mine: true)
               : _entry('s$i', i, 'waiting'),
       ]));
-      final seats = studentCircleSeats([for (var i = 1; i <= 30; i++) i], 20);
-      expect(seats.shown.length, 12);
-      expect(seats.shown, contains(20));
-      expect(seats.hidden, 18);
-      expect(find.text('+18'), findsOneWidget);
+      expect(find.text('+18 more'), findsOneWidget);
     });
 
     testWidgets('gives way to one sentence at large text', (tester) async {
@@ -158,7 +187,7 @@ void main() {
             _entry('mine', 2, 'waiting', mine: true),
           ],
           builder: largeText(TextDirection.ltr)));
-      expect(find.byKey(studentCircleKey), findsNothing);
+      expect(find.byKey(roomCircleKey), findsNothing);
       expect(find.text('You are next'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
@@ -195,7 +224,7 @@ void main() {
       expect(opened, 1);
     });
 
-    test('only for a student whose waiting turn is chosen', () {
+    test('only for a student who is chosen or reciting', () {
       QueueState queue(String status) =>
           _queue([_entry('mine', 1, status, mine: true)],
               selected: status == 'waiting' ? 'mine' : null);
@@ -204,6 +233,8 @@ void main() {
       expect(highlightMicrophone(queue('waiting'), _me, isModerator: true),
           isFalse);
       expect(highlightMicrophone(queue('reciting'), _me, isModerator: false),
+          isTrue);
+      expect(highlightMicrophone(queue('completed'), _me, isModerator: false),
           isFalse);
     });
   });
@@ -216,6 +247,7 @@ Widget _panel(
   String lifecycle = 'active',
   StudentOptOutStatus optOut = StudentOptOutStatus.notRequested,
   QueueStudentPanelStatus status = QueueStudentPanelStatus.ready,
+  bool isMicrophoneOn = false,
   TransitionBuilder? builder,
 }) {
   final theme = builder == null ? null : halaqatyLightTheme();
@@ -232,12 +264,13 @@ Widget _panel(
     home: Directionality(
       textDirection: direction,
       child: Scaffold(
-        body: SingleChildScrollView(
+        body: SizedBox.expand(
           child: QueueStudentPanel(
             queue: queue,
             myEntry: mine,
             status: status,
             optOutStatus: optOut,
+            isMicrophoneOn: isMicrophoneOn,
             onRequestOptOut: () {},
           ),
         ),

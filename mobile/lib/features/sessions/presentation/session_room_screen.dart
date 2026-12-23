@@ -4,16 +4,17 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:halaqaty_mobile/core/deleted_user.dart';
 import 'package:halaqaty_mobile/core/quran/recitation_range.dart';
-import 'package:halaqaty_mobile/core/design/halaqaty_components.dart';
 import 'package:halaqaty_mobile/features/attendance/presentation/attendance_screen.dart';
 import 'package:halaqaty_mobile/features/notifications/application/notification_permission_controller.dart';
 import 'package:halaqaty_mobile/features/sessions/application/queue_controller.dart';
 import 'package:halaqaty_mobile/features/sessions/application/session_room_controller.dart';
 import 'package:halaqaty_mobile/features/sessions/data/queue_api_client.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/floating_menu_field.dart';
-import 'package:halaqaty_mobile/features/sessions/presentation/room/leave_questions.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/room/room_layout.dart';
+import 'package:halaqaty_mobile/features/sessions/presentation/room/room_notices.dart';
+import 'package:halaqaty_mobile/features/sessions/presentation/room/room_stage.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/room/room_views.dart';
+import 'package:halaqaty_mobile/features/sessions/presentation/room/turn_layout.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/queue/queue_manager_panel.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/queue/queue_student_panel.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/queue/queue_grading_panel.dart';
@@ -84,8 +85,6 @@ class SessionRoomScreen extends ConsumerWidget {
     );
     final displayState =
         isEnded ? state.copyWith(status: SessionRoomStatus.ended) : state;
-    final queueState = state.queueState;
-    final showRoomControls = _showRoomControls(state);
     final rtl = Directionality.of(context) == TextDirection.rtl;
     final circleId = state.connection?.session.circleId;
     final isOutside = displayState.status == SessionRoomStatus.ended ||
@@ -120,7 +119,7 @@ class SessionRoomScreen extends ConsumerWidget {
         chatAvailable:
             state.status == SessionRoomStatus.connected && !state.isDeparting,
       ),
-      // Under the body only, so a request to speak sits above the bar.
+      // In the body only, so a request to speak never covers the bar.
       body: SpeakRequestHost(
           sessionId: sessionId,
           child: LayoutBuilder(
@@ -131,250 +130,154 @@ class SessionRoomScreen extends ConsumerWidget {
                         _StatusAnnouncement(
                             label: rtl
                                 ? SessionUiLabels.connected
-                                : 'Connected. You can listen now.',
-                            isVisible: false)
-                      else
-                        // At most half the body, scrolling, so at large text the
-                        // room's views keep a share of a short screen.
-                        ConstrainedBox(
-                          constraints:
-                              BoxConstraints(maxHeight: body.maxHeight / 2),
-                          child: SingleChildScrollView(
-                            padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-                            child: _RoomStatusSection(
-                                state: state,
-                                rtl: rtl,
-                                onRetry: controller.retry),
-                          ),
-                        ),
-                      // Action failures never render raw errors; the room stays connected.
-                      if (state.actionErrorMessage != null)
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-                          child: _StatusAnnouncement(
-                              label: rtl
-                                  ? SessionUiLabels.actionFailed
-                                  : 'Action failed',
-                              style: Theme.of(context)
-                                  .textTheme
-                                  .bodyMedium
-                                  ?.copyWith(
-                                      color:
-                                          Theme.of(context).colorScheme.error)),
-                        ),
+                                : 'Connected. You can listen now.'),
+                      // At most half the body, scrolling, so at large text the
+                      // room's views keep a share of a short screen.
+                      ConstrainedBox(
+                        constraints:
+                            BoxConstraints(maxHeight: body.maxHeight / 2),
+                        child: RoomNotices(sessionId: sessionId),
+                      ),
                       Expanded(
                           child: _RoomViews(
                         sessionId: sessionId,
                         circleId: circleId,
-                        turn: SingleChildScrollView(
-                          padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              if (state.isModerator && queueState != null) ...[
-                                const SizedBox(height: 8),
-                                _RoomCard(
-                                    child: QueueManagerPanel(
-                                  queue: queueState.queue,
-                                  status: _queuePanelStatus(state),
-                                  currentUserId: state.currentUserId,
-                                  gradingEntryId: queueState.gradingEntryId,
-                                  onPrepare: () => _showRoundDetailsDialog(
-                                    context,
-                                    sessionId: sessionId,
-                                    rtl: rtl,
-                                    title: rtl
-                                        ? SessionUiLabels.prepareRound
-                                        : 'Prepare round',
-                                    onConfirm: controller.prepareQueueRound,
-                                  ),
-                                  onReorder: (target) =>
-                                      _showQueueReorderDialog(
-                                    context,
-                                    sessionId: sessionId,
-                                    rtl: rtl,
-                                    preorder: target.preorder,
-                                    onConfirm: (order) =>
-                                        controller.reorderQueue(
-                                      order,
-                                      expectedVersion: target.version,
-                                      roundId: target.roundId,
-                                    ),
-                                  ),
-                                  onMove: () => _showMoveEntryDialog(
-                                    context,
-                                    sessionId: sessionId,
-                                    rtl: rtl,
-                                    entries: queueState.queue?.entries ??
-                                        const <QueueEntry>[],
-                                    onConfirm: controller.moveQueueEntry,
-                                  ),
-                                  onAdvance: controller.advanceQueue,
-                                  onStart: controller.startSelectedQueueEntry,
-                                  onSkip: controller.skipSelectedQueueEntry,
-                                  onBeginGrading: controller.beginQueueGrading,
-                                  onCancelGrading:
-                                      controller.cancelQueueGrading,
-                                  onCompleteWithoutGrade: (entryId) =>
-                                      controller.completeQueueEntry(
-                                          entryId: entryId),
-                                  onSaveGrade:
-                                      (entryId, grade, notes, recitedRange) =>
-                                          controller.completeQueueEntry(
-                                    entryId: entryId,
-                                    grade: grade,
-                                    notes: notes,
-                                    recitedRange: recitedRange,
-                                  ),
-                                  onFinishRound: controller.finishQueueRound,
-                                  onCorrect: (entryId) {
-                                    final entries = queueState.queue?.entries ??
-                                        const <QueueEntry>[];
-                                    final matching = entries
-                                        .where((entry) => entry.id == entryId);
-                                    final entry = matching.isEmpty
-                                        ? null
-                                        : matching.first;
-                                    if (entry != null) {
-                                      _showGradeDialog(
-                                        context,
-                                        sessionId: sessionId,
-                                        rtl: rtl,
-                                        entryId: entry.id,
-                                        initialGrade: entry.grade,
-                                        initialNotes: entry.gradeNotes,
-                                        title: rtl
-                                            ? 'تصحيح التقييم'
-                                            : 'Correct grade',
-                                        onConfirm: (
-                                                {required entryId,
-                                                grade,
-                                                notes,
-                                                recitedRange,
-                                                required clearNotes}) =>
-                                            controller.correctQueueGrade(
-                                          entryId: entryId,
-                                          grade: grade,
-                                          notes: notes,
-                                          clearNotes: clearNotes,
-                                        ),
-                                      );
-                                    }
-                                  },
-                                  isAnsweringOptOut:
-                                      queueState.isAnsweringOptOut,
-                                  onAnswerOptOut: (entryId, approve) =>
-                                      controller.answerQueueOptOut(entryId,
-                                          approve: approve),
-                                  onEditPolicy: () {
-                                    final policy = queueState.queue?.policy;
-                                    if (policy != null) {
-                                      _showQueuePolicyDialog(
-                                        context,
-                                        sessionId: sessionId,
-                                        rtl: rtl,
-                                        policy: policy,
-                                        onConfirm: (
-                                                {population,
-                                                unfinishedFinalization,
-                                                optOut,
-                                                gradeVisibility,
-                                                gradeCorrection}) =>
-                                            controller.updateQueuePolicy(
-                                          expectedVersion: policy.version,
-                                          population: population,
-                                          unfinishedFinalization:
-                                              unfinishedFinalization,
-                                          optOut: optOut,
-                                          gradeVisibility: gradeVisibility,
-                                          gradeCorrection: gradeCorrection,
-                                        ),
-                                      );
-                                    }
-                                  },
-                                )),
-                                if (queueState.preparedRoundNumber
-                                    case final number?)
-                                  Semantics(
-                                    liveRegion: true,
-                                    child: Text(SessionUiLabels.roundPrepared(
-                                        number, rtl)),
-                                  ),
-                                if (queueState.actionErrorMessage != null)
-                                  Text(
-                                    rtl
-                                        ? SessionUiLabels.queueUpdateFailed
-                                        : 'Unable to update queue',
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .bodyMedium
-                                        ?.copyWith(
-                                            color: Theme.of(context)
-                                                .colorScheme
-                                                .error),
-                                  ),
-                              ],
-                              if (!state.isModerator && queueState != null) ...[
-                                const SizedBox(height: 8),
-                                _RoomCard(
-                                    child: QueueStudentPanel(
-                                  queue: queueState.queue,
-                                  myEntry: _myEntry(queueState.queue?.entries,
-                                      state.currentUserId),
-                                  status: _queueStudentPanelStatus(state),
-                                  optOutStatus: _studentOptOutStatus(
-                                      queueState.optOutFeedback),
-                                  onRequestOptOut:
-                                      controller.requestQueueOptOut,
-                                )),
-                                if (queueState.actionErrorMessage != null)
-                                  Semantics(
-                                    liveRegion: true,
-                                    child: Text(
-                                      rtl
-                                          ? 'تعذر تأكيد تحديث قائمة التلاوة'
-                                          : 'Could not confirm the queue update',
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .bodyMedium
-                                          ?.copyWith(
-                                              color: Theme.of(context)
-                                                  .colorScheme
-                                                  .error),
-                                    ),
-                                  ),
-                              ],
-                              if (showRoomControls) ...[
-                                // Destructive session actions are separated from the primary
-                                // queue and moderation controls.
-                                if (state.isModerator) ...[
-                                  const Divider(height: 32),
-                                  FilledButton.tonal(
-                                    key: const Key('sessionRoomEndSession'),
-                                    onPressed: state.isDeparting
-                                        ? null
-                                        : () => confirmEndingSession(
-                                            context, sessionId, controller),
-                                    style: FilledButton.styleFrom(
-                                      backgroundColor: Theme.of(context)
-                                          .colorScheme
-                                          .errorContainer,
-                                      foregroundColor: Theme.of(context)
-                                          .colorScheme
-                                          .onErrorContainer,
-                                    ),
-                                    child: Text(rtl
-                                        ? SessionUiLabels.endSession
-                                        : 'End session'),
-                                  ),
-                                ],
-                              ],
-                            ],
-                          ),
-                        ),
+                        turn: _turnView(context, state, controller),
                       )),
                     ],
                   ))),
+    );
+  }
+
+  Widget _turnView(BuildContext context, SessionRoomState state,
+      SessionRoomController controller) {
+    final rtl = Directionality.of(context) == TextDirection.rtl;
+    final queueState = state.queueState;
+    if (queueState == null) {
+      return TurnLayout(
+        stage: RoomStage(
+          queue: null,
+          participants: state.participants,
+          isKnown: false,
+          small: state.isModerator,
+        ),
+        children: const [],
+      );
+    }
+    if (!state.isModerator) {
+      return QueueStudentPanel(
+        queue: queueState.queue,
+        myEntry: _myEntry(queueState.queue?.entries, state.currentUserId),
+        status: _queueStudentPanelStatus(state),
+        participants: state.participants,
+        isMicrophoneOn: state.isMicrophoneOn,
+        optOutStatus: _studentOptOutStatus(queueState.optOutFeedback),
+        onRequestOptOut: controller.requestQueueOptOut,
+      );
+    }
+    return QueueManagerPanel(
+      queue: queueState.queue,
+      status: _queuePanelStatus(state),
+      participants: state.participants,
+      preparedRoundNumber: queueState.preparedRoundNumber,
+      currentUserId: state.currentUserId,
+      gradingEntryId: queueState.gradingEntryId,
+      onPrepare: () => _showRoundDetailsDialog(
+        context,
+        sessionId: sessionId,
+        rtl: rtl,
+        title: rtl ? SessionUiLabels.prepareRound : 'Prepare round',
+        onConfirm: controller.prepareQueueRound,
+      ),
+      onReorder: (target) => _showQueueReorderDialog(
+        context,
+        sessionId: sessionId,
+        rtl: rtl,
+        preorder: target.preorder,
+        onConfirm: (order) => controller.reorderQueue(
+          order,
+          expectedVersion: target.version,
+          roundId: target.roundId,
+        ),
+      ),
+      onMove: () => _showMoveEntryDialog(
+        context,
+        sessionId: sessionId,
+        rtl: rtl,
+        entries: queueState.queue?.entries ?? const <QueueEntry>[],
+        onConfirm: controller.moveQueueEntry,
+      ),
+      onAdvance: controller.advanceQueue,
+      onStart: controller.startSelectedQueueEntry,
+      onSkip: controller.skipSelectedQueueEntry,
+      onBeginGrading: controller.beginQueueGrading,
+      onCancelGrading: controller.cancelQueueGrading,
+      onCompleteWithoutGrade: (entryId) =>
+          controller.completeQueueEntry(entryId: entryId),
+      onSaveGrade: (entryId, grade, notes, recitedRange) =>
+          controller.completeQueueEntry(
+        entryId: entryId,
+        grade: grade,
+        notes: notes,
+        recitedRange: recitedRange,
+      ),
+      onFinishRound: controller.finishQueueRound,
+      onCorrect: (entryId) {
+        final entries = queueState.queue?.entries ?? const <QueueEntry>[];
+        final matching = entries.where((entry) => entry.id == entryId);
+        final entry = matching.isEmpty ? null : matching.first;
+        if (entry != null) {
+          _showGradeDialog(
+            context,
+            sessionId: sessionId,
+            rtl: rtl,
+            entryId: entry.id,
+            initialGrade: entry.grade,
+            initialNotes: entry.gradeNotes,
+            title: rtl ? 'تصحيح التقييم' : 'Correct grade',
+            onConfirm: (
+                    {required entryId,
+                    grade,
+                    notes,
+                    recitedRange,
+                    required clearNotes}) =>
+                controller.correctQueueGrade(
+              entryId: entryId,
+              grade: grade,
+              notes: notes,
+              clearNotes: clearNotes,
+            ),
+          );
+        }
+      },
+      isAnsweringOptOut: queueState.isAnsweringOptOut,
+      onAnswerOptOut: (entryId, approve) =>
+          controller.answerQueueOptOut(entryId, approve: approve),
+      onEditPolicy: () {
+        final policy = queueState.queue?.policy;
+        if (policy != null) {
+          _showQueuePolicyDialog(
+            context,
+            sessionId: sessionId,
+            rtl: rtl,
+            policy: policy,
+            onConfirm: (
+                    {population,
+                    unfinishedFinalization,
+                    optOut,
+                    gradeVisibility,
+                    gradeCorrection}) =>
+                controller.updateQueuePolicy(
+              expectedVersion: policy.version,
+              population: population,
+              unfinishedFinalization: unfinishedFinalization,
+              optOut: optOut,
+              gradeVisibility: gradeVisibility,
+              gradeCorrection: gradeCorrection,
+            ),
+          );
+        }
+      },
     );
   }
 }
@@ -436,85 +339,21 @@ class _KeptView extends StatelessWidget {
       );
 }
 
-/// The connection inside the room while it is not live: reconnecting, or
-/// interrupted with Try again. Leave stays in the header (FR-019).
-class _RoomStatusSection extends StatelessWidget {
-  const _RoomStatusSection({
-    required this.state,
-    required this.rtl,
-    required this.onRetry,
-  });
-
-  final SessionRoomState state;
-  final bool rtl;
-  final Future<void> Function() onRetry;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    if (state.status == SessionRoomStatus.loading) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const HalaqatyLoading(),
-          const SizedBox(height: 8),
-          _StatusAnnouncement(
-              label: rtl ? SessionUiLabels.reconnecting : 'Reconnecting...'),
-        ],
-      );
-    }
-    return Row(
-      children: [
-        Expanded(
-          child: _StatusAnnouncement(
-              label: rtl
-                  ? SessionUiLabels.unableToConnect
-                  : 'Connection was interrupted',
-              style: Theme.of(context)
-                  .textTheme
-                  .bodyLarge
-                  ?.copyWith(color: scheme.error)),
-        ),
-        const SizedBox(width: 8),
-        OutlinedButton(
-          key: const Key('sessionRoomRetry'),
-          style: OutlinedButton.styleFrom(minimumSize: const Size(48, 48)),
-          onPressed: onRetry,
-          child: Text(rtl ? SessionUiLabels.retry : 'Retry'),
-        ),
-      ],
-    );
-  }
-}
-
-/// Announces dynamic connection state changes to screen readers (FR-014).
-/// When [isVisible] is false, only the screen reader hears it, because the
-/// header already shows the same state.
+/// Tells screen readers that the room is live (FR-014). The header already
+/// shows it.
 class _StatusAnnouncement extends StatelessWidget {
-  const _StatusAnnouncement(
-      {required this.label, this.style, this.isVisible = true});
+  const _StatusAnnouncement({required this.label});
 
   final String label;
-  final TextStyle? style;
-  final bool isVisible;
 
   @override
   Widget build(BuildContext context) => Semantics(
         container: true,
         liveRegion: true,
         label: label,
-        child: ExcludeSemantics(
-            child: isVisible
-                ? Text(label, style: style)
-                : const SizedBox.shrink()),
+        child: const SizedBox.shrink(),
       );
 }
-
-bool _showRoomControls(SessionRoomState state) =>
-    state.status == SessionRoomStatus.connected ||
-    (state.status == SessionRoomStatus.error &&
-        state.recovery == SessionRoomRecovery.retryable &&
-        state.connection != null);
 
 QueueManagerPanelStatus _queuePanelStatus(
   SessionRoomState room,
@@ -524,12 +363,11 @@ QueueManagerPanelStatus _queuePanelStatus(
       queue?.status == QueueControllerStatus.ended) {
     return QueueManagerPanelStatus.terminal;
   }
-  if (room.status == SessionRoomStatus.loading && queue?.queue != null) {
-    return QueueManagerPanelStatus.reconnecting;
-  }
   // FR-019: no queue action while the connection is lost.
-  if (room.status == SessionRoomStatus.error && queue?.queue != null) {
-    return QueueManagerPanelStatus.recoverableError;
+  if (queue?.queue != null &&
+      (room.status == SessionRoomStatus.loading ||
+          room.status == SessionRoomStatus.error)) {
+    return QueueManagerPanelStatus.reconnecting;
   }
   return switch (queue?.status) {
     QueueControllerStatus.loading => QueueManagerPanelStatus.loading,
@@ -557,12 +395,11 @@ QueueStudentPanelStatus _queueStudentPanelStatus(SessionRoomState room) {
       queue?.status == QueueControllerStatus.ended) {
     return QueueStudentPanelStatus.terminal;
   }
-  if (room.status == SessionRoomStatus.loading && queue?.queue != null) {
-    return QueueStudentPanelStatus.reconnecting;
-  }
   // FR-019: no queue action while the connection is lost.
-  if (room.status == SessionRoomStatus.error && queue?.queue != null) {
-    return QueueStudentPanelStatus.recoverableError;
+  if (queue?.queue != null &&
+      (room.status == SessionRoomStatus.loading ||
+          room.status == SessionRoomStatus.error)) {
+    return QueueStudentPanelStatus.reconnecting;
   }
   return switch (queue?.status) {
     QueueControllerStatus.loading => QueueStudentPanelStatus.loading,
@@ -746,7 +583,7 @@ Future<void> _showQueuePolicyDialog(
 
         return RoomDialog(
           sessionId: sessionId,
-          title: rtl ? SessionUiLabels.queuePolicy : 'Queue policy',
+          title: rtl ? SessionUiLabels.queuePolicy : 'Queue settings',
           slivers: [
             SliverToBoxAdapter(
               child: Column(
@@ -1241,18 +1078,5 @@ class _DialogAction extends StatelessWidget {
                 onPressed: onPressed,
                 child: Text(label),
               ),
-      );
-}
-
-/// One group of room content, such as the queue or the participants.
-class _RoomCard extends StatelessWidget {
-  const _RoomCard({required this.child});
-
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) => Card(
-        margin: const EdgeInsets.only(bottom: 16),
-        child: Padding(padding: const EdgeInsets.all(16), child: child),
       );
 }

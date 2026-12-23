@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:halaqaty_mobile/core/quran/recitation_range.dart';
 import 'package:halaqaty_mobile/features/sessions/data/queue_api_client.dart';
+import 'package:halaqaty_mobile/core/deleted_user.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/recitation_range_fields.dart';
+import 'package:halaqaty_mobile/features/sessions/presentation/room/room_stage.dart';
+import 'package:halaqaty_mobile/features/sessions/presentation/room/turn_layout.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/session_ui_labels.dart';
 
 class QueueGradingPanel extends StatefulWidget {
@@ -15,6 +18,7 @@ class QueueGradingPanel extends StatefulWidget {
     required this.onCorrect,
     this.onBack,
     this.enabled = true,
+    this.layout,
   });
 
   final QueueEntry entry;
@@ -34,6 +38,10 @@ class QueueGradingPanel extends StatefulWidget {
 
   /// False while the queue cannot accept the grade, such as reconnecting.
   final bool enabled;
+
+  /// Places the fields and their buttons apart, as the room does with its
+  /// fixed buttons. Without it they follow each other.
+  final Widget Function(List<Widget> fields, Widget buttons)? layout;
 
   @override
   State<QueueGradingPanel> createState() => _QueueGradingPanelState();
@@ -81,7 +89,9 @@ class _QueueGradingPanelState extends State<QueueGradingPanel> {
     if (!_completion && widget.entry.status != 'completed') {
       return const SizedBox.shrink();
     }
-    final title = _completion ? labels.title : labels.correction;
+    final title = _completion
+        ? labels.titleFor(nameOrDeletedUser(widget.entry.studentName, rtl: rtl))
+        : labels.correction;
     final saveLabel =
         _completion ? labels.saveCompletion : labels.saveCorrection;
     final hasNoteChange = _notes.text.isNotEmpty ||
@@ -89,76 +99,71 @@ class _QueueGradingPanelState extends State<QueueGradingPanel> {
     final canSave = _completion
         ? _recited != null && (!widget.gradingRequired || _grade != null)
         : _grade != null || hasNoteChange;
+    final fields = [
+      Text(title, style: Theme.of(context).textTheme.titleMedium),
+      if (_completion)
+        Padding(
+          padding: const EdgeInsets.only(top: 4),
+          child: RecitedRangeEditor(
+            key: ValueKey((widget.entry.id, widget.entry.version)),
+            assignedRange: widget.assignedRange,
+            onChanged: (range) => setState(() => _recited = range),
+          ),
+        )
+      else
+        _VisibleGrade(entry: widget.entry, labels: labels),
+      const SizedBox(height: 8),
+      GradeChoices(
+        selected: _grade,
+        onSelected: (grade) => setState(() => _grade = grade),
+      ),
+      const SizedBox(height: 16),
+      TextField(
+        controller: _notes,
+        maxLength: 500,
+        minLines: 1,
+        maxLines: 4,
+        keyboardType: TextInputType.multiline,
+        onChanged: (_) => setState(() {}),
+        decoration: InputDecoration(labelText: labels.notes),
+      ),
+    ];
+    final buttons = DockButtons(
+      main: FilledButton(
+        style: FilledButton.styleFrom(minimumSize: const Size(48, 48)),
+        onPressed: canSave && widget.enabled ? _save : null,
+        child: Text(saveLabel, textAlign: TextAlign.center),
+      ),
+      beside: switch (widget.onBack) {
+        null => null,
+        final onBack => OutlinedButton(
+            key: const Key('queueGradingBack'),
+            style: OutlinedButton.styleFrom(
+                minimumSize: const Size(48, 48),
+                padding: const EdgeInsets.symmetric(horizontal: 12)),
+            onPressed: onBack,
+            child: Text(labels.back, textAlign: TextAlign.center),
+          ),
+      },
+    );
+    if (widget.layout case final layout?) return layout(fields, buttons);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text(title, style: Theme.of(context).textTheme.titleSmall),
-        if (_completion)
-          Padding(
-            padding: const EdgeInsets.only(top: 8),
-            child: RecitedRangeEditor(
-              key: ValueKey((widget.entry.id, widget.entry.version)),
-              assignedRange: widget.assignedRange,
-              onChanged: (range) => setState(() => _recited = range),
-            ),
-          )
-        else
-          _VisibleGrade(entry: widget.entry, labels: labels),
-        const SizedBox(height: 8),
-        GradeChoices(
-          selected: _grade,
-          onSelected: (grade) => setState(() => _grade = grade),
-        ),
-        const SizedBox(height: 8),
-        TextField(
-          controller: _notes,
-          maxLength: 500,
-          minLines: 1,
-          maxLines: 4,
-          keyboardType: TextInputType.multiline,
-          onChanged: (_) => setState(() {}),
-          decoration: InputDecoration(labelText: labels.notes),
-        ),
-        Wrap(
-            alignment: WrapAlignment.end,
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              if (widget.onBack case final onBack?)
-                OutlinedButton(
-                  key: const Key('queueGradingBack'),
-                  style:
-                      OutlinedButton.styleFrom(minimumSize: const Size(48, 48)),
-                  onPressed: onBack,
-                  child: Text(labels.back),
-                ),
-              ConstrainedBox(
-                constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-                child: FilledButton(
-                  onPressed: canSave && widget.enabled
-                      ? () {
-                          FocusManager.instance.primaryFocus?.unfocus();
-                          final note = _notes.text.isEmpty ? null : _notes.text;
-                          if (_completion) {
-                            widget.onComplete(
-                                _grade,
-                                note,
-                                _recited == widget.assignedRange
-                                    ? null
-                                    : _recited);
-                          } else {
-                            final clearNotes = note == null &&
-                                (widget.entry.gradeNotes?.isNotEmpty ?? false);
-                            widget.onCorrect(_grade, note, clearNotes);
-                          }
-                        }
-                      : null,
-                  child: Text(saveLabel),
-                ),
-              ),
-            ]),
-      ],
+      children: [...fields, buttons],
     );
+  }
+
+  void _save() {
+    FocusManager.instance.primaryFocus?.unfocus();
+    final note = _notes.text.isEmpty ? null : _notes.text;
+    if (_completion) {
+      widget.onComplete(
+          _grade, note, _recited == widget.assignedRange ? null : _recited);
+    } else {
+      final clearNotes =
+          note == null && (widget.entry.gradeNotes?.isNotEmpty ?? false);
+      widget.onCorrect(_grade, note, clearNotes);
+    }
   }
 }
 
@@ -179,15 +184,30 @@ class GradeChoices extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final rtl = Directionality.of(context) == TextDirection.rtl;
-    return Wrap(
-      spacing: 8,
-      runSpacing: 8,
-      children: [
-        for (final grade in _grades)
-          _choice(context, grade, SessionUiLabels.gradeLabel(grade, rtl)),
-      ],
-    );
+    return LayoutBuilder(builder: (context, constraints) {
+      // As many equal columns as fit, and one at large text.
+      final columns = roomUsesLargeText(context)
+          ? 1
+          : ((constraints.maxWidth + 8) / 112).floor().clamp(1, _grades.length);
+      final width = (constraints.maxWidth - 8 * (columns - 1)) / columns;
+      return Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          for (final grade in _grades)
+            SizedBox(
+              width: width.floorToDouble(),
+              child: _choice(
+                  context, grade, SessionUiLabels.gradeLabel(grade, rtl)),
+            ),
+        ],
+      );
+    });
   }
+
+  static final _style = ButtonStyle(
+      padding: WidgetStatePropertyAll(
+          const EdgeInsets.symmetric(horizontal: 8, vertical: 4)));
 
   Widget _choice(BuildContext context, String grade, String label) {
     final isSelected = grade == selected;
@@ -200,12 +220,14 @@ class GradeChoices extends StatelessWidget {
           // visible, not semantics-only.
           child: isSelected
               ? FilledButton(
+                  style: _style,
                   onPressed: () => onSelected(grade),
-                  child: Text(label),
+                  child: Text(label, textAlign: TextAlign.center),
                 )
               : OutlinedButton(
+                  style: _style,
                   onPressed: () => onSelected(grade),
-                  child: Text(label),
+                  child: Text(label, textAlign: TextAlign.center),
                 ),
         ),
       ),
@@ -218,10 +240,11 @@ class _Labels {
 
   final bool rtl;
 
-  String get title => rtl ? 'تقييم التلاوة' : 'Grade recitation';
+  String titleFor(String name) => rtl ? 'تقييم التلاوة: $name' : 'Grade: $name';
   String get correction =>
       rtl ? 'تصحيح التقييم أو الملاحظة' : 'Correct grade or note';
-  String get notes => rtl ? 'ملاحظات المعلم' : 'Teacher notes';
+  String get notes =>
+      rtl ? 'ملاحظة للطالب (اختياري)' : 'Note for the student (optional)';
   String get currentGrade => rtl ? 'التقييم الحالي' : 'Current grade';
   String get currentNotes =>
       rtl ? 'ملاحظة المعلم الحالية' : 'Current teacher note';

@@ -35,8 +35,9 @@ void main() {
       {Size size = const Size(390, 844),
       double textScale = 1,
       TextDirection direction = TextDirection.ltr}) async {
-    await tester.binding.setSurfaceSize(size);
-    addTearDown(() => tester.binding.setSurfaceSize(null));
+    tester.view.physicalSize = size;
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
     await tester.pumpWidget(_app(
         chatEvents: chatEvents,
         chatApi: chatApi,
@@ -96,8 +97,8 @@ void main() {
   });
 
   for (final (direction, heard) in [
-    (TextDirection.ltr, 'Everyone hears you'),
-    (TextDirection.rtl, 'الجميع يسمعونك'),
+    (TextDirection.ltr, 'Your microphone is on. Everyone hears you'),
+    (TextDirection.rtl, 'ميكروفونك مفتوح، والجميع يسمعك'),
   ]) {
     testWidgets(
         'US4.1: an open microphone keeps saying everyone hears you, in chat '

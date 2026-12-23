@@ -147,7 +147,7 @@ void main() {
         find.bySemanticsLabel(
           direction == TextDirection.rtl
               ? SessionUiLabels.optOutAction
-              : 'Opt out of turn',
+              : 'Skip my turn',
         ),
         findsOneWidget,
       );

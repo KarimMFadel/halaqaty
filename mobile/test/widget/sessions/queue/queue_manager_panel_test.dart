@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:halaqaty_mobile/core/theme/halaqaty_theme.dart';
 import 'package:halaqaty_mobile/features/sessions/data/queue_api_client.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/queue/queue_manager_panel.dart';
+import 'package:halaqaty_mobile/features/sessions/presentation/room/room_stage.dart';
 
 import '../../progress/progress_test_app.dart';
 
@@ -175,13 +176,17 @@ void main() {
     });
   }
 
-  testWidgets('dark queue positions use the green accent', (tester) async {
+  testWidgets('the current place in the order uses the green accent',
+      (tester) async {
     await tester.pumpWidget(_panel(
         direction: TextDirection.ltr,
         theme: halaqatyDarkTheme(),
-        queue: _queueState(entryStatus: 'waiting'),
+        queue: _queueState(entryStatus: 'reciting'),
         actions: []));
-    expect(tester.widget<Text>(find.text('1. ')).style?.color,
+    final place = tester.widget<Container>(find
+        .ancestor(of: find.text('1'), matching: find.byType(Container))
+        .first);
+    expect((place.decoration! as BoxDecoration).color,
         halaqatyDarkTheme().colorScheme.primary);
   });
 
@@ -354,7 +359,8 @@ void main() {
       await tester.pumpAndSettle();
       for (final item in [
         'Prepare round 2',
-        'Queue policy',
+        'مريم keeps their turn',
+        'Queue settings',
         'Finish round 1'
       ]) {
         expect(find.text(item), findsOneWidget);
@@ -387,7 +393,7 @@ void main() {
           actions: actions));
       await tester.tap(find.byKey(const Key('queueManageRound')));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Finish round 1'));
+      await tester.tap(find.text('Finish round 1 and start round 2'));
       await tester.pumpAndSettle();
 
       for (final line in [
@@ -438,7 +444,7 @@ void main() {
       expect(actions, ['reorder round-2 v2']);
     });
 
-    testWidgets('a skip request while grading waits in a count line',
+    testWidgets('while grading, only the grade and the current turn show',
         (tester) async {
       await tester.pumpWidget(_panel(
           direction: TextDirection.ltr,
@@ -450,7 +456,9 @@ void main() {
               ]),
           gradingEntryId: 'entry-1',
           actions: []));
-      expect(find.text('Skip requests waiting: 1'), findsOneWidget);
+      expect(find.text('Grade: مريم'), findsOneWidget);
+      expect(find.byKey(roomCircleKey), findsNothing);
+      expect(find.text('Ali'), findsNothing);
       expect(find.text('Save grade'), findsOneWidget);
     });
 
@@ -479,8 +487,7 @@ void main() {
     });
   });
 
-  testWidgets(
-      'renders loading, empty, reconnecting, recoverable, and terminal states',
+  testWidgets('renders loading, empty, recoverable, and terminal states',
       (tester) async {
     final semantics = tester.ensureSemantics();
     final cases = [
@@ -492,12 +499,7 @@ void main() {
       (
         status: QueueManagerPanelStatus.empty,
         queue: null,
-        message: 'لا توجد جولة تلاوة حالية',
-      ),
-      (
-        status: QueueManagerPanelStatus.reconnecting,
-        queue: _queueState(entryStatus: 'waiting'),
-        message: 'جارٍ إعادة الاتصال بقائمة التلاوة...',
+        message: 'لم تبدأ جولة بعد',
       ),
       (
         status: QueueManagerPanelStatus.recoverableError,
@@ -531,7 +533,8 @@ void main() {
       queue: _queueState(entryStatus: 'selected'),
       actions: <String>[],
     ));
-    expect(visibleText('Round 1 · Revision · Al-Baqarah 1–5'), findsOneWidget);
+    expect(find.text('Round 1 · Revision'), findsOneWidget);
+    expect(visibleText('Al-Baqarah 1–5'), findsOneWidget);
   });
 
   testWidgets('renders localized grade copy, never the raw contract value',
@@ -560,10 +563,8 @@ void main() {
       ]),
       actions: <String>[],
     ));
-    expect(find.text('1. Ali'), findsOneWidget);
-    expect(find.text('2. Sara'), findsOneWidget);
-    expect(tester.getTopLeft(find.text('1. Ali')).dy,
-        lessThan(tester.getTopLeft(find.text('2. Sara')).dy));
+    expect(tester.getTopLeft(find.text('Ali')).dy,
+        lessThan(tester.getTopLeft(find.text('Sara')).dy));
 
     await tester.pumpWidget(_panel(
       direction: TextDirection.ltr,
@@ -589,7 +590,7 @@ Widget _panel({
       home: Directionality(
         textDirection: direction,
         child: Scaffold(
-          body: SingleChildScrollView(
+          body: SizedBox.expand(
             child: QueueManagerPanel(
               queue: queue,
               status: status,

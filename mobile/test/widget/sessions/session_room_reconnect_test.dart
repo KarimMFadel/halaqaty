@@ -204,7 +204,9 @@ void main() {
     ));
     await tester.tap(find.text(SessionUiLabels.start));
     await _pumpAsync(tester);
-    await tester.tap(find.text(SessionUiLabels.endSession));
+    await tester.tap(find.byKey(const Key('sessionRoomLeave')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('leaveQuestionEnd')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('endSessionConfirm')));
     await tester.pumpAndSettle();
@@ -228,7 +230,9 @@ void main() {
     await outlastRealtimeRetries(tester);
 
     expect(find.text(SessionUiLabels.retry), findsOneWidget);
-    expect(find.text(SessionUiLabels.endSession), findsOneWidget);
+    await tester.tap(find.byKey(const Key('sessionRoomLeave')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('leaveQuestionEnd')), findsOneWidget);
   });
 
   testWidgets('connection failure uses safe Arabic error copy', (tester) async {

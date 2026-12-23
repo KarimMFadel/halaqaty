@@ -19,7 +19,7 @@ void main() {
         'to_ayah': 6,
       }),
     ));
-    expect(visibleText('المطلوب: النبأ 1 – الناس 6'), findsOneWidget);
+    expect(visibleText('النبأ 1 – الناس 6'), findsOneWidget);
   });
 
   for (final direction in TextDirection.values) {
@@ -40,35 +40,39 @@ void main() {
         }),
       ));
 
-      await expectReachable(
-          tester,
-          visibleText(rtl
-              ? 'المطلوب: النبأ 1 – الناس 6'
-              : 'Assigned: An-Naba 1 – An-Nas 6'));
+      await expectReachable(tester,
+          visibleText(rtl ? 'النبأ 1 – الناس 6' : 'An-Naba 1 – An-Nas 6'));
       await tapReachable(
-          tester, find.text(rtl ? 'الاعتذار عن الدور' : 'Opt out of turn'));
+          tester, find.text(rtl ? 'الاعتذار عن الدور' : 'Skip my turn'));
       expect(actions, ['opt-out']);
     });
   }
 
-  testWidgets('a screen reader hears the name of the only button in the card',
+  testWidgets('a screen reader hears the name of the only button in the view',
       (tester) async {
     final semantics = tester.ensureSemantics();
     await tester.pumpWidget(_panel(direction: TextDirection.rtl));
     expect(
-        tester.getSemantics(find.byType(OutlinedButton)),
+        tester.getSemantics(find.byType(TextButton)),
         isSemantics(
             label: 'الاعتذار عن الدور', isButton: true, hasTapAction: true));
     semantics.dispose();
   });
 
-  testWidgets('dark queue positions use the green accent', (tester) async {
+  testWidgets('only the current place in the order uses the green accent',
+      (tester) async {
     await tester.pumpWidget(
         _panel(direction: TextDirection.ltr, theme: halaqatyDarkTheme()));
-    for (final number in ['1. ', '2. ']) {
-      expect(tester.widget<Text>(find.text(number)).style?.color,
-          halaqatyDarkTheme().colorScheme.primary);
-    }
+    Color? place(String number) => (tester
+            .widget<Container>(find
+                .ancestor(
+                    of: find.text(number), matching: find.byType(Container))
+                .first)
+            .decoration! as BoxDecoration)
+        .color;
+    final scheme = halaqatyDarkTheme().colorScheme;
+    expect(place('1'), scheme.primary);
+    expect(place('2'), scheme.softFill);
   });
 
   testWidgets(
@@ -80,7 +84,6 @@ void main() {
       await tester.pumpWidget(_panel(direction: direction));
 
       expect(find.bySemanticsLabel(labels.yourPosition(2)), findsOneWidget);
-      expect(find.bySemanticsLabel(labels.waiting), findsOneWidget);
       expect(find.bySemanticsLabel(labels.position(1)), findsOneWidget);
       expect(find.bySemanticsLabel(labels.reciting), findsOneWidget);
       for (final control in labels.managerControls) {
@@ -136,7 +139,7 @@ void main() {
       ));
       expect(find.bySemanticsLabel(labels.optOutDeclined), findsOneWidget);
       expect(find.bySemanticsLabel(labels.yourPosition(2)), findsOneWidget);
-      expect(find.bySemanticsLabel(labels.waiting), findsOneWidget);
+      expect(find.bySemanticsLabel(labels.optOutAction), findsOneWidget);
 
       // Approved / auto-approved: opted out, no turn expectations left.
       for (final (status, message) in [
@@ -177,7 +180,7 @@ void main() {
 
           expect(find.text(direction == TextDirection.rtl ? arabic : english),
               findsOneWidget);
-          expect(find.byType(OutlinedButton), findsNothing);
+          expect(find.byType(TextButton), findsNothing);
           expect(
               find.text(_StudentPanelLabels(direction == TextDirection.rtl)
                   .optOutPending),
@@ -194,7 +197,7 @@ void main() {
       queue: _queueState(myStatus: 'opted_out'),
       myEntry: _myEntry(status: 'opted_out'),
     ));
-    expect(find.byType(OutlinedButton), findsNothing);
+    expect(find.byType(TextButton), findsNothing);
   });
 
   testWidgets('keeps the opt-out action disabled while the queue is not ready',
@@ -212,11 +215,11 @@ void main() {
         status: status,
       ));
 
-      final button = tester.widget<OutlinedButton>(
-          find.widgetWithText(OutlinedButton, 'Opt out of turn'));
+      final button = tester
+          .widget<TextButton>(find.widgetWithText(TextButton, 'Skip my turn'));
       expect(button.onPressed, isNull, reason: '$status must stay read-only');
       await tester.tap(
-        find.bySemanticsLabel('Opt out of turn'),
+        find.bySemanticsLabel('Skip my turn'),
         warnIfMissed: false,
       );
       expect(actions, isEmpty);
@@ -232,14 +235,14 @@ void main() {
       expect(find.text(direction == TextDirection.rtl ? 'أنت' : 'You'),
           findsOneWidget);
       // Position order: the peer at position 1 renders above my position 2.
-      final peer = tester.getTopLeft(find.text('مريم'));
+      final peer = tester.getTopLeft(find.text('مريم').last);
       final mine = tester.getTopLeft(find.text('خالد'));
       expect(peer.dy, lessThan(mine.dy));
     }
   });
 
   testWidgets(
-      'shows the reconnecting banner then the authoritative snapshot (RTL + LTR)',
+      'keeps the last order while reconnecting, then the authoritative one (RTL + LTR)',
       (tester) async {
     final semantics = tester.ensureSemantics();
     for (final direction in TextDirection.values) {
@@ -249,7 +252,7 @@ void main() {
         direction: direction,
         status: QueueStudentPanelStatus.reconnecting,
       ));
-      expect(find.text(labels.reconnecting), findsOneWidget);
+      expect(find.bySemanticsLabel(labels.yourPosition(2)), findsOneWidget);
 
       // Connectivity restored: the authoritative snapshot replaces the state.
       await tester.pumpWidget(_panel(
@@ -257,7 +260,6 @@ void main() {
         queue: _queueState(myPosition: 3),
         myEntry: _myEntry(position: 3),
       ));
-      expect(find.text(labels.reconnecting), findsNothing);
       expect(find.bySemanticsLabel(labels.yourPosition(3)), findsOneWidget);
       expect(find.bySemanticsLabel(labels.yourPosition(2)), findsNothing);
     }
@@ -312,7 +314,9 @@ void main() {
     final semantics = tester.ensureSemantics();
     for (final direction in TextDirection.values) {
       final labels = _StudentPanelLabels(direction == TextDirection.rtl);
-      await tester.pumpWidget(_panel(direction: direction));
+      // While a request waits, the row says the state instead of the action.
+      await tester.pumpWidget(_panel(
+          direction: direction, optOutStatus: StudentOptOutStatus.pending));
 
       final position =
           tester.getSemantics(find.bySemanticsLabel(labels.yourPosition(2)));
@@ -343,16 +347,13 @@ Widget _panel({
     home: Directionality(
       textDirection: direction,
       child: Scaffold(
-        // The room scrolls the panel too, inside a card.
-        body: SingleChildScrollView(
-          child: Card(
-            child: QueueStudentPanel(
-              queue: queue,
-              myEntry: myEntry,
-              status: status,
-              optOutStatus: optOutStatus,
-              onRequestOptOut: () => actions.add('opt-out'),
-            ),
+        body: SizedBox.expand(
+          child: QueueStudentPanel(
+            queue: queue,
+            myEntry: myEntry,
+            status: status,
+            optOutStatus: optOutStatus,
+            onRequestOptOut: () => actions.add('opt-out'),
           ),
         ),
       ),
@@ -439,24 +440,24 @@ class _StudentPanelLabels {
 
   final bool rtl;
 
-  String get optOutAction => rtl ? 'الاعتذار عن الدور' : 'Opt out of turn';
+  String get optOutAction => rtl ? 'الاعتذار عن الدور' : 'Skip my turn';
   String get optOutRequesting =>
-      rtl ? 'جارٍ إرسال الاعتذار...' : 'Sending opt-out...';
-  String get optOutPending =>
-      rtl ? 'بانتظار موافقة المعلم' : 'Awaiting teacher approval';
+      rtl ? 'جارٍ إرسال الاعتذار...' : 'Sending your request...';
+  String get optOutPending => rtl
+      ? 'اعتذارك بانتظار موافقة المعلم'
+      : 'Waiting for the teacher to answer your request';
   String get optOutDeclined =>
       rtl ? 'يبقى دورك محفوظًا لك' : 'Your turn stays saved for you';
-  String get optOutApproved => rtl ? 'تم اعتماد الاعتذار' : 'Opt-out approved';
+  String get optOutApproved =>
+      rtl ? 'قُبل اعتذارك عن الدور' : 'Your skip request was accepted';
   String get optOutAutoApproved =>
-      rtl ? 'تم اعتماد الاعتذار تلقائيًا' : 'Opt-out approved automatically';
+      rtl ? 'تم اعتماد الاعتذار تلقائيًا' : 'Accepted automatically';
   String get waiting => rtl ? 'بانتظار الدور' : 'Waiting';
   String get reciting => rtl ? 'يتلو الآن' : 'Reciting';
   String get optedOut => rtl ? 'معتذر' : 'Opted out';
-  String get reconnecting =>
-      rtl ? 'جارٍ إعادة الاتصال بقائمة التلاوة...' : 'Reconnecting to queue...';
   String get emptyGuidance => rtl
-      ? 'سيظهر دورك عندما يُعدّ المعلم جولة'
-      : 'Your turn will appear when the teacher prepares a round';
+      ? 'سيظهر دورك هنا عندما يجهّز المعلم الجولة.'
+      : 'Your turn appears here when the teacher prepares the round.';
 
   String yourPosition(int position) =>
       rtl ? 'موضعك: $position' : 'Your position: $position';
@@ -472,7 +473,7 @@ class _StudentPanelLabels {
           'بدء التلاوة',
           'تخطي الدور',
           'إعادة تعيين الجولة',
-          'سياسة القائمة',
+          'إعدادات الدور',
         ]
       : const [
           'Prepare round',
@@ -482,6 +483,6 @@ class _StudentPanelLabels {
           'Start recitation',
           'Skip turn',
           'Reset round',
-          'Queue policy',
+          'Queue settings',
         ];
 }

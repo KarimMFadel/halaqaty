@@ -52,22 +52,35 @@ Acceptance criteria below describe scope, not progress. Feature status is the st
 | [F-006](#f-006-schedule--calendar) | Schedule & Calendar | P0 | 🟢 Done† | 2 | Full Stack |
 | [F-007](#f-007-enhanced-student-progress-tracking) | Enhanced Student Progress Tracking | P1 | 🟢 Done† | 3 | Full Stack |
 | [F-008](#f-008-notification-system) | Notification System | P1 | 🟢 Done (local scope) | 2 | Backend |
-| [F-009](#f-009-built-in-digital-mushaf) | Built-in Digital Mushaf | P2 | 🔵 Proposed | 4 | Mobile |
-| [F-010](#f-010-student--teacher-dashboards) | Student & Teacher Dashboards | P2 | 🔵 Proposed | 3 | Full Stack |
-| [F-011](#f-011-reports--statistics) | Reports & Statistics (PDF) | P2 | 🔵 Proposed | 3 | Backend |
-| [F-012](#f-012-multi-language-support) | Multi-language Support | P2 | 🔵 Proposed | 3 | Mobile |
-| [F-013](#f-013-ai-tajweed-assessment) | AI Tajweed Assessment | P3 | 🔵 Proposed | 5 | AI/Backend |
-| [F-014](#f-014-ai-memorization-planner) | AI Memorization Planner | P3 | 🔵 Proposed | 5 | AI/Backend |
-| [F-015](#f-015-certificate-system) | Certificate System | P3 | 🔵 Proposed | 4 | Full Stack |
-| [F-016](#f-016-desktop-app) | Desktop App (Flutter) | P3 | 🔵 Proposed | 5 | Mobile |
-| [F-017](#f-017-institutional-platform) | 🏢 Institutional Platform | P3 | 🔵 Proposed | 5 | Full Stack |
+| [F-009](#f-009-built-in-digital-mushaf) | Built-in Digital Mushaf | P2 | 🔵 Proposed, after the trial | 4 | Mobile |
+| [F-010](#f-010-student--teacher-dashboards) | Student & Teacher Dashboards | — | 🔴 Merged into F-007 and F-011 | — | — |
+| [F-011](#f-011-reports--statistics) | Session Summary & Follow-up Message | P1 | 🟡 Approved (first part) | 3 | Mobile |
+| [F-012](#f-012-multi-language-support) | More Languages | P3 | 🔵 Proposed, when asked for | 4 | Mobile |
+| [F-013](#f-013-ai-tajweed-assessment) | AI Tajweed Assessment | — | 🔴 Rejected | — | — |
+| [F-014](#f-014-ai-memorization-planner) | Memorization Plan (no AI) | P2 | 🔵 Proposed, after the trial | 4 | Full Stack |
+| [F-015](#f-015-certificate-system) | Certificates | P3 | 🔵 Proposed, after the trial | 4 | Mobile |
+| [F-016](#f-016-desktop-app) | Desktop App (Flutter) | — | 🔴 Rejected | — | — |
+| [F-017](#f-017-institutional-platform) | Institutional Platform | P3 | 🔵 Proposed, after the trial | 5 | Full Stack |
 | [F-018](#f-018-provider-adapter-boundaries) | Provider Adapter Boundaries | P1 | 🟢 Done | Platform | Full Stack |
 | [F-019](#f-019-mobile-app-shell-and-uiux-modernization) | Mobile App Shell and UI/UX Modernization | P0 | 🟢 Done | Mobile UX | Mobile |
 | [F-020](#f-020-live-circle-room) | Live Circle Room | P1 | 🟠 In Progress | 3 | Full Stack |
+| [F-021](#f-021-next-assignment) | Next Assignment | P1 | 🟡 Approved | 3 | Full Stack |
 
 † Closed by Karim with some checks not run. He directed the closure of F-001,
 F-002, F-005 and F-006 on 2026-09-30, and accepted the untested phone checks of
 F-007 on 2026-12-23. An accepted check did not pass; it was not run.
+
+### What comes next
+
+Agreed with Karim on 2026-12-23. Everything else among F-009 to F-017 waits for what the first
+teacher says after the [closed trial](TASK_TRACKER.md#release-gaps).
+
+| Order | Work | Where it lives | Before the trial? |
+|---|---|---|---|
+| 1 | Password reset by email | A task in F-001 (OQ-079) | Yes |
+| 2 | Next assignment for each student | [F-021](#f-021-next-assignment), a new feature | Yes |
+| 3 | Follow-up message the teacher shares | [F-011](#f-011-reports--statistics), first part; uses the assignment of F-021 | Not decided |
+| 4 | Children under 13 | A study only, no feature number yet ([after the first version](AFTER_PILOT.md)) | No |
 
 ### Built, tested on phones, ready to release
 
@@ -128,11 +141,11 @@ the [task record](../../../specs/001-auth-roles-profile/tasks.md).
 #### Acceptance Criteria
 
 - Email/password registration
-- Not built, outside the approved F-001 batch (OQ-059): email verification, Google Sign-In, Apple Sign-In (required by App Store policy once Google is offered on iOS), and avatar upload
+- Not built, outside the first version (OQ-059): email verification, Google Sign-In, Apple Sign-In (required by App Store policy once Google is offered on iOS), and avatar upload
 - Optional phone OTP verification for an existing email/social account; phone-only accounts are prohibited by OQ-001
 - Firebase Auth registration/sign-in and ID-token refresh in the Flutter client; backend-validated per-device sessions with 30-day inactivity expiry and current-device logout
 - User profile: display name, avatar (stored in MinIO), bio (optional), preferred language
-- Password reset via email (not built; OQ-059)
+- Password reset via email (approved for the first version on 2026-12-23, not built; OQ-079)
 - Account deletion after recent Firebase reauthentication: invalidate every backend session, remove the Firebase identity and non-retained personal profile data, and preserve authorized teaching history with display-name attribution. It serves accounts with no active teacher/supervisor role or owned active circle.
 - Account deactivation without a time limit, and 30 days to undo a deletion before personal data, the person's messages, and their name are erased, unless a teacher chooses to leave their name for the isnad (OQ-056). Includes circle transfer or archiving for owners (OQ-006). Built in Phases 9–14 of [F-001](../../../specs/001-auth-roles-profile/tasks.md), under ADR-035. Closing an account that owns a circle or teaches or supervises in one stays switched off until T140
 - Device token registration for FCM push notifications
@@ -542,7 +555,7 @@ stateDiagram-v2
 
 #### Description
 
-Owns student session history, recitation history, the Quran Map, progress summaries, and teacher insights derived from F-003 completed turns and F-006 attendance. It distinguishes attendance from practice and preserves each completed pass and its Ayah range. F-010 provides only the dashboard shell and navigation for these student views.
+Owns student session history, recitation history, the Quran Map, progress summaries, and teacher insights derived from F-003 completed turns and F-006 attendance. It distinguishes attendance from practice and preserves each completed pass and its Ayah range. F-010 was merged into F-007 and F-011 on 2026-12-23.
 
 **Key insight — Attended ≠ Practiced:**
 - **Attended (حضر):** effective F-006 attendance status is Present or Late, including after corrections; retain the visible Late label.
@@ -646,18 +659,18 @@ Owns student session history, recitation history, the Quran Map, progress summar
 |------------|------|
 | F-003 Recitation Queue System | Hard prerequisite — progress flows from completed queue entries |
 | F-005 Live Sessions | Hard prerequisite — `session_attendance` created during sessions |
-| F-010 Student & Teacher Dashboards | Overlap — F-007 delivers the student-side content of F-010 |
+| F-010 Student & Teacher Dashboards | Merged into F-007 and F-011 on 2026-12-23 |
 | F-008 Notification System | Enhancement — "grade posted" notification should deep-link to recitation log |
 | F-009 Digital Mushaf | Future consumer — will display `memorization_progress` data per Ayah |
-| F-011 Reports & Statistics | Future consumer — PDF exports pull from the same aggregations |
+| F-011 Session Summary & Follow-up Message | Future consumer — reads the same progress data |
 
 #### Out of Scope
 
 | Item | Where |
 |------|-------|
-| AI memorization planning | F-014 |
-| AI tajweed error analysis | F-013 |
-| PDF progress reports | F-011 |
+| Memorization planning | F-014 |
+| AI tajweed error analysis | Rejected (F-013) |
+| Follow-up message and PDF reports | F-011 |
 | Parent/guardian access | Post-MVP |
 | Push notification on grade posted | F-008 |
 | Student self-logging outside sessions | Decided No (OQ-020) |
@@ -709,209 +722,135 @@ Approved by Karim on 2026-09-30. Owns foreground notification history/preference
 
 ### F-009: Built-in Digital Mushaf
 
-**Priority:** P2 | **Status:** 🔵 Proposed | **Phase:** 4
+**Priority:** P2 | **Status:** 🔵 Proposed, after the trial | **Phase:** 4
 
 #### Description
 
-Integrated Quran text (Uthmani script) with Ayah-level interaction tied to memorization records.
+Show the Ayahs of the current recitation (Uthmani script) to the teacher, and let the teacher mark a word or an Ayah where the student made a mistake, so the student can return to it later. This is not a general reading app.
+
+Rewritten on 2026-12-23: the earlier scope was a full page-by-page Mushaf with screen sharing. The research found little demand for a shared live page, and some for saved mistakes. Ask the first teacher which Mushaf they follow in and how they record mistakes before approving it.
 
 #### Acceptance Criteria
 
-- Full Quran text (Uthmani script) displayed page-by-page
-- Tap any Ayah to link to memorization records
-- Highlight memorized portions visually
-- Teacher can share specific Mushaf pages during sessions (screen share)
-
-
-
-
+- The teacher sees the text of the recited range during the turn
+- The teacher marks a mistake on a word or an Ayah; the student sees it in their record
+- During a memorisation turn, the text is hidden from the reciting student unless the teacher shows it
 
 ---
 
 ### F-010: Student & Teacher Dashboards
 
-**Priority:** P2 | **Status:** 🔵 Proposed | **Phase:** 3
+**Status:** 🔴 Merged into F-007 and F-011 (Karim, 2026-12-23)
 
-> **Relationship with F-007:** The student-side dashboard content (Quran Map, attendance history, recitation log, progress analytics) is **delivered by F-007**. F-010 covers the dashboard **shell, navigation structure, and teacher overview screens** only. Build F-007 first; F-010 depends on it.
-
-#### Description
-
-Owns role-based dashboard navigation and the teacher overview shell. Student history, Quran Map, and progress-detail content belong to F-007 and must not be duplicated here. The remaining F-010 scope should be reassessed after F-007 is defined and delivered; this gap batch only clarifies the boundary.
-
-#### Acceptance Criteria
-
-- Student dashboard shell with tab/section navigation to F-007 progress views
-- Teacher dashboard shows all students taught by that teacher with summary metrics (feeds from F-007 `GET /circles/{id}/progress`)
-- Circle dashboard shows per-circle progress, attendance, and queue history
-- No parent-linked account management in MVP scope
+F-007 already built the student's progress screens and the teacher's circle progress screen. The missing session summary moved to F-011. One view of all a teacher's students across circles waits until a teacher with several circles asks for it.
 
 ---
 
 ### F-011: Reports & Statistics
 
-**Priority:** P2 | **Status:** 🔵 Proposed | **Phase:** 3
+**Priority:** P1 | **Status:** 🟡 Approved (first part, Karim, 2026-12-23) | **Phase:** 3
 
 #### Description
 
-Comprehensive reporting for teachers and students, with PDF export capability.
+Give the teacher a summary when a session ends, and a ready follow-up message for each student that the teacher reads and then shares from their own phone, for example with a parent on WhatsApp. The application sends nothing by itself and stores no parent contact.
 
 #### Acceptance Criteria
 
-- Teacher: per-student report covering attendance %, grades distribution, memorization progress
-- Student: self-view of own report
-- PDF export for sharing with students or institutions
-- Charts: line graphs, heatmaps, Quran completion wheels
+**First part, approved**
 
-#### Report Types
+- After a session, the teacher sees who recited, who did not, and the grades given
+- For each student, the application writes a short message: attendance, what was recited, the grade, the teacher's note, and the next assignment (F-021)
+- The teacher reads the message, can edit it, and shares or copies it
 
-- **Student Progress Report:** Attendance %, grades distribution, memorization progress, trend charts
-- **Circle Overview Report:** All students side-by-side, session history, top performers
-- **Custom Date Range Reports**
+**Later, not approved**
 
+- PDF of a student's progress over a chosen period
 
+**Removed:** heatmaps, completion wheels, and "top performers", which conflicts with the no-ranking rule in F-007.
 
+#### To settle in clarify
 
+- Whether the message is per session, per week, or both
+- Whether a supervisor may share it as well as the teacher
+- Whether the teacher's note is included by default, since it was written for the student
+- What the student is told, since the message leaves the application
+- Whether it must be ready before the closed trial
 
 ---
 
 ### F-012: Multi-language Support
 
-**Priority:** P2 | **Status:** 🔵 Proposed | **Phase:** 3
+**Priority:** P3 | **Status:** 🔵 Proposed, when asked for | **Phase:** 4
 
-#### Languages (Priority Order)
+#### Description
 
-1. Arabic (default, RTL) — core market
-2. English (LTR)
-3. Urdu (RTL) — large Muslim community in Pakistan, India, UK
-4. Malay (LTR) — Southeast Asia
-5. Turkish (LTR)
-6. French (LTR) — North Africa diaspora
+Arabic (default) and English already work, with the language saved per account. Another language (Urdu, Malay, Turkish or French) is added only when real users ask for it.
 
 #### Acceptance Criteria
 
-- Full RTL layout support for Arabic and Urdu
-- Locale-aware date/time formatting
-- Locale-aware number formatting (Eastern Arabic numerals option)
-- Language preference saved per user account
+- Texts move from the code into translation files first; today both languages are written in the screens
+- The new language is reviewed by a native speaker who knows Quran terms
 
 ---
 
 ### F-013: AI Tajweed Assessment
 
-**Priority:** P3 | **Status:** 🔵 Proposed | **Phase:** 5
+**Status:** 🔴 Rejected (Karim, 2026-12-23)
 
-> **Dependency note:** This feature is blocked until post-MVP recording is available with an approved privacy consent/retention framework.
-
-#### Acceptance Criteria
-
-- Integration with post-MVP recording (when available)
-- AI-powered tajweed error detection with timestamp references
-- Grade suggestion for teacher (teacher can override)
-- Error report with makhraj, madd, tanwin, noon sakinah, waqf analysis
-- Grade suggestion to assist teacher, not replace teacher's grading
-- Support for different recitation schools (Qira'at)
-
-#### Description
-
-AI-powered analysis of student recitation audio to detect tajweed errors and assist teachers in grading.
-
-#### How It Works
-
-1. Session recording (or dedicated recitation recording) is processed
-2. Audio segmented per student turn (using recitation queue timestamps)
-3. AI model analyzes:
-   - Makhraj (articulation points) correctness
-   - Madd (elongation) lengths
-   - Tanwin and noon sakinah rules
-   - Waqf (stopping) correctness
-4. Error report generated with timestamp references
-5. Grade suggestion provided to teacher (teacher can override)
-
-
-
-
+It needs session recording, which is off for privacy, and judging recitation belongs to the teacher. The number stays reserved.
 
 ---
 
 ### F-014: AI Memorization Planner
 
-**Priority:** P3 | **Status:** 🔵 Proposed | **Phase:** 5
+**Priority:** P2 | **Status:** 🔵 Proposed, after the trial | **Phase:** 4
 
 #### Description
 
-Personalized memorization schedule based on student's historical pace.
+A simple memorisation plan with no AI: the teacher sets a goal and a pace for a student, and the application suggests each next assignment (F-021) from it. The teacher can always change it.
 
 #### Acceptance Criteria
 
-- Analyze student's historical pace (Ayahs memorized per week)
-- Suggest a personalized memorization plan to complete a target (e.g., 1 Juz in 3 months)
-- Adaptive: adjust plan based on actual performance
-
-#### Algorithm (Conceptual)
-
-- Analyze: Ayahs memorized per session, session frequency, grade distribution
-- Apply spaced repetition principles (adapted for Quran, not generic flashcards)
-- Generate: weekly plan (e.g., "Memorize 5 Ayahs from Al-Imran on Mon/Wed/Fri; Revise Al-Fatiha on Tue/Thu")
-- Adaptive: if student underperforms one week, reduce next week's target automatically
+- The teacher sets the goal, the amount per session, and the revision amount
+- The next assignment is filled in from the plan and stays editable
+- A missed session moves the plan without blame
 
 ---
 
 ### F-015: Certificate System
 
-**Priority:** P3 | **Status:** 🔵 Proposed | **Phase:** 4
+**Priority:** P3 | **Status:** 🔵 Proposed, after the trial | **Phase:** 4
 
 #### Description
 
-Digitally-signed completion certificates for Juz, Khatm al-Quran, or custom milestones.
+A simple certificate picture the teacher shares when a student completes a Juz, the whole Quran, or another milestone. The research found no store reviews asking for certificates, so it waits for a teacher to ask.
 
 #### Acceptance Criteria
 
-- Teacher awards certificate upon completion of Juz, full Quran (Khatm), or milestone
-- Digitally signed certificate with QR code for verification
-- Shareable as PDF or image
+- The teacher awards it; the application never awards it by itself
+- Shareable as an image
 
-#### Certificate Types
-
-- Juz completion (30 types)
-- Complete Quran (Khatm)
-- Custom milestone (teacher-defined)
-
-#### Technical Approach
-
-- PDF certificate generated server-side with teacher's signature and circle name
-- QR code embedded → verifiable link showing student name, teacher, date, milestone
-- Shareable: student can download and share on social media
+**Removed:** digital signature and public QR verification, which would publish a student's name on a web page.
 
 ---
 
 ### F-016: Desktop App
 
-**Priority:** P3 | **Status:** 🔵 Proposed | **Phase:** 5
+**Status:** 🔴 Rejected (Karim, 2026-12-23)
 
-#### Description
-
-Flutter Desktop builds providing a native experience for teachers who prefer desktop.
-
-#### Acceptance Criteria
-
-- Flutter Desktop builds for Windows, macOS, Linux
-- Targeted at teachers who prefer desktop for session management
-- Optimized for performance on desktop
-- Full feature parity with mobile apps
-
-**Platforms:** Windows, macOS, Linux
-
-**Primary use case:** Teachers using desktop for session management, progress review, and report generation.
+No evidence was found that teachers need it, and it would add three platforms to test. The number stays reserved.
 
 ---
 
 ### F-017: Institutional Platform
 
-**Priority:** P3 | **Status:** 🔵 Proposed | **Phase:** 5
+**Priority:** P3 | **Status:** 🔵 Proposed, after the trial | **Phase:** 5
+
+**Waits (Karim, 2026-12-23):** prove the application with individual teachers first. The scope below is the original proposal and is reviewed again before approval.
 
 #### Description
 
-The most significant long-term business feature. Enables Quran memorization institutions to manage all their circles and teachers centrally.
+Enables Quran memorization institutions to manage all their circles and teachers centrally.
 
 #### Target Institutions
 
@@ -1027,6 +966,33 @@ The live session becomes a full-screen room without the main bar, with one next 
 Android phones on 2026-12-23. It is not Done until Karim has looked at the pictures (T045).
 Since 2026-12-23 locking an Android phone does not close the microphone (Karim's decision, FR-017a).
 This was tried on an emulator; a voice heard from a locked phone is not tried yet.
+
+---
+
+### F-021: Next Assignment
+
+**Priority:** P1 | **Status:** 🟡 Approved (Karim, 2026-12-23) | **Phase:** 3
+
+#### Description
+
+After a student recites, the teacher sets what that student prepares for next time: new memorisation and revision (واجب المرة الجاية). The student sees it in the application, and at the next session it is already filled in on the student's turn. Today a round has one range for everyone and the teacher changes it for each student, and nothing records what comes next.
+
+#### Acceptance Criteria
+
+- While finishing a turn, or later, the teacher sets the student's next assignment: new memorisation, revision, or both. It is optional and never blocks finishing the turn
+- The student sees the current assignment for each circle
+- On the student's next turn, the matching part of the assignment is the suggested range; the teacher can change it
+- An assignment is not a recitation: it never counts in progress, coverage, or grades
+
+#### To settle in clarify
+
+- Whether a supervisor, who may already grade, may also set it
+- One revision part, or near and far revision separately
+- What happens to it when the student is absent or recites only part of it
+- How new memorisation and revision fit one session, since a round has one type today
+- Whether it has a date, and whether the student is notified
+
+**Needs:** an ADR for storing assignments. Work on the live room screens starts after the F-020 look merges, because both change the grading panel.
 
 ---
 

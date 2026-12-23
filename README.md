@@ -29,7 +29,7 @@ Halaqaty replaces all of that with a single, purpose-built application designed 
 | 📊 **Progress Tracking** | Session-level memorization logs with grades, followed by the approved Phase 3 Quran map and analytics work |
 | 🔔 **Smart Notifications** | FCM push + in-app real-time notifications |
 | 🔒 **Privacy-First Sessions** | Live-session recording is disabled in MVP; any future recording requires explicit consent and strict privacy controls |
-| 📊 **Student & Teacher Dashboards** | Post-MVP dashboards for students and teachers across members/circles |
+| 📊 **Session Summary & Follow-up** | Planned: a summary after each session and a message the teacher can share |
 | 🏢 **Institutional Platform** *(future)* | Onboard entire Quran schools and organizations |
 
 ---

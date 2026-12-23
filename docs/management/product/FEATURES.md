@@ -1,6 +1,6 @@
 # Halaqaty — Feature Specification & Status Board
 
-> **Version:** 1.0 | **Status:** Implementation Phase | **Last Updated:** 2026-12-04
+> **Version:** 1.0 | **Status:** Implementation Phase | **Last Updated:** 2026-12-23
 
 **Related Documents:** [FEATURES_AR.md](../arabic/FEATURES_AR.md) · [PROJECT_PLAN.md](../planning/PROJECT_PLAN.md) · [ARCHITECTURE.md](../../engineering/architecture/ARCHITECTURE.md) · [DEVELOPMENT.md](../../../DEVELOPMENT.md) · [AGENT_COLLABORATION_GUIDE.md](../../engineering/collaboration/AGENT_COLLABORATION_GUIDE.md)
 
@@ -47,10 +47,10 @@ Acceptance criteria below describe scope, not progress. Feature status is the st
 | [F-001](#f-001-user-management--authentication) | User Management & Authentication | P0 | 🟢 Done† | 1 | Backend |
 | [F-002](#f-002-circle-management) | Circle Management | P0 | 🟢 Done† | 1 | Full Stack |
 | [F-003](#f-003-recitation-queue-system) | 🔥 Recitation Queue System | P0 | 🟢 Done | 2 | Full Stack |
-| [F-004](#f-004-real-time-chat) | Real-time Chat | P0 | 🟢 Done | 1 | Backend |
+| [F-004](#f-004-real-time-chat) | Real-time Chat | P0 | 🟢 Done (fault being fixed‡) | 1 | Backend |
 | [F-005](#f-005-live-sessions-livekit) | Live Sessions (Audio-only, LiveKit) | P0 | 🟢 Done† | 2 | Full Stack |
 | [F-006](#f-006-schedule--calendar) | Schedule & Calendar | P0 | 🟢 Done† | 2 | Full Stack |
-| [F-007](#f-007-enhanced-student-progress-tracking) | Enhanced Student Progress Tracking | P1 | 🟠 In Progress | 3 | Full Stack |
+| [F-007](#f-007-enhanced-student-progress-tracking) | Enhanced Student Progress Tracking | P1 | 🟢 Done† | 3 | Full Stack |
 | [F-008](#f-008-notification-system) | Notification System | P1 | 🟢 Done (local scope) | 2 | Backend |
 | [F-009](#f-009-built-in-digital-mushaf) | Built-in Digital Mushaf | P2 | 🔵 Proposed | 4 | Mobile |
 | [F-010](#f-010-student--teacher-dashboards) | Student & Teacher Dashboards | P2 | 🔵 Proposed | 3 | Full Stack |
@@ -63,13 +63,41 @@ Acceptance criteria below describe scope, not progress. Feature status is the st
 | [F-017](#f-017-institutional-platform) | 🏢 Institutional Platform | P3 | 🔵 Proposed | 5 | Full Stack |
 | [F-018](#f-018-provider-adapter-boundaries) | Provider Adapter Boundaries | P1 | 🟢 Done | Platform | Full Stack |
 | [F-019](#f-019-mobile-app-shell-and-uiux-modernization) | Mobile App Shell and UI/UX Modernization | P0 | 🟢 Done | Mobile UX | Mobile |
-| [F-020](#f-020-live-circle-room) | Live Circle Room | P1 | 🟡 Approved | 3 | Full Stack |
+| [F-020](#f-020-live-circle-room) | Live Circle Room | P1 | 🟠 In Progress | 3 | Full Stack |
 
-† Karim directed that F-001, F-002, F-005, and F-006 be marked Done on
-2026-09-30. These are owner-directed administrative closures. Outstanding
-Spec-Kit evidence remains open: F-001 T080/T089/T090, F-002 T078, F-005 T047,
-and F-006 T063/T066/T067. Their reports state which checks remain unverified;
-this status does not claim those checks passed.
+† Closed by Karim with some checks not run. He directed the closure of F-001,
+F-002, F-005 and F-006 on 2026-09-30, and accepted the untested phone checks of
+F-007 on 2026-12-23. An accepted check did not pass; it was not run.
+
+‡ Live chat stops reaching an open chat about 60 seconds after it opens. Found on two phones on
+2026-12-23; the fix is not merged yet.
+
+### Built, tested on phones, ready to release
+
+"Done" means the approved scope is built and merged. It does not mean every check ran on a real
+phone, and it does not mean the feature can be released. Checked against `main` at `9c17146`,
+2026-12-23, with an independent review by Codex.
+
+The phone column covers automated journeys on two Android phones (33 of 34 test files, in Arabic,
+at `5fb7f31`) and Karim's own session with a teacher and a student. PRs 72, 78, 80, 82 and 83 merged
+later, so what they added was not tried on a phone.
+
+| Feature | Built and merged | Tested on real phones (Android, 2026-12-23) | Left |
+|---|---|---|---|
+| F-001 | Yes; closing an owner's or staff account is built but switched off | Sign-up, profile, closing and restoring a student account. Not tried: the terms of use screen, taking over a circle | T135 (Karim accepted its untested parts on 2026-12-23; its tick is on the way), T090, T136–T140, T153–T155 |
+| F-002 | Yes | Joining, members, invitations, transfer | Nothing |
+| F-003 | Yes | One graded turn by a teacher and a student; queue screens | Nothing. Two teachers finishing a round together was accepted without a test |
+| F-004 | Yes, with the fault above | Group, direct and media chat, in runs shorter than the fault. Not tried: report and block | The 60-second fix |
+| F-005 | Yes | Speaking, muting, a dropped connection, a declined call | The 60-second fault also stops the circle's live "session started" event; its fix covers both. Reconnecting after a sudden network change needs a check ([release gaps](TASK_TRACKER.md#release-gaps), step 1) |
+| F-006 | Yes | Schedules, calendar and attendance, in Arabic. Not tried: Start appearing only from the start time | T066 (reminders on a phone), T067 (English run and a timed run) |
+| F-007 | Yes | In part; the rest was accepted by Karim without a test | Run migration `000026` before the backend at the first deployment |
+| F-008 | Yes, checked with the test server only | In-app history. A push reached a phone from the test server | Delivery from the real server; reminders are F-006 T066 |
+| F-018 | Yes | Not applicable | Nothing |
+| F-019 | Yes | The screens above | Nothing |
+| F-020 | Yes, except the screen-lock change | The teacher's and student's room, in Arabic | The 60-second fix, keeping the microphone open when the phone locks, and Karim's look at the pictures (T045) |
+
+**Ready to release: none yet.** Nothing is deployed, and there is no signed release build or published
+privacy policy. See [release gaps](TASK_TRACKER.md#release-gaps). iPhone checks come after the first Android release.
 
 ---
 
@@ -87,10 +115,11 @@ this status does not claim those checks passed.
 
 Secure, multi-method user registration and authentication system with role-based access control. This is the foundation everything else depends on.
 
-**Status — 🟢 Done (owner-directed administrative closure, 2026-09-30):**
-Karim directed that F-001 be marked Done. Spec-Kit tasks T080, T089, and T090
-remain open for the coverage record, the live pending-deletion device outcome,
-and final gate/review evidence; see the [validation report](../../../specs/001-auth-roles-profile/validation-report.md).
+**Status — 🟢 Done (built; Karim's closure of 2026-09-30):** T080 and T089 were
+completed on 2026-12-22 and 2026-12-23. T135, the phone journey, was run in part and
+Karim accepted the rest without a test. Open: the final gate run and a new independent security
+review (T090, T136, T137), the release conditions (T138–T140), and the store items (T153–T155). See
+the [task record](../../../specs/001-auth-roles-profile/tasks.md).
 
 #### User Stories
 
@@ -107,8 +136,8 @@ and final gate/review evidence; see the [validation report](../../../specs/001-a
 - Firebase Auth registration/sign-in and ID-token refresh in the Flutter client; backend-validated per-device sessions with 30-day inactivity expiry and current-device logout
 - User profile: display name, avatar (stored in MinIO), bio (optional), preferred language
 - Password reset via email (not built; OQ-059)
-- Account deletion after recent Firebase reauthentication: invalidate every backend session, remove the Firebase identity and non-retained personal profile data, and preserve authorized teaching history with display-name attribution. This batch serves accounts with no active teacher/supervisor role or owned active circle. Manager deletion waits for the circle transfer-or-archive flow (OQ-006) and F-008 member notifications.
-- Account deactivation without a time limit, and 30 days to undo a deletion before personal data, the person's messages, and their name are erased, unless a teacher chooses to leave their name for the isnad (OQ-056). Includes circle transfer or archiving for owners (OQ-006). Planned as Phases 9–14 of [F-001](../../../specs/001-auth-roles-profile/tasks.md), under ADR-035; not built yet
+- Account deletion after recent Firebase reauthentication: invalidate every backend session, remove the Firebase identity and non-retained personal profile data, and preserve authorized teaching history with display-name attribution. It serves accounts with no active teacher/supervisor role or owned active circle.
+- Account deactivation without a time limit, and 30 days to undo a deletion before personal data, the person's messages, and their name are erased, unless a teacher chooses to leave their name for the isnad (OQ-056). Includes circle transfer or archiving for owners (OQ-006). Built in Phases 9–14 of [F-001](../../../specs/001-auth-roles-profile/tasks.md), under ADR-035. Closing an account that owns a circle or teaches or supervises in one stays switched off until T140
 - Device token registration for FCM push notifications
 
 
@@ -125,9 +154,9 @@ and final gate/review evidence; see the [validation report](../../../specs/001-a
 
 Circles are the core organizational unit. A circle is a Quran memorization group with a teacher, students, optional supervisors, and associated sessions, chat, and progress records.
 
-**Status — 🟢 Done (owner-directed administrative closure, 2026-09-30):**
-Karim directed that F-002 be marked Done. The final Tech Lead/RBAC and data-
-retention review task T078 remains open in the [F-002 task record](../../../specs/002-circle-management/tasks.md).
+**Status — 🟢 Done (built; Karim's closure of 2026-09-30):** No open tasks. The last
+review task, T078, closed on 2026-12-23 on the agent reviews Karim accepted. See the
+[F-002 task record](../../../specs/002-circle-management/tasks.md).
 
 #### User Stories
 
@@ -279,14 +308,16 @@ The following **5-grade scale** applies to all recitation entries. This is the c
 
 ### F-004: Real-time Chat
 
-**Priority:** P0 | **Status:** 🟢 Done | **Phase:** 1
+**Priority:** P0 | **Status:** 🟢 Done (fault being fixed) | **Phase:** 1
 
 #### Description
 
 Full-featured messaging within circles, replacing WhatsApp/Telegram group chats and enabling structured communication between teachers and students.
 
-**Status — 🟢 Done:** All F-004 implementation and verification tasks are
-closed in the [F-004 task record](../../../specs/004-real-time-chat/tasks.md).
+**Status — 🟢 Done (built), with a fault being fixed:** All tasks are closed in the
+[F-004 task record](../../../specs/004-real-time-chat/tasks.md). On 2026-12-23 a phone test showed
+that live messages stop reaching an open chat about 60 seconds after it opens; push notifications and
+reloading still work. The same cause affects direct messages, typing and read receipts. The fix is not merged yet.
 
 #### User Stories
 
@@ -331,10 +362,10 @@ closed in the [F-004 task record](../../../specs/004-real-time-chat/tasks.md).
 
 Audio-only sessions powered by LiveKit (open-source, self-hosted WebRTC SFU). Halaqaty has no third-party 40-minute meeting limit, but caps each MVP session at 4 hours per OQ-016. This is the primary replacement for Zoom/Google Meet in MVP. Video is deferred to a separately approved post-MVP feature.
 
-**Status — 🟢 Done (owner-directed administrative closure, 2026-09-30):**
-Karim directed that F-005 be marked Done. F-005 task T047 remains open for the
-focused provider-failure, credential-refresh, and reconnect-flow verification
-listed in the [F-005 task record](../../../specs/005-live-sessions-livekit/tasks.md).
+**Status — 🟢 Done (built; Karim's closure of 2026-09-30):** No open tasks; T047 and
+T112–T116 were completed on 2026-12-22. The fault described under F-004 also stops the live "session
+started" event, and reconnecting after a sudden network change still needs a check. See the
+[F-005 task record](../../../specs/005-live-sessions-livekit/tasks.md).
 
 **Amended by [F-020](#f-020-live-circle-room) (2026-12-21):** the session room
 becomes a full-screen circle room with chat and people inside it. The microphone
@@ -458,12 +489,9 @@ Step 5: Media Routing
 
 Owns circle recurring schedules, one-off planned sessions, each member's combined local-time calendar, and durable attendance classification/correction. Active teachers and supervisors may schedule and cancel unstarted planned occurrences and correct attendance, but never their own. Planned duration is 1–44,640 minutes (31 days), with no start-date or time-of-day scheduling cap. Attendance uses F-005 presence facts as evidence; joining a live session alone does not decide attendance. Push reminder delivery is owned by F-008. The approved F-006 product scope is recorded in [ADR-025](../../engineering/architecture/adr/ADR-025-schedule-policy-and-session-lifecycle-boundary.md) and [ADR-026](../../engineering/architecture/adr/ADR-026-schedule-occurrence-and-attendance-persistence.md).
 
-**Status — 🟢 Done (owner-directed administrative closure, 2026-09-30):**
-Karim directed the implemented F-006 feature to be marked Done. The recorded
-device run passed its runnable journeys but skipped required fixture-dependent
-real-stack checks; T063 and T067 remain open. F-008 reminder delivery is
-implemented locally, but full F-006 SC-009 acceptance remains open under T066. These
-exceptions are not represented as passed verification.
+**Status — 🟢 Done (built; Karim's closure of 2026-09-30):** T063 was completed on
+2026-12-23. Open: reminders arriving on a real phone (T066, SC-009), and an English run and a run
+timed by a person (T067). They are not reported as passed.
 
 **Gap-batch closure — 2026-09-27:** Karim marked the `019-gap-completion` shared batch done after its integration into `main` (`5231a49`, PR #23; branch-tip file contents match). F-006 continues in `006-schedule-calendar-attendance` using its existing Spec-Kit directory. This closes the shared branch batch, not the outstanding F-006/F-008 delivery criteria; F-019 remains Done.
 
@@ -510,9 +538,9 @@ stateDiagram-v2
 
 *(Enhancement of: Memorization Progress Tracking | Also delivers: F-010 student-side content)*
 
-**Priority:** P1 | **Status:** 🟠 In Progress | **Phase:** 3
+**Priority:** P1 | **Status:** 🟢 Done† | **Phase:** 3
 
-**Status — 🟠 In Progress:** Built, not released. Merged in PR 35; Karim accepted its reviews on 2026-12-21. The real-phone checks are open; see the [validation report](../../../specs/007-student-progress-tracking/validation-report.md).
+**Status — 🟢 Done (built):** Merged in PR 35; Karim accepted its reviews on 2026-12-21. The phone checks were run in part on 2026-12-23, and Karim accepted the rest without a test. The rule that locking the phone closes the microphone is being changed under F-020. At the first deployment, migration `000026` runs before this backend. See the [validation report](../../../specs/007-student-progress-tracking/validation-report.md).
 
 > **Technical specification:** [F-007 spec](../../../specs/007-student-progress-tracking/spec.md), [plan](../../../specs/007-student-progress-tracking/plan.md), and [ADR-029](../../engineering/architecture/adr/ADR-029-student-progress-access-and-history.md).
 
@@ -995,9 +1023,14 @@ This records completed implementation and acceptance work; it does not claim a p
 
 ### F-020: Live Circle Room
 
-**Priority:** P1 | **Status:** 🟡 Approved | **Phase:** 3
+**Priority:** P1 | **Status:** 🟠 In Progress | **Phase:** 3
 
 The live session becomes a full-screen room without the main bar, with one next step for the teacher. Karim chose this direction on 2026-12-21 and approved its behaviour changes the same day, in the [specification](../../../specs/020-live-circle-room/spec.md). It amends the screens of F-003 and F-005 and the main-bar rule of F-019.
+
+**Status — 🟠 In Progress:** Built and merged in PR 45, and used by a teacher and a student on two
+Android phones on 2026-12-23. It is not Done until the chat fix (see F-004) and the screen-lock change
+merge, and Karim has looked at the pictures (T045). Karim decided on 2026-12-23 that locking the
+phone must not close the microphone; today it does.
 
 ---
 

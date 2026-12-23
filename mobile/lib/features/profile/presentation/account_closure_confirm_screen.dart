@@ -243,6 +243,10 @@ class _AccountClosureConfirmScreenState
                 ? 'ما كتبته لطلابك من تقييمات وملاحظات، لأنه جزء من سجلهم'
                 : 'Grades and notes you wrote for your students, because they are part of their record',
           if (keepsName) teacherNotes,
+          // A report stays for staff after its reporter is erased (OQ-077).
+          isRtl
+              ? 'بلاغاتك عن غيرك، دون اسمك أو ملاحظتك، حتى يكمل الفريق مراجعتها'
+              : 'Reports you made, without your name or note, so that staff can finish reviewing them',
         ],
       ),
     ];

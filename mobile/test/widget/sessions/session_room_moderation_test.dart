@@ -167,6 +167,30 @@ void main() {
     expect(find.textContaining('Block '), findsOneWidget);
   });
 
+  testWidgets('T104: a teacher is offered unblock for a person they blocked',
+      (tester) async {
+    await tester.pumpWidget(_app(ModerationSessionApi(),
+        realtime: RecordingRealtimeClient(),
+        canStart: true,
+        isModerator: true,
+        direction: TextDirection.ltr,
+        blockedIds: const ['student-1']));
+    await tester.tap(find.text('Start session'));
+    await tester.pumpAndSettle();
+    await _showPeople(tester);
+
+    // The first open loads the block list; the second shows what it holds.
+    await tester.tap(find.byKey(const Key('participantMenu-student-1')));
+    await tester.pumpAndSettle();
+    await tester.tapAt(Offset.zero);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('participantMenu-student-1')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Unblock'), findsOneWidget);
+    expect(find.textContaining('Block '), findsNothing);
+  });
+
   testWidgets('non-moderator never sees the end-session control',
       (tester) async {
     await tester.pumpWidget(_app(ModerationSessionApi(),
@@ -341,10 +365,11 @@ Widget _app(SessionApiClient api,
         required bool isModerator,
         required TextDirection direction,
         bool dark = false,
-        double textScale = 1}) =>
+        double textScale = 1,
+        List<String> blockedIds = const []}) =>
     ProviderScope(
       overrides: [
-        ...fakeRoomChatOverrides(),
+        ...fakeRoomChatOverrides(blockedIds: blockedIds),
         sessionRoomControllerProvider('session-1').overrideWith(
           (ref) => SessionRoomController(
               api,

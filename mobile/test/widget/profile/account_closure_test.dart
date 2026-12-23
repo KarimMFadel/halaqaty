@@ -353,6 +353,17 @@ void main() {
       expect(api.requests.single.keepName, isTrue);
     });
 
+    // T105 (OQ-077): a report the person made stays for staff, without them.
+    testWidgets('says that reports the person made are kept without them',
+        (tester) async {
+      await open(tester);
+      await tap(tester, _delete);
+      expect(
+          inList('closureKeptList',
+              'Reports you made, without your name or note, so that staff can finish reviewing them'),
+          findsOneWidget);
+    });
+
     // T152 (SP-009): the choice says how to undo it after erasure. No
     // address is shown until the app email exists.
     for (final (isRtl, text) in [

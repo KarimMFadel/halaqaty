@@ -267,13 +267,13 @@ The `store-compliance` role owns it (brief: `.github/agents/store-compliance.age
 
 **Question.** Halaqaty has group chat, direct chat and live audio between people who do not know each other, with students from 13. Can a person report someone, or block them?
 
-**Halaqaty today.** No. Teachers and supervisors can remove a member from a circle, but nobody can report a message or a person, and nobody can block a person.
+**Halaqaty before T102.** No. Teachers and supervisors could remove a member from a circle, but nobody could report a message or a person, and nobody could block a person. What is built now is in **Status** below.
 
 **Why it matters for the stores.** Apple App Review Guideline 1.2 (user-generated content) asks for a way to report offensive content with a timely response, and a way to block abusive users. Google Play's User Generated Content policy asks apps with UGC to provide in-app reporting and to act on reports. Found by the F-020 store-compliance review on 2026-12-22; the gap predates F-020.
 
 **Decision.** Karim, 2026-12-22: "موافق على الإبلاغ والحظر، ضيفها كشرط قبل الرفع". Smallest version that meets both stores: report a message or a person (long press, a short reason), stored for staff review; block a person, which hides their messages from the blocker and stops direct messages between them; teachers and supervisors keep removing members. Release gate before store submission (OQ-072, F-004 T102).
 
-**Status.** Built 2026-12-23 by F-004 T102 ([ADR-042](../architecture/adr/ADR-042-chat-reports-and-blocks.md)). A long press on someone else's message offers reply, report the message, report the person, and block; the direct chat menu offers the same for the peer, and a blocked list unblocks. Blocking also stops direct uploads and media link renewal both ways. Reports are read on the server (DEPLOYMENT.md 7.7). How quickly staff answer a report is still to be set before submission, since Apple asks for a timely response.
+**Status.** Built 2026-12-23 by F-004 T102 ([ADR-042](../architecture/adr/ADR-042-chat-reports-and-blocks.md)). A long press on someone else's message offers reply, report the message, report the person, and block; the direct chat menu offers the same for the peer, and a blocked list unblocks. Blocking also stops direct uploads and media link renewal both ways. Reports are read on the server (DEPLOYMENT.md 7.7). The response time is set by OQ-073 below.
 
 **Still open before submission** (store-compliance review of T102, 2026-12-23). Karim decided each item on 2026-12-23:
 
@@ -283,6 +283,7 @@ The `store-compliance` role owns it (brief: `.github/agents/store-compliance.age
 - **Store category and child safety standards.** Decided (OQ-074): **Education** on both stores. Karim: "أكيد تعليم". The T102 review applied Google's child safety standards to Social apps; under Education they do not apply by category. The report sheet still serves as the in-app route for any abuse, and how staff handle abuse material in DEPLOYMENT.md 7.7 stays to be written before submission.
 - **Reports outside chat.** Decided (OQ-075) and **built** (F-004 T104): the circle member list and the live room's people list offer report and block for each other person, with the same sheet and rules. A person can still be reported only while both share a circle.
 - **Reports and erasure.** Decided (OQ-077) and **built** (F-004 T105, migration `000041`, ADR-042 amendment): a report stays for staff when its reporter is erased, without their ID or note; reports about an erased person are still deleted. Checked first against OQ-056, OQ-069, OQ-071, OQ-072, ADR-024, ADR-035 and ADR-042, as Karim asked: no conflict.
+- **Filtering objectionable content (Apple 1.2).** There is no word filter. What limits content, for the App Review notes: only circle members can post; direct messages exist only between people who share a circle; a teacher can make a circle accept members only on approval (ADR-039); teachers and supervisors delete group messages and remove members; blocking hides a person's messages from the blocker; staff hide any reported message (DEPLOYMENT.md 7.7). Whether a server word list is also wanted is for Karim; not decided.
 - **Join requests.** Recorded (OQ-076): no limit on asking, withdrawing and asking again; only a decline makes the person wait 24 hours. Karim: "ممكن يطلب ويمسح براحته". No code change.
 
 ---

@@ -14,7 +14,9 @@ import 'package:halaqaty_mobile/features/chat/data/chat_realtime_client.dart';
 /// about chat need not build one. [realtime] lets a test send messages in, and
 /// [api] records what was marked as read.
 List<Override> fakeRoomChatOverrides(
-        {FakeRoomChatRealtime? realtime, FakeRoomChatApi? api}) =>
+        {FakeRoomChatRealtime? realtime,
+        FakeRoomChatApi? api,
+        List<String> blockedIds = const []}) =>
     [
       groupChatControllerProvider.overrideWith((ref, circleId) {
         final events = realtime ?? FakeRoomChatRealtime();
@@ -33,7 +35,7 @@ List<Override> fakeRoomChatOverrides(
       }),
       // Report and block from the people list (T104) need no server.
       chatSafetyControllerProvider.overrideWith((ref) => ChatSafetyController(
-          FakeRoomChatApi(),
+          FakeRoomChatApi(blockedIds: blockedIds),
           () async => (
                 token: 'token',
                 sessionId: 'backend-session',
@@ -99,7 +101,10 @@ class _NoPins implements ChatDiscoveryApi {
 
 /// A chat server with no messages that records reads.
 class FakeRoomChatApi extends ChatApiClient {
-  FakeRoomChatApi() : super(Dio());
+  FakeRoomChatApi({this.blockedIds = const []}) : super(Dio());
+
+  /// The people the block list answers with.
+  final List<String> blockedIds;
 
   /// The circle messages marked as read, in order.
   final readIds = <String>[];
@@ -107,7 +112,7 @@ class FakeRoomChatApi extends ChatApiClient {
   @override
   Future<List<ChatBlockedPerson>> listBlocks(
           {required String token, required String sessionId}) async =>
-      const [];
+      [for (final id in blockedIds) ChatBlockedPerson(userId: id)];
 
   @override
   Future<void> markMessageRead({

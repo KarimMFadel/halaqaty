@@ -637,7 +637,17 @@ UPDATE chat_reports SET status = 'reviewed', reviewed_at = NOW()
 WHERE id = '<report id>' AND status = 'open';
 ```
 
-Staff act with the existing tools: a teacher or supervisor removes the member from the circle, or the account is closed. Read the content only to decide; do not copy it elsewhere. Reports about an erased account are deleted with it. A report whose reporter was erased stays, with `reporter_user_id` and `note` empty; handle it like any other (OQ-077).
+Staff act with the existing tools: a teacher or supervisor removes the member from the circle or deletes a group message, or the account is closed. A reported direct message, which no teacher can delete, is hidden the way the app deletes a message:
+
+```sql
+-- Hide one reported message for everyone, as the app's delete does.
+UPDATE messages SET deleted_at = NOW(), is_pinned = FALSE, pinned_by = NULL, pinned_at = NULL
+WHERE id = '<message id>' AND deleted_at IS NULL;
+```
+
+Read the content only to decide; do not copy it elsewhere.
+
+**Erasure.** Reports about an erased account are deleted with it, so handle every open report about a closed account before its `erase_after` date. A closed account must not reach erasure while a report about it concerns abuse material; such evidence may have to be kept by law, and that handling is still to be written before submission. A report whose reporter was erased stays, with `reporter_user_id` and `note` empty; handle it like any other (OQ-077). The `chat.report` audit line still links the report ID to the reporter until archived logs are deleted after 90 days (7.5), so do not join the two.
 
 ---
 

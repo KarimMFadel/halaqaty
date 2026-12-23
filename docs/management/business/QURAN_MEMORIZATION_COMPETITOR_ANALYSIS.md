@@ -60,6 +60,31 @@ Read on 2026-12-23 from the vendors' own pages and store pages; no application w
 
 **Not checked:** the Syrian ministry's Halakat page did not open. Etqan wa Bayan sells private lessons and is not circle software.
 
+### Where they run and what it costs
+
+Read on 2026-12-23. "Stated" is the vendor's own words. "Seen" is the public address of the website only; the application's data may be elsewhere.
+
+| Product | Hosting | Live audio and WhatsApp |
+|---|---|---|
+| Motqin | Stated: application and database at CranL in Riyadh; backups outside Saudi Arabia ([privacy](https://motqinsystem.com/privacy)) | Stated: audio through Meem Meeting over Cloudflare Realtime, not recorded. Each institution chooses its WhatsApp gateway |
+| Hifz | Stated: servers in Europe, daily backups kept 30 days ([FAQ](https://hifzplatform.com/faq)). Seen: Hostup, Sweden | Stated: opens a ready message on the staff member's phone; no WhatsApp connection ([privacy](https://hifzplatform.com/privacy)) |
+| Misbah | Seen: Railway | Stated: the user's own Zoom or Google Meet. WhatsApp is linked unofficially, and the [manual](https://manual.misbah.pro/llms-full.txt) warns of a very high ban risk |
+| Maarij | Seen: Vercel. Suppliers not named | Not stated |
+| Mosaed Almohafez | Seen: Firebase | Not stated |
+| Qurtas | Seen: behind Cloudflare, real host hidden | Not stated |
+| Moddakir | Stated: cloud servers, and voice calls recorded on its servers ([privacy](https://moddakir.com/privacy-policy/)) | Call supplier not named |
+
+**One published budget.** The Maqraa association's [2026 plan](https://dev.maqraa.sa/images/hwqama/1770803664.pdf) (planned amounts, not actual spending) lists 108,000 SAR for servers and hosting out of 9,815,228 SAR in total, about 1%. Teachers' pay in its main project is 1,976,250 SAR. It is linked to the Maqraa application by the shared domain.
+
+**What this suggests**
+
+- Messages can cost more than servers. The planned way for F-011, a ready message the teacher sends from their own phone, avoids both the cost and the ban risk.
+- Audio is the part to size separately; Motqin runs it apart from its database. No page named LiveKit or gave its cost.
+- Not recording audio saves storage and avoids holding voices. Halaqaty does not record.
+- Say publicly which country holds the data and the backups, and who the suppliers are. Motqin does this best.
+
+The server choice for Halaqaty stays postponed. This section is evidence for that day, not a decision.
+
 ## Key answer (April 2026)
 
 1. **Not all apps provide live online halaqa (teacher-student) workflows.**  

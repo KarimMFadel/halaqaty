@@ -94,3 +94,25 @@ PR 45 merged (`80f97f4`); PR 57 ticked T050; PR 73 (`5eea411`) ticked T009.
 | Item | State | Owner | What closes it |
 |---|---|---|---|
 | Flaky integration test `TestCorrectAttendance_SharesTheCircleLock` (`backend/internal/attendance/attendance_repository_integration_test.go:418`): failed PR 47's CI and once locally; passed on re-run | Done | PR 60 (`6f43d55`) | Merged; tests only, nothing to tick |
+
+## Release gaps
+
+What still stands between `main` and a first release, in order. Checked in the code at `9c17146` on
+2026-12-23 and agreed with an independent review by Codex. Steps 1 to 4 can run side by side.
+
+| Step | Gap | Evidence | Waits for |
+|---|---|---|---|
+| 1 | Live chat stops 60 seconds after a chat connects. Direct messages, typing, read receipts and the circle's "session started" event share the cause | `authorizeSession` and `authorizeCircleDelivery` in `backend/internal/chat/realtime_projector.go` | Fix in progress |
+| 1 | Reconnecting may be refused after a sudden network change. A room with chat open uses all three connections a person may have; the server keeps a dead one for up to 90 seconds; the room tries again only after 1, 2 and 4 seconds. Found by reading, not reproduced | `backend/internal/realtime/hub.go` (`maxConnections`, 90-second read deadline); `mobile/lib/features/sessions/application/session_room_controller.dart` | A check with Wi-Fi switched to mobile data, then a fix if it happens |
+| 1 | Locking the phone closes the microphone; Karim wants it to stay open | F-020 FR-017 | Fix in progress |
+| 2 | The production example in `DEPLOYMENT.md` does not match the code: `LIVEKIT_HOST` and `MINIO_*` instead of `LIVEKIT_ENDPOINT`, `SESSION_MEDIA_ROOM_HMAC_KEY` and `CHAT_MEDIA_*`; no Firebase credentials file, `AUTH_TRUSTED_PROXY_COUNT` or LiveKit keys; the media address must be one phones can reach; the image build and restore commands use the wrong paths | `DEPLOYMENT.md` sections 6, 8 and 10; `backend/internal/platform/config/`; `docker/api.Dockerfile` | Nobody yet |
+| 3 | No signed Android release: release builds use the debug key, an unset server address falls back to the emulator or localhost, Firebase points at the test project, the app name shows as `halaqaty_mobile`, and CI builds debug only | `mobile/android/app/build.gradle.kts`, `auth_api_client.dart`, `firebase_options.dart`, `AndroidManifest.xml`, `mobile-build.yml` | Karim: signing key owner, Firebase project |
+| 4 | Final gates and the new independent security review, before any real person's data: student deletion and erasure are already active | F-001 T090, T136, T137 | Nobody yet |
+| 5 | A real server with TLS, LiveKit, file storage and backups; migrations in order (`000026` before the backend); one rehearsed restore on it (so far only on throwaway databases); fix forward, no rollback | `DEPLOYMENT.md` sections 6 to 10 | Karim: server and domain; then steps 2 and 3 |
+| 5 | Monitoring and crash reports. The API exposes `/metrics`, but nothing reads it, and the app reports no crashes | `DEPLOYMENT.md` section 7; `mobile/pubspec.yaml` | Nobody yet |
+| 6 | Checks on phones with the signed app and the real server: a session of 10 to 15 minutes with chat, network change and a removed member; reminders arriving (F-006 T066) | | Steps 1 to 5 |
+| 7 | Closed trial: one teacher and five students | | Karim, steps 1 to 6 |
+| 8 | Closing owner and staff accounts (F-001 T140), after T137 and working notifications on the real server | `EnableStaffClosure` is not called in `backend/cmd/api/main.go` | Karim's approval |
+| 9 | Store items: web deletion page, email after erasure, privacy policy, release conditions | F-001 T138, T139, T153–T155 | Karim: app email, legal review |
+
+Not needed before the closed trial: F-006 T067 (English and a timed run) and F-020 T045 (Karim's look at the pictures). iPhone checks come after the first Android release.

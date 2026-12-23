@@ -1,0 +1,57 @@
+# Contract Proposal: Next Assignment
+
+Goes into `docs/contracts/openapi.yaml` (task T002) before any handler. No WebSocket change and no change to a queue payload.
+
+`Range` is the existing `RecitedRange` schema: `surah_id`, `from_ayah`, optional `to_surah_id`, `to_ayah`.
+
+## Schemas
+
+```yaml
+AssignmentPart:
+  type: object
+  additionalProperties: false
+  required: [part, range]
+  properties:
+    part: { type: string, enum: [new_memorization, revision, old_revision] }
+    range: { $ref: "#/components/schemas/RecitedRange" }
+    rest:
+      allOf: [{ $ref: "#/components/schemas/RecitedRange" }]
+      description: Staff only. Present when some of the part was recited since it was set.
+StudentAssignment:
+  type: object
+  additionalProperties: false
+  required: [student_id, parts]
+  properties:
+    student_id: { type: string, format: uuid }
+    parts: { type: array, maxItems: 3, items: { $ref: "#/components/schemas/AssignmentPart" } }
+```
+
+## `GET /students/me/assignments`
+
+`operationId: listMyAssignments`. The caller's open parts in active circles where they are a student.
+
+`200`: `{ "data": [ { "circle_id", "circle_name", "parts": [AssignmentPart] } ] }`. Circles with no open part are left out. `rest` is never present. Errors: `401`, `429`, `500`.
+
+## `GET /circles/{circleId}/assignments`
+
+`operationId: listCircleAssignments`. Current teacher or supervisor of an active circle.
+
+`200`: `{ "data": [StudentAssignment] }` with every current student whose account is open, also with empty `parts`. Not paged: a circle holds 30 people. Errors: `400`, `401`, `403`, `429`, `500`.
+
+## `PATCH /circles/{circleId}/assignments/{userId}`
+
+`operationId: updateStudentAssignment`. Current teacher or supervisor of an active circle, for a current student with an open account.
+
+```json
+{ "new_memorization": { "surah_id": 67, "from_ayah": 11, "to_ayah": 15 }, "revision": null }
+```
+
+A range sets the part, `null` clears it, and a missing part is unchanged. At least one part is required. All changes are saved together or not at all. `200` returns the student's `StudentAssignment`.
+
+| Status | When |
+|---|---|
+| `400` | Bad ID, no part, or an unknown field |
+| `401` | Not signed in |
+| `403` | Anyone else, a missing or archived circle, or a person who is not a current student there. One answer, so that nothing is revealed |
+| `422` | A range outside the Quran, or an end before its start |
+| `429`, `500` | As elsewhere |

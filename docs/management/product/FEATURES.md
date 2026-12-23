@@ -991,9 +991,11 @@ After a student recites, the teacher sets what that student prepares for next ti
 - The teacher or a supervisor sets it. Approving a Surah as memorised stays with the teacher
 - It reaches the student with the existing grade notification (proposed to Karim, who did not object; confirm in clarify)
 
-**Still open:** whether an assignment has a date.
+**Specification:** [written, waiting for Karim](../../../specs/021-next-assignment/spec.md), with a [plan](../../../specs/021-next-assignment/plan.md) and [tasks](../../../specs/021-next-assignment/tasks.md). Storage is proposed in [ADR-044](../../engineering/architecture/adr/ADR-044-next-assignment-storage.md). No code exists.
 
-**Needs:** an ADR for storing assignments. Work on the live room screens starts after the F-020 look merges, because both change the grading panel.
+**Still open:** Q1 to Q5 in the specification: a date, the grade notification, when the step appears, a turn graded "Repeat", and the names of the revision rounds.
+
+Work on the live room screens starts after the F-020 look merges, because both change the grading panel.
 
 ---
 

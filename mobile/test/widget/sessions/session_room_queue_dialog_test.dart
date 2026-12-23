@@ -1177,7 +1177,7 @@ void main() {
     testWidgets('Back leaves grading while the keyboard closes',
         (tester) async {
       final fixture = await openCompletion(tester);
-      tester.view.viewInsets = const FakeViewPadding(bottom: 900);
+      tester.view.viewInsets = const FakeViewPadding(bottom: 300);
       addTearDown(tester.view.resetViewInsets);
       await tester.pump();
       await tester.tap(inDialog(find.text('رجوع')));
@@ -1357,8 +1357,9 @@ Future<_ManagerRoomFixture> _pumpManagerRoom(
   double textScale = 1,
   FakeProgressServer? server,
 }) async {
-  await tester.binding.setSurfaceSize(surfaceSize);
-  addTearDown(() => tester.binding.setSurfaceSize(null));
+  tester.view.physicalSize = surfaceSize;
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
   final realtime = _EmptyRealtimeClient();
   final api = _DialogQueueApi(prepared: prepared)
     ..longRound = longRound

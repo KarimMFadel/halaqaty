@@ -35,8 +35,9 @@ void main() {
       {Size size = const Size(390, 844),
       double textScale = 1,
       TextDirection direction = TextDirection.ltr}) async {
-    await tester.binding.setSurfaceSize(size);
-    addTearDown(() => tester.binding.setSurfaceSize(null));
+    tester.view.physicalSize = size;
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
     await tester.pumpWidget(_app(
         chatEvents: chatEvents,
         chatApi: chatApi,

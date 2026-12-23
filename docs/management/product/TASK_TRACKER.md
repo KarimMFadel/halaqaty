@@ -13,12 +13,12 @@ Rules:
 
 | State | Count | Meaning |
 |---|---|---|
-| Waiting to merge | 0 | Built on an open PR, not on `main` yet |
+| Waiting to merge | 3 | Built on an open PR, not on `main` yet |
 | Done on main, not ticked | 0 | The code is on `main`; only the tick is missing |
 | In progress | 3 | A session or branch is building it now |
 | Queued | 2 | Given to a session that starts it after its current PR |
 | Deferred | 2 | Left for later by a recorded decision |
-| Blocked | 22 | Needs a device, a release step or Karim |
+| Blocked | 19 | Needs a device, a release step or Karim |
 | Unowned | 1 | Nobody is on it |
 | **Total** | **30** | |
 
@@ -30,9 +30,9 @@ Rules:
 
 | Task | Title | State | Owner | What closes it |
 |---|---|---|---|---|
-| T089 | Deletion journey on a device, pending-cleanup outcome | Open: the 204 journey passed on two phones (2026-12-23); no device test covers 202 | none | A live 202 pending-cleanup run on a device |
-| T090 | F-001 deletion gates and review | Blocked: needs T089 | none | Close after T089; Karim's review is already recorded |
-| T135 | Full mobile journey on a device, both languages, large text, screen reader | Blocked: device | none | Device run by Karim or on the emulator |
+| T089 | Deletion journey on a device, pending-cleanup outcome | Waiting to merge: ticked in PR 73. Since the closure amendment the only success is 202 with an erase date; it passed live on two phones (2026-12-23) | device-test session | PR 73 merges |
+| T090 | F-001 deletion gates and review | Blocked: needs T089 (ticked in PR 73) | none | Close after PR 73; Karim's review is already recorded |
+| T135 | Full mobile journey on a device, both languages, large text, screen reader | Blocked: Karim. Arabic and 200% text pass on two phones (2026-12-23); English functional journeys and the screen reader remain | none | TalkBack walk-through with Karim; English journeys |
 | T136 | Every gate unfiltered, recorded | Blocked: needs T135 | none | Release closeout batch |
 | T137 | New independent security review | Blocked: needs T136 | none | Release closeout batch |
 | T138 | Update FEATURES, register, JOURNEY, ADR-024/027 | Blocked: needs T137 | none | Release closeout batch |
@@ -78,9 +78,9 @@ PR 49 merged T074 and T076 (`2cded45`).
 
 | Task | Title | State | Owner | What closes it |
 |---|---|---|---|---|
-| T063 | Flutter gates with the device integration suite | Open: 31 of 34 files passed on Android 14 and Android 9 (2026-12-23) | none | The same 3 files as F-020 T009 pass |
+| T063 | Flutter gates with the device integration suite | Waiting to merge: ticked in PR 73 (33 of 34 on two phones, LiveKit skips by design; host gates green) | device-test session | PR 73 merges |
 | T066 | Label the partial pilot; SC-009 waits for delivery on devices | Blocked: reminders on a real phone | none | Device check of 1h/30m/15m/5m delivery |
-| T067 | Timed schedule journeys on a device | Open: the three files passed on two phones (2026-12-23); timings, supervisor, English and screen reader not done | none | Timed run with those parts |
+| T067 | Timed schedule journeys on a device | Blocked: the three files pass on two phones with the supervisor (2026-12-23); English LTR and a person's timing remain | none | English run and a timed run by a person |
 | T073 | Start on a recurring occurrence card | Queued | live-room session, its next PR | Its F-006 PR |
 | T075 | Localized date and time pickers | Queued | live-room session, its next PR | Its F-006 PR |
 
@@ -98,9 +98,9 @@ PR 45 merged (`80f97f4`); PR 57 ticked T050.
 
 | Task | Title | State | Owner | What closes it |
 |---|---|---|---|---|
-| T009 | Update shell and room tests in all three layers | Open: on two phones (2026-12-23) `teacher_round_journey` passed; `queue_late_join_opt_out` fails on a panel bug and `wave2_sessions_visual` on a picture older than the grading step | live-room fix | Both files pass on a phone |
+| T009 | Update shell and room tests in all three layers | Waiting to merge: ticked in PR 73 (all four files pass on two phones) | device-test session | PR 73 merges |
 | T040 | Throwaway trial on Android and iPhone | Blocked: Karim's phones | none | Karim's phone test |
-| T045 | Pictures of every state for Karim | Blocked: emulator, then Karim's review | none | Emulator run, Karim reviews |
+| T045 | Pictures of every state for Karim | Blocked: Karim's review of 48 pictures at 320 dp and 200% text (PR 73) | none | Karim reviews |
 | T046 | Screen reader walk-through | Blocked: device | none | Device run |
 | T047 | Real-phone checks in `quickstart.md` | Blocked: Karim's phones | none | Karim's phone test |
 

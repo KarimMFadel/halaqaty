@@ -117,6 +117,34 @@ These are the makers' own words, not proof that they follow the law.
 
 We found no study of safety in online Quran circles for children.
 
+### What ages other Quran apps write
+
+Karim asked for this comparison on 2026-12-23. The words come from the makers' pages, read that day. "Not found" is not proof that it is missing, and none of this shows that an app follows the law. Every store page read shows a rating for everyone (4+ at Apple). That rates the **content**; it is not the age the app is meant for.
+
+| App | Age written | How a child takes part | Parent, and who answers for consent |
+|---|---|---|---|
+| [Motqin](https://motqinsystem.com/privacy) | Under 18 is a minor | Own username, by a form or from the organisation | The guardian agrees on the form, or the organisation declares it has consent. The parent uses the student's login |
+| [Hifz](https://hifzplatform.com/privacy) | No age | No account. The centre enters the data | The centre. The page says the system keeps no record of consent. The parent gets a private link |
+| [Qurtas](https://qurtas.abukm.com/privacy-policy) | No age | Optional login made by the mosque | Whoever enters the data is responsible. The parent has an account |
+| [Maarij](https://maarij.sa/ar/terms) | 18 to create an account | The association creates the student's login | The association |
+| [Mofassal](https://mofassal.com/privacy) | Not directed at under 13 | A teacher or guardian may enter a young student's name | Whoever enters the data |
+| [Halaqat](https://www.halaqat.online/ar/privacy-policy) | Mentions 13 | Student role | Parent account, linked by the teacher. Mentions parental consent, not who collects it |
+| [Tarteel](https://tarteel.ai/privacy) | Not directed at under 13 | One person's app, no teacher | Says it deletes data of under-13s held without a parent's consent |
+| [Misbah](https://misbah.pro/terms) | Not found | The mosque links the student | Parent account by invitation |
+| [Moddakir](https://moddakir.com/en/privacy/), [Maqraa](https://maqraa.sa/privacy-policy), [Qupil](https://qupil.net/privacy-policy/) | No children's clause found, though all three teach live and welcome children | Own registration (Moddakir), or added to a family account (Qupil). Not stated for Maqraa | Moddakir and Qupil offer a family plan or account |
+| Moddakir Kids, [Thurayya](https://www.thealphazed.com/privacy-policy) | Made for children: 0 to 5, and 6 to 8, on Apple's store | Thurayya: a profile inside the parent's account | The parent creates the Thurayya account |
+
+**Patterns**
+
+1. In most circle apps, the child does not sign up alone. The mosque, centre or teacher enters the data.
+2. Consent is usually left to that body. Asking for it inside the app is rare; Motqin's form is the clearest example.
+3. We found no circle management app that describes a text chat between a child and an adult.
+4. Halaqaty is different on both points: a person signs up alone, and there is chat and live audio. Copying another app's sentence would not be enough.
+
+**The best wording to learn from** is Motqin's: many students are children; under 18 is a minor; the guardian declares guardianship and agrees; if the organisation adds the student, it declares that it has the consent; the data is for education only; the guardian may see, correct or delete it. Hifz is a good example of saying plainly who decides and who only runs the system.
+
+**Where 13 comes from.** It is the age in United States law [9]. We found no rule in the Google or Apple pages that bans under-13s from a general app; more conditions apply when children are a target [10][11][12].
+
 ## The options
 
 | | A. Stay at 13+ | B. Parent-held account | C. Child's own linked account | D. Through a dar or school |

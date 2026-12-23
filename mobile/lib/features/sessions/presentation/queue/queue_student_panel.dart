@@ -77,6 +77,9 @@ class QueueStudentPanel extends StatelessWidget {
             // The queue is read-only while a snapshot is in flight or stale;
             // only a ready queue accepts an opt-out request.
             interactive: status == QueueStudentPanelStatus.ready,
+            // A declined student may ask again while waiting (F-020
+            // contracts/queue-changes.md).
+            canAskAgain: studentTurn(queue, myEntry?.studentId).canAskToSkip,
             onRequest: onRequestOptOut,
           ),
         ],
@@ -267,6 +270,7 @@ class _OptOutFeedback extends StatelessWidget {
     required this.status,
     required this.labels,
     required this.interactive,
+    required this.canAskAgain,
     required this.onRequest,
   });
 
@@ -276,6 +280,10 @@ class _OptOutFeedback extends StatelessWidget {
   /// False while the queue is loading/reconnecting/stale: the action stays
   /// visible but disabled, mirroring the room's paused Join treatment.
   final bool interactive;
+
+  /// After a decline, whether the turn still waits, so the student may ask
+  /// again under the note.
+  final bool canAskAgain;
   final VoidCallback onRequest;
 
   @override
@@ -288,7 +296,7 @@ class _OptOutFeedback extends StatelessWidget {
       _ => null,
     };
     if (message != null) {
-      return Semantics(
+      final note = Semantics(
         container: true,
         liveRegion: true,
         label: message,
@@ -296,11 +304,20 @@ class _OptOutFeedback extends StatelessWidget {
           child: Text(message),
         ),
       );
+      if (status != StudentOptOutStatus.declined || !canAskAgain) return note;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 8,
+        children: [note, _action()],
+      );
     }
 
+    return _action();
+  }
+
+  Widget _action() {
     final isRequesting = status == StudentOptOutStatus.requesting;
     final label = isRequesting ? labels.optOutRequesting : labels.optOutAction;
-
     return ConstrainedBox(
       constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
       child: OutlinedButton(

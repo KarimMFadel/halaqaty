@@ -68,6 +68,29 @@ void main() {
       expect(find.byType(OutlinedButton), findsNothing);
     });
 
+    // F-020 contracts/queue-changes.md: a declined student may ask again
+    // while waiting.
+    for (final (direction, note, action) in [
+      (TextDirection.ltr, 'Your turn stays saved for you', 'Opt out of turn'),
+      (TextDirection.rtl, 'يبقى دورك محفوظًا لك', 'الاعتذار عن الدور'),
+    ]) {
+      testWidgets('declined while waiting: may ask again (${direction.name})',
+          (tester) async {
+        await tester.pumpWidget(_panel(
+            direction,
+            [
+              _entry('a', 1, 'reciting'),
+              _entry('mine', 2, 'waiting', mine: true),
+            ],
+            optOut: StudentOptOutStatus.declined));
+        expect(find.text(note), findsOneWidget);
+        final ask = find.widgetWithText(OutlinedButton, action);
+        expect(ask, findsOneWidget);
+        expect(tester.widget<OutlinedButton>(ask).onPressed, isNotNull);
+        expect(tester.getSize(ask).height, greaterThanOrEqualTo(48));
+      });
+    }
+
     testWidgets('a waiting request is closed when the recitation starts',
         (tester) async {
       await tester.pumpWidget(_panel(

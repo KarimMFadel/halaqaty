@@ -965,6 +965,8 @@ void main() {
   group('an open menu', () {
     for (final size in const [Size(320, 568), Size(568, 320)]) {
       testWidgets('finds a Surah over the keyboard at $size', (tester) async {
+        // The app's own fonts; the size is set below.
+        await useSmallPhone(tester);
         final fixture = await _pumpManagerRoom(tester,
             surfaceSize: size,
             textScale: 2,
@@ -1273,6 +1275,8 @@ void main() {
       testWidgets(
           'it stays in reach over the keyboard at $size (${direction.name})',
           (tester) async {
+        // The app's own fonts; the size is set below.
+        await useSmallPhone(tester);
         final rtl = direction == TextDirection.rtl;
         final fixture = await _pumpManagerRoom(tester,
             direction: direction,

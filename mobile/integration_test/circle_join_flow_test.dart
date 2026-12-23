@@ -233,6 +233,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(
         find.byKey(const Key('myJoinRequest-public-circle')), findsOneWidget);
+    // Large text can put it below the screen.
+    await tester.ensureVisible(
+        find.byKey(const Key('cancelJoinRequest-public-circle')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('cancelJoinRequest-public-circle')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('myJoinRequest-public-circle')), findsNothing);

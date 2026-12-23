@@ -322,8 +322,12 @@ void main() {
       // ── Reconnect re-fetches the authoritative GET snapshot ───────────────
       // Break the realtime transport from the client side.
       await studentRealtime.dispose();
+      // Since F-020 the room retries by itself first (loading), and shows
+      // the error only after the retries run out.
       await _waitFor(
-        () => studentControllers.room?.state.status == SessionRoomStatus.error,
+        () =>
+            studentControllers.room?.state.status !=
+            SessionRoomStatus.connected,
         timeout: const Duration(seconds: 5),
       );
 
@@ -336,8 +340,11 @@ void main() {
         optOut: 'auto_approve',
       );
 
-      // Reconnect: the room rejoins and the queue controller re-fetches.
-      await studentControllers.room!.retry();
+      // Reconnect: the room rejoins, by itself or by Try again, and the queue
+      // controller re-fetches.
+      if (studentControllers.room?.state.status == SessionRoomStatus.error) {
+        await studentControllers.room!.retry();
+      }
       await _waitFor(
         () =>
             studentControllers.room?.state.status ==

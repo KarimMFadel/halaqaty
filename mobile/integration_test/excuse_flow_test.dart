@@ -15,6 +15,10 @@ void main() {
     final server = FakeExcuseServer();
     Future<void> tap(String key) async {
       final target = find.byKey(Key(key));
+      // A real phone keeps its keyboard open after typing; on a short screen
+      // the button then leaves the list before the tap.
+      FocusManager.instance.primaryFocus?.unfocus();
+      await tester.pumpAndSettle();
       await tester.ensureVisible(target);
       await tester.pumpAndSettle();
       await tester.tap(target);

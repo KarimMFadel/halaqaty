@@ -105,6 +105,12 @@ void main() {
       'password123',
     );
 
+    // Large text can put it below the screen, and the open keyboard moves
+    // the form after scrolling.
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('submitButton')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('submitButton')));
     await tester.pumpAndSettle();
 
@@ -153,11 +159,17 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('حسابك مغلق'), findsOneWidget);
 
+    // Large text can put it below the screen.
+    await tester.ensureVisible(find.byKey(const Key('accountReturnRestore')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('accountReturnRestore')));
     await tester.pumpAndSettle();
     expect(find.text('عاد حسابك، وأُلغي موعد المحو.'), findsOneWidget);
     expect(notifier.state.isAuthenticated, isFalse);
 
+    // Large text can put it below the screen.
+    await tester.ensureVisible(find.byKey(const Key('accountReturnContinue')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('accountReturnContinue')));
     await tester.pumpAndSettle();
     expect(notifier.state.isAuthenticated, isTrue);

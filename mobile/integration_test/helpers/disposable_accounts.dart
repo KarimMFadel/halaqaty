@@ -15,6 +15,14 @@ const disposableApiBaseUrl = String.fromEnvironment(
   defaultValue: 'http://10.0.2.2:8080/api/v1',
 );
 
+/// Local API addresses a disposable run may use: the emulator's host alias,
+/// or the phone's loopback when `adb reverse tcp:8080 tcp:8080` forwards a
+/// USB-connected phone to the same local API.
+const localAndroidApiBaseUrls = {
+  'http://10.0.2.2:8080/api/v1',
+  'http://127.0.0.1:8080/api/v1',
+};
+
 Future<Map<String, String>> integrationFixtureEnvironment(
   String prefix,
   List<String> roles,
@@ -33,7 +41,7 @@ Future<Map<String, String>> integrationFixtureEnvironment(
         identityBaseUrl: 'http://$emulatorHost/identitytoolkit.googleapis.com',
         webApiKey: 'emulator');
   }
-  if (apiBaseUrl != 'http://10.0.2.2:8080/api/v1') {
+  if (!localAndroidApiBaseUrls.contains(apiBaseUrl)) {
     throw StateError(
         'Disposable accounts require the local Android emulator backend');
   }

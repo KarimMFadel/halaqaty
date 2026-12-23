@@ -1,0 +1,128 @@
+package realtime
+
+import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+	"time"
+
+	"github.com/gorilla/websocket"
+)
+
+// TestHub_ReconnectAfterNetworkChangeReplacesSilentConnections holds three
+// connections that never read, so they answer no ping and send no close, as
+// after a phone moves from Wi-Fi to mobile data. The live room then retries
+// after 1, 2 and 4 seconds.
+func TestHub_ReconnectAfterNetworkChangeReplacesSilentConnections(t *testing.T) {
+	t.Parallel()
+	tickets := NewTicketService(hubTicketReader{circleID: "11111111-1111-1111-1111-111111111111"})
+	hub := NewHub(tickets, hubSessionAuthorizer{})
+	server := httptest.NewServer(hub)
+	defer server.Close()
+	ticket, _ := tickets.Issue(context.Background(), "user-1")
+	for range defaultMaxConnectionsPerUser {
+		conn := dialHub(t, server, ticket.Token)
+		defer func() { _ = conn.Close() }()
+	}
+
+	url := "ws" + server.URL[len("http"):] + "?token=" + ticket.Token
+	var statuses []any
+	for _, delay := range []time.Duration{time.Second, 2 * time.Second, 4 * time.Second} {
+		time.Sleep(delay)
+		conn, response, err := websocket.DefaultDialer.Dial(url, nil)
+		statuses = append(statuses, responseStatus(response))
+		if err == nil {
+			_ = conn.Close()
+			return
+		}
+	}
+	t.Fatalf("reconnect statuses = %v, want %d within the room's retries", statuses, http.StatusSwitchingProtocols)
+}
+
+// TestHub_LimitDropsOnlySilentConnections asserts that the freed slots are the
+// silent ones: a connection that answers stays open, and the limit still holds.
+func TestHub_LimitDropsOnlySilentConnections(t *testing.T) {
+	t.Parallel()
+	tickets := NewTicketService(hubTicketReader{circleID: "11111111-1111-1111-1111-111111111111"})
+	hub := NewHub(tickets, hubSessionAuthorizer{})
+	hub.probeTimeout = 500 * time.Millisecond
+	server := httptest.NewServer(hub)
+	defer server.Close()
+	ticket, _ := tickets.Issue(context.Background(), "user-1")
+
+	live := dialHub(t, server, ticket.Token)
+	defer func() { _ = live.Close() }()
+	liveClosed := make(chan struct{})
+	go func() {
+		defer close(liveClosed)
+		for {
+			if _, _, err := live.ReadMessage(); err != nil {
+				return
+			}
+		}
+	}()
+	for range defaultMaxConnectionsPerUser - 1 {
+		silent := dialHub(t, server, ticket.Token)
+		defer func() { _ = silent.Close() }()
+	}
+
+	// Reconnects arrive together, one more than the two silent slots.
+	url := "ws" + server.URL[len("http"):] + "?token=" + ticket.Token
+	statuses := make(chan int, defaultMaxConnectionsPerUser)
+	for range defaultMaxConnectionsPerUser {
+		go func() {
+			conn, response, err := websocket.DefaultDialer.Dial(url, nil)
+			if err == nil {
+				t.Cleanup(func() { _ = conn.Close() })
+			}
+			if response == nil {
+				statuses <- 0
+				return
+			}
+			statuses <- response.StatusCode
+		}()
+	}
+	got := map[int]int{}
+	for range defaultMaxConnectionsPerUser {
+		got[<-statuses]++
+	}
+	if got[http.StatusSwitchingProtocols] != 2 || got[http.StatusTooManyRequests] != 1 {
+		t.Fatalf("reconnect statuses = %v, want two 101 and one 429", got)
+	}
+	select {
+	case <-liveClosed:
+		t.Fatal("the answering connection was closed")
+	default:
+	}
+	hub.mu.Lock()
+	defer hub.mu.Unlock()
+	if hub.userCounts["user-1"] != defaultMaxConnectionsPerUser || len(hub.clients) != defaultMaxConnectionsPerUser {
+		t.Fatalf("open connections = %d counted, %d registered; want 3", hub.userCounts["user-1"], len(hub.clients))
+	}
+	if len(hub.probes) != 0 {
+		t.Fatalf("probes left running = %d, want 0", len(hub.probes))
+	}
+}
+
+// TestHub_LimitLeavesOtherUsersConnectionsOpen asserts that one user's
+// reconnect never closes another user's connection, even a silent one.
+func TestHub_LimitLeavesOtherUsersConnectionsOpen(t *testing.T) {
+	t.Parallel()
+	tickets := NewTicketService(hubTicketReader{circleID: "11111111-1111-1111-1111-111111111111"})
+	hub := NewHub(tickets, hubSessionAuthorizer{})
+	hub.SetLimits(1, 30)
+	hub.probeTimeout = 200 * time.Millisecond
+	server := httptest.NewServer(hub)
+	defer server.Close()
+	for _, userID := range []string{"user-2", "user-1", "user-1"} {
+		ticket, _ := tickets.Issue(context.Background(), userID)
+		conn := dialHub(t, server, ticket.Token)
+		defer func() { _ = conn.Close() }()
+	}
+	hub.mu.Lock()
+	defer hub.mu.Unlock()
+	if hub.userCounts["user-1"] != 1 || hub.userCounts["user-2"] != 1 {
+		t.Fatalf("open connections = %v, want one per user", hub.userCounts)
+	}
+}

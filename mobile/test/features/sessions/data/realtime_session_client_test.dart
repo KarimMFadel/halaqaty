@@ -51,6 +51,7 @@ void main() {
   test('real websocket path subscribes, receives snapshot, and heartbeats',
       () async {
     final frames = <Map<String, dynamic>>[];
+    final pinged = Completer<void>();
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     server.listen((request) async {
       if (request.method == 'POST' &&
@@ -65,6 +66,7 @@ void main() {
       socket.listen((raw) {
         final frame = jsonDecode(raw as String) as Map<String, dynamic>;
         frames.add(frame);
+        if (frame['type'] == 'ping' && !pinged.isCompleted) pinged.complete();
         if (frame['action'] == 'subscribe') {
           socket.add(
               jsonEncode({'type': 'subscribed', 'topic': 'session.live-1'}));
@@ -92,15 +94,17 @@ void main() {
       await server.close(force: true);
     });
 
-    final event = await client
+    final snapshot = Completer<RealtimeSessionEvent>();
+    // Still listening while it waits for the ping: leaving closes the socket.
+    final room = client
         .sessionEvents('live-1', token: 'firebase', backendSessionId: 'session')
-        .first
-        .timeout(const Duration(seconds: 2));
-    await Future<void>.delayed(const Duration(milliseconds: 10));
+        .listen(snapshot.complete);
+    addTearDown(room.cancel);
 
-    expect(event, isA<SessionSnapshotEvent>());
+    expect(await snapshot.future.timeout(const Duration(seconds: 2)),
+        isA<SessionSnapshotEvent>());
+    await pinged.future.timeout(const Duration(seconds: 2));
     expect(frames.first, realtimeSubscribeMessage('session.live-1'));
-    expect(frames.any((frame) => frame['type'] == 'ping'), isTrue);
   });
 
   for (final leavesEarly in [false, true]) {

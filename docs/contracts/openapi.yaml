@@ -2504,6 +2504,101 @@ paths:
         '429': { $ref: '#/components/responses/TooManyRequests' }
         '500': { $ref: '#/components/responses/InternalServerError' }
 
+  /reports:
+    post:
+      operationId: createChatReport
+      tags: [Chat]
+      summary: Report a message or a person for staff review
+      description: |
+        F-004 T102 (OQ-072, ADR-041). Stores one report about exactly one message
+        or one person. A message must be visible to the caller: a group message
+        from their current membership period, or a direct message sent to them.
+        A person must share a circle with the caller. The caller's own messages
+        and the caller themself cannot be reported. Repeating the same report
+        succeeds and stores nothing new. There is no route that reads reports;
+        staff review them on the server.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateChatReportRequest' }
+      responses:
+        '204':
+          description: Report stored, or already stored
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404':
+          description: The message or person is unknown, closed, or not visible to the caller, or the message is the caller's own
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '500': { $ref: '#/components/responses/InternalServerError' }
+
+  /users/me/blocks:
+    get:
+      operationId: listBlockedUsers
+      tags: [Chat]
+      summary: List the people the caller has blocked
+      description: |
+        F-004 T102 (ADR-041). Newest first, at most 500. A person erased without a
+        kept name has a null display_name.
+      responses:
+        '200':
+          description: Blocked people
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BlockedUserList' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '500': { $ref: '#/components/responses/InternalServerError' }
+
+  /users/me/blocks/{userId}:
+    parameters:
+      - name: userId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    put:
+      operationId: blockUser
+      tags: [Chat]
+      summary: Block a person
+      description: |
+        F-004 T102 (OQ-072, ADR-041). The caller stops seeing the person's group
+        messages (history, search, pins, reply quotes, live events, typing and
+        notices), and direct messages between them stop both ways: history,
+        sending, direct uploads, media URL renewal and live direct events answer
+        as for an ineligible pair, so the blocked person is not told about the
+        block. The person must share a circle with the caller; repeating an
+        existing block succeeds. Teachers and supervisors keep removing members.
+      responses:
+        '204':
+          description: Blocked, or already blocked
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404':
+          description: The person is unknown, closed, or shares no circle with the caller
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '500': { $ref: '#/components/responses/InternalServerError' }
+    delete:
+      operationId: unblockUser
+      tags: [Chat]
+      summary: Unblock a person
+      description: |
+        F-004 T102 (ADR-041). Undoes everything blockUser hides. Unblocking a
+        person who is not blocked succeeds.
+      responses:
+        '204':
+          description: Not blocked any more
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '500': { $ref: '#/components/responses/InternalServerError' }
+
   /messages/{messageId}/media-url:
     parameters:
       - name: messageId
@@ -6184,3 +6279,47 @@ components:
           type: string
           format: date-time
           description: Seven-day expiry for chat media; callers must use the returned timestamp.
+
+    # ── Report and block (F-004 T102, ADR-041) ─────────────
+    CreateChatReportRequest:
+      type: object
+      required: [reason]
+      additionalProperties: false
+      description: Exactly one of message_id and user_id.
+      properties:
+        message_id:
+          type: string
+          format: uuid
+          description: The reported message; its sender is the reported person
+        user_id:
+          type: string
+          format: uuid
+          description: The reported person
+        reason:
+          type: string
+          enum: [spam, harassment, inappropriate, other]
+        note:
+          type: string
+          maxLength: 300
+          description: Optional; trimmed, and stored only when not empty
+    BlockedUser:
+      type: object
+      required: [user_id, display_name, blocked_at]
+      properties:
+        user_id:
+          type: string
+          format: uuid
+        display_name:
+          type: string
+          nullable: true
+        blocked_at:
+          type: string
+          format: date-time
+    BlockedUserList:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: array
+          maxItems: 500
+          items: { $ref: '#/components/schemas/BlockedUser' }

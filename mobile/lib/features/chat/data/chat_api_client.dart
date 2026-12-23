@@ -20,6 +20,32 @@ abstract interface class ChatModerationApi {
       required String messageId});
 }
 
+/// Report and block (F-004 T102, ADR-041).
+abstract interface class ChatSafetyApi {
+  Future<void> reportMessage(
+      {required String token,
+      required String sessionId,
+      required String messageId,
+      required ChatReportReason reason,
+      String note});
+  Future<void> reportPerson(
+      {required String token,
+      required String sessionId,
+      required String userId,
+      required ChatReportReason reason,
+      String note});
+  Future<List<ChatBlockedPerson>> listBlocks(
+      {required String token, required String sessionId});
+  Future<void> blockUser(
+      {required String token,
+      required String sessionId,
+      required String userId});
+  Future<void> unblockUser(
+      {required String token,
+      required String sessionId,
+      required String userId});
+}
+
 /// Contract error envelope (`{error: {code, message}}`) surfaced as a typed
 /// exception; presentation maps it to localized copy, never raw strings.
 class ChatApiException implements Exception {
@@ -61,10 +87,91 @@ ChatApiException mapChatApiException(DioException error) {
 
 /// Dio client for the F-004 group chat REST surface. Reuses the shared
 /// authenticated `dioProvider` and session headers; it owns no transport.
-class ChatApiClient implements ChatModerationApi {
+class ChatApiClient implements ChatModerationApi, ChatSafetyApi {
   ChatApiClient(this._dio);
 
   final Dio _dio;
+
+  @override
+  Future<void> reportMessage({
+    required String token,
+    required String sessionId,
+    required String messageId,
+    required ChatReportReason reason,
+    String note = '',
+  }) =>
+      _report(token, sessionId, {
+        ChatJsonKeys.messageId: messageId,
+        ChatJsonKeys.reason: reason.wire,
+        if (note.trim().isNotEmpty) ChatJsonKeys.note: note.trim(),
+      });
+
+  @override
+  Future<void> reportPerson({
+    required String token,
+    required String sessionId,
+    required String userId,
+    required ChatReportReason reason,
+    String note = '',
+  }) =>
+      _report(token, sessionId, {
+        ChatJsonKeys.userId: userId,
+        ChatJsonKeys.reason: reason.wire,
+        if (note.trim().isNotEmpty) ChatJsonKeys.note: note.trim(),
+      });
+
+  Future<void> _report(
+      String token, String sessionId, Map<String, Object> body) async {
+    try {
+      await _dio.post<void>(ChatApiPaths.reports,
+          data: body,
+          options: Options(headers: sessionRequestHeaders(token, sessionId)));
+    } on DioException catch (error) {
+      throw mapChatApiException(error);
+    }
+  }
+
+  @override
+  Future<List<ChatBlockedPerson>> listBlocks(
+      {required String token, required String sessionId}) async {
+    try {
+      final response = await _dio.get<Map<String, dynamic>>(ChatApiPaths.blocks,
+          options: Options(headers: sessionRequestHeaders(token, sessionId)));
+      final data = response.data?[ChatJsonKeys.data] as List<dynamic>? ?? [];
+      return [
+        for (final item in data)
+          ChatBlockedPerson.fromJson(item as Map<String, dynamic>)
+      ];
+    } on DioException catch (error) {
+      throw mapChatApiException(error);
+    }
+  }
+
+  @override
+  Future<void> blockUser(
+      {required String token,
+      required String sessionId,
+      required String userId}) async {
+    try {
+      await _dio.put<void>(ChatApiPaths.block(userId),
+          options: Options(headers: sessionRequestHeaders(token, sessionId)));
+    } on DioException catch (error) {
+      throw mapChatApiException(error);
+    }
+  }
+
+  @override
+  Future<void> unblockUser(
+      {required String token,
+      required String sessionId,
+      required String userId}) async {
+    try {
+      await _dio.delete<void>(ChatApiPaths.block(userId),
+          options: Options(headers: sessionRequestHeaders(token, sessionId)));
+    } on DioException catch (error) {
+      throw mapChatApiException(error);
+    }
+  }
 
   /// Lists the current eligible unordered-pair conversation.
   Future<ChatMessagePage> listDirectMessages({

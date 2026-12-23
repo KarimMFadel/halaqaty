@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:halaqaty_mobile/features/chat/application/chat_discovery_controller.dart';
 import 'package:halaqaty_mobile/features/chat/application/group_chat_controller.dart';
 import 'package:halaqaty_mobile/features/chat/presentation/chat_discovery_widgets.dart';
+import 'package:halaqaty_mobile/features/chat/presentation/chat_safety_widgets.dart';
 import 'package:halaqaty_mobile/features/chat/presentation/group_chat_body.dart';
 
 /// Arabic-first RTL-aware group thread for one circle. Owns no chat state:
@@ -147,6 +148,20 @@ class _GroupChatScreenState extends ConsumerState<GroupChatScreen> {
                   state.status == GroupChatStatus.ready ? _showSearch : null,
               icon: const Icon(Icons.search),
             ),
+          ),
+          IconButton(
+            tooltip: ChatSafetyLabels(
+                    Directionality.of(context) == TextDirection.rtl)
+                .blockedList,
+            onPressed: () =>
+                unawaited(showChatBlockedList(context, onUnblocked: () {
+              // Bring back the unblocked person's messages and pins.
+              unawaited(ref
+                  .read(groupChatControllerProvider(widget.circleId).notifier)
+                  .open(widget.circleId));
+              unawaited(_discovery.loadPinned(widget.circleId));
+            })),
+            icon: const Icon(Icons.block),
           ),
         ],
       ),

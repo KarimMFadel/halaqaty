@@ -60,6 +60,7 @@ The `adr/` subdirectory records the key architectural decisions made for Halaqat
 | [ADR-038](adr/ADR-038-recitation-queue-support-tables.md) | Record of the Recitation-Queue Support Tables | Accepted | 2026-12-22 |
 | [ADR-039](adr/ADR-039-circle-join-requests.md) | Circle Join Requests | Accepted | 2026-12-22 |
 | [ADR-040](adr/ADR-040-profile-birth-year.md) | Birth Year in the Profile | Proposed | 2026-12-22 |
+| [ADR-041](adr/ADR-041-chat-reports-and-blocks.md) | Chat Reports and Blocks | Accepted | 2026-12-23 |
 
 ---
 

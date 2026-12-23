@@ -307,6 +307,7 @@ Cross-Cutting: Offline Behavior
 4. Messages sent via `POST /api/v1/circles/:id/messages`.
 5. Real-time delivery via WebSocket subscription on the circle channel.
 6. Sender taps their own message → sees who read it and when (OQ-068).
+7. Long press on someone else's message, in group or direct chat → reply, report the message, report the person, or block the person (OQ-072). A report takes a reason from a short list and an optional note, and is stored for staff review. After a block the blocker no longer sees that person's group messages, and direct messages between them stop both ways; the blocked person is not told. Unblock from the same menu or the blocked list. Teachers and supervisors keep removing members.
 
 ---
 

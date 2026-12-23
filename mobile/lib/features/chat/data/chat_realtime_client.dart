@@ -283,7 +283,8 @@ class WebSocketChatRealtimeClient
         final ticket = await _fetchTicket(token, backendSessionId);
         final url = realtimeWebSocketUrl(_dio.options.baseUrl)
             .replace(queryParameters: {'token': ticket});
-        final socket = await WebSocket.connect(url.toString());
+        final socket = await WebSocket.connect(url.toString())
+          ..pingInterval = realtimeLivenessInterval;
         if (connection.isClosed) {
           await socket.close();
           return;

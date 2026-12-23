@@ -72,7 +72,7 @@ void main() {
 
   for (final (direction, live, locked) in [
     (TextDirection.ltr, 'Live · 2 present', 'Session locked'),
-    (TextDirection.rtl, 'مباشر · 2 حاضرون', 'الجلسة مقفلة'),
+    (TextDirection.rtl, 'مباشر · حاضران', 'الجلسة مقفلة'),
   ]) {
     testWidgets(
         'the header names the circle, the people, and the lock '

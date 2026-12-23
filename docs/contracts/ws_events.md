@@ -14,7 +14,7 @@ The generic ticket establishes shared transport only. It never authorizes a medi
 
 ### Heartbeat
 
-- Client sends `{"type": "ping"}` every 30 seconds.
+- Client sends `{"type": "ping"}` every 30 seconds. The app also sends a WebSocket protocol ping every 10 seconds and reconnects when one goes unanswered, so a network that vanishes is noticed within about 20 seconds.
 - Server responds `{"type": "pong", "server_time": "<ISO8601>"}`.
 - Connection is considered dead after 3 missed pong responses; client reconnects automatically.
 

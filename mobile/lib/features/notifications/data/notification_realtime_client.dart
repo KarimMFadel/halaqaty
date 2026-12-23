@@ -72,7 +72,8 @@ class WebSocketNotificationRealtimeClient
         final ticket = await _fetchTicket(current);
         final url = realtimeWebSocketUrl(_dio.options.baseUrl)
             .replace(queryParameters: {'token': ticket});
-        final socket = await WebSocket.connect(url.toString());
+        final socket = await WebSocket.connect(url.toString())
+          ..pingInterval = realtimeLivenessInterval;
         if (connection.isClosed) {
           await socket.close();
           return;

@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:halaqaty_mobile/core/phone_time_zone.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 import 'package:halaqaty_mobile/features/scheduling/data/calendar_api_client.dart';
 import 'package:halaqaty_mobile/features/scheduling/data/schedule_api_client.dart';
@@ -88,16 +89,28 @@ class CalendarController extends StateNotifier<CalendarState> {
   CalendarController(
     this._api,
     this._credentials, {
-    required this.timezone,
+    required String timezone,
     DateTime Function()? now,
     Future<void> Function()? logout,
-  })  : _now = now ?? DateTime.now,
+  })  : _timezone = timezone,
+        _now = now ?? DateTime.now,
         _logout = logout ?? _noop,
         super(const CalendarState());
 
   final CalendarApiClient _api;
   final Future<CalendarCredentials> Function() _credentials;
-  final String timezone;
+  String _timezone;
+
+  /// The IANA zone that places the listed times on a day and a clock.
+  String get timezone => _timezone;
+
+  /// Shows the same items in another zone, without loading them again.
+  set timezone(String zone) {
+    if (zone == _timezone) return;
+    _timezone = zone;
+    state = state.copyWith();
+  }
+
   final DateTime Function() _now;
   final Future<void> Function() _logout;
 
@@ -277,10 +290,25 @@ class CalendarController extends StateNotifier<CalendarState> {
   }
 }
 
+/// The server stores this until a person chooses a zone, and the zone menu
+/// does not offer it, so it means that none was chosen.
+const _unchosenZone = 'UTC';
+
+/// The IANA zone that shows times to the signed-in user: the one they chose,
+/// or else the phone's own (FR-006). It never changes the stored zone.
+final viewerTimeZoneProvider = Provider<String>((ref) {
+  final stored = ref.watch(authControllerProvider
+      .select((auth) => auth.user?.timezone ?? _unchosenZone));
+  if (stored != _unchosenZone) return stored;
+  final phone = ref.watch(phoneTimeZoneProvider).valueOrNull;
+  initializeCalendarTimeZones();
+  return tz.timeZoneDatabase.locations.containsKey(phone) ? phone! : stored;
+});
+
 final calendarControllerProvider =
     StateNotifierProvider.autoDispose<CalendarController, CalendarState>((ref) {
-  final auth = ref.watch(authControllerProvider);
-  return CalendarController(
+  ref.watch(authControllerProvider);
+  final controller = CalendarController(
     ref.watch(calendarApiClientProvider),
     () async {
       final firebaseUser = ref.read(firebaseAuthProvider).currentUser;
@@ -294,9 +322,13 @@ final calendarControllerProvider =
       }
       return (token: token, sessionId: sessionId);
     },
-    timezone: auth.user?.timezone ?? 'UTC',
+    timezone: ref.read(viewerTimeZoneProvider),
     logout: () => ref.read(authControllerProvider.notifier).logout(),
   );
+  // The phone reports its zone a moment later. A rebuilt controller would lose
+  // the loaded month, so the open one follows.
+  ref.listen(viewerTimeZoneProvider, (_, zone) => controller.timezone = zone);
+  return controller;
 });
 
 class OneOffState {

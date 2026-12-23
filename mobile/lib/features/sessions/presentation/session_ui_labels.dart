@@ -1,3 +1,4 @@
+import 'package:halaqaty_mobile/core/text/arabic_count.dart';
 import 'package:halaqaty_mobile/features/circles/data/circle_api_client.dart';
 import 'package:halaqaty_mobile/features/sessions/application/session_room_controller.dart';
 
@@ -191,9 +192,16 @@ class SessionUiLabels {
       ? (count == 1 ? 'يد مرفوعة واحدة' : 'الأيدي المرفوعة: $count')
       : (count == 1 ? '1 hand raised' : '$count hands raised');
   static String livePresent(int present, bool rtl) =>
-      rtl ? 'مباشر · $present حاضرون' : 'Live · $present present';
-  static String presentCount(int present, bool rtl) =>
-      rtl ? '$present حاضرون' : '$present present';
+      '${rtl ? 'مباشر' : 'Live'} · ${presentCount(present, rtl)}';
+  static String presentCount(int present, bool rtl) => rtl
+      ? switch (present) {
+          0 => 'لا أحد حاضر',
+          1 => 'حاضر واحد',
+          2 => 'حاضران',
+          _ =>
+            '$present ${arabicCounted(present, few: 'حاضرين', many: 'حاضرًا', other: 'حاضر')}',
+        }
+      : '$present present';
   static String locked(bool rtl) => rtl ? 'الجلسة مقفلة' : 'Session locked';
   static String notStarted(bool rtl) =>
       rtl ? 'لم تبدأ الجلسة بعد' : 'The session has not started';

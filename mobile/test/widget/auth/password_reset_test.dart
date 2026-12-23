@@ -3,9 +3,11 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:halaqaty_mobile/app/app_locale_controller.dart';
 import 'package:halaqaty_mobile/app/router.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
+import 'package:halaqaty_mobile/features/auth/presentation/password_reset_screen.dart';
 
 import '../../helpers/fake_password_reset_auth.dart';
 import '../../helpers/halaqaty_test_app.dart';
@@ -87,6 +89,25 @@ void main() {
       expect(find.byKey(const Key('passwordField')), findsOneWidget);
     });
   }
+
+  testWidgets('the typed email never appears in the route address',
+      (tester) async {
+    await _openReset(tester, FakePasswordResetAuth(), typedEmail: 'a@b.com');
+    expect(_typed(tester, _emailField), 'a@b.com');
+
+    final screen = tester.element(find.byType(PasswordResetScreen));
+    expect(GoRouterState.of(screen).uri.toString(), passwordResetPath);
+    expect(GoRouter.of(screen).routeInformationProvider.value.uri.toString(),
+        isNot(contains('b.com')));
+  });
+
+  testWidgets('the answer is announced to screen readers', (tester) async {
+    await _openReset(tester, FakePasswordResetAuth(), typedEmail: 'a@b.com');
+    await _tap(tester, _sendButton);
+
+    expect(tester.getSemantics(find.text(_sentEnglish)),
+        isSemantics(label: _sentEnglish, isLiveRegion: true));
+  });
 
   testWidgets('an email with no account gets the same answer', (tester) async {
     final auth = FakePasswordResetAuth()..errorCode = 'user-not-found';

@@ -65,7 +65,7 @@ Derived from OQ-079, the approved scope and Firebase's documented behaviour, wit
 - The app asks Firebase to send the email, and the person chooses the new password on Firebase's page. The backend takes no part, so there is no new endpoint, table or email service.
 - The email uses the app's language, Arabic or English.
 - An account that is deactivated or waiting for erasure resets its password like any other. Signing in then follows US5 and US6.
-- Still open for Karim: whether other devices must be signed out at once. A reset ends their Firebase sign-in, so API requests stop within one hour. A live connection that stays open and push notifications can go on longer. See "Limits" under FR-062.
+- Still open for Karim: whether other devices must be signed out at once. A reset ends their Firebase sign-in, so API requests stop within one hour. A live connection that stays open, push notifications and an audio room already joined can go on longer. See "Limits" under FR-062.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -332,10 +332,18 @@ FR-014 to FR-021 are rewritten here. The 2026-09-26 versions describe the runnin
 **Password reset (OQ-079)**
 
 - **FR-060**: The sign-in screen MUST offer a password reset by email, sent by Firebase Auth from the app. The backend MUST NOT receive the request or the new password.
-- **FR-061**: The answer MUST be the same whether or not the email has an account, whatever Firebase reports. A bad email, no internet, too many requests and any other failure MUST each have a clear message in Arabic and English.
+- **FR-061**: On the reset screen, the answer MUST be the same whether or not the email has an account, whatever Firebase reports. A bad email, no internet, too many requests and any other failure MUST each have a clear message in Arabic and English.
 - **FR-062**: The email MUST be requested in the app's current language.
 
-**Limits**: Firebase revokes the account's refresh tokens on a reset, and an ID token already issued lives up to one hour. The backend does not learn of the reset, so backend sessions stay valid: a live connection already open on another device keeps receiving until it closes or its session goes idle (30 days), and that device keeps its push notifications. Ending these at the next sign-in needs a backend change that is not part of this task.
+**Limits**: Firebase revokes the account's refresh tokens on a reset, and an ID token already issued lives up to one hour. The backend does not learn of the reset, so backend sessions stay valid: a live connection already open on another device keeps receiving until it closes or its session goes idle (30 days), that device keeps its push notifications, and a person already in an audio room can stay until the room's 4-hour limit. Firebase also limits resets for each account, so its "too many requests" answer may reveal that an email has an account; this was not tried on the live service.
+
+**Proposed, waiting for Karim (a separate backend PR)**: end the other devices at the next sign-in or restore.
+
+1. Read the account's `tokensValidAfter` time from Firebase before the database transaction. If that read fails, refuse the sign-in.
+2. In the transaction, under the account lock: revoke the backend sessions created before that time; delete the push tokens created before it, and all of the account's push tokens if any session was revoked, because an old device can register a new token in its last hour; insert the new session last.
+3. Recheck the session inside the query that registers a push token, so a request already on its way cannot add one after its session was revoked.
+
+It takes effect only when the person signs in again, and it does not remove anyone from an audio room.
 
 ### Key Entities *(include if feature involves data)*
 
@@ -372,6 +380,7 @@ These are outside this implementation and must be complete before a public store
 - **RC-003 (both)**: A published privacy policy that lists what is erased, what is kept and why, the 30 days, the isnad choice, and how long backups and logs keep data. It must not call the remaining history anonymous. Monthly database backups are kept for 12 months today and archived logs have no limit, so Karim must decide both periods. It also needs a contact for removing a name that was left.
 - **RC-004 (App Store)**: When Sign in with Apple is added, erasure must also revoke the person's Apple tokens.
 - **RC-005 (both)**: A name left by choice, notes written by a deleted teacher, and history without a name are a known review risk. Karim must confirm the published justification before submission.
+- **RC-006 (both)**: **Email enumeration protection** is on in the Firebase project of the release (see the [setup guide](../../docs/engineering/guides/firebase-livekit-testing-setup.md)). Without it, sign-in can tell anyone whether an email has an account. It must be on before any real person's data, including the closed trial.
 
 ## Assumptions
 

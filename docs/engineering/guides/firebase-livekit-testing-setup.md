@@ -97,9 +97,11 @@ Use the current [Windows Android integration recipe](../development/LOCAL_ENVIRO
 The app asks Firebase to send the email, so these settings live only in the console. Check them in
 the test project, and again in the project of the first release:
 
-1. **Authentication → Settings → User actions**: turn on **Email enumeration protection**. It is on by
-   default only in projects created since 2023-09-15. The app hides "no such account" by itself, but
-   without this setting anyone calling Firebase directly can still learn it.
+1. **Authentication → Settings → User actions**: turn on **Email enumeration protection**. This is a
+   release requirement (F-001 RC-006); it is on by default only in projects created since 2023-09-15.
+   Only the reset screen hides "no such account" by itself. Sign-in shows Firebase's own message
+   (T165), so without this setting it can reveal whether an email has an account, as can anyone
+   calling Firebase directly. Sign-up still says that an email is already in use, even with it on.
 2. **Authentication → Templates → Password reset**: check the sender name and reply address. The app
    sets the language of each email.
 3. **Project settings → General → Public-facing name**: this name appears in the email.

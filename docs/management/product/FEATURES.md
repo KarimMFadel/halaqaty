@@ -69,7 +69,7 @@ Acceptance criteria below describe scope, not progress. Feature status is the st
 F-002, F-005 and F-006 on 2026-09-30, and accepted the untested phone checks of
 F-007 on 2026-12-23. An accepted check did not pass; it was not run.
 
-‡ Live chat stops reaching an open chat 60 seconds after it connects. Found on two phones on
+‡ Live chat stops reaching an open chat about 60 seconds after it opens. Found on two phones on
 2026-12-23; the fix is not merged yet.
 
 ### Built, tested on phones, ready to release
@@ -84,7 +84,7 @@ later, so what they added was not tried on a phone.
 
 | Feature | Built and merged | Tested on real phones (Android, 2026-12-23) | Left |
 |---|---|---|---|
-| F-001 | Yes; closing an owner's or staff account is built but switched off | Sign-up, profile, closing and restoring a student account. Not tried: the terms of use screen, taking over a circle | T090, T136–T140, T153–T155 |
+| F-001 | Yes; closing an owner's or staff account is built but switched off | Sign-up, profile, closing and restoring a student account. Not tried: the terms of use screen, taking over a circle | T135 (Karim accepted its untested parts on 2026-12-23; its tick is on the way), T090, T136–T140, T153–T155 |
 | F-002 | Yes | Joining, members, invitations, transfer | Nothing |
 | F-003 | Yes | One graded turn by a teacher and a student; queue screens | Nothing. Two teachers finishing a round together was accepted without a test |
 | F-004 | Yes, with the fault above | Group, direct and media chat, in runs shorter than the fault. Not tried: report and block | The 60-second fix |
@@ -116,7 +116,8 @@ privacy policy. See [release gaps](TASK_TRACKER.md#release-gaps). iPhone checks 
 Secure, multi-method user registration and authentication system with role-based access control. This is the foundation everything else depends on.
 
 **Status — 🟢 Done (built; Karim's closure of 2026-09-30):** T080 and T089 were
-completed on 2026-12-22 and 2026-12-23. Open: the final gate run and a new independent security
+completed on 2026-12-22 and 2026-12-23. T135, the phone journey, was run in part and
+Karim accepted the rest without a test. Open: the final gate run and a new independent security
 review (T090, T136, T137), the release conditions (T138–T140), and the store items (T153–T155). See
 the [task record](../../../specs/001-auth-roles-profile/tasks.md).
 
@@ -315,7 +316,7 @@ Full-featured messaging within circles, replacing WhatsApp/Telegram group chats 
 
 **Status — 🟢 Done (built), with a fault being fixed:** All tasks are closed in the
 [F-004 task record](../../../specs/004-real-time-chat/tasks.md). On 2026-12-23 a phone test showed
-that live messages stop reaching an open chat 60 seconds after it connects; push notifications and
+that live messages stop reaching an open chat about 60 seconds after it opens; push notifications and
 reloading still work. The same cause affects direct messages, typing and read receipts. The fix is not merged yet.
 
 #### User Stories

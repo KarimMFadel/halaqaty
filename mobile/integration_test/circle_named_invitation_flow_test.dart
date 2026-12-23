@@ -211,6 +211,10 @@ void main() {
         findsOneWidget);
 
     // The teacher invitation is withdrawn; the student one stays.
+    // On a short phone the second invitation sits below the screen.
+    await tester
+        .ensureVisible(find.byKey(const Key('revokeInvitation-invitation-2')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('revokeInvitation-invitation-2')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('إلغاء الدعوة').last);

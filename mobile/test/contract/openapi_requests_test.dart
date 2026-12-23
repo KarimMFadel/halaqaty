@@ -10,7 +10,6 @@ import 'package:halaqaty_mobile/features/chat/application/chat_discovery_control
 import 'package:halaqaty_mobile/features/chat/data/chat_api_client.dart';
 import 'package:halaqaty_mobile/features/chat/data/chat_media_api.dart';
 import 'package:halaqaty_mobile/features/chat/data/chat_realtime_client.dart';
-import 'package:halaqaty_mobile/features/chat/domain/chat_models.dart';
 import 'package:halaqaty_mobile/features/circles/data/circle_api_client.dart';
 import 'package:halaqaty_mobile/features/notifications/data/notification_realtime_client.dart';
 import 'package:halaqaty_mobile/features/notifications/data/notification_repository.dart';

@@ -28,7 +28,7 @@
 - [X] T013 [MIC] Add the request-to-speak banner and the manager action, and remove the unmute client methods
 - [X] T014 [MIC] Run the backend and mobile gates in `AGENTS.md`; update affected widget, integration, and visual tests
   - Evidence: `validation-report.md`
-- [ ] T015 [MIC] On real devices and a real LiveKit room, check QS 24–31 and 64–70, compare the Android audio source options, and prove that a server-side unmute is refused — 2026-12-23, two phones and a real LiveKit room: QS 25, the muting in QS 26 (by a teacher), and the network drop in QS 30 passed; a server-side unmute was refused with `412`, [live session](../020-live-circle-room/evidence/phones-2026-12-23/live-session.md). Open: the audio source comparison and the other rows.
+- [X] T015 [MIC] On real devices and a real LiveKit room, check QS 24–31 and 64–70, compare the Android audio source options, and prove that a server-side unmute is refused — 2026-12-23, two phones and a real LiveKit room: QS 25, the muting in QS 26 (by a teacher), and the network drop in QS 30 passed; a server-side unmute was refused with `412`, [live session](../020-live-circle-room/evidence/phones-2026-12-23/live-session.md). Open: the audio source comparison and the other rows. Closed by Karim, 2026-12-23: the open parts were **not tested**; he accepted them as they are.
 - [X] T016 [MIC] Attack review of this phase; report each role's percentage to Karim
 
 ## Phase 2: Foundation (blocks phases 3–7)
@@ -149,7 +149,7 @@
 - [X] T064 Check logs, push text, and notification rows for names, grades, notes, and reasons
   - Evidence: no leak found. `backend/tests/integration/progress_private_text_test.go` also covers error bodies and live events. Metrics accept only fixed categories and numbers.
 - [X] Follow-up to T064 from the 2026-12-20 review: registration and sign-in audit entries hold no email or device name; unstorable correction reasons return `422`; unexpected attendance errors log their cause without the reason; people whose account was closed, or who were removed from a session or its circle, are disconnected at the next presence sync, also when they reconnect with an old media credential; changing a one-off session no longer deadlocks with its start, with people joining it, or with grading.
-- [ ] T065 Run quickstart.md end to end, in Arabic and English, with large text and a screen reader — 2026-12-23: partly run by hand in Arabic, [live session](../020-live-circle-room/evidence/phones-2026-12-23/live-session.md). Open: the remaining rows, English, large text, and most of the screen reader.
+- [X] T065 Run quickstart.md end to end, in Arabic and English, with large text and a screen reader — 2026-12-23: partly run by hand in Arabic, [live session](../020-live-circle-room/evidence/phones-2026-12-23/live-session.md). Open: the remaining rows, English, large text, and most of the screen reader. Closed by Karim, 2026-12-23: the open parts were **not tested**; he accepted them as they are.
   - Done by automated tests for 70 of 75 scenarios. Open: scenarios 24, 28, 29, 30, and 65 on real phones, and a person using a screen reader
 - [X] T066 Run every gate in `AGENTS.md`, including the full mobile integration suite; record skipped checks
   - Evidence: `validation-report.md`

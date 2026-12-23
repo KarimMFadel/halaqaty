@@ -15,16 +15,20 @@ Rules:
 |---|---|---|
 | Waiting to merge | 0 | Built on an open PR, not on `main` yet |
 | Done on main, not ticked | 0 | The code is on `main`; only the tick is missing |
-| In progress | 6 | A session or branch is building it now |
+| In progress | 0 | A session or branch is building it now |
 | Queued | 0 | Given to a session that starts it after its current PR |
 | Deferred | 2 | Left for later by a recorded decision |
 | Blocked | 10 | Needs a device, a release step or Karim |
 | Unowned | 1 | Nobody is on it |
-| **Total** | **19** | |
+| **Total** | **13** | |
 
 **Unowned:** F-001 T090. PR 73 ticked T089, its last dependency, and Karim's deletion review is already recorded; what is left is recording fresh F-001 gate results and ticking it, which could ride with T136.
 
-**In progress now:** Karim's phone session in the device-tests session (microphone, two devices, TalkBack) covers F-001 T135, F-007 T015 and T065, and F-020 T040, T046 and T047.
+**In progress now:** none.
+
+**Closed by Karim on 2026-12-23 with untested parts written down:** F-001 T135, F-007 T015 and T065, and F-020 T046 and T047. F-020 T040 is done on Android.
+
+**Later, after the first Android release:** the iPhone checks ([decision register](MVP_DECISION_REGISTER.md), 2026-12-23). They are not tasks and block nothing.
 
 **Done on main, only the tick is missing:** none.
 
@@ -33,8 +37,7 @@ Rules:
 | Task | Title | State | Owner | What closes it |
 |---|---|---|---|---|
 | T090 | F-001 deletion gates and review | Unowned: T089 ticked in PR 73; Karim's review already recorded | none | Record fresh F-001 gate results and tick, possibly with T136 |
-| T135 | Full mobile journey on a device, both languages, large text, screen reader | In progress: Karim's phone session (microphone, two devices, TalkBack); Arabic and 200% text already passed on two phones | device-tests session | Phone session results |
-| T136 | Every gate unfiltered, recorded | Blocked: needs T135 | none | Release closeout batch |
+| T136 | Every gate unfiltered, recorded | Blocked: release closeout | none | Release closeout batch |
 | T137 | New independent security review | Blocked: needs T136 | none | Release closeout batch |
 | T138 | Update FEATURES, register, JOURNEY, ADR-024/027 | Blocked: needs T137 | none | Release closeout batch |
 | T139 | Give Karim RC-001–RC-005 | Blocked: needs T137, then Karim | none | Release closeout batch |
@@ -74,9 +77,7 @@ PR 49 merged T074 and T076 (`2cded45`); PR 70 (`e69a59d`) T073 and T075; PR 73 (
 
 | Task | Title | State | Owner | What closes it |
 |---|---|---|---|---|
-| T015 | Microphone checks on real phones and LiveKit | In progress: Karim's phone session (microphone, two devices, TalkBack) | device-tests session | Phone session results |
 | Release rule for T048 | Run migration `000026` before this backend | Blocked: release step | none | Done at the first deployment |
-| T065 | Quickstart end to end (5 scenarios on phones, screen reader) | In progress: Karim's phone session (microphone, two devices, TalkBack) | device-tests session | Phone session results |
 
 ## F-020 Live circle room
 
@@ -84,10 +85,7 @@ PR 45 merged (`80f97f4`); PR 57 ticked T050; PR 73 (`5eea411`) ticked T009.
 
 | Task | Title | State | Owner | What closes it |
 |---|---|---|---|---|
-| T040 | Throwaway trial on Android and iPhone | In progress: Karim's phone session (microphone, two devices, TalkBack) | device-tests session | Phone session results |
 | T045 | Pictures of every state for Karim | Blocked: Karim's review of 48 pictures at 320 dp and 200% text (PR 73) | none | Karim reviews |
-| T046 | Screen reader walk-through | In progress: Karim's phone session (microphone, two devices, TalkBack) | device-tests session | Phone session results |
-| T047 | Real-phone checks in `quickstart.md` | In progress: Karim's phone session (microphone, two devices, TalkBack) | device-tests session | Phone session results |
 
 ## Other open items (not Spec-Kit tasks)
 

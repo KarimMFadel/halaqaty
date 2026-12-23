@@ -512,7 +512,7 @@ stateDiagram-v2
 
 **Priority:** P1 | **Status:** 🟠 In Progress | **Phase:** 3
 
-**Status — 🟠 In Progress:** Built, not released. Merged in PR 35; Karim accepted its reviews on 2026-12-21. The real-phone checks are open; see the [validation report](../../../specs/007-student-progress-tracking/validation-report.md).
+**Status — 🟠 In Progress:** Built, not released. Merged in PR 35; Karim accepted its reviews on 2026-12-21. The real-phone checks were closed by Karim on 2026-12-23 with the untested parts [written down](../../../specs/020-live-circle-room/evidence/phones-2026-12-23/live-session.md); see also the [validation report](../../../specs/007-student-progress-tracking/validation-report.md).
 
 > **Technical specification:** [F-007 spec](../../../specs/007-student-progress-tracking/spec.md), [plan](../../../specs/007-student-progress-tracking/plan.md), and [ADR-029](../../engineering/architecture/adr/ADR-029-student-progress-access-and-history.md).
 

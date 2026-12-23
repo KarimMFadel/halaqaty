@@ -56,6 +56,9 @@ func newErasureFixture(t *testing.T) (f *closureFixture, neighbor string) {
 	f.Exec(`UPDATE users SET email = $2 || '@example.com', firebase_uid = 'uid-' || $2 WHERE id = $1::uuid`, f.student, personalMark)
 	f.Exec(`UPDATE profiles SET display_name = $2, full_name = $2, country = $2, phone = $2, bio = $2, avatar_url = $2, timezone = $2,
 		preferred_language = 'en', completed_at = NOW(), birth_year = 1990 WHERE user_id = $1::uuid`, f.student, personalMark)
+	// A report the person made stays for staff without their ID or note (OQ-077).
+	f.Exec(`INSERT INTO chat_reports (reporter_user_id, reported_user_id, reason, note) VALUES ($1::uuid, $2::uuid, 'harassment', $3)`,
+		f.student, neighbor, personalMark)
 	elsewhere := f.Circle("Elsewhere", f.teacher)
 	f.Exec(`INSERT INTO circle_invitations (circle_id, inviter_user_id, recipient_user_id, role) VALUES ($1::uuid, $2::uuid, $3::uuid, 'student')`, elsewhere, f.teacher, f.student)
 	f.Exec(`INSERT INTO circle_invitations (circle_id, inviter_user_id, recipient_user_id, role) VALUES ($1::uuid, $2::uuid, $3::uuid, 'student')`, elsewhere, f.student, neighbor)
@@ -128,7 +131,7 @@ func legacyClosed(f *closureFixture, _ *testing.T) time.Time {
 // Firebase answers.
 func TestEraseAccount_LeavesNoTextAboutThePerson(t *testing.T) {
 	seeded := []string{
-		"attendance_corrections.reason", "attendance_excuse_requests.reason", "chat_uploads.original_file_name",
+		"attendance_corrections.reason", "attendance_excuse_requests.reason", "chat_reports.note", "chat_uploads.original_file_name",
 		"memorization_progress.notes", "messages.content", "messages.search_vector", "notifications.body", "notifications.title",
 		"profiles.avatar_url", "profiles.bio", "profiles.country", "profiles.display_name", "profiles.full_name", "profiles.phone", "profiles.timezone",
 		"recitation_grade_changes.new_notes", "recitation_grade_changes.previous_notes", "recitation_queue_entries.teacher_notes",
@@ -146,7 +149,7 @@ func TestEraseAccount_LeavesNoTextAboutThePerson(t *testing.T) {
 		}
 	}
 	notText := []string{"profiles.completed_at", "profiles.preferred_language", "profiles.birth_year", "messages.is_pinned", "messages.pinned_at",
-		"chat_uploads.state", "circle_invitations.state", "circle_ownership_transfers.state"}
+		"chat_uploads.state", "circle_invitations.state", "circle_ownership_transfers.state", "chat_reports.reporter_user_id"}
 	for _, column := range planned {
 		if !slices.Contains(seeded, column) && !slices.Contains(notText, column) {
 			t.Errorf("the fixture does not fill %s", column)
@@ -207,6 +210,9 @@ func TestEraseAccount_LeavesNoTextAboutThePerson(t *testing.T) {
 			}
 			if got := f.count(t, changedNow); got != 0 {
 				t.Errorf("erasure changed the time of %d kept records", got)
+			}
+			if got := f.count(t, `chat_reports WHERE reporter_user_id IS NULL AND note IS NULL AND reported_user_id = $1::uuid`, neighbor); got != 1 {
+				t.Errorf("the person's report about a neighbor = %d anonymous rows, want 1", got)
 			}
 			if got := f.count(t, `notification_preferences WHERE user_id = $1::uuid`, neighbor); got != 1 {
 				t.Error("erasure changed another person's settings")

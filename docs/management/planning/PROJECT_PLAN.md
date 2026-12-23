@@ -157,7 +157,7 @@ If any milestone is deferred, the subsequent timeline compresses by 50% (e.g., M
 - [ ] `memorization_progress` auto-creation from completed queue entries (F-007 AC-001–AC-003)
 - [ ] Introduce the canonical 5-grade constraints in the F-003/F-007 migrations (ADR-013; F-007 AC-005)
 
-> **Scope note:** F-007 (Enhanced Student Progress Tracking) is now **🟡 Approved** for Phase 3. Full delivery (Quran Map, analytics, teacher dashboard) is planned across Month 7–9. See [FEATURES.md F-007](../../management/product/FEATURES.md#f-007-enhanced-student-progress-tracking) and [F-007 spec](../../../specs/007-student-progress-tracking/spec.md) for the approved spec. PDF export is F-011 (P2, Month 10).
+> **Scope note:** F-007 (Enhanced Student Progress Tracking) is now **🟡 Approved** for Phase 3. Full delivery (Quran Map, analytics, teacher dashboard) is planned across Month 7–9. See [FEATURES.md F-007](../../management/product/FEATURES.md#f-007-enhanced-student-progress-tracking) and [F-007 spec](../../../specs/007-student-progress-tracking/spec.md) for the approved spec. Reports are F-011.
 
 ### Month 8: Beta Launch Preparation
 - [ ] Google Play Beta deployment
@@ -169,11 +169,10 @@ If any milestone is deferred, the subsequent timeline compresses by 50% (e.g., M
 ### Month 9–10: Post-Beta Improvements
 - [ ] User feedback integration
 - [ ] Performance tuning (WebSocket scalability)
-- [ ] Student + teacher dashboards (P2)
 - [ ] Multi-language: English + Arabic complete
 - [ ] Visual Quran map — 114-surah color-coded grid, cross-circle (F-007 ✅ Approved — Phase 3)
 - [ ] Progress charts: weekly/monthly trend views, attendance vs practiced stats (F-007)
-- [ ] Basic PDF report export (F-011, P2)
+- [ ] Session summary and follow-up message (F-011)
 
 ### Month 11: App Store Launch
 - [ ] Apple App Store submission and review
@@ -183,7 +182,6 @@ If any milestone is deferred, the subsequent timeline compresses by 50% (e.g., M
 ### Month 12: Foundation for Growth
 - [ ] Kubernetes migration planning
 - [ ] Institution platform architecture design
-- [ ] AI Tajweed assessment research spike
 - [ ] Flutter Web deployment (PWA)
 - [ ] Analytics dashboard
 

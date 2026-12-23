@@ -108,17 +108,17 @@ Like the rest of Halaqaty, it is not for profit (see [section 9](#9-funding-mode
 - Real-time chat + voice notes
 - Live sessions (audio-only via LiveKit for MVP)
 - Scheduling + reminders + attendance basics
-- Full student progress tracking via F-007: Quran Map (114 Surahs), attendance vs practiced history, recitation log, and analytics (Approved — Phase 3)
+- Next assignment for each student (F-021, approved 2026-12-23)
+- Password reset by email (OQ-079, approved 2026-12-23)
+- Full student progress tracking via F-007: Quran Map (114 Surahs), attendance vs practiced history, recitation log, and analytics
 
 ### Out of Scope (MVP)
 
-- AI tajweed scoring
-- AI memorization planning
+- Memorization planning (F-014)
 - Full institution control center
 - Live session video (post-MVP, feature-flagged rollout)
 - Session recording (post-MVP only; high privacy risk and explicit consent framework required)
-- Desktop applications
-- Advanced progress analytics (Quran map, trend charts, comparative dashboards)
+- Comparative dashboards and student rankings
 
 ### Feature Flag & Privacy Policies
 
@@ -198,7 +198,7 @@ Like the rest of Halaqaty, it is not for profit (see [section 9](#9-funding-mode
 
 ### Phase C — Trust Expansion
 
-- student + teacher dashboards and selective institution pilots
+- selective institution pilots
 - partnerships with Quran centers and online academies
 
 ---

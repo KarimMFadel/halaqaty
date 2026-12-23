@@ -74,6 +74,7 @@ func TestHub_LimitDropsOnlySilentConnections(t *testing.T) {
 		go func() {
 			conn, response, err := websocket.DefaultDialer.Dial(url, nil)
 			if err == nil {
+				answerPings(conn)
 				t.Cleanup(func() { _ = conn.Close() })
 			}
 			if response == nil {
@@ -124,5 +125,39 @@ func TestHub_LimitLeavesOtherUsersConnectionsOpen(t *testing.T) {
 	defer hub.mu.Unlock()
 	if hub.userCounts["user-1"] != 1 || hub.userCounts["user-2"] != 1 {
 		t.Fatalf("open connections = %v, want one per user", hub.userCounts)
+	}
+}
+
+// TestHub_LimitKeepsConnectionThatSendsWhileItsWritesStall asserts that a
+// client on a stalled downlink keeps its slot while its own frames arrive.
+func TestHub_LimitKeepsConnectionThatSendsWhileItsWritesStall(t *testing.T) {
+	t.Parallel()
+	tickets := NewTicketService(hubTicketReader{circleID: "11111111-1111-1111-1111-111111111111"})
+	hub := NewHub(tickets, hubSessionAuthorizer{})
+	hub.probeTimeout = 500 * time.Millisecond
+	server, listener := startPipeHub(t, hub)
+	ticket, _ := tickets.Issue(context.Background(), "user-1")
+	conn := dialHubPipe(t, listener, ticket.Token)
+	defer stopPipeHub(server, conn)()
+
+	// Nothing reads the reply, so the write pump stalls and blocks the ping.
+	writeHub(t, conn, map[string]any{"type": "ping"})
+	probed := make(chan struct{})
+	go func() {
+		defer close(probed)
+		hub.dropSilentConnections(context.Background(), "user-1")
+	}()
+	for probing := true; probing; {
+		select {
+		case <-probed:
+			probing = false
+		case <-time.After(50 * time.Millisecond):
+			_ = conn.WriteJSON(map[string]any{"type": "ping"})
+		}
+	}
+	hub.mu.Lock()
+	defer hub.mu.Unlock()
+	if hub.userCounts["user-1"] != 1 {
+		t.Fatal("a connection that was still sending was removed")
 	}
 }

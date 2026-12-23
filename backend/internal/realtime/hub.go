@@ -480,7 +480,14 @@ func (c *hubClient) answersPing(timeout time.Duration) bool {
 	defer timer.Stop()
 	// WriteControl is safe beside the write pump and gives up at the deadline.
 	if err := c.conn.WriteControl(websocket.PingMessage, nil, time.Now().Add(timeout)); err != nil {
-		return false
+		// A stalled outbound write can block the ping while the client is
+		// still sending, so a frame that arrived meanwhile counts.
+		select {
+		case <-answered:
+			return true
+		default:
+			return false
+		}
 	}
 	select {
 	case <-answered:
@@ -493,7 +500,9 @@ func (c *hubClient) answersPing(timeout time.Duration) bool {
 // dropSilentConnections pings the user's open connections and removes those
 // that do not answer, so sockets left behind by a network change do not hold
 // the user's slots until their read deadline. Connections that answer are
-// never removed. Handshakes that arrive during a probe wait for that probe, so
+// never removed. The read loop handles one message at a time, so one that
+// spends the whole timeout inside a command also counts as silent; its client
+// reconnects. Handshakes that arrive during a probe wait for that probe, so
 // each user has at most one running.
 func (h *Hub) dropSilentConnections(ctx context.Context, userID string) {
 	h.mu.Lock()

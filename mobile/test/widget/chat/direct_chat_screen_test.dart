@@ -12,6 +12,8 @@ import 'package:halaqaty_mobile/features/chat/presentation/direct_chat_screen.da
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 import 'package:halaqaty_mobile/features/auth/data/auth_api_client.dart';
 
+import '../../helpers/halaqaty_test_app.dart';
+import '../../helpers/small_phone.dart';
 import '../../helpers/stub_auth_notifier.dart';
 
 void main() {
@@ -244,6 +246,65 @@ void main() {
       expect(api.sentContents, isEmpty);
       expect(chat.state.replyTarget, isNull);
       expect(find.byTooltip(rtl ? 'إلغاء الرد' : 'Cancel reply'), findsNothing);
+    });
+  }
+
+  for (final direction in TextDirection.values) {
+    testWidgets(
+        'typing at 200% on a 320 dp phone keeps room for the messages '
+        '(${direction.name})', (tester) async {
+      await useSmallPhone(tester);
+      final chat = DirectChatController(
+        _FakeReadyApi(
+          message: ChatMessage(
+            id: 'peer-message',
+            senderId: 'peer',
+            circleId: null,
+            dmPeerId: 'user',
+            content: 'السلام عليكم',
+            type: ChatMessageType.text,
+            sentAt: DateTime.utc(2026),
+            deliveryStatus: ChatDeliveryStatus.delivered,
+            senderName: 'Amina',
+          ),
+        ),
+        () async => (token: 'token', sessionId: 'session', userId: 'user'),
+      );
+      await tester.pumpWidget(ProviderScope(
+        overrides: [
+          authControllerProvider.overrideWith((_) => StubAuthNotifier(
+                initialState: const AuthState(
+                    status: AuthStatus.authenticated, sessionId: 'session'),
+              )),
+          directChatControllerProvider('peer').overrideWith((_) => chat),
+        ],
+        child: HalaqatyTestApp(
+          brightness: Brightness.light,
+          builder: largeText(direction),
+          home: const DirectChatScreen(peerId: 'peer'),
+        ),
+      ));
+      await tester.pumpAndSettle();
+      final rtl = direction == TextDirection.rtl;
+      expect(find.byTooltip(rtl ? 'إرفاق' : 'Attach'), findsOneWidget);
+
+      await tester.showKeyboard(find.byType(TextField));
+      await openKeyboard(tester);
+      await tester.enterText(find.byType(TextField), 'سلام ' * 60);
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      final list = find.ancestor(
+          of: find.text('السلام عليكم'), matching: find.byType(ListView));
+      expect(tester.getSize(list).height, greaterThanOrEqualTo(110),
+          reason: 'the messages shrink to a line while typing');
+      expect(find.text('السلام عليكم').hitTestable(), findsOneWidget);
+      final field = tester.getRect(find.byType(TextField));
+      expect(field.bottom, lessThanOrEqualTo(640 - 280));
+      expect(field.height, lessThanOrEqualTo(120),
+          reason: 'a long draft scrolls inside the composer');
+      expect(
+          find.byTooltip(rtl ? 'إرسال' : 'Send').hitTestable(), findsOneWidget);
     });
   }
 

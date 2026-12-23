@@ -43,6 +43,7 @@ class ChatUiLabels {
 
   // Chat media composer surface (FR-020/FR-021); T050/T051 widgets.
   static const attach = 'إرفاق';
+  static const dismiss = 'إغلاق';
   static const attachImage = 'إرفاق صورة';
   static const attachPdf = 'إرفاق ملف PDF';
   static const recordVoiceNote = 'تسجيل رسالة صوتية';
@@ -117,6 +118,7 @@ class ChatUiLabels {
 
   // Chat media composer surface (FR-020/FR-021); T050/T051 widgets.
   static const attachEn = 'Attach';
+  static const dismissEn = 'Dismiss';
   static const attachImageEn = 'Attach photo';
   static const attachPdfEn = 'Attach PDF file';
   static const recordVoiceNoteEn = 'Record voice note';

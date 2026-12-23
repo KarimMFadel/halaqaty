@@ -27,7 +27,8 @@ class ChatDeliveryStatusView extends StatelessWidget {
         child: Row(mainAxisSize: MainAxisSize.min, children: [
           Icon(_icon, size: 14),
           const SizedBox(width: 4),
-          Text(_label),
+          // Wraps in a narrow bubble or at large text instead of overflowing.
+          Flexible(child: Text(_label)),
         ]),
       );
 }

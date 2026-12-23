@@ -213,153 +213,173 @@ class _GroupChatBodyState extends ConsumerState<GroupChatBody> {
         _AccessLostStatus(labels: labels, onExit: widget.onExit),
       GroupChatStatus.ready => Padding(
           padding: const EdgeInsets.all(8),
-          child: Column(
-            children: [
-              if (discovery.pinnedMessages.isNotEmpty)
-                ChatPinnedBar(messages: discovery.pinnedMessages),
-              if (discovery.pinLimitReached) const ChatPinLimitNotice(),
-              if (discovery.failure != null)
-                ChatDiscoveryErrorView(failure: discovery.failure),
-              if (presence != null)
-                ChatTypingIndicator(
-                  userNames:
-                      presence.typingUserIdsFor(circleId: widget.circleId),
+          child: LayoutBuilder(
+            builder: (context, constraints) => Column(
+              children: [
+                // Notices above the thread take at most a share of the height
+                // and scroll, so at large text with the keyboard open the
+                // messages keep their room.
+                ConstrainedBox(
+                  constraints: BoxConstraints(
+                      maxHeight: constraints.maxHeight * _noticesShare),
+                  child: SingleChildScrollView(
+                    child: Column(
+                      children: [
+                        if (discovery.failure != null)
+                          ChatDiscoveryErrorView(
+                            failure: discovery.failure,
+                            onDismiss: _discovery.dismissFailure,
+                          ),
+                        if (discovery.pinnedMessages.isNotEmpty)
+                          ChatPinnedBar(messages: discovery.pinnedMessages),
+                        if (discovery.pinLimitReached)
+                          const ChatPinLimitNotice(),
+                        if (presence != null)
+                          ChatTypingIndicator(
+                            userNames: presence.typingUserIdsFor(
+                                circleId: widget.circleId),
+                          ),
+                        if (state.actionErrorMessage != null)
+                          _ActionErrorLabel(labels: labels),
+                        if (state.hasMore)
+                          ChatLoadOlderButton(onPressed: _controller.loadOlder),
+                      ],
+                    ),
+                  ),
                 ),
-              if (state.actionErrorMessage != null)
-                _ActionErrorLabel(labels: labels),
-              if (state.hasMore)
-                ChatLoadOlderButton(onPressed: _controller.loadOlder),
-              Expanded(
-                // Controller state is newest-first; the thread displays it
-                // reversed once per build so the newest message sits above
-                // the composer.
-                child: visibleMessages.isEmpty
-                    ? Center(child: Text(labels.empty))
-                    : ListView.builder(
-                        controller: _messagesScrollController,
-                        reverse: true,
-                        itemCount: visibleMessages.length,
-                        itemBuilder: (context, index) {
-                          // A live message from someone with no message in
-                          // the loaded page takes their member name.
-                          final shown = visibleMessages[index];
-                          final message = shown.senderName == null &&
-                                  memberNames[shown.senderId] != null
-                              ? shown
-                                  .withSenderName(memberNames[shown.senderId]!)
-                              : shown;
-                          final terminalError =
-                              state.terminalFailures[message.id];
-                          return Column(
-                            children: [
-                              Builder(
-                                builder: (anchor) => GestureDetector(
-                                  onLongPress: () => unawaited(_onLongPress(
-                                    anchor,
-                                    message,
-                                    own: message.senderId == currentUserId,
-                                    senderName: message.senderName == null
-                                        ? labels.memberFallback
-                                        : localizedPersonName(
-                                            message.senderName!,
-                                            rtl: rtl),
-                                  )),
-                                  child: ChatMessageBubble(
-                                    message: message,
-                                    isOwn: message.senderId == currentUserId,
-                                    readers: message.senderId == currentUserId
-                                        ? _readers(message, memberNames, labels)
-                                        : const [],
-                                    hasTerminalFailure: terminalError != null,
-                                    // A read-only (archived) conversation must
-                                    // not offer any mutation affordance.
-                                    canDelete: !state.readOnly &&
-                                        moderation.canDelete(message,
-                                            userId: currentUserId ?? '',
-                                            isTeacher: isTeacher,
-                                            now: DateTime.now().toUtc()),
-                                    onTogglePin: state.readOnly
-                                        ? null
-                                        : () => unawaited(
-                                              message.pinnedAt == null
-                                                  ? _discovery.pin(
-                                                      widget.circleId,
-                                                      message.id)
-                                                  : _discovery.unpin(
-                                                      widget.circleId,
-                                                      message.id),
-                                            ),
-                                    onDelete: () => unawaited(_deleteMessage(
-                                        moderation, message, isTeacher)),
+                Expanded(
+                  // Controller state is newest-first; the thread displays it
+                  // reversed once per build so the newest message sits above
+                  // the composer.
+                  child: visibleMessages.isEmpty
+                      ? Center(child: Text(labels.empty))
+                      : ListView.builder(
+                          controller: _messagesScrollController,
+                          reverse: true,
+                          itemCount: visibleMessages.length,
+                          itemBuilder: (context, index) {
+                            // A live message from someone with no message in
+                            // the loaded page takes their member name.
+                            final shown = visibleMessages[index];
+                            final message = shown.senderName == null &&
+                                    memberNames[shown.senderId] != null
+                                ? shown.withSenderName(
+                                    memberNames[shown.senderId]!)
+                                : shown;
+                            final terminalError =
+                                state.terminalFailures[message.id];
+                            return Column(
+                              children: [
+                                Builder(
+                                  builder: (anchor) => GestureDetector(
+                                    onLongPress: () => unawaited(_onLongPress(
+                                      anchor,
+                                      message,
+                                      own: message.senderId == currentUserId,
+                                      senderName: message.senderName == null
+                                          ? labels.memberFallback
+                                          : localizedPersonName(
+                                              message.senderName!,
+                                              rtl: rtl),
+                                    )),
+                                    child: ChatMessageBubble(
+                                      message: message,
+                                      isOwn: message.senderId == currentUserId,
+                                      readers: message.senderId == currentUserId
+                                          ? _readers(
+                                              message, memberNames, labels)
+                                          : const [],
+                                      hasTerminalFailure: terminalError != null,
+                                      // A read-only (archived) conversation must
+                                      // not offer any mutation affordance.
+                                      canDelete: !state.readOnly &&
+                                          moderation.canDelete(message,
+                                              userId: currentUserId ?? '',
+                                              isTeacher: isTeacher,
+                                              now: DateTime.now().toUtc()),
+                                      onTogglePin: state.readOnly
+                                          ? null
+                                          : () => unawaited(
+                                                message.pinnedAt == null
+                                                    ? _discovery.pin(
+                                                        widget.circleId,
+                                                        message.id)
+                                                    : _discovery.unpin(
+                                                        widget.circleId,
+                                                        message.id),
+                                              ),
+                                      onDelete: () => unawaited(_deleteMessage(
+                                          moderation, message, isTeacher)),
+                                    ),
                                   ),
                                 ),
-                              ),
-                              if (terminalError != null)
-                                _TerminalFailureActions(
-                                  labels: labels,
-                                  message: message,
-                                  onEdit: () =>
-                                      _editTerminalDraft(context, message),
-                                  onDiscard: () => unawaited(
-                                      _controller.discardPending(message.id)),
-                                  onRetry: () => unawaited(
-                                      _controller.retryPending(
-                                          idempotencyKey: message.id)),
-                                ),
-                            ],
-                          );
-                        },
-                      ),
-              ),
-              if (!state.readOnly) ...[
-                if (widget.attachWhileTyping ||
-                    MediaQuery.viewInsetsOf(context).bottom == 0)
-                  ChatMediaComposerBar(circleId: widget.circleId),
-                if (discovery.replyTarget case final reply?)
-                  ChatReplyTargetBar(
-                    reply: reply,
-                    onCancel: _discovery.clearReplyTarget,
-                  ),
-                ChatComposer(
-                  onSend: (content) async {
-                    final submittedReply = discovery.replyTarget;
-                    final accepted = await _controller.sendText(
-                      content,
-                      replyToId: submittedReply?.id,
-                    );
-                    if (accepted) {
-                      if (mounted &&
-                          ref
-                                  .read(chatDiscoveryControllerProvider(
-                                      widget.circleId))
-                                  .replyTarget ==
-                              submittedReply) {
-                        _discovery.clearReplyTarget();
-                      }
-                      WidgetsBinding.instance.addPostFrameCallback((_) {
-                        if (mounted && _messagesScrollController.hasClients) {
-                          unawaited(_messagesScrollController.animateTo(
-                            0,
-                            duration: const Duration(milliseconds: 200),
-                            curve: Curves.easeOut,
-                          ));
+                                if (terminalError != null)
+                                  _TerminalFailureActions(
+                                    labels: labels,
+                                    message: message,
+                                    onEdit: () =>
+                                        _editTerminalDraft(context, message),
+                                    onDiscard: () => unawaited(
+                                        _controller.discardPending(message.id)),
+                                    onRetry: () => unawaited(
+                                        _controller.retryPending(
+                                            idempotencyKey: message.id)),
+                                  ),
+                              ],
+                            );
+                          },
+                        ),
+                ),
+                if (!state.readOnly) ...[
+                  if (widget.attachWhileTyping ||
+                      MediaQuery.viewInsetsOf(context).bottom == 0)
+                    ChatMediaComposerBar(circleId: widget.circleId),
+                  if (discovery.replyTarget case final reply?)
+                    ChatReplyTargetBar(
+                      reply: reply,
+                      onCancel: _discovery.clearReplyTarget,
+                    ),
+                  ChatComposer(
+                    onSend: (content) async {
+                      final submittedReply = discovery.replyTarget;
+                      final accepted = await _controller.sendText(
+                        content,
+                        replyToId: submittedReply?.id,
+                      );
+                      if (accepted) {
+                        if (mounted &&
+                            ref
+                                    .read(chatDiscoveryControllerProvider(
+                                        widget.circleId))
+                                    .replyTarget ==
+                                submittedReply) {
+                          _discovery.clearReplyTarget();
                         }
-                      });
-                    }
-                    return accepted;
-                  },
-                  onTyping: _controller.setTyping,
-                ),
-              ] else
-                Semantics(
-                  container: true,
-                  label: labels.readOnly,
-                  child: Padding(
-                    padding: const EdgeInsets.all(8),
-                    child: Text(labels.readOnly),
+                        WidgetsBinding.instance.addPostFrameCallback((_) {
+                          if (mounted && _messagesScrollController.hasClients) {
+                            unawaited(_messagesScrollController.animateTo(
+                              0,
+                              duration: const Duration(milliseconds: 200),
+                              curve: Curves.easeOut,
+                            ));
+                          }
+                        });
+                      }
+                      return accepted;
+                    },
+                    onTyping: _controller.setTyping,
                   ),
-                ),
-            ],
+                ] else
+                  Semantics(
+                    container: true,
+                    label: labels.readOnly,
+                    child: Padding(
+                      padding: const EdgeInsets.all(8),
+                      child: Text(labels.readOnly),
+                    ),
+                  ),
+              ],
+            ),
           ),
         ),
     };
@@ -395,6 +415,9 @@ class _GroupChatBodyState extends ConsumerState<GroupChatBody> {
     }
   }
 }
+
+/// The most of the thread's height the notices above it may take.
+const _noticesShare = 0.2;
 
 class _LoadingStatus extends StatelessWidget {
   const _LoadingStatus({required this.labels});

@@ -30,6 +30,32 @@ Widget _action(String label, VoidCallback? onPressed, {Widget? icon}) =>
                             const SizedBox(width: 8),
                             Flexible(child: Text(label))
                           ])))));
+
+/// Whether text is large enough that the composer saves room: from 130%,
+/// where labelled buttons and a tall draft start to crowd out the messages.
+bool isChatLargeText(BuildContext context) =>
+    MediaQuery.textScalerOf(context).scale(1) >= 1.3;
+
+/// The most lines a draft shows before it scrolls inside the composer.
+int chatComposerMaxLines(BuildContext context) =>
+    isChatLargeText(context) ? 2 : 4;
+
+/// The composer field's frame: tighter at large text, where the text itself
+/// already gives it height.
+InputDecoration chatComposerDecoration(BuildContext context) => InputDecoration(
+    contentPadding: isChatLargeText(context)
+        ? const EdgeInsets.symmetric(horizontal: 12, vertical: 8)
+        : null);
+
+/// An icon-only action that keeps its name for screen readers and on a long
+/// press, for large text where a labelled button takes a whole row.
+Widget _iconAction(String label, IconData icon, VoidCallback? onPressed) =>
+    Semantics(
+        button: true,
+        label: label,
+        child: ExcludeSemantics(
+            child: IconButton(
+                tooltip: label, onPressed: onPressed, icon: Icon(icon))));
 Widget _status(String label) => Semantics(liveRegion: true, child: Text(label));
 
 /// The recording and attachment controls belong to the circle's provider scope.
@@ -75,6 +101,12 @@ class _ChatMediaComposerBarState extends ConsumerState<ChatMediaComposerBar>
             null => mediaAttachmentControllerProvider(widget.circleId!),
           };
 
+  /// Follows the keyboard: the page's scaffold hides it from this subtree.
+  @override
+  void didChangeMetrics() {
+    if (mounted) setState(() {});
+  }
+
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state != AppLifecycleState.resumed) {
@@ -98,6 +130,21 @@ class _ChatMediaComposerBarState extends ConsumerState<ChatMediaComposerBar>
       return _AttachmentPanel(state: attachment, controller: media);
     }
     final recording = voice.phase == VoiceNotePhase.recording;
+    // At large text the idle record and attach controls become icons, so
+    // their row stays one icon high, and step aside while the keyboard is
+    // open so the messages keep their room. The bar stays mounted, so
+    // nothing in progress is dropped.
+    final compact = isChatLargeText(context);
+    if (compact &&
+        voice.phase == VoiceNotePhase.idle &&
+        voice.failure == null &&
+        View.of(context).viewInsets.bottom > 0) {
+      return const SizedBox.shrink();
+    }
+    Widget idleAction(IconData icon, String label, VoidCallback? onPressed) =>
+        compact
+            ? _iconAction(label, icon, onPressed)
+            : _action(label, onPressed);
     final hasNote = [
       VoiceNotePhase.recorded,
       VoiceNotePhase.previewing,
@@ -164,12 +211,14 @@ class _ChatMediaComposerBarState extends ConsumerState<ChatMediaComposerBar>
         if (!recording &&
             !hasNote &&
             voice.phase != VoiceNotePhase.sending) ...[
-          _action(
+          idleAction(
+              Icons.mic_none,
               l(ChatUiLabels.recordVoiceNote, ChatUiLabels.recordVoiceNoteEn),
               voice.phase == VoiceNotePhase.requestingPermission
                   ? null
                   : () => unawaited(recorder.startRecording())),
-          _action(
+          idleAction(
+              Icons.attach_file,
               l(ChatUiLabels.attach, ChatUiLabels.attachEn),
               () => showModalBottomSheet<void>(
                   context: context,

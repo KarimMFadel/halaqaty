@@ -19,6 +19,8 @@ import 'package:halaqaty_mobile/features/circles/application/circle_detail_contr
 import 'package:halaqaty_mobile/features/circles/data/circle_api_client.dart';
 import 'package:halaqaty_mobile/features/circles/presentation/circle_detail_screen.dart';
 
+import '../../helpers/halaqaty_test_app.dart';
+import '../../helpers/small_phone.dart';
 import '../../helpers/stub_auth_notifier.dart';
 
 const _circleId = 'circle-1';
@@ -69,6 +71,63 @@ StubAuthNotifier _authenticatedAuth() => StubAuthNotifier(
     );
 
 void main() {
+  for (final direction in TextDirection.values) {
+    testWidgets(
+        'typing at 200% on a 320 dp phone keeps room for the messages '
+        '(${direction.name})', (tester) async {
+      await useSmallPhone(tester);
+      final api = _FakeChatApi()
+        ..pages.add(_page([
+          _message('m2', content: 'الرسالة الثانية'),
+          _message('m1', content: 'الرسالة الأولى'),
+        ]));
+      final discovery = ChatDiscoveryController(_FailingPinsApi(),
+          () async => (token: 'token', sessionId: 'session', userId: _meId));
+      await _pumpChat(tester,
+          direction: direction,
+          api: api,
+          discovery: discovery,
+          atLargeText: true);
+      final rtl = direction == TextDirection.rtl;
+      final failure = rtl ? 'تعذر تنفيذ طلب المحادثة' : 'Chat request failed';
+      expect(find.text(failure), findsOneWidget);
+      // Before typing, record and attach are icons that keep their names.
+      for (final name in rtl
+          ? ['تسجيل رسالة صوتية', 'إرفاق']
+          : ['Record voice note', 'Attach']) {
+        expect(find.byTooltip(name), findsOneWidget);
+      }
+      expect(find.text(rtl ? 'إرفاق' : 'Attach'), findsNothing);
+
+      await tester.showKeyboard(find.byType(TextField));
+      await openKeyboard(tester);
+      await tester.enterText(find.byType(TextField), 'سلام ' * 60);
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      final keyboardTop = 640 - 280;
+      final list = find.ancestor(
+          of: find.text('الرسالة الثانية'), matching: find.byType(ListView));
+      // More than two lines of 200% text, with the failure still shown.
+      expect(tester.getSize(list).height, greaterThanOrEqualTo(110),
+          reason: 'the messages shrink to a line while typing');
+      expect(find.text('الرسالة الثانية').hitTestable(), findsOneWidget);
+      final field = tester.getRect(find.byType(TextField));
+      expect(field.bottom, lessThanOrEqualTo(keyboardTop));
+      expect(field.height, lessThanOrEqualTo(120),
+          reason: 'a long draft scrolls inside the composer');
+      expect(find.bySemanticsLabel(rtl ? 'إرفاق' : 'Attach'), findsNothing,
+          reason: 'attaching steps aside while typing at large text');
+
+      // The failure can be put away to give the messages its room.
+      await tester.tap(find.byTooltip(rtl ? 'إغلاق' : 'Dismiss'));
+      await tester.pumpAndSettle();
+      expect(find.text(failure), findsNothing);
+      expect(tester.takeException(), isNull);
+      expect(tester.getSize(list).height, greaterThanOrEqualTo(160));
+    });
+  }
+
   testWidgets('search shows results and errors inside the open dialog',
       (tester) async {
     final api = _FakeChatApi()..pages.add(_page([]));
@@ -986,6 +1045,7 @@ Future<GroupChatController> _pumpChat(
   bool settle = true,
   GroupChatController? controller,
   ChatDiscoveryController? discovery,
+  bool atLargeText = false,
 }) async {
   final chatRealtime = realtime ?? _FakeChatRealtimeClient();
   final chat = controller ??
@@ -1005,15 +1065,25 @@ Future<GroupChatController> _pumpChat(
           chatDiscoveryControllerProvider(_circleId)
               .overrideWith((_) => discovery),
       ],
-      child: MaterialApp(
-        home: Directionality(
-          textDirection: direction,
-          child: GroupChatScreen(
-            circleId: _circleId,
-            circleName: _circleName,
-          ),
-        ),
-      ),
+      child: atLargeText
+          // The app's own theme and fonts, so sizes match a real phone.
+          ? HalaqatyTestApp(
+              brightness: Brightness.light,
+              builder: largeText(direction),
+              home: const GroupChatScreen(
+                circleId: _circleId,
+                circleName: _circleName,
+              ),
+            )
+          : MaterialApp(
+              home: Directionality(
+                textDirection: direction,
+                child: GroupChatScreen(
+                  circleId: _circleId,
+                  circleName: _circleName,
+                ),
+              ),
+            ),
     ),
   );
   if (settle) {
@@ -1310,6 +1380,19 @@ class _SearchApi implements ChatDiscoveryApi {
     }
     return _page([_message('search-match', content: 'Matching message')]);
   }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+/// Pinned messages that never load: the thread shows a failure above it.
+class _FailingPinsApi implements ChatDiscoveryApi {
+  @override
+  Future<List<ChatMessage>> listPinnedMessages(
+          {required String token,
+          required String sessionId,
+          required String circleId}) async =>
+      throw StateError('offline');
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);

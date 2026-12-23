@@ -220,9 +220,13 @@ class ChatPinLimitNotice extends StatelessWidget {
 }
 
 class ChatDiscoveryErrorView extends StatelessWidget {
-  const ChatDiscoveryErrorView({required this.failure, super.key});
+  const ChatDiscoveryErrorView(
+      {required this.failure, this.onDismiss, super.key});
 
   final ChatDiscoveryFailure? failure;
+
+  /// Shows a close button that puts the failure away, when given.
+  final VoidCallback? onDismiss;
 
   @override
   Widget build(BuildContext context) {
@@ -243,12 +247,33 @@ class ChatDiscoveryErrorView extends StatelessWidget {
       container: true,
       liveRegion: true,
       label: text,
-      child: ExcludeSemantics(
-        child: Card(
-          color: scheme.errorContainer,
-          child: ListTile(
-            leading: Icon(Icons.error_outline, color: scheme.onErrorContainer),
-            title: Text(text, style: TextStyle(color: scheme.onErrorContainer)),
+      // Compact, so at large text it leaves the thread its room.
+      child: Card(
+        color: scheme.errorContainer,
+        child: Padding(
+          padding: EdgeInsetsDirectional.only(
+              start: 12, end: onDismiss == null ? 12 : 0, top: 4, bottom: 4),
+          child: Row(
+            children: [
+              ExcludeSemantics(
+                child:
+                    Icon(Icons.error_outline, color: scheme.onErrorContainer),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: ExcludeSemantics(
+                  child: Text(text,
+                      style: TextStyle(color: scheme.onErrorContainer)),
+                ),
+              ),
+              if (onDismiss case final dismiss?)
+                IconButton(
+                  tooltip: rtl ? ChatUiLabels.dismiss : ChatUiLabels.dismissEn,
+                  color: scheme.onErrorContainer,
+                  onPressed: dismiss,
+                  icon: const Icon(Icons.close),
+                ),
+            ],
           ),
         ),
       ),

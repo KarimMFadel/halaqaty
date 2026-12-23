@@ -423,7 +423,8 @@ void main() {
         final labels = _Labels(direction == TextDirection.rtl);
         final harness =
             await _pumpComposerBar(tester, direction: direction, dark: true);
-        await tester.tap(find.text(labels.attach));
+        // Dark here is also at 200%, where attaching is an icon by its name.
+        await tester.tap(find.byTooltip(labels.attach));
         await tester.pumpAndSettle();
         expect(find.byIcon(Icons.image_outlined), findsOneWidget);
         expect(find.byIcon(Icons.picture_as_pdf_outlined), findsOneWidget);

@@ -282,6 +282,11 @@ class _DirectChatScreenState extends ConsumerState<DirectChatScreen> {
                                     : ChatUiLabels.composerHintEn,
                                 child: TextField(
                                   controller: _composer,
+                                  // A long draft wraps, then scrolls inside a
+                                  // capped height, as in group chat.
+                                  minLines: 1,
+                                  maxLines: chatComposerMaxLines(context),
+                                  decoration: chatComposerDecoration(context),
                                   onChanged: (value) {
                                     _draftRevision++;
                                     final isTyping = value.isNotEmpty;

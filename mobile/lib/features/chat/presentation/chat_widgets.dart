@@ -363,6 +363,10 @@ class _ChatComposerState extends State<ChatComposer> {
                 label: labels.composerHint,
                 child: TextField(
                   controller: _controller,
+                  // A long draft wraps, then scrolls inside a capped height.
+                  minLines: 1,
+                  maxLines: chatComposerMaxLines(context),
+                  decoration: chatComposerDecoration(context),
                   textInputAction: TextInputAction.send,
                   onSubmitted: canSend ? (_) => _send() : null,
                   onChanged: (value) {
@@ -391,7 +395,10 @@ class _ChatComposerState extends State<ChatComposer> {
             ),
           ],
         ),
-        if (text.isNotEmpty)
+        // At large text the counter's own row shows only near the limit.
+        if (text.isNotEmpty &&
+            (!isChatLargeText(context) ||
+                text.length >= ChatLimits.maxContentLength * 0.8))
           Align(
             alignment: AlignmentDirectional.centerEnd,
             child: Text(

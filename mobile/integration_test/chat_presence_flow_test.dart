@@ -249,8 +249,11 @@ void main() {
     expect(find.text('Read'), findsOneWidget);
 
     // T100: direct chat has the same media composer and reply as group chat.
-    expect(find.text('Record voice note'), findsOneWidget);
-    expect(find.text('Attach'), findsOneWidget);
+    // By name, since at large text both are icons.
+    final semantics = tester.ensureSemantics();
+    expect(find.bySemanticsLabel('Record voice note'), findsOneWidget);
+    expect(find.bySemanticsLabel('Attach'), findsOneWidget);
+    semantics.dispose();
     // T102: the peer's message opens reply, report and block.
     await tester.longPress(find.text('incoming'));
     await tester.pumpAndSettle();

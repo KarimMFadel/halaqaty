@@ -5,9 +5,22 @@ import 'package:flutter/material.dart';
 String deletedUserName({required bool rtl}) =>
     rtl ? 'مستخدم محذوف' : 'Deleted user';
 
-/// [name], or the deleted-user label when the server sent none.
-String nameOrDeletedUser(String? name, {required bool rtl}) =>
-    name ?? deletedUserName(rtl: rtl);
+/// The name the server sends for a person who gave no name.
+const serverMemberName = 'Member';
+
+/// What a screen shows for a person who gave no name.
+String memberName({required bool rtl}) => rtl ? 'عضو' : 'Member';
+
+/// [name] as shown in the current language: the server's English "Member"
+/// for a person who gave no name becomes «عضو» on Arabic screens.
+String localizedPersonName(String name, {required bool rtl}) =>
+    name == serverMemberName ? memberName(rtl: rtl) : name;
+
+/// [name] in the current language, or the deleted-user label when the server
+/// sent none.
+String nameOrDeletedUser(String? name, {required bool rtl}) => name == null
+    ? deletedUserName(rtl: rtl)
+    : localizedPersonName(name, rtl: rtl);
 
 /// The deleted-user label in muted text with a plain person icon. It is never
 /// a link and shows no initial or picture.
@@ -39,7 +52,7 @@ class DeletedUserLabel extends StatelessWidget {
   }
 }
 
-/// [name] as plain text, or the muted deleted-user label without its icon, for
+/// [name] as plain text in the current language, or the muted deleted-user label without its icon, for
 /// rows whose leading badge already shows a plain person icon.
 class PersonNameText extends StatelessWidget {
   const PersonNameText(this.name, {super.key, this.style});
@@ -50,10 +63,13 @@ class PersonNameText extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (name case final name?) return Text(name, style: style);
+    final rtl = Directionality.of(context) == TextDirection.rtl;
+    if (name case final name?) {
+      return Text(localizedPersonName(name, rtl: rtl), style: style);
+    }
     final muted = Theme.of(context).colorScheme.onSurfaceVariant;
     return Text(
-      deletedUserName(rtl: Directionality.of(context) == TextDirection.rtl),
+      deletedUserName(rtl: rtl),
       style: (style ?? const TextStyle()).copyWith(color: muted),
     );
   }

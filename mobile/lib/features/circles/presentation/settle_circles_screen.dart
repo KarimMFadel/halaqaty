@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:halaqaty_mobile/core/deleted_user.dart';
 import 'package:halaqaty_mobile/core/design/halaqaty_components.dart';
 import 'package:halaqaty_mobile/core/localized_dates.dart';
 import 'package:halaqaty_mobile/core/quran/recitation_range.dart';
@@ -304,13 +305,13 @@ class _Choices extends ConsumerWidget {
           key: Key('settleNewOwner-${circle.id}'),
           label: isRtl ? 'المالك الجديد' : 'New owner',
           value: hasSelected
-              ? people[selected].displayName
+              ? localizedPersonName(people[selected].displayName, rtl: isRtl)
               : (isRtl ? 'اختر شخصًا' : 'Choose a person'),
           itemCount: people.length,
           selectedIndex: hasSelected ? selected : null,
           isDetailBelow: true,
           choiceAt: (index) => (
-            title: people[index].displayName,
+            title: localizedPersonName(people[index].displayName, rtl: isRtl),
             detail: people[index].role == CircleRole.teacher
                 ? (isRtl ? 'معلم' : 'Teacher')
                 : (isRtl ? 'مشرف' : 'Supervisor'),

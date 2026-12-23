@@ -72,7 +72,7 @@ class StudentFrame extends ConsumerWidget {
       subtitle: student == null
           ? null
           : labels.facts(
-              [labels.name(student.name), labels.name(student.circleName)]),
+              [labels.person(student.name), labels.name(student.circleName)]),
       tabs: tabs,
       scrollController: scrollController,
       slivers: [

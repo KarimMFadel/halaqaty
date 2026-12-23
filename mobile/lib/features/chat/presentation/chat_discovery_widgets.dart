@@ -1,9 +1,35 @@
 import 'package:flutter/material.dart';
 
+import 'package:halaqaty_mobile/core/deleted_user.dart';
 import 'package:halaqaty_mobile/features/chat/application/chat_discovery_controller.dart';
 import 'package:halaqaty_mobile/features/chat/data/chat_protocol_constants.dart';
 import 'package:halaqaty_mobile/features/chat/domain/chat_models.dart';
 import 'package:halaqaty_mobile/features/chat/presentation/chat_ui_labels.dart';
+
+/// The message being replied to, above the composer, with a button that
+/// cancels the reply. Direct and group chat share it.
+class ChatReplyTargetBar extends StatelessWidget {
+  const ChatReplyTargetBar(
+      {required this.reply, required this.onCancel, super.key});
+
+  final ChatReplyPreview reply;
+  final VoidCallback onCancel;
+
+  @override
+  Widget build(BuildContext context) {
+    final rtl = Directionality.of(context) == TextDirection.rtl;
+    return Row(
+      children: [
+        Expanded(child: ChatReplyPreviewView(reply: reply)),
+        IconButton(
+          tooltip: rtl ? 'إلغاء الرد' : 'Cancel reply',
+          icon: const Icon(Icons.close),
+          onPressed: onCancel,
+        ),
+      ],
+    );
+  }
+}
 
 /// Safe quoted reply preview. Deleted targets intentionally expose no text.
 class ChatReplyPreviewView extends StatelessWidget {
@@ -16,7 +42,7 @@ class ChatReplyPreviewView extends StatelessWidget {
     final rtl = Directionality.of(context) == TextDirection.rtl;
     // An erased person whose name was not kept has no name (FR-056).
     final sender = reply.senderName.isNotEmpty
-        ? reply.senderName
+        ? localizedPersonName(reply.senderName, rtl: rtl)
         : (rtl ? ChatUiLabels.memberFallback : ChatUiLabels.memberFallbackEn);
     final label = rtl ? 'الرد على $sender' : 'Reply to $sender';
     final quote = reply.deleted
@@ -145,7 +171,8 @@ class ChatSearchResults extends StatelessWidget {
                 title: Text(message.content),
                 subtitle: message.senderName == null
                     ? null
-                    : Text(message.senderName!),
+                    : Text(localizedPersonName(message.senderName!,
+                        rtl: Directionality.of(context) == TextDirection.rtl)),
               ),
             ),
         ],

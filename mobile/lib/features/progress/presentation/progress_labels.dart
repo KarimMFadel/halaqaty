@@ -38,9 +38,11 @@ class ProgressLabels {
   /// Keeps a name written in the other script from reordering its neighbours.
   String name(String value) => isolatedName(value);
 
-  /// A person's isolated name, or the deleted-user label when it is null.
-  String person(String? value) =>
-      value == null ? deletedUserName(rtl: rtl) : name(value);
+  /// A person's isolated name in the screen language, or the deleted-user
+  /// label when it is null.
+  String person(String? value) => value == null
+      ? deletedUserName(rtl: rtl)
+      : name(localizedPersonName(value, rtl: rtl));
 
   String surah(String arabic, String transliterated) =>
       name(rtl ? arabic : transliterated);

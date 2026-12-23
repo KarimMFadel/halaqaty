@@ -464,6 +464,36 @@ void main() {
     semantics.dispose();
   });
 
+  for (final (direction, member, replyTo, cancel) in [
+    (TextDirection.rtl, 'عضو', 'الرد على عضو', 'إلغاء الرد'),
+    (TextDirection.ltr, 'Member', 'Reply to Member', 'Cancel reply'),
+  ]) {
+    testWidgets(
+        'a sender with no name reads $member and a reply can be cancelled '
+        '(${direction.name})', (tester) async {
+      final semantics = tester.ensureSemantics();
+      final api = _FakeChatApi()
+        ..pages.add(
+            _page([_message('m1', content: 'سؤال', senderName: 'Member')]));
+      await _pumpChat(tester, direction: direction, api: api);
+
+      expect(find.textContaining(member), findsWidgets);
+      if (direction == TextDirection.rtl) {
+        expect(find.textContaining('Member'), findsNothing);
+      }
+
+      await tester.longPress(find.text('سؤال'));
+      await tester.pumpAndSettle();
+      expect(find.bySemanticsLabel(replyTo), findsOneWidget);
+
+      await tester.tap(find.byTooltip(cancel));
+      await tester.pumpAndSettle();
+      expect(find.bySemanticsLabel(replyTo), findsNothing);
+      expect(find.byTooltip(cancel), findsNothing);
+      semantics.dispose();
+    });
+  }
+
   testWidgets('group send preserves a reply selected while it is pending',
       (tester) async {
     final sendGate = Completer<ChatMessage>();

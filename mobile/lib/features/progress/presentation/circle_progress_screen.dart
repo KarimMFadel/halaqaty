@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:halaqaty_mobile/core/deleted_user.dart';
 import 'package:halaqaty_mobile/core/design/halaqaty_components.dart';
 import 'package:halaqaty_mobile/features/progress/application/progress_load_controller.dart';
 import 'package:halaqaty_mobile/features/progress/application/progress_providers.dart';
@@ -176,6 +177,7 @@ class _StudentRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final lastPracticedAt = student.lastPracticedAt;
+    final name = localizedPersonName(student.displayName, rtl: labels.rtl);
     return MergeSemantics(
       child: Semantics(
         button: true,
@@ -183,14 +185,13 @@ class _StudentRow extends StatelessWidget {
           onTap: onTap,
           child: Row(
             children: [
-              ProgressRowIcon.initial(student.displayName),
+              ProgressRowIcon.initial(name),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   spacing: 2,
                   children: [
-                    Text(student.displayName,
-                        style: Theme.of(context).textTheme.titleSmall),
+                    Text(name, style: Theme.of(context).textTheme.titleSmall),
                     if (student.isActiveMember == false)
                       ProgressStatusChip(
                         icon: Icons.logout,

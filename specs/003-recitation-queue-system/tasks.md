@@ -391,4 +391,4 @@ The phone test found that the app had no way to answer an opt-out request, so it
 
 ## Follow-up: plan-vs-code gaps (audit 2026-12-22)
 
-- [ ] T116 (senior-golang-developer) Built by the live-room session: send `decided_at` on an answered opt-out request as `docs/contracts/openapi.yaml` documents (`backend/internal/queue/`), or remove it from the contract if the client has no use for it. Add a contract test. (audit G-25)
+- [X] T116 (senior-golang-developer) Built by the live-room session: send `decided_at` on an answered opt-out request as `docs/contracts/openapi.yaml` documents (`backend/internal/queue/`), or remove it from the contract if the client has no use for it. Add a contract test. (audit G-25) Evidence (2026-12-22): the client reads `decided_at`, so the contract stays; `optOutResultResponse` in `backend/internal/queue/handler.go` now sends it (null while pending, RFC 3339 once decided). `rqoAssertDecidedAt` in `backend/tests/contract/recitation_queue_opt_out_contract_test.go` failed on main and passes for pending, manager-approved, declined and auto-approved requests. F-020 had not delivered it.

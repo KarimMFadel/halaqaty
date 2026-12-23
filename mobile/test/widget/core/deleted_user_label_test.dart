@@ -11,6 +11,30 @@ void main() {
     expect(nameOrDeletedUser('Amina', rtl: true), 'Amina');
   });
 
+  test('the server\'s Member for a person with no name reads عضو in Arabic',
+      () {
+    expect(nameOrDeletedUser('Member', rtl: true), 'عضو');
+    expect(nameOrDeletedUser('Member', rtl: false), 'Member');
+    expect(localizedPersonName('Member', rtl: true), 'عضو');
+    expect(localizedPersonName('Members', rtl: true), 'Members');
+  });
+
+  for (final rtl in [true, false]) {
+    testWidgets(
+        'PersonNameText shows Member in the screen language (rtl: $rtl)',
+        (tester) async {
+      await tester.pumpWidget(HalaqatyTestApp(
+        home: Directionality(
+          textDirection: rtl ? TextDirection.rtl : TextDirection.ltr,
+          child: const Scaffold(body: PersonNameText('Member')),
+        ),
+      ));
+
+      expect(find.text(rtl ? 'عضو' : 'Member'), findsOneWidget);
+      if (rtl) expect(find.text('Member'), findsNothing);
+    });
+  }
+
   for (final rtl in [true, false]) {
     testWidgets('label is muted, read once and fits 200% text (rtl: $rtl)',
         (tester) async {

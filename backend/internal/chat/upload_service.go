@@ -55,6 +55,8 @@ type uploadStore interface {
 	// FindQualifyingDMCircle returns one shared active circle currently
 	// authorizing the unordered pair, or uuid.Nil with false when none does.
 	FindQualifyingDMCircle(ctx context.Context, userA, userB uuid.UUID) (uuid.UUID, bool, error)
+	// IsBlocked reports whether the first person has blocked the second.
+	IsBlocked(ctx context.Context, blockerID, blockedID uuid.UUID) (bool, error)
 	// FindMessageUpload loads one message together with its attached upload.
 	FindMessageUpload(ctx context.Context, messageID uuid.UUID) (Message, Upload, error)
 	// WithTx runs fn atomically: fn's mutations commit together or not at all.
@@ -677,6 +679,14 @@ func (s *UploadService) authorizeGroupMediaView(ctx context.Context, viewerID uu
 		return fmt.Errorf("load chat membership period: %w", err)
 	}
 	if msg.SentAt.Before(joined) {
+		return ErrMessageNotVisible
+	}
+	// The blocker stops renewing the blocked person's media (OQ-072).
+	blocked, err := s.repo.IsBlocked(ctx, viewerID, msg.SenderID)
+	if err != nil {
+		return fmt.Errorf("check chat media block: %w", err)
+	}
+	if blocked {
 		return ErrMessageNotVisible
 	}
 	return nil

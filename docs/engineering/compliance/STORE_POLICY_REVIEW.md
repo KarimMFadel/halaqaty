@@ -46,7 +46,7 @@ The `store-compliance` role owns it (brief: `.github/agents/store-compliance.age
 | SP-009 | Kept teacher name (isnad) | Decided 2026-12-22 | Kept only on explicit choice, disclosed, removable on request (OQ-071) |
 | SP-010 | Children: Families, Kids Category, age rating | Decided 2026-12-22 | 13 and over for now; sign-up asks the date of birth, checked to the day, and keeps only the year (OQ-069) |
 | SP-011 | Any member shares a link that joins at once | Closed | Join approval built (F-002 T099, ADR-039); each circle may require it |
-| SP-012 | Chat has no way to report or block a person | Decided 2026-12-22 | Build report and block (F-004 T102) before store submission (OQ-072) |
+| SP-012 | Chat has no way to report or block a person | Built 2026-12-23 | Report and block built (F-004 T102, ADR-042); staff review on the server |
 
 ---
 
@@ -273,7 +273,16 @@ The `store-compliance` role owns it (brief: `.github/agents/store-compliance.age
 
 **Decision.** Karim, 2026-12-22: "موافق على الإبلاغ والحظر، ضيفها كشرط قبل الرفع". Smallest version that meets both stores: report a message or a person (long press, a short reason), stored for staff review; block a person, which hides their messages from the blocker and stops direct messages between them; teachers and supervisors keep removing members. Release gate before store submission (OQ-072, F-004 T102).
 
-**Status.** Decided; not built. Release gate before store submission.
+**Status.** Built 2026-12-23 by F-004 T102 ([ADR-042](../architecture/adr/ADR-042-chat-reports-and-blocks.md)). A long press on someone else's message offers reply, report the message, report the person, and block; the direct chat menu offers the same for the peer, and a blocked list unblocks. Blocking also stops direct uploads and media link renewal both ways. Reports are read on the server (DEPLOYMENT.md 7.7). How quickly staff answer a report is still to be set before submission, since Apple asks for a timely response.
+
+**Still open before submission** (store-compliance review of T102, 2026-12-23; Karim decides each):
+
+- **Response time.** Apple 1.2 asks for a timely response, and Google UGC counts complaints left unanswered as a violation. Set a target (for example a first look within a day), add an alert or daily digest on the `chat.report` audit line, and state the target in DEPLOYMENT.md 7.7 and the App Review note.
+- **Terms of use accepted before chatting.** Google UGC asks users to accept terms that define and forbid objectionable content. The app has no terms screen; only the privacy policy is tracked (SP-008).
+- **Published contact.** Apple 1.2 asks for published contact information. "Help & support" in the profile still opens the not-yet-built notice.
+- **Child safety standards.** Google's child safety standards apply to Social apps: a published standards page, an in-app feedback route (the report sheet can serve), action on abuse material, and a named contact. Decide the store category first; either way, DEPLOYMENT.md 7.7 should say how staff handle such material.
+- **Reports outside chat.** A person can be reported or blocked only from a message or the direct chat bar, not from the member list or the live room, and only while both share a circle. Google UGC asks for reporting of users as well as content.
+- **Reports and erasure.** Erasing either account deletes reports by or about it (ADR-042), so a victim who closes their account removes their complaint, and an abuser who closes theirs removes reports about them. Keeping reports without the reporter's ID needs an ADR change.
 
 ---
 

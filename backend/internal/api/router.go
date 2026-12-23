@@ -57,6 +57,7 @@ type MiddlewareSet struct {
 	ChatSendLimiter       *chat.ChatSendLimiter
 	ChatUploadHandler     *chat.UploadHandler
 	ChatMediaHandler      *chat.MediaHandler
+	ChatSafetyHandler     *chat.SafetyHandler
 	ScheduleHandler       *scheduling.ScheduleHandler
 	CalendarHandler       *scheduling.CalendarHandler
 	AttendanceHandler     *attendance.Handler
@@ -547,6 +548,16 @@ func (r *Router) registerRoutes() {
 		}
 		if r.mw.ChatMediaHandler != nil {
 			r.mux.Handle(routeMessageMediaURL, r.requireWithUserLimit(http.HandlerFunc(r.mw.ChatMediaHandler.RenewMessageMediaURL)))
+		}
+		// F-004 T102 report and block (ADR-042). The service checks what the
+		// caller can see, so the routes need only authentication and the
+		// per-user budget.
+		if r.mw.ChatSafetyHandler != nil {
+			safetyH := r.mw.ChatSafetyHandler
+			r.mux.Handle(routeChatReportCreate, r.requireWithUserLimit(http.HandlerFunc(safetyH.CreateReport)))
+			r.mux.Handle(routeUserBlocksGet, r.requireWithUserLimit(http.HandlerFunc(safetyH.ListBlocks)))
+			r.mux.Handle(routeUserBlockPut, r.requireWithUserLimit(http.HandlerFunc(safetyH.Block)))
+			r.mux.Handle(routeUserBlockDelete, r.requireWithUserLimit(http.HandlerFunc(safetyH.Unblock)))
 		}
 		// F-006 US1 schedule management. The service enforces circle
 		// membership/role inside each command transaction, so the routes need

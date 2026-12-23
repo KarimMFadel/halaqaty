@@ -79,7 +79,12 @@ func (p *RealtimeProjector) broadcastGroupTyping(ctx context.Context, command re
 		if connection.UserID == command.Connection.UserID {
 			return false, nil
 		}
-		return authorize(ctx, connection)
+		allowed, err := authorize(ctx, connection)
+		if err != nil || !allowed {
+			return allowed, err
+		}
+		blocked, err := p.blockedFromSender(ctx, connection.UserID, command.Connection.UserID)
+		return !blocked, err
 	}})
 }
 

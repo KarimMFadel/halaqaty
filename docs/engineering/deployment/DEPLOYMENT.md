@@ -615,6 +615,26 @@ All logs must include request ID, timestamp, level, and context:
 - F-003 Queue/Recitations: recitation queue depth, grading latency
 - F-007 Progress: avg Ayahs memorized/week, completion rate by tier
 
+### 7.7 Chat reports (staff review)
+
+People report a message or a person from the app (F-004 T102, [ADR-042](../architecture/adr/ADR-042-chat-reports-and-blocks.md)). There is no report screen or API for staff; each new report writes a `chat.report` audit line with the report ID, and the report itself is read on the server:
+
+```sql
+-- Open reports, oldest first, with the reported message when there is one.
+SELECT r.id, r.created_at, r.reason, r.note, r.reporter_user_id, r.reported_user_id,
+       m.circle_id, m.dm_recipient_id, m.message_type, m.content, m.deleted_at
+FROM chat_reports r
+LEFT JOIN messages m ON m.id = r.message_id
+WHERE r.status = 'open'
+ORDER BY r.created_at, r.id;
+
+-- After acting on a report.
+UPDATE chat_reports SET status = 'reviewed', reviewed_at = NOW()
+WHERE id = '<report id>' AND status = 'open';
+```
+
+Staff act with the existing tools: a teacher or supervisor removes the member from the circle, or the account is closed. Read the content only to decide; do not copy it elsewhere. An erased account's reports are deleted with it.
+
 ---
 
 ## 8. Backup Strategy

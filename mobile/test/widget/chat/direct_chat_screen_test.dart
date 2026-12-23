@@ -221,6 +221,8 @@ void main() {
 
       await tester.longPress(find.text('السلام عليكم'));
       await tester.pumpAndSettle();
+      await tester.tap(find.text(rtl ? 'رد' : 'Reply'));
+      await tester.pumpAndSettle();
       expect(find.bySemanticsLabel(rtl ? 'الرد على Amina' : 'Reply to Amina'),
           findsOneWidget);
 
@@ -229,6 +231,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(chat.state.replyTarget, isNull);
       await tester.longPress(find.text('السلام عليكم'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(rtl ? 'رد' : 'Reply'));
       await tester.pumpAndSettle();
 
       await tester.enterText(find.byType(TextField), 'وعليكم السلام');

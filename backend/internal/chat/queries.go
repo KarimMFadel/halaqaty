@@ -95,6 +95,7 @@ JOIN users actor ON actor.id = cm.user_id AND actor.deleted_at IS NULL
 WHERE m.circle_id = $1::uuid
   AND m.deleted_at IS NULL
   AND m.sent_at >= cm.joined_at
+  AND ` + notBlockedBy("$2::uuid", "m.sender_id") + `
   AND ($3::timestamptz IS NULL OR (m.sent_at, m.id) < ($3::timestamptz, $4::uuid))
 ORDER BY m.sent_at DESC, m.id DESC
 	LIMIT $5`
@@ -132,6 +133,7 @@ WHERE m.circle_id = $1::uuid
   AND m.deleted_at IS NULL
   AND m.sent_at >= cm.joined_at
   AND terms.query IS NOT NULL
+  AND ` + notBlockedBy("$2::uuid", "m.sender_id") + `
   AND m.search_vector @@ terms.query
   AND ($4::uuid IS NULL OR (ts_rank(m.search_vector, terms.query), m.sent_at, m.id) < (anchor.rank, anchor.sent_at, anchor.id))
 ORDER BY ts_rank(m.search_vector, terms.query) DESC, m.sent_at DESC, m.id DESC
@@ -144,6 +146,7 @@ JOIN circle_members cm ON cm.circle_id = m.circle_id AND cm.user_id = $2::uuid
 JOIN users actor ON actor.id = cm.user_id AND actor.deleted_at IS NULL
 WHERE m.circle_id = $1::uuid AND m.id = $3::uuid
   AND m.deleted_at IS NULL AND m.sent_at >= cm.joined_at
+  AND ` + notBlockedBy("$2::uuid", "m.sender_id") + `
 FOR SHARE OF m`
 
 var lockVisibleDirectReplyTargetQuery = `
@@ -162,6 +165,7 @@ JOIN circle_members cm ON cm.circle_id = m.circle_id AND cm.user_id = $2::uuid
 JOIN users actor ON actor.id = cm.user_id AND actor.deleted_at IS NULL
 WHERE m.circle_id = $1::uuid AND m.is_pinned AND m.deleted_at IS NULL
   AND m.sent_at >= cm.joined_at
+  AND ` + notBlockedBy("$2::uuid", "m.sender_id") + `
 ORDER BY m.pinned_at DESC, m.id DESC
 LIMIT 5`
 
@@ -196,7 +200,8 @@ FROM messages target
 JOIN circle_members viewer ON viewer.circle_id = target.circle_id AND viewer.user_id = $2::uuid
 JOIN users actor ON actor.id = viewer.user_id AND actor.deleted_at IS NULL
 WHERE target.id = $1::uuid AND target.circle_id = $3::uuid
-  AND target.sent_at >= viewer.joined_at`
+  AND target.sent_at >= viewer.joined_at
+  AND ` + notBlockedBy("$2::uuid", "target.sender_id")
 
 var findVisibleDirectReplyPreviewQuery = `
 SELECT id, ` + historysql.PersonName("sender_id") + `, content, deleted_at IS NOT NULL
@@ -276,8 +281,9 @@ FOR SHARE OF m`
 
 // lockEligibleDirectMessageForReadQuery verifies the reader is the recipient
 // of a visible DM and that the unordered pair still has an active qualifying
-// circle relationship. The sender is returned for targeted delivery.
-const lockEligibleDirectMessageForReadQuery = `
+// circle relationship, and that neither has blocked the other (ADR-042). The
+// sender is returned for targeted delivery.
+var lockEligibleDirectMessageForReadQuery = `
 SELECT m.sender_id
 FROM messages m
 JOIN circle_members cm_a ON cm_a.user_id = m.sender_id
@@ -295,6 +301,7 @@ WHERE m.id = $3::uuid
     OR (cm_a.role = 'supervisor' AND cm_b.role = 'student')
     OR (cm_a.role = 'student' AND cm_b.role = 'supervisor')
   )
+  AND ` + pairNotBlocked("$1::uuid", "$2::uuid") + `
 FOR SHARE OF m`
 
 // insertMessageReadQuery records one read fact idempotently: a repeated
@@ -346,11 +353,12 @@ const insertChatOutboxEventQuery = `
 INSERT INTO chat_event_outbox (message_id, event_type, recipient_id)
 VALUES ($1::uuid, $2, $3::uuid)`
 
-const listGroupNotificationRecipientsQuery = `
+var listGroupNotificationRecipientsQuery = `
 SELECT cm.user_id
 FROM circle_members cm
 JOIN users u ON u.id = cm.user_id AND u.deleted_at IS NULL
 WHERE cm.circle_id = $1::uuid AND cm.user_id <> $2::uuid AND cm.joined_at <= $3
+  AND ` + notBlockedBy("cm.user_id", "$2::uuid") + `
 ORDER BY cm.user_id`
 
 // claimOutboxEventsQuery atomically leases due, undelivered, unparked events:
@@ -433,9 +441,10 @@ const lockUploadBudgetQuery = `SELECT pg_advisory_xact_lock(hashtextextended('ch
 // findQualifyingDMCircleQuery resolves one currently qualifying shared
 // active circle for an unordered pair: both users are current members of the
 // same non-archived circle and their roles form a teacher-student or
-// supervisor-student pair in either direction (FR-016). It returns only one
-// witness id and never discloses which circle matched.
-const findQualifyingDMCircleQuery = `
+// supervisor-student pair in either direction (FR-016), and neither has
+// blocked the other (OQ-072). It returns only one witness id and never
+// discloses which circle matched or that a block exists.
+var findQualifyingDMCircleQuery = `
 SELECT cm_a.circle_id
 FROM circle_members cm_a
 JOIN circle_members cm_b ON cm_b.circle_id = cm_a.circle_id AND cm_b.user_id = $2::uuid
@@ -448,9 +457,10 @@ WHERE cm_a.user_id = $1::uuid
     OR (cm_a.role = 'supervisor' AND cm_b.role = 'student')
     OR (cm_a.role = 'student'    AND cm_b.role = 'supervisor')
   )
+  AND ` + pairNotBlocked("$1::uuid", "$2::uuid") + `
  LIMIT 1`
 
-const findActorQualifyingDMCircleQuery = `SELECT circle_id FROM (` + findQualifyingDMCircleQuery + `) eligible WHERE EXISTS (SELECT 1 FROM users actor WHERE actor.id = $1::uuid AND actor.deleted_at IS NULL)`
+var findActorQualifyingDMCircleQuery = `SELECT circle_id FROM (` + findQualifyingDMCircleQuery + `) eligible WHERE EXISTS (SELECT 1 FROM users actor WHERE actor.id = $1::uuid AND actor.deleted_at IS NULL)`
 
 // lockOpenRecipientQuery waits for a closure that is under way, so no message
 // reaches a closed account.
@@ -458,8 +468,9 @@ const lockOpenRecipientQuery = `SELECT id FROM users WHERE id = $1::uuid AND del
 
 // lockQualifyingDMCircleQuery serializes a direct mutation with membership,
 // role, and archive changes by locking the qualifying circle and both member
-// rows in the caller's transaction.
-const lockQualifyingDMCircleQuery = `
+// rows in the caller's transaction. A block in either direction makes the pair
+// ineligible, as in findQualifyingDMCircleQuery.
+var lockQualifyingDMCircleQuery = `
 SELECT cm_a.circle_id
 FROM circle_members cm_a
 JOIN users actor ON actor.id = cm_a.user_id AND actor.deleted_at IS NULL
@@ -473,6 +484,7 @@ WHERE cm_a.user_id = $1::uuid
     OR (cm_a.role = 'supervisor' AND cm_b.role = 'student')
     OR (cm_a.role = 'student'    AND cm_b.role = 'supervisor')
   )
+  AND ` + pairNotBlocked("$1::uuid", "$2::uuid") + `
 ORDER BY cm_a.circle_id
 LIMIT 1
 FOR UPDATE OF c, cm_a, cm_b

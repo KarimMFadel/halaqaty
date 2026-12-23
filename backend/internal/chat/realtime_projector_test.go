@@ -685,3 +685,44 @@ func TestRealtimeProjector_ErasedPersonIsNull(t *testing.T) {
 		})
 	}
 }
+
+// OQ-072: the blocker gets no live group message and no typing signal from
+// the person they blocked; other members still do.
+func TestRealtimeProjector_BlockerGetsNoLiveGroupEventsFromBlockedPerson(t *testing.T) {
+	blockerID, otherID := uuid.NewString(), uuid.NewString()
+	tickets := realtime.NewTicketService(fixedCircleReader{blockerID: {projectorCircleID}, otherID: {projectorCircleID}})
+	hub := realtime.NewHub(tickets, nil)
+	server := httptest.NewServer(hub)
+	defer server.Close()
+	blockerTicket, _ := tickets.IssueForSession(context.Background(), blockerID, "session-1")
+	otherTicket, _ := tickets.IssueForSession(context.Background(), otherID, "session-1")
+	blocker := dialProjectorClient(t, server, blockerTicket.Token)
+	defer func() { _ = blocker.Close() }()
+	other := dialProjectorClient(t, server, otherTicket.Token)
+	defer func() { _ = other.Close() }()
+	subscribeProjectorCircle(t, blocker, projectorCircleID)
+	subscribeProjectorCircle(t, other, projectorCircleID)
+
+	projector := NewRealtimeProjector(fakeMembershipReader{members: map[string]bool{
+		projectorMember(projectorCircleID, blockerID): true,
+		projectorMember(projectorCircleID, otherID):   true,
+	}}, hub, tickets, validProjectorSession)
+	msg, event := projectorTestMessage(t)
+	projector.SetBlockChecker(func(_ context.Context, blocker, blocked uuid.UUID) (bool, error) {
+		return blocker.String() == blockerID && blocked == msg.SenderID, nil
+	})
+	if err := projector.ProjectMessage(context.Background(), event, msg); err != nil {
+		t.Fatalf("projection: %v", err)
+	}
+	if envelope := readProjectorJSON(t, other); envelope["type"] != realtime.EventChatMessage {
+		t.Fatalf("other member event = %v", envelope)
+	}
+	assertNoProjectorEvent(t, blocker)
+
+	if blocked, err := projector.blockedFromSender(context.Background(), blockerID, msg.SenderID.String()); err != nil || !blocked {
+		t.Fatalf("typing from the blocked person reaches the blocker: %t, %v", blocked, err)
+	}
+	if blocked, err := projector.blockedFromSender(context.Background(), otherID, msg.SenderID.String()); err != nil || blocked {
+		t.Fatalf("typing must still reach other members: %t, %v", blocked, err)
+	}
+}

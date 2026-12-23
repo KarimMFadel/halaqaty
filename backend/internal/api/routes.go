@@ -150,6 +150,14 @@ const (
 	routeMessageMediaURL  = "POST /api/v1/messages/{messageId}/media-url"
 )
 
+// F-004 T102 report and block route patterns (ADR-042).
+const (
+	routeChatReportCreate = "POST /api/v1/reports"
+	routeUserBlocksGet    = "GET /api/v1/users/me/blocks"
+	routeUserBlockPut     = "PUT /api/v1/users/me/blocks/{userId}"
+	routeUserBlockDelete  = "DELETE /api/v1/users/me/blocks/{userId}"
+)
+
 // F-006 schedule/calendar/attendance route patterns. Handler wiring arrives
 // with T021/T034/T045/T052; these constants are the single source for the
 // route strings.
@@ -262,4 +270,8 @@ const (
 	RouteUploadsImage         = routeUploadsImage
 	RouteUploadsFile          = routeUploadsFile
 	RouteMessageMediaURL      = routeMessageMediaURL
+	RouteChatReportCreate     = routeChatReportCreate
+	RouteUserBlocksGet        = routeUserBlocksGet
+	RouteUserBlockPut         = routeUserBlockPut
+	RouteUserBlockDelete      = routeUserBlockDelete
 )

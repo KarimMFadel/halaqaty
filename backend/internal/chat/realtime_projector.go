@@ -22,6 +22,7 @@ type RealtimeProjector struct {
 	sessionValid   func(context.Context, string, string) (bool, error)
 	dmEligible     func(context.Context, uuid.UUID, uuid.UUID) (bool, error)
 	readReceipt    func(context.Context, uuid.UUID, uuid.UUID) (MessageRead, error)
+	blocked        func(context.Context, uuid.UUID, uuid.UUID) (bool, error)
 	notifications  notificationCreator
 	listRecipients func(context.Context, uuid.UUID, uuid.UUID, time.Time) ([]uuid.UUID, error)
 }
@@ -48,6 +49,32 @@ func NewRealtimeProjector(membership MembershipReader, hub *realtime.Hub, ticket
 // relationship check used immediately before every direct-user write.
 func (p *RealtimeProjector) SetDMEligibilityChecker(checker func(context.Context, uuid.UUID, uuid.UUID) (bool, error)) {
 	p.dmEligible = checker
+}
+
+// SetBlockChecker supplies the check that the first person has blocked the
+// second. Group writes ask it so a blocker gets no live message or typing
+// signal from the person they blocked (OQ-072); direct writes need no extra
+// check, because a block makes the pair ineligible.
+func (p *RealtimeProjector) SetBlockChecker(checker func(context.Context, uuid.UUID, uuid.UUID) (bool, error)) {
+	p.blocked = checker
+}
+
+// blockedFromSender reports whether the connection's user has blocked the
+// sender. Without a checker nothing is blocked.
+func (p *RealtimeProjector) blockedFromSender(ctx context.Context, viewerRaw, senderRaw string) (bool, error) {
+	if p.blocked == nil {
+		return false, nil
+	}
+	viewer, viewerErr := uuid.Parse(viewerRaw)
+	sender, senderErr := uuid.Parse(senderRaw)
+	if viewerErr != nil || senderErr != nil {
+		return true, nil
+	}
+	blocked, err := p.blocked(ctx, viewer, sender)
+	if err != nil {
+		return false, fmt.Errorf("check chat block: %w", err)
+	}
+	return blocked, nil
 }
 
 // SetReadReceiptLoader supplies the authoritative read fact for a targeted
@@ -102,7 +129,15 @@ func (p *RealtimeProjector) ProjectMessage(ctx context.Context, event OutboxEven
 		"occurred_at": msg.SentAt.UTC().Format(time.RFC3339Nano),
 		"payload":     chatMessagePayload(msg),
 	}
-	delivery := realtime.AuthorizedDelivery{EventID: eventID, Payload: envelope, Authorize: p.authorizeCircleDelivery(*msg.CircleID, msg.SentAt)}
+	circleAuthorized := p.authorizeCircleDelivery(*msg.CircleID, msg.SentAt)
+	delivery := realtime.AuthorizedDelivery{EventID: eventID, Payload: envelope, Authorize: func(ctx context.Context, connection realtime.ConnectionIdentity) (bool, error) {
+		allowed, err := circleAuthorized(ctx, connection)
+		if err != nil || !allowed {
+			return allowed, err
+		}
+		blocked, err := p.blockedFromSender(ctx, connection.UserID, msg.SenderID.String())
+		return !blocked, err
+	}}
 	if err := p.createGroupMessageNotifications(ctx, event, msg); err != nil {
 		return err
 	}

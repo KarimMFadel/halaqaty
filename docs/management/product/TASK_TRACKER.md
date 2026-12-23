@@ -1,7 +1,7 @@
 # Open task tracker
 
 Where every unticked `- [ ]` task in `specs/*/tasks.md` on `main` stands, and what closes it.
-Checked against `origin/main` at `b253b77` (PR 66), 2026-12-23.
+Checked against `origin/main` at `bc1b8a7` (PR 69), 2026-12-23.
 
 Rules:
 - Every PR that adds a task to a `tasks.md` also adds its row here, with an owner.
@@ -13,16 +13,16 @@ Rules:
 
 | State | Count | Meaning |
 |---|---|---|
-| Waiting to merge | 3 | Built on an open PR, not on `main` yet |
+| Waiting to merge | 6 | Built on an open PR, not on `main` yet |
 | Done on main, not ticked | 0 | The code is on `main`; only the tick is missing |
-| In progress | 3 | A session or branch is building it now |
-| Queued | 2 | Given to a session that starts it after its current PR |
+| In progress | 0 | A session or branch is building it now |
+| Queued | 0 | Given to a session that starts it after its current PR |
 | Deferred | 2 | Left for later by a recorded decision |
-| Blocked | 19 | Needs a device, a release step or Karim |
-| Unowned | 1 | Nobody is on it |
-| **Total** | **30** | |
+| Blocked | 17 | Needs a device, a release step or Karim |
+| Unowned | 0 | Nobody is on it |
+| **Total** | **25** | |
 
-**Unowned:** F-004 T102 (report and block in chat), a release gate before store submission (OQ-072, SP-012). The live-room session's F-004 work merged in PR 64, so the main session can start a session for it now.
+**Unowned:** none. PR 73 (branch `device-trial`) ticks F-001 T089, F-006 T063 and F-020 T009, and records phone evidence for T135, T067 and T045.
 
 **Done on main, only the tick is missing:** none.
 
@@ -38,23 +38,15 @@ Rules:
 | T138 | Update FEATURES, register, JOURNEY, ADR-024/027 | Blocked: needs T137 | none | Release closeout batch |
 | T139 | Give Karim RC-001–RC-005 | Blocked: needs T137, then Karim | none | Release closeout batch |
 | T140 | Wire owner and staff closure | Blocked: T137, F-008 in target env, Karim's approval | none | Karim's explicit approval |
-| T148 | Export erased and pending list off the server | Waiting to merge (built 2026-12-23) | main session | PR `HLQ-001: erasure export and circles of an erased owner` |
-| T149 | Archive circles of an erased owner; take over and reopen | Waiting to merge (built 2026-12-23, ADR-041) | main session | PR `HLQ-001: erasure export and circles of an erased owner` |
 | T153 | Web deletion page | Deferred: `web/account-deletion/README.md`, before store submission | none | Picked up with T154 before store submission |
 | T154 | Email after erasure | Deferred with T153; needs an ADR | none | Same as T153 |
 | T155 | Privacy policy | Blocked: Karim's legal review and the app email | none (draft notes on main) | Karim gives the contact and reviews |
 
-Merged: PR 47 ticked T080; PR 45 ticked T143; PR 51 (`cc92a3e`) ticked T147, T150–T152 and T156–T160.
+Merged: PR 47 ticked T080; PR 45 ticked T143; PR 51 (`cc92a3e`) ticked T147, T150–T152 and T156–T160; PR 74 (`2ffa3b7`) ticked T148 and T149.
 
 ## F-002 Circle management
 
-| Task | Title | State | Owner | What closes it |
-|---|---|---|---|---|
-| T086 | F-002 invitation gates and Karim's review | Blocked: Karim | none | Karim's RBAC review |
-| T078 | Tech Lead review and Karim's RBAC review | Blocked: Karim (`validation-report.md:122`) | none | Karim's RBAC review |
-| T090 | Attack review of T087–T089, then Karim | Blocked: review. The attack review returned READY, 93% (`tasks.md:229`); PR 41 says what else is needed | none | Karim's RBAC review |
-
-PR 41 merged T093–T098 (`c0b9f7f`); PR 61 (`a68a6d5`) merged T079, T085, T099 and T100. PR 43 (migration 000037, `e7be89d`) changed no task.
+No open task on main. PR 41 (`c0b9f7f`) merged T093–T098, PR 61 (`a68a6d5`) merged T079, T085, T099 and T100, and PR 69 (`bc1b8a7`) closed T078, T086 and T090 on the agent reviews Karim accepted.
 
 ## F-003 Recitation queue
 
@@ -66,7 +58,7 @@ PR 48 merged T098 (`234adca`); PR 64 (`bd59c7a`) merged T099–T101. PR 56 (`ce3
 
 | Task | Title | State | Owner | What closes it |
 |---|---|---|---|---|
-| T102 | Report and block in chat | Unowned | none; the main session can start a session now that PR 64 merged | Its own F-004 PR, before store submission |
+| T102 | Report and block in chat | Waiting to merge | PR 72 | PR 72 merges, before store submission |
 
 ## F-005 Live sessions
 
@@ -74,15 +66,15 @@ No open task on main: PR 57 (`68393a1`) merged T047 and T112–T116.
 
 ## F-006 Schedule, calendar and attendance
 
-PR 49 merged T074 and T076 (`2cded45`).
+PR 49 merged T074 and T076 (`2cded45`). PR 70 also fixes the excuse Send button.
 
 | Task | Title | State | Owner | What closes it |
 |---|---|---|---|---|
 | T063 | Flutter gates with the device integration suite | Waiting to merge: ticked in PR 73 (33 of 34 on two phones, LiveKit skips by design; host gates green) | device-test session | PR 73 merges |
 | T066 | Label the partial pilot; SC-009 waits for delivery on devices | Blocked: reminders on a real phone | none | Device check of 1h/30m/15m/5m delivery |
 | T067 | Timed schedule journeys on a device | Blocked: the three files pass on two phones with the supervisor (2026-12-23); English LTR and a person's timing remain | none | English run and a timed run by a person |
-| T073 | Start on a recurring occurrence card | Queued | live-room session, its next PR | Its F-006 PR |
-| T075 | Localized date and time pickers | Queued | live-room session, its next PR | Its F-006 PR |
+| T073 | Start on a recurring occurrence card | Waiting to merge | PR 70 (live-room session) | PR 70 merges |
+| T075 | Localized date and time pickers | Waiting to merge | PR 70 (live-room session) | PR 70 merges |
 
 ## F-007 Student progress
 
@@ -94,7 +86,7 @@ PR 49 merged T074 and T076 (`2cded45`).
 
 ## F-020 Live circle room
 
-PR 45 merged (`80f97f4`); PR 57 ticked T050.
+PR 45 merged (`80f97f4`); PR 57 ticked T050. PR 71 (the declined re-ask fix) changes no task.
 
 | Task | Title | State | Owner | What closes it |
 |---|---|---|---|---|

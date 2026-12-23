@@ -251,7 +251,11 @@ void main() {
     // T100: direct chat has the same media composer and reply as group chat.
     expect(find.text('Record voice note'), findsOneWidget);
     expect(find.text('Attach'), findsOneWidget);
+    // T102: the peer's message opens reply, report and block.
     await tester.longPress(find.text('incoming'));
+    await tester.pumpAndSettle();
+    expect(find.text('Report message'), findsOneWidget);
+    await tester.tap(find.text('Reply'));
     await tester.pumpAndSettle();
     expect(direct.state.replyTarget?.id, 'direct-incoming');
     await tester.tap(find.byTooltip('Cancel reply'));

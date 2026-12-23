@@ -482,7 +482,11 @@ void main() {
         expect(find.textContaining('Member'), findsNothing);
       }
 
+      // Someone else's message opens the menu; Reply is its first item.
       await tester.longPress(find.text('سؤال'));
+      await tester.pumpAndSettle();
+      await tester
+          .tap(find.text(direction == TextDirection.rtl ? 'رد' : 'Reply'));
       await tester.pumpAndSettle();
       expect(find.bySemanticsLabel(replyTo), findsOneWidget);
 

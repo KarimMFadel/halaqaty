@@ -60,7 +60,7 @@ class MicrophoneControl extends StatelessWidget {
     final words =
         isOn ? '${SessionUiLabels.everyoneHears(rtl)}. $action' : action;
     final scheme = Theme.of(context).colorScheme;
-    final waits = highlighted && !isOn;
+    final waits = highlighted && !isOn && isEnabled;
     final style = ButtonStyle(
       minimumSize: WidgetStatePropertyAll(Size(48, stacked ? 64 : 48)),
       padding: stacked
@@ -75,8 +75,9 @@ class MicrophoneControl extends StatelessWidget {
       foregroundColor:
           waits ? WidgetStatePropertyAll(scheme.onSecondaryContainer) : null,
       side: waits
-          ? WidgetStatePropertyAll(
-              BorderSide(color: scheme.onSecondaryContainer, width: 2))
+          ? WidgetStateProperty.resolveWith((states) => BorderSide(
+              color: scheme.onSecondaryContainer,
+              width: states.contains(WidgetState.focused) ? 4 : 2))
           : null,
     );
     final content = stacked

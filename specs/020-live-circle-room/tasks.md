@@ -99,6 +99,18 @@ run beside its neighbours. Paths under `room/` are in
 - [X] T049 Attack review with architect, QA, backend, Flutter, and UX reviewers; fix what must be fixed — Done 2026-12-22: [record](evidence/attack-review-2026-12-22.md). Four independent reviewers (architect and backend, QA, Flutter and UX, store compliance). Four Must fix items fixed in `a0c3b68`; the fifth, compiling the native code, stays with T042 and T040.
 - [X] T050 Own PR to `main` after Karim's word; bring the branch up to date with `origin/main` first (007-completion landed squashed as c4afd9e) Evidence: PR 45 merged into main as 80f97f43.
 
+## Phase 8: The approved look (Karim, 2026-12-23)
+
+T013 said only "circle drawing", so plain dots were built and closed. Karim noticed on the phone that the room was not the sample he approved on 2026-12-21 (option B, [live-room-focus-sample.html](../../docs/engineering/design/live-room-focus-sample.html)). These tasks bring the room to that sample; the spec still decides behaviour.
+
+- [ ] T051 [US1] [US2] [US3] The circle on the room's stage for the teacher and the student: a ring, seats with initials, a check on finished turns, the current person highlighted, and who is next or reciting in the centre, then the round and range (FR-021, FR-022; research.md, item 10)
+- [ ] T052 [US1] Header with the circle's name, one bar of controls as in the sample, state pages and notices in the same look; ending the session moves into Leave
+- [ ] T053 [US3] Teacher: the next step stays above the bar, order rows, grading and its recited range as in the sample
+- [ ] T054 [US2] Student: "Your turn now" card, order rows, and their own skip action on their row
+- [ ] T055 Tests in all three layers (widget, `integration_test/`, visual suites), `flutter analyze`, format, and the full `flutter test test`
+- [ ] T056 Teacher and student on the Android emulator with a real local server and LiveKit; the app beside the sample, light and dark
+- [ ] T057 Review by someone who did not write the code; fix the findings
+
 ## Coverage
 
 | Requirement | Tasks |
@@ -113,7 +125,7 @@ run beside its neighbours. Paths under `room/` are in
 | FR-018 | T011; existing F-005 tests stay |
 | FR-019 | T043 |
 | FR-020 | T022, T023 |
-| FR-021, FR-022 | T013, T014, T034, T045, T046 |
+| FR-021, FR-022 | T013, T014, T034, T045, T046, T051 to T054 |
 | SC-001 to SC-006 | T001, T025, T017, T041, T045, T047 |
 
 **First useful delivery:** phases 1 and 2. Phases 1, 2, and 5 do not need the server phase.

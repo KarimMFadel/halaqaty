@@ -561,6 +561,20 @@ void main() {
       await expectReachable(tester, find.byKey(_microphone));
     });
 
+    testWidgets(
+        'banner over the keyboard covers the view, at 320dp and 200% text '
+        '(${direction.name})', (tester) async {
+      await useSmallPhone(tester);
+      await room.enter(tester,
+          direction: direction, textScale: 2, disableAnimations: true);
+      await openKeyboard(tester);
+      room.realtime.emit(speakRequest('event-1', role: CircleRole.supervisor));
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      await expectReachable(tester, find.byKey(_dismissBanner));
+    });
+
     testWidgets('banner over chat fits 320dp at 200% text (${direction.name})',
         (tester) async {
       await useSmallPhone(tester);

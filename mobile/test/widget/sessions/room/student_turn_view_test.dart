@@ -63,6 +63,28 @@ void main() {
       ]);
     });
 
+    testWidgets('while disconnected nobody is told to speak', (tester) async {
+      for (final on in [true, false]) {
+        await tester.pumpWidget(_panel(
+            TextDirection.ltr, [_entry('mine', 1, 'waiting', mine: true)],
+            selected: 'mine',
+            isMicrophoneOn: on,
+            status: QueueStudentPanelStatus.reconnecting));
+        expect(find.text('Get ready, it is your turn'), findsOneWidget);
+        expect(find.textContaining('mic'), findsNothing);
+      }
+    });
+
+    testWidgets('a queue that did not load is not called an empty one',
+        (tester) async {
+      await tester.pumpWidget(_panel(TextDirection.ltr, null,
+          status: QueueStudentPanelStatus.recoverableError));
+      expect(find.text('No round yet'), findsNothing);
+      await tester.pumpWidget(_panel(TextDirection.ltr, null,
+          status: QueueStudentPanelStatus.empty));
+      expect(find.text('No round yet'), findsOneWidget);
+    });
+
     testWidgets('an open microphone changes what to do next', (tester) async {
       await tester.pumpWidget(_panel(
           TextDirection.ltr, [_entry('mine', 1, 'waiting', mine: true)],

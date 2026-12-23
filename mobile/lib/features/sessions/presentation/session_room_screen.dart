@@ -158,7 +158,7 @@ class SessionRoomScreen extends ConsumerWidget {
         stage: RoomStage(
           queue: null,
           participants: state.participants,
-          isLoading: true,
+          isKnown: false,
           small: state.isModerator,
         ),
         children: const [],

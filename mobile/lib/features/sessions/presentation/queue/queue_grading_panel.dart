@@ -138,7 +138,9 @@ class _QueueGradingPanelState extends State<QueueGradingPanel> {
         null => null,
         final onBack => OutlinedButton(
             key: const Key('queueGradingBack'),
-            style: OutlinedButton.styleFrom(minimumSize: const Size(48, 48)),
+            style: OutlinedButton.styleFrom(
+                minimumSize: const Size(48, 48),
+                padding: const EdgeInsets.symmetric(horizontal: 12)),
             onPressed: onBack,
             child: Text(labels.back, textAlign: TextAlign.center),
           ),

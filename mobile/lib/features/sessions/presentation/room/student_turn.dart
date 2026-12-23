@@ -107,7 +107,9 @@ class StudentTurnCard extends StatefulWidget {
   /// Null before the teacher prepares a round.
   final QueueState? queue;
   final String? me;
-  final bool isMicrophoneOn;
+
+  /// Null while the connection is down, when nobody can be told to speak.
+  final bool? isMicrophoneOn;
 
   /// The answer to a skip request, or that it is still waiting.
   final String? note;
@@ -193,9 +195,11 @@ class _StudentTurnCardState extends State<StudentTurnCard> {
   }
 
   (String, String?) _words(StudentTurn turn, bool rtl) {
-    final microphone = widget.isMicrophoneOn
-        ? SessionUiLabels.beginReciting(rtl)
-        : SessionUiLabels.turnOnBelow(rtl);
+    final microphone = switch (widget.isMicrophoneOn) {
+      null => null,
+      true => SessionUiLabels.beginReciting(rtl),
+      false => SessionUiLabels.turnOnBelow(rtl),
+    };
     return switch (turn.kind) {
       StudentTurnKind.noRound => (
           SessionUiLabels.inTheCircle(rtl),

@@ -330,7 +330,7 @@ Cross-Cutting: Offline Behavior
 ## T-17 — End Session
 
 **Actor:** Teacher or Supervisor  
-**Entry:** Circle room → **End session**, or Leave as the last teacher or supervisor present
+**Entry:** Circle room → **Leave** → **End for everyone**
 
 1. Confirmation dialog: "End the session for everyone?", with how many students are still present.
 2. Tap **"End for everyone"**. (The last manager who chooses to leave is asked once, in the leave dialog.)

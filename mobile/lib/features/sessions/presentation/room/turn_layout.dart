@@ -96,9 +96,11 @@ class DockButtons extends StatelessWidget {
     }
     return Row(
       children: [
-        Expanded(flex: 5, child: main),
+        Expanded(child: main),
         const SizedBox(width: 8),
-        Expanded(flex: 2, child: beside),
+        // As wide as its word: a narrow phone would break it in two.
+        ConstrainedBox(
+            constraints: const BoxConstraints(minWidth: 96), child: beside),
       ],
     );
   }

@@ -460,7 +460,7 @@ void main() {
     final fixture = await _pumpManagerRoom(tester, prepared: true);
     addTearDown(fixture.queue.dispose);
 
-    expect(find.text('No recitation round'), findsNothing);
+    expect(find.text('No round yet'), findsNothing);
 
     await _manage(tester, 'Change the order of round 1');
     expect(find.byType(AlertDialog), findsOneWidget);
@@ -672,7 +672,7 @@ void main() {
 
   testWidgets('skip requests are counted in every view, with where to answer',
       (tester) async {
-    final fixture = await _pumpManagerRoom(tester);
+    final fixture = await _pumpManagerRoom(tester, gradingRequired: true);
     addTearDown(fixture.queue.dispose);
     const count = Key('queuePendingRequests');
     expect(find.byKey(count), findsNothing);
@@ -686,6 +686,13 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('1 skip request: answer in the recitation order'),
         findsOneWidget);
+    await tester.tap(find.byKey(const Key('sessionRoomPeople')));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Finish recitation'));
+    await tester.pumpAndSettle();
+    expect(
+        find.text('1 skip request: after you save the grade'), findsOneWidget);
   });
 
   testWidgets('manager queue room scrolls at a short viewport without overflow',

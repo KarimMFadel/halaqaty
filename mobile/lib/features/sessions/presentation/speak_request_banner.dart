@@ -9,8 +9,8 @@ import 'package:halaqaty_mobile/features/sessions/presentation/session_ui_labels
 import 'package:halaqaty_mobile/features/sessions/presentation/room/room_views.dart';
 
 /// Shows a manager's request to speak above [child] (XF-006), with the room's
-/// other notices. Over chat it covers the top of the messages instead, so
-/// that arriving never moves the composer under a typing thumb.
+/// other notices. Over chat or the keyboard it covers the top of the
+/// view instead, so that arriving never moves a field under a typing thumb.
 class SpeakRequestHost extends ConsumerStatefulWidget {
   const SpeakRequestHost({
     super.key,
@@ -41,8 +41,10 @@ class _SpeakRequestHostState extends ConsumerState<SpeakRequestHost> {
     final isMicrophoneOn =
         ref.watch(provider.select((state) => state.isMicrophoneOn));
     final controller = ref.read(provider.notifier);
-    final overChat = ref.watch(roomViewProvider(widget.sessionId)
+    final inChat = ref.watch(roomViewProvider(widget.sessionId)
         .select((views) => views.view == RoomView.chat));
+    // Over the keyboard there is no height left to give away either.
+    final covers = inChat || MediaQuery.viewInsetsOf(context).bottom > 0;
     final banner = request == null
         ? null
         : _SpeakRequestBanner(
@@ -62,7 +64,7 @@ class _SpeakRequestHostState extends ConsumerState<SpeakRequestHost> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (banner != null && !overChat)
+        if (banner != null && !covers)
           ColoredBox(
             color: Theme.of(context).colorScheme.stage,
             child: Padding(
@@ -76,7 +78,7 @@ class _SpeakRequestHostState extends ConsumerState<SpeakRequestHost> {
             fit: StackFit.expand,
             children: [
               widget.child,
-              if (banner != null && overChat)
+              if (banner != null && covers)
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
                   child: Align(alignment: Alignment.topCenter, child: banner),

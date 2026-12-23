@@ -71,7 +71,7 @@ class QueueStudentPanel extends StatelessWidget {
       stage: RoomStage(
         queue: queue,
         participants: participants,
-        isLoading: status == QueueStudentPanelStatus.loading,
+        isKnown: queue != null || isEmpty,
       ),
       children: [
         _StatusMessage(status: status, labels: labels),
@@ -79,7 +79,8 @@ class QueueStudentPanel extends StatelessWidget {
           StudentTurnCard(
             queue: isEmpty ? null : queue,
             me: myEntry?.studentId,
-            isMicrophoneOn: isMicrophoneOn,
+            isMicrophoneOn:
+                status == QueueStudentPanelStatus.ready ? isMicrophoneOn : null,
             note: showsOptOut ? labels.optOutNote(optOutStatus) : null,
           ),
         if (entries.isNotEmpty) ...[
@@ -244,8 +245,6 @@ class _QueueLabels {
 
   String position(int position) =>
       rtl ? SessionUiLabels.position(position) : 'Position $position';
-
-  String entryStatus(String status) => SessionUiLabels.entryStatus(status, rtl);
 
   String grade(String? value, String? notes) => [
         if (value != null) SessionUiLabels.gradeLabel(value, rtl),

@@ -197,7 +197,7 @@ void main() {
   testWidgets('nothing is said about a round that is still loading',
       (tester) async {
     await tester
-        .pumpWidget(_stage(const RoomStage(queue: null, isLoading: true)));
+        .pumpWidget(_stage(const RoomStage(queue: null, isKnown: false)));
     expect(find.text('No round yet'), findsNothing);
   });
 

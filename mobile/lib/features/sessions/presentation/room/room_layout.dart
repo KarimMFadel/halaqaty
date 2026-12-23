@@ -152,7 +152,11 @@ ButtonStyle _stageOutline(ColorScheme scheme) => OutlinedButton.styleFrom(
       padding: const EdgeInsets.symmetric(horizontal: 14),
       foregroundColor: scheme.onStage,
       disabledForegroundColor: scheme.onStage.withValues(alpha: 0.55),
-      side: BorderSide(color: scheme.onStage),
+    ).copyWith(
+      // Thicker with the keyboard's focus.
+      side: WidgetStateProperty.resolveWith((states) => BorderSide(
+          color: scheme.onStage,
+          width: states.contains(WidgetState.focused) ? 3 : 1)),
     );
 
 /// What the person sees outside the room: before entering, while entering,

@@ -33,6 +33,11 @@ class RoomNotices extends ConsumerWidget {
         : queue.entries
             .where((entry) => entry.optOutRequest?.status == 'pending')
             .length;
+    final grading = teacherNextStep(queue,
+                currentUserId: state.currentUserId,
+                gradingEntryId: queueState?.gradingEntryId)
+            .main ==
+        NextStepAction.saveGrade;
     final microphone = state.isAudioLive ? state.microphoneNotice : null;
     final notices = [
       if (state.status == SessionRoomStatus.loading)
@@ -86,16 +91,11 @@ class RoomNotices extends ConsumerWidget {
       if (skipRequests > 0)
         _Notice(
           key: const Key('queuePendingRequests'),
-          text: SessionUiLabels.skipRequests(
-            skipRequests,
-            rtl,
-            grading: teacherNextStep(queue,
-                        currentUserId: state.currentUserId,
-                        gradingEntryId: queueState?.gradingEntryId)
-                    .main ==
-                NextStepAction.saveGrade,
-            inOrder: view == RoomView.turn,
-          ),
+          text: SessionUiLabels.skipRequests(skipRequests, rtl,
+              grading: grading, inOrder: view == RoomView.turn),
+          // Not announced again because the person changed the view.
+          spoken: SessionUiLabels.skipRequests(skipRequests, rtl,
+              grading: grading, inOrder: false),
         ),
     ];
     if (notices.isEmpty) return const SizedBox.shrink();
@@ -113,10 +113,14 @@ class RoomNotices extends ConsumerWidget {
 }
 
 class _Notice extends StatelessWidget {
-  const _Notice({super.key, this.leading, required this.text, this.action});
+  const _Notice(
+      {super.key, this.leading, required this.text, this.spoken, this.action});
 
   final Widget? leading;
   final String text;
+
+  /// What the screen reader hears, when not [text].
+  final String? spoken;
   final Widget? action;
 
   @override
@@ -147,7 +151,7 @@ class _Notice extends StatelessWidget {
                   child: Semantics(
                     container: true,
                     liveRegion: true,
-                    label: text,
+                    label: spoken ?? text,
                     child: ExcludeSemantics(
                         child: Text(text, style: theme.textTheme.bodyMedium)),
                   ),

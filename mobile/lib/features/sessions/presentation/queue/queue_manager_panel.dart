@@ -115,10 +115,24 @@ class QueueManagerPanel extends StatelessWidget {
     final stage = RoomStage(
       queue: queue,
       participants: participants,
-      isLoading: status == QueueManagerPanelStatus.loading,
+      isKnown: queue != null || status == QueueManagerPanelStatus.empty,
       small: true,
       asLine: grading != null,
     );
+    // The running queue names the round behind it; right after preparing,
+    // the answer to that command does.
+    final prepared = queue?.nextPrepared?.roundNumber ?? preparedRoundNumber;
+    final preparedLine = prepared == null
+        ? null
+        : Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Semantics(
+              container: true,
+              liveRegion: true,
+              child: Text(SessionUiLabels.roundPrepared(prepared, rtl),
+                  key: const Key('queueNextPrepared')),
+            ),
+          );
     if (grading != null && queue != null) {
       return QueueGradingPanel(
         key: ValueKey('grading-${grading.id}'),
@@ -134,13 +148,14 @@ class QueueManagerPanel extends StatelessWidget {
         layout: (fields, buttons) => TurnLayout(
           stage: stage,
           dock: buttons,
-          children: [_StatusMessage(status: status, labels: labels), ...fields],
+          children: [
+            _StatusMessage(status: status, labels: labels),
+            ...fields,
+            if (preparedLine != null) preparedLine,
+          ],
         ),
       );
     }
-    // The running queue names the round behind it; right after preparing,
-    // the answer to that command does.
-    final prepared = queue?.nextPrepared?.roundNumber ?? preparedRoundNumber;
     return TurnLayout(
       stage: stage,
       dock: isTerminal || step.main == null
@@ -246,15 +261,7 @@ class QueueManagerPanel extends StatelessWidget {
                   )
                 : null,
           ),
-        if (prepared != null) ...[
-          const SizedBox(height: 8),
-          Semantics(
-            container: true,
-            liveRegion: true,
-            child: Text(SessionUiLabels.roundPrepared(prepared, rtl),
-                key: const Key('queueNextPrepared')),
-          ),
-        ],
+        if (preparedLine != null) preparedLine,
       ],
     );
   }
@@ -415,7 +422,9 @@ class _NextStepButtons extends StatelessWidget {
         null => null,
         final beside => OutlinedButton(
             key: const Key('queueBesideStep'),
-            style: OutlinedButton.styleFrom(minimumSize: const Size(48, 48)),
+            style: OutlinedButton.styleFrom(
+                minimumSize: const Size(48, 48),
+                padding: const EdgeInsets.symmetric(horizontal: 12)),
             onPressed: enabled ? onBeside : null,
             child:
                 Text(labels.action(beside, step), textAlign: TextAlign.center),
@@ -735,8 +744,6 @@ class _QueueLabels {
       : '$name has started reciting. No grade or recitation will be recorded.';
   String entryLabel(int position) =>
       rtl ? 'الموضع $position' : 'Position $position';
-
-  String entryStatus(String status) => SessionUiLabels.entryStatus(status, rtl);
 
   String grade(String value) => rtl
       ? 'التقييم ${SessionUiLabels.gradeLabel(value, true)}'

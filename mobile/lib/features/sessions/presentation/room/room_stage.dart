@@ -153,7 +153,7 @@ class RoomStage extends StatelessWidget {
     super.key,
     required this.queue,
     this.participants = const [],
-    this.isLoading = false,
+    this.isKnown = true,
     this.small = false,
     this.asLine = false,
   });
@@ -161,8 +161,9 @@ class RoomStage extends StatelessWidget {
   final QueueState? queue;
   final List<SessionParticipant> participants;
 
-  /// Nothing is known about the round yet, so nothing is said about it.
-  final bool isLoading;
+  /// False while loading, or after a failure, with no round to show: nothing
+  /// is said about one.
+  final bool isKnown;
 
   /// The teacher works more than watches, so their circle is smaller.
   final bool small;
@@ -176,7 +177,7 @@ class RoomStage extends StatelessWidget {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final queue = this.queue;
-    final words = queue == null && isLoading ? null : stageWords(queue, rtl);
+    final words = isKnown ? stageWords(queue, rtl) : null;
     final seats = roomSeats(queue, participants);
     final muted =
         theme.textTheme.bodyMedium?.copyWith(color: scheme.onStageMuted);

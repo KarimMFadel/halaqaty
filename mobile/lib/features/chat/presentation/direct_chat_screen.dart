@@ -182,15 +182,9 @@ class _DirectChatScreenState extends ConsumerState<DirectChatScreen> {
                 // would drop an upload or a recorded note in progress.
                 ChatMediaComposerBar.direct(peerId: widget.peerId),
                 if (state.replyTarget case final reply?)
-                  Row(
-                    children: [
-                      Expanded(child: ChatReplyPreviewView(reply: reply)),
-                      IconButton(
-                        tooltip: rtl ? 'إلغاء الرد' : 'Cancel reply',
-                        icon: const Icon(Icons.close),
-                        onPressed: _controller.clearReplyTarget,
-                      ),
-                    ],
+                  ChatReplyTargetBar(
+                    reply: reply,
+                    onCancel: _controller.clearReplyTarget,
                   ),
                 SafeArea(
                   child: Row(

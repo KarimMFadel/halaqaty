@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:halaqaty_mobile/core/deleted_user.dart';
 import 'package:halaqaty_mobile/features/circles/application/circle_detail_controller.dart';
 import 'package:halaqaty_mobile/features/circles/application/circle_management_controller.dart';
 import 'package:halaqaty_mobile/features/circles/data/circle_api_client.dart';
@@ -230,7 +231,8 @@ class CircleManagementScreen extends ConsumerWidget {
                 ],
                 for (final member in members)
                   ListTile(
-                    title: Text(member.displayName),
+                    title:
+                        Text(localizedPersonName(member.displayName, rtl: rtl)),
                     subtitle: Text(_roleLabel(member.role, rtl)),
                     trailing: member.userId == currentUserId
                         ? null

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:halaqaty_mobile/core/deleted_user.dart';
 import 'package:halaqaty_mobile/core/localized_dates.dart';
 import 'package:halaqaty_mobile/features/chat/application/chat_discovery_controller.dart';
 import 'package:halaqaty_mobile/features/chat/presentation/chat_discovery_widgets.dart';
@@ -41,9 +42,12 @@ class ChatMessageBubble extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final labels = _ChatLabels(Directionality.of(context) == TextDirection.rtl);
+    final rtl = Directionality.of(context) == TextDirection.rtl;
+    final labels = _ChatLabels(rtl);
     final colorScheme = Theme.of(context).colorScheme;
-    final senderLabel = message.senderName ?? labels.memberFallback;
+    final senderLabel = message.senderName == null
+        ? labels.memberFallback
+        : localizedPersonName(message.senderName!, rtl: rtl);
     final pinLabel = Directionality.of(context) == TextDirection.rtl
         ? (message.pinnedAt == null ? 'تثبيت الرسالة' : 'إلغاء تثبيت الرسالة')
         : (message.pinnedAt == null ? 'Pin message' : 'Unpin message');

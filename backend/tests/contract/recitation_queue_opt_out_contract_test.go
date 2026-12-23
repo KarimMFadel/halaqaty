@@ -213,6 +213,38 @@ func rqoAssertOptOutResult(t *testing.T, m map[string]any) (map[string]any, map[
 	return request, entry
 }
 
+// rqoAssertDecidedAt pins OptOutRequest.decided_at (T116, audit G-25): the key
+// is always present, null while the request is pending, and an RFC 3339 time
+// once a manager or auto-approval has decided it.
+func rqoAssertDecidedAt(t *testing.T, request map[string]any, decided bool) {
+	t.Helper()
+	value, present := request["decided_at"]
+	if !present {
+		t.Fatalf("OptOutRequest missing decided_at: %v", request)
+	}
+	if !decided {
+		if value != nil {
+			t.Fatalf("pending request decided_at = %v, want null", value)
+		}
+		return
+	}
+	text, ok := value.(string)
+	if !ok {
+		t.Fatalf("decided request decided_at = %v, want an RFC 3339 string", value)
+	}
+	decidedAt, err := time.Parse(time.RFC3339Nano, text)
+	if err != nil {
+		t.Fatalf("decided_at %q is not RFC 3339: %v", text, err)
+	}
+	requestedAt, err := time.Parse(time.RFC3339Nano, rqcStr(t, request, "requested_at"))
+	if err != nil {
+		t.Fatalf("requested_at is not RFC 3339: %v", err)
+	}
+	if decidedAt.Before(requestedAt) {
+		t.Fatalf("decided_at %s is before requested_at %s", decidedAt, requestedAt)
+	}
+}
+
 func (e *rqoEnv) countOutbox(t *testing.T, sessionID, eventType string) int {
 	t.Helper()
 	var count int
@@ -313,6 +345,7 @@ func TestRecitationQueueOptOut_RequestAndDecisionFlow(t *testing.T) {
 		if got := rqcStr(t, request, "status"); got != "approved" {
 			t.Fatalf("decided request status = %q, want approved", got)
 		}
+		rqoAssertDecidedAt(t, request, true)
 		if got := rqcStr(t, entry, "status"); got != "opted_out" {
 			t.Fatalf("decided entry status = %q, want opted_out", got)
 		}
@@ -351,6 +384,7 @@ func TestRecitationQueueOptOut_DeclineKeepsEntryWaiting(t *testing.T) {
 		t.Fatalf("request: got %d body=%s", rec.Code, rec.Body.String())
 	}
 	request, _ := rqoAssertOptOutResult(t, rqcDecode(t, rec))
+	rqoAssertDecidedAt(t, request, false)
 	body := fmt.Sprintf(`{"decision":"declined","expected_entry_version":%d}`, int(entryVersion))
 	rec = env.req(t, env.teacherID, http.MethodPost,
 		"/api/v1/sessions/"+sessionID+"/queue/opt-out-requests/"+rqcStr(t, request, "id")+"/decision", body, "")
@@ -361,6 +395,7 @@ func TestRecitationQueueOptOut_DeclineKeepsEntryWaiting(t *testing.T) {
 	if got := rqcStr(t, decidedRequest, "status"); got != "declined" {
 		t.Fatalf("declined request status = %q, want declined", got)
 	}
+	rqoAssertDecidedAt(t, decidedRequest, true)
 	if got := rqcStr(t, entry, "status"); got != "waiting" {
 		t.Fatalf("entry after decline = %q, want waiting (CHK005)", got)
 	}
@@ -390,6 +425,7 @@ func TestRecitationQueueOptOut_AutoApprove(t *testing.T) {
 	if got := rqcStr(t, request, "status"); got != "approved" {
 		t.Fatalf("auto-approved request status = %q, want approved", got)
 	}
+	rqoAssertDecidedAt(t, request, true)
 	if got := env.pendingRequestCount(t, entryID); got != 0 {
 		t.Fatalf("pending rows under auto_approve = %d, want 0", got)
 	}

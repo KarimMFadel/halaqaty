@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:halaqaty_mobile/core/deleted_user.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 import 'package:halaqaty_mobile/features/chat/application/chat_discovery_controller.dart';
 import 'package:halaqaty_mobile/features/chat/application/chat_moderation_controller.dart';
@@ -139,13 +140,13 @@ class _GroupChatBodyState extends ConsumerState<GroupChatBody> {
             member.userId == currentUserId &&
             member.role == CircleRole.teacher) ??
         false;
+    final rtl = Directionality.of(context) == TextDirection.rtl;
     final memberNames = {
       for (final member in members ?? const <CircleMember>[])
-        member.userId: member.displayName,
+        member.userId: localizedPersonName(member.displayName, rtl: rtl),
     };
     final moderation = ref.read(chatModerationControllerProvider.notifier);
-    final labels =
-        GroupChatLabels(Directionality.of(context) == TextDirection.rtl);
+    final labels = GroupChatLabels(rtl);
 
     final presence = _controller.presence;
     return switch (state.status) {
@@ -260,8 +261,11 @@ class _GroupChatBodyState extends ConsumerState<GroupChatBody> {
                 if (widget.attachWhileTyping ||
                     MediaQuery.viewInsetsOf(context).bottom == 0)
                   ChatMediaComposerBar(circleId: widget.circleId),
-                if (discovery.replyTarget != null)
-                  ChatReplyPreviewView(reply: discovery.replyTarget!),
+                if (discovery.replyTarget case final reply?)
+                  ChatReplyTargetBar(
+                    reply: reply,
+                    onCancel: _discovery.clearReplyTarget,
+                  ),
                 ChatComposer(
                   onSend: (content) async {
                     final submittedReply = discovery.replyTarget;

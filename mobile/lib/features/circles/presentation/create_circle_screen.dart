@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:halaqaty_mobile/core/deleted_user.dart';
 import 'package:halaqaty_mobile/features/circles/application/create_circle_controller.dart';
 import 'package:halaqaty_mobile/features/circles/data/circle_api_client.dart';
 import 'package:halaqaty_mobile/features/circles/presentation/circle_ui_labels.dart';
@@ -78,7 +79,8 @@ class _CreateCircleScreenState extends ConsumerState<CreateCircleScreen> {
                 ),
                 for (final user in _results)
                   ListTile(
-                    title: Text(user.displayName),
+                    title:
+                        Text(localizedPersonName(user.displayName, rtl: rtl)),
                     trailing: Wrap(
                       spacing: 4,
                       children: [

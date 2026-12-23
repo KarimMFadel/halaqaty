@@ -51,6 +51,52 @@ void main() {
   });
 
   group('CalendarController', () {
+    test('a retried occurrence start reuses its key until it succeeds',
+        () async {
+      final keys = <String>[];
+      var fail = true;
+      final dio = Dio(BaseOptions(baseUrl: 'http://localhost'));
+      dio.interceptors.add(InterceptorsWrapper(onRequest: (options, handler) {
+        keys.add(options.headers['Idempotency-Key'] as String);
+        if (fail) {
+          handler.reject(DioException(
+              requestOptions: options, type: DioExceptionType.connectionError));
+          return;
+        }
+        handler.resolve(Response<Map<String, dynamic>>(
+            requestOptions: options,
+            statusCode: 200,
+            data: {
+              'session': {'id': 'live-1'}
+            }));
+      }));
+      final controller = CalendarController(
+        CalendarApiClient(dio),
+        () async => (token: 'token', sessionId: 'session'),
+        timezone: 'Africa/Cairo',
+        now: () => DateTime.utc(2026, 10, 6, 10),
+      );
+      final item = CalendarItem.fromJson({
+        ..._itemJson(),
+        'schedule_id': 'sched-1',
+        'original_local_date': '2026-10-06',
+        'viewer_role': 'teacher',
+      });
+      expect(controller.canStartOccurrence(item), isTrue);
+
+      final failed = await controller.startOccurrence(item);
+      expect(failed, (sessionId: null, failure: CalendarFailure.network));
+      expect(controller.state.startingKey, isNull);
+      fail = false;
+      final started = await controller.startOccurrence(item);
+      expect(started, (sessionId: 'live-1', failure: null));
+      await controller.startOccurrence(item);
+
+      expect(keys, hasLength(3));
+      expect(keys[1], keys[0]);
+      expect(keys[2], isNot(keys[0]));
+    });
+
     test('opens the current month in the stored profile timezone', () async {
       final requestedMonths = <String>[];
       final controller = CalendarController(

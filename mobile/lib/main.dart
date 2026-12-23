@@ -4,6 +4,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
@@ -343,8 +344,13 @@ class _MyAppState extends ConsumerState<MyApp> {
       debugShowCheckedModeBanner: false,
       theme: halaqatyLightTheme(),
       darkTheme: halaqatyDarkTheme(),
-      // Explicit root Directionality: the default delegates support English
-      // only, and F-019 adds no localization framework.
+      // Flutter's own widgets, such as the date and time pickers, follow the
+      // app language. The app's own text stays in its label classes.
+      locale: locale,
+      supportedLocales: appSupportedLocales,
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
+      // Explicit root Directionality, kept so the direction never depends on
+      // locale resolution.
       builder: (context, child) => Directionality(
         textDirection: isArabic ? TextDirection.rtl : TextDirection.ltr,
         child: Stack(

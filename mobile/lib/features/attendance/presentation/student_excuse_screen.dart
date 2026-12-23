@@ -156,13 +156,42 @@ class _ExcuseForm extends StatefulWidget {
   State<_ExcuseForm> createState() => _ExcuseFormState();
 }
 
-class _ExcuseFormState extends State<_ExcuseForm> {
+class _ExcuseFormState extends State<_ExcuseForm> with WidgetsBindingObserver {
   late final _text = TextEditingController(text: widget.state.text);
+  final _focus = FocusNode();
+  final _sendKey = GlobalKey();
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _focus.dispose();
     _text.dispose();
     super.dispose();
+  }
+
+  /// The keyboard opened or changed size.
+  @override
+  void didChangeMetrics() => _keepSendVisible();
+
+  /// While typing, a small phone's keyboard must not hide Send: the field
+  /// alone scrolls into view by itself, Send below it does not.
+  void _keepSendVisible() {
+    if (!_focus.hasFocus) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final send = _sendKey.currentContext;
+      if (!mounted || send == null) return;
+      unawaited(Scrollable.ensureVisible(
+        send,
+        alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+        duration: const Duration(milliseconds: 150),
+      ));
+    });
   }
 
   @override
@@ -173,10 +202,17 @@ class _ExcuseFormState extends State<_ExcuseForm> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: excuseSpacing,
       children: [
+        // Above the field, so the field and Send fit together over the
+        // keyboard of a small phone.
+        ExcusePrivacyNote(_privacy(labels)),
         TextField(
           key: const Key('excuseReason'),
           controller: _text,
-          onChanged: controller.write,
+          focusNode: _focus,
+          onChanged: (text) {
+            controller.write(text);
+            _keepSendVisible();
+          },
           readOnly: state.isSending,
           minLines: 4,
           maxLines: 10,
@@ -195,21 +231,24 @@ class _ExcuseFormState extends State<_ExcuseForm> {
                 '${excuseReasonLength(state.text)} / $maxExcuseReasonLength',
           ),
         ),
-        ExcusePrivacyNote(_privacy(labels)),
         if (state.failure case final failure?)
           ExcuseFailureNote(labels.sendFailure(failure)),
-        FilledButton(
-          key: const Key('excuseSend'),
-          onPressed: state.isSending || !isValidExcuseReason(state.text)
-              ? null
-              : controller.send,
-          child: Text(switch (request?.status) {
-            _ when state.isSending => labels.text('جارٍ الإرسال…', 'Sending…'),
-            null => labels.text('إرسال العذر', 'Send excuse'),
-            ExcuseStatus.rejected =>
-              labels.text('إرسال التوضيح', 'Send explanation'),
-            _ => labels.text('حفظ التعديل', 'Save changes'),
-          }),
+        KeyedSubtree(
+          key: _sendKey,
+          child: FilledButton(
+            key: const Key('excuseSend'),
+            onPressed: state.isSending || !isValidExcuseReason(state.text)
+                ? null
+                : controller.send,
+            child: Text(switch (request?.status) {
+              _ when state.isSending =>
+                labels.text('جارٍ الإرسال…', 'Sending…'),
+              null => labels.text('إرسال العذر', 'Send excuse'),
+              ExcuseStatus.rejected =>
+                labels.text('إرسال التوضيح', 'Send explanation'),
+              _ => labels.text('حفظ التعديل', 'Save changes'),
+            }),
+          ),
         ),
         if (request != null)
           OutlinedButton(

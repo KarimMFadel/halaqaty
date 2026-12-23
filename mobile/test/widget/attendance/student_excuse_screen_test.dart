@@ -343,6 +343,32 @@ void main() {
     expect(find.text('قيد المراجعة'), findsOneWidget);
   });
 
+  // Found on an Android 9 phone with a 360 x 640 screen: the keyboard hid
+  // Send, so the student had to scroll to reach it.
+  for (final rtl in [true, false]) {
+    testWidgets('Send stays above the keyboard on a small phone, rtl: $rtl',
+        (tester) async {
+      await pumpExcuse(tester, FakeExcuseServer(), _screen,
+          rtl: rtl, size: const Size(360, 640));
+      await tester.tap(_reason);
+      await tester.pump();
+      tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+      await tester.pumpAndSettle();
+      await tester.enterText(_reason, 'عندي امتحان');
+      await tester.pumpAndSettle();
+
+      final visibleBottom = 640.0 - 300;
+      expect(tester.getRect(_send).bottom, lessThanOrEqualTo(visibleBottom));
+      expect(tester.getRect(_send).top, greaterThan(0));
+      expect(
+          tester
+              .hitTestOnBinding(tester.getCenter(_send))
+              .path
+              .any((entry) => entry.target == tester.renderObject(_send)),
+          isTrue);
+    });
+  }
+
   testWidgets('the keyboard does not learn the reason', (tester) async {
     await pumpExcuse(tester, FakeExcuseServer(), _screen);
     expect(tester.widget<TextField>(_reason).enableIMEPersonalizedLearning,

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -14,8 +16,10 @@ import 'package:halaqaty_mobile/features/scheduling/presentation/calendar_day_pi
 import 'package:halaqaty_mobile/features/scheduling/presentation/one_off_actions.dart';
 import 'package:halaqaty_mobile/features/scheduling/presentation/overlap_warning.dart';
 import 'package:halaqaty_mobile/features/scheduling/presentation/time_zone_field.dart';
+import 'package:halaqaty_mobile/features/sessions/application/session_room_controller.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/session_room_presence.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/session_room_screen.dart';
+import 'package:halaqaty_mobile/features/sessions/presentation/session_ui_labels.dart';
 
 class CalendarScreen extends ConsumerStatefulWidget {
   const CalendarScreen({super.key});
@@ -146,6 +150,11 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                   onOpen: () => _openSession(item),
                   onOpenExcuse: () => _openExcuse(item),
                   onChanged: _reload,
+                  canStart: controller.canStartOccurrence(item),
+                  isStarting: state.startingKey == item.occurrenceKey,
+                  onStart: state.startingKey == null
+                      ? () => _startOccurrence(item)
+                      : null,
                 )),
             if (state.items.isEmpty) _EmptyMonth(rtl: rtl),
           ])
@@ -169,16 +178,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
       return;
     }
     if (ref.read(isInLiveRoomProvider)()) {
-      // A second room would fight the open one over the audio.
-      final rtl = Directionality.of(context) == TextDirection.rtl;
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(SnackBar(
-          key: const Key('calendarAlreadyInRoom'),
-          content: Text(rtl
-              ? 'أنت في جلسة مباشرة. اخرج منها أولًا.'
-              : 'You are in a live session. Leave it first.'),
-        ));
+      _showAlreadyInRoom();
       return;
     }
     await openSessionRoom(
@@ -192,6 +192,57 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     );
     if (mounted) await _reload();
   }
+
+  /// Starts a recurring occurrence, then enters its room as its manager
+  /// (FR-007, US2 scenario 3).
+  Future<void> _startOccurrence(CalendarItem item) async {
+    final rtl = Directionality.of(context) == TextDirection.rtl;
+    if (ref.read(isInLiveRoomProvider)()) {
+      _showAlreadyInRoom();
+      return;
+    }
+    final result = await ref
+        .read(calendarControllerProvider.notifier)
+        .startOccurrence(item);
+    if (!mounted) return;
+    final sessionId = result.sessionId;
+    if (sessionId == null) {
+      if (result.failure case final failure?) {
+        _showMessage(
+            const Key('calendarStartFailed'), _startFailureCopy(failure, rtl));
+        await _reload();
+      }
+      return;
+    }
+    // The session is live now; entering does not wait for another tap.
+    unawaited(ref.read(sessionRoomControllerProvider(sessionId).notifier).start(
+          sessionId,
+        ));
+    await openSessionRoom(
+      context,
+      SessionRoomScreen(
+        sessionId: sessionId,
+        circleName: item.circleName,
+        canStart: true,
+        canCorrectAttendance: true,
+      ),
+    );
+    if (mounted) await _reload();
+  }
+
+  /// A second room would fight the open one over the audio.
+  void _showAlreadyInRoom() {
+    final rtl = Directionality.of(context) == TextDirection.rtl;
+    _showMessage(
+        const Key('calendarAlreadyInRoom'),
+        rtl
+            ? 'أنت في جلسة مباشرة. اخرج منها أولًا.'
+            : 'You are in a live session. Leave it first.');
+  }
+
+  void _showMessage(Key key, String message) => ScaffoldMessenger.of(context)
+    ..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(key: key, content: Text(message)));
 
   Future<void> _openExcuse(CalendarItem item) => _push(
         StudentExcuseScreen.session(
@@ -221,6 +272,9 @@ class _CalendarItemCard extends StatelessWidget {
     required this.onOpen,
     required this.onOpenExcuse,
     required this.onChanged,
+    required this.canStart,
+    required this.isStarting,
+    required this.onStart,
   });
 
   final CalendarItem item;
@@ -231,6 +285,13 @@ class _CalendarItemCard extends StatelessWidget {
 
   /// Reloads the month after staff edit or cancel a one-off session.
   final VoidCallback onChanged;
+
+  /// Staff may start this recurring occurrence today.
+  final bool canStart;
+  final bool isStarting;
+
+  /// Null while another start is sent.
+  final VoidCallback? onStart;
 
   @override
   Widget build(BuildContext context) {
@@ -274,7 +335,23 @@ class _CalendarItemCard extends StatelessWidget {
             )
           : OneOffActions.applies(item)
               ? OneOffActions(item: item, rtl: rtl, onChanged: onChanged)
-              : null,
+              : canStart
+                  ? Align(
+                      alignment: AlignmentDirectional.centerEnd,
+                      child: FilledButton.icon(
+                        key: Key('calendarStart-${item.occurrenceKey}'),
+                        onPressed: onStart,
+                        icon: isStarting
+                            ? const SizedBox.square(
+                                dimension: 18,
+                                child:
+                                    CircularProgressIndicator(strokeWidth: 2))
+                            : const Icon(Icons.play_arrow),
+                        label:
+                            Text(rtl ? SessionUiLabels.start : 'Start session'),
+                      ),
+                    )
+                  : null,
       onTap: onOpen,
     );
   }
@@ -394,6 +471,22 @@ class _RefreshErrorBanner extends StatelessWidget {
         ),
       );
 }
+
+String _startFailureCopy(CalendarFailure failure, bool rtl) =>
+    switch (failure) {
+      CalendarFailure.conflict => rtl
+          ? 'لا يمكن بدء هذه الجلسة الآن. ربما أُلغيت أو انتهت.'
+          : 'This session can no longer be started. It may have been cancelled or ended.',
+      CalendarFailure.permission => rtl
+          ? 'لا يمكنك بدء جلسات هذه الحلقة.'
+          : 'You cannot start sessions in this circle.',
+      CalendarFailure.network => rtl
+          ? 'تعذر بدء الجلسة. تحقق من اتصالك وحاول مرة أخرى.'
+          : 'Could not start the session. Check your connection and try again.',
+      CalendarFailure.unknown => rtl
+          ? 'تعذر بدء الجلسة. حاول مرة أخرى.'
+          : 'Could not start the session. Try again.',
+    };
 
 String _monthLabel(DateTime month, bool rtl) =>
     '${localizedMonthName(month.month, rtl)} ${month.year}';

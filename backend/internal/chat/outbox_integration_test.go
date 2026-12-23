@@ -124,7 +124,7 @@ func TestOutboxIntegration_DispatchDueProjectsToAuthorizedSubscriber(t *testing.
 	if err != nil {
 		t.Fatalf("send: %v", err)
 	}
-	projector := NewRealtimeProjector(membership, hub, tickets, func(ctx context.Context, sessionID, userID string) (bool, error) {
+	projector := NewRealtimeProjector(membership, hub, func(ctx context.Context, sessionID, userID string) (bool, error) {
 		session, err := sessionRepo.GetByIDAndUserID(ctx, sessionID, userID)
 		if err != nil {
 			return false, err

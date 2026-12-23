@@ -18,7 +18,6 @@ import (
 type RealtimeProjector struct {
 	membership     MembershipReader
 	hub            *realtime.Hub
-	tickets        *realtime.TicketService
 	sessionValid   func(context.Context, string, string) (bool, error)
 	dmEligible     func(context.Context, uuid.UUID, uuid.UUID) (bool, error)
 	readReceipt    func(context.Context, uuid.UUID, uuid.UUID) (MessageRead, error)
@@ -37,12 +36,12 @@ type SessionValidator func(context.Context, string, string) (bool, error)
 // is reconsulted from PostgreSQL immediately before every client write
 // (FR-010, SR-002), so removed members and stale sessions never receive later
 // events even if an earlier audience snapshot included them.
-func NewRealtimeProjector(membership MembershipReader, hub *realtime.Hub, tickets *realtime.TicketService, validators ...SessionValidator) *RealtimeProjector {
+func NewRealtimeProjector(membership MembershipReader, hub *realtime.Hub, validators ...SessionValidator) *RealtimeProjector {
 	var validator SessionValidator
 	if len(validators) > 0 {
 		validator = validators[0]
 	}
-	return &RealtimeProjector{membership: membership, hub: hub, tickets: tickets, sessionValid: validator}
+	return &RealtimeProjector{membership: membership, hub: hub, sessionValid: validator}
 }
 
 // SetDMEligibilityChecker supplies the current PostgreSQL-backed DM
@@ -97,7 +96,7 @@ func (p *RealtimeProjector) SetNotificationProjection(creator interface {
 // invokes the per-write authorizer immediately before each socket write;
 // duplicate event IDs are delivered effectively once per topic.
 func (p *RealtimeProjector) ProjectMessage(ctx context.Context, event OutboxEvent, msg Message) error {
-	if p == nil || p.hub == nil || p.membership == nil || p.tickets == nil {
+	if p == nil || p.hub == nil || p.membership == nil {
 		return errors.New("chat realtime projector is not configured")
 	}
 	if event.EventType == realtime.EventChatMessageRead {
@@ -313,12 +312,18 @@ func chatMessageNoticeInput(sourceEventID string, recipientID, messageID uuid.UU
 		SourceRef: notifications.SourceRef{Type: notifications.SourceMessage, ID: messageID}, Title: title, Body: body, CreatedAt: &created, PushExpiresAt: expires}
 }
 
+// authorizeSession rechecks the backend session the connection was opened with.
+// It must not recheck the realtime ticket: that only admits the handshake and
+// expires after realtime.TicketTTL, while the connection stays open.
 func (p *RealtimeProjector) authorizeSession(ctx context.Context, connection realtime.ConnectionIdentity) (bool, error) {
-	ticket, err := p.tickets.Validate(connection.RealtimeTicket, connection.UserID)
-	if err != nil || p.sessionValid == nil || ticket.SessionID == "" {
+	if p.sessionValid == nil || connection.SessionID == "" {
 		return false, nil
 	}
-	return p.sessionValid(ctx, ticket.SessionID, connection.UserID)
+	valid, err := p.sessionValid(ctx, connection.SessionID, connection.UserID)
+	if err != nil {
+		return false, fmt.Errorf("reauthorize backend session: %w", err)
+	}
+	return valid, nil
 }
 
 // AuthorizeCircleMembers admits, at delivery time, a connection whose device
@@ -377,30 +382,14 @@ func (p *RealtimeProjector) authorizeTypingDirect(peerID uuid.UUID) realtime.Del
 }
 
 // authorizeCircleDelivery builds the per-write authorizer for one circle: the
-// connection's realtime ticket must still validate for its user, the circle must
+// connection's backend session must still be valid, the circle must
 // not be archived, and the user must remain a current member of it. A failed check suppresses the
 // write; an authorization error aborts delivery so the outbox retries.
 func (p *RealtimeProjector) authorizeCircleDelivery(circleID uuid.UUID, sentAt time.Time) realtime.DeliveryAuthorizer {
 	return func(ctx context.Context, connection realtime.ConnectionIdentity) (bool, error) {
-		// One ticket validation per write serves both the eligibility check
-		// and the session lookup; validating twice doubled every write's
-		// ticket work for no additional guarantee.
-		ticket, err := p.tickets.Validate(connection.RealtimeTicket, connection.UserID)
-		if err != nil {
-			return false, nil
-		}
-		if p.sessionValid == nil {
-			return false, nil
-		}
-		if ticket.SessionID == "" {
-			return false, nil
-		}
-		valid, err := p.sessionValid(ctx, ticket.SessionID, connection.UserID)
-		if err != nil {
-			return false, fmt.Errorf("reauthorize backend session: %w", err)
-		}
-		if !valid {
-			return false, nil
+		allowed, err := p.authorizeSession(ctx, connection)
+		if err != nil || !allowed {
+			return false, err
 		}
 		active, err := p.circleActive(ctx, circleID)
 		if err != nil || !active {

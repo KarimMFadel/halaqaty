@@ -177,7 +177,6 @@ func TestChatPresenceContract_MessageReadTargetsOnlyTheAuthorizedSender(t *testi
 			projector := chat.NewRealtimeProjector(
 				presenceMembership{circleID: circleID.String(), members: map[string]bool{senderID.String(): true, readerID.String(): true}},
 				hub,
-				tickets,
 				func(context.Context, string, string) (bool, error) { return true, nil },
 			)
 			if test.direct {
@@ -225,7 +224,7 @@ func TestChatPresenceContract_MessageReadTargetsOnlyTheAuthorizedSender(t *testi
 }
 
 func TestChatPresenceContract_TypingRejectsMalformedConversationContexts(t *testing.T) {
-	handler := chat.NewTypingCommandHandler(chat.NewRealtimeProjector(nil, realtime.NewHub(nil, nil), nil))
+	handler := chat.NewTypingCommandHandler(chat.NewRealtimeProjector(nil, realtime.NewHub(nil, nil)))
 	for name, payload := range map[string]map[string]any{
 		"missing context": {"is_typing": true},
 		"both contexts":   {"circle_id": "22222222-2222-2222-2222-222222222222", "dm_peer_id": "33333333-3333-3333-3333-333333333333", "is_typing": true},
@@ -244,20 +243,15 @@ func TestChatPresenceContract_TypingRequiresUUIDRequestID(t *testing.T) {
 	userID := uuid.New()
 	circleID := uuid.New()
 	tickets := realtime.NewTicketService(presenceCircleReader{userID.String(): {circleID.String()}})
-	ticket, err := tickets.IssueForSession(context.Background(), userID.String(), "presence-session")
-	if err != nil {
-		t.Fatalf("issue realtime ticket: %v", err)
-	}
 	projector := chat.NewRealtimeProjector(
 		presenceMembership{circleID: circleID.String(), members: map[string]bool{userID.String(): true}},
 		realtime.NewHub(tickets, nil),
-		tickets,
 		func(context.Context, string, string) (bool, error) { return true, nil },
 	)
 	handler := chat.NewTypingCommandHandler(projector)
 	for _, requestID := range []string{"", "not-a-uuid"} {
 		err := handler(context.Background(), realtime.ChatCommand{
-			Connection: realtime.ConnectionIdentity{UserID: userID.String(), RealtimeTicket: ticket.Token},
+			Connection: realtime.ConnectionIdentity{UserID: userID.String(), SessionID: "presence-session"},
 			RequestID:  requestID,
 			Payload:    map[string]any{"circle_id": circleID.String(), "is_typing": true},
 		})
@@ -302,7 +296,6 @@ func TestChatPresenceContract_TypingDeliversCanonicalGroupAndDirectPayloads(t *t
 			projector := chat.NewRealtimeProjector(
 				presenceMembership{circleID: circleID.String(), members: map[string]bool{senderID.String(): true, peerID.String(): true}},
 				hub,
-				tickets,
 				func(context.Context, string, string) (bool, error) { return true, nil },
 			)
 			test.setup(projector, senderID, peerID)
@@ -362,7 +355,6 @@ func TestChatPresenceContract_MessageProjectionUsesServerDeliveryStatus(t *testi
 	projector := chat.NewRealtimeProjector(
 		presenceMembership{circleID: circleID.String(), members: map[string]bool{senderID.String(): true, peerID.String(): true}},
 		hub,
-		tickets,
 		func(context.Context, string, string) (bool, error) { return true, nil },
 	)
 	peerTicket, err := tickets.IssueForSession(context.Background(), peerID.String(), "peer-session")
@@ -406,7 +398,6 @@ func TestChatPresenceContract_TypingRBACDenialMapsToUnauthorized(t *testing.T) {
 	projector := chat.NewRealtimeProjector(
 		presenceMembership{circleID: circleID.String(), members: map[string]bool{senderID.String(): false}},
 		hub,
-		tickets,
 		func(context.Context, string, string) (bool, error) { return true, nil },
 	)
 	hub.SetChatCommandHandler(chat.NewTypingCommandHandler(projector))
@@ -433,7 +424,7 @@ func TestChatPresenceContract_DirectTypingDenialMapsToUnauthorized(t *testing.T)
 	hub := realtime.NewHub(tickets, nil)
 	server := httptest.NewServer(hub)
 	defer server.Close()
-	projector := chat.NewRealtimeProjector(presenceMembership{circleID: circleID.String(), members: map[string]bool{senderID.String(): true}}, hub, tickets, func(context.Context, string, string) (bool, error) { return true, nil })
+	projector := chat.NewRealtimeProjector(presenceMembership{circleID: circleID.String(), members: map[string]bool{senderID.String(): true}}, hub, func(context.Context, string, string) (bool, error) { return true, nil })
 	projector.SetDMEligibilityChecker(func(context.Context, uuid.UUID, uuid.UUID) (bool, error) { return false, nil })
 	hub.SetChatCommandHandler(chat.NewTypingCommandHandler(projector))
 	ticket, err := tickets.IssueForSession(context.Background(), senderID.String(), "denied-direct-session")
@@ -464,7 +455,6 @@ func TestChatPresenceContract_TypingCommandUsesHubRateLimit(t *testing.T) {
 	projector := chat.NewRealtimeProjector(
 		presenceMembership{circleID: circleID.String(), members: map[string]bool{senderID.String(): true}},
 		hub,
-		tickets,
 		func(context.Context, string, string) (bool, error) { return true, nil },
 	)
 	hub.SetChatCommandHandler(chat.NewTypingCommandHandler(projector))

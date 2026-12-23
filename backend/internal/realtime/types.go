@@ -39,9 +39,8 @@ const (
 // ConnectionIdentity identifies one authenticated realtime connection to an
 // injected authorizer without exposing WebSocket implementation details.
 type ConnectionIdentity struct {
-	UserID         string
-	SessionID      string
-	RealtimeTicket string
+	UserID    string
+	SessionID string
 }
 
 // DeliveryAuthorizer decides whether one connection remains eligible for a

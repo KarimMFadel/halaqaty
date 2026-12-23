@@ -22,7 +22,7 @@ type PresenceServiceAPI interface {
 }
 
 // NewTypingCommandHandler creates the non-persistent typing command handler.
-// The projector supplies the same immediate ticket, backend-session, and
+// The projector supplies the same immediate backend-session and
 // current conversation authorization used for durable realtime delivery.
 func NewTypingCommandHandler(projector *RealtimeProjector) realtime.ChatCommandHandler {
 	return func(ctx context.Context, command realtime.ChatCommand) error {

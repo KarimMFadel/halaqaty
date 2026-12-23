@@ -414,7 +414,7 @@ func (c *hubClient) writePump() {
 }
 
 func (c *hubClient) identity() ConnectionIdentity {
-	return ConnectionIdentity{UserID: c.userID, SessionID: c.sessionID, RealtimeTicket: c.token}
+	return ConnectionIdentity{UserID: c.userID, SessionID: c.sessionID}
 }
 
 func (h *Hub) authorized(ctx context.Context, ticket Ticket, userID string, topic Topic) bool {

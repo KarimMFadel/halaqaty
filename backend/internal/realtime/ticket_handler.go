@@ -2,6 +2,7 @@ package realtime
 
 import (
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/KarimMFadel/halaqaty/backend/internal/auth"
@@ -26,7 +27,9 @@ func (h *Handler) CreateTicket(w http.ResponseWriter, r *http.Request) {
 		phttp.WriteError(w, httpconst.ErrorCodeInternalServerError, httpconst.ErrorMessageInternalServerError, http.StatusInternalServerError)
 		return
 	}
-	ticket, err := h.tickets.IssueForSession(r.Context(), principal.UserID, r.Header.Get(httpconst.HeaderSessionID))
+	// Trimmed as the auth middleware reads it, so both see the same session.
+	sessionID := strings.TrimSpace(r.Header.Get(httpconst.HeaderSessionID))
+	ticket, err := h.tickets.IssueForSession(r.Context(), principal.UserID, sessionID)
 	if err != nil {
 		phttp.WriteError(w, httpconst.ErrorCodeInternalServerError, httpconst.ErrorMessageInternalServerError, http.StatusInternalServerError)
 		return

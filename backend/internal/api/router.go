@@ -441,7 +441,9 @@ func (r *Router) registerRoutes() {
 		archiveCircleHandler := refreshInviteHandler
 		updateCircleHandler := refreshInviteHandler
 		leaveCircleHandler := refreshInviteHandler
+		takeOverCircleHandler := refreshInviteHandler
 		if rbacH != nil {
+			takeOverCircleHandler = http.HandlerFunc(rbacH.TakeOverCircle)
 			refreshInviteHandler = http.HandlerFunc(rbacH.RefreshInviteCode)
 			removeMemberHandler = http.HandlerFunc(rbacH.RemoveMember)
 			archiveCircleHandler = http.HandlerFunc(rbacH.ArchiveCircle)
@@ -454,6 +456,9 @@ func (r *Router) registerRoutes() {
 		// Supervisors may change only the join policy; the service checks that (ADR-039).
 		r.mux.Handle(routeCircleUpdate, r.requireWithUserLimit(managerCircleRoles(updateCircleHandler)))
 		r.mux.Handle(routeCircleLeave, r.requireWithUserLimit(memberCircleRoles(leaveCircleHandler)))
+		// Only a current teacher or supervisor of an archived circle whose owner
+		// is erased; the service checks that under its locks (F-001 T149).
+		r.mux.Handle(routeCircleTakeover, r.requireWithUserLimit(managerCircleRoles(takeOverCircleHandler)))
 	}
 
 	if r.mw.Auth != nil {

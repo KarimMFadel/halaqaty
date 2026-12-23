@@ -61,11 +61,16 @@ type AccountDeletionService struct {
 	projectLookup   FirebaseAccountLookup
 	knownAccountUID string
 
-	// reconcileMu guards the cursors, one for each erasure step, and the
-	// project confirmation.
+	exportSource      ErasedListSource
+	exportDestination ErasedListDestination
+
+	// reconcileMu guards the cursors, one for each erasure step, the project
+	// confirmation and the checksum of the last list written.
 	reconcileMu                                 sync.Mutex
 	accountCursor, uploadCursor, identityCursor *string
 	projectConfirmed                            bool
+	exported                                    bool
+	exportedSum                                 [32]byte
 }
 
 // NewAccountDeletionService creates the account closure and erasure flow.

@@ -640,6 +640,45 @@ paths:
         '429':
           $ref: '#/components/responses/TooManyRequests'
 
+  /circles/{circleId}/takeover:
+    parameters:
+      - $ref: '#/components/parameters/CircleId'
+    post:
+      operationId: takeOverCircle
+      description: |
+        Take over an archived circle whose owner's account is erased, and reopen it (F-001 T149, OQ-071).
+        Only a current teacher or supervisor member of the circle may do it, never a former member or an
+        outsider. The caller becomes the owner and a teacher, the circle is no longer archived, and every
+        other current member gets a `circle_reopened` notification. The first to accept wins; a later try
+        gets 409 ERR_CIRCLE_TAKEOVER_UNAVAILABLE. `can_take_over` on the circle tells the app when to offer it.
+      tags: [Circles]
+      summary: Take over and reopen an archived circle
+      responses:
+        '200':
+          description: The caller owns the reopened circle
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Circle'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: |
+            The circle is open, or its owner's account is not erased yet (ERR_CIRCLE_TAKEOVER_UNAVAILABLE);
+            or reopening it would take the caller past the active-circle limit (ERR_CONFLICT).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
   /circles/{circleId}/join:
     parameters:
       - $ref: '#/components/parameters/CircleId'
@@ -1059,7 +1098,14 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
-          $ref: '#/components/responses/ProfileIncomplete'
+          description: |
+            ERR_PROFILE_INCOMPLETE when the recipient has not completed the profile
+            (OQ-069, ADR-040), or ERR_FORBIDDEN when accepting a student place in a
+            circle that has no teacher. Nothing changed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
@@ -4045,7 +4091,7 @@ components:
           format: uuid
         type:
           type: string
-          enum: [session_reminder, group_message, private_message, grade_posted, circle_invitation, queue_next_soon, queue_your_turn, student_joined_circle, circle_archived, session_started, session_ended, excuse_requested, excuse_decided, ownership_transfer_requested, ownership_transfer_decided, circle_join_requested, circle_join_resolved]
+          enum: [session_reminder, group_message, private_message, grade_posted, circle_invitation, queue_next_soon, queue_your_turn, student_joined_circle, circle_archived, session_started, session_ended, excuse_requested, excuse_decided, ownership_transfer_requested, ownership_transfer_decided, circle_join_requested, circle_join_resolved, circle_takeover_available, circle_reopened]
         title:
           type: string
           description: Generic, lock-screen-safe display title.
@@ -4097,7 +4143,7 @@ components:
       properties:
         type:
           type: string
-          enum: [session_reminder, group_message, private_message, grade_posted, circle_invitation, queue_next_soon, queue_your_turn, student_joined_circle, circle_archived, session_started, session_ended, excuse_requested, excuse_decided, ownership_transfer_requested, ownership_transfer_decided, circle_join_requested, circle_join_resolved]
+          enum: [session_reminder, group_message, private_message, grade_posted, circle_invitation, queue_next_soon, queue_your_turn, student_joined_circle, circle_archived, session_started, session_ended, excuse_requested, excuse_decided, ownership_transfer_requested, ownership_transfer_decided, circle_join_requested, circle_join_resolved, circle_takeover_available, circle_reopened]
         enabled:
           type: boolean
         configurable:
@@ -4135,7 +4181,7 @@ components:
             properties:
               type:
                 type: string
-                enum: [session_reminder, group_message, private_message, grade_posted, circle_invitation, queue_next_soon, queue_your_turn, student_joined_circle, circle_archived, session_started, session_ended, excuse_requested, excuse_decided, ownership_transfer_requested, ownership_transfer_decided, circle_join_requested, circle_join_resolved]
+                enum: [session_reminder, group_message, private_message, grade_posted, circle_invitation, queue_next_soon, queue_your_turn, student_joined_circle, circle_archived, session_started, session_ended, excuse_requested, excuse_decided, ownership_transfer_requested, ownership_transfer_decided, circle_join_requested, circle_join_resolved, circle_takeover_available, circle_reopened]
               enabled:
                 type: boolean
         quiet_hours:
@@ -4546,6 +4592,12 @@ components:
               type: string
             is_archived:
               type: boolean
+            can_take_over:
+              type: boolean
+              description: |
+                True when the caller may take this archived circle over: they are its current teacher or
+                supervisor and its owner's account is erased (F-001 T149). False otherwise, and on every
+                response other than reading one circle.
             grading_policy:
               type: string
               enum: [required, optional]

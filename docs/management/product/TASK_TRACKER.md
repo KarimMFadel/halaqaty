@@ -38,8 +38,8 @@ Rules:
 | T138 | Update FEATURES, register, JOURNEY, ADR-024/027 | Blocked: needs T137 | none | Release closeout batch |
 | T139 | Give Karim RC-001–RC-005 | Blocked: needs T137, then Karim | none | Release closeout batch |
 | T140 | Wire owner and staff closure | Blocked: T137, F-008 in target env, Karim's approval | none | Karim's explicit approval |
-| T148 | Export erased and pending list off the server | In progress (not built yet) | main session | Its next F-001 PR |
-| T149 | Archive circles of an erased owner; take over and reopen | In progress (not built yet; Karim's takeover rule recorded on the branch) | main session | Spec change, then its next F-001 PR |
+| T148 | Export erased and pending list off the server | Waiting to merge (built 2026-12-23) | main session | PR `HLQ-001: erasure export and circles of an erased owner` |
+| T149 | Archive circles of an erased owner; take over and reopen | Waiting to merge (built 2026-12-23, ADR-041) | main session | PR `HLQ-001: erasure export and circles of an erased owner` |
 | T153 | Web deletion page | Deferred: `web/account-deletion/README.md`, before store submission | none | Picked up with T154 before store submission |
 | T154 | Email after erasure | Deferred with T153; needs an ADR | none | Same as T153 |
 | T155 | Privacy policy | Blocked: Karim's legal review and the app email | none (draft notes on main) | Karim gives the contact and reviews |

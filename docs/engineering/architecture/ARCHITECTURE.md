@@ -1086,6 +1086,15 @@ rows and clears them as the decider. Notices `circle_join_requested` (to staff,
 configurable) and `circle_join_resolved` (to the requester, always on) point at
 the circle.
 
+[ADR-041](adr/ADR-041-erased-list-export-and-circle-takeover.md) adds no table
+or column. The erasure worker writes the pending and recently erased list off
+the server when it changed; restore step 4 re-applies it with
+`api reapply-erased-list` and archives circles still owned by a listed person.
+A current teacher or supervisor of such a circle may take it over once its owner
+is erased (`POST /circles/{circleId}/takeover`). Always-on notices
+`circle_takeover_available` (to that circle's staff) and `circle_reopened` (to
+its members) point at the circle.
+
 #### `users`
 | Column | Type | Constraints | Description |
 |--------|------|-------------|-------------|
@@ -1589,7 +1598,7 @@ token remains valid.
 | GET | `/circles/discover` | ✅ | Discover public circles |
 | POST | `/circles/{id}/join` | ✅ | Join a public circle |
 | GET/POST | `/circles/{id}/invitations` | ✅ | List or send named invitations |
-| DELETE | `/circles/{id}/invitations/{invitationId}` | ✅ | Withdraw a pending invitation |
+| DELETE | `/circles/{id}/invitations/{invitationId}` | ✅ | Revoke a pending invitation |
 | POST/DELETE | `/circles/{id}/ownership-transfer` | ✅ | Owner asks a teacher or supervisor to take the circle, or cancels the pending request |
 | GET | `/users/me/ownership-transfers` | ✅ | Requests waiting for my answer |
 | POST | `/ownership-transfers/{transferId}/accept` or `/refuse` | ✅ | The named recipient answers |

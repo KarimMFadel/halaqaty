@@ -145,6 +145,20 @@ class FakeRoomApi extends SessionApiClient {
         response: Response(requestOptions: options, statusCode: 409));
   }
 
+  /// Starts are answered as joins.
+  int starts = 0;
+
+  @override
+  Future<SessionConnection> start({
+    required String token,
+    required String sessionId,
+    required String liveSessionId,
+  }) {
+    starts++;
+    return join(
+        token: token, sessionId: sessionId, liveSessionId: liveSessionId);
+  }
+
   @override
   Future<SessionConnection> join({
     required String token,

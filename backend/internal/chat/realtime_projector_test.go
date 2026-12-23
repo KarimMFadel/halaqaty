@@ -721,3 +721,33 @@ func TestRealtimeProjector_BlockerGetsNoLiveGroupEventsFromBlockedPerson(t *test
 		t.Fatalf("typing must still reach other members: %t, %v", blocked, err)
 	}
 }
+
+// The session check is the only thing that ties an open connection to a device
+// that is still signed in, so it must refuse whatever it cannot confirm.
+func TestRealtimeProjector_SessionCheckFailsClosed(t *testing.T) {
+	owner := realtime.ConnectionIdentity{UserID: "user-1", SessionID: "session-1"}
+	onlyOwner := func(_ context.Context, sessionID, userID string) (bool, error) {
+		return sessionID == owner.SessionID && userID == owner.UserID, nil
+	}
+	allowAll := func(context.Context, string, string) (bool, error) { return true, nil }
+	tests := []struct {
+		name       string
+		validator  SessionValidator
+		connection realtime.ConnectionIdentity
+		want       bool
+	}{
+		{"own session", onlyOwner, owner, true},
+		{"another user's session", onlyOwner, realtime.ConnectionIdentity{UserID: "user-2", SessionID: owner.SessionID}, false},
+		{"no session", allowAll, realtime.ConnectionIdentity{UserID: owner.UserID}, false},
+		{"no validator", nil, owner, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			projector := NewRealtimeProjector(fakeMembershipReader{}, nil, tt.validator)
+			got, err := projector.authorizeSession(context.Background(), tt.connection)
+			if err != nil || got != tt.want {
+				t.Fatalf("authorizeSession = %v, %v; want %v", got, err, tt.want)
+			}
+		})
+	}
+}

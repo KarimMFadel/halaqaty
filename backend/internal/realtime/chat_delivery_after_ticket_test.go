@@ -3,6 +3,7 @@ package realtime_test
 import (
 	"context"
 	"errors"
+	"maps"
 	"net/http/httptest"
 	"strings"
 	"sync/atomic"
@@ -20,8 +21,8 @@ import (
 // liveAccess is what the delivery checks read. Everyone starts with full
 // access; each test takes one part of it away while the connection stays open.
 type liveAccess struct {
-	circleID                                              string
-	revoked, removed, archived, blocked, relationshipGone atomic.Bool
+	circleID                                                        string
+	revoked, removed, rejoined, archived, blocked, relationshipGone atomic.Bool
 }
 
 func (a *liveAccess) ListCircleIDs(context.Context, string) ([]string, error) {
@@ -34,6 +35,9 @@ func (a *liveAccess) FindCircleByID(context.Context, string) (rbac.Circle, error
 	return rbac.Circle{ID: a.circleID, IsArchived: a.archived.Load()}, nil
 }
 func (a *liveAccess) MembershipStartedAt(context.Context, string, string) (time.Time, error) {
+	if a.rejoined.Load() {
+		return time.Now().Add(time.Hour), nil
+	}
 	return time.Time{}, nil
 }
 
@@ -48,22 +52,37 @@ func TestChatDelivery_ContinuesAfterTheHandshakeTicketExpires(t *testing.T) {
 
 	revoke := func(a *liveAccess) { a.revoked.Store(true) }
 	remove := func(a *liveAccess) { a.removed.Store(true) }
+	rejoin := func(a *liveAccess) { a.rejoined.Store(true) }
 	archive := func(a *liveAccess) { a.archived.Store(true) }
 	block := func(a *liveAccess) { a.blocked.Store(true) }
 	endRelationship := func(a *liveAccess) { a.relationshipGone.Store(true) }
 	circleStops := map[string]func(*liveAccess){"session revoked": revoke, "member removed": remove, "circle archived": archive, "sender blocked": block}
+	messageStops := maps.Clone(circleStops)
+	messageStops["joined after the message"] = rejoin
 	directStops := map[string]func(*liveAccess){"session revoked": revoke, "relationship gone": endRelationship}
+
+	deletedAt := time.Now()
+	deletedDirect := directMessage
+	deletedDirect.DeletedAt = &deletedAt
+	ownDirect := directMessage
+	ownDirect.SenderID, ownDirect.DMRecipientID = recipient, &sender
 
 	tests := map[string]struct {
 		want    string
 		stops   map[string]func(*liveAccess)
 		deliver func(*chat.RealtimeProjector, realtime.ConnectionIdentity) error
 	}{
-		"circle message": {want: realtime.EventChatMessage, stops: circleStops, deliver: func(p *chat.RealtimeProjector, _ realtime.ConnectionIdentity) error {
+		"circle message": {want: realtime.EventChatMessage, stops: messageStops, deliver: func(p *chat.RealtimeProjector, _ realtime.ConnectionIdentity) error {
 			return p.ProjectMessage(context.Background(), chat.OutboxEvent{EventID: uuid.New(), EventType: realtime.EventChatMessage}, circleMessage)
 		}},
 		"direct message": {want: realtime.EventChatMessage, stops: directStops, deliver: func(p *chat.RealtimeProjector, _ realtime.ConnectionIdentity) error {
 			return p.ProjectMessage(context.Background(), chat.OutboxEvent{EventID: uuid.New(), EventType: realtime.EventChatMessage}, directMessage)
+		}},
+		"direct message deleted": {want: realtime.EventChatMessageDeleted, stops: directStops, deliver: func(p *chat.RealtimeProjector, _ realtime.ConnectionIdentity) error {
+			return p.ProjectMessage(context.Background(), chat.OutboxEvent{EventID: uuid.New(), EventType: realtime.EventChatMessageDeleted}, deletedDirect)
+		}},
+		"direct message read": {want: realtime.EventChatMessageRead, stops: directStops, deliver: func(p *chat.RealtimeProjector, _ realtime.ConnectionIdentity) error {
+			return p.ProjectMessage(context.Background(), chat.OutboxEvent{EventID: uuid.New(), EventType: realtime.EventChatMessageRead, RecipientID: &sender}, ownDirect)
 		}},
 		"circle typing": {want: realtime.EventChatTyping, stops: circleStops, deliver: func(p *chat.RealtimeProjector, from realtime.ConnectionIdentity) error {
 			return chat.NewTypingCommandHandler(p)(context.Background(), realtime.ChatCommand{Connection: from, RequestID: uuid.NewString(),
@@ -112,6 +131,9 @@ func connectRecipient(t *testing.T, access *liveAccess, recipient uuid.UUID) (*c
 	})
 	projector.SetDMEligibilityChecker(func(context.Context, uuid.UUID, uuid.UUID) (bool, error) {
 		return !access.relationshipGone.Load(), nil
+	})
+	projector.SetReadReceiptLoader(func(_ context.Context, _, reader uuid.UUID) (chat.MessageRead, error) {
+		return chat.MessageRead{UserID: &reader, ReadAt: time.Now()}, nil
 	})
 	projector.SetBlockChecker(func(context.Context, uuid.UUID, uuid.UUID) (bool, error) { return access.blocked.Load(), nil })
 

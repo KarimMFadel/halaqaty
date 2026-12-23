@@ -290,8 +290,8 @@ class CalendarController extends StateNotifier<CalendarState> {
   }
 }
 
-/// The server stores this until a person chooses a zone. The app never offers
-/// it as a choice, so it always means that none was chosen.
+/// The server stores this until a person chooses a zone, and the zone menu
+/// does not offer it, so it means that none was chosen.
 const _unchosenZone = 'UTC';
 
 /// The IANA zone that shows times to the signed-in user: the one they chose,

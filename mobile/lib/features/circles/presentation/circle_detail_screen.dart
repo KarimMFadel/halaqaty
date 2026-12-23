@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:halaqaty_mobile/core/design/halaqaty_components.dart';
 import 'package:halaqaty_mobile/features/attendance/presentation/circle_excuses_screen.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
+import 'package:halaqaty_mobile/features/scheduling/application/calendar_controller.dart';
 import 'package:halaqaty_mobile/features/chat/presentation/group_chat_screen.dart';
 import 'package:halaqaty_mobile/features/circles/application/circle_detail_controller.dart';
 import 'package:halaqaty_mobile/features/circles/application/circle_leave_controller.dart';
@@ -519,11 +520,10 @@ class CircleDetailScreen extends ConsumerWidget {
                 // Material mirrors this direction-aware icon once for RTL.
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () {
-                  // The viewer's stored timezone seeds the schedule form's
+                  // The viewer's timezone seeds the schedule form's
                   // planning-zone default (FR-006); read lazily on tap so
                   // the auth stack is only needed when the entry is used.
-                  final viewerTimezone =
-                      ref.read(authControllerProvider).user?.timezone ?? 'UTC';
+                  final viewerTimezone = ref.read(viewerTimeZoneProvider);
                   Navigator.of(context).push(
                     MaterialPageRoute(
                       builder: (_) => ScheduleEditorScreen(
@@ -548,9 +548,7 @@ class CircleDetailScreen extends ConsumerWidget {
                       rtl ? 'إنشاء جلسة لمرة واحدة' : 'Plan one-off session'),
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () {
-                    final viewerTimezone =
-                        ref.read(authControllerProvider).user?.timezone ??
-                            'UTC';
+                    final viewerTimezone = ref.read(viewerTimeZoneProvider);
                     Navigator.of(context).push(
                       MaterialPageRoute<void>(
                         builder: (_) => OneOffScreen(

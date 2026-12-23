@@ -2,7 +2,7 @@
     <!-- Requested only when a person opens their microphone. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <application
-        android:label="halaqaty_mobile"
+        android:label="@string/app_name"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity

@@ -403,6 +403,10 @@ const Map<String, String> realtimePingMessage = {
   SessionJsonKeys.type: SessionRealtimeTypes.ping
 };
 
+/// How often a live connection proves it still works. A network that vanishes
+/// sends no close, so a missing answer within this time closes the connection.
+const realtimeLivenessInterval = Duration(seconds: 10);
+
 /// Realtime transport boundary for the session room. The stream never errors:
 /// transport failures close the stream; reconnection is owned by US3 (T039+).
 abstract interface class RealtimeSessionClient {
@@ -422,10 +426,13 @@ abstract interface class RealtimeSessionClient {
 
 class WebSocketRealtimeSessionClient implements RealtimeSessionClient {
   WebSocketRealtimeSessionClient(this._dio,
-      {Duration heartbeatInterval = const Duration(seconds: 30)})
-      : _heartbeatInterval = heartbeatInterval;
+      {Duration heartbeatInterval = const Duration(seconds: 30),
+      Duration livenessInterval = realtimeLivenessInterval})
+      : _heartbeatInterval = heartbeatInterval,
+        _livenessInterval = livenessInterval;
   final Dio _dio;
   final Duration _heartbeatInterval;
+  final Duration _livenessInterval;
   WebSocket? _socket;
   StreamController<RealtimeSessionEvent>? _events;
   Timer? _heartbeat;
@@ -448,7 +455,8 @@ class WebSocketRealtimeSessionClient implements RealtimeSessionClient {
       final ticket = await _fetchTicket(token, backendSessionId);
       final url = realtimeWebSocketUrl(_dio.options.baseUrl)
           .replace(queryParameters: {'token': ticket});
-      final socket = await WebSocket.connect(url.toString());
+      final socket = await WebSocket.connect(url.toString())
+        ..pingInterval = _livenessInterval;
       _socket = socket;
       final queueDecoder = QueueRealtimeEventDecoder(liveSessionId);
       socket.listen((data) {

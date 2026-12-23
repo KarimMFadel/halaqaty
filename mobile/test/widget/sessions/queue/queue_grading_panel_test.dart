@@ -123,6 +123,30 @@ void main() {
     expect(find.byKey(const Key('recitedRangeEdit')), findsNothing);
   });
 
+  for (final (status, button) in [
+    ('reciting', 'Save grade'),
+    ('completed', 'Save correction'),
+  ]) {
+    testWidgets('$button closes the keyboard', (tester) async {
+      await tester.pumpWidget(_panel(
+        direction: TextDirection.ltr,
+        entryStatus: status,
+        gradingRequired: false,
+        onComplete: (_, __) {},
+        onCorrect: (_, __, ___) {},
+      ));
+      await tester.enterText(find.byType(TextField), 'A note');
+      await tester.pump();
+      expect(tester.testTextInput.isVisible, isTrue);
+
+      await tester.ensureVisible(find.text(button));
+      await tester.tap(find.text(button));
+      await tester.pump();
+
+      expect(tester.testTextInput.isVisible, isFalse);
+    });
+  }
+
   testWidgets('correction allows a note without a grade', (tester) async {
     final corrections = <String>[];
     await tester.pumpWidget(_panel(

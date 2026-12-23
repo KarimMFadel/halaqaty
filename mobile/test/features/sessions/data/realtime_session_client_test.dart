@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -100,6 +101,71 @@ void main() {
     expect(event, isA<SessionSnapshotEvent>());
     expect(frames.first, realtimeSubscribeMessage('session.live-1'));
     expect(frames.any((frame) => frame['type'] == 'ping'), isTrue);
+  });
+
+  test('a network that vanishes without a close ends the stream', () async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    server.listen((request) async {
+      if (request.method == 'POST') {
+        request.response.headers.contentType = ContentType.json;
+        request.response.write(jsonEncode({'token': 'ticket'}));
+        await request.response.close();
+        return;
+      }
+      final socket = await WebSocketTransformer.upgrade(request);
+      socket.listen((_) => socket.add(jsonEncode({
+            'type': 'session.snapshot',
+            'timestamp': '2026-01-01T00:00:00Z',
+            'payload': {
+              'session': {
+                'id': 'live-1',
+                'status': 'active',
+                'is_locked': false
+              },
+              'participants': []
+            }
+          })));
+    });
+    // The network between the phone and the server: once lost, it carries
+    // nothing in either direction and closes nothing.
+    var isLost = false;
+    final network = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+    final open = <Socket>[];
+    network.listen((phone) async {
+      final far = await Socket.connect(server.address, server.port);
+      open.addAll([phone, far]);
+      for (final (from, to) in [(phone, far), (far, phone)]) {
+        from.listen((data) {
+          if (!isLost) to.add(data);
+        }, onError: (Object _) {}, onDone: isLost ? null : to.destroy);
+      }
+    });
+    final client = WebSocketRealtimeSessionClient(
+        Dio(BaseOptions(baseUrl: 'http://127.0.0.1:${network.port}/api/v1')),
+        livenessInterval: const Duration(milliseconds: 100));
+    addTearDown(() async {
+      for (final socket in open) {
+        socket.destroy();
+      }
+      await client.dispose();
+      await network.close();
+      await server.close(force: true);
+    });
+
+    final arrived = Completer<void>();
+    final ended = Completer<void>();
+    client
+        .sessionEvents('live-1', token: 'firebase', backendSessionId: 'session')
+        .listen((_) {
+      if (!arrived.isCompleted) arrived.complete();
+    }, onDone: ended.complete);
+    await arrived.future.timeout(const Duration(seconds: 3));
+
+    await Future<void>.delayed(const Duration(milliseconds: 400));
+    expect(ended.isCompleted, isFalse, reason: 'a working network stays open');
+
+    isLost = true;
+    await ended.future.timeout(const Duration(seconds: 3));
   });
 
   test('parses a session snapshot with participants', () {

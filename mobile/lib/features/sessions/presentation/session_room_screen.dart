@@ -402,18 +402,12 @@ class _RoomViews extends ConsumerWidget {
       children: [
         // Kept built while hidden, like the chat, so a grade being written
         // survives a look at People or Chat.
-        Offstage(
-          offstage: views.view != RoomView.turn,
-          child: TickerMode(enabled: views.view == RoomView.turn, child: turn),
-        ),
+        _KeptView(shown: views.view == RoomView.turn, child: turn),
         if (views.view == RoomView.people) RoomPeopleView(sessionId: sessionId),
         if (circleId != null && views.chatShown)
-          Offstage(
-            offstage: !showChat,
-            child: TickerMode(
-              enabled: showChat,
-              child: RoomChatView(sessionId: sessionId, circleId: circleId),
-            ),
+          _KeptView(
+            shown: showChat,
+            child: RoomChatView(sessionId: sessionId, circleId: circleId),
           ),
       ],
     );
@@ -421,6 +415,25 @@ class _RoomViews extends ConsumerWidget {
     return RoomChatLink(
         sessionId: sessionId, circleId: circleId, child: content);
   }
+}
+
+/// A room view that keeps its state while hidden. Hidden, it gives up the
+/// focus, so its text field cannot hold the keyboard open or bring it back
+/// when a dialog closes.
+class _KeptView extends StatelessWidget {
+  const _KeptView({required this.shown, required this.child});
+
+  final bool shown;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Offstage(
+        offstage: !shown,
+        child: TickerMode(
+          enabled: shown,
+          child: ExcludeFocus(excluding: !shown, child: child),
+        ),
+      );
 }
 
 /// The connection inside the room while it is not live: reconnecting, or

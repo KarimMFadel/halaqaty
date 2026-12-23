@@ -28,6 +28,7 @@ import '../../helpers/fake_session_media.dart';
 import '../../helpers/fake_session_room.dart' show outlastRealtimeRetries;
 import '../../helpers/floating_menu.dart';
 import '../../helpers/small_phone.dart';
+import '../../helpers/stub_auth_notifier.dart';
 import '../progress/progress_test_app.dart';
 import '../../helpers/fake_room_chat.dart';
 
@@ -63,6 +64,18 @@ void main() {
       expect(fixture.queue.state.queue?.roundNumber, 1);
     });
   }
+
+  testWidgets('confirming a round leaves the keyboard closed', (tester) async {
+    final fixture = await _pumpManagerRoom(tester);
+    addTearDown(fixture.queue.dispose);
+    await _writeInChatThenLeaveIt(tester);
+
+    await _manage(tester, 'Prepare round 2');
+    await tester.tap(find.text('Confirm'));
+    await tester.pumpAndSettle();
+
+    expect(tester.testTextInput.isVisible, isFalse);
+  });
 
   testWidgets('round menus speak their names, values, and state',
       (tester) async {
@@ -1333,7 +1346,8 @@ Future<_ManagerRoomFixture> _pumpManagerRoom(
           authControllerProvider.overrideWith((_) => ProgressTestAuth()),
           progressCredentialsProvider.overrideWithValue(
               () async => (token: 'token', sessionId: 'backend-session')),
-        ],
+        ] else
+          authControllerProvider.overrideWith((_) => StubAuthNotifier()),
       ],
       child: MaterialApp(
         theme: server == null ? null : halaqatyLightTheme(),
@@ -1687,5 +1701,16 @@ Future<void> _manage(WidgetTester tester, String item) async {
   await tester.tap(menu);
   await tester.pumpAndSettle();
   await tester.tap(find.text(item));
+  await tester.pumpAndSettle();
+}
+
+/// Leaves the chat view with its field still holding the focus.
+Future<void> _writeInChatThenLeaveIt(WidgetTester tester) async {
+  final chat = find.byKey(const Key('sessionRoomChat'));
+  await tester.tap(chat);
+  await tester.pumpAndSettle();
+  await tester.showKeyboard(find.byType(TextField));
+  expect(tester.testTextInput.isVisible, isTrue);
+  await tester.tap(chat);
   await tester.pumpAndSettle();
 }

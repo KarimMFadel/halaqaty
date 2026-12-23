@@ -2,6 +2,7 @@ package sessions
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -156,6 +157,13 @@ func TestDeletedAccountSessionErrorIsUnauthorized(t *testing.T) {
 	code, status := sessionHTTPError(ErrAccountDeleted)
 	if code != httpconst.ErrorCodeUnauthorized || status != http.StatusUnauthorized {
 		t.Fatalf("deleted account: code=%q status=%d", code, status)
+	}
+}
+
+func TestStartBeforePlannedTimeIsATooEarlyConflict(t *testing.T) {
+	code, status := sessionHTTPError(fmt.Errorf("start session: %w", ErrSessionTooEarly))
+	if code != httpconst.ErrorCodeSessionTooEarly || status != http.StatusConflict {
+		t.Fatalf("too early: code=%q status=%d", code, status)
 	}
 }
 

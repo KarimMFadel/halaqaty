@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:dio/dio.dart';
@@ -58,7 +59,15 @@ class CalendarState {
       );
 }
 
-enum CalendarFailure { network, permission, conflict, unknown }
+enum CalendarFailure {
+  network,
+  permission,
+  conflict,
+
+  /// The server refused a start before the session's start time.
+  tooEarly,
+  unknown,
+}
 
 typedef CalendarCredentials = ({String token, String sessionId});
 
@@ -116,21 +125,50 @@ class CalendarController extends StateNotifier<CalendarState> {
       );
 
   /// Whether staff may start recurring occurrence [item] from the calendar:
-  /// it is planned, not cancelled, and falls on today in the viewer's zone,
-  /// so a later session is never started by mistake.
+  /// it is planned, not cancelled, and its start minute has come but not its
+  /// end (Karim, 2026-12-23), so a session is never started early.
   bool canStartOccurrence(CalendarItem item) {
-    if (item.scheduleId == null || item.originalLocalDate == null) {
-      return false;
+    if (!_mayStart(item)) return false;
+    final now = _now();
+    return !now.isBefore(item.startsAt) && now.isBefore(item.endsAt);
+  }
+
+  static bool _mayStart(CalendarItem item) =>
+      item.scheduleId != null &&
+      item.originalLocalDate != null &&
+      item.state == 'scheduled' &&
+      (item.viewerRole == 'teacher' || item.viewerRole == 'supervisor');
+
+  Timer? _startWindowTimer;
+
+  /// Shows or hides Start when the next start or end minute of a listed
+  /// occurrence comes, without a refresh. It wakes at least once a minute, so
+  /// a changed device clock is noticed.
+  void _watchStartWindows() {
+    _startWindowTimer?.cancel();
+    final now = _now();
+    DateTime? next;
+    for (final item in state.items.where(_mayStart)) {
+      for (final edge in [item.startsAt, item.endsAt]) {
+        if (edge.isAfter(now) && (next == null || edge.isBefore(next))) {
+          next = edge;
+        }
+      }
     }
-    if (item.state != 'scheduled') return false;
-    if (item.viewerRole != 'teacher' && item.viewerRole != 'supervisor') {
-      return false;
-    }
-    final start = calendarTimeInZone(item.startsAt, timezone);
-    final now = today;
-    return start.year == now.year &&
-        start.month == now.month &&
-        start.day == now.day;
+    if (next == null) return;
+    final wait = next.difference(now);
+    const most = Duration(minutes: 1);
+    _startWindowTimer = Timer(wait < most ? wait : most, () {
+      if (!mounted) return;
+      if (!_now().isBefore(next!)) state = state.copyWith();
+      _watchStartWindows();
+    });
+  }
+
+  @override
+  void dispose() {
+    _startWindowTimer?.cancel();
+    super.dispose();
   }
 
   /// Starts recurring occurrence [item] and returns its live session ID, or
@@ -157,11 +195,13 @@ class CalendarController extends StateNotifier<CalendarState> {
       if (error is DioException && error.response?.statusCode == 401) {
         await _logout();
       }
-      final failure = error is DioException &&
-              (error.response?.statusCode == 404 ||
-                  error.response?.statusCode == 409)
-          ? CalendarFailure.conflict
-          : _failure(error);
+      final status = error is DioException ? error.response?.statusCode : null;
+      final failure = status == 409 &&
+              _errorCode(error as DioException) == 'ERR_SESSION_TOO_EARLY'
+          ? CalendarFailure.tooEarly
+          : status == 404 || status == 409
+              ? CalendarFailure.conflict
+              : _failure(error);
       return (sessionId: null, failure: failure);
     } finally {
       if (mounted) state = state.copyWith(clearStartingKey: true);
@@ -207,6 +247,7 @@ class CalendarController extends StateNotifier<CalendarState> {
         warnings: result.warnings,
         clearError: true,
       );
+      _watchStartWindows();
     } catch (error) {
       if (error is DioException && error.response?.statusCode == 401) {
         await _logout();
@@ -216,6 +257,12 @@ class CalendarController extends StateNotifier<CalendarState> {
         error: _failure(error),
       );
     }
+  }
+
+  static Object? _errorCode(DioException error) {
+    final body = error.response?.data;
+    final envelope = body is Map ? body['error'] : null;
+    return envelope is Map ? envelope['code'] : null;
   }
 
   CalendarFailure _failure(Object error) {

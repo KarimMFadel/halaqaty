@@ -153,6 +153,42 @@ func TestSessionRepository_StartSessionWithConnection_ScheduledActivatesAndAdmit
 	}
 }
 
+// A planned session starts from its planned minute, never before (Karim,
+// 2026-12-23). An ad-hoc session has no planned time and starts at once.
+func TestSessionRepository_StartSessionWithConnection_PlannedSessionWaitsForItsStartTime(t *testing.T) {
+	repo := newSessionRepository(t)
+	ctx := context.Background()
+	teacher := seedRepoUser(t, repo, "swc-too-early")
+	circle := seedRepoCircle(t, repo, teacher)
+	created, err := repo.CreateAdHocSession(ctx, circle, teacher)
+	if err != nil {
+		t.Fatalf("create session: %v", err)
+	}
+	startsAt := time.Date(2030, 1, 6, 18, 0, 0, 0, time.UTC)
+	if _, err := repo.pool.Exec(ctx, `UPDATE sessions SET scheduled_at = $2 WHERE id = $1::uuid`, created.ID, startsAt); err != nil {
+		t.Fatalf("plan session: %v", err)
+	}
+
+	repo.SetClock(func() time.Time { return startsAt.Add(-time.Second) })
+	cbs := &connectionCallbacks{}
+	_, _, err = repo.StartSessionWithConnection(ctx, created.ID, teacher, "room-too-early", MediaGrants{}, cbs.ensure, cbs.issue)
+	if !errors.Is(err, ErrSessionTooEarly) {
+		t.Fatalf("start one second early = %v, want ErrSessionTooEarly", err)
+	}
+	if len(cbs.ensured) != 0 || len(cbs.issuedRooms) != 0 {
+		t.Fatalf("an early start must not reach the provider: ensured=%v issued=%v", cbs.ensured, cbs.issuedRooms)
+	}
+	if got, err := repo.GetSession(ctx, created.ID); err != nil || got.Status != SessionStatusScheduled {
+		t.Fatalf("session after early start = %+v, %v; want still scheduled", got, err)
+	}
+
+	repo.SetClock(func() time.Time { return startsAt })
+	started, _, err := repo.StartSessionWithConnection(ctx, created.ID, teacher, "room-on-time", MediaGrants{}, cbs.ensure, cbs.issue)
+	if err != nil || started.Status != SessionStatusActive {
+		t.Fatalf("start at the planned minute = %+v, %v; want active", started, err)
+	}
+}
+
 func TestSessionRepository_StartSessionWithConnection_MissingSession_ReturnsNotFound(t *testing.T) {
 	repo := newSessionRepository(t)
 	teacher := seedRepoUser(t, repo, "swc-missing")

@@ -51,6 +51,30 @@ void main() {
   });
 
   group('CalendarController', () {
+    test('Start is allowed from the start minute until the end', () {
+      var clock = DateTime.utc(2026, 10, 6, 14, 59, 59);
+      final controller = CalendarController(
+        CalendarApiClient(Dio()),
+        () async => (token: 'token', sessionId: 'session'),
+        timezone: 'Africa/Cairo',
+        now: () => clock,
+      );
+      addTearDown(controller.dispose);
+      final item = CalendarItem.fromJson({
+        ..._itemJson(),
+        'schedule_id': 'sched-1',
+        'original_local_date': '2026-10-06',
+        'viewer_role': 'teacher',
+      });
+      expect(controller.canStartOccurrence(item), isFalse);
+      clock = DateTime.utc(2026, 10, 6, 15);
+      expect(controller.canStartOccurrence(item), isTrue);
+      clock = item.endsAt.subtract(const Duration(seconds: 1));
+      expect(controller.canStartOccurrence(item), isTrue);
+      clock = item.endsAt;
+      expect(controller.canStartOccurrence(item), isFalse);
+    });
+
     test('a retried occurrence start reuses its key until it succeeds',
         () async {
       final keys = <String>[];
@@ -74,7 +98,7 @@ void main() {
         CalendarApiClient(dio),
         () async => (token: 'token', sessionId: 'session'),
         timezone: 'Africa/Cairo',
-        now: () => DateTime.utc(2026, 10, 6, 10),
+        now: () => DateTime.utc(2026, 10, 6, 15),
       );
       final item = CalendarItem.fromJson({
         ..._itemJson(),

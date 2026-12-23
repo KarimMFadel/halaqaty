@@ -157,6 +157,12 @@ class RoomStatePage extends StatelessWidget {
           SessionUiLabels.microphoneIsOff(rtl),
           <Widget>[],
         ),
+      SessionRoomStatus.error when state.isTooEarly => (
+          Icons.schedule,
+          SessionUiLabels.tooEarlyTitle(rtl),
+          SessionUiLabels.tooEarlyDetail(rtl),
+          <Widget>[_leaveButton(rtl)],
+        ),
       SessionRoomStatus.error when state.isRemoved => (
           Icons.person_off_outlined,
           SessionUiLabels.removedTitle(rtl),

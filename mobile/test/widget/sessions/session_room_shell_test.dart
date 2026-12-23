@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -35,7 +36,8 @@ void main() {
   Future<void> enter(WidgetTester tester,
       {TextDirection direction = TextDirection.ltr,
       double textScale = 1,
-      bool join = true}) async {
+      bool join = true,
+      bool canStart = false}) async {
     final navigator = GlobalKey<NavigatorState>();
     await tester.pumpWidget(ProviderScope(
       overrides: [
@@ -58,8 +60,10 @@ void main() {
       ),
     ));
     unawaited(navigator.currentState!.push(MaterialPageRoute<void>(
-        builder: (_) => const SessionRoomScreen(
-            sessionId: roomSessionId, circleName: 'Fajr circle'))));
+        builder: (_) => SessionRoomScreen(
+            sessionId: roomSessionId,
+            circleName: 'Fajr circle',
+            canStart: canStart))));
     await tester.pumpAndSettle();
     if (!join) return;
     await tester.tap(find.byKey(const Key('sessionRoomPrimaryAction')));
@@ -130,6 +134,47 @@ void main() {
 
     expect(find.text('Live · 3 present'), findsOneWidget);
   });
+
+  for (final (direction, heading) in [
+    (TextDirection.ltr, 'This session has not reached its start time yet'),
+    (TextDirection.rtl, 'لم يحن موعد هذه الجلسة بعد'),
+  ]) {
+    testWidgets(
+        'a start before the planned time says so, without Retry '
+        '(${direction.name})', (tester) async {
+      final request = RequestOptions(path: '/sessions/$roomSessionId/start');
+      api.joinError = DioException.badResponse(
+          statusCode: 409,
+          requestOptions: request,
+          response: Response(requestOptions: request, statusCode: 409, data: {
+            'error': {
+              'code': 'ERR_SESSION_TOO_EARLY',
+              'message': 'ERR_SESSION_TOO_EARLY'
+            }
+          }));
+      await enter(tester, direction: direction, canStart: true);
+
+      expect(api.starts, 1);
+      expect(find.text(heading), findsOneWidget);
+      expect(find.byKey(const Key('sessionRoomRetry')), findsNothing);
+      expect(tester.takeException(), isNull);
+
+      // Once the time comes, a new start leaves the too-early page behind.
+      final container =
+          ProviderScope.containerOf(tester.element(find.text(heading)));
+      api.joinError = null;
+      await container
+          .read(sessionRoomControllerProvider(roomSessionId).notifier)
+          .start(roomSessionId);
+      await tester.pumpAndSettle();
+      expect(
+          container
+              .read(sessionRoomControllerProvider(roomSessionId))
+              .isTooEarly,
+          isFalse);
+      expect(find.text(heading), findsNothing);
+    });
+  }
 
   testWidgets('a removed person is told so and leaves without a question',
       (tester) async {

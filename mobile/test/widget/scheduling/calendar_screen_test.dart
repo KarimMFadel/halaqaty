@@ -454,7 +454,7 @@ void main() {
   }
 
   group('starting a recurring occurrence (T073)', () {
-    // The test clock is 1 October in Cairo.
+    // The test clock is the occurrence's start minute, 1 October in Cairo.
     Map<String, dynamic> today(
             {String role = 'teacher', String state = 'scheduled'}) =>
         {
@@ -470,6 +470,7 @@ void main() {
     Dio startDio(
       List<RequestOptions> starts, {
       int status = 200,
+      String code = 'ERR_CONFLICT',
     }) =>
         _calendarDio(const [], onRequest: (options, handler) {
           if (options.method == 'POST') {
@@ -478,8 +479,12 @@ void main() {
               handler.reject(DioException.badResponse(
                   statusCode: status,
                   requestOptions: options,
-                  response:
-                      Response(requestOptions: options, statusCode: status)));
+                  response: Response<Json>(
+                      requestOptions: options,
+                      statusCode: status,
+                      data: {
+                        'error': {'code': code, 'message': code}
+                      })));
               return;
             }
             handler.resolve(
@@ -500,7 +505,7 @@ void main() {
         testWidgets('a $role sees Start on today\'s occurrence, rtl: $rtl',
             (tester) async {
           await tester.pumpWidget(
-              _buildScreen(_calendarDio([today(role: role)]), rtl: rtl));
+              _buildAtStart(_calendarDio([today(role: role)]), rtl: rtl));
           await tester.pumpAndSettle();
           expect(
               find.descendant(
@@ -521,7 +526,7 @@ void main() {
       ('a one-off session', _oneOff()),
     ]) {
       testWidgets('$name has no Start', (tester) async {
-        await tester.pumpWidget(_buildScreen(_calendarDio([item])));
+        await tester.pumpWidget(_buildAtStart(_calendarDio([item])));
         await tester.pumpAndSettle();
         expect(find.byKey(const Key('calendarItems')), findsOneWidget);
         expect(find.text('Start session'), findsNothing);
@@ -531,7 +536,7 @@ void main() {
     testWidgets('Start sends the occurrence start and enters its room',
         (tester) async {
       final starts = <RequestOptions>[];
-      await tester.pumpWidget(_buildScreen(startDio(starts)));
+      await tester.pumpWidget(_buildAtStart(startDio(starts)));
       await tester.pumpAndSettle();
 
       await tester.tap(start);
@@ -555,7 +560,7 @@ void main() {
           (tester) async {
         final starts = <RequestOptions>[];
         await tester
-            .pumpWidget(_buildScreen(startDio(starts, status: 409), rtl: rtl));
+            .pumpWidget(_buildAtStart(startDio(starts, status: 409), rtl: rtl));
         await tester.pumpAndSettle();
 
         await tester.tap(start);
@@ -574,7 +579,7 @@ void main() {
     testWidgets('Start does not open a second room', (tester) async {
       final starts = <RequestOptions>[];
       await tester
-          .pumpWidget(_buildScreen(startDio(starts), isInLiveRoom: true));
+          .pumpWidget(_buildAtStart(startDio(starts), isInLiveRoom: true));
       await tester.pumpAndSettle();
       await tester.tap(start);
       await tester.pumpAndSettle();
@@ -582,6 +587,126 @@ void main() {
       expect(find.byType(SessionRoomScreen), findsNothing);
       expect(find.byKey(const Key('calendarAlreadyInRoom')), findsOneWidget);
     });
+  });
+
+  group('Start shows from the start minute (Karim, 2026-12-23)', () {
+    // 15:00 to 16:00 UTC, 18:00 to 19:00 in Cairo.
+    final item = {
+      ..._item(
+          key: 'sched-1:2026-10-01',
+          role: 'teacher',
+          startsAt: '2026-10-01T15:00:00Z'),
+      'original_local_date': '2026-10-01',
+    };
+    final start = find.byKey(const Key('calendarStart-sched-1:2026-10-01'));
+
+    for (final rtl in [false, true]) {
+      testWidgets('Start appears by itself at the start minute, rtl: $rtl',
+          (tester) async {
+        var clock = DateTime.utc(2026, 10, 1, 14, 59, 30);
+        var loads = 0;
+        await tester.pumpWidget(_buildScreen(
+            _calendarDio([item], onRequest: (options, handler) {
+              loads++;
+              handler.resolve(Response<Json>(
+                  requestOptions: options,
+                  statusCode: 200,
+                  data: {
+                    'items': [item],
+                    'warnings': {'warnings': <Json>[]},
+                  }));
+            }),
+            rtl: rtl,
+            now: () => clock));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('calendarItem-sched-1:2026-10-01')),
+            findsOneWidget);
+        expect(start, findsNothing);
+
+        clock = DateTime.utc(2026, 10, 1, 14, 59, 59);
+        await tester.pump(const Duration(seconds: 29));
+        expect(start, findsNothing);
+
+        clock = DateTime.utc(2026, 10, 1, 15);
+        await tester.pump(const Duration(seconds: 1));
+        expect(
+            find.descendant(
+                of: start,
+                matching: find.text(rtl ? 'بدء الجلسة' : 'Start session')),
+            findsOneWidget);
+        expect(loads, 1, reason: 'no refresh is needed');
+      });
+    }
+
+    testWidgets('Start shows until the end and goes away after it',
+        (tester) async {
+      var clock = DateTime.utc(2026, 10, 1, 15, 59, 59);
+      await tester
+          .pumpWidget(_buildScreen(_calendarDio([item]), now: () => clock));
+      await tester.pumpAndSettle();
+      expect(start, findsOneWidget);
+
+      clock = DateTime.utc(2026, 10, 1, 16);
+      await tester.pump(const Duration(seconds: 1));
+      expect(start, findsNothing);
+      expect(find.byKey(const Key('calendarItem-sched-1:2026-10-01')),
+          findsOneWidget);
+    });
+
+    testWidgets('a session that already ended shows no Start', (tester) async {
+      await tester.pumpWidget(_buildScreen(_calendarDio([item]),
+          now: () => DateTime.utc(2026, 10, 1, 17)));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('calendarItems')), findsOneWidget);
+      expect(start, findsNothing);
+    });
+
+    for (final rtl in [false, true]) {
+      testWidgets('a start the server finds too early says so, rtl: $rtl',
+          (tester) async {
+        final starts = <RequestOptions>[];
+        await tester.pumpWidget(_buildScreen(
+            _calendarDio(const [], onRequest: (options, handler) {
+              if (options.method == 'POST') {
+                starts.add(options);
+                handler.reject(DioException.badResponse(
+                    statusCode: 409,
+                    requestOptions: options,
+                    response: Response<Json>(
+                        requestOptions: options,
+                        statusCode: 409,
+                        data: {
+                          'error': {
+                            'code': 'ERR_SESSION_TOO_EARLY',
+                            'message': 'too early'
+                          }
+                        })));
+                return;
+              }
+              handler.resolve(Response<Json>(
+                  requestOptions: options,
+                  statusCode: 200,
+                  data: {
+                    'items': [item],
+                    'warnings': {'warnings': <Json>[]},
+                  }));
+            }),
+            rtl: rtl,
+            now: () => DateTime.utc(2026, 10, 1, 15)));
+        await tester.pumpAndSettle();
+
+        await tester.tap(start);
+        await tester.pumpAndSettle();
+
+        expect(starts, hasLength(1));
+        expect(find.byType(SessionRoomScreen), findsNothing);
+        expect(
+            find.text(rtl
+                ? 'لم يحن موعد هذه الجلسة بعد. ابدأها عند وقتها.'
+                : 'This session has not reached its start time yet. Start it when it is due.'),
+            findsOneWidget);
+      });
+    }
   });
 
   group('one-off session actions', () {
@@ -782,11 +907,23 @@ void main() {
   });
 }
 
+/// The calendar at an occurrence's start minute, 15:00 UTC on 1 October.
+Widget _buildAtStart(
+  Dio dio, {
+  bool rtl = false,
+  bool isInLiveRoom = false,
+}) =>
+    _buildScreen(dio,
+        rtl: rtl,
+        isInLiveRoom: isInLiveRoom,
+        now: () => DateTime.utc(2026, 10, 1, 15));
+
 Widget _buildScreen(
   Dio dio, {
   bool rtl = false,
   bool isInLiveRoom = false,
   double textScale = 1,
+  DateTime Function()? now,
 }) =>
     ProviderScope(
       overrides: [
@@ -811,7 +948,7 @@ Widget _buildScreen(
               ref.watch(calendarApiClientProvider),
               () async => (token: 'firebase-token', sessionId: 'session-1'),
               timezone: 'Africa/Cairo',
-              now: () => DateTime.utc(2026, 9, 30, 22, 30),
+              now: now ?? () => DateTime.utc(2026, 9, 30, 22, 30),
             )),
         oneOffControllerProvider
             .overrideWith((ref, circleId) => OneOffController(

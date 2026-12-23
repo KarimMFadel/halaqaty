@@ -97,6 +97,8 @@ func newExcuseAPIOn(t *testing.T, f *testsupport.ProgressFixture) *excuseAPI {
 		sessions: sessions.NewSessionRepository(f.Pool),
 	}
 	a.sessions.SetAttendanceLifecycle(a.attendance)
+	// The sessions here are planned in 2035; their start times have come.
+	a.sessions.SetClock(func() time.Time { return time.Date(2100, 1, 1, 0, 0, 0, 0, time.UTC) })
 	live, err := sessions.NewServiceWithRoomKey(a.sessions, a.media, rbac.NewRepository(f.Pool), []byte("excuse-test-room-key"))
 	if err != nil {
 		t.Fatal(err)

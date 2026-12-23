@@ -209,6 +209,11 @@ class SessionUiLabels {
   static String checkInternet(bool rtl) => rtl
       ? 'تحقق من الإنترنت ثم حاول مرة أخرى.'
       : 'Check your internet, then try again.';
+  static String tooEarlyTitle(bool rtl) => rtl
+      ? 'لم يحن موعد هذه الجلسة بعد'
+      : 'This session has not reached its start time yet';
+  static String tooEarlyDetail(bool rtl) =>
+      rtl ? 'ابدأها عند وقتها.' : 'Start it when it is due.';
   static String removedTitle(bool rtl) =>
       rtl ? 'تمت إزالتك من الجلسة' : 'You were removed from the session';
   static String removedDetail(bool rtl) => rtl

@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -297,6 +298,14 @@ func TestCalendarHandlerStartOccurrenceUsesF005Contract(t *testing.T) {
 		if strings.Contains(rec.Body.String(), "wss://media.example") || strings.Contains(rec.Body.String(), "opaque") {
 			t.Fatalf("media failure response leaked connection data: %s", rec.Body.String())
 		}
+	})
+	t.Run("start before the planned time is a distinct conflict", func(t *testing.T) {
+		d := &occurrenceStartCommandsStub{startFn: func(context.Context, StartOccurrenceCommand) (sessions.Session, sessions.MediaConnection, error) {
+			return sessions.Session{}, sessions.MediaConnection{}, fmt.Errorf("start session: %w", sessions.ErrSessionTooEarly)
+		}}
+		rec := httptest.NewRecorder()
+		newCalendarContractHandler(&plannedSessionCommandsStub{}, d, &calendarMonthCommandsStub{}).StartOccurrence(rec, calendarContractRequest(t, http.MethodPost, request.URL.Path, "", path, true))
+		calendarContractError(t, rec, http.StatusConflict, httpconst.ErrorCodeSessionTooEarly)
 	})
 	t.Run("missing authentication uses standard envelope", func(t *testing.T) {
 		rec := httptest.NewRecorder()

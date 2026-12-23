@@ -55,7 +55,8 @@ class SessionRoomState {
       this.speakRequest,
       this.askedToSpeakUserIds = const {},
       this.isDeparting = false,
-      this.isRemoved = false});
+      this.isRemoved = false,
+      this.isTooEarly = false});
   final SessionRoomStatus status;
   final SessionConnection? connection;
   final String? errorMessage;
@@ -89,6 +90,10 @@ class SessionRoomState {
   /// Whether a teacher removed this person from the session.
   final bool isRemoved;
 
+  /// Whether the server refused the start because the session's planned
+  /// start time has not come yet.
+  final bool isTooEarly;
+
   /// See [SessionRoomController.asksBeforeLeaving].
   bool get asksBeforeLeaving =>
       connection != null &&
@@ -121,7 +126,8 @@ class SessionRoomState {
           bool clearSpeakRequest = false,
           Set<String>? askedToSpeakUserIds,
           bool? isDeparting,
-          bool? isRemoved}) =>
+          bool? isRemoved,
+          bool? isTooEarly}) =>
       SessionRoomState(
         status: status ?? this.status,
         connection: connection ?? this.connection,
@@ -147,6 +153,7 @@ class SessionRoomState {
         askedToSpeakUserIds: askedToSpeakUserIds ?? this.askedToSpeakUserIds,
         isDeparting: isDeparting ?? this.isDeparting,
         isRemoved: isRemoved ?? this.isRemoved,
+        isTooEarly: isTooEarly ?? this.isTooEarly,
       );
 }
 
@@ -411,6 +418,7 @@ class SessionRoomController extends StateNotifier<SessionRoomState> {
         clearError: true,
         clearMicrophoneNotice: true,
         clearSpeakRequest: true,
+        isTooEarly: false,
         recovery: SessionRoomRecovery.none);
     try {
       // Retry and rejoin start with the microphone off, while the earlier
@@ -474,6 +482,14 @@ class SessionRoomController extends StateNotifier<SessionRoomState> {
       _listenRealtime(liveSessionId, credentials);
     } catch (error) {
       if (isAbandoned()) return;
+      if (_isTooEarly(error)) {
+        state = state.copyWith(
+            status: SessionRoomStatus.error,
+            errorMessage: error.toString(),
+            isTooEarly: true,
+            recovery: SessionRoomRecovery.terminal);
+        return;
+      }
       if (_isConflict(error) && await _hasEnded(liveSessionId)) {
         if (!isAbandoned()) await _showEnded();
         return;
@@ -671,6 +687,14 @@ class SessionRoomController extends StateNotifier<SessionRoomState> {
 
   static bool _isConflict(Object error) =>
       error is DioException && error.response?.statusCode == 409;
+
+  /// Whether the server refused a start before the planned start time.
+  static bool _isTooEarly(Object error) {
+    if (!_isConflict(error)) return false;
+    final body = (error as DioException).response?.data;
+    final envelope = body is Map ? body['error'] : null;
+    return envelope is Map && envelope['code'] == 'ERR_SESSION_TOO_EARLY';
+  }
 
   /// Whether the room this person was in has ended, for someone who was offline
   /// when that was announced. A conflict alone can also mean locked or full.

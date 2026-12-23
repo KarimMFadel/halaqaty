@@ -91,7 +91,7 @@ later, so what they added was not tried on a phone.
 | F-008 | Yes, checked with the test server only | In-app history. A push reached a phone from the test server | Delivery from the real server; reminders are F-006 T066 |
 | F-018 | Yes | Not applicable | Nothing |
 | F-019 | Yes | The screens above | Nothing |
-| F-020 | Yes, except the screen-lock change | The teacher's and student's room, in Arabic | Keeping the microphone open when the phone locks, and Karim's look at the pictures (T045) |
+| F-020 | Yes | The teacher's and student's room, in Arabic | A voice heard from a locked phone (tried on an emulator only), and Karim's look at the pictures (T045) |
 
 **Ready to release: none yet.** Nothing is deployed, and there is no signed release build or published
 privacy policy. See [release gaps](TASK_TRACKER.md#release-gaps). iPhone checks come after the first Android release.
@@ -536,7 +536,7 @@ stateDiagram-v2
 
 **Priority:** P1 | **Status:** 🟢 Done† | **Phase:** 3
 
-**Status — 🟢 Done (built):** Merged in PR 35; Karim accepted its reviews on 2026-12-21. The phone checks were run in part on 2026-12-23, and Karim accepted the rest without a test. The rule that locking the phone closes the microphone is being changed under F-020. At the first deployment, migration `000026` runs before this backend. See the [validation report](../../../specs/007-student-progress-tracking/validation-report.md).
+**Status — 🟢 Done (built):** Merged in PR 35; Karim accepted its reviews on 2026-12-21. The phone checks were run in part on 2026-12-23, and Karim accepted the rest without a test. Locking the phone no longer closes the microphone (F-020 FR-017a). At the first deployment, migration `000026` runs before this backend. See the [validation report](../../../specs/007-student-progress-tracking/validation-report.md).
 
 > **Technical specification:** [F-007 spec](../../../specs/007-student-progress-tracking/spec.md), [plan](../../../specs/007-student-progress-tracking/plan.md), and [ADR-029](../../engineering/architecture/adr/ADR-029-student-progress-access-and-history.md).
 
@@ -1024,9 +1024,9 @@ This records completed implementation and acceptance work; it does not claim a p
 The live session becomes a full-screen room without the main bar, with one next step for the teacher. Karim chose this direction on 2026-12-21 and approved its behaviour changes the same day, in the [specification](../../../specs/020-live-circle-room/spec.md). It amends the screens of F-003 and F-005 and the main-bar rule of F-019.
 
 **Status — 🟠 In Progress:** Built and merged in PR 45, and used by a teacher and a student on two
-Android phones on 2026-12-23. It is not Done until the chat fix (see F-004) and the screen-lock change
-merge, and Karim has looked at the pictures (T045). Karim decided on 2026-12-23 that locking the
-phone must not close the microphone; today it does.
+Android phones on 2026-12-23. It is not Done until Karim has looked at the pictures (T045).
+Since 2026-12-23 locking an Android phone does not close the microphone (Karim's decision, FR-017a).
+This was tried on an emulator; a voice heard from a locked phone is not tried yet.
 
 ---
 

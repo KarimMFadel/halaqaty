@@ -56,7 +56,9 @@ func (s *AccountDeletionService) SetErasedUploads(uploads ErasedUploads) { s.upl
 func (s *AccountDeletionService) SetErasureMetrics(m *metrics.ErasureMetrics) { s.metrics = m }
 
 // ReconcilePending runs the three erasure steps for accounts past their erasure
-// date: the database, then the files, then the Firebase identity. It measures
+// date: the database, then the files, then the Firebase identity. Last, even
+// when the steps were stopped, it writes the erased and pending list off the
+// server if it changed (SP-002, SP-003). It measures
 // the overdue accounts before and after the steps, so a run that never ends
 // shows as an old measurement (FR-050). Each step
 // takes its own bounded page and goes on after a failure, so neither an account
@@ -74,7 +76,7 @@ func (s *AccountDeletionService) ReconcilePending(ctx context.Context, limit int
 	defer s.reconcileMu.Unlock()
 	measuredErr := s.measureOverdue(ctx)
 	if err := s.confirmFirebaseProject(ctx); err != nil {
-		return 0, errors.Join(measuredErr, err)
+		return 0, errors.Join(measuredErr, err, s.exportErasedList(ctx))
 	}
 
 	accounts, databaseErr := runErasurePage(ctx, &s.accountCursor, limit, s.store.ListDueErasures, itself, s.eraseAccount)
@@ -93,7 +95,7 @@ func (s *AccountDeletionService) ReconcilePending(ctx context.Context, limit int
 		s.metrics.RecordFailure(metrics.ErasureStepIdentity)
 		identityErr = fmt.Errorf("list pending Firebase deletions: %w", identityErr)
 	}
-	return accounts + files + identities, errors.Join(measuredErr, databaseErr, filesErr, identityErr, s.measureOverdue(ctx))
+	return accounts + files + identities, errors.Join(measuredErr, databaseErr, filesErr, identityErr, s.measureOverdue(ctx), s.exportErasedList(ctx))
 }
 
 func itself(id string) string { return id }

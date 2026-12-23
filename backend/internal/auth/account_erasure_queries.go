@@ -106,3 +106,45 @@ UPDATE users
 SET email = NULL, erased_at = NOW(), updated_at = NOW()
 WHERE id = $1::uuid
 `
+
+// listErasedForExportQuery takes people waiting for erasure and people erased
+// in the last 35 days: no kept dump is older than 28 days, so no kept dump holds
+// an older erasure. Deactivated accounts have no erasure date and are left out.
+const listErasedForExportQuery = `
+SELECT id::text, erase_after, keep_name
+FROM users
+WHERE erase_after IS NOT NULL
+  AND (erased_at IS NULL OR erased_at >= NOW() - INTERVAL '35 days')
+ORDER BY id
+`
+
+// reapplyErasureQuery marks a restored account for erasure again with the date
+// from the list. An account erased in the dump is left alone.
+const reapplyErasureQuery = `
+UPDATE users
+SET deleted_at = COALESCE(deleted_at, NOW()), erase_after = $2, keep_name = $3, updated_at = NOW()
+WHERE id = $1::uuid AND erased_at IS NULL
+`
+
+// reopenErasedUploadsQuery makes the worker delete again any file that a
+// file-store snapshot brought back.
+const reopenErasedUploadsQuery = `
+UPDATE chat_uploads c SET purged_at = NULL
+FROM users o
+WHERE o.id = c.uploader_id AND o.erased_at IS NOT NULL AND c.purged_at IS NOT NULL
+`
+
+// listedOwnedActiveCirclesQuery finds the circles a listed person still owns:
+// the closure had transferred or archived them, and the restore lost that.
+const listedOwnedActiveCirclesQuery = `
+SELECT id, teacher_id FROM circles
+WHERE teacher_id = ANY($1::uuid[]) AND NOT is_archived
+ORDER BY id
+FOR UPDATE
+`
+
+const cancelCirclesOwnershipTransfersQuery = `
+UPDATE circle_ownership_transfers
+SET state = 'cancelled', resolved_at = NOW()
+WHERE circle_id = ANY($1::uuid[]) AND state = 'pending'
+`

@@ -109,3 +109,21 @@ func erasureSteps(keepName bool) []erasureStep {
 	}
 	return append(steps, erasureStep{"account", markAccountErasedQuery})
 }
+
+// ListErasedForExport reads the erased-account list that the erasure worker
+// writes off the server (SP-002, SP-003).
+func (r *SessionRepository) ListErasedForExport(ctx context.Context) ([]ErasedListEntry, error) {
+	rows, err := r.pool.Query(ctx, listErasedForExportQuery)
+	if err != nil {
+		return nil, fmt.Errorf("list erased accounts for export: %w", err)
+	}
+	entries, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (ErasedListEntry, error) {
+		var entry ErasedListEntry
+		err := row.Scan(&entry.UserID, &entry.EraseAfter, &entry.KeepName)
+		return entry, err
+	})
+	if err != nil {
+		return nil, fmt.Errorf("read erased accounts for export: %w", err)
+	}
+	return entries, nil
+}

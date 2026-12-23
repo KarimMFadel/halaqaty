@@ -24,7 +24,7 @@ const reapplyErasedListCommand = "reapply-erased-list"
 const reapplyErasedListTimeout = 10 * time.Minute
 
 type erasedListReapplier interface {
-	ReapplyErasedList(ctx context.Context, entries []auth.ErasedListEntry) (auth.ErasedListRestore, error)
+	ReapplyErasedList(ctx context.Context, lists auth.ErasedLists) (auth.ErasedListRestore, error)
 }
 
 // runReapplyErasedList connects, runs the step and returns the exit code.
@@ -55,20 +55,21 @@ func runReapplyErasedList(logger *slog.Logger) int {
 // reapplyErasedList parses the lists, re-applies them in one transaction, then
 // audits each archived circle and prints counts only.
 func reapplyErasedList(ctx context.Context, repo erasedListReapplier, in io.Reader, audit auth.AuditLogger, out io.Writer) error {
-	entries, err := auth.ParseErasedLists(in)
+	lists, err := auth.ParseErasedLists(in)
 	if err != nil {
 		return err
 	}
-	if len(entries) == 0 {
+	if len(lists.Entries) == 0 && len(lists.Cancelled) == 0 {
 		return errors.New("the erased list is empty: check the file names")
 	}
-	result, err := repo.ReapplyErasedList(ctx, entries)
+	result, err := repo.ReapplyErasedList(ctx, lists)
 	if err != nil {
 		return err
 	}
 	for _, circle := range result.ArchivedCircles {
 		audit.Log(ctx, logging.CircleArchiveEvent(circle.OwnerID.String(), circle.CircleID.String()))
 	}
-	_, err = fmt.Fprintf(out, "listed=%d reapplied=%d archived_circles=%d\n", len(entries), result.Reapplied, len(result.ArchivedCircles))
+	_, err = fmt.Fprintf(out, "listed=%d reapplied=%d cancelled=%d reopened=%d archived_circles=%d\n",
+		len(lists.Entries), result.Reapplied, len(lists.Cancelled), result.Reopened, len(result.ArchivedCircles))
 	return err
 }

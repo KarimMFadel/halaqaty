@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/csv"
@@ -9,6 +10,7 @@ import (
 	"io"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -25,7 +27,10 @@ type ArchivedCircle struct {
 type ErasedListRestore struct {
 	// Reapplied counts the listed accounts found open or waiting in the
 	// restored database. IDs missing from it were created after the dump.
-	Reapplied       int
+	Reapplied int
+	// Reopened counts the accounts whose deletion was cancelled after the dump
+	// and is no longer waiting.
+	Reopened        int
 	ArchivedCircles []ArchivedCircle
 }
 
@@ -33,37 +38,51 @@ type ErasedListRestore struct {
 // RFC 3339, and psql prints the daily list as "2006-01-02 15:04:05.999999+00".
 var erasedListTimeLayouts = []string{time.RFC3339Nano, "2006-01-02 15:04:05.999999-07", "2006-01-02 15:04:05.999999-07:00"}
 
+// ErasedLists is what restore step 4 read from the joined lists.
+type ErasedLists struct {
+	// Entries are the people to mark for erasure again, sorted by ID.
+	Entries []ErasedListEntry
+	// Cancelled are people waiting in an older list but missing from the
+	// latest one: they cancelled their deletion after it (Karim, 2026-12-23).
+	Cancelled []string
+}
+
+// erasedListHeader starts each list with the time it was written, and
+// erasedListFooter ends it with the number of lines in it; the worker and the
+// daily backup write both. A list with a time decides who cancelled, so one cut
+// short must be refused, not read as complete.
+const (
+	erasedListHeader = "# written "
+	erasedListFooter = "# end "
+)
+
+// erasedList is one list as read: its lines, and when it was written (zero
+// for lines before any header, which are of unknown age).
+type erasedList struct {
+	written time.Time
+	entries []ErasedListEntry
+}
+
 // ParseErasedLists reads one or more lists, joined, in the columns the worker
 // and the daily backup write: ID, erasure date, keep_name. When an ID appears
 // more than once, the latest erasure date wins with its keep_name: that is the
-// newest request.
-func ParseErasedLists(r io.Reader) ([]ErasedListEntry, error) {
-	reader := csv.NewReader(r)
-	reader.FieldsPerRecord = 3
+// newest request. When the latest list is newer than every other one, a person
+// named only in older lists, with a time, cancelled after them.
+func ParseErasedLists(r io.Reader) (ErasedLists, error) {
+	lists, err := readErasedLists(r)
+	if err != nil {
+		return ErasedLists{}, err
+	}
+	cancelled := cancelledAfter(lists)
 	latest := map[string]ErasedListEntry{}
-	for line := 1; ; line++ {
-		record, err := reader.Read()
-		if errors.Is(err, io.EOF) {
-			break
-		}
-		if err != nil {
-			return nil, fmt.Errorf("read erased list line %d: %w", line, err)
-		}
-		id, err := uuid.Parse(record[0])
-		if err != nil {
-			return nil, fmt.Errorf("erased list line %d: the account ID is not a UUID", line)
-		}
-		eraseAfter, err := parseErasedListTime(record[1])
-		if err != nil {
-			return nil, fmt.Errorf("erased list line %d: %w", line, err)
-		}
-		keepName, err := strconv.ParseBool(record[2])
-		if err != nil {
-			return nil, fmt.Errorf("erased list line %d: keep_name is not t or f", line)
-		}
-		entry := ErasedListEntry{UserID: id.String(), EraseAfter: eraseAfter, KeepName: keepName}
-		if earlier, ok := latest[entry.UserID]; !ok || entry.EraseAfter.After(earlier.EraseAfter) {
-			latest[entry.UserID] = entry
+	for _, list := range lists {
+		for _, entry := range list.entries {
+			if slices.Contains(cancelled, entry.UserID) {
+				continue
+			}
+			if earlier, ok := latest[entry.UserID]; !ok || entry.EraseAfter.After(earlier.EraseAfter) {
+				latest[entry.UserID] = entry
+			}
 		}
 	}
 	entries := make([]ErasedListEntry, 0, len(latest))
@@ -71,7 +90,132 @@ func ParseErasedLists(r io.Reader) ([]ErasedListEntry, error) {
 		entries = append(entries, entry)
 	}
 	slices.SortFunc(entries, func(a, b ErasedListEntry) int { return bytes.Compare([]byte(a.UserID), []byte(b.UserID)) })
-	return entries, nil
+	return ErasedLists{Entries: entries, Cancelled: cancelled}, nil
+}
+
+// cancelledAfter names the people in timed lists older than the single latest
+// list who are in no later or untimed list. With no clear latest list it names
+// nobody, so a failed export never reopens a deletion.
+func cancelledAfter(lists []erasedList) []string {
+	var newest *erasedList
+	for i := range lists {
+		list := &lists[i]
+		if list.written.IsZero() {
+			continue
+		}
+		if newest == nil || list.written.After(newest.written) {
+			newest = list
+		}
+	}
+	if newest == nil {
+		return nil
+	}
+	kept := map[string]bool{}
+	older := map[string]bool{}
+	for _, list := range lists {
+		for _, entry := range list.entries {
+			switch {
+			case list.written.IsZero() || !list.written.Before(newest.written):
+				kept[entry.UserID] = true
+			default:
+				older[entry.UserID] = true
+			}
+		}
+	}
+	cancelled := []string{}
+	for id := range older {
+		if !kept[id] {
+			cancelled = append(cancelled, id)
+		}
+	}
+	slices.Sort(cancelled)
+	return cancelled
+}
+
+// readErasedLists splits the input into lists. A timed list runs from its
+// "# written" line to its "# end <count>" line; lines outside any timed list
+// form lists of unknown age, which only ever add people. A damaged line, a
+// timed list without its end line, or a wrong count stops the step:
+// re-applying part of it would open people the rest of it holds.
+func readErasedLists(r io.Reader) ([]erasedList, error) {
+	lists := []erasedList{{}}
+	open := false // the last list is a timed list still waiting for its end
+	seen := map[time.Time]bool{}
+	scanner := bufio.NewScanner(r)
+	line := 0
+	for scanner.Scan() {
+		line++
+		text := strings.TrimSuffix(scanner.Text(), "\r")
+		if text == "" {
+			continue
+		}
+		if header, ok := strings.CutPrefix(text, erasedListHeader); ok {
+			if open {
+				return nil, fmt.Errorf("erased list line %d: the list before it has no end line; it may be cut short", line)
+			}
+			written, err := time.Parse(time.RFC3339Nano, strings.TrimSpace(header))
+			if err != nil {
+				return nil, fmt.Errorf("erased list line %d: the written time is not a date with a time zone", line)
+			}
+			written = written.UTC()
+			// Two lists of the same time cannot be ordered; the second counts
+			// as of unknown age, so nobody in it is treated as cancelled.
+			if seen[written] {
+				written = time.Time{}
+			}
+			seen[written] = true
+			lists = append(lists, erasedList{written: written})
+			open = true
+			continue
+		}
+		if footer, ok := strings.CutPrefix(text, erasedListFooter); ok {
+			if !open {
+				return nil, fmt.Errorf("erased list line %d: an end line without its written line", line)
+			}
+			count, err := strconv.Atoi(strings.TrimSpace(footer))
+			if err != nil || count != len(lists[len(lists)-1].entries) {
+				return nil, fmt.Errorf("erased list line %d: the list does not hold the count its end line gives; it may be cut short", line)
+			}
+			lists = append(lists, erasedList{})
+			open = false
+			continue
+		}
+		entry, err := parseErasedListLine(text, line)
+		if err != nil {
+			return nil, err
+		}
+		current := &lists[len(lists)-1]
+		current.entries = append(current.entries, entry)
+	}
+	if err := scanner.Err(); err != nil {
+		return nil, fmt.Errorf("read erased list: %w", err)
+	}
+	if open {
+		return nil, errors.New("erased list: the last list has no end line; it may be cut short")
+	}
+	return lists, nil
+}
+
+func parseErasedListLine(text string, line int) (ErasedListEntry, error) {
+	reader := csv.NewReader(strings.NewReader(text))
+	reader.FieldsPerRecord = 3
+	record, err := reader.Read()
+	if err != nil {
+		return ErasedListEntry{}, fmt.Errorf("read erased list line %d: %w", line, err)
+	}
+	id, err := uuid.Parse(record[0])
+	if err != nil {
+		return ErasedListEntry{}, fmt.Errorf("erased list line %d: the account ID is not a UUID", line)
+	}
+	eraseAfter, err := parseErasedListTime(record[1])
+	if err != nil {
+		return ErasedListEntry{}, fmt.Errorf("erased list line %d: %w", line, err)
+	}
+	keepName, err := strconv.ParseBool(record[2])
+	if err != nil {
+		return ErasedListEntry{}, fmt.Errorf("erased list line %d: keep_name is not t or f", line)
+	}
+	return ErasedListEntry{UserID: id.String(), EraseAfter: eraseAfter, KeepName: keepName}, nil
 }
 
 func parseErasedListTime(value string) (time.Time, error) {
@@ -94,10 +238,13 @@ func (r *SessionRepository) EnableCircleTakeoverNotices(notice ArchiveNoticeProj
 // date, signs it out and cancels its waiting requests, makes the worker delete
 // again files that a file-store snapshot brought back, and archives the circles
 // a listed person still owns, with the archive notices to their members and the
-// takeover notice to their teachers and supervisors (SP-003, SP-004, T149). It
+// takeover notice to their teachers and supervisors (SP-003, SP-004, T149).
+// People who cancelled their deletion after the dump get their account back,
+// as the cancel did (Karim, 2026-12-23). It
 // needs both notices (EnableStaffClosure, EnableCircleTakeoverNotices). Running
 // it again changes nothing more.
-func (r *SessionRepository) ReapplyErasedList(ctx context.Context, entries []ErasedListEntry) (ErasedListRestore, error) {
+func (r *SessionRepository) ReapplyErasedList(ctx context.Context, lists ErasedLists) (ErasedListRestore, error) {
+	entries := lists.Entries
 	if r.archiveNotice == nil || r.takeoverNotice == nil {
 		return ErasedListRestore{}, errors.New("re-apply the erased list: archive and takeover notices are not configured")
 	}
@@ -119,6 +266,13 @@ func (r *SessionRepository) ReapplyErasedList(ctx context.Context, entries []Era
 		return ErasedListRestore{}, err
 	}
 	var result ErasedListRestore
+	if len(lists.Cancelled) > 0 {
+		tag, err := tx.Exec(ctx, reopenCancelledDeletionsQuery, lists.Cancelled)
+		if err != nil {
+			return ErasedListRestore{}, fmt.Errorf("reopen cancelled deletions: %w", err)
+		}
+		result.Reopened = int(tag.RowsAffected())
+	}
 	for _, entry := range entries {
 		tag, err := tx.Exec(ctx, reapplyErasureQuery, entry.UserID, entry.EraseAfter, entry.KeepName)
 		if err != nil {

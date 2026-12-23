@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/KarimMFadel/halaqaty/backend/internal/platform/pgtx"
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -45,6 +46,18 @@ func (r *SessionRepository) OverdueErasures(ctx context.Context, withFiles []str
 // their erasure date has passed. It returns false when there was nothing to do:
 // the account is not due, was restored, is already erased, or is locked by
 // another transaction. The files and the Firebase identity are later steps.
+// OwnerErasedNoticeProjector writes, in the erasure transaction, the notice
+// that the owner of an archived circle was erased; staff are told they may take
+// it over.
+type OwnerErasedNoticeProjector func(ctx context.Context, tx pgx.Tx, recipientID, circleID, ownerID uuid.UUID, staff bool, now time.Time) error
+
+// EnableOwnerErasedNotices tells every current member of an archived circle,
+// when its owner is erased, that the circle stays archived; its teachers and
+// supervisors learn they may take it over (Karim, 2026-12-23).
+func (r *SessionRepository) EnableOwnerErasedNotices(notice OwnerErasedNoticeProjector) {
+	r.ownerErasedNotice = notice
+}
+
 func (r *SessionRepository) EraseAccount(ctx context.Context, userID string) (bool, error) {
 	if r.eraseChat == nil {
 		return false, errors.New("erase account: chat erasure is not configured")
@@ -58,6 +71,9 @@ func (r *SessionRepository) eraseAccountOnce(ctx context.Context, userID string)
 		return false, fmt.Errorf("begin account erasure: %w", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
+	if r.ownerErasedNotice != nil && r.wrapNotificationTx != nil {
+		tx = r.wrapNotificationTx(tx)
+	}
 
 	var keepName bool
 	err = tx.QueryRow(ctx, lockDueAccountQuery, userID).Scan(&keepName)
@@ -75,10 +91,44 @@ func (r *SessionRepository) eraseAccountOnce(ctx context.Context, userID string)
 			return false, fmt.Errorf("erase %s: %w", step.name, err)
 		}
 	}
+	if err := r.notifyOwnerErased(ctx, tx, userID); err != nil {
+		return false, err
+	}
 	if err := tx.Commit(ctx); err != nil {
 		return false, fmt.Errorf("commit account erasure: %w", err)
 	}
 	return true, nil
+}
+
+// notifyOwnerErased tells the current members of each archived circle the
+// erased person owned that it stays archived until staff take it over.
+func (r *SessionRepository) notifyOwnerErased(ctx context.Context, tx pgx.Tx, userID string) error {
+	if r.ownerErasedNotice == nil {
+		return nil
+	}
+	rows, err := tx.Query(ctx, ownerErasedCircleMembersQuery, userID)
+	if err != nil {
+		return fmt.Errorf("list members of the erased owner's circles: %w", err)
+	}
+	type member struct {
+		CircleID, UserID uuid.UUID
+		Staff            bool
+	}
+	members, err := pgx.CollectRows(rows, pgx.RowToStructByPos[member])
+	if err != nil {
+		return fmt.Errorf("read members of the erased owner's circles: %w", err)
+	}
+	owner, err := uuid.Parse(userID)
+	if err != nil {
+		return fmt.Errorf("erased owner ID: %w", err)
+	}
+	now := time.Now().UTC()
+	for _, m := range members {
+		if err := r.ownerErasedNotice(ctx, tx, m.UserID, m.CircleID, owner, m.Staff, now); err != nil {
+			return fmt.Errorf("create owner erased notice: %w", err)
+		}
+	}
+	return nil
 }
 
 type erasureStep struct{ name, query string }

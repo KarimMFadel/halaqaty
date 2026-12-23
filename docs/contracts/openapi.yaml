@@ -670,8 +670,8 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           description: |
-            The circle is open, or its owner's account is not erased yet (ERR_CIRCLE_TAKEOVER_UNAVAILABLE);
-            or reopening it would take the caller past the active-circle limit (ERR_CONFLICT).
+            The circle is open, or its owner's account is not erased yet (ERR_CIRCLE_TAKEOVER_UNAVAILABLE).
+            The active-circle limit does not apply: reopening may take the caller or a member past it.
           content:
             application/json:
               schema:

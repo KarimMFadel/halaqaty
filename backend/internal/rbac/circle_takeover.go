@@ -42,14 +42,7 @@ func (s *Service) TakeOverCircle(ctx context.Context, userID, circleID string) (
 			return errors.New("circle takeover store is not configured")
 		}
 		// People, then the archive lock, then the circle: the order ownership
-		// requests and archiving use. The update lock is the one joins take, so
-		// two takeovers at once cannot both pass the circle limit.
-		if err := tx.LockUser(ctx, userID); err != nil {
-			if errors.Is(err, ErrMemberNotFound) {
-				return ErrForbidden
-			}
-			return fmt.Errorf("lock user: %w", err)
-		}
+		// requests and archiving use.
 		open, err := lockPeople(ctx, tx, userID)
 		if err != nil {
 			return err
@@ -78,13 +71,8 @@ func (s *Service) TakeOverCircle(ctx context.Context, userID, circleID string) (
 		if !available {
 			return ErrTakeoverUnavailable
 		}
-		count, err := tx.CountActiveMemberships(ctx, userID)
-		if err != nil {
-			return fmt.Errorf("count active memberships: %w", err)
-		}
-		if count >= maxActiveMemberships {
-			return ErrCircleLimit
-		}
+		// The 10-circle limit is a guide, not a lock: reopening may take the
+		// new owner or a member past it (Karim, 2026-12-23).
 		if role != RoleTeacher {
 			if err := tx.UpdateMemberRole(ctx, circleID, userID, RoleTeacher); err != nil {
 				return err

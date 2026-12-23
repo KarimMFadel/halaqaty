@@ -30,7 +30,7 @@ Rules:
 
 | Task | Title | State | Owner | What closes it |
 |---|---|---|---|---|
-| T089 | Deletion journey on a device, pending-cleanup outcome | Blocked: device and live Firebase | none | Live 202 pending-cleanup run on the emulator |
+| T089 | Deletion journey on a device, pending-cleanup outcome | Open: the 204 journey passed on two phones (2026-12-23); no device test covers 202 | none | A live 202 pending-cleanup run on a device |
 | T090 | F-001 deletion gates and review | Blocked: needs T089 | none | Close after T089; Karim's review is already recorded |
 | T135 | Full mobile journey on a device, both languages, large text, screen reader | Blocked: device | none | Device run by Karim or on the emulator |
 | T136 | Every gate unfiltered, recorded | Blocked: needs T135 | none | Release closeout batch |
@@ -87,9 +87,9 @@ PR 49 merged T074 and T076 (`2cded45`).
 
 | Task | Title | State | Owner | What closes it |
 |---|---|---|---|---|
-| T063 | Flutter gates with the device integration suite | Blocked: device | none | Device run |
+| T063 | Flutter gates with the device integration suite | Open: 31 of 34 files passed on Android 14 and Android 9 (2026-12-23) | none | The same 3 files as F-020 T009 pass |
 | T066 | Label the partial pilot; SC-009 waits for delivery on devices | Blocked: reminders on a real phone | none | Device check of 1h/30m/15m/5m delivery |
-| T067 | Timed schedule journeys on a device | Blocked: device | none | Device run |
+| T067 | Timed schedule journeys on a device | Open: the three files passed on two phones (2026-12-23); timings, supervisor, English and screen reader not done | none | Timed run with those parts |
 | T073 | Start on a recurring occurrence card | Queued | live-room session, after its F-004 PR | Its F-006 PR |
 | T075 | Localized date and time pickers | Queued | live-room session, after its F-004 PR | Its F-006 PR |
 
@@ -107,7 +107,7 @@ PR 45 merged (`80f97f4`); PR 57 ticked T050.
 
 | Task | Title | State | Owner | What closes it |
 |---|---|---|---|---|
-| T009 | Update shell and room tests in all three layers | Blocked: emulator and real-server test accounts (`T048_*`, `ROUND_*`); widget layer done | none | Run `queue_late_join_opt_out`, `teacher_round_journey` and `wave2_sessions_visual` |
+| T009 | Update shell and room tests in all three layers | Open: on two phones (2026-12-23) `teacher_round_journey` passed; `queue_late_join_opt_out` fails on a panel bug and `wave2_sessions_visual` on a picture older than the grading step | live-room fix | Both files pass on a phone |
 | T040 | Throwaway trial on Android and iPhone | Blocked: Karim's phones | none | Karim's phone test |
 | T045 | Pictures of every state for Karim | Blocked: emulator, then Karim's review | none | Emulator run, Karim reviews |
 | T046 | Screen reader walk-through | Blocked: device | none | Device run |

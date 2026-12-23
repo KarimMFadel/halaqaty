@@ -46,8 +46,8 @@ func TestHub_BroadcastAuthorizedReauthorizesEachCircleSubscriberBeforeWrite(t *t
 	server := httptest.NewServer(hub)
 	defer server.Close()
 
-	allowedTicket, _ := tickets.Issue(context.Background(), "allowed-user")
-	revokedTicket, _ := tickets.Issue(context.Background(), "revoked-user")
+	allowedTicket, _ := tickets.IssueForSession(context.Background(), "allowed-user", "allowed-session")
+	revokedTicket, _ := tickets.IssueForSession(context.Background(), "revoked-user", "revoked-session")
 	allowed := dialHub(t, server, allowedTicket.Token)
 	defer func() { _ = allowed.Close() }()
 	revoked := dialHub(t, server, revokedTicket.Token)
@@ -57,12 +57,12 @@ func TestHub_BroadcastAuthorizedReauthorizesEachCircleSubscriberBeforeWrite(t *t
 
 	topic, _ := NewCircleTopic(chatCircleID1)
 	var mu sync.Mutex
-	authorizedTickets := map[string]int{}
+	authorizedSessions := map[string]int{}
 	authorize := func(_ context.Context, connection ConnectionIdentity) (bool, error) {
 		mu.Lock()
-		authorizedTickets[connection.RealtimeTicket]++
+		authorizedSessions[connection.SessionID]++
 		mu.Unlock()
-		return connection.RealtimeTicket != revokedTicket.Token, nil
+		return connection.SessionID != "revoked-session", nil
 	}
 	event := map[string]any{"type": EventChatMessage, "event_id": "group-event"}
 	if err := hub.BroadcastAuthorized(context.Background(), topic, AuthorizedDelivery{
@@ -77,8 +77,8 @@ func TestHub_BroadcastAuthorizedReauthorizesEachCircleSubscriberBeforeWrite(t *t
 	assertNoChatEvent(t, revoked)
 	mu.Lock()
 	defer mu.Unlock()
-	if authorizedTickets[allowedTicket.Token] != 1 || authorizedTickets[revokedTicket.Token] != 1 {
-		t.Fatalf("authorization calls = %v, want once per subscribed connection", authorizedTickets)
+	if authorizedSessions["allowed-session"] != 1 || authorizedSessions["revoked-session"] != 1 {
+		t.Fatalf("authorization calls = %v, want once per subscribed connection", authorizedSessions)
 	}
 }
 
@@ -124,8 +124,8 @@ func TestHub_SendToUsersSuppressesRevokedConnectionOnly(t *testing.T) {
 	server := httptest.NewServer(hub)
 	defer server.Close()
 
-	revokedTicket, _ := tickets.Issue(context.Background(), "user-1")
-	activeTicket, _ := tickets.Issue(context.Background(), "user-1")
+	revokedTicket, _ := tickets.IssueForSession(context.Background(), "user-1", "revoked-session")
+	activeTicket, _ := tickets.IssueForSession(context.Background(), "user-1", "active-session")
 	revoked := dialHub(t, server, revokedTicket.Token)
 	defer func() { _ = revoked.Close() }()
 	active := dialHub(t, server, activeTicket.Token)
@@ -136,7 +136,7 @@ func TestHub_SendToUsersSuppressesRevokedConnectionOnly(t *testing.T) {
 		EventID: "read-event",
 		Payload: event,
 		Authorize: func(_ context.Context, connection ConnectionIdentity) (bool, error) {
-			return connection.RealtimeTicket != revokedTicket.Token, nil
+			return connection.SessionID != "revoked-session", nil
 		},
 	}); err != nil {
 		t.Fatalf("direct delivery: %v", err)
@@ -165,7 +165,7 @@ func TestHub_ChatTypingCommandUsesChatHandlerWithoutChangingSessionCommands(t *t
 	})
 	server := httptest.NewServer(hub)
 	defer server.Close()
-	ticket, _ := tickets.Issue(context.Background(), "user-1")
+	ticket, _ := tickets.IssueForSession(context.Background(), "user-1", "backend-session")
 	conn := dialHub(t, server, ticket.Token)
 	defer func() { _ = conn.Close() }()
 
@@ -185,7 +185,7 @@ func TestHub_ChatTypingCommandUsesChatHandlerWithoutChangingSessionCommands(t *t
 	})
 	select {
 	case got := <-received:
-		if got.Connection.UserID != "user-1" || got.Connection.RealtimeTicket != ticket.Token || got.RequestID != "typing-request" {
+		if got.Connection.UserID != "user-1" || got.Connection.SessionID != "backend-session" || got.RequestID != "typing-request" {
 			t.Fatalf("chat command identity = %+v", got)
 		}
 		if got.Payload["circle_id"] != chatCircleID1 || got.Payload["is_typing"] != true {

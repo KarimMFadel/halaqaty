@@ -170,7 +170,7 @@ func TestRealtimeProjector_DuplicateEventIDDeliveredOnce(t *testing.T) {
 
 	projector := NewRealtimeProjector(fakeMembershipReader{
 		members: map[string]bool{projectorMember(projectorCircleID, "member-user"): true},
-	}, hub, tickets, validProjectorSession)
+	}, hub, validProjectorSession)
 	msg, event := projectorTestMessage(t)
 	replyID, pinnedBy := uuid.New(), uuid.New()
 	pinnedAt := msg.SentAt.Add(time.Minute)
@@ -248,7 +248,7 @@ func TestRealtimeProjector_ArchivedCircleReceivesNoLiveEvent(t *testing.T) {
 			msg.SenderID, msg.DeletedAt = uuid.MustParse(userID), &deletedAt
 			event.EventType, event.RecipientID = eventType, &readerID
 			project := func(event OutboxEvent, lookupErr error) error {
-				projector := NewRealtimeProjector(fakeMembershipReader{members: members, circles: circles, err: lookupErr}, hub, tickets, validProjectorSession)
+				projector := NewRealtimeProjector(fakeMembershipReader{members: members, circles: circles, err: lookupErr}, hub, validProjectorSession)
 				projector.SetReadReceiptLoader(func(context.Context, uuid.UUID, uuid.UUID) (MessageRead, error) {
 					return MessageRead{UserID: &readerID, ReadAt: deletedAt}, nil
 				})
@@ -303,7 +303,7 @@ func TestRealtimeProjector_OnlyCurrentlyAuthorizedSubscribersReceive(t *testing.
 
 	projector := NewRealtimeProjector(fakeMembershipReader{
 		members: map[string]bool{projectorMember(projectorCircleID, "member-user"): true},
-	}, hub, tickets, validProjectorSession)
+	}, hub, validProjectorSession)
 	msg, event := projectorTestMessage(t)
 	if err := projector.ProjectMessage(context.Background(), event, msg); err != nil {
 		t.Fatalf("projection: %v", err)
@@ -316,11 +316,10 @@ func TestRealtimeProjector_OnlyCurrentlyAuthorizedSubscribersReceive(t *testing.
 	assertNoProjectorEvent(t, offline)
 }
 
-// TestRealtimeProjector_RevokedTicketSuppressedBeforeWrite proves per-write
-// session reauthorization: a connection whose realtime ticket is no longer
-// valid for the projector's ticket service receives nothing even though the
-// hub accepted its subscription handshake.
-func TestRealtimeProjector_RevokedTicketSuppressedBeforeWrite(t *testing.T) {
+// TestRealtimeProjector_RevokedSessionSuppressedBeforeWrite proves per-write
+// session reauthorization: a connection whose backend session was revoked
+// receives nothing even though the hub accepted its subscription handshake.
+func TestRealtimeProjector_RevokedSessionSuppressedBeforeWrite(t *testing.T) {
 	tickets := realtime.NewTicketService(fixedCircleReader{"member-user": {projectorCircleID}})
 	hub := realtime.NewHub(tickets, nil)
 	server := httptest.NewServer(hub)
@@ -333,7 +332,7 @@ func TestRealtimeProjector_RevokedTicketSuppressedBeforeWrite(t *testing.T) {
 
 	projector := NewRealtimeProjector(fakeMembershipReader{
 		members: map[string]bool{projectorMember(projectorCircleID, "member-user"): true},
-	}, hub, realtime.NewTicketService(fixedCircleReader{}), validProjectorSession)
+	}, hub, func(_ context.Context, sessionID, _ string) (bool, error) { return sessionID != "session-1", nil })
 	msg, event := projectorTestMessage(t)
 	if err := projector.ProjectMessage(context.Background(), event, msg); err != nil {
 		t.Fatalf("projection: %v", err)
@@ -355,7 +354,7 @@ func TestRealtimeProjector_AuthorizationFailureAbortsDelivery(t *testing.T) {
 	defer func() { _ = conn.Close() }()
 	subscribeProjectorCircle(t, conn, projectorCircleID)
 
-	projector := NewRealtimeProjector(fakeMembershipReader{err: errors.New("membership unavailable")}, hub, tickets, validProjectorSession)
+	projector := NewRealtimeProjector(fakeMembershipReader{err: errors.New("membership unavailable")}, hub, validProjectorSession)
 	msg, event := projectorTestMessage(t)
 	if err := projector.ProjectMessage(context.Background(), event, msg); err == nil {
 		t.Fatal("projection must fail when per-write authorization cannot be verified")
@@ -365,7 +364,7 @@ func TestRealtimeProjector_AuthorizationFailureAbortsDelivery(t *testing.T) {
 // TestRealtimeProjector_RejectsUnsupportedEventAndDirectMessages pins the US1
 // scope: only circle-scoped chat.message projection is supported.
 func TestRealtimeProjector_RejectsUnsupportedEventAndDirectMessages(t *testing.T) {
-	projector := NewRealtimeProjector(fakeMembershipReader{}, realtime.NewHub(realtime.NewTicketService(fixedCircleReader{}), nil), realtime.NewTicketService(fixedCircleReader{}))
+	projector := NewRealtimeProjector(fakeMembershipReader{}, realtime.NewHub(realtime.NewTicketService(fixedCircleReader{}), nil))
 	msg, event := projectorTestMessage(t)
 
 	direct := msg
@@ -402,7 +401,7 @@ func TestRealtimeProjector_DeletedGroupEventRedactsAndReauthorizesAudience(t *te
 	msg, event := projectorTestMessage(t)
 	msg.DeletedAt = &deletedAt
 	event.EventType = realtime.EventChatMessageDeleted
-	projector := NewRealtimeProjector(fakeMembershipReader{members: map[string]bool{projectorMember(projectorCircleID, "member-user"): true}}, hub, tickets, validProjectorSession)
+	projector := NewRealtimeProjector(fakeMembershipReader{members: map[string]bool{projectorMember(projectorCircleID, "member-user"): true}}, hub, validProjectorSession)
 	if err := projector.ProjectMessage(context.Background(), event, msg); err != nil {
 		t.Fatalf("projection: %v", err)
 	}
@@ -436,7 +435,7 @@ func TestRealtimeProjector_DeletedDMEventTargetsOnlyEligiblePair(t *testing.T) {
 	}
 	deletedAt := time.Now().UTC()
 	msg := Message{ID: uuid.New(), SenderID: senderID, DMRecipientID: &peerID, Type: MessageTypeText, Content: "secret", SentAt: deletedAt.Add(-time.Minute), DeletedAt: &deletedAt, State: MessageStateDeleted}
-	projector := NewRealtimeProjector(fakeMembershipReader{}, hub, tickets, validProjectorSession)
+	projector := NewRealtimeProjector(fakeMembershipReader{}, hub, validProjectorSession)
 	projector.SetDMEligibilityChecker(func(context.Context, uuid.UUID, uuid.UUID) (bool, error) { return true, nil })
 	if err := projector.ProjectMessage(context.Background(), OutboxEvent{EventID: uuid.New(), MessageID: msg.ID, EventType: realtime.EventChatMessageDeleted}, msg); err != nil {
 		t.Fatalf("projection: %v", err)
@@ -475,7 +474,7 @@ func TestRealtimeProjector_ProjectsReadEventOnlyToSender(t *testing.T) {
 
 	projector := NewRealtimeProjector(fakeMembershipReader{
 		members: map[string]bool{projectorMember(projectorCircleID, senderID.String()): true},
-	}, hub, tickets, validProjectorSession)
+	}, hub, validProjectorSession)
 	readAt := time.Date(2026, 9, 3, 12, 2, 0, 0, time.UTC)
 	projector.SetReadReceiptLoader(func(context.Context, uuid.UUID, uuid.UUID) (MessageRead, error) {
 		return MessageRead{UserID: &readerID, ReadAt: readAt}, nil
@@ -501,16 +500,12 @@ func TestTypingCommandHandler_AllowsEligibleDMOnlyAfterSessionReauthorization(t 
 	peerID := uuid.New()
 	tickets := realtime.NewTicketService(fixedCircleReader{senderID.String(): {projectorCircleID}, peerID.String(): {projectorCircleID}})
 	hub := realtime.NewHub(tickets, nil)
-	projector := NewRealtimeProjector(fakeMembershipReader{}, hub, tickets, validProjectorSession)
+	projector := NewRealtimeProjector(fakeMembershipReader{}, hub, validProjectorSession)
 	projector.SetDMEligibilityChecker(func(context.Context, uuid.UUID, uuid.UUID) (bool, error) { return true, nil })
 	handler := NewTypingCommandHandler(projector)
-	senderTicket, err := tickets.IssueForSession(context.Background(), senderID.String(), "sender-session")
-	if err != nil {
-		t.Fatalf("issue sender ticket: %v", err)
-	}
 
 	if err := handler(context.Background(), realtime.ChatCommand{
-		Connection: realtime.ConnectionIdentity{UserID: senderID.String(), RealtimeTicket: senderTicket.Token},
+		Connection: realtime.ConnectionIdentity{UserID: senderID.String(), SessionID: "sender-session"},
 		RequestID:  uuid.NewString(),
 		Payload: map[string]any{
 			"dm_peer_id": peerID.String(),
@@ -521,7 +516,7 @@ func TestTypingCommandHandler_AllowsEligibleDMOnlyAfterSessionReauthorization(t 
 	}
 	projector.sessionValid = func(context.Context, string, string) (bool, error) { return false, nil }
 	if err := handler(context.Background(), realtime.ChatCommand{
-		Connection: realtime.ConnectionIdentity{UserID: senderID.String(), RealtimeTicket: senderTicket.Token},
+		Connection: realtime.ConnectionIdentity{UserID: senderID.String(), SessionID: "sender-session"},
 		RequestID:  uuid.NewString(),
 		Payload:    map[string]any{"dm_peer_id": peerID.String(), "is_typing": true},
 	}); !errors.Is(err, ErrDMNotEligible) {
@@ -536,7 +531,7 @@ func TestTypingCommandHandler_DirectTypingExcludesSenderAndTargetsEligiblePeer(t
 	hub := realtime.NewHub(tickets, nil)
 	server := httptest.NewServer(hub)
 	defer server.Close()
-	projector := NewRealtimeProjector(fakeMembershipReader{}, hub, tickets, validProjectorSession)
+	projector := NewRealtimeProjector(fakeMembershipReader{}, hub, validProjectorSession)
 	projector.SetDMEligibilityChecker(func(_ context.Context, userA, userB uuid.UUID) (bool, error) {
 		return (userA == senderID && userB == peerID) || (userA == peerID && userB == senderID), nil
 	})
@@ -554,7 +549,7 @@ func TestTypingCommandHandler_DirectTypingExcludesSenderAndTargetsEligiblePeer(t
 	defer func() { _ = sender.Close() }()
 	defer func() { _ = peer.Close() }()
 
-	if err := handler(context.Background(), realtime.ChatCommand{Connection: realtime.ConnectionIdentity{UserID: senderID.String(), RealtimeTicket: senderTicket.Token}, RequestID: uuid.NewString(), Payload: map[string]any{"dm_peer_id": peerID.String(), "is_typing": true}}); err != nil {
+	if err := handler(context.Background(), realtime.ChatCommand{Connection: realtime.ConnectionIdentity{UserID: senderID.String(), SessionID: "sender-session"}, RequestID: uuid.NewString(), Payload: map[string]any{"dm_peer_id": peerID.String(), "is_typing": true}}); err != nil {
 		t.Fatalf("direct typing command: %v", err)
 	}
 	if got := readProjectorJSON(t, peer); got["type"] != realtime.EventChatTyping {
@@ -575,7 +570,7 @@ func TestTypingCommandHandler_SuppressesGroupTypingArchivedBeforeSocketWrite(t *
 	server := httptest.NewServer(hub)
 	defer server.Close()
 	membership := &archiveRaceMembership{circleID: projectorCircleID, members: map[string]bool{senderID.String(): true, peerID.String(): true}}
-	projector := NewRealtimeProjector(membership, hub, tickets, validProjectorSession)
+	projector := NewRealtimeProjector(membership, hub, validProjectorSession)
 	handler := NewTypingCommandHandler(projector)
 	senderTicket, err := tickets.IssueForSession(context.Background(), senderID.String(), "sender-session")
 	if err != nil {
@@ -592,7 +587,7 @@ func TestTypingCommandHandler_SuppressesGroupTypingArchivedBeforeSocketWrite(t *
 	subscribeProjectorCircle(t, sender, projectorCircleID)
 	subscribeProjectorCircle(t, peer, projectorCircleID)
 
-	if err := handler(context.Background(), realtime.ChatCommand{Connection: realtime.ConnectionIdentity{UserID: senderID.String(), RealtimeTicket: senderTicket.Token}, RequestID: uuid.NewString(), Payload: map[string]any{"circle_id": projectorCircleID, "is_typing": true}}); err != nil {
+	if err := handler(context.Background(), realtime.ChatCommand{Connection: realtime.ConnectionIdentity{UserID: senderID.String(), SessionID: "sender-session"}, RequestID: uuid.NewString(), Payload: map[string]any{"circle_id": projectorCircleID, "is_typing": true}}); err != nil {
 		t.Fatalf("typing command: %v", err)
 	}
 	assertNoProjectorEvent(t, peer)
@@ -626,7 +621,7 @@ func TestRealtimeProjector_DirectMessageTargetsBothUsersAcrossDifferentCircleSub
 	subscribeProjectorCircle(t, sender, circleA)
 	subscribeProjectorCircle(t, peer, circleB)
 
-	projector := NewRealtimeProjector(fakeMembershipReader{}, hub, tickets, validProjectorSession)
+	projector := NewRealtimeProjector(fakeMembershipReader{}, hub, validProjectorSession)
 	projector.SetDMEligibilityChecker(func(context.Context, uuid.UUID, uuid.UUID) (bool, error) {
 		return true, nil
 	})
@@ -665,7 +660,7 @@ func TestRealtimeProjector_ErasedPersonIsNull(t *testing.T) {
 			}
 			conn := dialProjectorClient(t, server, ticket.Token)
 			defer func() { _ = conn.Close() }()
-			projector := NewRealtimeProjector(fakeMembershipReader{}, hub, tickets, validProjectorSession)
+			projector := NewRealtimeProjector(fakeMembershipReader{}, hub, validProjectorSession)
 			projector.SetDMEligibilityChecker(func(context.Context, uuid.UUID, uuid.UUID) (bool, error) { return true, nil })
 			msg, event := projectorTestMessage(t)
 			projector.SetReadReceiptLoader(func(context.Context, uuid.UUID, uuid.UUID) (MessageRead, error) {
@@ -706,7 +701,7 @@ func TestRealtimeProjector_BlockerGetsNoLiveGroupEventsFromBlockedPerson(t *test
 	projector := NewRealtimeProjector(fakeMembershipReader{members: map[string]bool{
 		projectorMember(projectorCircleID, blockerID): true,
 		projectorMember(projectorCircleID, otherID):   true,
-	}}, hub, tickets, validProjectorSession)
+	}}, hub, validProjectorSession)
 	msg, event := projectorTestMessage(t)
 	projector.SetBlockChecker(func(_ context.Context, blocker, blocked uuid.UUID) (bool, error) {
 		return blocker.String() == blockerID && blocked == msg.SenderID, nil

@@ -244,7 +244,7 @@ func main() {
 	chatRepo := chat.NewRepository(pool)
 	chatMetrics := new(metrics.ChatMetrics)
 	chatService := chat.NewGroupService(chatRepo, rbacRepo, chatMetrics, auditLogger)
-	chatProjector := chat.NewRealtimeProjector(rbacRepo, realtimeHub, ticketService, realtimeSessionValidator(sessionRepo))
+	chatProjector := chat.NewRealtimeProjector(rbacRepo, realtimeHub, realtimeSessionValidator(sessionRepo))
 	chatProjector.SetDMEligibilityChecker(func(ctx context.Context, userA, userB uuid.UUID) (bool, error) {
 		_, eligible, err := chatRepo.FindQualifyingDMCircle(ctx, userA, userB)
 		return eligible, err

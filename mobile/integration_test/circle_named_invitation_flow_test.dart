@@ -173,6 +173,11 @@ Future<void> _invite(
   await tester.pumpAndSettle();
   await tester.enterText(find.byKey(const Key('circleInvitationSearch')), 'أح');
   await tester.pumpAndSettle();
+  // At large text the previous notice sits above the keyboard, over the
+  // result row; clear it before sending.
+  ScaffoldMessenger.of(tester.element(find.byType(Scaffold).first))
+      .removeCurrentSnackBar();
+  await tester.pumpAndSettle();
   await tester.tap(find.descendant(
     of: find.byKey(Key('circleInvitationUser-$userId')),
     matching: find.byIcon(Icons.send),
@@ -211,7 +216,10 @@ void main() {
         findsOneWidget);
 
     // The teacher invitation is withdrawn; the student one stays.
-    // On a short phone the second invitation sits below the screen.
+    // On a short phone the second invitation sits below the screen, and at
+    // large text the teacher notice covers it.
+    ScaffoldMessenger.of(tester.element(find.byType(Scaffold).first))
+        .removeCurrentSnackBar();
     await tester
         .ensureVisible(find.byKey(const Key('revokeInvitation-invitation-2')));
     await tester.pumpAndSettle();

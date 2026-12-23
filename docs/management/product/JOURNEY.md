@@ -158,7 +158,7 @@ Cross-Cutting: Offline Behavior
 2. If logged in: "Join [Circle Name]?" confirmation screen with circle details.
 3. Tap **"Join"**.
 4. **System:** `POST /api/v1/circles/:id/join` → creates `circle_members` row (student role) → sends notification to teacher.
-   - If the circle needs approval, the button says **"Ask to join"**. The request waits under My circles, where the student may withdraw it, until a current teacher or supervisor accepts or declines it from the circle's **Join requests** list. Staff get a push for each request and the student is told the result. After a decline the student may ask again 24 hours later (OQ-070).
+   - If the circle needs approval, the button says **"Ask to join"**. The request waits under My circles, where the student may withdraw it, until a current teacher or supervisor accepts or declines it from the circle's **Join requests** list. Staff get a push for each request and the student is told the result. After a decline the student may ask again 24 hours later (OQ-070). Withdrawing and asking again has no limit (OQ-076).
 5. Student lands on Circle view (member list, upcoming sessions).
 6. Teacher receives push notification: "[Student Name] has joined [Circle Name]".
 
@@ -307,7 +307,7 @@ Cross-Cutting: Offline Behavior
 4. Messages sent via `POST /api/v1/circles/:id/messages`.
 5. Real-time delivery via WebSocket subscription on the circle channel.
 6. Sender taps their own message → sees who read it and when (OQ-068).
-7. Long press on someone else's message, in group or direct chat → reply, report the message, report the person, or block the person (OQ-072). A report takes a reason from a short list and an optional note, and is stored for staff review. After a block the blocker no longer sees that person's group messages, and direct messages between them stop both ways; the blocked person is not told. Unblock from the same menu or the blocked list. Teachers and supervisors keep removing members.
+7. Long press on someone else's message, in group or direct chat → reply, report the message, report the person, or block the person (OQ-072). A report takes a reason from a short list and an optional note, and is stored for staff review. After a block the blocker no longer sees that person's group messages, and direct messages between them stop both ways; the blocked person is not told. Unblock from the same menu or the blocked list. The same report and block are in the menu beside each person in the circle member list and in the live room's people list (OQ-075). Staff handle every report within 48 hours (OQ-073). Teachers and supervisors keep removing members.
 
 ---
 

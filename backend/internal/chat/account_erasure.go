@@ -9,8 +9,9 @@ import (
 )
 
 // EraseMessagesAndUploads removes the text of a person's messages, the names
-// of their files, their blocks both ways and every report by or about them, in
-// the caller's transaction. The conversation then shows the
+// of their files, their blocks both ways and every report about them, and
+// removes their ID and note from the reports they made, in the caller's
+// transaction. The conversation then shows the
 // messages as deleted. UploadPurger removes the files themselves after commit.
 func EraseMessagesAndUploads(ctx context.Context, tx pgx.Tx, userID string) error {
 	if _, err := tx.Exec(ctx, eraseMessagesQuery, userID); err != nil {
@@ -22,8 +23,11 @@ func EraseMessagesAndUploads(ctx context.Context, tx pgx.Tx, userID string) erro
 	if _, err := tx.Exec(ctx, eraseBlocksQuery, userID); err != nil {
 		return fmt.Errorf("erase chat blocks: %w", err)
 	}
-	if _, err := tx.Exec(ctx, eraseReportsQuery, userID); err != nil {
+	if _, err := tx.Exec(ctx, eraseReportsAboutQuery, userID); err != nil {
 		return fmt.Errorf("erase chat reports: %w", err)
+	}
+	if _, err := tx.Exec(ctx, anonymizeReportsByQuery, userID); err != nil {
+		return fmt.Errorf("anonymize chat reports: %w", err)
 	}
 	return nil
 }

@@ -5,6 +5,7 @@ import 'package:halaqaty_mobile/core/design/halaqaty_components.dart';
 import 'package:halaqaty_mobile/core/theme/halaqaty_theme.dart';
 import 'package:halaqaty_mobile/features/circles/application/circle_detail_controller.dart';
 import 'package:halaqaty_mobile/features/circles/data/circle_api_client.dart';
+import 'package:halaqaty_mobile/features/chat/presentation/chat_safety_widgets.dart';
 import 'package:halaqaty_mobile/features/chat/presentation/direct_chat_screen.dart';
 
 bool canOpenDirectChat({
@@ -155,6 +156,13 @@ class CircleMembersScreen extends ConsumerWidget {
                                       DirectChatScreen(peerId: member.userId),
                                 ),
                               ),
+                            ),
+                          // Report or block from the list (T104, OQ-075).
+                          if (currentUserId != null &&
+                              member.userId != currentUserId)
+                            ChatPersonSafetyMenu(
+                              personId: member.userId,
+                              personName: name,
                             ),
                         ],
                       ),

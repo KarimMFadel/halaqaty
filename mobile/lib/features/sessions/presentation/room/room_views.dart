@@ -4,7 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:halaqaty_mobile/core/deleted_user.dart';
 import 'package:halaqaty_mobile/core/design/halaqaty_components.dart';
+import 'package:halaqaty_mobile/features/chat/application/chat_safety_controller.dart';
 import 'package:halaqaty_mobile/features/chat/application/group_chat_controller.dart';
+import 'package:halaqaty_mobile/features/chat/presentation/chat_safety_widgets.dart';
 import 'package:halaqaty_mobile/features/chat/presentation/group_chat_body.dart';
 import 'package:halaqaty_mobile/features/circles/data/circle_api_client.dart';
 import 'package:halaqaty_mobile/features/sessions/application/session_room_controller.dart';
@@ -561,6 +563,9 @@ class RoomPeopleView extends ConsumerWidget {
                 onAskToSpeak: () => controller.askToSpeak(userId),
                 onRemove: () => _confirmRemove(
                     context, name, () => controller.removeParticipant(userId)),
+                onSafety: (action) => unawaited(runChatSafetyAction(
+                    context, ref, action,
+                    personId: userId, personName: name)),
               ),
             ),
       ],
@@ -601,7 +606,7 @@ class RoomPeopleView extends ConsumerWidget {
   }
 }
 
-class _PersonRow extends StatelessWidget {
+class _PersonRow extends ConsumerWidget {
   const _PersonRow({
     required this.participant,
     required this.userId,
@@ -613,6 +618,7 @@ class _PersonRow extends StatelessWidget {
     required this.onMute,
     required this.onAskToSpeak,
     required this.onRemove,
+    required this.onSafety,
   });
 
   final SessionParticipant participant;
@@ -626,9 +632,17 @@ class _PersonRow extends StatelessWidget {
   final VoidCallback onAskToSpeak;
   final VoidCallback onRemove;
 
+  /// Reports or blocks this person (T104, OQ-075).
+  final ValueChanged<ChatMessageAction> onSafety;
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final rtl = Directionality.of(context) == TextDirection.rtl;
+    final safety = ChatSafetyLabels(rtl);
+    final hand = participant.isHandRaised
+        ? Icon(Icons.pan_tool,
+            size: 20, color: Theme.of(context).colorScheme.primary)
+        : null;
     final role = switch (participant.role) {
       CircleRole.teacher => rtl ? SessionUiLabels.roleTeacher : 'Teacher',
       CircleRole.supervisor =>
@@ -653,10 +667,15 @@ class _PersonRow extends StatelessWidget {
         ],
       ),
       trailing: !isModerator
-          ? (participant.isHandRaised
-              ? Icon(Icons.pan_tool,
-                  size: 20, color: Theme.of(context).colorScheme.primary)
-              : null)
+          ? (isSelf
+              ? hand
+              : Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (hand != null) ExcludeSemantics(child: hand),
+                    ChatPersonSafetyMenu(personId: userId, personName: name),
+                  ],
+                ))
           : Row(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -679,12 +698,21 @@ class _PersonRow extends StatelessWidget {
                   PopupMenuButton<VoidCallback>(
                     key: Key('participantMenu-$userId'),
                     tooltip: SessionUiLabels.moreActionsNamed(name, rtl),
-                    enabled: enabled,
+                    // Report and block need no media connection, so the
+                    // menu stays open while the room reconnects; only the
+                    // room actions wait for it.
+                    onOpened: () {
+                      if (!ref.read(chatSafetyControllerProvider).loaded) {
+                        unawaited(ref
+                            .read(chatSafetyControllerProvider.notifier)
+                            .load());
+                      }
+                    },
                     onSelected: (action) => action(),
                     itemBuilder: (_) => [
                       PopupMenuItem(
                         value: onAskToSpeak,
-                        enabled: !wasAsked,
+                        enabled: enabled && !wasAsked,
                         child: wasAsked
                             ? Text(rtl
                                 ? SessionUiLabels.requestSent
@@ -696,7 +724,25 @@ class _PersonRow extends StatelessWidget {
                               ),
                       ),
                       PopupMenuItem(
+                        value: () => onSafety(ChatMessageAction.reportPerson),
+                        child: Text(safety.reportPerson),
+                      ),
+                      if (ref
+                          .read(chatSafetyControllerProvider)
+                          .isBlocked(userId))
+                        PopupMenuItem(
+                          value: () =>
+                              unawaited(runChatUnblock(context, ref, userId)),
+                          child: Text(safety.unblock),
+                        )
+                      else
+                        PopupMenuItem(
+                          value: () => onSafety(ChatMessageAction.block),
+                          child: Text(safety.block(name)),
+                        ),
+                      PopupMenuItem(
                         value: onRemove,
+                        enabled: enabled,
                         child: Text(
                           rtl ? 'إزالة من الجلسة' : 'Remove from the session',
                           semanticsLabel:

@@ -516,6 +516,8 @@ graph TD
 | `erasure.ExportFailures` | Any rise | The erased and pending list did not reach object storage, or no destination is set; a restore now could lose deletion requests (SP-002, SP-003). See below |
 | `erasure.ProjectCheckFailures` | Any rise | The erasure worker did not find the known account in the Firebase project and erased nothing (SP-005). See rollout step 2 |
 | `erasure.LastMeasuredUnix` | More than 2 hours old, or 0 an hour after startup | The worker has stopped or never finishes a run, so the values above are stale (F-001 FR-050). It measures at the start and end of every run |
+| `reports.OverdueReports` | Above 0 | A chat report has waited 24 hours without review. Staff commit to handling every report within 48 hours (OQ-073). See 7.7 |
+| `reports.LastMeasuredUnix` | More than 1 hour old, or 0 15 minutes after startup | The report watch has stopped, so `reports.OverdueReports` is stale. It measures at startup and every 15 minutes |
 
 **Account erasure:** the worker runs at startup and then every hour. `erasure.OverdueAccounts`
 counts accounts past their erasure date with any step unfinished. A healthy account needs
@@ -617,7 +619,9 @@ All logs must include request ID, timestamp, level, and context:
 
 ### 7.7 Chat reports (staff review)
 
-People report a message or a person from the app (F-004 T102, [ADR-042](../architecture/adr/ADR-042-chat-reports-and-blocks.md)). There is no report screen or API for staff; each new report writes a `chat.report` audit line with the report ID, and the report itself is read on the server:
+People report a message or a person from the app: from chat, the circle member list or the live room (F-004 T102 and T104, [ADR-042](../architecture/adr/ADR-042-chat-reports-and-blocks.md)). There is no report screen or API for staff; each new report writes a `chat.report` audit line with the report ID, and the report itself is read on the server.
+
+**Response time (OQ-073).** Staff handle every report within 48 hours of its `created_at`: read it, act if needed, and mark it reviewed. `reports.OverdueReports` on `/metrics` counts open reports that have waited 24 hours, and any value above 0 alerts the team channel (7.4), which leaves a day to act. `reports.OldestOpenSeconds` is the age of the oldest open report. State the 48 hours in the App Review notes.
 
 ```sql
 -- Open reports, oldest first, with the reported message when there is one.
@@ -633,7 +637,17 @@ UPDATE chat_reports SET status = 'reviewed', reviewed_at = NOW()
 WHERE id = '<report id>' AND status = 'open';
 ```
 
-Staff act with the existing tools: a teacher or supervisor removes the member from the circle, or the account is closed. Read the content only to decide; do not copy it elsewhere. An erased account's reports are deleted with it.
+Staff act with the existing tools: a teacher or supervisor removes the member from the circle or deletes a group message, or the account is closed. A reported direct message, which no teacher can delete, is hidden the way the app deletes a message:
+
+```sql
+-- Hide one reported message for everyone, as the app's delete does.
+UPDATE messages SET deleted_at = NOW(), is_pinned = FALSE, pinned_by = NULL, pinned_at = NULL
+WHERE id = '<message id>' AND deleted_at IS NULL;
+```
+
+Read the content only to decide; do not copy it elsewhere.
+
+**Erasure.** Reports about an erased account are deleted with it, so handle every open report about a closed account before its `erase_after` date. A closed account must not reach erasure while a report about it concerns abuse material; such evidence may have to be kept by law, and that handling is still to be written before submission. A report whose reporter was erased stays, with `reporter_user_id` and `note` empty; handle it like any other (OQ-077). The `chat.report` audit line still links the report ID to the reporter until archived logs are deleted after 90 days (7.5), so do not join the two.
 
 ---
 

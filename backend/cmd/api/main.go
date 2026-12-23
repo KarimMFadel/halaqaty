@@ -312,6 +312,10 @@ func main() {
 	}
 	chatModerationHandler := chat.NewModerationHandler(chat.NewModerationService(chatRepo, chatMediaStore))
 	chatSafetyHandler := chat.NewSafetyHandler(chat.NewSafetyService(chatRepo, auditLogger))
+	// Staff are alerted when a report has waited a day; they handle every
+	// report within 48 hours (OQ-073).
+	reportMetrics := new(metrics.ReportMetrics)
+	reportWatch := chat.NewReportWatch(chatRepo, reportMetrics)
 
 	// ── Notifications (F-008) ─────────────────────────────────────────────────
 	// The dispatcher projects durable intents to FCM with bounded retry and
@@ -428,6 +432,7 @@ func main() {
 		ChatMetrics:         chatMetrics,
 		NotificationMetrics: notificationMetrics,
 		ErasureMetrics:      erasureMetrics,
+		ReportMetrics:       reportMetrics,
 		MetricsToken:        cfg.MetricsToken,
 	}
 
@@ -527,6 +532,9 @@ func main() {
 			logger.Error("notification retention cleanup stopped", "error", err)
 		}
 	}()
+	go reportWatch.Run(reconcilerCtx, chat.DefaultReportWatchInterval, func(err error) {
+		logger.Error("chat report watch failed", "error", err)
+	})
 	if chatCleaner != nil {
 		go func() {
 			ticker := time.NewTicker(time.Hour)

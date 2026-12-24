@@ -51,7 +51,8 @@ class _NotificationPreferencesScreenState
         title: Text(rtl ? 'إعدادات الإشعارات' : 'Notification settings'),
       ),
       body: preferences == null && !state.hasError
-          ? const Center(child: CircularProgressIndicator())
+          ? const HalaqatyLoading(
+              words: (ar: 'جارٍ تحميل الإعدادات...', en: 'Loading settings...'))
           : preferences == null
               ? Center(
                   child: Padding(
@@ -154,7 +155,10 @@ class _NotificationPreferencesScreenState
 
   List<Widget> _types(
       List<NotificationTypePreference> types, bool isSaving, bool rtl) {
-    final byType = {for (final type in types) type.type: type};
+    final byType = {
+      for (final type in types)
+        if (!staffNotificationTypes.contains(type.type)) type.type: type,
+    };
     String text(NotificationLabel label) => rtl ? label.$1 : label.$2;
     final rows = <Widget>[];
     for (final (title, labels) in notificationSettingGroups) {

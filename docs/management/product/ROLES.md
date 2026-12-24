@@ -96,6 +96,17 @@ A trusted member appointed during circle creation or by a circle manager to help
 
 ---
 
+## App Staff
+
+App staff are the people responsible for the application. This is a mark on an account, not a circle role, and it gives no rights inside a circle (OQ-080, F-022).
+
+- Review reports, warn a person, close an account, and reverse a decision
+- Remove a reported message, in a group or direct chat
+- May not decide on a report about themselves, or act on another app staff account
+- The mark is given and removed on the server only
+
+---
+
 ## Role Assignment Rules
 
 | Rule | Detail |

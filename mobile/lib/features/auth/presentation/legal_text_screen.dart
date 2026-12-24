@@ -2,6 +2,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:go_router/go_router.dart';
+import 'package:halaqaty_mobile/core/design/halaqaty_components.dart';
 
 /// Routes under this prefix open in every sign-in state, so a person can read
 /// both texts before creating an account (FR-070).
@@ -154,7 +155,8 @@ class _LegalTextScreenState extends State<LegalTextScreen> {
             }
             final blocks = snapshot.data;
             if (blocks == null) {
-              return const Center(child: CircularProgressIndicator());
+              return const HalaqatyLoading(
+                  words: (ar: 'جارٍ فتح النص...', en: 'Opening the text...'));
             }
             return SingleChildScrollView(
               key: const Key('legalTextBody'),

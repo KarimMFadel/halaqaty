@@ -160,7 +160,7 @@ class _MyAppState extends ConsumerState<MyApp> {
         (notification == null ||
             !openNotificationDestination(router, notification,
                 invalidate: ref.invalidate))) {
-      router.go('/notifications');
+      router.push('/notifications');
     }
     ref.read(notificationFcmControllerProvider.notifier).consumeOpen();
   }
@@ -187,8 +187,8 @@ class _MyAppState extends ConsumerState<MyApp> {
   Widget build(BuildContext context) {
     final authStatus =
         ref.watch(authControllerProvider.select((s) => s.status));
-    final isReturning = ref
-        .watch(authControllerProvider.select((s) => s.accountReturn != null));
+    final isReturning =
+        ref.watch(authControllerProvider.select((s) => s.isHeldAtSignIn));
     // Until the date of birth is given, only the profile completion screen
     // opens; completing it rebuilds the router onto home (ADR-040).
     final needsProfile = ref
@@ -283,6 +283,17 @@ class _MyAppState extends ConsumerState<MyApp> {
         ref
             .read(appLocaleControllerProvider.notifier)
             .restorePlatformFallback();
+      }
+    });
+    // So does the page of an account that app staff closed (F-022).
+    ref.listen(
+        authControllerProvider.select((s) => s.staffClosure?.preferredLanguage),
+        (_, language) {
+      final locale = ref.read(appLocaleControllerProvider.notifier);
+      if (language == null) {
+        locale.restorePlatformFallback();
+      } else {
+        locale.applyProfileLanguage(language);
       }
     });
     // Rebuild the router only on auth-status change (login/logout clears the

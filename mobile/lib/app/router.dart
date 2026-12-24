@@ -4,6 +4,8 @@ import 'package:halaqaty_mobile/app/chats_screen.dart';
 import 'package:halaqaty_mobile/app/home_screen.dart';
 import 'package:halaqaty_mobile/app/welcome_screen.dart';
 import 'package:halaqaty_mobile/core/design/halaqaty_components.dart';
+import 'package:halaqaty_mobile/core/design/logo_pen.dart';
+import 'package:halaqaty_mobile/core/design/wait_stages.dart';
 import 'package:halaqaty_mobile/features/attendance/presentation/excuse_routes.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 import 'package:halaqaty_mobile/features/auth/presentation/account_return_screen.dart';
@@ -16,6 +18,8 @@ import 'package:halaqaty_mobile/features/circles/presentation/circle_discovery_s
 import 'package:halaqaty_mobile/features/circles/presentation/circle_invitation_inbox_screen.dart';
 import 'package:halaqaty_mobile/features/circles/presentation/circle_join_requests_screen.dart';
 import 'package:halaqaty_mobile/features/circles/presentation/ownership_request_screen.dart';
+import 'package:halaqaty_mobile/features/moderation/presentation/moderation_routes.dart';
+import 'package:halaqaty_mobile/features/moderation/presentation/warning_opener.dart';
 import 'package:halaqaty_mobile/features/notifications/presentation/notification_history_screen.dart';
 import 'package:halaqaty_mobile/features/notifications/presentation/notification_preferences_screen.dart';
 import 'package:halaqaty_mobile/features/profile/presentation/account_closed_screen.dart';
@@ -34,8 +38,8 @@ final _homeNavigatorKey =
 /// resets navigation on login/logout — matching the previous root watcher's
 /// behavior of clearing the protected stack. While [isAccountClosed], every
 /// location leads to the result of the closure. While [isReturning], a
-/// sign-in reached an account waiting for erasure, and every location leads
-/// to the restore screen. While [needsProfileCompletion], a signed-in person
+/// sign-in reached an account waiting for erasure or closed by app staff, and
+/// every location leads to the screen that says so. While [needsProfileCompletion], a signed-in person
 /// has not given the date of birth yet: every location leads to the profile
 /// completion screen, except closing the account (OQ-069, ADR-040). Before
 /// that, while [needsTermsAcceptance], every location leads to the terms of
@@ -153,9 +157,10 @@ GoRouter buildHalaqatyRouter(
       // screen, so Back returns there.
       progressRoute(notificationProgressPath),
       ...excuseRoutes(),
+      ...moderationRoutes(),
       StatefulShellRoute.indexedStack(
-        builder: (context, state, navigationShell) =>
-            HalaqatyShell(navigationShell: navigationShell),
+        builder: (context, state, navigationShell) => WarningOpener(
+            child: HalaqatyShell(navigationShell: navigationShell)),
         branches: [
           StatefulShellBranch(
             navigatorKey: _homeNavigatorKey,
@@ -250,55 +255,44 @@ class HalaqatyShell extends StatelessWidget {
   }
 }
 
-/// Branded splash shown while authentication initializes.
+/// The opening screen while authentication initializes. It starts as the same
+/// pale logo Android shows first, and the pen draws over it (F-019 FR-042).
 class HalaqatySplash extends StatelessWidget {
   const HalaqatySplash({super.key});
 
   @override
   Widget build(BuildContext context) {
     final isRtl = Directionality.of(context) == TextDirection.rtl;
-    final reduceMotion = MediaQuery.disableAnimationsOf(context) ||
-        MediaQuery.accessibleNavigationOf(context);
-    const logo = HalaqatyLogo(size: 128);
     return Scaffold(
-      body: Center(
-        child: Stack(
-          alignment: Alignment.center,
-          children: [
-            if (reduceMotion)
-              logo
-            else
-              TweenAnimationBuilder<double>(
-                tween: Tween(begin: 0.98, end: 1),
-                duration: const Duration(milliseconds: 400),
-                curve: Curves.easeOut,
-                child: logo,
-                builder: (context, scale, child) =>
-                    Transform.scale(scale: scale, child: child),
-              ),
-            Padding(
-              padding: const EdgeInsets.only(top: 228),
-              child: SizedBox(
-                width: 36,
-                height: 36,
-                child: reduceMotion
-                    ? Semantics(
-                        key: const Key('authInitializing'),
-                        label: isRtl
-                            ? 'جارٍ التحقق من جلستك'
-                            : 'Checking your session',
-                        child: const Icon(Icons.hourglass_empty),
-                      )
-                    : CircularProgressIndicator(
-                        key: const Key('authInitializing'),
-                        semanticsLabel: isRtl
-                            ? 'جارٍ التحقق من جلستك'
-                            : 'Checking your session',
-                      ),
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // Equal space above and below keeps the logo exactly in the middle.
+          const Spacer(),
+          Center(
+            child: LogoPen(
+              size: 128,
+              colors: LogoPenColors.page(Theme.of(context)),
+            ),
+          ),
+          Expanded(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
+              child: WaitStages(
+                builder: (context, stage) => WaitText(
+                  key: const Key('authInitializing'),
+                  switch (stage) {
+                    WaitStage.slow || WaitStage.verySlow => isRtl
+                        ? 'يستغرق فتح التطبيق وقتًا أطول من المعتاد...'
+                        : 'Opening is taking longer than usual...',
+                    _ => isRtl ? 'جارٍ فتح التطبيق...' : 'Opening the app...',
+                  },
+                  isShown: stage >= WaitStage.words,
+                ),
               ),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

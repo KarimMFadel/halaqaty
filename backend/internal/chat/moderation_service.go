@@ -6,6 +6,7 @@ import (
 
 	"github.com/KarimMFadel/halaqaty/backend/internal/realtime"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 )
 
 // ModerationService is the transport seam for message deletion.
@@ -22,6 +23,42 @@ type ModerationServiceImpl struct {
 // NewModerationService constructs the chat moderation service.
 func NewModerationService(repo *Repository, media *MediaStore) *ModerationServiceImpl {
 	return &ModerationServiceImpl{repo: repo, media: media}
+}
+
+// RemoveForStaffInTx deletes a reported message in the caller's transaction,
+// when app staff confirmed the breach (F-022). The decision itself is the
+// record. A message already deleted is left alone. It writes the file's delete
+// marker, so call it last.
+func (s *ModerationServiceImpl) RemoveForStaffInTx(ctx context.Context, pgTx pgx.Tx, staffID, messageID uuid.UUID) error {
+	tx := &Tx{tx: pgTx}
+	message, err := tx.LockMessageForModeration(ctx, messageID)
+	if err != nil {
+		return err
+	}
+	if message.State == MessageStateDeleted {
+		return nil
+	}
+	serverNow, _, err := tx.moderationDeleteWindow(ctx, messageID, staffID, true)
+	if err != nil {
+		return err
+	}
+	if message.UploadID != nil {
+		if s.media == nil {
+			return errors.New("remove reported message: media store is not configured")
+		}
+		upload, err := tx.LoadMessageUploadForDelete(ctx, messageID)
+		if err != nil {
+			return err
+		}
+		if err := s.media.ApplyDeleteMarker(ctx, upload.ObjectKey); err != nil {
+			return err
+		}
+	}
+	changed, err := tx.SoftDeleteMessage(ctx, messageID, staffID, true, serverNow)
+	if err != nil || !changed {
+		return err
+	}
+	return tx.InsertOutboxEvent(ctx, messageID, realtime.EventChatMessageDeleted, message.DMRecipientID)
 }
 
 // Delete soft-deletes a group message as its sender within ten server minutes

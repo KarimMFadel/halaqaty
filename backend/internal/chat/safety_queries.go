@@ -22,6 +22,20 @@ const sharesCircleSQL = `EXISTS (
     JOIN circle_members theirs ON theirs.circle_id = mine.circle_id AND theirs.user_id = $2::uuid
     WHERE mine.user_id = $1::uuid)`
 
+// reporterRole is the reporter's highest role in a circle shared with the person
+// in reported, or null. App staff see it, because the reporter may leave the
+// circle or remove the person before the review.
+func reporterRole(reported string) string {
+	return `(SELECT mine.role FROM circle_members mine
+    JOIN circle_members theirs ON theirs.circle_id = mine.circle_id AND theirs.user_id = ` + reported + `
+    WHERE mine.user_id = $1::uuid
+    ORDER BY CASE mine.role WHEN 'teacher' THEN 1 WHEN 'supervisor' THEN 2 ELSE 3 END LIMIT 1)`
+}
+
+// staffToNotifyQuery lists the app staff who hear of a new report, without the
+// reported person.
+const staffToNotifyQuery = `SELECT id FROM users WHERE is_staff AND deleted_at IS NULL AND id <> $1::uuid ORDER BY id`
+
 // openActorSQL is true while the caller's account is open.
 const openActorSQL = `EXISTS (SELECT 1 FROM users actor WHERE actor.id = $1::uuid AND actor.deleted_at IS NULL)`
 
@@ -54,27 +68,29 @@ LIMIT 500`
 // insertMessageReportQuery stores a report about a message the reporter can
 // see: a group message from their current membership period, or a direct
 // message sent to them. The sender is the reported person.
-const insertMessageReportQuery = `
-INSERT INTO chat_reports (reporter_user_id, reported_user_id, message_id, reason, note)
-SELECT $1::uuid, m.sender_id, m.id, $3, $4
+var insertMessageReportQuery = `
+INSERT INTO chat_reports (reporter_user_id, reported_user_id, message_id, reason, note, reporter_role)
+SELECT $1::uuid, m.sender_id, m.id, $3, $4, COALESCE(
+    (SELECT cm.role FROM circle_members cm WHERE cm.circle_id = m.circle_id AND cm.user_id = $1::uuid),
+    ` + reporterRole("m.sender_id") + `)
 FROM messages m
 WHERE m.id = $2::uuid AND m.sender_id <> $1::uuid AND ` + openActorSQL + `
   AND ((m.circle_id IS NULL AND m.dm_recipient_id = $1::uuid)
     OR EXISTS (SELECT 1 FROM circle_members cm
                WHERE cm.circle_id = m.circle_id AND cm.user_id = $1::uuid AND m.sent_at >= cm.joined_at))
 ON CONFLICT (reporter_user_id, message_id) WHERE message_id IS NOT NULL DO NOTHING
-RETURNING id`
+RETURNING id, reported_user_id`
 
 const messageReportExistsQuery = `SELECT EXISTS (SELECT 1 FROM chat_reports WHERE reporter_user_id = $1::uuid AND message_id = $2::uuid)`
 
 // insertPersonReportQuery stores a report about a person the reporter shares
 // a circle with.
-const insertPersonReportQuery = `
-INSERT INTO chat_reports (reporter_user_id, reported_user_id, reason, note)
-SELECT $1::uuid, $2::uuid, $3, $4
+var insertPersonReportQuery = `
+INSERT INTO chat_reports (reporter_user_id, reported_user_id, reason, note, reporter_role)
+SELECT $1::uuid, $2::uuid, $3, $4, ` + reporterRole("$2::uuid") + `
 WHERE $1::uuid <> $2::uuid AND ` + openActorSQL + ` AND ` + openTargetSQL + ` AND ` + sharesCircleSQL + `
 ON CONFLICT (reporter_user_id, reported_user_id) WHERE message_id IS NULL AND status = 'open' DO NOTHING
-RETURNING id`
+RETURNING id, reported_user_id`
 
 const openPersonReportExistsQuery = `
 SELECT EXISTS (SELECT 1 FROM chat_reports

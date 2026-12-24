@@ -114,7 +114,10 @@ class _CircleSessionsSectionState extends ConsumerState<CircleSessionsSection> {
           const SizedBox(height: 8),
         ],
         if (state.status == CircleSessionsStatus.loading && sessions.isEmpty)
-          const HalaqatyLoading(key: Key('circleSessionsLoading'))
+          const HalaqatyLoading(
+              key: Key('circleSessionsLoading'),
+              words: (ar: 'جارٍ تحميل الجلسات...', en: 'Loading sessions...'),
+              offersWayBack: false)
         else if (state.status == CircleSessionsStatus.error && sessions.isEmpty)
           _SessionsLoadError(failure: state.failure, rtl: rtl, onRetry: _reload)
         else if (sessions.isEmpty)

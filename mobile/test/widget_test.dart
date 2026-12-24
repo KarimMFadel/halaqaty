@@ -8,6 +8,7 @@ import 'package:dio/dio.dart';
 import 'package:firebase_auth/firebase_auth.dart' as firebase;
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:go_router/go_router.dart';
+import 'package:halaqaty_mobile/core/design/logo_pen.dart';
 import 'package:halaqaty_mobile/app/app_locale_controller.dart';
 import 'package:halaqaty_mobile/app/chats_screen.dart';
 import 'package:halaqaty_mobile/app/home_screen.dart';
@@ -44,6 +45,7 @@ import 'package:halaqaty_mobile/features/sessions/application/session_room_contr
 import 'package:halaqaty_mobile/features/sessions/presentation/session_room_screen.dart';
 import 'package:halaqaty_mobile/features/scheduling/data/calendar_api_client.dart';
 import 'package:halaqaty_mobile/main.dart';
+import 'package:halaqaty_mobile/features/moderation/presentation/staff_closure_screen.dart';
 import 'package:halaqaty_mobile/features/notifications/application/notification_fcm_controller.dart';
 import 'package:halaqaty_mobile/features/notifications/application/notification_history_controller.dart';
 import 'package:halaqaty_mobile/features/notifications/application/notification_preferences_controller.dart';
@@ -220,6 +222,9 @@ class _TestAuthController extends StateNotifier<AuthState>
 
   @override
   Future<void> leaveAccountReturn() async {}
+
+  @override
+  Future<void> requestClosedAccountDeletion() async {}
 
   @override
   Future<void> logout() async {
@@ -441,6 +446,30 @@ Future<void> _pumpApp(
 }
 
 void main() {
+  testWidgets('a sign-in to an account closed by staff opens its page',
+      (tester) async {
+    final auth = _TestAuthController(
+        const AuthState(status: AuthStatus.unauthenticated));
+    await _pumpApp(tester, auth, platformLocale: const Locale('ar'));
+    await tester.pumpAndSettle();
+    auth.state = auth.state.copyWith(
+        staffClosure: StaffClosure(
+            reason: 'threats',
+            explanation: 'x',
+            closedAt: DateTime.utc(2026, 12, 24),
+            preferredLanguage: 'en'));
+    await tester.pumpAndSettle();
+    // In the language the person chose, not the phone's.
+    expect(find.byType(StaffClosureScreen), findsOneWidget);
+    expect(find.text('App staff closed this account'), findsOneWidget);
+
+    auth.state = const AuthState(status: AuthStatus.unauthenticated);
+    await tester.pumpAndSettle();
+    expect(find.byType(StaffClosureScreen), findsNothing);
+    expect(Directionality.of(tester.element(find.byType(WelcomeScreen))),
+        TextDirection.rtl);
+  });
+
   testWidgets('a sign-in to an account waiting for erasure opens Restore',
       (tester) async {
     final auth = _TestAuthController(
@@ -2054,7 +2083,8 @@ void main() {
         _TestAuthController(const AuthState(status: AuthStatus.unknown)),
       );
 
-      expect(find.byType(HalaqatyLogo), findsOneWidget);
+      expect(find.byType(LogoPen), findsOneWidget);
+      await tester.pump(const Duration(milliseconds: 600));
       final semantics = tester.getSemantics(
         find.byKey(const Key('authInitializing')),
       );

@@ -50,6 +50,9 @@ class _IntegrationAuthNotifier extends StateNotifier<AuthState>
   @override
   Future<void> leaveAccountReturn() async {}
 
+  @override
+  Future<void> requestClosedAccountDeletion() async {}
+
   bool signInCalled = false;
 
   @override

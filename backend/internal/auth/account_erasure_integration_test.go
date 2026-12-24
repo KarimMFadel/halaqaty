@@ -150,7 +150,7 @@ func TestEraseAccount_LeavesNoTextAboutThePerson(t *testing.T) {
 		}
 	}
 	notText := []string{"profiles.completed_at", "profiles.preferred_language", "profiles.birth_year", "messages.is_pinned", "messages.pinned_at",
-		"chat_uploads.state", "circle_invitations.state", "circle_ownership_transfers.state", "chat_reports.reporter_user_id", "users.terms_accepted_at"}
+		"chat_uploads.state", "circle_invitations.state", "circle_ownership_transfers.state", "chat_reports.reporter_user_id", "users.terms_accepted_at", "users.is_staff"}
 	for _, column := range planned {
 		if !slices.Contains(seeded, column) && !slices.Contains(notText, column) {
 			t.Errorf("the fixture does not fill %s", column)

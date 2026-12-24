@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:halaqaty_mobile/core/design/halaqaty_components.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 import 'package:halaqaty_mobile/features/notifications/application/notification_preferences_controller.dart';
 import 'package:halaqaty_mobile/features/notifications/application/notification_history_controller.dart';
@@ -32,7 +33,7 @@ void main() {
           ),
         ),
       ));
-      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      expect(find.byType(HalaqatyLoading), findsOneWidget);
       expect(
         find.text(rtl
             ? 'تعذّر تحميل إعدادات الإشعارات.'
@@ -336,6 +337,7 @@ void main() {
         'circle_join_resolved',
         'circle_takeover_available',
         'circle_reopened',
+        'account_warning',
       ];
       await tester.pumpWidget(_screen(_PreferencesRepository(_types(types)),
           builder: (_, child) =>
@@ -348,6 +350,17 @@ void main() {
       }
     });
   }
+
+  testWidgets('a type for app staff is left out, since everyone sees this',
+      (tester) async {
+    await tester.pumpWidget(_screen(_PreferencesRepository(
+        _types(['session_started', 'report_received']))));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('notificationPreference-session_started')),
+        findsOneWidget);
+    expect(find.byKey(const Key('notificationPreference-report_received')),
+        findsNothing);
+  });
 
   testWidgets('a failed save is announced above the list', (tester) async {
     final repository = _PreferencesRepository(_preferences(enabled: true))

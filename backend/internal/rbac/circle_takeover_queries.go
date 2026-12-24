@@ -1,8 +1,9 @@
 package rbac
 
-// circleOwnerErasedQuery tells whether the circle's owner account is erased.
+// circleOwnerErasedQuery tells whether the circle's owner account is erased, or
+// closed by app staff (F-022).
 const circleOwnerErasedQuery = `
-SELECT u.erased_at IS NOT NULL
+SELECT u.erased_at IS NOT NULL OR u.closed_by_staff_at IS NOT NULL
 FROM circles c
 JOIN users u ON u.id = c.teacher_id
 WHERE c.id = $1::uuid

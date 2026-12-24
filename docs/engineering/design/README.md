@@ -10,6 +10,8 @@
   screens; open them inside the v3 samples.
 - [Live room focus study](LIVE_ROOM_FOCUS_STUDY.md) — background for F-020, option B chosen on 2026-12-21; its
   [sample](live-room-focus-sample.html) shows it.
+- [Logo motion study](logo-motion-study.md) — seven ways to draw the logo while loading,
+  waiting for Karim's choice; [moving samples](logo-motion-samples.html).
 - [v2 screen samples](screen-samples-a-v2.html) — old design, kept for history
   only. Do not use it for new work.
 - [Future UI follow-ups](FUTURE_UI_FOLLOW_UPS.md) — audited differences and

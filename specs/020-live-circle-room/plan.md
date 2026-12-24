@@ -9,7 +9,7 @@ teacher. Most of the work is in the Flutter app. The server gains one command (f
 round), closes a waiting skip request when the recitation starts, and tells teachers which
 round is prepared. Decisions and rejected options are in [research.md](research.md).
 
-**Status:** Design complete; no code exists.
+**Status:** Built and merged (PR 45). The lock-screen notification below was added on 2026-12-24.
 
 ## Technical Context
 
@@ -32,7 +32,7 @@ round is prepared. Decisions and rejected options are in [research.md](research.
 | Contract before code | Required | Pass: [proposal](contracts/queue-changes.md), merged first in the server phase |
 | Queue never changes audio | Required | Pass: finish and start touch no media code |
 | Test-first, ≥80% Go coverage | Required | In [tasks.md](tasks.md) |
-| YAGNI | Required | Pass: no minimising, background audio, or new package |
+| YAGNI | Required | Pass: no minimising and no new app package. Listening and an open microphone go on while the phone is locked since FR-017a |
 
 ## Design: app
 
@@ -85,6 +85,68 @@ layout is deleted when its replacement lands.
    and an event about a prepared round never replaces the running one. Read the queue again
    after changing a prepared order. Register `queue.round_prepared`. Call finish
     with one idempotency key per confirmation, reused on retry. Stop calling reset.
+
+## Design: the lock-screen notification (FR-017a, 2026-12-24)
+
+The [study](../../docs/engineering/design/lock-screen-microphone-study.md) governs: section 4
+for states and Arabic texts, 5 for what happens after the unlock, 7 for the build rules.
+No server change.
+
+1. **One notice, computed once.** `liveRoomNotice(state)` is a pure function in `application/`.
+   It gives the standing, whether the microphone is open, whether a voice message holds the
+   sound, and the button. `studentTurn` moves beside it, because both the card and the notice
+   read it, and gains the server's rule for "next".
+2. **Two calls to the phone.** `show` asks Android for the session, and for the microphone when
+   it is open. `update` changes only the words. The controller calls `show` when the microphone
+   changes and `update` when only the notice differs. The words live in `core/audio/`, in both
+   languages, and are sent again when the app language changes.
+3. **A press.** The notification's touch and its button start `MainActivity` with a random code
+   kept in memory. The code gives the command and its session, once; an unknown code does
+   nothing. The press waits up to five seconds until the activity
+   is resumed and the phone is unlocked. Leaving the app drops it, but being hidden while the phone
+   is still locked does not, because Android 15 does that for a moment as the lock goes away.
+   Then it goes to the room of that session.
+4. **The room.** `SessionRoomPresence` first shows the session page, then closes or opens the
+   microphone through the room's own controller. Opening gives a reason when it is refused.
+   The result shows in the room's notices, in the room's own dialogs, which have the microphone
+   button, or on a card above any other dialog, and a screen reader says it once.
+5. **Pages that can cover a live room:** none today, only dialogs, sheets and small menus.
+   Attendance opens only after the session ended. A page that covers it later is closed through
+   its own Back handling; if it stays, the press is dropped.
+6. **A call holds the audio.** Before opening, the app asks Android: a ringing or answered call,
+   an audio loss not given back yet, or a refused request for the audio means no.
+   After a lasting loss, such as a music app, Android never tells when it is over, so the press
+   asks for the audio, and Android then stops the other app. **Known limit against FR-017:** Android
+   may also give the audio during an internet call that started before the person joined, during
+   a voice message, or that took the audio for good. The microphone then opens and the call may
+   lose its sound. A phone check decides whether more is needed.
+7. **Channel.** A new one at normal importance without sound or vibration, because Android 14
+   hides quiet ones on the lock screen. The old one is deleted, unless the person changed it.
+
+| English | Title | Text when the microphone is closed |
+|---|---|---|
+| Reconnecting | Reconnecting… | Your microphone is off. |
+| Reconnecting failed | Connection lost | Tap here to open the session. |
+| Asked to speak | The teacher is asking you to speak, or The supervisor | Your microphone is off. Turn it on to speak. |
+| Reciting | It is your turn now | Your microphone is off. Turn it on to recite. |
+| Chosen | Get ready, it is your turn | Your microphone is off. Turn it on when you are ready. |
+| Next | You are next | Get ready, your turn is coming up. |
+| Muted | Your microphone was muted | You can turn it on again. |
+| Audio taken | Your microphone was turned off | A call or another app used the audio. |
+| Listening | You are in the session | Your microphone is off. You can still listen. |
+
+Open: "Your microphone is on.", and for listening the title "Your microphone is on" with
+"People in the session can hear you." Voice message: "Your microphone is off during the voice
+message." Buttons: "Turn on microphone", "Turn off microphone".
+
+After a press: "Turning on your microphone…"; "Your microphone was turned off"; "Your microphone did not turn on because the
+connection was lost. Turn it on when you are connected again."; "Your microphone did not turn on
+during the voice message. You can turn it on when it ends."; "Your microphone did not turn on because a
+call or another app is using the audio. Try again when it ends."
+
+**Tests.** Plain JUnit covers the codes, the waiting press, the choice of channel and whether the
+audio is taken; the rest of
+the Android side needs a phone or the emulator (`quickstart.md`). Dart covers the rest.
 
 ## Design: server
 

@@ -152,11 +152,32 @@ INSERT INTO user_sessions (
 ) VALUES ($1, $2, $3, $4, $5, NULL, NOW())
 `
 
+const revokeSessionsCreatedBeforeQuery = `
+UPDATE user_sessions
+SET revoked_at = NOW(), updated_at = NOW()
+WHERE user_id = $1::uuid AND revoked_at IS NULL AND created_at < $2
+`
+
+const deleteDeviceTokensCreatedBeforeQuery = `
+DELETE FROM device_tokens
+WHERE user_id = $1::uuid AND created_at < $2
+`
+
+const deleteAllDeviceTokensQuery = `
+DELETE FROM device_tokens WHERE user_id = $1::uuid
+`
+
+// upsertDeviceTokenQuery locks the account, then the device session, in the
+// order sign-in uses. Locking the session row, not only reading it, makes the
+// query see a revocation that committed while it waited for the account.
 const upsertDeviceTokenQuery = `
 WITH active_user AS (
-    SELECT id FROM users
-    WHERE id = $1::uuid AND deleted_at IS NULL
-    FOR UPDATE
+    SELECT u.id
+    FROM users u
+    JOIN user_sessions s ON s.user_id = u.id
+    WHERE u.id = $1::uuid AND u.deleted_at IS NULL
+      AND s.session_id = $5::uuid AND s.revoked_at IS NULL
+    FOR UPDATE OF u, s
 ), registered AS (
 INSERT INTO device_tokens (user_id, token, platform, device_label)
 SELECT id, $2, $3, $4 FROM active_user

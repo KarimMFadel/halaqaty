@@ -117,10 +117,11 @@ func (m *AuthMiddleware) RequireVerifiedFirebase(next http.Handler) http.Handler
 		}
 
 		principal := AuthPrincipal{
-			FirebaseUID: decoded.UID,
-			Email:       decoded.Email,
-			Claims:      decoded.Claims,
-			AuthTime:    decoded.AuthTime,
+			FirebaseUID:      decoded.UID,
+			Email:            decoded.Email,
+			Claims:           decoded.Claims,
+			AuthTime:         decoded.AuthTime,
+			TokensValidAfter: decoded.TokensValidAfter,
 		}
 		m.metrics.RecordRequest(time.Since(start))
 		next.ServeHTTP(w, r.WithContext(auth.WithPrincipal(r.Context(), principal)))

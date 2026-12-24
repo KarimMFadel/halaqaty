@@ -60,13 +60,9 @@ func (f *closureFixture) holds(t *testing.T, condition, userID string) bool {
 }
 
 // device signs the student in on one more device.
-func (f *closureFixture) device(t *testing.T) auth.Session {
+func (f *closureFixture) device(t *testing.T) string {
 	t.Helper()
-	session := auth.Session{ID: uuid.NewString(), UserID: f.student, LastActivityAt: time.Now(), ExpiresAt: time.Now().Add(time.Hour)}
-	if err := f.repo.CreateSession(context.Background(), session); err != nil {
-		t.Fatalf("create session: %v", err)
-	}
-	return session
+	return testsupport.DeviceSession(t, f.Pool, f.student)
 }
 
 // liveSession starts a session in the circle and records the student in it.
@@ -96,7 +92,7 @@ func TestCloseAccount_EndsAccessAndErasesNothing(t *testing.T) {
 			f.Exec(`INSERT INTO attendance_excuse_requests (circle_id, student_id, session_id, reason) VALUES ($1::uuid, $2::uuid, $3::uuid, 'Ill')`, f.circle, f.student, session)
 			device := f.device(t)
 			f.device(t)
-			if err := f.repo.UpsertDeviceToken(ctx, f.student, "closure-token", "android", nil); err != nil {
+			if err := f.repo.UpsertDeviceToken(ctx, auth.DeviceToken{UserID: f.student, SessionID: testsupport.DeviceSession(t, f.Pool, f.student), Token: "closure-token", Platform: "android"}); err != nil {
 				t.Fatal(err)
 			}
 			before := f.snapshot(t, f.student)
@@ -123,13 +119,13 @@ func TestCloseAccount_EndsAccessAndErasesNothing(t *testing.T) {
 			if f.holds(t, `EXISTS (SELECT 1 FROM user_sessions WHERE user_id = users.id) OR EXISTS (SELECT 1 FROM device_tokens WHERE user_id = users.id)`, f.student) {
 				t.Error("a backend session or device token survived")
 			}
-			if _, err := f.repo.GetByID(ctx, device.ID); !errors.Is(err, auth.ErrSessionNotFound) {
+			if _, err := f.repo.GetByID(ctx, device); !errors.Is(err, auth.ErrSessionNotFound) {
 				t.Errorf("old session = %v, want %v", err, auth.ErrSessionNotFound)
 			}
-			if err := f.repo.UpsertDeviceToken(ctx, f.student, "closure-token", "android", nil); !errors.Is(err, auth.ErrAccountDeleted) {
-				t.Errorf("new device token = %v, want %v", err, auth.ErrAccountDeleted)
+			if err := f.repo.UpsertDeviceToken(ctx, auth.DeviceToken{UserID: f.student, SessionID: testsupport.DeviceSession(t, f.Pool, f.student), Token: "closure-token", Platform: "android"}); !errors.Is(err, auth.ErrSessionNotActive) {
+				t.Errorf("new device token = %v, want %v", err, auth.ErrSessionNotActive)
 			}
-			if err := f.repo.CreateSession(ctx, auth.Session{ID: uuid.NewString(), UserID: f.student, LastActivityAt: time.Now(), ExpiresAt: time.Now().Add(time.Hour)}); !errors.Is(err, auth.ErrAccountDeleted) {
+			if _, _, _, err := f.signIn(t, time.Time{}, false); !errors.Is(err, auth.ErrAccountDeleted) {
 				t.Errorf("new session = %v, want %v", err, auth.ErrAccountDeleted)
 			}
 			if _, err := f.repo.GetUserProfileByUserID(ctx, f.student); !errors.Is(err, auth.ErrUserNotFound) {
@@ -173,12 +169,12 @@ func TestCloseAccount_RefusalsChangeNothing(t *testing.T) {
 	}
 }
 
-func (f *closureFixture) expectOpen(t *testing.T, device auth.Session) {
+func (f *closureFixture) expectOpen(t *testing.T, device string) {
 	t.Helper()
 	if !f.holds(t, `deleted_at IS NULL AND erase_after IS NULL`, f.student) {
 		t.Error("the failed closure changed the account")
 	}
-	if _, err := f.repo.GetByID(context.Background(), device.ID); err != nil {
+	if _, err := f.repo.GetByID(context.Background(), device); err != nil {
 		t.Errorf("the failed closure ended a session: %v", err)
 	}
 }

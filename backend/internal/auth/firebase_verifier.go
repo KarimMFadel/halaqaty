@@ -3,6 +3,7 @@ package auth
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 
@@ -14,6 +15,8 @@ var (
 	ErrEmptyToken = errors.New("empty bearer token")
 	// ErrExpiredToken indicates an expired Firebase ID token.
 	ErrExpiredToken = errors.New("expired bearer token")
+	// ErrRevokedToken indicates a token issued before Firebase revoked the account's tokens.
+	ErrRevokedToken = errors.New("revoked bearer token")
 	// ErrRevocationCheckUnavailable means Firebase could not confirm token revocation.
 	ErrRevocationCheckUnavailable = errors.New("firebase token revocation check is unavailable")
 )
@@ -26,6 +29,9 @@ type DecodedToken struct {
 	AuthTime  time.Time
 	IssuedAt  time.Time
 	ExpiresAt time.Time
+	// TokensValidAfter is when Firebase last revoked the account's tokens, to
+	// the second. Only VerifyAndCheckRevoked reads it.
+	TokensValidAfter time.Time
 }
 
 // TokenVerifier verifies identity tokens.
@@ -44,6 +50,7 @@ type firebaseTokenClient interface {
 
 type firebaseRevocationTokenClient interface {
 	VerifyIDTokenAndCheckRevoked(ctx context.Context, idToken string) (*firebaseauth.Token, error)
+	FirebaseAccountLookup
 }
 
 // FirebaseVerifier verifies Firebase-issued ID tokens for protected endpoints.
@@ -76,6 +83,7 @@ func (v *FirebaseVerifier) Verify(ctx context.Context, bearerToken string) (*Dec
 
 // VerifyAndCheckRevoked verifies the bearer and asks Firebase Admin to reject
 // revoked tokens. Registration and session provisioning use this fail-closed path.
+// The SDK keeps the revocation time to itself, so a second read returns it.
 func (v *FirebaseVerifier) VerifyAndCheckRevoked(ctx context.Context, bearerToken string) (*DecodedToken, error) {
 	token := strings.TrimSpace(bearerToken)
 	if token == "" {
@@ -89,7 +97,20 @@ func (v *FirebaseVerifier) VerifyAndCheckRevoked(ctx context.Context, bearerToke
 	if err != nil {
 		return nil, err
 	}
-	return v.decode(raw)
+	decoded, err := v.decode(raw)
+	if err != nil {
+		return nil, err
+	}
+	account, err := client.GetUser(ctx, decoded.UID)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrRevocationCheckUnavailable, err)
+	}
+	decoded.TokensValidAfter = time.UnixMilli(account.TokensValidAfterMillis).UTC()
+	// A reset between the two reads must not let the old token through.
+	if decoded.IssuedAt.Before(decoded.TokensValidAfter) {
+		return nil, ErrRevokedToken
+	}
+	return decoded, nil
 }
 
 func (v *FirebaseVerifier) decode(raw *firebaseauth.Token) (*DecodedToken, error) {

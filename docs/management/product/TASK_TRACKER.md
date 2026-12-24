@@ -15,16 +15,16 @@ Rules:
 |---|---|---|
 | Waiting to merge | 0 | Built on an open PR, not on `main` yet |
 | Done on main, not ticked | 0 | The code is on `main`; only the tick is missing |
-| In progress | 1 | A session or branch is building it now |
+| In progress | 2 | A session or branch is building it now |
 | Queued | 0 | Given to a session that starts it after its current PR |
 | Deferred | 2 | Left for later by a recorded decision |
 | Blocked | 10 | Needs a device, a release step or Karim |
 | Unowned | 2 | Nobody is on it |
-| **Total** | **15** | |
+| **Total** | **16** | |
 
 **Unowned:** F-001 T090. PR 73 ticked T089, its last dependency, and Karim's deletion review is already recorded; what is left is recording fresh F-001 gate results and ticking it, which could ride with T136. F-001 T165, a clear sign-in error, came from the password reset review.
 
-**In progress now:** F-001 T163.
+**In progress now:** F-001 T163 and T167.
 
 **Closed by Karim on 2026-12-23 with untested parts written down:** F-001 T135, F-007 T015 and T065, and F-020 T046 and T047. F-020 T040 is done on Android.
 
@@ -45,8 +45,9 @@ Rules:
 | T153 | Web deletion page | Deferred: `web/account-deletion/README.md`, before store submission | none | Picked up with T154 before store submission |
 | T154 | Email after erasure | Deferred with T153; needs an ADR | none | Same as T153 |
 | T155 | Privacy policy | Blocked: Karim's legal review and the app email | none (draft notes on main) | Karim gives the contact and reviews |
-| T163 | Try the password reset on a phone, also with an account waiting for deletion | In progress: phone try and a real email | Password reset session | The Firebase settings checked, then the try recorded |
+| T163 | Try the password reset on a phone, also with an account waiting for deletion | In progress: the reset, real email and new sign-in worked on a Galaxy J7 on 2026-12-24 | Password reset session | The restore screen tried on a phone after a reset, and the language and spam placement of the email checked |
 | T165 | One sign-in error in Arabic and English instead of Firebase's message | Unowned | none | A small mobile PR |
+| T167 | Independent security review of the sign-out after a password reset (T166) | In progress: waits for the review of its PR | none | The verdict recorded in `tasks.md` |
 
 Merged: PR 47 ticked T080; PR 45 ticked T143; PR 51 (`cc92a3e`) ticked T147, T150–T152 and T156–T160; PR 74 (`2ffa3b7`) ticked T148 and T149; PR 73 (`5eea411`) ticked T089.
 
@@ -94,7 +95,7 @@ PR 45 merged (`80f97f4`); PR 57 ticked T050; PR 73 (`5eea411`) ticked T009.
 | Item | State | Owner | What closes it |
 |---|---|---|---|
 | Flaky integration test `TestCorrectAttendance_SharesTheCircleLock` (`backend/internal/attendance/attendance_repository_integration_test.go:418`): failed PR 47's CI and once locally; passed on re-run | Done | PR 60 (`6f43d55`) | Merged; tests only, nothing to tick |
-| Signing out other devices after a password reset: an open live connection, push notifications and an audio room already joined can outlast the reset. The proposed backend change is in the F-001 spec, under FR-062 | Waiting | none | Karim's decision, then a separate backend PR |
+| Signing out other devices after a password reset | Done | F-001 T166 | Approved by Karim on 2026-12-24 and built; the review is T167. A person already in an audio room can still stay until its 4-hour limit |
 
 ## Release gaps
 

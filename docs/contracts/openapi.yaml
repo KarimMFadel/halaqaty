@@ -116,6 +116,8 @@ paths:
         A deactivated account is restored when the token's auth_time is later
         than the closure. An account waiting for erasure is never restored
         here: a sign-in made after the closure gets 403 with the date.
+        After a password reset, it revokes the account's sessions from before
+        the reset and removes their push tokens.
       tags: [Auth]
       summary: Create a current-device backend session
       security:
@@ -212,6 +214,7 @@ paths:
       description: |
         Registers a new device FCM token for push notifications. Uses upsert
         semantics — if the token already exists for this user, updates `last_seen_at`.
+        Answers 401 if the session was revoked while the request was on its way.
         The raw token is accepted only in the authenticated request body and is
         never returned or logged.
       requestBody:

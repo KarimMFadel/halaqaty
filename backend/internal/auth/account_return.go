@@ -28,6 +28,8 @@ type SignIn struct {
 	FirebaseUID string
 	// AuthTime is when the person last entered their credentials.
 	AuthTime time.Time
+	// TokensValidAfter ends every backend session created before it (FR-063).
+	TokensValidAfter time.Time
 	// Session carries the new session; its UserID is set from the account.
 	Session Session
 	// CancelDeletion confirms the restore of an account waiting for erasure.
@@ -45,7 +47,8 @@ type closedAccount struct {
 // StartSession opens a backend session for a sign-in. A deactivated account is
 // restored by a sign-in made after its closure. An account waiting for erasure
 // returns a PendingDeletionError unless the sign-in confirms the restore. The
-// account, its restore, and the session change together under the user lock.
+// sign-in ends the devices from before the last password reset. The account,
+// its restore, and the sessions change together under the user lock.
 func (r *SessionRepository) StartSession(ctx context.Context, in SignIn) (userID string, restored bool, err error) {
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
@@ -66,6 +69,9 @@ func (r *SessionRepository) StartSession(ctx context.Context, in SignIn) (userID
 			return "", false, fmt.Errorf("restore account: %w", err)
 		}
 	}
+	if err := endDevicesFromBefore(ctx, tx, account.userID, in.TokensValidAfter); err != nil {
+		return "", false, err
+	}
 	s := in.Session
 	if _, err := tx.Exec(ctx, createSessionQuery, s.ID, account.userID, s.DeviceName, s.LastActivityAt.UTC(), s.ExpiresAt.UTC()); err != nil {
 		return "", false, fmt.Errorf("create session: %w", err)
@@ -74,6 +80,26 @@ func (r *SessionRepository) StartSession(ctx context.Context, in SignIn) (userID
 		return "", false, fmt.Errorf("commit sign-in: %w", err)
 	}
 	return account.userID, restore, nil
+}
+
+// endDevicesFromBefore revokes the sessions created before Firebase revoked the
+// account's tokens, and stops their push. A signed-out device could register a
+// new push token in the last hour of its ID token, and a push token does not
+// name its session, so one revoked session ends all of them.
+func endDevicesFromBefore(ctx context.Context, tx pgx.Tx, userID string, tokensValidAfter time.Time) error {
+	revoked, err := tx.Exec(ctx, revokeSessionsCreatedBeforeQuery, userID, tokensValidAfter)
+	if err != nil {
+		return fmt.Errorf("revoke sessions from before the reset: %w", err)
+	}
+	if revoked.RowsAffected() > 0 {
+		_, err = tx.Exec(ctx, deleteAllDeviceTokensQuery, userID)
+	} else {
+		_, err = tx.Exec(ctx, deleteDeviceTokensCreatedBeforeQuery, userID, tokensValidAfter)
+	}
+	if err != nil {
+		return fmt.Errorf("delete push tokens from before the reset: %w", err)
+	}
+	return nil
 }
 
 // mayStart decides whether the sign-in gets a session and whether that

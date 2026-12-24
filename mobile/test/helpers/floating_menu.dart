@@ -57,3 +57,19 @@ Future<void> searchInMenu(
       .tap(find.descendant(of: openMenu, matching: visibleText(title)).first);
   await tester.pumpAndSettle();
 }
+
+/// Opens the menu under [field] and taps its choice at [index].
+Future<void> chooseMenuIndex(
+    WidgetTester tester, Finder field, int index) async {
+  await tester.ensureVisible(field);
+  await tester.pumpAndSettle();
+  await tester.tap(field);
+  await tester.pumpAndSettle();
+  final list = tester.widget<ListView>(openMenu);
+  final position = list.controller!.position;
+  list.controller!
+      .jumpTo((index * list.itemExtent!).clamp(0.0, position.maxScrollExtent));
+  await tester.pumpAndSettle();
+  await tester.tap(find.byKey(Key('menuChoice-$index')));
+  await tester.pumpAndSettle();
+}

@@ -24,18 +24,18 @@ official badges can replace the buttons then, under each store's badge rules.
 ## Before it goes online
 
 - **Name and domain.** Not decided. The pages say حلقاتي like the welcome
-  screen, but the installed app is named حلقتي. `halaqaty.com` already runs a Quran circle
-  service with the same Arabic and English name (see
+  screen, but the installed app is named حلقتي. `halaqaty.com` already runs a
+  Quran circle service with the same Arabic and English name (see
   `docs/engineering/design/UI_UX_IMPROVEMENT_PLAN.md`), so a search for the name
   may show that service first.
 - **Hosting.** Any static host, or the server's nginx. Serve this folder without
   the `README.md` files.
 - **Support email.** Replace every `{support-email}` in
   `account-deletion/index.html`. Do not publish while one is left.
-- **Logo motion.** A Quran teacher Karim trusts sees it first, as
-  `docs/engineering/design/logo-motion-study.md` asks for the app.
 - **Check the text** against the released version. The sample screen is drawn in
   HTML and is not a screenshot.
+- **Deletion page.** It has its own list in its
+  [README](account-deletion/README.md).
 
 ## Later proposals, not built
 

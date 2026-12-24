@@ -20,6 +20,7 @@ import 'package:halaqaty_mobile/features/notifications/domain/notification_model
 import 'package:halaqaty_mobile/features/notifications/presentation/notification_destination.dart';
 import 'package:halaqaty_mobile/features/notifications/presentation/notification_foreground_alert.dart';
 import 'package:halaqaty_mobile/features/profile/application/account_closure_controller.dart';
+import 'package:halaqaty_mobile/features/profile/application/phone_time_zone_saver.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/session_room_presence.dart';
 
 import 'firebase_options.dart';
@@ -66,6 +67,7 @@ class _MyAppState extends ConsumerState<MyApp> {
     // Subscribes foreground messages and open taps once for the app
     // lifetime; F-008 T026 routing + presentation consume its state below.
     ref.read(notificationFcmControllerProvider.notifier);
+    ref.read(phoneTimeZoneSaverProvider);
   }
 
   Future<void> _openPendingNotification() async {

@@ -48,4 +48,52 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('origin page'), findsOneWidget);
   });
+
+  testWidgets("shows the assignment of the recitation's circle only",
+      (tester) async {
+    final server = FakeProgressServer()
+      ..recitations = [recitationJson('r1')]
+      ..myAssignments = [
+        for (final (circle, surah) in [('rahma', 78), ('fajr', 2)])
+          {
+            'circle_id': circle,
+            'circle_name': circle,
+            'parts': [partJson('new_memorization', rangeJson(surah, 1, 15))],
+          },
+      ];
+    await pumpProgress(tester, server, location: '/progress/recitations/r1');
+
+    expect(find.text('واجبك القادم'), findsOneWidget);
+    expect(visibleText('البقرة 1–15'), findsOneWidget);
+    expect(visibleText('النبأ'), findsNothing);
+    expect(tester.getTopLeft(find.text('واجبك القادم')).dy,
+        greaterThan(tester.getBottomLeft(visibleText('ممتاز')).dy));
+
+    server.myAssignments.removeLast();
+    await pumpProgress(tester, server, location: '/progress/recitations/r1');
+    expect(find.text('واجبك القادم'), findsNothing);
+  });
+
+  testWidgets('the staff view of a recitation shows no assignment',
+      (tester) async {
+    final server = FakeProgressServer()
+      ..sessions = [
+        sessionJson('s1', recitations: [recitationJson('r1')])
+      ]
+      ..assignments = {
+        'ahmad': [partJson('new_memorization', rangeJson(2, 1, 15))]
+      };
+    await pumpProgress(tester, server, location: '/circle');
+    await tester.tap(visibleText('أحمد محمد'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('progressTab-recitations')));
+    await tester.pumpAndSettle();
+    await scrollProgressTo(tester, find.byKey(const Key('recitation-r1')));
+    await tester.tap(find.byKey(const Key('recitation-r1')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('تفاصيل التلاوة'), findsOneWidget);
+    expect(visibleText('البقرة 1–15'), findsNothing);
+    expect(server.requestsTo('/students/me/assignments'), isEmpty);
+  });
 }

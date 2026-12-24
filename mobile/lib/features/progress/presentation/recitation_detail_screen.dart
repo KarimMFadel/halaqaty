@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:halaqaty_mobile/features/progress/application/progress_providers.dart';
 import 'package:halaqaty_mobile/features/progress/domain/progress_models.dart';
+import 'package:halaqaty_mobile/features/progress/presentation/next_assignment_card.dart';
 import 'package:halaqaty_mobile/features/progress/presentation/progress_labels.dart';
 import 'package:halaqaty_mobile/features/progress/presentation/progress_layout.dart';
 import 'package:halaqaty_mobile/features/progress/presentation/student_frame.dart';
@@ -34,6 +35,8 @@ class RecitationDetailScreen extends ConsumerWidget {
               labels.text('التلاوة غير متاحة', 'Recitation not available'),
           builder: (pages) => _RecitationBody(
             recitation: pages.single,
+            underGrade: NextAssignmentCard(
+                circleId: pages.single.circleId, labels: labels),
             labels: labels,
             onOpenSurah: onOpenSurah,
           ),
@@ -78,17 +81,20 @@ class StudentRecitationScreen extends ConsumerWidget {
 class _RecitationBody extends StatelessWidget {
   const _RecitationBody({
     required this.recitation,
+    this.underGrade,
     required this.labels,
     required this.onOpenSurah,
   });
 
   final Recitation recitation;
+  final Widget? underGrade;
   final ProgressLabels labels;
   final ValueChanged<int> onOpenSurah;
 
   @override
   Widget build(BuildContext context) => SliverList.list(children: [
         RecitationFacts(recitation: recitation, labels: labels),
+        if (underGrade case final underGrade?) underGrade,
         OutlinedButton(
           onPressed: () => onOpenSurah(recitation.surahId),
           child: Text(switch (recitation.toSurahNameArabic) {

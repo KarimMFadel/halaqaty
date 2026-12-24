@@ -65,6 +65,7 @@ class CircleHistoryItem {
 class Recitation {
   const Recitation({
     required this.id,
+    required this.circleId,
     required this.circleName,
     required this.surahId,
     required this.surahNameArabic,
@@ -81,6 +82,7 @@ class Recitation {
   });
 
   final String id;
+  final String circleId;
   final String circleName;
   final int surahId;
   final String surahNameArabic;
@@ -107,6 +109,7 @@ class Recitation {
 
   factory Recitation.fromJson(Map<String, dynamic> json) => Recitation(
         id: json['id'] as String,
+        circleId: json['circle_id'] as String,
         circleName: json['circle_name'] as String,
         surahId: json['surah_id'] as int,
         surahNameArabic: json['surah_name_arabic'] as String,

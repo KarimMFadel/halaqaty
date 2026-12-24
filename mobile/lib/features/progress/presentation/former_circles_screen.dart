@@ -19,6 +19,10 @@ class FormerCirclesScreen extends ConsumerWidget {
       slivers: [
         ProgressLoadSliver(
           key: ValueKey(formerCirclesProvider),
+          words: const (
+            ar: 'جارٍ تحميل الحلقات السابقة...',
+            en: 'Loading former circles...'
+          ),
           state: ref.watch(formerCirclesProvider),
           labels: labels,
           onRetry: ref.read(formerCirclesProvider.notifier).load,

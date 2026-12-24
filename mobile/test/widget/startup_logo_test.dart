@@ -1,30 +1,33 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:halaqaty_mobile/app/router.dart';
-import 'package:halaqaty_mobile/core/design/halaqaty_components.dart';
+import 'package:halaqaty_mobile/core/design/logo_pen.dart';
 
 void main() {
-  testWidgets('splash animates the mark without delaying its loading state',
+  testWidgets('the opening screen draws a large logo in the middle',
       (tester) async {
     await tester.pumpWidget(const MaterialApp(home: HalaqatySplash()));
     expect(find.byKey(const Key('authInitializing')), findsOneWidget);
-    expect(tester.widget<HalaqatyLogo>(find.byType(HalaqatyLogo)).size, 128);
-    expect(find.byType(TweenAnimationBuilder<double>), findsOneWidget);
-    await tester.pump(const Duration(milliseconds: 500));
-    expect(find.byKey(const Key('authInitializing')), findsOneWidget);
+    expect(tester.widget<LogoPen>(find.byType(LogoPen)).size, 128);
+    expect(tester.getCenter(find.byType(LogoPen)),
+        tester.getCenter(find.byType(Scaffold)));
+    expect(find.text('Opening the app...').hitTestable(), findsNothing);
+
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(find.text('Opening the app...').hitTestable(), findsOneWidget);
+
+    await tester.pump(const Duration(seconds: 5));
+    expect(find.text('Opening is taking longer than usual...'), findsOneWidget);
   });
-  testWidgets('reduced motion shows the static mark immediately',
-      (tester) async {
+  testWidgets('without animations the opening logo is still', (tester) async {
     await tester.pumpWidget(const MaterialApp(
       home: MediaQuery(
           data: MediaQueryData(disableAnimations: true),
           child: HalaqatySplash()),
     ));
-    expect(find.byType(HalaqatyLogo), findsOneWidget);
-    expect(find.byType(TweenAnimationBuilder<double>), findsNothing);
-    expect(find.byType(CircularProgressIndicator), findsNothing);
-    expect(find.byIcon(Icons.hourglass_empty), findsOneWidget);
-    expect(find.bySemanticsLabel('Checking your session'), findsOneWidget);
-    expect(find.byKey(const Key('authInitializing')), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(find.byType(LogoPen), findsOneWidget);
+    expect(tester.hasRunningAnimations, isFalse);
+    expect(find.text('Opening the app...').hitTestable(), findsOneWidget);
   });
 }

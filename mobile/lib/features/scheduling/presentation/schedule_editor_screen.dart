@@ -71,8 +71,11 @@ class _ScheduleEditorScreenState extends ConsumerState<ScheduleEditorScreen> {
   }
 
   Widget _buildBody(ScheduleEditorState state, bool rtl, bool degraded) {
-    if (state.status == ScheduleListStatus.loading) {
-      return const HalaqatyLoading();
+    if (state.status == ScheduleListStatus.loading && state.schedules.isEmpty) {
+      return const HalaqatyLoading(words: (
+        ar: 'جارٍ تحميل مواعيد الحلقة...',
+        en: 'Loading the circle schedule...'
+      ));
     }
     if (state.status == ScheduleListStatus.error && state.schedules.isEmpty) {
       return _LoadFailure(failure: state.failure, rtl: rtl, onRetry: _reload);
@@ -116,13 +119,13 @@ class _ScheduleEditorScreenState extends ConsumerState<ScheduleEditorScreen> {
               entry: entry,
               circleName: widget.circleName,
               rtl: rtl,
-              canMutate: _canMutate && !degraded,
+              canMutate: _canMutate && state.status == ScheduleListStatus.ready,
               onEdit: () => _openPlanForm(existing: entry),
               onStop: () => _confirmStop(entry),
               onEditOccurrence: () => _openOccurrenceSheet(entry),
             ),
           ),
-        if (_canMutate && !degraded) ...[
+        if (_canMutate && state.status == ScheduleListStatus.ready) ...[
           const SizedBox(height: 16),
           FilledButton.icon(
             key: const Key('scheduleAddButton'),

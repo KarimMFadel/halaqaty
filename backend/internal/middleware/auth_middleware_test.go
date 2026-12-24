@@ -265,6 +265,21 @@ func TestAuthMiddleware_ClientCancellationIsNotAServerFault(t *testing.T) {
 	}
 }
 
+// The server's own deadline also ends the request context, but it is a fault.
+func TestAuthMiddleware_ExpiredDeadlineIsAServerFault(t *testing.T) {
+	ctx, cancel := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
+	defer cancel()
+	verifier := &stubVerifier{token: testValidToken, decoded: testDecodedToken}
+	repo := &stubSessionRepo{userID: testLocalUserID, readErr: context.DeadlineExceeded}
+	rec, logs := serveProtected(t, (*AuthMiddleware).Require, verifier, repo, ctx, "any")
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Errorf("status = %d, want 503", rec.Code)
+	}
+	if strings.Count(logs, "\n") != 1 || !strings.Contains(logs, `"level":"ERROR"`) {
+		t.Errorf("log = %q, want one error line", logs)
+	}
+}
+
 // serveProtected sends one signed-in request that must not reach the handler,
 // and returns the answer and what was logged.
 func serveProtected(t *testing.T, wrap func(*AuthMiddleware, http.Handler) http.Handler, verifier *stubVerifier, repo *stubSessionRepo, ctx context.Context, sessionID string) (*httptest.ResponseRecorder, string) {

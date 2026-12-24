@@ -25,7 +25,7 @@ says when it can start:
 - [X] T004 (NOW) Integration test in `backend/tests/integration/next_assignments_migration_test.go`: up, down, and up again on a fresh schema; range check; one row per part; the row goes when the membership is deleted
 - [X] T005 (NOW) Migration `backend/migrations/000043_next_assignments.up.sql` and `.down.sql`, or the next free number (depends on T004)
 - [X] T006 (NOW) Erasure test in `backend/internal/auth/account_erasure_integration_test.go` (rows gone with and without a kept name; kept for a deactivated account) and the line in `backend/internal/auth/erasure_inventory_integration_test.go`
-- [X] T007 (NOW) Delete the person's assignments in `backend/internal/auth/account_erasure.go` and `account_erasure_queries.go`; add the inventory row in `specs/001-auth-roles-profile/data-model.md` (depends on T005, T006)
+- [ ] T007 (NOW) (built; open until Karim's own review) Delete the person's assignments in `backend/internal/auth/account_erasure.go` and `account_erasure_queries.go`; add the inventory row in `specs/001-auth-roles-profile/data-model.md` (depends on T005, T006)
 
 **Checkpoint**: An assignment cannot outlive the membership or the account
 
@@ -38,7 +38,7 @@ says when it can start:
 
 - [X] T008 [P] [US1] (NOW) Contract tests for the three operations in `backend/tests/contract/next_assignments_contract_test.go`
 - [X] T009 [P] [US1] (NOW) Integration tests in `backend/tests/integration/next_assignments_access_test.go`: every role in FR-012, former staff, another circle's staff, an archived circle, a closed account, a student who became staff; changing one part keeps the others; two staff changing different parts at once; progress map and statistics unchanged (SC-004)
-- [X] T010 [US1] (NOW) Reads and the locked change in `backend/internal/progress/assignments.go` and `assignments_queries.go` (depends on T005, T009)
+- [ ] T010 [US1] (NOW) (built; open until Karim's own review) Reads and the locked change in `backend/internal/progress/assignments.go` and `assignments_queries.go` (depends on T005, T009)
 - [X] T011 [US1] (NOW) Handlers in `backend/internal/progress/handler.go` and `circle_handler.go`; paths in `backend/internal/api/routes.go` and `backend/cmd/api/routes.go`; messages in `backend/internal/platform/httpconst/` (depends on T002, T008, T010)
 - [X] T012 [P] [US1] (NOW) App tests: request shapes in `mobile/test/contract/openapi_requests_test.dart`; loading, failure, a second save sends only its own parts, and the same range chosen again is sent while a part only opened is not, in `mobile/test/features/progress/next_assignment_test.dart`
 - [X] T013 [US1] (NOW) `mobile/lib/features/progress/domain/next_assignment.dart`, calls in `data/progress_api_client.dart`, and `application/next_assignment_providers.dart` (depends on T002, T012)
@@ -112,7 +112,7 @@ says when it can start:
 - [X] T036 [P] (NOW) Documents for the first pull request: say in `JOURNEY.md` (S-02), `ROLES.md`, `FEATURES.md`, and `PRD.md` under `docs/management/product/`, and in their copies under `docs/management/arabic/`, that setting and seeing the assignment is built and that the turn is not; update `TASK_TRACKER.md` (depends on T020, T021)
 - [ ] T037 [P] (ROOM) Documents for the room: the step after the grade (Q3) and the range confirmation (Q7) in `JOURNEY.md` (T-13) and `docs/management/arabic/JOURNEY_AR.md` (teacher step 5), and the Q7 exception in `specs/020-live-circle-room/spec.md` (story 3, scenario 3); finish `FEATURES.md`, `FEATURES_AR.md`, and `TASK_TRACKER.md` (depends on T028, T032, T036)
 - [ ] T038 (EACH PR) All gates in `AGENTS.md`, unfiltered; walk through `specs/021-next-assignment/quickstart.md` on one emulator beside the sample; record what was skipped
-- [ ] T039 (EACH PR) Independent review with architect, Go, Flutter, UX, and security roles, recorded in `specs/021-next-assignment/evidence/`. Karim reviews access and erasure (T007, T010) himself, or names the review that replaces his
+- [ ] T039 (EACH PR) Independent review with architect, Go, Flutter, UX, and security roles, recorded in `specs/021-next-assignment/evidence/`. Karim reviews access and erasure (T007, T010) himself, or names the review that replaces his. First pull request: [review of 2026-12-24](evidence/first-part-review-2026-12-24.md)
 
 ---
 

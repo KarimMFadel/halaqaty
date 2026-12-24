@@ -152,8 +152,8 @@ On the Galaxy J7 (Android 9) the likely reason is Samsung's "icons only" style. 
 10. Changing the text while locked never closes an open microphone.
 11. A channel the person blocked stays blocked, and the microphone stays open as Karim decided.
 
-**Separate work found:** the server sends the "your turn" push text in English, also to people who use Arabic (`backend/internal/queue/outbox.go:539`). Being chosen has no push.
-A touch on a turn push when the person is not in the session does not open that session.
+**Known limits, not part of this work:** the server's push text is English by a recorded decision (decision register, 2026-10-25), so on a locked phone the "your turn" push may be
+in English beside this Arabic notification. Being chosen has no push. A touch on a turn push when the person is not in the session does not open that session.
 
 ## 8. Open checks (need a phone; none was run)
 

@@ -26,7 +26,7 @@ Google Play's user-generated content policy asks apps with chat to have users ac
 
 ## Amendment 2026-12-24: full terms, privacy policy and data consent
 
-**Status:** Approved by Karim on 2026-12-24 (OQ-078). Not built (F-001 T170–T178).
+**Status:** Approved by Karim on 2026-12-24 (OQ-078). The agreement screen is built (F-001 T170–T173).
 
 1. **One version covers one screen.** `terms_version` names what the person agreed to on that screen: the terms, the privacy policy and the required tick for personal data. The app sends the version only when the tick is set. The git history of the texts and the screen shows what each version said. No new column, migration or route; only the constants, the texts and the OpenAPI description change.
 2. **A change to either text asks everyone again.** This is accepted: changes are rare, and a separate privacy version would need two more columns.

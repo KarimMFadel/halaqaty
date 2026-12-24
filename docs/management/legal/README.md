@@ -1,16 +1,16 @@
 # Terms of use and privacy policy (drafts)
 
-**Status:** draft, written 2026-12-24. Karim approved the sample and the new rules the same day; the plan is F-001 T170–T178. Not legal advice, not reviewed by a lawyer, not published, and not in the app. The app still shows the short terms of version `2026-12-23` (OQ-078, ADR-043).
+**Status:** draft, written 2026-12-24. Karim approved the sample and the new rules the same day; the plan is F-001 T170–T178. Not legal advice, not reviewed by a lawyer, and not published. The app shows them as drafts, with the placeholders marked, since version `2026-12-24` (OQ-078, ADR-043).
 
 | Text | Arabic | English |
 |---|---|---|
-| Terms of use | [TERMS_AR.md](TERMS_AR.md) | [TERMS_EN.md](TERMS_EN.md) |
-| Privacy policy (F-001 T155, SP-008) | [PRIVACY_AR.md](PRIVACY_AR.md) | [PRIVACY_EN.md](PRIVACY_EN.md) |
+| Terms of use | [terms_ar.md](../../../mobile/assets/legal/terms_ar.md) | [terms_en.md](../../../mobile/assets/legal/terms_en.md) |
+| Privacy policy (F-001 T155, SP-008) | [privacy_ar.md](../../../mobile/assets/legal/privacy_ar.md) | [privacy_en.md](../../../mobile/assets/legal/privacy_en.md) |
 
 Screen sample: [terms-screen-sample.html](../../engineering/design/terms-screen-sample.html).
 Store rules and their sources: [STORE_POLICY_REVIEW.md](../../engineering/compliance/STORE_POLICY_REVIEW.md).
 
-Change the Arabic and English texts together. Use the final app name once it is chosen; the drafts use the working name.
+These files are the only copy. Change the Arabic and English texts together, and the version with them (ADR-043). The app reads headings, bold, bullets and tables only. Use the final app name once it is chosen; the drafts use the working name.
 
 ## Placeholders to fill
 
@@ -32,8 +32,6 @@ These must be solved, or the sentence removed, before publishing.
 |---|---|
 | Staff close the account of a person who breaks the rules (terms 2, 5, 10). The short terms in the app already say this | No documented staff tool closes an account, and a closed account opens again when its owner signs in (`POST /auth/reactivation`). Staff need a block that the person cannot undo |
 | Objecting to a decision within 30 days (terms 10) | Approved by Karim 2026-12-24; needs the contact email and someone to answer (T175) |
-| Separate consent to sensitive data (privacy 3) | Approved, not built (T171). One version covers the terms, the policy and the tick (ADR-043 amendment) |
-| Reading the terms and policy from the profile (terms 1) | Not built (T173); "Privacy & security" answers "not available yet" |
 | Everyone can deactivate or delete their account in the app (terms 13, privacy 9) | The server still refuses circle owners, teachers and supervisors until T140 is approved and turned on |
 | Web deletion page (privacy 9) | T153, deferred |
 | Child-abuse evidence and reporting to the authorities (terms 6, 10) | DEPLOYMENT.md 7.7 says this handling is still to be written |
@@ -62,6 +60,6 @@ These must be solved, or the sentence removed, before publishing.
 6. Which law and courts should apply to users outside Egypt, and is the liability section valid?
 7. How long must abuse evidence be kept, and who must it be reported to?
 
-## Before the texts go into the app
+## Before the texts are published
 
-The decision is recorded (OQ-078, Amendment Log 2026-12-24; ADR-043 amendment). T170 moves the four texts to `mobile/assets/legal/`, which becomes the only copy. T176 fills the placeholders and publishes them.
+The decision is recorded (OQ-078, Amendment Log 2026-12-24; ADR-043 amendment). T176 fills the placeholders and publishes them.

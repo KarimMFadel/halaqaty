@@ -245,7 +245,7 @@ The 2026-12-03 review covers the old rule and cannot be reused. A new independen
 
 ## Full terms and privacy policy amendment (2026-12-24)
 
-**Decision:** OQ-078, amended 2026-12-24; ADR-043 amendment. **Requirements:** FR-070–FR-078. **Texts:** `docs/management/legal/`. **Approved sample:** `docs/engineering/design/terms-screen-sample.html`; the built screens are compared with it before the work is called done.
+**Decision:** OQ-078, amended 2026-12-24; ADR-043 amendment. **Requirements:** FR-070–FR-078. **Texts:** `mobile/assets/legal/`, with notes in `docs/management/legal/`. **Approved sample:** `docs/engineering/design/terms-screen-sample.html`; the built screens are compared with it before the work is called done.
 
 ### Order
 

@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>حلقاتي: تطبيق حلقات تحفيظ القرآن</title>
-<meta name="description" content="حلقاتي تطبيق مجاني لحلقات تحفيظ القرآن: جلسات صوتية مباشرة، ترتيب واضح للتلاوة، تقييم ومتابعة للحفظ، ورسائل بين المعلم والطالب.">
+<title>حلقاتي: تطبيق حلقات تحفيظ القرآن عن بُعد</title>
+<meta name="description" content="حلقاتي تطبيق مجاني لحلقات تحفيظ القرآن عن بُعد: جلسات صوتية مباشرة، ترتيب واضح للتلاوة، تقييم ومتابعة للحفظ، ورسائل بين المعلم والطالب.">
 <meta name="theme-color" content="#075039">
 <meta property="og:type" content="website">
 <meta property="og:locale" content="ar">
@@ -23,8 +23,11 @@
     <a class="brand" href="#main"><img src="assets/logo_dark.svg" alt="" width="48" height="48">حلقاتي</a>
     <nav aria-label="أقسام الصفحة"><a href="#how">كيف تسير الحلقة</a><a href="#who">لمن التطبيق</a></nav>
   </header>
+</div>
 
-  <main id="main" class="intro">
+<main id="main">
+<div class="hero band">
+  <div class="intro">
     <div class="words">
       <h1><span>حلقة تحفيظ القرآن،</span> أينما كنتم</h1>
       <p>يجتمع المعلم وطلابه بالصوت، ويعرف كل طالب متى يأتي دوره، ويبقى تقييم كل تلاوة محفوظًا.</p>
@@ -35,7 +38,7 @@
       <p class="free">مجاني وبلا إعلانات. لمن عمره 13 سنة فأكثر.</p>
     </div>
 
-    <div class="scene" role="img" aria-label="مثال لشاشة الحلقة المباشرة: ستة حاضرين في دائرة، ومريم تتلو الآن، وبعدها يوسف ثم سارة.">
+    <div class="scene" role="img" aria-label="مثال لشاشة الحلقة المباشرة: ستة حاضرين في دائرة، ومحمد يتلو الآن، وبعده يوسف ثم سعد.">
       <svg class="arch" viewBox="0 0 600 700" preserveAspectRatio="xMidYMin meet" aria-hidden="true">
         <defs>
           <linearGradient id="dawn" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e9b96f"/><stop offset=".6" stop-color="#f8ecd2"/></linearGradient>
@@ -51,15 +54,15 @@
           <div class="bar"><span><b>حلقة الفجر</b><small><i></i>مباشر · 6 حاضرون</small></span><em>مغادرة</em></div>
           <div class="ring">
             <i>أ</i><i>ع</i><i class="now">م</i><i>ي</i><i>س</i><i>خ</i>
-            <p><small>تتلو الآن</small><b>مريم</b></p>
+            <p><small>يتلو الآن</small><b>محمد</b></p>
           </div>
           <p class="round">الجولة 1 · مراجعة</p>
         </div>
         <b class="label">ترتيب التلاوة</b>
-        <ol><li class="on"><b>1</b>مريم<span>تتلو الآن</span></li><li><b>2</b>يوسف<span>التالي</span></li><li><b>3</b>سارة<span>تنتظر</span></li></ol>
+        <ol><li class="on"><b>1</b>محمد<span>يتلو الآن</span></li><li><b>2</b>يوسف<span>التالي</span></li><li><b>3</b>سعد<span>ينتظر</span></li></ol>
       </div>
     </div>
-  </main>
+  </div>
 </div>
 
 <section id="how" class="band">
@@ -89,17 +92,18 @@
   <dl>
     <div><dt>المعلم</dt><dd>ينشئ الحلقة ويدعو طلابه، ويدير ترتيب التلاوة، ويقيّم كل طالب ويكتب له ملاحظة.</dd></div>
     <div><dt>المشرف</dt><dd>يساعد المعلم في تنظيم الجلسة وترتيب الدور ومتابعة الحضور.</dd></div>
-    <div><dt>الطالب</dt><dd>ينضم إلى الحلقة بدعوة من معلمه، ويعرف دوره، ويرجع إلى تقييماته وتقدمه في الحفظ.</dd></div>
+    <div><dt>الطالب</dt><dd>ينضم بدعوة، أو يطلب الانضمام إلى حلقة عامة، ويعرف دوره، ويرجع إلى تقييماته وتقدمه في الحفظ.</dd></div>
   </dl>
 </section>
+</main>
 
 <footer class="band">
-  <img src="assets/logo_dark.svg" alt="" width="112" height="112" loading="lazy">
+  <img src="assets/logo_dark.svg" alt="" width="112" height="112" data-pen>
   <div>
     <h2>عمل خيري لخدمة القرآن</h2>
     <p>حلقاتي مشروع غير ربحي: بلا اشتراكات ولا إعلانات.</p>
   </div>
-  <a class="up" href="#download">تحميل التطبيق</a>
+  <a class="up" href="#download" hidden>تحميل التطبيق</a>
   <p class="legal"><a href="account-deletion/index.html">طلب حذف الحساب</a></p>
 </footer>
 
@@ -111,7 +115,9 @@ for (const a of document.querySelectorAll('[data-store]')) {
   if (!url) continue;
   a.href = url;
   a.querySelector('small').textContent = 'حمّل من';
+  document.querySelector('.up').hidden = false;
 }
 </script>
+<script src="logo-pen.js" defer></script>
 </body>
 </html>

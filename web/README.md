@@ -1,10 +1,15 @@
 # Website
 
-Two static pages that share `style.css` and `assets/`:
+Two static pages that share the files in `assets/`:
 
 - `index.html`: introduces Halaqaty and links to the two app stores (Arabic).
 - `account-deletion/index.html`: how to delete an account, for Google Play
   (Arabic and English). See its [README](account-deletion/README.md).
+
+The deletion page keeps its styles inside the file, so it also opens correctly on
+its own. `logo-pen.js` draws the footer logo of `index.html` once, from the
+approved sample `docs/engineering/design/logo-motion-final.html`; with reduced
+motion or no script the finished logo shows.
 
 No build step, no trackers, and no requests to other sites. Open a page in a
 browser to see it.
@@ -26,6 +31,8 @@ official badges can replace the buttons then, under each store's badge rules.
   the `README.md` files.
 - **Support email.** Replace every `{support-email}` in
   `account-deletion/index.html`. Do not publish while one is left.
+- **Logo motion.** A Quran teacher Karim trusts sees it first, as
+  `docs/engineering/design/logo-motion-study.md` asks for the app.
 - **Check the text** against the released version. The sample screen is drawn in
   HTML and is not a screenshot.
 

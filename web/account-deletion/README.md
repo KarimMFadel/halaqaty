@@ -14,7 +14,8 @@ erasure confirmation email (SP-007) is still not built.
 One static page, in Arabic and English, with no sign-in and no scripts. The
 person writes from the address registered on the account; staff reply to that
 address and wait for a confirmation, because a sender address can be forged.
-Then staff start the same 30-day deletion as the app. No password is asked for.
+Staff also ask people who taught or graded others whether their name may stay
+(OQ-056). Then staff start the same 30-day deletion as the app. No password is asked for.
 
 The text follows OQ-056, OQ-071 and the app's closure screens. Change them
 together, and keep the privacy policy the same.
@@ -26,6 +27,10 @@ together, and keep the privacy policy the same.
 - **Domain and hosting.** The page must be public and not geofenced.
 - **Starting the deletion.** The backend has no staff command that closes an
   account for someone else, so a confirmed request cannot be carried out yet.
+- **Teachers and supervisors.** The page says that everyone can delete their
+  account in the app. That is built, but the server refuses it for owners,
+  teachers and supervisors until F-001 T140 turns it on (after the security
+  review T137, with Karim's approval). Publish after T140.
 - **Requests.** Who handles them, how fast, and where they are recorded.
 - **Lost email.** What to do when the person no longer has the registered
   address.

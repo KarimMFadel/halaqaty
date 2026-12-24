@@ -175,7 +175,7 @@ Read on 2026-12-23 for SP-013 (G-UD and G-DS were read again the same day):
 
 **Input needed.** Architect: identity check for manual requests. UX: page text in Arabic and English. Karim: who handles requests.
 
-**Status.** Decided 2026-12-22 (option 1), deferred. Karim approved the page but not now: "دوكومنت الموضوع ده وقول اقتراحاتك وخليها على جنب". The proposal and the open questions (domain, hosting, who handles requests and how) are in `web/account-deletion/README.md`; no page code yet. Priority: same as SP-007; both are built once the core features are ready for testing, and before store submission. Recorded as OQ-071 (F-001 T153). **Page built** 2026-12-24 at Karim's request, not published: it still needs the support email, a domain, and a way for staff to start the deletion (`web/account-deletion/README.md`). **Store status unchanged:** Breaks for Google Play until the page is live.
+**Status.** Decided 2026-12-22 (option 1), deferred. Karim approved the page but not now: "دوكومنت الموضوع ده وقول اقتراحاتك وخليها على جنب". The proposal and the open questions (domain, hosting, who handles requests and how) are in `web/account-deletion/README.md`. Priority: same as SP-007; both are built once the core features are ready for testing, and before store submission. Recorded as OQ-071 (F-001 T153). **Page built** 2026-12-24 at Karim's request, not published: it still needs the support email, a domain, and a way for staff to start the deletion (`web/account-deletion/README.md`). **Store status unchanged:** Breaks for Google Play until the page is live.
 
 ## SP-007: Apple confirmation when erasure completes
 

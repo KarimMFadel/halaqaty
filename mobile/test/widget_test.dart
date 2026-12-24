@@ -50,8 +50,10 @@ import 'package:halaqaty_mobile/features/notifications/domain/notification_model
 import 'package:halaqaty_mobile/features/circles/presentation/circle_invitation_inbox_screen.dart';
 
 import 'helpers/account_closure_fakes.dart';
+import 'helpers/birth_date.dart';
 import 'helpers/fake_session_media.dart';
 import 'helpers/fake_session_room.dart';
+import 'helpers/floating_menu.dart';
 
 class _TestNotificationHistory extends StateNotifier<NotificationHistoryState>
     implements NotificationHistoryController {
@@ -2371,14 +2373,8 @@ void main() {
 
       await tester.enterText(
           find.byKey(const Key('profileFullNameField')), 'علي محمود');
-      await tester.enterText(
-          find.byKey(const Key('profileCountryField')), 'EG');
-      await tester.enterText(
-          find.byKey(const Key('profileBirthDayField')), now.day.toString());
-      await tester.enterText(find.byKey(const Key('profileBirthMonthField')),
-          now.month.toString());
-      await tester.enterText(find.byKey(const Key('profileBirthYearField')),
-          (now.year - 10).toString());
+      await searchInMenu(tester, 'الدولة', 'مصر', 'مصر');
+      await chooseBirthDate(tester, now.day, now.month, now.year - 12);
       await tester.ensureVisible(find.byKey(const Key('profileSaveButton')));
       await tester.tap(find.byKey(const Key('profileSaveButton')));
       await tester.pumpAndSettle();

@@ -401,6 +401,11 @@ Decisions in OQ-069, OQ-071 and `docs/engineering/compliance/STORE_POLICY_REVIEW
 - [X] T157 (senior-flutter-mobile-engineer) Remove the picture URL field from the profile screen and show the first letter of the display name wherever a profile picture would appear (`mobile/lib/features/profile/presentation/profile_screen.dart`). Verify in Arabic and English with widget tests. Dep: T156.
   - Evidence 2026-12-22: picture-link field removed from the profile screen and from the app models; `PersonInitial` (`mobile/lib/core/person_initial.dart`) shows the first letter of the display name on the profile summary and the home profile action, and a plain person icon for an erased name. Tests: `test/widget/core/person_initial_test.dart` (Arabic and English), `test/widget/profile/profile_form_test.dart`; `flutter test test` passes.
 
+## Follow-up: birth date and country from lists (Karim, 2026-12-24)
+
+- [X] T166 (senior-flutter-mobile-engineer) Replace the typed birth date and two-letter country on the profile form (completion and edit) with lists: day, month and year, and a searchable list of country names in the app's language (FR-012 amendment). Write the failing tests first. No backend or contract change.
+  - Evidence 2026-12-24: `BirthDateField` and `CountryField` (`mobile/lib/features/profile/presentation/`) use the app's floating menu (`FloatingMenuField`). Names are the 249 ISO 3166-1 codes with unedited Unicode CLDR 47 names (`mobile/lib/core/country_names.dart`), credited on the data sources screen; no new package. Tests: `birth_date_field_test.dart`, `country_field_test.dart`, `profile_form_test.dart`, `profile_birth_date_test.dart`, the completion gate in `widget_test.dart`; `integration_test/profile_flow_test.dart` updated. `flutter test test` passes (2125). Not tried on a phone.
+
 ## Follow-up: plan-vs-code gaps (audit 2026-12-22)
 
 - [X] T158 (senior-golang-developer) Write a profile-update audit event after every successful profile update, with the changed field names only and no values, using the existing `ProfileUpdateEvent` (`backend/internal/profile/service.go`, `backend/internal/platform/logging/audit_logger.go`). Write the failing test first. (T025, `research.md`; audit G-21)

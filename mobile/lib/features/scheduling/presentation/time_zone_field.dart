@@ -159,20 +159,7 @@ class TimeZoneField extends ConsumerWidget {
                 .contains(_searchable(query));
           },
         ),
-        if (errorText case final error?)
-          Semantics(
-            liveRegion: true,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(12, 4, 12, 0),
-              child: Text(
-                error,
-                style: Theme.of(context)
-                    .textTheme
-                    .bodySmall
-                    ?.copyWith(color: Theme.of(context).colorScheme.error),
-              ),
-            ),
-          ),
+        if (errorText case final error?) MenuFieldMessage(error),
       ],
     );
   }

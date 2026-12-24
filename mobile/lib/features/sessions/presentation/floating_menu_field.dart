@@ -17,8 +17,10 @@ class FloatingMenuField extends StatefulWidget {
     super.key,
     required this.label,
     required this.value,
+    this.semanticValue,
     required this.itemCount,
     required this.selectedIndex,
+    this.initialIndex = 0,
     required this.choiceAt,
     required this.onSelected,
     this.isDetailBelow = false,
@@ -27,14 +29,21 @@ class FloatingMenuField extends StatefulWidget {
     this.lastChoiceLabel,
     this.unavailable,
     this.isEnabled = true,
+    this.hasError = false,
   }) : assert((searchLabel == null) == (matches == null));
 
   final String label;
   final String value;
+
+  /// What a screen reader says instead of a [value] that is only a sign.
+  final String? semanticValue;
   final int itemCount;
 
   /// The menu opens at this choice.
   final int? selectedIndex;
+
+  /// Where the menu opens while nothing is selected.
+  final int initialIndex;
   final MenuChoice Function(int index) choiceAt;
   final ValueChanged<int> onSelected;
 
@@ -52,6 +61,9 @@ class FloatingMenuField extends StatefulWidget {
   final Widget? unavailable;
 
   final bool isEnabled;
+
+  /// Draws the error border. The message itself goes below the field.
+  final bool hasError;
 
   /// Whether Back closes an open menu instead of leaving its page.
   ///
@@ -253,14 +265,15 @@ class FloatingMenuFieldState extends State<FloatingMenuField>
             enabled: widget.isEnabled,
             expanded: isOpen,
             label: widget.label,
-            value: widget.value,
+            value: widget.semanticValue ?? widget.value,
             child: Material(
               color: Colors.transparent,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(8),
                 side: isOpen
                     ? BorderSide(color: scheme.primary, width: 2)
-                    : BorderSide(color: scheme.outline),
+                    : BorderSide(
+                        color: widget.hasError ? scheme.error : scheme.outline),
               ),
               clipBehavior: Clip.antiAlias,
               child: InkWell(
@@ -301,6 +314,33 @@ class FloatingMenuFieldState extends State<FloatingMenuField>
                 ),
               ),
             ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A line of help, or an error a screen reader announces, under a field.
+class MenuFieldMessage extends StatelessWidget {
+  const MenuFieldMessage(this.text, {super.key, this.isError = true});
+
+  final String text;
+  final bool isError;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Semantics(
+      liveRegion: isError,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 4, 12, 0),
+        child: Text(
+          text,
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: isError
+                ? theme.colorScheme.error
+                : theme.colorScheme.onSurfaceVariant,
           ),
         ),
       ),
@@ -427,7 +467,8 @@ class _MenuState extends State<_Menu> {
     }
     // Shows the choice before the selected one too, so the list looks long.
     final scroll = _scroll ??= ScrollController(
-        initialScrollOffset: max(0, (field.selectedIndex ?? 0) - 1) * extent);
+        initialScrollOffset:
+            max(0, (field.selectedIndex ?? field.initialIndex) - 1) * extent);
     return Scrollbar(
       controller: scroll,
       thumbVisibility: true,

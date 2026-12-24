@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-/// Credits the Quran reference data, as its licence requires.
+/// Credits the reference data the app carries, as its licences require.
 class DataSourcesScreen extends StatelessWidget {
   const DataSourcesScreen({super.key});
 
@@ -45,6 +45,19 @@ class DataSourcesScreen extends StatelessWidget {
             const SelectableText(
               'https://consquran.com/q/7125\n'
               'https://shamela.ws/book/2915/6',
+              textDirection: TextDirection.ltr,
+            ),
+            const SizedBox(height: 24),
+            Text(rtl ? 'أسماء الدول' : 'Country names',
+                style: textTheme.titleMedium),
+            const SizedBox(height: 8),
+            Text(rtl
+                ? 'من بيانات Unicode CLDR 47 كما هي.'
+                : 'From the Unicode CLDR 47 data, unchanged.'),
+            const SizedBox(height: 8),
+            const SelectableText(
+              'Copyright © 1991-2025 Unicode, Inc.\n'
+              'https://www.unicode.org/license.txt',
               textDirection: TextDirection.ltr,
             ),
           ],

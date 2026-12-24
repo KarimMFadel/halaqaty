@@ -112,6 +112,7 @@ a signed-in user who is a member of an active circle.
 | PROF-04 | Any: change only the language, with name or country empty | Language changes | None. `test/widget/profile/profile_form_test.dart` expects both to be required | **W** | Open 12-21: name and country are demanded first |
 | PROF-05 | Any: open Data sources | Sources are listed and readable | `test/widget/profile/profile_form_test.dart` | W | Phones 12-21 |
 | PROF-06 | Any: Profile, then Notifications | Notification settings open | None | **W** | Open 12-21: says "not available", though the screen exists behind the bell |
+| PROF-07 | Any: on the completion form, search for the country and choose the day, month and year | Country shows by name; 31 then February clears the day and says so | `integration_test/profile_flow_test.dart`, `test/widget/profile/birth_date_field_test.dart`, `test/widget/profile/country_field_test.dart` | W | Not on phone |
 
 ### Circles and invitations (CIRC)
 

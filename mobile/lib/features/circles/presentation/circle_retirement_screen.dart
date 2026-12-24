@@ -52,6 +52,8 @@ Future<void> openActiveCircleSession(
       canCorrectAttendance: true,
     ),
   );
+  // The circle page underneath shows the same list.
+  if (context.mounted) await ref.read(provider.notifier).load();
 }
 
 void _showMessage(BuildContext context, Key key, String message) =>

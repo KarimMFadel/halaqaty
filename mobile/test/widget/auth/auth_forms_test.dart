@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:halaqaty_mobile/app/app_locale_controller.dart';
 import 'package:halaqaty_mobile/core/design/halaqaty_components.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 import 'package:halaqaty_mobile/features/auth/presentation/auth_screens.dart';
@@ -131,10 +132,12 @@ Widget _buildRegisterScreen(
   _StubAuthNotifier stub, {
   TextDirection direction = TextDirection.ltr,
   VoidCallback? onSuccess,
+  String language = 'ar',
 }) {
   return ProviderScope(
     overrides: [
       authControllerProvider.overrideWith((_) => stub),
+      platformLocaleProvider.overrideWithValue(Locale(language)),
     ],
     child: MaterialApp(
       builder: (context, child) =>
@@ -247,6 +250,17 @@ void main() {
     expect(
         find.text('تعذّر تأمين إشعارات الحساب السابق. يرجى المحاولة مجدداً.'),
         findsOneWidget);
+  });
+  testWidgets('login never shows raw error text in Arabic', (tester) async {
+    final stub = _StubAuthNotifier(submitError: 'internal server error');
+    await tester
+        .pumpWidget(_buildLoginScreen(stub, direction: TextDirection.rtl));
+    await tester.enterText(find.byKey(const Key('emailField')), 'a@b.com');
+    await tester.enterText(
+        find.byKey(const Key('passwordField')), 'password123');
+    await tester.tap(find.byKey(const Key('submitButton')));
+    await tester.pump();
+    expect(find.text('حدث خطأ. حاول مرة أخرى.'), findsOneWidget);
   });
   testWidgets('failed logout does not call completion', (tester) async {
     final stub = _StubAuthNotifier(logoutError: authLogoutCleanupError);
@@ -462,7 +476,7 @@ void main() {
     testWidgets(
         'auth failure shows the branded error snackbar and keeps '
         'entered input', (WidgetTester tester) async {
-      final stub = _StubAuthNotifier(submitError: 'Email is already in use');
+      final stub = _StubAuthNotifier(submitError: 'email-already-in-use');
       await tester.pumpWidget(_buildRegisterScreen(stub));
 
       await tester.enterText(
@@ -477,7 +491,8 @@ void main() {
         find.byKey(const Key('halaqatyErrorSnackBar')),
         findsOneWidget,
       );
-      expect(find.text('Email is already in use'), findsOneWidget);
+      expect(find.text('This email is already used by another account.'),
+          findsOneWidget);
       // Non-secret input survives the failed attempt (spec state matrix).
       expect(
           _field(tester, const Key('emailField')).controller?.text, 'a@b.com');
@@ -506,6 +521,24 @@ void main() {
       expect(find.text('كلمة المرور مطلوبة'), findsOneWidget);
       expect(stub.registerCalled, isFalse);
     });
+
+    for (final language in ['ar', 'en']) {
+      testWidgets(
+          'an untouched language field keeps the app language $language',
+          (WidgetTester tester) async {
+        final stub = _StubAuthNotifier();
+        await tester.pumpWidget(_buildRegisterScreen(stub, language: language));
+        await tester.enterText(
+            find.byKey(const Key('displayNameField')), 'Ahmad');
+        await tester.enterText(find.byKey(const Key('emailField')), 'a@b.com');
+        await tester.enterText(
+            find.byKey(const Key('passwordField')), 'password123');
+        await tester.tap(find.byKey(const Key('submitButton')));
+        await tester.pump();
+
+        expect(stub.lastPreferredLanguage, language);
+      });
+    }
 
     testWidgets('registers with the selected preferred language',
         (WidgetTester tester) async {
@@ -670,7 +703,7 @@ void main() {
     testWidgets(
         'auth failure shows the branded error snackbar and keeps '
         'the entered email', (WidgetTester tester) async {
-      final stub = _StubAuthNotifier(submitError: 'Invalid email or password');
+      final stub = _StubAuthNotifier(submitError: 'invalid-credential');
       await tester.pumpWidget(_buildLoginScreen(stub));
 
       await tester.enterText(find.byKey(const Key('emailField')), 'a@b.com');
@@ -682,7 +715,7 @@ void main() {
         find.byKey(const Key('halaqatyErrorSnackBar')),
         findsOneWidget,
       );
-      expect(find.text('Invalid email or password'), findsOneWidget);
+      expect(find.text('The email or password is incorrect.'), findsOneWidget);
       expect(
           _field(tester, const Key('emailField')).controller?.text, 'a@b.com');
     });

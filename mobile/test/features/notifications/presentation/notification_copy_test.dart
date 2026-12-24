@@ -81,7 +81,7 @@ void main() {
   test('an excuse notice tells neither the name, the reason nor the decision',
       () {
     for (final (type, arabic, english) in [
-      ('excuse_requested', 'تم إرسال عذر', 'An excuse was submitted'),
+      ('excuse_requested', 'طلب عذر جديد', 'An excuse was submitted'),
       (
         'excuse_decided',
         'هناك تحديث على طلب العذر',

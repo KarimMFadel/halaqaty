@@ -1578,7 +1578,7 @@ void main() {
       await tester.pump();
 
       expect(controller.registerCalls, 1);
-      expect(controller.lastPreferredLanguage, 'ar');
+      expect(controller.lastPreferredLanguage, 'en');
     });
   });
 

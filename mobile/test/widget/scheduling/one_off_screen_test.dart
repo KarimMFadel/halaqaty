@@ -9,6 +9,19 @@ import 'package:halaqaty_mobile/features/scheduling/presentation/one_off_screen.
 import '../../helpers/floating_menu.dart';
 
 void main() {
+  for (final (direction, title) in [
+    (TextDirection.rtl, 'جلسة الحلقة'),
+    (TextDirection.ltr, 'Circle Session'),
+  ]) {
+    testWidgets('the default title follows the language: $title',
+        (tester) async {
+      await tester.pumpWidget(
+          _screen(now: DateTime.utc(2026, 10, 6, 17), direction: direction));
+
+      expect(find.text(title), findsOneWidget);
+    });
+  }
+
   testWidgets('invalid start time does not crash end-time validation',
       (tester) async {
     await tester.pumpWidget(_screen(now: DateTime.utc(2026, 10, 6, 17)));
@@ -54,16 +67,20 @@ void main() {
   for (final rtl in [false, true]) {
     testWidgets('an edit of a changed or started session says so, rtl: $rtl',
         (tester) async {
+      Object? sent;
       final dio = Dio(BaseOptions(baseUrl: 'http://localhost'))
         ..interceptors.add(InterceptorsWrapper(
-          onRequest: (options, handler) => handler.reject(DioException(
-              requestOptions: options,
-              response: Response<Map<String, dynamic>>(
-                  requestOptions: options,
-                  statusCode: 409,
-                  data: {
-                    'error': {'code': 'conflict'}
-                  }))),
+          onRequest: (options, handler) {
+            sent = options.data;
+            handler.reject(DioException(
+                requestOptions: options,
+                response: Response<Map<String, dynamic>>(
+                    requestOptions: options,
+                    statusCode: 409,
+                    data: {
+                      'error': {'code': 'conflict'}
+                    })));
+          },
         ));
       await tester.pumpWidget(ProviderScope(
         overrides: [
@@ -82,7 +99,7 @@ void main() {
                 viewerRole: 'teacher',
                 circleId: 'circle-1',
                 circleName: 'Tajweed Circle',
-                title: 'One lesson',
+                title: 'Circle Session',
                 startsAt: DateTime.utc(2026, 10, 7, 15),
                 endsAt: DateTime.utc(2026, 10, 7, 16),
                 planningTimezone: 'UTC',
@@ -93,8 +110,12 @@ void main() {
           ),
         ),
       ));
+      expect(find.text(rtl ? 'جلسة الحلقة' : 'Circle Session'), findsOneWidget);
       await tester.tap(find.byKey(const Key('oneOffSave')));
       await tester.pumpAndSettle();
+
+      // The default title is stored in one form, whatever the language.
+      expect(((sent! as Map)['plan'] as Map)['title'], 'Circle Session');
 
       expect(
           find.text(rtl
@@ -106,8 +127,12 @@ void main() {
   }
 }
 
-Widget _screen({required DateTime now}) => ProviderScope(
+Widget _screen(
+        {required DateTime now, TextDirection direction = TextDirection.ltr}) =>
+    ProviderScope(
       child: MaterialApp(
+        builder: (_, child) =>
+            Directionality(textDirection: direction, child: child!),
         home: OneOffScreen(
           circleId: 'circle-1',
           circleName: 'Tajweed Circle',

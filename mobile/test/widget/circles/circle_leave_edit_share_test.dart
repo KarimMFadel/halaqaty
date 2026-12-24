@@ -280,7 +280,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byType(EditCircleScreen), findsOneWidget);
-      expect(find.text('name must be between 2 and 100'), findsOneWidget);
+      expect(find.text('اسم الحلقة من حرفين إلى 100 حرف.'), findsOneWidget);
     });
 
     testWidgets('the edit screen reads in English', (tester) async {

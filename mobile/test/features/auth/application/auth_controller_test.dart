@@ -14,10 +14,12 @@ class _FakeUser implements User {
 
   final List<String> log;
   String idToken;
+  FirebaseAuthException? idTokenError;
 
   @override
   Future<String?> getIdToken([bool forceRefresh = false]) async {
     log.add('getIdToken:$idToken');
+    if (idTokenError case final error?) throw error;
     return idToken;
   }
 
@@ -1392,6 +1394,33 @@ void main() {
     await Future<void>.delayed(const Duration(milliseconds: 30));
     expect(controller.state.status, AuthStatus.authenticated);
     expect(controller.state.sessionId, 'old-session');
+  });
+
+  test('an offline start with an expired token keeps the session', () async {
+    final log = <String>[];
+    final storage = _FakeSecureStorage(log)
+      ..values['halaqaty_session_id'] = 'old-session';
+    final messaging = _FakeFirebaseMessaging(log, token: 'old-token');
+    final user = _FakeUser(log, idToken: 'id')
+      ..idTokenError = FirebaseAuthException(code: 'network-request-failed');
+    final controller = AuthController(
+        apiClient: _FakeAuthApiClient(log),
+        firebaseAuth: _FakeFirebaseAuth(log, user),
+        firebaseMessaging: messaging,
+        secureStorage: storage);
+    final statuses = <AuthStatus>[];
+    controller.addListener((state) => statuses.add(state.status));
+    addTearDown(() async {
+      controller.dispose();
+      await messaging.close();
+    });
+    await Future<void>.delayed(const Duration(milliseconds: 30));
+
+    // Signed out, even for a moment, would forget the person's language.
+    expect(statuses, isNot(contains(AuthStatus.unauthenticated)));
+    expect(controller.state.status, AuthStatus.authenticated);
+    expect(controller.state.sessionId, 'old-session');
+    expect(controller.state.errorMessage, isNull);
   });
 
   test('failed cleanup tombstone write blocks local logout until retry',

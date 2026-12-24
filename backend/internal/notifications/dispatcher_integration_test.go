@@ -811,6 +811,73 @@ WHERE user_id = $1`, userID, now); err != nil {
 	}
 }
 
+// A push is sent in the profile language of that moment, while the stored
+// history text stays as it was written.
+func TestDispatcherPushFollowsCurrentProfileLanguage(t *testing.T) {
+	pool := newIsolatedDispatchPool(t)
+	ctx := context.Background()
+	repo := notifications.NewRepository(pool)
+	authRepo := auth.NewSessionRepository(pool)
+
+	for _, tc := range []struct {
+		name, setup string
+		wantStored  bool
+	}{
+		{name: "no profile", setup: "SELECT $1::uuid"},
+		{name: "default", setup: "INSERT INTO profiles (user_id) VALUES ($1)"},
+		{name: "arabic", setup: "INSERT INTO profiles (user_id, preferred_language) VALUES ($1, 'ar')"},
+		{name: "english", setup: "INSERT INTO profiles (user_id, preferred_language) VALUES ($1, 'en')", wantStored: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			userID := createNotificationTestUser(t, ctx, pool)
+			disableQuietHours(t, ctx, repo, userID)
+			if _, err := pool.Exec(ctx, tc.setup, userID); err != nil {
+				t.Fatal(err)
+			}
+			gates, err := repo.LoadDispatchGates(ctx, userID, notifications.EventGroupMessage)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := gates.Language == "en"; got != tc.wantStored {
+				t.Fatalf("language=%q, want English=%t", gates.Language, tc.wantStored)
+			}
+		})
+	}
+
+	userID := createNotificationTestUser(t, ctx, pool)
+	disableQuietHours(t, ctx, repo, userID)
+	if _, err := pool.Exec(ctx, "INSERT INTO profiles (user_id, preferred_language) VALUES ($1, 'en')", userID); err != nil {
+		t.Fatal(err)
+	}
+	if err := authRepo.UpsertDeviceToken(ctx, userID.String(), "language-token-"+uuid.NewString(), "android", nil); err != nil {
+		t.Fatal(err)
+	}
+	intent := createIntent(t, ctx, repo, userID, notifications.EventGroupMessage, "ev-language", false)
+	// The person changes the language while the push is still waiting.
+	if _, err := pool.Exec(ctx, "UPDATE profiles SET preferred_language = 'ar' WHERE user_id = $1", userID); err != nil {
+		t.Fatal(err)
+	}
+	sender := &fakePushSender{}
+	dispatcher := notifications.NewDispatcher(repo, sender, authRepo, &notifications.NotificationMetrics{}, nil, nil)
+	if err := dispatcher.DispatchDue(ctx, 10); err != nil {
+		t.Fatal(err)
+	}
+	var stored string
+	if err := pool.QueryRow(ctx, "SELECT title FROM notifications WHERE id = $1", intent).Scan(&stored); err != nil {
+		t.Fatal(err)
+	}
+	for _, push := range sender.sent {
+		if push.NotificationID != intent {
+			continue
+		}
+		if !arabicLetter.MatchString(push.Title) || arabicLetter.MatchString(stored) {
+			t.Fatalf("push title=%q, stored title=%q, want an Arabic push and unchanged history", push.Title, stored)
+		}
+		return
+	}
+	t.Fatal("the waiting push was not sent")
+}
+
 func TestInvalidTokenReplacementPreservesFirstPreferenceVerdict(t *testing.T) {
 	pool := newIsolatedDispatchPool(t)
 	ctx := context.Background()

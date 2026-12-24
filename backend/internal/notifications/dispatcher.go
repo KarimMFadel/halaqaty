@@ -94,11 +94,12 @@ type DeviceTarget struct {
 	AttemptCount  int
 }
 
-// DispatchGates carries the current preference and quiet-hours configuration
-// evaluated immediately before the first push attempt of an occurrence.
+// DispatchGates carries the current recipient settings: the type preference and
+// quiet hours that gate a push, and the profile language its text is sent in.
 type DispatchGates struct {
 	PreferenceEnabled bool
 	QuietHours        QuietHours
+	Language          string
 }
 
 // PushMessage is the lock-screen-safe generic projection sent through FCM.
@@ -138,7 +139,7 @@ type DispatchStore interface {
 	HasDeviceAttempts(ctx context.Context, notificationID uuid.UUID) (bool, error)
 	// MarkPushAttemptStarted retains the first preference verdict across token deletion.
 	MarkPushAttemptStarted(ctx context.Context, notificationID uuid.UUID) error
-	// LoadDispatchGates resolves the current type preference and quiet hours.
+	// LoadDispatchGates resolves the current type preference, quiet hours, and language.
 	LoadDispatchGates(ctx context.Context, userID uuid.UUID, eventType EventType) (DispatchGates, error)
 	// ListDueDeviceTargets returns registered devices whose attempt is due.
 	ListDueDeviceTargets(ctx context.Context, notificationID, userID uuid.UUID, now time.Time) ([]DeviceTarget, error)
@@ -355,7 +356,7 @@ func (d *Dispatcher) dispatchIntent(ctx context.Context, intent DispatchIntent) 
 				return d.suppress(ctx, intent, DeliveryExpired)
 			}
 		}
-		if err := d.sendToDevice(ctx, intent, target); err != nil {
+		if err := d.sendToDevice(ctx, intent, target, gates.Language); err != nil {
 			return err
 		}
 	}
@@ -399,19 +400,21 @@ func (d *Dispatcher) suppress(ctx context.Context, intent DispatchIntent, state 
 	return nil
 }
 
-// sendToDevice performs one bounded per-device attempt. Provider acceptance is
+// sendToDevice performs one bounded per-device attempt with the text in
+// language, the recipient's profile language. Provider acceptance is
 // recorded as acceptance only; invalid tokens are deleted through the F-001
 // seam; transient failures reschedule or park at the five-attempt ceiling.
-func (d *Dispatcher) sendToDevice(ctx context.Context, intent DispatchIntent, target DeviceTarget) error {
+func (d *Dispatcher) sendToDevice(ctx context.Context, intent DispatchIntent, target DeviceTarget, language string) error {
 	// The per-send context bounds the provider call; the parent ctx is what
 	// detects shutdown cancellation below, so a send timeout takes the
 	// transient retry path instead of aborting the batch.
 	sendTimeout := min(pushSendTimeout, intent.PushExpiresAt.Sub(d.now()))
 	sendCtx, cancelSend := context.WithTimeout(ctx, sendTimeout)
+	title, body := localizedPushText(intent, language)
 	sendErr := d.sender.Send(sendCtx, PushMessage{
 		Token:          target.Token,
-		Title:          intent.Title,
-		Body:           intent.Body,
+		Title:          title,
+		Body:           body,
 		NotificationID: intent.ID,
 		Type:           intent.Type,
 		SourceRef:      intent.SourceRef,

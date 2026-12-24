@@ -3,6 +3,7 @@ import 'dart:ui' show SemanticsRole;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:halaqaty_mobile/core/deleted_user.dart';
 import 'package:halaqaty_mobile/features/circles/data/circle_api_client.dart';
 import 'package:halaqaty_mobile/features/sessions/application/session_room_controller.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/room_dialog.dart';
@@ -121,7 +122,8 @@ Future<_Choice?> _askToLeave(
                   color: canEnd ? null : error,
                   detail: staying == null
                       ? null
-                      : SessionUiLabels.continuesWith(staying, rtl)),
+                      : SessionUiLabels.continuesWith(
+                          localizedPersonName(staying, rtl: rtl), rtl)),
               if (canEnd)
                 option(
                     const Key('leaveQuestionEnd'),

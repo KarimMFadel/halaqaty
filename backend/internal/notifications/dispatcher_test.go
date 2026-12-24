@@ -570,6 +570,7 @@ func TestDispatchAcceptedRecordsProviderAcceptanceOnly(t *testing.T) {
 	store := &fakeDispatchStore{
 		intents:     []notifications.DispatchIntent{intent},
 		claimable:   true,
+		gates:       notifications.DispatchGates{Language: "en"},
 		hasAttempts: true,
 		targets:     []notifications.DeviceTarget{{DeviceTokenID: tokenID, Token: "raw-token"}},
 		settleState: notifications.DeliveryAccepted,

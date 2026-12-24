@@ -3,8 +3,10 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:halaqaty_mobile/features/attendance/presentation/student_excuse_screen.dart';
+import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 
 import '../../helpers/fake_excuse_server.dart';
+import '../../helpers/stub_auth_notifier.dart';
 
 final _screen = StudentExcuseScreen.session(
   occurrence: (
@@ -67,6 +69,21 @@ void main() {
     expect(find.text('لا يتغير حضورك قبل القرار.'), findsOneWidget);
     expect(find.text('لا يقرأ السبب إلا أنت ومعلمو الحلقة ومشرفوها الحاليون.'),
         findsOneWidget);
+  });
+
+  testWidgets('finds the student\'s request once the user is known',
+      (tester) async {
+    final auth = StubAuthNotifier()..becomeAuthenticated('account-a');
+    await pumpExcuse(tester, FakeExcuseServer([excuseJson('r1')]), _screen,
+        overrides: [authControllerProvider.overrideWith((_) => auth)]);
+    expect(find.text('عندي امتحان في المدرسة.'), findsNothing);
+
+    auth.learnUser(signedInAs('student-1').user!);
+    await tester.pumpAndSettle();
+    await tester.pumpAndSettle();
+
+    expect(find.text('عندي امتحان في المدرسة.'), findsOneWidget);
+    expect(_send, findsNothing);
   });
 
   testWidgets('names a recurring session by its schedule and date',

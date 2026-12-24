@@ -23,6 +23,22 @@ final isInLiveRoomProvider = Provider<bool Function()>((ref) {
   return () => openRooms.any((room) => room._isLive);
 });
 
+/// Tells whether a room screen is open, also before joining and after the end.
+final isRoomScreenOpenProvider = Provider<bool Function()>((ref) {
+  final openRooms = ref.watch(_openRoomsProvider);
+  return () => openRooms.isNotEmpty;
+});
+
+final _roomClosingsProvider = Provider<StreamController<void>>((ref) {
+  final closings = StreamController<void>.broadcast();
+  ref.onDispose(closings.close);
+  return closings;
+});
+
+/// Tells each time a room screen has closed.
+final roomScreenClosedProvider =
+    Provider<Stream<void>>((ref) => ref.watch(_roomClosingsProvider).stream);
+
 /// Asks to leave the live room, if there is one, before something else takes
 /// its place. Returns whether the way is clear. A room of [aboutSessionId]
 /// stays, and comes back on screen without a question, because it is where the
@@ -77,6 +93,7 @@ class _SessionRoomPresenceState extends ConsumerState<SessionRoomPresence> {
   Future<bool>? _leaving;
   late final AppLifecycleListener _lifecycle;
   late final Set<_SessionRoomPresenceState> _openRooms;
+  late final StreamController<void> _roomClosings;
   late final VoiceGate _voice;
   late final VoidCallback _leaveVoice;
   late final StreamSubscription<LiveRoomCommand> _presses;
@@ -89,6 +106,7 @@ class _SessionRoomPresenceState extends ConsumerState<SessionRoomPresence> {
   void initState() {
     super.initState();
     _openRooms = ref.read(_openRoomsProvider)..add(this);
+    _roomClosings = ref.read(_roomClosingsProvider);
     // Not onInactive: a permission prompt or the notification shade only makes
     // the app inactive, with the room still on screen.
     _lifecycle = AppLifecycleListener(
@@ -229,6 +247,8 @@ class _SessionRoomPresenceState extends ConsumerState<SessionRoomPresence> {
   @override
   void dispose() {
     _openRooms.remove(this);
+    // Closed already when the whole app goes away.
+    if (!_roomClosings.isClosed) _roomClosings.add(null);
     _lifecycle.dispose();
     unawaited(_presses.cancel());
     _hidePressResult();

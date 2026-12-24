@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
+import 'package:halaqaty_mobile/features/auth/data/auth_api_client.dart';
 
 /// A minimal [StateNotifier] that stands in for [AuthController] in widget
 /// tests: no Firebase, Dio, or platform-plugin calls are made. Widgets that
@@ -14,6 +15,9 @@ class StubAuthNotifier extends StateNotifier<AuthState>
   void becomeAuthenticated(String sessionId) {
     state = AuthState(status: AuthStatus.authenticated, sessionId: sessionId);
   }
+
+  /// What a late read of the account does after an offline start.
+  void learnUser(BackendUser user) => state = state.copyWith(user: user);
 
   void becomeUnauthenticated() {
     state = const AuthState(status: AuthStatus.unauthenticated);
@@ -56,6 +60,9 @@ class StubAuthNotifier extends StateNotifier<AuthState>
 
   @override
   Future<void> leaveAccountReturn() async {}
+
+  @override
+  Future<void> loadMissingUser({required bool Function() canApply}) async {}
 
   @override
   Future<void> requestClosedAccountDeletion() async {}

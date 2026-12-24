@@ -116,6 +116,9 @@ class _VisualAuthController extends StateNotifier<AuthState>
   Future<void> leaveAccountReturn() async {}
 
   @override
+  Future<void> loadMissingUser({required bool Function() canApply}) async {}
+
+  @override
   Future<void> requestClosedAccountDeletion() async {}
 
   _VisualAuthController()

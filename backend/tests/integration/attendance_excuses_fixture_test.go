@@ -121,7 +121,7 @@ func newExcuseAPIOn(t *testing.T, f *testsupport.ProgressFixture) *excuseAPI {
 		ExcuseHandler:     attendance.NewExcuseHandler(attendance.NewExcuseService(a.excuses)),
 		CalendarHandler:   scheduling.NewCalendarHandler(a.planned, a.starts, scheduling.NewCalendarService(schedules)),
 		ScheduleHandler:   scheduling.NewScheduleHandler(a.schedules),
-		ProgressHandler:   progress.NewHandler(progress.NewReader(f.Pool), progress.NewResolver(f.Pool), progress.NewAssessor(f.Pool)),
+		ProgressHandler:   progress.NewHandler(progress.NewReader(f.Pool), progress.NewResolver(f.Pool), progress.NewAssessor(f.Pool), progress.NewAssignments(f.Pool)),
 		Logger:            slog.New(slog.NewJSONHandler(a.logs, nil)),
 	})
 	a.progressAPI = &progressAPI{ProgressFixture: f, handler: router.Handler(), now: time.Now().UTC().Truncate(time.Second)}

@@ -76,6 +76,19 @@ func TestF004RouteConstantsMatchContract(t *testing.T) {
 	}
 }
 
+func TestF021RouteConstantsMatchContract(t *testing.T) {
+	tests := []struct{ operationID, route, want string }{
+		{"listMyAssignments", routeMyAssignmentsList, "GET /api/v1/students/me/assignments"},
+		{"listCircleAssignments", routeCircleAssignmentsList, "GET /api/v1/circles/{circleId}/assignments"},
+		{"updateStudentAssignment", routeStudentAssignmentUpdate, "PATCH /api/v1/circles/{circleId}/assignments/{userId}"},
+	}
+	for _, tt := range tests {
+		if tt.route != tt.want {
+			t.Errorf("%s route = %q, want %q", tt.operationID, tt.route, tt.want)
+		}
+	}
+}
+
 func TestF007RouteConstantsMatchContract(t *testing.T) {
 	tests := []struct{ operationID, route, want string }{
 		{"getMyProgress", routeMyProgressGet, "GET /api/v1/students/me/progress"},

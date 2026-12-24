@@ -237,6 +237,21 @@ const (
 	RouteSurahAssessmentCreate  = routeSurahAssessmentCreate
 )
 
+// F-021 next assignment routes.
+const (
+	routeMyAssignmentsList       = "GET /api/v1/students/me/assignments"
+	routeCircleAssignmentsList   = "GET /api/v1/circles/{circleId}/assignments"
+	routeStudentAssignmentUpdate = "PATCH /api/v1/circles/{circleId}/assignments/{userId}"
+)
+
+// Exported F-021 route aliases consumed by the cmd/api route-parity composition
+// tests.
+const (
+	RouteMyAssignmentsList       = routeMyAssignmentsList
+	RouteCircleAssignmentsList   = routeCircleAssignmentsList
+	RouteStudentAssignmentUpdate = routeStudentAssignmentUpdate
+)
+
 // Exported F-006 schedule/calendar/attendance route aliases consumed by the
 // cmd/api route-parity composition tests.
 const (

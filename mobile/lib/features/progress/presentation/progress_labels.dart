@@ -6,6 +6,7 @@ import 'package:halaqaty_mobile/core/localized_dates.dart';
 import 'package:halaqaty_mobile/core/text/arabic_count.dart';
 import 'package:halaqaty_mobile/features/attendance/data/attendance_api_client.dart';
 import 'package:halaqaty_mobile/features/attendance/presentation/attendance_screen.dart';
+import 'package:halaqaty_mobile/features/progress/domain/next_assignment.dart';
 import 'package:halaqaty_mobile/features/progress/domain/progress_models.dart';
 import 'package:halaqaty_mobile/features/progress/domain/progress_statistics.dart';
 import 'package:halaqaty_mobile/features/progress/domain/quran_divisions.dart';
@@ -53,6 +54,13 @@ class ProgressLabels {
         for (final range in ranges) ayahs(range.from, range.to),
       ].join(rtl ? '، ' : ', '),
       rtl: rtl);
+
+  /// Rounds keep their older names until the live room takes these (F-021 T035).
+  String assignmentPart(AssignmentPart part) => switch (part) {
+        AssignmentPart.newMemorization => text('حفظ جديد', 'New memorization'),
+        AssignmentPart.nearRevision => text('مراجعة قريبة', 'Near revision'),
+        AssignmentPart.farRevision => text('مراجعة بعيدة', 'Far revision'),
+      };
 
   String recitationTitle(Recitation recitation) => recitationRangeText(
         rtl: rtl,

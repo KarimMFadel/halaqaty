@@ -1,5 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+import 'package:halaqaty_mobile/features/notifications/domain/notification_models.dart';
+import 'package:halaqaty_mobile/features/notifications/presentation/notification_destination.dart';
 
 import 'progress_test_app.dart';
 
@@ -72,6 +76,43 @@ void main() {
     server.myAssignments.removeLast();
     await pumpProgress(tester, server, location: '/progress/recitations/r1');
     expect(find.text('واجبك القادم'), findsNothing);
+  });
+
+  testWidgets('a tapped grade notice shows the assignment set with the grade',
+      (tester) async {
+    List<Json> assigned(int surah) => [
+          {
+            'circle_id': 'fajr',
+            'circle_name': 'حلقة الفجر',
+            'parts': [partJson('new_memorization', rangeJson(surah, 1, 15))],
+          },
+        ];
+    final server = FakeProgressServer()
+      ..recitations = [recitationJson('r1')]
+      ..myAssignments = assigned(78);
+    await pumpProgress(tester, server);
+    expect(visibleText('النبأ 1–15'), findsOneWidget);
+
+    server.myAssignments = assigned(2);
+    final context = tester.element(find.text('تقدمي'));
+    openNotificationDestination(
+      GoRouter.of(context),
+      NotificationItem(
+        id: 'notice-1',
+        type: 'grade_posted',
+        title: '',
+        body: '',
+        source: const NotificationSourceRef(type: 'recitation_log', id: 'r1'),
+        createdAt: DateTime.utc(2026),
+        isRead: false,
+      ),
+      invalidate: ProviderScope.containerOf(context, listen: false).invalidate,
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('تفاصيل التلاوة'), findsOneWidget);
+    expect(visibleText('البقرة 1–15'), findsOneWidget);
+    expect(visibleText('النبأ 1–15'), findsNothing);
   });
 
   testWidgets('the staff view of a recitation shows no assignment',

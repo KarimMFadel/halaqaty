@@ -14,6 +14,8 @@ import (
 	"github.com/KarimMFadel/halaqaty/backend/internal/auth"
 	"github.com/KarimMFadel/halaqaty/backend/internal/middleware"
 	"github.com/KarimMFadel/halaqaty/backend/internal/platform/httpconst"
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -66,6 +68,23 @@ func TestSessionCheck_MalformedSessionIDIsRefused(t *testing.T) {
 			expectAuthError(t, a.post("logout", "", idTokenAfterReset, sessionID), http.StatusUnauthorized, httpconst.ErrorCodeUnauthorized)
 		})
 	}
+}
+
+// An account that app staff closed (F-022) is a refusal, not a fault.
+func TestSessionCheck_AccountClosedByStaffIsRefused(t *testing.T) {
+	a := newResetAPI(t, &resetFirebase{reset: time.Now()})
+	repo := auth.NewSessionRepository(a.Pool)
+	notice := func(context.Context, pgx.Tx, uuid.UUID, uuid.UUID, time.Time) error { return nil }
+	repo.EnableStaffClosure(notice)
+	repo.EnableCircleTakeoverNotices(notice)
+	err := pgx.BeginFunc(context.Background(), a.Pool, func(tx pgx.Tx) error {
+		_, err := repo.CloseByStaffInTx(context.Background(), tx, a.person)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	expectAuthError(t, a.post("logout", "", idTokenAfterReset, a.olderSession), http.StatusUnauthorized, httpconst.ErrorCodeUnauthorized)
 }
 
 func expectAuthError(t *testing.T, got *httptest.ResponseRecorder, status int, code string) {

@@ -7,7 +7,6 @@ import 'package:halaqaty_mobile/features/sessions/data/queue_api_client.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/microphone_control.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/queue/queue_student_panel.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/room/room_stage.dart';
-import 'package:halaqaty_mobile/features/sessions/presentation/room/student_turn.dart';
 
 import '../../../helpers/small_phone.dart';
 

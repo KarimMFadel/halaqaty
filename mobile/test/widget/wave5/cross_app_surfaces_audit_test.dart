@@ -32,7 +32,7 @@ class _TestAuthController extends StateNotifier<AuthState>
   _TestAuthController(super.initialState);
 
   @override
-  Future<bool> acceptTerms() async => true;
+  Future<TermsAcceptance> acceptTerms() async => TermsAcceptance.accepted;
 
   @override
   void applySavedProfile({required String timezone, int? birthYear}) {}
@@ -896,8 +896,8 @@ void main() {
       expect(find.text(arabicCopy), findsOneWidget);
 
       // A second planned action replaces the prior notice (FR-033).
-      await tester.ensureVisible(find.text('الخصوصية والأمان'));
-      await tester.tap(find.text('الخصوصية والأمان'));
+      await tester.ensureVisible(find.text('المساعدة والدعم'));
+      await tester.tap(find.text('المساعدة والدعم'));
       await tester.pump();
       expect(find.byKey(noticeKey), findsOneWidget);
 
@@ -908,7 +908,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byKey(noticeKey), findsNothing);
 
-      for (final label in ['المساعدة والدعم', 'الخصوصية والأمان']) {
+      for (final label in ['المظهر', 'المساعدة والدعم']) {
         await tester.ensureVisible(find.text(label));
         await tester.tap(find.text(label));
         await tester.pump();

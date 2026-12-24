@@ -850,7 +850,7 @@ func TestDispatcherPushFollowsCurrentProfileLanguage(t *testing.T) {
 	if _, err := pool.Exec(ctx, "INSERT INTO profiles (user_id, preferred_language) VALUES ($1, 'en')", userID); err != nil {
 		t.Fatal(err)
 	}
-	if err := authRepo.UpsertDeviceToken(ctx, userID.String(), "language-token-"+uuid.NewString(), "android", nil); err != nil {
+	if err := authRepo.UpsertDeviceToken(ctx, auth.DeviceToken{UserID: userID.String(), SessionID: testsupport.DeviceSession(t, pool, userID.String()), Token: "language-token-" + uuid.NewString(), Platform: "android"}); err != nil {
 		t.Fatal(err)
 	}
 	intent := createIntent(t, ctx, repo, userID, notifications.EventGroupMessage, "ev-language", false)

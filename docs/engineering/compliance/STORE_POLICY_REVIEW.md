@@ -54,7 +54,7 @@ Read on 2026-12-23 for SP-013 (G-UD and G-DS were read again the same day):
 | SP-003 | Pending deletion lost by a restore | Decided 2026-12-22 | The same list carries pending deletions; restore re-applies them with their original dates, and reopens people who cancelled after the dump (OQ-071, built 2026-12-23) |
 | SP-004 | Circles still owned by an erased person after a restore | Decided 2026-12-22 | Archive them until a current teacher or supervisor takes responsibility and reopens; built 2026-12-23 (T149, ADR-041) |
 | SP-005 | Startup check of the Firebase project | Decided 2026-12-22 | Check a known account before the first erasure run; stop erasure and alert if missing (OQ-071) |
-| SP-006 | Google Play web deletion page | Decided 2026-12-22, deferred | Simplest static page; proposal in `web/account-deletion/README.md` (OQ-071) |
+| SP-006 | Google Play web deletion page | Page built 2026-12-24, not published | Simplest static page; what is left is in `web/account-deletion/README.md` (OQ-071) |
 | SP-007 | Apple confirmation when erasure completes | Decided 2026-12-22, deferred | One short email after erasure, then the address is erased; ADR when built (OQ-071) |
 | SP-008 | Privacy policy | Open; draft written 2026-12-24 | Drafts in `docs/management/legal/`; the legal review, contact and publication are open (F-001 T155, T176) |
 | SP-009 | Kept teacher name (isnad) | Decided 2026-12-22 | Kept only on explicit choice, disclosed, removable on request (OQ-071) |
@@ -175,7 +175,7 @@ Read on 2026-12-23 for SP-013 (G-UD and G-DS were read again the same day):
 
 **Input needed.** Architect: identity check for manual requests. UX: page text in Arabic and English. Karim: who handles requests.
 
-**Status.** Decided 2026-12-22 (option 1), deferred. Karim approved the page but not now: "دوكومنت الموضوع ده وقول اقتراحاتك وخليها على جنب". The proposal and the open questions (domain, hosting, who handles requests and how) are in `web/account-deletion/README.md`; no page code yet. Priority: same as SP-007; both are built once the core features are ready for testing, and before store submission. Recorded as OQ-071 (F-001 T153). **Store status unchanged:** Breaks for Google Play until the page is live.
+**Status.** Decided 2026-12-22 (option 1), deferred. Karim approved the page but not now: "دوكومنت الموضوع ده وقول اقتراحاتك وخليها على جنب". The proposal and the open questions (domain, hosting, who handles requests and how) are in `web/account-deletion/README.md`. Priority: same as SP-007; both are built once the core features are ready for testing, and before store submission. Recorded as OQ-071 (F-001 T153). **Page built** 2026-12-24 at Karim's request, not published: it still needs the support email, a domain, and a way for staff to start the deletion (`web/account-deletion/README.md`). **Store status unchanged:** Breaks for Google Play until the page is live.
 
 ## SP-007: Apple confirmation when erasure completes
 

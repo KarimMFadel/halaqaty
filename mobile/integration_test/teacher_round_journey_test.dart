@@ -83,7 +83,7 @@ void main() {
 
     // A session with no round is a normal, empty queue.
     await tap(find.text('Start session'));
-    await _pumpUntil(tester, find.text('No recitation round'));
+    await _pumpUntil(tester, find.text('No round yet'));
     expect(find.text('Unable to update queue'), findsNothing);
 
     for (final student in session.students) {
@@ -95,15 +95,15 @@ void main() {
     await chooseInOpenMenu(tester, '114. An-Nas');
     await tap(inDialog(find.text('Grading required')));
     await tap(find.bySemanticsLabel('Confirm'));
-    await _pumpUntil(
-        tester, visibleText('Round 1 · Revision · An-Naba 1 – An-Nas 6'));
+    await _pumpUntil(tester, find.text('Round 1 · Revision'));
+    expect(visibleText('An-Naba 1 – An-Nas 6'), findsOneWidget);
 
     // First turn: recite less than the round, grade, then correct the grade.
     final next = find.byKey(const Key('queueNextStep'));
     Finder inGrading(Finder target) =>
         find.descendant(of: find.byType(QueueGradingPanel), matching: target);
     await tap(next);
-    await _pumpUntil(tester, find.textContaining('Current recitation turn'));
+    await _pumpUntil(tester, find.text('Up now'));
     final first = queue.state.queue!.selectedEntryId!;
     await tap(find.bySemanticsLabel('Start recitation'));
     await _pumpUntil(tester, find.text('Reciting'));
@@ -126,7 +126,7 @@ void main() {
 
     // Second turn: skipped before it starts, with nothing asked.
     await tap(next);
-    await _pumpUntil(tester, find.textContaining('Current recitation turn'));
+    await _pumpUntil(tester, find.text('Up now'));
     final second = queue.state.queue!.selectedEntryId!;
     expect(second, isNot(first));
     await tap(find.byKey(const Key('queueBesideStep')));
@@ -137,9 +137,11 @@ void main() {
     final reciterId = queue.state.queue!.entries
         .firstWhere((entry) => entry.id == first)
         .studentId;
-    await tap(find.byKey(const Key('sessionRoomEndSession')));
-    await _pumpUntil(tester, find.byKey(const Key('endSessionConfirm')));
-    await tap(find.byKey(const Key('endSessionConfirm')));
+    // Leaving as the only teacher offers to end the session for everyone.
+    await tap(find.byKey(const Key('sessionRoomLeave')));
+    const end = Key('lastManagerEndForEveryone');
+    await _pumpUntil(tester, find.byKey(end));
+    await tap(find.byKey(end));
     await _pumpUntil(tester, find.text('Session ended'));
 
     // Each student's own history: the corrected grade, and nothing skipped.

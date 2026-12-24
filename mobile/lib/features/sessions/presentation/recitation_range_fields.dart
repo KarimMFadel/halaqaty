@@ -369,9 +369,8 @@ class _RecitedRangeEditorState extends State<RecitedRangeEditor> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(rtl ? 'ما تلاه الطالب' : 'What the student recited',
-            style: textTheme.titleSmall),
-        if (_isEditing)
+        if (_isEditing) ...[
+          Text(rtl ? 'المقروء' : 'Recited', style: textTheme.titleSmall),
           Padding(
             padding: const EdgeInsets.only(top: 8),
             child: RecitationRangeFields(
@@ -380,22 +379,23 @@ class _RecitedRangeEditorState extends State<RecitedRangeEditor> {
               isAssigning: false,
             ),
           )
-        else
+        ] else
           Wrap(
             alignment: WrapAlignment.spaceBetween,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              Text(widget.assignedRange.text(rtl: rtl),
-                  style: textTheme.bodyLarge),
+              Text(
+                  '${rtl ? 'المقروء' : 'Recited'}: '
+                  '${widget.assignedRange.text(rtl: rtl)}',
+                  style: textTheme.bodyMedium),
               TextButton(
                 key: const Key('recitedRangeEdit'),
                 style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
                 onPressed: () => setState(() => _isEditing = true),
                 child: Text(
-                  rtl ? 'تعديل' : 'Change',
-                  semanticsLabel: rtl
-                      ? 'تعديل ما تلاه الطالب'
-                      : 'Change what the student recited',
+                  rtl ? 'تغيير' : 'Change',
+                  semanticsLabel:
+                      rtl ? 'تغيير المقروء' : 'Change what was recited',
                 ),
               ),
             ],

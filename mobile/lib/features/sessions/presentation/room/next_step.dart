@@ -23,7 +23,6 @@ class NextStep {
     this.studentName,
     this.roundNumber,
     this.skipNeedsConfirmation = false,
-    this.waitingForStudents = false,
   });
 
   /// Null when the moment has no turn action, such as an empty round.
@@ -44,9 +43,6 @@ class NextStep {
 
   /// Skipping a student who already started is asked once, by name.
   final bool skipNeedsConfirmation;
-
-  /// An active round with nobody in it: it is not counted as ended.
-  final bool waitingForStudents;
 }
 
 /// Maps the queue to the teacher's next step. It holds every rule, so the
@@ -114,7 +110,8 @@ NextStep teacherNextStep(
       );
     }
   }
-  if (entries.isEmpty) return const NextStep(waitingForStudents: true);
+  // An active round with nobody in it waits; it is not counted as ended.
+  if (entries.isEmpty) return const NextStep();
   if (queue.nextPrepared case final prepared?) {
     return NextStep(
       main: NextStepAction.startRound,

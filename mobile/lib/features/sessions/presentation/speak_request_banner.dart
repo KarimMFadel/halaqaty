@@ -2,15 +2,15 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:halaqaty_mobile/core/theme/halaqaty_theme.dart';
 import 'package:halaqaty_mobile/features/circles/data/circle_api_client.dart';
 import 'package:halaqaty_mobile/features/sessions/application/session_room_controller.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/session_ui_labels.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/room/room_views.dart';
 
-/// Shows a manager's request to speak over [child] (XF-006).
-///
-/// The room places it at the bottom to keep the microphone button in view;
-/// chat places it at the top to keep the composer in view.
+/// Shows a manager's request to speak above [child] (XF-006), with the room's
+/// other notices. Over chat or the keyboard it covers the top of the
+/// view instead, so that arriving never moves a field under a typing thumb.
 class SpeakRequestHost extends ConsumerStatefulWidget {
   const SpeakRequestHost({
     super.key,
@@ -41,34 +41,51 @@ class _SpeakRequestHostState extends ConsumerState<SpeakRequestHost> {
     final isMicrophoneOn =
         ref.watch(provider.select((state) => state.isMicrophoneOn));
     final controller = ref.read(provider.notifier);
-    // Over chat the banner sits at the top, so it never covers the composer.
-    final overChat = ref.watch(roomViewProvider(widget.sessionId)
+    final inChat = ref.watch(roomViewProvider(widget.sessionId)
         .select((views) => views.view == RoomView.chat));
-    return Stack(
-      fit: StackFit.expand,
+    // Over the keyboard there is no height left to give away either.
+    final covers = inChat || MediaQuery.viewInsetsOf(context).bottom > 0;
+    final banner = request == null
+        ? null
+        : _SpeakRequestBanner(
+            // Moves with the person between views instead of being built, and
+            // announced, again.
+            key: GlobalObjectKey(request),
+            role: request.requestedByRole,
+            isMicrophoneOn: isMicrophoneOn,
+            isAnnounced: _announcedEventId == request.eventId,
+            onDismiss: controller.dismissSpeakRequest,
+            onOpenMicrophone: () {
+              controller.dismissSpeakRequest();
+              unawaited(controller.openMicrophone());
+            },
+          );
+    // The child keeps its place in the tree, so its state survives a request.
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        widget.child,
-        if (request != null)
-          SafeArea(
+        if (banner != null && !covers)
+          ColoredBox(
+            color: Theme.of(context).colorScheme.stage,
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-              child: Align(
-                alignment:
-                    overChat ? Alignment.topCenter : Alignment.bottomCenter,
-                child: _SpeakRequestBanner(
-                  key: ValueKey(request.eventId),
-                  role: request.requestedByRole,
-                  isMicrophoneOn: isMicrophoneOn,
-                  isAnnounced: _announcedEventId == request.eventId,
-                  onDismiss: controller.dismissSpeakRequest,
-                  onOpenMicrophone: () {
-                    controller.dismissSpeakRequest();
-                    unawaited(controller.openMicrophone());
-                  },
-                ),
-              ),
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+              child: banner,
             ),
           ),
+        Expanded(
+          key: const ValueKey('speakRequestChild'),
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              widget.child,
+              if (banner != null && covers)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+                  child: Align(alignment: Alignment.topCenter, child: banner),
+                ),
+            ],
+          ),
+        ),
       ],
     );
   }
@@ -97,16 +114,14 @@ class _SpeakRequestBanner extends StatelessWidget {
     const minimumSize = Size(48, 48);
     return Material(
       key: const Key('speakRequestBanner'),
-      elevation: 6,
-      color: scheme.primaryContainer,
+      color: scheme.surface,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
-        side: BorderSide(color: scheme.primary),
+        side: BorderSide(color: scheme.outline),
       ),
       clipBehavior: Clip.antiAlias,
       child: ConstrainedBox(
         constraints: BoxConstraints(
-          maxWidth: 480,
           // Leaves the room's microphone button in view with large text.
           maxHeight: MediaQuery.sizeOf(context).height / 3,
         ),
@@ -141,7 +156,7 @@ class _SpeakRequestBanner extends StatelessWidget {
                             style: Theme.of(context)
                                 .textTheme
                                 .titleMedium
-                                ?.copyWith(color: scheme.onPrimaryContainer),
+                                ?.copyWith(color: scheme.onSurface),
                           ),
                         ),
                       ),
@@ -168,12 +183,10 @@ class _SpeakRequestBanner extends StatelessWidget {
                           label: Text(SessionUiLabels.microphoneAction(
                               isOn: false, rtl: rtl)),
                         ),
-                      TextButton(
+                      OutlinedButton(
                         key: const Key('speakRequestDismiss'),
-                        style: TextButton.styleFrom(
-                          minimumSize: minimumSize,
-                          foregroundColor: scheme.onPrimaryContainer,
-                        ),
+                        style:
+                            OutlinedButton.styleFrom(minimumSize: minimumSize),
                         onPressed: onDismiss,
                         child: Text(isMicrophoneOn
                             ? (rtl ? SessionUiLabels.acknowledge : 'OK')

@@ -383,6 +383,10 @@ class SessionRoomController extends StateNotifier<SessionRoomState> {
     }
   }
 
+  /// Waits for a departure still being reported, at most [departureWait].
+  Future<void> departureReported() async =>
+      _departure?.timeout(departureWait, onTimeout: () {});
+
   /// Leaves the room without attempting another REST retry. Safe to repeat.
   Future<void> leave() async {
     final liveSessionId = _liveSessionId;
@@ -484,9 +488,8 @@ class SessionRoomController extends StateNotifier<SessionRoomState> {
         if (isAbandoned()) return;
       }
       // A departure that arrives after this join would undo it.
-      final departure = _departure;
-      if (departure != null) {
-        await departure.timeout(departureWait, onTimeout: () {});
+      if (_departure != null) {
+        await departureReported();
         if (isAbandoned()) return;
         _departure = null;
       }

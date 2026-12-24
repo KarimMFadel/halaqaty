@@ -50,6 +50,7 @@ import 'package:halaqaty_mobile/features/notifications/domain/notification_model
 import 'package:halaqaty_mobile/features/circles/presentation/circle_invitation_inbox_screen.dart';
 
 import 'helpers/account_closure_fakes.dart';
+import 'helpers/fake_password_reset_auth.dart';
 import 'helpers/fake_session_media.dart';
 import 'helpers/fake_session_room.dart';
 
@@ -944,6 +945,31 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(LoginScreen), findsOneWidget);
+  });
+
+  testWidgets('after a password reset, a closed account still reaches Restore',
+      (WidgetTester tester) async {
+    final auth = _TestAuthController(
+        const AuthState(status: AuthStatus.unauthenticated));
+    await _pumpApp(tester, auth, overrides: [
+      firebaseAuthProvider.overrideWithValue(FakePasswordResetAuth()),
+    ]);
+    await tester.tap(find.byKey(const Key('openLogin')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('emailField')), 'a@b.com');
+    await tester.tap(find.byKey(const Key('forgotPasswordLink')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('passwordResetSendButton')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('passwordResetBackToLogin')));
+    await tester.pumpAndSettle();
+    expect(find.byType(LoginScreen), findsOneWidget);
+
+    // What signing in with the new password answers for a closed account.
+    auth.state = auth.state.copyWith(
+        accountReturn: AccountReturn(eraseAfter: DateTime.utc(2027, 1, 19)));
+    await tester.pumpAndSettle();
+    expect(find.byType(AccountReturnScreen), findsOneWidget);
   });
 
   testWidgets('opens the registration form', (WidgetTester tester) async {

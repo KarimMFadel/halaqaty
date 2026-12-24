@@ -92,9 +92,9 @@ void main() {
       ];
 
   Future<void> askToEnd(WidgetTester tester) async {
-    final end = find.byKey(const Key('sessionRoomEndSession'));
-    await tester.ensureVisible(end);
-    await tester.tap(end);
+    await tester.tap(find.byKey(const Key('sessionRoomLeave')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('leaveQuestionEnd')));
     await tester.pumpAndSettle();
   }
 
@@ -508,6 +508,19 @@ void main() {
 
     expect(find.byKey(_dialog), findsOneWidget);
     expect(find.text('Connection was interrupted'), findsOneWidget);
+  });
+
+  testWidgets('leaving names the teacher or supervisor who stays',
+      (tester) async {
+    api.participantsList = [
+      _participant('me', 'teacher'),
+      _participant('gone', 'teacher', isPresent: false),
+      _participant('other', 'supervisor'),
+    ];
+    await enter(tester);
+    await tester.tap(find.byKey(const Key('sessionRoomLeave')));
+    await tester.pumpAndSettle();
+    expect(find.text('The circle continues with other'), findsOneWidget);
   });
 
   group('ending the session', () {

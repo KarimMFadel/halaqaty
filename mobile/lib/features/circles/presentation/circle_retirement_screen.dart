@@ -46,8 +46,14 @@ Future<void> openActiveCircleSession(
   // Only a teacher reaches this action, so attendance correction is allowed.
   await openSessionRoom(
     context,
-    SessionRoomScreen(sessionId: active.first.id, canCorrectAttendance: true),
+    SessionRoomScreen(
+      sessionId: active.first.id,
+      circleName: ref.read(circleDetailProvider(circleId)).valueOrNull?.name,
+      canCorrectAttendance: true,
+    ),
   );
+  // The circle page underneath shows the same list.
+  if (context.mounted) await ref.read(provider.notifier).load();
 }
 
 void _showMessage(BuildContext context, Key key, String message) =>

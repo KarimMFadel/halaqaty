@@ -77,7 +77,7 @@ teacher says after the [closed trial](TASK_TRACKER.md#release-gaps).
 
 | Order | Work | Where it lives | Before the trial? |
 |---|---|---|---|
-| 1 | Password reset by email | A task in F-001 (OQ-079) | Yes |
+| 1 | Password reset by email | Built in F-001 (OQ-079, T162); one try on a phone is left (T163) | Yes |
 | 2 | Next assignment for each student | [F-021](#f-021-next-assignment), a new feature | Yes |
 | 3 | Follow-up message the teacher shares | [F-011](#f-011-reports--statistics), first part; uses the assignment of F-021 | The trial does not wait for it |
 | 4 | Children under 13 | A study only, no feature number yet ([after the first version](AFTER_PILOT.md)) | No |
@@ -145,7 +145,7 @@ the [task record](../../../specs/001-auth-roles-profile/tasks.md).
 - Optional phone OTP verification for an existing email/social account; phone-only accounts are prohibited by OQ-001
 - Firebase Auth registration/sign-in and ID-token refresh in the Flutter client; backend-validated per-device sessions with 30-day inactivity expiry and current-device logout
 - User profile: display name, avatar (stored in MinIO), bio (optional), preferred language
-- Password reset via email (approved for the first version on 2026-12-23, not built; OQ-079)
+- Password reset via email, from the sign-in screen (OQ-079; built 2026-12-23, not tried on a phone)
 - Account deletion after recent Firebase reauthentication: invalidate every backend session, remove the Firebase identity and non-retained personal profile data, and preserve authorized teaching history with display-name attribution. It serves accounts with no active teacher/supervisor role or owned active circle.
 - Account deactivation without a time limit, and 30 days to undo a deletion before personal data, the person's messages, and their name are erased, unless a teacher chooses to leave their name for the isnad (OQ-056). Includes circle transfer or archiving for owners (OQ-006). Built in Phases 9–14 of [F-001](../../../specs/001-auth-roles-profile/tasks.md), under ADR-035. Closing an account that owns a circle or teaches or supervises in one stays switched off until T140
 - Device token registration for FCM push notifications

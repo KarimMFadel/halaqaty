@@ -3,15 +3,16 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:halaqaty_mobile/core/deleted_user.dart';
-import 'package:halaqaty_mobile/core/design/halaqaty_components.dart';
+import 'package:halaqaty_mobile/core/theme/halaqaty_theme.dart';
 import 'package:halaqaty_mobile/features/chat/application/chat_safety_controller.dart';
 import 'package:halaqaty_mobile/features/chat/application/group_chat_controller.dart';
 import 'package:halaqaty_mobile/features/chat/presentation/chat_safety_widgets.dart';
 import 'package:halaqaty_mobile/features/chat/presentation/group_chat_body.dart';
 import 'package:halaqaty_mobile/features/circles/data/circle_api_client.dart';
 import 'package:halaqaty_mobile/features/sessions/application/session_room_controller.dart';
-import 'package:halaqaty_mobile/features/sessions/data/queue_api_client.dart';
 import 'package:halaqaty_mobile/features/sessions/domain/session_models.dart';
+import 'package:halaqaty_mobile/features/sessions/presentation/room/room_stage.dart';
+import 'package:halaqaty_mobile/features/sessions/presentation/room/turn_layout.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/room_dialog.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/session_ui_labels.dart';
 
@@ -137,7 +138,9 @@ class RoomBar extends ConsumerWidget {
             .select((chat) => chat.hasUnseen));
     final live =
         room.status == SessionRoomStatus.connected && !room.isDeparting;
-    final compact = media.textScaler.scale(14) > 18 || media.size.width < 360;
+    final scheme = Theme.of(context).colorScheme;
+    final compact = media.textScaler.scale(14) > 18;
+    final typing = media.viewInsets.bottom > 0;
     final raisedHands = room.participants
         .where((p) => p.isCurrentlyPresent && p.isHandRaised)
         .length;
@@ -191,53 +194,109 @@ class RoomBar extends ConsumerWidget {
                 : null,
           );
 
-    // Typing with very large text: one row, so the chat keeps its room.
-    final oneRow = compact && media.viewInsets.bottom > 0;
+    // Large text while typing, or on a phone held sideways: one row, so the
+    // view keeps its room.
+    final wide = media.size.width >= 480;
+    final oneRow = compact && (typing || (wide && media.size.height < 480));
     final microphone = SessionRoomMicrophone(
       sessionId: sessionId,
-      maxNoticeHeight: media.size.height * 0.2,
-      iconOnly: oneRow,
+      iconOnly: oneRow && !wide,
+      stacked: !compact,
+      showsNotice: false,
     );
     // A teacher looks at people first; a student at the hand.
     final others = room.isModerator ? [people, chat, own] : [own, chat, people];
     return Material(
       key: const Key('sessionRoomBar'),
-      elevation: 3,
+      color: scheme.surface,
       child: Padding(
         padding: EdgeInsets.only(bottom: media.viewInsets.bottom),
         child: SafeArea(
           top: false,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(8, 8, 8, 8),
-            child: Semantics(
-              container: true,
-              explicitChildNodes: true,
-              label: rtl ? 'أدوات الحلقة' : 'Circle controls',
-              child: compact && !oneRow
-                  // Large text: the microphone keeps its words on a row of
-                  // its own, and the rest show as named icons (sample).
-                  ? Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        microphone,
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceAround,
-                          children: others,
-                        ),
-                      ],
-                    )
-                  : Row(
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        Expanded(child: microphone),
-                        const SizedBox(width: 4),
-                        ...others,
-                      ],
-                    ),
-            ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // With the keyboard up the line would push the bar off screen;
+              // the button and the screen reader still say it.
+              if (room.isAudioLive && room.isMicrophoneOn && !typing)
+                _OpenMicrophoneLine(
+                    text: room.status == SessionRoomStatus.connected
+                        ? (compact
+                            ? SessionUiLabels.everyoneHearsShort(rtl)
+                            : SessionUiLabels.everyoneHears(rtl))
+                        : SessionUiLabels.microphoneIsOn(rtl)),
+              Padding(
+                padding: const EdgeInsets.all(8),
+                child: Semantics(
+                  container: true,
+                  explicitChildNodes: true,
+                  label: rtl ? 'أدوات الحلقة' : 'Circle controls',
+                  child: switch ((compact, oneRow)) {
+                    // Large text: the microphone keeps its words on a row of
+                    // its own, and the rest show as named icons (sample).
+                    (true, false) => Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          microphone,
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceAround,
+                            children: others,
+                          ),
+                        ],
+                      ),
+                    (true, true) => Row(
+                        children: [
+                          Expanded(child: microphone),
+                          const SizedBox(width: 4),
+                          ...others,
+                        ],
+                      ),
+                    (false, _) => Row(
+                        children: [
+                          Expanded(flex: 27, child: microphone),
+                          for (final other in others) ...[
+                            const SizedBox(width: 4),
+                            Expanded(flex: 20, child: other),
+                          ],
+                        ],
+                      ),
+                  },
+                ),
+              ),
+            ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// Says across the bar, in every view, that the microphone is open.
+class _OpenMicrophoneLine extends StatelessWidget {
+  const _OpenMicrophoneLine({required this.text});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final primary = theme.colorScheme.primary;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(Icons.circle, size: 10, color: primary),
+          const SizedBox(width: 8),
+          Flexible(
+            child: Text(text,
+                key: const Key('sessionRoomMicrophoneHeard'),
+                style: theme.textTheme.labelLarge
+                    ?.copyWith(fontSize: 13, color: primary)),
+          ),
+        ],
       ),
     );
   }
@@ -277,13 +336,15 @@ class _BarButton extends StatelessWidget {
     final color = onPressed == null
         ? scheme.onSurface.withValues(alpha: 0.38)
         : selected
-            ? scheme.primary
-            : scheme.onSurfaceVariant;
+            ? scheme.onSoftFill
+            : scheme.onSurface;
     Widget glyph = Icon(icon, color: color);
     if (count > 0 || dot) {
       glyph = Badge(
         isLabelVisible: true,
-        label: count > 0 ? Text('$count') : null,
+        // The icon under it does not grow with the text.
+        label:
+            count > 0 ? Text('$count', textScaler: TextScaler.noScaling) : null,
         smallSize: 10,
         child: glyph,
       );
@@ -293,8 +354,12 @@ class _BarButton extends StatelessWidget {
       if (count > 0 && countLabel != null) countLabel!,
       if (dot && dotLabel != null) dotLabel!,
     ].join(', ');
-    final content = ConstrainedBox(
-      constraints: const BoxConstraints(minWidth: 56, minHeight: 48),
+    final content = Container(
+      constraints: BoxConstraints(minWidth: 56, minHeight: compact ? 48 : 64),
+      decoration: BoxDecoration(
+        color: selected ? scheme.softFill : null,
+        borderRadius: BorderRadius.circular(16),
+      ),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
         child: Column(
@@ -304,13 +369,15 @@ class _BarButton extends StatelessWidget {
             glyph,
             // With large text the words stay with the microphone and the
             // rest keep their names for the screen reader.
-            if (!compact)
-              Text(label,
-                  maxLines: 1,
-                  style: Theme.of(context)
-                      .textTheme
-                      .labelSmall
-                      ?.copyWith(color: color)),
+            if (!compact) ...[
+              const SizedBox(height: 2),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(label,
+                    maxLines: 1,
+                    style: TextStyle(fontSize: 12, height: 1.35, color: color)),
+              ),
+            ],
           ],
         ),
       ),
@@ -326,7 +393,10 @@ class _BarButton extends StatelessWidget {
       child: Tooltip(
         message: label,
         excludeFromSemantics: true,
-        child: InkResponse(onTap: onPressed, radius: 28, child: content),
+        child: InkWell(
+            onTap: onPressed,
+            borderRadius: BorderRadius.circular(16),
+            child: content),
       ),
     );
   }
@@ -364,26 +434,30 @@ class _MoreMenu extends StatelessWidget {
       itemBuilder: (_) => [
         PopupMenuItem(
           value: onHand,
-          child: Text(handRaised
-              ? (rtl ? 'إنزال يدي' : 'Lower my hand')
-              : (rtl ? 'رفع يدي' : 'Raise my hand')),
+          child: _MenuItem(
+              icon: Icons.pan_tool_outlined,
+              text: handRaised
+                  ? (rtl ? 'إنزال يدي' : 'Lower my hand')
+                  : (rtl ? 'رفع يدي' : 'Raise my hand')),
         ),
         PopupMenuItem(
           value: onMuteAll,
-          child: Text(rtl ? 'كتم الجميع' : 'Mute everyone'),
+          child: _MenuItem(
+              icon: Icons.mic_off_outlined,
+              text: rtl ? 'كتم الجميع' : 'Mute everyone'),
         ),
         PopupMenuItem(
           value: onToggleLock,
-          child: ListTile(
-            contentPadding: EdgeInsets.zero,
-            title: Text(isLocked
+          child: _MenuItem(
+            icon: isLocked ? Icons.lock_open_outlined : Icons.lock_outline,
+            text: isLocked
                 ? (rtl ? 'إلغاء قفل الجلسة' : 'Unlock the session')
-                : (rtl ? 'قفل الجلسة' : 'Lock the session')),
-            subtitle: Text(isLocked
+                : (rtl ? 'قفل الجلسة' : 'Lock the session'),
+            detail: isLocked
                 ? (rtl
                     ? 'يستطيع آخرون الدخول من جديد'
                     : 'Others can join again')
-                : (rtl ? 'لا يدخل أحد جديد' : 'Nobody new can join')),
+                : (rtl ? 'لا يدخل أحد جديد' : 'Nobody new can join'),
           ),
         ),
       ],
@@ -394,6 +468,38 @@ class _MoreMenu extends StatelessWidget {
         inMenu: true,
         onPressed: live ? () {} : null,
       ),
+    );
+  }
+}
+
+class _MenuItem extends StatelessWidget {
+  const _MenuItem({required this.icon, required this.text, this.detail});
+
+  final IconData icon;
+  final String text;
+  final String? detail;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Row(
+      children: [
+        Icon(icon),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(text),
+              if (detail case final detail?)
+                Text(detail,
+                    style: theme.textTheme.bodySmall
+                        ?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }
@@ -411,9 +517,11 @@ class RoomViewStrip extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final rtl = Directionality.of(context) == TextDirection.rtl;
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
     final queue = ref.watch(sessionRoomControllerProvider(sessionId)
         .select((room) => room.queueState?.queue));
-    final current = _currentTurn(queue);
+    final current = currentTurn(queue);
     final turnLine = current == null
         ? null
         : current.status == 'reciting'
@@ -422,12 +530,13 @@ class RoomViewStrip extends ConsumerWidget {
             : SessionUiLabels.upNow(
                 nameOrDeletedUser(current.studentName, rtl: rtl), rtl);
     return Material(
-      color: Theme.of(context).colorScheme.surfaceContainerHigh,
+      color: scheme.stage,
       child: Row(
         children: [
           IconButton(
             key: const Key('roomBackToTurn'),
             tooltip: rtl ? 'العودة إلى الدور' : 'Back to the recitation',
+            color: scheme.onStage,
             onPressed: () => ref
                 .read(roomViewProvider(sessionId).notifier)
                 .show(RoomView.turn),
@@ -439,10 +548,13 @@ class RoomViewStrip extends ConsumerWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(title, style: Theme.of(context).textTheme.titleSmall),
+                  Text(title,
+                      style: theme.textTheme.titleSmall
+                          ?.copyWith(color: scheme.onStage)),
                   if (turnLine != null)
                     Text(turnLine,
-                        style: Theme.of(context).textTheme.bodySmall),
+                        style: theme.textTheme.bodySmall
+                            ?.copyWith(color: scheme.onStage)),
                 ],
               ),
             ),
@@ -450,19 +562,6 @@ class RoomViewStrip extends ConsumerWidget {
         ],
       ),
     );
-  }
-
-  static QueueEntry? _currentTurn(QueueState? queue) {
-    if (queue == null || queue.lifecycle != 'active') return null;
-    for (final entry in queue.entries) {
-      if (entry.status == 'reciting') return entry;
-    }
-    for (final entry in queue.entries) {
-      if (entry.id == queue.selectedEntryId && entry.status == 'waiting') {
-        return entry;
-      }
-    }
-    return null;
   }
 }
 
@@ -502,6 +601,7 @@ class RoomChatView extends StatelessWidget {
                     .show(RoomView.turn),
               ),
             ),
+            const RoomBarLine(),
           ],
         ),
       ),
@@ -529,7 +629,7 @@ class RoomPeopleView extends ConsumerWidget {
     final present = state.participants.where((p) => p.isCurrentlyPresent);
     // The strip scrolls with the list, so a short screen with large text
     // still shows everyone.
-    return ListView(
+    final list = ListView(
       children: [
         RoomViewStrip(
           sessionId: sessionId,
@@ -569,6 +669,9 @@ class RoomPeopleView extends ConsumerWidget {
               ),
             ),
       ],
+    );
+    return Column(
+      children: [Expanded(child: list), const RoomBarLine()],
     );
   }
 
@@ -649,10 +752,31 @@ class _PersonRow extends ConsumerWidget {
         rtl ? SessionUiLabels.roleSupervisor : 'Supervisor',
       CircleRole.student => rtl ? SessionUiLabels.roleStudent : 'Student',
     };
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
     return ListTile(
       contentPadding: EdgeInsets.zero,
-      leading: ExcludeSemantics(child: HalaqatyBadge.initial(name)),
-      title: Text(isSelf ? '$name (${rtl ? 'أنت' : 'You'})' : name),
+      horizontalTitleGap: 12,
+      minLeadingWidth: 28,
+      shape: Border(bottom: BorderSide(color: scheme.outlineVariant)),
+      leading: ExcludeSemantics(
+        child: CircleAvatar(
+          radius: 14,
+          backgroundColor: scheme.softFill,
+          child: Text(name.trim().characters.firstOrNull ?? '?',
+              textScaler: TextScaler.noScaling,
+              style: theme.textTheme.labelLarge
+                  ?.copyWith(height: 1.2, color: scheme.onSurface)),
+        ),
+      ),
+      title: Wrap(
+        spacing: 6,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          Text(name, style: theme.textTheme.bodyLarge?.copyWith(fontSize: 15)),
+          if (isSelf) const YouPill(),
+        ],
+      ),
       subtitle: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

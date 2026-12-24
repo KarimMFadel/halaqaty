@@ -8,6 +8,7 @@ import 'package:halaqaty_mobile/features/attendance/presentation/excuse_routes.d
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 import 'package:halaqaty_mobile/features/auth/presentation/account_return_screen.dart';
 import 'package:halaqaty_mobile/features/auth/presentation/auth_screens.dart';
+import 'package:halaqaty_mobile/features/auth/presentation/password_reset_screen.dart';
 import 'package:halaqaty_mobile/features/auth/presentation/terms_of_use_screen.dart';
 import 'package:halaqaty_mobile/features/circles/presentation/circle_detail_screen.dart';
 import 'package:halaqaty_mobile/features/circles/presentation/circle_discovery_screen.dart';
@@ -61,7 +62,8 @@ GoRouter buildHalaqatyRouter(
         case AuthStatus.unauthenticated:
           return location == '/welcome' ||
                   location == '/login' ||
-                  location == '/register'
+                  location == '/register' ||
+                  location == passwordResetPath
               ? null
               : '/welcome';
         case AuthStatus.authenticated when needsTermsAcceptance:
@@ -79,6 +81,7 @@ GoRouter buildHalaqatyRouter(
                   location == '/welcome' ||
                   location == '/login' ||
                   location == '/register' ||
+                  location == passwordResetPath ||
                   location == accountClosedPath ||
                   location == termsOfUsePath ||
                   location == profileCompletionPath
@@ -102,6 +105,12 @@ GoRouter buildHalaqatyRouter(
       GoRoute(
         path: '/register',
         builder: (context, state) => const RegisterScreen(),
+      ),
+      GoRoute(
+        path: passwordResetPath,
+        // The email travels outside the address, so it is not in any route log.
+        builder: (context, state) =>
+            PasswordResetScreen(initialEmail: state.extra as String? ?? ''),
       ),
       GoRoute(
         path: accountReturnPath,

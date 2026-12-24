@@ -9,6 +9,7 @@ import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 import 'package:halaqaty_mobile/features/circles/application/circle_detail_controller.dart';
 import 'package:halaqaty_mobile/features/circles/data/circle_api_client.dart';
 import 'package:halaqaty_mobile/features/circles/presentation/circle_detail_screen.dart';
+import 'package:halaqaty_mobile/features/circles/presentation/circle_retirement_screen.dart';
 import 'package:halaqaty_mobile/features/sessions/application/circle_sessions_controller.dart';
 import 'package:halaqaty_mobile/features/sessions/application/media_session.dart';
 import 'package:halaqaty_mobile/features/sessions/application/session_room_controller.dart';
@@ -86,6 +87,9 @@ void main() {
     testWidgets(
         'a refused archive leads the teacher to the active session, or says '
         'why it cannot', (tester) async {
+      // Tall, so the sessions stay built while the archive page is open.
+      await tester.binding.setSurfaceSize(const Size(800, 3000));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
       final ready = CircleSessionsState(
         status: CircleSessionsStatus.ready,
         sessions: [
@@ -98,6 +102,7 @@ void main() {
         ready.copyWith(status: CircleSessionsStatus.error),
         ready.copyWith(sessions: [_session('session-1', status: 'ended')]),
         ready,
+        ready.copyWith(sessions: [_session('session-1', status: 'ended')]),
       ]);
       await _pumpDetail(
         tester,
@@ -148,6 +153,15 @@ void main() {
       expect(room.sessionId, 'session-1');
       expect(room.canStart, isFalse);
       expect(room.isEnded, isFalse);
+
+      // The circle page below reloads too, once the room is closed.
+      for (final screen in [SessionRoomScreen, CircleRetirementScreen]) {
+        expect(find.byType(screen), findsOneWidget);
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+      }
+      expect(find.text('Completed'), findsOneWidget);
+      expect(find.text('Active session'), findsNothing);
     });
 
     for (final (role, archived, canCorrect) in [

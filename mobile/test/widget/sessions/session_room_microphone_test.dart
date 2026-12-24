@@ -65,14 +65,14 @@ void main() {
     await room.enter(tester);
     room.media.microphoneGate = Completer<void>();
 
-    await tester.tap(find.text('Turn on microphone'));
+    await tester.tap(find.text('Turn on mic'));
     await tester.pump();
     expect(tester.widget<ButtonStyleButton>(find.byKey(_microphone)).onPressed,
         isNull);
 
     room.media.microphoneGate!.complete();
     await tester.pumpAndSettle();
-    expect(find.text('Turn off microphone'), findsOneWidget);
+    expect(find.text('Turn off mic'), findsOneWidget);
   });
 
   testWidgets('a manager mute turns the button off and is announced',
@@ -85,7 +85,7 @@ void main() {
     room.media.microphoneEnabled.value = false;
     await tester.pumpAndSettle();
 
-    expect(find.text('Turn on microphone'), findsOneWidget);
+    expect(find.text('Turn on mic'), findsOneWidget);
     expect(
         tester.getSemantics(
             find.text('Your microphone was muted. You can turn it on again.')),
@@ -132,7 +132,7 @@ void main() {
     await outlastRealtimeRetries(tester);
     await tester.pumpAndSettle();
     expect(find.text('Connection was interrupted'), findsOneWidget);
-    expect(find.text('Turn off microphone'), findsOneWidget);
+    expect(find.text('Turn off mic'), findsOneWidget);
 
     await tester.tap(find.byKey(_microphone));
     await tester.pumpAndSettle();
@@ -434,7 +434,7 @@ void main() {
 
       expect(room.media.microphoneEnabled.value, isTrue);
       expect(find.byKey(_banner), findsNothing);
-      expect(find.text('Turn off microphone'), findsOneWidget);
+      expect(find.text('Turn off mic'), findsOneWidget);
     });
 
     testWidgets('only informs when the microphone is already on',
@@ -500,7 +500,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byType(GroupChatBody), findsOneWidget);
-      expect(find.text('Turn off microphone'), findsOneWidget);
+      expect(find.text('Turn off mic'), findsOneWidget);
       expect(room.media.microphoneEnabled.value, isTrue);
     });
 
@@ -582,6 +582,20 @@ void main() {
       await room.realtime.drop();
       await tester.pumpAndSettle();
       await expectReachable(tester, find.byKey(_microphone));
+    });
+
+    testWidgets(
+        'banner over the keyboard covers the view, at 320dp and 200% text '
+        '(${direction.name})', (tester) async {
+      await useSmallPhone(tester);
+      await room.enter(tester,
+          direction: direction, textScale: 2, disableAnimations: true);
+      await openKeyboard(tester);
+      room.realtime.emit(speakRequest('event-1', role: CircleRole.supervisor));
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      await expectReachable(tester, find.byKey(_dismissBanner));
     });
 
     testWidgets('banner over chat fits 320dp at 200% text (${direction.name})',

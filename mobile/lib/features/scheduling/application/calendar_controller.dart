@@ -292,14 +292,39 @@ class CalendarController extends StateNotifier<CalendarState> {
 
 /// The server stores this until a person chooses a zone, and the zone menu
 /// does not offer it, so it means that none was chosen.
-const _unchosenZone = 'UTC';
+const unchosenTimeZone = 'UTC';
+
+const _areas = {
+  'Africa',
+  'America',
+  'Asia',
+  'Atlantic',
+  'Australia',
+  'Europe',
+  'Indian',
+  'Pacific',
+};
+
+/// Every zone a person can choose: those that name a place, not `GMT` or `UTC`.
+final Set<String> cityTimeZones = () {
+  initializeCalendarTimeZones();
+  return tz.timeZoneDatabase.locations.keys
+      .where((zone) => _areas.contains(zone.split('/').first))
+      .toSet();
+}();
+
+/// The phone's own zone when a person could choose it, or else null.
+final phoneCityTimeZoneProvider = Provider<String?>((ref) {
+  final phone = ref.watch(phoneTimeZoneProvider).valueOrNull;
+  return cityTimeZones.contains(phone) ? phone : null;
+});
 
 /// The IANA zone that shows times to the signed-in user: the one they chose,
 /// or else the phone's own (FR-006). It never changes the stored zone.
 final viewerTimeZoneProvider = Provider<String>((ref) {
   final stored = ref.watch(authControllerProvider
-      .select((auth) => auth.user?.timezone ?? _unchosenZone));
-  if (stored != _unchosenZone) return stored;
+      .select((auth) => auth.user?.timezone ?? unchosenTimeZone));
+  if (stored != unchosenTimeZone) return stored;
   final phone = ref.watch(phoneTimeZoneProvider).valueOrNull;
   initializeCalendarTimeZones();
   return tz.timeZoneDatabase.locations.containsKey(phone) ? phone! : stored;

@@ -41,102 +41,113 @@ class RoomHeader extends StatelessWidget implements PreferredSizeWidget {
     };
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: _stageOverlay,
-      child: Material(
-        key: const Key('sessionRoomHeader'),
-        color: scheme.stage,
-        child: SafeArea(
-          bottom: false,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              ConstrainedBox(
-                constraints:
-                    const BoxConstraints(minHeight: kToolbarHeight + 12),
-                child: Padding(
-                  padding: const EdgeInsetsDirectional.only(
-                      start: 16, end: 16, top: 8, bottom: 8),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Semantics(
-                              header: true,
-                              namesRoute: true,
-                              child: Text(
-                                circleName ??
-                                    (rtl
-                                        ? SessionUiLabels.title
-                                        : 'Live session'),
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: theme.textTheme.titleMedium?.copyWith(
-                                    fontSize: 17,
-                                    height: 1.4,
-                                    color: scheme.onStage),
-                              ),
-                            ),
-                            Row(
-                              children: [
-                                if (live)
-                                  Container(
-                                    width: 8,
-                                    height: 8,
-                                    margin: const EdgeInsetsDirectional.only(
-                                        end: 6),
-                                    decoration: BoxDecoration(
-                                        color: scheme.stageNow,
-                                        shape: BoxShape.circle),
-                                  ),
-                                Flexible(
-                                  child: Text(
-                                    status,
-                                    key: const Key('sessionRoomHeaderStatus'),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: theme.textTheme.bodySmall?.copyWith(
-                                        fontSize: 13,
-                                        color: scheme.onStageMuted),
-                                  ),
+      // The header can end between two pixels, where the page behind showed
+      // as a thin line above the stage. The shadow covers that line.
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: scheme.stage,
+          boxShadow: [
+            BoxShadow(color: scheme.stage, offset: const Offset(0, 1)),
+          ],
+        ),
+        child: Material(
+          key: const Key('sessionRoomHeader'),
+          color: scheme.stage,
+          child: SafeArea(
+            bottom: false,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                ConstrainedBox(
+                  constraints:
+                      const BoxConstraints(minHeight: kToolbarHeight + 12),
+                  child: Padding(
+                    padding: const EdgeInsetsDirectional.only(
+                        start: 16, end: 16, top: 8, bottom: 8),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Semantics(
+                                header: true,
+                                namesRoute: true,
+                                child: Text(
+                                  circleName ??
+                                      (rtl
+                                          ? SessionUiLabels.title
+                                          : 'Live session'),
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: theme.textTheme.titleMedium?.copyWith(
+                                      fontSize: 17,
+                                      height: 1.4,
+                                      color: scheme.onStage),
                                 ),
-                                if (state.isLocked)
-                                  Padding(
-                                    padding: const EdgeInsetsDirectional.only(
-                                        start: 6),
-                                    child: Icon(Icons.lock_outline,
-                                        size: 16,
-                                        color: scheme.onStageMuted,
-                                        semanticLabel:
-                                            SessionUiLabels.locked(rtl),
-                                        key: const Key(
-                                            'sessionRoomHeaderLocked')),
+                              ),
+                              Row(
+                                children: [
+                                  if (live)
+                                    Container(
+                                      width: 8,
+                                      height: 8,
+                                      margin: const EdgeInsetsDirectional.only(
+                                          end: 6),
+                                      decoration: BoxDecoration(
+                                          color: scheme.stageNow,
+                                          shape: BoxShape.circle),
+                                    ),
+                                  Flexible(
+                                    child: Text(
+                                      status,
+                                      key: const Key('sessionRoomHeaderStatus'),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: theme.textTheme.bodySmall
+                                          ?.copyWith(
+                                              fontSize: 13,
+                                              color: scheme.onStageMuted),
+                                    ),
                                   ),
-                              ],
-                            ),
-                          ],
+                                  if (state.isLocked)
+                                    Padding(
+                                      padding: const EdgeInsetsDirectional.only(
+                                          start: 6),
+                                      child: Icon(Icons.lock_outline,
+                                          size: 16,
+                                          color: scheme.onStageMuted,
+                                          semanticLabel:
+                                              SessionUiLabels.locked(rtl),
+                                          key: const Key(
+                                              'sessionRoomHeaderLocked')),
+                                    ),
+                                ],
+                              ),
+                            ],
+                          ),
                         ),
-                      ),
-                      const SizedBox(width: 8),
-                      OutlinedButton(
-                        key: const Key('sessionRoomLeave'),
-                        style: _stageOutline(scheme),
-                        onPressed: state.isDeparting ? null : onLeave,
-                        child: Text(SessionUiLabels.leaveAction(rtl)),
-                      ),
-                    ],
+                        const SizedBox(width: 8),
+                        OutlinedButton(
+                          key: const Key('sessionRoomLeave'),
+                          style: _stageOutline(scheme),
+                          onPressed: state.isDeparting ? null : onLeave,
+                          child: Text(SessionUiLabels.leaveAction(rtl)),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
-              ),
-              if (state.isDeparting)
-                Semantics(
-                  liveRegion: true,
-                  label: SessionUiLabels.waitingForServer(rtl),
-                  child: const LinearProgressIndicator(
-                      key: Key('sessionRoomDeparting')),
-                ),
-            ],
+                if (state.isDeparting)
+                  Semantics(
+                    liveRegion: true,
+                    label: SessionUiLabels.waitingForServer(rtl),
+                    child: const LinearProgressIndicator(
+                        key: Key('sessionRoomDeparting')),
+                  ),
+              ],
+            ),
           ),
         ),
       ),

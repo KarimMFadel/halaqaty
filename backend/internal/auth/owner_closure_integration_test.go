@@ -13,6 +13,7 @@ import (
 	"github.com/KarimMFadel/halaqaty/backend/internal/notifications"
 	"github.com/KarimMFadel/halaqaty/backend/internal/platform/logging"
 	"github.com/KarimMFadel/halaqaty/backend/internal/rbac"
+	"github.com/KarimMFadel/halaqaty/backend/internal/testsupport"
 	"github.com/google/uuid"
 )
 
@@ -93,9 +94,7 @@ func (f *ownerFixture) world() string {
 
 func (f *ownerFixture) signIn(person string) {
 	f.t.Helper()
-	if err := f.repo.CreateSession(context.Background(), auth.Session{ID: uuid.NewString(), UserID: person, LastActivityAt: time.Now(), ExpiresAt: time.Now().Add(time.Hour)}); err != nil {
-		f.t.Fatal(err)
-	}
+	testsupport.DeviceSession(f.t, f.Pool, person)
 }
 
 // A request must not wait for a person who closes and then restores the account.

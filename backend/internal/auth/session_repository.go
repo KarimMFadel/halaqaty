@@ -22,6 +22,9 @@ const (
 var (
 	// ErrSessionNotFound is returned when a session ID does not exist.
 	ErrSessionNotFound = errors.New("session not found")
+	// ErrSessionNotActive is returned when a push token is registered after its
+	// account closed or its session ended.
+	ErrSessionNotActive = errors.New("account or session is no longer active")
 	// ErrCircleMembershipNotFound is returned when a user is not a member of a circle.
 	ErrCircleMembershipNotFound = errors.New("circle membership not found")
 	// ErrUserNotFound is returned when a Firebase UID or email cannot be resolved.
@@ -167,40 +170,27 @@ func (r *SessionRepository) CreateEmptyProfile(ctx context.Context, userID strin
 	return nil
 }
 
-// CreateSession persists a new backend session.
-func (r *SessionRepository) CreateSession(ctx context.Context, session Session) error {
-	tx, err := r.pool.Begin(ctx)
-	if err != nil {
-		return fmt.Errorf("create session: begin transaction: %w", err)
-	}
-	defer func() { _ = tx.Rollback(ctx) }()
-	var lockedUserID string
-	if err := tx.QueryRow(ctx, lockActiveAccountQuery, session.UserID).Scan(&lockedUserID); err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return ErrAccountDeleted
-		}
-		return fmt.Errorf("create session: lock account: %w", err)
-	}
-	if _, err := tx.Exec(ctx, createSessionQuery, session.ID, session.UserID, session.DeviceName, session.LastActivityAt.UTC(), session.ExpiresAt.UTC()); err != nil {
-		return fmt.Errorf("create session: %w", err)
-	}
-	if err := tx.Commit(ctx); err != nil {
-		return fmt.Errorf("commit create session: %w", err)
-	}
-	return nil
-}
-
 // SetDeviceTokenWake configures a post-registration queue eligibility check.
 func (r *SessionRepository) SetDeviceTokenWake(wake func(context.Context, string)) {
 	r.deviceTokenWake = wake
 }
 
-// UpsertDeviceToken registers a token only for an active local account.
-func (r *SessionRepository) UpsertDeviceToken(ctx context.Context, userID, token, platform string, deviceLabel *string) error {
+// DeviceToken is a push token and the backend session of the device that sent it.
+type DeviceToken struct {
+	UserID    string
+	SessionID string
+	Token     string
+	Platform  string
+	Label     *string
+}
+
+// UpsertDeviceToken registers a token only for an active local account. It
+// returns ErrSessionNotActive when the account or the device session has ended.
+func (r *SessionRepository) UpsertDeviceToken(ctx context.Context, device DeviceToken) error {
 	var registeredUserID string
-	if err := r.pool.QueryRow(ctx, upsertDeviceTokenQuery, userID, token, platform, deviceLabel).Scan(&registeredUserID); err != nil {
+	if err := r.pool.QueryRow(ctx, upsertDeviceTokenQuery, device.UserID, device.Token, device.Platform, device.Label, device.SessionID).Scan(&registeredUserID); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
-			return ErrAccountDeleted
+			return ErrSessionNotActive
 		}
 		return fmt.Errorf("upsert device token: %w", err)
 	}

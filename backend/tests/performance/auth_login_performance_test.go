@@ -36,11 +36,8 @@ func (s *perfStore) GetUserProfileByUserID(_ context.Context, _ string) (auth.Us
 	return auth.UserProfile{}, nil
 }
 
-func (s *perfStore) CreateSession(_ context.Context, _ auth.Session) error { return nil }
-
-func (s *perfStore) StartSession(ctx context.Context, in auth.SignIn) (string, bool, error) {
-	in.Session.UserID = "perf-user-001"
-	return "perf-user-001", false, s.CreateSession(ctx, in.Session)
+func (s *perfStore) StartSession(context.Context, auth.SignIn) (string, bool, error) {
+	return "perf-user-001", false, nil
 }
 
 func (s *perfStore) ClosedAccountAnswer(context.Context, string, time.Time) error {

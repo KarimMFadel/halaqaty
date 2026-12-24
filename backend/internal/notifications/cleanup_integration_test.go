@@ -11,6 +11,7 @@ import (
 
 	"github.com/KarimMFadel/halaqaty/backend/internal/auth"
 	"github.com/KarimMFadel/halaqaty/backend/internal/notifications"
+	"github.com/KarimMFadel/halaqaty/backend/internal/testsupport"
 )
 
 // insertCleanupNotification inserts one history row with explicit age, delivery
@@ -63,7 +64,7 @@ func TestCleanupDeletesExpiredHistoryAndKeepsRecentWindow(t *testing.T) {
 		}
 	})
 	authRepo := auth.NewSessionRepository(pool)
-	if err := authRepo.UpsertDeviceToken(ctx, userID.String(), "cleanup-"+uuid.NewString(), "android", nil); err != nil {
+	if err := authRepo.UpsertDeviceToken(ctx, auth.DeviceToken{UserID: userID.String(), SessionID: testsupport.DeviceSession(t, pool, userID.String()), Token: "cleanup-" + uuid.NewString(), Platform: "android"}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -179,7 +180,7 @@ func TestCleanupRemovesOrphanedAttemptStateOfTerminalNotifications(t *testing.T)
 		}
 	})
 	authRepo := auth.NewSessionRepository(pool)
-	if err := authRepo.UpsertDeviceToken(ctx, userID.String(), "orphan-"+uuid.NewString(), "web", nil); err != nil {
+	if err := authRepo.UpsertDeviceToken(ctx, auth.DeviceToken{UserID: userID.String(), SessionID: testsupport.DeviceSession(t, pool, userID.String()), Token: "orphan-" + uuid.NewString(), Platform: "web"}); err != nil {
 		t.Fatal(err)
 	}
 

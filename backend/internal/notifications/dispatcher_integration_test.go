@@ -15,6 +15,7 @@ import (
 
 	"github.com/KarimMFadel/halaqaty/backend/internal/auth"
 	"github.com/KarimMFadel/halaqaty/backend/internal/notifications"
+	"github.com/KarimMFadel/halaqaty/backend/internal/testsupport"
 )
 
 func newDispatchIntegrationPool(t *testing.T) *pgxpool.Pool {
@@ -73,7 +74,7 @@ func TestQuietSuppressionPreservesAcceptedDeviceAndTerminatesRetry(t *testing.T)
 	repo := notifications.NewRepository(pool)
 	authRepo := auth.NewSessionRepository(pool)
 	for _, token := range []string{"accepted-" + uuid.NewString(), "pending-" + uuid.NewString()} {
-		if err := authRepo.UpsertDeviceToken(ctx, userID.String(), token, "android", nil); err != nil {
+		if err := authRepo.UpsertDeviceToken(ctx, auth.DeviceToken{UserID: userID.String(), SessionID: testsupport.DeviceSession(t, pool, userID.String()), Token: token, Platform: "android"}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -149,7 +150,7 @@ func TestAccountClosureNoticeFCMFailureDoesNotRollbackClosure(t *testing.T) {
 	disableQuietHours(t, ctx, noticeRepo, supervisor)
 	authRepo := auth.NewSessionRepository(pool)
 	authRepo.EnableStaffClosure(notifications.ProjectAccountClosureNotice)
-	if err := authRepo.UpsertDeviceToken(ctx, supervisor.String(), "manager-close-token", "android", nil); err != nil {
+	if err := authRepo.UpsertDeviceToken(ctx, auth.DeviceToken{UserID: supervisor.String(), SessionID: testsupport.DeviceSession(t, pool, supervisor.String()), Token: "manager-close-token", Platform: "android"}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := authRepo.CloseAccount(ctx, manager.String(), auth.AccountClosure{Kind: auth.ClosureDeletion, ArchiveCircleIDs: []uuid.UUID{circleID}}); err != nil {
@@ -192,7 +193,7 @@ func TestDispatcherDoesNotRetryDeletedRecipient(t *testing.T) {
 	authRepo := auth.NewSessionRepository(pool)
 	intentID := createIntent(t, ctx, repo, userID, notifications.EventGroupMessage, "delete-retry-"+uuid.NewString(), false)
 	token := "delete-retry-" + uuid.NewString()
-	if err := authRepo.UpsertDeviceToken(ctx, userID.String(), token, "android", nil); err != nil {
+	if err := authRepo.UpsertDeviceToken(ctx, auth.DeviceToken{UserID: userID.String(), SessionID: testsupport.DeviceSession(t, pool, userID.String()), Token: token, Platform: "android"}); err != nil {
 		t.Fatal(err)
 	}
 	sender := &fakePushSender{err: errors.New("temporary FCM failure")}
@@ -268,10 +269,10 @@ func TestDispatcherPerDeviceTransitionsAndInvalidTokenDeletion(t *testing.T) {
 	// Registration wakes eligible intents (T009 seam under the auth boundary).
 	staleToken := "stale-" + uuid.NewString()
 	liveToken := "live-" + uuid.NewString()
-	if err := authRepo.UpsertDeviceToken(ctx, userID.String(), staleToken, "android", nil); err != nil {
+	if err := authRepo.UpsertDeviceToken(ctx, auth.DeviceToken{UserID: userID.String(), SessionID: testsupport.DeviceSession(t, pool, userID.String()), Token: staleToken, Platform: "android"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := authRepo.UpsertDeviceToken(ctx, userID.String(), liveToken, "web", nil); err != nil {
+	if err := authRepo.UpsertDeviceToken(ctx, auth.DeviceToken{UserID: userID.String(), SessionID: testsupport.DeviceSession(t, pool, userID.String()), Token: liveToken, Platform: "web"}); err != nil {
 		t.Fatal(err)
 	}
 	if state := deliveryStateOf(t, ctx, pool, acceptedIntent); state != "pending_attempt" {
@@ -317,7 +318,7 @@ WHERE a.notification_id = $1`, acceptedIntent).Scan(&attemptState, &attemptCount
 	// unregistered — it returns to pending_no_device to wait for the next
 	// registration instead of being retried or parked.
 	heldIntent := createIntent(t, ctx, repo, userID, notifications.EventGroupMessage, "ev-held", false)
-	if err := authRepo.UpsertDeviceToken(ctx, userID.String(), liveToken, "web", nil); err != nil {
+	if err := authRepo.UpsertDeviceToken(ctx, auth.DeviceToken{UserID: userID.String(), SessionID: testsupport.DeviceSession(t, pool, userID.String()), Token: liveToken, Platform: "web"}); err != nil {
 		t.Fatal(err)
 	}
 	if state := deliveryStateOf(t, ctx, pool, heldIntent); state != "pending_attempt" {
@@ -369,7 +370,7 @@ func TestDispatcherBackoffSchedulingAndExhaustion(t *testing.T) {
 	authRepo := auth.NewSessionRepository(pool)
 
 	intentID := createIntent(t, ctx, repo, userID, notifications.EventGroupMessage, "ev-retry", false)
-	if err := authRepo.UpsertDeviceToken(ctx, userID.String(), "retry-"+uuid.NewString(), "android", nil); err != nil {
+	if err := authRepo.UpsertDeviceToken(ctx, auth.DeviceToken{UserID: userID.String(), SessionID: testsupport.DeviceSession(t, pool, userID.String()), Token: "retry-" + uuid.NewString(), Platform: "android"}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -460,7 +461,7 @@ func TestDispatcherPreferenceSuppressionIsTerminalAndNotReplayed(t *testing.T) {
 	}
 
 	intentID := createIntent(t, ctx, repo, userID, notifications.EventGroupMessage, "ev-muted", false)
-	if err := authRepo.UpsertDeviceToken(ctx, userID.String(), "mute-"+uuid.NewString(), "ios", nil); err != nil {
+	if err := authRepo.UpsertDeviceToken(ctx, auth.DeviceToken{UserID: userID.String(), SessionID: testsupport.DeviceSession(t, pool, userID.String()), Token: "mute-" + uuid.NewString(), Platform: "ios"}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -540,7 +541,7 @@ func TestDispatcherQuietHoursGateSuppressesIncludingOverride(t *testing.T) {
 
 	ordinary := createIntent(t, ctx, repo, userID, notifications.EventGroupMessage, "ev-quiet", false)
 	override := createIntent(t, ctx, repo, userID, notifications.EventCircleArchived, "ev-quiet-override", true)
-	if err := authRepo.UpsertDeviceToken(ctx, userID.String(), "quiet-"+uuid.NewString(), "android", nil); err != nil {
+	if err := authRepo.UpsertDeviceToken(ctx, auth.DeviceToken{UserID: userID.String(), SessionID: testsupport.DeviceSession(t, pool, userID.String()), Token: "quiet-" + uuid.NewString(), Platform: "android"}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := pool.Exec(ctx,
@@ -619,7 +620,7 @@ func TestClaimLeasePreventsReclaimUntilExpiry(t *testing.T) {
 	repo := notifications.NewRepository(pool)
 	authRepo := auth.NewSessionRepository(pool)
 	intentID := createIntent(t, ctx, repo, userID, notifications.EventGroupMessage, "ev-lease", false)
-	if err := authRepo.UpsertDeviceToken(ctx, userID.String(), "lease-"+uuid.NewString(), "web", nil); err != nil {
+	if err := authRepo.UpsertDeviceToken(ctx, auth.DeviceToken{UserID: userID.String(), SessionID: testsupport.DeviceSession(t, pool, userID.String()), Token: "lease-" + uuid.NewString(), Platform: "web"}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -678,7 +679,7 @@ func TestExpiredSweepWithLivePendingAttemptRows(t *testing.T) {
 	disableQuietHours(t, ctx, repo, userID)
 	authRepo := auth.NewSessionRepository(pool)
 	intentID := createIntent(t, ctx, repo, userID, notifications.EventGroupMessage, "ev-expiry-attempts", false)
-	if err := authRepo.UpsertDeviceToken(ctx, userID.String(), "expiry-"+uuid.NewString(), "android", nil); err != nil {
+	if err := authRepo.UpsertDeviceToken(ctx, auth.DeviceToken{UserID: userID.String(), SessionID: testsupport.DeviceSession(t, pool, userID.String()), Token: "expiry-" + uuid.NewString(), Platform: "android"}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -757,7 +758,7 @@ func TestDispatcherQuietHoursFollowsCurrentProfileTimezone(t *testing.T) {
 	newYorkIntent := createIntent(t, ctx, repo, userID, notifications.EventGroupMessage, "ev-tz-ny", false)
 	// Registration wakes the held intent to pending_attempt (T009 seam).
 	token := "tz-" + uuid.NewString()
-	if err := authRepo.UpsertDeviceToken(ctx, userID.String(), token, "android", nil); err != nil {
+	if err := authRepo.UpsertDeviceToken(ctx, auth.DeviceToken{UserID: userID.String(), SessionID: testsupport.DeviceSession(t, pool, userID.String()), Token: token, Platform: "android"}); err != nil {
 		t.Fatal(err)
 	}
 	// Align scheduling columns with the injected dispatcher clock (which is
@@ -792,7 +793,7 @@ WHERE user_id = $1`, userID, now); err != nil {
 	}
 	riyadhIntent := createIntent(t, ctx, repo, userID, notifications.EventGroupMessage, "ev-tz-riyadh", false)
 	// Refreshing the same token wakes the new held intent before the next cycle.
-	if err := authRepo.UpsertDeviceToken(ctx, userID.String(), token, "android", nil); err != nil {
+	if err := authRepo.UpsertDeviceToken(ctx, auth.DeviceToken{UserID: userID.String(), SessionID: testsupport.DeviceSession(t, pool, userID.String()), Token: token, Platform: "android"}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := pool.Exec(ctx,
@@ -889,7 +890,7 @@ func TestInvalidTokenReplacementPreservesFirstPreferenceVerdict(t *testing.T) {
 	repo := notifications.NewRepository(pool)
 	disableQuietHours(t, ctx, repo, userID)
 	authRepo := auth.NewSessionRepository(pool)
-	if err := authRepo.UpsertDeviceToken(ctx, userID.String(), "stale-"+uuid.NewString(), "android", nil); err != nil {
+	if err := authRepo.UpsertDeviceToken(ctx, auth.DeviceToken{UserID: userID.String(), SessionID: testsupport.DeviceSession(t, pool, userID.String()), Token: "stale-" + uuid.NewString(), Platform: "android"}); err != nil {
 		t.Fatal(err)
 	}
 	id := createIntent(t, ctx, repo, userID, notifications.EventGroupMessage, uuid.NewString(), false)
@@ -904,7 +905,7 @@ func TestInvalidTokenReplacementPreservesFirstPreferenceVerdict(t *testing.T) {
 	if _, err := pool.Exec(ctx, "INSERT INTO notification_preferences(user_id,notification_type,enabled) VALUES($1,'group_message',false)", userID); err != nil {
 		t.Fatal(err)
 	}
-	if err := authRepo.UpsertDeviceToken(ctx, userID.String(), "replacement-"+uuid.NewString(), "android", nil); err != nil {
+	if err := authRepo.UpsertDeviceToken(ctx, auth.DeviceToken{UserID: userID.String(), SessionID: testsupport.DeviceSession(t, pool, userID.String()), Token: "replacement-" + uuid.NewString(), Platform: "android"}); err != nil {
 		t.Fatal(err)
 	}
 	sender.hook = nil
@@ -937,7 +938,7 @@ func TestDispatchRecordsOutcomeWhenTokenDeletedDuringSend(t *testing.T) {
 			disableQuietHours(t, ctx, repo, userID)
 			authRepo := auth.NewSessionRepository(pool)
 			token := "deleted-" + uuid.NewString()
-			if err := authRepo.UpsertDeviceToken(ctx, userID.String(), token, "android", nil); err != nil {
+			if err := authRepo.UpsertDeviceToken(ctx, auth.DeviceToken{UserID: userID.String(), SessionID: testsupport.DeviceSession(t, pool, userID.String()), Token: token, Platform: "android"}); err != nil {
 				t.Fatal(err)
 			}
 			id := createIntent(t, ctx, repo, userID, notifications.EventGroupMessage, uuid.NewString(), false)

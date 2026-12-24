@@ -18,6 +18,7 @@ import (
 
 	"github.com/KarimMFadel/halaqaty/backend/internal/auth"
 	"github.com/KarimMFadel/halaqaty/backend/internal/notifications"
+	"github.com/KarimMFadel/halaqaty/backend/internal/testsupport"
 )
 
 // seedClaimableIntent inserts one due pending_attempt row directly, so claim
@@ -205,7 +206,7 @@ func TestConcurrentDispatchersCanProcessAnotherIntentDuringSlowSend(t *testing.T
 	repo := notifications.NewRepository(pool)
 	authRepo := auth.NewSessionRepository(pool)
 	disableQuietHours(t, ctx, repo, userID)
-	if err := authRepo.UpsertDeviceToken(ctx, userID.String(), "slow-"+uuid.NewString(), "web", nil); err != nil {
+	if err := authRepo.UpsertDeviceToken(ctx, auth.DeviceToken{UserID: userID.String(), SessionID: testsupport.DeviceSession(t, pool, userID.String()), Token: "slow-" + uuid.NewString(), Platform: "web"}); err != nil {
 		t.Fatal(err)
 	}
 	seedClaimableIntent(t, ctx, pool, userID, "slow-1-"+uuid.NewString())
@@ -331,7 +332,7 @@ func TestExpirySweepPreservesAcceptedDeviceWithPendingRetry(t *testing.T) {
 	id := seedClaimableIntent(t, ctx, pool, userID, "accepted-expiry-"+uuid.NewString())
 	authRepo := auth.NewSessionRepository(pool)
 	for _, token := range []string{"accepted-" + uuid.NewString(), "pending-" + uuid.NewString()} {
-		if err := authRepo.UpsertDeviceToken(ctx, userID.String(), token, "web", nil); err != nil {
+		if err := authRepo.UpsertDeviceToken(ctx, auth.DeviceToken{UserID: userID.String(), SessionID: testsupport.DeviceSession(t, pool, userID.String()), Token: token, Platform: "web"}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -377,7 +378,7 @@ func TestDispatchExpiryAfterFirstAcceptedDevicePreservesAcceptance(t *testing.T)
 	authRepo := auth.NewSessionRepository(pool)
 	disableQuietHours(t, ctx, repo, userID)
 	for _, token := range []string{"first-" + uuid.NewString(), "second-" + uuid.NewString()} {
-		if err := authRepo.UpsertDeviceToken(ctx, userID.String(), token, "web", nil); err != nil {
+		if err := authRepo.UpsertDeviceToken(ctx, auth.DeviceToken{UserID: userID.String(), SessionID: testsupport.DeviceSession(t, pool, userID.String()), Token: token, Platform: "web"}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -406,7 +407,7 @@ func TestRecordAcceptedAfterExpiryRestoresAcceptedOutcome(t *testing.T) {
 	repo := notifications.NewRepository(pool)
 	authRepo := auth.NewSessionRepository(pool)
 	id := seedClaimableIntent(t, ctx, pool, userID, "late-accept-"+uuid.NewString())
-	if err := authRepo.UpsertDeviceToken(ctx, userID.String(), "late-"+uuid.NewString(), "web", nil); err != nil {
+	if err := authRepo.UpsertDeviceToken(ctx, auth.DeviceToken{UserID: userID.String(), SessionID: testsupport.DeviceSession(t, pool, userID.String()), Token: "late-" + uuid.NewString(), Platform: "web"}); err != nil {
 		t.Fatal(err)
 	}
 	var tokenID uuid.UUID
@@ -445,7 +446,7 @@ func TestSourceSuppressionPreservesPriorAcceptedDevice(t *testing.T) {
 	repo := notifications.NewRepository(pool)
 	authRepo := auth.NewSessionRepository(pool)
 	id := seedClaimableIntent(t, ctx, pool, userID, "source-ineligible-"+uuid.NewString())
-	if err := authRepo.UpsertDeviceToken(ctx, userID.String(), "source-"+uuid.NewString(), "web", nil); err != nil {
+	if err := authRepo.UpsertDeviceToken(ctx, auth.DeviceToken{UserID: userID.String(), SessionID: testsupport.DeviceSession(t, pool, userID.String()), Token: "source-" + uuid.NewString(), Platform: "web"}); err != nil {
 		t.Fatal(err)
 	}
 	var tokenID uuid.UUID
@@ -455,7 +456,7 @@ func TestSourceSuppressionPreservesPriorAcceptedDevice(t *testing.T) {
 	if err := repo.RecordAccepted(ctx, id, tokenID); err != nil {
 		t.Fatal(err)
 	}
-	if err := authRepo.UpsertDeviceToken(ctx, userID.String(), "pending-"+uuid.NewString(), "web", nil); err != nil {
+	if err := authRepo.UpsertDeviceToken(ctx, auth.DeviceToken{UserID: userID.String(), SessionID: testsupport.DeviceSession(t, pool, userID.String()), Token: "pending-" + uuid.NewString(), Platform: "web"}); err != nil {
 		t.Fatal(err)
 	}
 	var pendingTokenID uuid.UUID

@@ -16,6 +16,12 @@ type mockFirebaseClient struct {
 	err          error
 	revokedErr   error
 	revokedCalls int
+	account      firebaseauth.UserRecord
+	accountErr   error
+}
+
+func (m *mockFirebaseClient) GetUser(context.Context, string) (*firebaseauth.UserRecord, error) {
+	return &m.account, m.accountErr
 }
 
 func (m *mockFirebaseClient) VerifyIDToken(_ context.Context, _ string) (*firebaseauth.Token, error) {
@@ -39,6 +45,36 @@ func TestFirebaseVerifier_VerifyAndCheckRevokedUsesRevocationAwareSDKMethod(t *t
 	}
 	if client.revokedCalls != 1 || decoded.UID != "firebase-uid-revocation" || decoded.AuthTime.IsZero() {
 		t.Fatalf("revocation verification: calls=%d token=%+v", client.revokedCalls, decoded)
+	}
+}
+
+func TestFirebaseVerifier_VerifyAndCheckRevoked_ReadsTheRevocationTime(t *testing.T) {
+	issued := time.Now().UTC().Truncate(time.Second)
+	for _, tc := range []struct {
+		name       string
+		validAfter time.Time
+		accountErr error
+		want       error
+	}{
+		{name: "revoked before the token was issued", validAfter: issued.Add(-time.Hour)},
+		{name: "revoked in the second the token was issued", validAfter: issued},
+		{name: "revoked after the first check", validAfter: issued.Add(time.Second), want: ErrRevokedToken},
+		{name: "failed read", validAfter: issued.Add(-time.Hour), accountErr: errors.New("firebase is down"), want: ErrRevocationCheckUnavailable},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			verifier := NewFirebaseVerifier(&mockFirebaseClient{
+				revokedToken: &firebaseauth.Token{UID: "uid", IssuedAt: issued.Unix(), Expires: issued.Add(time.Hour).Unix()},
+				account:      firebaseauth.UserRecord{TokensValidAfterMillis: tc.validAfter.UnixMilli()},
+				accountErr:   tc.accountErr,
+			})
+			decoded, err := verifier.VerifyAndCheckRevoked(context.Background(), "signed-token")
+			if !errors.Is(err, tc.want) {
+				t.Fatalf("VerifyAndCheckRevoked = %v, want %v", err, tc.want)
+			}
+			if tc.want == nil && !decoded.TokensValidAfter.Equal(tc.validAfter) {
+				t.Errorf("TokensValidAfter = %v, want %v", decoded.TokensValidAfter, tc.validAfter)
+			}
+		})
 	}
 }
 

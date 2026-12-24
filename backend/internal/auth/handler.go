@@ -32,7 +32,7 @@ type Handler struct {
 
 // DeviceTokenStore persists FCM token registration for an authenticated user.
 type DeviceTokenStore interface {
-	UpsertDeviceToken(context.Context, string, string, string, *string) error
+	UpsertDeviceToken(context.Context, DeviceToken) error
 	DeleteDeviceToken(context.Context, string, string) error
 }
 
@@ -228,6 +228,7 @@ func (h *Handler) Register(w http.ResponseWriter, r *http.Request) {
 		DisplayName:       displayName,
 		PreferredLanguage: language,
 		AuthTime:          principal.AuthTime,
+		TokensValidAfter:  principal.TokensValidAfter,
 	})
 	if err != nil {
 		if writeClosedAccountAnswer(w, err) {
@@ -271,7 +272,7 @@ func (h *Handler) CreateSession(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	response, err := h.service.SignIn(r.Context(), principal.FirebaseUID, principal.AuthTime, deviceName, false)
+	response, err := h.service.SignIn(r.Context(), principal, deviceName, false)
 	if err != nil {
 		if !writeClosedAccountAnswer(w, err) {
 			phttp.WriteError(w, httpconst.ErrorCodeInternalServerError, httpconst.ErrorMessageInternalServerError, http.StatusInternalServerError)
@@ -305,7 +306,7 @@ func (h *Handler) Reactivate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	response, err := h.service.SignIn(r.Context(), principal.FirebaseUID, principal.AuthTime, deviceName, true)
+	response, err := h.service.SignIn(r.Context(), principal, deviceName, true)
 	switch {
 	case err == nil:
 		phttp.WriteJSON(w, http.StatusOK, response)
@@ -428,8 +429,11 @@ func (h *Handler) mutateFcmToken(w http.ResponseWriter, r *http.Request, registe
 			}
 			label = &name
 		}
-		if err := h.tokens.UpsertDeviceToken(r.Context(), principal.UserID, req.Token, req.Platform, label); err != nil {
-			if errors.Is(err, ErrAccountDeleted) {
+		if err := h.tokens.UpsertDeviceToken(r.Context(), DeviceToken{
+			UserID: principal.UserID, SessionID: strings.TrimSpace(r.Header.Get(httpconst.HeaderSessionID)),
+			Token: req.Token, Platform: req.Platform, Label: label,
+		}); err != nil {
+			if errors.Is(err, ErrSessionNotActive) {
 				phttp.WriteError(w, httpconst.ErrorCodeUnauthorized, httpconst.ErrorMessageUnauthorized, http.StatusUnauthorized)
 				return
 			}

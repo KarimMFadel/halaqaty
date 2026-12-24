@@ -242,3 +242,41 @@ Checked on 2026-12-20 against [Apple](https://developer.apple.com/support/offeri
 ### Security review scope
 
 The 2026-12-03 review covers the old rule and cannot be reused. A new independent review must cover: lock order and the races in SC-010; token age at sign-in and restore; disclosure of the closed state; transfer authorization and replay; atomic notices; erasure completeness and irreversibility; the worker never touching deactivated accounts; links back to an erased person through IDs, notes, logs, or API responses; log and metric content; and the availability gate. Karim's own review is still required for auth, RBAC, and deletion unless he replaces it for a named scope.
+
+## Full terms and privacy policy amendment (2026-12-24)
+
+**Decision:** OQ-078, amended 2026-12-24; ADR-043 amendment. **Requirements:** FR-070–FR-078. **Texts:** `docs/management/legal/`. **Approved sample:** `docs/engineering/design/terms-screen-sample.html`; the built screens are compared with it before the work is called done.
+
+### Order
+
+| PR | Holds | Can start |
+|---|---|---|
+| 1. Documents | Drafts, sample, decision, this plan | Now |
+| 2. Agreement | T170–T173 | After PR 1 |
+| 3. Microphone | T174 | After PR 1; the lock-screen work it builds on reached `main` in PR 104 |
+| 4. Staff procedures | T175 | After the staff account block is decided (separate session) |
+| Release | T155, T176, T153 | Lawyer, app email, server choice |
+
+PRs 2 and 3 do not depend on each other. Nothing is published before the release step.
+
+### Server
+
+`profile.CurrentTermsVersion` and `currentTermsVersion` in the app take the same new date. No route, column or migration changes. The OpenAPI description of `PUT /auth/me/terms` says what the version now covers. Deploy the server first, then the app.
+
+### Mobile
+
+- The four texts move from `docs/management/legal/` to `mobile/assets/legal/`, the only copy; the README there links to them.
+- A small reader turns headings, "in short" lines, lists, bold and tables into widgets. Tables become stacked rows, as in the sample. No new package.
+- `/legal/terms` and `/legal/privacy` open in every sign-in state, including both gates, and return to the screen they came from with the tick kept.
+- The agreement screen keeps the keys `termsAcceptButton`, `termsSignOutButton` and `termsCloseAccount`.
+- `AuthController.acceptTerms` reports success, outdated app or failure instead of true or false.
+- The update screen has no store button until a store listing exists (T176).
+- The microphone notice sits in front of `MicrophonePermission.request()` in the live room only. Its answer is kept on the device for each account; a new phone asks again. Voice messages are recorded while the person is looking at the app, so they keep the phone's own request only.
+
+### Tests
+
+Widget tests in Arabic and English, 320 dp at 200% text, light and dark. Journeys that pass the agreement screen must tick first: `integration_test/` (`auth_journey`, `profile_flow`, `chat_group_flow`, `chat_lifecycle_flow`, `ux_visual_journey`, `wave0_shell_visual`) and the widget suites that use `termsAcceptButton`. Live-room journeys that open the microphone must answer the notice.
+
+### Risks
+
+- The lawyer may ask for a separate consent record or other wording: one more version, and everyone is asked again. Before release this costs little.

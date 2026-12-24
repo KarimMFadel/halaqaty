@@ -7,7 +7,7 @@ T001 closed on 2026-12-24: Karim approved all eight answers as recommended. Each
 says when it can start:
 
 - **(NOW)**: does not touch the live room screens.
-- **(ROOM)**: waits until the approved room look (branch `claude/live-room-approved-design-27c34c`) is merged to `main` and this branch has it.
+- **(ROOM)**: waits until the approved room look (branch `claude/live-room-approved-design-27c34c`) is merged to `main` and this branch has it. It merged on 2026-12-23 (PR 95); these tasks go into the second pull request.
 - **(EACH PR)**: done before every pull request of this feature, and ticked with the last one.
 
 ## Phase 1: Approval and contract

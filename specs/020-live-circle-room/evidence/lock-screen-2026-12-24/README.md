@@ -47,7 +47,7 @@ The Android reviewer also read the fix above: no must-fix, still 93%.
 
 | Gate | Result |
 |---|---|
-| `flutter test test` | 2185 passed at `c719a712`; only Kotlin and documents changed after it |
+| `flutter test test` | 2233 passed at `8f779100`, with `main` merged |
 | `flutter analyze`, `dart format` | 0 issues, 0 changed, at the same commit |
 | `:app:testDebugUnitTest` | 13 of 13, with the fix |
 | `flutter build apk --debug` | Built, with the fix |

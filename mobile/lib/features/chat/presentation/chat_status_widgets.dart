@@ -35,16 +35,21 @@ class ChatDeliveryStatusView extends StatelessWidget {
 
 /// Textual typing indicator; expiry is owned by the presence controller.
 class ChatTypingIndicator extends StatelessWidget {
-  const ChatTypingIndicator({required this.userNames, super.key});
-  final List<String> userNames;
+  const ChatTypingIndicator({required this.count, super.key});
+
+  /// How many people are typing. The server sends only their IDs, so no name
+  /// is shown.
+  final int count;
 
   @override
   Widget build(BuildContext context) {
-    if (userNames.isEmpty) return const SizedBox.shrink();
+    if (count == 0) return const SizedBox.shrink();
+    final rtl = Directionality.of(context) == TextDirection.rtl;
     return Semantics(
       liveRegion: true,
-      label: '${userNames.join(', ')} typing',
-      child: Text('${userNames.join(', ')} typing…'),
+      child: Text(count == 1
+          ? (rtl ? 'جارٍ الكتابة…' : 'Typing…')
+          : (rtl ? 'أكثر من شخص يكتب الآن…' : 'Several people are typing…')),
     );
   }
 }

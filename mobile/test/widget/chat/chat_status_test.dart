@@ -31,12 +31,20 @@ void main() {
     }
   });
 
-  testWidgets('typing indicator renders accessible text', (tester) async {
-    await tester.pumpWidget(const MaterialApp(
-      home: ChatTypingIndicator(userNames: ['Amina']),
-    ));
-    expect(find.text('Amina typing…'), findsOneWidget);
-  });
+  for (final (direction, count, text) in [
+    (TextDirection.rtl, 1, 'جارٍ الكتابة…'),
+    (TextDirection.rtl, 2, 'أكثر من شخص يكتب الآن…'),
+    (TextDirection.ltr, 1, 'Typing…'),
+    (TextDirection.ltr, 2, 'Several people are typing…'),
+  ]) {
+    testWidgets('typing indicator follows the language: $text', (tester) async {
+      await tester.pumpWidget(MaterialApp(
+        home: Directionality(
+            textDirection: direction, child: ChatTypingIndicator(count: count)),
+      ));
+      expect(find.text(text), findsOneWidget);
+    });
+  }
 
   for (final direction in TextDirection.values) {
     testWidgets(

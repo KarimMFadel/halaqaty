@@ -350,7 +350,7 @@ class _MyAppState extends ConsumerState<MyApp> {
     );
     return MaterialApp.router(
       scaffoldMessengerKey: _messengerKey,
-      title: 'Halaqaty',
+      title: isArabic ? 'حلقتي' : 'Halaqaty',
       debugShowCheckedModeBanner: false,
       theme: halaqatyLightTheme(),
       darkTheme: halaqatyDarkTheme(),

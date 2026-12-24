@@ -9,6 +9,7 @@ import (
 
 	"github.com/KarimMFadel/halaqaty/backend/internal/auth"
 	"github.com/KarimMFadel/halaqaty/backend/internal/notifications"
+	"github.com/KarimMFadel/halaqaty/backend/internal/testsupport"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -472,7 +473,7 @@ func TestReminderDispatchRecheckSuppressionAgainstDatabase(t *testing.T) {
 			&notifications.QuietHoursUpdate{Enabled: false, StartLocal: "22:00", EndLocal: "07:00"}); err != nil {
 			t.Fatal(err)
 		}
-		if err := authRepo.UpsertDeviceToken(ctx, member.String(), "dev-"+member.String(), "android", nil); err != nil {
+		if err := authRepo.UpsertDeviceToken(ctx, auth.DeviceToken{UserID: member.String(), SessionID: testsupport.DeviceSession(t, f.pool, member.String()), Token: "dev-" + member.String(), Platform: "android"}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -514,7 +515,7 @@ func TestReminderDispatchRecheckSuppressionAgainstDatabase(t *testing.T) {
 			&notifications.QuietHoursUpdate{Enabled: false, StartLocal: "22:00", EndLocal: "07:00"}); err != nil {
 			t.Fatal(err)
 		}
-		if err := authRepo2.UpsertDeviceToken(ctx, member.String(), "dev-"+member.String(), "android", nil); err != nil {
+		if err := authRepo2.UpsertDeviceToken(ctx, auth.DeviceToken{UserID: member.String(), SessionID: testsupport.DeviceSession(t, f2.pool, member.String()), Token: "dev-" + member.String(), Platform: "android"}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -584,7 +585,7 @@ func TestReminderDispatchSuppressesAfterCircleArchived(t *testing.T) {
 		if err := f.notices.UpdatePreferences(ctx, member.String(), nil, &notifications.QuietHoursUpdate{Enabled: false, StartLocal: "22:00", EndLocal: "07:00"}); err != nil {
 			t.Fatal(err)
 		}
-		if err := authRepo.UpsertDeviceToken(ctx, member.String(), "archive-"+member.String(), "android", nil); err != nil {
+		if err := authRepo.UpsertDeviceToken(ctx, auth.DeviceToken{UserID: member.String(), SessionID: testsupport.DeviceSession(t, f.pool, member.String()), Token: "archive-" + member.String(), Platform: "android"}); err != nil {
 			t.Fatal(err)
 		}
 	}

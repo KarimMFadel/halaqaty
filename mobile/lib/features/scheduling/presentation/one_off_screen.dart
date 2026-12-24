@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:halaqaty_mobile/core/session_title.dart';
 import 'package:halaqaty_mobile/features/scheduling/application/calendar_controller.dart';
 import 'package:halaqaty_mobile/features/scheduling/data/calendar_api_client.dart';
 import 'package:halaqaty_mobile/features/scheduling/data/schedule_api_client.dart';
@@ -38,7 +39,7 @@ class OneOffScreen extends ConsumerStatefulWidget {
 class _OneOffScreenState extends ConsumerState<OneOffScreen> {
   final _formKey = GlobalKey<FormState>();
   late final TextEditingController _date;
-  final _title = TextEditingController(text: 'Circle Session');
+  final _title = TextEditingController(text: defaultSessionTitle);
   final _start = TextEditingController(text: '18:00');
   final _end = TextEditingController(text: '19:00');
   final _duration = TextEditingController(text: '60');
@@ -54,6 +55,16 @@ class _OneOffScreenState extends ConsumerState<OneOffScreen> {
     _timezone = widget.initialTimezone;
     final editing = widget.editing;
     if (editing != null) _fill(editing);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // The untouched default follows the language of the screen.
+    final rtl = Directionality.of(context) == TextDirection.rtl;
+    if (storedSessionTitle(_title.text) == defaultSessionTitle) {
+      _title.text = localizedSessionTitle(defaultSessionTitle, rtl: rtl);
+    }
   }
 
   /// Shows [item]'s plan as it was entered, in its planning time zone.
@@ -219,7 +230,7 @@ class _OneOffScreenState extends ConsumerState<OneOffScreen> {
       localEndTime: _end.text.trim(),
       durationMinutes: int.parse(_duration.text),
       timezone: _timezone,
-      title: _title.text.trim().isEmpty ? 'Circle Session' : _title.text.trim(),
+      title: storedSessionTitle(_title.text),
     );
     final controller =
         ref.read(oneOffControllerProvider(widget.circleId).notifier);

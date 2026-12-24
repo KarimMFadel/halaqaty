@@ -24,14 +24,13 @@ type stubAuthStore struct {
 }
 
 type stubDeviceTokenStore struct {
-	userID, token, platform     string
-	label                       *string
+	registered                  DeviceToken
 	deletedUserID, deletedToken string
 	upsertErr, deleteErr        error
 }
 
-func (s *stubDeviceTokenStore) UpsertDeviceToken(_ context.Context, userID, token, platform string, label *string) error {
-	s.userID, s.token, s.platform, s.label = userID, token, platform, label
+func (s *stubDeviceTokenStore) UpsertDeviceToken(_ context.Context, device DeviceToken) error {
+	s.registered = device
 	return s.upsertErr
 }
 
@@ -55,13 +54,8 @@ func (s *stubAuthStore) GetUserProfileByUserID(_ context.Context, userID string)
 	return s.profile, nil
 }
 
-func (s *stubAuthStore) CreateSession(context.Context, Session) error {
-	return s.createErr
-}
-
-func (s *stubAuthStore) StartSession(ctx context.Context, in SignIn) (string, bool, error) {
-	in.Session.UserID = "11111111-1111-1111-1111-111111111111"
-	return "11111111-1111-1111-1111-111111111111", false, s.CreateSession(ctx, in.Session)
+func (s *stubAuthStore) StartSession(context.Context, SignIn) (string, bool, error) {
+	return "11111111-1111-1111-1111-111111111111", false, s.createErr
 }
 
 func (s *stubAuthStore) ClosedAccountAnswer(context.Context, string, time.Time) error {
@@ -335,10 +329,11 @@ func TestFcmTokenHandlersScopeAndValidateToken(t *testing.T) {
 	userID := "11111111-1111-1111-1111-111111111111"
 
 	register := withLocalUser(newAuthHandlerRequest(http.MethodPost, "/auth/fcm-token", `{"token":" token-value ","platform":"web","device_name":" Browser "}`), userID)
+	register.Header.Set(httpconst.HeaderSessionID, "device-session")
 	registerRec := httptest.NewRecorder()
 	handler.RegisterFcmToken(registerRec, register)
-	if registerRec.Code != http.StatusOK || store.userID != userID || store.token != "token-value" || store.platform != "web" || store.label == nil || *store.label != "Browser" {
-		t.Fatalf("register: status=%d user=%q platform=%q label=%v", registerRec.Code, store.userID, store.platform, store.label)
+	if registerRec.Code != http.StatusOK || store.registered.UserID != userID || store.registered.SessionID != "device-session" || store.registered.Token != "token-value" || store.registered.Platform != "web" || store.registered.Label == nil || *store.registered.Label != "Browser" {
+		t.Fatalf("register: status=%d registered=%+v", registerRec.Code, store.registered)
 	}
 
 	unregister := withLocalUser(newAuthHandlerRequest(http.MethodDelete, "/auth/fcm-token", `{"token":"token-value"}`), userID)

@@ -172,7 +172,8 @@ class _CircleCard extends ConsumerWidget {
 
   List<Widget> _waiting(
       WidgetRef ref, OwnershipTransfer transfer, bool canAct, bool isRtl) {
-    final person = isolatedName(transfer.toDisplayName);
+    final person =
+        isolatedName(localizedPersonName(transfer.toDisplayName, rtl: isRtl));
     final date =
         isolatedName(localizedFullDate(transfer.expiresAt.toLocal(), isRtl));
     final cancel = isRtl ? 'إلغاء الطلب' : 'Cancel request';

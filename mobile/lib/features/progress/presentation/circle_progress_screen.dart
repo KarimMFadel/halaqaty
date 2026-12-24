@@ -70,12 +70,15 @@ class CircleProgressScreen extends ConsumerWidget {
         ),
       );
     }
+    final rtl = Directionality.of(context) == TextDirection.rtl;
     final query = ref.watch(studentQueryProvider(circleId));
     void search(String query) =>
         ref.read(studentQueryProvider(circleId).notifier).state = query;
     final matches = [
       for (final student in students)
-        if (matchesName(query, student.displayName)) student,
+        if (matchesName(
+            query, localizedPersonName(student.displayName, rtl: rtl)))
+          student,
     ];
     return SliverMainAxisGroup(slivers: [
       SliverList.list(children: [

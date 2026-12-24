@@ -15,6 +15,9 @@ type AuthPrincipal struct {
 	Email       string
 	Claims      map[string]any
 	AuthTime    time.Time
+	// TokensValidAfter is set only on registration, sign-in and restore. See
+	// DecodedToken.TokensValidAfter.
+	TokensValidAfter time.Time
 }
 
 // WithPrincipal stores the authenticated principal in the request context.

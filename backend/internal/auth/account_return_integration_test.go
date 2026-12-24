@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/KarimMFadel/halaqaty/backend/internal/auth"
+	"github.com/KarimMFadel/halaqaty/backend/internal/testsupport"
 	"github.com/google/uuid"
 )
 
@@ -166,7 +167,7 @@ func TestCancelDeletion_OnDay29RestoresTheAccount(t *testing.T) {
 	f.Join(left, f.student, "student")
 	f.Join(archived, f.student, "student")
 	f.device(t)
-	if err := f.repo.UpsertDeviceToken(ctx, f.student, "return-token", "android", nil); err != nil {
+	if err := f.repo.UpsertDeviceToken(ctx, auth.DeviceToken{UserID: f.student, SessionID: testsupport.DeviceSession(t, f.Pool, f.student), Token: "return-token", Platform: "android"}); err != nil {
 		t.Fatal(err)
 	}
 

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:halaqaty_mobile/core/deleted_user.dart';
 import 'package:halaqaty_mobile/core/design/halaqaty_components.dart';
 import 'package:halaqaty_mobile/core/localized_dates.dart';
 import 'package:halaqaty_mobile/core/quran/recitation_range.dart';
@@ -23,7 +24,8 @@ String _title(bool isRtl) =>
     isRtl ? 'طلب نقل ملكية حلقة' : 'Circle ownership request';
 
 String _question(OwnershipTransfer transfer, bool isRtl) {
-  final sender = isolatedName(transfer.fromDisplayName);
+  final sender =
+      isolatedName(localizedPersonName(transfer.fromDisplayName, rtl: isRtl));
   final circle = isolatedName(transfer.circleName);
   return isRtl
       ? 'يطلب منك $sender أن تصبح مالك حلقة «$circle».'
@@ -111,7 +113,8 @@ class OwnershipRequestScreen extends ConsumerWidget {
 
   List<Widget> _facts(BuildContext context, OwnershipTransfer transfer,
       bool isTeacher, bool isRtl) {
-    final sender = isolatedName(transfer.fromDisplayName);
+    final sender =
+        isolatedName(localizedPersonName(transfer.fromDisplayName, rtl: isRtl));
     return [
       Text(_question(transfer, isRtl)),
       ClosureDateBlock(text: _lastDay(transfer, isRtl)),

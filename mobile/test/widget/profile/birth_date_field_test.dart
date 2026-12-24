@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:halaqaty_mobile/features/profile/presentation/birth_date_field.dart';
+import 'package:halaqaty_mobile/features/sessions/presentation/floating_menu_field.dart';
 
 import '../../helpers/birth_date.dart';
 import '../../helpers/floating_menu.dart';
@@ -131,27 +132,89 @@ void main() {
     );
   });
 
-  for (final (direction, width, month, isOneRow) in [
-    (TextDirection.rtl, 360.0, 8, true),
-    (TextDirection.rtl, 320.0, 8, false),
-    (TextDirection.ltr, 393.0, 9, true),
-    (TextDirection.ltr, 360.0, 9, false),
+  for (final (direction, month, longMonth, shortMonth) in [
+    (TextDirection.rtl, 8, 'أغسطس', 'أغسطس'),
+    (TextDirection.ltr, 9, 'September', 'Sep'),
   ]) {
-    testWidgets('fits a phone of $width dp (${direction.name})',
+    for (final (width, scale) in [(320.0, 1.0), (360.0, 1.0), (320.0, 2.0)]) {
+      testWidgets(
+          'shares one row at $width dp and ${scale}x text '
+          '(${direction.name})', (tester) async {
+        await useSmallPhone(tester);
+        tester.view.physicalSize = Size(width, 640);
+        await pump(tester,
+            builder: (context, child) => MediaQuery(
+                  data: MediaQuery.of(context)
+                      .copyWith(textScaler: TextScaler.linear(scale)),
+                  child:
+                      Directionality(textDirection: direction, child: child!),
+                ));
+
+        void expectOneRow() {
+          expect(tester.takeException(), isNull);
+          final fields = [
+            for (final field in [
+              birthDayField,
+              birthMonthField,
+              birthYearField
+            ])
+              tester.getRect(field),
+          ];
+          final [day, month, year] = fields;
+          expect({for (final field in fields) field.top}, hasLength(1));
+          expect({for (final field in fields) field.height}, hasLength(1));
+          expect(day.height, greaterThanOrEqualTo(48));
+          expect(day.width, greaterThanOrEqualTo(48));
+          expect(month.width, greaterThan(day.width));
+          expect(day.expandToInclude(year).width, moreOrLessEquals(width - 48));
+        }
+
+        await chooseBirthDate(tester, 31, 8, 2000);
+        expectOneRow();
+        await chooseBirthMonth(tester, 2);
+        expect(find.byType(MenuFieldMessage), findsOneWidget);
+        expectOneRow();
+        await chooseBirthDay(tester, 28);
+        await chooseBirthMonth(tester, month);
+        expectOneRow();
+
+        final closed = scale == 1 ? longMonth : shortMonth;
+        final value =
+            find.descendant(of: birthMonthField, matching: find.text(closed));
+        expect(value, findsOneWidget);
+        expect(
+            tester
+                .getSemantics(find.bySemanticsLabel(
+                    direction == TextDirection.rtl ? 'الشهر' : 'Month'))
+                .value,
+            longMonth);
+      });
+    }
+
+    testWidgets(
+        'an open list keeps full-size text on screen (${direction.name})',
         (tester) async {
       await useSmallPhone(tester);
-      tester.view.physicalSize = Size(width, 640);
-      await pump(tester, direction: direction);
-      await chooseBirthDate(tester, 28, month, 2000);
-
-      expect(tester.takeException(), isNull);
-      expect(
-          tester.getTopLeft(birthDayField).dy ==
-              tester.getTopLeft(birthYearField).dy,
-          isOneRow);
-      // One line of label and one of value: nothing wraps.
-      for (final field in [birthDayField, birthMonthField, birthYearField]) {
-        expect(tester.getSize(field).height, 56);
+      await pump(tester, builder: largeText(direction));
+      for (final (field, text) in [
+        (birthDayField, '1'),
+        (
+          birthMonthField,
+          direction == TextDirection.rtl ? 'فبراير' : 'February'
+        ),
+        (birthYearField, '${DateTime.now().toUtc().year - 20}'),
+      ]) {
+        await tester.tap(field);
+        await tester.pumpAndSettle();
+        final choice = find.descendant(of: openMenu, matching: find.text(text));
+        // An unscaled FittedBox paints its text at its own size.
+        expect(tester.getRect(choice).height,
+            moreOrLessEquals(tester.getSize(choice).height));
+        final menu = tester.getRect(openMenu);
+        expect(menu.left, greaterThanOrEqualTo(8));
+        expect(menu.right, lessThanOrEqualTo(312));
+        await tester.tap(choice);
+        await tester.pumpAndSettle();
       }
     });
   }

@@ -1,6 +1,7 @@
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 import 'package:halaqaty_mobile/core/localized_dates.dart';
-import 'package:halaqaty_mobile/features/progress/presentation/progress_layout.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/floating_menu_field.dart';
 
 /// The earliest birth year the server accepts (ADR-040).
@@ -192,12 +193,24 @@ class BirthDateField extends StatelessWidget {
   }
 }
 
-const _gap = 8.0;
+const _gap = 6.0;
 
-/// The padding and icon beside the text of a [FloatingMenuField].
-const _fieldChrome = 52;
+/// The widest text of each closed list at the default text size: "اليوم",
+/// "أغسطس", and "2000", or "Month" where English months are shortened.
+const _dayText = 26.0;
+const _yearText = 42.0;
+const _arabicMonthText = 66.0;
+const _englishMonthText = 93.0;
+const _shortEnglishMonthText = 42.0;
 
-/// The three lists, in one row where they fit and in one column otherwise.
+/// How the three closed lists share their row.
+typedef _RowFit = ({double monthText, double textScale});
+
+/// The three lists, always side by side.
+///
+/// Where the row is too narrow for the person's text size, the closed lists
+/// shorten English month names, then shrink their text. The open lists do
+/// neither.
 class _BirthDateLists extends StatelessWidget {
   const _BirthDateLists({
     required this.parts,
@@ -213,47 +226,50 @@ class _BirthDateLists extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final dayList = _day(context);
-    final monthList = _month(context);
-    final yearList = _year(context);
     return LayoutBuilder(builder: (context, constraints) {
-      final (:day, :month, :year) = _widths(context);
-      if (usesLargeText(context) ||
-          constraints.maxWidth < day + month + year + 2 * _gap) {
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: _gap,
-          children: [dayList, monthList, yearList],
-        );
-      }
+      final textRoom =
+          constraints.maxWidth - 2 * _gap - 3 * FloatingMenuField.rowChrome;
+      final fit = _fit(context, textRoom);
+      final textWidth = _dayText + fit.monthText + _yearText;
+      Widget sized(double text, Widget list) => SizedBox(
+            width: FloatingMenuField.rowChrome + textRoom * text / textWidth,
+            child: list,
+          );
       // In Arabic the day comes first on the right.
       return Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
         spacing: _gap,
         children: [
-          Expanded(flex: day, child: dayList),
-          Expanded(flex: month, child: monthList),
-          Expanded(flex: year, child: yearList),
+          sized(_dayText, _day(context, fit)),
+          sized(fit.monthText, _month(context, fit)),
+          sized(_yearText, _year(context, fit)),
         ],
       );
     });
   }
 
-  /// The width each list needs to keep its longest choice on one line.
-  ({int day, int month, int year}) _widths(BuildContext context) {
+  _RowFit _fit(BuildContext context, double textRoom) {
     final rtl = Directionality.of(context) == TextDirection.rtl;
-    final scaler = MediaQuery.textScalerOf(context);
-    int fieldWidth(double text) => (scaler.scale(text) + _fieldChrome).ceil();
-    // "اليوم", "أغسطس" or "September", and "2000" in the field's text style.
+    final wanted = _textScale(context);
+    double roomFor(double monthText) =>
+        textRoom / (_dayText + monthText + _yearText);
+    final fullMonth = rtl ? _arabicMonthText : _englishMonthText;
+    final monthText = rtl || roomFor(fullMonth) >= wanted
+        ? fullMonth
+        : _shortEnglishMonthText;
     return (
-      day: fieldWidth(26),
-      month: fieldWidth(rtl ? 66 : 93),
-      year: fieldWidth(42),
+      monthText: monthText,
+      textScale: min(wanted, roomFor(monthText)),
     );
   }
 
-  Widget _day(BuildContext context) => _list(
+  /// The person's text size, measured on the lists' own font size.
+  static double _textScale(BuildContext context) =>
+      MediaQuery.textScalerOf(context).scale(16) / 16;
+
+  Widget _day(BuildContext context, _RowFit fit) => _list(
         context,
+        fit: fit,
+        menuText: _dayText,
         key: const Key('profileBirthDayField'),
         label: (ar: 'اليوم', en: 'Day'),
         chosen: parts.day,
@@ -261,23 +277,31 @@ class _BirthDateLists extends StatelessWidget {
         onChosen: (day) => onChanged(parts.withDay(day)),
       );
 
-  Widget _month(BuildContext context) {
+  Widget _month(BuildContext context, _RowFit fit) {
     final rtl = Directionality.of(context) == TextDirection.rtl;
+    final isShort = fit.monthText == _shortEnglishMonthText;
     return _list(
       context,
+      fit: fit,
+      menuText: _englishMonthText,
       key: const Key('profileBirthMonthField'),
       label: (ar: 'الشهر', en: 'Month'),
       chosen: parts.month,
       choices: [for (var month = 1; month <= 12; month++) month],
       nameOf: (month) => localizedMonthName(month, rtl),
+      closedNameOf: isShort
+          ? (month) => localizedMonthName(month, rtl).substring(0, 3)
+          : null,
       onChosen: (month) => onChanged(parts.withMonth(month)),
     );
   }
 
-  Widget _year(BuildContext context) {
+  Widget _year(BuildContext context, _RowFit fit) {
     final thisYear = _utcToday(null).year;
     return _list(
       context,
+      fit: fit,
+      menuText: _yearText,
       key: const Key('profileBirthYearField'),
       label: (ar: 'السنة', en: 'Year'),
       chosen: parts.year,
@@ -291,23 +315,30 @@ class _BirthDateLists extends StatelessWidget {
 
   Widget _list(
     BuildContext context, {
+    required _RowFit fit,
+    required double menuText,
     required Key key,
     required ({String ar, String en}) label,
     required int? chosen,
     required List<int> choices,
     required ValueChanged<int> onChosen,
     String Function(int choice) nameOf = _digits,
+    String Function(int choice)? closedNameOf,
     int initialIndex = 0,
   }) {
     final rtl = Directionality.of(context) == TextDirection.rtl;
     return FloatingMenuField(
       key: key,
       label: rtl ? label.ar : label.en,
-      value: chosen == null ? '—' : nameOf(chosen),
-      semanticValue:
-          chosen != null ? null : (rtl ? 'لم يُختر بعد' : 'Not chosen'),
+      value: chosen == null ? '—' : (closedNameOf ?? nameOf)(chosen),
+      semanticValue: chosen != null
+          ? nameOf(chosen)
+          : (rtl ? 'لم يُختر بعد' : 'Not chosen'),
       // A complete date can only be wrong as a whole.
       hasError: hasError && (chosen == null || parts.date != null),
+      rowTextScaler: TextScaler.linear(fit.textScale),
+      // The rows' padding and the scroll bar sit beside the text.
+      minMenuWidth: menuText * _textScale(context) + 32,
       itemCount: choices.length,
       selectedIndex: chosen == null ? null : choices.indexOf(chosen),
       initialIndex: initialIndex,

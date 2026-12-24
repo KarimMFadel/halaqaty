@@ -61,7 +61,7 @@ Read on 2026-12-23 for SP-013 (G-UD and G-DS were read again the same day):
 | SP-010 | Children: Families, Kids Category, age rating | Decided 2026-12-22 | 13 and over for now; sign-up asks the date of birth, checked to the day, and keeps only the year (OQ-069) |
 | SP-011 | Any member shares a link that joins at once | Closed | Join approval built (F-002 T099, ADR-039); each circle may require it |
 | SP-012 | Chat has no way to report or block a person | Built 2026-12-23; follow-ups decided 2026-12-23 | Report and block built (F-004 T102, ADR-042); 48-hour response with a 24-hour alert, report from the member list and live room, reports kept without the erased reporter, category Education; terms of use accepted at sign-up built (F-001 T161, ADR-043) (OQ-073 to OQ-078) |
-| SP-013 | Microphone and listening while the phone is locked (Android) | Open | The two service types fit; before release add a disclosure before the first microphone use and complete the Play Console declaration with two videos |
+| SP-013 | Microphone and listening while the phone is locked (Android) | Open | The two service types fit; the disclosure before the first microphone use is built (F-001 T174); before release complete the Play Console declaration with two videos |
 
 ---
 
@@ -321,7 +321,7 @@ Read on 2026-12-23 for SP-013 (G-UD and G-DS were read again the same day):
 **Halaqaty today.**
 - **Types: Meets.** Listening uses `mediaPlayback`; `microphone` is added only while it is open, and only from the screen. **Review risk:** Google's form lists internet calls under `phoneCall`, and the only listed microphone use case is background audio access, with voice commands and recording as examples. Type the use case by hand. Starting the service on screen also fits the Android 17 audio limits (D-A17).
 - **Stopping: Meets.** The person closes the microphone on the session page, which the notification's button opens (Karim, 2026-12-24); leaving, removal, session end, lost audio and swiping the app away stop the service.
-- **Disclosure: Breaks** (my reading of the background example). The system prompt appears with no explanation before it, and "everyone hears you" appears only after opening.
+- **Disclosure: Meets** since 2026-12-24 (F-001 T174). Before the first live microphone use, and before the system prompt, a screen says who hears the person, that it continues on lock or in another app, and that nothing is recorded, with a button to agree. Members who already gave the permission see it once too, and it comes back before the phone asks again after a refusal. Before an iPhone release, change the sentence about the locked phone: there the microphone closes.
 - **Notifications refused: Partly** (my reading). The microphone stays open on lock (Karim, 2026-12-23). Google does not need the notification, but the app itself then shows nothing. Items 1 and 3 below close this.
 - **Wake lock: Partly.** The name, the six-hour limit and the release are right. The lock is our own (`halaqaty:liveRoom`), so it is probably not exempt, and it is held for the whole session. Members with over 2 hours of sessions a day would count as excessive.
 - **Privacy policy:** none yet (SP-008).
@@ -337,14 +337,14 @@ Read on 2026-12-23 for SP-013 (G-UD and G-DS were read again the same day):
 | Video | Join a session, hear someone, lock the phone, audio continues, show the notification, leave, notification gone | Tap the microphone, disclosure, permission, speak, lock the phone, a second phone still hears; expand the notification, close, unlock, closed on the session page; lock again, open, unlock, and a second phone hears |
 
 **Recommendation.**
-1. Before release: before the first microphone request, a short screen with a button to agree. Draft: "Halaqaty sends your voice to the people in your session so they can hear your recitation, even when the phone is locked or another app is open, until you turn the microphone off." People who already gave the permission see it once too.
+1. Done 2026-12-24: before the first microphone request, a short screen with a button to agree. Draft: "Halaqaty sends your voice to the people in your session so they can hear your recitation, even when the phone is locked or another app is open, until you turn the microphone off." People who already gave the permission see it once too.
 2. Before release: the declaration and two videos; the same facts in the privacy policy (SP-008), with the sentence "Your microphone may stay on while the phone is locked or another app is open, until you close it, leave, or the session ends."; Data safety: voice or sound recordings, collected, for app functionality. Stored voice messages mean this type cannot be declared as only ephemeral.
 3. Should: when notifications are off, say so in the room when the microphone opens, with a link to turn them on.
 4. Should: test whether the wake lock is needed while audio plays or the microphone is open, hold it only where it is, and watch Android vitals during testing.
 
 **Can't verify.** Whether reviewers accept the typed use case; the required video hosting (G-FGS does not say; use a link that opens without sign-in); whether Android vitals exempts our lock while audio plays.
 
-**Input needed.** Karim: the disclosure wording. Flutter engineer: items 1, 3 and 4.
+**Input needed.** Flutter engineer: items 3 and 4.
 
 **Status.** Open. Karim decided the behaviour itself on 2026-12-23 (FR-017a), also when notifications are off. Nothing else in this entry's recommendation is decided.
 

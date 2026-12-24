@@ -85,8 +85,9 @@ type lockedAccess struct {
 }
 
 // lockStudentAccess checks that access and holds its conditions until commit, so
-// a removal, role change, or archive that is in progress decides first. It locks accounts, then the circle, then memberships, in the
-// same order as account closure and membership changes.
+// a removal, role change, or archive that is in progress decides first. It locks
+// accounts, then the circle, then memberships, in the same order as account
+// closure and membership changes.
 func lockStudentAccess(ctx context.Context, tx pgx.Tx, access lockedAccess) error {
 	accounts, err := tx.Exec(ctx, lockAccountsQuery, []string{access.StaffID, access.StudentID})
 	if err != nil {

@@ -62,6 +62,7 @@ class NextAssignmentEditor extends ConsumerWidget {
 
   Widget _card(BuildContext context, List<Widget> content) => ProgressCard(
         key: const Key('nextAssignmentEditor'),
+        hasControls: true,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           spacing: 8,

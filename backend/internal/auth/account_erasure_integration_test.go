@@ -178,6 +178,9 @@ func TestEraseAccount_LeavesNoTextAboutThePerson(t *testing.T) {
 			}
 			aboutOthers := f.mentions(t, othersMark)
 			tc.close(f, t)
+			if got := f.count(t, `next_assignments WHERE student_id = $1::uuid`, f.student); got != 1 {
+				t.Error("closing the account deleted the assignment, which returns with it")
+			}
 			// Closing already removes these, so put them back.
 			f.Exec(`INSERT INTO user_sessions (user_id, last_activity_at, device_name) VALUES ($1::uuid, NOW(), $2)`, f.student, personalMark)
 			f.Exec(`INSERT INTO device_tokens (user_id, token, platform, device_label) VALUES ($1::uuid, $2::text, 'android', $2::text)`, f.student, personalMark)

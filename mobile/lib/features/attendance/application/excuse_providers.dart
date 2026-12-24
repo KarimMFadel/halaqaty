@@ -22,7 +22,8 @@ final excuseRequestProvider = StateNotifierProvider.autoDispose.family<
     ExcuseLookup>((ref, lookup) {
   final request = ref.watch(signedInRequestProvider);
   final api = ref.watch(excuseApiClientProvider);
-  final myId = _watchMyId(ref);
+  // A request opened by its ID needs none, and would lose the open page.
+  final myId = lookup.requestId == null ? _watchMyId(ref) : null;
   return ProgressLoadController((_) => request((credentials) async => (
         content: switch (lookup.requestId) {
           final id? => await api.get(credentials, id),

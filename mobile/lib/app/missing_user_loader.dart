@@ -16,8 +16,9 @@ const _pauseAfterAttempt = Duration(seconds: 30);
 /// without internet: when the app comes back on screen, or when any request
 /// works. Nothing is asked while the account is known or nothing happens.
 ///
-/// It waits while a room screen is open: a new user rebuilds the room, which
-/// would end the call or lose the result of a session that just ended.
+/// While a room screen is open it waits until the room closes: a new user
+/// rebuilds the room, which would end the call or lose the result of a session
+/// that just ended.
 final missingUserLoaderProvider = Provider<void>((ref) {
   final dio = ref.watch(dioProvider);
   Timer? pause;
@@ -41,9 +42,12 @@ final missingUserLoaderProvider = Provider<void>((ref) {
   final onResume = ref.watch(appLifecycleStreamProvider).listen((state) {
     if (state == AppLifecycleState.resumed) load();
   });
+  final onRoomClosed =
+      ref.watch(roomScreenClosedProvider).listen((_) => load());
   ref.onDispose(() {
     pause?.cancel();
     dio.interceptors.remove(onWorkingRequest);
     unawaited(onResume.cancel());
+    unawaited(onRoomClosed.cancel());
   });
 });

@@ -121,6 +121,7 @@ class _FakeSecureStorage implements FlutterSecureStorage {
   bool failCleanupWrite = false;
   bool failCleanupRead = false;
   Completer<void>? sessionDeleteBarrier;
+  Completer<void>? ownerWriteBarrier;
 
   @override
   Future<String?> read({
@@ -158,6 +159,7 @@ class _FakeSecureStorage implements FlutterSecureStorage {
     if (failMarkerWrite && key == 'halaqaty_fcm_cleanup_pending') {
       throw StateError('storage unavailable');
     }
+    if (key == 'halaqaty_session_owner') await ownerWriteBarrier?.future;
     if (value == null) {
       values.remove(key);
     } else {
@@ -1677,6 +1679,8 @@ void main() {
     for (final (code, isSignedIn) in [
       ('user-disabled', false),
       ('user-token-expired', false),
+      ('user-not-found', false),
+      ('invalid-user-token', false),
       ('too-many-requests', true),
     ]) {
       test('Firebase answering $code ${isSignedIn ? 'waits' : 'signs out'}',
@@ -1747,6 +1751,31 @@ void main() {
 
       expect(harness.log.where((entry) => entry.startsWith('getMe')),
           hasLength(1));
+    });
+
+    test('a room that opens while the owner is stored keeps the user out',
+        () async {
+      final harness = await startOffline();
+      harness.api.getMeError = null;
+      final write = harness.storage.ownerWriteBarrier = Completer<void>();
+      var isRoomOpen = false;
+      final loading =
+          harness.controller.loadMissingUser(canApply: () => !isRoomOpen);
+      await pumpEventQueue();
+      isRoomOpen = true;
+      write.complete();
+      await loading;
+
+      expect(harness.controller.state.user, isNull);
+      // The owner belongs to the open session, so signing out still clears
+      // this person's drafts and leaves nothing behind.
+      expect(harness.storage.values['halaqaty_session_owner'], 'restored-user');
+      final drafts =
+          PendingMessageStore(harness.storage, userId: 'restored-user');
+      await drafts.save(const PendingMessageEnvelope(
+          circleId: 'circle-1', idempotencyKey: 'key-1', content: 'draft'));
+      await harness.controller.logout();
+      expect(harness.storage.values, isEmpty);
     });
 
     test('a reply at a bad moment is dropped, and a later call reads again',

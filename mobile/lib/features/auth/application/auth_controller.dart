@@ -287,9 +287,11 @@ class AuthController extends StateNotifier<AuthState> {
       final user = await _readUser(sessionId);
       if (user == null) return;
       await _serializeAuth(() async {
-        if (!_lacksUser(sessionId) || !canApply()) return;
+        if (!_lacksUser(sessionId)) return;
         await _storeOwner(user);
-        if (!mounted) return;
+        // Asked after the write, with nothing left to wait for: a room may
+        // have opened meanwhile. The stored owner stays right for the session.
+        if (!_lacksUser(sessionId) || !canApply()) return;
         state = state.copyWith(user: user);
         await registerCurrentFcmToken();
       });

@@ -11,6 +11,7 @@ import 'package:halaqaty_mobile/features/profile/application/profile_controller.
 import 'package:halaqaty_mobile/features/profile/data/profile_api_client.dart';
 import 'package:halaqaty_mobile/features/profile/presentation/data_sources_screen.dart';
 import 'package:halaqaty_mobile/features/profile/presentation/profile_screen.dart';
+import '../../helpers/birth_date.dart';
 import '../../helpers/floating_menu.dart';
 import '../../helpers/halaqaty_test_app.dart';
 import '../../helpers/small_phone.dart';
@@ -25,6 +26,7 @@ class _StubProfileNotifier extends StateNotifier<ProfileState>
     this.saveErrorMessage,
     this.belowMinimumAge = false,
     this.birthYear = 2001,
+    this.country = 'EG',
     String preferredLanguage = 'ar',
     String timezone = 'UTC',
   })  : _preferredLanguage = preferredLanguage,
@@ -36,6 +38,9 @@ class _StubProfileNotifier extends StateNotifier<ProfileState>
 
   /// The stored birth year; null for a profile that never completed.
   final int? birthYear;
+
+  /// The stored country code.
+  final String? country;
 
   final Map<String, String> serverFieldErrors;
 
@@ -68,7 +73,7 @@ class _StubProfileNotifier extends StateNotifier<ProfileState>
       return;
     }
     state = ProfileState(
-      profile: _profile(_preferredLanguage, _timezone, birthYear),
+      profile: _profile(_preferredLanguage, _timezone),
     );
   }
 
@@ -112,15 +117,14 @@ class _StubProfileNotifier extends StateNotifier<ProfileState>
     return true;
   }
 
-  static ProfileUser _profile(
-          String preferredLanguage, String timezone, int? birthYear) =>
+  ProfileUser _profile(String preferredLanguage, String timezone) =>
       ProfileUser(
         id: 'user-1',
         firebaseUid: 'firebase-1',
         fullName: 'Ali Mahmoud',
         displayName: 'Ali',
         bio: 'Bio',
-        country: 'EG',
+        country: country,
         preferredLanguage: preferredLanguage,
         timezone: timezone,
         birthYear: birthYear,
@@ -289,12 +293,11 @@ void main() {
     });
 
     testWidgets('full_name and country are required', (tester) async {
-      final stub = _StubProfileNotifier();
+      final stub = _StubProfileNotifier(country: null);
       await tester.pumpWidget(_buildScreen(stub));
       await tester.pump();
 
       await tester.enterText(find.byKey(const Key('profileFullNameField')), '');
-      await tester.enterText(find.byKey(const Key('profileCountryField')), '');
       await tester.ensureVisible(find.byKey(const Key('profileSaveButton')));
       await tester.tap(find.byKey(const Key('profileSaveButton')));
       await tester.pump();
@@ -337,8 +340,6 @@ void main() {
 
       await tester.enterText(
           find.byKey(const Key('profileFullNameField')), 'Ali Mahmoud');
-      await tester.enterText(
-          find.byKey(const Key('profileCountryField')), 'EG');
       await tester.ensureVisible(find.byKey(const Key('profileSaveButton')));
       await tester.tap(find.byKey(const Key('profileSaveButton')));
       await tester.pump();
@@ -349,7 +350,7 @@ void main() {
         findsOneWidget,
       );
       expect(
-        find.text('Enter the 2-letter country code, such as EG.'),
+        find.text('Choose the country from the list.'),
         findsOneWidget,
       );
     });
@@ -422,10 +423,9 @@ void main() {
   group('changing the language alone', () {
     testWidgets('saves only the language and keeps unsaved edits',
         (tester) async {
-      final stub = _StubProfileNotifier();
+      final stub = _StubProfileNotifier(country: null);
       await tester.pumpWidget(_buildLocalizedScreen(stub));
       await tester.pump();
-      await tester.enterText(find.byKey(const Key('profileCountryField')), '');
       await tester.enterText(
           find.byKey(const Key('profileFullNameField')), 'Ali Hassan');
       await tester.pumpAndSettle();
@@ -458,19 +458,37 @@ void main() {
     });
   });
 
-  group('date of birth (T150)', () {
-    Finder day() => find.byKey(const Key('profileBirthDayField'));
-    Finder month() => find.byKey(const Key('profileBirthMonthField'));
-    Finder year() => find.byKey(const Key('profileBirthYearField'));
-
-    Future<void> enterDate(
-        WidgetTester tester, String d, String m, String y) async {
-      await tester.ensureVisible(year());
-      await tester.enterText(day(), d);
-      await tester.enterText(month(), m);
-      await tester.enterText(year(), y);
+  group('country', () {
+    Future<void> save(WidgetTester tester) async {
+      await tester.ensureVisible(find.byKey(const Key('profileSaveButton')));
+      await tester.tap(find.byKey(const Key('profileSaveButton')));
+      await tester.pumpAndSettle();
     }
 
+    testWidgets('is chosen by name and sent as its code', (tester) async {
+      final stub = _StubProfileNotifier();
+      await tester.pumpWidget(_buildScreen(stub));
+      await tester.pump();
+      expect(menuValue(tester, 'Country'), 'Egypt');
+
+      await searchInMenu(tester, 'Country', 'فلسطين', 'Palestine');
+      await save(tester);
+
+      expect(stub.lastRequest?.country, 'PS');
+    });
+
+    testWidgets('an unknown saved code is sent back unchanged', (tester) async {
+      final stub = _StubProfileNotifier(country: 'XK');
+      await tester.pumpWidget(_buildScreen(stub));
+      await tester.pump();
+
+      await save(tester);
+
+      expect(stub.lastRequest?.country, 'XK');
+    });
+  });
+
+  group('date of birth (T150)', () {
     Future<void> save(WidgetTester tester) async {
       await tester.ensureVisible(find.byKey(const Key('profileSaveButton')));
       await tester.tap(find.byKey(const Key('profileSaveButton')));
@@ -483,11 +501,6 @@ void main() {
       await tester.pumpWidget(_buildScreen(stub));
       await tester.pump();
 
-      expect(
-          _field(tester, const Key('profileBirthYearField')).controller?.text,
-          isEmpty);
-      expect(_field(tester, const Key('profileBirthDayField')).keyboardType,
-          TextInputType.number);
       expect(find.textContaining('1998'), findsOneWidget);
       await save(tester);
 
@@ -507,31 +520,24 @@ void main() {
       expect(find.text('Date of birth is required'), findsOneWidget);
       expect(stub.updateCalled, isFalse);
 
-      await enterDate(tester, '30', '2', '2001');
+      await chooseBirthMonth(tester, 2);
       await save(tester);
 
-      expect(find.text('Enter a real date from 1900 to today'), findsOneWidget);
-      expect(stub.updateCalled, isFalse);
-
-      await enterDate(tester, '1', '1', '1899');
-      await save(tester);
-
-      expect(find.text('Enter a real date from 1900 to today'), findsOneWidget);
+      expect(find.text('Choose the day, month and year'), findsOneWidget);
       expect(stub.updateCalled, isFalse);
     });
 
-    testWidgets('a date typed in Arabic digits is saved as YYYY-MM-DD',
+    testWidgets('a date chosen in Arabic is saved as YYYY-MM-DD',
         (tester) async {
       final stub = _StubProfileNotifier(birthYear: null);
       await tester.pumpWidget(_buildLocalizedScreen(stub));
       await tester.pump();
 
-      expect(find.text('سنة الميلاد'), findsOneWidget);
-      expect(find.text('يوم الميلاد'), findsOneWidget);
-      expect(find.text('شهر الميلاد'), findsOneWidget);
-      await enterDate(tester, '٥', '٤', '٢٠٠٥');
-      await save(tester);
+      await chooseBirthDate(tester, 5, 4, 2005);
 
+      expect(find.text('تاريخ الميلاد'), findsOneWidget);
+      expect(menuValue(tester, 'الشهر'), 'أبريل');
+      await save(tester);
       expect(stub.lastRequest?.birthDate, '2005-04-05');
     });
 
@@ -546,7 +552,7 @@ void main() {
 
       await save(tester);
 
-      expect(find.text('Enter a valid date of birth.'), findsOneWidget);
+      expect(find.text('Choose a valid date of birth.'), findsOneWidget);
     });
 
     for (final (direction, message) in [
@@ -565,7 +571,7 @@ void main() {
         // One day short of the 13th birthday, in UTC.
         final now = DateTime.now().toUtc();
         final born = DateTime.utc(now.year - 13, now.month, now.day + 1);
-        await enterDate(tester, '${born.day}', '${born.month}', '${born.year}');
+        await chooseBirthDate(tester, born.day, born.month, born.year);
         await save(tester);
 
         expect(stub.updateCalled, isFalse);
@@ -594,7 +600,7 @@ void main() {
             _buildDirectedScreen(stub, direction, onSaved: () => saved = true));
         await tester.pump();
 
-        await enterDate(tester, '1', '1', '2000');
+        await chooseBirthDate(tester, 1, 1, 2000);
         await save(tester);
 
         expect(stub.lastRequest?.birthDate, '2000-01-01');
@@ -827,14 +833,6 @@ void main() {
       );
       expect(
         _field(tester, const Key('profileDisplayNameField')).textInputAction,
-        TextInputAction.next,
-      );
-      expect(
-        _field(tester, const Key('profileCountryField')).textInputAction,
-        TextInputAction.next,
-      );
-      expect(
-        _field(tester, const Key('profileBirthYearField')).textInputAction,
         TextInputAction.next,
       );
       expect(

@@ -10,6 +10,7 @@ import 'package:halaqaty_mobile/features/profile/application/profile_controller.
 import 'package:halaqaty_mobile/features/profile/data/profile_api_client.dart';
 import 'package:halaqaty_mobile/features/profile/presentation/account_closure_screen.dart';
 import 'package:halaqaty_mobile/features/profile/presentation/birth_date_field.dart';
+import 'package:halaqaty_mobile/features/profile/presentation/country_field.dart';
 import 'package:halaqaty_mobile/features/profile/presentation/data_sources_screen.dart';
 import 'package:halaqaty_mobile/features/progress/presentation/former_circles_screen.dart';
 import 'package:halaqaty_mobile/features/progress/presentation/progress_routes.dart';
@@ -54,17 +55,18 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   final _fullNameController = TextEditingController();
   final _displayNameController = TextEditingController();
   final _bioController = TextEditingController();
-  final _countryController = TextEditingController();
-  final _birthDate = BirthDateInput();
   final _phoneController = TextEditingController();
 
+  /// The two-letter code; the person sees only the country's name.
+  String? _country;
+  BirthDateParts _birthDate = const BirthDateParts();
   String _timezone = 'UTC';
   String _selectedLanguage = 'ar';
   _LanguageSave _languageSave = _LanguageSave.idle;
   bool _didSeedFromProfile = false;
   bool _saveSucceeded = false;
 
-  /// The typed date is under 13, found here before any request.
+  /// The chosen date is under 13, found here before any request.
   bool _isBelowMinimumAgeHere = false;
 
   @override
@@ -79,8 +81,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     _fullNameController.dispose();
     _displayNameController.dispose();
     _bioController.dispose();
-    _countryController.dispose();
-    _birthDate.dispose();
     _phoneController.dispose();
     super.dispose();
   }
@@ -136,7 +136,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                           if (isCompletion) ...[
                             Text(
                               isRtl
-                                  ? 'قبل أن تبدأ، اكتب اسمك وبلدك وتاريخ ميلادك. حلقاتي حاليًا لمن عمره 13 سنة فأكثر، ونحفظ سنة الميلاد فقط.'
+                                  ? 'قبل أن تبدأ، اكتب اسمك واختر بلدك وتاريخ ميلادك. حلقاتي حاليًا لمن عمره 13 سنة فأكثر، ونحفظ سنة الميلاد فقط.'
                                   : 'Before you start, add your name, country and date of birth. Halaqaty is for people aged 13 and over for now, and only the year is kept.',
                               key: const Key('profileCompletionIntro'),
                               style: Theme.of(context).textTheme.bodyLarge,
@@ -268,36 +268,21 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                             ),
                           ),
                           const SizedBox(height: 16),
-                          TextFormField(
+                          CountryField(
                             key: const Key('profileCountryField'),
-                            controller: _countryController,
-                            textInputAction: TextInputAction.next,
-                            decoration: InputDecoration(
-                              labelText: isRtl ? 'الدولة' : 'Country',
-                              hintText: isRtl ? 'مثل: EG' : 'e.g. EG',
-                              errorText: fieldErrorText(
-                                  state.fieldErrors, 'country',
-                                  rtl: isRtl),
-                            ),
-                            validator: (value) {
-                              final v = value?.trim() ?? '';
-                              if (v.isEmpty) {
-                                return isRtl
-                                    ? 'الدولة مطلوبة'
-                                    : 'Country is required';
-                              }
-                              if (v.length != 2) {
-                                return isRtl
-                                    ? 'رمز الدولة يجب أن يكون حرفين'
-                                    : 'Country code must be 2 letters';
-                              }
-                              return null;
-                            },
+                            code: _country,
+                            onChanged: (code) =>
+                                setState(() => _country = code),
+                            errorText: fieldErrorText(
+                                state.fieldErrors, 'country',
+                                rtl: isRtl),
                           ),
                           const SizedBox(height: 16),
                           BirthDateField(
                             key: const Key('profileBirthDateField'),
-                            input: _birthDate,
+                            parts: _birthDate,
+                            onChanged: (parts) =>
+                                setState(() => _birthDate = parts),
                             savedYear: profile?.birthYear,
                             errorText: fieldErrorText(
                                 state.fieldErrors, 'birth_date',
@@ -487,7 +472,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     _fullNameController.text = profile.fullName ?? '';
     _displayNameController.text = profile.displayName;
     _bioController.text = profile.bio ?? '';
-    _countryController.text = profile.country ?? '';
+    final country = profile.country?.trim().toUpperCase() ?? '';
+    _country = country.isEmpty ? null : country;
     _phoneController.text = profile.phone ?? '';
     _timezone = profile.timezone;
     _selectedLanguage = profile.preferredLanguage;
@@ -558,7 +544,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 fullName: _fullNameController.text.trim(),
                 displayName: _displayNameController.text.trim(),
                 bio: _bioController.text.trim(),
-                country: _countryController.text.trim().toUpperCase(),
+                country: _country,
                 preferredLanguage: _selectedLanguage,
                 timezone: _timezone,
                 phone: _phoneController.text.trim(),

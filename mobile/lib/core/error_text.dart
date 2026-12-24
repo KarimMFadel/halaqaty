@@ -107,15 +107,12 @@ const _fields = <String, _ErrorText>{
     'النبذة 500 حرف على الأكثر.',
     'The bio can be at most 500 characters.'
   ),
-  'country': (
-    'اكتب رمز الدولة من حرفين، مثل EG.',
-    'Enter the 2-letter country code, such as EG.'
-  ),
+  'country': ('اختر الدولة من القائمة.', 'Choose the country from the list.'),
   'phone': (
     'رقم الهاتف 50 خانة على الأكثر.',
     'The phone number can be at most 50 characters.'
   ),
-  'birth_date': ('اكتب تاريخ ميلاد صحيحاً.', 'Enter a valid date of birth.'),
+  'birth_date': ('اختر تاريخ ميلاد صحيحاً.', 'Choose a valid date of birth.'),
   'timezone': (
     'اختر منطقة زمنية من القائمة.',
     'Choose a time zone from the list.'

@@ -24,8 +24,8 @@ same rights in the room (OQ-037). It also amends F-003 FR-001, FR-004, and FR-00
 beside the student's name, also after rejoining; the student sees a refusal; ending
 a session asks for confirmation; a finished turn reads "Completed" or «تمت التلاوة».
 
-**Not included:** shrinking the room to browse the app (option C), sound while the app
-is in the background, reactions (OQ-014), video (OQ-015), showing other people's
+**Not included:** shrinking the room to browse the app (option C), opening a microphone
+while the app is in the background, reactions (OQ-014), video (OQ-015), showing other people's
 microphone state, editing or cancelling a prepared round (not possible today either), and grading by Juz, Hizb, or Surah (ADR-034).
 
 ## Clarifications
@@ -48,6 +48,17 @@ These changes came with option B, in the wording corrected after the
 | 2 | The microphone closes only when a call hides the app | It closes as soon as the phone reports that a call or another app took the audio, and at the latest when a call is answered. It never reopens by itself. A silent phone may not report ringing |
 | 3 | A student can ask to skip after starting to recite | Only before the recitation starts. Starting the recitation closes a request that is still waiting, and the turn is kept. The teacher can still skip a student who cannot continue, after one confirmation |
 | 4 | Finishing a round early always creates another round from a form | Nothing is created. If a round is prepared, one button finishes this round and starts that one; if not, the round is only finished |
+
+### Session 2026-12-24: the lock-screen notification
+
+The behaviour and every text come from sections 1, 4 and 5 of the
+[study](../../docs/engineering/design/lock-screen-microphone-study.md), with
+[pictures](../../docs/engineering/design/lock-screen-microphone-sample.html).
+
+- Q: What does a locked phone show? → A: Where the person stands: in the session, next, or their turn. (Karim)
+- Q: What does its button do? → A: It asks for the phone's unlock, opens the session page, and opens or closes the microphone at once, with no second press. Nothing happens before the unlock; a cancelled unlock changes nothing. (Karim)
+- Q: Are the study's texts and rules accepted, including "the teacher is asking you to speak" readable on a locked phone, "open" shown when it is not the person's turn, and no turn states for teachers? → A: Yes, and building starts as an amendment to this feature. (Karim)
+- Q: Which language? → A: The one the person chose in the app. (Karim)
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -149,11 +160,16 @@ microphone open, on two real phones.
 2. **Given** a student is reciting, **When** a call closes their microphone, **Then** the turn stays "Reciting", and the teacher can ask them to speak or skip them.
 3. **Given** a lost connection, **When** the person looks at the room, **Then** they are still in it, see one message with Try again, and cannot open the microphone or change the queue. An open microphone can still be closed.
 4. **Given** the connection returns by itself, **When** the room recovers, **Then** the queue matches the server and the microphone is as it was (XF-005). After Try again it is off.
+5. **Given** a call or another app still holds the audio, **When** the person presses open, in the room or in the notification, **Then** the microphone stays closed and the reason is shown.
+6. **Given** a locked Android phone, **When** the person's state changes, **Then** the notification says the new state without a sound, and an open microphone stays open.
+7. **Given** a locked phone, **When** the person presses open or close in the notification and unlocks, **Then** the session page shows and the microphone opens or closes once. If they cancel the unlock, nothing changes, then or later.
+8. **Given** a press on open that the room refuses, **When** the session page shows, **Then** it says why, and the next press works.
+9. **Given** a small dialog over the room, such as a half-written grade, **When** the person comes back from the notification, **Then** the dialog keeps what was written and the result shows above it.
 
 ### Edge Cases
 
 - **Thirty students:** the drawing shows the current person and those nearest in order, plus a count. The full order stays in the list.
-- **A notification is tapped while in the room:** the leave question comes first. If it is about this session, the room simply stays.
+- **A notification is tapped while in the room:** the leave question comes first. If it is about this session, the session page shows, without a question and without changing the microphone; a small dialog over it stays.
 - **A student starts and cannot continue:** they say so or raise a hand, and the teacher skips them. No grade or recitation is recorded.
 - **A student joins after every turn has ended:** they are added at the end, the main button returns to "Next: *name*", and a late press on Start round *n* is refused.
 - **A round with nobody in it:** it does not count as finished; the teacher can finish it or wait for students.
@@ -180,7 +196,7 @@ microphone open, on two real phones.
 **Turn and round**
 
 - **FR-007**: The room MUST show the current person and their state, the round and its range, and the order.
-- **FR-008**: A student MUST see their own state and how many are before them.
+- **FR-008**: A student MUST see their own state and how many are before them. The chosen student is not counted. "Next" is the first waiting student of a started round, as the server counts it.
 - **FR-009**: A student MUST be able to ask to skip only while waiting or chosen. The server MUST refuse a new request afterwards, checked together with the start of the recitation so the two cannot cross. Starting MUST close a waiting request with the turn kept.
 - **FR-010**: A teacher MUST see one main button per moment, as in story 3.
 - **FR-011**: Changing the order, preparing a round, finishing a round, and the queue settings MUST be under one "Manage round" menu, open only to teachers, together with choosing the next student without skipping the current one. Each action MUST say which round it changes.
@@ -192,8 +208,8 @@ microphone open, on two real phones.
 
 - **FR-015**: Microphone, hand or More, chat, and people MUST stay reachable at the bottom in every view of the room. No banner, such as a request to speak, may cover the microphone button. Being muted by a teacher and a refused microphone permission MUST keep their explanations.
 - **FR-016**: The microphone state MUST always be visible. It MAY stay open while reading or writing in chat, or viewing people. Its button stays visible and usable with the keyboard open.
-- **FR-017**: The microphone MUST close, with the reason shown, before a voice message is recorded or played, when the phone reports that a call or another app took the audio, and when another screen of the app covers the room. It MUST never reopen by itself. Recording MUST NOT start until the microphone is confirmed closed, and the microphone MUST NOT open while a voice message is recorded or played. Short notification sounds and connecting a headset do not close it. The app asks for no phone permission.
-- **FR-017a** (Karim, 2026-12-23, replaces closing on lock): While the phone is locked or another app is on screen, an open microphone MUST stay open and listening MUST go on. On Android a lasting notification says that the microphone is open, or that the person is still listening, and offers to turn the microphone off. It names no circle and no person. Nothing opens a microphone in the background. Leaving, removal, and the end of the session MUST stop the microphone and remove the notification at once. If the person blocked the app's notifications, the microphone still stays open (Karim, 2026-12-23). Where the phone refuses to keep the microphone, and on iPhone until its checks are done, it closes when the app is hidden, with the reason shown.
+- **FR-017**: The microphone MUST close, with the reason shown, before a voice message is recorded or played, when the phone reports that a call or another app took the audio, and when another screen of the app covers the room. It MUST never reopen by itself, and MUST NOT open while a call or another app still holds the audio. Recording MUST NOT start until the microphone is confirmed closed, and the microphone MUST NOT open while a voice message is recorded or played. Short notification sounds and connecting a headset do not close it. The app asks for no phone permission.
+- **FR-017a** (Karim, 2026-12-23, replaces closing on lock): While the phone is locked or another app is on screen, an open microphone MUST stay open and listening MUST go on. On Android a lasting, silent notification MUST show the person's state and whether their microphone is open, also on the lock screen where the phone allows it. Students also see next, chosen and reciting. Touching it MUST return to the session page. Its one button, open or close, MUST act only on the session page, after any unlock the phone requires, once, and only for that session. A cancelled unlock changes nothing. Open MUST follow the room's own rules (FR-017, FR-019); if they refuse, only the page opens and the reason is shown. A request to speak names only the asker's role (Karim, 2026-12-24). The notification names no circle and no person, and follows the language chosen in the app. Nothing opens a microphone in the background. Leaving, removal, and the end of the session MUST stop the microphone and remove the notification at once. If the person blocked the app's notifications, the microphone still stays open (Karim, 2026-12-23). Where the phone refuses to keep the microphone, and on iPhone until its checks are done, it closes when the app is hidden, with the reason shown.
 - **FR-018**: Nobody can open another person's microphone, and the queue never changes audio (OQ-038, OQ-054).
 - **FR-019**: While disconnected, opening the microphone and every queue action MUST be unavailable, and an open microphone MUST always be closable. An automatic reconnect keeps it as it was (XF-005). Retry limits follow OQ-052.
 
@@ -215,7 +231,7 @@ skipped turn, whether an early finish caused it.
 - **SC-003**: Starting a prepared round creates zero extra rounds in 100 repeated and concurrent attempts.
 - **SC-004**: In every tested interruption, the microphone is never open without the room saying so.
 - **SC-005**: Every state has reviewed pictures in both languages and themes, at 320 dp and with 200% text, with no cut text and no control smaller than 48 dp.
-- **SC-006**: A student and a teacher each finish a full session on real phones, including one network drop, and calls that ring, ring silently, are declined, and are answered, by mobile network and by one internet calling app, on Android 11 or older and Android 12 or newer; iPhone after the first Android release (Karim, 2026-12-23).
+- **SC-006**: A student and a teacher each finish a full session on real phones, including one network drop, and calls that ring, ring silently, are declined, and are answered, by mobile network and by one internet calling app, on Android 11 or older and Android 12 or newer; iPhone after the first Android release (Karim, 2026-12-23). The lock-screen notification is checked as in `quickstart.md`.
 
 ## Assumptions
 

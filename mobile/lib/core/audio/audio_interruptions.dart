@@ -18,6 +18,10 @@ abstract interface class AudioInterruptions {
   /// Asks for the audio again, after our own voice message took it and
   /// before the microphone opens. Does nothing where that is not needed.
   Future<void> reclaim();
+
+  /// Whether a call or another app holds the audio now, so that a microphone
+  /// must not open. False where the phone cannot tell, as on iPhone today.
+  Future<bool> isTaken();
 }
 
 /// [AudioInterruptions] over the channels in `MainActivity.kt` and
@@ -45,6 +49,18 @@ class PlatformAudioInterruptions implements AudioInterruptions {
       // iPhone has nothing to ask for.
     } on PlatformException catch (error) {
       debugPrint('Audio focus: ${error.code}');
+    }
+  }
+
+  @override
+  Future<bool> isTaken() async {
+    try {
+      return await _methods.invokeMethod<bool>('isTaken') ?? false;
+    } on MissingPluginException {
+      return false;
+    } on PlatformException catch (error) {
+      debugPrint('Audio focus: ${error.code}');
+      return false;
     }
   }
 }

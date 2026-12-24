@@ -75,6 +75,10 @@ jobs:
           JSON
       - name: Build debug APK
         run: flutter build apk --debug
+      # After the build, which writes the Gradle wrapper.
+      - name: Test the Android code
+        working-directory: mobile/android
+        run: ./gradlew :app:testDebugUnitTest
 
   ios:
     runs-on: macos-latest

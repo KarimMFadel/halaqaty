@@ -964,7 +964,8 @@ The live session becomes a full-screen room without the main bar, with one next 
 **Status — 🟠 In Progress:** Built and merged in PR 45, and used by a teacher and a student on two
 Android phones on 2026-12-23. It is not Done until Karim has looked at the pictures (T045).
 Since 2026-12-23 locking an Android phone does not close the microphone (Karim's decision, FR-017a).
-On 2026-12-24 a voice was heard from a locked Galaxy J7.
+On 2026-12-24 a voice was heard from a locked Galaxy J7. The same day Karim approved a lock-screen notification that
+shows the person's turn and opens or closes the microphone after the unlock; its phone checks are open (T067).
 
 ---
 

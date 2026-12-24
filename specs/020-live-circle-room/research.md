@@ -35,6 +35,7 @@ Read from the code on `007-completion` at `130561f` on 2026-12-21. Nothing was r
 ## 6. Leaving by a tapped notification
 
 - **Decision:** callers ask the room first. `PopScope` cannot help, because `router.go` replaces the pages without a pop. Record notices use `router.push`, which would leave a dead room underneath, so the room is removed first.
+- **Since 2026-12-24:** a notice about the same session returns to the session page instead (item 12).
 
 ## 7. Detecting a call
 
@@ -75,3 +76,12 @@ Read from the code on `007-completion` at `130561f` on 2026-12-21. Nothing was r
 - **Blocked notifications:** the microphone stays open all the same (Karim, 2026-12-23). Android does not need the notification to keep it. Only Android's own microphone icon then shows it, on Android 12 and later.
 - **Audio mode, not changed here:** LiveKit holds Android's call mode for the whole session, so WhatsApp refuses to record a voice message even with the microphone closed. LiveKit 2.15.0 can change the mode only by handing over all of its audio session: focus, speaker routing, and release on leaving. A trial of that caused races that could leave a microphone open under a notification saying it is closed, so it was removed. It needs its own work, on a phone with WhatsApp and Bluetooth.
 - **This replaces** the plan's answer that closing when the app is hidden stays.
+
+## 12. The lock-screen notification (FR-017a, 2026-12-24)
+
+- **Decision:** the state on the lock screen, and one button that unlocks, opens the session page, then acts. Evidence, other apps and sources are in the [study](../../docs/engineering/design/lock-screen-microphone-study.md).
+- **Replaces** in item 11: the notification's direct mute. The internal path that closes a microphone Android refuses stays.
+- **Rejected:** acting from outside without an unlock, because anyone holding the phone could send the person's voice; a plain "open" command, because any app can start `MainActivity`; a media or call style, because they bring other buttons.
+- **Rejected:** Robolectric for the Android tests. It is a large dependency for one file; plain JUnit covers the rules that hold decisions.
+- **Known limit:** an app the person allowed to read notifications can press their buttons, here as in any app. The microphone then opens only on screen, on an unlocked phone.
+- **iPhone:** unchanged; the check for a call that holds the audio is Android only for now.

@@ -154,8 +154,8 @@ Setup: a session ready to start, a teacher, and one student. Microphone rules:
 | LIVE-06 | Teacher uses mute all, then lock | Everyone else off; nobody new can enter | `test/widget/sessions/session_room_moderation_test.dart`, `backend/internal/sessions/session_moderation_service_test.go` | **S** | Phones 12-21 for lock; mute all not recorded |
 | LIVE-07 | Teacher asks a student to speak | Only that student sees the banner; microphone opens only on their tap | `test/widget/sessions/session_room_microphone_test.dart` | **S** | Phones 12-21 |
 | LIVE-08 | Student raises and lowers a hand | Teacher sees it change | `test/features/sessions/application/session_room_controller_test.dart` | **S** | Phones 12-21 |
-| LIVE-09 | Microphone on: press Back, open chat, or press Home | Nobody hears the person afterwards | `test/widget/sessions/session_room_microphone_test.dart` | **P** | Not on phone |
-| LIVE-10 | Student: leave the room screen, or lock the phone, for ten minutes while the teacher recites | Sound continues, as the app says it will | None | **P** | Not on phone |
+| LIVE-09 | Microphone on: press Back and leave; separately, open chat or press Home | After leaving nobody hears the person. In chat, and behind Home on Android, the microphone stays on and says so (F-020 FR-016, FR-017a) | `test/widget/sessions/session_room_microphone_test.dart` | **P** | Not on phone |
+| LIVE-10 | Student: lock the phone for ten minutes while the teacher recites, then open and close the microphone from the notification | Sound continues; the notification follows the turn without a sound; its button unlocks, opens the session page and acts once (F-020 FR-017a) | `test/features/sessions/application/live_room_service_test.dart`, `test/widget/sessions/session_room_press_test.dart` | **P** | Not on phone |
 | LIVE-11 | Last teacher leaves | Asked to end for everyone or only leave | `test/widget/sessions/session_room_leave_test.dart` | **S** | Not on phone |
 | LIVE-12 | Teacher ends the session | Student sees the ending and hears nothing more | `test/widget/sessions/session_room_reconnect_test.dart`, `backend/tests/integration/session_end_queue_convergence_test.go` | **S** | Phones 12-21 for the ending; sound not checked |
 | LIVE-13 | Leave, then join again | Works, microphone off | `integration_test/livekit_media_session_test.dart`, `test/features/sessions/application/session_microphone_controller_test.dart` (fake media) | **S** | Not on phone |
@@ -233,7 +233,7 @@ The full rule-by-rule list for F-007 is its
 | NOTIF-03 | Sign in; the app registers the phone for push | Server accepts the registration | `test/contract/openapi_requests_test.dart` (the request only), `test/features/auth/data/fcm_token_request_test.dart` | **S** | Fixed 12-21, rechecked: the server accepts it |
 | NOTIF-04 | App in the background, then closed: cause a notice, tap it | Notice arrives; tap opens the right screen | `test/widget_test.dart` (starts from a pretend tap) | **S** | Not on phone |
 | NOTIF-05 | Same as NOTIF-04, phone locked and unused for an hour | Notice still arrives in reasonable time | None | **P** | Not on phone |
-| NOTIF-06 | Notice arrives while in a live room, then tap it | Room stays open; the notice opens after leaving it | `test/widget_test.dart` | W | Not on phone |
+| NOTIF-06 | Notice arrives while in a live room, then tap it | Room stays open; the notice opens after leaving it. One about this session shows the session page | `test/widget_test.dart` | W | Not on phone |
 
 ### Offline and recovery (OFF)
 
@@ -430,11 +430,10 @@ After proposals 5 to 8, only these need one. Until then, every bold
 That is one two-phone session per release, plus one when audio or push code
 changes. An ordinary screen or server change does not need phones.
 
-**Check LIVE-10 first.** When the microphone closes because the person left the
-room screen, the app says "You can still listen", but no test checks it. The
-app's own manifest declares no foreground service. Android gives an app without
-one silence from the microphone in the background ([audio input][mic]). That
-rule is about recording; we have no evidence yet about playback.
+**Check LIVE-10 first.** A foreground service keeps the session while the phone
+is locked (F-020 FR-017a); without one, Android gives an app in the background
+silence from the microphone ([audio input][mic]). A locked microphone was heard on one phone on 2026-12-24;
+ten minutes of listening were not measured.
 
 ## Device matrix
 

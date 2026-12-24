@@ -111,17 +111,33 @@ T013 said only "circle drawing", so plain dots were built and closed. Karim noti
 - [X] T056 Teacher and student on the Android emulator with a real local server and LiveKit; the app beside the sample, light and dark — Done 2026-12-23 on `Halaqaty_API35`: a teacher and a student on their own database, API, Firebase Auth emulator and LiveKit; joining, both microphones, one graded turn each way, and the end passed. The room screen ran in a test app with an empty chat, not from the app's own sign-in
 - [X] T057 Review by someone who did not write the code; fix the findings — Done 2026-12-23: an independent agent reviewed the change; no Must fix, four Should fix and seven Minor. All fixed
 
+## Phase 9: The lock-screen notification (Karim, 2026-12-24)
+
+FR-017a and FR-008 as amended on 2026-12-24; plan, "Design: the lock-screen notification". Tests come before the code they check.
+
+- [ ] T058 [US2] `studentTurn` in `application/` with the server's "next": the chosen student is not counted, and only a started round has a next. Unit tests, and the card
+- [ ] T059 [US5] `liveRoomNotice`: every state, its order, the open microphone, the voice message, the button, a teacher, the first entry. Unit tests
+- [ ] T060 [US5] `LiveRoomService` in Dart: `show`, `update`, presses, both languages, and a language change. Tests of every text over a fake channel
+- [ ] T061 [US5] Controller: words alone never ask for the microphone; a refused open gives its reason; no opening while a call or another app holds the audio, from the room too
+- [ ] T062 [US5] Room: a press or this session's push shows the session page; it acts once; the result shows in the notices or above a dialog. Widget tests in both directions
+- [ ] T063 [US5] Android: codes, the waiting press, the new channel, words without `startForeground`, no direct mute. JUnit tests, run by `mobile-build.yml`
+- [ ] T064 [P] Documents: journey, decision register, features, SP-013, test scenarios, tracker, with their Arabic copies
+- [ ] T065 All local gates for the change, and the checks an emulator can do; record what was skipped
+- [ ] T066 Attack review by people who did not write the code, 90% or more; fix the findings
+- [ ] T067 Phone checks of the notification in `quickstart.md`. Needs phones; open until then
+
 ## Coverage
 
 | Requirement | Tasks |
 |---|---|
 | FR-001 to FR-006 | T001–T009, T027, T038 |
-| FR-007, FR-008 | T010–T014 |
+| FR-007, FR-008 | T010–T014, T058 |
 | FR-009 | T011, T018, T021 |
 | FR-010, FR-011 | T025, T027, T029, T030 |
 | FR-012 to FR-014 | T016, T017, T019, T020, T022, T026, T028 |
 | FR-015, FR-016 | T006, T033, T034, T037 |
-| FR-017 | T033, T036, T040–T042 |
+| FR-017 | T033, T036, T040–T042, T061 |
+| FR-017a | T058–T067 |
 | FR-018 | T011; existing F-005 tests stay |
 | FR-019 | T043 |
 | FR-020 | T022, T023 |

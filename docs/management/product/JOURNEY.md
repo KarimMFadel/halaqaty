@@ -234,11 +234,11 @@ Cross-Cutting: Offline Behavior
 3. Participant enters the same full-screen circle room (F-020). The bottom bar holds the microphone, raise hand, chat, and people.
 4. The student's microphone is **off** on entry. They can turn it on or off at any time; the queue does not control audio (ADR-020). A teacher or supervisor can mute any participant or everyone, but can never open someone else's microphone.
 
-**Request to speak:** A teacher or supervisor can ask a participant to speak. Only that person sees the prompt, and only they can open their microphone. The queue does not change.
+**Request to speak:** A teacher or supervisor can ask a participant to speak. Only that person sees the prompt, and only they can open their microphone. The queue does not change. On a locked Android phone the notification says it too, naming only the role.
 
 **Leaving:** Leave and Back ask everyone once. Back first closes an open menu, then chat or people. The last teacher or supervisor present gets the end-or-leave question of T-17 instead (F-020).
 
-**Phone locked or another app open:** The microphone stays as it was and listening goes on. On Android a lasting notification says whether the microphone is open and can turn it off. A phone call closes the microphone (F-020 FR-017a).
+**Phone locked or another app open:** The microphone stays as it was and listening goes on. On Android a silent notification says whether the microphone is open and, for a student, when they are next, chosen or reciting. Touching it opens the session page after the phone's unlock; its button also opens or closes the microphone there. A phone call closes the microphone (F-020 FR-017a).
 
 **Connection:** A dropped connection reconnects by itself after 1, 2, and 4 seconds, then offers Try again (OQ-052). Meanwhile the microphone stays as it was and can be closed, but cannot be opened, and queue actions are unavailable.
 

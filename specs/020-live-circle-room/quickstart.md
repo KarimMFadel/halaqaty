@@ -22,7 +22,7 @@ environment inventory before starting a container or an emulator.
 4. Ask to skip as a student, then start their recitation. The request closes and the turn stays.
 5. Press Finish round 1 and start round 2 on two teacher phones together. Round 2 runs, and there is no round 3.
 6. Open the microphone, then chat. It stays open. Record a voice message: it closes first.
-7. Tap a notification while in the room. The leave question comes first.
+7. Tap a notification about something else while in the room. The leave question comes first. Tap one about this session: the session page shows, without a question.
 8. End the session. The teacher can open Review attendance.
 
 ## Real phones only (SC-006)
@@ -31,3 +31,13 @@ Calls that ring, ring silently, are declined, and are answered, by mobile networ
 internet calling app; one network drop; playing a voice message and then reopening the
 microphone; the whole session with a screen reader. On Android 11 or older and Android 12 or
 newer; iPhone after the first Android release. Record what was not tested.
+
+**The lock-screen notification** (Android 9, and 14 or later, with a screen lock):
+
+1. It shows on the lock screen and makes no sound. On Samsung also with the view style "Detailed".
+2. Open from it: unlock, session page, the microphone opens, a second phone hears it. Then close.
+3. Cancel the unlock: nothing changes, then or after a normal unlock.
+4. Return from the recent apps list: nothing repeats. Swipe it away: it comes back.
+5. Locked for 10 minutes with the microphone open, change the turn from another phone: the text changes and the microphone stays open.
+6. With the phone's settings page open over the app: a press returns to the same session, once.
+7. The "your turn" push beside it. TalkBack reads title, text and button. Large text, and Arabic on an English phone.

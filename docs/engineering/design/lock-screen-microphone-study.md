@@ -1,6 +1,6 @@
 # Lock-screen session notification study
 
-**Status:** Karim chose the behaviour in section 1 on 2026-12-24. Everything marked *proposal*, the texts and the sample are a draft, not approved. Nothing new is built.
+**Status:** Approved by Karim on 2026-12-24: the behaviour, the texts and the rules of sections 4 and 5. Built as an amendment to F-020 (`specs/020-live-circle-room/`), which now decides.
 **Date:** 2026-12-24. Describes the app at `9d1c39b`. No phone or emulator was used; section 8 lists what a phone must still show.
 **Short reading:** sections 1, 2, 4 and 5, and the sample. The rest is for the build.
 **Sample:** [lock-screen-microphone-sample.html](lock-screen-microphone-sample.html) (draft pictures, Arabic, light and dark)
@@ -47,7 +47,7 @@ Read on 2026-12-24 in the apps' own public code, not tried on a phone.
   the person is already in it, so opening the microphone waits for the unlock.
 - *Proposal:* no "Leave" button. A touch by mistake would take the person out of the session.
 
-## 4. What the notification says (*proposal*)
+## 4. What the notification says (approved)
 
 It never shows the circle, a name, a surah or a grade. It makes no sound.
 
@@ -78,7 +78,7 @@ The table above is the Arabic; the English texts are written in the Spec-Kit pla
 **Sound for the turn.** The app already sends a separate push for "you are next" and for "your turn", the second only when recitation starts.
 Being chosen has no push, and quiet hours (10pm to 7am by default, in the time zone saved in the profile, UTC until it is set) stop both; a stopped push is not sent later. The person still hears the teacher call them, so no new sound is proposed.
 
-## 5. After the unlock (*proposal*)
+## 5. After the unlock (approved)
 
 1. The app opens on the session page. A small dialog over the session, such as a half-written note or grade, stays, and the result shows above it. A full page of the app over the session is closed.
    If that page holds typed text, it asks first; if the person stays on it, the press is dropped. The Spec-Kit plan lists the pages that can cover the session.

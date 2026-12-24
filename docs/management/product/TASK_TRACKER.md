@@ -17,12 +17,12 @@ Rules:
 | Done on main, not ticked | 0 | The code is on `main`; only the tick is missing |
 | In progress | 1 | A session or branch is building it now |
 | Queued | 0 | Given to a session that starts it after its current PR |
-| Deferred | 2 | Left for later by a recorded decision |
-| Blocked | 10 | Needs a device, a release step or Karim |
-| Unowned | 2 | Nobody is on it |
-| **Total** | **15** | |
+| Deferred | 3 | Left for later by a recorded decision |
+| Blocked | 14 | Needs a device, a release step or Karim |
+| Unowned | 6 | Nobody is on it |
+| **Total** | **24** | |
 
-**Unowned:** F-001 T090. PR 73 ticked T089, its last dependency, and Karim's deletion review is already recorded; what is left is recording fresh F-001 gate results and ticking it, which could ride with T136. F-001 T165, a clear sign-in error, came from the password reset review.
+**Unowned:** F-001 T170–T173 (full terms and privacy policy, plan ready). F-001 T090. PR 73 ticked T089, its last dependency, and Karim's deletion review is already recorded; what is left is recording fresh F-001 gate results and ticking it, which could ride with T136. F-001 T165, a clear sign-in error, came from the password reset review.
 
 **In progress now:** F-001 T163.
 
@@ -44,9 +44,18 @@ Rules:
 | T140 | Wire owner and staff closure | Blocked: T137, F-008 in target env, Karim's approval | none | Karim's explicit approval |
 | T153 | Web deletion page | Deferred: `web/account-deletion/README.md`, before store submission | none | Picked up with T154 before store submission |
 | T154 | Email after erasure | Deferred with T153; needs an ADR | none | Same as T153 |
-| T155 | Privacy policy | Blocked: Karim's legal review and the app email | none (draft notes on main) | Karim gives the contact and reviews |
+| T155 | Privacy policy | Blocked: Karim's legal review and the app email | none (drafts in `docs/management/legal/`) | Karim gives the contact and reviews |
 | T163 | Try the password reset on a phone, also with an account waiting for deletion | In progress: phone try and a real email | Password reset session | The Firebase settings checked, then the try recorded |
 | T165 | One sign-in error in Arabic and English instead of Firebase's message | Unowned | none | A small mobile PR |
+| T170 | Full terms and policy readable in the app | Unowned: plan ready | none | The agreement PR |
+| T171 | New agreement screen with the data tick | Unowned: after T170 | none | The agreement PR |
+| T172 | "Update the app" message | Unowned: after T171 | none | The agreement PR |
+| T173 | "Terms and privacy" page in the profile | Unowned: after T170 | none | The agreement PR |
+| T174 | Microphone notice before first use | Blocked: the lock-screen branch | none | Its own PR after that branch merges |
+| T175 | Staff procedures behind the promises | Blocked: staff account block, lawyer | none | DEPLOYMENT.md 7.7 written |
+| T176 | Fill placeholders and publish | Blocked: lawyer, app email, server | none | Both texts published |
+| T177 | Independent review of T170–T174 | Blocked: T170–T174 | none | Review recorded |
+| T178 | Guardian's consent for 13 to 17 | Deferred: closed trial is 18 and over | none | Lawyer's answer, then Karim |
 
 Merged: PR 47 ticked T080; PR 45 ticked T143; PR 51 (`cc92a3e`) ticked T147, T150–T152 and T156–T160; PR 74 (`2ffa3b7`) ticked T148 and T149; PR 73 (`5eea411`) ticked T089.
 

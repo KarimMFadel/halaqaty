@@ -67,6 +67,17 @@ Derived from OQ-079, the approved scope and Firebase's documented behaviour, wit
 - An account that is deactivated or waiting for erasure resets its password like any other. Signing in then follows US5 and US6.
 - Still open for Karim: whether other devices must be signed out at once. A reset ends their Firebase sign-in, so API requests stop within one hour. A live connection that stays open, push notifications and an audio room already joined can go on longer. See "Limits" under FR-062.
 
+### Session 2026-12-24 — full terms and privacy policy
+
+Karim approved the sample and four rules (OQ-078, Amendment Log 2026-12-24):
+
+- Q: How much does the agreement screen show? → A: A short summary in six points, with the full terms and the privacy policy one tap away.
+- Q: Is agreeing to the terms enough for personal data? → A: No. A separate tick, never ticked in advance, is required to continue.
+- Q: Does the app collect a guardian's consent? → A: Not now. The terms ask for it. The closed trial is 18 and over, and people of 13 to 17 join only after a lawyer says how consent is taken (T178).
+- Q: May people record a session? → A: Only with the permission of everyone whose voice is heard. Halaqaty does not record, and does not block other apps from recording.
+
+Journey steps affected: T-02 and the student's sign-up (agreement), the first microphone use in a live room, and the profile page.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Secure Account Access (Priority: P1)
@@ -344,6 +355,18 @@ FR-014 to FR-021 are rewritten here. The 2026-09-26 versions describe the runnin
 3. Recheck the session inside the query that registers a push token, so a request already on its way cannot add one after its session was revoked.
 
 It takes effect only when the person signs in again, and it does not remove anyone from an audio room.
+
+**Full terms, privacy policy and consent (OQ-078, 2026-12-24)**
+
+- **FR-070**: The app MUST show the full terms of use and the privacy policy in Arabic and English, without a connection, before sign-up, on the agreement screen and from the profile.
+- **FR-071**: The agreement screen MUST show the approved summary, a link to each text, and a separate tick for the use of personal data that starts empty. Without the tick, the agree button MUST explain what is missing and MUST NOT send anything.
+- **FR-072**: Accounts that agreed to an earlier version MUST be asked again, once. Sign out and account closure MUST stay available.
+- **FR-073**: The registration screen MUST say that the email is used to create the account, and link to both texts, before the account is created.
+- **FR-074**: When the server does not know the app's terms version, the app MUST ask the person to update the app, and MUST NOT describe it as a failed save.
+- **FR-075**: The profile MUST have a "Terms and privacy" page with both texts, the date of the agreed version, and a way to open the phone's permission settings.
+- **FR-076**: Before the first time a person opens the microphone in a live room, the app MUST say who hears them, that it keeps working while the phone is locked or another app is open, and that the session is not recorded. The phone's own permission request MUST come only after they agree. "Not now" MUST leave them listening.
+- **FR-077**: The terms and the policy MUST NOT be published, and no release build MUST be made, while a text holds an unfilled placeholder.
+- **FR-078**: Every promise in the texts about staff (closing an account, objections within 30 days, data and guardian requests, abuse evidence) MUST have a written staff procedure before publication, or be removed from the text.
 
 ### Key Entities *(include if feature involves data)*
 

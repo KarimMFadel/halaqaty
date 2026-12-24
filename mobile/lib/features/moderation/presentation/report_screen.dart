@@ -65,7 +65,7 @@ class ReportScreen extends ConsumerWidget {
   }
 
   /// The failure stands where the person looks: at the buttons while the
-  /// report can be decided, at the top once they are gone.
+  /// report offers any, at the top once they are gone.
   List<Widget> _parts(
       StaffReport report, ModerationFailure? failure, ProgressLabels labels) {
     final message = failure == null
@@ -74,14 +74,14 @@ class ReportScreen extends ConsumerWidget {
             key: const Key('reportFailure'),
             text: ModerationLabels(labels.rtl).failure(failure),
           );
-    final isOpen = report.outcome == null;
+    final hasButtons = report.outcome == null || report.canRemoveMessage;
     return [
-      if (message != null && !isOpen) message,
+      if (message != null && !hasButtons) message,
       _ReportFacts(report: report, labels: labels),
       if (report.target == ReportTarget.message)
         ReportedMessageCard(report: report, labels: labels),
       PersonRecordCard(report: report, labels: labels),
-      if (isOpen) ...[
+      if (hasButtons) ...[
         if (message != null) message,
         _DecisionButtons(report: report, labels: labels),
       ],
@@ -171,11 +171,12 @@ class _DecisionButtons extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final isSending =
         ref.watch(reportDecisionProvider(report.id).select((s) => s.isSending));
+    final isOpen = report.outcome == null;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: moderationSpacing,
       children: [
-        if (report.canWarn)
+        if (isOpen && report.canWarn)
           FilledButton(
             key: const Key('reportConfirmBreach'),
             onPressed: isSending ? null : () => _openBreach(context, ref),
@@ -184,14 +185,14 @@ class _DecisionButtons extends ConsumerWidget {
               textAlign: TextAlign.center,
             ),
           )
-        else
+        else if (isOpen)
           Text(
             labels.text(
                 'لا يمكن تحذير هذا الشخص أو إغلاق حسابه، لأنه من مسؤولي التطبيق أو لأن حسابه مغلق بالفعل.',
                 'This person cannot be warned or closed, because they are app staff or the account is already closed.'),
             key: const Key('reportCannotWarn'),
           ),
-        if (!report.canWarn && report.canRemoveMessage)
+        if (report.canRemoveMessage && (!isOpen || !report.canWarn))
           OutlinedButton(
             key: const Key('reportRemoveMessage'),
             style: OutlinedButton.styleFrom(
@@ -200,14 +201,15 @@ class _DecisionButtons extends ConsumerWidget {
             child: Text(labels.text('حذف الرسالة', 'Remove the message'),
                 textAlign: TextAlign.center),
           ),
-        OutlinedButton(
-          key: const Key('reportDismiss'),
-          onPressed: isSending ? null : () => _dismiss(context, ref),
-          child: isSending
-              ? const ClosureProgress()
-              : Text(labels.text('لا توجد مخالفة', 'No breach'),
-                  textAlign: TextAlign.center),
-        ),
+        if (isOpen)
+          OutlinedButton(
+            key: const Key('reportDismiss'),
+            onPressed: isSending ? null : () => _dismiss(context, ref),
+            child: isSending
+                ? const ClosureProgress()
+                : Text(labels.text('لا توجد مخالفة', 'No breach'),
+                    textAlign: TextAlign.center),
+          ),
       ],
     );
   }

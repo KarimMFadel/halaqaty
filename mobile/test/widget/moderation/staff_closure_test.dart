@@ -80,7 +80,7 @@ void main() {
     await tapInView(tester, _delete);
     for (final fact in [
       'You cannot cancel this request while the account is closed.',
-      'We keep an encoded fingerprint of your email for one year, so that it cannot be used for a new account.',
+      'We keep an encoded fingerprint of your email for one year after the erasure, so that it cannot be used for a new account.',
     ]) {
       expect(find.text(fact), findsOneWidget);
     }

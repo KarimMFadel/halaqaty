@@ -38,7 +38,7 @@ Merged into `docs/contracts/openapi.yaml`, which is the source of truth. All dat
 {"decision":"dismiss|warn|close|remove","reason":"spam|harassment|inappropriate|impersonation|sexual_content|threats|child_safety|other","explanation":"10–500 characters","remove_message":false}
 ```
 
-`dismiss` and `remove` send only `decision`. `remove` deletes the reported message and decides nothing about the person, so it also works when the account is already closed; a report about a person gets `422`. A closure with `remove_message` deletes the messages of every open report about the person. Errors: `404`; `409 ERR_REPORT_REVIEWED`; `409 ERR_CLOSURE_NEEDS_WARNING` (not serious and no repeat after a counting warning); `409 ERR_STAFF_ACCOUNT` (the person is app staff); `409 ERR_ACCOUNT_CLOSED_BY_STAFF` (already closed); `422`.
+`dismiss` and `remove` send only `decision`. `remove` deletes the reported message and decides nothing about the person, so it also works when the account is already closed. On a reviewed report it keeps the outcome; a report about a person gets `422`. A closure with `remove_message` deletes the messages of every open report about the person. Errors: `404`; `409 ERR_REPORT_REVIEWED`; `409 ERR_CLOSURE_NEEDS_WARNING` (not serious and no repeat after a counting warning); `409 ERR_STAFF_ACCOUNT` (the person is app staff); `409 ERR_ACCOUNT_CLOSED_BY_STAFF` (already closed); `422`.
 
 ### `POST /staff/account-actions/{actionId}/reversal` → `204`
 

@@ -50,6 +50,9 @@ class BreachScreen extends ConsumerWidget {
                             controller.setRemovesMessage(removes ?? false),
                     title: Text(labels.text('حذف الرسالة من المحادثة أيضًا',
                         'Also remove the message from the chat')),
+                    subtitle: Text(labels.text(
+                        'عند إغلاق الحساب تُحذف الرسائل في كل البلاغات المفتوحة عن هذا الشخص.',
+                        'Closing the account removes the messages in all open reports about this person.')),
                   ),
                 if (form.isIncomplete)
                   ClosureMessage(

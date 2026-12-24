@@ -68,8 +68,8 @@ class _ReversalDialogState extends ConsumerState<_ReversalDialog> {
           Text(effect),
           if (widget.action.kind == AccountActionKind.closure) ...[
             Text(rtl
-                ? 'تعود حلقاته إلى العمل فقط إذا لم يكن قد طلب حذف حسابه أو أوقفه مؤقتًا.'
-                : 'Their circles open again only if they had not asked for deletion or paused the account.'),
+                ? 'تعود الحلقات التي ما زال يملكها إلى العمل فقط إذا لم يكن قد طلب حذف حسابه أو أوقفه مؤقتًا.'
+                : 'The circles they still own open again only if they had not asked for deletion or paused the account.'),
             Text(rtl
                 ? 'إذا طلب الشخص حذف بياناته، فسيبقى موعد المحو كما هو، وعليه أن يستعيد حسابه بنفسه قبل هذا الموعد.'
                 : 'If the person asked for deletion, the erasure date stays, and they must restore the account themselves before it.'),

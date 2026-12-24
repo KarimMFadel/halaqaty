@@ -81,7 +81,11 @@ class FakeModerationServer {
       case ['staff', 'reports', final id, 'decision']:
         final report = _report(id);
         if (report == null) return _missing;
-        report['outcome'] = switch (data!['decision']) {
+        if (data!['decision'] == 'remove') {
+          report['message'] = {...report['message'] as Json, 'deleted': true};
+          if (report['outcome'] != null) return {...report};
+        }
+        report['outcome'] = switch (data['decision']) {
           'dismiss' => 'dismissed',
           'warn' => 'warned',
           'remove' => 'removed',

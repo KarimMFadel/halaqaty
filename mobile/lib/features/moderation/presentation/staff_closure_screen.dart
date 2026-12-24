@@ -173,8 +173,8 @@ class _DataDeletion extends ConsumerWidget {
             ? 'لا يمكنك إلغاء هذا الطلب ما دام الحساب مغلقًا.'
             : 'You cannot cancel this request while the account is closed.',
         isRtl
-            ? 'نحتفظ ببصمة مشفرة من بريدك الإلكتروني لمدة سنة، حتى لا يُستخدم في حساب جديد.'
-            : 'We keep an encoded fingerprint of your email for one year, so that it cannot be used for a new account.',
+            ? 'نحتفظ ببصمة مشفرة من بريدك الإلكتروني لمدة سنة بعد المحو، حتى لا يُستخدم في حساب جديد.'
+            : 'We keep an encoded fingerprint of your email for one year after the erasure, so that it cannot be used for a new account.',
       ],
       confirmLabel: isRtl ? 'حذف بياناتي' : 'Delete my data',
       cancelLabel: ModerationLabels(isRtl).cancel,

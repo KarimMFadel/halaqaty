@@ -2853,7 +2853,8 @@ paths:
         child_safety the first time, and for another reason only when the
         reported event came after a warning that counted then. remove deletes the
         reported message and decides nothing about the person, who may already
-        be closed; it needs a report about a message. Closing signs the
+        be closed; it needs a report about a message, also works on a
+        reviewed report, and then keeps its outcome. Closing signs the
         person out everywhere, archives the circles they own, and marks the
         other open reports about them reviewed.
       requestBody:

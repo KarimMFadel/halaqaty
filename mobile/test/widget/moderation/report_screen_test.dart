@@ -332,6 +332,23 @@ void main() {
       expect(remove, findsNothing);
     });
 
+    testWidgets('a decided report can still lose its message', (tester) async {
+      final server = FakeModerationServer(reports: [
+        reportJson('r1')
+          ..['outcome'] = 'closed'
+          ..['reviewed_at'] = '2026-12-25T10:00:00Z'
+      ]);
+      await pumpModeration(tester, server, _path);
+      expect(_confirmBreach, findsNothing);
+      expect(_dismiss, findsNothing);
+      expect(find.byKey(const Key('reportCannotWarn')), findsNothing);
+      final remove = find.byKey(const Key('reportRemoveMessage'));
+      await tapInView(tester, remove);
+      await tapInView(tester, _confirm);
+      expect(server.callsWith('POST').single.data, {'decision': 'remove'});
+      expect(remove, findsNothing);
+    });
+
     testWidgets('a report decided by someone else is loaded again',
         (tester) async {
       final server = FakeModerationServer(reports: [reportJson('r1')]);

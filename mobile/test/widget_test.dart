@@ -2583,6 +2583,14 @@ void main() {
       expect(find.byKey(const Key('termsCloseAccount')), findsOneWidget);
       expect(find.byKey(const Key('termsSignOutButton')), findsOneWidget);
 
+      // Losing the connection on a retry does not bring the old text back.
+      auth.acceptTermsResult = TermsAcceptance.failed;
+      await tester.tap(find.text('حاول مرة أخرى'));
+      await tester.pumpAndSettle();
+      expect(find.text('حدّث التطبيق للمتابعة'), findsOneWidget);
+      expect(find.text('تعذر حفظ موافقتك، حاول مرة أخرى'), findsNothing);
+      expect(find.textContaining('تعذر الاتصال'), findsOneWidget);
+
       auth.acceptTermsResult = TermsAcceptance.accepted;
       await tester.tap(find.text('حاول مرة أخرى'));
       await tester.pumpAndSettle();

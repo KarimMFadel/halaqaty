@@ -1,4 +1,7 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -8,9 +11,17 @@ import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 import 'package:halaqaty_mobile/features/auth/data/auth_api_client.dart';
 import 'package:halaqaty_mobile/features/auth/presentation/legal_hub_screen.dart';
 import 'package:halaqaty_mobile/features/auth/presentation/legal_text_screen.dart';
+import 'package:halaqaty_mobile/features/auth/presentation/terms_of_use_screen.dart';
 import 'package:halaqaty_mobile/features/sessions/application/microphone_permission.dart';
 
 import '../../helpers/stub_auth_notifier.dart';
+
+class _OutdatedAuth extends StubAuthNotifier {
+  _OutdatedAuth({super.initialState});
+
+  @override
+  Future<TermsAcceptance> acceptTerms() async => TermsAcceptance.outdatedApp;
+}
 
 class _Permission extends MicrophonePermission {
   _Permission({this.fails = false});
@@ -44,7 +55,7 @@ Future<void> _pump(
   addTearDown(router.dispose);
   await tester.pumpWidget(ProviderScope(
     overrides: [
-      authControllerProvider.overrideWith((_) => StubAuthNotifier(
+      authControllerProvider.overrideWith((_) => _OutdatedAuth(
             initialState: AuthState(
               status: AuthStatus.authenticated,
               sessionId: 's',
@@ -127,6 +138,58 @@ void main() {
       });
     }
   }
+
+  for (final rtl in [true, false]) {
+    for (final brightness in Brightness.values) {
+      testWidgets(
+          'agreement, update and profile pages fit 320 dp at 200% text '
+          '(${rtl ? 'ar' : 'en'}, ${brightness.name})', (tester) async {
+        Future<void> pump(Widget home) => _pump(tester, home,
+            rtl: rtl,
+            brightness: brightness,
+            size: const Size(320, 640),
+            textScale: 2);
+        Future<void> tap(String key) async {
+          await tester.ensureVisible(find.byKey(Key(key)));
+          await tester.pump();
+          // Large text makes the consent taller than the screen, so its
+          // centre can be out of view.
+          await tester.tapAt(
+              tester.getTopLeft(find.byKey(Key(key))) + const Offset(24, 24));
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull, reason: key);
+        }
+
+        await pump(const TermsOfUseScreen());
+        await tap('termsAcceptButton');
+        await tap('termsDataConsent');
+        await tap('termsAcceptButton');
+        final heading = find.text(TermsOfUseText(rtl).updateTitle);
+        expect(heading, findsOneWidget);
+        expect(
+          tester
+              .renderObject<RenderParagraph>(
+                  find.descendant(of: heading, matching: find.byType(RichText)))
+              .didExceedMaxLines,
+          isFalse,
+        );
+        await tester.ensureVisible(find.byKey(const Key('termsCloseAccount')));
+
+        await tester.pumpWidget(const SizedBox());
+        await pump(const LegalHubScreen());
+        expect(tester.takeException(), isNull);
+      });
+    }
+  }
+
+  // The server refuses any version but its own, so a change on one side alone
+  // would tell everyone to update (ADR-043).
+  test('the app and the server name the same terms version', () {
+    final server =
+        File('../backend/internal/profile/terms.go').readAsStringSync();
+    expect(
+        server, contains('const CurrentTermsVersion = "$currentTermsVersion"'));
+  });
 
   testWidgets('a line of the contents jumps to its section', (tester) async {
     await _pump(tester, const LegalTextScreen(text: LegalText.terms),

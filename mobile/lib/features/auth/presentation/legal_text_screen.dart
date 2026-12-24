@@ -1,5 +1,6 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:go_router/go_router.dart';
 
 /// Routes under this prefix open in every sign-in state, so a person can read
@@ -130,6 +131,9 @@ class _LegalTextScreenState extends State<LegalTextScreen> {
     final target = _headingKeys[index]?.currentContext;
     if (target == null || !target.mounted) return;
     await Scrollable.ensureVisible(target);
+    if (!target.mounted) return;
+    // The line the screen reader was on is gone; it goes on from the section.
+    target.findRenderObject()?.sendSemanticsEvent(const FocusSemanticEvent());
   }
 
   @override
@@ -196,9 +200,9 @@ class _LegalTextScreenState extends State<LegalTextScreen> {
     switch (block.kind) {
       case _BlockKind.heading:
         return Padding(
-          key: _headingKeys.putIfAbsent(index, GlobalKey.new),
           padding: const EdgeInsets.only(top: 28, bottom: 8),
           child: Semantics(
+            key: _headingKeys.putIfAbsent(index, GlobalKey.new),
             header: true,
             child: Text(block.text, style: theme.textTheme.titleLarge),
           ),
@@ -208,11 +212,10 @@ class _LegalTextScreenState extends State<LegalTextScreen> {
           margin: const EdgeInsets.only(bottom: 12),
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
           decoration: BoxDecoration(
-            color: theme.colorScheme.primaryContainer,
+            color: theme.colorScheme.primary.withValues(alpha: 0.12),
             borderRadius: BorderRadius.circular(8),
           ),
-          child: _rich(context, block.text,
-              body.copyWith(color: theme.colorScheme.onPrimaryContainer)),
+          child: _rich(context, block.text, body),
         );
       case _BlockKind.bullet:
         return Padding(

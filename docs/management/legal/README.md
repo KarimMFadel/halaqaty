@@ -30,7 +30,7 @@ These must be solved, or the sentence removed, before publishing.
 
 | Text | Gap |
 |---|---|
-| Staff close the account of a person who breaks the rules (terms 2, 5, 10). The short terms in the app already say this | No documented staff tool closes an account, and a closed account opens again when its owner signs in (`POST /auth/reactivation`). Staff need a block that the person cannot undo |
+| Staff close the account of a person who breaks the rules (terms 2, 5, 10), also in the summary on the agreement screen | No documented staff tool closes an account, and a closed account opens again when its owner signs in (`POST /auth/reactivation`). Staff need a block that the person cannot undo |
 | Objecting to a decision within 30 days (terms 10) | Approved by Karim 2026-12-24; needs the contact email and someone to answer (T175) |
 | Everyone can deactivate or delete their account in the app (terms 13, privacy 9) | The server still refuses circle owners, teachers and supervisors until T140 is approved and turned on |
 | Web deletion page (privacy 9) | T153, deferred |
@@ -59,6 +59,7 @@ These must be solved, or the sentence removed, before publishing.
 5. Is a data protection officer needed?
 6. Which law and courts should apply to users outside Egypt, and is the liability section valid?
 7. How long must abuse evidence be kept, and who must it be reported to?
+8. The app sends the identifier for notifications right after sign-up, before the agreement screen. Must it wait for the consent?
 
 ## Before the texts are published
 

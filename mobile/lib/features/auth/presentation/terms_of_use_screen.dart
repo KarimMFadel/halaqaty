@@ -109,11 +109,15 @@ class TermsOfUseText {
   String get failed => rtl
       ? 'تعذر حفظ موافقتك، حاول مرة أخرى'
       : 'Could not save your agreement. Try again.';
+  String get updateBar => rtl ? 'تحديث' : 'Update';
   String get updateTitle =>
       rtl ? 'حدّث التطبيق للمتابعة' : 'Update the app to continue';
   String get updateBody => rtl
       ? 'تغيرت الشروط، وهذه النسخة من التطبيق لا تعرض النص الجديد. حدّث التطبيق لتقرأه وتوافق عليه.'
       : 'The terms have changed, and this version of the app cannot show the new text. Update the app to read it and agree.';
+  String get noConnection => rtl
+      ? 'تعذر الاتصال. تأكد من الإنترنت وحاول مرة أخرى.'
+      : 'Could not connect. Check your internet and try again.';
   String get tryAgain => rtl ? 'حاول مرة أخرى' : 'Try again';
 }
 
@@ -140,18 +144,21 @@ class _TermsOfUseScreenState extends ConsumerState<TermsOfUseScreen> {
     }
     setState(() => _saving = true);
     final messenger = ScaffoldMessenger.of(context);
-    final failed = TermsOfUseText(
+    final text = TermsOfUseText(
       Directionality.of(context) == TextDirection.rtl,
-    ).failed;
+    );
     final result =
         await ref.read(authControllerProvider.notifier).acceptTerms();
     if (!mounted) return;
     setState(() {
       _saving = false;
-      _outdatedApp = result == TermsAcceptance.outdatedApp;
+      // A failed retry does not make the app any newer.
+      _outdatedApp = _outdatedApp || result == TermsAcceptance.outdatedApp;
     });
     if (result == TermsAcceptance.failed) {
-      messenger.showSnackBar(SnackBar(content: Text(failed)));
+      messenger.showSnackBar(SnackBar(
+        content: Text(_outdatedApp ? text.noConnection : text.failed),
+      ));
     }
   }
 
@@ -163,7 +170,7 @@ class _TermsOfUseScreenState extends ConsumerState<TermsOfUseScreen> {
     return Scaffold(
       appBar: AppBar(
         automaticallyImplyLeading: false,
-        title: Text(_outdatedApp ? text.updateTitle : text.title),
+        title: Text(_outdatedApp ? text.updateBar : text.title),
       ),
       body: SafeArea(
         child: SingleChildScrollView(
@@ -221,13 +228,19 @@ class _TermsOfUseScreenState extends ConsumerState<TermsOfUseScreen> {
       ),
       const SizedBox(height: 16),
       Semantics(
+        header: true,
         liveRegion: true,
         child: Text(
-          text.updateBody,
-          key: const Key('termsUpdateApp'),
+          text.updateTitle,
           textAlign: TextAlign.center,
-          style: theme.textTheme.bodyLarge,
+          style: theme.textTheme.titleLarge,
         ),
+      ),
+      const SizedBox(height: 12),
+      Text(
+        text.updateBody,
+        textAlign: TextAlign.center,
+        style: theme.textTheme.bodyLarge,
       ),
     ];
   }
@@ -283,6 +296,8 @@ class _TermsOfUseScreenState extends ConsumerState<TermsOfUseScreen> {
         child: CheckboxListTile(
           key: const Key('termsDataConsent'),
           controlAffinity: ListTileControlAffinity.leading,
+          contentPadding: const EdgeInsetsDirectional.fromSTEB(4, 4, 12, 4),
+          horizontalTitleGap: 4,
           isError: _consentMissing,
           value: _dataConsent,
           onChanged: _saving

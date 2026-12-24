@@ -267,7 +267,7 @@ PRs 2 and 3 do not depend on each other. Nothing is published before the release
 
 - The four texts move from `docs/management/legal/` to `mobile/assets/legal/`, the only copy; the README there links to them.
 - A small reader turns headings, "in short" lines, lists, bold and tables into widgets. Tables become stacked rows, as in the sample. No new package.
-- `/legal/terms` and `/legal/privacy` open in every sign-in state, including both gates, and return to the screen they came from with the tick kept.
+- `/legal/terms` and `/legal/privacy` open while signed out and signed in, including both gates, and return to the screen they came from with the tick kept.
 - The agreement screen keeps the keys `termsAcceptButton`, `termsSignOutButton` and `termsCloseAccount`.
 - `AuthController.acceptTerms` reports success, outdated app or failure instead of true or false.
 - The update screen has no store button until a store listing exists (T176).

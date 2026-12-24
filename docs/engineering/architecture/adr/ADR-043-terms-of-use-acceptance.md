@@ -33,6 +33,7 @@ Google Play's user-generated content policy asks apps with chat to have users ac
 3. **Texts.** Four Markdown files in `mobile/assets/legal/` are the only copy (terms and policy, Arabic and English). The app reads them without a connection, before and after sign-in. The public web page is made from the same files.
 4. **Outdated app.** `422 ERR_TERMS_VERSION_UNKNOWN` shows "Update the app to continue", with try again, sign out and account closure. It no longer looks like a failed save. The server is still deployed before the app.
 5. **Withdrawal.** A person withdraws consent by deleting the account or writing to us. There is no switch, because the app cannot work without this data.
+6. **Known gap.** When the app starts and cannot read the account (no connection, or a server error), it opens without the agreement screen and does not read the account again until the next start. This was so before the amendment and keeps people from being locked out offline.
 
 **To confirm with a lawyer:** whether a tick recorded this way is valid written consent for sensitive data in Egypt. If a separate record is needed, two columns on `users` (version and time of the data consent) are added then, by a new ADR amendment.
 

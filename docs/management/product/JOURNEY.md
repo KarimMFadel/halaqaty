@@ -70,7 +70,7 @@ Cross-Cutting: Offline Behavior
 **Actor:** New user (teacher or student)  
 **Entry:** "Get Started" → "Create Account"
 
-1. Fills: full name, email, password (8+ chars, 1 uppercase, 1 digit), and date of birth (OQ-069; approved 2026-12-22; checked to the day, only the year is kept). In the app today, registration takes the display name, email, password and language; full name, country and date of birth are asked right after sign-up, before anything else, on the profile completion screen, whose first save completes sign-up (F-001 T150, ADR-040). Before that form the person accepts short terms of use (no abuse, no inappropriate content; Arabic and English); accounts made before the terms are asked once (OQ-078, ADR-043). Until it is saved the app opens nothing else (only closing the account and signing out stay available) and the server refuses creating, joining or accepting a place in any circle.
+1. Fills: full name, email, password (8+ chars, 1 uppercase, 1 digit), and date of birth (OQ-069; approved 2026-12-22; checked to the day, only the year is kept). In the app today, registration takes the display name, email, password and language; full name, country (chosen by name from a searchable list) and date of birth (day, month and year lists) are asked right after sign-up, before anything else, on the profile completion screen, whose first save completes sign-up (F-001 T150, ADR-040). Before that form the person accepts short terms of use (no abuse, no inappropriate content; Arabic and English); accounts made before the terms are asked once (OQ-078, ADR-043). Until it is saved the app opens nothing else (only closing the account and signing out stay available) and the server refuses creating, joining or accepting a place in any circle.
 2. Taps **"Create Account"**.
 3. **System:** Creates Firebase account → calls `POST /api/v1/auth/register` with the verified Firebase token and display name → creates the user without a role.
 4. Navigate to T-03 (Email Verification). In the app today, the next screen is the profile completion screen; saving it opens Home.
@@ -234,11 +234,11 @@ Cross-Cutting: Offline Behavior
 3. Participant enters the same full-screen circle room (F-020). The bottom bar holds the microphone, raise hand, chat, and people.
 4. The student's microphone is **off** on entry. They can turn it on or off at any time; the queue does not control audio (ADR-020). A teacher or supervisor can mute any participant or everyone, but can never open someone else's microphone.
 
-**Request to speak:** A teacher or supervisor can ask a participant to speak. Only that person sees the prompt, and only they can open their microphone. The queue does not change.
+**Request to speak:** A teacher or supervisor can ask a participant to speak. Only that person sees the prompt, and only they can open their microphone. The queue does not change. On a locked Android phone the notification says it too, naming only the role.
 
 **Leaving:** Leave and Back ask everyone once. Back first closes an open menu, then chat or people. The last teacher or supervisor present gets the end-or-leave question of T-17 instead (F-020).
 
-**Phone locked or another app open:** The microphone stays as it was and listening goes on. On Android a lasting notification says whether the microphone is open and can turn it off. A phone call closes the microphone (F-020 FR-017a).
+**Phone locked or another app open:** The microphone stays as it was and listening goes on. On Android a silent notification says whether the microphone is open and, for a student, when they are next, chosen or reciting. Touching it opens the session page after the phone's unlock; its button also opens or closes the microphone there. A phone call closes the microphone (F-020 FR-017a).
 
 **Connection:** A dropped connection reconnects by itself after 1, 2, and 4 seconds, then offers Try again (OQ-052). Meanwhile the microphone stays as it was and can be closed, but cannot be opened, and queue actions are unavailable.
 

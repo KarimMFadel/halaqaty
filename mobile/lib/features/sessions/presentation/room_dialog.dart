@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:halaqaty_mobile/features/sessions/application/session_room_controller.dart';
+import 'package:halaqaty_mobile/features/sessions/application/student_turn.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/microphone_control.dart';
-import 'package:halaqaty_mobile/features/sessions/presentation/room/student_turn.dart';
 
 /// This person's microphone button in one session, while its audio is live.
 class SessionRoomMicrophone extends ConsumerWidget {
@@ -62,6 +62,11 @@ class RoomDialog extends StatelessWidget {
     required this.slivers,
     required this.actions,
   });
+
+  /// The name its route is shown with, so that the room knows that the
+  /// microphone button is still on screen.
+  static const routeName = 'roomDialog';
+  static const routeSettings = RouteSettings(name: routeName);
 
   final String sessionId;
   final String title;

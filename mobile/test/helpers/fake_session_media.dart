@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:halaqaty_mobile/core/audio/audio_interruptions.dart';
 import 'package:halaqaty_mobile/core/audio/live_room_service.dart';
 import 'package:halaqaty_mobile/features/sessions/application/media_session.dart';
 import 'package:halaqaty_mobile/features/sessions/application/microphone_permission.dart';
@@ -41,6 +42,9 @@ class FakeMicrophoneMedia implements MediaSession {
   /// Holds the next connect open when set.
   Completer<void>? connectGate;
 
+  /// Fails every connect when set.
+  Object? connectError;
+
   /// Holds disconnects open when set.
   Completer<void>? disconnectGate;
 
@@ -53,6 +57,7 @@ class FakeMicrophoneMedia implements MediaSession {
     credentials.add(connection.credential);
     microphoneEnabled.value = false;
     await connectGate?.future;
+    if (connectError case final error?) throw error;
     isConnected = true;
     connected.value = true;
   }
@@ -79,33 +84,51 @@ class FakeMicrophoneMedia implements MediaSession {
 /// A phone whose lasting notification can be watched, and which can refuse
 /// to keep the microphone.
 class FakeLiveRoomService implements LiveRoomService {
-  final _mutes = StreamController<void>.broadcast();
+  final _presses = StreamController<LiveRoomPress>.broadcast();
   bool keepsMicrophone = true;
 
-  /// What the notification says about the microphone; null when there is none.
-  bool? shownMicrophoneOpen;
+  /// What the notification says; null when there is none.
+  LiveRoomNotice? shown;
+
+  /// What it says about the microphone; null when there is none.
+  bool? get shownMicrophoneOpen => shown?.microphoneOpen;
   int stops = 0;
 
   /// Every time the notification said the microphone is open.
   final claims = <bool>[];
 
-  void tapMute() => _mutes.add(null);
+  /// How often the phone was asked for the session or the microphone.
+  int shows = 0;
+
+  /// Every change of words alone, in order.
+  final updates = <LiveRoomNotice>[];
+
+  /// Presses the notification, as it arrives after the unlock.
+  void press(LiveRoomCommand command, {required String sessionId}) =>
+      _presses.add((command: command, sessionId: sessionId));
 
   @override
-  Future<bool> show({required bool microphoneOpen}) async {
-    shownMicrophoneOpen = microphoneOpen;
-    if (microphoneOpen) claims.add(true);
+  Future<bool> show(LiveRoomNotice notice) async {
+    shows++;
+    shown = notice;
+    if (notice.microphoneOpen) claims.add(true);
     return keepsMicrophone;
+  }
+
+  @override
+  Future<void> update(LiveRoomNotice notice) async {
+    shown = notice;
+    updates.add(notice);
   }
 
   @override
   Future<void> stop() async {
     stops++;
-    shownMicrophoneOpen = null;
+    shown = null;
   }
 
   @override
-  Stream<void> get muteRequests => _mutes.stream;
+  Stream<LiveRoomPress> get presses => _presses.stream;
 }
 
 class FakeMicrophonePermission implements MicrophonePermission {
@@ -125,4 +148,25 @@ class FakeMicrophonePermission implements MicrophonePermission {
 
   @override
   Future<void> openSettings() async => settingsOpened++;
+}
+
+class FakeAudioInterruptions implements AudioInterruptions {
+  final _events = StreamController<void>.broadcast();
+  int reclaims = 0;
+
+  /// Whether a call or another app holds the audio.
+  bool isHeld = false;
+
+  bool get listening => _events.hasListener;
+
+  void take() => _events.add(null);
+
+  @override
+  Stream<void> get taken => _events.stream;
+
+  @override
+  Future<void> reclaim() async => reclaims++;
+
+  @override
+  Future<bool> isTaken() async => isHeld;
 }

@@ -114,7 +114,7 @@ func (s *Service) Register(ctx context.Context, in RegisterInput) (RegisterResul
 // SessionRepository.StartSession for the refusals.
 func (s *Service) SignIn(ctx context.Context, principal AuthPrincipal, deviceName *string, cancelDeletion bool) (BackendSessionResponse, error) {
 	response, err := s.startSession(ctx, SignIn{
-		FirebaseUID: principal.FirebaseUID, AuthTime: principal.AuthTime, TokensValidAfter: principal.TokensValidAfter,
+		FirebaseUID: principal.FirebaseUID, Email: principal.Email, AuthTime: principal.AuthTime, TokensValidAfter: principal.TokensValidAfter,
 		Session: s.newSession(deviceName), CancelDeletion: cancelDeletion,
 	})
 	if err != nil {

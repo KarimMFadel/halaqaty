@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -16,6 +17,7 @@ import (
 	"github.com/KarimMFadel/halaqaty/backend/internal/auth"
 	"github.com/KarimMFadel/halaqaty/backend/internal/middleware"
 	"github.com/KarimMFadel/halaqaty/backend/internal/platform/httpconst"
+	"github.com/KarimMFadel/halaqaty/backend/internal/platform/logging"
 )
 
 // returnStore answers sign-ins for one closed or open account.
@@ -53,9 +55,14 @@ func (revocationFails) VerifyAndCheckRevoked(context.Context, string) (*auth.Dec
 
 func sendReturn(t *testing.T, store *returnStore, verifier auth.TokenVerifier, path, body string) *httptest.ResponseRecorder {
 	t.Helper()
+	return sendTo(t, auth.NewHandler(auth.NewService(store, nil, time.Hour)), verifier, path, body)
+}
+
+func sendTo(t *testing.T, handler *auth.Handler, verifier auth.TokenVerifier, path, body string) *httptest.ResponseRecorder {
+	t.Helper()
 	router := api.NewRouter(api.MiddlewareSet{
 		Auth:        middleware.NewAuthMiddleware(verifier, auth.NewSessionService(time.Hour), &stubSessionRepo{}),
-		AuthHandler: auth.NewHandler(auth.NewService(store, nil, time.Hour)),
+		AuthHandler: handler,
 	})
 	req := httptest.NewRequest(http.MethodPost, "/api/v1"+path, strings.NewReader(body))
 	req.Header.Set(httpconst.HeaderContentType, httpconst.ContentTypeApplicationJSON)
@@ -119,6 +126,74 @@ func TestAccountReturnContract_Answers(t *testing.T) {
 				if in.FirebaseUID != testDecodedToken.UID || in.AuthTime.IsZero() || in.CancelDeletion != wantCancel {
 					t.Fatalf("store got %+v, want the token's identity and sign-in time, cancel=%t", in, wantCancel)
 				}
+			}
+		})
+	}
+}
+
+// An account closed by app staff answers why on every way in (F-022, OQ-080).
+func TestAccountReturnContract_ClosedByStaff(t *testing.T) {
+	closedAt := time.Date(2026, 12, 24, 10, 0, 0, 0, time.UTC)
+	full := &auth.ClosedByStaffError{Reason: "threats", Explanation: "Threatened a student", ClosedAt: closedAt, EraseAfter: &closureEraseAfter}
+	for path, body := range map[string]string{"/auth/sessions": `{}`, "/auth/reactivation": `{"confirm":true}`, "/auth/register": `{"display_name":"Maryam"}`} {
+		rec := sendReturn(t, &returnStore{err: full}, signInAge(time.Minute), path, body)
+		expectClosureError(t, rec, 403, "ERR_ACCOUNT_CLOSED_BY_STAFF")
+		var got struct {
+			Reason      string    `json:"reason"`
+			Explanation string    `json:"explanation"`
+			ClosedAt    time.Time `json:"closed_at"`
+			EraseAfter  time.Time `json:"erase_after"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil || got.Reason != full.Reason || got.Explanation != full.Explanation ||
+			!got.ClosedAt.Equal(closedAt) || !got.EraseAfter.Equal(closureEraseAfter) {
+			t.Fatalf("%s: %s", path, rec.Body)
+		}
+	}
+	// An email known only by its fingerprint gets no details.
+	rec := sendReturn(t, &returnStore{err: &auth.ClosedByStaffError{}}, signInAge(time.Minute), "/auth/sessions", `{}`)
+	expectClosureError(t, rec, 403, "ERR_ACCOUNT_CLOSED_BY_STAFF")
+	if strings.Contains(rec.Body.String(), "closed_at") || strings.Contains(rec.Body.String(), "reason") {
+		t.Fatalf("details without an account: %s", rec.Body)
+	}
+}
+
+type closedErasure struct {
+	err   error
+	calls int
+}
+
+func (s *closedErasure) RequestErasureWhileClosed(context.Context, string) (string, time.Time, error) {
+	s.calls++
+	return testLocalUserID, closureEraseAfter, s.err
+}
+
+func TestClosedAccountDeletionContract(t *testing.T) {
+	for _, tc := range []struct {
+		name, body string
+		verifier   auth.TokenVerifier
+		storeErr   error
+		status     int
+		calls      int
+	}{
+		{"accepted", `{"confirm":true}`, signInAge(time.Minute), nil, 202, 1},
+		{"not confirmed", `{"confirm":false}`, signInAge(time.Minute), nil, 400, 0},
+		{"unknown field", `{"confirm":true,"user_id":"x"}`, signInAge(time.Minute), nil, 400, 0},
+		{"old sign-in", `{"confirm":true}`, signInAge(6 * time.Minute), nil, 401, 0},
+		{"revoked token", `{"confirm":true}`, revocationFails{signInAge(time.Minute)}, nil, 401, 0},
+		{"open account", `{"confirm":true}`, signInAge(time.Minute), auth.ErrNotClosedByStaff, 409, 1},
+		{"unknown account", `{"confirm":true}`, signInAge(time.Minute), auth.ErrAccountDeleted, 401, 1},
+		{"database failure", `{"confirm":true}`, signInAge(time.Minute), errors.New("db-host down"), 503, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			store := &closedErasure{err: tc.storeErr}
+			handler := auth.NewHandler(auth.NewService(&returnStore{}, nil, time.Hour))
+			handler.SetClosedAccountErasure(store, logging.NewAuditLogger(slog.New(slog.DiscardHandler)))
+			rec := sendTo(t, handler, tc.verifier, "/auth/closed-account/deletion", tc.body)
+			if rec.Code != tc.status || store.calls != tc.calls || strings.Contains(rec.Body.String(), "db-host") {
+				t.Fatalf("got %d %s after %d calls", rec.Code, rec.Body, store.calls)
+			}
+			if tc.status == 202 && !strings.Contains(rec.Body.String(), `"status":"pending_deletion"`) {
+				t.Fatalf("body = %s", rec.Body)
 			}
 		})
 	}

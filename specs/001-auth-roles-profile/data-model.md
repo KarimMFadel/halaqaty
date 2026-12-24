@@ -114,6 +114,11 @@ A pending row is **valid** only while all of these hold: `expires_at` is in the 
 | `user_blocks` where the person blocked or was blocked (ADR-042) | Deleted, in both directions |
 | `chat_reports` that name the person as reported (ADR-042) | Deleted. The reported message keeps its own erasure rule |
 | `chat_reports` the person made (ADR-042, amended by OQ-077) | Kept for staff with `reporter_user_id` and `note` cleared |
+| `users.is_staff` (ADR-045) | False |
+| `users.closed_by_staff_at` (ADR-045) | Kept: a time with no other detail, which lets a teacher or supervisor take over the circles |
+| `account_actions` about the person (ADR-045) | Deleted |
+| Decisions the person made as app staff: `account_actions`, `chat_reports.reviewed_by` (ADR-045) | Kept, with the random user ID only |
+| `closed_email_fingerprints` (ADR-045) | Added only when staff had closed the account: a keyed hash of the email with no link to a user, deleted after one year |
 | `user_sessions`, `device_tokens` | Already removed at closure |
 | Notes about the person in `memorization_progress`, `recitation_queue_entries`, and `recitation_grade_changes` | Null, unless `keep_name` |
 | `attendance_corrections.reason` about the person | Null, unless `keep_name` |

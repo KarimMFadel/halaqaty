@@ -43,6 +43,13 @@ class _FakeFirebaseAuth implements FirebaseAuth {
   User? currentUser;
 
   @override
+  Future<UserCredential> createUserWithEmailAndPassword({
+    required String email,
+    required String password,
+  }) =>
+      signInWithEmailAndPassword(email: email, password: password);
+
+  @override
   Future<UserCredential> signInWithEmailAndPassword({
     required String email,
     required String password,
@@ -268,6 +275,27 @@ class _FakeAuthApiClient implements AuthApiClient {
     if (acceptTermsError case final error?) throw error;
   }
 
+  /// When set, [register] and [deleteClosedAccount] throw these errors.
+  DioException? registerAccountError;
+  DioException? deleteClosedAccountError;
+
+  @override
+  Future<BackendSessionResponse> register({
+    required String firebaseIdToken,
+    required RegisterRequest request,
+  }) async {
+    if (registerAccountError case final error?) throw error;
+    return _session();
+  }
+
+  @override
+  Future<DateTime> deleteClosedAccount(
+      {required String firebaseIdToken}) async {
+    log.add('deleteClosedAccount:$firebaseIdToken');
+    if (deleteClosedAccountError case final error?) throw error;
+    return DateTime.utc(2027, 1, 24, 9);
+  }
+
   BackendSessionResponse _session() {
     sessionCounter++;
     return BackendSessionResponse(
@@ -389,7 +417,132 @@ DioException _backendError({int statusCode = 401}) => DioException(
       ),
     );
 
+DioException _closedByStaff({bool isRemembered = false}) => DioException(
+      requestOptions: RequestOptions(path: '/auth/sessions'),
+      response: Response(
+        requestOptions: RequestOptions(path: '/auth/sessions'),
+        statusCode: 403,
+        data: {
+          'error': {
+            'code': 'ERR_ACCOUNT_CLOSED_BY_STAFF',
+            'message': 'account closed by staff',
+          },
+          if (!isRemembered) ...{
+            'reason': 'threats',
+            'explanation': 'A threat to a student',
+            'closed_at': '2026-12-24T09:00:00Z',
+            'erase_after': null,
+            'preferred_language': 'en',
+          },
+        },
+      ),
+    );
+
 void main() {
+  group('closed by app staff (F-022)', () {
+    Future<_Harness> start() async {
+      final h = _Harness();
+      addTearDown(h.dispose);
+      await h.settle();
+      return h;
+    }
+
+    void expectHeld(_Harness h) {
+      final state = h.controller.state;
+      expect(state.status, AuthStatus.unauthenticated);
+      expect(state.isHeldAtSignIn, isTrue);
+      expect(state.errorMessage, isNull);
+      expect(h.auth.currentUser, isNotNull);
+      expect(h.storage.values['halaqaty_session_id'], isNull);
+    }
+
+    test('a sign-in keeps the reason, explanation and date', () async {
+      final h = await start();
+      h.api.createSessionError = _closedByStaff();
+      await h.signIn();
+
+      expectHeld(h);
+      final closure = h.controller.state.staffClosure!;
+      expect(closure.reason, 'threats');
+      expect(closure.explanation, 'A threat to a student');
+      expect(closure.closedAt, DateTime.utc(2026, 12, 24, 9));
+      expect(closure.eraseAfter, isNull);
+      expect(closure.preferredLanguage, 'en');
+    });
+
+    test('a registration with a remembered email has no reason', () async {
+      final h = await start();
+      h.api.registerAccountError = _closedByStaff(isRemembered: true);
+      await h.controller.register(
+          email: 'a@example.com',
+          password: 'password',
+          displayName: 'A',
+          preferredLanguage: 'ar');
+
+      expectHeld(h);
+      expect(h.controller.state.staffClosure!.isEmailOnly, isTrue);
+    });
+
+    test('a refused restore replaces the restore choice', () async {
+      final h = await start();
+      h.api
+        ..createSessionError = _pendingDeletion(DateTime.utc(2027, 1, 19))
+        ..reactivateError = _closedByStaff();
+      await h.signIn();
+      await h.controller.restoreAccount();
+
+      expectHeld(h);
+      expect(h.controller.state.accountReturn, isNull);
+      expect(h.controller.state.staffClosure!.reason, 'threats');
+    });
+
+    test('deletion keeps the closure and stores the date once', () async {
+      final h = await start();
+      h.api
+        ..createSessionError = _closedByStaff()
+        ..deleteClosedAccountError = _backendError(statusCode: 500);
+      await h.signIn();
+
+      await h.controller.requestClosedAccountDeletion();
+      expect(h.controller.state.staffClosure!.problem,
+          AccountReturnProblem.tryAgain);
+
+      h.api.deleteClosedAccountError = null;
+      await h.controller.requestClosedAccountDeletion();
+      final closure = h.controller.state.staffClosure!;
+      expect(closure.eraseAfter, DateTime.utc(2027, 1, 24, 9));
+      expect(closure.reason, 'threats');
+      expect(closure.problem, isNull);
+
+      await h.controller.requestClosedAccountDeletion();
+      expect(h.log.where((entry) => entry.startsWith('deleteClosedAccount')),
+          hasLength(2));
+    });
+
+    test('deletion after an old sign-in asks for a new one', () async {
+      final h = await start();
+      h.api
+        ..createSessionError = _closedByStaff()
+        ..deleteClosedAccountError = _backendError(statusCode: 401);
+      await h.signIn();
+      await h.controller.requestClosedAccountDeletion();
+
+      expectHeld(h);
+      expect(h.controller.state.staffClosure!.problem,
+          AccountReturnProblem.refused);
+    });
+
+    test('signing out clears the closure', () async {
+      final h = await start();
+      h.api.createSessionError = _closedByStaff();
+      await h.signIn();
+      await h.controller.leaveAccountReturn();
+
+      expect(h.controller.state.isHeldAtSignIn, isFalse);
+      expect(h.log, contains('signOut'));
+    });
+  });
+
   group('terms of use (OQ-078)', () {
     test('an account without the current terms is held, and accepting opens it',
         () async {

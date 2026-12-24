@@ -41,6 +41,11 @@ const (
 	// EventCircleReopened tells every current member that someone took the
 	// circle over and reopened it.
 	EventCircleReopened EventType = "circle_reopened"
+
+	// EventReportReceived tells app staff that a report is waiting (F-022).
+	EventReportReceived EventType = "report_received"
+	// EventAccountWarning tells a person that app staff warned them.
+	EventAccountWarning EventType = "account_warning"
 )
 
 // SourceRefType identifies the source feature's authorized detail resource.
@@ -56,6 +61,8 @@ const (
 	SourceExcuseRequest SourceRefType = "excuse_request"
 
 	SourceOwnershipTransfer SourceRefType = "ownership_transfer"
+	SourceReport            SourceRefType = "report"
+	SourceAccountAction     SourceRefType = "account_action"
 )
 
 // EventPreference describes a notification type's preference behavior.
@@ -166,6 +173,8 @@ var eventPreferences = [...]EventPreference{
 	{Type: EventCircleJoinResolved, DefaultEnabled: true},
 	{Type: EventCircleTakeoverAvailable, DefaultEnabled: true},
 	{Type: EventCircleReopened, DefaultEnabled: true},
+	{Type: EventReportReceived, DefaultEnabled: true},
+	{Type: EventAccountWarning, DefaultEnabled: true},
 }
 
 // EventPreferences returns the active event catalog in matrix order.

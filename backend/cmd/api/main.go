@@ -21,6 +21,7 @@ import (
 	"github.com/KarimMFadel/halaqaty/backend/internal/chat"
 	chatminio "github.com/KarimMFadel/halaqaty/backend/internal/chat/minio"
 	"github.com/KarimMFadel/halaqaty/backend/internal/middleware"
+	"github.com/KarimMFadel/halaqaty/backend/internal/moderation"
 	"github.com/KarimMFadel/halaqaty/backend/internal/notifications"
 	"github.com/KarimMFadel/halaqaty/backend/internal/platform/config"
 	"github.com/KarimMFadel/halaqaty/backend/internal/platform/logging"
@@ -130,6 +131,11 @@ func main() {
 	authService := auth.NewService(sessionRepo, auditLogger, cfg.SessionAbsoluteTTL)
 	authHandler := auth.NewHandler(authService)
 	authHandler.SetDeviceTokenStore(sessionRepo)
+	sessionRepo.SetClosedEmailKey(cfg.ClosedEmailKey)
+	if len(cfg.ClosedEmailKey) == 0 {
+		logger.Warn("CLOSED_EMAIL_KEY is not set: after erasure, the email of an account closed by staff can register again")
+	}
+	authHandler.SetClosedAccountErasure(sessionRepo, auditLogger)
 	accountDeletion := auth.NewAccountDeletionService(sessionRepo, firebaseAuthClient)
 	accountDeletion.SetLogger(logger)
 	accountDeletion.SetAuditLogger(auditLogger)
@@ -311,8 +317,10 @@ func main() {
 		chatUploadHandler = chat.NewUploadHandler(chatUploadService)
 		chatMediaHandler = chat.NewMediaHandler(chatUploadService)
 	}
-	chatModerationHandler := chat.NewModerationHandler(chat.NewModerationService(chatRepo, chatMediaStore))
-	chatSafetyHandler := chat.NewSafetyHandler(chat.NewSafetyService(chatRepo, auditLogger))
+	chatModerationService := chat.NewModerationService(chatRepo, chatMediaStore)
+	chatModerationHandler := chat.NewModerationHandler(chatModerationService)
+	chatSafetyService := chat.NewSafetyService(chatRepo, auditLogger)
+	chatSafetyHandler := chat.NewSafetyHandler(chatSafetyService)
 	// Staff are alerted when a report has waited a day; they handle every
 	// report within 48 hours (OQ-073).
 	reportMetrics := new(metrics.ReportMetrics)
@@ -396,6 +404,31 @@ func main() {
 	notificationRepo.SetCreationSignals(creationSignals)
 	scheduleRepo.SetNotificationTransactionWrapper(notificationRepo.WrapCreationTx)
 	sessionRepo.SetNotificationTransactionWrapper(notificationRepo.WrapCreationTx)
+	// ── Report review (F-022) ─────────────────────────────────────────────────
+	chatSafetyService.SetStaffNotice(notifications.ProjectReportReceived, notificationRepo.WrapCreationTx)
+	// Its own repository, because sessionRepo must not let owners close their
+	// accounts themselves before T140.
+	staffClosures := auth.NewSessionRepository(pool)
+	staffClosures.EnableStaffClosure(notifications.ProjectAccountClosureNotice)
+	staffClosures.EnableCircleTakeoverNotices(notifications.ProjectCircleTakeoverAvailable)
+	moderationConfig := moderation.Config{
+		Pool:           pool,
+		Accounts:       staffClosures,
+		Messages:       chatModerationService,
+		WarningNotice:  notifications.ProjectAccountWarning,
+		ReopenedNotice: notifications.ProjectCircleReopenedByStaff,
+		WrapTx:         notificationRepo.WrapCreationTx,
+		Audit:          auditLogger,
+		Logger:         logger,
+	}
+	// Assigned only when configured: a nil pointer in an interface is not nil.
+	if chatMediaStore != nil {
+		moderationConfig.Media = chatMediaStore
+	}
+	if liveSessionService != nil {
+		moderationConfig.Sessions = liveSessionService
+	}
+	moderationHandler := moderation.NewHandler(moderation.NewService(moderationConfig))
 	excuseHandler := newExcuseHandler(excuseRepo, notificationRepo)
 	notificationHandler := notifications.NewHandler(notificationRepo, notificationNotifier)
 
@@ -420,6 +453,7 @@ func main() {
 		ChatUploadHandler:   chatUploadHandler,
 		ChatMediaHandler:    chatMediaHandler,
 		ChatSafetyHandler:   chatSafetyHandler,
+		ModerationHandler:   moderationHandler,
 		ScheduleHandler:     scheduleHandler,
 		CalendarHandler:     calendarHandler,
 		AttendanceHandler:   attendanceHandler,
@@ -460,6 +494,9 @@ func main() {
 		ticker := time.NewTicker(time.Hour)
 		defer ticker.Stop()
 		for {
+			if err := sessionRepo.DeleteExpiredClosedEmails(reconcilerCtx); err != nil {
+				logger.Error("closed email cleanup failed", "error", err)
+			}
 			failed, err := accountDeletion.ReconcilePending(reconcilerCtx, 50)
 			if err != nil {
 				logger.Error("account erasure run failed", "error", err)

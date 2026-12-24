@@ -18,24 +18,8 @@ import (
 	"github.com/KarimMFadel/halaqaty/backend/internal/auth"
 )
 
-var profileRepoMigrations = []string{
-	"000010_auth_roles_profile.up.sql",
-	"000011_auth_roles_profile_alignment.up.sql",
-	"000012_auth_profiles_display_name.up.sql",
-	"000013_create_circles.up.sql",
-	"000014_circle_members_circle_fk.up.sql",
-	"000015_circle_management.up.sql",
-	"000016_live_sessions.up.sql",
-	"000017_recitation_queue_system.up.sql",
-	"000018_real_time_chat.up.sql",
-	"000019_account_deletion_tombstone.up.sql",
-	"000020_schedule_calendar_attendance.up.sql",
-	"000035_profile_birth_year.up.sql",
-	"000042_terms_acceptance.up.sql",
-}
-
-// newProfileRepository opens an isolated schema with the auth/profile migration
-// chain applied and returns a profile repository bound to that schema.
+// newProfileRepository opens an isolated schema with every migration
+// applied and returns a profile repository bound to that schema.
 func newProfileRepository(t *testing.T) *Repository {
 	t.Helper()
 	dbURL := os.Getenv("DATABASE_URL")
@@ -64,9 +48,12 @@ func newProfileRepository(t *testing.T) *Repository {
 	if !ok {
 		t.Fatal("could not determine test file path")
 	}
-	migrationsDir := filepath.Join(filepath.Dir(thisFile), "..", "..", "migrations")
-	for _, name := range profileRepoMigrations {
-		sql, err := os.ReadFile(filepath.Join(migrationsDir, name))
+	files, err := filepath.Glob(filepath.Join(filepath.Dir(thisFile), "..", "..", "migrations", "*.up.sql"))
+	if err != nil || len(files) == 0 {
+		t.Fatalf("list migrations: %d files, %v", len(files), err)
+	}
+	for _, name := range files { // Glob sorts by name, which is the migration order.
+		sql, err := os.ReadFile(name)
 		if err != nil {
 			t.Fatalf("read migration %s: %v", name, err)
 		}

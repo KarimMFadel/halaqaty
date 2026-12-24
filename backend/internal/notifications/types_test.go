@@ -28,6 +28,8 @@ func TestEventCatalogCoversActiveMatrix(t *testing.T) {
 		notifications.EventCircleJoinResolved,
 		notifications.EventCircleTakeoverAvailable,
 		notifications.EventCircleReopened,
+		notifications.EventReportReceived,
+		notifications.EventAccountWarning,
 	}
 	got := notifications.EventPreferences()
 	if len(got) != len(want) {
@@ -64,7 +66,9 @@ func TestAlwaysOnTypesCannotBeConfiguredOff(t *testing.T) {
 			preference.Type != notifications.EventOwnershipTransferDecided &&
 			preference.Type != notifications.EventCircleJoinResolved &&
 			preference.Type != notifications.EventCircleTakeoverAvailable &&
-			preference.Type != notifications.EventCircleReopened {
+			preference.Type != notifications.EventCircleReopened &&
+			preference.Type != notifications.EventReportReceived &&
+			preference.Type != notifications.EventAccountWarning {
 			t.Errorf("unexpected always-on type %q", preference.Type)
 		}
 	}

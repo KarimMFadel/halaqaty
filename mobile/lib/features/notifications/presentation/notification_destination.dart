@@ -6,6 +6,9 @@ import 'package:halaqaty_mobile/features/circles/application/circle_discovery_co
 import 'package:halaqaty_mobile/features/circles/presentation/circle_detail_screen.dart';
 import 'package:halaqaty_mobile/features/circles/presentation/circle_join_requests_screen.dart';
 import 'package:halaqaty_mobile/features/circles/presentation/ownership_request_screen.dart';
+import 'package:halaqaty_mobile/features/moderation/application/report_providers.dart';
+import 'package:halaqaty_mobile/features/moderation/application/warning_providers.dart';
+import 'package:halaqaty_mobile/features/moderation/presentation/moderation_routes.dart';
 import 'package:halaqaty_mobile/features/notifications/domain/notification_models.dart';
 import 'package:halaqaty_mobile/features/profile/application/account_closure_controller.dart';
 import 'package:halaqaty_mobile/features/profile/presentation/account_closure_screen.dart';
@@ -49,6 +52,10 @@ bool openNotificationDestination(
       invalidate(circleJoinRequestsProvider(notification.source.id));
     case 'circle_archived' || 'circle_takeover_available' || 'circle_reopened':
       invalidate(circleDetailProvider(notification.source.id));
+    case 'report_received':
+      invalidate(staffReportProvider(notification.source.id));
+    case 'account_warning':
+      invalidate(myWarningsProvider);
   }
   // Pushed, so Back returns to the notification list or whatever the push
   // notice interrupted.
@@ -80,12 +87,14 @@ String? _recordPath(NotificationItem notification) {
     ('ownership_transfer_decided', 'ownership_transfer') => accountClosurePath,
     ('circle_join_requested', 'circle') => joinRequestsPath(source.id),
     // Archived circles are not in My circles, so the notice opens the circle,
-    // where staff may take it over once its owner is erased (T149).
+    // where staff may take it over once its owner cannot manage it (T149).
     (
       'circle_archived' || 'circle_takeover_available' || 'circle_reopened',
       'circle'
     ) =>
       circleDetailPath(source.id),
+    ('report_received', 'report') => staffReportPath(source.id),
+    ('account_warning', 'account_action') => myWarningsPath,
     _ => null,
   };
 }

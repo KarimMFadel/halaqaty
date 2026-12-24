@@ -42,6 +42,19 @@ const (
 	// ErrorCodeSessionTooEarly is returned when a planned session is started
 	// before its planned start time (409).
 	ErrorCodeSessionTooEarly = "ERR_SESSION_TOO_EARLY"
+	// ErrorCodeAccountClosedByStaff is returned when a sign-in or a staff
+	// decision reaches an account that app staff closed (403, 409, F-022).
+	ErrorCodeAccountClosedByStaff = "ERR_ACCOUNT_CLOSED_BY_STAFF"
+	// ErrorCodeReportReviewed is returned when a report already has a decision (409).
+	ErrorCodeReportReviewed = "ERR_REPORT_REVIEWED"
+	// ErrorCodeClosureNeedsWarning is returned when closing an account needs an
+	// earlier warning or a serious reason (409).
+	ErrorCodeClosureNeedsWarning = "ERR_CLOSURE_NEEDS_WARNING"
+	// ErrorCodeStaffAccount is returned when a decision is about an app staff account (409).
+	ErrorCodeStaffAccount = "ERR_STAFF_ACCOUNT"
+	// ErrorCodeActionNotReversible is returned when a warning or closure can no
+	// longer be reversed (409).
+	ErrorCodeActionNotReversible = "ERR_ACTION_NOT_REVERSIBLE"
 	// ErrorCodeAccountPendingDeletion is returned when a fresh sign-in reaches an account waiting for erasure (403).
 	ErrorCodeAccountPendingDeletion = "ERR_ACCOUNT_PENDING_DELETION"
 	// ErrorCodeAccountInSession is returned when closing an account whose owner is in a live session (409).

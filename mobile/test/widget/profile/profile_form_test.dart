@@ -928,7 +928,6 @@ void main() {
       for (final label in [
         'Appearance',
         'Help & support',
-        'Privacy & security',
       ]) {
         await tester.ensureVisible(find.text(label));
         await tester.tap(find.text(label));

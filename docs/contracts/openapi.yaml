@@ -389,13 +389,15 @@ paths:
       tags: [Auth]
       summary: Accept the current terms of use
       description: >-
-        Records that the caller accepted the terms of use (no abuse, no
-        inappropriate content) and when (OQ-078, ADR-043). The app asks at
-        sign-up, before the profile form, and asks existing accounts once.
+        Records that the caller accepted the current version, and when: the
+        terms of use, the privacy policy and the separate consent to the use
+        of personal data that the app's agreement screen requires (OQ-078,
+        ADR-043). The app asks at sign-up, before the profile form, and asks
+        accounts with an older version once.
         Only the current version is accepted; any other answers 422
         ERR_TERMS_VERSION_UNKNOWN and stores nothing. Repeating the stored
-        version succeeds and keeps the first acceptance time. The terms text
-        lives in the app.
+        version succeeds and keeps the first acceptance time. The texts live
+        in the app.
       requestBody:
         required: true
         content:
@@ -4666,7 +4668,7 @@ components:
             /auth/me/terms), or null before they accept any. The app shows its
             terms until this equals the version it ships (OQ-078, ADR-043).
             Returned to the account owner only; erased with the account.
-          example: "2026-12-23"
+          example: "2026-12-24"
         created_at:
           type: string
           format: date-time

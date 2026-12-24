@@ -38,7 +38,7 @@ This policy explains what data the Halaqaty app collects, why, who sees it, and 
 **In short:** Using a Quran app may reveal your religion, so we ask for your explicit consent.
 
 - Joining a Quran circle and your recitation record may reveal your religious belief. We use this only to run the circle and follow your learning.
-- We ask for your consent to this in a separate step when you create your account.
+- We ask for your consent to this with a separate tick when you create your account.
 - You can withdraw your consent at any time by deleting your account or writing to us. The app cannot work without this data.
 - Do not write health or private details that are not needed in an excuse or a message.
 

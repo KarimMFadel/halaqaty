@@ -9,7 +9,7 @@ Halaqaty is a free, charitable app for learning the Quran in circles, with live 
 **In short:** Use the app only after you agree.
 
 - You agree to these terms when you tap "I agree" while creating your account. If you do not agree, you can sign out or delete your account.
-- The [privacy policy](PRIVACY_EN.md) explains what data we collect and why.
+- The [privacy policy](privacy_en.md) explains what data we collect and why.
 - You can read the terms and the policy again at any time from your profile page.
 
 ## 2. Age and guardians

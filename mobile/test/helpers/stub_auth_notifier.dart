@@ -43,7 +43,7 @@ class StubAuthNotifier extends StateNotifier<AuthState>
   Future<void> registerCurrentFcmToken([String? firebaseIdToken]) async {}
 
   @override
-  Future<bool> acceptTerms() async => true;
+  Future<TermsAcceptance> acceptTerms() async => TermsAcceptance.accepted;
 
   @override
   void applySavedProfile({required String timezone, int? birthYear}) {}

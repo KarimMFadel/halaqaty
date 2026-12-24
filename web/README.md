@@ -1,6 +1,6 @@
 # Website
 
-Two static pages that share the files in `assets/`:
+Two static pages that share the files in `assets/`. This folder is the site root:
 
 - `index.html`: introduces Halaqaty and links to the two app stores (Arabic).
 - `account-deletion/index.html`: how to delete an account, for Google Play
@@ -23,7 +23,8 @@ official badges can replace the buttons then, under each store's badge rules.
 
 ## Before it goes online
 
-- **Name and domain.** Not decided. `halaqaty.com` already runs a Quran circle
+- **Name and domain.** Not decided. The pages say حلقاتي like the welcome
+  screen, but the installed app is named حلقتي. `halaqaty.com` already runs a Quran circle
   service with the same Arabic and English name (see
   `docs/engineering/design/UI_UX_IMPROVEMENT_PLAN.md`), so a search for the name
   may show that service first.
@@ -43,7 +44,8 @@ official badges can replace the buttons then, under each store's badge rules.
 2. Footer links to the privacy policy (F-001 T155) and a support email.
 3. An English version of the page.
 4. Real screenshots of the released app in place of the drawn screen.
-5. `/join/...` invitation page that opens the app or offers the download.
+5. Smaller font files (WOFF2); the two TTF files are 183 KB.
+6. `/join/...` invitation page that opens the app or offers the download.
 
 The fonts and logos in `assets/` are copies of `mobile/assets/`. Copy them again
 if the brand changes.

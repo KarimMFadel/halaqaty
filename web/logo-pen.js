@@ -79,6 +79,7 @@ if(img&&"IntersectionObserver" in window&&!matchMedia("(prefers-reduced-motion: 
   cv.width=cv.height=size*ratio;cv.style.cssText=`width:${size}px;height:${size}px;display:block`;cv.setAttribute("aria-hidden","true");
   const paint=t=>{ctx.setTransform(ratio,0,0,ratio,0,0);ctx.clearRect(0,0,size,size);draw(ctx,t,size,col)};
   paint(-1);img.replaceWith(cv);
+  addEventListener("beforeprint",()=>cv.replaceWith(img));
   const seen=new IntersectionObserver(([entry])=>{
     if(!entry.isIntersecting)return;
     seen.disconnect();let start;

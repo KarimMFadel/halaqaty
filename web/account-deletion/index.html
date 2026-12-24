@@ -8,13 +8,13 @@
 <meta name="theme-color" content="#075039">
 <link rel="icon" type="image/svg+xml" href="../assets/logo.svg">
 <style>
-/* Kept inside the page so that it opens correctly as a single file. Colours match ../style.css. */
+/* Kept inside the page so that it opens correctly as a single file. Keep the brand colours the same as in ../style.css. */
 @font-face{font-family:Cairo;src:url(../assets/Cairo-Regular.ttf);font-weight:400;font-display:swap}
 @font-face{font-family:Cairo;src:url(../assets/Cairo-Bold.ttf);font-weight:700;font-display:swap}
 :root{color-scheme:light dark;--bg:#f8f6f0;--ink:#1c2a23;--mute:#56625b;--soft:#e3efe6;--card:#fff;--line:#d9d5c9;--green:#1b7e3c;--on:#fff;--sand:#ecd3a9;--sandink:#3f2e1b;--deep:#075039}
 @media(prefers-color-scheme:dark){:root{--bg:#191b1e;--ink:#f4f5f6;--mute:#c5c9ce;--soft:#383f47;--card:#2a2f35;--line:#6a737d;--green:#75ce8d;--on:#102419;--sand:#493f2c;--sandink:#f0ddbe;--deep:#063d2c}}
 *{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:1.0625rem/1.75 Cairo,Tahoma,sans-serif;overflow-x:clip}
+body{margin:0;background:var(--bg);color:var(--ink);font:1.0625rem/1.75 Cairo,Tahoma,sans-serif;overflow-x:hidden;overflow-x:clip}
 h1,h2,h3,p,ol,ul{margin:0;padding:0}
 ol,ul{list-style:none}
 h1,.h1{font-size:clamp(2rem,4.4vw,3.25rem);line-height:1.35;text-wrap:balance}
@@ -27,7 +27,7 @@ header :focus-visible,.top :focus-visible,footer :focus-visible{outline-color:#d
 .skip:focus{top:8px}
 .skip:focus-visible{outline-color:#d7b36b}
 
-.top{background:var(--deep);color:#fff;position:relative;overflow:clip;padding-bottom:120px}
+.top{background:var(--deep);color:#fff;position:relative;overflow:hidden;overflow:clip;padding-bottom:120px}
 .top .wrap{position:relative}
 header{position:absolute;inset-inline:0;top:0;z-index:2;color:#fff}
 header .wrap{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:16px;padding-block:18px}
@@ -50,6 +50,7 @@ main>.top{padding-top:5.25rem}
 .steps li:not(:last-child)::after{content:"";position:absolute;inset-inline-start:18px;top:38px;bottom:0;width:2px;background:var(--soft)}
 .send{display:flex;align-items:center;justify-content:center;min-height:56px;margin-top:20px;padding:10px 20px;border-radius:14px;background:var(--green);color:var(--on);font-weight:700;font-size:1.125rem;text-decoration:none}
 .send:hover{text-decoration:underline;text-underline-offset:5px}
+.card.keep .hint{background:var(--card)}
 .card .hint{margin-top:14px;padding:12px 16px;border-radius:12px;background:var(--soft);color:inherit}
 .addr{margin-top:10px;text-align:center;overflow-wrap:anywhere}
 
@@ -127,16 +128,16 @@ footer a:not(.brand){display:inline-flex;align-items:center;min-height:48px}
       <p>أرسل الطلب من البريد المسجل في حسابك.</p>
       <a class="send" href="mailto:{support-email}?subject=%D8%B7%D9%84%D8%A8%20%D8%AD%D8%B0%D9%81%20%D8%AD%D8%B3%D8%A7%D8%A8%20%D8%AD%D9%84%D9%82%D8%A7%D8%AA%D9%8A">أرسل طلب الحذف</a>
       <p class="addr">أو اكتب إلى <bdi dir="ltr">{support-email}</bdi></p>
-      <ol class="steps">
+      <ol role="list" class="steps">
         <li>اكتب أنك تريد حذف حسابك. لا ترسل كلمة المرور.</li>
         <li>نرد على البريد نفسه لنتأكد أنك صاحب الحساب.</li>
-        <li>بعد تأكيدك يُغلق الحساب.</li>
+        <li>بعد تأكيدك يُغلق الحساب. إذا كنت مسؤولًا عن حلقة، نرتب معك أولًا نقلها أو أرشفتها.</li>
       </ol>
     </section>
     <section class="card">
       <h2>التطبيق عندي</h2>
       <p>تحذف حسابك بنفسك في دقائق.</p>
-      <ol class="steps">
+      <ol role="list" class="steps">
         <li>افتح «الملف الشخصي».</li>
         <li>اختر «إيقاف الحساب أو حذفه».</li>
         <li>اختر «حذف الحساب»، ثم أكّد.</li>
@@ -147,7 +148,7 @@ footer a:not(.brand){display:inline-flex;align-items:center;min-height:48px}
 
   <section class="part">
     <h2>أمامك 30 يومًا للتراجع</h2>
-    <ol class="line">
+    <ol role="list" class="line">
       <li><b>يوم التأكيد</b>يُغلق حسابك.</li>
       <li><b>خلال 30 يومًا</b>سجّل الدخول من التطبيق لتستعيد حسابك. إذا أزلت التطبيق، ثبّته من جديد.</li>
       <li><b>بعد 30 يومًا</b>تُمحى بياناتك ولا يمكن استعادتها.</li>
@@ -157,21 +158,22 @@ footer a:not(.brand){display:inline-flex;align-items:center;min-height:48px}
   <div class="two">
     <section class="card">
       <h2><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>ما يُمحى</h2>
-      <ul>
+      <ul role="list">
         <li>اسمك وبريدك وهاتفك وبقية ملفك الشخصي</li>
         <li>رسائلك وملفاتك ورسائلك الصوتية</li>
         <li>أسباب أعذارك وإشعاراتك</li>
         <li>ملاحظات المعلمين عنك</li>
       </ul>
-      <p class="hint">إذا علّمت غيرك أو قيّمته، نسألك هل يبقى اسمك.</p>
+      <p class="hint">إذا علّمت غيرك أو قيّمته، نسألك هل يبقى اسمك، ومعه ملاحظات المعلمين عنك.</p>
     </section>
     <section class="card keep">
       <h2><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14v17l-7-5-7 5z"/></svg>ما يبقى دون اسمك</h2>
-      <ul>
+      <ul role="list">
         <li>سجلات التلاوة والتقييم والحضور، ويظهر فيها «مستخدم محذوف»</li>
         <li>ما كتبته لطلابك من تقييمات وملاحظات، لأنه جزء من سجلهم</li>
-        <li>بلاغاتك عن غيرك، دون ملاحظتك، حتى يكمل الفريق مراجعتها</li>
+        <li>بلاغاتك عن غيرك، دون ملاحظتك، ليراجعها الفريق</li>
       </ul>
+      <p class="hint">لا نحدد مدة لحذف هذه السجلات، لأنها جزء من سجل الحلقة وطلابها ومن حمايتهم.</p>
     </section>
   </div>
 
@@ -188,7 +190,7 @@ footer a:not(.brand){display:inline-flex;align-items:center;min-height:48px}
     </details>
     <details>
       <summary>النسخ الاحتياطية</summary>
-      <p>تختفي بياناتك من النسخ الاحتياطية بعد نحو 5 أسابيع من المحو. وتبقى سجلات النظام المؤرشفة 90 يومًا، وفيها رقم حسابك دون اسمك.</p>
+      <p>تختفي بياناتك من النسخ الاحتياطية بعد نحو 5 أسابيع من المحو. ويبقى رقم حسابك دون اسمك مدة أطول: حتى 10 أسابيع تقريبًا في قائمة تمنع عودة بياناتك عند استعادة نسخة قديمة، و90 يومًا في سجلات النظام المؤرشفة.</p>
     </details>
     <details>
       <summary>هل يمكن أن يتعرف عليّ أحد؟</summary>
@@ -216,16 +218,16 @@ footer a:not(.brand){display:inline-flex;align-items:center;min-height:48px}
       <p>Write from the email address registered on your account.</p>
       <a class="send" href="mailto:{support-email}?subject=Halaqaty%20account%20deletion%20request">Send a deletion request</a>
       <p class="addr">Or write to <bdi dir="ltr">{support-email}</bdi></p>
-      <ol class="steps">
+      <ol role="list" class="steps">
         <li>Say that you want to delete your account. Do not send your password.</li>
         <li>We reply to the same address to make sure the account is yours.</li>
-        <li>Once you confirm, the account closes.</li>
+        <li>Once you confirm, the account closes. If you are responsible for a circle, we first arrange its transfer or archiving with you.</li>
       </ol>
     </section>
     <section class="card">
       <h3>I have the app</h3>
       <p>Delete your account yourself in a few minutes.</p>
-      <ol class="steps">
+      <ol role="list" class="steps">
         <li>Open “Profile”.</li>
         <li>Choose “Deactivate or delete account”.</li>
         <li>Choose “Delete”, then confirm.</li>
@@ -236,7 +238,7 @@ footer a:not(.brand){display:inline-flex;align-items:center;min-height:48px}
 
   <section class="part">
     <h3>You have 30 days to change your mind</h3>
-    <ol class="line">
+    <ol role="list" class="line">
       <li><b>The day you confirm</b>Your account closes.</li>
       <li><b>Within 30 days</b>Sign in from the app to restore your account. If you removed the app, install it again.</li>
       <li><b>After 30 days</b>Your data is erased and cannot be restored.</li>
@@ -246,21 +248,22 @@ footer a:not(.brand){display:inline-flex;align-items:center;min-height:48px}
   <div class="two">
     <section class="card">
       <h3><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>What is erased</h3>
-      <ul>
+      <ul role="list">
         <li>Your name, email, phone and the rest of your profile</li>
         <li>Your messages, files and voice notes</li>
         <li>Your excuse reasons and notifications</li>
         <li>Teachers’ notes about you</li>
       </ul>
-      <p class="hint">If you taught or graded others, we ask whether your name may stay.</p>
+      <p class="hint">If you taught or graded others, we ask whether your name may stay, together with teachers’ notes about you.</p>
     </section>
     <section class="card keep">
       <h3><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14v17l-7-5-7 5z"/></svg>What stays, without your name</h3>
-      <ul>
+      <ul role="list">
         <li>Recitation, grade and attendance records, shown under “Deleted user”</li>
         <li>Grades and notes you wrote for your students, because they are part of their record</li>
-        <li>Reports you made about others, without your note, so that staff can finish reviewing them</li>
+        <li>Reports you made about others, without your note, so that staff can review them</li>
       </ul>
+      <p class="hint">These records have no set deletion date, because they are part of the circle’s and its students’ history and protection.</p>
     </section>
   </div>
 
@@ -277,7 +280,7 @@ footer a:not(.brand){display:inline-flex;align-items:center;min-height:48px}
     </details>
     <details>
       <summary>Backups</summary>
-      <p>Your data is gone from backups about 5 weeks after erasure. Archived system logs, which hold your account ID but not your name, are kept for 90 days.</p>
+      <p>Your data is gone from backups about 5 weeks after erasure. Your account ID, without your name, stays longer: up to about 10 weeks in a list that stops your data from coming back when an old copy is restored, and 90 days in archived system logs.</p>
     </details>
     <details>
       <summary>Could someone still recognize me?</summary>
@@ -291,7 +294,7 @@ footer a:not(.brand){display:inline-flex;align-items:center;min-height:48px}
 <footer>
   <div class="wrap">
     <a class="brand" href="../index.html"><svg class="logo" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><path fill="#75CE8D" d="M50 5 C44 17 17 19 18 42 C20 37 24 36 25 36 C26 25 43 24 50 14 C57 24 74 25 75 36 C76 36 80 37 82 42 C83 19 56 17 50 5 Z"/><path fill="#75CE8D" d="M39 23 C37 36 14 35 11 51 C10 57 10 62 12 66 C14 52 28 49 36 42 C41 38 44 30 44 23 Z"/><path fill="#75CE8D" d="M61 23 C63 36 86 35 89 51 C90 57 90 62 88 66 C86 52 72 49 64 42 C59 38 56 30 56 23 Z"/><path fill="#75CE8D" d="M30 46 C29 57 9 61 9 77 L9 90 L15 86 L15 77 C15 65 35 60 36 46 Z"/><path fill="#75CE8D" d="M70 46 C71 57 91 61 91 77 L91 90 L85 86 L85 77 C85 65 65 60 64 46 Z"/><path fill="#75CE8D" d="M22 69 C19 73 18 77 18 82 L18 87 L23 90 Z"/><path fill="#75CE8D" d="M78 69 C81 73 82 77 82 82 L82 87 L77 90 Z"/><path fill="#75CE8D" d="M28 79 C31 76 36 75 40 75 L40 79 C36 79 32 80 30 82 Z"/><path fill="#75CE8D" d="M43 74 C48 73 52 73 57 74 L57 78 C52 77 48 77 43 78 Z"/><path fill="#75CE8D" d="M60 75 C64 75 69 76 72 79 L70 82 C68 80 64 79 60 79 Z"/><path fill="#75CE8D" d="M25 81 C25 87 29 89 36 91 L36 86 C30 85 27 83 25 81 Z"/><path fill="#75CE8D" d="M39 87 C46 89 54 89 61 87 L61 93 C54 95 46 95 39 93 Z"/><path fill="#75CE8D" d="M64 86 C70 85 73 83 75 81 C75 87 71 89 64 91 Z"/><path fill="#D7B36B" d="M50 18 L53 22 L50 26 L47 22 Z"/><path fill="#D7B36B" d="M15 88 L18 91 L15 94 L12 91 Z"/><path fill="#D7B36B" d="M85 88 L88 91 L85 94 L82 91 Z"/></svg>حلقاتي</a>
-    <a href="../index.html">الصفحة الرئيسية</a>
+    <a href="../index.html">الصفحة الرئيسية · <span lang="en">Home</span></a>
   </div>
 </footer>
 </body>

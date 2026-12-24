@@ -25,7 +25,7 @@ says when it can start:
 - [X] T004 (NOW) Integration test in `backend/tests/integration/next_assignments_migration_test.go`: up, down, and up again on a fresh schema; range check; one row per part; the row goes when the membership is deleted
 - [X] T005 (NOW) Migration `backend/migrations/000043_next_assignments.up.sql` and `.down.sql`, or the next free number (depends on T004)
 - [X] T006 (NOW) Erasure test in `backend/internal/auth/account_erasure_integration_test.go` (rows gone with and without a kept name; kept for a deactivated account) and the line in `backend/internal/auth/erasure_inventory_integration_test.go`
-- [ ] T007 (NOW) (built; open until Karim's own review) Delete the person's assignments in `backend/internal/auth/account_erasure.go` and `account_erasure_queries.go`; add the inventory row in `specs/001-auth-roles-profile/data-model.md` (depends on T005, T006)
+- [X] T007 (NOW) (Karim accepted the independent review in place of his own, for PR 103 only, 2026-12-24) Delete the person's assignments in `backend/internal/auth/account_erasure.go` and `account_erasure_queries.go`; add the inventory row in `specs/001-auth-roles-profile/data-model.md` (depends on T005, T006)
 
 **Checkpoint**: An assignment cannot outlive the membership or the account
 
@@ -38,7 +38,7 @@ says when it can start:
 
 - [X] T008 [P] [US1] (NOW) Contract tests for the three operations in `backend/tests/contract/next_assignments_contract_test.go`
 - [X] T009 [P] [US1] (NOW) Integration tests in `backend/tests/integration/next_assignments_access_test.go`: every role in FR-012, former staff, another circle's staff, an archived circle, a closed account, a student who became staff; changing one part keeps the others; two staff changing different parts at once; progress map and statistics unchanged (SC-004)
-- [ ] T010 [US1] (NOW) (built; open until Karim's own review) Reads and the locked change in `backend/internal/progress/assignments.go` and `assignments_queries.go` (depends on T005, T009)
+- [X] T010 [US1] (NOW) (Karim accepted the independent review in place of his own, for PR 103 only, 2026-12-24) Reads and the locked change in `backend/internal/progress/assignments.go` and `assignments_queries.go` (depends on T005, T009)
 - [X] T011 [US1] (NOW) Handlers in `backend/internal/progress/handler.go` and `circle_handler.go`; paths in `backend/internal/api/routes.go` and `backend/cmd/api/routes.go`; messages in `backend/internal/platform/httpconst/` (depends on T002, T008, T010)
 - [X] T012 [P] [US1] (NOW) App tests: request shapes in `mobile/test/contract/openapi_requests_test.dart`; loading, failure, a second save sends only its own parts, and the same range chosen again is sent while a part only opened is not, in `mobile/test/features/progress/next_assignment_test.dart`
 - [X] T013 [US1] (NOW) `mobile/lib/features/progress/domain/next_assignment.dart`, calls in `data/progress_api_client.dart`, and `application/next_assignment_providers.dart` (depends on T002, T012)
@@ -70,13 +70,13 @@ says when it can start:
 **Goal**: The turn starts from the matching part
 **Independent Test**: quickstart steps 3 and 7
 
-- [ ] T022 [P] [US3] (ROOM) Widget tests in `mobile/test/widget/sessions/queue/queue_grading_panel_test.dart` and `queue_manager_panel_test.dart`: an unchanged turn sends the part, not nothing, when it differs from the round (research 6); the rest is filled in after "Not now" (Q8); a part set after the session started, or an unknown session start, fills in nothing (Q6); no part and a failed load behave as today; a round without grades opens the range only with a matching part, and completes at once without one (Q7); a part that arrives late never replaces a changed range
-- [ ] T023 [P] [US3] (ROOM) Widget test in `mobile/test/widget/sessions/room/student_turn_view_test.dart`: the student sees what is left of their own part, nothing set after the session started, and nobody else's
-- [ ] T024 [US3] (ROOM) Load assignments in `mobile/lib/features/sessions/presentation/session_room_screen.dart`, leaving out those with `set_at` after the session's `actual_start`, when the room opens, the current turn changes, and a turn is completed (depends on T013, T019)
-- [ ] T025 [US3] (ROOM) Start the recited range from the part in `queue/queue_grading_panel.dart` and `recitation_range_fields.dart` under `mobile/lib/features/sessions/presentation/` (depends on T022)
-- [ ] T026 [US3] (ROOM) Show the part by the current student, and confirm the range in a round without grades, in `mobile/lib/features/sessions/presentation/queue/queue_manager_panel.dart` (depends on T024, T025)
-- [ ] T027 [US3] (ROOM) The student's own part in `mobile/lib/features/sessions/presentation/room/student_turn.dart` (depends on T023, T024)
-- [ ] T028 [US3] (ROOM) Extend `mobile/integration_test/teacher_round_journey_test.dart` and the pictures in `wave2_sessions_visual_test.dart` (depends on T026, T027)
+- [X] T022 [P] [US3] (ROOM) Widget tests in `mobile/test/widget/sessions/queue/queue_grading_panel_test.dart` and `queue_manager_panel_test.dart`: an unchanged turn sends the part, not nothing, when it differs from the round (research 6); the rest is filled in after "Not now" (Q8); a part set after the session started, or an unknown session start, fills in nothing (Q6); no part and a failed load behave as today; a round without grades opens the range only with a matching part, and completes at once without one (Q7); a part that arrives late never replaces a changed range
+- [X] T023 [P] [US3] (ROOM) Widget test in `mobile/test/widget/sessions/room/student_turn_view_test.dart`: the student sees what is left of their own part, nothing set after the session started, and nobody else's
+- [X] T024 [US3] (ROOM) Load assignments in `mobile/lib/features/sessions/presentation/session_room_screen.dart`, leaving out those with `set_at` after the session's `actual_start`, when the room opens, the current turn changes, and a turn is completed (depends on T013, T019)
+- [X] T025 [US3] (ROOM) Start the recited range from the part in `queue/queue_grading_panel.dart` and `recitation_range_fields.dart` under `mobile/lib/features/sessions/presentation/` (depends on T022)
+- [X] T026 [US3] (ROOM) Show the part by the current student, and confirm the range in a round without grades, in `mobile/lib/features/sessions/presentation/queue/queue_manager_panel.dart` (depends on T024, T025)
+- [X] T027 [US3] (ROOM) The student's own part in `mobile/lib/features/sessions/presentation/room/student_turn.dart` (depends on T023, T024)
+- [ ] T028 [US3] (ROOM) (written; open until the pictures are taken on the emulator) Extend `mobile/integration_test/teacher_round_journey_test.dart` and the pictures in `wave2_sessions_visual_test.dart` (depends on T026, T027)
 
 **Checkpoint**: The teacher no longer types each student's range
 
@@ -87,10 +87,10 @@ says when it can start:
 **Goal**: The step after "Save grade"
 **Independent Test**: quickstart step 4
 
-- [ ] T029 [US4] (ROOM) Widget tests in `mobile/test/widget/sessions/room/next_assignment_step_test.dart`: opens after a completed turn of a current student; "Not now"; the rest of the part just recited saved with one tap, while a rest of another part is only suggested; the line about the next session; a failed save keeps the choices and the grade
-- [ ] T030 [US4] (ROOM) `mobile/lib/features/sessions/presentation/room/next_assignment_step.dart`, with the editor of T016 and `DockButtons` (depends on T020, T029)
-- [ ] T031 [US4] (ROOM) Open and close the step in `queue/queue_manager_panel.dart` and `session_room_screen.dart` under `mobile/lib/features/sessions/presentation/` (depends on T026, T030)
-- [ ] T032 [US4] (ROOM) Add the step to `mobile/integration_test/teacher_round_journey_test.dart` and `wave2_sessions_visual_test.dart` (depends on T031)
+- [X] T029 [US4] (ROOM) Widget tests in `mobile/test/widget/sessions/room/next_assignment_step_test.dart`: opens after a completed turn of a current student; "Not now"; the rest of the part just recited saved with one tap, while a rest of another part is only suggested; the line about the next session; a failed save keeps the choices and the grade
+- [X] T030 [US4] (ROOM) `mobile/lib/features/sessions/presentation/room/next_assignment_step.dart`, with the editor of T016 and `DockButtons` (depends on T020, T029)
+- [X] T031 [US4] (ROOM) Open and close the step in `queue/queue_manager_panel.dart` and `session_room_screen.dart` under `mobile/lib/features/sessions/presentation/` (depends on T026, T030)
+- [ ] T032 [US4] (ROOM) (written; open until the pictures are taken on the emulator) Add the step to `mobile/integration_test/teacher_round_journey_test.dart` and `wave2_sessions_visual_test.dart` (depends on T031)
 
 ---
 
@@ -108,9 +108,9 @@ says when it can start:
 
 ## Phase 8: Finish
 
-- [ ] T035 (ROOM) Rename the revision rounds in `mobile/lib/features/sessions/presentation/session_ui_labels.dart` and the tests that read them
+- [X] T035 (ROOM) Rename the revision rounds in `mobile/lib/features/sessions/presentation/session_ui_labels.dart` and the tests that read them
 - [X] T036 [P] (NOW) Documents for the first pull request: say in `JOURNEY.md` (S-02), `ROLES.md`, `FEATURES.md`, and `PRD.md` under `docs/management/product/`, and in their copies under `docs/management/arabic/`, that setting and seeing the assignment is built and that the turn is not; update `TASK_TRACKER.md` (depends on T020, T021)
-- [ ] T037 [P] (ROOM) Documents for the room: the step after the grade (Q3) and the range confirmation (Q7) in `JOURNEY.md` (T-13) and `docs/management/arabic/JOURNEY_AR.md` (teacher step 5), and the Q7 exception in `specs/020-live-circle-room/spec.md` (story 3, scenario 3); finish `FEATURES.md`, `FEATURES_AR.md`, and `TASK_TRACKER.md` (depends on T028, T032, T036)
+- [X] T037 [P] (ROOM) Documents for the room: the step after the grade (Q3) and the range confirmation (Q7) in `JOURNEY.md` (T-13) and `docs/management/arabic/JOURNEY_AR.md` (teacher step 5), and the Q7 exception in `specs/020-live-circle-room/spec.md` (story 3, scenario 3); finish `FEATURES.md`, `FEATURES_AR.md`, and `TASK_TRACKER.md` (depends on T028, T032, T036)
 - [ ] T038 (EACH PR) All gates in `AGENTS.md`, unfiltered; walk through `specs/021-next-assignment/quickstart.md` on one emulator beside the sample; record what was skipped
 - [ ] T039 (EACH PR) Independent review with architect, Go, Flutter, UX, and security roles, recorded in `specs/021-next-assignment/evidence/`. Karim reviews access and erasure (T007, T010) himself, or names the review that replaces his. First pull request: [review of 2026-12-24](evidence/first-part-review-2026-12-24.md)
 

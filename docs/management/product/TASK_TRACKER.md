@@ -96,14 +96,13 @@ PR 45 merged (`80f97f4`); PR 57 ticked T050; PR 73 (`5eea411`) ticked T009.
 
 ## F-021 Next assignment
 
-T001 to T021, T033, T034 and T036 are built on branch `021-next-assignment` (first pull request, PR 103), and all but T007 and T010 are ticked. The room look that the others waited for is on `main` (PR 95).
+The first part (T001 to T021, T033, T034 and T036) merged in PR 103 (`12ff724e`). For that pull request Karim approved the look, accepted the independent review in place of his own for access and erasure (T007, T010), and approved the merge on 2026-12-24. The live room (T022 to T032, T035 and T037) is written on branch `021-next-assignment-room`, which needs its own review.
 
 | Task | Title | State | Owner | What closes it |
 |---|---|---|---|---|
-| T007, T010 | Erasure of assignments, and access to them | Blocked: Karim's own review; both are built | Karim | Karim reviews them, or names the review that replaces his |
-| T022–T032 | The assignment on the turn, and the step after the grade | Blocked: the first pull request | none | Built on `main` after the first part merges |
-| T035, T037 | Round names, and the documents of the room | Blocked: the first pull request | none | Built with the tasks above |
-| T038, T039 | Gates and review | Blocked: the second pull request | none | Done for each pull request, ticked with the last |
+| T028, T032 | Real-server journey and pictures of the room | Blocked: the emulator; both are written | none | The new pictures of `wave2_sessions_visual_test.dart` are taken and compared with the sample |
+| T038 | Gates, and the walk-through on one emulator | Blocked: the emulator, with a working audio server, for the live room part | none | Quickstart steps 3 to 7 and 10 walked through beside the sample |
+| T039 | Independent review | Blocked: the live room part is not reviewed | none | The review of the second pull request is recorded in `evidence/` |
 
 ## Other open items (not Spec-Kit tasks)
 

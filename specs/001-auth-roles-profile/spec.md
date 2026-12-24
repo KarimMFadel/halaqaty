@@ -346,6 +346,7 @@ FR-014 to FR-021 are rewritten here. The 2026-09-26 versions describe the runnin
 - A person already in an audio room on an older device can stay until the room's 4-hour limit.
 - The time comes from Firebase, not from the reset itself. By Firebase's documentation, other major account changes, such as a new email address, also end its sign-ins, and an administrator can do the same. Each has the same effect at the next sign-in. Nothing in our own code moves it: signing out, closing and restoring an account do not.
 - Firebase gives these times in whole seconds. A sign-in with the old password in the same second as the reset can survive.
+- A sign-in with the old password that was in progress at the reset, and is stored after the owner's first new sign-in, lasts until the next sign-in. Its API use ends within an hour, and it cannot register for push notifications once Firebase reports the reset.
 - If a token carries no `auth_time`, or for sessions and push tokens stored before this change, the database clock is compared with Firebase's, so a difference between the two clocks can matter there.
 - Firebase limits resets for each account, so its "too many requests" answer may reveal that an email has an account; this was not tried on the live service.
 

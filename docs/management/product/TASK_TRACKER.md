@@ -47,7 +47,7 @@ Rules:
 | T155 | Privacy policy | Blocked: Karim's legal review and the app email | none (draft notes on main) | Karim gives the contact and reviews |
 | T163 | Try the password reset on a phone, also with an account waiting for deletion | In progress: the reset, real email and new sign-in worked on a Galaxy J7 on 2026-12-24 | Password reset session | The restore screen tried on a phone after a reset, and the language and spam placement of the email checked |
 | T165 | One sign-in error in Arabic and English instead of Firebase's message | Unowned | none | A small mobile PR |
-| T167 | Independent security review of the sign-out after a password reset (T166) | In progress: the first review found two problems, fixed in T168; the fixes wait for a review | none | The verdict recorded in `tasks.md` |
+| T167 | Independent security review of the sign-out after a password reset (T166) | In progress: the independent review accepts the fixed version | Karim's own review, or his acceptance of the independent one for PR 102 | Karim's answer recorded in `tasks.md` |
 
 Merged: PR 47 ticked T080; PR 45 ticked T143; PR 51 (`cc92a3e`) ticked T147, T150–T152 and T156–T160; PR 74 (`2ffa3b7`) ticked T148 and T149; PR 73 (`5eea411`) ticked T089.
 

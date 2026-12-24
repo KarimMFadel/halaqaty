@@ -83,6 +83,11 @@ class RoomNotices extends ConsumerWidget {
                   ? 'تعذر تأكيد تحديث قائمة التلاوة'
                   : 'Could not confirm the queue update'),
         ),
+      if (queueState?.isAssignmentSaved ?? false)
+        _Notice(
+          leading: Icon(Icons.check, color: scheme.primary),
+          text: rtl ? 'حُفظ الواجب' : 'Assignment saved',
+        ),
       if (microphone != null)
         _Notice(
           leading: const Icon(Icons.mic_off),

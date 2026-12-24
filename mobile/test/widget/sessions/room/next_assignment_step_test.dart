@@ -252,7 +252,10 @@ void main() {
       ]);
       expect(_step, findsNothing);
       expect(find.text('حُفظ الواجب'), findsOneWidget);
-      expect(find.text('التالي: مريم علي'), findsOneWidget);
+      // Nothing covers the next step, and the message goes with it.
+      await _tap(tester, find.text('التالي: مريم علي'));
+      expect(room.queueApi.selected, 'maryam');
+      expect(find.text('حُفظ الواجب'), findsNothing);
     });
 
     testWidgets('"Not now" changes nothing, and the next student can be called',

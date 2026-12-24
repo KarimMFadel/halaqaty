@@ -33,6 +33,7 @@ class QueueControllerState {
     this.isAnsweringOptOut = false,
     this.gradingEntryId,
     this.completedTurn,
+    this.isAssignmentSaved = false,
   });
 
   final QueueControllerStatus status;
@@ -54,6 +55,9 @@ class QueueControllerState {
   /// The turn whose student's next assignment is offered now.
   final CompletedTurn? completedTurn;
 
+  /// Whether that offer ended with a saved assignment, until the turn changes.
+  final bool isAssignmentSaved;
+
   QueueControllerState copyWith({
     QueueControllerStatus? status,
     QueueState? queue,
@@ -71,6 +75,7 @@ class QueueControllerState {
     bool clearGrading = false,
     CompletedTurn? completedTurn,
     bool clearCompletedTurn = false,
+    bool? isAssignmentSaved,
   }) =>
       QueueControllerState(
         status: status ?? this.status,
@@ -91,6 +96,7 @@ class QueueControllerState {
             clearGrading ? null : (gradingEntryId ?? this.gradingEntryId),
         completedTurn:
             clearCompletedTurn ? null : (completedTurn ?? this.completedTurn),
+        isAssignmentSaved: isAssignmentSaved ?? this.isAssignmentSaved,
       );
 }
 
@@ -364,9 +370,10 @@ class QueueController extends StateNotifier<QueueControllerState> {
     state = state.copyWith(completedTurn: completed);
   }
 
-  /// Ends the offer to set the next assignment, saved or not.
-  void closeCompletedTurn() {
-    state = state.copyWith(clearCompletedTurn: true);
+  /// Ends the offer to set the next assignment. [isSaved] says so in the room.
+  void closeCompletedTurn({bool isSaved = false}) {
+    state =
+        state.copyWith(clearCompletedTurn: true, isAssignmentSaved: isSaved);
   }
 
   Future<void> completeEntry({
@@ -602,6 +609,9 @@ class QueueController extends StateNotifier<QueueControllerState> {
       status: QueueControllerStatus.ready,
       queue: queue,
       clearGrading: !stillReciting,
+      isAssignmentSaved: state.isAssignmentSaved &&
+          queue.roundId == state.queue?.roundId &&
+          queue.selectedEntryId == state.queue?.selectedEntryId,
       optOutFeedback: own.isNotEmpty
           ? _feedback(own.first.optOutRequest!.status, queue.policy.optOut)
           : (isApproved ? QueueOptOutFeedback.approved : null),

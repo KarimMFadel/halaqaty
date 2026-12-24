@@ -1100,7 +1100,8 @@ class SessionRoomController extends StateNotifier<SessionRoomState> {
   void cancelQueueGrading() => _queue?.cancelGrading();
 
   /// Ends the offer to set the next assignment after a turn.
-  void closeCompletedTurn() => _queue?.closeCompletedTurn();
+  void closeCompletedTurn({bool isSaved = false}) =>
+      _queue?.closeCompletedTurn(isSaved: isSaved);
 
   Future<void> startSelectedQueueEntry() {
     final queue = state.queueState?.queue;

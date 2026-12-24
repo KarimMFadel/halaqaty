@@ -136,7 +136,7 @@ void main() {
     // Grading opens in place after the recitation.
     await tap(find.text('Finish recitation'));
     await tap(inGrading(find.byKey(const Key('recitedRangeEdit'))));
-    await chooseInMenu(tester, 'To Ayah', '20');
+    await chooseInOpenMenu(tester, '20');
     await tap(inGrading(find.text('Good')));
     await tester.enterText(inGrading(find.byType(TextField)), 'Slow down');
     await tap(inGrading(find.text('Save grade')));

@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:halaqaty_mobile/features/progress/application/next_assignment_controller.dart';
 import 'package:halaqaty_mobile/features/progress/application/next_assignment_providers.dart';
 import 'package:halaqaty_mobile/features/progress/application/progress_load_controller.dart';
 import 'package:halaqaty_mobile/features/progress/domain/next_assignment.dart';
@@ -24,7 +23,7 @@ class NextAssignmentStep extends ConsumerStatefulWidget {
 
   final CompletedTurn turn;
   final String circleId;
-  final VoidCallback onClose;
+  final void Function({bool isSaved}) onClose;
 
   @override
   ConsumerState<NextAssignmentStep> createState() => _NextAssignmentStepState();
@@ -62,19 +61,6 @@ class _NextAssignmentStepState extends ConsumerState<NextAssignmentStep> {
     ref.read(nextAssignmentProvider(_student).notifier).set(part, rest);
   }
 
-  void _closeWhenSaved(NextAssignmentDraft draft, ProgressLabels labels) {
-    if (!draft.isSaved) return;
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          behavior: SnackBarBehavior.floating,
-          content: Text(labels.text('حُفظ الواجب', 'Assignment saved')),
-        ),
-      );
-    widget.onClose();
-  }
-
   @override
   Widget build(BuildContext context) {
     final labels = watchMyProgressLabels(context, ref);
@@ -87,7 +73,9 @@ class _NextAssignmentStepState extends ConsumerState<NextAssignmentStep> {
       ..listen(circle, (_, __) => _start())
       ..listen(
         nextAssignmentProvider(_student),
-        (_, draft) => _closeWhenSaved(draft, labels),
+        (_, draft) {
+          if (draft.isSaved) widget.onClose(isSaved: true);
+        },
       );
     final open = state.pages.lastOrNull?[widget.turn.studentId];
     final name = labels.person(widget.turn.studentName);
@@ -111,7 +99,7 @@ class _NextAssignmentStepState extends ConsumerState<NextAssignmentStep> {
             padding: const EdgeInsets.symmetric(horizontal: 12),
           ),
           // A save on its way would change something after all.
-          onPressed: draft.isSending ? null : widget.onClose,
+          onPressed: draft.isSending ? null : () => widget.onClose(),
           child: Text(
             labels.text(SessionUiLabels.notNow, 'Not now'),
             textAlign: TextAlign.center,

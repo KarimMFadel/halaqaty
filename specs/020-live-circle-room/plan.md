@@ -114,7 +114,10 @@ No server change.
 6. **A call holds the audio.** Before opening, the app asks Android: a ringing or answered call,
    an audio loss not given back yet, or a refused request for the audio means no.
    After a lasting loss, such as a music app, Android never tells when it is over, so the press
-   asks for the audio, and Android then stops the other app.
+   asks for the audio, and Android then stops the other app. **Known limit against FR-017:** Android
+   may also give the audio during an internet call that started before the person joined, during
+   a voice message, or that took the audio for good. The microphone then opens and the call may
+   lose its sound. A phone check decides whether more is needed.
 7. **Channel.** A new one at normal importance without sound or vibration, because Android 14
    hides quiet ones on the lock screen. The old one is deleted, unless the person changed it.
 

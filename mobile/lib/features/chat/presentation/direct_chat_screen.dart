@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:halaqaty_mobile/core/design/halaqaty_components.dart';
 import 'package:halaqaty_mobile/features/chat/application/chat_discovery_controller.dart';
 import 'package:halaqaty_mobile/features/chat/application/chat_presence_controller.dart';
 import 'package:halaqaty_mobile/features/chat/application/direct_chat_controller.dart';
@@ -128,8 +129,10 @@ class _DirectChatScreenState extends ConsumerState<DirectChatScreen> {
               onUnblocked: () => unawaited(_controller.open(widget.peerId)),
             )
           : switch (state.status) {
-              DirectChatStatus.loading =>
-                const Center(child: CircularProgressIndicator()),
+              DirectChatStatus.loading => const HalaqatyLoading(words: (
+                  ar: 'جارٍ تحميل المحادثة...',
+                  en: 'Loading the chat...'
+                )),
               // Recoverable load failure keeps an explicit retry path.
               DirectChatStatus.error => Center(
                   child: Column(

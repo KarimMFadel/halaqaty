@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:halaqaty_mobile/core/design/halaqaty_components.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 import 'package:halaqaty_mobile/features/auth/data/auth_api_client.dart';
 import 'package:halaqaty_mobile/features/chat/application/group_chat_controller.dart';
@@ -736,7 +737,7 @@ void main() {
       await _pumpChat(tester,
           direction: direction, api: pendingApi, settle: false);
       expect(find.text(labels.loading), findsOneWidget);
-      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      expect(find.byType(HalaqatyLoading), findsOneWidget);
       pendingPage.complete(_page([_message('m1')]));
       await tester.pumpAndSettle();
       expect(find.text('نص'), findsOneWidget);

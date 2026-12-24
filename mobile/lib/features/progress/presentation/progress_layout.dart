@@ -330,6 +330,7 @@ class ProgressLoadSliver<T> extends StatefulWidget {
     required this.onRetry,
     required this.builder,
     this.unavailableTitle,
+    this.words = (ar: 'جارٍ تحميل التقدم...', en: 'Loading progress...'),
   });
 
   final ProgressLoadState<T> state;
@@ -338,6 +339,9 @@ class ProgressLoadSliver<T> extends StatefulWidget {
 
   /// Replaces the general "not available" title.
   final String? unavailableTitle;
+
+  /// Names what is loading.
+  final WaitWords words;
 
   /// Builds a sliver from at least one loaded page.
   final Widget Function(List<T> pages) builder;
@@ -368,10 +372,10 @@ class _ProgressLoadSliverState<T> extends State<ProgressLoadSliver<T>> {
     if (state.failure case final failure?) {
       return SliverToBoxAdapter(child: _failure(context, failure));
     }
-    return const SliverToBoxAdapter(
+    return SliverToBoxAdapter(
       child: Padding(
-        padding: EdgeInsets.symmetric(vertical: 48),
-        child: HalaqatyLoading(),
+        padding: const EdgeInsets.symmetric(vertical: 48),
+        child: HalaqatyLoading(words: widget.words, offersWayBack: false),
       ),
     );
   }

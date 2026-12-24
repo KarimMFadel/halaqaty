@@ -160,7 +160,7 @@ class _MyAppState extends ConsumerState<MyApp> {
         (notification == null ||
             !openNotificationDestination(router, notification,
                 invalidate: ref.invalidate))) {
-      router.go('/notifications');
+      router.push('/notifications');
     }
     ref.read(notificationFcmControllerProvider.notifier).consumeOpen();
   }

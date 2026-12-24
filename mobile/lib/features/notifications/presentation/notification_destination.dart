@@ -28,7 +28,7 @@ bool openNotificationDestination(
   required void Function(ProviderOrFamily provider) invalidate,
 }) {
   if (notification.type == 'circle_invitation') {
-    router.go('/my-invitations');
+    router.push('/my-invitations');
     return true;
   }
   // The answer to a join request: My circles shows the circle when it was

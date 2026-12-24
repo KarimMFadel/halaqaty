@@ -909,7 +909,7 @@ F-019 is the approved umbrella feature for Waves 0–5, preserving each wave as 
 
 **Amended by [F-020](#f-020-live-circle-room) (2026-12-21):** the main bar no longer shows inside a live session; the room covers the whole phone.
 
-**Logo motion amendment (2026-12-24):** 🟡 Approved. The logo is drawn by a pen when the app opens and while pages load ([specification](../../../specs/019-mobile-app-shell-brand/spec.md), FR-034 to FR-042).
+**Logo motion amendment (2026-12-24):** 🟢 Done ([evidence](../../../specs/019-mobile-app-shell-brand/evidence/logo-motion.md)). The logo is drawn by a pen when the app opens and while pages load ([specification](../../../specs/019-mobile-app-shell-brand/spec.md), FR-034 to FR-042).
 
 #### Implemented Screens
 

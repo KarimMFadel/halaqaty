@@ -11,7 +11,8 @@ Date: 2026-12-24. Branch `019-logo-motion`.
 - After three small later fixes (`269799aa`): 73 affected tests passed. CI runs the full
   suite again.
 - `flutter analyze`: no issues. `dart format`: no changes. gitleaks: no leaks.
-- Integration files on the emulator: not run yet.
+- `wave0_shell_visual_test.dart` on the emulator (Android 15): passed. The journeys that
+  need no real backend run in CI. Tests that need a live backend were not run.
 
 ## Compared with the approved sample (T065)
 
@@ -22,7 +23,11 @@ Date: 2026-12-24. Branch `019-logo-motion`.
 - Launch hand-over on a Galaxy J7 (Android 9), filmed on the phone
   ([recording](logo-motion-j7.gif)): the logo stays in place within one pixel of 1920 and
   the background colour is identical.
-- Launch hand-over on Android 12 or later: not checked yet.
+- Launch hand-over on the emulator (Android 15), light with gesture navigation and dark
+  with three buttons: the logo stays in place within one pixel, the background colour is
+  identical, and the system's exit animation does not show.
+- Android 12 to 14 with three-button navigation: not tried. There the page sits between the
+  system bars, so the logo may move up by about 12dp when the app takes over.
 
 ## Galaxy J7, Android 9, 32-bit, profile build (T066)
 

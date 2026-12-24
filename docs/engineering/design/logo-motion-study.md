@@ -300,5 +300,5 @@ never restarts the drawing, and cancel its timers on dispose. Move the pen tip w
 | When to build | Now, in the first version (Karim, 2026-12-24) |
 | A Quran teacher sees it first | Not required (Karim, 2026-12-24) |
 
-Next: build it under F-019 Phase 9, then compare app pictures with
-`logo-motion-final.html`.
+Built under F-019 Phase 9 and compared with `logo-motion-final.html`:
+[evidence](../../../specs/019-mobile-app-shell-brand/evidence/logo-motion.md).

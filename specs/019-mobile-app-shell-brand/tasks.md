@@ -152,8 +152,8 @@ until Karim approves the complete Spec-Kit artifacts and analysis.
 - [X] T061 [FR-034, FR-038, FR-039] Live room connecting in `mobile/lib/features/sessions/presentation/room/room_layout.dart`
 - [X] T062 [FR-040] 30 second limit in `mobile/lib/features/sessions/application/session_room_controller.dart`
 - [X] T063 [FR-038] Words for every page that loads, and the pages that showed a bare spinner
-- [ ] T064 Gates: Flutter tests, analyze, format, and affected integration files on the emulator
-- [ ] T065 [FR-042] Compare app pictures with the sample, and check the launch hand-over on Android 15 and Android 9
+- [X] T064 Gates: Flutter tests, analyze, format, and affected integration files on the emulator
+- [X] T065 [FR-042] Compare app pictures with the sample, and check the launch hand-over on Android 15 and Android 9
 - [X] T066 Measure download size, start time, and late frames on the Galaxy J7
 - [X] T067 Independent attack review; fix findings
 

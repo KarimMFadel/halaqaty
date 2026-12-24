@@ -28,9 +28,9 @@ bool matchesNumber(String query, int number) {
 /// matches every name.
 bool matchesName(String query, String name) =>
     query.trim().isEmpty ||
-    switch (_nameKey(query)) {
+    switch (nameKey(query)) {
       '' => false,
-      final term => _nameKey(name).contains(term),
+      final term => nameKey(name).contains(term),
     };
 
 const _letterForms = {
@@ -42,7 +42,16 @@ const _letterForms = {
   'ى': 'ي',
   'ئ': 'ي',
   'ؤ': 'و',
+  'å': 'a',
+  'ã': 'a',
+  'ç': 'c',
+  'é': 'e',
+  'í': 'i',
+  'ô': 'o',
+  'ü': 'u',
 };
+
+final _foldedLetters = RegExp('[${_letterForms.keys.join()}]');
 
 /// Reduces text to what students actually type: one form per letter, ASCII
 /// digits, and no diacritics, hamza, spaces, or punctuation.
@@ -50,9 +59,11 @@ String _searchKey(String text) => _foldLetters(text)
     .replaceAll(RegExp('[^0-9a-zا-غف-ي]'), '')
     .replaceFirst(RegExp('^سوره'), '');
 
+/// One spelling of [name], to search or sort it by.
+///
 /// Keeps letters of every script, since names are not only Arabic or English.
-String _nameKey(String name) => _foldLetters(name)
+String nameKey(String name) => _foldLetters(name)
     .replaceAll(RegExp(r'[^\p{L}\p{N}]|ـ', unicode: true), '');
 
 String _foldLetters(String text) => withAsciiDigits(text.toLowerCase())
-    .replaceAllMapped(RegExp('[أإآٱةىئؤ]'), (m) => _letterForms[m[0]]!);
+    .replaceAllMapped(_foldedLetters, (m) => _letterForms[m[0]]!);

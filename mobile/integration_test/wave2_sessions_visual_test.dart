@@ -414,6 +414,31 @@ void main() {
         expect(find.byType(NextAssignmentStep), findsOneWidget);
         await captureAssignment('manager_next_assignment');
 
+        // A round without grades names the range on its button, also where
+        // large text pushes the range itself off the screen.
+        for (final (state, textScale) in [
+          ('manager_confirm_range', 1.0),
+          ('manager_confirm_range_large', 2.0),
+        ]) {
+          final confirm = AssignmentRoom(gradingRequired: false)
+            ..server.assignments = {
+              'ahmad': [part]
+            };
+          confirm.queueApi.names['ahmad'] = _studentAName(locale);
+          await tester.pumpWidget(const SizedBox.shrink());
+          await confirm.pump(tester,
+              rtl: rtl,
+              brightness: brightness,
+              textScale: textScale,
+              size: null);
+          await tester.tap(find.byKey(const Key('queueNextStep')));
+          await tester.pumpAndSettle();
+          expect(
+              visibleText(rtl ? 'تأكيد: الملك 1–15' : 'Confirm: Al-Mulk 1–15'),
+              findsOneWidget);
+          await captureAssignment(state);
+        }
+
         final studentAssignment = AssignmentRoom(isStaff: false);
         studentAssignment.server.myAssignments = [
           {

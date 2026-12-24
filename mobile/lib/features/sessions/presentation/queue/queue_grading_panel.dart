@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:halaqaty_mobile/core/quran/recitation_range.dart';
 import 'package:halaqaty_mobile/features/sessions/data/queue_api_client.dart';
@@ -65,8 +67,24 @@ class _QueueGradingPanelState extends State<QueueGradingPanel> {
 
   /// Whether the teacher started to change the recited range.
   bool _isRangeTouched = false;
+
+  /// While this runs, the range to confirm is too new to have been read. A
+  /// second tap on "Finish recitation" would land on the confirm button.
+  Timer? _rangeIsNew;
   late final TextEditingController _notes =
       TextEditingController(text: widget.entry.gradeNotes ?? '');
+
+  @override
+  void initState() {
+    super.initState();
+    _noticeNewRange();
+  }
+
+  void _noticeNewRange() {
+    if (widget.asksGrade) return;
+    _rangeIsNew?.cancel();
+    _rangeIsNew = Timer(const Duration(milliseconds: 500), () {});
+  }
 
   RecitationRange get _expected => widget.dueRange ?? widget.assignedRange;
   bool get _readOnly => widget.lifecycle == 'finalized';
@@ -74,6 +92,7 @@ class _QueueGradingPanelState extends State<QueueGradingPanel> {
 
   @override
   void dispose() {
+    _rangeIsNew?.cancel();
     _notes.dispose();
     super.dispose();
   }
@@ -88,6 +107,7 @@ class _QueueGradingPanelState extends State<QueueGradingPanel> {
       _isRangeTouched = false;
     }
     // An assignment that arrives late never replaces the teacher's own choice.
+    if (!_isRangeTouched && _start != _expected) _noticeNewRange();
     if (!_isRangeTouched) _recited = _start = _expected;
   }
 
@@ -115,7 +135,7 @@ class _QueueGradingPanelState extends State<QueueGradingPanel> {
         ? labels.saveCorrection
         : widget.asksGrade
             ? labels.saveCompletion
-            : labels.confirmRange;
+            : labels.confirm(_recited);
     final hasNoteChange = _notes.text.isNotEmpty ||
         (widget.entry.gradeNotes?.isNotEmpty ?? false);
     final canSave = _completion
@@ -158,7 +178,9 @@ class _QueueGradingPanelState extends State<QueueGradingPanel> {
     final buttons = DockButtons(
       main: FilledButton(
         style: FilledButton.styleFrom(minimumSize: const Size(48, 48)),
-        onPressed: canSave && widget.enabled ? _save : null,
+        onPressed: canSave && widget.enabled
+            ? (widget.asksGrade ? _save : _confirmRange)
+            : null,
         child: Text(saveLabel, textAlign: TextAlign.center),
       ),
       beside: switch (widget.onBack) {
@@ -178,6 +200,15 @@ class _QueueGradingPanelState extends State<QueueGradingPanel> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [...fields, buttons],
     );
+  }
+
+  void _confirmRange() {
+    // A screen reader's tap is always meant for the button it named.
+    if ((_rangeIsNew?.isActive ?? false) &&
+        !MediaQuery.accessibleNavigationOf(context)) {
+      return;
+    }
+    _save();
   }
 
   void _save() {
@@ -278,7 +309,13 @@ class _Labels {
   String get currentNotes =>
       rtl ? 'ملاحظة المعلم الحالية' : 'Current teacher note';
   String get saveCompletion => rtl ? 'حفظ التقييم' : 'Save grade';
-  String get confirmRange => rtl ? 'تأكيد المقروء' : 'Confirm range';
+
+  /// Names what is recorded, which large text may push off the screen.
+  String confirm(RecitationRange? range) => range == null
+      ? (rtl ? 'تأكيد المقروء' : 'Confirm range')
+      : (rtl
+          ? 'تأكيد: ${range.text(rtl: true)}'
+          : 'Confirm: ${range.text(rtl: false)}');
   String get saveCorrection => rtl ? 'حفظ التصحيح' : 'Save correction';
   String get back => rtl ? 'رجوع' : 'Back';
   String get finalized => 'Round finalized; grading is read-only';

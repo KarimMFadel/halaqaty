@@ -134,7 +134,8 @@ void main() {
           actions: actions));
       expect(find.text('Excellent'), findsNothing);
       await tester.tap(find.text('Back'));
-      await tester.tap(find.text('Confirm range'));
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.tap(visibleText('Confirm: Al-Baqarah 1–3'));
       expect(actions, ['back', 'save entry-1 null 1–3']);
     });
 

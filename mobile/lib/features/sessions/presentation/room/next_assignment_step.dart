@@ -54,11 +54,19 @@ class _NextAssignmentStepState extends ConsumerState<NextAssignmentStep> {
     }
     final open = students?[widget.turn.studentId];
     if (open == null) return widget.onClose();
+    // The student's page may still hold changes nobody saved.
+    ref.invalidate(nextAssignmentProvider(_student));
     setState(() => _isStarted = true);
     final part = AssignmentPart.ofRound(widget.turn.roundType);
     final rest = open[part]?.rest;
     if (part == null || rest == null) return;
     ref.read(nextAssignmentProvider(_student).notifier).set(part, rest);
+  }
+
+  /// Drops the choices, which the student's page would otherwise still show.
+  void _leave() {
+    ref.invalidate(nextAssignmentProvider(_student));
+    widget.onClose();
   }
 
   @override
@@ -74,10 +82,11 @@ class _NextAssignmentStepState extends ConsumerState<NextAssignmentStep> {
       ..listen(
         nextAssignmentProvider(_student),
         (_, draft) {
-          if (draft.isSaved) widget.onClose(isSaved: true);
+          if (_isStarted && draft.isSaved) widget.onClose(isSaved: true);
         },
       );
-    final open = state.pages.lastOrNull?[widget.turn.studentId];
+    final open =
+        !_isStarted ? null : state.pages.lastOrNull?[widget.turn.studentId];
     final name = labels.person(widget.turn.studentName);
     return TurnLayout(
       stage: const SizedBox.shrink(),
@@ -99,7 +108,7 @@ class _NextAssignmentStepState extends ConsumerState<NextAssignmentStep> {
             padding: const EdgeInsets.symmetric(horizontal: 12),
           ),
           // A save on its way would change something after all.
-          onPressed: draft.isSending ? null : () => widget.onClose(),
+          onPressed: _isStarted && draft.isSending ? null : _leave,
           child: Text(
             labels.text(SessionUiLabels.notNow, 'Not now'),
             textAlign: TextAlign.center,

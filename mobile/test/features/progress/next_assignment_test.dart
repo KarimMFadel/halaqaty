@@ -159,6 +159,7 @@ void main() {
     expect(due(whole, AssignmentPart.farRevision, later), isNull);
     expect(due(null, part, later), isNull);
     expect(AssignmentPart.ofRound('revision'), part);
+    expect(AssignmentPart.ofRound('old_revision'), AssignmentPart.farRevision);
     expect(AssignmentPart.ofRound('test'), isNull);
     expect(due(whole, AssignmentPart.ofRound('test'), later), isNull);
   });

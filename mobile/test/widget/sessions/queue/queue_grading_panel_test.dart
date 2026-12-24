@@ -180,7 +180,43 @@ void main() {
       expect(find.text('Confirm the range: Maryam'), findsOneWidget);
       expect(find.byType(GradeChoices), findsNothing);
       expect(find.byType(TextField), findsNothing);
-      await tester.tap(find.text('Confirm range'));
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.tap(visibleText('Confirm: An-Naba 1–40'));
+      expect(recited, [due]);
+    });
+
+    testWidgets('the confirm button names what it sends', (tester) async {
+      await tester.pumpWidget(panel(asksGrade: false));
+      expect(visibleText('Confirm: An-Naba 1 – An-Nas 6'), findsOneWidget);
+      await tester.pumpWidget(panel(dueRange: rest, asksGrade: false));
+      expect(visibleText('Confirm: An-Naba 11–40'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('recitedRangeEdit')));
+      await tester.pumpAndSettle();
+      await chooseInOpenMenu(tester, '20');
+      await tester.tap(visibleText('Confirm: An-Naba 11–20'));
+      expect(recited, [(surahId: 78, fromAyah: 11, toSurahId: 78, toAyah: 20)]);
+    });
+
+    testWidgets('a range that just appeared is not confirmed by a stray tap',
+        (tester) async {
+      await tester.pumpWidget(panel(asksGrade: false));
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pumpWidget(panel(dueRange: due, asksGrade: false));
+      final confirm = visibleText('Confirm: An-Naba 1–40');
+      await tester.tap(confirm);
+      expect(recited, isEmpty);
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.tap(confirm);
+      expect(recited, [due]);
+    });
+
+    testWidgets('a screen reader confirms at once', (tester) async {
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(accessibleNavigation: true);
+      addTearDown(
+          tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+      await tester.pumpWidget(panel(dueRange: due, asksGrade: false));
+      await tester.tap(visibleText('Confirm: An-Naba 1–40'));
       expect(recited, [due]);
     });
   });

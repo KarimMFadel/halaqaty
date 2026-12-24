@@ -41,6 +41,7 @@ class QueueManagerPanel extends StatelessWidget {
     this.currentUserId,
     this.gradingEntryId,
     this.dueRange,
+    this.isLoadingAssignments = false,
     this.onRetryAssignments,
     required this.onPrepare,
     required this.onReorder,
@@ -76,6 +77,9 @@ class QueueManagerPanel extends StatelessWidget {
 
   /// What is left of the current student's assignment for this round.
   final RecitationRange? dueRange;
+
+  /// Whether [dueRange] may still arrive.
+  final bool isLoadingAssignments;
 
   /// Set when the assignments could not be loaded, so the round's range is
   /// used.
@@ -144,10 +148,17 @@ class QueueManagerPanel extends StatelessWidget {
             ),
           );
     final part = AssignmentPart.ofRound(queue?.roundType);
-    final assignmentsFailed = switch (onRetryAssignments) {
-      final onRetry? when !isTerminal && current != null && part != null =>
-        _AssignmentsFailed(onRetry: onRetry, rtl: rtl),
-      _ => null,
+    final hasPart = !isTerminal && current != null && part != null;
+    final assignmentsNote = switch (onRetryAssignments) {
+      _ when !hasPart => null,
+      final onRetry? => _AssignmentsFailed(onRetry: onRetry, rtl: rtl),
+      null when isLoadingAssignments => Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Text(rtl
+              ? 'جارٍ تحميل واجب الطالب…'
+              : "Loading the student's assignment…"),
+        ),
+      null => null,
     };
     if (grading != null && queue != null) {
       return QueueGradingPanel(
@@ -168,7 +179,7 @@ class QueueManagerPanel extends StatelessWidget {
           dock: buttons,
           children: [
             _StatusMessage(status: status, labels: labels),
-            if (assignmentsFailed != null) assignmentsFailed,
+            if (assignmentsNote != null) assignmentsNote,
             ...fields,
             if (preparedLine != null) preparedLine,
           ],
@@ -192,7 +203,7 @@ class QueueManagerPanel extends StatelessWidget {
             ),
       children: [
         _StatusMessage(status: status, labels: labels),
-        if (assignmentsFailed != null) assignmentsFailed,
+        if (assignmentsNote != null) assignmentsNote,
         if (dueRange case final range?
             when !isTerminal && current != null && part != null)
           _DueAssignment(
@@ -304,8 +315,13 @@ class QueueManagerPanel extends StatelessWidget {
       case NextStepAction.start:
         onStart();
       case NextStepAction.finishRecitation:
-        // Without a grade, only an assignment asks what was recited.
-        if (queue?.gradingRequired == true || dueRange != null) {
+        // Without a grade, only an assignment asks what was recited, also one
+        // that may still arrive: a recorded range cannot be corrected.
+        final mayHaveAssignment = isLoadingAssignments &&
+            AssignmentPart.ofRound(queue?.roundType) != null;
+        if (queue?.gradingRequired == true ||
+            dueRange != null ||
+            mayHaveAssignment) {
           onBeginGrading(step.entryId!);
         } else {
           onCompleteWithoutGrade(step.entryId!);

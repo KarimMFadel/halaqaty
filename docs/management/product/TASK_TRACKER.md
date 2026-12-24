@@ -102,7 +102,7 @@ The first part (T001 to T021, T033, T034 and T036) merged in PR 103 (`12ff724e`)
 |---|---|---|---|---|
 | T028, T032 | Real-server journey and pictures of the room | Blocked: the emulator; both are written | none | The new pictures of `wave2_sessions_visual_test.dart` are taken and compared with the sample |
 | T038 | Gates, and the walk-through on one emulator | Blocked: the emulator, with a working audio server, for the live room part | none | Quickstart steps 3 to 7 and 10 walked through beside the sample |
-| T039 | Independent review | Blocked: the live room part is not reviewed | none | The review of the second pull request is recorded in `evidence/` |
+| T039 | Independent review | Blocked: the live room part was reviewed on 2026-12-24 and its fixes are not re-checked | none | The reviewer accepts the fixes in `evidence/room-part-review-2026-12-24.md` |
 
 ## Other open items (not Spec-Kit tasks)
 

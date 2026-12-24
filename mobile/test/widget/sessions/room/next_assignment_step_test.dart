@@ -1,9 +1,13 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:halaqaty_mobile/core/quran/recitation_range.dart';
+import 'package:halaqaty_mobile/features/progress/application/next_assignment_providers.dart';
 import 'package:halaqaty_mobile/features/progress/presentation/next_assignment_editor.dart';
+import 'package:halaqaty_mobile/features/progress/presentation/student_frame.dart';
+import 'package:halaqaty_mobile/features/progress/presentation/student_progress_screen.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/room/next_assignment_step.dart';
 
 import '../../../helpers/assignment_room.dart';
@@ -157,10 +161,105 @@ void main() {
       await _tap(tester, _next);
       expect(room.queueApi.completions, isEmpty);
       expect(find.text('ممتاز'), findsNothing);
-      await _tap(tester, find.text('تأكيد المقروء'));
+      await tester.pump(const Duration(milliseconds: 500));
+      await _tap(tester, visibleText('تأكيد: الملك 1–15'));
       expect(room.queueApi.completions.single,
           (entryId: 'ahmad', grade: null, recited: _whole));
       expect(visibleText('سُجلت تلاوة يوسف أحمد'), findsOneWidget);
+    });
+
+    for (final (outcome, students, label, recited) in [
+      (
+        'its part arrives',
+        {
+          'ahmad': [_mulk]
+        },
+        'تأكيد: الملك 1–15',
+        _whole
+      ),
+      ('there is no part', {'ahmad': <Json>[]}, 'تأكيد: الملك 1–30', null),
+    ]) {
+      testWidgets('without grades, finishing while loading asks; then $outcome',
+          (tester) async {
+        final room = AssignmentRoom(gradingRequired: false)
+          ..server.assignments = students;
+        final answer = Completer<Object?>();
+        room.server.onRequest = (_) => answer.future;
+        await room.pump(tester);
+        expect(visibleText('جارٍ تحميل واجب الطالب'), findsOneWidget);
+        await _tap(tester, _next);
+        expect(room.queueApi.completions, isEmpty);
+        expect(visibleText('جارٍ تحميل واجب الطالب'), findsOneWidget);
+        expect(visibleText('تأكيد: الملك 1–30'), findsOneWidget);
+
+        answer.complete(null);
+        await tester.pumpAndSettle();
+        expect(visibleText('جارٍ تحميل واجب الطالب'), findsNothing);
+        await tester.pump(const Duration(milliseconds: 500));
+        await _tap(tester, visibleText(label));
+        expect(room.queueApi.completions.single,
+            (entryId: 'ahmad', grade: null, recited: recited));
+      });
+    }
+
+    testWidgets('a test round never waits for assignments', (tester) async {
+      final room = AssignmentRoom(gradingRequired: false, roundType: 'test');
+      final answer = Completer<Object?>();
+      room.server.onRequest = (_) => answer.future;
+      await room.pump(tester);
+      expect(visibleText('جارٍ تحميل واجب الطالب'), findsNothing);
+      await tester.tap(_next);
+      await tester.pump();
+      expect(room.queueApi.completions, hasLength(1));
+      answer.complete(null);
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('a graded round says it is loading and still finishes',
+        (tester) async {
+      final room = AssignmentRoom();
+      final answer = Completer<Object?>();
+      room.server.onRequest = (_) => answer.future;
+      await room.pump(tester);
+      expect(visibleText('جارٍ تحميل واجب الطالب'), findsOneWidget);
+      await _tap(tester, _next);
+      await _tap(tester, find.text('جيد'));
+      await tester.tap(find.text('حفظ التقييم'));
+      await tester.pump();
+      expect(room.queueApi.completions, hasLength(1));
+      answer.complete(null);
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('a double tap on Finish does not confirm the range',
+        (tester) async {
+      final room = AssignmentRoom(gradingRequired: false)
+        ..server.assignments = {
+          'ahmad': [_mulk]
+        };
+      await room.pump(tester);
+      final place = tester.getCenter(_next);
+      await tester.tapAt(place);
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.tapAt(place);
+      await tester.pump();
+      expect(room.queueApi.completions, isEmpty);
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.tapAt(place);
+      await tester.pumpAndSettle();
+      expect(room.queueApi.completions, hasLength(1));
+    });
+
+    testWidgets('a far revision round starts from far revision',
+        (tester) async {
+      final room = AssignmentRoom(roundType: 'old_revision')
+        ..server.assignments = {
+          'ahmad': [_mulk, partJson('old_revision', rangeJson(71, 1, 28))]
+        };
+      await room.pump(tester);
+      expect(find.text('واجب يوسف أحمد: مراجعة بعيدة'), findsOneWidget);
+      expect(find.descendant(of: _due, matching: visibleText('نوح 1–28')),
+          findsOneWidget);
     });
 
     testWidgets('without grades or an assignment, the turn ends at once',
@@ -266,6 +365,66 @@ void main() {
       expect(_step, findsNothing);
       await _tap(tester, find.text('التالي: مريم علي'));
       expect(room.queueApi.selected, 'maryam');
+    });
+
+    testWidgets('"Not now" drops the choices, and the rest is offered later',
+        (tester) async {
+      final room = await openStep(tester, before: [_mulk], after: [_mulkRest]);
+      final container = ProviderScope.containerOf(tester.element(_step));
+      final draft =
+          nextAssignmentProvider((circleId: 'fajr', studentId: 'ahmad'));
+      // The student's page, open in another tab, keeps the draft alive.
+      final page = container.listen(draft, (_, __) {});
+      addTearDown(page.close);
+      expect(container.read(draft).changes, isNotEmpty);
+      await _tap(tester, _notNow);
+      expect(container.read(draft).changes, isEmpty);
+      expect(room.saved, isEmpty);
+    });
+
+    testWidgets('leaves out what was left unsaved on the student\'s page',
+        (tester) async {
+      final room = AssignmentRoom()
+        ..server.assignments = {
+          'ahmad': [_mulk, _nuh]
+        };
+      room.queueApi.onCompleted = () => room.server.assignments = {
+            'ahmad': [_mulkRest, _nuh]
+          };
+      await room.pump(tester,
+          otherTab: const StudentProgressScreen(
+              student: StaffStudent(
+                  circleId: 'fajr',
+                  circleName: 'حلقة الفجر',
+                  id: 'ahmad',
+                  name: 'يوسف أحمد')));
+      room.isOtherTab.value = true;
+      await tester.pumpAndSettle();
+      await _tap(tester, find.byKey(const Key('assignmentClear-nearRevision')));
+      room.isOtherTab.value = false;
+      await tester.pumpAndSettle();
+
+      await _grade(tester);
+      expect(visibleText('نوح 1–28'), findsOneWidget);
+      await _tap(tester, _save);
+      expect(room.saved, [
+        {'new_memorization': rangeJson(67, 11, 15)},
+      ]);
+    });
+
+    testWidgets('"Not now" waits for a save on its way', (tester) async {
+      final room = await openStep(tester, before: [_mulk], after: [_mulkRest]);
+      final answer = Completer<Object?>();
+      room.server.onRequest =
+          (request) => request.method == 'PATCH' ? answer.future : null;
+      await tester.tap(_save);
+      await tester.pump();
+      expect(find.text('جارٍ الحفظ…'), findsOneWidget);
+      expect(_isEnabled(tester, _notNow), isFalse);
+      answer.complete(null);
+      await tester.pumpAndSettle();
+      expect(_step, findsNothing);
+      expect(find.text('حُفظ الواجب'), findsOneWidget);
     });
 
     testWidgets('a part recited in full is empty, with nothing to save',

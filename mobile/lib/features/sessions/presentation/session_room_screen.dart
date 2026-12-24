@@ -28,6 +28,17 @@ import 'package:halaqaty_mobile/features/sessions/presentation/session_room_pres
 import 'package:halaqaty_mobile/features/sessions/presentation/session_ui_labels.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/speak_request_banner.dart';
 
+/// What the current turn starts from, and whether it may still arrive or could
+/// not be loaded.
+typedef _DueAssignment = ({
+  RecitationRange? range,
+  bool isLoading,
+  bool isFailed,
+});
+
+const _DueAssignment _noAssignment =
+    (range: null, isLoading: false, isFailed: false);
+
 /// Opens [room] over the whole app, so that no main bar shows (F-020 FR-001).
 /// Completes once the room is closed and the server was told, so a list
 /// reloaded next does not still count this person.
@@ -92,16 +103,19 @@ class SessionRoomScreen extends ConsumerWidget {
 
   /// What is left of the assignment of the person whose turn this is about: the
   /// current student for staff, or the student's own.
-  ({RecitationRange? range, bool isFailed}) _dueAssignment(
-      WidgetRef ref, SessionRoomState state) {
+  _DueAssignment _dueAssignment(WidgetRef ref, SessionRoomState state) {
     final session = state.connection?.session;
-    if (session == null) return (range: null, isFailed: false);
+    if (session == null) return _noAssignment;
     final queue = state.queueState?.queue;
     final OpenParts? parts;
     var isFailed = false;
+    var isLoading = false;
     if (state.isModerator) {
       final circle = ref.watch(circleAssignmentsProvider(session.circleId));
       isFailed = circle.failure != null;
+      // Without the session's start, no assignment is filled in anyway.
+      isLoading =
+          !isFailed && circle.pages.isEmpty && session.actualStart != null;
       parts = isFailed
           ? null
           : circle.pages.lastOrNull?[currentTurn(queue)?.studentId];
@@ -117,6 +131,7 @@ class SessionRoomScreen extends ConsumerWidget {
     return (
       range: dueRange(parts, AssignmentPart.ofRound(queue?.roundType),
           sessionStart: session.actualStart),
+      isLoading: isLoading,
       isFailed: isFailed,
     );
   }
@@ -235,7 +250,7 @@ class SessionRoomScreen extends ConsumerWidget {
     BuildContext context,
     SessionRoomState state,
     SessionRoomController controller, {
-    required ({RecitationRange? range, bool isFailed}) due,
+    required _DueAssignment due,
     required VoidCallback onRetryAssignments,
   }) {
     final rtl = Directionality.of(context) == TextDirection.rtl;
@@ -280,6 +295,7 @@ class SessionRoomScreen extends ConsumerWidget {
       currentUserId: state.currentUserId,
       gradingEntryId: queueState.gradingEntryId,
       dueRange: due.range,
+      isLoadingAssignments: due.isLoading,
       onRetryAssignments: due.isFailed ? onRetryAssignments : null,
       onPrepare: () => _showRoundDetailsDialog(
         context,

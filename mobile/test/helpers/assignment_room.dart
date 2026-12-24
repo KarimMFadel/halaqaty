@@ -58,6 +58,9 @@ class AssignmentRoom {
   late final QueueController queue;
   late final SessionRoomController room;
 
+  /// Shows the other tab given to [pump]. Both stay alive, as in the app.
+  final isOtherTab = ValueNotifier(false);
+
   static const _assignments = '/circles/fajr/assignments';
 
   /// How often the circle's assignments were asked for.
@@ -73,6 +76,7 @@ class AssignmentRoom {
     Brightness brightness = Brightness.light,
     double textScale = 1,
     Size? size = const Size(390, 844),
+    Widget? otherTab,
   }) async {
     if (size != null) {
       tester.view.physicalSize = size;
@@ -98,9 +102,17 @@ class AssignmentRoom {
               textDirection: rtl ? TextDirection.rtl : TextDirection.ltr,
               child: child!),
         ),
-        home: SessionRoomScreen(
-            sessionId: roomSessionId,
-            circleName: rtl ? 'حلقة الفجر' : 'Fajr circle'),
+        home: ValueListenableBuilder(
+          valueListenable: isOtherTab,
+          builder: (_, isOther, child) =>
+              IndexedStack(index: isOther ? 1 : 0, children: [
+            child!,
+            if (otherTab != null) otherTab,
+          ]),
+          child: SessionRoomScreen(
+              sessionId: roomSessionId,
+              circleName: rtl ? 'حلقة الفجر' : 'Fajr circle'),
+        ),
       ),
     ));
     await room.join(roomSessionId);

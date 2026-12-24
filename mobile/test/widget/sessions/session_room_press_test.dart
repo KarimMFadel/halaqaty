@@ -127,18 +127,30 @@ void main() {
     ),
   ]) {
     testWidgets(
-        'a call refuses it, and the same refusal twice is said again to '
-        'a screen reader (${direction.name})', (tester) async {
+        'while a call holds the audio it is refused (${direction.name})',
+        (tester) async {
       await enter(tester, direction: direction);
       interruptions.isHeld = true;
       await press(tester, LiveRoomCommand.open);
       expect(find.text(reason), findsOneWidget);
-      expect(tester.takeAnnouncements(), isEmpty, reason: 'a live region');
-      await press(tester, LiveRoomCommand.open);
-      expect(tester.takeAnnouncements().map((a) => a.message), [reason]);
       expect(media.microphoneCommands, isEmpty);
     });
   }
+
+  testWidgets('over the leave question the result shows on a card',
+      (tester) async {
+    await enter(tester);
+    await press(tester, LiveRoomCommand.open);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('leaveQuestion')), findsOneWidget);
+    await press(tester, LiveRoomCommand.close);
+    expect(
+        find.descendant(
+            of: find.byKey(_result), matching: find.text('تم إغلاق ميكروفونك')),
+        findsOneWidget);
+    await tester.pump(const Duration(seconds: 8));
+  });
 
   testWidgets("the room's own dialog says the result, without a card",
       (tester) async {
@@ -197,6 +209,11 @@ void main() {
       await press(tester, LiveRoomCommand.open);
       expect(find.text(reason), findsOneWidget);
       expect(media.microphoneCommands, isEmpty);
+
+      // The same words on screen again say nothing to a screen reader.
+      tester.takeAnnouncements();
+      await press(tester, LiveRoomCommand.open);
+      expect(tester.takeAnnouncements().map((a) => a.message), [reason]);
 
       token!.release();
       await tester.pumpAndSettle();

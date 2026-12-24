@@ -36,7 +36,9 @@ class _PressResultState extends ConsumerState<PressResult> {
           Timer(SessionRoomController.closedNoticeShownFor, widget.onDone);
     }
     final notice = room.microphoneNotice;
-    if (notice == null && !room.isMicrophoneOn) return const SizedBox.shrink();
+    if (notice == null && (room.isMicrophonePending || !room.isMicrophoneOn)) {
+      return const SizedBox.shrink();
+    }
     final text = notice == null
         ? SessionUiLabels.everyoneHears(rtl)
         : SessionUiLabels.microphoneNotice(notice, rtl);

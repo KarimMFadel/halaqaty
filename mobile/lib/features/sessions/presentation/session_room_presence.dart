@@ -133,9 +133,12 @@ class _SessionRoomPresenceState extends ConsumerState<SessionRoomPresence> {
     final notice = room().microphoneNotice;
     if (room().isMicrophoneOn) {
       _announce(SessionUiLabels.everyoneHears);
-    } else if (notice != null && notice == before) {
-      // The same words on screen again say nothing to a screen reader.
-      _announce((rtl) => SessionUiLabels.microphoneNotice(notice, rtl));
+    } else if (notice == before &&
+        (notice == MicrophoneNotice.refusedOffline ||
+            notice == MicrophoneNotice.refusedVoiceMessage)) {
+      // The same words still on screen say nothing to a screen reader. Other
+      // reasons come after "opening", so they are new again.
+      _announce((rtl) => SessionUiLabels.microphoneNotice(notice!, rtl));
     }
   }
 

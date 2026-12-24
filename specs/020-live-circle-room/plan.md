@@ -137,7 +137,7 @@ Open: "Your microphone is on.", and for listening the title "Your microphone is 
 "People in the session can hear you." Voice message: "Your microphone is off during the voice
 message." Buttons: "Turn on microphone", "Turn off microphone".
 
-After a press: "Turning on your microphone…"; "Your microphone did not turn on because the
+After a press: "Turning on your microphone…"; "Your microphone was turned off"; "Your microphone did not turn on because the
 connection was lost. Turn it on when you are connected again."; "Your microphone did not turn on
 during the voice message. You can turn it on when it ends."; "Your microphone did not turn on because a
 call or another app is using the audio. Try again when it ends."

@@ -144,6 +144,7 @@ Future<bool> _askLastManager(BuildContext context, String sessionId,
   final choice = await _askWhileOpen<_Choice>(
     context,
     controller,
+    routeSettings: RoomDialog.routeSettings,
     (close) => RoomDialog(
       key: const Key('lastManagerDialog'),
       sessionId: sessionId,
@@ -182,6 +183,7 @@ Future<void> confirmEndingSession(BuildContext context, String sessionId,
   final confirmed = await _askWhileOpen<bool>(
     context,
     controller,
+    routeSettings: RoomDialog.routeSettings,
     (close) => RoomDialog(
       key: const Key('endSessionDialog'),
       sessionId: sessionId,
@@ -232,7 +234,8 @@ Future<T?> _askWhileOpen<T>(
     BuildContext context,
     SessionRoomController controller,
     Widget Function(void Function([T? choice]) close) build,
-    {Color? barrierColor}) async {
+    {Color? barrierColor,
+    RouteSettings? routeSettings}) async {
   BuildContext? dialog;
   void close([T? choice]) {
     final context = dialog;
@@ -248,7 +251,7 @@ Future<T?> _askWhileOpen<T>(
   }, fireImmediately: false);
   final choice = await showDialog<T>(
     context: context,
-    routeSettings: RoomDialog.routeSettings,
+    routeSettings: routeSettings,
     barrierColor: barrierColor,
     builder: (context) {
       dialog = context;

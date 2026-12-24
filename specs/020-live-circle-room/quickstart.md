@@ -43,6 +43,6 @@ newer; iPhone after the first Android release. Record what was not tested.
 6. With the phone's settings page open over the app: a press returns to the same session, once.
 7. The "your turn" push beside it. TalkBack reads title, text and button. Large text, and Arabic on an English phone. TalkBack also says the result in the room after the unlock, once.
 8. Press open during a call by mobile network, and during an internet call, one that started before joining and one after: it does not open, and the room says why. The same while another app plays sound: that app stops, or the room says why.
-9. Turn the notification's channel off in the phone's settings, update the app over an older one: it stays off.
+9. On the older version, turn the notification's channel off in the phone's settings. Update the app: it stays off.
 10. Without the microphone permission, press open: the phone asks on the session page, and agreeing opens it.
 11. Leave, join a second session without closing the app: a press acts on the second one.

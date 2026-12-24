@@ -4234,10 +4234,10 @@ components:
           enum: [session_reminder, group_message, private_message, grade_posted, circle_invitation, queue_next_soon, queue_your_turn, student_joined_circle, circle_archived, session_started, session_ended, excuse_requested, excuse_decided, ownership_transfer_requested, ownership_transfer_decided, circle_join_requested, circle_join_resolved, circle_takeover_available, circle_reopened]
         title:
           type: string
-          description: Generic, lock-screen-safe display title.
+          description: Generic, lock-screen-safe English title of the stored notice. Pushes are sent in the recipient's profile language; clients show their own text for the type.
         body:
           type: string
-          description: Generic, lock-screen-safe display body; source private content is fetched only after authorization.
+          description: Generic, lock-screen-safe English body of the stored notice; source private content is fetched only after authorization.
         source_ref:
           $ref: '#/components/schemas/NotificationSourceRef'
         created_at:

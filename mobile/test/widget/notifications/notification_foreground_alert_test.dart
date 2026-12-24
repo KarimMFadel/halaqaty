@@ -26,7 +26,7 @@ void main() {
     }));
     await tester.pumpAndSettle();
 
-    expect(find.text('رسالة جديدة في مجموعة'), findsOneWidget);
+    expect(find.text('رسالة جديدة في الحلقة'), findsOneWidget);
     expect(find.text('private-source-id'), findsNothing);
     expect(find.text('private message text'), findsNothing);
     expect(harness.repository.listCalls, 2);

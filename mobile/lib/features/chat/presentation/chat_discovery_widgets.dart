@@ -205,18 +205,24 @@ class ChatPinLimitNotice extends StatelessWidget {
   const ChatPinLimitNotice({super.key});
 
   @override
-  Widget build(BuildContext context) => Semantics(
-        container: true,
-        label: 'تم تثبيت خمس رسائل بالفعل',
-        excludeSemantics: true,
-        child: const Row(
-          children: [
-            Icon(Icons.info_outline),
-            SizedBox(width: 8),
-            Expanded(child: Text('تم تثبيت خمس رسائل بالفعل')),
-          ],
-        ),
-      );
+  Widget build(BuildContext context) {
+    final text = Directionality.of(context) == TextDirection.rtl
+        ? 'تم تثبيت خمس رسائل بالفعل'
+        : 'Five messages are already pinned';
+    return Semantics(
+      container: true,
+      liveRegion: true,
+      label: text,
+      excludeSemantics: true,
+      child: Row(
+        children: [
+          const Icon(Icons.info_outline),
+          const SizedBox(width: 8),
+          Expanded(child: Text(text)),
+        ],
+      ),
+    );
+  }
 }
 
 class ChatDiscoveryErrorView extends StatelessWidget {

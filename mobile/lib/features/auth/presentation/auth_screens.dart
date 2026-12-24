@@ -3,24 +3,28 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:halaqaty_mobile/app/app_locale_controller.dart';
 import 'package:halaqaty_mobile/core/design/halaqaty_components.dart';
+import 'package:halaqaty_mobile/core/error_text.dart';
 
 import '../application/auth_controller.dart';
 import 'password_reset_screen.dart';
 
+/// The app's own auth messages are English constants; anything else is an
+/// error key.
 String _localizedAuthError(BuildContext context, String message) {
-  if (message == authAlreadySignedInError &&
-      Directionality.of(context) == TextDirection.rtl) {
-    return 'سجّل الخروج قبل استخدام حساب آخر.';
-  }
-  if (message == authLogoutCleanupError &&
-      Directionality.of(context) == TextDirection.rtl) {
-    return 'تعذّر تسجيل الخروج بأمان. يرجى المحاولة مجدداً.';
-  }
-  if (message == authFcmCleanupError &&
-      Directionality.of(context) == TextDirection.rtl) {
-    return 'تعذّر تأمين إشعارات الحساب السابق. يرجى المحاولة مجدداً.';
-  }
-  return message;
+  final rtl = Directionality.of(context) == TextDirection.rtl;
+  return switch (message) {
+    authAlreadySignedInError =>
+      rtl ? 'سجّل الخروج قبل استخدام حساب آخر.' : message,
+    authLogoutCleanupError =>
+      rtl ? 'تعذّر تسجيل الخروج بأمان. يرجى المحاولة مجدداً.' : message,
+    authFcmCleanupError => rtl
+        ? 'تعذّر تأمين إشعارات الحساب السابق. يرجى المحاولة مجدداً.'
+        : message,
+    authLocalCleanupError => rtl
+        ? 'تعذّر إكمال تسجيل الخروج من هذا الجهاز. يرجى المحاولة مجدداً.'
+        : message,
+    _ => errorText(message, rtl: rtl),
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -83,7 +87,10 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
   final _passwordController = TextEditingController();
   final _displayNameController = TextEditingController();
 
-  String _selectedLanguage = 'ar';
+  // Starts from the language the form is shown in, so a person who does not
+  // touch the field keeps it.
+  late String _selectedLanguage =
+      ref.read(appLocaleControllerProvider).languageCode;
   bool _obscurePassword = true;
 
   @override

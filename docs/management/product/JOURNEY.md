@@ -161,7 +161,7 @@ Cross-Cutting: Offline Behavior
 4. **System:** `POST /api/v1/circles/:id/join` → creates `circle_members` row (student role) → sends notification to teacher.
    - If the circle needs approval, the button says **"Ask to join"**. The request waits under My circles, where the student may withdraw it, until a current teacher or supervisor accepts or declines it from the circle's **Join requests** list. Staff get a push for each request and the student is told the result. After a decline the student may ask again 24 hours later (OQ-070). Withdrawing and asking again has no limit (OQ-076).
 5. Student lands on Circle view (member list, upcoming sessions).
-6. Teacher receives push notification: "[Student Name] has joined [Circle Name]".
+6. Teacher receives a push notification that a new member joined. It names neither the student nor the circle.
 
 **Error cases:**
 - Invalid or expired invite code → "This invite link is not valid or has expired."

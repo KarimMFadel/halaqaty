@@ -216,7 +216,7 @@ void main() {
       expiresAt: DateTime.now().add(const Duration(seconds: 5)),
     ));
     await tester.pump();
-    expect(find.text('peer typing…'), findsOneWidget);
+    expect(find.text('Typing…'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpAndSettle();
@@ -277,7 +277,7 @@ void main() {
     ));
     expect(presence.typingUserIds, contains('peer-1'));
     await tester.pump();
-    expect(find.text('peer-1 typing…'), findsOneWidget);
+    expect(find.text('Typing…'), findsOneWidget);
     direct.handleRealtimeEvent(ChatTypingEvent(
       eventId: 'direct-stop',
       userId: 'peer-1',
@@ -286,7 +286,7 @@ void main() {
       expiresAt: expiry,
     ));
     await tester.pump();
-    expect(find.text('peer-1 typing…'), findsNothing);
+    expect(find.text('Typing…'), findsNothing);
   });
 }
 

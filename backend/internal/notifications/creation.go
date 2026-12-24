@@ -52,7 +52,7 @@ func ProjectCircleTakeoverAvailable(ctx context.Context, tx pgx.Tx, recipientID,
 func ProjectCircleOwnerErased(ctx context.Context, tx pgx.Tx, recipientID, circleID, ownerID uuid.UUID, staff bool, now time.Time) error {
 	input := CreateInput{
 		RecipientID:   recipientID,
-		SourceEventID: fmt.Sprintf("circle_owner_erased:%s:%s", circleID, ownerID),
+		SourceEventID: circleOwnerErasedSource + circleID.String() + ":" + ownerID.String(),
 		SourceRef:     SourceRef{Type: SourceCircle, ID: circleID},
 		CreatedAt:     &now, PushExpiresAt: now.Add(30 * 24 * time.Hour),
 	}

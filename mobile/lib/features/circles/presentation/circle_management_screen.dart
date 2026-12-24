@@ -48,19 +48,18 @@ class CircleManagementScreen extends ConsumerWidget {
       ),
     );
     if (role == null || !context.mounted) return;
+    final name = localizedPersonName(member.displayName, rtl: rtl);
     await showDialog<void>(
       context: context,
       builder: (context) => AlertDialog(
         title: Text(rtl ? 'تأكيد تغيير الدور' : 'Change role'),
         content: Text(switch ((role == CircleRole.teacher, rtl)) {
           (true, true) =>
-            'سيتم إرسال دعوة إلى ${member.displayName}. لن يصبح معلماً حتى يقبلها.',
-          (true, false) => '${member.displayName} will get an invitation and '
+            'سيتم إرسال دعوة إلى $name. لن يصبح معلماً حتى يقبلها.',
+          (true, false) => '$name will get an invitation and '
               'becomes a teacher only after accepting it.',
-          (false, true) =>
-            'تغيير دور ${member.displayName} إلى ${_roleLabel(role, rtl)}؟',
-          (false, false) =>
-            'Change ${member.displayName} to ${_roleLabel(role, rtl)}?',
+          (false, true) => 'تغيير دور $name إلى ${_roleLabel(role, rtl)}؟',
+          (false, false) => 'Change $name to ${_roleLabel(role, rtl)}?',
         }),
         actions: [
           TextButton(
@@ -127,13 +126,13 @@ class CircleManagementScreen extends ConsumerWidget {
     CircleMember member,
   ) {
     final rtl = Directionality.of(context) == TextDirection.rtl;
+    final name = localizedPersonName(member.displayName, rtl: rtl);
     return showDialog<void>(
       context: context,
       builder: (context) => AlertDialog(
         title: Text(rtl ? 'إزالة عضو' : 'Remove member'),
-        content: Text(rtl
-            ? 'إزالة ${member.displayName} من الحلقة؟'
-            : 'Remove ${member.displayName} from the circle?'),
+        content: Text(
+            rtl ? 'إزالة $name من الحلقة؟' : 'Remove $name from the circle?'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),

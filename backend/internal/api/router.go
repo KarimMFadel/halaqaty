@@ -616,6 +616,9 @@ func (r *Router) registerRoutes() {
 			r.mux.Handle(routeCircleUserDivisionsGet, r.requireWithUserLimit(http.HandlerFunc(progressH.GetCircleUserDivisionProgress)))
 			r.mux.Handle(routeCircleUserStatsGet, r.requireWithUserLimit(http.HandlerFunc(progressH.GetCircleUserStats)))
 			r.mux.Handle(routeSurahAssessmentCreate, r.requireWithUserLimit(http.HandlerFunc(progressH.CreateSurahAssessment)))
+			r.mux.Handle(routeMyAssignmentsList, r.requireWithUserLimit(http.HandlerFunc(progressH.ListMyAssignments)))
+			r.mux.Handle(routeCircleAssignmentsList, r.requireWithUserLimit(http.HandlerFunc(progressH.ListCircleAssignments)))
+			r.mux.Handle(routeStudentAssignmentUpdate, r.requireWithUserLimit(http.HandlerFunc(progressH.UpdateStudentAssignment)))
 		}
 	}
 	if r.mw.SessionHandler != nil {

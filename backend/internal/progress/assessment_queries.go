@@ -3,20 +3,20 @@ package progress
 var getAssessmentQuery = selectAssessments + `
 WHERE a.id = $5::uuid`
 
-const lockAssessmentAccountsQuery = `
+const lockAccountsQuery = `
 SELECT 1
 FROM users
 WHERE id = ANY($1::uuid[]) AND deleted_at IS NULL
 ORDER BY id
 FOR KEY SHARE`
 
-const lockAssessmentMembershipsQuery = `
+const lockMembershipsQuery = `
 SELECT 1
 FROM circles c
-JOIN circle_members teacher ON teacher.circle_id = c.id AND teacher.user_id = $2::uuid AND teacher.role = 'teacher'
+JOIN circle_members staff ON staff.circle_id = c.id AND staff.user_id = $2::uuid AND staff.role = ANY($4::text[])
 JOIN circle_members student ON student.circle_id = c.id AND student.user_id = $3::uuid AND student.role = 'student'
 WHERE c.id = $1::uuid AND NOT c.is_archived
-FOR SHARE OF c, teacher, student`
+FOR SHARE OF c, staff, student`
 
 // insertAssessmentQuery returns no row when the teacher already used the key,
 // after waiting for a concurrent attempt with the same key. The default

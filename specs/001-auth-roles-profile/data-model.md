@@ -110,6 +110,7 @@ A pending row is **valid** only while all of these hold: `expires_at` is in the 
 | Pending `circle_invitations` to or from the person | `revoked` |
 | Pending transfers to or from the person | `cancelled` |
 | `circle_join_requests` the person made (ADR-039) | Deleted. Pending ones were already `cancelled` at closure. Where the person answered someone else's request, `resolved_by_user_id` becomes null |
+| `next_assignments` of the person (ADR-044) | Deleted, also with `keep_name`. A deactivated account keeps them |
 | `user_blocks` where the person blocked or was blocked (ADR-042) | Deleted, in both directions |
 | `chat_reports` that name the person as reported (ADR-042) | Deleted. The reported message keeps its own erasure rule |
 | `chat_reports` the person made (ADR-042, amended by OQ-077) | Kept for staff with `reporter_user_id` and `note` cleared |

@@ -52,6 +52,7 @@ func newErasureFixture(t *testing.T) (f *closureFixture, neighbor string) {
 		f.Exec(`INSERT INTO notifications (user_id, type, source_event_id, source_ref_type, source_ref_id, title, body, push_expires_at)
 			VALUES ($1::uuid, 'grade_posted', 'erasure-' || $1, 'session', $2::uuid, $3, $3, NOW())`, record.student, session, record.mark)
 		f.Exec(`INSERT INTO notification_preferences (user_id, notification_type, enabled) VALUES ($1::uuid, 'grade_posted', FALSE)`, record.student)
+		f.Exec(`INSERT INTO next_assignments (circle_id, student_id, part, surah_id, from_ayah, to_ayah) VALUES ($1::uuid, $2::uuid, 'revision', 78, 1, 5)`, f.circle, record.student)
 	}
 	f.Exec(`UPDATE users SET email = $2 || '@example.com', firebase_uid = 'uid-' || $2, terms_version = $2, terms_accepted_at = NOW() WHERE id = $1::uuid`, f.student, personalMark)
 	f.Exec(`UPDATE profiles SET display_name = $2, full_name = $2, country = $2, phone = $2, bio = $2, avatar_url = $2, timezone = $2,
@@ -195,6 +196,7 @@ func TestEraseAccount_LeavesNoTextAboutThePerson(t *testing.T) {
 			for query, want := range map[string]int{
 				`notifications WHERE user_id = $1::uuid`:                                                                              0,
 				`notification_preferences WHERE user_id = $1::uuid`:                                                                   0,
+				`next_assignments WHERE student_id = $1::uuid`:                                                                        0,
 				`circle_invitations WHERE state = 'pending' AND $1::uuid IN (inviter_user_id, recipient_user_id)`:                     0,
 				`profiles WHERE user_id = $1::uuid AND (preferred_language <> 'ar' OR timezone <> 'UTC' OR completed_at IS NOT NULL)`: 0,
 				`profiles WHERE user_id = $1::uuid AND birth_year IS NOT NULL`:                                                        0,
@@ -216,6 +218,9 @@ func TestEraseAccount_LeavesNoTextAboutThePerson(t *testing.T) {
 			}
 			if got := f.count(t, `notification_preferences WHERE user_id = $1::uuid`, neighbor); got != 1 {
 				t.Error("erasure changed another person's settings")
+			}
+			if got := f.count(t, `next_assignments WHERE student_id = $1::uuid`, neighbor); got != 1 {
+				t.Error("erasure deleted another person's assignment")
 			}
 		})
 	}

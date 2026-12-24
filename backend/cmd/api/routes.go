@@ -60,6 +60,11 @@ const (
 	routeCircleUserStatsGet     = apirouter.RouteCircleUserStatsGet
 	routeSurahAssessmentCreate  = apirouter.RouteSurahAssessmentCreate
 
+	// F-021 next assignment.
+	routeMyAssignmentsList       = apirouter.RouteMyAssignmentsList
+	routeCircleAssignmentsList   = apirouter.RouteCircleAssignmentsList
+	routeStudentAssignmentUpdate = apirouter.RouteStudentAssignmentUpdate
+
 	// F-007 excuse requests.
 	routeExcuseRequestsList  = apirouter.RouteExcuseRequestsList
 	routeExcuseRequestCreate = apirouter.RouteExcuseRequestCreate

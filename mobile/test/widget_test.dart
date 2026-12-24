@@ -5,6 +5,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:dio/dio.dart';
+import 'package:firebase_auth/firebase_auth.dart' as firebase;
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:go_router/go_router.dart';
 import 'package:halaqaty_mobile/app/app_locale_controller.dart';
@@ -13,6 +14,7 @@ import 'package:halaqaty_mobile/app/home_screen.dart';
 import 'package:halaqaty_mobile/app/router.dart';
 import 'package:halaqaty_mobile/app/welcome_screen.dart';
 import 'package:halaqaty_mobile/core/design/halaqaty_components.dart';
+import 'package:halaqaty_mobile/core/phone_time_zone.dart';
 import 'package:halaqaty_mobile/core/theme/halaqaty_theme.dart';
 import 'package:halaqaty_mobile/features/profile/presentation/account_closure_screen.dart';
 import 'package:halaqaty_mobile/features/profile/application/account_closure_controller.dart';
@@ -99,6 +101,33 @@ class _TestNotificationPreferences
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _SignedInFirebaseAuth extends Fake implements firebase.FirebaseAuth {
+  @override
+  final firebase.User currentUser = _SignedInUser();
+}
+
+class _SignedInUser extends Fake implements firebase.User {
+  @override
+  Future<String?> getIdToken([bool forceRefresh = false]) async => 'token';
+}
+
+/// Records each zone and then answers like a phone that went offline.
+class _RecordingProfileApi extends Fake implements ProfileApiClient {
+  _RecordingProfileApi(this.zones);
+
+  final List<String?> zones;
+
+  @override
+  Future<ProfileUser> updateMe({
+    required String firebaseIdToken,
+    required String sessionId,
+    required UpdateProfileRequest request,
+  }) async {
+    zones.add(request.timezone);
+    throw DioException(requestOptions: RequestOptions(path: '/auth/me'));
+  }
 }
 
 class _TestAuthController extends StateNotifier<AuthState>
@@ -984,6 +1013,36 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(RegisterScreen), findsOneWidget);
+  });
+
+  testWidgets('the running app saves the phone zone of an account without one',
+      (tester) async {
+    final wanted = <String?>[];
+    await _pumpApp(
+      tester,
+      _TestAuthController(AuthState(
+        status: AuthStatus.authenticated,
+        sessionId: 'session-1',
+        user: BackendUser(
+          id: 'user-1',
+          firebaseUid: 'firebase-1',
+          displayName: 'Ali',
+          preferredLanguage: 'en',
+          birthYear: 1990,
+          termsVersion: currentTermsVersion,
+          createdAt: DateTime.utc(2026),
+        ),
+      )),
+      overrides: [
+        phoneTimeZoneProvider.overrideWith((_) async => 'Africa/Cairo'),
+        firebaseAuthProvider.overrideWithValue(_SignedInFirebaseAuth()),
+        profileApiClientProvider
+            .overrideWithValue(_RecordingProfileApi(wanted)),
+      ],
+    );
+    await tester.pumpAndSettle();
+
+    expect(wanted, ['Africa/Cairo']);
   });
 
   testWidgets('shows the four-tab shell when authenticated',

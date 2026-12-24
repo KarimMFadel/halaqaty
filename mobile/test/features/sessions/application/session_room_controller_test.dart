@@ -5,7 +5,9 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:halaqaty_mobile/features/circles/data/circle_api_client.dart';
 import 'package:halaqaty_mobile/features/sessions/application/media_session.dart';
+import 'package:halaqaty_mobile/features/sessions/application/queue_controller.dart';
 import 'package:halaqaty_mobile/features/sessions/application/session_room_controller.dart';
+import 'package:halaqaty_mobile/features/sessions/data/queue_api_client.dart';
 import 'package:halaqaty_mobile/features/sessions/data/realtime_session_client.dart';
 import 'package:halaqaty_mobile/features/sessions/data/session_api_client.dart';
 
@@ -293,6 +295,58 @@ void main() {
     expect(controller.state.isAudioLive, isFalse);
   });
 
+  testWidgets('no audio plays behind an entry that stopped before the room',
+      (tester) async {
+    final media = _CountingMediaSession();
+    final controller = SessionRoomController(
+        _StallingSessionApi()..stallsParticipants = true,
+        () async => (token: 'token', sessionId: 'session'),
+        media,
+        realtime: FakeRealtimeClient());
+    addTearDown(controller.dispose);
+    unawaited(controller.join('live-session-1'));
+    await tester.pump();
+    expect(controller.state.isAudioLive, isTrue);
+
+    await tester.pump(const Duration(seconds: 30));
+    expect(controller.state.status, SessionRoomStatus.error);
+    expect(controller.state.isAudioLive, isFalse);
+    expect(media.disconnects, 1);
+  });
+
+  testWidgets('a retry that takes too long keeps the audio already heard',
+      (tester) async {
+    final media = _CountingMediaSession();
+    final api = _StallingSessionApi();
+    final controller = SessionRoomController(
+        api, () async => (token: 'token', sessionId: 'session'), media,
+        realtime: FakeRealtimeClient());
+    addTearDown(controller.dispose);
+    await controller.join('live-session-1');
+    api.stallsJoin = true;
+    unawaited(controller.retry());
+
+    await tester.pump(const Duration(seconds: 30));
+    expect(controller.state.status, SessionRoomStatus.error);
+    expect(controller.state.recovery, SessionRoomRecovery.retryable);
+    expect(controller.state.isAudioLive, isTrue);
+    expect(controller.isMicrophoneActive, isFalse);
+    expect(media.disconnects, 0);
+  });
+
+  testWidgets('a slow queue does not stop a room already entered',
+      (tester) async {
+    final realtime = FakeRealtimeClient();
+    final controller = SessionRoomController(FakeSessionApi(),
+        () async => (token: 'token', sessionId: 'session'), FakeMediaSession(),
+        realtime: realtime, queue: _SilentQueue(realtime));
+    addTearDown(controller.dispose);
+    unawaited(controller.join('live-session-1'));
+
+    await tester.pump(const Duration(seconds: 31));
+    expect(controller.state.status, SessionRoomStatus.connected);
+  });
+
   testWidgets('entering in time is not stopped later', (tester) async {
     final controller = SessionRoomController(FakeSessionApi(),
         () async => (token: 'token', sessionId: 'session'), FakeMediaSession(),
@@ -303,6 +357,51 @@ void main() {
     await tester.pump(const Duration(seconds: 31));
     expect(controller.state.status, SessionRoomStatus.connected);
   });
+}
+
+/// Answers join, then leaves the chosen call without an answer.
+class _StallingSessionApi extends FakeSessionApi {
+  bool stallsJoin = false;
+  bool stallsParticipants = false;
+
+  @override
+  Future<SessionConnection> join(
+          {required String token,
+          required String sessionId,
+          required String liveSessionId}) =>
+      stallsJoin
+          ? Completer<SessionConnection>().future
+          : super.join(
+              token: token, sessionId: sessionId, liveSessionId: liveSessionId);
+
+  @override
+  Future<List<SessionParticipant>> participants(
+          {required String token,
+          required String sessionId,
+          required String liveSessionId}) =>
+      stallsParticipants
+          ? Completer<List<SessionParticipant>>().future
+          : super.participants(
+              token: token, sessionId: sessionId, liveSessionId: liveSessionId);
+}
+
+class _CountingMediaSession extends FakeMediaSession {
+  int disconnects = 0;
+
+  @override
+  Future<void> disconnect() async => disconnects++;
+}
+
+/// A queue that never finishes loading.
+class _SilentQueue extends QueueController {
+  _SilentQueue(RealtimeSessionClient realtime)
+      : super(QueueApiClient(Dio()),
+            () async => (token: 'token', sessionId: 'session'),
+            realtime: realtime);
+
+  @override
+  Future<void> connect(String liveSessionId, {bool listenRealtime = true}) =>
+      Completer<void>().future;
 }
 
 /// Audio that connects only when told to.

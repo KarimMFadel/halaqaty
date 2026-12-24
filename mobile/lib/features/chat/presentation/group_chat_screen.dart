@@ -87,9 +87,12 @@ class _GroupChatScreenState extends ConsumerState<GroupChatScreen> {
                                     children: [
                                       const CircularProgressIndicator(),
                                       const SizedBox(height: 8),
-                                      Text(rtl
-                                          ? 'جارٍ البحث...'
-                                          : 'Searching...'),
+                                      Semantics(
+                                        liveRegion: true,
+                                        child: Text(rtl
+                                            ? 'جارٍ البحث...'
+                                            : 'Searching...'),
+                                      ),
                                     ],
                                   )
                                 : discovery.searchFailure != null

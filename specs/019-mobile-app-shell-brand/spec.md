@@ -533,13 +533,16 @@ English LTR/dark at 390dp width and normal text scale. In addition:
   larger. The shapes and colours of the logo MUST NOT change.
 - **FR-035**: The page MUST open as soon as it is ready, also in the middle of the drawing.
 - **FR-036**: Inside the app, nothing shows for the first 0.3 seconds, then the pale logo,
-  and from 0.6 seconds the pen and words. The opening screen starts pale at once.
+  and from 0.6 seconds the pen and words. The opening screen starts pale at once,
+  and connecting to the live room starts with the pen and words, because the person just
+  asked to enter.
 - **FR-037**: When a second load starts within 2 seconds of one whose pen had started, the
   logo MUST show at once, complete, with its words, and MUST NOT be drawn again.
 - **FR-038**: Words MUST name what is loading, follow the chosen language, and be announced
   when they appear and when they change. After 5 seconds they say it is taking longer.
 - **FR-039**: After 15 seconds a page or the live room MUST offer a way back, except on the
-  opening screen and the main tabs, where there is nowhere to go back to.
+  opening screen and the main tabs, where there is nowhere to go back to. A part of a page
+  or a dialog relies on its page's own Back or Close.
 - **FR-040**: Connecting to the live room MUST stop after 30 seconds and offer Retry. Other
   pages already end through the API time limits (10 seconds to connect, 15 to receive).
 - **FR-041**: With "remove animations" or a screen reader's navigation mode, the logo MUST

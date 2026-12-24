@@ -116,7 +116,7 @@ class _LogoPenState extends State<LogoPen> with SingleTickerProviderStateMixin {
   late final Ticker _ticker = createTicker(_onTick);
   late final _time = ValueNotifier<Duration>(
       widget.startsComplete ? logoDrawingTime : -widget.startAfter);
-  late final Duration _startedAt = _time.value;
+  late Duration _startedAt = _time.value;
   ui.Image? _finished;
   bool _isPreparingFinished = false;
 
@@ -126,6 +126,8 @@ class _LogoPenState extends State<LogoPen> with SingleTickerProviderStateMixin {
     final isStill = LogoPen.isStill(context);
     if (isStill) {
       _ticker.stop();
+      // Moving again rests; it does not draw the logo a second time.
+      if (_time.value >= Duration.zero) _startedAt = logoDrawingTime;
     } else if (!_ticker.isActive) {
       unawaited(_ticker.start());
     }
@@ -138,6 +140,16 @@ class _LogoPenState extends State<LogoPen> with SingleTickerProviderStateMixin {
     if (oldWidget.size != widget.size || oldWidget.colors != widget.colors) {
       _dropFinished();
     }
+  }
+
+  @override
+  void deactivate() {
+    // A still logo has no ticks to say when it was last seen.
+    if (LogoPen.isStill(context) &&
+        SchedulerBinding.instance.schedulerPhase != SchedulerPhase.idle) {
+      LogoPen._lastDrawnAt = SchedulerBinding.instance.currentFrameTimeStamp;
+    }
+    super.deactivate();
   }
 
   @override

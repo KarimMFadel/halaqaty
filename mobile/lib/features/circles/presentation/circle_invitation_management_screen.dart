@@ -86,8 +86,13 @@ class _CircleInvitationManagementScreenState
             },
           ),
           if (_searching)
-            const LinearProgressIndicator(
-                key: Key('circleInvitationSearching')),
+            Semantics(
+              liveRegion: true,
+              child: LinearProgressIndicator(
+                key: const Key('circleInvitationSearching'),
+                semanticsLabel: rtl ? 'جارٍ البحث' : 'Searching',
+              ),
+            ),
           for (final user in _results)
             ListTile(
               key: Key('circleInvitationUser-${user.id}'),

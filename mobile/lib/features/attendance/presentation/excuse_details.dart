@@ -52,6 +52,7 @@ class _ExcuseRequestSliverState extends ConsumerState<ExcuseRequestSliver> {
     final controller = ref.watch(provider.notifier);
     return ProgressLoadSliver(
       key: ValueKey(provider),
+      words: const (ar: 'جارٍ تحميل العذر...', en: 'Loading the excuse...'),
       state: state,
       labels: labels,
       onRetry: controller.load,

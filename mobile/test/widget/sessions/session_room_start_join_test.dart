@@ -100,10 +100,11 @@ void main() {
 
     await tester.pump(const Duration(seconds: 10));
     expect(find.text('Still trying. You can wait or go back.'), findsOneWidget);
-    expect(find.byKey(const Key('sessionRoomLeave')), findsOneWidget);
+    expect(find.widgetWithText(OutlinedButton, 'Go back'), findsOneWidget);
 
     await tester.pump(const Duration(seconds: 15));
-    expect(find.text('Connection was interrupted'), findsOneWidget);
+    expect(find.text('Something went wrong'), findsOneWidget);
+    expect(find.textContaining('internet'), findsNothing);
     expect(find.byKey(const Key('sessionRoomRetry')), findsOneWidget);
   });
 

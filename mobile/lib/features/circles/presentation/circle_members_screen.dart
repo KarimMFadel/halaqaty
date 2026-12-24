@@ -175,8 +175,7 @@ class CircleMembersScreen extends ConsumerWidget {
                   words: (
                     ar: 'جارٍ تحميل الأعضاء...',
                     en: 'Loading members...'
-                  ),
-                  offersWayBack: false),
+                  )),
               error: (error, stack) => Center(
                 child: Column(
                   mainAxisSize: MainAxisSize.min,

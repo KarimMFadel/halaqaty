@@ -70,7 +70,7 @@ typedef WaitWords = ({String ar, String en});
 class HalaqatyLoading extends StatefulWidget {
   const HalaqatyLoading({
     super.key,
-    this.words = (ar: 'جارٍ التحميل...', en: 'Loading...'),
+    required this.words,
     this.offersWayBack = true,
   });
 

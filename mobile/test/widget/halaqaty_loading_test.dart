@@ -6,6 +6,9 @@ import 'package:halaqaty_mobile/core/design/logo_pen.dart';
 const _loading = HalaqatyLoading(
     words: (ar: 'جارٍ تحميل الحلقة...', en: 'Loading the circle...'));
 
+Widget _wait(String key) =>
+    HalaqatyLoading(key: Key(key), words: _loading.words);
+
 Widget _app(Widget child,
         {bool still = false, bool rtl = false, double textScale = 1}) =>
     MaterialApp(
@@ -102,24 +105,61 @@ void main() {
 
   testWidgets('a wait right after another shows the complete logo at once',
       (tester) async {
-    await tester.pumpWidget(_app(const HalaqatyLoading(key: Key('first'))));
+    await tester.pumpWidget(_app(_wait('first')));
     await tester.pump(const Duration(milliseconds: 600));
     await tester.pump(const Duration(milliseconds: 400));
 
-    await tester.pumpWidget(_app(const HalaqatyLoading(key: Key('second'))));
+    await tester.pumpWidget(_app(_wait('second')));
     expect(_painter(tester).time.value, logoDrawingTime);
-    expect(find.text('Loading...').hitTestable(), findsOneWidget);
+    expect(find.text('Loading the circle...').hitTestable(), findsOneWidget);
   });
 
   testWidgets('a wait after a pause is drawn again', (tester) async {
-    await tester.pumpWidget(_app(const HalaqatyLoading(key: Key('first'))));
+    await tester.pumpWidget(_app(_wait('first')));
     await tester.pump(const Duration(milliseconds: 600));
     await tester.pump(const Duration(milliseconds: 400));
     await tester.pumpWidget(_app(const SizedBox()));
     await tester.pump(const Duration(seconds: 3));
 
-    await tester.pumpWidget(_app(const HalaqatyLoading(key: Key('second'))));
+    await tester.pumpWidget(_app(_wait('second')));
     expect(find.byType(LogoPen), findsNothing);
+  });
+
+  testWidgets('without animations a wait right after another also continues',
+      (tester) async {
+    await tester.pumpWidget(_app(_wait('first'), still: true));
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pumpWidget(_app(_wait('second'), still: true));
+    expect(find.byType(LogoPen), findsOneWidget);
+  });
+
+  testWidgets('stopping animations for a moment does not draw the logo twice',
+      (tester) async {
+    await tester.pumpWidget(_app(_loading));
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(_painter(tester).time.value, lessThan(logoDrawingTime));
+
+    await tester.pumpWidget(_app(_loading, still: true));
+    await tester.pumpWidget(_app(_loading));
+    await tester.pump(const Duration(milliseconds: 20));
+    await tester.pump(const Duration(milliseconds: 20));
+    expect(_painter(tester).time.value, greaterThanOrEqualTo(logoDrawingTime));
+  });
+
+  testWidgets('the finished logo is kept as one picture', (tester) async {
+    await tester.pumpWidget(_app(_loading));
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(_painter(tester).finished, isNull);
+
+    await tester.runAsync(() async {
+      await tester.pump(const Duration(milliseconds: 1500));
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+    });
+    await tester.pump();
+    expect(_painter(tester).finished, isNotNull);
   });
 
   testWidgets('without animations the logo is complete and still',

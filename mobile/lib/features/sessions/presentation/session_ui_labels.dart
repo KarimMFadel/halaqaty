@@ -297,6 +297,11 @@ class SessionUiLabels {
   static String enteringStill(bool rtl) => rtl
       ? 'ما زلنا نحاول. يمكنك الانتظار أو الرجوع.'
       : 'Still trying. You can wait or go back.';
+  static String goBack(bool rtl) => rtl ? 'رجوع' : 'Go back';
+  static String somethingWrongTitle(bool rtl) =>
+      rtl ? 'حدث خطأ' : 'Something went wrong';
+  static String somethingWrongDetail(bool rtl) =>
+      rtl ? 'حاول مرة أخرى بعد قليل.' : 'Try again in a moment.';
   static String microphoneIsOff(bool rtl) =>
       rtl ? 'ميكروفونك مغلق.' : 'Your microphone is off.';
   static String checkInternet(bool rtl) => rtl

@@ -238,7 +238,8 @@ class RoomStatePage extends StatelessWidget {
           },
           SessionUiLabels.microphoneIsOff(rtl),
           <Widget>[
-            if (stage == WaitStage.verySlow) _leaveButton(rtl, scheme),
+            if (stage == WaitStage.verySlow)
+              _leaveButton(rtl, scheme, label: SessionUiLabels.goBack(rtl)),
           ],
         ),
       SessionRoomStatus.error when state.isTooEarly => (
@@ -252,6 +253,12 @@ class RoomStatePage extends StatelessWidget {
           SessionUiLabels.removedTitle(rtl),
           SessionUiLabels.removedDetail(rtl),
           <Widget>[_leaveButton(rtl, scheme)],
+        ),
+      SessionRoomStatus.error when state.isEntryTimedOut => (
+          Icons.error_outline,
+          SessionUiLabels.somethingWrongTitle(rtl),
+          SessionUiLabels.somethingWrongDetail(rtl),
+          <Widget>[_retryButton(rtl, filled), _leaveButton(rtl, scheme)],
         ),
       SessionRoomStatus.error => (
           Icons.wifi_off,
@@ -268,13 +275,7 @@ class RoomStatePage extends StatelessWidget {
                   : 'Retry is unavailable. Leave the session.')
               : SessionUiLabels.checkInternet(rtl),
           <Widget>[
-            if (!terminal)
-              FilledButton(
-                key: const Key('sessionRoomRetry'),
-                style: filled,
-                onPressed: onRetry,
-                child: Text(rtl ? SessionUiLabels.retry : 'Retry'),
-              ),
+            if (!terminal) _retryButton(rtl, filled),
             _leaveButton(rtl, scheme),
           ],
         ),
@@ -387,10 +388,18 @@ class RoomStatePage extends StatelessWidget {
     );
   }
 
-  Widget _leaveButton(bool rtl, ColorScheme scheme) => OutlinedButton(
+  Widget _retryButton(bool rtl, ButtonStyle style) => FilledButton(
+        key: const Key('sessionRoomRetry'),
+        style: style,
+        onPressed: onRetry,
+        child: Text(rtl ? SessionUiLabels.retry : 'Retry'),
+      );
+
+  Widget _leaveButton(bool rtl, ColorScheme scheme, {String? label}) =>
+      OutlinedButton(
         key: const Key('sessionRoomLeave'),
         style: _stageOutline(scheme),
         onPressed: onLeave,
-        child: Text(SessionUiLabels.leaveAction(rtl)),
+        child: Text(label ?? SessionUiLabels.leaveAction(rtl)),
       );
 }

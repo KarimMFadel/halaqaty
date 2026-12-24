@@ -375,7 +375,14 @@ class _ChatBlockedListState extends ConsumerState<_ChatBlockedList> {
               ]),
             )
           else if (!safety.loaded && blocked.isEmpty)
-            const HalaqatyLoading(offersWayBack: false)
+            const Flexible(
+              child: SingleChildScrollView(
+                child: HalaqatyLoading(words: (
+                  ar: 'جارٍ تحميل قائمة المحظورين...',
+                  en: 'Loading blocked people...'
+                ), offersWayBack: false),
+              ),
+            )
           else if (blocked.isEmpty)
             Padding(
               padding: const EdgeInsets.all(16),

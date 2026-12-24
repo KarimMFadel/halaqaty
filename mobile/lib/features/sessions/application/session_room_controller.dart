@@ -73,7 +73,8 @@ class SessionRoomState {
       this.askedToSpeakUserIds = const {},
       this.isDeparting = false,
       this.isRemoved = false,
-      this.isTooEarly = false});
+      this.isTooEarly = false,
+      this.isEntryTimedOut = false});
   final SessionRoomStatus status;
   final SessionConnection? connection;
   final String? errorMessage;
@@ -111,6 +112,9 @@ class SessionRoomState {
   /// start time has not come yet.
   final bool isTooEarly;
 
+  /// Whether the last attempt to enter took too long, for a reason not known.
+  final bool isEntryTimedOut;
+
   /// See [SessionRoomController.asksBeforeLeaving].
   bool get asksBeforeLeaving =>
       connection != null &&
@@ -144,7 +148,8 @@ class SessionRoomState {
           Set<String>? askedToSpeakUserIds,
           bool? isDeparting,
           bool? isRemoved,
-          bool? isTooEarly}) =>
+          bool? isTooEarly,
+          bool? isEntryTimedOut}) =>
       SessionRoomState(
         status: status ?? this.status,
         connection: connection ?? this.connection,
@@ -171,6 +176,7 @@ class SessionRoomState {
         isDeparting: isDeparting ?? this.isDeparting,
         isRemoved: isRemoved ?? this.isRemoved,
         isTooEarly: isTooEarly ?? this.isTooEarly,
+        isEntryTimedOut: isEntryTimedOut ?? this.isEntryTimedOut,
       );
 }
 
@@ -498,6 +504,7 @@ class SessionRoomController extends StateNotifier<SessionRoomState> {
         clearMicrophoneNotice: true,
         clearSpeakRequest: true,
         isTooEarly: false,
+        isEntryTimedOut: false,
         recovery: SessionRoomRecovery.none);
     final limit = Timer(enterLimit, () {
       if (!isAbandoned()) unawaited(_giveUpEntering());
@@ -549,6 +556,8 @@ class SessionRoomController extends StateNotifier<SessionRoomState> {
       // The server decides the role on every entry, so a changed role is
       // followed on reconnect (T007a).
       final isModerator = _moderatorFloor || connection.isModerator;
+      // Inside now: what loads next must not end a working room.
+      limit.cancel();
       state = state.copyWith(
           status: SessionRoomStatus.connected,
           connection: connection,
@@ -588,11 +597,16 @@ class SessionRoomController extends StateNotifier<SessionRoomState> {
               : SessionRoomRecovery.retryable);
       // Audio from before a refused Retry must not outlive the access to it.
       // Nor may the notification outlive the audio.
-      if (terminal || !state.isAudioLive) await _stopMedia();
+      if (terminal || !_isHeardFromInside) await _stopMedia();
     } finally {
       limit.cancel();
     }
   }
+
+  /// Whether live audio belongs to a room this person has already entered.
+  /// Before that, a failure shows a page with no room behind it, so it must
+  /// have no sound either.
+  bool get _isHeardFromInside => state.isAudioLive && state.connection != null;
 
   /// Ends an attempt that took too long, as leaving while connecting does, and
   /// offers Retry (F-019 FR-040).
@@ -600,8 +614,9 @@ class SessionRoomController extends StateNotifier<SessionRoomState> {
     state = state.copyWith(
         status: SessionRoomStatus.error,
         errorMessage: 'Entering the room took too long',
+        isEntryTimedOut: true,
         recovery: SessionRoomRecovery.retryable);
-    if (state.isAudioLive) {
+    if (_isHeardFromInside && !isMicrophoneActive) {
       _connectAttempt++;
     } else {
       await _stopMedia();

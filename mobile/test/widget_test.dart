@@ -113,11 +113,31 @@ class _SignedInUser extends Fake implements firebase.User {
   Future<String?> getIdToken([bool forceRefresh = false]) async => 'token';
 }
 
-/// Records each zone and then answers like a phone that went offline.
+/// An account without a zone; records each zone it is given.
 class _RecordingProfileApi extends Fake implements ProfileApiClient {
   _RecordingProfileApi(this.zones);
 
   final List<String?> zones;
+
+  @override
+  Future<ProfileUser> getMe({
+    required String firebaseIdToken,
+    required String sessionId,
+  }) async =>
+      _profile('UTC');
+
+  ProfileUser _profile(String zone) => ProfileUser(
+        id: 'user-1',
+        firebaseUid: 'firebase-1',
+        fullName: 'Ali Mahmoud',
+        displayName: 'Ali',
+        bio: null,
+        country: 'EG',
+        preferredLanguage: 'en',
+        timezone: zone,
+        phone: null,
+        createdAt: DateTime.utc(2026),
+      );
 
   @override
   Future<ProfileUser> updateMe({
@@ -126,7 +146,7 @@ class _RecordingProfileApi extends Fake implements ProfileApiClient {
     required UpdateProfileRequest request,
   }) async {
     zones.add(request.timezone);
-    throw DioException(requestOptions: RequestOptions(path: '/auth/me'));
+    return _profile(request.timezone!);
   }
 }
 

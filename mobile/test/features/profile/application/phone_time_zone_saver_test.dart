@@ -32,12 +32,14 @@ void main() {
 
   test('an account without a chosen zone gets the phone zone, alone and once',
       () async {
-    await start(_signedIn());
+    final signedIn = _signedIn();
+    await start(signedIn);
 
     expect(api.sent, [
       {'timezone': 'Africa/Cairo'}
     ]);
-    expect(auth.zone, 'Africa/Cairo');
+    // A changed auth state would rebuild an open live room or calendar.
+    expect(auth.state, same(signedIn));
   });
 
   test('a sign-in after the app started is served too', () async {
@@ -47,7 +49,7 @@ void main() {
     auth.become(_signedIn());
     await pumpEventQueue();
 
-    expect(auth.zone, 'Africa/Cairo');
+    expect(api.sent, hasLength(1));
   });
 
   for (final (name, state, phone) in [
@@ -79,20 +81,28 @@ void main() {
     await pumpEventQueue();
 
     expect(api.sent, isEmpty);
-    expect(auth.zone, 'Asia/Dubai');
   });
 
-  test('a late reply leaves the next person alone', () async {
+  test('a zone chosen on another device is not overwritten', () async {
     await start(const AuthState(status: AuthStatus.unauthenticated));
-    final reply = Completer<void>();
-    api.reply = reply.future;
+    api.storedZone = 'Asia/Dubai';
+    auth.become(_signedIn());
+    await pumpEventQueue();
+
+    expect(api.sent, isEmpty);
+  });
+
+  test('nothing is sent for a session that ended meanwhile', () async {
+    await start(const AuthState(status: AuthStatus.unauthenticated));
+    final read = Completer<void>();
+    api.read = read.future;
     auth.become(_signedIn());
     await pumpEventQueue();
     auth.become(_signedIn(session: 'session-2', zone: 'Asia/Dubai'));
-    reply.complete();
+    read.complete();
     await pumpEventQueue();
 
-    expect(auth.zone, 'Asia/Dubai');
+    expect(api.sent, isEmpty);
   });
 
   test('a failure is quiet and does not repeat in a loop', () async {
@@ -102,7 +112,6 @@ void main() {
     await pumpEventQueue();
 
     expect(api.sent, hasLength(1));
-    expect(auth.zone, 'UTC');
   });
 }
 
@@ -127,8 +136,18 @@ AuthState _signedIn({
 
 class _Api implements ProfileApiClient {
   final sent = <Map<String, dynamic>>[];
-  Future<void> reply = Future.value();
+  String storedZone = 'UTC';
+  Future<void> read = Future.value();
   bool isOffline = false;
+
+  @override
+  Future<ProfileUser> getMe({
+    required String firebaseIdToken,
+    required String sessionId,
+  }) async {
+    await read;
+    return _profile(storedZone);
+  }
 
   @override
   Future<ProfileUser> updateMe({
@@ -140,20 +159,21 @@ class _Api implements ProfileApiClient {
     if (isOffline) {
       throw DioException(requestOptions: RequestOptions(path: '/auth/me'));
     }
-    await reply;
-    return ProfileUser(
-      id: 'user-1',
-      firebaseUid: 'firebase-user',
-      fullName: 'Ali Mahmoud',
-      displayName: 'Ali',
-      bio: null,
-      country: 'EG',
-      preferredLanguage: 'ar',
-      timezone: request.timezone!,
-      phone: null,
-      createdAt: DateTime.utc(2026),
-    );
+    return _profile(request.timezone!);
   }
+
+  ProfileUser _profile(String zone) => ProfileUser(
+        id: 'user-1',
+        firebaseUid: 'firebase-user',
+        fullName: 'Ali Mahmoud',
+        displayName: 'Ali',
+        bio: null,
+        country: 'EG',
+        preferredLanguage: 'ar',
+        timezone: zone,
+        phone: null,
+        createdAt: DateTime.utc(2026),
+      );
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -182,13 +202,7 @@ class _FirebaseAuth implements firebase.FirebaseAuth {
 class _Auth extends StateNotifier<AuthState> implements AuthController {
   _Auth(super.state);
 
-  String? get zone => state.user?.timezone;
-
   void become(AuthState next) => state = next;
-
-  @override
-  void applySavedProfile({required String timezone, int? birthYear}) =>
-      state = _signedIn(session: state.sessionId!, zone: timezone);
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);

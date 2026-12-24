@@ -24,22 +24,29 @@ final _zoneToSaveProvider = Provider<({String sessionId, String zone})?>((ref) {
 /// Saves the phone's time zone once for an account that never chose one, so
 /// its quiet hours run on the person's own clock (OQ-062). It never replaces a
 /// chosen zone. A failure is silent; the next app start tries again.
+///
+/// The signed-in user is left as it is: screens already use the phone's zone
+/// for a person without one, and a new user object would rebuild an open live
+/// room or calendar. The next profile read brings the saved zone.
 final phoneTimeZoneSaverProvider = Provider<void>((ref) {
   Future<void> save(({String sessionId, String zone}) wanted) async {
     try {
       final token =
           await ref.read(firebaseAuthProvider).currentUser?.getIdToken();
-      // The person may have chosen a zone or signed out meanwhile.
       if (token == null || ref.read(_zoneToSaveProvider) != wanted) return;
-      final profile = await ref.read(profileApiClientProvider).updateMe(
-            firebaseIdToken: token,
-            sessionId: wanted.sessionId,
-            request: UpdateProfileRequest(timezone: wanted.zone),
-          );
-      if (ref.read(_zoneToSaveProvider) != wanted) return;
-      ref
-          .read(authControllerProvider.notifier)
-          .applySavedProfile(timezone: profile.timezone);
+      final api = ref.read(profileApiClientProvider);
+      final current =
+          await api.getMe(firebaseIdToken: token, sessionId: wanted.sessionId);
+      // A zone may have been chosen meanwhile, here or on another device.
+      if (current.timezone != unchosenTimeZone ||
+          ref.read(_zoneToSaveProvider) != wanted) {
+        return;
+      }
+      await api.updateMe(
+        firebaseIdToken: token,
+        sessionId: wanted.sessionId,
+        request: UpdateProfileRequest(timezone: wanted.zone),
+      );
     } catch (_) {
       // Nothing on screen depends on it: the calendar already uses the phone.
     }

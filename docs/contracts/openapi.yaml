@@ -4832,7 +4832,7 @@ components:
           enum: [ar, en]
         timezone:
           type: string
-          description: Stored IANA timezone used for the viewer's calendar month and local display; existing profiles default to UTC
+          description: Stored IANA timezone used for the viewer's calendar month and local display and quiet hours; UTC until a zone is saved
           example: Africa/Cairo
         phone:
           type: string

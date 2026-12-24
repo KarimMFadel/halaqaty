@@ -17,12 +17,12 @@ Rules:
 | Done on main, not ticked | 0 | The code is on `main`; only the tick is missing |
 | In progress | 2 | A session or branch is building it now |
 | Queued | 0 | Given to a session that starts it after its current PR |
-| Deferred | 2 | Left for later by a recorded decision |
-| Blocked | 10 | Needs a device, a release step or Karim |
-| Unowned | 2 | Nobody is on it |
-| **Total** | **16** | |
+| Deferred | 3 | Left for later by a recorded decision |
+| Blocked | 13 | Needs a device, a release step or Karim |
+| Unowned | 7 | Nobody is on it |
+| **Total** | **25** | |
 
-**Unowned:** F-001 T090. PR 73 ticked T089, its last dependency, and Karim's deletion review is already recorded; what is left is recording fresh F-001 gate results and ticking it, which could ride with T136. F-001 T165, a clear sign-in error, came from the password reset review.
+**Unowned:** F-001 T170–T174 (full terms and privacy policy, plan ready). F-001 T090. PR 73 ticked T089, its last dependency, and Karim's deletion review is already recorded; what is left is recording fresh F-001 gate results and ticking it, which could ride with T136. F-001 T165, a clear sign-in error, came from the password reset review.
 
 **In progress now:** F-001 T163 and T167.
 
@@ -42,12 +42,21 @@ Rules:
 | T138 | Update FEATURES, register, JOURNEY, ADR-024/027 | Blocked: needs T137 | none | Release closeout batch |
 | T139 | Give Karim RC-001–RC-005 | Blocked: needs T137, then Karim | none | Release closeout batch |
 | T140 | Wire owner and staff closure | Blocked: T137, F-008 in target env, Karim's approval | none | Karim's explicit approval |
-| T153 | Web deletion page | Deferred: `web/account-deletion/README.md`, before store submission | none | Picked up with T154 before store submission |
+| T153 | Web deletion page | Page built 2026-12-24, not published: `web/account-deletion/README.md` | none | Support email, domain, and a staff way to start the deletion |
 | T154 | Email after erasure | Deferred with T153; needs an ADR | none | Same as T153 |
-| T155 | Privacy policy | Blocked: Karim's legal review and the app email | none (draft notes on main) | Karim gives the contact and reviews |
+| T155 | Privacy policy | Blocked: Karim's legal review and the app email | none (drafts in `docs/management/legal/`) | Karim gives the contact and reviews |
 | T163 | Try the password reset on a phone, also with an account waiting for deletion | In progress: the reset, real email and new sign-in worked on a Galaxy J7 on 2026-12-24 | Password reset session | The restore screen tried on a phone after a reset, and the language and spam placement of the email checked |
 | T165 | One sign-in error in Arabic and English instead of Firebase's message | Unowned | none | A small mobile PR |
 | T167 | Independent security review of the sign-out after a password reset (T166) | In progress: the independent review accepts the fixed version | Karim's own review, or his acceptance of the independent one for PR 102 | Karim's answer recorded in `tasks.md` |
+| T170 | Full terms and policy readable in the app | Unowned: plan ready | none | The agreement PR |
+| T171 | New agreement screen with the data tick | Unowned: after T170 | none | The agreement PR |
+| T172 | "Update the app" message | Unowned: after T171 | none | The agreement PR |
+| T173 | "Terms and privacy" page in the profile | Unowned: after T170 | none | The agreement PR |
+| T174 | Microphone notice before first use | Unowned: ready, the lock-screen work is on `main` | none | Its own PR |
+| T175 | Staff procedures behind the promises | Blocked: staff account block, lawyer | none | DEPLOYMENT.md 7.7 written |
+| T176 | Fill placeholders and publish | Blocked: lawyer, app email, server | none | Both texts published |
+| T177 | Independent review of T170–T174 | Blocked: T170–T174 | none | Review recorded |
+| T178 | Guardian's consent for 13 to 17 | Deferred: closed trial is 18 and over | none | Lawyer's answer, then Karim |
 
 Merged: PR 47 ticked T080; PR 45 ticked T143; PR 51 (`cc92a3e`) ticked T147, T150–T152 and T156–T160; PR 74 (`2ffa3b7`) ticked T148 and T149; PR 73 (`5eea411`) ticked T089.
 

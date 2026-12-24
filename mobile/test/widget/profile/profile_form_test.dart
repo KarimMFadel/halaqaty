@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:halaqaty_mobile/app/app_locale_controller.dart';
 import 'package:halaqaty_mobile/core/design/halaqaty_components.dart';
 import 'package:halaqaty_mobile/core/person_initial.dart';
+import 'package:halaqaty_mobile/core/phone_time_zone.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 import 'package:halaqaty_mobile/features/profile/application/profile_controller.dart';
 import 'package:halaqaty_mobile/features/profile/data/profile_api_client.dart';
@@ -152,9 +153,10 @@ class _RecordingAuthNotifier extends StubAuthNotifier {
 }
 
 Widget _buildScreen(_StubProfileNotifier stub,
-    {StubAuthNotifier? auth, TransitionBuilder? builder}) {
+    {StubAuthNotifier? auth, TransitionBuilder? builder, String? phoneZone}) {
   return ProviderScope(
     overrides: [
+      phoneTimeZoneProvider.overrideWith((_) async => phoneZone),
       profileControllerProvider.overrideWith((_) => stub),
       // ProfileScreen embeds LogoutButton, which reads the auth controller;
       // stub it so no Firebase initialization is required.
@@ -388,6 +390,48 @@ void main() {
 
       expect(menuValue(tester, 'Time zone'), 'Universal time');
     });
+
+    Future<void> save(WidgetTester tester) async {
+      await tester.ensureVisible(find.byKey(const Key('profileSaveButton')));
+      await tester.tap(find.byKey(const Key('profileSaveButton')));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('a person without a zone sees the phone zone and saves it',
+        (tester) async {
+      final stub = _StubProfileNotifier();
+      await tester.pumpWidget(_buildScreen(stub, phoneZone: 'Africa/Cairo'));
+      await tester.pumpAndSettle();
+
+      expect(menuValue(tester, 'Time zone'), startsWith('Cairo · UTC+'));
+      await save(tester);
+      expect(stub.lastRequest?.timezone, 'Africa/Cairo');
+    });
+
+    testWidgets('a zone chosen here wins over the phone zone', (tester) async {
+      final stub = _StubProfileNotifier();
+      await tester.pumpWidget(_buildScreen(stub, phoneZone: 'Africa/Cairo'));
+      await tester.pumpAndSettle();
+
+      await searchInMenu(tester, 'Time zone', 'berlin', 'Berlin');
+      await save(tester);
+      expect(stub.lastRequest?.timezone, 'Europe/Berlin');
+    });
+
+    for (final (name, stored, phone) in [
+      ('a saved zone', 'Asia/Riyadh', 'Africa/Cairo'),
+      ('no zone on a silent phone', 'UTC', null),
+    ]) {
+      testWidgets('$name is not sent again by other edits', (tester) async {
+        final stub = _StubProfileNotifier(timezone: stored);
+        await tester.pumpWidget(_buildScreen(stub, phoneZone: phone));
+        await tester.pumpAndSettle();
+
+        await save(tester);
+        expect(stub.updateCalled, isTrue);
+        expect(stub.lastRequest?.timezone, isNull);
+      });
+    }
 
     testWidgets('an edited timezone is saved with the profile request',
         (tester) async {

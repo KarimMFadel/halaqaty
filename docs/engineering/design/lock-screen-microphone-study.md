@@ -24,7 +24,7 @@ unlock succeeds. A phone with no screen lock, or one kept unlocked by a watch or
 
 ## 2. Questions for Karim
 
-1. **The texts in section 4.** One of them, "the teacher asks you to speak", can be read by anyone near the phone. It names nobody. Recommended: approve.
+1. **The texts and rules in sections 4 and 5.** "Open" also shows when it is not the person's turn, and teachers see no turn states. One text, "the teacher asks you to speak", can be read by anyone near the phone. It names nobody. Recommended: approve all.
 2. **Start building,** as an amendment to F-020? Recommended: yes.
 
 ## 3. How other apps do it
@@ -52,7 +52,7 @@ It never shows the circle, a name, a surah or a grade. It makes no sound.
 
 | State, first match wins | Title | Text when the microphone is closed |
 |---|---|---|
-| 1. Reconnecting | جارٍ إعادة الاتصال | ميكروفونك مغلق. |
+| 1. Reconnecting, only after a first connection | جارٍ إعادة الاتصال | ميكروفونك مغلق. |
 | 2. Reconnecting failed | انقطع الاتصال | المس هنا لفتح الجلسة. |
 | 3. Asked to speak (20 seconds) | المعلم يطلب منك التحدث, or المشرف | ميكروفونك مغلق. افتحه لتتحدث. |
 | 4. Reciting | دورك الآن | ميكروفونك مغلق. افتحه لتبدأ التلاوة. |
@@ -62,25 +62,39 @@ It never shows the circle, a name, a surah or a grade. It makes no sound.
 | 8. A call or another app took the audio | تم إغلاق ميكروفونك | مكالمة أو تطبيق آخر استخدم الصوت. |
 | 9. Listening | أنت في الجلسة | ميكروفونك مغلق، والاستماع مستمر. |
 
-- **While the microphone is open,** the text is always "ميكروفونك مفتوح." In states 7 to 9 the title becomes "ميكروفونك مفتوح" and the text "المشاركون في الجلسة يسمعونك."
+- **While the microphone is open,** the text in states 1 to 6 is "ميكروفونك مفتوح." In state 9 the title is "ميكروفونك مفتوح" and the text "المشاركون في الجلسة يسمعونك." States 7 and 8 end when it opens.
+- **While a voice message is recording or playing,** the text in states 3 to 9 is "الميكروفون مغلق أثناء الرسالة الصوتية."
+- **First entry,** before the first connection: state 9, not "reconnecting".
 - **One button rule for every state:** "إغلاق الميكروفون" if it is open. "فتح الميكروفون" if it is closed, the room is connected, and no voice message is recording or playing. Otherwise no button.
 - "Open" also shows when it is not the person's turn, because the queue never controls the microphone (OQ-054).
 - Teachers and supervisors see no turn states.
 - When the session ends, or the person leaves, is removed, or loses the sound for good, it disappears at once, as today.
-- "Next" means the first student still waiting after the chosen one, as the server counts it. The student's card in the room counts differently today, so one student can get the push "you are next" while the card says one student is before them. The card should follow the same rule.
+- "Next" is the first waiting student in a round that has started, not counting the chosen one, even if the chosen one is later in the order. The server counts it this way. The student's card in the room counts differently today, so one student can get the push "you are next" while the card says one student is before them, or see "next" on the card before the round starts. The card, and its count of students before the person, should follow the same rule.
 
-**Language.** The notification follows the language the person chose in the app, Arabic by default. It has nothing to do with how they wrote their name, and no name appears.
+**Language.** Everything follows the language the person chose in the app: Arabic for Arabic, English for English (Karim, 2026-12-24). A change of language changes the notification too.
+The table above is the Arabic; the English texts are written in the Spec-Kit plan with the same meaning.
 
 **Sound for the turn.** The app already sends a separate push for "you are next" and for "your turn", the second only when recitation starts.
-Being chosen has no push, and quiet hours (10pm to 7am by default) stop both. The person still hears the teacher call them, so no new sound is proposed.
+Being chosen has no push, and quiet hours (10pm to 7am by default, in the time zone saved in the profile, UTC until it is set) stop both; a stopped push is not sent later. The person still hears the teacher call them, so no new sound is proposed.
 
-## 5. After the unlock
+## 5. After the unlock (*proposal*)
 
-1. The app opens on the session page. A full page of the app over it is closed. A small dialog over the session, such as a half-written note or grade, stays, so nothing typed is lost.
+1. The app opens on the session page. A small dialog over the session, such as a half-written note or grade, stays, and the result shows above it. A full page of the app over the session is closed.
+   If that page holds typed text, it asks first; if the person stays on it, the press is dropped. The Spec-Kit plan lists the pages that can cover the session.
 2. "Close" closes the microphone, also when the connection is down.
 3. "Open" opens it once, under the room's own rules. It never waits and never tries again later.
-4. **The result is always clear.** While opening: "جارٍ فتح الميكروفون…". If it did not open: "لم يُفتح ميكروفونك" and the reason, on screen and for screen readers. Otherwise the person could recite unheard.
-5. **The first time ever,** the person sees the explanation, agrees, answers Android's question, and then it opens. Going back or refusing cancels it. The press on the notification is not consent. This explanation is not built yet (SP-013).
+4. **The result is always clear,** on screen and for screen readers. Otherwise the person could recite unheard.
+
+   | What happened | Text |
+   |---|---|
+   | Opening | جارٍ فتح الميكروفون… |
+   | Not connected | لم يُفتح ميكروفونك لأن الاتصال انقطع. افتحه بعد عودة الاتصال. |
+   | A voice message is recording or playing | لم يُفتح ميكروفونك أثناء الرسالة الصوتية. يمكنك فتحه بعدها. |
+   | Permission refused, or another failure | The room's existing texts |
+
+5. After a press that did not open the microphone, the button works again.
+6. **The first time ever,** the room's own permission steps run: the explanation, agreement, Android's question, then it opens. Going back, leaving the app, or refusing cancels it.
+   The press on the notification is not consent. The explanation is not built yet. It is not part of this amendment, but the app cannot be released without it (SP-013).
 
 A touch on the "your turn" push during the session must reach the session page too. Today both touches show the app where it was left.
 
@@ -88,21 +102,23 @@ If notifications are blocked, nothing can show. A message in the room about that
 
 ## 6. Google Play and Apple
 
-No rule read forbids this. Google asks that the person can stop the microphone; it does not ask for that to happen from the notification itself [G1].
+No rule read forbids this. Google asks that the person can stop the service, by closing the microphone or leaving; it does not ask for that to happen from the notification itself [G1].
 
 **Before release, Android** (most were already open in SP-013):
 
 - The explanation before the first microphone use, shown once also to people who already gave the permission [G2].
-- The privacy policy and Data safety form. The button adds no new kind of data.
+- The privacy policy and Data safety form. The button adds no new kind of data. Proposed policy sentence: "Your microphone may stay on while the phone is locked, until you close it, leave, or the session ends."
 - The declaration and its two videos. Proposed microphone text: "In a live Quran circle, the user opens the microphone in the app to recite to the group. It stays open when the screen is
-  locked or another app is open, until the user closes it, leaves, or the session ends. When notifications are allowed, an ongoing notification shows its state. Its button opens the session page,
+  locked or another app is open, until the user closes it, leaves, or the session ends, or it is muted or interrupted. When notifications are allowed, an ongoing notification shows its state. Its button opens the session page,
   after the phone's unlock if it is locked, and opens or closes the microphone there. The app never opens the microphone without the user's press."
-- The microphone video adds: lock, expand, close, unlock, closed on the session page; lock again, open, unlock, and a second phone hears.
+- The microphone video in SP-013 replaces its last step, turning it off from the notification, with: lock, expand, close, unlock, closed on the session page; lock again, open, unlock, and a second phone hears.
 
 How Google's reviewers will judge it cannot be known in advance.
 
 **iPhone, later.** It looks possible: a Live Activity can show the state, and its button can ask for unlock and open the app. First it needs a separate decision: keeping the session's sound
 running while locked uses Apple's background audio mode (guideline 2.5.4). Today the iPhone closes the microphone when the app is hidden. Live Activities can be turned off and end after eight hours.
+It also needs: consent and a clear sign while the microphone is on (2.5.14, applied to live voice as the safe reading); a permission text that mentions the locked phone (5.1.1); working without push, and no private data in a push (4.5.4);
+and a button that states that it needs the unlock. That kind of button needs iOS 17; the app supports iOS 15, so older iPhones would only get the touch.
 
 ## 7. Technical part
 
@@ -115,18 +131,20 @@ On the Galaxy J7 (Android 9) the likely reason is Samsung's "icons only" style. 
 
 1. **No other app may use the button's command.** The app's main screen can be started by any app, so a plain "open microphone" command could be sent by another one.
    Each button carries a random code that is kept only in memory, works once, and belongs to one session. Anything else only opens the app. This also stops an old press from acting again.
-2. Act only when the app is really on screen and the phone is not locked. A watch must not be able to press the button (`setLocalOnly`). On Android 12 and later also set `setAuthenticationRequired`.
+   After a code is used, whatever the result, the notification is posted again with a new code, even if the words are the same. A change of words alone does not cancel a press that is waiting for the unlock.
+2. Act only when the app is really on screen and the phone is not locked. This check is the real protection. `setLocalOnly` also asks Android not to send the notification to a watch. On Android 12 and later also set `setAuthenticationRequired`.
 3. "Open" and "close" are two separate commands, with `FLAG_IMMUTABLE` and `FLAG_UPDATE_CURRENT`. The intent uses `NEW_TASK`, `CLEAR_TOP` and `SINGLE_TOP`, or a second copy of the app could start.
 4. Call `openMicrophone()` once, after the app has resumed and the session page is on screen.
-5. **A change of text must not touch the microphone.** Today every update asks Android again for the microphone, and a refusal closes it. Ask only when the microphone changes; otherwise update only the words, and only when they differ.
+5. **A change of text must not touch the microphone.** Today every update asks Android again for the microphone, and a refusal closes it. Ask only when the microphone changes; otherwise update only the words, and only when they differ, the language changes, or rule 1 needs a new code.
 6. **The channel.** Its importance cannot be raised in code [A1], so a new one is needed. Delete the old one before the service starts; Android 12 and later refuse later [S1].
-   If the person had blocked or changed the old channel, keep using it: Android unblocks a new channel when a service first uses it [S1].
+   If the person had blocked or changed the old channel, keep using it: Android unblocks a new channel when a service first uses it [S1]. Then it may stay hidden on the lock screen; that is the person's choice.
 7. Remove only the button's direct mute. The internal path that closes the microphone when the notification cannot return stays.
-8. *Proposal:* after a swipe, bring it back at once only while the microphone is open.
+8. After a swipe it comes back at once, as today, but without asking Android for the microphone again.
 
 **Kind of notification.** An ordinary one. A media player style may take the headset buttons from a Quran player, and a call style forces "Hang up" [A2].
 
-**Size: medium.** `LiveRoomService.kt`, `MainActivity.kt`, `live_room_service.dart`, `session_room_controller.dart`, `session_room_presence.dart`, `student_turn.dart`, `main.dart`, and tests. No server change.
+**Size: medium.** `LiveRoomService.kt`, `MainActivity.kt`, `live_room_service.dart`, `session_room_controller.dart`, `session_room_presence.dart`, `student_turn.dart`, `queue_student_panel.dart`, `main.dart`, and tests.
+The project has no Android unit tests yet, so the plan must either add them for rules 1 to 6 or make those phone checks. No server change.
 
 **Where it belongs: an amendment to F-020 FR-017a, through Spec-Kit.** Proposed text for its notification part:
 
@@ -134,13 +152,13 @@ On the Galaxy J7 (Android 9) the likely reason is Samsung's "icons only" style. 
 > Touching it MUST return to the session page. Its one button, open or close, MUST act only on the session page, after any unlock the phone requires, once, and only for that session.
 > A cancelled unlock changes nothing. Open MUST follow the room's own rules (FR-017, FR-019); if they refuse, only the page opens and the reason is shown. A request to speak names only the asker's role.
 
-"It names no circle and no person", "Nothing opens a microphone in the background", FR-018, OQ-038, OQ-054, ADR-015 and ADR-020 stay.
+Only the sentence about the lasting notification is replaced; every other sentence of FR-017a stays, and so do FR-018, OQ-038, OQ-054, ADR-015 and ADR-020.
 
 | Documents to update | Where |
 |---|---|
-| F-020 | FR-017a, FR-008 ("next"), story 5, the edge case about a tapped notification, "not included", plan, research 6 and 11, tasks |
+| F-020 | FR-017a, FR-008 ("next"), story 5, the edge case about a tapped notification, "not included", plan, research 6 and 11, SC-006, `quickstart.md` step 7, tasks |
 | Journey, English and Arabic | `JOURNEY.md` T-11 "Phone locked" and "Request to speak"; `JOURNEY_AR.md`, student step 3 |
-| Others | Decision register and its Arabic copy, `FEATURES.md`, SP-013, `MOBILE_TEST_SCENARIOS.md` |
+| Others | Decision register and its Arabic copy, `FEATURES.md` and `FEATURES_AR.md`, SP-013, `MOBILE_TEST_SCENARIOS.md`, `TASK_TRACKER.md` "phone locks" row |
 
 **Acceptance checks**
 
@@ -148,17 +166,21 @@ On the Galaxy J7 (Android 9) the likely reason is Samsung's "icons only" style. 
 2. A student who was muted earlier becomes next: "next" shows. After another student is chosen, the first one waiting sees "next" in the notification and on the card.
 3. An open microphone is said in every state.
 4. Open, unlock: it opens once, on the session page. Close, unlock: it closes, and stays open until then.
-5. Unlock cancelled, session ended, or an old press: nothing happens to the microphone.
+5. Unlock cancelled: nothing changes, then or later. An old press after the session ended does nothing.
 6. Another app sends the command: the microphone does not open.
-7. Connection lost or voice message playing: only the page opens, with the reason.
-8. First use: explanation, agreement, permission, then open.
+7. Connection lost or voice message playing: only the page opens, with the reason. The next press works.
+8. First use: the room's permission steps run, then it opens. Back, Home or refusal cancels, and the next press works.
 9. Unsaved text in a dialog survives. A second session in the same run works.
 10. Changing the text while locked never closes an open microphone.
 11. A channel the person blocked stays blocked, and the microphone stays open as Karim decided.
+12. During a phone call, "open" follows the room: it opens only once the phone gives the audio back, otherwise the reason shows.
+13. Teachers and supervisors see no turn states. First entry does not say "reconnecting".
+14. Leaving, removal or the end of the session removes the notification at once.
+15. With the phone's settings page open over the app, a press returns to the same session and starts no second copy.
+16. Changing the app language changes the notification.
 
-**Separate work, F-008: pushes in the person's language.** Pushes that arrive while the app is closed or the phone is locked are in English for everybody. Nothing forces this. The decision of 2026-10-25 expected the app to show the Arabic text,
-and it does so only inside the app's notification list. Karim said on 2026-12-24 that Arabic is fine. The server already stores each person's app language (`preferred_language`, Arabic by default), so it can choose the text.
-This covers every push type, not only "your turn", and changes a recorded decision.
+**Separate work, already started: pushes in the person's language.** Pushes on a locked phone are in English for everybody, by a decision of 2026-10-25. Inside the app, the notification list and the in-app alert already follow the person's language.
+Karim replaced that rule on 2026-12-24: everything follows the person's own settings. A separate session corrects the documents, the pushes and anything similar.
 
 **Known limits, not part of this work:** being chosen has no push. A touch on a turn push when the person is not in the session does not open that session.
 
@@ -170,7 +192,7 @@ This covers every push type, not only "your turn", and changes a recorded decisi
 4. Galaxy J7, before and after changing the Samsung view style.
 5. Lock for 10 minutes, then change the turn from another phone: the text changes, and an open microphone stays open.
 6. The "your turn" push and this notification together.
-7. TalkBack reads title, text, and the button's full name. Large text, and Arabic with a phone set to English.
+7. TalkBack reads title, text, and the button's full name, and does not read an unchanged state again. Large text, and Arabic with a phone set to English.
 
 ## 9. Reviews
 
@@ -188,7 +210,19 @@ All on 2026-12-24, by agents who did not write the text. The score shows how muc
 | UX and Arabic wording | 78% | "Your turn" did not say to open the microphone; no message when it does not open |
 | Team lead, rules and scope | 58% | A muted student would never see "next"; "next" differed from the server |
 
-**This version** corrects every must-fix point above. It has not been reviewed again. The corrections must be checked again in the Spec-Kit plan, before code.
+**Third version** (8118392, with the approved session page in the sample): READY from all seven, with no must-fix point.
+
+**This version** corrects the smaller points they listed. The scores are below.
+
+| Reviewer | Second version | Third version | This version |
+|---|---|---|---|
+| Tech lead and architect | 59% | 91% | |
+| Flutter engineer | 43% | 80% | |
+| Store compliance, Google and Apple | 53% | 75% | |
+| UX and Arabic wording | 78% | 89% | |
+| Team lead, rules and scope | 58% | 81% | |
+| UI designer, the sample | | 75% | |
+| Go engineer, server claims | | 86% | |
 
 ## Sources
 

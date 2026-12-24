@@ -104,7 +104,7 @@ later, so what they added was not tried on a phone.
 | F-008 | Yes, checked with the test server only | In-app history. A push reached a phone from the test server | Delivery from the real server; reminders are F-006 T066 |
 | F-018 | Yes | Not applicable | Nothing |
 | F-019 | Yes | The screens above | Nothing |
-| F-020 | Yes | The teacher's and student's room, in Arabic | A voice heard from a locked phone (tried on an emulator only), and Karim's look at the pictures (T045) |
+| F-020 | Yes | The teacher's and student's room, in Arabic | Karim's look at the pictures (T045) |
 
 **Ready to release: none yet.** Nothing is deployed, and there is no signed release build or published
 privacy policy. See [release gaps](TASK_TRACKER.md#release-gaps). iPhone checks come after the first Android release.
@@ -965,7 +965,7 @@ The live session becomes a full-screen room without the main bar, with one next 
 **Status — 🟠 In Progress:** Built and merged in PR 45, and used by a teacher and a student on two
 Android phones on 2026-12-23. It is not Done until Karim has looked at the pictures (T045).
 Since 2026-12-23 locking an Android phone does not close the microphone (Karim's decision, FR-017a).
-This was tried on an emulator; a voice heard from a locked phone is not tried yet.
+On 2026-12-24 a voice was heard from a locked Galaxy J7.
 
 ---
 

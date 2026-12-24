@@ -3,8 +3,11 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 import 'package:halaqaty_mobile/features/auth/data/auth_api_client.dart';
+import 'package:halaqaty_mobile/features/progress/application/progress_providers.dart';
 import 'package:halaqaty_mobile/features/progress/data/progress_api_client.dart';
+import 'package:halaqaty_mobile/features/progress/domain/next_assignment.dart';
 import 'package:halaqaty_mobile/features/sessions/application/queue_controller.dart';
 import 'package:halaqaty_mobile/features/sessions/application/session_room_controller.dart';
 import 'package:halaqaty_mobile/features/sessions/data/queue_api_client.dart';
@@ -54,10 +57,27 @@ void main() {
       queue: queue,
       currentUserId: session.teacher.userId,
     );
+    // Set before the session starts, so this evening's turn begins from it.
+    final progress = ProgressApiClient(session.dio);
+    const part = AssignmentPart.nearRevision;
+    for (final student in session.students) {
+      await progress.updateAssignment(
+        session.teacher.credentials,
+        (circleId: session.circleId, studentId: student.userId),
+        {part: (surahId: 78, fromAyah: 1, toSurahId: 79, toAyah: 46)},
+      );
+    }
+    Future<OpenPart?> assignmentOf(String? studentId) async =>
+        (await progress.circleAssignments(
+            session.teacher.credentials, session.circleId))[studentId]?[part];
+
     await tester.pumpWidget(ProviderScope(
       overrides: [
-        ...fakeRoomChatOverrides(),
+        ...fakeRoomChatOverrides(servesAssignments: true),
         dioProvider.overrideWithValue(session.dio),
+        authControllerProvider.overrideWith((_) => ProgressTestAuth()),
+        progressCredentialsProvider
+            .overrideWithValue(() async => session.teacher.credentials),
         sessionRoomControllerProvider(session.id).overrideWith((_) => room),
         queueControllerProvider(session.id).overrideWith((_) => queue),
       ],
@@ -98,25 +118,36 @@ void main() {
     await _pumpUntil(tester, find.text('Round 1 · Near revision'));
     expect(visibleText('An-Naba 1 – An-Nas 6'), findsOneWidget);
 
-    // First turn: recite less than the round, grade, then correct the grade.
+    // First turn: it starts from the student's assignment, not the round.
+    // Recite less, grade, set the rest for next time, then correct the grade.
     final next = find.byKey(const Key('queueNextStep'));
     Finder inGrading(Finder target) =>
         find.descendant(of: find.byType(QueueGradingPanel), matching: target);
     await tap(next);
     await _pumpUntil(tester, find.text('Up now'));
     final first = queue.state.queue!.selectedEntryId!;
+    final reciterId = queue.state.queue!.entries
+        .firstWhere((entry) => entry.id == first)
+        .studentId;
+    await _pumpUntil(tester, find.byKey(const Key('queueDueAssignment')));
+    expect(visibleText('An-Naba 1 – An-Naziat 46'), findsOneWidget);
     await tap(find.bySemanticsLabel('Start recitation'));
     await _pumpUntil(tester, find.text('Reciting'));
     // Grading opens in place after the recitation.
     await tap(find.text('Finish recitation'));
     await tap(inGrading(find.byKey(const Key('recitedRangeEdit'))));
-    await tap(menuField('To Surah'));
-    await chooseInOpenMenu(tester, '79. An-Naziat');
-    await chooseInOpenMenu(tester, '20');
+    await chooseInMenu(tester, 'To Ayah', '20');
     await tap(inGrading(find.text('Good')));
     await tester.enterText(inGrading(find.byType(TextField)), 'Slow down');
     await tap(inGrading(find.text('Save grade')));
+    // The rest is filled in, and one tap sets it for next time.
+    const rest = (surahId: 79, fromAyah: 21, toSurahId: 79, toAyah: 46);
+    await _pumpUntil(tester, visibleText('An-Naziat 21–46'));
+    expect((await assignmentOf(reciterId))?.rest, rest);
+    await tap(find.byKey(const Key('assignmentSave')));
     await _pumpUntil(tester, find.byTooltip('Correct grade'));
+    final set = await assignmentOf(reciterId);
+    expect((set?.range, set?.rest), (rest, null));
     expect(statusOf(first), 'completed');
 
     await tap(find.byTooltip('Correct grade'));
@@ -134,9 +165,6 @@ void main() {
     expect(statusOf(second), 'skipped');
     expect(find.text('Unable to update queue'), findsNothing);
 
-    final reciterId = queue.state.queue!.entries
-        .firstWhere((entry) => entry.id == first)
-        .studentId;
     // Leaving as the only teacher offers to end the session for everyone.
     await tap(find.byKey(const Key('sessionRoomLeave')));
     const end = Key('lastManagerEndForEveryone');
@@ -145,7 +173,6 @@ void main() {
     await _pumpUntil(tester, find.text('Session ended'));
 
     // Each student's own history: the corrected grade, and nothing skipped.
-    final progress = ProgressApiClient(session.dio);
     final scope =
         (studentId: null, circleId: session.circleId, allCircles: false);
     for (final student in session.students) {

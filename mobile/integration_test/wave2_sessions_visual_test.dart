@@ -16,12 +16,15 @@ import 'package:halaqaty_mobile/features/sessions/application/session_room_contr
 import 'package:halaqaty_mobile/features/sessions/data/queue_api_client.dart';
 import 'package:halaqaty_mobile/features/sessions/data/realtime_session_client.dart';
 import 'package:halaqaty_mobile/features/sessions/data/session_api_client.dart';
+import 'package:halaqaty_mobile/features/sessions/presentation/room/next_assignment_step.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/room/room_views.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/session_room_screen.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/session_ui_labels.dart';
 
+import '../test/helpers/assignment_room.dart';
 import '../test/helpers/halaqaty_test_app.dart';
 import '../test/helpers/fake_room_chat.dart';
+import '../test/widget/progress/progress_test_app.dart';
 
 /// Wave 2 (US3) visual evidence harness: renders the circle sessions section
 /// and the session room (student and manager) with stubbed providers and
@@ -372,6 +375,57 @@ void main() {
           gradingTitle,
           prepare: () => tester.ensureVisible(gradingTitle),
         );
+
+        // A turn that starts from the student's assignment, and the step that
+        // sets the next one (F-021 stories 3 and 4).
+        Future<void> captureAssignment(String state) async {
+          await tester.pumpAndSettle();
+          await binding.takeScreenshot(
+              'wave2_${state}_${locale.languageCode}_${brightness.name}');
+        }
+
+        final part = partJson('new_memorization', rangeJson(67, 1, 15));
+        final assignment = AssignmentRoom()
+          ..server.assignments = {
+            'ahmad': [part]
+          };
+        assignment.queueApi
+          ..names['ahmad'] = _studentAName(locale)
+          ..onCompleted = () => assignment.server.assignments = {
+                'ahmad': [
+                  {...part, 'rest': rangeJson(67, 11, 15)},
+                  partJson('revision', rangeJson(71, 1, 28)),
+                ]
+              };
+        await tester.pumpWidget(const SizedBox.shrink());
+        await assignment.pump(tester,
+            rtl: rtl, brightness: brightness, size: null);
+        await captureAssignment('manager_turn_assignment');
+        await tester.tap(find.byKey(const Key('queueNextStep')));
+        await captureAssignment('manager_grading_assignment');
+        for (final label in rtl
+            ? [SessionUiLabels.gradeLabel('good', true), 'حفظ التقييم']
+            : [SessionUiLabels.gradeLabel('good', false), 'Save grade']) {
+          await tester.ensureVisible(find.text(label));
+          await tester.pumpAndSettle();
+          await tester.tap(find.text(label));
+          await tester.pumpAndSettle();
+        }
+        expect(find.byType(NextAssignmentStep), findsOneWidget);
+        await captureAssignment('manager_next_assignment');
+
+        final studentAssignment = AssignmentRoom(isStaff: false);
+        studentAssignment.server.myAssignments = [
+          {
+            'circle_id': 'fajr',
+            'circle_name': _circle(locale).name,
+            'parts': [part],
+          },
+        ];
+        await tester.pumpWidget(const SizedBox.shrink());
+        await studentAssignment.pump(tester,
+            rtl: rtl, brightness: brightness, size: null);
+        await captureAssignment('student_turn_assignment');
 
         final managerModeration = await _RoomFixture.connected(
           manager: true,

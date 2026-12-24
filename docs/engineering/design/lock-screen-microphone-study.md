@@ -2,6 +2,7 @@
 
 **Status:** Karim chose the behaviour in section 1 on 2026-12-24. Everything marked *proposal*, the texts and the sample are a draft, not approved. Nothing new is built.
 **Date:** 2026-12-24. Describes the app at `9d1c39b`. No phone or emulator was used; section 8 lists what a phone must still show.
+**Short reading:** sections 1, 2, 4 and 5, and the sample. The rest is for the build.
 **Sample:** [lock-screen-microphone-sample.html](lock-screen-microphone-sample.html) (draft pictures, Arabic, light and dark)
 
 ## 1. What Karim decided
@@ -90,7 +91,10 @@ Being chosen has no push, and quiet hours (10pm to 7am by default, in the time z
    | Opening | جارٍ فتح الميكروفون… |
    | Not connected | لم يُفتح ميكروفونك لأن الاتصال انقطع. افتحه بعد عودة الاتصال. |
    | A voice message is recording or playing | لم يُفتح ميكروفونك أثناء الرسالة الصوتية. يمكنك فتحه بعدها. |
+   | A call or another app holds the audio | لم يُفتح ميكروفونك لأن مكالمة أو تطبيقًا آخر يستخدم الصوت. افتحه بعد ذلك. |
    | Permission refused, or another failure | The room's existing texts |
+
+   The last-but-one row is a gap in today's room: F-020 story 5 allows opening only once the phone gives the audio back, but the room does not check it. The amendment adds the check for the room's own button and this one.
 
 5. After a press that did not open the microphone, the button works again.
 6. **The first time ever,** the room's own permission steps run: the explanation, agreement, Android's question, then it opens. Going back, leaving the app, or refusing cancels it.
@@ -118,7 +122,7 @@ How Google's reviewers will judge it cannot be known in advance.
 **iPhone, later.** It looks possible: a Live Activity can show the state, and its button can ask for unlock and open the app. First it needs a separate decision: keeping the session's sound
 running while locked uses Apple's background audio mode (guideline 2.5.4). Today the iPhone closes the microphone when the app is hidden. Live Activities can be turned off and end after eight hours.
 It also needs: consent and a clear sign while the microphone is on (2.5.14, applied to live voice as the safe reading); a permission text that mentions the locked phone (5.1.1); working without push, and no private data in a push (4.5.4);
-and a button that states that it needs the unlock. That kind of button needs iOS 17; the app supports iOS 15, so older iPhones would only get the touch.
+and a button that states that it needs the unlock. That button needs iOS 17. iOS 16.1 and later can show the state and open the app by touch. iOS 15 and 16.0, which the app also supports, have no Live Activity.
 
 ## 7. Technical part
 
@@ -138,7 +142,7 @@ On the Galaxy J7 (Android 9) the likely reason is Samsung's "icons only" style. 
 5. **A change of text must not touch the microphone.** Today every update asks Android again for the microphone, and a refusal closes it. Ask only when the microphone changes; otherwise update only the words, and only when they differ, the language changes, or rule 1 needs a new code.
 6. **The channel.** Its importance cannot be raised in code [A1], so a new one is needed. Delete the old one before the service starts; Android 12 and later refuse later [S1].
    If the person had blocked or changed the old channel, keep using it: Android unblocks a new channel when a service first uses it [S1]. Then it may stay hidden on the lock screen; that is the person's choice.
-7. Remove only the button's direct mute. The internal path that closes the microphone when the notification cannot return stays.
+7. Remove only the button's direct mute. The internal path that closes the microphone stays, but only for when Android refuses the microphone service, not for a change of words or a return after a swipe.
 8. After a swipe it comes back at once, as today, but without asking Android for the microphone again.
 
 **Kind of notification.** An ordinary one. A media player style may take the headset buttons from a Quran player, and a call style forces "Hang up" [A2].
@@ -173,14 +177,15 @@ Only the sentence about the lasting notification is replaced; every other senten
 9. Unsaved text in a dialog survives. A second session in the same run works.
 10. Changing the text while locked never closes an open microphone.
 11. A channel the person blocked stays blocked, and the microphone stays open as Karim decided.
-12. During a phone call, "open" follows the room: it opens only once the phone gives the audio back, otherwise the reason shows.
+12. While a call holds the audio, "open" does not open, from the room or the notification, and the reason shows. This is a new check in `openMicrophone()`, covered by automated tests.
 13. Teachers and supervisors see no turn states. First entry does not say "reconnecting".
 14. Leaving, removal or the end of the session removes the notification at once.
 15. With the phone's settings page open over the app, a press returns to the same session and starts no second copy.
 16. Changing the app language changes the notification.
+17. With another page of the app over the session, touching the notification or this session's turn push shows the session page, asks no leave question, and does not change the microphone.
 
-**Separate work, already started: pushes in the person's language.** Pushes on a locked phone are in English for everybody, by a decision of 2026-10-25. Inside the app, the notification list and the in-app alert already follow the person's language.
-Karim replaced that rule on 2026-12-24: everything follows the person's own settings. A separate session corrects the documents, the pushes and anything similar.
+**Separate work, already started: pushes in the person's language.** Pushes that arrive while the app is closed, in the background, or the phone is locked are in English for everybody, because the decision of 2026-10-25 kept the server's text in English. Inside the app, the notification list and the in-app alert already follow the person's language.
+Karim replaced that rule on 2026-12-24: everything follows the person's own settings. A separate session corrects the documents, the pushes and anything similar. Texts in both languages stay generic: no name, circle, message text or grade.
 
 **Known limits, not part of this work:** being chosen has no push. A touch on a turn push when the person is not in the session does not open that session.
 
@@ -212,17 +217,20 @@ All on 2026-12-24, by agents who did not write the text. The score shows how muc
 
 **Third version** (8118392, with the approved session page in the sample): READY from all seven, with no must-fix point.
 
-**This version** corrects the smaller points they listed. The scores are below.
+**Fourth version** (666657b): READY from all seven, with no must-fix point.
 
-| Reviewer | Second version | Third version | This version |
+| Reviewer | Second version | Third version | Fourth version |
 |---|---|---|---|
-| Tech lead and architect | 59% | 91% | |
-| Flutter engineer | 43% | 80% | |
-| Store compliance, Google and Apple | 53% | 75% | |
-| UX and Arabic wording | 78% | 89% | |
-| Team lead, rules and scope | 58% | 81% | |
-| UI designer, the sample | | 75% | |
-| Go engineer, server claims | | 86% | |
+| Tech lead and architect | 59% | 91% | 97% |
+| Flutter engineer | 43% | 80% | 97% |
+| Store compliance, Google and Apple | 53% | 75% | 97% |
+| UX and Arabic wording | 78% | 89% | 100% |
+| Team lead, rules and scope | 58% | 81% | 94% |
+| UI designer, the sample | | 75% | 96% |
+| Go engineer, server claims | | 86% | 100% |
+
+**This version** adds the last small points they asked for, mostly in their own words, and was not scored again.
+From the fourth version on, work that the study hands to the plan, a phone check, or the release list counts as covered. The scores say how complete the study is, not that the feature works.
 
 ## Sources
 

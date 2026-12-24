@@ -71,7 +71,7 @@ class WarningsScreen extends ConsumerWidget {
           warning: warning,
           labels: labels,
         ),
-      Text(objectionText(rtl: labels.rtl)),
+      SelectableText(objectionText(rtl: labels.rtl)),
       ProgressNote(labels.text('لا يرى هذه الصفحة إلا أنت ومسؤولو التطبيق.',
           'Only you and app staff can see this.')),
     ];
@@ -98,8 +98,9 @@ class _WarningCard extends StatelessWidget {
         ClosureDateBlock(
             text: labels.text('يتوقف احتساب هذا التحذير في $expiresAt.',
                 'This warning stops counting on $expiresAt.')),
-        Text(labels.text('إذا تكررت المخالفة قبل هذا التاريخ فسيُغلق حسابك.',
-            'If this happens again before then, your account will be closed.')),
+        Text(labels.text(
+            'إذا ارتكبت أي مخالفة أخرى قبل هذا التاريخ فقد يُغلق حسابك.',
+            'If you break the rules again in any way before then, your account may be closed.')),
         if (warning.ownedCircles > 0)
           Text(words.myCirclesWouldBeArchived(warning.ownedCircles)),
         _Acknowledgement(warning: warning, labels: labels),

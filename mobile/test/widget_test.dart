@@ -400,13 +400,21 @@ void main() {
     await _pumpApp(tester, auth, platformLocale: const Locale('ar'));
     await tester.pumpAndSettle();
     auth.state = auth.state.copyWith(
-        staffClosure: const StaffClosure(reason: 'threats', explanation: 'x'));
+        staffClosure: StaffClosure(
+            reason: 'threats',
+            explanation: 'x',
+            closedAt: DateTime.utc(2026, 12, 24),
+            preferredLanguage: 'en'));
     await tester.pumpAndSettle();
+    // In the language the person chose, not the phone's.
     expect(find.byType(StaffClosureScreen), findsOneWidget);
+    expect(find.text('App staff closed this account'), findsOneWidget);
 
     auth.state = const AuthState(status: AuthStatus.unauthenticated);
     await tester.pumpAndSettle();
     expect(find.byType(StaffClosureScreen), findsNothing);
+    expect(Directionality.of(tester.element(find.byType(WelcomeScreen))),
+        TextDirection.rtl);
   });
 
   testWidgets('a sign-in to an account waiting for erasure opens Restore',

@@ -53,15 +53,24 @@ class StaffClosure {
     this.reason,
     this.explanation,
     this.closedAt,
+    this.preferredLanguage,
     this.eraseAfter,
     this.isRequesting = false,
     this.problem,
   });
 
-  /// Null when only the email is remembered from an erased account.
+  /// Null when the server has no reason for the closure.
   final String? reason;
   final String? explanation;
+
+  /// Null when only the email is remembered from an erased account.
   final DateTime? closedAt;
+
+  /// The app language the person chose, when the server sent it.
+  final String? preferredLanguage;
+
+  /// No account is known: the email belonged to one that was erased.
+  bool get isEmailOnly => closedAt == null;
 
   /// Set once the person asked for deletion.
   final DateTime? eraseAfter;
@@ -78,6 +87,7 @@ class StaffClosure {
         reason: reason,
         explanation: explanation,
         closedAt: closedAt,
+        preferredLanguage: preferredLanguage,
         eraseAfter: eraseAfter ?? this.eraseAfter,
         isRequesting: isRequesting,
         problem: problem,
@@ -515,6 +525,7 @@ class AuthController extends StateNotifier<AuthState> {
         reason: data['reason'] as String?,
         explanation: data['explanation'] as String?,
         closedAt: date('closed_at'),
+        preferredLanguage: data['preferred_language'] as String?,
         eraseAfter: date('erase_after'),
       ),
     );

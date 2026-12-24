@@ -432,6 +432,7 @@ DioException _closedByStaff({bool isRemembered = false}) => DioException(
             'explanation': 'A threat to a student',
             'closed_at': '2026-12-24T09:00:00Z',
             'erase_after': null,
+            'preferred_language': 'en',
           },
         },
       ),
@@ -466,6 +467,7 @@ void main() {
       expect(closure.explanation, 'A threat to a student');
       expect(closure.closedAt, DateTime.utc(2026, 12, 24, 9));
       expect(closure.eraseAfter, isNull);
+      expect(closure.preferredLanguage, 'en');
     });
 
     test('a registration with a remembered email has no reason', () async {
@@ -478,7 +480,7 @@ void main() {
           preferredLanguage: 'ar');
 
       expectHeld(h);
-      expect(h.controller.state.staffClosure!.reason, isNull);
+      expect(h.controller.state.staffClosure!.isEmailOnly, isTrue);
     });
 
     test('a refused restore replaces the restore choice', () async {

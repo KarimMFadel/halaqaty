@@ -83,7 +83,7 @@ String? _recordPath(NotificationItem notification) {
     ('ownership_transfer_decided', 'ownership_transfer') => accountClosurePath,
     ('circle_join_requested', 'circle') => joinRequestsPath(source.id),
     // Archived circles are not in My circles, so the notice opens the circle,
-    // where staff may take it over once its owner is erased (T149).
+    // where staff may take it over once its owner cannot manage it (T149).
     (
       'circle_archived' || 'circle_takeover_available' || 'circle_reopened',
       'circle'

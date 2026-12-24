@@ -47,7 +47,7 @@ class BreachScreen extends ConsumerWidget {
                     onChanged: form.isSending
                         ? null
                         : (removes) =>
-                            controller.removeMessage(removes ?? false),
+                            controller.setRemovesMessage(removes ?? false),
                     title: Text(labels.text('حذف الرسالة من المحادثة أيضًا',
                         'Also remove the message from the chat')),
                   ),
@@ -199,6 +199,10 @@ class _BreachButtons extends ConsumerWidget {
             'سيُسجَّل خروج هذا الشخص من كل أجهزته، ولن يمكنه الدخول مرة أخرى.',
             'They are signed out on every device and cannot sign in again.'),
         if (report.ownedCircles > 0) words.circlesArchived(report.ownedCircles),
+        if (report.canRemoveMessage && form.removesMessage)
+          labels.text(
+              'تُحذف لدى الجميع الرسائل المبلَّغ عنها في كل البلاغات المفتوحة عن هذا الشخص، ولا تعيدها إعادة فتح الحساب.',
+              'The reported messages in all open reports about this person are deleted for everyone, and reopening the account does not bring them back.'),
         labels.text('يمكن إعادة فتح الحساب ما لم تُمحَ بياناته.',
             'The account can be reopened until its data is erased.'),
       ],
@@ -216,7 +220,9 @@ class _BreachButtons extends ConsumerWidget {
     final isRecorded =
         await ref.read(provider.notifier).confirmBreach(decision);
     if (!context.mounted) return;
-    if (isRecorded) announceDecision(context, labels);
+    if (isRecorded) {
+      announceSaved(context, ModerationLabels(labels.rtl).decisionRecorded);
+    }
     // The report itself shows what changed, and why this was refused.
     final isOutdated = ref.read(provider).failure?.isReportOutdated ?? false;
     if (isRecorded || isOutdated) Navigator.of(context).pop();

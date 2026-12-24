@@ -95,8 +95,13 @@ class ReportDecisionController extends StateNotifier<ReportDecisionState> {
   void writeExplanation(String text) =>
       state = state._with(explanation: text, isIncomplete: state.isIncomplete);
 
-  void removeMessage(bool removes) =>
+  void setRemovesMessage(bool removes) =>
       state = state._with(removesMessage: removes);
+
+  /// Forgets the result of an earlier attempt, before a new form opens.
+  void clearFailure() {
+    if (!state.isSending) state = state._with();
+  }
 
   /// Whether the form can be sent. Says what is missing when it cannot.
   bool validate() {
@@ -106,6 +111,9 @@ class ReportDecisionController extends StateNotifier<ReportDecisionState> {
 
   Future<bool> dismiss() => _send((api, credentials) async =>
       _showReport(await api.dismiss(credentials, _reportId)));
+
+  Future<bool> removeMessage() => _send((api, credentials) async =>
+      _showReport(await api.removeMessage(credentials, _reportId)));
 
   Future<bool> confirmBreach(BreachDecision decision) async {
     if (!validate()) return false;

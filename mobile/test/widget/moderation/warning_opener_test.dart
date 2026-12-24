@@ -111,16 +111,25 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(WarningsScreen), findsNothing);
     server.onCall = null;
-    for (final state in [
-      AppLifecycleState.inactive,
-      AppLifecycleState.hidden,
-      AppLifecycleState.inactive,
-      AppLifecycleState.resumed,
-    ]) {
-      tester.binding.handleAppLifecycleStateChanged(state);
-    }
-    await tester.pumpAndSettle();
+    await leaveAndReturn(tester);
     expect(find.byType(WarningsScreen), findsOneWidget);
+  });
+
+  testWidgets('a warning sent in the background opens on return, once',
+      (tester) async {
+    final server = FakeModerationServer(warnings: [warningJson('w1')]);
+    await pumpHome(tester, server);
+    await tester.pumpAndSettle();
+    await tapInView(tester, _back);
+    await leaveAndReturn(tester);
+    expect(find.byType(WarningsScreen), findsNothing);
+
+    server.warnings.insert(0, warningJson('w2'));
+    await leaveAndReturn(tester);
+    expect(find.byKey(const Key('warning-w2')), findsOneWidget);
+    await tapInView(tester, _back);
+    await leaveAndReturn(tester);
+    expect(find.byType(WarningsScreen), findsNothing);
   });
 
   for (final isStaff in [true, false]) {

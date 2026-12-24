@@ -108,8 +108,9 @@ class _ReportedImage extends StatelessWidget {
       );
 }
 
-/// Opens the attached voice message or file, and says how it went.
-class _MediaButton extends ConsumerWidget {
+/// Opens the attached voice message or file, and says how it went. Sound stops
+/// when the app leaves the foreground.
+class _MediaButton extends ConsumerStatefulWidget {
   const _MediaButton({
     required this.reportId,
     required this.icon,
@@ -125,23 +126,48 @@ class _MediaButton extends ConsumerWidget {
   final ProgressLabels labels;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final provider = reportMediaProvider(reportId);
-    final state = ref.watch(provider);
+  ConsumerState<_MediaButton> createState() => _MediaButtonState();
+}
+
+class _MediaButtonState extends ConsumerState<_MediaButton> {
+  late final AppLifecycleListener _lifecycle;
+
+  ChatMediaAccessController get _controller =>
+      ref.read(reportMediaProvider(widget.reportId).notifier);
+
+  @override
+  void initState() {
+    super.initState();
+    _lifecycle = AppLifecycleListener(onStateChange: (state) {
+      if (state != AppLifecycleState.resumed) unawaited(_controller.stop());
+    });
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = ref.watch(reportMediaProvider(widget.reportId));
     final status = _status(state.phase);
-    final isBusy = state.phase == ChatMediaAccessPhase.loading ||
-        state.phase == ChatMediaAccessPhase.playing;
+    final isPlaying = state.phase == ChatMediaAccessPhase.playing;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       spacing: 4,
       children: [
         OutlinedButton.icon(
           key: const Key('reportOpenMedia'),
-          onPressed: isBusy
+          onPressed: state.phase == ChatMediaAccessPhase.loading
               ? null
-              : () => unawaited(onPressed(ref.read(provider.notifier))),
-          icon: Icon(icon),
-          label: Text(label),
+              : () => unawaited(isPlaying
+                  ? _controller.stop()
+                  : widget.onPressed(_controller)),
+          icon: Icon(isPlaying ? Icons.stop : widget.icon),
+          label: Text(
+              isPlaying ? widget.labels.text('إيقاف', 'Stop') : widget.label),
         ),
         if (status != null)
           Semantics(liveRegion: true, child: ProgressNote(status)),
@@ -151,13 +177,15 @@ class _MediaButton extends ConsumerWidget {
   }
 
   String? _status(ChatMediaAccessPhase phase) => switch (phase) {
-        ChatMediaAccessPhase.loading => labels.text('جارٍ الفتح…', 'Opening…'),
-        ChatMediaAccessPhase.playing => labels.text('يعمل الآن', 'Playing'),
+        ChatMediaAccessPhase.loading =>
+          widget.labels.text('جارٍ الفتح…', 'Opening…'),
+        ChatMediaAccessPhase.playing =>
+          widget.labels.text('يعمل الآن', 'Playing'),
         ChatMediaAccessPhase.downloaded =>
-          labels.text('حُفظ الملف في:', 'Saved to:'),
+          widget.labels.text('حُفظ الملف في:', 'Saved to:'),
         ChatMediaAccessPhase.failed ||
         ChatMediaAccessPhase.denied =>
-          labels.text('تعذر فتح الملف. حاول مرة أخرى.',
+          widget.labels.text('تعذر فتح الملف. حاول مرة أخرى.',
               'Could not open the file. Try again.'),
         _ => null,
       };

@@ -38,7 +38,7 @@ enum ModerationReason {
 
 enum ReportListStatus { open, reviewed }
 
-enum ReportOutcome { dismissed, warned, closed }
+enum ReportOutcome { dismissed, warned, closed, removed }
 
 /// The reporter's role in a circle shared with the reported person when the
 /// report was sent.

@@ -84,6 +84,7 @@ class FakeModerationServer {
         report['outcome'] = switch (data!['decision']) {
           'dismiss' => 'dismissed',
           'warn' => 'warned',
+          'remove' => 'removed',
           _ => 'closed',
         };
         report['reviewed_at'] = '2026-12-25T10:00:00Z';
@@ -218,6 +219,7 @@ Future<void> pumpModeration(
   String path, {
   bool rtl = true,
   TransitionBuilder? builder,
+  List<Override> overrides = const [],
 }) async {
   final router = GoRouter(initialLocation: '/origin', routes: [
     GoRoute(
@@ -227,7 +229,9 @@ Future<void> pumpModeration(
   ]);
   addTearDown(router.dispose);
   await tester.pumpWidget(ProviderScope(
-    overrides: moderationOverrides(server),
+    // A fresh app each time, also when a test pumps twice.
+    key: UniqueKey(),
+    overrides: [...moderationOverrides(server), ...overrides],
     child: HalaqatyTestApp.router(
       brightness: Brightness.light,
       routerConfig: router,
@@ -238,6 +242,19 @@ Future<void> pumpModeration(
     ),
   ));
   unawaited(router.push(path));
+  await tester.pumpAndSettle();
+}
+
+/// Leaves the app and comes back to it.
+Future<void> leaveAndReturn(WidgetTester tester) async {
+  for (final state in [
+    AppLifecycleState.inactive,
+    AppLifecycleState.hidden,
+    AppLifecycleState.inactive,
+    AppLifecycleState.resumed,
+  ]) {
+    tester.binding.handleAppLifecycleStateChanged(state);
+  }
   await tester.pumpAndSettle();
 }
 

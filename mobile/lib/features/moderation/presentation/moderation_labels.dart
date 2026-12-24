@@ -16,6 +16,10 @@ class ModerationLabels {
   String get warning => _text('تحذير على حسابك', 'Warning on your account');
   String get cancel => _text('إلغاء', 'Cancel');
 
+  /// Told to screen readers when a decision or a reversal was saved.
+  String get decisionRecorded => _text('تم تسجيل القرار', 'Decision recorded');
+  String get decisionReversed => _text('أُلغي القرار', 'Decision reversed');
+
   String reason(ModerationReason reason) => switch (reason) {
         ModerationReason.spam => _text('رسائل مزعجة', 'Spam'),
         ModerationReason.harassment =>
@@ -40,6 +44,7 @@ class ModerationLabels {
         ReportOutcome.dismissed => _text('لا مخالفة', 'No breach'),
         ReportOutcome.warned => _text('تحذير', 'Warned'),
         ReportOutcome.closed => _text('أُغلق الحساب', 'Account closed'),
+        ReportOutcome.removed => _text('حُذفت الرسالة', 'Message removed'),
       };
 
   /// Who sent the report, for its row in the list.

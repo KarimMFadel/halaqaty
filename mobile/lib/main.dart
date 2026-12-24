@@ -283,6 +283,17 @@ class _MyAppState extends ConsumerState<MyApp> {
             .restorePlatformFallback();
       }
     });
+    // So does the page of an account that app staff closed (F-022).
+    ref.listen(
+        authControllerProvider.select((s) => s.staffClosure?.preferredLanguage),
+        (_, language) {
+      final locale = ref.read(appLocaleControllerProvider.notifier);
+      if (language == null) {
+        locale.restorePlatformFallback();
+      } else {
+        locale.applyProfileLanguage(language);
+      }
+    });
     // Rebuild the router only on auth-status change (login/logout clears the
     // protected stack); locale changes must not reset navigation.
     if (_router == null ||

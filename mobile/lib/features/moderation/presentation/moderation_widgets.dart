@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart' show SemanticsService;
 import 'package:halaqaty_mobile/core/text/writing_direction.dart';
-import 'package:halaqaty_mobile/features/progress/presentation/progress_labels.dart';
 import 'package:halaqaty_mobile/features/progress/presentation/progress_layout.dart';
 
 const moderationSpacing = 12.0;
@@ -86,10 +85,7 @@ Future<bool> confirmModeration(
   return isConfirmed ?? false;
 }
 
-/// Tells a screen reader that a decision was recorded.
-void announceDecision(BuildContext context, ProgressLabels labels) =>
+/// Tells a screen reader what was just saved.
+void announceSaved(BuildContext context, String message) =>
     unawaited(SemanticsService.sendAnnouncement(
-      View.of(context),
-      labels.text('تم تسجيل القرار', 'Decision recorded'),
-      Directionality.of(context),
-    ));
+        View.of(context), message, Directionality.of(context)));

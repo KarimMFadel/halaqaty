@@ -5,6 +5,7 @@ import 'package:halaqaty_mobile/features/chat/presentation/chat_safety_widgets.d
 import 'package:halaqaty_mobile/features/moderation/application/report_providers.dart';
 import 'package:halaqaty_mobile/features/moderation/domain/moderation_models.dart';
 import 'package:halaqaty_mobile/features/moderation/presentation/moderation_labels.dart';
+import 'package:halaqaty_mobile/features/moderation/presentation/moderation_widgets.dart';
 import 'package:halaqaty_mobile/features/profile/presentation/closure_widgets.dart';
 
 /// Asks for a note, then reverses [action]. A failed attempt keeps the note.
@@ -42,6 +43,10 @@ class _ReversalDialogState extends ConsumerState<_ReversalDialog> {
     final isReversed =
         await ref.read(provider.notifier).reverse(widget.action.id, _note.text);
     if (!mounted) return;
+    if (isReversed) {
+      final rtl = Directionality.of(context) == TextDirection.rtl;
+      announceSaved(context, ModerationLabels(rtl).decisionReversed);
+    }
     // The report behind the dialog explains a refusal that cannot be retried.
     final isOutdated = ref.read(provider).failure?.isReportOutdated ?? false;
     if (isReversed || isOutdated) Navigator.pop(context);
@@ -61,6 +66,17 @@ class _ReversalDialogState extends ConsumerState<_ReversalDialog> {
         spacing: 12,
         children: [
           Text(effect),
+          if (widget.action.kind == AccountActionKind.closure) ...[
+            Text(rtl
+                ? 'تعود حلقاته إلى العمل فقط إذا لم يكن قد طلب حذف حسابه أو أوقفه مؤقتًا.'
+                : 'Their circles open again only if they had not asked for deletion or paused the account.'),
+            Text(rtl
+                ? 'إذا طلب الشخص حذف بياناته، فسيبقى موعد المحو كما هو، وعليه أن يستعيد حسابه بنفسه قبل هذا الموعد.'
+                : 'If the person asked for deletion, the erasure date stays, and they must restore the account themselves before it.'),
+            Text(rtl
+                ? 'لا يرسل التطبيق إلى الشخص إشعارًا بإعادة الفتح.'
+                : 'The app does not notify the person that the account was reopened.'),
+          ],
           TextField(
             key: const Key('reversalNote'),
             controller: _note,
@@ -108,12 +124,12 @@ class _ReversalDialogState extends ConsumerState<_ReversalDialog> {
         AccountActionKind.closure => rtl
             ? (
                 'إعادة فتح الحساب؟',
-                'يمكن للشخص الدخول مرة أخرى، وتعود الحلقات التي أرشفها الإغلاق وما زال يملكها.',
+                'يمكن للشخص الدخول مرة أخرى، وتعود البلاغات الأخرى عنه إلى المراجعة.',
                 'إعادة الفتح'
               )
             : (
                 'Reopen the account?',
-                'The person can sign in again. Circles that the closure archived and that they still own are open again.',
+                'The person can sign in again, and the other reports about them are open again for review.',
                 'Reopen'
               ),
         AccountActionKind.warning => rtl

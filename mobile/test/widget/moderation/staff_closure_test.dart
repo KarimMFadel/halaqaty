@@ -78,6 +78,12 @@ void main() {
     final auth = closed();
     await open(tester, auth, rtl: false);
     await tapInView(tester, _delete);
+    for (final fact in [
+      'You cannot cancel this request while the account is closed.',
+      'We keep an encoded fingerprint of your email for one year, so that it cannot be used for a new account.',
+    ]) {
+      expect(find.text(fact), findsOneWidget);
+    }
     await tapInView(tester, find.byKey(const Key('moderationCancel')));
     expect(auth.calls, isEmpty);
 
@@ -113,11 +119,27 @@ void main() {
     expect(auth.calls, ['delete', 'signOut']);
   });
 
-  testWidgets('an email closed earlier gets no reason and no deletion',
+  testWidgets('a closure without a stored reason keeps the date and deletion',
+      (tester) async {
+    await open(
+        tester, _ClosedAuth(StaffClosure(closedAt: DateTime(2026, 12, 24, 9))),
+        rtl: false);
+    expect(find.text('App staff closed this account'), findsOneWidget);
+    expect(find.text('Closed on: December 24, 2026'), findsOneWidget);
+    expect(find.text(objectionText(rtl: false)), findsOneWidget);
+    expect(find.text('Something else'), findsNothing);
+    expect(_delete, findsOneWidget);
+  });
+
+  testWidgets('a remembered email is refused without mentioning a closure',
       (tester) async {
     final auth = _ClosedAuth(const StaffClosure());
     await open(tester, auth, rtl: false);
-    expect(find.textContaining('This email cannot be used'), findsOneWidget);
+    expect(find.text('This email is not available'), findsOneWidget);
+    expect(find.text('This email cannot be used for a new account.'),
+        findsOneWidget);
+    expect(find.textContaining('closed'), findsNothing);
+    expect(find.text(objectionText(rtl: false)), findsNothing);
     expect(_delete, findsNothing);
     await tapInView(tester, find.byKey(const Key('staffClosureSignOut')));
     expect(auth.calls, ['signOut']);

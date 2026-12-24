@@ -11,7 +11,8 @@ import 'package:halaqaty_mobile/features/moderation/presentation/moderation_widg
 import 'package:halaqaty_mobile/features/profile/presentation/closure_widgets.dart';
 
 /// Shown after a sign-in, restore or registration that app staff closed: why,
-/// how to object, and how to have the data deleted.
+/// how to object, and how to have the data deleted. An email remembered from an
+/// erased account only learns that it cannot be used.
 class StaffClosureScreen extends ConsumerWidget {
   const StaffClosureScreen({super.key, required this.closure});
 
@@ -33,24 +34,31 @@ class StaffClosureScreen extends ConsumerWidget {
               header: true,
               liveRegion: true,
               child: Text(
-                isRtl
-                    ? 'أغلق مسؤولو التطبيق هذا الحساب'
-                    : 'App staff closed this account',
+                switch ((closure.isEmailOnly, isRtl)) {
+                  (true, true) => 'هذا البريد الإلكتروني غير متاح',
+                  (true, false) => 'This email is not available',
+                  (false, true) => 'أغلق مسؤولو التطبيق هذا الحساب',
+                  (false, false) => 'App staff closed this account',
+                },
                 textAlign: TextAlign.center,
                 style: Theme.of(context).textTheme.headlineSmall,
               ),
             ),
-            if (closure.reason case final reason?)
-              _ClosureReason(closure: closure, reason: reason)
-            else
+            if (closure.isEmailOnly)
               Text(
                 isRtl
-                    ? 'لا يمكن استخدام هذا البريد الإلكتروني في التطبيق، لأن حسابًا مرتبطًا به أُغلق من قبل.'
-                    : 'This email cannot be used in the app, because an account linked to it was closed before.',
+                    ? 'لا يمكن استخدام هذا البريد الإلكتروني لإنشاء حساب جديد.'
+                    : 'This email cannot be used for a new account.',
                 style: bodyLarge,
-              ),
-            Text(objectionText(rtl: isRtl), style: bodyLarge),
-            if (closure.reason != null) _DataDeletion(closure: closure),
+              )
+            else ...[
+              if (closure.reason case final reason?)
+                _ClosureReason(closure: closure, reason: reason)
+              else
+                _ClosureDate(closure: closure),
+              SelectableText(objectionText(rtl: isRtl), style: bodyLarge),
+              _DataDeletion(closure: closure),
+            ],
             OutlinedButton(
               key: const Key('staffClosureSignOut'),
               onPressed: closure.isRequesting ? null : auth.leaveAccountReturn,
@@ -77,11 +85,22 @@ class _ClosureReason extends StatelessWidget {
       children: [
         if (closure.explanation case final explanation?)
           WrittenText(explanation),
-        if (closure.closedAt case final closedAt?)
-          Text('${isRtl ? 'تاريخ الإغلاق' : 'Closed on'}: '
-              '${localizedFullDate(closedAt.toLocal(), isRtl)}'),
+        _ClosureDate(closure: closure),
       ],
     );
+  }
+}
+
+class _ClosureDate extends StatelessWidget {
+  const _ClosureDate({required this.closure});
+
+  final StaffClosure closure;
+
+  @override
+  Widget build(BuildContext context) {
+    final isRtl = Directionality.of(context) == TextDirection.rtl;
+    return Text('${isRtl ? 'تاريخ الإغلاق' : 'Closed on'}: '
+        '${localizedFullDate(closure.closedAt!.toLocal(), isRtl)}');
   }
 }
 
@@ -150,6 +169,12 @@ class _DataDeletion extends ConsumerWidget {
         isRtl
             ? 'يبقى الحساب مغلقًا، وما زال بإمكانك الاعتراض قبل المحو.'
             : 'The account stays closed. You can still object before the data is erased.',
+        isRtl
+            ? 'لا يمكنك إلغاء هذا الطلب ما دام الحساب مغلقًا.'
+            : 'You cannot cancel this request while the account is closed.',
+        isRtl
+            ? 'نحتفظ ببصمة مشفرة من بريدك الإلكتروني لمدة سنة، حتى لا يُستخدم في حساب جديد.'
+            : 'We keep an encoded fingerprint of your email for one year, so that it cannot be used for a new account.',
       ],
       confirmLabel: isRtl ? 'حذف بياناتي' : 'Delete my data',
       cancelLabel: ModerationLabels(isRtl).cancel,

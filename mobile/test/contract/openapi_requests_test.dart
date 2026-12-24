@@ -162,6 +162,7 @@ _Requests _moderationRequests(RecordingDio dio) {
       () => api.reports(_credentials, status: status, cursor: 'next'),
     () => api.report(_credentials, _id),
     () => api.dismiss(_credentials, _id),
+    () => api.removeMessage(_credentials, _id),
     for (final decision in BreachDecision.values)
       for (final reason in ModerationReason.values)
         () => api.confirmBreach(

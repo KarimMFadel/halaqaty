@@ -1,5 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:halaqaty_mobile/features/chat/application/chat_media_access_controller.dart';
+import 'package:halaqaty_mobile/features/chat/application/voice_note_controller.dart';
+import 'package:halaqaty_mobile/features/chat/data/chat_media_api.dart';
+import 'package:halaqaty_mobile/features/moderation/application/report_providers.dart';
 import 'package:halaqaty_mobile/features/moderation/presentation/moderation_routes.dart';
 
 import '../../helpers/fake_moderation_server.dart';
@@ -18,6 +24,26 @@ Finder _reason(String name) => find.byKey(Key('breachReason-$name'));
 
 bool _isEnabled(WidgetTester tester, Finder button) =>
     tester.widget<ButtonStyleButton>(button).enabled;
+
+/// Plays until it is stopped.
+class _FakePlayer implements PreviewPlayer {
+  Completer<void>? _playing;
+
+  bool get isPlaying => _playing != null;
+
+  @override
+  Future<void> playUrlToCompletion(String url) =>
+      (_playing = Completer<void>()).future;
+
+  @override
+  Future<void> dispose() async {
+    _playing?.complete();
+    _playing = null;
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
 
 void main() {
   Future<void> openForm(WidgetTester tester, FakeModerationServer server,
@@ -103,6 +129,43 @@ void main() {
       });
     }
 
+    testWidgets('a voice message stops by its button and outside the app',
+        (tester) async {
+      final player = _FakePlayer();
+      await pumpModeration(
+          tester,
+          FakeModerationServer(reports: [
+            reportJson('r1', message: {
+              ...textMessage,
+              'type': 'voice',
+              'media_url': 'https://files.example/1',
+            })
+          ]),
+          _path,
+          rtl: false,
+          overrides: [
+            reportMediaProvider.overrideWith((_, __) =>
+                ChatMediaAccessController(
+                    player: player,
+                    renew: () async => ChatMediaAccess(
+                        url: 'https://files.example/1',
+                        expiresAt: DateTime(2027)),
+                    download: (_) async => null)),
+          ]);
+      final button = find.byKey(const Key('reportOpenMedia'));
+      await tapInView(tester, button);
+      expect(find.text('Stop'), findsOneWidget);
+      await tapInView(tester, button);
+      expect(player.isPlaying, isFalse);
+      expect(find.text('Play voice message'), findsOneWidget);
+
+      await tapInView(tester, button);
+      expect(player.isPlaying, isTrue);
+      await leaveAndReturn(tester);
+      expect(player.isPlaying, isFalse);
+      expect(find.text('Play voice message'), findsOneWidget);
+    });
+
     testWidgets('a picture that fails to load can be asked for again',
         (tester) async {
       // Every network picture fails in widget tests.
@@ -146,6 +209,26 @@ void main() {
       expect(_dismiss, findsNothing);
     });
 
+    testWidgets('a lost connection on dismiss is told beside the buttons',
+        (tester) async {
+      final server = FakeModerationServer(reports: [
+        reportJson('r1', history: [actionJson('a1')])
+      ]);
+      await pumpModeration(tester, server, _path);
+      await tapInView(tester, _dismiss);
+      server.onCall = (_) => throw Exception('offline');
+      await tapInView(tester, _confirm);
+      final failure = find.byKey(const Key('reportFailure'));
+      expect(failure.hitTestable(), findsOneWidget);
+      expect(tester.getBottomLeft(failure).dy,
+          lessThanOrEqualTo(tester.getTopLeft(_confirmBreach).dy));
+
+      await tapInView(tester, _confirmBreach);
+      expect(find.byKey(const Key('breachFailure')), findsNothing);
+      await tapInView(tester, find.byKey(const Key('progressBack')));
+      expect(failure, findsNothing);
+    });
+
     testWidgets('a warning needs a reason and an explanation', (tester) async {
       final server = FakeModerationServer(reports: [reportJson('r1')]);
       await openForm(tester, server);
@@ -187,6 +270,7 @@ void main() {
       expect(find.byKey(const Key('breachCloseUnavailable')), findsOneWidget);
 
       await tapInView(tester, _reason('threats'));
+      await tapInView(tester, find.byKey(const Key('breachRemoveMessage')));
       expect(find.byKey(const Key('breachCloseUnavailable')), findsNothing);
       await tapInView(tester, _close);
       expect(find.textContaining('أحمد محمد'), findsWidgets);
@@ -195,6 +279,10 @@ void main() {
               'They are signed out on every device and cannot sign in again.'),
           findsOneWidget);
       expect(find.text('The 2 active circles they own are archived.'),
+          findsOneWidget);
+      expect(
+          find.text(
+              'The reported messages in all open reports about this person are deleted for everyone, and reopening the account does not bring them back.'),
           findsOneWidget);
       expect(server.callsWith('POST'), isEmpty);
 
@@ -222,6 +310,26 @@ void main() {
       expect(_confirmBreach, findsNothing);
       expect(find.byKey(const Key('reportCannotWarn')), findsOneWidget);
       expect(_dismiss, findsOneWidget);
+    });
+
+    testWidgets('the message of a person who cannot be warned can be removed',
+        (tester) async {
+      final remove = find.byKey(const Key('reportRemoveMessage'));
+      await pumpModeration(
+          tester, FakeModerationServer(reports: [reportJson('r1')]), _path);
+      expect(remove, findsNothing);
+
+      final server =
+          FakeModerationServer(reports: [reportJson('r1', canWarn: false)]);
+      await pumpModeration(tester, server, _path);
+      await tapInView(tester, remove);
+      expect(find.text('ستُحذف الرسالة لدى الجميع، ولا يمكن استرجاعها.'),
+          findsOneWidget);
+      expect(server.callsWith('POST'), isEmpty);
+      await tapInView(tester, _confirm);
+      expect(server.callsWith('POST').single.data, {'decision': 'remove'});
+      expect(find.text('حُذفت الرسالة'), findsOneWidget);
+      expect(remove, findsNothing);
     });
 
     testWidgets('a report decided by someone else is loaded again',
@@ -288,10 +396,15 @@ void main() {
       await pumpModeration(tester, server, _path);
       await tapInView(tester, find.byKey(const Key('reverse-a1')));
       expect(find.text('إعادة فتح الحساب؟'), findsOneWidget);
+      expect(find.textContaining('فسيبقى موعد المحو كما هو'), findsOneWidget);
+      expect(find.text('لا يرسل التطبيق إلى الشخص إشعارًا بإعادة الفتح.'),
+          findsOneWidget);
       expect(_isEnabled(tester, reverse), isFalse);
       await tester.enterText(note, 'اعتراض صحيح');
       await tester.pump();
       await tapInView(tester, reverse);
+      expect(tester.takeAnnouncements().map((said) => said.message),
+          contains('أُلغي القرار'));
 
       final sent = server.callsWith('POST').single;
       expect(sent.path, '/staff/account-actions/a1/reversal');

@@ -47,6 +47,11 @@ class ModerationApiClient {
           ProgressCredentials credentials, String reportId) =>
       _decide(credentials, reportId, const {'decision': 'dismiss'});
 
+  /// Deletes the reported message without a decision about the person.
+  Future<StaffReport> removeMessage(
+          ProgressCredentials credentials, String reportId) =>
+      _decide(credentials, reportId, const {'decision': 'remove'});
+
   Future<StaffReport> confirmBreach(ProgressCredentials credentials,
           String reportId, ConfirmedBreach breach) =>
       _decide(credentials, reportId, breach.toJson());

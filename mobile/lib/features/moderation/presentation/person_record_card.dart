@@ -1,6 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:halaqaty_mobile/features/moderation/application/report_providers.dart';
 import 'package:halaqaty_mobile/features/moderation/domain/moderation_models.dart';
 import 'package:halaqaty_mobile/features/moderation/presentation/moderation_labels.dart';
 import 'package:halaqaty_mobile/features/moderation/presentation/moderation_widgets.dart';
@@ -36,7 +38,7 @@ class PersonRecordCard extends StatelessWidget {
   }
 }
 
-class _HistoryEntry extends StatelessWidget {
+class _HistoryEntry extends ConsumerWidget {
   const _HistoryEntry({
     required this.reportId,
     required this.action,
@@ -48,7 +50,7 @@ class _HistoryEntry extends StatelessWidget {
   final ProgressLabels labels;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final words = ModerationLabels(labels.rtl);
     return Column(
       key: Key('action-${action.id}'),
@@ -70,8 +72,13 @@ class _HistoryEntry extends StatelessWidget {
             alignment: AlignmentDirectional.centerStart,
             child: OutlinedButton(
               key: Key('reverse-${action.id}'),
-              onPressed: () => unawaited(showReversalDialog(context,
-                  reportId: reportId, action: action)),
+              onPressed: () {
+                ref
+                    .read(reportDecisionProvider(reportId).notifier)
+                    .clearFailure();
+                unawaited(showReversalDialog(context,
+                    reportId: reportId, action: action));
+              },
               child: Text(switch (action.kind) {
                 AccountActionKind.warning =>
                   labels.text('سحب التحذير', 'Withdraw warning'),

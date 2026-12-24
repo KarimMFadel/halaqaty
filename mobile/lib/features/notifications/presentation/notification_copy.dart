@@ -78,12 +78,9 @@ const _arabicByType = {
   ),
   'circle_takeover_available': (
     'حلقة تحتاج إلى من يتولّاها',
-    'أُرشفت حلقة تعلّم أو تشرف فيها. يمكنك أن تتولّاها وتعيد فتحها إذا حُذف حساب صاحبها.'
+    'لم يعد مالكها قادرًا على إدارتها. عندما يصبح توليها متاحًا يظهر زره في صفحة الحلقة.'
   ),
-  'circle_reopened': (
-    'فُتحت الحلقة من جديد',
-    'تولّى أحد معلمي الحلقة أو مشرفيها مسؤوليتها، وعادت مفتوحة.'
-  ),
+  'circle_reopened': ('فُتحت الحلقة من جديد', 'عادت الحلقة إلى العمل.'),
   'report_received': ('بلاغ جديد', 'يوجد بلاغ يحتاج إلى مراجعة.'),
   'account_warning': (
     'رسالة مهمة بخصوص حسابك',
@@ -156,12 +153,9 @@ const _englishByType = {
   ),
   'circle_takeover_available': (
     'A circle needs someone in charge',
-    "A circle you teach or supervise in was archived. You can take it over and reopen it if its owner's account has been removed."
+    'Its owner can no longer manage it. When you can take it over, the circle page shows the button.'
   ),
-  'circle_reopened': (
-    'Circle open again',
-    'One of its teachers or supervisors took the circle over, and it is open again.'
-  ),
+  'circle_reopened': ('Circle open again', 'The circle is open again.'),
   'report_received': ('New report', 'A report needs a review.'),
   'account_warning': (
     'Important message about your account',

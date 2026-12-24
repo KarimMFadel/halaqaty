@@ -133,7 +133,7 @@ class CircleResponse {
   final bool isArchived;
 
   /// The caller may take this archived circle over and reopen it: they are its
-  /// teacher or supervisor and its owner's account is erased (F-001 T149).
+  /// teacher or supervisor and its owner's account is erased or closed by staff (F-001 T149, F-022).
   final bool canTakeOver;
 
   factory CircleResponse.fromJson(Map<String, dynamic> json) => CircleResponse(

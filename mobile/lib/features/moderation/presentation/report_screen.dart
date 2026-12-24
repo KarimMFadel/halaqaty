@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:halaqaty_mobile/core/deleted_user.dart';
 import 'package:halaqaty_mobile/core/quran/recitation_range.dart';
+import 'package:halaqaty_mobile/features/moderation/application/moderation_failure.dart';
 import 'package:halaqaty_mobile/features/moderation/application/report_providers.dart';
 import 'package:halaqaty_mobile/features/moderation/domain/moderation_models.dart';
 import 'package:halaqaty_mobile/features/moderation/presentation/breach_screen.dart';
@@ -53,12 +54,7 @@ class ReportScreen extends ConsumerWidget {
                       labels: labels,
                       onRetry: controller.reload,
                     ),
-                  if (failure != null)
-                    ClosureMessage(
-                      key: const Key('reportFailure'),
-                      text: ModerationLabels(labels.rtl).failure(failure),
-                    ),
-                  ..._parts(pages.last, labels),
+                  ..._parts(pages.last, failure, labels),
                 ],
               ),
             ),
@@ -68,14 +64,29 @@ class ReportScreen extends ConsumerWidget {
     );
   }
 
-  List<Widget> _parts(StaffReport report, ProgressLabels labels) => [
-        _ReportFacts(report: report, labels: labels),
-        if (report.target == ReportTarget.message)
-          ReportedMessageCard(report: report, labels: labels),
-        PersonRecordCard(report: report, labels: labels),
-        if (report.outcome == null)
-          _DecisionButtons(report: report, labels: labels),
-      ];
+  /// The failure stands where the person looks: at the buttons while the
+  /// report can be decided, at the top once they are gone.
+  List<Widget> _parts(
+      StaffReport report, ModerationFailure? failure, ProgressLabels labels) {
+    final message = failure == null
+        ? null
+        : ClosureMessage(
+            key: const Key('reportFailure'),
+            text: ModerationLabels(labels.rtl).failure(failure),
+          );
+    final isOpen = report.outcome == null;
+    return [
+      if (message != null && !isOpen) message,
+      _ReportFacts(report: report, labels: labels),
+      if (report.target == ReportTarget.message)
+        ReportedMessageCard(report: report, labels: labels),
+      PersonRecordCard(report: report, labels: labels),
+      if (isOpen) ...[
+        if (message != null) message,
+        _DecisionButtons(report: report, labels: labels),
+      ],
+    ];
+  }
 }
 
 /// Who reported whom, and why.
@@ -167,7 +178,7 @@ class _DecisionButtons extends ConsumerWidget {
         if (report.canWarn)
           FilledButton(
             key: const Key('reportConfirmBreach'),
-            onPressed: isSending ? null : () => _openBreach(context),
+            onPressed: isSending ? null : () => _openBreach(context, ref),
             child: Text(
               labels.text('تحذير أو إغلاق الحساب', 'Warn or close account'),
               textAlign: TextAlign.center,
@@ -179,6 +190,15 @@ class _DecisionButtons extends ConsumerWidget {
                 'لا يمكن تحذير هذا الشخص أو إغلاق حسابه، لأنه من مسؤولي التطبيق أو لأن حسابه مغلق بالفعل.',
                 'This person cannot be warned or closed, because they are app staff or the account is already closed.'),
             key: const Key('reportCannotWarn'),
+          ),
+        if (!report.canWarn && report.canRemoveMessage)
+          OutlinedButton(
+            key: const Key('reportRemoveMessage'),
+            style: OutlinedButton.styleFrom(
+                foregroundColor: Theme.of(context).colorScheme.error),
+            onPressed: isSending ? null : () => _removeMessage(context, ref),
+            child: Text(labels.text('حذف الرسالة', 'Remove the message'),
+                textAlign: TextAlign.center),
           ),
         OutlinedButton(
           key: const Key('reportDismiss'),
@@ -192,9 +212,31 @@ class _DecisionButtons extends ConsumerWidget {
     );
   }
 
-  void _openBreach(BuildContext context) =>
-      unawaited(Navigator.of(context).push(MaterialPageRoute<void>(
-          builder: (_) => BreachScreen(reportId: report.id))));
+  void _openBreach(BuildContext context, WidgetRef ref) {
+    ref.read(reportDecisionProvider(report.id).notifier).clearFailure();
+    unawaited(Navigator.of(context).push(MaterialPageRoute<void>(
+        builder: (_) => BreachScreen(reportId: report.id))));
+  }
+
+  Future<void> _removeMessage(BuildContext context, WidgetRef ref) async {
+    final controller = ref.read(reportDecisionProvider(report.id).notifier);
+    final words = ModerationLabels(labels.rtl);
+    final isConfirmed = await confirmModeration(
+      context,
+      title: labels.text('حذف الرسالة؟', 'Remove the message?'),
+      isDestructive: true,
+      facts: [
+        labels.text('ستُحذف الرسالة لدى الجميع، ولا يمكن استرجاعها.',
+            'The message is deleted for everyone and cannot be restored.'),
+      ],
+      confirmLabel: labels.text('حذف الرسالة', 'Remove the message'),
+      cancelLabel: words.cancel,
+    );
+    if (!isConfirmed || !controller.mounted) return;
+    if (await controller.removeMessage() && context.mounted) {
+      announceSaved(context, words.decisionRecorded);
+    }
+  }
 
   Future<void> _dismiss(BuildContext context, WidgetRef ref) async {
     final controller = ref.read(reportDecisionProvider(report.id).notifier);
@@ -213,7 +255,7 @@ class _DecisionButtons extends ConsumerWidget {
     );
     if (!isConfirmed || !controller.mounted) return;
     if (await controller.dismiss() && context.mounted) {
-      announceDecision(context, labels);
+      announceSaved(context, words.decisionRecorded);
     }
   }
 }

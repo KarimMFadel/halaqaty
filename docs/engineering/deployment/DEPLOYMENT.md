@@ -866,7 +866,7 @@ UPDATE users SET is_staff = FALSE WHERE id = '<user id>';
 SELECT u.id, p.display_name FROM users u LEFT JOIN profiles p ON p.user_id = u.id WHERE u.is_staff;
 ```
 
-Keep at least two: nobody can decide a report about themselves, and nobody can act on another app staff account. For a report about app staff, remove that person's mark first. Write each change of the mark in the team log; the app does not record it.
+Keep at least two: nobody can decide a report about themselves, and nobody can warn or close another app staff account; only their reported message can be removed. For a report about app staff, remove that person's mark first. Write each change of the mark in the team log; the app does not record it.
 
 **Decide.**
 
@@ -874,7 +874,7 @@ Keep at least two: nobody can decide a report about themselves, and nobody can a
 2. **Dismiss** when there is no breach.
 3. **Warn** for a first breach. A teacher's report is enough for a warning after you have read it.
 4. **Close the account** after a repeat while a warning counts, or the first time for sexual content, threats, or child safety. The server refuses any other closure. Be sure of the evidence, also when a teacher reported.
-5. When the account is already closed, remove the message alone.
+5. When the account is already closed, remove the message alone. If a closure that also removes messages fails because of the file store, close without removing them, then remove each message from its report.
 6. The explanation is shown to the person. Do not name the reporter in it.
 
 Closing signs the person out everywhere, stops sign-in and restore, ends their live sessions, and archives their circles. A current teacher or supervisor may take a circle over at once.
@@ -1123,7 +1123,8 @@ stays closed until the run is done.
    audit log after the dump's time, and handle each kind:
 
    - `account.close_by_staff` with no later `account.action_reverse` for that
-     person: close the account again now, **whatever its state**. A person who
+     person whose `kind` is `closure` (reversing a warning writes the same
+     action with `kind` `warning`): close the account again now, **whatever its state**. A person who
      had paused the account or asked for deletion could otherwise return.
      Take the person's ID and the staff ID from the audit line:
      ```sql
@@ -1150,6 +1151,13 @@ stays closed until the run is done.
      again in the app after step 7.
    - `account.warn`: the report is open again after the restore. Decide it
      again in the app.
+   - Removed messages, by `report.remove_message` or together with a warning or
+     closure, are visible again. Remove them again from their reports, which are
+     open again, also when the account is already closed. A report made after
+     the dump is lost, so its message stays until someone reports it again.
+   - **The app staff mark** comes back as it was in the dump. Compare the staff
+     list (last query of the SQL in 7.7) with the team log and correct it, so
+     that a removed staff member does not get the mark back.
 
    Each list written by the worker or `backup.sh` starts with a `# written`
    line and ends with `# end <count>`; a list without its end line, or with a

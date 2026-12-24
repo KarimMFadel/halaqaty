@@ -24,7 +24,7 @@ Halaqaty is for people aged 13 and over for now (OQ-069, SP-010 in `docs/enginee
 
 ## Consequences
 
-- **App.** The profile form asks the date of birth in three small fields, day, month and year (Arabic digits accepted), and sends `birth_date`. It is required while no year is stored; afterwards the form shows the saved year and the date may stay empty, since the server cannot give the full date back. Under 13 the app shows the gentle message without sending, and the save stays refused. Release the app and this backend together.
+- **App.** The profile form asks the date of birth in three lists, day, month and year (typed fields until 2026-12-24), and sends `birth_date`. It is required while no year is stored; afterwards the form shows the saved year and the date may stay empty, since the server cannot give the full date back. Under 13 the app shows the gentle message without sending, and the save stays refused. Release the app and this backend together.
 - **Refused child.** The refusal stores nothing, but the account created at registration (Firebase identity, email) stays, incomplete. The app keeps it on the completion form with the message, and the server refuses it every circle (decision 7); it can still close the account. Removing such accounts automatically is not decided.
 - **Changing to a date under 13.** A completed account that changes its date of birth to one under 13 is refused and keeps working with its stored year.
 - **Privacy.** The full date passes through the request only. It is not written to the database, logs or responses, so a privacy policy that says "we keep your birth year" stays true; it should add that the full date is used only to check the age.

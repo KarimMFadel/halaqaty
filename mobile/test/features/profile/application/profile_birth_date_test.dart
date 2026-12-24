@@ -67,88 +67,79 @@ void main() {
   });
 
   group('date of birth input', () {
-    TextEditingValue format(String text) => birthDateDigitsFormatter
-        .formatEditUpdate(TextEditingValue.empty, TextEditingValue(text: text));
-
-    BirthDateInput input(String day, String month, String year) {
-      final value = BirthDateInput();
-      addTearDown(value.dispose);
-      value.day.text = day;
-      value.month.text = month;
-      value.year.text = year;
-      return value;
-    }
-
-    test('Arabic-Indic and Persian digits become Western digits', () {
-      expect(format('٢٠٠١').text, '2001');
-      expect(format('۱۹۹۸').text, '1998');
-    });
-
-    test('anything but digits is dropped', () {
-      expect(format('20a0-1').text, '2001');
-    });
+    BirthDateParts parts(int? day, int? month, int? year) =>
+        BirthDateParts(day: day, month: month, year: year);
 
     test('a real date reads as YYYY-MM-DD', () {
-      final date = input('5', '4', '2001').date;
+      final date = parts(5, 4, 2001).date;
       expect(date, DateTime.utc(2001, 4, 5));
       expect(birthDateToIso(date!), '2001-04-05');
     });
 
-    test('an impossible date reads as null', () {
-      expect(input('30', '2', '2001').date, isNull);
-      expect(input('29', '2', '2001').date, isNull);
-      expect(input('1', '13', '2001').date, isNull);
-      expect(input('1', '1', '201').date, isNull);
-      expect(input('29', '2', '2000').date, DateTime.utc(2000, 2, 29));
+    test('a partial date reads as null', () {
+      expect(parts(null, 4, 2001).date, isNull);
+      expect(parts(5, null, 2001).date, isNull);
+      expect(parts(5, 4, null).date, isNull);
     });
 
-    test('a date from 1900 to today is valid', () {
-      final now = DateTime.utc(2026, 12, 22, 10);
-      expect(
-          birthDateError(input('1', '1', '1900'),
-              rtl: false, required: true, now: now),
-          isNull);
-      expect(
-          birthDateError(input('22', '12', '2026'),
-              rtl: false, required: true, now: now),
-          isNull);
+    for (final (month, year, days) in [
+      (null, null, 31),
+      (1, null, 31),
+      (4, null, 30),
+      (12, 2001, 31),
+      (2, null, 29),
+      (2, 2000, 29),
+      (2, 2001, 28),
+      (2, 1900, 28),
+    ]) {
+      test('month $month of year $year offers $days days', () {
+        expect(parts(null, month, year).dayCount, days);
+      });
+    }
+
+    test('a day the new year lacks is cleared and remembered', () {
+      final leap = parts(29, 2, 2000);
+
+      final next = leap.withYear(2001);
+
+      expect(next.day, isNull);
+      expect(next.lostDay, 29);
+      expect(leap.withYear(2004).day, 29);
     });
 
-    test('an empty date is refused only when required', () {
-      final now = DateTime.utc(2026, 12, 22);
-      expect(
-          birthDateError(input('', '', ''),
-              rtl: false, required: true, now: now),
-          'Date of birth is required');
-      expect(
-          birthDateError(input('', '', ''),
-              rtl: true, required: true, now: now),
-          'تاريخ الميلاد مطلوب');
-      expect(
-          birthDateError(input('', '', ''),
-              rtl: false, required: false, now: now),
-          isNull);
+    test('a cleared day is never put back by itself', () {
+      final cleared = parts(31, 3, 2001).withMonth(4);
+      expect(cleared.withYear(2002).lostDay, 31);
+
+      final backInMarch = cleared.withMonth(3);
+
+      expect(backInMarch.day, isNull);
+      expect(backInMarch.lostDay, isNull);
     });
 
-    test(
-        'a partial, impossible, early or future date is refused in both languages',
-        () {
-      final now = DateTime.utc(2026, 12, 22);
-      for (final parts in [
-        ['', '4', '2001'],
-        ['31', '4', '2001'],
-        ['31', '12', '1899'],
-        ['23', '12', '2026'],
-      ]) {
-        final value = input(parts[0], parts[1], parts[2]);
-        expect(birthDateError(value, rtl: false, required: false, now: now),
-            'Enter a real date from 1900 to today',
-            reason: '$parts');
-        expect(birthDateError(value, rtl: true, required: false, now: now),
-            'اكتب تاريخًا صحيحًا من سنة 1900 حتى اليوم',
-            reason: '$parts');
-      }
-    });
+    final now = DateTime.utc(2026, 12, 22, 10);
+    const missing = ('Date of birth is required', 'تاريخ الميلاد مطلوب');
+    const partial = (
+      'Choose the day, month and year',
+      'اختر اليوم والشهر والسنة',
+    );
+    const future = ('Choose a date up to today', 'اختر تاريخًا حتى اليوم');
+    for (final (day, month, year, required, message) in [
+      (null, null, null, true, missing),
+      (null, null, null, false, null),
+      (null, 4, 2001, false, partial),
+      (23, 12, 2026, true, future),
+      (22, 12, 2026, true, null),
+      (1, 1, 1900, true, null),
+    ]) {
+      test('$day/$month/$year, required: $required, says ${message?.$1}', () {
+        final value = parts(day, month, year);
+        expect(birthDateError(value, rtl: false, required: required, now: now),
+            message?.$1);
+        expect(birthDateError(value, rtl: true, required: required, now: now),
+            message?.$2);
+      });
+    }
 
     test('13 is reached exactly on the 13th birthday, in UTC', () {
       final born = DateTime.utc(2013, 6, 1);

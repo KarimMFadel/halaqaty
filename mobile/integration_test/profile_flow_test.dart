@@ -8,6 +8,8 @@ import 'package:halaqaty_mobile/features/profile/application/profile_controller.
 import 'package:halaqaty_mobile/features/profile/data/profile_api_client.dart';
 import 'package:halaqaty_mobile/features/profile/presentation/profile_screen.dart';
 import 'package:integration_test/integration_test.dart';
+import '../test/helpers/birth_date.dart';
+import '../test/helpers/floating_menu.dart';
 import '../test/helpers/halaqaty_test_app.dart';
 
 class _IntegrationAuthNotifier extends StateNotifier<AuthState>
@@ -202,7 +204,7 @@ void main() {
       find.byKey(const Key('profileFullNameField')),
       'Ahmad Kareem',
     );
-    await tester.enterText(find.byKey(const Key('profileCountryField')), 'sa');
+    await searchInMenu(tester, 'Country', 'saudi', 'Saudi Arabia');
     await tester.enterText(
       find.byKey(const Key('profileBioField')),
       'Updated bio',
@@ -253,12 +255,8 @@ void main() {
     expect(find.byKey(const Key('profileProgressEntry')), findsNothing);
     expect(find.byKey(const Key('logoutButton')), findsOneWidget);
 
-    await tester.enterText(find.byKey(const Key('profileCountryField')), 'eg');
-    await tester.enterText(find.byKey(const Key('profileBirthDayField')), '1');
-    await tester.enterText(
-        find.byKey(const Key('profileBirthMonthField')), '6');
-    await tester.enterText(
-        find.byKey(const Key('profileBirthYearField')), '1995');
+    await searchInMenu(tester, 'Country', 'مصر', 'Egypt');
+    await chooseBirthDate(tester, 1, 6, 1995);
     FocusManager.instance.primaryFocus?.unfocus();
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.byKey(const Key('profileSaveButton')));

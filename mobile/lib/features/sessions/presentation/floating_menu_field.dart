@@ -17,8 +17,10 @@ class FloatingMenuField extends StatefulWidget {
     super.key,
     required this.label,
     required this.value,
+    this.semanticValue,
     required this.itemCount,
     required this.selectedIndex,
+    this.initialIndex = 0,
     required this.choiceAt,
     required this.onSelected,
     this.isDetailBelow = false,
@@ -27,14 +29,23 @@ class FloatingMenuField extends StatefulWidget {
     this.lastChoiceLabel,
     this.unavailable,
     this.isEnabled = true,
+    this.hasError = false,
+    this.rowTextScaler,
+    this.minMenuWidth = 0,
   }) : assert((searchLabel == null) == (matches == null));
 
   final String label;
   final String value;
+
+  /// What a screen reader says instead of a [value] that is only a sign.
+  final String? semanticValue;
   final int itemCount;
 
   /// The menu opens at this choice.
   final int? selectedIndex;
+
+  /// Where the menu opens while nothing is selected.
+  final int initialIndex;
   final MenuChoice Function(int index) choiceAt;
   final ValueChanged<int> onSelected;
 
@@ -53,6 +64,19 @@ class FloatingMenuField extends StatefulWidget {
 
   final bool isEnabled;
 
+  /// Draws the error border. The message itself goes below the field.
+  final bool hasError;
+
+  /// Set when fields share a narrow row: the closed field is tighter, keeps to
+  /// one line, and uses this text size. The open menu keeps the full size.
+  final TextScaler? rowTextScaler;
+
+  /// The width the choices need when that is more than the field's own.
+  final double minMenuWidth;
+
+  /// What a field in a shared row takes beside its text.
+  static const double rowChrome = 2 * _rowPadding + _rowIconSize;
+
   /// Whether Back closes an open menu instead of leaving its page.
   ///
   /// A blocked pop reaches every [PopScope] on the page, in no promised order,
@@ -64,6 +88,8 @@ class FloatingMenuField extends StatefulWidget {
 }
 
 const _gap = 4.0;
+const _rowPadding = 7.0;
+const _rowIconSize = 18.0;
 const _maxMenuHeight = 250.0;
 
 /// Below this, a menu looks for room elsewhere, and scrolls as one piece.
@@ -200,7 +226,8 @@ class FloatingMenuFieldState extends State<FloatingMenuField>
             ? below
             : above;
     final width = min(
-      max(field.width, widget.searchLabel == null ? 0.0 : 260.0),
+      max(field.width,
+          widget.searchLabel == null ? widget.minMenuWidth : 260.0),
       layout.overlaySize.width - 16,
     );
     final start = Directionality.of(context) == TextDirection.rtl
@@ -228,11 +255,18 @@ class FloatingMenuFieldState extends State<FloatingMenuField>
     );
   }
 
+  Widget _closedText(String text, TextStyle? style) =>
+      switch (widget.rowTextScaler) {
+        null => Text(text, style: style),
+        final scaler => _OneLine(text, style: style, textScaler: scaler),
+      };
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final isOpen = _menu.isShowing;
+    final isInRow = widget.rowTextScaler != null;
     return PopScope(
       // Back and a tap beside the dialog close only the menu.
       canPop: !isOpen,
@@ -253,14 +287,15 @@ class FloatingMenuFieldState extends State<FloatingMenuField>
             enabled: widget.isEnabled,
             expanded: isOpen,
             label: widget.label,
-            value: widget.value,
+            value: widget.semanticValue ?? widget.value,
             child: Material(
               color: Colors.transparent,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(8),
                 side: isOpen
                     ? BorderSide(color: scheme.primary, width: 2)
-                    : BorderSide(color: scheme.outline),
+                    : BorderSide(
+                        color: widget.hasError ? scheme.error : scheme.outline),
               ),
               clipBehavior: Clip.antiAlias,
               child: InkWell(
@@ -273,10 +308,10 @@ class FloatingMenuFieldState extends State<FloatingMenuField>
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(minHeight: 56),
                   child: Padding(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                    padding: EdgeInsets.symmetric(
+                        horizontal: isInRow ? _rowPadding : 12, vertical: 6),
                     child: Row(
-                      spacing: 4,
+                      spacing: isInRow ? 0 : 4,
                       children: [
                         Expanded(
                           child: ExcludeSemantics(
@@ -284,16 +319,18 @@ class FloatingMenuFieldState extends State<FloatingMenuField>
                               mainAxisSize: MainAxisSize.min,
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Text(widget.label,
-                                    style: theme.textTheme.bodySmall?.copyWith(
+                                _closedText(
+                                    widget.label,
+                                    theme.textTheme.bodySmall?.copyWith(
                                         color: scheme.onSurfaceVariant)),
-                                Text(widget.value,
-                                    style: theme.textTheme.titleMedium),
+                                _closedText(
+                                    widget.value, theme.textTheme.titleMedium),
                               ],
                             ),
                           ),
                         ),
                         Icon(isOpen ? Icons.expand_less : Icons.expand_more,
+                            size: isInRow ? _rowIconSize : null,
                             color: scheme.onSurfaceVariant),
                       ],
                     ),
@@ -301,6 +338,33 @@ class FloatingMenuFieldState extends State<FloatingMenuField>
                 ),
               ),
             ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A line of help, or an error a screen reader announces, under a field.
+class MenuFieldMessage extends StatelessWidget {
+  const MenuFieldMessage(this.text, {super.key, this.isError = true});
+
+  final String text;
+  final bool isError;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Semantics(
+      liveRegion: isError,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 4, 12, 0),
+        child: Text(
+          text,
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: isError
+                ? theme.colorScheme.error
+                : theme.colorScheme.onSurfaceVariant,
           ),
         ),
       ),
@@ -427,7 +491,8 @@ class _MenuState extends State<_Menu> {
     }
     // Shows the choice before the selected one too, so the list looks long.
     final scroll = _scroll ??= ScrollController(
-        initialScrollOffset: max(0, (field.selectedIndex ?? 0) - 1) * extent);
+        initialScrollOffset:
+            max(0, (field.selectedIndex ?? field.initialIndex) - 1) * extent);
     return Scrollbar(
       controller: scroll,
       thumbVisibility: true,
@@ -517,15 +582,16 @@ class _MenuState extends State<_Menu> {
 
 /// Shrinks text that is too wide for its row instead of cutting it.
 class _OneLine extends StatelessWidget {
-  const _OneLine(this.text, {required this.style});
+  const _OneLine(this.text, {required this.style, this.textScaler});
 
   final String text;
   final TextStyle? style;
+  final TextScaler? textScaler;
 
   @override
   Widget build(BuildContext context) => FittedBox(
         fit: BoxFit.scaleDown,
         alignment: AlignmentDirectional.centerStart,
-        child: Text(text, style: style, maxLines: 1),
+        child: Text(text, style: style, textScaler: textScaler, maxLines: 1),
       );
 }

@@ -10,6 +10,7 @@ import 'package:halaqaty_mobile/features/attendance/presentation/excuse_routes.d
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 import 'package:halaqaty_mobile/features/auth/presentation/account_return_screen.dart';
 import 'package:halaqaty_mobile/features/auth/presentation/auth_screens.dart';
+import 'package:halaqaty_mobile/features/auth/presentation/legal_text_screen.dart';
 import 'package:halaqaty_mobile/features/auth/presentation/password_reset_screen.dart';
 import 'package:halaqaty_mobile/features/auth/presentation/terms_of_use_screen.dart';
 import 'package:halaqaty_mobile/features/circles/presentation/circle_detail_screen.dart';
@@ -40,7 +41,8 @@ final _homeNavigatorKey =
 /// has not given the date of birth yet: every location leads to the profile
 /// completion screen, except closing the account (OQ-069, ADR-040). Before
 /// that, while [needsTermsAcceptance], every location leads to the terms of
-/// use, except closing the account (OQ-078).
+/// use, except closing the account (OQ-078). The two legal texts open while
+/// signed out and in both gates (FR-070).
 GoRouter buildHalaqatyRouter(
   AuthStatus status, {
   bool Function()? isAccountClosed,
@@ -58,6 +60,7 @@ GoRouter buildHalaqatyRouter(
       if (isReturning) {
         return location == accountReturnPath ? null : accountReturnPath;
       }
+      if (location.startsWith(legalPathPrefix)) return null;
       switch (status) {
         case AuthStatus.unknown:
           return location == '/splash' ? null : '/splash';
@@ -126,6 +129,7 @@ GoRouter buildHalaqatyRouter(
         path: termsOfUsePath,
         builder: (context, state) => const TermsOfUseScreen(),
       ),
+      ...legalTextRoutes(),
       GoRoute(
         path: profileCompletionPath,
         builder: (context, state) => const ProfileScreen(isCompletion: true),

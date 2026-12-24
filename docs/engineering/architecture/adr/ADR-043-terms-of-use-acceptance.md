@@ -24,6 +24,25 @@ Google Play's user-generated content policy asks apps with chat to have users ac
 - Changing the terms means changing both constants and the text together. Since the server accepts only its own version, a new app on an old server would get `422` for everyone, and store review delays any app release: deploy the server first and release the app after. Until the new app is installed, people on the old app see the gate, get `422` and are told to try again; they must update the app. A clearer "update the app" message, or the server accepting the previous version for a while, is left for the first change of the terms.
 - The erasure inventory lists the two columns as erased.
 
+## Amendment 2026-12-24: full terms, privacy policy and data consent
+
+**Status:** Approved by Karim on 2026-12-24 (OQ-078). The agreement screen is built (F-001 T170–T173).
+
+1. **One version covers one screen.** `terms_version` names what the person agreed to on that screen: the terms, the privacy policy and the required tick for personal data. The app sends the version only when the tick is set. The git history of the texts and the screen shows what each version said. No new column, migration or route; only the constants, the texts and the OpenAPI description change.
+2. **A change to either text asks everyone again.** This is accepted: changes are rare, and a separate privacy version would need two more columns.
+3. **Texts.** Four Markdown files in `mobile/assets/legal/` are the only copy (terms and policy, Arabic and English). The app reads them without a connection, before and after sign-in. The public web page is made from the same files.
+4. **Outdated app.** `422 ERR_TERMS_VERSION_UNKNOWN` shows "Update the app to continue", with try again, sign out and account closure. It no longer looks like a failed save. The server is still deployed before the app.
+5. **Withdrawal.** A person withdraws consent by deleting the account or writing to us. There is no switch, because the app cannot work without this data.
+6. **Known gap.** When the app starts and cannot read the account (no connection, or a server error), it opens without the agreement screen and does not read the account again until the next start. This was so before the amendment and keeps people from being locked out offline.
+
+**To confirm with a lawyer:** whether a tick recorded this way is valid written consent for sensitive data in Egypt. If a separate record is needed, two columns on `users` (version and time of the data consent) are added then, by a new ADR amendment.
+
+| Option | Rejected because |
+|---|---|
+| Separate columns for the privacy version now | A migration and an API change before anyone has said it is needed |
+| Texts served by the server | A second source, and nothing to read without a connection |
+| A Markdown package | The texts use headings, lists, bold and tables only; a small reader covers them |
+
 ## Alternatives considered
 
 | Option | Rejected because |

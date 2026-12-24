@@ -17,12 +17,12 @@ Rules:
 | Done on main, not ticked | 0 | The code is on `main`; only the tick is missing |
 | In progress | 2 | A session or branch is building it now |
 | Queued | 0 | Given to a session that starts it after its current PR |
-| Deferred | 2 | Left for later by a recorded decision |
-| Blocked | 10 | Needs a device, a release step or Karim |
-| Unowned | 2 | Nobody is on it |
-| **Total** | **16** | |
+| Deferred | 3 | Left for later by a recorded decision |
+| Blocked | 13 | Needs a device, a release step or Karim |
+| Unowned | 3 | Nobody is on it |
+| **Total** | **21** | |
 
-**Unowned:** F-001 T090. PR 73 ticked T089, its last dependency, and Karim's deletion review is already recorded; what is left is recording fresh F-001 gate results and ticking it, which could ride with T136. F-001 T165, a clear sign-in error, came from the password reset review.
+**Unowned:** F-001 T174 (microphone notice, plan ready). F-001 T090. PR 73 ticked T089, its last dependency, and Karim's deletion review is already recorded; what is left is recording fresh F-001 gate results and ticking it, which could ride with T136. F-001 T165, a clear sign-in error, came from the password reset review.
 
 **In progress now:** F-001 T163 and T167.
 
@@ -44,10 +44,15 @@ Rules:
 | T140 | Wire owner and staff closure | Blocked: T137, F-008 in target env, Karim's approval | none | Karim's explicit approval |
 | T153 | Web deletion page | Page built 2026-12-24, not published: `web/account-deletion/README.md` | none | Support email, domain, and a staff way to start the deletion |
 | T154 | Email after erasure | Deferred with T153; needs an ADR | none | Same as T153 |
-| T155 | Privacy policy | Blocked: Karim's legal review and the app email | none (draft notes on main) | Karim gives the contact and reviews |
+| T155 | Privacy policy | Blocked: Karim's legal review and the app email | none (drafts in `mobile/assets/legal/`) | Karim gives the contact and reviews |
 | T163 | Try the password reset on a phone, also with an account waiting for deletion | In progress: the reset, real email and new sign-in worked on a Galaxy J7 on 2026-12-24 | Password reset session | The restore screen tried on a phone after a reset, and the language and spam placement of the email checked |
 | T165 | One sign-in error in Arabic and English instead of Firebase's message | Unowned | none | A small mobile PR |
 | T167 | Independent security review of the sign-out after a password reset (T166) | In progress: the independent review accepts the fixed version | Karim's own review, or his acceptance of the independent one for PR 102 | Karim's answer recorded in `tasks.md` |
+| T174 | Microphone notice before first use | Unowned: ready, the lock-screen work is on `main` | none | Its own PR |
+| T175 | Staff procedures behind the promises | Blocked: staff account block, lawyer | none | DEPLOYMENT.md 7.7 written |
+| T176 | Fill placeholders and publish | Blocked: lawyer, app email, server | none | Both texts published |
+| T177 | Independent review of T170–T174 | Blocked: T170–T174 | none | Review recorded |
+| T178 | Guardian's consent for 13 to 17 | Deferred: closed trial is 18 and over | none | Lawyer's answer, then Karim |
 
 Merged: PR 47 ticked T080; PR 45 ticked T143; PR 51 (`cc92a3e`) ticked T147, T150–T152 and T156–T160; PR 74 (`2ffa3b7`) ticked T148 and T149; PR 73 (`5eea411`) ticked T089.
 
@@ -115,6 +120,6 @@ What still stands between `main` and a first release, in order. Checked in the c
 | 6 | Checks on phones with the signed app and the real server: a session of 10 to 15 minutes with chat, network change and a removed member; reminders arriving (F-006 T066) | | Steps 1 to 5 |
 | 7 | Closed trial: one teacher and five students, all 18 or over (Karim, 2026-12-24) | | Karim, steps 1 to 6 |
 | 8 | Closing owner and staff accounts (F-001 T140), after T137 and working notifications on the real server | `EnableStaffClosure` is not called in `backend/cmd/api/main.go` | Karim's approval |
-| 9 | Store items: web deletion page, email after erasure, privacy policy, release conditions. In the profile, "Privacy & security" and "Help & support" only answer "not available yet" | F-001 T138, T139, T153–T155; `profile_screen.dart` | Karim: app email, legal review |
+| 9 | Store items: web deletion page, email after erasure, privacy policy, release conditions. In the profile, "Help & support" only answers "not available yet" | F-001 T138, T139, T153–T155; `profile_screen.dart` | Karim: app email, legal review |
 
 Not needed before the closed trial: F-006 T067 (English and a timed run) and F-020 T045 (Karim's look at the pictures). iPhone checks come after the first Android release.

@@ -56,7 +56,7 @@ Read on 2026-12-23 for SP-013 (G-UD and G-DS were read again the same day):
 | SP-005 | Startup check of the Firebase project | Decided 2026-12-22 | Check a known account before the first erasure run; stop erasure and alert if missing (OQ-071) |
 | SP-006 | Google Play web deletion page | Page built 2026-12-24, not published | Simplest static page; what is left is in `web/account-deletion/README.md` (OQ-071) |
 | SP-007 | Apple confirmation when erasure completes | Decided 2026-12-22, deferred | One short email after erasure, then the address is erased; ADR when built (OQ-071) |
-| SP-008 | Privacy policy | Open | Required by both stores before submission; can now be written |
+| SP-008 | Privacy policy | Open; draft written 2026-12-24 | Drafts in `mobile/assets/legal/`, shown in the app; the legal review, contact and publication are open (F-001 T155, T176) |
 | SP-009 | Kept teacher name (isnad) | Decided 2026-12-22 | Kept only on explicit choice, disclosed, removable on request (OQ-071) |
 | SP-010 | Children: Families, Kids Category, age rating | Decided 2026-12-22 | 13 and over for now; sign-up asks the date of birth, checked to the day, and keeps only the year (OQ-069) |
 | SP-011 | Any member shares a link that joins at once | Closed | Join approval built (F-002 T099, ADR-039); each circle may require it |

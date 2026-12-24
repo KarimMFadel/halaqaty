@@ -4,6 +4,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:halaqaty_mobile/core/audio/audio_interruptions.dart';
 import 'package:halaqaty_mobile/features/circles/data/circle_api_client.dart';
+import 'package:halaqaty_mobile/features/sessions/application/microphone_disclosure.dart';
 import 'package:halaqaty_mobile/features/sessions/application/queue_controller.dart';
 import 'package:halaqaty_mobile/features/sessions/application/session_room_controller.dart';
 import 'package:halaqaty_mobile/features/sessions/data/queue_api_client.dart';
@@ -33,6 +34,7 @@ SessionRoomController fakeRoomController({
   QueueController? queue,
   DateTime Function()? now,
   FakeLiveRoomService? service,
+  MicrophoneDisclosure? disclosure,
   AudioInterruptions? interruptions,
   bool Function()? isAppHidden,
 }) =>
@@ -42,6 +44,7 @@ SessionRoomController fakeRoomController({
       media,
       realtime: realtime,
       microphonePermission: permission,
+      microphoneDisclosure: disclosure,
       isModerator: isModerator,
       currentUserId: currentUserId,
       queue: queue,

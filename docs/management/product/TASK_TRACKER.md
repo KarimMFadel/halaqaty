@@ -18,11 +18,11 @@ Rules:
 | In progress | 1 | A session or branch is building it now |
 | Queued | 0 | Given to a session that starts it after its current PR |
 | Deferred | 3 | Left for later by a recorded decision |
-| Blocked | 30 | Needs a device, a release step or Karim |
+| Blocked | 29 | Needs a device, a release step or Karim |
 | Unowned | 3 | Nobody is on it |
-| **Total** | **37** | |
+| **Total** | **36** | |
 
-**Unowned:** F-001 T174 (microphone notice, plan ready). F-001 T090. PR 73 ticked T089, its last dependency, and Karim's deletion review is already recorded; what is left is recording fresh F-001 gate results and ticking it, which could ride with T136. F-001 T165, a clear sign-in error, came from the password reset review.
+**Unowned:** F-001 T177, the review of the terms and microphone work on an emulator. F-001 T090. PR 73 ticked T089, its last dependency, and Karim's deletion review is already recorded; what is left is recording fresh F-001 gate results and ticking it, which could ride with T136. F-001 T165, a clear sign-in error, came from the password reset review.
 
 **In progress now:** F-001 T163.
 
@@ -47,10 +47,9 @@ Rules:
 | T155 | Privacy policy | Blocked: Karim's legal review and the app email | none (drafts in `mobile/assets/legal/`) | Karim gives the contact and reviews |
 | T163 | Try the password reset on a phone, also with an account waiting for deletion | In progress: the reset, real email and new sign-in worked on a Galaxy J7 on 2026-12-24 | Password reset session | The restore screen tried on a phone after a reset, and the language and spam placement of the email checked |
 | T165 | One sign-in error in Arabic and English instead of Firebase's message | Unowned: PR 105 did most of it | none | The same message for a disabled account, and the missing sign-in tests (see `tasks.md`) |
-| T174 | Microphone notice before first use | Unowned: ready, the lock-screen work is on `main` | none | Its own PR |
 | T175 | Staff procedures behind the promises | Blocked: staff account block, lawyer | none | DEPLOYMENT.md 7.7 written |
 | T176 | Fill placeholders and publish | Blocked: lawyer, app email, server | none | Both texts published |
-| T177 | Independent review of T170–T174 | Blocked: T170–T174 | none | Review recorded |
+| T177 | Independent review of T170–T174 | Unowned: T170–T174 are built | none | Review recorded |
 | T178 | Guardian's consent for 13 to 17 | Deferred: closed trial is 18 and over | none | Lawyer's answer, then Karim |
 
 Merged: PR 47 ticked T080; PR 45 ticked T143; PR 51 (`cc92a3e`) ticked T147, T150–T152 and T156–T160; PR 74 (`2ffa3b7`) ticked T148 and T149; PR 73 (`5eea411`) ticked T089; PR 102 (`a33885e`) merged T166 and T168, and T167 was ticked after Karim accepted the independent review for that pull request. T167's follow-ups in `tasks.md` stay open.

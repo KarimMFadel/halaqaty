@@ -328,6 +328,9 @@ class _StubAuth extends StateNotifier<AuthState> implements AuthController {
   Future<void> leaveAccountReturn() async {}
 
   @override
+  Future<void> loadMissingUser({required bool Function() canApply}) async {}
+
+  @override
   Future<void> requestClosedAccountDeletion() async {}
 
   _StubAuth({this.submitError, this.hangSubmit = false})

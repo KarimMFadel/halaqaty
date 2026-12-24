@@ -97,8 +97,8 @@ Being chosen has no push, and quiet hours (10pm to 7am by default, in the time z
    The last-but-one row is a gap in today's room: F-020 story 5 allows opening only once the phone gives the audio back, but the room does not check it. The amendment adds the check for the room's own button and this one.
 
 5. After a press that did not open the microphone, the button works again.
-6. **The first time ever,** the room's own permission steps run: the explanation, agreement, Android's question, then it opens. Going back, leaving the app, or refusing cancels it.
-   The press on the notification is not consent. The explanation is not built yet. It is not part of this amendment, but the app cannot be released without it (SP-013).
+6. **The first time ever,** the room's own permission steps run: the explanation, agreement, Android's question, then it opens. Going back or refusing cancels it; leaving the app keeps the explanation on screen.
+   The press on the notification is not consent. The explanation was built separately on 2026-12-24 (F-001 T174, SP-013).
 
 A touch on the "your turn" push during the session must reach the session page too. Today both touches show the app where it was left.
 
@@ -173,7 +173,7 @@ Only the sentence about the lasting notification is replaced; every other senten
 5. Unlock cancelled: nothing changes, then or later. An old press after the session ended does nothing.
 6. Another app sends the command: the microphone does not open.
 7. Connection lost or voice message playing: only the page opens, with the reason. The next press works.
-8. First use: the room's permission steps run, then it opens. Back, Home or refusal cancels, and the next press works.
+8. First use: the room's permission steps run, then it opens. Back or refusal cancels, and the next press works.
 9. Unsaved text in a dialog survives. A second session in the same run works.
 10. Changing the text while locked never closes an open microphone.
 11. A channel the person blocked stays blocked, and the microphone stays open as Karim decided.

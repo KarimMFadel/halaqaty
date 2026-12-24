@@ -2,10 +2,12 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 import 'package:halaqaty_mobile/features/attendance/presentation/circle_excuses_screen.dart';
 import 'package:halaqaty_mobile/features/attendance/presentation/excuse_review_screen.dart';
 
 import '../../helpers/fake_excuse_server.dart';
+import '../../helpers/stub_auth_notifier.dart';
 
 const _list = CircleExcusesScreen(circleId: 'fajr', circleName: 'حلقة الفجر');
 const _review = ExcuseReviewScreen(requestId: 'r1');
@@ -34,6 +36,22 @@ Iterable<String> _said(WidgetTester tester) =>
     tester.takeAnnouncements().map((said) => said.message);
 
 void main() {
+  testWidgets('an open review stays when the user becomes known',
+      (tester) async {
+    final auth = StubAuthNotifier()..becomeAuthenticated('account-a');
+    final server = FakeExcuseServer([excuseJson('r1')]);
+    await pumpExcuse(tester, server, _review,
+        overrides: [authControllerProvider.overrideWith((_) => auth)]);
+    expect(_accept, findsOneWidget);
+    final reads = server.calls.length;
+
+    auth.learnUser(signedInAs('teacher-1').user!);
+    await tester.pump();
+    expect(_accept, findsOneWidget);
+    await tester.pumpAndSettle();
+    expect(server.calls, hasLength(reads));
+  });
+
   group('list', () {
     testWidgets('filters by status and keeps closed requests apart',
         (tester) async {

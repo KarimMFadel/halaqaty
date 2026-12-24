@@ -812,6 +812,9 @@ class _CaptureAuth extends StateNotifier<AuthState> implements AuthController {
   Future<void> leaveAccountReturn() async {}
 
   @override
+  Future<void> loadMissingUser({required bool Function() canApply}) async {}
+
+  @override
   Future<void> requestClosedAccountDeletion() async {}
 
   _CaptureAuth.authenticated({String userId = 'user-1'})

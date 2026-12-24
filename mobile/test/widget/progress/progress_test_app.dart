@@ -482,7 +482,8 @@ AuthState signedIn(String sessionId) => AuthState(
     );
 
 class ProgressTestAuth extends StubAuthNotifier {
-  ProgressTestAuth() : super(initialState: signedIn('account-a'));
+  ProgressTestAuth([AuthState? initialState])
+      : super(initialState: initialState ?? signedIn('account-a'));
 
   int logoutCalls = 0;
 
@@ -504,11 +505,12 @@ Future<ProgressTestAuth> pumpProgress(
   double textScale = 1,
   Size size = const Size(390, 844),
   bool settle = true,
+  AuthState? initialAuth,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
-  final auth = ProgressTestAuth();
+  final auth = ProgressTestAuth(initialAuth);
   final router = GoRouter(routes: [
     GoRoute(
       path: '/',

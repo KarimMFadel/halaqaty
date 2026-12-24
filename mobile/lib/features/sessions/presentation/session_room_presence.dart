@@ -7,6 +7,7 @@ import 'package:halaqaty_mobile/core/audio/live_room_service.dart';
 import 'package:halaqaty_mobile/core/audio/voice_gate.dart';
 import 'package:halaqaty_mobile/features/sessions/application/session_room_controller.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/floating_menu_field.dart';
+import 'package:halaqaty_mobile/features/sessions/presentation/microphone_disclosure_dialog.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/room/leave_questions.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/room/press_result.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/room/room_views.dart';
@@ -21,6 +22,22 @@ final isInLiveRoomProvider = Provider<bool Function()>((ref) {
   final openRooms = ref.watch(_openRoomsProvider);
   return () => openRooms.any((room) => room._isLive);
 });
+
+/// Tells whether a room screen is open, also before joining and after the end.
+final isRoomScreenOpenProvider = Provider<bool Function()>((ref) {
+  final openRooms = ref.watch(_openRoomsProvider);
+  return () => openRooms.isNotEmpty;
+});
+
+final _roomClosingsProvider = Provider<StreamController<void>>((ref) {
+  final closings = StreamController<void>.broadcast();
+  ref.onDispose(closings.close);
+  return closings;
+});
+
+/// Tells each time a room screen has closed.
+final roomScreenClosedProvider =
+    Provider<Stream<void>>((ref) => ref.watch(_roomClosingsProvider).stream);
 
 /// Asks to leave the live room, if there is one, before something else takes
 /// its place. Returns whether the way is clear. A room of [aboutSessionId]
@@ -76,15 +93,20 @@ class _SessionRoomPresenceState extends ConsumerState<SessionRoomPresence> {
   Future<bool>? _leaving;
   late final AppLifecycleListener _lifecycle;
   late final Set<_SessionRoomPresenceState> _openRooms;
+  late final StreamController<void> _roomClosings;
   late final VoiceGate _voice;
   late final VoidCallback _leaveVoice;
   late final StreamSubscription<LiveRoomCommand> _presses;
   OverlayEntry? _pressResult;
 
+  /// A press on the notification waits for the microphone disclosure.
+  bool _pressAwaitsAnswer = false;
+
   @override
   void initState() {
     super.initState();
     _openRooms = ref.read(_openRoomsProvider)..add(this);
+    _roomClosings = ref.read(_roomClosingsProvider);
     // Not onInactive: a permission prompt or the notification shade only makes
     // the app inactive, with the room still on screen.
     _lifecycle = AppLifecycleListener(
@@ -114,13 +136,7 @@ class _SessionRoomPresenceState extends ConsumerState<SessionRoomPresence> {
   Future<void> _applyPress(LiveRoomCommand command) async {
     if (!await returnToRoom() || !mounted) return;
     if (command == LiveRoomCommand.show) return;
-    // The room and its own dialogs say what came of it. Any other dialog
-    // hides that.
-    final top = _topRoute(Navigator.of(context));
-    if (top != ModalRoute.of(context) &&
-        top?.settings.name != RoomDialog.routeName) {
-      _showPressResult();
-    }
+    if (_hidesMicrophone) _showPressResult();
     SessionRoomState room() =>
         ref.read(sessionRoomControllerProvider(widget.sessionId));
     final before = room().microphoneNotice;
@@ -130,6 +146,7 @@ class _SessionRoomPresenceState extends ConsumerState<SessionRoomPresence> {
     }
     await widget.controller.openMicrophone(fromNotification: true);
     if (!mounted) return;
+    _pressAwaitsAnswer = room().asksMicrophoneDisclosure;
     final notice = room().microphoneNotice;
     if (room().isMicrophoneOn) {
       _announce(SessionUiLabels.everyoneHears);
@@ -139,6 +156,30 @@ class _SessionRoomPresenceState extends ConsumerState<SessionRoomPresence> {
       // The same words still on screen say nothing to a screen reader. Other
       // reasons come after "opening", so they are new again.
       _announce((rtl) => SessionUiLabels.microphoneNotice(notice!, rtl));
+    }
+  }
+
+  /// The room and its own dialogs say what came of the microphone. Any other
+  /// dialog hides that.
+  bool get _hidesMicrophone {
+    final top = _topRoute(Navigator.of(context));
+    return top != ModalRoute.of(context) &&
+        top?.settings.name != RoomDialog.routeName;
+  }
+
+  /// FR-076: every way to open the microphone passes here the first time.
+  Future<void> _askToUseMicrophone() async {
+    final agreed = await askToUseMicrophone(context, widget.sessionId);
+    if (!mounted) return;
+    if (agreed && _hidesMicrophone) _showPressResult();
+    final wasPressed = _pressAwaitsAnswer;
+    _pressAwaitsAnswer = false;
+    await widget.controller.answerMicrophoneDisclosure(agreed: agreed);
+    if (!mounted || !wasPressed) return;
+    if (ref
+        .read(sessionRoomControllerProvider(widget.sessionId))
+        .isMicrophoneOn) {
+      _announce(SessionUiLabels.everyoneHears);
     }
   }
 
@@ -206,6 +247,8 @@ class _SessionRoomPresenceState extends ConsumerState<SessionRoomPresence> {
   @override
   void dispose() {
     _openRooms.remove(this);
+    // Closed already when the whole app goes away.
+    if (!_roomClosings.isClosed) _roomClosings.add(null);
     _lifecycle.dispose();
     unawaited(_presses.cancel());
     _hidePressResult();
@@ -218,21 +261,28 @@ class _SessionRoomPresenceState extends ConsumerState<SessionRoomPresence> {
   }
 
   @override
-  Widget build(BuildContext context) => PopScope(
-        canPop: !widget.asksBeforeLeaving,
-        onPopInvokedWithResult: (didPop, _) {
-          if (!didPop) {
-            if (FloatingMenuField.takesBack) return;
-            // FR-004: chat or people return to the turn before any question.
-            if (roomBackClosesView(ref, widget.sessionId)) return;
-            unawaited(requestLeave());
-            return;
-          }
-          _wasPopped = true;
-          unawaited(widget.controller.leave());
-        },
-        child: widget.child,
-      );
+  Widget build(BuildContext context) {
+    ref.listen(
+        sessionRoomControllerProvider(widget.sessionId)
+            .select((room) => room.asksMicrophoneDisclosure), (_, asks) {
+      if (asks) unawaited(_askToUseMicrophone());
+    });
+    return PopScope(
+      canPop: !widget.asksBeforeLeaving,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) {
+          if (FloatingMenuField.takesBack) return;
+          // FR-004: chat or people return to the turn before any question.
+          if (roomBackClosesView(ref, widget.sessionId)) return;
+          unawaited(requestLeave());
+          return;
+        }
+        _wasPopped = true;
+        unawaited(widget.controller.leave());
+      },
+      child: widget.child,
+    );
+  }
 
   bool get _isLive =>
       widget.controller.isInLiveSession || widget.controller.asksBeforeLeaving;

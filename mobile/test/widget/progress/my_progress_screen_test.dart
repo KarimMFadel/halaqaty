@@ -4,6 +4,7 @@ import 'dart:ui' show SemanticsRole, Tristate;
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart' show Assertiveness, SemanticsData;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 
 import 'progress_test_app.dart';
 
@@ -129,6 +130,29 @@ void main() {
           findsOneWidget);
       expect(find.descendant(of: _excuse('s2'), matching: find.text('اعتذار')),
           findsOneWidget);
+
+      await tester.tap(_excuse('s1'));
+      await tester.pumpAndSettle();
+      expect(find.text('عندي امتحان في المدرسة.'), findsOneWidget);
+    });
+
+    testWidgets(
+        'after an offline start, a request shows once the user is known',
+        (tester) async {
+      final server = FakeProgressServer()
+        ..sessions = [sessionJson('s1', status: 'absent')];
+      server.excuses.requests.add(
+          excuseJson('r1', status: 'approved', target: {'session_id': 's1'}));
+      final auth = await pumpProgress(tester, server,
+          initialAuth: const AuthState(
+              status: AuthStatus.authenticated, sessionId: 'account-a'));
+      expect(find.text('عذر مقبول'), findsNothing);
+
+      auth.learnUser(signedIn('account-a').user!);
+      // Two look-ups in a row, with nothing on screen moving in between.
+      await tester.pumpAndSettle();
+      await tester.pumpAndSettle();
+      expect(find.text('عذر مقبول'), findsOneWidget);
 
       await tester.tap(_excuse('s1'));
       await tester.pumpAndSettle();

@@ -121,6 +121,7 @@ class _FakeSecureStorage implements FlutterSecureStorage {
   bool failCleanupWrite = false;
   bool failCleanupRead = false;
   Completer<void>? sessionDeleteBarrier;
+  Completer<void>? ownerWriteBarrier;
 
   @override
   Future<String?> read({
@@ -158,6 +159,7 @@ class _FakeSecureStorage implements FlutterSecureStorage {
     if (failMarkerWrite && key == 'halaqaty_fcm_cleanup_pending') {
       throw StateError('storage unavailable');
     }
+    if (key == 'halaqaty_session_owner') await ownerWriteBarrier?.future;
     if (value == null) {
       values.remove(key);
     } else {
@@ -358,11 +360,17 @@ class _FakeAuthApiClient implements AuthApiClient {
 }
 
 class _Harness {
-  _Harness({String? fcmToken = 'fcm-token-1', String idToken = 'id-token-1'}) {
+  _Harness({
+    String? fcmToken = 'fcm-token-1',
+    String idToken = 'id-token-1',
+    bool restoresSession = false,
+  }) {
     user = _FakeUser(log, idToken: idToken);
     messaging = _FakeFirebaseMessaging(log, token: fcmToken);
-    auth = _FakeFirebaseAuth(log, null, signInUser: user);
+    auth =
+        _FakeFirebaseAuth(log, restoresSession ? user : null, signInUser: user);
     storage = _FakeSecureStorage(log);
+    if (restoresSession) storage.values['halaqaty_session_id'] = 'old-session';
     api = _FakeAuthApiClient(log);
     controller = AuthController(
       apiClient: api,
@@ -1602,6 +1610,185 @@ void main() {
     expect(controller.state.status, AuthStatus.authenticated);
     expect(controller.state.sessionId, 'old-session');
     expect(controller.state.errorMessage, isNull);
+  });
+
+  group('reading the account after an offline start', () {
+    final offline = DioException(
+        requestOptions: RequestOptions(path: '/auth/me'),
+        type: DioExceptionType.connectionError);
+
+    Future<_Harness> startOffline() async {
+      final harness = _Harness(restoresSession: true)..api.getMeError = offline;
+      addTearDown(harness.dispose);
+      await pumpEventQueue();
+      expect(harness.controller.state.isAuthenticated, isTrue);
+      expect(harness.controller.state.user, isNull);
+      harness.log.clear();
+      harness.api.registrations.clear();
+      return harness;
+    }
+
+    test('ends in the state of an online start', () async {
+      final harness = await startOffline();
+      harness.api.getMeError = null;
+      await harness.controller.loadMissingUser(canApply: () => true);
+
+      final online = _Harness(restoresSession: true);
+      addTearDown(online.dispose);
+      await pumpEventQueue();
+
+      final late = harness.controller.state;
+      final normal = online.controller.state;
+      expect(late.user!.id, normal.user!.id);
+      expect(late.sessionId, normal.sessionId);
+      expect(late.status, normal.status);
+      expect(late.needsProfileCompletion, normal.needsProfileCompletion);
+      expect(late.needsTermsAcceptance, normal.needsTermsAcceptance);
+      expect(late.errorMessage, isNull);
+      expect(late.isLoading, isFalse);
+      expect(harness.storage.values, online.storage.values);
+      expect(harness.api.registrations, hasLength(1));
+    });
+
+    test('still offline, the person stays signed in without an error',
+        () async {
+      final harness = await startOffline();
+      final before = harness.controller.state;
+
+      await harness.controller.loadMissingUser(canApply: () => true);
+      harness.user.idTokenError =
+          FirebaseAuthException(code: 'network-request-failed');
+      await harness.controller.loadMissingUser(canApply: () => true);
+
+      expect(harness.controller.state, same(before));
+    });
+
+    // The server answers 401 for a revoked session, and for an account that
+    // is closed, closed by staff or waiting for deletion.
+    test('a refused session signs out', () async {
+      final harness = await startOffline();
+      harness.api.getMeError = _backendError();
+
+      await harness.controller.loadMissingUser(canApply: () => true);
+
+      expect(harness.controller.state.status, AuthStatus.unauthenticated);
+      expect(harness.controller.state.errorMessage, isNull);
+      expect(harness.storage.values, isEmpty);
+    });
+
+    for (final (code, isSignedIn) in [
+      ('user-disabled', false),
+      ('user-token-expired', false),
+      ('user-not-found', false),
+      ('invalid-user-token', false),
+      ('too-many-requests', true),
+    ]) {
+      test('Firebase answering $code ${isSignedIn ? 'waits' : 'signs out'}',
+          () async {
+        final harness = await startOffline();
+        harness.user.idTokenError = FirebaseAuthException(code: code);
+
+        await harness.controller.loadMissingUser(canApply: () => true);
+
+        expect(harness.controller.state.isAuthenticated, isSignedIn);
+        expect(harness.controller.state.errorMessage, isNull);
+      });
+    }
+
+    for (final (answer, error) in [
+      ('an account', null),
+      ('a refusal', _backendError()),
+    ]) {
+      test('a late reply with $answer never touches the next person', () async {
+        final harness = await startOffline();
+        final reply = harness.api.getMeBarrier = Completer<void>();
+        harness.api.getMeError = error;
+        final loading =
+            harness.controller.loadMissingUser(canApply: () => true);
+        await pumpEventQueue();
+        // Signing out does not wait for the reply.
+        await harness.controller.logout();
+        await harness.signIn(email: 'next@example.com');
+        final next = harness.controller.state;
+        final stored = {...harness.storage.values};
+        expect(next.user!.id, 'user-1');
+
+        reply.complete();
+        await loading;
+
+        expect(harness.controller.state, same(next));
+        expect(harness.storage.values, stored);
+      });
+    }
+
+    test('a late reply after signing out stores nothing', () async {
+      final harness = await startOffline();
+      final reply = harness.api.getMeBarrier = Completer<void>();
+      harness.api.getMeError = null;
+      final loading = harness.controller.loadMissingUser(canApply: () => true);
+      await pumpEventQueue();
+      await harness.controller.logout();
+      reply.complete();
+      await loading;
+
+      expect(harness.controller.state.status, AuthStatus.unauthenticated);
+      expect(harness.controller.state.user, isNull);
+      expect(harness.storage.values, isEmpty);
+    });
+
+    test('calls during one read send no second one', () async {
+      final harness = await startOffline();
+      final reply = harness.api.getMeBarrier = Completer<void>();
+      harness.api.getMeError = null;
+      final loads = [
+        for (var call = 0; call < 3; call++)
+          harness.controller.loadMissingUser(canApply: () => true)
+      ];
+      await pumpEventQueue();
+      reply.complete();
+      await Future.wait(loads);
+      await harness.controller.loadMissingUser(canApply: () => true);
+
+      expect(harness.log.where((entry) => entry.startsWith('getMe')),
+          hasLength(1));
+    });
+
+    test('a room that opens while the owner is stored keeps the user out',
+        () async {
+      final harness = await startOffline();
+      harness.api.getMeError = null;
+      final write = harness.storage.ownerWriteBarrier = Completer<void>();
+      var isRoomOpen = false;
+      final loading =
+          harness.controller.loadMissingUser(canApply: () => !isRoomOpen);
+      await pumpEventQueue();
+      isRoomOpen = true;
+      write.complete();
+      await loading;
+
+      expect(harness.controller.state.user, isNull);
+      // The owner belongs to the open session, so signing out still clears
+      // this person's drafts and leaves nothing behind.
+      expect(harness.storage.values['halaqaty_session_owner'], 'restored-user');
+      final drafts =
+          PendingMessageStore(harness.storage, userId: 'restored-user');
+      await drafts.save(const PendingMessageEnvelope(
+          circleId: 'circle-1', idempotencyKey: 'key-1', content: 'draft'));
+      await harness.controller.logout();
+      expect(harness.storage.values, isEmpty);
+    });
+
+    test('a reply at a bad moment is dropped, and a later call reads again',
+        () async {
+      final harness = await startOffline();
+      harness.api.getMeError = null;
+
+      await harness.controller.loadMissingUser(canApply: () => false);
+      expect(harness.controller.state.user, isNull);
+
+      await harness.controller.loadMissingUser(canApply: () => true);
+      expect(harness.controller.state.user, isNotNull);
+    });
   });
 
   test('failed cleanup tombstone write blocks local logout until retry',

@@ -11,6 +11,7 @@ import 'package:halaqaty_mobile/features/progress/presentation/student_progress_
 import 'package:halaqaty_mobile/features/sessions/presentation/room/next_assignment_step.dart';
 
 import '../../../helpers/assignment_room.dart';
+import '../../../helpers/fake_session_room.dart';
 import '../../../helpers/floating_menu.dart';
 import '../../../helpers/small_phone.dart';
 import '../../progress/progress_test_app.dart';
@@ -152,6 +153,28 @@ void main() {
       expect(find.text('واجب مريم علي: حفظ جديد'), findsOneWidget);
     });
 
+    testWidgets('a short load does not move the order', (tester) async {
+      final room = AssignmentRoom()
+        ..server.assignments = {'ahmad': [], 'maryam': []};
+      await room.pump(tester);
+      final order = tester.getTopLeft(find.text('ترتيب التلاوة'));
+      final answer = Completer<Object?>();
+      room.server.onRequest = (_) => answer.future;
+      room.queueApi.statuses['ahmad'] = 'skipped';
+      room.queueApi.selected = 'maryam';
+      await room.queue.connect(roomSessionId, listenRealtime: false);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 250));
+      expect(visibleText('جارٍ تحميل واجب الطالب'), findsNothing);
+      expect(tester.getTopLeft(find.text('ترتيب التلاوة')), order);
+
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(visibleText('جارٍ تحميل واجب الطالب'), findsOneWidget);
+      answer.complete(null);
+      await tester.pumpAndSettle();
+      expect(visibleText('جارٍ تحميل واجب الطالب'), findsNothing);
+    });
+
     testWidgets('without grades, the range is confirmed first', (tester) async {
       final room = AssignmentRoom(gradingRequired: false)
         ..server.assignments = {
@@ -186,9 +209,11 @@ void main() {
         final answer = Completer<Object?>();
         room.server.onRequest = (_) => answer.future;
         await room.pump(tester);
+        await tester.pump(const Duration(milliseconds: 300));
         expect(visibleText('جارٍ تحميل واجب الطالب'), findsOneWidget);
         await _tap(tester, _next);
         expect(room.queueApi.completions, isEmpty);
+        await tester.pump(const Duration(milliseconds: 300));
         expect(visibleText('جارٍ تحميل واجب الطالب'), findsOneWidget);
         expect(visibleText('تأكيد: الملك 1–30'), findsOneWidget);
 
@@ -207,6 +232,7 @@ void main() {
       final answer = Completer<Object?>();
       room.server.onRequest = (_) => answer.future;
       await room.pump(tester);
+      await tester.pump(const Duration(milliseconds: 300));
       expect(visibleText('جارٍ تحميل واجب الطالب'), findsNothing);
       await tester.tap(_next);
       await tester.pump();
@@ -221,6 +247,7 @@ void main() {
       final answer = Completer<Object?>();
       room.server.onRequest = (_) => answer.future;
       await room.pump(tester);
+      await tester.pump(const Duration(milliseconds: 300));
       expect(visibleText('جارٍ تحميل واجب الطالب'), findsOneWidget);
       await _tap(tester, _next);
       await _tap(tester, find.text('جيد'));
@@ -411,6 +438,65 @@ void main() {
         {'new_memorization': rangeJson(67, 11, 15)},
       ]);
     });
+
+    for (final isSavedFirst in [true, false]) {
+      testWidgets(
+          'a save on its way from the student\'s page neither blocks nor closes '
+          'it, ending before the parts arrive: $isSavedFirst', (tester) async {
+        final room = AssignmentRoom()
+          ..server.assignments = {
+            'ahmad': [_mulk, _nuh]
+          };
+        await room.pump(tester,
+            otherTab: const StudentProgressScreen(
+                student: StaffStudent(
+                    circleId: 'fajr',
+                    circleName: 'حلقة الفجر',
+                    id: 'ahmad',
+                    name: 'يوسف أحمد')));
+        room.isOtherTab.value = true;
+        await tester.pumpAndSettle();
+        await _tap(
+            tester, find.byKey(const Key('assignmentClear-nearRevision')));
+        room.queueApi.onCompleted = () => room.server.assignments = {
+              'ahmad': [_mulkRest, _nuh]
+            };
+        final pageSave = Completer<Object?>();
+        final parts = Completer<Object?>();
+        room.server.onRequest = (request) =>
+            request.method == 'PATCH' ? pageSave.future : parts.future;
+        await tester.tap(_save);
+        await tester.pump();
+        room.isOtherTab.value = false;
+        await tester.pumpAndSettle();
+
+        await _tap(tester, _next);
+        await _tap(tester, find.text('جيد'));
+        await tester.tap(find.text('حفظ التقييم'));
+        await tester.pump();
+        await tester.pump();
+        expect(_step, findsOneWidget);
+        expect(_isEnabled(tester, _notNow), isTrue);
+
+        void endPageSave() => pageSave.complete(null);
+        void sendParts() => parts.complete(null);
+        isSavedFirst ? endPageSave() : sendParts();
+        for (var i = 0; i < 5; i++) {
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+        expect(_step, findsOneWidget);
+        expect(_isEnabled(tester, _notNow), isTrue);
+        isSavedFirst ? sendParts() : endPageSave();
+        await tester.pumpAndSettle();
+        expect(_step, findsOneWidget);
+        expect(visibleText('الملك 11–15'), findsOneWidget);
+
+        room.server.onRequest = null;
+        await _tap(tester, _save);
+        expect(_step, findsNothing);
+        expect(room.saved.last, {'new_memorization': rangeJson(67, 11, 15)});
+      });
+    }
 
     testWidgets('"Not now" waits for a save on its way', (tester) async {
       final room = await openStep(tester, before: [_mulk], after: [_mulkRest]);

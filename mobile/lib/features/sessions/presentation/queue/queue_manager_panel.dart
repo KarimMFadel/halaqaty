@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:halaqaty_mobile/core/deleted_user.dart';
+import 'package:halaqaty_mobile/core/design/wait_stages.dart';
 import 'package:halaqaty_mobile/core/quran/recitation_range.dart';
 import 'package:halaqaty_mobile/features/progress/domain/next_assignment.dart';
 import 'package:halaqaty_mobile/features/sessions/data/queue_api_client.dart';
@@ -152,11 +153,16 @@ class QueueManagerPanel extends StatelessWidget {
     final assignmentsNote = switch (onRetryAssignments) {
       _ when !hasPart => null,
       final onRetry? => _AssignmentsFailed(onRetry: onRetry, rtl: rtl),
-      null when isLoadingAssignments => Padding(
-          padding: const EdgeInsets.only(bottom: 8),
-          child: Text(rtl
-              ? 'جارٍ تحميل واجب الطالب…'
-              : "Loading the student's assignment…"),
+      // A short load says nothing, so the order does not move down and back.
+      null when isLoadingAssignments => WaitStages(
+          builder: (_, stage) => stage == WaitStage.blank
+              ? const SizedBox.shrink()
+              : Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Text(rtl
+                      ? 'جارٍ تحميل واجب الطالب…'
+                      : "Loading the student's assignment…"),
+                ),
         ),
       null => null,
     };

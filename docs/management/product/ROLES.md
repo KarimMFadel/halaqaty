@@ -60,7 +60,7 @@ The primary power user of Halaqaty.
 
 ## Supervisor (مُشرف)
 
-A trusted member appointed during circle creation or by a circle manager to help manage sessions. MVP uses this assignable role model; a distinct co-teacher role remains deferred until after pilot.
+A trusted member appointed during circle creation or by a circle manager to help manage sessions. The teacher decides and organises; the supervisor helps with everything else, mostly in larger circles while the teacher listens to recitation (Karim, 2026-12-23). MVP uses this assignable role model; a distinct co-teacher role remains deferred until after pilot.
 
 > **Key design decision:** A supervisor can be assigned at circle creation or later by a teacher or supervisor. Multiple teachers may share the circle's authority.
 
@@ -121,6 +121,8 @@ A trusted member appointed during circle creation or by a circle manager to help
 | Start live session | ✅ | ❌ | ✅ |
 | Manage queue (reorder/skip) | ✅ | ❌ | ✅ |
 | Grade recitation | ✅ | ❌ | ✅ |
+| Set a student's next assignment (F-021, not built) | ✅ | ❌ | ✅ |
+| Share a follow-up message (F-011, not built) | ✅ | ❌ | ✅ |
 | Mute other participants | ✅ | ❌ | ✅ |
 | Open another person's microphone | ❌ | ❌ | ❌ |
 | Pin messages | ✅ | ❌ | ✅ |

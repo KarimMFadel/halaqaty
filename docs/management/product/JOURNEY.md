@@ -269,7 +269,7 @@ Cross-Cutting: Offline Behavior
    - **Grade:** Excellent / Good / Acceptable / Needs Review / Repeat (optional unless the round requires it). When the range covers several Surahs: the grader chooses one grade for everything recited, or grades by Juz, Hizb, or selected Surahs; the application works out each Surah's result (approved 2026-12-20, not built yet)
    - **Surah + Ayah range** (from Mushaf picker or manual entry)
    - **Notes** (optional, free text, max 500 chars)
-   - **Next assignment** (F-021, approved 2026-12-23, not built yet): new memorisation and revision for this student, optional
+   - **Next assignment** (F-021, approved 2026-12-23, not built yet): new memorisation, near revision and far revision for this student, each optional. After a partial recitation, the rest is suggested
 2. Tap **"Save grade"**.
 3. **System:**
    - Executes the canonical F-003 grade-and-complete operation defined during contract planning
@@ -363,7 +363,7 @@ Cross-Cutting: Offline Behavior
    - Duration: session start to end time
    - Juz/Surah coverage across all students
 2. "View full progress" → navigates to Circle Progress: attendance and practice rates per student, last practice date, and a support flag for students who keep attending without reciting. It is a prompt to help, never a penalty.
-3. "Share follow-up" (F-011, approved 2026-12-23, not built yet) → a ready message for one student that the teacher reads, edits, and shares from their own phone. The application sends nothing by itself.
+3. "Share follow-up" (F-011, approved 2026-12-23, not built yet) → a ready message about this session for one student, which the teacher or supervisor reads, edits, and shares from their own phone, with an optional note. The application sends nothing by itself.
 
 **Decision from MVP Register:** Attendance and recitation are separate facts. A completed recitation is always kept, whatever the attendance status; §7 of the register holds the counting rules.
 

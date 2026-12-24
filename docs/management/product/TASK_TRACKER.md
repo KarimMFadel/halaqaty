@@ -112,7 +112,7 @@ What still stands between `main` and a first release, in order. Checked in the c
 | 5 | A real server with TLS, LiveKit, file storage and backups; migrations in order (`000026` before the backend); one rehearsed restore on it (so far only on throwaway databases); fix forward, no rollback | `DEPLOYMENT.md` sections 6 to 10 | Karim: server and domain; then steps 2 and 3 |
 | 5 | Monitoring and crash reports. The API exposes `/metrics`, but nothing reads it, and the app reports no crashes | `DEPLOYMENT.md` section 7; `mobile/pubspec.yaml` | Nobody yet |
 | 6 | Checks on phones with the signed app and the real server: a session of 10 to 15 minutes with chat, network change and a removed member; reminders arriving (F-006 T066) | | Steps 1 to 5 |
-| 7 | Closed trial: one teacher and five students | | Karim, steps 1 to 6 |
+| 7 | Closed trial: one teacher and five students, all 18 or over (Karim, 2026-12-24) | | Karim, steps 1 to 6 |
 | 8 | Closing owner and staff accounts (F-001 T140), after T137 and working notifications on the real server | `EnableStaffClosure` is not called in `backend/cmd/api/main.go` | Karim's approval |
 | 9 | Store items: web deletion page, email after erasure, privacy policy, release conditions. In the profile, "Privacy & security" and "Help & support" only answer "not available yet" | F-001 T138, T139, T153–T155; `profile_screen.dart` | Karim: app email, legal review |
 

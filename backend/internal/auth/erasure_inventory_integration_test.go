@@ -47,6 +47,7 @@ var erasureInventory = map[string]erasureRule{
 	"circle_invitations":         {erase: "state", keep: "id circle_id inviter_user_id recipient_user_id role created_at resolved_at"},
 	"circle_ownership_transfers": {erase: "state", keep: "id circle_id from_user_id to_user_id created_at expires_at resolved_at"},
 	"circle_join_requests":       {rowsDeleted: true},
+	"next_assignments":           {rowsDeleted: true},
 	"user_blocks":                {rowsDeleted: true},
 	// Reports about the person are deleted; their own reports stay for staff
 	// without their ID or note (OQ-077).

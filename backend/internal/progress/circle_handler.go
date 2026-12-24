@@ -5,6 +5,7 @@ import (
 
 	phttp "github.com/KarimMFadel/halaqaty/backend/internal/platform/http"
 	"github.com/KarimMFadel/halaqaty/backend/internal/platform/httpconst"
+	"github.com/KarimMFadel/halaqaty/backend/internal/queue"
 )
 
 // ListFormerStaffCircles serves GET /api/v1/progress/former-circles.
@@ -101,6 +102,32 @@ func (h *Handler) CreateSurahAssessment(w http.ResponseWriter, r *http.Request) 
 			return Assessment{}, errInvalidParams
 		}
 		return h.assessor.Assess(r.Context(), command)
+	})
+}
+
+// ListCircleAssignments serves GET /api/v1/circles/{circleId}/assignments.
+func (h *Handler) ListCircleAssignments(w http.ResponseWriter, r *http.Request) {
+	serve(w, r, http.StatusOK, func(params *params, callerID string) (StudentAssignmentList, error) {
+		circleID := params.pathCircleID(r)
+		if params.invalid() {
+			return StudentAssignmentList{}, errInvalidParams
+		}
+		return h.assignments.ListCircle(r.Context(), callerID, circleID)
+	})
+}
+
+// UpdateStudentAssignment serves PATCH /api/v1/circles/{circleId}/assignments/{userId}.
+func (h *Handler) UpdateStudentAssignment(w http.ResponseWriter, r *http.Request) {
+	var parts map[queue.RoundType]*AssignedRange
+	if !phttp.DecodeJSONBody(w, r, &parts) {
+		return
+	}
+	serve(w, r, http.StatusOK, func(params *params, callerID string) (StudentAssignment, error) {
+		command := AssignmentCommand{StaffID: callerID, CircleID: params.pathCircleID(r), StudentID: params.pathUserID(r), Parts: params.assignmentParts(parts)}
+		if params.invalid() {
+			return StudentAssignment{}, errInvalidParams
+		}
+		return h.assignments.Update(r.Context(), command)
 	})
 }
 

@@ -101,7 +101,7 @@ class _VisualProfileController extends StateNotifier<ProfileState>
 class _VisualAuthController extends StateNotifier<AuthState>
     implements AuthController {
   @override
-  Future<bool> acceptTerms() async => true;
+  Future<TermsAcceptance> acceptTerms() async => TermsAcceptance.accepted;
 
   @override
   void applySavedProfile({required String timezone, int? birthYear}) {}

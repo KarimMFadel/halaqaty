@@ -31,4 +31,4 @@ Tests come with each task. Mark a task done only with evidence.
 - [X] T014 DEPLOYMENT.md 7.7 and section 8, JOURNEY.md and Arabic mirrors
 - [X] T015 All gates in AGENTS.md, except the Flutter integration tests, which run in CI
 - [X] T016 Attack review: server and docs 94, app 93 after the fixes (2026-12-24)
-- [ ] T017 Karim's approval before merge
+- [X] T017 Karim's approval before merge (2026-12-24)

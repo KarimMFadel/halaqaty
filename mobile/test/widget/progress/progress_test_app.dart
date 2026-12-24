@@ -39,6 +39,12 @@ class FakeProgressServer {
   /// Covered Ayahs by division number, the same for every level.
   Map<int, int> coveredInDivision = {};
 
+  /// What the signed-in student prepares, by circle.
+  List<Json> myAssignments = [];
+
+  /// The open parts of circle `fajr`'s current students.
+  Map<String, List<Json>> assignments = {'ahmad': []};
+
   /// Circle `fajr` as its staff see it.
   List<Json> students = [studentJson('ahmad', 'أحمد محمد')];
   List<Json> insights = [];
@@ -113,6 +119,15 @@ class FakeProgressServer {
           'access_until': accessUntil,
           'data': students,
         },
+      '/students/me/assignments' => {'data': myAssignments},
+      '/circles/fajr/assignments' => {
+          'data': [
+            for (final MapEntry(key: student, value: parts)
+                in assignments.entries)
+              {'student_id': student, 'parts': parts},
+          ],
+        },
+      '/circles/fajr/assignments/ahmad' => _assign(options.data as Json),
       '/circles/fajr/surah-insights' => {'circle_id': 'fajr', 'data': insights},
       studentPath => {
           ...mapJson(surahs),
@@ -133,7 +148,31 @@ class FakeProgressServer {
       _ => recitations.where((row) => row['id'] == id).firstOrNull ?? 404,
     };
   }
+
+  Json _assign(Json changes) {
+    final parts = assignments['ahmad'] = [
+      ...?assignments['ahmad']
+          ?.where((open) => !changes.containsKey(open['part'])),
+      for (final MapEntry(key: part, value: range) in changes.entries)
+        if (range != null) partJson(part, range as Json),
+    ];
+    return {'student_id': 'ahmad', 'parts': parts};
+  }
 }
+
+Json partJson(String part, Json range, {Json? rest}) => {
+      'part': part,
+      'range': range,
+      if (rest != null) 'rest': rest,
+      'set_at': '2026-12-16T18:00:00Z',
+    };
+
+Json rangeJson(int surah, int from, int to, {int? toSurah}) => {
+      'surah_id': surah,
+      'from_ayah': from,
+      if (toSurah != null) 'to_surah_id': toSurah,
+      'to_ayah': to,
+    };
 
 Json rateJson(int numerator, int denominator) => {
       'numerator': numerator,

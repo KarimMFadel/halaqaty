@@ -99,6 +99,12 @@ UPDATE attendance_corrections SET reason = NULL
 WHERE user_id = $1::uuid AND reason IS NOT NULL
 `
 
+// deleteNextAssignmentsQuery is needed because the membership, whose end would
+// delete them, stays after erasure (ADR-044).
+const deleteNextAssignmentsQuery = `
+DELETE FROM next_assignments WHERE student_id = $1::uuid
+`
+
 // markAccountErasedQuery also erases the excuse reasons, by a trigger, and the
 // accepted terms (OQ-078). The Firebase UID stays until Firebase reports the
 // identity as gone.

@@ -63,6 +63,7 @@ The `adr/` subdirectory records the key architectural decisions made for Halaqat
 | [ADR-041](adr/ADR-041-erased-list-export-and-circle-takeover.md) | Erased-List Export and Taking Over a Circle of an Erased Owner | Accepted | 2026-12-23 |
 | [ADR-042](adr/ADR-042-chat-reports-and-blocks.md) | Chat Reports and Blocks | Accepted | 2026-12-23 |
 | [ADR-043](adr/ADR-043-terms-of-use-acceptance.md) | Terms of Use Acceptance | Accepted | 2026-12-23 |
+| [ADR-044](adr/ADR-044-next-assignment-storage.md) | Next Assignment Storage | Accepted | 2026-12-24 |
 | [ADR-045](adr/ADR-045-account-moderation.md) | Report Review, Warnings and Accounts Closed by Staff | Accepted | 2026-12-24 |
 
 ---

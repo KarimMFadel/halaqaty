@@ -12,6 +12,7 @@ import 'package:halaqaty_mobile/features/moderation/presentation/moderation_rout
 import 'package:halaqaty_mobile/features/notifications/domain/notification_models.dart';
 import 'package:halaqaty_mobile/features/profile/application/account_closure_controller.dart';
 import 'package:halaqaty_mobile/features/profile/presentation/account_closure_screen.dart';
+import 'package:halaqaty_mobile/features/progress/application/next_assignment_providers.dart';
 import 'package:halaqaty_mobile/features/progress/presentation/progress_routes.dart';
 
 /// Opens the screen [notification] is about.
@@ -40,6 +41,9 @@ bool openNotificationDestination(
   final path = _recordPath(notification);
   if (path == null) return false;
   switch (notification.type) {
+    // The next assignment shows under the grade.
+    case 'grade_posted':
+      invalidate(myAssignmentsProvider);
     case 'ownership_transfer_requested':
       invalidate(myOwnershipTransfersProvider);
     case 'ownership_transfer_decided':

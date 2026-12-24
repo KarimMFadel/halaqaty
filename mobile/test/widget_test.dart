@@ -29,6 +29,7 @@ import 'package:halaqaty_mobile/features/circles/application/circle_discovery_co
 import 'package:halaqaty_mobile/features/circles/application/create_circle_controller.dart';
 import 'package:halaqaty_mobile/features/circles/data/circle_api_client.dart';
 import 'package:halaqaty_mobile/features/auth/presentation/auth_screens.dart';
+import 'package:halaqaty_mobile/features/auth/presentation/legal_text_screen.dart';
 import 'package:halaqaty_mobile/features/auth/presentation/terms_of_use_screen.dart';
 import 'package:halaqaty_mobile/features/circles/presentation/circle_discovery_screen.dart';
 import 'package:halaqaty_mobile/features/circles/presentation/circle_join_screen.dart';
@@ -170,13 +171,15 @@ class _TestAuthController extends StateNotifier<AuthState>
   String? lastPreferredLanguage;
 
   int acceptTermsCalls = 0;
-  bool acceptTermsFails = false;
+  TermsAcceptance acceptTermsResult = TermsAcceptance.accepted;
 
   @override
-  Future<bool> acceptTerms() async {
+  Future<TermsAcceptance> acceptTerms() async {
     acceptTermsCalls++;
     final user = state.user;
-    if (acceptTermsFails || user == null) return false;
+    if (acceptTermsResult != TermsAcceptance.accepted || user == null) {
+      return acceptTermsResult;
+    }
     state = state.copyWith(
       user: BackendUser(
         termsVersion: currentTermsVersion,
@@ -188,7 +191,7 @@ class _TestAuthController extends StateNotifier<AuthState>
         createdAt: user.createdAt,
       ),
     );
-    return true;
+    return TermsAcceptance.accepted;
   }
 
   @override
@@ -2576,7 +2579,9 @@ void main() {
       final screen = find.byType(TermsOfUseScreen);
       expect(screen, findsOneWidget);
       expect(Directionality.of(tester.element(screen)), TextDirection.rtl);
-      expect(find.text('شروط الاستخدام'), findsOneWidget);
+      expect(find.text('قبل أن تبدأ'), findsOneWidget);
+      expect(find.text('الشروط الكاملة'), findsOneWidget);
+      expect(find.text('سياسة الخصوصية'), findsOneWidget);
       expect(find.text('أوافق على الشروط'), findsOneWidget);
       expect(find.byKey(const Key('appNavigationBar')), findsNothing);
       expect(find.byType(BackButton), findsNothing);
@@ -2592,7 +2597,7 @@ void main() {
     testWidgets('the terms read in English too', (tester) async {
       await pumpWithoutTerms(tester, locale: const Locale('en'));
 
-      expect(find.text('Terms of use'), findsOneWidget);
+      expect(find.text('Before you start'), findsOneWidget);
       expect(find.text('I agree to the terms'), findsOneWidget);
       expect(find.textContaining('48 hours'), findsOneWidget);
     });
@@ -2600,7 +2605,7 @@ void main() {
     // Apple 1.2 asks the terms to say that abuse is not tolerated.
     for (final (locale, text) in [
       (const Locale('ar'), 'لا تسامح'),
-      (const Locale('en'), 'no tolerance'),
+      (const Locale('en'), 'no tolerance for it'),
     ]) {
       testWidgets('the terms say abuse is not tolerated ($locale)',
           (tester) async {
@@ -2623,6 +2628,8 @@ void main() {
     testWidgets('agreeing opens home', (tester) async {
       final auth = await pumpWithoutTerms(tester);
 
+      await tester.tap(find.byKey(const Key('termsDataConsent')));
+      await tester.pump();
       await tester.tap(find.byKey(const Key('termsAcceptButton')));
       await tester.pumpAndSettle();
 
@@ -2640,13 +2647,103 @@ void main() {
 
     testWidgets('a failed save keeps the terms and says so', (tester) async {
       final auth = await pumpWithoutTerms(tester);
-      auth.acceptTermsFails = true;
+      auth.acceptTermsResult = TermsAcceptance.failed;
 
+      await tester.tap(find.byKey(const Key('termsDataConsent')));
+      await tester.pump();
       await tester.tap(find.byKey(const Key('termsAcceptButton')));
       await tester.pumpAndSettle();
 
       expect(find.byType(TermsOfUseScreen), findsOneWidget);
       expect(find.text('تعذر حفظ موافقتك، حاول مرة أخرى'), findsOneWidget);
+    });
+
+    testWidgets('without the data tick nothing is sent, and it says why',
+        (tester) async {
+      final auth = await pumpWithoutTerms(tester);
+      const reason = 'ضع علامة على الموافقة أولًا لتتمكن من المتابعة.';
+      final consent = find.byKey(const Key('termsDataConsent'));
+      expect(tester.widget<CheckboxListTile>(consent).value, isFalse);
+
+      await tester.tap(find.byKey(const Key('termsAcceptButton')));
+      await tester.pumpAndSettle();
+      expect(auth.acceptTermsCalls, 0);
+      expect(find.text(reason), findsOneWidget);
+
+      await tester.tap(consent);
+      await tester.pumpAndSettle();
+      expect(find.text(reason), findsNothing);
+    });
+
+    testWidgets('an outdated app is told to update, not that a save failed',
+        (tester) async {
+      final auth = await pumpWithoutTerms(tester);
+      auth.acceptTermsResult = TermsAcceptance.outdatedApp;
+
+      await tester.tap(find.byKey(const Key('termsDataConsent')));
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('termsAcceptButton')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('حدّث التطبيق للمتابعة'), findsOneWidget);
+      expect(find.text('تعذر حفظ موافقتك، حاول مرة أخرى'), findsNothing);
+      expect(find.byKey(const Key('termsCloseAccount')), findsOneWidget);
+      expect(find.byKey(const Key('termsSignOutButton')), findsOneWidget);
+
+      // Losing the connection on a retry does not bring the old text back.
+      auth.acceptTermsResult = TermsAcceptance.failed;
+      await tester.tap(find.text('حاول مرة أخرى'));
+      await tester.pumpAndSettle();
+      expect(find.text('حدّث التطبيق للمتابعة'), findsOneWidget);
+      expect(find.text('تعذر حفظ موافقتك، حاول مرة أخرى'), findsNothing);
+      expect(find.textContaining('تعذر الاتصال'), findsOneWidget);
+
+      auth.acceptTermsResult = TermsAcceptance.accepted;
+      await tester.tap(find.text('حاول مرة أخرى'));
+      await tester.pumpAndSettle();
+      expect(find.byType(HomeScreen), findsOneWidget);
+    });
+
+    testWidgets('both texts open from the gate, and Back keeps the tick',
+        (tester) async {
+      await pumpWithoutTerms(tester);
+      final consent = find.byKey(const Key('termsDataConsent'));
+      await tester.tap(consent);
+      await tester.pump();
+
+      for (final (tile, heading) in [
+        ('legalTile-terms', '1. الموافقة على الشروط'),
+        ('legalTile-privacy', '1. من المسؤول عن بياناتك'),
+      ]) {
+        await tester.tap(find.byKey(Key(tile)));
+        await tester.pumpAndSettle();
+        expect(find.text(heading), findsOneWidget, reason: tile);
+        await tester.tap(find.byType(BackButton));
+        await tester.pumpAndSettle();
+      }
+
+      expect(tester.widget<CheckboxListTile>(consent).value, isTrue);
+    });
+
+    testWidgets('both texts open before sign-up', (tester) async {
+      final auth = _TestAuthController(
+          const AuthState(status: AuthStatus.unauthenticated));
+      await _pumpApp(tester, auth, platformLocale: const Locale('en'));
+      await tester.pumpAndSettle();
+      GoRouter.of(tester.element(find.byKey(const Key('openLogin'))))
+          .go('/register');
+      await tester.pumpAndSettle();
+
+      for (final name in ['terms', 'privacy']) {
+        final link = find.byKey(Key('registerLegal-$name'));
+        await tester.ensureVisible(link);
+        await tester.tap(link);
+        await tester.pumpAndSettle();
+        expect(find.byType(LegalTextScreen), findsOneWidget, reason: name);
+        await tester.tap(find.byType(BackButton));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('registerEmailNotice')), findsOneWidget);
+      }
     });
 
     testWidgets('the terms screen still signs out', (tester) async {

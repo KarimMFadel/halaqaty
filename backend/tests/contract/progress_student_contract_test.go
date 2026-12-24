@@ -99,9 +99,10 @@ func (s *progressReaderStub) SurahInsights(context.Context, progress.CircleScope
 
 // progressDeps are the handler's collaborators; nil means an allowing stub.
 type progressDeps struct {
-	reader   *progressReaderStub
-	access   *progressAccessStub
-	assessor *progressAssessorStub
+	reader      *progressReaderStub
+	access      *progressAccessStub
+	assessor    *progressAssessorStub
+	assignments *assignmentStoreStub
 }
 
 func serveProgress(reader *progressReaderStub, path string, authenticated bool) *httptest.ResponseRecorder {
@@ -118,9 +119,12 @@ func serveProgressRequest(deps progressDeps, req *http.Request, authenticated bo
 	if deps.assessor == nil {
 		deps.assessor = &progressAssessorStub{}
 	}
+	if deps.assignments == nil {
+		deps.assignments = &assignmentStoreStub{}
+	}
 	router := api.NewRouter(api.MiddlewareSet{
 		Auth:            middleware.NewAuthMiddleware(&alwaysOKVerifier{}, auth.NewSessionService(30*24*time.Hour), &stubSessionRepo{sessionID: testSessionID, userID: testLocalUserID}),
-		ProgressHandler: progress.NewHandler(deps.reader, deps.access, deps.assessor),
+		ProgressHandler: progress.NewHandler(deps.reader, deps.access, deps.assessor, deps.assignments),
 	})
 	if authenticated {
 		req.Header.Set(httpconst.HeaderAuthorization, bearerValid)

@@ -57,7 +57,7 @@ func newProgressAPI(t *testing.T) *progressAPI {
 	f := testsupport.NewProgressFixture(t)
 	router := api.NewRouter(api.MiddlewareSet{
 		Auth:            middleware.NewAuthMiddleware(tokenIsUser{}, auth.NewSessionService(time.Hour), tokenIsUser{}),
-		ProgressHandler: progress.NewHandler(progress.NewReader(f.Pool), progress.NewResolver(f.Pool), progress.NewAssessor(f.Pool)),
+		ProgressHandler: progress.NewHandler(progress.NewReader(f.Pool), progress.NewResolver(f.Pool), progress.NewAssessor(f.Pool), progress.NewAssignments(f.Pool)),
 		Logger:          slog.New(slog.DiscardHandler),
 	})
 	return &progressAPI{ProgressFixture: f, handler: router.Handler(), now: time.Now().UTC().Truncate(time.Second)}
@@ -69,7 +69,7 @@ func (a *progressAPI) request(method, callerID, path, body, key string) *httptes
 	req := httptest.NewRequest(method, "/api/v1"+path, strings.NewReader(body))
 	req.Header.Set(httpconst.HeaderAuthorization, "Bearer "+callerID)
 	req.Header.Set(httpconst.HeaderSessionID, callerID)
-	if method == http.MethodPost {
+	if method != http.MethodGet {
 		req.Header.Set(httpconst.HeaderContentType, httpconst.ContentTypeApplicationJSON)
 		req.Header.Set(httpconst.HeaderIdempotencyKey, key)
 	}

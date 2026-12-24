@@ -70,7 +70,7 @@ Cross-Cutting: Offline Behavior
 **Actor:** New user (teacher or student)  
 **Entry:** "Get Started" → "Create Account"
 
-1. Fills: full name, email, password (8+ chars, 1 uppercase, 1 digit), and date of birth (OQ-069; approved 2026-12-22; checked to the day, only the year is kept). In the app today, registration takes the display name, email, password and language; full name, country (chosen by name from a searchable list) and date of birth (day, month and year lists) are asked right after sign-up, before anything else, on the profile completion screen, whose first save completes sign-up (F-001 T150, ADR-040). The form also shows the phone's time zone, which is saved unless the person picks another (OQ-062). Before that form the person accepts short terms of use (no abuse, no inappropriate content; Arabic and English); accounts made before the terms are asked once (OQ-078, ADR-043). Approved 2026-12-24, not built: a summary with the full terms and privacy policy, and a separate tick for personal data (F-001 T171). Until it is saved the app opens nothing else (only closing the account and signing out stay available) and the server refuses creating, joining or accepting a place in any circle.
+1. Fills: full name, email, password (8+ chars, 1 uppercase, 1 digit), and date of birth (OQ-069; approved 2026-12-22; checked to the day, only the year is kept). In the app today, registration takes the display name, email, password and language; full name, country (chosen by name from a searchable list) and date of birth (day, month and year lists) are asked right after sign-up, before anything else, on the profile completion screen, whose first save completes sign-up (F-001 T150, ADR-040). The form also shows the phone's time zone, which is saved unless the person picks another (OQ-062). Before that form the person accepts short terms of use (no abuse, no inappropriate content; Arabic and English); accounts made before the terms are asked once (OQ-078, ADR-043). Since 2026-12-24: a summary with the full terms and privacy policy, and a separate tick for personal data (F-001 T171). Until it is saved the app opens nothing else (only closing the account and signing out stay available) and the server refuses creating, joining or accepting a place in any circle.
 2. Taps **"Create Account"**.
 3. **System:** Creates Firebase account → calls `POST /api/v1/auth/register` with the verified Firebase token and display name → creates the user without a role.
 4. Navigate to T-03 (Email Verification). In the app today, the next screen is the profile completion screen; saving it opens Home.
@@ -269,7 +269,7 @@ Cross-Cutting: Offline Behavior
    - **Grade:** Excellent / Good / Acceptable / Needs Review / Repeat (optional unless the round requires it). When the range covers several Surahs: the grader chooses one grade for everything recited, or grades by Juz, Hizb, or selected Surahs; the application works out each Surah's result (approved 2026-12-20, not built yet)
    - **Surah + Ayah range** (from Mushaf picker or manual entry)
    - **Notes** (optional, free text, max 500 chars)
-   - **Next assignment** (F-021, approved 2026-12-23, not built yet): new memorisation, near revision and far revision for this student, each optional. After a partial recitation, the rest is suggested
+   - **Next assignment** (F-021, approved 2026-12-23): new memorisation, near revision and far revision for this student, each optional. After a partial recitation, the rest is suggested. It is set on the student's progress page and starts from the next session; setting it here, right after the grade, is not built yet
 2. Tap **"Save grade"**.
 3. **System:**
    - Executes the canonical F-003 grade-and-complete operation defined during contract planning
@@ -447,7 +447,7 @@ Cross-Cutting: Offline Behavior
 2. Four views: attendance history, Quran Map, recitation log, and statistics, for all circles or one.
 3. Tap a session or Surah → see its recitations with their own grades and teacher notes.
 4. **Cannot** edit own progress (no self-logging — OQ-020).
-   The student also sees the next assignment for each circle (F-021, approved 2026-12-23, not built yet).
+   The student also sees the next assignment for each circle (F-021), here and under the grade opened from a notification.
 5. After leaving a circle, keeps read-only access to their own history from it.
 
 ### S-03 — Join a Live Session (Student)

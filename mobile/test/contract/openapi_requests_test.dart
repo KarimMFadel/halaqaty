@@ -19,6 +19,7 @@ import 'package:halaqaty_mobile/features/notifications/domain/notification_model
 import 'package:halaqaty_mobile/features/profile/data/profile_api_client.dart';
 import 'package:halaqaty_mobile/features/progress/application/progress_providers.dart';
 import 'package:halaqaty_mobile/features/progress/data/progress_api_client.dart';
+import 'package:halaqaty_mobile/features/progress/domain/next_assignment.dart';
 import 'package:halaqaty_mobile/features/progress/domain/progress_models.dart';
 import 'package:halaqaty_mobile/features/progress/domain/quran_divisions.dart';
 import 'package:halaqaty_mobile/features/scheduling/data/calendar_api_client.dart';
@@ -729,6 +730,26 @@ _Requests _progressRequests(RecordingDio dio) {
             _credentials, (circleId: _id, studentId: _otherId),
             surahId: 2, outcome: outcome, idempotencyKey: _key),
     () => progress.myRecitation(_credentials, _id),
+    () => progress.myAssignments(_credentials),
+    () => progress.circleAssignments(_credentials, _id),
+    () => progress.updateAssignment(_credentials, (
+          circleId: _id,
+          studentId: _otherId
+        ), {
+          AssignmentPart.newMemorization: (
+            surahId: 67,
+            fromAyah: 1,
+            toSurahId: 67,
+            toAyah: 15
+          ),
+          AssignmentPart.nearRevision: (
+            surahId: 78,
+            fromAyah: 30,
+            toSurahId: 79,
+            toAyah: 20
+          ),
+          AssignmentPart.farRevision: null,
+        }),
   ];
 }
 

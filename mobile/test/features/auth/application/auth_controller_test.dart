@@ -553,7 +553,7 @@ void main() {
       await harness.signIn();
       expect(harness.controller.state.needsTermsAcceptance, isTrue);
 
-      expect(await harness.controller.acceptTerms(), isTrue);
+      expect(await harness.controller.acceptTerms(), TermsAcceptance.accepted);
 
       expect(
           harness.log, contains('acceptTerms:session-1:$currentTermsVersion'));
@@ -566,15 +566,43 @@ void main() {
       addTearDown(harness.dispose);
       harness.api
         ..sessionTermsVersion = '2020-01-01'
-        ..acceptTermsError = _backendError(statusCode: 422);
+        ..acceptTermsError = _backendError(statusCode: 500);
       await harness.settle();
       await harness.signIn();
 
-      expect(await harness.controller.acceptTerms(), isFalse);
+      expect(await harness.controller.acceptTerms(), TermsAcceptance.failed);
 
       expect(harness.controller.state.user?.termsVersion, '2020-01-01');
       expect(harness.controller.state.needsTermsAcceptance, isTrue);
     });
+
+    for (final (code, result) in [
+      ('ERR_TERMS_VERSION_UNKNOWN', TermsAcceptance.outdatedApp),
+      ('ERR_VALIDATION_FAILED', TermsAcceptance.failed),
+    ]) {
+      test('422 $code answers $result', () async {
+        final harness = _Harness();
+        addTearDown(harness.dispose);
+        final request = RequestOptions(path: '/auth/me/terms');
+        harness.api
+          ..sessionTermsVersion = null
+          ..acceptTermsError = DioException(
+            requestOptions: request,
+            response: Response(
+              requestOptions: request,
+              statusCode: 422,
+              data: <String, dynamic>{
+                'error': <String, dynamic>{'code': code},
+              },
+            ),
+          );
+        await harness.settle();
+        await harness.signIn();
+
+        expect(await harness.controller.acceptTerms(), result);
+        expect(harness.controller.state.needsTermsAcceptance, isTrue);
+      });
+    }
 
     test('the server field is read, and an older version needs acceptance', () {
       BackendUser parse(Object? version) => BackendUser.fromJson({

@@ -149,6 +149,7 @@ func erasureSteps(keepName bool) []erasureStep {
 		{"warnings and closures", deleteAccountActionsQuery},
 		{"join requests", deleteJoinRequestsQuery},
 		{"join request decisions", forgetJoinRequestDecisionsQuery},
+		{"next assignments", deleteNextAssignmentsQuery},
 	}
 	if keepName {
 		steps = append(steps, erasureStep{"profile", eraseProfileKeepingNameQuery})

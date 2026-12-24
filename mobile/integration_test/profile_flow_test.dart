@@ -21,7 +21,7 @@ class _IntegrationAuthNotifier extends StateNotifier<AuthState>
   final bool newAccount;
 
   @override
-  Future<bool> acceptTerms() async => true;
+  Future<TermsAcceptance> acceptTerms() async => TermsAcceptance.accepted;
 
   @override
   void applySavedProfile({required String timezone, int? birthYear}) {

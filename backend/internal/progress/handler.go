@@ -14,6 +14,7 @@ import (
 	"github.com/KarimMFadel/halaqaty/backend/internal/auth"
 	phttp "github.com/KarimMFadel/halaqaty/backend/internal/platform/http"
 	"github.com/KarimMFadel/halaqaty/backend/internal/platform/httpconst"
+	"github.com/KarimMFadel/halaqaty/backend/internal/queue"
 	"github.com/google/uuid"
 )
 
@@ -51,17 +52,25 @@ type AssessmentRecorder interface {
 	Assess(ctx context.Context, command AssessmentCommand) (Assessment, error)
 }
 
+// AssignmentStore keeps what students prepare for next time. It checks access.
+type AssignmentStore interface {
+	ListMine(ctx context.Context, studentID string) (MyAssignmentList, error)
+	ListCircle(ctx context.Context, callerID, circleID string) (StudentAssignmentList, error)
+	Update(ctx context.Context, command AssignmentCommand) (StudentAssignment, error)
+}
+
 // Handler serves the student's own progress and the staff view of a circle. It
 // makes no access decision itself.
 type Handler struct {
-	reader   ScopedReader
-	access   AccessResolver
-	assessor AssessmentRecorder
+	reader      ScopedReader
+	access      AccessResolver
+	assessor    AssessmentRecorder
+	assignments AssignmentStore
 }
 
 // NewHandler constructs the progress HTTP handler.
-func NewHandler(reader ScopedReader, access AccessResolver, assessor AssessmentRecorder) *Handler {
-	return &Handler{reader: reader, access: access, assessor: assessor}
+func NewHandler(reader ScopedReader, access AccessResolver, assessor AssessmentRecorder, assignments AssignmentStore) *Handler {
+	return &Handler{reader: reader, access: access, assessor: assessor, assignments: assignments}
 }
 
 // GetMyProgress serves GET /api/v1/students/me/progress.
@@ -131,6 +140,13 @@ func (h *Handler) GetMyCirclesHistory(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// ListMyAssignments serves GET /api/v1/students/me/assignments.
+func (h *Handler) ListMyAssignments(w http.ResponseWriter, r *http.Request) {
+	serve(w, r, http.StatusOK, func(_ *params, studentID string) (MyAssignmentList, error) {
+		return h.assignments.ListMine(r.Context(), studentID)
+	})
+}
+
 // errInvalidParams tells serve to answer with the collected field errors.
 var errInvalidParams = errors.New("invalid progress parameters")
 
@@ -153,10 +169,9 @@ func serve[T any](w http.ResponseWriter, r *http.Request, status int, run func(p
 	case errors.Is(err, errDateRangeTooLong):
 		writeFieldError(w, httpconst.FieldFromDate, httpconst.ErrorMessageProgressDateRangeTooLong)
 	case errors.Is(err, ErrInvalidOutcome):
-		phttp.WriteJSON(w, http.StatusUnprocessableEntity, phttp.ErrorEnvelope{Error: phttp.ErrorBody{
-			Code: httpconst.ErrorCodeValidationFailed, Message: httpconst.ErrorMessageValidationFailed,
-			Fields: map[string]string{httpconst.FieldOutcome: httpconst.ErrorMessageProgressOutcomeInvalid},
-		}})
+		writeUnprocessable(w, httpconst.FieldOutcome, httpconst.ErrorMessageProgressOutcomeInvalid)
+	case errors.Is(err, ErrInvalidRange):
+		writeUnprocessable(w, httpconst.FieldRange, httpconst.ErrorMessageAssignedRangeInvalid)
 	case errors.Is(err, ErrConflict):
 		phttp.WriteError(w, httpconst.ErrorCodeConflict, httpconst.ErrorMessageProgressIdempotencyConflict, http.StatusConflict)
 	case errors.Is(err, ErrNotFound):
@@ -171,6 +186,12 @@ func serve[T any](w http.ResponseWriter, r *http.Request, status int, run func(p
 
 func writeFieldError(w http.ResponseWriter, field, message string) {
 	phttp.WriteValidationError(w, httpconst.ErrorMessageValidationFailed, map[string]string{field: message})
+}
+
+func writeUnprocessable(w http.ResponseWriter, field, message string) {
+	phttp.WriteJSON(w, http.StatusUnprocessableEntity, phttp.ErrorEnvelope{Error: phttp.ErrorBody{
+		Code: httpconst.ErrorCodeValidationFailed, Message: httpconst.ErrorMessageValidationFailed, Fields: map[string]string{field: message},
+	}})
 }
 
 // params parses request parameters and collects one message per bad field.
@@ -246,6 +267,18 @@ func (p *params) surahID(raw string) int {
 		p.errors[httpconst.FieldSurahID] = httpconst.ErrorMessageProgressSurahIDInvalid
 	}
 	return id
+}
+
+func (p *params) assignmentParts(parts map[queue.RoundType]*AssignedRange) map[queue.RoundType]*AssignedRange {
+	if len(parts) == 0 {
+		p.errors[httpconst.FieldBody] = httpconst.ErrorMessageAssignmentPartsInvalid
+	}
+	for part := range parts {
+		if !isAssignmentPart(part) {
+			p.errors[httpconst.FieldBody] = httpconst.ErrorMessageAssignmentPartsInvalid
+		}
+	}
+	return parts
 }
 
 func (p *params) boolean(field string) bool {

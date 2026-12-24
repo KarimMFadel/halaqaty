@@ -321,7 +321,7 @@ Read on 2026-12-23 for SP-013 (G-UD and G-DS were read again the same day):
 **Halaqaty today.**
 - **Types: Meets.** Listening uses `mediaPlayback`; `microphone` is added only while it is open, and only from the screen. **Review risk:** Google's form lists internet calls under `phoneCall`, and the only listed microphone use case is background audio access, with voice commands and recording as examples. Type the use case by hand. Starting the service on screen also fits the Android 17 audio limits (D-A17).
 - **Stopping: Meets.** The person closes the microphone on the session page, which the notification's button opens (Karim, 2026-12-24); leaving, removal, session end, lost audio and swiping the app away stop the service.
-- **Disclosure: Meets** since 2026-12-24 (F-001 T174). Before the first live microphone use, and before the system prompt, a screen says who hears the person, that it continues on lock or in another app, and that nothing is recorded, with a button to agree. Members who already gave the permission see it once too.
+- **Disclosure: Meets** since 2026-12-24 (F-001 T174). Before the first live microphone use, and before the system prompt, a screen says who hears the person, that it continues on lock or in another app, and that nothing is recorded, with a button to agree. Members who already gave the permission see it once too, and it comes back before the phone asks again after a refusal. Before an iPhone release, change the sentence about the locked phone: there the microphone closes.
 - **Notifications refused: Partly** (my reading). The microphone stays open on lock (Karim, 2026-12-23). Google does not need the notification, but the app itself then shows nothing. Items 1 and 3 below close this.
 - **Wake lock: Partly.** The name, the six-hour limit and the release are right. The lock is our own (`halaqaty:liveRoom`), so it is probably not exempt, and it is held for the whole session. Members with over 2 hours of sessions a day would count as excessive.
 - **Privacy policy:** none yet (SP-008).
@@ -344,7 +344,7 @@ Read on 2026-12-23 for SP-013 (G-UD and G-DS were read again the same day):
 
 **Can't verify.** Whether reviewers accept the typed use case; the required video hosting (G-FGS does not say; use a link that opens without sign-in); whether Android vitals exempts our lock while audio plays.
 
-**Input needed.** Karim: the disclosure wording. Flutter engineer: items 1, 3 and 4.
+**Input needed.** Flutter engineer: items 3 and 4.
 
 **Status.** Open. Karim decided the behaviour itself on 2026-12-23 (FR-017a), also when notifications are off. Nothing else in this entry's recommendation is decided.
 

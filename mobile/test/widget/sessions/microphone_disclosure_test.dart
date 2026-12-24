@@ -9,7 +9,9 @@ import 'package:halaqaty_mobile/core/audio/voice_gate.dart';
 import 'package:halaqaty_mobile/core/theme/halaqaty_theme.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 import 'package:halaqaty_mobile/features/circles/data/circle_api_client.dart';
+import 'package:halaqaty_mobile/features/sessions/application/media_session_provider.dart';
 import 'package:halaqaty_mobile/features/sessions/application/microphone_disclosure.dart';
+import 'package:halaqaty_mobile/features/sessions/application/microphone_permission.dart';
 import 'package:halaqaty_mobile/features/sessions/application/session_room_controller.dart';
 import 'package:halaqaty_mobile/features/sessions/data/realtime_session_client.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/session_room_screen.dart';
@@ -182,8 +184,62 @@ void main() {
     expect(find.byKey(_notice), findsOneWidget);
     expect(media.microphoneCommands, isEmpty);
 
+    tester.takeAnnouncements();
     await tap(tester, _agree);
     expect(media.microphoneCommands, [true]);
+    expect(tester.takeAnnouncements().map((a) => a.message),
+        ['ميكروفونك مفتوح، والجميع يسمعك']);
+  });
+
+  testWidgets('over another dialog it still says what came of it',
+      (tester) async {
+    await enter(tester);
+    unawaited(showDialog<void>(
+        context: navigator.currentContext!,
+        builder: (_) => const AlertDialog(content: Text('Another dialog'))));
+    await tester.pumpAndSettle();
+    service.press(LiveRoomCommand.open, sessionId: roomSessionId);
+    await tester.pumpAndSettle();
+    expect(find.byKey(_notice), findsOneWidget);
+
+    await tap(tester, _agree);
+    expect(find.text('Another dialog'), findsOneWidget);
+    expect(find.byKey(const Key('noticePressResult')), findsOneWidget);
+    expect(media.microphoneCommands, [true]);
+    await tester.pump(const Duration(seconds: 8));
+  });
+
+  testWidgets('after a refusal it comes again before the phone asks again',
+      (tester) async {
+    await enter(tester);
+    permission.access = MicrophoneAccess.denied;
+    await tap(tester, _microphone);
+    await tap(tester, _agree);
+    expect(permission.requests, 1);
+
+    await tap(tester, _microphone);
+    expect(find.byKey(_notice), findsOneWidget);
+    expect(permission.requests, 1);
+  });
+
+  test("the app's own room asks before the first use", () async {
+    final container = ProviderContainer(overrides: [
+      authControllerProvider.overrideWith((_) => StubAuthNotifier()),
+      mediaSessionProvider.overrideWithValue(media),
+      microphonePermissionProvider.overrideWithValue(permission),
+    ]);
+    addTearDown(container.dispose);
+    final provider = sessionRoomControllerProvider(roomSessionId);
+    container.listen(provider, (_, __) {});
+    final room = container.read(provider.notifier);
+    // ignore: invalid_use_of_protected_member, invalid_use_of_visible_for_testing_member
+    room.state = room.state
+        .copyWith(status: SessionRoomStatus.connected, isAudioLive: true);
+
+    await room.openMicrophone();
+
+    expect(container.read(provider).asksMicrophoneDisclosure, isTrue);
+    expect(permission.requests, 0);
   });
 
   testWidgets('it goes away when the session ends', (tester) async {

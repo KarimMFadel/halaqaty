@@ -459,6 +459,7 @@ class SessionRoomController extends StateNotifier<SessionRoomState> {
         isAudioLive: false,
         isMicrophoneOn: false,
         isMicrophonePending: false,
+        asksMicrophoneDisclosure: false,
         clearMicrophoneNotice: true,
         clearSpeakRequest: true);
     try {
@@ -654,6 +655,7 @@ class SessionRoomController extends StateNotifier<SessionRoomState> {
             notice = MicrophoneNotice.openFailed;
           }
         case MicrophoneAccess.denied:
+          unawaited(_microphoneDisclosure?.forget());
           notice = MicrophoneNotice.permissionDenied;
         case MicrophoneAccess.permanentlyDenied:
           notice = MicrophoneNotice.permissionPermanentlyDenied;
@@ -684,8 +686,10 @@ class SessionRoomController extends StateNotifier<SessionRoomState> {
     if (!state.asksMicrophoneDisclosure) return;
     state = state.copyWith(asksMicrophoneDisclosure: false);
     if (!agreed) return;
-    await _microphoneDisclosure?.agree();
-    if (mounted) await openMicrophone();
+    // Not awaited: the answer counts at once, and a wait here would leave a
+    // moment in which nothing says that the microphone is opening.
+    unawaited(_microphoneDisclosure?.agree());
+    await openMicrophone();
   }
 
   /// FR-019: opening needs the room connected; closing never does.

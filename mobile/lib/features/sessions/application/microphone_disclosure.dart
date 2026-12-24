@@ -35,6 +35,18 @@ class MicrophoneDisclosure {
       debugPrint('Microphone disclosure not kept: ${error.runtimeType}');
     }
   }
+
+  /// After the phone's request was refused, so that the explanation comes
+  /// right before the phone asks again.
+  Future<void> forget() async {
+    _agreed = false;
+    if (_userId == null) return;
+    try {
+      await _storage.delete(key: _key);
+    } catch (error) {
+      debugPrint('Microphone disclosure not forgotten: ${error.runtimeType}');
+    }
+  }
 }
 
 final microphoneDisclosureProvider = Provider<MicrophoneDisclosure>((ref) =>

@@ -82,6 +82,9 @@ class _SessionRoomPresenceState extends ConsumerState<SessionRoomPresence> {
   late final StreamSubscription<LiveRoomCommand> _presses;
   OverlayEntry? _pressResult;
 
+  /// A press on the notification waits for the microphone disclosure.
+  bool _pressAwaitsAnswer = false;
+
   @override
   void initState() {
     super.initState();
@@ -125,6 +128,7 @@ class _SessionRoomPresenceState extends ConsumerState<SessionRoomPresence> {
     }
     await widget.controller.openMicrophone(fromNotification: true);
     if (!mounted) return;
+    _pressAwaitsAnswer = room().asksMicrophoneDisclosure;
     final notice = room().microphoneNotice;
     if (room().isMicrophoneOn) {
       _announce(SessionUiLabels.everyoneHears);
@@ -150,7 +154,15 @@ class _SessionRoomPresenceState extends ConsumerState<SessionRoomPresence> {
     final agreed = await askToUseMicrophone(context, widget.sessionId);
     if (!mounted) return;
     if (agreed && _hidesMicrophone) _showPressResult();
+    final wasPressed = _pressAwaitsAnswer;
+    _pressAwaitsAnswer = false;
     await widget.controller.answerMicrophoneDisclosure(agreed: agreed);
+    if (!mounted || !wasPressed) return;
+    if (ref
+        .read(sessionRoomControllerProvider(widget.sessionId))
+        .isMicrophoneOn) {
+      _announce(SessionUiLabels.everyoneHears);
+    }
   }
 
   void _announce(String Function(bool rtl) words) {

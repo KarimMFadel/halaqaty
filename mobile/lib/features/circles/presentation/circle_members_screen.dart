@@ -125,8 +125,8 @@ class CircleMembersScreen extends ConsumerWidget {
                         children: [
                           Semantics(
                             label: rtl
-                                ? 'دور العضو ${member.displayName}: $roleLabel'
-                                : '${member.displayName} role: $roleLabel',
+                                ? 'دور العضو $name: $roleLabel'
+                                : '$name role: $roleLabel',
                             excludeSemantics: true,
                             child: Chip(
                               label: Text(

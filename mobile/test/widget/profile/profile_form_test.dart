@@ -346,11 +346,11 @@ void main() {
 
       expect(stub.updateCalled, isTrue);
       expect(
-        find.text('full_name is required for first profile completion'),
+        find.text('Enter your full name, 2 to 150 characters.'),
         findsOneWidget,
       );
       expect(
-        find.text('country must be a 2-letter ISO country code'),
+        find.text('Choose the country from the list.'),
         findsOneWidget,
       );
     });
@@ -416,7 +416,7 @@ void main() {
       await tester.tap(find.byKey(const Key('profileSaveButton')));
       await tester.pump();
 
-      expect(find.text('unknown IANA timezone'), findsOneWidget);
+      expect(find.text('Choose a time zone from the list.'), findsOneWidget);
     });
   });
 
@@ -552,7 +552,7 @@ void main() {
 
       await save(tester);
 
-      expect(find.text(message), findsOneWidget);
+      expect(find.text('Choose a valid date of birth.'), findsOneWidget);
     });
 
     for (final (direction, message) in [
@@ -674,19 +674,20 @@ void main() {
     testWidgets('load failure explains the error and offers retry',
         (tester) async {
       final stub = _StubProfileNotifier(
-        loadErrorMessage: 'We cannot reach the server right now',
+        loadErrorMessage: 'offline',
       );
       await tester.pumpWidget(_buildScreen(stub));
       await tester.pump();
 
       expect(
-        find.text('We cannot reach the server right now'),
+        find.text('Could not connect. Check your internet, then try again.'),
         findsOneWidget,
       );
       expect(find.text('Retry'), findsOneWidget);
       expect(
         find.ancestor(
-          of: find.text('We cannot reach the server right now'),
+          of: find
+              .text('Could not connect. Check your internet, then try again.'),
           matching: find.byWidgetPredicate((widget) =>
               widget is Semantics && widget.properties.liveRegion == true),
         ),
@@ -702,9 +703,9 @@ void main() {
 
     testWidgets('Arabic load error is a live region with retry',
         (tester) async {
-      const message = 'تعذر تحميل الملف الشخصي';
+      const message = 'حدث خطأ. حاول مرة أخرى.';
       await tester.pumpWidget(_buildLocalizedScreen(
-        _StubProfileNotifier(loadErrorMessage: message),
+        _StubProfileNotifier(loadErrorMessage: 'internal server error'),
       ));
       await tester.pump();
       expect(find.text('إعادة المحاولة'), findsOneWidget);
@@ -769,7 +770,7 @@ void main() {
     testWidgets('save failure keeps edits and explains the error in context',
         (tester) async {
       final stub = _StubProfileNotifier(
-        saveErrorMessage: 'Could not save. Check your connection and retry.',
+        saveErrorMessage: 'offline',
       );
       await tester.pumpWidget(_buildScreen(stub));
       await tester.pump();
@@ -782,12 +783,13 @@ void main() {
 
       expect(stub.updateCalled, isTrue);
       expect(
-        find.text('Could not save. Check your connection and retry.'),
+        find.text('Could not connect. Check your internet, then try again.'),
         findsOneWidget,
       );
       expect(
         find.ancestor(
-          of: find.text('Could not save. Check your connection and retry.'),
+          of: find
+              .text('Could not connect. Check your internet, then try again.'),
           matching: find.byWidgetPredicate((widget) =>
               widget is Semantics && widget.properties.liveRegion == true),
         ),

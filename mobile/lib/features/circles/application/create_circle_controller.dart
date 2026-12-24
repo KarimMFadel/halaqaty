@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:halaqaty_mobile/core/error_text.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 import 'package:halaqaty_mobile/features/circles/data/circle_api_client.dart';
 
@@ -61,7 +62,7 @@ class CreateCircleController extends StateNotifier<CreateCircleState> {
       if (token == null || token.isEmpty || sessionId == null) {
         state = state.copyWith(
           isSaving: false,
-          errorMessage: 'Session is missing. Please sign in again.',
+          errorMessage: sessionMissingErrorKey,
         );
         return false;
       }
@@ -73,7 +74,7 @@ class CreateCircleController extends StateNotifier<CreateCircleState> {
       state = state.copyWith(circle: circle, isSaving: false, clearError: true);
       return true;
     } on FirebaseAuthException catch (e) {
-      state = state.copyWith(isSaving: false, errorMessage: e.message);
+      state = state.copyWith(isSaving: false, errorMessage: e.code);
       return false;
     } on DioException catch (e) {
       final data = e.response?.data;
@@ -92,7 +93,7 @@ class CreateCircleController extends StateNotifier<CreateCircleState> {
       }
       state = state.copyWith(
         isSaving: false,
-        errorMessage: error is Map ? error['message'] as String? : e.message,
+        errorMessage: requestErrorKey(e),
         fieldErrors: mapped,
       );
       return false;
@@ -109,7 +110,7 @@ class CreateCircleController extends StateNotifier<CreateCircleState> {
       final token = await _loadFirebaseIdToken();
       if (token == null || token.isEmpty || sessionId == null) {
         state = state.copyWith(
-          errorMessage: 'Session is missing. Please sign in again.',
+          errorMessage: sessionMissingErrorKey,
         );
         return const [];
       }
@@ -119,11 +120,11 @@ class CreateCircleController extends StateNotifier<CreateCircleState> {
         query: query,
       );
     } on FirebaseAuthException catch (e) {
-      state = state.copyWith(errorMessage: e.message);
+      state = state.copyWith(errorMessage: e.code);
       return const [];
     } on DioException catch (e) {
       if (e.response?.statusCode == 401) await _logout();
-      state = state.copyWith(errorMessage: e.message);
+      state = state.copyWith(errorMessage: requestErrorKey(e));
       return const [];
     }
   }

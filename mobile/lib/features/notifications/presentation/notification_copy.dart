@@ -1,10 +1,10 @@
 /// Display-copy resolver for notification history rows.
 ///
-/// Decision (Karim, 2026-10-25, MVP register): notification copy is
-/// displayed Arabic-first on the client, keyed off the notification `type`
-/// plus `source_ref.type`; the server `title`/`body` are generic
-/// lock-screen-safe FALLBACKS only (also used for unknown or future types
-/// so the list stays honest instead of blank).
+/// The history and the foreground alert follow the app language, keyed off the
+/// notification `type` plus `source_ref.type`. The server `title`/`body` are
+/// stored in English and are a FALLBACK here, for unknown or future types, so
+/// the list stays honest instead of blank. The server words the pushes itself,
+/// in the profile language (`push_copy.go`; Karim, 2026-12-24).
 ///
 /// Today every event type in the contract enum maps to exactly one
 /// `source_ref.type` (per specs/008-notification-system contracts and the
@@ -34,32 +34,26 @@ const _arabicByType = {
     'ستبدأ الجلسة قريباً حسب جدول الحلقة.'
   ),
   'group_message': (
-    'رسالة جديدة في مجموعة',
+    'رسالة جديدة في الحلقة',
     'توجد رسالة جديدة في محادثة الحلقة.'
   ),
   'private_message': ('رسالة خاصة جديدة', 'توجد رسالة خاصة جديدة في محادثتك.'),
-  'grade_posted': ('نُشرت نتيجة التلاوة', 'أصبحت نتائج تلاوتك متاحة للاطلاع.'),
-  'circle_invitation': ('دعوة لحلقة', 'تصل إليك دعوة للانضمام إلى حلقة.'),
+  'grade_posted': ('نُشر تقييم تلاوتك', 'أصبح تقييم تلاوتك متاحاً للاطلاع.'),
+  'circle_invitation': ('دعوة إلى حلقة', 'وصلتك دعوة للانضمام إلى حلقة.'),
   'queue_next_soon': (
     'اقترب دورك في التلاوة',
     'أنت التالي في دور التلاوة؛ استعد.'
   ),
-  'queue_your_turn': (
-    'جاء دورك في التلاوة',
-    'اختيارك أنت للتلاوة في هذا الدور؛ كن مستعداً.'
-  ),
+  'queue_your_turn': ('جاء دورك في التلاوة', 'حان وقت تلاوتك الآن.'),
   'student_joined_circle': (
     'انضم عضو جديد إلى حلقتك',
     'انضم طالب إلى الحلقة التي تديرها.'
   ),
-  'circle_archived': (
-    'أُرشفت الحلقة',
-    'تم أرشفة إحدى حلقاتك وتوقفت عن النشاط.'
-  ),
+  'circle_archived': ('أُرشفت الحلقة', 'أُرشفت إحدى حلقاتك وتوقفت عن النشاط.'),
   'session_started': ('بدأت الجلسة', 'بدأت جلسة الحلقة الآن؛ يمكنك الانضمام.'),
   'session_ended': ('انتهت الجلسة', 'انتهت جلسة الحلقة.'),
   'excuse_requested': (
-    'تم إرسال عذر',
+    'طلب عذر جديد',
     'يوجد عذر في إحدى حلقاتك يحتاج إلى مراجعة.'
   ),
   'excuse_decided': (
@@ -80,11 +74,11 @@ const _arabicByType = {
   ),
   'circle_join_resolved': (
     'رد على طلب الانضمام',
-    'افتح التطبيق لمعرفة التفاصيل.'
+    'افتح الإشعار لمعرفة التفاصيل.'
   ),
   'circle_takeover_available': (
-    'حلقة تحتاج من يتولّاها',
-    'أُرشفت حلقة تعلّم أو تشرف فيها. بعد حذف حساب صاحبها يمكنك أن تتولّاها وتعيد فتحها.'
+    'حلقة تحتاج إلى من يتولّاها',
+    'أُرشفت حلقة تعلّم أو تشرف فيها. يمكنك أن تتولّاها وتعيد فتحها إذا حُذف حساب صاحبها.'
   ),
   'circle_reopened': (
     'فُتحت الحلقة من جديد',
@@ -117,7 +111,7 @@ const _englishByType = {
     'Your turn is coming',
     'You are next in the recitation queue; get ready.'
   ),
-  'queue_your_turn': ('Your turn!', 'You are the selected reciter this round.'),
+  'queue_your_turn': ('Your turn!', "It's your turn to recite."),
   'student_joined_circle': (
     'A member joined your circle',
     'A student joined the circle you manage.'
@@ -153,11 +147,11 @@ const _englishByType = {
   ),
   'circle_join_resolved': (
     'Answer to your join request',
-    'Open the app for details.'
+    'Open it for details.'
   ),
   'circle_takeover_available': (
     'A circle needs someone in charge',
-    "A circle you teach or supervise in was archived. Once its owner's account is removed, you can take it over and reopen it."
+    "A circle you teach or supervise in was archived. You can take it over and reopen it if its owner's account has been removed."
   ),
   'circle_reopened': (
     'Circle open again',
@@ -217,6 +211,24 @@ const notificationSettingGroups =
         'Student joined my circle'
       ),
       'circle_archived': ('أرشفة حلقة', 'Circle archived'),
+      'circle_join_requested': ('طلبات الانضمام', 'Join requests'),
+      'circle_join_resolved': (
+        'الرد على طلب انضمامي',
+        'Answer to my join request'
+      ),
+      'ownership_transfer_requested': (
+        'طلبات نقل ملكية حلقة إليّ',
+        'Requests to own a circle'
+      ),
+      'ownership_transfer_decided': (
+        'الرد على طلب نقل الملكية',
+        'Answer to my ownership request'
+      ),
+      'circle_takeover_available': (
+        'حلقة تحتاج إلى من يتولّاها',
+        'A circle needs someone in charge'
+      ),
+      'circle_reopened': ('إعادة فتح حلقة', 'Circle reopened'),
     },
   ),
   (

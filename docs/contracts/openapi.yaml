@@ -116,6 +116,8 @@ paths:
         A deactivated account is restored when the token's auth_time is later
         than the closure. An account waiting for erasure is never restored
         here: a sign-in made after the closure gets 403 with the date.
+        After a password reset, it revokes the account's sessions from before
+        the reset and removes their push tokens.
       tags: [Auth]
       summary: Create a current-device backend session
       security:
@@ -212,6 +214,10 @@ paths:
       description: |
         Registers a new device FCM token for push notifications. Uses upsert
         semantics — if the token already exists for this user, updates `last_seen_at`.
+        Requires a token that Firebase confirms was not revoked. Answers 401 and
+        stores nothing if it was revoked, for example by a password reset, if
+        Firebase cannot confirm it, or if the session ended while the request
+        was on its way.
         The raw token is accepted only in the authenticated request body and is
         never returned or logged.
       requestBody:
@@ -4291,10 +4297,10 @@ components:
           enum: [session_reminder, group_message, private_message, grade_posted, circle_invitation, queue_next_soon, queue_your_turn, student_joined_circle, circle_archived, session_started, session_ended, excuse_requested, excuse_decided, ownership_transfer_requested, ownership_transfer_decided, circle_join_requested, circle_join_resolved, circle_takeover_available, circle_reopened]
         title:
           type: string
-          description: Generic, lock-screen-safe display title.
+          description: Generic, lock-screen-safe English title of the stored notice. Pushes are sent in the recipient's profile language; clients show their own text for the type.
         body:
           type: string
-          description: Generic, lock-screen-safe display body; source private content is fetched only after authorization.
+          description: Generic, lock-screen-safe English body of the stored notice; source private content is fetched only after authorization.
         source_ref:
           $ref: '#/components/schemas/NotificationSourceRef'
         created_at:

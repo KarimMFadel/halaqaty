@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:halaqaty_mobile/core/error_text.dart';
 import 'package:halaqaty_mobile/features/circles/application/edit_circle_controller.dart';
 import 'package:halaqaty_mobile/features/circles/data/circle_api_client.dart';
 import 'package:halaqaty_mobile/features/circles/presentation/circle_ui_labels.dart';
@@ -62,7 +63,7 @@ class _EditCircleScreenState extends ConsumerState<EditCircleScreen> {
                   maxLength: 100,
                   decoration: InputDecoration(
                     labelText: rtl ? 'اسم الحلقة' : 'Circle name',
-                    errorText: fields['name'],
+                    errorText: fieldErrorText(fields, 'name', rtl: rtl),
                   ),
                   validator: (value) => (value?.trim().length ?? 0) < 2
                       ? (rtl
@@ -78,7 +79,7 @@ class _EditCircleScreenState extends ConsumerState<EditCircleScreen> {
                   maxLines: 3,
                   decoration: InputDecoration(
                     labelText: rtl ? 'الوصف' : 'Description',
-                    errorText: fields['description'],
+                    errorText: fieldErrorText(fields, 'description', rtl: rtl),
                   ),
                 ),
                 const SizedBox(height: 12),
@@ -91,7 +92,7 @@ class _EditCircleScreenState extends ConsumerState<EditCircleScreen> {
                     labelText: rtl
                         ? CircleDetailLabels.rulesAr
                         : CircleDetailLabels.rulesEn,
-                    errorText: fields['rules'],
+                    errorText: fieldErrorText(fields, 'rules', rtl: rtl),
                   ),
                 ),
                 const SizedBox(height: 12),
@@ -102,7 +103,7 @@ class _EditCircleScreenState extends ConsumerState<EditCircleScreen> {
                   decoration: InputDecoration(
                     labelText:
                         rtl ? 'السعة القصوى (2–30)' : 'Maximum capacity (2–30)',
-                    errorText: fields['max_capacity'],
+                    errorText: fieldErrorText(fields, 'max_capacity', rtl: rtl),
                   ),
                   validator: (value) => _capacityError(value, rtl),
                 ),
@@ -114,7 +115,8 @@ class _EditCircleScreenState extends ConsumerState<EditCircleScreen> {
                     labelText: rtl
                         ? CircleDetailLabels.audienceAr
                         : CircleDetailLabels.audienceEn,
-                    errorText: fields['gender_restriction'],
+                    errorText:
+                        fieldErrorText(fields, 'gender_restriction', rtl: rtl),
                   ),
                   items: [
                     for (final value in const [
@@ -139,7 +141,7 @@ class _EditCircleScreenState extends ConsumerState<EditCircleScreen> {
                     labelText: rtl
                         ? CircleDetailLabels.languageAr
                         : CircleDetailLabels.languageEn,
-                    errorText: fields['language'],
+                    errorText: fieldErrorText(fields, 'language', rtl: rtl),
                   ),
                   items: [
                     for (final value in {'ar', 'en', _language})

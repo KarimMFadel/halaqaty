@@ -647,27 +647,30 @@ class RoomPeopleView extends ConsumerWidget {
           if (participant
               case SessionParticipant(
                 userId: final userId?,
-                displayName: final name?
+                displayName: final storedName?
               ))
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: _PersonRow(
-                participant: participant,
-                userId: userId,
-                name: name,
-                isSelf: userId == state.currentUserId,
-                isModerator: state.isModerator,
-                enabled: state.status == SessionRoomStatus.connected,
-                wasAsked: state.askedToSpeakUserIds.contains(userId),
-                onMute: () => controller.muteParticipant(userId),
-                onAskToSpeak: () => controller.askToSpeak(userId),
-                onRemove: () => _confirmRemove(
-                    context, name, () => controller.removeParticipant(userId)),
-                onSafety: (action) => unawaited(runChatSafetyAction(
-                    context, ref, action,
-                    personId: userId, personName: name)),
+            if (localizedPersonName(storedName,
+                    rtl: Directionality.of(context) == TextDirection.rtl)
+                case final name)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: _PersonRow(
+                  participant: participant,
+                  userId: userId,
+                  name: name,
+                  isSelf: userId == state.currentUserId,
+                  isModerator: state.isModerator,
+                  enabled: state.status == SessionRoomStatus.connected,
+                  wasAsked: state.askedToSpeakUserIds.contains(userId),
+                  onMute: () => controller.muteParticipant(userId),
+                  onAskToSpeak: () => controller.askToSpeak(userId),
+                  onRemove: () => _confirmRemove(context, name,
+                      () => controller.removeParticipant(userId)),
+                  onSafety: (action) => unawaited(runChatSafetyAction(
+                      context, ref, action,
+                      personId: userId, personName: name)),
+                ),
               ),
-            ),
       ],
     );
     return Column(

@@ -1182,7 +1182,7 @@ The cleanup worker selects on `erased_at`, so a backend older than this migratio
 | token | TEXT | NOT NULL | FCM registration token; write-only and redacted from logs |
 | platform | VARCHAR(16) | CHECK IN ('android','ios','web') NOT NULL | Push target platform |
 | device_label | VARCHAR(100) | | Optional non-sensitive label |
-| created_at | TIMESTAMPTZ | DEFAULT NOW() | |
+| created_at | TIMESTAMPTZ | DEFAULT NOW() | The `created_at` of the session that first registered the token |
 | last_seen_at | TIMESTAMPTZ | DEFAULT NOW() | Refreshed on registration/token refresh |
 | UNIQUE | (user_id, token) | | Idempotent registration |
 
@@ -1197,7 +1197,7 @@ Invalid/unregistered tokens are removed through the authenticated device-token o
 | last_activity_at | TIMESTAMPTZ | NOT NULL | Updated by authenticated requests; used for the 30-day inactivity rule |
 | expires_at | TIMESTAMPTZ | NOT NULL | Absolute backend-session expiry |
 | revoked_at | TIMESTAMPTZ | NULL | Set on current-device logout or account revocation |
-| created_at | TIMESTAMPTZ | NOT NULL DEFAULT NOW() | |
+| created_at | TIMESTAMPTZ | NOT NULL DEFAULT NOW() | When the person signed in: the Firebase token's `auth_time`, or the database time if it is missing. Compared with Firebase's `tokensValidAfter` after a password reset |
 
 > Firebase refresh tokens are never stored in this table. Firebase owns their rotation and reuse detection.
 
@@ -1534,7 +1534,7 @@ The down migration refuses to run while excuse requests, or notifications and pr
 > **Usage:** One row per Surah segment of each of the 240 Medina Mushaf Rub', so a Rub' that crosses Surahs has several rows (ADR-029). Never modified by the application. The boundaries come from Tanzil's Quran Metadata 1.0 (CC BY 3.0) with one correction: Rub' 106 starts at 15:49, as in the Medina Mushaf, not 15:50. `backend/scripts/quran_divisions` generates the migration from that file. Enables teacher grading UI to offer a Rub'/Hizb/Juz picker and powers Surah coverage segment bars for long Surahs (e.g., Al-Baqarah spans 3 Juz and 6 Hizb).
 
 #### `notifications` (F-008 / ADR-027; schema in migration 000021)
-One row is the recipient-scoped history item and durable push intent for one approved source event. It has a UUID, recipient FK, allowlisted event type, stable source-event ID and typed source reference, generic lock-screen-safe display projection, created/read timestamps, preference-override marker, and bounded dispatch state. Unique `(user_id, type, source_event_id)` prevents duplicate history on replay. Source content is loaded only after normal source authorization; FCM acceptance is not delivery/read proof. A rolling 30-day history view is enforced independently from pending required dispatch retention.
+One row is the recipient-scoped history item and durable push intent for one approved source event. It has a UUID, recipient FK, allowlisted event type, stable source-event ID and typed source reference, generic lock-screen-safe display projection (stored in English; a push is sent in the recipient's profile language), created/read timestamps, preference-override marker, and bounded dispatch state. Unique `(user_id, type, source_event_id)` prevents duplicate history on replay. Source content is loaded only after normal source authorization; FCM acceptance is not delivery/read proof. A rolling 30-day history view is enforced independently from pending required dispatch retention.
 
 #### `notification_device_attempts` (F-008 / ADR-027; schema in migration 000021)
 Per-device dispatch status references a notification and device-token row, not a copied raw token. It records bounded attempt count, next attempt, provider acceptance/suppression/exhaustion state, and a safe error class for partial multi-device outcomes. No provider payload or token is logged.
@@ -1631,7 +1631,7 @@ token remains valid.
 | POST | `/auth/register` | ✅ | Create user profile after Firebase registration |
 | POST | `/auth/sessions` | ✅ | Create backend session after Firebase sign-in |
 | POST | `/auth/logout` | ✅ | Revoke the current backend device session |
-| POST | `/auth/fcm-token` | ✅ | Register or update a device FCM token (upsert by user_id + token) |
+| POST | `/auth/fcm-token` | ✅ | Register or update a device FCM token (upsert by user_id + token). Checks with Firebase that the sign-in was not revoked |
 | GET | `/auth/me` | ✅ | Get current user profile |
 | PUT | `/auth/me` | ✅ | Update profile (name, avatar, language) |
 | DELETE | `/auth/me` | ✅ | Close my account and set its erasure date 30 days ahead; 202 with the date. Owners and staff get 409 until T140 enables their closure (ADR-035) |
@@ -1809,7 +1809,7 @@ receive warnings for their own calendar only. Current membership gates all reads
 - **Identity:** Firebase Auth issues JWTs; our Go backend validates them on every request
 - **Authorization:** Role-based per circle. After JWT validation, Go backend checks `circle_members` table for user's role in the requested circle
 - **Firebase token lifecycle:** Firebase ID tokens expire after 1 hour; the Flutter Firebase SDK refreshes them silently. Firebase owns refresh-token rotation and reuse detection.
-- **Backend session lifecycle:** The backend creates one opaque session per device after a verified Firebase sign-in. Every protected request includes its session ID; session activity extends the 30-day inactivity window. Current-device logout revokes only that session. A future logout-all-devices operation must revoke every session for the authenticated user. Backend sessions do not mint access or refresh tokens.
+- **Backend session lifecycle:** The backend creates one opaque session per device after a verified Firebase sign-in. Every protected request includes its session ID; session activity extends the 30-day inactivity window. Current-device logout revokes only that session. A sign-in after a password reset revokes the sessions created before it and stops their push tokens (F-001 FR-063). A future logout-all-devices operation must revoke every session for the authenticated user. Backend sessions do not mint access or refresh tokens.
 - **Media credentials:** Generated exclusively by the Go backend through the LiveKit MVP adapter; never by the Flutter client, persisted client-side, logged, or broadcast. Authorized students receive non-admin audio-publish scope; video remains disabled. F-003 does not alter that scope.
 - **Circle role lifecycle:** Roles are stored only in `circle_members`. The creator starts as teacher. Another person becomes a teacher only after accepting a named invitation. Additional teachers and supervisors are optional, and there is no distinct backup-teacher role. The owner (`teacher_id`) cannot be demoted or removed (409 `ERR_CIRCLE_OWNER_PROTECTED`), and accepting a teacher invitation never changes it; ownership moves only by an accepted `circle_ownership_transfers` request (OQ-006). Managers may change another member between student and supervisor but cannot change their own role. Any member may leave (`POST /circles/{id}/leave`, OQ-067), and the leaver's history stays. The owner (`teacher_id`) is refused until the circle is transferred to someone who accepts or archived (OQ-006); leaving never transfers ownership. See ADR-010.
 

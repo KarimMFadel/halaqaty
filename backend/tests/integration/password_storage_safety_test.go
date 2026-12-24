@@ -46,14 +46,10 @@ func (s *passwordSafetyStore) GetUserProfileByUserID(_ context.Context, _ string
 	return auth.UserProfile{}, nil
 }
 
-func (s *passwordSafetyStore) CreateSession(_ context.Context, session auth.Session) error {
-	s.sessions = append(s.sessions, session)
-	return nil
-}
-
-func (s *passwordSafetyStore) StartSession(ctx context.Context, in auth.SignIn) (string, bool, error) {
+func (s *passwordSafetyStore) StartSession(_ context.Context, in auth.SignIn) (string, bool, error) {
 	in.Session.UserID = "safety-user"
-	return "safety-user", false, s.CreateSession(ctx, in.Session)
+	s.sessions = append(s.sessions, in.Session)
+	return "safety-user", false, nil
 }
 
 func (s *passwordSafetyStore) ClosedAccountAnswer(context.Context, string, time.Time) error {

@@ -45,10 +45,10 @@ Rules:
 | T153 | Web deletion page | Deferred: `web/account-deletion/README.md`, before store submission | none | Picked up with T154 before store submission |
 | T154 | Email after erasure | Deferred with T153; needs an ADR | none | Same as T153 |
 | T155 | Privacy policy | Blocked: Karim's legal review and the app email | none (draft notes on main) | Karim gives the contact and reviews |
-| T163 | Try the password reset on a phone, also with an account waiting for deletion | In progress: phone try and a real email | Password reset session | The Firebase settings checked, then the try recorded |
-| T165 | One sign-in error in Arabic and English instead of Firebase's message | Unowned | none | A small mobile PR |
+| T163 | Try the password reset on a phone, also with an account waiting for deletion | In progress: the reset, real email and new sign-in worked on a Galaxy J7 on 2026-12-24 | Password reset session | The restore screen tried on a phone after a reset, and the language and spam placement of the email checked |
+| T165 | One sign-in error in Arabic and English instead of Firebase's message | Unowned: PR 105 did most of it | none | The same message for a disabled account, and the missing sign-in tests (see `tasks.md`) |
 
-Merged: PR 47 ticked T080; PR 45 ticked T143; PR 51 (`cc92a3e`) ticked T147, T150–T152 and T156–T160; PR 74 (`2ffa3b7`) ticked T148 and T149; PR 73 (`5eea411`) ticked T089.
+Merged: PR 47 ticked T080; PR 45 ticked T143; PR 51 (`cc92a3e`) ticked T147, T150–T152 and T156–T160; PR 74 (`2ffa3b7`) ticked T148 and T149; PR 73 (`5eea411`) ticked T089; PR 102 (`a33885e`) merged T166 and T168, and T167 was ticked after Karim accepted the independent review for that pull request. T167's follow-ups in `tasks.md` stay open.
 
 ## F-002 Circle management
 
@@ -105,7 +105,7 @@ T001 to T021, T033, T034 and T036 are built on branch `021-next-assignment` (fir
 | Item | State | Owner | What closes it |
 |---|---|---|---|
 | Flaky integration test `TestCorrectAttendance_SharesTheCircleLock` (`backend/internal/attendance/attendance_repository_integration_test.go:418`): failed PR 47's CI and once locally; passed on re-run | Done | PR 60 (`6f43d55`) | Merged; tests only, nothing to tick |
-| Signing out other devices after a password reset: an open live connection, push notifications and an audio room already joined can outlast the reset. The proposed backend change is in the F-001 spec, under FR-062 | Waiting | none | Karim's decision, then a separate backend PR |
+| Signing out other devices after a password reset | Done | F-001 T166 | Approved by Karim on 2026-12-24 and built; reviewed in T167. A person already in an audio room can still stay until its 4-hour limit |
 
 ## Release gaps
 

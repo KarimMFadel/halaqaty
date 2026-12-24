@@ -200,22 +200,16 @@ func (s *flowStore) GetUserProfileByUserID(_ context.Context, userID string) (au
 	return profile, nil
 }
 
-func (s *flowStore) CreateSession(_ context.Context, session auth.Session) error {
+func (s *flowStore) StartSession(_ context.Context, in auth.SignIn) (string, bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.sessions[session.ID] = session
-	return nil
-}
-
-func (s *flowStore) StartSession(ctx context.Context, in auth.SignIn) (string, bool, error) {
-	s.mu.Lock()
 	userID, ok := s.userIDByUID[in.FirebaseUID]
-	s.mu.Unlock()
 	if !ok {
 		return "", false, auth.ErrAccountDeleted
 	}
 	in.Session.UserID = userID
-	return userID, false, s.CreateSession(ctx, in.Session)
+	s.sessions[in.Session.ID] = in.Session
+	return userID, false, nil
 }
 
 func (s *flowStore) ClosedAccountAnswer(context.Context, string, time.Time) error {

@@ -61,6 +61,17 @@ void main() {
     expect(find.text('حاضر'), findsOneWidget);
   });
 
+  testWidgets('a person without a name is not called Member in Arabic',
+      (tester) async {
+    final controller = _controller(canCorrect: true, records: [
+      {..._recordJson, 'display_name': 'Member'},
+    ]);
+    await tester.pumpWidget(_app(controller, canCorrect: true, rtl: true));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('تصحيح حضور عضو'), findsOneWidget);
+    expect(find.textContaining('Member'), findsNothing);
+  });
+
   testWidgets('shows when the session was', (tester) async {
     await tester
         .pumpWidget(_app(_controller(canCorrect: false), canCorrect: false));

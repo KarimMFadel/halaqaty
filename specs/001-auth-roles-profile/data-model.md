@@ -10,7 +10,7 @@ Profile payload validation keeps `display_name` within 2..100 characters for bot
 
 ## UserSession
 
-`user_sessions` holds an opaque, server-generated UUID `id` exposed as `X-Halaqaty-Session-ID`; `user_id` is a required foreign key. It also stores nullable `device_name`, `last_activity_at`, non-null `expires_at`, nullable `revoked_at`, and creation metadata/timestamps. A session is valid only when it belongs to the bearer-derived user, is not revoked, and has not exceeded its inactivity/expiry policy.
+`user_sessions` holds an opaque, server-generated UUID `id` exposed as `X-Halaqaty-Session-ID`; `user_id` is a required foreign key. It also stores nullable `device_name`, `last_activity_at`, non-null `expires_at`, nullable `revoked_at`, and creation metadata/timestamps. `created_at` is when the person entered their credentials for this session (the token's `auth_time`), or the database time if the token does not carry it (FR-063). A session is valid only when it belongs to the bearer-derived user, is not revoked, and has not exceeded its inactivity/expiry policy.
 
 Migration plan: retain existing deployed session values; introduce/standardize the UUID session identifier and required expiry through a new sequential migration, with a compatibility backfill before enforcing `NOT NULL`/foreign-key constraints.
 

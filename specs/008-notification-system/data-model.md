@@ -19,7 +19,7 @@ One row represents one approved event for one recipient, regardless of the numbe
 - `preference_override`: true only for the required manager-deletion notice, which bypasses ordinary circle-archive preference.
 - Unique `(user_id, type, source_event_id)` constraint prevents duplicate history/intents on replay.
 
-Message text and grades are not duplicated. The stored display projection uses generic lock-screen-safe text and typed navigation metadata. Authorized details load from their source after opening.
+Message text and grades are not duplicated. The stored display projection uses generic lock-screen-safe English text and typed navigation metadata; the push text is chosen in the recipient's profile language when it is sent, and is not stored. Authorized details load from their source after opening.
 
 Active projection types follow the notification matrix: `session_reminder`, `group_message`, `private_message`, `grade_posted`, `circle_invitation`, `queue_next_soon`, `queue_your_turn`, `student_joined_circle`, `circle_archived`, `session_started`, and `session_ended`. `student_joined_circle` is active. `student_joined_session` was removed on 2026-12-22 (FR-013); migration 000032 deletes its stored settings and drops it from the type allowlists. `circle_invitation` is projected only from F-002's authorized named-invitation send and its recipient-scoped transactional notification projection.
 

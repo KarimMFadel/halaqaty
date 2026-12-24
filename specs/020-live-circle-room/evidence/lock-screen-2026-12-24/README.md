@@ -54,3 +54,19 @@ The Android reviewer also read the fix above: no must-fix, still 93%.
 | `gitleaks` on the staged changes | No leaks |
 | `flutter test integration_test/`, visual suites | Not run here; CI runs the first. No finder in them reads the changed texts |
 | Go and OpenAPI gates | Not run: no server or contract change |
+
+## Samsung phone
+
+Galaxy J7 (Android 9, pattern and fingerprint), 2026-12-24, with the code on `main` after the merge.
+A separate trial app ran the real session page and notification over fake audio, so nobody was heard.
+
+| Step | Result |
+|---|---|
+| Lock screen set to "Icons only" | Only our icon shows. One touch on it shows the words and, expanded, the button |
+| Lock screen set to full notifications | The words show at once: [picture](samsung-open-microphone.png) |
+| The teacher asks for speech while locked | The words change: [picture](samsung-asked-to-speak.png) |
+| Press "open" while locked | The phone asks for the unlock. The microphone stays closed until it, then opens on the session page |
+| Press "close" while locked, app behind Home | Pressed and unlocked by hand. The microphone closed 0.06 s after the lock went away, on the session page |
+
+Not tried on this phone: a cancelled unlock, a real voice heard by somebody else, calls, ten minutes
+locked, and TalkBack. T067 stays open for them.

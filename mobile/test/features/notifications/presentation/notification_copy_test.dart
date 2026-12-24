@@ -26,6 +26,8 @@ void main() {
       'circle_join_resolved',
       'circle_takeover_available',
       'circle_reopened',
+      'report_received',
+      'account_warning',
     ]) {
       final copy = resolveNotificationCopy(
         type: type,

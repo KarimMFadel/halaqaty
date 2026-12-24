@@ -141,6 +141,21 @@ func (f *closureFixture) text(t *testing.T, sql string, args ...any) string {
 	return value
 }
 
+// Cancelling a deletion never undoes a closure by app staff (F-022).
+func TestReapplyErasedList_LeavesStaffClosuresClosed(t *testing.T) {
+	f := newRestoreFixture(t)
+	closed := f.User("Closed by staff")
+	f.Exec(`UPDATE users SET deleted_at = NOW(), closed_by_staff_at = NOW(), erase_after = NOW() + INTERVAL '3 days' WHERE id = $1::uuid`, closed)
+	if _, err := f.repo.ReapplyErasedList(context.Background(), auth.ErasedLists{
+		Entries: []auth.ErasedListEntry{{UserID: f.teacher, EraseAfter: f.waitingFor}}, Cancelled: []string{closed},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.text(t, `SELECT (deleted_at = closed_by_staff_at AND erase_after IS NULL)::text FROM users WHERE id = $1::uuid`, closed); got != "true" {
+		t.Fatalf("closed by staff and without a date = %s", got)
+	}
+}
+
 // A person who cancelled their deletion after the dump gets their account back,
 // as the cancel did; nobody erased is reopened (Karim, 2026-12-23).
 func TestReapplyErasedList_ReopensWhoCancelledAfterTheDump(t *testing.T) {

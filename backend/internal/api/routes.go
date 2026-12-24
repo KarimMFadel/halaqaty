@@ -9,6 +9,7 @@ const (
 	routeAuthRegister       = "POST /api/v1/auth/register"
 	routeAuthSessions       = "POST /api/v1/auth/sessions"
 	routeAuthReactivation   = "POST /api/v1/auth/reactivation"
+	routeAuthClosedDeletion = "POST /api/v1/auth/closed-account/deletion"
 	routeAuthLogout         = "POST /api/v1/auth/logout"
 	routeAuthMeGet          = "GET /api/v1/auth/me"
 	routeAuthMePut          = "PUT /api/v1/auth/me"
@@ -157,6 +158,16 @@ const (
 	routeUserBlocksGet    = "GET /api/v1/users/me/blocks"
 	routeUserBlockPut     = "PUT /api/v1/users/me/blocks/{userId}"
 	routeUserBlockDelete  = "DELETE /api/v1/users/me/blocks/{userId}"
+)
+
+// F-022 report review, warnings, and closures.
+const (
+	routeStaffReportsGet      = "GET /api/v1/staff/reports"
+	routeStaffReportGet       = "GET /api/v1/staff/reports/{reportId}"
+	routeStaffReportDecide    = "POST /api/v1/staff/reports/{reportId}/decision"
+	routeStaffActionReverse   = "POST /api/v1/staff/account-actions/{actionId}/reversal"
+	routeMyWarningsGet        = "GET /api/v1/users/me/warnings"
+	routeMyWarningAcknowledge = "POST /api/v1/users/me/warnings/{warningId}/acknowledgement"
 )
 
 // F-006 schedule/calendar/attendance route patterns. Handler wiring arrives

@@ -192,6 +192,9 @@ class _IntegrationAuthNotifier extends StateNotifier<AuthState>
   @override
   Future<void> leaveAccountReturn() async {}
 
+  @override
+  Future<void> requestClosedAccountDeletion() async {}
+
   _IntegrationAuthNotifier({required String userId})
       : super(AuthState(
           status: AuthStatus.authenticated,

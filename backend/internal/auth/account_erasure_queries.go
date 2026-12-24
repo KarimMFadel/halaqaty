@@ -110,7 +110,7 @@ DELETE FROM next_assignments WHERE student_id = $1::uuid
 // identity as gone.
 const markAccountErasedQuery = `
 UPDATE users
-SET email = NULL, terms_version = NULL, terms_accepted_at = NULL, erased_at = NOW(), updated_at = NOW()
+SET email = NULL, terms_version = NULL, terms_accepted_at = NULL, is_staff = FALSE, erased_at = NOW(), updated_at = NOW()
 WHERE id = $1::uuid
 `
 
@@ -154,10 +154,11 @@ ORDER BY cm.circle_id, cm.user_id
 `
 
 // reopenCancelledDeletionsQuery does what cancelling a deletion did for people
-// who cancelled after the dump: the restore brought their request back.
+// who cancelled after the dump: the restore brought their request back. An
+// account that app staff closed stays closed until they reverse it.
 const reopenCancelledDeletionsQuery = `
 UPDATE users
-SET deleted_at = NULL, erase_after = NULL, keep_name = FALSE, updated_at = NOW()
+SET deleted_at = closed_by_staff_at, erase_after = NULL, keep_name = FALSE, updated_at = NOW()
 WHERE id = ANY($1::uuid[]) AND erased_at IS NULL AND erase_after IS NOT NULL
 `
 

@@ -11,6 +11,8 @@ import 'package:halaqaty_mobile/features/chat/data/chat_api_client.dart';
 import 'package:halaqaty_mobile/features/chat/data/chat_media_api.dart';
 import 'package:halaqaty_mobile/features/chat/data/chat_realtime_client.dart';
 import 'package:halaqaty_mobile/features/circles/data/circle_api_client.dart';
+import 'package:halaqaty_mobile/features/moderation/data/moderation_api_client.dart';
+import 'package:halaqaty_mobile/features/moderation/domain/moderation_models.dart';
 import 'package:halaqaty_mobile/features/notifications/data/notification_realtime_client.dart';
 import 'package:halaqaty_mobile/features/notifications/data/notification_repository.dart';
 import 'package:halaqaty_mobile/features/notifications/domain/notification_models.dart';
@@ -64,6 +66,7 @@ const _areas = <String, _Requests Function(RecordingDio)>{
   'attendance and excuse': _attendanceRequests,
   'progress': _progressRequests,
   'notification': _notificationRequests,
+  'report review and warning': _moderationRequests,
 };
 
 void main() {
@@ -116,6 +119,7 @@ _Requests _accountRequests(RecordingDio dio) {
         firebaseIdToken: _token,
         request: const CreateSessionRequest(deviceName: 'Phone')),
     () => auth.reactivate(firebaseIdToken: _token),
+    () => auth.deleteClosedAccount(firebaseIdToken: _token),
     () => auth.logout(firebaseIdToken: _token, sessionId: _session),
     () => auth.registerFcmToken(
         firebaseIdToken: _token,
@@ -149,6 +153,30 @@ _Requests _accountRequests(RecordingDio dio) {
           keepName: true,
           archiveCircleIds: [_id]),
     () => profile.closureStatus(firebaseIdToken: _token, sessionId: _session),
+  ];
+}
+
+_Requests _moderationRequests(RecordingDio dio) {
+  final api = ModerationApiClient(dio);
+  return [
+    for (final status in ReportListStatus.values)
+      () => api.reports(_credentials, status: status, cursor: 'next'),
+    () => api.report(_credentials, _id),
+    () => api.dismiss(_credentials, _id),
+    () => api.removeMessage(_credentials, _id),
+    for (final decision in BreachDecision.values)
+      for (final reason in ModerationReason.values)
+        () => api.confirmBreach(
+            _credentials,
+            _id,
+            ConfirmedBreach(
+                decision: decision,
+                reason: reason,
+                explanation: 'Explanation',
+                removesMessage: true)),
+    () => api.reverse(_credentials, _id, note: 'Note'),
+    () => api.myWarnings(_credentials),
+    () => api.acknowledgeWarning(_credentials, _id),
   ];
 }
 

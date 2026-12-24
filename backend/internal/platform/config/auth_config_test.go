@@ -2,6 +2,7 @@ package config
 
 import (
 	"encoding/base64"
+	"strings"
 	"testing"
 	"time"
 )
@@ -343,5 +344,18 @@ func TestLoadSessionRoomKey_PublicWrapperUsesOSEnv(t *testing.T) {
 	}
 	if string(got) != string(key) {
 		t.Fatalf("key mismatch")
+	}
+}
+
+func TestLoadAuthConfig_ClosedEmailKey(t *testing.T) {
+	for key, valid := range map[string]bool{"": true, strings.Repeat("k", 32): true, strings.Repeat("k", 31): false} {
+		t.Setenv("CLOSED_EMAIL_KEY", key)
+		cfg, err := LoadAuthConfig()
+		if (err == nil) != valid || (valid && cfg.ClosedEmailKey != key) {
+			t.Errorf("%d characters: key of %d, %v", len(key), len(cfg.ClosedEmailKey), err)
+		}
+		if err != nil && key != "" && strings.Contains(err.Error(), key) {
+			t.Error("the error shows the key")
+		}
 	}
 }

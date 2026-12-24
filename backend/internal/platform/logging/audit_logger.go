@@ -9,13 +9,20 @@ import (
 
 // Audit actions are standardized security-relevant event names.
 const (
-	ActionRegister                 = "user.register"
-	ActionSessionCreate            = "session.create"
-	ActionLogout                   = "session.logout"
-	ActionAccountDeactivate        = "account.deactivate"
-	ActionAccountDeleteRequest     = "account.delete_request"
-	ActionAccountRestore           = "account.restore"
-	ActionAccountErase             = "account.erase"
+	ActionRegister             = "user.register"
+	ActionSessionCreate        = "session.create"
+	ActionLogout               = "session.logout"
+	ActionAccountDeactivate    = "account.deactivate"
+	ActionAccountDeleteRequest = "account.delete_request"
+	ActionAccountRestore       = "account.restore"
+	ActionAccountErase         = "account.erase"
+	// App staff decisions hold IDs only (F-022).
+	ActionReportRead               = "report.read"
+	ActionReportDismiss            = "report.dismiss"
+	ActionReportRemoveMessage      = "report.remove_message"
+	ActionAccountWarn              = "account.warn"
+	ActionAccountCloseByStaff      = "account.close_by_staff"
+	ActionAccountActionReverse     = "account.action_reverse"
 	ActionProfileUpdate            = "profile.update"
 	ActionCircleCreate             = "circle.create"
 	ActionCircleJoin               = "circle.join"
@@ -152,6 +159,17 @@ func AccountRestoreEvent(actorUserID string) AuditEvent {
 // waiting period. The worker acts, not a person, so it has no actor.
 func AccountEraseEvent(targetUserID string) AuditEvent {
 	return AuditEvent{Action: ActionAccountErase, TargetUser: targetUserID}
+}
+
+// ReportReadEvent builds the audit event for app staff opening a report.
+func ReportReadEvent(staffID, reportID string) AuditEvent {
+	return AuditEvent{Action: ActionReportRead, ActorUserID: staffID, Metadata: map[string]any{"report_id": reportID}}
+}
+
+// StaffDecisionEvent builds the audit event for an app staff decision or its
+// reversal. subject names the report or the account action.
+func StaffDecisionEvent(action, staffID, targetUserID, subject, subjectID string) AuditEvent {
+	return AuditEvent{Action: action, ActorUserID: staffID, TargetUser: targetUserID, Metadata: map[string]any{subject: subjectID}}
 }
 
 // SessionCreateEvent builds a backend session creation audit event.

@@ -47,8 +47,20 @@ type BlockedPerson struct {
 // SafetyService stores reports for staff review and keeps the caller's
 // blocks. What a block hides is applied by the chat queries themselves.
 type SafetyService struct {
-	repo  *Repository
-	audit *logging.AuditLogger
+	repo        *Repository
+	audit       *logging.AuditLogger
+	staffNotice StaffReportNotice
+	wrapTx      func(pgx.Tx) pgx.Tx
+}
+
+// StaffReportNotice writes the notice of a new report for one app staff member,
+// in the reporting transaction.
+type StaffReportNotice func(ctx context.Context, tx pgx.Tx, staffID, reportID uuid.UUID, now time.Time) error
+
+// SetStaffNotice tells app staff of each new report (F-022). wrapTx enables the
+// signals sent after the commit.
+func (s *SafetyService) SetStaffNotice(notice StaffReportNotice, wrapTx func(pgx.Tx) pgx.Tx) {
+	s.staffNotice, s.wrapTx = notice, wrapTx
 }
 
 // NewSafetyService constructs the report and block service.
@@ -90,8 +102,7 @@ func (s *SafetyService) ReportPerson(ctx context.Context, reporterID, personID u
 // insertOnce runs an idempotent report insert. It returns the new report ID,
 // or uuid.Nil when the same report was already stored.
 func (s *SafetyService) insertOnce(ctx context.Context, insert, exists string, reporterID, targetID uuid.UUID, reason ReportReason, note *string) (uuid.UUID, error) {
-	var id uuid.UUID
-	err := s.repo.pool.QueryRow(ctx, insert, reporterID, targetID, string(reason), note).Scan(&id)
+	id, err := s.insertAndNotify(ctx, insert, reporterID, targetID, reason, note)
 	if err == nil {
 		return id, nil
 	}
@@ -106,6 +117,43 @@ func (s *SafetyService) insertOnce(ctx context.Context, insert, exists string, r
 		return uuid.Nil, ErrSafetyTargetNotFound
 	}
 	return uuid.Nil, nil
+}
+
+// insertAndNotify stores the report and tells app staff in one transaction. It
+// returns pgx.ErrNoRows when nothing was stored.
+func (s *SafetyService) insertAndNotify(ctx context.Context, insert string, reporterID, targetID uuid.UUID, reason ReportReason, note *string) (uuid.UUID, error) {
+	tx, err := s.repo.pool.Begin(ctx)
+	if err != nil {
+		return uuid.Nil, fmt.Errorf("begin report: %w", err)
+	}
+	if s.wrapTx != nil {
+		tx = s.wrapTx(tx)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	var id, reported uuid.UUID
+	if err := tx.QueryRow(ctx, insert, reporterID, targetID, string(reason), note).Scan(&id, &reported); err != nil {
+		return uuid.Nil, err
+	}
+	if s.staffNotice != nil {
+		rows, err := tx.Query(ctx, staffToNotifyQuery, reported)
+		if err != nil {
+			return uuid.Nil, fmt.Errorf("list app staff: %w", err)
+		}
+		staff, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+		if err != nil {
+			return uuid.Nil, fmt.Errorf("read app staff: %w", err)
+		}
+		now := time.Now().UTC()
+		for _, member := range staff {
+			if err := s.staffNotice(ctx, tx, member, id, now); err != nil {
+				return uuid.Nil, fmt.Errorf("notify app staff: %w", err)
+			}
+		}
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return uuid.Nil, fmt.Errorf("commit report: %w", err)
+	}
+	return id, nil
 }
 
 // logReport tells staff a report is waiting; the record holds IDs only.

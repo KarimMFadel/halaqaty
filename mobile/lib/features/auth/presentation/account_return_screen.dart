@@ -4,17 +4,22 @@ import 'package:halaqaty_mobile/core/design/halaqaty_components.dart';
 import 'package:halaqaty_mobile/core/localized_dates.dart';
 import 'package:halaqaty_mobile/core/quran/recitation_range.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
+import 'package:halaqaty_mobile/features/moderation/presentation/staff_closure_screen.dart';
 import 'package:halaqaty_mobile/features/profile/presentation/closure_widgets.dart';
 
 const accountReturnPath = '/account-return';
 
 /// Shown after signing in to an account waiting for erasure. The person
-/// restores it or signs out; the sign-in is kept until they choose.
+/// restores it or signs out; the sign-in is kept until they choose. An account
+/// closed by app staff cannot be restored and shows [StaffClosureScreen].
 class AccountReturnScreen extends ConsumerWidget {
   const AccountReturnScreen({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final closure =
+        ref.watch(authControllerProvider.select((s) => s.staffClosure));
+    if (closure != null) return StaffClosureScreen(closure: closure);
     final isRtl = Directionality.of(context) == TextDirection.rtl;
     final back =
         ref.watch(authControllerProvider.select((s) => s.accountReturn));

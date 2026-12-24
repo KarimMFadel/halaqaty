@@ -600,6 +600,8 @@ erDiagram
         bool keep_name
         varchar terms_version
         timestamptz terms_accepted_at
+        bool is_staff
+        timestamptz closed_by_staff_at
         varchar email UK
         timestamptz created_at
         timestamptz updated_at
@@ -945,6 +947,30 @@ erDiagram
         varchar status
         timestamptz created_at
         timestamptz reviewed_at
+        varchar reporter_role
+        varchar outcome
+        uuid reviewed_by FK
+    }
+    account_actions {
+        uuid id PK
+        uuid user_id FK
+        varchar kind
+        uuid report_id FK
+        varchar reason
+        varchar explanation
+        uuid decided_by FK
+        timestamptz created_at
+        timestamptz expires_at
+        timestamptz acknowledged_at
+        uuid[] archived_circle_ids
+        timestamptz reversed_at
+        uuid reversed_by FK
+        varchar reversal_note
+    }
+    closed_email_fingerprints {
+        bytea fingerprint PK
+        timestamptz created_at
+        timestamptz expires_at
     }
     recitation_queue_preorder {
         uuid queue_id PK,FK
@@ -1076,6 +1102,8 @@ erDiagram
     users ||--o{ user_blocks : "blocks"
     users ||--o{ chat_reports : "reports"
     messages ||--o{ chat_reports : "is reported"
+    users ||--o{ account_actions : "is warned or closed"
+    chat_reports ||--o{ account_actions : "leads to"
     recitation_queue ||--o{ recitation_queue_preorder : "has preorder"
     recitation_queue_entries ||--o{ queue_opt_out_requests : "has opt-out requests"
     sessions ||--o{ queue_event_outbox : "projects queue events"
@@ -1137,12 +1165,25 @@ them; a report they made stays with `reporter_user_id` and `note` cleared
 (migration `000041`, OQ-077). Staff are alerted when a report has waited 24
 hours (OQ-073).
 
+#### Account moderation (F-022; migration `000044`)
+
+[ADR-045](adr/ADR-045-account-moderation.md) lets app staff (`users.is_staff`,
+set on the server only) review reports in the app. `chat_reports` stores the
+decision (`outcome`, `reviewed_by`) and the reporter's role when they reported.
+`account_actions` holds each warning (90 days) and closure with its reason, and
+the reversal. `users.closed_by_staff_at` marks an account that only staff may
+open; it always comes with `deleted_at`, so every closed-account check applies.
+A circle whose owner staff closed can be taken over at once.
+`closed_email_fingerprints` keeps a keyed hash of the email for one year after
+such an account is erased. Notices `report_received` (source `report`) and
+`account_warning` (source `account_action`) are always on.
+
 [ADR-041](adr/ADR-041-erased-list-export-and-circle-takeover.md) adds no table
 or column. The erasure worker writes the pending and recently erased list off
 the server when it changed; restore step 4 re-applies it with
 `api reapply-erased-list` and archives circles still owned by a listed person.
 A current teacher or supervisor of such a circle may take it over once its owner
-is erased (`POST /circles/{circleId}/takeover`). Always-on notices
+is erased or closed by staff (`POST /circles/{circleId}/takeover`). Always-on notices
 `circle_takeover_available` (to that circle's staff) and `circle_reopened` (to
 its members) point at the circle.
 

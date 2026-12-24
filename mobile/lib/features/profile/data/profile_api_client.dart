@@ -15,6 +15,7 @@ class ProfileUser {
     this.timezone = 'UTC',
     this.phone,
     this.birthYear,
+    this.isStaff = false,
     required this.createdAt,
   });
 
@@ -33,6 +34,9 @@ class ProfileUser {
 
   /// Seen only by the owner; null until the first completion (OQ-069).
   final int? birthYear;
+
+  /// App staff, who review reports (F-022).
+  final bool isStaff;
   final DateTime createdAt;
 
   factory ProfileUser.fromJson(Map<String, dynamic> json) => ProfileUser(
@@ -46,6 +50,7 @@ class ProfileUser {
         timezone: json['timezone'] as String? ?? 'UTC',
         phone: json['phone'] as String?,
         birthYear: json['birth_year'] as int?,
+        isStaff: json['is_staff'] as bool? ?? false,
         createdAt: DateTime.parse(json['created_at'] as String),
       );
 }

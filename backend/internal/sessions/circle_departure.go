@@ -27,6 +27,33 @@ func (r *Repository) ActiveSessionInCircle(ctx context.Context, circleID string)
 	return id, true, nil
 }
 
+// EndCircleSession ends the live session of a circle that app staff archived,
+// tells everyone in it, and closes its room (F-022). It names nobody as
+// the person who ended it. A circle with no live session succeeds.
+func (s *Service) EndCircleSession(ctx context.Context, circleID string) error {
+	finder, ok := s.store.(activeCircleSessionFinder)
+	if !ok {
+		return errors.New("session store cannot find a circle's session")
+	}
+	store, err := s.moderationStore()
+	if err != nil {
+		return err
+	}
+	sessionID, active, err := finder.ActiveSessionInCircle(ctx, circleID)
+	if err != nil || !active {
+		return err
+	}
+	ended, err := store.EndSession(ctx, sessionID, EndReasonManual)
+	if errors.Is(err, ErrSessionAlreadyEnded) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("end session of archived circle: %w", err)
+	}
+	s.announceEnding(ctx, ended, "")
+	return nil
+}
+
 // MemberDeparted takes someone who left a circle, or was removed from it, out
 // of the circle's live session: it records their departure and drops their
 // media connection, whose credential would otherwise last up to an hour (T100).

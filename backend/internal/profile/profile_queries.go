@@ -14,6 +14,7 @@ SELECT
     COALESCE(p.timezone, 'UTC') AS timezone,
     p.birth_year,
     u.terms_version,
+    u.is_staff,
     u.created_at,
     p.completed_at
 FROM users u

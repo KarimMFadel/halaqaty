@@ -3,7 +3,7 @@
 **Status:** Accepted and built by F-004 T102 on 2026-12-23 (migration `000039_chat_reports_and_blocks`).
 **Date:** 2026-12-23
 **Decision reference:** OQ-072 in [MVP_DECISION_REGISTER.md](../../../management/product/MVP_DECISION_REGISTER.md); SP-012 in [STORE_POLICY_REVIEW.md](../../compliance/STORE_POLICY_REVIEW.md)
-**Amended:** 2026-12-23 (response time, reports outside chat, reporter erasure; see the amendment below).
+**Amended:** 2026-12-24 by [ADR-045](ADR-045-account-moderation.md): app staff review reports in the app. 2026-12-23 (response time, reports outside chat, reporter erasure; see the amendment below).
 **Amends:** ADR-021 (chat persistence) only by adding two tables and a block check to existing chat reads; no message, upload or outbox column changes.
 
 ## Context

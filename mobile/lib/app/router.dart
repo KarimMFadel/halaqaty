@@ -16,6 +16,8 @@ import 'package:halaqaty_mobile/features/circles/presentation/circle_discovery_s
 import 'package:halaqaty_mobile/features/circles/presentation/circle_invitation_inbox_screen.dart';
 import 'package:halaqaty_mobile/features/circles/presentation/circle_join_requests_screen.dart';
 import 'package:halaqaty_mobile/features/circles/presentation/ownership_request_screen.dart';
+import 'package:halaqaty_mobile/features/moderation/presentation/moderation_routes.dart';
+import 'package:halaqaty_mobile/features/moderation/presentation/warning_opener.dart';
 import 'package:halaqaty_mobile/features/notifications/presentation/notification_history_screen.dart';
 import 'package:halaqaty_mobile/features/notifications/presentation/notification_preferences_screen.dart';
 import 'package:halaqaty_mobile/features/profile/presentation/account_closed_screen.dart';
@@ -34,8 +36,8 @@ final _homeNavigatorKey =
 /// resets navigation on login/logout — matching the previous root watcher's
 /// behavior of clearing the protected stack. While [isAccountClosed], every
 /// location leads to the result of the closure. While [isReturning], a
-/// sign-in reached an account waiting for erasure, and every location leads
-/// to the restore screen. While [needsProfileCompletion], a signed-in person
+/// sign-in reached an account waiting for erasure or closed by app staff, and
+/// every location leads to the screen that says so. While [needsProfileCompletion], a signed-in person
 /// has not given the date of birth yet: every location leads to the profile
 /// completion screen, except closing the account (OQ-069, ADR-040). Before
 /// that, while [needsTermsAcceptance], every location leads to the terms of
@@ -153,9 +155,10 @@ GoRouter buildHalaqatyRouter(
       // screen, so Back returns there.
       progressRoute(notificationProgressPath),
       ...excuseRoutes(),
+      ...moderationRoutes(),
       StatefulShellRoute.indexedStack(
-        builder: (context, state, navigationShell) =>
-            HalaqatyShell(navigationShell: navigationShell),
+        builder: (context, state, navigationShell) => WarningOpener(
+            child: HalaqatyShell(navigationShell: navigationShell)),
         branches: [
           StatefulShellBranch(
             navigatorKey: _homeNavigatorKey,

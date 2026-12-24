@@ -76,8 +76,10 @@ type UserProfile struct {
 	BirthYear         *int    `json:"birth_year"` // owner only; required at sign-up (OQ-069)
 	// TermsVersion is the version of the terms of use the person accepted,
 	// or nil before they accept any (OQ-078, ADR-043).
-	TermsVersion *string   `json:"terms_version"`
-	CreatedAt    time.Time `json:"created_at"`
+	TermsVersion *string `json:"terms_version"`
+	// IsStaff is true for app staff, who review reports (F-022, OQ-080).
+	IsStaff   bool      `json:"is_staff"`
+	CreatedAt time.Time `json:"created_at"`
 }
 
 // BackendSessionResponse is returned by registration and session creation.

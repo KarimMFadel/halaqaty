@@ -11,6 +11,7 @@ import (
 	"github.com/KarimMFadel/halaqaty/backend/internal/auth"
 	"github.com/KarimMFadel/halaqaty/backend/internal/chat"
 	"github.com/KarimMFadel/halaqaty/backend/internal/middleware"
+	"github.com/KarimMFadel/halaqaty/backend/internal/moderation"
 	"github.com/KarimMFadel/halaqaty/backend/internal/notifications"
 	phttp "github.com/KarimMFadel/halaqaty/backend/internal/platform/http"
 	"github.com/KarimMFadel/halaqaty/backend/internal/platform/httpconst"
@@ -58,6 +59,7 @@ type MiddlewareSet struct {
 	ChatUploadHandler     *chat.UploadHandler
 	ChatMediaHandler      *chat.MediaHandler
 	ChatSafetyHandler     *chat.SafetyHandler
+	ModerationHandler     *moderation.Handler
 	ScheduleHandler       *scheduling.ScheduleHandler
 	CalendarHandler       *scheduling.CalendarHandler
 	AttendanceHandler     *attendance.Handler
@@ -221,12 +223,14 @@ func (r *Router) registerRoutes() {
 		notConfigured := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 			phttp.WriteError(w, httpconst.ErrorCodeInternalServerError, httpconst.ErrorMessageAuthHandlerNotConfigured, http.StatusInternalServerError)
 		})
-		var sessionsHandler, reactivationHandler http.Handler = notConfigured, notConfigured
+		var sessionsHandler, reactivationHandler, closedDeletionHandler http.Handler = notConfigured, notConfigured, notConfigured
 		if authH != nil {
 			sessionsHandler, reactivationHandler = http.HandlerFunc(authH.CreateSession), http.HandlerFunc(authH.Reactivate)
+			closedDeletionHandler = http.HandlerFunc(authH.DeleteClosedAccount)
 		}
 		r.mux.Handle(routeAuthSessions, r.mw.Auth.RequireVerifiedFirebase(sessionsHandler))
 		r.mux.Handle(routeAuthReactivation, r.mw.Auth.RequireVerifiedFirebase(reactivationHandler))
+		r.mux.Handle(routeAuthClosedDeletion, r.mw.Auth.RequireVerifiedFirebase(closedDeletionHandler))
 
 		// Backend-session-scoped endpoints.
 		var logoutHandler http.Handler = http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -563,6 +567,16 @@ func (r *Router) registerRoutes() {
 			r.mux.Handle(routeUserBlocksGet, r.requireWithUserLimit(http.HandlerFunc(safetyH.ListBlocks)))
 			r.mux.Handle(routeUserBlockPut, r.requireWithUserLimit(http.HandlerFunc(safetyH.Block)))
 			r.mux.Handle(routeUserBlockDelete, r.requireWithUserLimit(http.HandlerFunc(safetyH.Unblock)))
+		}
+		// F-022: the handler checks the app staff mark on every staff route.
+		if r.mw.ModerationHandler != nil {
+			moderationH := r.mw.ModerationHandler
+			r.mux.Handle(routeStaffReportsGet, r.requireWithUserLimit(moderationH.StaffOnly(moderationH.ListReports)))
+			r.mux.Handle(routeStaffReportGet, r.requireWithUserLimit(moderationH.StaffOnly(moderationH.GetReport)))
+			r.mux.Handle(routeStaffReportDecide, r.revocationCheckedRoute(moderationH.StaffOnly(moderationH.DecideReport)))
+			r.mux.Handle(routeStaffActionReverse, r.revocationCheckedRoute(moderationH.StaffOnly(moderationH.ReverseAction)))
+			r.mux.Handle(routeMyWarningsGet, r.requireWithUserLimit(http.HandlerFunc(moderationH.ListMyWarnings)))
+			r.mux.Handle(routeMyWarningAcknowledge, r.requireWithUserLimit(http.HandlerFunc(moderationH.AcknowledgeWarning)))
 		}
 		// F-006 US1 schedule management. The service enforces circle
 		// membership/role inside each command transaction, so the routes need

@@ -16,7 +16,7 @@ import (
 )
 
 // ErrTakeoverUnavailable is returned when the circle is open, or its owner's
-// account is not erased, so nobody may take it over: someone already did, or
+// account is neither erased nor closed by staff, so nobody may take it over: someone already did, or
 // the owner can still return.
 var ErrTakeoverUnavailable = errors.New("circle cannot be taken over")
 
@@ -28,7 +28,7 @@ type circleTakeoverStore interface {
 }
 
 // TakeOverCircle makes a current teacher or supervisor of an archived circle,
-// whose owner's account is erased, its owner and a teacher, and reopens the
+// whose owner's account is erased or closed by app staff, its owner and a teacher, and reopens the
 // circle (F-001 T149, OQ-071, Karim 2026-12-23). The first to accept wins;
 // anyone after gets ErrTakeoverUnavailable. Every other current member is told.
 func (s *Service) TakeOverCircle(ctx context.Context, userID, circleID string) (CircleResponse, error) {
@@ -94,7 +94,8 @@ func (s *Service) TakeOverCircle(ctx context.Context, userID, circleID string) (
 	return circleResponse(circle), nil
 }
 
-// takeoverAvailable is true while the circle is archived and its owner erased.
+// takeoverAvailable is true while the circle is archived and its owner erased or
+// closed by app staff.
 func takeoverAvailable(ctx context.Context, takeovers circleTakeoverStore, circle Circle) (bool, error) {
 	if !circle.IsArchived {
 		return false, nil
@@ -122,7 +123,8 @@ func (s *Service) canTakeOver(ctx context.Context, circle Circle, userID string)
 	return takeoverAvailable(ctx, takeovers, circle)
 }
 
-// CircleOwnerErased tells whether the circle's owner account is erased.
+// CircleOwnerErased tells whether the circle's owner account is erased or closed
+// by app staff.
 func (r *Repository) CircleOwnerErased(ctx context.Context, circleID string) (bool, error) {
 	var erased bool
 	if err := r.q.QueryRow(ctx, circleOwnerErasedQuery, circleID).Scan(&erased); err != nil {

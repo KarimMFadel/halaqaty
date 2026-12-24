@@ -84,6 +84,11 @@ const _arabicByType = {
     'فُتحت الحلقة من جديد',
     'تولّى أحد معلمي الحلقة أو مشرفيها مسؤوليتها، وعادت مفتوحة.'
   ),
+  'report_received': ('بلاغ جديد', 'يوجد بلاغ يحتاج إلى مراجعة.'),
+  'account_warning': (
+    'رسالة مهمة بخصوص حسابك',
+    'افتح الإشعار لقراءة التفاصيل.'
+  ),
 };
 
 const _englishByType = {
@@ -156,6 +161,11 @@ const _englishByType = {
   'circle_reopened': (
     'Circle open again',
     'One of its teachers or supervisors took the circle over, and it is open again.'
+  ),
+  'report_received': ('New report', 'A report needs a review.'),
+  'account_warning': (
+    'Important message about your account',
+    'Open it to read the details.'
   ),
 };
 
@@ -238,4 +248,17 @@ const notificationSettingGroups =
       'group_message': ('رسائل الحلقة', 'Circle messages'),
     },
   ),
+  (
+    ('الحساب', 'Account'),
+    {
+      'account_warning': (
+        'رسائل مهمة بخصوص حسابي',
+        'Important messages about my account'
+      ),
+    },
+  ),
 ];
+
+/// Types only app staff receive. They are always on, so the settings, which
+/// everyone sees, leave them out (F-022).
+const staffNotificationTypes = {'report_received'};

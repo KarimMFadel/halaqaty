@@ -47,6 +47,9 @@ class _TestAuthController extends StateNotifier<AuthState>
   Future<void> leaveAccountReturn() async {}
 
   @override
+  Future<void> requestClosedAccountDeletion() async {}
+
+  @override
   Future<void> clearClosedAccountSession(String sessionId) => logout();
 
   @override

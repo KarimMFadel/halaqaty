@@ -69,6 +69,53 @@ func ProjectCircleOwnerErased(ctx context.Context, tx pgx.Tx, recipientID, circl
 	return nil
 }
 
+// ProjectReportReceived tells one app staff member, in the caller's
+// transaction, that a report is waiting. It names nobody.
+func ProjectReportReceived(ctx context.Context, tx pgx.Tx, recipientID, reportID uuid.UUID, now time.Time) error {
+	return projectModerationNotice(ctx, tx, CreateInput{
+		RecipientID: recipientID, Type: EventReportReceived,
+		SourceRef: SourceRef{Type: SourceReport, ID: reportID},
+		Title:     "New report", Body: "A report is waiting for your review.",
+	}, now)
+}
+
+// ProjectAccountWarning tells a person, in the caller's transaction, that app
+// staff warned them. The reason is shown only inside the app.
+func ProjectAccountWarning(ctx context.Context, tx pgx.Tx, recipientID, actionID uuid.UUID, now time.Time) error {
+	return projectModerationNotice(ctx, tx, CreateInput{
+		RecipientID: recipientID, Type: EventAccountWarning,
+		SourceRef: SourceRef{Type: SourceAccountAction, ID: actionID},
+		Title:     "Message about your account", Body: "Open the app to read an important message from the Halaqaty team.",
+	}, now)
+}
+
+// ProjectCircleReopenedByStaff tells one member that the circle is open again
+// because app staff reversed the closure of its owner's account.
+func ProjectCircleReopenedByStaff(ctx context.Context, tx pgx.Tx, recipientID, circleID uuid.UUID, now time.Time) error {
+	_, _, err := CreateInTx(ctx, tx, CreateInput{
+		RecipientID: recipientID, Type: EventCircleReopened,
+		SourceEventID: fmt.Sprintf("%s:%s:%d", EventCircleReopened, circleID, now.UnixNano()),
+		SourceRef:     SourceRef{Type: SourceCircle, ID: circleID},
+		Title:         "Circle reopened", Body: "A circle you are in is open again.",
+		CreatedAt: &now, PushExpiresAt: now.Add(moderationNoticeTTL),
+	})
+	if err != nil {
+		return fmt.Errorf("project circle reopened by staff: %w", err)
+	}
+	return nil
+}
+
+const moderationNoticeTTL = 30 * 24 * time.Hour
+
+func projectModerationNotice(ctx context.Context, tx pgx.Tx, input CreateInput, now time.Time) error {
+	input.SourceEventID = string(input.Type) + ":" + input.SourceRef.ID.String()
+	input.CreatedAt, input.PushExpiresAt = &now, now.Add(moderationNoticeTTL)
+	if _, _, err := CreateInTx(ctx, tx, input); err != nil {
+		return fmt.Errorf("project %s notice: %w", input.Type, err)
+	}
+	return nil
+}
+
 // Create atomically stores one recipient history item and durable delivery intent.
 func (r *Repository) Create(ctx context.Context, input CreateInput) (uuid.UUID, bool, error) {
 	tx, err := r.pool.Begin(ctx)
@@ -160,7 +207,7 @@ func knownEventType(eventType EventType) bool {
 
 func knownSourceRefType(sourceRefType SourceRefType) bool {
 	switch sourceRefType {
-	case SourceSession, SourceMessage, SourceRecitation, SourceCircle, SourceInvitation, SourceQueue, SourceExcuseRequest, SourceOwnershipTransfer:
+	case SourceSession, SourceMessage, SourceRecitation, SourceCircle, SourceInvitation, SourceQueue, SourceExcuseRequest, SourceOwnershipTransfer, SourceReport, SourceAccountAction:
 		return true
 	default:
 		return false

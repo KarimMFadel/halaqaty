@@ -94,9 +94,9 @@ func (r *SessionRepository) SetNotificationTransactionWrapper(wrap func(pgx.Tx) 
 
 const closureAttempts = 3
 
-// errOwnedCirclesChanged restarts a closure whose circles changed before it
-// locked them.
-var errOwnedCirclesChanged = errors.New("owned circles changed while closing the account")
+// ErrOwnedCirclesChanged means the person's circles changed before they were
+// locked. The closure starts its transaction again.
+var ErrOwnedCirclesChanged = errors.New("owned circles changed while closing the account")
 
 // CloseAccount archives the listed circles, tells their members, and ends access,
 // all in one transaction. It returns the erasure date, which is nil for a
@@ -104,7 +104,7 @@ var errOwnedCirclesChanged = errors.New("owned circles changed while closing the
 func (r *SessionRepository) CloseAccount(ctx context.Context, userID string, closure AccountClosure) (*time.Time, error) {
 	for range closureAttempts {
 		eraseAfter, err := pgtx.RetryDeadlock(func() (*time.Time, error) { return r.closeAccountOnce(ctx, userID, closure) })
-		if !errors.Is(err, errOwnedCirclesChanged) {
+		if !errors.Is(err, ErrOwnedCirclesChanged) {
 			return eraseAfter, err
 		}
 	}
@@ -258,7 +258,7 @@ func (r *SessionRepository) archiveOwnedCircles(ctx context.Context, tx pgx.Tx, 
 		return err
 	}
 	if !slices.Equal(circles, expected) {
-		return errOwnedCirclesChanged
+		return ErrOwnedCirclesChanged
 	}
 	if len(circles) == 0 {
 		return nil

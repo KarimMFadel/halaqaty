@@ -45,6 +45,8 @@ tags:
     description: Recitation queue within a session
   - name: Chat
     description: Circle and direct messages
+  - name: Moderation
+    description: Report review, warnings and account closure by app staff (F-022)
   - name: Schedules
     description: F-006 circle plans, personal calendar, and attendance
   - name: Progress
@@ -96,7 +98,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '403':
-          $ref: '#/components/responses/PendingDeletion'
+          $ref: '#/components/responses/AccountClosed'
         '409':
           description: User already exists (idempotent — returns current session)
           content:
@@ -144,7 +146,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '403':
-          $ref: '#/components/responses/PendingDeletion'
+          $ref: '#/components/responses/AccountClosed'
 
   /auth/reactivation:
     post:
@@ -178,6 +180,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          $ref: '#/components/responses/ClosedByStaff'
         '409':
           description: The account is not waiting for erasure (ERR_CONFLICT)
           content:
@@ -188,6 +192,55 @@ paths:
           $ref: '#/components/responses/TooManyRequests'
         '503':
           $ref: '#/components/responses/ServiceUnavailable'
+
+  /auth/closed-account/deletion:
+    post:
+      operationId: deleteClosedAccount
+      tags: [Auth]
+      summary: Ask for the deletion of an account closed by app staff
+      description: |
+        F-022 (ADR-045). Bearer only: a closed account has no backend session.
+        The token must not be revoked and its auth_time must be at most five
+        minutes old; otherwise the answer is 401. Starts the 30 days before erasure; the account stays closed and
+        the person cannot cancel. The name is not kept. A repeat returns the
+        same date.
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [confirm]
+              properties:
+                confirm:
+                  type: boolean
+                  enum: [true]
+      responses:
+        '202':
+          description: The account waits for erasure
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, erase_after]
+                properties:
+                  status: { type: string, enum: [pending_deletion] }
+                  erase_after: { type: string, format: date-time }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          description: App staff did not close this account (ERR_CONFLICT)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '500': { $ref: '#/components/responses/InternalServerError' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
 
   /auth/logout:
     post:
@@ -2692,6 +2745,182 @@ paths:
         '429': { $ref: '#/components/responses/TooManyRequests' }
         '500': { $ref: '#/components/responses/InternalServerError' }
 
+  /users/me/warnings:
+    get:
+      operationId: listMyWarnings
+      tags: [Moderation]
+      summary: List the caller's own warnings that still count
+      description: F-022 (OQ-080, ADR-045). Newest first. A withdrawn or expired warning is not listed.
+      responses:
+        '200':
+          description: Warnings
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AccountWarningList' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '500': { $ref: '#/components/responses/InternalServerError' }
+
+  /users/me/warnings/{warningId}/acknowledgement:
+    parameters:
+      - name: warningId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      operationId: acknowledgeMyWarning
+      tags: [Moderation]
+      summary: Confirm reading a warning
+      description: F-022. Repeating it succeeds and keeps the first time.
+      responses:
+        '204':
+          description: Confirmed
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '500': { $ref: '#/components/responses/InternalServerError' }
+
+  # ── App staff (F-022) ─────────────────────────────────────
+  /staff/reports:
+    get:
+      operationId: listReports
+      tags: [Moderation]
+      summary: List chat reports for app staff
+      description: |
+        F-022 (OQ-080, ADR-045). For app staff only. Open reports come oldest
+        first, reviewed ones newest first. A report about the caller is left out.
+      parameters:
+        - name: status
+          in: query
+          schema: { type: string, enum: [open, reviewed], default: open }
+        - name: cursor
+          in: query
+          schema: { type: string }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 50, default: 20 }
+      responses:
+        '200':
+          description: One page of reports
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StaffReportPage' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '500': { $ref: '#/components/responses/InternalServerError' }
+
+  /staff/reports/{reportId}:
+    parameters:
+      - name: reportId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      operationId: getReport
+      tags: [Moderation]
+      summary: Read one report with everything needed to decide
+      description: |
+        F-022. For app staff only. Each read is written to the audit log. A
+        report about the caller answers 404.
+      responses:
+        '200':
+          description: The report
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StaffReport' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '500': { $ref: '#/components/responses/InternalServerError' }
+
+  /staff/reports/{reportId}/decision:
+    parameters:
+      - name: reportId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      operationId: decideReport
+      tags: [Moderation]
+      summary: Dismiss a report, warn the person, or close the account
+      description: |
+        F-022. For app staff only, with a token that was not revoked. A report
+        gets one decision. An account is closed for sexual_content, threats or
+        child_safety the first time, and for another reason only when the
+        reported event came after a warning that counted then. Closing signs the
+        person out everywhere, archives the circles they own, and marks the
+        other open reports about them reviewed.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ReportDecision' }
+      responses:
+        '200':
+          description: The report after the decision
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StaffReport' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: |
+            ERR_REPORT_REVIEWED, ERR_CLOSURE_NEEDS_WARNING, ERR_STAFF_ACCOUNT
+            (the person is app staff), or ERR_ACCOUNT_CLOSED_BY_STAFF (already
+            closed). Nothing changed.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '500': { $ref: '#/components/responses/InternalServerError' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+
+  /staff/account-actions/{actionId}/reversal:
+    parameters:
+      - name: actionId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      operationId: reverseAccountAction
+      tags: [Moderation]
+      summary: Withdraw a warning or open a closed account again
+      description: |
+        F-022. For app staff only, with a token that was not revoked. Reversing
+        a closure also opens the circles it archived that the person still owns.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [note]
+              properties:
+                note: { type: string, minLength: 3, maxLength: 500 }
+      responses:
+        '204':
+          description: Reversed
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: ERR_ACTION_NOT_REVERSIBLE. Already reversed, or the wait before erasure ended.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '500': { $ref: '#/components/responses/InternalServerError' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+
   /messages/{messageId}/media-url:
     parameters:
       - name: messageId
@@ -4141,12 +4370,24 @@ components:
         application/json:
           schema:
             $ref: '#/components/schemas/ErrorResponse'
-    PendingDeletion:
-      description: ERR_ACCOUNT_PENDING_DELETION. Only for a sign-in made after the closure. Nothing changed.
+    AccountClosed:
+      description: |
+        ERR_ACCOUNT_PENDING_DELETION: the person asked for deletion and may
+        cancel it. ERR_ACCOUNT_CLOSED_BY_STAFF: app staff closed the account
+        and only they can open it (F-022, ADR-045). The first is only for a
+        sign-in made after the closure. Nothing changed.
       content:
         application/json:
           schema:
-            $ref: '#/components/schemas/PendingDeletionError'
+            oneOf:
+              - $ref: '#/components/schemas/PendingDeletionError'
+              - $ref: '#/components/schemas/ClosedByStaffError'
+    ClosedByStaff:
+      description: ERR_ACCOUNT_CLOSED_BY_STAFF. App staff closed the account and only they can open it (F-022, ADR-045). Nothing changed.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ClosedByStaffError'
     BadRequest:
       description: Invalid request body or parameters
       content:
@@ -4237,7 +4478,7 @@ components:
           format: uuid
         type:
           type: string
-          enum: [session_reminder, group_message, private_message, grade_posted, circle_invitation, queue_next_soon, queue_your_turn, student_joined_circle, circle_archived, session_started, session_ended, excuse_requested, excuse_decided, ownership_transfer_requested, ownership_transfer_decided, circle_join_requested, circle_join_resolved, circle_takeover_available, circle_reopened]
+          enum: [session_reminder, group_message, private_message, grade_posted, circle_invitation, queue_next_soon, queue_your_turn, student_joined_circle, circle_archived, session_started, session_ended, excuse_requested, excuse_decided, ownership_transfer_requested, ownership_transfer_decided, circle_join_requested, circle_join_resolved, circle_takeover_available, circle_reopened, report_received, account_warning]
         title:
           type: string
           description: Generic, lock-screen-safe English title of the stored notice. Pushes are sent in the recipient's profile language; clients show their own text for the type.
@@ -4258,7 +4499,7 @@ components:
       properties:
         type:
           type: string
-          enum: [session, message, recitation_log, circle, invitation, queue, excuse_request, ownership_transfer]
+          enum: [session, message, recitation_log, circle, invitation, queue, excuse_request, ownership_transfer, report, account_action]
         id:
           type: string
           format: uuid
@@ -4289,7 +4530,7 @@ components:
       properties:
         type:
           type: string
-          enum: [session_reminder, group_message, private_message, grade_posted, circle_invitation, queue_next_soon, queue_your_turn, student_joined_circle, circle_archived, session_started, session_ended, excuse_requested, excuse_decided, ownership_transfer_requested, ownership_transfer_decided, circle_join_requested, circle_join_resolved, circle_takeover_available, circle_reopened]
+          enum: [session_reminder, group_message, private_message, grade_posted, circle_invitation, queue_next_soon, queue_your_turn, student_joined_circle, circle_archived, session_started, session_ended, excuse_requested, excuse_decided, ownership_transfer_requested, ownership_transfer_decided, circle_join_requested, circle_join_resolved, circle_takeover_available, circle_reopened, report_received, account_warning]
         enabled:
           type: boolean
         configurable:
@@ -4327,7 +4568,7 @@ components:
             properties:
               type:
                 type: string
-                enum: [session_reminder, group_message, private_message, grade_posted, circle_invitation, queue_next_soon, queue_your_turn, student_joined_circle, circle_archived, session_started, session_ended, excuse_requested, excuse_decided, ownership_transfer_requested, ownership_transfer_decided, circle_join_requested, circle_join_resolved, circle_takeover_available, circle_reopened]
+                enum: [session_reminder, group_message, private_message, grade_posted, circle_invitation, queue_next_soon, queue_your_turn, student_joined_circle, circle_archived, session_started, session_ended, excuse_requested, excuse_decided, ownership_transfer_requested, ownership_transfer_decided, circle_join_requested, circle_join_resolved, circle_takeover_available, circle_reopened, report_received, account_warning]
               enabled:
                 type: boolean
         quiet_hours:
@@ -4610,6 +4851,9 @@ components:
             terms until this equals the version it ships (OQ-078, ADR-043).
             Returned to the account owner only; erased with the account.
           example: "2026-12-23"
+        is_staff:
+          type: boolean
+          description: Whether the person is app staff (F-022). Returned to the account owner only.
         created_at:
           type: string
           format: date-time
@@ -6323,6 +6567,137 @@ components:
             erase_after:
               type: string
               format: date-time
+    ClosedByStaffError:
+      description: |
+        The extra fields are absent when only the email matched an account that
+        was closed by staff and erased less than a year ago.
+      allOf:
+        - $ref: '#/components/schemas/ErrorResponse'
+        - type: object
+          properties:
+            reason: { $ref: '#/components/schemas/AccountActionReason' }
+            explanation: { type: string }
+            closed_at: { type: string, format: date-time }
+            erase_after: { type: string, format: date-time, nullable: true }
+    AccountActionReason:
+      type: string
+      enum: [spam, harassment, inappropriate, impersonation, sexual_content, threats, child_safety, other]
+    AccountWarningList:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: array
+          items:
+            type: object
+            required: [id, reason, explanation, created_at, expires_at, acknowledged_at, owned_circles]
+            properties:
+              id: { type: string, format: uuid }
+              reason: { $ref: '#/components/schemas/AccountActionReason' }
+              explanation: { type: string }
+              created_at: { type: string, format: date-time }
+              expires_at: { type: string, format: date-time }
+              acknowledged_at: { type: string, format: date-time, nullable: true }
+              owned_circles:
+                type: integer
+                description: Active circles the person owns now; a closure would archive them.
+    ReportPerson:
+      type: object
+      required: [user_id, display_name]
+      properties:
+        user_id: { type: string, format: uuid }
+        display_name: { type: string, nullable: true }
+    StaffReportSummary:
+      type: object
+      required: [id, created_at, reason, target, reported, reporter_role, outcome]
+      properties:
+        id: { type: string, format: uuid }
+        created_at: { type: string, format: date-time }
+        reason: { type: string, enum: [spam, harassment, inappropriate, other] }
+        target: { type: string, enum: [message, person] }
+        reported: { $ref: '#/components/schemas/ReportPerson' }
+        reporter_role:
+          type: string
+          nullable: true
+          enum: [teacher, supervisor, student, null]
+          description: The highest role the reporter had when reporting, in a circle shared with the person. Null when unknown.
+        outcome:
+          type: string
+          nullable: true
+          enum: [dismissed, warned, closed, null]
+    StaffReportPage:
+      type: object
+      required: [data, next_cursor]
+      properties:
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/StaffReportSummary' }
+        next_cursor: { type: string, nullable: true }
+    StaffReport:
+      allOf:
+        - $ref: '#/components/schemas/StaffReportSummary'
+        - type: object
+          required: [note, reporter, message, reviewed_at, history, other_reports, owned_circles, can_warn, can_close_for_repeat]
+          properties:
+            note: { type: string, nullable: true }
+            reporter:
+              nullable: true
+              description: Null when the reporter was erased.
+              allOf:
+                - $ref: '#/components/schemas/ReportPerson'
+            message:
+              type: object
+              nullable: true
+              description: Null for a report about a person.
+              required: [id, type, content, sent_at, deleted, media_url, file_name, mime_type]
+              properties:
+                id: { type: string, format: uuid }
+                type: { type: string, enum: [text, voice, image, file] }
+                content: { type: string, nullable: true }
+                sent_at: { type: string, format: date-time }
+                deleted: { type: boolean }
+                media_url:
+                  type: string
+                  nullable: true
+                  description: Valid for 15 minutes. Null without a file, or after the message was deleted.
+                file_name: { type: string, nullable: true }
+                mime_type: { type: string, nullable: true }
+            reviewed_at: { type: string, format: date-time, nullable: true }
+            history:
+              type: array
+              description: Every warning and closure of the person, newest first.
+              items:
+                type: object
+                required: [id, kind, reason, explanation, created_at, expires_at, counts, reversed_at, from_this_report]
+                properties:
+                  id: { type: string, format: uuid }
+                  kind: { type: string, enum: [warning, closure] }
+                  reason: { $ref: '#/components/schemas/AccountActionReason' }
+                  explanation: { type: string }
+                  created_at: { type: string, format: date-time }
+                  expires_at: { type: string, format: date-time, nullable: true }
+                  counts: { type: boolean, description: In force now. }
+                  reversed_at: { type: string, format: date-time, nullable: true }
+                  from_this_report: { type: boolean }
+            other_reports: { type: integer, description: Other reports about the person. }
+            owned_circles: { type: integer, description: Active circles the person owns. }
+            can_warn: { type: boolean, description: False when the person is app staff or already closed by staff. }
+            can_close_for_repeat:
+              type: boolean
+              description: The reported event came after a warning that counted then, so any reason may close the account.
+    ReportDecision:
+      type: object
+      additionalProperties: false
+      required: [decision]
+      description: A dismissal sends only the decision. The others need a reason and an explanation, which the person sees.
+      properties:
+        decision: { type: string, enum: [dismiss, warn, close] }
+        reason: { $ref: '#/components/schemas/AccountActionReason' }
+        explanation: { type: string, minLength: 10, maxLength: 500 }
+        remove_message:
+          type: boolean
+          default: false
+          description: Also delete the reported message for everyone.
     ErrorResponse:
       type: object
       required: [error]

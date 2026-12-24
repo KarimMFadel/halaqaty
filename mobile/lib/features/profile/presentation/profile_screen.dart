@@ -6,6 +6,7 @@ import 'package:halaqaty_mobile/app/app_locale_controller.dart';
 import 'package:halaqaty_mobile/core/design/halaqaty_components.dart';
 import 'package:halaqaty_mobile/core/person_initial.dart';
 import 'package:halaqaty_mobile/features/auth/presentation/auth_screens.dart';
+import 'package:halaqaty_mobile/features/moderation/presentation/moderation_tiles.dart';
 import 'package:halaqaty_mobile/features/profile/application/profile_controller.dart';
 import 'package:halaqaty_mobile/features/profile/data/profile_api_client.dart';
 import 'package:halaqaty_mobile/features/profile/presentation/account_closure_screen.dart';
@@ -422,6 +423,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                             title:
                                 isRtl ? 'الحساب والدعم' : 'Account & support',
                           ),
+                          if (!isCompletion)
+                            ModerationTiles(isStaff: profile?.isStaff ?? false),
                           _NoticeTile(
                             icon: Icons.lock_outline,
                             label: isRtl

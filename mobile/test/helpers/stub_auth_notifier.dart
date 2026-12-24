@@ -56,4 +56,7 @@ class StubAuthNotifier extends StateNotifier<AuthState>
 
   @override
   Future<void> leaveAccountReturn() async {}
+
+  @override
+  Future<void> requestClosedAccountDeletion() async {}
 }

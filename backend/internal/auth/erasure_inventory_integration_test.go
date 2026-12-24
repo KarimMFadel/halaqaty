@@ -30,7 +30,7 @@ type erasureRule struct {
 // "Erasure inventory" of specs/001-auth-roles-profile/data-model.md; add a new
 // column there too.
 var erasureInventory = map[string]erasureRule{
-	"users":    {erase: "firebase_uid email terms_version terms_accepted_at", keep: "id created_at updated_at deleted_at erase_after erased_at keep_name"},
+	"users":    {erase: "firebase_uid email terms_version terms_accepted_at is_staff", keep: "id created_at updated_at deleted_at erase_after erased_at keep_name closed_by_staff_at"},
 	"profiles": {erase: "full_name country phone bio avatar_url completed_at preferred_language timezone birth_year", unlessNameKept: "display_name", keep: "user_id created_at updated_at"},
 
 	"user_sessions":                {rowsDeleted: true},
@@ -50,7 +50,11 @@ var erasureInventory = map[string]erasureRule{
 	"user_blocks":                {rowsDeleted: true},
 	// Reports about the person are deleted; their own reports stay for staff
 	// without their ID or note (OQ-077).
-	"chat_reports": {erase: "reporter_user_id note", keep: "id reported_user_id message_id reason status created_at reviewed_at"},
+	"chat_reports": {erase: "reporter_user_id note", keep: "id reported_user_id message_id reason status created_at reviewed_at reporter_role outcome reviewed_by"},
+	// About the person; what they decided as app staff stays (ADR-045).
+	"account_actions": {rowsDeleted: true},
+	// Holds no user ID. TestClosedPerson_DeletionAndEmailFingerprint covers it.
+	"closed_email_fingerprints": {keep: "fingerprint created_at expires_at"},
 
 	"memorization_progress":         {unlessNameKept: "notes", keep: "id student_id circle_id session_id queue_entry_id surah_id surah_name from_ayah to_surah_id to_ayah type grade date created_at updated_at"},
 	"recitation_queue_entries":      {unlessNameKept: "teacher_notes", keep: "id queue_id student_id position status grade version started_at completed_at resolved_by created_at updated_at"},

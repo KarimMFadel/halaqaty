@@ -65,6 +65,7 @@ Acceptance criteria below describe scope, not progress. Feature status is the st
 | [F-019](#f-019-mobile-app-shell-and-uiux-modernization) | Mobile App Shell and UI/UX Modernization | P0 | 🟢 Done | Mobile UX | Mobile |
 | [F-020](#f-020-live-circle-room) | Live Circle Room | P1 | 🟠 In Progress | 3 | Full Stack |
 | [F-021](#f-021-next-assignment) | Next Assignment | P1 | 🟡 Approved | 3 | Full Stack |
+| [F-022](#f-022-report-review-and-account-moderation) | Report Review and Account Moderation | P0 | 🟠 In Progress | 3 | Full Stack |
 
 † Closed by Karim with some checks not run. He directed the closure of F-001,
 F-002, F-005 and F-006 on 2026-09-30, and accepted the untested phone checks of
@@ -105,6 +106,7 @@ later, so what they added was not tried on a phone.
 | F-018 | Yes | Not applicable | Nothing |
 | F-019 | Yes | The screens above | Nothing |
 | F-020 | Yes | The teacher's and student's room, in Arabic | Karim's look at the pictures (T045) |
+| F-022 | Built, waiting for Karim's review | Nothing yet | A try on a phone, `CLOSED_EMAIL_KEY` and the first app staff account on the server, and a support email address |
 
 **Ready to release: none yet.** Nothing is deployed, and there is no signed release build or published
 privacy policy. See [release gaps](TASK_TRACKER.md#release-gaps). iPhone checks come after the first Android release.
@@ -995,6 +997,16 @@ After a student recites, the teacher sets what that student prepares for next ti
 **Still open:** whether an assignment has a date.
 
 **Needs:** an ADR for storing assignments. Work on the live room screens starts after the F-020 look merges, because both change the grading panel.
+
+---
+
+### F-022: Report Review and Account Moderation
+
+**Priority:** P0 | **Status:** 🟠 In Progress (approved by Karim, 2026-12-24) | **Phase:** 3
+
+App staff review reports inside the application and decide: dismiss, warn the person, or close the account. Every decision is stored with its reason and can be reversed. A closed account stays closed. The rules are in OQ-080 of the [decision register](MVP_DECISION_REGISTER.md); the behaviour is in the [specification](../../../specs/022-account-moderation/spec.md).
+
+**Status — 🟠 In Progress:** Built on 2026-12-24; not merged until Karim approves, because it changes sign-in and deletion.
 
 ---
 

@@ -110,7 +110,8 @@ ORDER BY c.name, c.id
 // clock, even if the erasure job has not run.
 const readAccountForSignInQuery = `
 SELECT id::text, deleted_at, erase_after,
-       erased_at IS NOT NULL OR COALESCE(erase_after <= NOW(), FALSE) AS gone
+       erased_at IS NOT NULL OR COALESCE(erase_after <= NOW(), FALSE) AS gone,
+       closed_by_staff_at
 FROM users
 WHERE firebase_uid = $1
 `

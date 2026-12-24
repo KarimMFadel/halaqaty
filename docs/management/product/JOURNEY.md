@@ -311,7 +311,7 @@ Cross-Cutting: Offline Behavior
 4. Messages sent via `POST /api/v1/circles/:id/messages`.
 5. Real-time delivery via WebSocket subscription on the circle channel.
 6. Sender taps their own message → sees who read it and when (OQ-068).
-7. Long press on someone else's message, in group or direct chat → reply, report the message, report the person, or block the person (OQ-072). A report takes a reason from a short list and an optional note, and is stored for staff review. After a block the blocker no longer sees that person's group messages, and direct messages between them stop both ways; the blocked person is not told. Unblock from the same menu or the blocked list. The same report and block are in the menu beside each person in the circle member list and in the live room's people list (OQ-075). Staff handle every report within 48 hours (OQ-073). Teachers and supervisors keep removing members.
+7. Long press on someone else's message, in group or direct chat → reply, report the message, report the person, or block the person (OQ-072). A report takes a reason from a short list and an optional note, and is stored for staff review inside the application (OQ-080). After a block the blocker no longer sees that person's group messages, and direct messages between them stop both ways; the blocked person is not told. Unblock from the same menu or the blocked list. The same report and block are in the menu beside each person in the circle member list and in the live room's people list (OQ-075). Staff handle every report within 48 hours (OQ-073). Teachers and supervisors keep removing members.
 
 ---
 
@@ -489,6 +489,27 @@ Applies to every user. Owners settle their circles first (T-22). Approved 2026-1
 5. **System:** After the date, personal data and the person's messages and voice notes are erased. Recitation and attendance history stays under "deleted user", or under the teacher's name if they chose to leave it.
 
 **Decision from MVP Register:** OQ-056.
+
+---
+
+### S-07 — Receive a Warning, or Find the Account Closed
+
+1. App staff decide on a report (see "App Staff: Review a Report"). For a warning, the person gets a notification that names nobody and gives no reason.
+2. The application shows the warning once with its reason, the explanation, how long it counts, and what a repeat means. A circle owner is told that closure would archive their circles. The person confirms reading it.
+3. If the account is closed, the person is signed out everywhere. The next sign-in shows the reason, how to object by email within 30 days, and a way to ask for deletion. Signing in again does not open the account.
+
+---
+
+## App Staff: Review a Report
+
+App staff are the people responsible for the application, not a circle's teachers (OQ-080).
+
+1. A new report notifies every app staff member, except when it is about them.
+2. Account → Reports → open reports, oldest first. A report from a teacher or supervisor is marked.
+3. A report shows the message or person, the reporter, the note, and earlier decisions about the person.
+4. Decide: dismiss, warn, or close the account, with a reason and an explanation the person will see. The reported message can be removed at the same time.
+5. Closing asks for a second confirmation and names its effects. The person's circles are archived, their members are told, and a current teacher or supervisor may take a circle over at once (T-22).
+6. If the decision was wrong, open the reviewed report and reverse it with a note. The account opens, with the circles the closure archived that the person still owns.
 
 ---
 

@@ -401,6 +401,8 @@ void main() {
     ('circle_archived', 'circle', '/circles/request-9/details'),
     ('circle_takeover_available', 'circle', '/circles/request-9/details'),
     ('circle_reopened', 'circle', '/circles/request-9/details'),
+    ('report_received', 'report', '/staff/reports/request-9'),
+    ('account_warning', 'account_action', '/warnings'),
   ]) {
     for (final staysInRoom in [false, true]) {
       testWidgets('$type opens its screen (stays in a live room: $staysInRoom)',
@@ -427,6 +429,8 @@ void main() {
             '/circles/:id/join-requests',
             '/circles/:id/details',
             '/circles',
+            '/staff/reports/:id',
+            '/warnings',
           ])
             GoRoute(
                 path: route,

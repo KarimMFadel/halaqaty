@@ -207,7 +207,7 @@ Read on 2026-12-23 for SP-013 (G-UD and G-DS were read again the same day):
 
 **Halaqaty today.** No policy. RC-003 lists the content: what is erased, what is kept and why, the 30 days, the isnad choice, backup and log periods, a contact for removing a kept name, and no claim that the remaining history is anonymous. **Store status: Breaks** (both) until published.
 
-**Recommendation.** Write it once SP-001, SP-009 and SP-010 are decided. Name Firebase (Google), LiveKit and the hosting provider as processors. Do not call kept history "anonymous": Google treats data as anonymous only when it "can no longer be associated with an individual user" (G-DS), and Apple treats it as linked unless identifiers are stripped and re-linking is prevented (A-PRIV). List the profile language too (added 2026-12-24): it is stored with the account and selects the app and push text.
+**Recommendation.** Write it once SP-001, SP-009 and SP-010 are decided. Name Firebase (Google), LiveKit and the hosting provider as processors. Do not call kept history "anonymous": Google treats data as anonymous only when it "can no longer be associated with an individual user" (G-DS), and Apple treats it as linked unless identifiers are stripped and re-linking is prevented (A-PRIV). List the profile language too (added 2026-12-24): it is stored with the account and selects the app and push text. Also list (added 2026-12-24, OQ-080, ADR-045): warnings and closures stored with the account, and the keyed fingerprint of the email kept for one year after an account closed by staff is erased.
 
 **Input needed.** Karim: legal review and the contact. Architect: the list of processors and data flows.
 

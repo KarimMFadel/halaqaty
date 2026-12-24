@@ -43,11 +43,17 @@ type closedAccount struct {
 	deletedAt  *time.Time
 	eraseAfter *time.Time
 	gone       bool
+	// closedByStaffAt is set while app staff keep the account closed (F-022).
+	closedByStaffAt *time.Time
 }
+
+// keptClosed is true while only app staff can open the account.
+func (a closedAccount) keptClosed() bool { return a.closedByStaffAt != nil && !a.gone }
 
 // StartSession opens a backend session for a sign-in. A deactivated account is
 // restored by a sign-in made after its closure. An account waiting for erasure
-// returns a PendingDeletionError unless the sign-in confirms the restore. The
+// returns a PendingDeletionError unless the sign-in confirms the restore. One
+// that app staff closed returns a ClosedByStaffError. The
 // sign-in ends the devices from before the last password reset. The account,
 // its restore, and the sessions change together under the user lock.
 func (r *SessionRepository) StartSession(ctx context.Context, in SignIn) (userID string, restored bool, err error) {
@@ -60,6 +66,9 @@ func (r *SessionRepository) StartSession(ctx context.Context, in SignIn) (userID
 	account, err := lockAccountForSignIn(ctx, tx, in.FirebaseUID)
 	if err != nil {
 		return "", false, err
+	}
+	if account.keptClosed() {
+		return "", false, staffClosureAnswer(ctx, tx, account)
 	}
 	restore, err := account.mayStart(in)
 	if err != nil {
@@ -129,11 +138,12 @@ func (a closedAccount) mayStart(in SignIn) (restore bool, err error) {
 }
 
 // ClosedAccountAnswer explains why registration found a closed account: the
-// erasure date for a sign-in made after a deletion request, and
+// closure by app staff, the erasure date for a sign-in made after a deletion
+// request, and
 // ErrAccountDeleted otherwise.
 func (r *SessionRepository) ClosedAccountAnswer(ctx context.Context, firebaseUID string, authTime time.Time) error {
 	var account closedAccount
-	err := r.pool.QueryRow(ctx, readAccountForSignInQuery, firebaseUID).Scan(&account.userID, &account.deletedAt, &account.eraseAfter, &account.gone)
+	err := r.pool.QueryRow(ctx, readAccountForSignInQuery, firebaseUID).Scan(&account.userID, &account.deletedAt, &account.eraseAfter, &account.gone, &account.closedByStaffAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrAccountDeleted
 	}
@@ -142,6 +152,9 @@ func (r *SessionRepository) ClosedAccountAnswer(ctx context.Context, firebaseUID
 	}
 	if account.deletedAt == nil {
 		return fmt.Errorf("read closed account: the account is open")
+	}
+	if account.keptClosed() {
+		return staffClosureAnswer(ctx, r.pool, account)
 	}
 	if _, err := account.mayStart(SignIn{AuthTime: authTime}); err != nil {
 		return err
@@ -156,7 +169,7 @@ func lockAccountForSignIn(ctx context.Context, tx pgx.Tx, firebaseUID string) (c
 		return closedAccount{}, fmt.Errorf("lock sign-in identity: %w", err)
 	}
 	var account closedAccount
-	err := tx.QueryRow(ctx, lockAccountForSignInQuery, firebaseUID).Scan(&account.userID, &account.deletedAt, &account.eraseAfter, &account.gone)
+	err := tx.QueryRow(ctx, lockAccountForSignInQuery, firebaseUID).Scan(&account.userID, &account.deletedAt, &account.eraseAfter, &account.gone, &account.closedByStaffAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return closedAccount{}, ErrAccountDeleted
 	}

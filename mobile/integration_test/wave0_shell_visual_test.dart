@@ -32,6 +32,9 @@ class _Wave0AuthController extends StateNotifier<AuthState>
   @override
   Future<void> leaveAccountReturn() async {}
 
+  @override
+  Future<void> requestClosedAccountDeletion() async {}
+
   _Wave0AuthController(super.initialState);
 
   @override

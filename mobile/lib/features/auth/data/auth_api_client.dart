@@ -158,6 +158,19 @@ class AuthApiClient {
     );
   }
 
+  /// Starts the 30-day deletion of an account that app staff closed, and
+  /// returns the erasure date. A repeat returns the same date.
+  Future<DateTime> deleteClosedAccount({
+    required String firebaseIdToken,
+  }) async {
+    final response = await _dio.post<Map<String, dynamic>>(
+      '/auth/closed-account/deletion',
+      data: const {'confirm': true},
+      options: Options(headers: _bearerHeader(firebaseIdToken)),
+    );
+    return DateTime.parse(response.data!['erase_after'] as String);
+  }
+
   Future<void> logout({
     required String firebaseIdToken,
     required String sessionId,

@@ -185,8 +185,8 @@ class _MyAppState extends ConsumerState<MyApp> {
   Widget build(BuildContext context) {
     final authStatus =
         ref.watch(authControllerProvider.select((s) => s.status));
-    final isReturning = ref
-        .watch(authControllerProvider.select((s) => s.accountReturn != null));
+    final isReturning =
+        ref.watch(authControllerProvider.select((s) => s.isHeldAtSignIn));
     // Until the date of birth is given, only the profile completion screen
     // opens; completing it rebuilds the router onto home (ADR-040).
     final needsProfile = ref

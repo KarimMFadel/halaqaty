@@ -115,6 +115,9 @@ class _Auth extends StateNotifier<AuthState> implements AuthController {
   @override
   Future<void> leaveAccountReturn() async {}
 
+  @override
+  Future<void> requestClosedAccountDeletion() async {}
+
   _Auth()
       : super(AuthState(
             status: AuthStatus.authenticated,

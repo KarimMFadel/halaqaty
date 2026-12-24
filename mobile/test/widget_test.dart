@@ -41,6 +41,7 @@ import 'package:halaqaty_mobile/features/sessions/application/session_room_contr
 import 'package:halaqaty_mobile/features/sessions/presentation/session_room_screen.dart';
 import 'package:halaqaty_mobile/features/scheduling/data/calendar_api_client.dart';
 import 'package:halaqaty_mobile/main.dart';
+import 'package:halaqaty_mobile/features/moderation/presentation/staff_closure_screen.dart';
 import 'package:halaqaty_mobile/features/notifications/application/notification_fcm_controller.dart';
 import 'package:halaqaty_mobile/features/notifications/application/notification_history_controller.dart';
 import 'package:halaqaty_mobile/features/notifications/application/notification_preferences_controller.dart';
@@ -168,6 +169,9 @@ class _TestAuthController extends StateNotifier<AuthState>
 
   @override
   Future<void> leaveAccountReturn() async {}
+
+  @override
+  Future<void> requestClosedAccountDeletion() async {}
 
   @override
   Future<void> logout() async {
@@ -389,6 +393,22 @@ Future<void> _pumpApp(
 }
 
 void main() {
+  testWidgets('a sign-in to an account closed by staff opens its page',
+      (tester) async {
+    final auth = _TestAuthController(
+        const AuthState(status: AuthStatus.unauthenticated));
+    await _pumpApp(tester, auth, platformLocale: const Locale('ar'));
+    await tester.pumpAndSettle();
+    auth.state = auth.state.copyWith(
+        staffClosure: const StaffClosure(reason: 'threats', explanation: 'x'));
+    await tester.pumpAndSettle();
+    expect(find.byType(StaffClosureScreen), findsOneWidget);
+
+    auth.state = const AuthState(status: AuthStatus.unauthenticated);
+    await tester.pumpAndSettle();
+    expect(find.byType(StaffClosureScreen), findsNothing);
+  });
+
   testWidgets('a sign-in to an account waiting for erasure opens Restore',
       (tester) async {
     final auth = _TestAuthController(

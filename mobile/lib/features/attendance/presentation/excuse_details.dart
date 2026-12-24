@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:halaqaty_mobile/core/text/writing_direction.dart';
 import 'package:halaqaty_mobile/features/attendance/application/excuse_providers.dart';
 import 'package:halaqaty_mobile/features/attendance/domain/excuse_models.dart';
 import 'package:halaqaty_mobile/features/attendance/presentation/excuse_labels.dart';
@@ -99,7 +100,7 @@ class ExcuseReasonCard extends StatelessWidget {
                 style: Theme.of(context).textTheme.titleSmall),
             Text(
               labels.reasonOf(request),
-              textDirection: _directionOf(labels.reasonOf(request)),
+              textDirection: writingDirectionOf(labels.reasonOf(request)),
             ),
             ProgressNote('${labels.text('أُرسل', 'Sent')}: '
                 '${labels.dateTime(request.submittedAt)}'),
@@ -107,15 +108,6 @@ class ExcuseReasonCard extends StatelessWidget {
           ],
         ),
       );
-}
-
-/// The direction of the language a person wrote in, which can differ from the
-/// app's. Null without letters.
-TextDirection? _directionOf(String text) {
-  final letter = RegExp(r'\p{L}', unicode: true).stringMatch(text);
-  if (letter == null) return null;
-  final isArabic = RegExp(r'\p{Script=Arabic}', unicode: true).hasMatch(letter);
-  return isArabic ? TextDirection.rtl : TextDirection.ltr;
 }
 
 /// Says who can read the reason.

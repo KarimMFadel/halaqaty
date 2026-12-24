@@ -338,6 +338,9 @@ services:
       # Firebase UID of a dedicated test account in the release project. The
       # erasure worker stays off until it is found (SP-005, rollout step 2).
       ERASURE_KNOWN_FIREBASE_UID: ${ERASURE_KNOWN_FIREBASE_UID:-}
+      # Key for the fingerprint of the email of an erased account that staff had
+      # closed (7.7). At least 32 characters.
+      CLOSED_EMAIL_KEY: ${CLOSED_EMAIL_KEY:-}
       # Cloudflare, then nginx. nginx.conf refuses API calls that skip
       # Cloudflare; without that, callers could forge their address and avoid
       # the per-address limit.
@@ -556,6 +559,8 @@ SERVER_PUBLIC_IP=203.0.113.10
 DB_PASSWORD=<openssl rand -hex 32>
 FIREBASE_PROJECT_ID=<release project>
 ERASURE_KNOWN_FIREBASE_UID=<UID, rollout step 2>
+# Do not change it: fingerprints made with the old key stop matching (7.7).
+CLOSED_EMAIL_KEY=<openssl rand -hex 32>
 METRICS_TOKEN=<openssl rand -hex 32>
 LIVEKIT_API_KEY=<name of your choice, letters and digits>
 LIVEKIT_API_SECRET=<openssl rand -hex 32>
@@ -846,37 +851,38 @@ All logs must include request ID, timestamp, level, and context:
 - F-003 Queue/Recitations: recitation queue depth, grading latency
 - F-007 Progress: avg Ayahs memorized/week, completion rate by tier
 
-### 7.7 Chat reports (staff review)
+### 7.7 Chat reports and closed accounts (app staff)
 
-People report a message or a person from the app: from chat, the circle member list or the live room (F-004 T102 and T104, [ADR-042](../architecture/adr/ADR-042-chat-reports-and-blocks.md)). There is no report screen or API for staff; each new report writes a `chat.report` audit line with the report ID, and the report itself is read on the server.
+People report a message or a person from the app (F-004 T102 and T104, [ADR-042](../architecture/adr/ADR-042-chat-reports-and-blocks.md)). App staff review reports **in the app**, under Account → Reports (F-022, OQ-080, [ADR-045](../architecture/adr/ADR-045-account-moderation.md)). Do not decide a report with SQL: that skips the record, the notices and the checks.
 
-**Response time (OQ-073).** Staff handle every report within 48 hours of its `created_at`: read it, act if needed, and mark it reviewed. `reports.OverdueReports` on `/metrics` counts open reports that have waited 24 hours, and any value above 0 alerts the team channel (7.4), which leaves a day to act. `reports.OldestOpenSeconds` is the age of the oldest open report. State the 48 hours in the App Review notes.
+**Response time (OQ-073).** Staff handle every report within 48 hours. Each app staff member gets a notification for a new report. `reports.OverdueReports` on `/metrics` counts open reports that have waited 24 hours, and any value above 0 alerts the team channel (7.4). `reports.OldestOpenSeconds` is the age of the oldest open report. State the 48 hours in the App Review notes.
 
-```sql
--- Open reports, oldest first, with the reported message when there is one.
-SELECT r.id, r.created_at, r.reason, r.note, r.reporter_user_id, r.reported_user_id,
-       m.circle_id, m.dm_recipient_id, m.message_type, m.content, m.deleted_at
-FROM chat_reports r
-LEFT JOIN messages m ON m.id = r.message_id
-WHERE r.status = 'open'
-ORDER BY r.created_at, r.id;
-
--- After acting on a report.
-UPDATE chat_reports SET status = 'reviewed', reviewed_at = NOW()
-WHERE id = '<report id>' AND status = 'open';
-```
-
-Staff act with the existing tools: a teacher or supervisor removes the member from the circle or deletes a group message, or the account is closed. A reported direct message, which no teacher can delete, is hidden the way the app deletes a message:
+**Give or remove the app staff mark.** Only on the server. The person needs an account first. The change acts at the next request; ask them to open the app again to see the page.
 
 ```sql
--- Hide one reported message for everyone, as the app's delete does.
-UPDATE messages SET deleted_at = NOW(), is_pinned = FALSE, pinned_by = NULL, pinned_at = NULL
-WHERE id = '<message id>' AND deleted_at IS NULL;
+UPDATE users SET is_staff = TRUE WHERE id = '<user id>' AND deleted_at IS NULL;   -- FALSE to remove
+SELECT u.id, p.display_name FROM users u LEFT JOIN profiles p ON p.user_id = u.id WHERE u.is_staff;
 ```
 
-Read the content only to decide; do not copy it elsewhere.
+Keep at least two: nobody can decide a report about themselves, and nobody can act on another app staff account. For a report about app staff, remove that person's mark first. Write each change of the mark in the team log; the app does not record it.
 
-**Erasure.** Reports about an erased account are deleted with it, so handle every open report about a closed account before its `erase_after` date. A closed account must not reach erasure while a report about it concerns abuse material; such evidence may have to be kept by law, and that handling is still to be written before submission. A report whose reporter was erased stays, with `reporter_user_id` and `note` empty; handle it like any other (OQ-077). The `chat.report` audit line still links the report ID to the reporter until archived logs are deleted after 90 days (7.5), so do not join the two.
+**Decide.**
+
+1. Open the report. Read the content only to decide; do not copy it elsewhere.
+2. **Dismiss** when there is no breach.
+3. **Warn** for a first breach. A teacher's report is enough for a warning after you have read it.
+4. **Close the account** after a repeat while a warning counts, or the first time for sexual content, threats, or child safety. The server refuses any other closure. Be sure of the evidence, also when a teacher reported.
+5. The explanation is shown to the person. Do not name the reporter in it.
+
+Closing signs the person out everywhere, stops sign-in and restore, ends their live sessions, and archives their circles. A current teacher or supervisor may take a circle over at once.
+
+**Objection.** The person may write to the support address within 30 days. Another app staff member should read it when there is one. If the decision was wrong, open the reviewed report, choose "reverse", and write why. This opens the account and the circles the closure archived that the person still owns. A circle someone took over stays with its new owner.
+
+**Audit.** Each step writes an audit line with the staff ID, the person, and the report or action ID: `report.read`, `report.dismiss`, `account.warn`, `account.close_by_staff`, `account.action_reverse`. The decisions themselves are in `account_actions`.
+
+**Email fingerprint.** `CLOSED_EMAIL_KEY` in `.env` is the key for the one-year fingerprint kept when a closed account is erased. Without it the server starts with a warning and keeps no fingerprint. If the key changes, old fingerprints stop matching. It does not stop another email address.
+
+**Erasure.** A closed person may ask for deletion from the closed page; the 30 days run and the account stays closed. Reports and decisions about an erased account are deleted with it, so handle every open report about a closed account before its `erase_after` date. A closed account must not reach erasure while a report about it concerns abuse material; such evidence may have to be kept by law, and that handling is still to be written before submission. A report whose reporter was erased stays, with the reporter and note empty; handle it like any other (OQ-077). The `chat.report` audit line still links the report ID to the reporter until archived logs are deleted after 90 days (7.5), so do not join the two.
 
 ---
 
@@ -1085,6 +1091,19 @@ stays closed until the run is done.
    archived until one of its teachers or supervisors takes it over (F-001
    T149). From this moment sign-in shows these people the closed-account
    screen.
+
+   **Staff decisions made after the dump are lost too** (7.7). Search the
+   audit log after the dump's time for `account.warn`,
+   `account.close_by_staff` and `account.action_reverse`. For each account
+   that is now open but was closed by staff, close access before step 5:
+   ```sql
+   UPDATE users SET deleted_at = COALESCE(deleted_at, NOW()), closed_by_staff_at = NOW()
+   WHERE id = '<user id>' AND erased_at IS NULL;
+   DELETE FROM user_sessions WHERE user_id = '<user id>';
+   ```
+   This is the one time SQL closes an account. The person sees the closed page
+   without a reason, and their circles are not archived. Tell app staff, who
+   keep the list of these accounts, because no decision is stored for them.
 
    Each list written by the worker or `backup.sh` starts with a `# written`
    line and ends with `# end <count>`; a list without its end line, or with a

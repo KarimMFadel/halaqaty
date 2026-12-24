@@ -24,7 +24,7 @@ const authFcmCleanupError =
 
 enum AuthStatus { unknown, authenticated, unauthenticated }
 
-/// Why a restore did not finish.
+/// Why a restore, or a deletion of a closed account, did not finish.
 enum AccountReturnProblem { refused, tryAgain, offline }
 
 /// A sign-in that reached an account waiting for erasure. Firebase stays
@@ -46,6 +46,44 @@ class AccountReturn {
   final AccountReturnProblem? problem;
 }
 
+/// A sign-in that reached an account closed by app staff (F-022). Firebase
+/// stays signed in until the person signs out, so they can ask for deletion.
+class StaffClosure {
+  const StaffClosure({
+    this.reason,
+    this.explanation,
+    this.closedAt,
+    this.eraseAfter,
+    this.isRequesting = false,
+    this.problem,
+  });
+
+  /// Null when only the email is remembered from an erased account.
+  final String? reason;
+  final String? explanation;
+  final DateTime? closedAt;
+
+  /// Set once the person asked for deletion.
+  final DateTime? eraseAfter;
+  final bool isRequesting;
+  final AccountReturnProblem? problem;
+
+  /// The same closure after a deletion request changed.
+  StaffClosure withRequest({
+    DateTime? eraseAfter,
+    bool isRequesting = false,
+    AccountReturnProblem? problem,
+  }) =>
+      StaffClosure(
+        reason: reason,
+        explanation: explanation,
+        closedAt: closedAt,
+        eraseAfter: eraseAfter ?? this.eraseAfter,
+        isRequesting: isRequesting,
+        problem: problem,
+      );
+}
+
 class AuthState {
   const AuthState({
     this.status = AuthStatus.unknown,
@@ -54,6 +92,7 @@ class AuthState {
     this.errorMessage,
     this.isLoading = false,
     this.accountReturn,
+    this.staffClosure,
   });
 
   final AuthStatus status;
@@ -62,6 +101,10 @@ class AuthState {
   final String? errorMessage;
   final bool isLoading;
   final AccountReturn? accountReturn;
+  final StaffClosure? staffClosure;
+
+  /// The sign-in worked, but the account does not open.
+  bool get isHeldAtSignIn => accountReturn != null || staffClosure != null;
 
   bool get isAuthenticated => status == AuthStatus.authenticated;
 
@@ -86,6 +129,7 @@ class AuthState {
     bool clearSession = false,
     AccountReturn? accountReturn,
     bool clearAccountReturn = false,
+    StaffClosure? staffClosure,
   }) {
     return AuthState(
       status: status ?? this.status,
@@ -95,6 +139,7 @@ class AuthState {
       isLoading: isLoading ?? this.isLoading,
       accountReturn:
           clearAccountReturn ? null : (accountReturn ?? this.accountReturn),
+      staffClosure: staffClosure ?? this.staffClosure,
     );
   }
 }
@@ -292,6 +337,7 @@ class AuthController extends StateNotifier<AuthState> {
         await registerCurrentFcmToken();
         return;
       }
+      if (_holdStaffClosure(e)) return;
       await _handleDioError(e);
     } catch (e) {
       state = state.copyWith(isLoading: false, errorMessage: unknownErrorKey);
@@ -351,6 +397,7 @@ class AuthController extends StateNotifier<AuthState> {
             accountReturn: AccountReturn(eraseAfter: eraseAfter));
         return;
       }
+      if (_holdStaffClosure(e)) return;
       await _handleDioError(e);
     } catch (e) {
       state = state.copyWith(isLoading: false, errorMessage: unknownErrorKey);
@@ -384,12 +431,8 @@ class AuthController extends StateNotifier<AuthState> {
         return;
       }
     } on DioException catch (e) {
-      problem = switch (e.response?.statusCode) {
-        401 || 409 => AccountReturnProblem.refused,
-        null when e.type == DioExceptionType.connectionError =>
-          AccountReturnProblem.offline,
-        _ => AccountReturnProblem.tryAgain,
-      };
+      if (!mounted || _holdStaffClosure(e)) return;
+      problem = _returnProblem(e);
     } catch (_) {
       problem = AccountReturnProblem.tryAgain;
     }
@@ -407,11 +450,76 @@ class AuthController extends StateNotifier<AuthState> {
         await registerCurrentFcmToken();
       });
 
-  /// Signs out instead of restoring the account.
+  /// Signs out instead of restoring the account, or from a closed one.
   Future<void> leaveAccountReturn() => _serializeAuth(() async {
-        if (state.accountReturn == null) return;
+        if (!state.isHeldAtSignIn) return;
         await _clearLocalSession();
       });
+
+  AccountReturnProblem _returnProblem(DioException e) =>
+      switch (e.response?.statusCode) {
+        401 || 409 => AccountReturnProblem.refused,
+        null when e.type == DioExceptionType.connectionError =>
+          AccountReturnProblem.offline,
+        _ => AccountReturnProblem.tryAgain,
+      };
+
+  /// Asks for the data of an account closed by app staff to be deleted. The
+  /// account stays closed.
+  Future<void> requestClosedAccountDeletion() =>
+      _serializeAuth(_requestClosedAccountDeletion);
+
+  Future<void> _requestClosedAccountDeletion() async {
+    final closure = state.staffClosure;
+    if (closure == null || closure.eraseAfter != null) return;
+    state =
+        state.copyWith(staffClosure: closure.withRequest(isRequesting: true));
+    DateTime? eraseAfter;
+    AccountReturnProblem? problem;
+    try {
+      final token = await _requireFirebaseIDToken();
+      if (token == null) {
+        problem = AccountReturnProblem.refused;
+      } else {
+        eraseAfter =
+            await _apiClient.deleteClosedAccount(firebaseIdToken: token);
+      }
+    } on DioException catch (e) {
+      problem = _returnProblem(e);
+    } catch (_) {
+      problem = AccountReturnProblem.tryAgain;
+    }
+    if (!mounted) return;
+    state = state.copyWith(
+        staffClosure:
+            closure.withRequest(eraseAfter: eraseAfter, problem: problem));
+  }
+
+  /// Shows the closure when app staff closed the account that [e] is about.
+  /// Returns false for any other refusal.
+  bool _holdStaffClosure(DioException e) {
+    final data = e.response?.data;
+    if (e.response?.statusCode != 403 || data is! Map<String, dynamic>) {
+      return false;
+    }
+    final error = data['error'];
+    if (error is! Map<String, dynamic> ||
+        error['code'] != 'ERR_ACCOUNT_CLOSED_BY_STAFF') {
+      return false;
+    }
+    DateTime? date(String key) => DateTime.tryParse(data[key] as String? ?? '');
+    state = state.copyWith(
+      isLoading: false,
+      clearAccountReturn: true,
+      staffClosure: StaffClosure(
+        reason: data['reason'] as String?,
+        explanation: data['explanation'] as String?,
+        closedAt: date('closed_at'),
+        eraseAfter: date('erase_after'),
+      ),
+    );
+    return true;
+  }
 
   Future<void> _storeSession(BackendSessionResponse session) async {
     await _secureStorage.write(key: _sessionOwnerKey, value: session.user.id);

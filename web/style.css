@@ -17,6 +17,7 @@ a{color:inherit}
 .band{padding:clamp(48px,7vw,96px) max(16px,calc(50vw - 600px),5vw)}
 .skip{position:absolute;inset-inline-start:16px;top:-80px;z-index:9;background:#fff;color:#075039;padding:10px 16px}
 .skip:focus{top:8px}
+.skip:focus-visible{outline-color:#d7b36b}
 
 .hero{background:var(--deep);color:#fff;padding-block:0;overflow:clip}
 header{display:flex;align-items:center;justify-content:space-between;gap:16px;padding-block:18px}
@@ -83,7 +84,7 @@ footer img{display:block}
 .up:hover{background:#ecd3a9}
 
 .legal{grid-column:1/-1;justify-self:stretch;border-top:1px solid #4d8b72;padding-top:20px}
-.legal a{display:inline-block;padding-block:8px}
+.legal a{display:inline-flex;align-items:center;min-height:48px}
 
 @media(max-width:760px){
   nav{display:none}

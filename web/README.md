@@ -47,3 +47,6 @@ official badges can replace the buttons then, under each store's badge rules.
 
 The fonts and logos in `assets/` are copies of `mobile/assets/`. Copy them again
 if the brand changes.
+
+The full sand band on `index.html` is an exception to "gold is not a large page
+fill" in `UI_UX_GOVERNANCE.md`: Karim likes the page as it is (2026-12-24).

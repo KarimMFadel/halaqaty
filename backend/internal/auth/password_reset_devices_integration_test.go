@@ -53,9 +53,14 @@ func (f *closureFixture) signedIn(t *testing.T, sessionID string) bool {
 // reports the given revocation time.
 func (f *closureFixture) signInValidAfter(t *testing.T, validAfter time.Time, cancelDeletion bool) string {
 	t.Helper()
+	return f.signInAt(t, time.Now().Add(time.Second), validAfter, cancelDeletion)
+}
+
+func (f *closureFixture) signInAt(t *testing.T, authTime, validAfter time.Time, cancelDeletion bool) string {
+	t.Helper()
 	session := auth.Session{ID: uuid.NewString(), LastActivityAt: time.Now(), ExpiresAt: time.Now().Add(time.Hour)}
 	if _, _, err := f.repo.StartSession(context.Background(), auth.SignIn{
-		FirebaseUID: f.uid(t), AuthTime: time.Now().Add(time.Second), TokensValidAfter: validAfter,
+		FirebaseUID: f.uid(t), AuthTime: authTime, TokensValidAfter: validAfter,
 		Session: session, CancelDeletion: cancelDeletion,
 	}); err != nil {
 		t.Fatalf("StartSession: %v", err)
@@ -102,6 +107,72 @@ func TestStartSession_AfterPasswordReset_SignsOutTheOlderDevices(t *testing.T) {
 	second := f.signInValidAfter(t, reset, false)
 	if !f.signedIn(t, first) || !f.signedIn(t, second) || !slices.Equal(f.pushTokens(t, f.student), []string{"new-phone"}) {
 		t.Error("a second device after the reset signed the first one out")
+	}
+}
+
+// Firebase's clock is ahead of the database clock here, so by the database clock
+// the new sign-ins happen before the reset.
+func TestStartSession_DatabaseClockBehindFirebase_KeepsTheNewDevice(t *testing.T) {
+	f := newClosureFixture(t)
+	reset := time.Now().Add(time.Hour).Truncate(time.Second)
+	first := f.signInAt(t, reset, reset, false)
+	if err := f.register(t, first, "first"); err != nil {
+		t.Fatalf("push registration: %v", err)
+	}
+
+	second := f.signInAt(t, reset.Add(time.Minute), reset, false)
+
+	if !f.signedIn(t, first) || !f.signedIn(t, second) {
+		t.Error("the second device signed out the first one")
+	}
+	if got := f.pushTokens(t, f.student); !slices.Equal(got, []string{"first"}) {
+		t.Errorf("push tokens = %v, want the first device's", got)
+	}
+}
+
+// Firebase checked the old-password sign-in just before the reset, and it was
+// stored just after.
+func TestStartSession_OldPasswordSignInInFlightAtTheReset(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		loggedOut bool
+	}{{"still signed in", false}, {"logged out before the next sign-in", true}} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newClosureFixture(t)
+			reset := time.Now().Add(-10 * time.Second)
+			inFlight := f.signInAt(t, reset.Add(-2*time.Second), reset.Add(-24*time.Hour), false)
+			if err := f.register(t, inFlight, "in-flight"); err != nil {
+				t.Fatalf("push registration: %v", err)
+			}
+			if tc.loggedOut {
+				if err := f.repo.Revoke(context.Background(), inFlight, time.Now()); err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			f.signInAt(t, time.Now(), reset, false)
+
+			if f.signedIn(t, inFlight) {
+				t.Error("the old-password session survived the reset")
+			}
+			if got := f.pushTokens(t, f.student); len(got) != 0 {
+				t.Errorf("push tokens = %v, want none", got)
+			}
+		})
+	}
+}
+
+func TestStartSession_MissingAuthTimeCountsFromNow(t *testing.T) {
+	f := newClosureFixture(t)
+	session := f.signInAt(t, time.Time{}, time.Now().Add(-time.Hour), false)
+
+	f.signInValidAfter(t, time.Now().Add(-time.Minute), false)
+	if !f.signedIn(t, session) {
+		t.Error("a reset from before the sign-in ended it")
+	}
+	f.signInValidAfter(t, time.Now().Add(time.Minute), false)
+	if f.signedIn(t, session) {
+		t.Error("a reset after the sign-in did not end it")
 	}
 }
 

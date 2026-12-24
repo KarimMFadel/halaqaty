@@ -1170,7 +1170,7 @@ The cleanup worker selects on `erased_at`, so a backend older than this migratio
 | token | TEXT | NOT NULL | FCM registration token; write-only and redacted from logs |
 | platform | VARCHAR(16) | CHECK IN ('android','ios','web') NOT NULL | Push target platform |
 | device_label | VARCHAR(100) | | Optional non-sensitive label |
-| created_at | TIMESTAMPTZ | DEFAULT NOW() | |
+| created_at | TIMESTAMPTZ | DEFAULT NOW() | The `created_at` of the session that first registered the token |
 | last_seen_at | TIMESTAMPTZ | DEFAULT NOW() | Refreshed on registration/token refresh |
 | UNIQUE | (user_id, token) | | Idempotent registration |
 
@@ -1185,7 +1185,7 @@ Invalid/unregistered tokens are removed through the authenticated device-token o
 | last_activity_at | TIMESTAMPTZ | NOT NULL | Updated by authenticated requests; used for the 30-day inactivity rule |
 | expires_at | TIMESTAMPTZ | NOT NULL | Absolute backend-session expiry |
 | revoked_at | TIMESTAMPTZ | NULL | Set on current-device logout or account revocation |
-| created_at | TIMESTAMPTZ | NOT NULL DEFAULT NOW() | |
+| created_at | TIMESTAMPTZ | NOT NULL DEFAULT NOW() | When the person signed in: the Firebase token's `auth_time`, or the database time if it is missing. Compared with Firebase's `tokensValidAfter` after a password reset |
 
 > Firebase refresh tokens are never stored in this table. Firebase owns their rotation and reuse detection.
 
@@ -1615,7 +1615,7 @@ token remains valid.
 | POST | `/auth/register` | ✅ | Create user profile after Firebase registration |
 | POST | `/auth/sessions` | ✅ | Create backend session after Firebase sign-in |
 | POST | `/auth/logout` | ✅ | Revoke the current backend device session |
-| POST | `/auth/fcm-token` | ✅ | Register or update a device FCM token (upsert by user_id + token) |
+| POST | `/auth/fcm-token` | ✅ | Register or update a device FCM token (upsert by user_id + token). Checks with Firebase that the sign-in was not revoked |
 | GET | `/auth/me` | ✅ | Get current user profile |
 | PUT | `/auth/me` | ✅ | Update profile (name, avatar, language) |
 | DELETE | `/auth/me` | ✅ | Close my account and set its erasure date 30 days ahead; 202 with the date. Owners and staff get 409 until T140 enables their closure (ADR-035) |

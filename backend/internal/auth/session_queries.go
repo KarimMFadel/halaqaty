@@ -140,6 +140,10 @@ INSERT INTO profiles (user_id) VALUES ($1)
 ON CONFLICT (user_id) DO NOTHING
 `
 
+// createSessionQuery stores as created_at when the person entered their
+// credentials, from the token's auth_time. Both it and the reset time then come
+// from Firebase's clock, and a sign-in checked before a reset but stored after
+// it still counts as older.
 const createSessionQuery = `
 INSERT INTO user_sessions (
     session_id,
@@ -148,8 +152,9 @@ INSERT INTO user_sessions (
     last_activity_at,
     expires_at,
     revoked_at,
-    updated_at
-) VALUES ($1, $2, $3, $4, $5, NULL, NOW())
+    updated_at,
+    created_at
+) VALUES ($1, $2, $3, $4, $5, NULL, NOW(), COALESCE($6, NOW()))
 `
 
 const revokeSessionsCreatedBeforeQuery = `
@@ -169,18 +174,20 @@ DELETE FROM device_tokens WHERE user_id = $1::uuid
 
 // upsertDeviceTokenQuery locks the account, then the device session, in the
 // order sign-in uses. Locking the session row, not only reading it, makes the
-// query see a revocation that committed while it waited for the account.
+// query see a revocation that committed while it waited for the account. A new
+// token takes the created_at of its session, to compare with a reset by the same
+// clock.
 const upsertDeviceTokenQuery = `
 WITH active_user AS (
-    SELECT u.id
+    SELECT u.id, s.created_at
     FROM users u
     JOIN user_sessions s ON s.user_id = u.id
     WHERE u.id = $1::uuid AND u.deleted_at IS NULL
       AND s.session_id = $5::uuid AND s.revoked_at IS NULL
     FOR UPDATE OF u, s
 ), registered AS (
-INSERT INTO device_tokens (user_id, token, platform, device_label)
-SELECT id, $2, $3, $4 FROM active_user
+INSERT INTO device_tokens (user_id, token, platform, device_label, created_at)
+SELECT id, $2, $3, $4, created_at FROM active_user
 ON CONFLICT (user_id, token) DO UPDATE SET
     platform = EXCLUDED.platform,
     device_label = EXCLUDED.device_label,

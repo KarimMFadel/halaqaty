@@ -19,17 +19,28 @@ import (
 	"github.com/KarimMFadel/halaqaty/backend/internal/testsupport"
 )
 
-// resetFirebase stands in for the Firebase Admin client of one account.
+const (
+	resetUID = "reset-uid"
+	// The ID token of the older device was issued before the reset and has not expired.
+	idTokenBeforeReset = "before-reset"
+	idTokenAfterReset  = "after-reset"
+)
+
+// resetFirebase stands in for the Firebase Admin client of one account. The
+// verifier compares the token with the time GetUser returns.
 type resetFirebase struct {
-	uid        string
+	reset      time.Time
 	validAfter time.Time
 	readErr    error
 }
 
-func (c *resetFirebase) VerifyIDToken(context.Context, string) (*firebaseauth.Token, error) {
-	now := time.Now()
-	return &firebaseauth.Token{UID: c.uid, AuthTime: now.Unix(), IssuedAt: now.Unix(), Expires: now.Add(time.Hour).Unix(),
-		Claims: map[string]any{"email": c.uid + "@example.com"}}, nil
+func (c *resetFirebase) VerifyIDToken(_ context.Context, token string) (*firebaseauth.Token, error) {
+	signedIn := time.Now()
+	if token == idTokenBeforeReset {
+		signedIn = c.reset.Add(-20 * time.Minute)
+	}
+	return &firebaseauth.Token{UID: resetUID, AuthTime: signedIn.Unix(), IssuedAt: signedIn.Unix(), Expires: time.Now().Add(time.Hour).Unix(),
+		Claims: map[string]any{"email": resetUID + "@example.com"}}, nil
 }
 
 func (c *resetFirebase) VerifyIDTokenAndCheckRevoked(ctx context.Context, token string) (*firebaseauth.Token, error) {
@@ -40,56 +51,127 @@ func (c *resetFirebase) GetUser(context.Context, string) (*firebaseauth.UserReco
 	return &firebaseauth.UserRecord{TokensValidAfterMillis: c.validAfter.UnixMilli()}, c.readErr
 }
 
+// resetAPI serves the auth routes for one person who has an older device.
+type resetAPI struct {
+	*testsupport.ProgressFixture
+	router       http.Handler
+	person       string
+	olderSession string
+}
+
+func newResetAPI(t *testing.T, firebase *resetFirebase) *resetAPI {
+	t.Helper()
+	a := &resetAPI{ProgressFixture: testsupport.NewProgressFixture(t)}
+	a.person = a.User("Maryam")
+	a.Exec(`UPDATE users SET firebase_uid = $2 WHERE id = $1::uuid`, a.person, resetUID)
+	a.olderSession = testsupport.DeviceSession(t, a.Pool, a.person)
+	a.Exec(`UPDATE user_sessions SET created_at = $2 WHERE session_id = $1::uuid`, a.olderSession, firebase.reset.Add(-20*time.Minute))
+
+	repo := auth.NewSessionRepository(a.Pool)
+	handler := auth.NewHandler(auth.NewService(repo, nil, time.Hour))
+	handler.SetDeviceTokenStore(repo)
+	a.router = api.NewRouter(api.MiddlewareSet{
+		Auth:        middleware.NewAuthMiddleware(auth.NewFirebaseVerifier(firebase), auth.NewSessionService(time.Hour), repo),
+		AuthHandler: handler,
+	}).Handler()
+	return a
+}
+
+func (a *resetAPI) post(path, body, idToken, sessionID string) *httptest.ResponseRecorder {
+	request := httptest.NewRequest(http.MethodPost, "/api/v1/auth/"+path, strings.NewReader(body))
+	request.Header.Set(httpconst.HeaderAuthorization, httpconst.AuthSchemeBearer+" "+idToken)
+	request.Header.Set(httpconst.HeaderContentType, httpconst.ContentTypeApplicationJSON)
+	request.Header.Set(httpconst.HeaderSessionID, sessionID)
+	response := httptest.NewRecorder()
+	a.router.ServeHTTP(response, request)
+	return response
+}
+
+func (a *resetAPI) pushTokens(t *testing.T) int {
+	t.Helper()
+	var count int
+	if err := a.Pool.QueryRow(context.Background(), `SELECT count(*) FROM device_tokens WHERE user_id = $1::uuid`, a.person).Scan(&count); err != nil {
+		t.Fatal(err)
+	}
+	return count
+}
+
 // FR-063 over HTTP: the revocation time Firebase reports reaches the sign-in,
 // on both routes that open a session, and a failed read refuses it.
 func TestSignInAfterPasswordReset_EndsTheOlderDevice(t *testing.T) {
-	reset := time.Now().Add(-30 * time.Minute)
+	reset := time.Now().Add(-10 * time.Minute)
 	for _, tc := range []struct {
 		name, path, body string
 		validAfter       time.Time
 		readErr          error
 		wantStatus       int
-		wantOldDevice    int
+		wantOlderDevice  int
 	}{
-		{name: "sign-in", path: "/api/v1/auth/sessions", body: `{}`, validAfter: reset, wantStatus: http.StatusOK, wantOldDevice: http.StatusUnauthorized},
-		{name: "registration replay", path: "/api/v1/auth/register", body: `{"display_name":"Maryam"}`, validAfter: reset, wantStatus: http.StatusConflict, wantOldDevice: http.StatusUnauthorized},
-		{name: "sign-in without a reset", path: "/api/v1/auth/sessions", body: `{}`, validAfter: reset.Add(-24 * time.Hour), wantStatus: http.StatusOK, wantOldDevice: http.StatusOK},
-		{name: "failed Firebase read", path: "/api/v1/auth/sessions", body: `{}`, validAfter: reset, readErr: errors.New("firebase is down"), wantStatus: http.StatusUnauthorized, wantOldDevice: http.StatusOK},
+		{name: "sign-in", path: "sessions", body: `{}`, validAfter: reset, wantStatus: http.StatusOK, wantOlderDevice: http.StatusUnauthorized},
+		{name: "registration replay", path: "register", body: `{"display_name":"Maryam"}`, validAfter: reset, wantStatus: http.StatusConflict, wantOlderDevice: http.StatusUnauthorized},
+		{name: "sign-in without a reset", path: "sessions", body: `{}`, validAfter: reset.Add(-24 * time.Hour), wantStatus: http.StatusOK, wantOlderDevice: http.StatusNoContent},
+		{name: "failed Firebase read", path: "sessions", body: `{}`, validAfter: reset, readErr: errors.New("firebase is down"), wantStatus: http.StatusUnauthorized, wantOlderDevice: http.StatusNoContent},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			f := testsupport.NewProgressFixture(t)
-			student := f.User("Maryam")
-			f.Exec(`UPDATE users SET firebase_uid = 'reset-uid' WHERE id = $1::uuid`, student)
-			old := testsupport.DeviceSession(t, f.Pool, student)
-			f.Exec(`UPDATE user_sessions SET created_at = $2 WHERE session_id = $1::uuid`, old, reset.Add(-time.Hour))
-
-			repo := auth.NewSessionRepository(f.Pool)
-			verifier := auth.NewFirebaseVerifier(&resetFirebase{uid: "reset-uid", validAfter: tc.validAfter, readErr: tc.readErr})
-			handler := auth.NewHandler(auth.NewService(repo, nil, time.Hour))
-			handler.SetDeviceTokenStore(repo)
-			router := api.NewRouter(api.MiddlewareSet{
-				Auth:        middleware.NewAuthMiddleware(verifier, auth.NewSessionService(time.Hour), repo),
-				AuthHandler: handler,
-			}).Handler()
-			call := func(path, body, sessionID string) *httptest.ResponseRecorder {
-				request := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))
-				request.Header.Set(httpconst.HeaderAuthorization, httpconst.AuthSchemeBearer+" token")
-				request.Header.Set(httpconst.HeaderContentType, httpconst.ContentTypeApplicationJSON)
-				request.Header.Set(httpconst.HeaderSessionID, sessionID)
-				response := httptest.NewRecorder()
-				router.ServeHTTP(response, request)
-				return response
-			}
-
-			if got := call(tc.path, tc.body, ""); got.Code != tc.wantStatus {
+			a := newResetAPI(t, &resetFirebase{reset: reset, validAfter: tc.validAfter, readErr: tc.readErr})
+			if got := a.post(tc.path, tc.body, idTokenAfterReset, ""); got.Code != tc.wantStatus {
 				t.Fatalf("sign-in = %d %s, want %d", got.Code, got.Body, tc.wantStatus)
 			}
-			got := call("/api/v1/auth/fcm-token", `{"token":"old-phone","platform":"android"}`, old)
-			if got.Code != tc.wantOldDevice {
-				t.Errorf("older device = %d %s, want %d", got.Code, got.Body, tc.wantOldDevice)
+			// Logout needs an active session and no revocation check.
+			got := a.post("logout", "", idTokenBeforeReset, a.olderSession)
+			if got.Code != tc.wantOlderDevice {
+				t.Errorf("older device = %d %s, want %d", got.Code, got.Body, tc.wantOlderDevice)
 			}
-			if tc.wantOldDevice == http.StatusUnauthorized && !strings.Contains(got.Body.String(), httpconst.ErrorCodeSessionRevoked) {
+			if tc.wantOlderDevice == http.StatusUnauthorized && !strings.Contains(got.Body.String(), httpconst.ErrorCodeSessionRevoked) {
 				t.Errorf("older device answer = %s, want %s", got.Body, httpconst.ErrorCodeSessionRevoked)
+			}
+		})
+	}
+}
+
+// Security review of PR 102, 2026-12-24: an older device registered a push token
+// after the reset and logged out, so the next sign-in found no session to end
+// and the token stayed.
+func TestPasswordReset_OlderDeviceCannotLeaveAPushTokenBehind(t *testing.T) {
+	const olderPhone = `{"token":"older-phone","platform":"android"}`
+	reset := time.Now().Add(-10 * time.Minute)
+	a := newResetAPI(t, &resetFirebase{reset: reset, validAfter: reset})
+
+	if got := a.post("fcm-token", olderPhone, idTokenBeforeReset, a.olderSession); got.Code != http.StatusUnauthorized {
+		t.Errorf("push registration after the reset = %d, want 401", got.Code)
+	}
+	if got := a.pushTokens(t); got != 0 {
+		t.Errorf("push tokens after the refused registration = %d, want 0", got)
+	}
+	if got := a.post("logout", "", idTokenBeforeReset, a.olderSession); got.Code != http.StatusNoContent {
+		t.Fatalf("older device logout = %d %s", got.Code, got.Body)
+	}
+	if got := a.post("sessions", `{}`, idTokenAfterReset, ""); got.Code != http.StatusOK {
+		t.Fatalf("sign-in = %d %s", got.Code, got.Body)
+	}
+	if got := a.pushTokens(t); got != 0 {
+		t.Errorf("push tokens after the sign-in = %d, want 0", got)
+	}
+}
+
+func TestRegisterFcmToken_WithoutAReset(t *testing.T) {
+	now := time.Now()
+	for _, tc := range []struct {
+		name       string
+		readErr    error
+		wantStatus int
+		wantStored int
+	}{
+		{name: "signed-in device", wantStatus: http.StatusOK, wantStored: 1},
+		{name: "failed Firebase read stores nothing", readErr: errors.New("firebase is down"), wantStatus: http.StatusUnauthorized},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a := newResetAPI(t, &resetFirebase{reset: now, validAfter: now.Add(-24 * time.Hour), readErr: tc.readErr})
+			if got := a.post("fcm-token", `{"token":"phone","platform":"android"}`, idTokenBeforeReset, a.olderSession); got.Code != tc.wantStatus {
+				t.Errorf("push registration = %d %s, want %d", got.Code, got.Body, tc.wantStatus)
+			}
+			if got := a.pushTokens(t); got != tc.wantStored {
+				t.Errorf("push tokens = %d, want %d", got, tc.wantStored)
 			}
 		})
 	}

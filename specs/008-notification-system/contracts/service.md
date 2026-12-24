@@ -15,7 +15,7 @@ Canonical public contract changes are applied to `docs/contracts/openapi.yaml` d
 
 ## Token lifecycle
 
-- `POST /auth/fcm-token` registers or refreshes an Android, iOS, or web token under the authenticated F-001 boundary. `DELETE /auth/fcm-token` accepts the raw token in its JSON body and removes only that token for the authenticated account; clients call it before logout/account switch for immediate server detachment. Neither operation returns or logs the raw token.
+- `POST /auth/fcm-token` registers or refreshes an Android, iOS, or web token under the authenticated F-001 boundary, after Firebase confirms the sign-in was not revoked (F-001 FR-064). `DELETE /auth/fcm-token` accepts the raw token in its JSON body and removes only that token for the authenticated account; clients call it before logout/account switch for immediate server detachment. Neither operation returns or logs the raw token.
 - Token values are write-only and never returned. Invalid provider tokens are removed server-side. Account closure deletes all associated tokens.
 - When a token registers, the dispatcher reconsiders pending intents that have not expired and whose source remains eligible; it does not replay terminally suppressed or completed intents to later devices.
 

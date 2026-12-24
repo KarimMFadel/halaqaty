@@ -214,7 +214,10 @@ paths:
       description: |
         Registers a new device FCM token for push notifications. Uses upsert
         semantics — if the token already exists for this user, updates `last_seen_at`.
-        Answers 401 if the session was revoked while the request was on its way.
+        Requires a token that Firebase confirms was not revoked. Answers 401 and
+        stores nothing if it was revoked, for example by a password reset, if
+        Firebase cannot confirm it, or if the session ended while the request
+        was on its way.
         The raw token is accepted only in the authenticated request body and is
         never returned or logged.
       requestBody:

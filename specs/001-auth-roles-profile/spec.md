@@ -336,8 +336,8 @@ FR-014 to FR-021 are rewritten here. The 2026-09-26 versions describe the runnin
 - **FR-061**: On the reset screen, the answer MUST be the same whether or not the email has an account, whatever Firebase reports. A bad email, no internet, too many requests and any other failure MUST each have a clear message in Arabic and English.
 - **FR-062**: The email MUST be requested in the app's current language.
 
-- **FR-063**: A sign-in, a restore, or a repeated registration after a password reset MUST sign out the person's older devices. The backend reads the account's `tokensValidAfter` time from Firebase before the database transaction, and refuses the request if that read fails. Under the account lock it then revokes the backend sessions created before that time, deletes the push tokens created before it, and deletes all of the account's push tokens if any session was revoked. The new session is stored last.
-- **FR-064**: Registering a push token MUST recheck, in the same query, that the device's session is still active, so a request already on its way cannot add a token after its session was revoked.
+- **FR-063**: A sign-in, a restore, or a repeated registration after a password reset MUST sign out the person's older devices. The backend reads the account's `tokensValidAfter` time from Firebase before the database transaction, and refuses the request if that read fails. Under the account lock it then revokes the backend sessions created before that time, deletes the push tokens created before it, and deletes all of the account's push tokens if any session was revoked. The new session is stored last. A session counts from the moment the person entered the password (the token's `auth_time`, or the database time if it is missing), and a push token counts from its session, so that every compared time comes from Firebase's clock.
+- **FR-064**: Registering a push token MUST ask Firebase whether the sign-in was revoked, and refuse with 401 if it was or if Firebase cannot answer, so an older device cannot add a token after the reset. The same query that stores the token MUST recheck that the device's session is still active, so a request already on its way cannot add one after its session was revoked.
 - **FR-065**: A normal sign-in, an expired ID token, or a second device MUST NOT sign anyone out when there was no reset.
 
 **Limits**:
@@ -345,7 +345,8 @@ FR-014 to FR-021 are rewritten here. The 2026-09-26 versions describe the runnin
 - The older devices are signed out when the person signs in again, not at the reset. Until then Firebase refuses to refresh their sign-in, so their API requests stop within one hour, but an open live connection and push notifications go on.
 - A person already in an audio room on an older device can stay until the room's 4-hour limit.
 - The time comes from Firebase, not from the reset itself. By Firebase's documentation, other major account changes, such as a new email address, also end its sign-ins, and an administrator can do the same. Each has the same effect at the next sign-in. Nothing in our own code moves it: signing out, closing and restoring an account do not.
-- Firebase gives the time in whole seconds, and it is compared with our database clock. A session created within that second, or a sign-in with the old password already being processed at the moment of the reset, can survive.
+- Firebase gives these times in whole seconds. A sign-in with the old password in the same second as the reset can survive.
+- If a token carries no `auth_time`, or for sessions and push tokens stored before this change, the database clock is compared with Firebase's, so a difference between the two clocks can matter there.
 - Firebase limits resets for each account, so its "too many requests" answer may reveal that an email has an account; this was not tried on the live service.
 
 ### Key Entities *(include if feature involves data)*

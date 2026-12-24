@@ -26,7 +26,8 @@ func (e *PendingDeletionError) Error() string {
 // SignIn is a verified Firebase sign-in asking for a backend session.
 type SignIn struct {
 	FirebaseUID string
-	// AuthTime is when the person last entered their credentials.
+	// AuthTime is when the person last entered their credentials. The session
+	// counts from it, or from now if the token does not carry it.
 	AuthTime time.Time
 	// TokensValidAfter ends every backend session created before it (FR-063).
 	TokensValidAfter time.Time
@@ -72,8 +73,12 @@ func (r *SessionRepository) StartSession(ctx context.Context, in SignIn) (userID
 	if err := endDevicesFromBefore(ctx, tx, account.userID, in.TokensValidAfter); err != nil {
 		return "", false, err
 	}
+	var signedInAt *time.Time
+	if !in.AuthTime.IsZero() {
+		signedInAt = &in.AuthTime
+	}
 	s := in.Session
-	if _, err := tx.Exec(ctx, createSessionQuery, s.ID, account.userID, s.DeviceName, s.LastActivityAt.UTC(), s.ExpiresAt.UTC()); err != nil {
+	if _, err := tx.Exec(ctx, createSessionQuery, s.ID, account.userID, s.DeviceName, s.LastActivityAt.UTC(), s.ExpiresAt.UTC(), signedInAt); err != nil {
 		return "", false, fmt.Errorf("create session: %w", err)
 	}
 	if err := tx.Commit(ctx); err != nil {

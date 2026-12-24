@@ -10,6 +10,8 @@ Date: 2026-12-24. Branch `019-logo-motion`.
   passed when run again with less load. This change does not touch that code.
 - After three small later fixes (`269799aa`): 73 affected tests passed. CI runs the full
   suite again.
+- After merging `main` at `6ae86752` (the legal texts, whose page now uses this loader):
+  the full suite passed, 2321 tests.
 - `flutter analyze`: no issues. `dart format`: no changes. gitleaks: no leaks.
 - `wave0_shell_visual_test.dart` on the emulator (Android 15): passed. The journeys that
   need no real backend run in CI. Tests that need a live backend were not run.

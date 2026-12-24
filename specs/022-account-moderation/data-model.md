@@ -14,7 +14,7 @@ Migration `000044_account_moderation`. Decision: [ADR-045](../../docs/engineerin
 | Column | Type | Rule |
 |---|---|---|
 | `reporter_role` | `VARCHAR(20) NULL` | The reporter's highest role in a shared circle when they reported. Kept after the reporter is erased. Null for older reports |
-| `outcome` | `VARCHAR(20) NULL` | `dismissed`, `warned` or `closed`. Null for a report reviewed on the server before this feature |
+| `outcome` | `VARCHAR(20) NULL` | `dismissed`, `warned`, `closed` or `removed`. Null for a report reviewed on the server before this feature |
 | `reviewed_by` | `UUID NULL` | App staff who decided |
 
 ## `account_actions`
@@ -48,4 +48,4 @@ One open closure for each person. Erasure deletes a person's rows.
 | Closed by staff | set | null | set |
 | Closed by staff, deletion requested | set | set | set |
 
-`deleted_at` keeps its meaning, "access is closed", so every existing check applies unchanged. A reversal opens the account only when the closure is what closed it: `deleted_at = closed_by_staff_at` and no `erase_after`.
+`deleted_at` keeps its meaning, "access is closed", so every existing check applies unchanged. A reversal opens the account only when the closure is what closed it: `deleted_at = closed_by_staff_at` and no `erase_after`. Otherwise the circles stay archived too, so that a teacher or supervisor can take them over after erasure.

@@ -26,6 +26,9 @@ func (e *PendingDeletionError) Error() string {
 // SignIn is a verified Firebase sign-in asking for a backend session.
 type SignIn struct {
 	FirebaseUID string
+	// Email is compared with the fingerprints of closed accounts when no account
+	// matches the identity.
+	Email string
 	// AuthTime is when the person last entered their credentials. The session
 	// counts from it, or from now if the token does not carry it.
 	AuthTime time.Time
@@ -64,6 +67,11 @@ func (r *SessionRepository) StartSession(ctx context.Context, in SignIn) (userID
 	defer func() { _ = tx.Rollback(ctx) }()
 
 	account, err := lockAccountForSignIn(ctx, tx, in.FirebaseUID)
+	if errors.Is(err, ErrAccountDeleted) {
+		if closed := r.refuseClosedEmail(ctx, tx, in.Email); closed != nil {
+			return "", false, closed
+		}
+	}
 	if err != nil {
 		return "", false, err
 	}

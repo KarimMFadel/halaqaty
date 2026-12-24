@@ -426,10 +426,10 @@ Cross-Cutting: Offline Behavior
 3. The recipient is notified, sees that they will own the circle and be a teacher in it, and accepts or refuses.
 4. **System:** Acceptance moves ownership at once. After a refusal, a cancellation, or 7 days, the owner chooses again.
 5. When every circle is settled and none has an active session, the owner confirms (S-06). The chosen circles are archived and their members are notified.
-6. **Take over a circle whose owner is gone:** once the owner's account is erased, a current teacher or supervisor of an archived circle they owned sees "Take over and reopen" on the circle. When the owner is erased, every current member of each archived circle they owned is told: teachers and supervisors that they can take it over, everyone else that it stays archived until one of them does. After a database restore, the restore archives the circles an erased person still owned and tells their teachers and supervisors.
+6. **Take over a circle whose owner is gone:** once the owner's account is erased, or at once when app staff closed it (OQ-080), a current teacher or supervisor of an archived circle they owned sees "Take over and reopen" on the circle. When the owner is erased, every current member of each archived circle they owned is told: teachers and supervisors that they can take it over, everyone else that it stays archived until one of them does. After a database restore, the restore archives the circles an erased person still owned and tells their teachers and supervisors.
 7. **System:** The first to accept becomes the owner and a teacher, the circle reopens, and every current member is notified. The 10-circle limit does not stop it. Anyone else who tries later is told it was already taken over.
 
-**Decision from MVP Register:** OQ-006, OQ-071.
+**Decision from MVP Register:** OQ-006, OQ-071, OQ-080.
 
 ---
 

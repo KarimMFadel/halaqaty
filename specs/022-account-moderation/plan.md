@@ -33,4 +33,4 @@
 
 ## After a database restore
 
-A restore can lose a closure made after the dump. DEPLOYMENT.md section 8 tells staff to compare the `account.close_by_staff` audit lines and decide again.
+A restore can lose decisions made after the dump. DEPLOYMENT.md section 8, step 4, repeats the closures from the audit log before the API opens, and the reversals and warnings in the app afterwards.

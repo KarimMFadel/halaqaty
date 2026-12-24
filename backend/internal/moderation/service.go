@@ -197,7 +197,7 @@ func (s *Service) mediaLink(ctx context.Context, objectKey *string, deleted bool
 
 // validate trims the explanation and checks the decision.
 func (d *Decision) validate() error {
-	if d.Decision == decisionDismiss {
+	if d.Decision == decisionDismiss || d.Decision == decisionRemove {
 		if d.Reason != "" || d.Explanation != "" || d.RemoveMessage {
 			return ErrInvalidDecision
 		}
@@ -224,6 +224,8 @@ type outcome struct {
 	action   string
 	userID   uuid.UUID
 	archived []uuid.UUID
+	// messages are the reported messages to remove at the end.
+	messages []uuid.UUID
 }
 
 // Decide records the one decision on a report and carries it out in one
@@ -294,7 +296,12 @@ func (s *Service) decideInTx(ctx context.Context, tx pgx.Tx, staffID, reportID u
 		err = s.warn(ctx, tx, staffID, reportID, userID, decision)
 	case decisionClose:
 		done.action, reportOutcome = logging.ActionAccountCloseByStaff, "closed"
-		done.archived, err = s.closeAccount(ctx, tx, staffID, reportID, userID, decision)
+		done.archived, done.messages, err = s.closeAccount(ctx, tx, staffID, reportID, userID, decision)
+	case decisionRemove:
+		done.action, reportOutcome = logging.ActionReportRemoveMessage, "removed"
+		if messageID == nil {
+			err = ErrInvalidDecision
+		}
 	default:
 		done.action, reportOutcome = logging.ActionReportDismiss, "dismissed"
 	}
@@ -304,8 +311,14 @@ func (s *Service) decideInTx(ctx context.Context, tx pgx.Tx, staffID, reportID u
 	if _, err := tx.Exec(ctx, reviewReportQuery, reportID, reportOutcome, staffID); err != nil {
 		return outcome{}, fmt.Errorf("mark report reviewed: %w", err)
 	}
-	if decision.RemoveMessage && messageID != nil {
-		if err := s.Messages.RemoveForStaffInTx(ctx, tx, staffID, *messageID); err != nil {
+	if !decision.RemoveMessage && decision.Decision != decisionRemove {
+		return done, nil
+	}
+	if messageID != nil {
+		done.messages = append(done.messages, *messageID)
+	}
+	for _, id := range done.messages {
+		if err := s.Messages.RemoveForStaffInTx(ctx, tx, staffID, id); err != nil {
 			return outcome{}, fmt.Errorf("remove reported message: %w", err)
 		}
 	}
@@ -334,19 +347,20 @@ func (s *Service) warn(ctx context.Context, tx pgx.Tx, staffID, reportID, userID
 }
 
 // closeAccount closes first and then checks the rule, because the rule needs
-// the person's lock and a refusal rolls everything back.
-func (s *Service) closeAccount(ctx context.Context, tx pgx.Tx, staffID, reportID, userID uuid.UUID, decision Decision) ([]uuid.UUID, error) {
-	circles, err := s.Accounts.CloseByStaffInTx(ctx, tx, userID.String())
+// the person's lock and a refusal rolls everything back. It also reviews the
+// other open reports about the person and returns their messages.
+func (s *Service) closeAccount(ctx context.Context, tx pgx.Tx, staffID, reportID, userID uuid.UUID, decision Decision) (circles, messages []uuid.UUID, err error) {
+	circles, err = s.Accounts.CloseByStaffInTx(ctx, tx, userID.String())
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if !isSerious(decision.Reason) {
 		var repeated bool
 		if err := tx.QueryRow(ctx, repeatedAfterWarningQuery, reportID).Scan(&repeated); err != nil {
-			return nil, fmt.Errorf("check earlier warning: %w", err)
+			return nil, nil, fmt.Errorf("check earlier warning: %w", err)
 		}
 		if !repeated {
-			return nil, ErrClosureNeedsWarning
+			return nil, nil, ErrClosureNeedsWarning
 		}
 	}
 	if circles == nil {
@@ -354,12 +368,22 @@ func (s *Service) closeAccount(ctx context.Context, tx pgx.Tx, staffID, reportID
 	}
 	var actionID uuid.UUID
 	if err := tx.QueryRow(ctx, insertClosureQuery, userID, reportID, decision.Reason, decision.Explanation, staffID, circles).Scan(&actionID); err != nil {
-		return nil, fmt.Errorf("store closure: %w", err)
+		return nil, nil, fmt.Errorf("store closure: %w", err)
 	}
-	if _, err := tx.Exec(ctx, reviewOtherReportsQuery, userID, staffID); err != nil {
-		return nil, fmt.Errorf("review other reports: %w", err)
+	rows, err := tx.Query(ctx, reviewOtherReportsQuery, userID, staffID)
+	if err != nil {
+		return nil, nil, fmt.Errorf("review other reports: %w", err)
 	}
-	return circles, nil
+	reported, err := pgx.CollectRows(rows, pgx.RowTo[*uuid.UUID])
+	if err != nil {
+		return nil, nil, fmt.Errorf("read other reports: %w", err)
+	}
+	for _, id := range reported {
+		if id != nil {
+			messages = append(messages, *id)
+		}
+	}
+	return circles, messages, nil
 }
 
 // endLiveSessions is best effort: the presence sweep still removes the closed
@@ -419,6 +443,9 @@ func (s *Service) reverseInTx(ctx context.Context, tx pgx.Tx, staffID, actionID 
 		}
 		if err := s.tellMembers(ctx, tx, userID, reopened); err != nil {
 			return uuid.Nil, err
+		}
+		if _, err := tx.Exec(ctx, reopenSweptReportsQuery, actionID); err != nil {
+			return uuid.Nil, fmt.Errorf("reopen other reports: %w", err)
 		}
 	}
 	if _, err := tx.Exec(ctx, reverseActionQuery, actionID, staffID, note); err != nil {

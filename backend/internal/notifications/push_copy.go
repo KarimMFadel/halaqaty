@@ -35,10 +35,10 @@ var arabicPushText = map[EventType]pushText{
 	EventOwnershipTransferDecided:   {"رد على طلبك", "افتح الإشعار لمعرفة التفاصيل."},
 	EventCircleJoinRequested:        {"طلب انضمام جديد", "طلب شخص الانضمام إلى حلقتك. افتح الإشعار للرد."},
 	EventCircleJoinResolved:         {"رد على طلب الانضمام", "افتح الإشعار لمعرفة التفاصيل."},
-	EventCircleTakeoverAvailable:    {"حلقة تحتاج إلى من يتولّاها", "أُرشفت حلقة تعلّم أو تشرف فيها. بعد حذف حساب صاحبها يمكنك أن تتولّاها وتعيد فتحها."},
-	EventCircleReopened:             {"فُتحت الحلقة من جديد", "تولّى أحد معلمي الحلقة أو مشرفيها مسؤوليتها، وعادت مفتوحة."},
+	EventCircleTakeoverAvailable:    {"حلقة تحتاج إلى من يتولّاها", "أُرشفت حلقة تعلّم أو تشرف فيها، ولم يعد صاحبها قادرًا على إدارتها. عندما يصبح تولّيها متاحًا يظهر زره في صفحة الحلقة."},
+	EventCircleReopened:             {"فُتحت الحلقة من جديد", "عادت حلقة أنت عضو فيها مفتوحة."},
 	EventReportReceived:             {"بلاغ جديد", "يوجد بلاغ ينتظر مراجعتك."},
-	EventAccountWarning:             {"رسالة بخصوص حسابك", "افتح التطبيق لقراءة رسالة مهمة من فريق حلقاتي."},
+	EventAccountWarning:             {"رسالة بخصوص حسابك", "افتح التطبيق لقراءة رسالة مهمة من فريق حلقتي."},
 }
 
 // arabicOwnerErasedText replaces arabicPushText for circleOwnerErasedSource.

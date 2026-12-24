@@ -11,7 +11,7 @@ Merged into `docs/contracts/openapi.yaml`, which is the source of truth. All dat
 ```json
 {"data":[{"id":"uuid","created_at":"…","reason":"spam|harassment|inappropriate|other","target":"message|person",
 "reported":{"user_id":"uuid","display_name":"string|null"},
-"reporter_role":"teacher|supervisor|student|null","outcome":"dismissed|warned|closed|null"}],"next_cursor":"string|null"}
+"reporter_role":"teacher|supervisor|student|null","outcome":"dismissed|warned|closed|removed|null"}],"next_cursor":"string|null"}
 ```
 
 `reporter_role` is the role when they sent the report. It is null for a report older than this feature.
@@ -35,10 +35,10 @@ Merged into `docs/contracts/openapi.yaml`, which is the source of truth. All dat
 ### `POST /staff/reports/{reportId}/decision` → `200` with the same body as `GET`
 
 ```json
-{"decision":"dismiss|warn|close","reason":"spam|harassment|inappropriate|impersonation|sexual_content|threats|child_safety|other","explanation":"10–500 characters","remove_message":false}
+{"decision":"dismiss|warn|close|remove","reason":"spam|harassment|inappropriate|impersonation|sexual_content|threats|child_safety|other","explanation":"10–500 characters","remove_message":false}
 ```
 
-`dismiss` sends only `decision`. Errors: `404`; `409 ERR_REPORT_REVIEWED`; `409 ERR_CLOSURE_NEEDS_WARNING` (not serious and no repeat after a counting warning); `409 ERR_STAFF_ACCOUNT` (the person is app staff); `409 ERR_ACCOUNT_CLOSED_BY_STAFF` (already closed); `422`.
+`dismiss` and `remove` send only `decision`. `remove` deletes the reported message and decides nothing about the person, so it also works when the account is already closed; a report about a person gets `422`. A closure with `remove_message` deletes the messages of every open report about the person. Errors: `404`; `409 ERR_REPORT_REVIEWED`; `409 ERR_CLOSURE_NEEDS_WARNING` (not serious and no repeat after a counting warning); `409 ERR_STAFF_ACCOUNT` (the person is app staff); `409 ERR_ACCOUNT_CLOSED_BY_STAFF` (already closed); `422`.
 
 ### `POST /staff/account-actions/{actionId}/reversal` → `204`
 
@@ -61,10 +61,10 @@ Repeating it succeeds.
 `POST /auth/sessions`, `/auth/reactivation` and `/auth/register` answer `403`:
 
 ```json
-{"error":{"code":"ERR_ACCOUNT_CLOSED_BY_STAFF","message":"…"},"reason":"…","explanation":"…","closed_at":"…","erase_after":"…|null"}
+{"error":{"code":"ERR_ACCOUNT_CLOSED_BY_STAFF","message":"…"},"reason":"…","explanation":"…","closed_at":"…","erase_after":"…|null","preferred_language":"ar|en"}
 ```
 
-An email kept by fingerprint gets the same code with only `error`.
+A field without a value is left out. An email kept by fingerprint gets the same code with only `error`, at registration and at sign-in.
 
 ### `POST /auth/closed-account/deletion` (bearer only, revocation checked)
 

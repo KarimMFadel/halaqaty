@@ -72,6 +72,21 @@ func TestTakeOverCircle_SupervisorBecomesOwnerAndCircleReopens(t *testing.T) {
 	}
 }
 
+// Staff closed the owner, so nobody waits for the erasure (OQ-080).
+func TestTakeOverCircle_AtOnceWhenStaffClosedTheOwner(t *testing.T) {
+	f := newTransferFixture(t)
+	f.Exec(`UPDATE circles SET is_archived = TRUE WHERE id = $1::uuid`, f.circle)
+	f.Exec(`UPDATE users SET deleted_at = NOW() WHERE id = $1::uuid`, f.owner)
+	if f.canTakeOver(f.teacher) {
+		t.Fatal("the circle of an owner who only paused the account was offered")
+	}
+	f.Exec(`UPDATE users SET closed_by_staff_at = NOW() WHERE id = $1::uuid`, f.owner)
+	if _, err := f.service.TakeOverCircle(context.Background(), f.teacher, f.circle); err != nil {
+		t.Fatal(err)
+	}
+	f.expectOwner(f.teacher)
+}
+
 // The others who try later are told someone else took it over.
 func TestTakeOverCircle_SecondTryIsRefused(t *testing.T) {
 	f := newTakeoverFixture(t)

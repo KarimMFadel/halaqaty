@@ -31,6 +31,9 @@ const (
 	decisionDismiss = "dismiss"
 	decisionWarn    = "warn"
 	decisionClose   = "close"
+	// decisionRemove deletes the reported message and decides nothing about the
+	// person, who may already be closed.
+	decisionRemove = "remove"
 
 	kindClosure = "closure"
 

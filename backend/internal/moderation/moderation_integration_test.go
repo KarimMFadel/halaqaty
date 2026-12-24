@@ -297,6 +297,7 @@ func TestClosure_EndsAccessAndSettlesCircles(t *testing.T) {
 	f := newFixture(t)
 	testsupport.DeviceSession(t, f.Pool, f.owner)
 	other := f.report(f.teacher, f.owner, "")
+	f.Exec(`UPDATE profiles SET preferred_language = 'en' WHERE user_id = $1::uuid`, f.owner)
 	f.closeSeriously(f.owner)
 
 	f.expect("0", `SELECT COUNT(*)::text FROM user_sessions WHERE user_id = $1::uuid`, f.owner)
@@ -309,7 +310,7 @@ func TestClosure_EndsAccessAndSettlesCircles(t *testing.T) {
 	}
 	for _, confirm := range []bool{false, true} {
 		var closed *auth.ClosedByStaffError
-		if err := f.signIn(f.owner, confirm); !errors.As(err, &closed) || closed.Reason != "threats" || closed.Explanation != why {
+		if err := f.signIn(f.owner, confirm); !errors.As(err, &closed) || closed.Reason != "threats" || closed.Explanation != why || closed.Language != "en" {
 			t.Fatalf("sign-in, restore=%t: %v", confirm, err)
 		}
 	}
@@ -360,6 +361,67 @@ func TestReversal_ReopensTheAccountAndItsCircles(t *testing.T) {
 		t.Fatalf("second reversal: %v", err)
 	}
 	f.closeSeriously(f.owner)
+}
+
+// B1 of the attack review: with an owner who still leaves, an open circle could
+// never be taken over.
+func TestReversal_KeepsCirclesArchivedWhileTheOwnerIsLeaving(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	action := f.closeSeriously(f.owner)
+	if _, _, err := f.accounts.RequestErasureWhileClosed(ctx, f.text(`SELECT firebase_uid FROM users WHERE id = $1::uuid`, f.owner)); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.service.Reverse(ctx, uuid.MustParse(f.staff), action, "wrong person"); err != nil {
+		t.Fatal(err)
+	}
+	f.expect("true", `SELECT is_archived::text FROM circles WHERE id = $1::uuid`, f.circle)
+	f.expect("0", `SELECT COUNT(*)::text FROM notifications WHERE type = 'circle_reopened'`)
+	var pending *auth.PendingDeletionError
+	if err := f.signIn(f.owner, false); !errors.As(err, &pending) {
+		t.Fatalf("sign-in: %v, want the ordinary wait", err)
+	}
+}
+
+// FR-015: a closure can remove every reported message, a later report can still
+// remove one, and a reversal gives the other reports back to staff.
+func TestRemovingMessages_OfAClosedPerson(t *testing.T) {
+	f := newFixture(t)
+	now := time.Now()
+	first, second, later := f.message(f.student, now), f.message(f.student, now), f.message(f.student, now)
+	decided, other := f.report(f.reporter, f.student, first), f.report(f.reporter, f.student, second)
+	decision := closeFor("sexual_content")
+	decision.RemoveMessage = true
+	f.mustDecide(decided, decision)
+	f.expect("2", `SELECT COUNT(*)::text FROM messages WHERE deleted_at IS NOT NULL`)
+
+	late := f.report(f.reporter, f.student, later)
+	if report := f.mustDecide(late, moderation.Decision{Decision: "remove"}); *report.Outcome != "removed" || !report.Message.Deleted {
+		t.Fatalf("late report = %+v", report)
+	}
+	action := uuid.MustParse(f.text(`SELECT id::text FROM account_actions`))
+	if err := f.service.Reverse(context.Background(), uuid.MustParse(f.staff), action, "wrong person"); err != nil {
+		t.Fatal(err)
+	}
+	f.expect("open", `SELECT status FROM chat_reports WHERE id = $1`, other)
+	f.expect("closed", `SELECT outcome FROM chat_reports WHERE id = $1`, decided)
+	f.expect("removed", `SELECT outcome FROM chat_reports WHERE id = $1`, late)
+	if _, err := f.decide(f.report(f.reporter, f.student, ""), moderation.Decision{Decision: "remove"}); !errors.Is(err, moderation.ErrInvalidDecision) {
+		t.Fatalf("remove without a message: %v", err)
+	}
+}
+
+// A sign-in that races a closure leaves no session behind.
+func TestClosure_RacingSignInsLeaveNoSession(t *testing.T) {
+	f := newFixture(t)
+	report := f.report(f.reporter, f.student, "")
+	var wg sync.WaitGroup
+	for range 6 {
+		wg.Go(func() { _ = f.signIn(f.student, false) })
+	}
+	f.mustDecide(report, closeFor("threats"))
+	wg.Wait()
+	f.expect("0", `SELECT COUNT(*)::text FROM user_sessions WHERE user_id = $1::uuid`, f.student)
 }
 
 // A person who paused the account, or asked for deletion, before the closure
@@ -419,6 +481,13 @@ func TestClosedPerson_DeletionAndEmailFingerprint(t *testing.T) {
 		t.Fatalf("same email: %v", err)
 	}
 	f.expect("0", `SELECT COUNT(*)::text FROM users WHERE firebase_uid = 'other-uid'`)
+	// The refused person still has a Firebase identity and tries to sign in.
+	for signInEmail, refusedByEmail := range map[string]bool{email: true, "someone@example.com": false} {
+		_, _, err := f.accounts.StartSession(ctx, auth.SignIn{FirebaseUID: "other-uid", Email: signInEmail, AuthTime: time.Now()})
+		if errors.As(err, &closed) != refusedByEmail || (!refusedByEmail && !errors.Is(err, auth.ErrAccountDeleted)) {
+			t.Fatalf("sign-in with %s: %v", signInEmail, err)
+		}
+	}
 	if _, _, err := f.accounts.UpsertUserByFirebaseUID(ctx, "third-uid", "someone@example.com"); err != nil {
 		t.Fatalf("another email: %v", err)
 	}

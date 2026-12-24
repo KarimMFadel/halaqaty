@@ -860,7 +860,9 @@ People report a message or a person from the app (F-004 T102 and T104, [ADR-042]
 **Give or remove the app staff mark.** Only on the server. The person needs an account first. The change acts at the next request; ask them to open the app again to see the page.
 
 ```sql
-UPDATE users SET is_staff = TRUE WHERE id = '<user id>' AND deleted_at IS NULL;   -- FALSE to remove
+SELECT id FROM users WHERE email = '<their email>';
+UPDATE users SET is_staff = TRUE WHERE id = '<user id>' AND deleted_at IS NULL;
+UPDATE users SET is_staff = FALSE WHERE id = '<user id>';
 SELECT u.id, p.display_name FROM users u LEFT JOIN profiles p ON p.user_id = u.id WHERE u.is_staff;
 ```
 
@@ -872,15 +874,40 @@ Keep at least two: nobody can decide a report about themselves, and nobody can a
 2. **Dismiss** when there is no breach.
 3. **Warn** for a first breach. A teacher's report is enough for a warning after you have read it.
 4. **Close the account** after a repeat while a warning counts, or the first time for sexual content, threats, or child safety. The server refuses any other closure. Be sure of the evidence, also when a teacher reported.
-5. The explanation is shown to the person. Do not name the reporter in it.
+5. When the account is already closed, remove the message alone.
+6. The explanation is shown to the person. Do not name the reporter in it.
 
 Closing signs the person out everywhere, stops sign-in and restore, ends their live sessions, and archives their circles. A current teacher or supervisor may take a circle over at once.
 
-**Objection.** The person may write to the support address within 30 days. Another app staff member should read it when there is one. If the decision was wrong, open the reviewed report, choose "reverse", and write why. This opens the account and the circles the closure archived that the person still owns. A circle someone took over stays with its new owner.
+**Objection.** The person may write to the support address within 30 days. Another app staff member should read it when there is one. If the decision was wrong, open the reviewed report, choose "reverse", and write why. This opens the account and the circles the closure archived that the person still owns, and the other reports open again. If the person had asked for deletion, the account keeps its date and the circles stay archived: the person must sign in and cancel the deletion. A circle someone took over stays with its new owner. The app does not tell the person, so answer their email.
 
-**Audit.** Each step writes an audit line with the staff ID, the person, and the report or action ID: `report.read`, `report.dismiss`, `account.warn`, `account.close_by_staff`, `account.action_reverse`. The decisions themselves are in `account_actions`.
+The decision is on every report about that person. If none is left, reverse it on the server:
 
-**Email fingerprint.** `CLOSED_EMAIL_KEY` in `.env` is the key for the one-year fingerprint kept when a closed account is erased. Without it the server starts with a warning and keeps no fingerprint. If the key changes, old fingerprints stop matching. It does not stop another email address.
+```sql
+BEGIN;
+UPDATE users SET deleted_at = CASE WHEN deleted_at = closed_by_staff_at AND erase_after IS NULL THEN NULL ELSE deleted_at END,
+    closed_by_staff_at = NULL, updated_at = NOW()
+WHERE id = '<user id>' AND closed_by_staff_at IS NOT NULL AND erased_at IS NULL;
+UPDATE circles SET is_archived = FALSE, updated_at = NOW()
+WHERE teacher_id = '<user id>' AND id IN (SELECT unnest(archived_circle_ids) FROM account_actions
+    WHERE user_id = '<user id>' AND kind = 'closure' AND reversed_at IS NULL)
+  AND EXISTS (SELECT 1 FROM users WHERE id = '<user id>' AND deleted_at IS NULL);
+UPDATE account_actions SET reversed_at = NOW(), reversed_by = '<staff id>', reversal_note = '<why>'
+WHERE user_id = '<user id>' AND kind = 'closure' AND reversed_at IS NULL;
+COMMIT;
+```
+
+**Audit.** Each step writes an audit line with the staff ID, the person, and the report or action ID: `report.read`, `report.dismiss`, `report.remove_message`, `account.warn`, `account.close_by_staff`, `account.action_reverse`. The decisions themselves are in `account_actions`.
+
+**Email fingerprint.** `CLOSED_EMAIL_KEY` in `.env` is the key for the one-year fingerprint kept when a closed account is erased. Without it the server starts with a warning and keeps no fingerprint. If the key changes, old fingerprints stop matching. It does not stop another email address. A person refused by mistake writes to the support address. The database cannot show which row is theirs without the key; compute it on the server, then delete that row:
+
+```bash
+# Prints the fingerprint. The email is trimmed and in lower case.
+printf '%s' '<email>' | openssl dgst -sha256 -hmac "$CLOSED_EMAIL_KEY"
+# psql: DELETE FROM closed_email_fingerprints WHERE fingerprint = decode('<fingerprint>', 'hex');
+```
+
+**Support address.** The app shows it only when the release is built with `--dart-define=SUPPORT_EMAIL=<address>`. **Do not release without it:** a closed person would be told to write to the team with no address, and both stores ask for a contact.
 
 **Erasure.** A closed person may ask for deletion from the closed page; the 30 days run and the account stays closed. Reports and decisions about an erased account are deleted with it, so handle every open report about a closed account before its `erase_after` date. A closed account must not reach erasure while a report about it concerns abuse material; such evidence may have to be kept by law, and that handling is still to be written before submission. A report whose reporter was erased stays, with the reporter and note empty; handle it like any other (OQ-077). The `chat.report` audit line still links the report ID to the reporter until archived logs are deleted after 90 days (7.5), so do not join the two.
 
@@ -1093,17 +1120,36 @@ stays closed until the run is done.
    screen.
 
    **Staff decisions made after the dump are lost too** (7.7). Search the
-   audit log after the dump's time for `account.warn`,
-   `account.close_by_staff` and `account.action_reverse`. For each account
-   that is now open but was closed by staff, close access before step 5:
-   ```sql
-   UPDATE users SET deleted_at = COALESCE(deleted_at, NOW()), closed_by_staff_at = NOW()
-   WHERE id = '<user id>' AND erased_at IS NULL;
-   DELETE FROM user_sessions WHERE user_id = '<user id>';
-   ```
-   This is the one time SQL closes an account. The person sees the closed page
-   without a reason, and their circles are not archived. Tell app staff, who
-   keep the list of these accounts, because no decision is stored for them.
+   audit log after the dump's time, and handle each kind:
+
+   - `account.close_by_staff` with no later `account.action_reverse` for that
+     person: close the account again now, **whatever its state**. A person who
+     had paused the account or asked for deletion could otherwise return.
+     Take the person's ID and the staff ID from the audit line:
+     ```sql
+     WITH closed AS (
+         UPDATE users SET deleted_at = COALESCE(deleted_at, NOW()), closed_by_staff_at = NOW()
+         WHERE id = '<user id>' AND erased_at IS NULL AND closed_by_staff_at IS NULL
+         RETURNING id
+     ), signed_out AS (
+         DELETE FROM user_sessions WHERE user_id IN (SELECT id FROM closed)
+     ), archived AS (
+         UPDATE circles SET is_archived = TRUE, updated_at = NOW()
+         WHERE teacher_id IN (SELECT id FROM closed) AND NOT is_archived
+         RETURNING id
+     )
+     INSERT INTO account_actions (user_id, kind, reason, explanation, decided_by, archived_circle_ids)
+     SELECT id, 'closure', 'other', 'قرار سابق لفريق حلقتي / An earlier decision by the Halaqaty team',
+            '<staff id>', ARRAY(SELECT id FROM archived)
+     FROM closed;
+     ```
+     It must print `INSERT 0 1`. This is the one time SQL closes an account.
+     Members get no notice; their teachers and supervisors see the takeover
+     button on the circle.
+   - `account.action_reverse` for a decision that is in the dump: reverse it
+     again in the app after step 7.
+   - `account.warn`: the report is open again after the restore. Decide it
+     again in the app.
 
    Each list written by the worker or `backup.sh` starts with a `# written`
    line and ends with `# end <count>`; a list without its end line, or with a
@@ -1266,7 +1312,7 @@ but this runbook.
    Then `docker compose stop nginx api`.
 5. **Migrate:** `docker compose run --rm migrate up`. Then
    `docker compose run --rm migrate version` must print the newest number in
-   `src/backend/migrations` (42 on 2026-12-23). Each file runs in one transaction. If 000030 stops on its 5-second lock timeout,
+   `src/backend/migrations` (44 on 2026-12-24). Each file runs in one transaction. If 000030 stops on its 5-second lock timeout,
    the version shows `29 (dirty)`: run `docker compose run --rm migrate force 29` and run `up`
    again. Then check the release data in the real database; it must print
    `240|6236`:

@@ -2,6 +2,7 @@
 
 **Status:** Accepted and built. Decisions by Karim on 2026-12-22 and 2026-12-23 (OQ-071, SP-002 to SP-004). Built by F-001 T148 and T149 on 2026-12-23 (migration `000040_circle_takeover_notices`).
 **Date:** 2026-12-23
+**Amended:** 2026-12-24 by [ADR-045](ADR-045-account-moderation.md): accounts closed by app staff
 **Decision reference:** OQ-071 in [MVP_DECISION_REGISTER.md](../../../management/product/MVP_DECISION_REGISTER.md); SP-002, SP-003 and SP-004 in [STORE_POLICY_REVIEW.md](../../compliance/STORE_POLICY_REVIEW.md)
 **Amends:** ADR-024 (erasure) and ADR-035 (closure and circle transfer) only as stated below. No table or column is added.
 

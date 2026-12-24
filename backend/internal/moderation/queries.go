@@ -102,7 +102,22 @@ WHERE id = $1::uuid`
 const reviewOtherReportsQuery = `
 UPDATE chat_reports
 SET status = 'reviewed', reviewed_at = NOW(), outcome = 'closed', reviewed_by = $2::uuid
-WHERE reported_user_id = $1::uuid AND status = 'open'`
+WHERE reported_user_id = $1::uuid AND status = 'open'
+RETURNING message_id`
+
+// reopenSweptReportsQuery opens again the reports that a reversed closure marked
+// reviewed without a decision of their own: the closure and they share the time
+// of one transaction. The reporter may have reported the person again since.
+const reopenSweptReportsQuery = `
+UPDATE chat_reports r
+SET status = 'open', reviewed_at = NULL, outcome = NULL, reviewed_by = NULL
+FROM account_actions a
+WHERE a.id = $1::uuid AND r.reported_user_id = a.user_id AND r.outcome = 'closed'
+  AND r.reviewed_at = a.created_at AND r.id IS DISTINCT FROM a.report_id
+  AND NOT EXISTS (
+    SELECT 1 FROM chat_reports o
+    WHERE r.message_id IS NULL AND o.message_id IS NULL AND o.status = 'open'
+      AND o.reporter_user_id = r.reporter_user_id AND o.reported_user_id = r.reported_user_id)`
 
 const lockActionQuery = `
 SELECT user_id, kind, archived_circle_ids, reversed_at IS NOT NULL

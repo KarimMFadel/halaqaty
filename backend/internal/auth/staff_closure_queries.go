@@ -38,17 +38,22 @@ WHERE id = $1::uuid AND closed_by_staff_at IS NOT NULL
   AND erased_at IS NULL AND (erase_after IS NULL OR erase_after > NOW())
 `
 
+// reopenOwnedCirclesQuery opens nothing while the owner still cannot sign in: an
+// active circle cannot be taken over, so it would lose its owner at erasure.
 const reopenOwnedCirclesQuery = `
 UPDATE circles SET is_archived = FALSE, updated_at = NOW()
 WHERE id = ANY($1::uuid[]) AND teacher_id = $2::uuid AND is_archived
+  AND EXISTS (SELECT 1 FROM users WHERE id = $2::uuid AND deleted_at IS NULL)
 RETURNING id
 `
 
 // openStaffClosureQuery reads what the closed person is told.
 const openStaffClosureQuery = `
-SELECT reason, explanation
-FROM account_actions
-WHERE user_id = $1::uuid AND kind = 'closure' AND reversed_at IS NULL
+SELECT COALESCE(p.preferred_language, ''), COALESCE(a.reason, ''), COALESCE(a.explanation, '')
+FROM users u
+LEFT JOIN profiles p ON p.user_id = u.id
+LEFT JOIN account_actions a ON a.user_id = u.id AND a.kind = 'closure' AND a.reversed_at IS NULL
+WHERE u.id = $1::uuid
 `
 
 const requestErasureWhileClosedQuery = `

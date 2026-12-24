@@ -394,6 +394,7 @@ type closedByStaffResponse struct {
 	Explanation string          `json:"explanation,omitempty"`
 	ClosedAt    *time.Time      `json:"closed_at,omitempty"`
 	EraseAfter  *time.Time      `json:"erase_after,omitempty"`
+	Language    string          `json:"preferred_language,omitempty"`
 }
 
 func newClosedByStaffResponse(closed *ClosedByStaffError) closedByStaffResponse {
@@ -401,6 +402,7 @@ func newClosedByStaffResponse(closed *ClosedByStaffError) closedByStaffResponse 
 		Error:       phttp.ErrorBody{Code: httpconst.ErrorCodeAccountClosedByStaff, Message: httpconst.ErrorMessageAccountClosedByStaff},
 		Reason:      closed.Reason,
 		Explanation: closed.Explanation,
+		Language:    closed.Language,
 	}
 	if !closed.ClosedAt.IsZero() {
 		closedAt := closed.ClosedAt.UTC()

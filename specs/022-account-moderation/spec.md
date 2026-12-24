@@ -108,10 +108,10 @@ The person objects by email within 30 days. App staff reverse the closure or the
 - **FR-009**: A closed person MUST NOT sign in, restore the account, or register again with that identity.
 - **FR-010**: A refused closed person MUST see the reason, the explanation and how to object.
 - **FR-011**: A closure MUST archive the circles the person owns and offer them for takeover.
-- **FR-012**: App staff MUST be able to reverse a warning or closure with a note, until the data is erased.
+- **FR-012**: App staff MUST be able to reverse a warning or closure with a note, until the data is erased. A person who had asked for deletion or paused the account is back in that state, and the circles then stay archived.
 - **FR-013**: A closed person MUST be able to start the 30-day deletion without opening the account.
 - **FR-014**: Erasure of an account closed by staff MUST keep only a keyed fingerprint of its email, for one year.
-- **FR-015**: App staff MUST be able to remove the reported message with a warning or closure.
+- **FR-015**: App staff MUST be able to remove the reported message with a warning or closure, or alone, also when the account is already closed.
 - **FR-016**: Reading a report, each decision and each reversal MUST write an audit line that holds IDs only.
 - **FR-017**: All screens MUST work in Arabic and English, in both directions.
 

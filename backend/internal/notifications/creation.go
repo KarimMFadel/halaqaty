@@ -27,15 +27,16 @@ func ProjectAccountClosureNotice(ctx context.Context, tx pgx.Tx, recipientID, ci
 }
 
 // ProjectCircleTakeoverAvailable tells one current teacher or supervisor, in the
-// caller's transaction, that restore step 4 archived their circle and that they
-// may take it over once its owner is erased (F-001 T149). Each archive is its
+// caller's transaction, that restore step 4 or a closure by app staff archived
+// their circle and that they may take it over (F-001 T149, F-022). After a
+// restore the takeover opens when the owner is erased again. Each archive is its
 // own event, so a circle archived again is announced again.
 func ProjectCircleTakeoverAvailable(ctx context.Context, tx pgx.Tx, recipientID, circleID uuid.UUID, now time.Time) error {
 	_, _, err := CreateInTx(ctx, tx, CreateInput{
 		RecipientID: recipientID, Type: EventCircleTakeoverAvailable,
 		SourceEventID: fmt.Sprintf("%s:%s:%d", EventCircleTakeoverAvailable, circleID, now.UnixNano()),
 		SourceRef:     SourceRef{Type: SourceCircle, ID: circleID},
-		Title:         "Circle archived", Body: "A circle you teach or supervise in was archived. Once its owner's account is removed, you can take it over and reopen it.",
+		Title:         "Circle archived", Body: "A circle you teach or supervise in was archived. Its owner can no longer manage it. When you can take it over, its page shows the button.",
 		CreatedAt: &now, PushExpiresAt: now.Add(30 * 24 * time.Hour),
 	})
 	if err != nil {

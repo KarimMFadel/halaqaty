@@ -3,6 +3,7 @@ package moderation
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"net/http"
 	"strconv"
 
@@ -45,7 +46,7 @@ func (h *Handler) StaffOnly(next http.HandlerFunc) http.Handler {
 		}
 		staff, err := h.service.IsStaff(r.Context(), userID)
 		if err != nil {
-			writeError(w, err)
+			writeError(w, r, err)
 			return
 		}
 		if !staff {
@@ -86,7 +87,7 @@ func (h *Handler) ListReports(w http.ResponseWriter, r *http.Request) {
 	}
 	page, err := h.service.ListReports(r.Context(), staffID, status == "reviewed", after, limit)
 	if err != nil {
-		writeError(w, err)
+		writeError(w, r, err)
 		return
 	}
 	phttp.WriteJSON(w, http.StatusOK, page)
@@ -100,7 +101,7 @@ func (h *Handler) GetReport(w http.ResponseWriter, r *http.Request) {
 	}
 	report, err := h.service.OpenReport(r.Context(), staffID, reportID)
 	if err != nil {
-		writeError(w, err)
+		writeError(w, r, err)
 		return
 	}
 	phttp.WriteJSON(w, http.StatusOK, report)
@@ -118,7 +119,7 @@ func (h *Handler) DecideReport(w http.ResponseWriter, r *http.Request) {
 	}
 	report, err := h.service.Decide(r.Context(), staffID, reportID, decision)
 	if err != nil {
-		writeError(w, err)
+		writeError(w, r, err)
 		return
 	}
 	phttp.WriteJSON(w, http.StatusOK, report)
@@ -137,7 +138,7 @@ func (h *Handler) ReverseAction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := h.service.Reverse(r.Context(), staffID, actionID, req.Note); err != nil {
-		writeError(w, err)
+		writeError(w, r, err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -151,7 +152,7 @@ func (h *Handler) ListMyWarnings(w http.ResponseWriter, r *http.Request) {
 	}
 	warnings, err := h.service.ListWarnings(r.Context(), userID)
 	if err != nil {
-		writeError(w, err)
+		writeError(w, r, err)
 		return
 	}
 	phttp.WriteJSON(w, http.StatusOK, struct {
@@ -166,7 +167,7 @@ func (h *Handler) AcknowledgeWarning(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := h.service.AcknowledgeWarning(r.Context(), userID, warningID); err != nil {
-		writeError(w, err)
+		writeError(w, r, err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -188,7 +189,7 @@ func callerAndID(w http.ResponseWriter, r *http.Request, name string) (userID, i
 	}
 	id, err := uuid.Parse(r.PathValue(name))
 	if err != nil {
-		writeError(w, ErrNotFound)
+		writeError(w, r, ErrNotFound)
 		return uuid.Nil, uuid.Nil, false
 	}
 	return userID, id, true
@@ -201,7 +202,7 @@ func writeUnprocessable(w http.ResponseWriter, field, message string) {
 	}})
 }
 
-func writeError(w http.ResponseWriter, err error) {
+func writeError(w http.ResponseWriter, r *http.Request, err error) {
 	conflict := func(code, message string) { phttp.WriteError(w, code, message, http.StatusConflict) }
 	switch {
 	case errors.Is(err, ErrNotFound), errors.Is(err, auth.ErrAccountDeleted):
@@ -218,7 +219,10 @@ func writeError(w http.ResponseWriter, err error) {
 		conflict(httpconst.ErrorCodeStaffAccount, httpconst.ErrorMessageStaffAccount)
 	case errors.Is(err, auth.ErrAlreadyClosedByStaff):
 		conflict(httpconst.ErrorCodeAccountClosedByStaff, httpconst.ErrorMessageAccountClosedByStaff)
+	case errors.Is(err, auth.ErrOwnedCirclesChanged):
+		phttp.WriteError(w, httpconst.ErrorCodeServiceUnavailable, httpconst.ErrorMessageServiceUnavailable, http.StatusServiceUnavailable)
 	default:
+		slog.ErrorContext(r.Context(), "moderation request failed", "route", r.Pattern, "error", err)
 		phttp.WriteError(w, httpconst.ErrorCodeInternalServerError, httpconst.ErrorMessageInternalServerError, http.StatusInternalServerError)
 	}
 }

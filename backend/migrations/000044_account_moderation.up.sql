@@ -19,7 +19,7 @@ ALTER TABLE chat_reports
     ADD COLUMN outcome VARCHAR(20),
     ADD COLUMN reviewed_by UUID REFERENCES users(id),
     ADD CONSTRAINT ck_chat_reports_reporter_role CHECK (reporter_role IN ('teacher', 'supervisor', 'student')),
-    ADD CONSTRAINT ck_chat_reports_outcome CHECK (outcome IN ('dismissed', 'warned', 'closed')),
+    ADD CONSTRAINT ck_chat_reports_outcome CHECK (outcome IN ('dismissed', 'warned', 'closed', 'removed')),
     ADD CONSTRAINT ck_chat_reports_decided CHECK (
         (outcome IS NULL) = (reviewed_by IS NULL) AND (outcome IS NULL OR status = 'reviewed'));
 

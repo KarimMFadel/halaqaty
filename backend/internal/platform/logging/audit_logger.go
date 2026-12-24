@@ -19,6 +19,7 @@ const (
 	// App staff decisions hold IDs only (F-022).
 	ActionReportRead               = "report.read"
 	ActionReportDismiss            = "report.dismiss"
+	ActionReportRemoveMessage      = "report.remove_message"
 	ActionAccountWarn              = "account.warn"
 	ActionAccountCloseByStaff      = "account.close_by_staff"
 	ActionAccountActionReverse     = "account.action_reverse"

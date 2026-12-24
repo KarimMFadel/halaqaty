@@ -29,8 +29,10 @@ var (
 type ClosedByStaffError struct {
 	// Reason and Explanation are empty for an email known only by fingerprint.
 	Reason, Explanation string
-	ClosedAt            time.Time
-	EraseAfter          *time.Time
+	// Language is the profile language, for the page that shows the closure.
+	Language   string
+	ClosedAt   time.Time
+	EraseAfter *time.Time
 }
 
 func (e *ClosedByStaffError) Error() string { return "account is closed by staff" }
@@ -116,7 +118,8 @@ func lockAccountToClose(ctx context.Context, tx pgx.Tx, userID, firebaseUID stri
 
 // ReopenByStaffInTx undoes CloseByStaffInTx and opens again those of the given
 // circles that the person still owns, returning them. A person who had paused
-// the account or asked for deletion is back in that state.
+// the account or asked for deletion is back in that state, and the circles stay
+// archived for a teacher or supervisor to take over after erasure.
 func (r *SessionRepository) ReopenByStaffInTx(ctx context.Context, tx pgx.Tx, userID string, circles []uuid.UUID) ([]uuid.UUID, error) {
 	circles = slices.SortedFunc(slices.Values(circles), func(a, b uuid.UUID) int { return strings.Compare(a.String(), b.String()) })
 	for _, circleID := range circles {
@@ -182,8 +185,8 @@ func (r *SessionRepository) RequestErasureWhileClosed(ctx context.Context, fireb
 // staffClosureAnswer adds what staff wrote to the refusal of a sign-in.
 func staffClosureAnswer(ctx context.Context, db rowQuerier, account closedAccount) error {
 	closed := &ClosedByStaffError{ClosedAt: *account.closedByStaffAt, EraseAfter: account.eraseAfter}
-	err := db.QueryRow(ctx, openStaffClosureQuery, account.userID).Scan(&closed.Reason, &closed.Explanation)
-	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+	err := db.QueryRow(ctx, openStaffClosureQuery, account.userID).Scan(&closed.Language, &closed.Reason, &closed.Explanation)
+	if err != nil {
 		return fmt.Errorf("read staff closure: %w", err)
 	}
 	return closed

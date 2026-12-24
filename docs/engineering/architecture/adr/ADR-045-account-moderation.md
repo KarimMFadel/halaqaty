@@ -24,6 +24,8 @@ Reports were read and marked on the server with SQL, and nothing recorded what w
 
 - No Firebase change. A closed person still holds a Firebase identity, and every API route refuses it.
 - The live room ends right after the commit. If that step is lost, the presence sweep removes the person.
+- The app does not check that an email is verified. Someone who signs up with another person's address can learn that it belonged to a closed account, and a closed account can block an address that is not theirs for a year. The page says only that the email cannot be used, and staff can delete a fingerprint (DEPLOYMENT.md 7.7).
+- A closed person who still holds a live-room credential can reconnect for up to an hour; the 30-second sweep removes them each time.
 - Another email address is not stopped. The fingerprint raises the cost of coming back; it does not prevent it.
 - A fingerprint is still personal data while the key exists, so the privacy policy must name it, its purpose, and the one year.
 - A file removed from a message, by staff or by its sender, cannot be seen during review. The text can, until erasure.

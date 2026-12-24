@@ -31,6 +31,8 @@ It says:
    - Backups: the data is gone from backups about 5 weeks after erasure
      (daily copies 7 days, weekly copies 4 weeks). Archived logs, which hold
      account IDs and no names, are kept 90 days (SP-001).
+   - For an account closed by app staff, a keyed fingerprint of the email is
+     kept for one year, so that the email cannot register again (OQ-080).
 4. **A link to the privacy policy** (SP-008).
 
 The text must match the deletion screen and the privacy policy.

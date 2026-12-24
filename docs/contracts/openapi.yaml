@@ -739,7 +739,8 @@ paths:
     post:
       operationId: takeOverCircle
       description: |
-        Take over an archived circle whose owner's account is erased, and reopen it (F-001 T149, OQ-071).
+        Take over an archived circle whose owner's account is erased or closed by app
+        staff, and reopen it (F-001 T149, OQ-071, OQ-080).
         Only a current teacher or supervisor member of the circle may do it, never a former member or an
         outsider. The caller becomes the owner and a teacher, the circle is no longer archived, and every
         other current member gets a `circle_reopened` notification. The first to accept wins; a later try
@@ -763,7 +764,7 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           description: |
-            The circle is open, or its owner's account is not erased yet (ERR_CIRCLE_TAKEOVER_UNAVAILABLE).
+            The circle is open, or its owner's account is neither erased nor closed by app staff (ERR_CIRCLE_TAKEOVER_UNAVAILABLE).
             The active-circle limit does not apply: reopening may take the caller or a member past it.
           content:
             application/json:
@@ -2661,8 +2662,8 @@ paths:
         from their current membership period, or a direct message sent to them.
         A person must share a circle with the caller. The caller's own messages
         and the caller themself cannot be reported. Repeating the same report
-        succeeds and stores nothing new. There is no route that reads reports;
-        staff review them on the server.
+        succeeds and stores nothing new. App staff review reports through
+        /staff/reports (F-022).
       requestBody:
         required: true
         content:
@@ -2845,12 +2846,14 @@ paths:
     post:
       operationId: decideReport
       tags: [Moderation]
-      summary: Dismiss a report, warn the person, or close the account
+      summary: Dismiss a report, remove the message, warn the person, or close the account
       description: |
         F-022. For app staff only, with a token that was not revoked. A report
         gets one decision. An account is closed for sexual_content, threats or
         child_safety the first time, and for another reason only when the
-        reported event came after a warning that counted then. Closing signs the
+        reported event came after a warning that counted then. remove deletes the
+        reported message and decides nothing about the person, who may already
+        be closed; it needs a report about a message. Closing signs the
         person out everywhere, archives the circles they own, and marks the
         other open reports about them reviewed.
       requestBody:
@@ -2893,7 +2896,9 @@ paths:
       summary: Withdraw a warning or open a closed account again
       description: |
         F-022. For app staff only, with a token that was not revoked. Reversing
-        a closure also opens the circles it archived that the person still owns.
+        a closure also opens the circles it archived that the person still owns,
+        unless the person asked for deletion or had paused the account, and
+        opens again the reports the closure marked reviewed with its own.
       requestBody:
         required: true
         content:
@@ -5004,7 +5009,7 @@ components:
               type: boolean
               description: |
                 True when the caller may take this archived circle over: they are its current teacher or
-                supervisor and its owner's account is erased (F-001 T149). False otherwise, and on every
+                supervisor and its owner's account is erased or closed by app staff (F-001 T149, F-022). False otherwise, and on every
                 response other than reading one circle.
             grading_policy:
               type: string
@@ -6579,6 +6584,10 @@ components:
             explanation: { type: string }
             closed_at: { type: string, format: date-time }
             erase_after: { type: string, format: date-time, nullable: true }
+            preferred_language:
+              type: string
+              enum: [ar, en]
+              description: The person's profile language, so that the page follows it.
     AccountActionReason:
       type: string
       enum: [spam, harassment, inappropriate, impersonation, sexual_content, threats, child_safety, other]
@@ -6624,7 +6633,7 @@ components:
         outcome:
           type: string
           nullable: true
-          enum: [dismissed, warned, closed, null]
+          enum: [dismissed, warned, closed, removed, null]
     StaffReportPage:
       type: object
       required: [data, next_cursor]
@@ -6689,15 +6698,15 @@ components:
       type: object
       additionalProperties: false
       required: [decision]
-      description: A dismissal sends only the decision. The others need a reason and an explanation, which the person sees.
+      description: dismiss and remove send only the decision. warn and close need a reason and an explanation, which the person sees.
       properties:
-        decision: { type: string, enum: [dismiss, warn, close] }
+        decision: { type: string, enum: [dismiss, warn, close, remove] }
         reason: { $ref: '#/components/schemas/AccountActionReason' }
         explanation: { type: string, minLength: 10, maxLength: 500 }
         remove_message:
           type: boolean
           default: false
-          description: Also delete the reported message for everyone.
+          description: Also delete the reported message for everyone. A closure deletes the messages of the other open reports about the person too.
     ErrorResponse:
       type: object
       required: [error]

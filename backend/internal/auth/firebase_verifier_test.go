@@ -2,11 +2,16 @@ package auth
 
 import (
 	"context"
+	"encoding/base64"
 	"errors"
+	"fmt"
+	"net/http"
 	"testing"
 	"time"
 
+	firebase "firebase.google.com/go/v4"
 	firebaseauth "firebase.google.com/go/v4/auth"
+	"google.golang.org/api/option"
 )
 
 // mockFirebaseClient stubs firebaseTokenClient.
@@ -146,4 +151,43 @@ func TestFirebaseVerifier_Verify(t *testing.T) {
 			t.Fatalf("expected ErrExpiredToken, got %v", err)
 		}
 	})
+}
+
+// The real SDK client, because only it can build its certificate error. The
+// cancelled context makes the key fetch fail without using the network.
+func TestFirebaseVerifier_Verify_TellsUnreachableKeysFromARefusal(t *testing.T) {
+	const project = "auth-faults-test"
+	t.Setenv("FIREBASE_AUTH_EMULATOR_HOST", "")
+	app, err := firebase.NewApp(context.Background(), &firebase.Config{ProjectID: project}, option.WithHTTPClient(http.DefaultClient))
+	if err != nil {
+		t.Fatal(err)
+	}
+	client, err := app.Auth(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	encode := base64.RawURLEncoding.EncodeToString
+	idToken := func(expires time.Time) string {
+		claims := fmt.Sprintf(`{"iss":"https://securetoken.google.com/%s","aud":%q,"sub":"uid","iat":%d,"exp":%d}`,
+			project, project, time.Now().Add(-2*time.Hour).Unix(), expires.Unix())
+		return encode([]byte(`{"alg":"RS256","kid":"key"}`)) + "." + encode([]byte(claims)) + "." + encode([]byte("signature"))
+	}
+
+	for _, tc := range []struct {
+		name, token string
+		wantFault   bool
+	}{
+		{name: "keys unreachable", token: idToken(time.Now().Add(time.Hour)), wantFault: true},
+		{name: "expired", token: idToken(time.Now().Add(-time.Hour))},
+		{name: "malformed", token: "not-a-token"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := NewFirebaseVerifier(client).Verify(ctx, tc.token)
+			if err == nil || errors.Is(err, ErrTokenCheckUnavailable) != tc.wantFault {
+				t.Fatalf("Verify = %v, want a fault: %t", err, tc.wantFault)
+			}
+		})
+	}
 }

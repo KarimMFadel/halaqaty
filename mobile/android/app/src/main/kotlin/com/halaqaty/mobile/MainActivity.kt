@@ -123,7 +123,7 @@ class MainActivity : FlutterActivity() {
     override fun onResume() {
         super.onResume()
         isOnScreen = true
-        deliverPress()
+        pressGate.tryDeliver()
     }
 
     override fun onPause() {
@@ -132,15 +132,17 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onStop() {
-        // Leaving first means the press no longer counts, now or later.
-        pressGate.drop()
+        pressGate.hidden()
         super.onStop()
     }
 
-    /** The lock can report itself for a moment after the unlock, so it asks again. */
+    /**
+     * The lock can report itself for a moment after the unlock, so it asks
+     * again for a few seconds. After that the press no longer counts.
+     */
     private fun deliverPress(attemptsLeft: Int = PRESS_ATTEMPTS) {
         pressTimer.removeCallbacksAndMessages(null)
-        if (!pressGate.tryDeliver() || !isOnScreen) return
+        if (!pressGate.tryDeliver()) return
         if (attemptsLeft == 0) {
             pressGate.drop()
             return

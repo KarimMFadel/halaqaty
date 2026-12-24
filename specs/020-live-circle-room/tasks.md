@@ -115,15 +115,15 @@ T013 said only "circle drawing", so plain dots were built and closed. Karim noti
 
 FR-017a and FR-008 as amended on 2026-12-24; plan, "Design: the lock-screen notification". Tests come before the code they check.
 
-- [ ] T058 [US2] `studentTurn` in `application/` with the server's "next": the chosen student is not counted, and only a started round has a next. Unit tests, and the card
-- [ ] T059 [US5] `liveRoomNotice`: every state, its order, the open microphone, the voice message, the button, a teacher, the first entry. Unit tests
-- [ ] T060 [US5] `LiveRoomService` in Dart: `show`, `update`, presses, both languages, and a language change. Tests of every text over a fake channel
-- [ ] T061 [US5] Controller: words alone never ask for the microphone; a refused open gives its reason; no opening while a call or another app holds the audio, from the room too
-- [ ] T062 [US5] Room: a press or this session's push shows the session page; it acts once; the result shows in the notices or above a dialog. Widget tests in both directions
-- [ ] T063 [US5] Android: codes, the waiting press, the new channel, words without `startForeground`, no direct mute. JUnit tests, run by `mobile-build.yml`
-- [ ] T064 [P] Documents: journey, decision register, features, SP-013, test scenarios, tracker, with their Arabic copies
-- [ ] T065 All local gates for the change, and the checks an emulator can do; record what was skipped
-- [ ] T066 Attack review by people who did not write the code, 90% or more; fix the findings
+- [X] T058 [US2] `studentTurn` in `application/` with the server's "next": the chosen student is not counted, and only a started round has a next. Unit tests, and the card
+- [X] T059 [US5] `liveRoomNotice`: every state, its order, the open microphone, the voice message, the button, a teacher, the first entry. Unit tests
+- [X] T060 [US5] `LiveRoomService` in Dart: `show`, `update`, presses, both languages, and a language change. Tests of every text over a fake channel
+- [X] T061 [US5] Controller: words alone never ask for the microphone; a refused open gives its reason; no opening while a call or another app holds the audio, from the room too
+- [X] T062 [US5] Room: a press or this session's push shows the session page; it acts once; the result shows in the notices or above a dialog. Widget tests in both directions
+- [X] T063 [US5] Android: codes, the waiting press, the new channel, words without `startForeground`, no direct mute. JUnit tests, run by `mobile-build.yml`
+- [X] T064 [P] Documents: journey, decision register, features, SP-013, test scenarios, tracker, with their Arabic copies
+- [X] T065 All local gates for the change, and the checks an emulator can do; record what was skipped
+- [X] T066 Attack review by people who did not write the code, 90% or more; fix the findings
 - [ ] T067 Phone checks of the notification in `quickstart.md`. Needs phones; open until then
 
 ## Coverage

@@ -53,6 +53,14 @@ class LiveRoomPressGate(
         held = null
     }
 
+    /**
+     * The app was hidden. Leaving it means the press no longer counts, but
+     * while the lock goes away Android itself hides the app for a moment.
+     */
+    fun hidden() {
+        if (!isLocked()) drop()
+    }
+
     /** Delivers the held press if it may act now. Returns whether one still waits. */
     fun tryDeliver(): Boolean {
         val press = held ?: return false

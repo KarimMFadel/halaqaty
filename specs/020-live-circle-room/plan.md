@@ -102,8 +102,10 @@ No server change.
    languages, and are sent again when the app language changes.
 3. **A press.** The notification's touch and its button start `MainActivity` with a random code
    kept in memory. The code gives the command and its session, once; an unknown code does
-   nothing. The press waits until the activity is resumed and the phone is unlocked, and is
-   dropped when the app is hidden first. Then it goes to the room of that session.
+   nothing. The press waits up to five seconds until the activity
+   is resumed and the phone is unlocked. Leaving the app drops it, but being hidden while the phone
+   is still locked does not, because Android 15 does that for a moment as the lock goes away.
+   Then it goes to the room of that session.
 4. **The room.** `SessionRoomPresence` first shows the session page, then closes or opens the
    microphone through the room's own controller. Opening gives a reason when it is refused.
    The result shows in the room's notices, in the room's own dialogs, which have the microphone

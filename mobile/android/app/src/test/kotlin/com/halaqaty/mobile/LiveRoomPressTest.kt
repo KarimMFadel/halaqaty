@@ -93,11 +93,25 @@ class LiveRoomPressTest {
         val gate = LiveRoomPressGate({ onScreen }, { false }, delivered::add)
 
         gate.hold(PRESS)
-        gate.drop()
+        gate.hidden()
         onScreen = true
 
         assertFalse(gate.tryDeliver())
         assertTrue(delivered.isEmpty())
+    }
+
+    @Test
+    fun `hidden while the lock goes away, a press still counts`() {
+        val delivered = mutableListOf<LiveRoomPress>()
+        var locked = true
+        val gate = LiveRoomPressGate({ true }, { locked }, delivered::add)
+
+        gate.hold(PRESS)
+        gate.hidden()
+        locked = false
+        gate.tryDeliver()
+
+        assertEquals(listOf(PRESS), delivered)
     }
 
     @Test

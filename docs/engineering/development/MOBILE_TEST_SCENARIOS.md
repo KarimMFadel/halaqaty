@@ -101,6 +101,7 @@ a signed-in user who is a member of an active circle.
 | AUTH-05 | Any: sign out, then sign in as another person | Nothing from the first account is visible | `test/features/auth/application/auth_controller_test.dart`, `test/widget_test.dart` | W | Not on phone |
 | AUTH-06 | Any: the session is refused by the server while in use | Returned to welcome, protected screens closed | `test/widget_test.dart` | W | Not on phone |
 | AUTH-07 | Any: delete the account with the password | Confirmation, signed out, cannot sign in again | `integration_test/account_deletion_live_test.dart` | S | Not on phone |
+| AUTH-08 | Any: "Forgot password?" from sign-in, send the email | Typed email carried over, same answer with or without an account, back to sign-in | `integration_test/auth_journey_test.dart`, `test/widget/auth/password_reset_test.dart` | W | Not on phone |
 
 ### Profile and language (PROF)
 

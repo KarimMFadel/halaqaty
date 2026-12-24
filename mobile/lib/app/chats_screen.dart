@@ -51,7 +51,9 @@ class _ChatsScreenState extends ConsumerState<ChatsScreen> {
           state.myCircles.isEmpty,
         )) {
           // Initial wait: branded loading, never a bare spinner.
-          (true, _, true) => const HalaqatyLoading(key: Key('chatsLoading')),
+          (true, _, true) => const HalaqatyLoading(
+              key: Key('chatsLoading'),
+              words: (ar: 'جارٍ تحميل المحادثات...', en: 'Loading chats...')),
           // Failed load with nothing to show: error, not a fake empty state.
           (false, true, true) => CircleLoadError(
               failure: state.myCirclesFailure!,

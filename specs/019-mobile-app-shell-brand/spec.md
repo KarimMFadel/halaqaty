@@ -3,6 +3,7 @@
 **Feature Branch**: `019-mobile-app-shell-brand`  
 **Created**: 2026-09-22  
 **Status**: Draft  
+**Logo motion amendment (2026-12-24)**: Approved by Karim. Adds FR-034 to FR-042 and an exception to FR-016. Design: `docs/engineering/design/logo-motion-study.md`; visual target: `docs/engineering/design/logo-motion-final.html`  
 **Input**: Production Flutter implementation of the approved Halaqaty Calm Contemporary direction across Waves 0–5, with existing product behavior and backend contracts unchanged.
 
 ## Scope
@@ -69,6 +70,9 @@ that meets this specification and changes only missing or non-conforming parts.
   prototype disagree? → A: The frozen 2026-08-28 decision and current F-003
   specification supersede stale listen-only wording. Authorized students may
   publish audio freely; the queue is voluntary and does not mute until a turn.
+- Q: Does the logo motion replace the opening and loading spinners, and when is it built?
+  → A: Yes, the pen drawing, in the first version and without waiting for the closed trial.
+  A Quran teacher's review of the sample is not required. (Karim, 2026-12-24)
 - Q: Which currently unreachable screens receive production entry points? →
   A: Circles exposes the existing create/join flows. Circle details exposes the
   existing F-005 ad-hoc session list/create/start/join flows using existing APIs;
@@ -472,7 +476,8 @@ English LTR/dark at 390dp width and normal text scale. In addition:
 - **FR-015**: Supported text scaling MUST keep primary content/actions reachable
   and MUST NOT clip Arabic or Quranic diacritics.
 - **FR-016**: Motion MUST be purposeful, normally 200–400ms, avoid flashing, and
-  honor reduced-motion preferences.
+  honor reduced-motion preferences. **Exception (Karim, 2026-12-24):** the logo
+  drawing of FR-034 takes 1.35 seconds and never delays anyone.
 - **FR-017**: Screens MUST consume approved Material 3 theme roles and shared
   spacing/type tokens; screen-level hard-coded colors are prohibited.
 - **FR-018**: A new shared component MAY be introduced only when at least two
@@ -519,6 +524,32 @@ English LTR/dark at 390dp width and normal text scale. In addition:
   expose stable key `halaqatyUnderImplementationSnackBar`, and use the active
   direction's exact copy: English “This feature is under implementation and is
   not available yet.” and Arabic “هذه الميزة قيد التنفيذ وغير متاحة حالياً.”
+
+#### Logo motion (amended 2026-12-24)
+
+- **FR-034**: The opening screen, page loading, and connecting to the live room MUST show
+  the logo being drawn once by one continuous pen in 1.35 seconds, then resting complete
+  while one gold point at a time swells for 1.2 seconds. The pen tip shows only at 96dp or
+  larger. The shapes and colours of the logo MUST NOT change.
+- **FR-035**: The page MUST open as soon as it is ready, also in the middle of the drawing.
+- **FR-036**: Inside the app, nothing shows for the first 0.3 seconds, then the pale logo,
+  and from 0.6 seconds the pen and words. The opening screen starts pale at once.
+- **FR-037**: When a second load starts within 2 seconds of one whose pen had started, the
+  logo MUST show at once, complete, with its words, and MUST NOT be drawn again.
+- **FR-038**: Words MUST name what is loading, follow the chosen language, and be announced
+  when they appear and when they change. After 5 seconds they say it is taking longer.
+- **FR-039**: After 15 seconds a page or the live room MUST offer a way back, except on the
+  opening screen and the main tabs, where there is nowhere to go back to.
+- **FR-040**: Connecting to the live room MUST stop after 30 seconds and offer Retry. Other
+  pages already end through the API time limits (10 seconds to connect, 15 to receive).
+- **FR-041**: With "remove animations" or a screen reader's navigation mode, the logo MUST
+  be complete and still from the start, with the same words.
+- **FR-042**: Android's launch screen MUST show the pale logo at the size, place, and
+  colours of the first frame of the opening screen, in light and dark. On Android 12 or
+  later it MUST go without the system's own exit animation.
+
+Buttons, thin progress bars, the chat search box, and reconnecting inside the room keep the
+plain spinner. Waiting for a teacher to start is not loading and shows no motion.
 
 ### Compatibility Surfaces
 

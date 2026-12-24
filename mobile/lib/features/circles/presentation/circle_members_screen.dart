@@ -170,11 +170,13 @@ class CircleMembersScreen extends ConsumerWidget {
                   },
                 );
               },
-              loading: () => const Center(
-                child: CircularProgressIndicator(
+              loading: () => const HalaqatyLoading(
                   key: Key('circleMembersLoading'),
-                ),
-              ),
+                  words: (
+                    ar: 'جارٍ تحميل الأعضاء...',
+                    en: 'Loading members...'
+                  ),
+                  offersWayBack: false),
               error: (error, stack) => Center(
                 child: Column(
                   mainAxisSize: MainAxisSize.min,

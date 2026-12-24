@@ -371,7 +371,9 @@ class _ProgressLoadSliverState<T> extends State<ProgressLoadSliver<T>> {
     return const SliverToBoxAdapter(
       child: Padding(
         padding: EdgeInsets.symmetric(vertical: 48),
-        child: HalaqatyLoading(),
+        child: HalaqatyLoading(
+            words: (ar: 'جارٍ تحميل التقدم...', en: 'Loading progress...'),
+            offersWayBack: false),
       ),
     );
   }

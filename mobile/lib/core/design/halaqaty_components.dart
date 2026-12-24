@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
+import 'package:halaqaty_mobile/core/design/logo_pen.dart';
+import 'package:halaqaty_mobile/core/design/wait_stages.dart';
 import 'package:halaqaty_mobile/core/theme/halaqaty_theme.dart';
 
 /// Path of the primary brand logo asset.
@@ -60,27 +62,127 @@ void showHalaqatyUnderImplementationNotice(BuildContext context) {
     );
 }
 
-/// Branded loading surface for waits over 300ms (FR-007), with a localized
-/// semantics label instead of a bare spinner.
-class HalaqatyLoading extends StatelessWidget {
-  const HalaqatyLoading({super.key});
+/// What a wait is for, in Arabic and in English.
+typedef WaitWords = ({String ar, String en});
+
+/// The logo drawn by a pen while a page loads, with words that say what is
+/// loading and, on a long wait, a way back (F-019 FR-034 to FR-039).
+class HalaqatyLoading extends StatefulWidget {
+  const HalaqatyLoading({
+    super.key,
+    this.words = (ar: 'جارٍ التحميل...', en: 'Loading...'),
+    this.offersWayBack = true,
+  });
+
+  final WaitWords words;
+
+  /// False for a part of a page or a dialog, which have their own way out.
+  final bool offersWayBack;
 
   @override
-  Widget build(BuildContext context) {
-    final isRtl = Directionality.of(context) == TextDirection.rtl;
-    return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const HalaqatyLogo(size: 72, monochrome: true),
-          const SizedBox(height: 24),
-          CircularProgressIndicator(
-            semanticsLabel: isRtl ? 'جارٍ التحميل' : 'Loading',
+  State<HalaqatyLoading> createState() => _HalaqatyLoadingState();
+}
+
+class _HalaqatyLoadingState extends State<HalaqatyLoading> {
+  late final bool _continues = LogoPen.continuesLastWait();
+
+  @override
+  Widget build(BuildContext context) => WaitStages(
+        first: _continues ? WaitStage.words : WaitStage.blank,
+        builder: (context, stage) {
+          final isRtl = Directionality.of(context) == TextDirection.rtl;
+          final words = switch (stage) {
+            WaitStage.verySlow when _canGoBack(context) => isRtl
+                ? 'ما زلنا نحاول. يمكنك الانتظار أو الرجوع.'
+                : 'Still trying. You can wait or go back.',
+            WaitStage.slow || WaitStage.verySlow => isRtl
+                ? 'يستغرق التحميل وقتًا أطول من المعتاد...'
+                : 'This is taking longer than usual...',
+            _ => isRtl ? widget.words.ar : widget.words.en,
+          };
+          return Center(
+            // Large text scrolls instead of overflowing a small space.
+            child: SingleChildScrollView(
+              primary: false,
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (stage >= WaitStage.logo)
+                    _FadeIn(
+                      isNeeded: !_continues && !LogoPen.isStill(context),
+                      child: LogoPen(
+                        size: 72,
+                        colors: LogoPenColors.page(Theme.of(context)),
+                        startAfter:
+                            WaitStage.words.startsAt - WaitStage.logo.startsAt,
+                        startsComplete: _continues,
+                      ),
+                    )
+                  else
+                    const SizedBox.square(dimension: 72),
+                  const SizedBox(height: 16),
+                  WaitText(words, isShown: stage >= WaitStage.words),
+                  if (stage == WaitStage.verySlow && _canGoBack(context)) ...[
+                    const SizedBox(height: 16),
+                    OutlinedButton(
+                      key: const Key('loadingGoBack'),
+                      onPressed: () => Navigator.of(context).maybePop(),
+                      child: Text(isRtl ? 'رجوع' : 'Go back'),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          );
+        },
+      );
+
+  bool _canGoBack(BuildContext context) =>
+      widget.offersWayBack && (Navigator.maybeOf(context)?.canPop() ?? false);
+}
+
+class _FadeIn extends StatelessWidget {
+  const _FadeIn({required this.isNeeded, required this.child});
+
+  final bool isNeeded;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => TweenAnimationBuilder<double>(
+        tween: Tween(begin: isNeeded ? 0 : 1, end: 1),
+        duration: const Duration(milliseconds: 200),
+        builder: (context, opacity, child) =>
+            Opacity(opacity: opacity, child: child),
+        child: child,
+      );
+}
+
+/// Words under the logo, announced when they appear and when they change.
+/// They hold their place before they show, so nothing moves.
+class WaitText extends StatelessWidget {
+  const WaitText(this.words, {super.key, required this.isShown});
+
+  final String words;
+  final bool isShown;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        container: true,
+        liveRegion: isShown,
+        child: Visibility(
+          visible: isShown,
+          maintainState: true,
+          maintainAnimation: true,
+          maintainSize: true,
+          child: Text(
+            words,
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                color: Theme.of(context).colorScheme.onSurfaceVariant),
           ),
-        ],
-      ),
-    );
-  }
+        ),
+      );
 }
 
 /// The Halaqaty Andalusian courtyard mark.

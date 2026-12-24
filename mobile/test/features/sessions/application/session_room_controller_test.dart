@@ -269,6 +269,52 @@ void main() {
     expect(controller.state.status, SessionRoomStatus.connected);
     expect(controller.state.actionErrorMessage, contains('lock failed'));
   });
+
+  testWidgets(
+      'entering stops after 30 seconds and audio that comes late is cut',
+      (tester) async {
+    final media = _SlowMediaSession();
+    final controller = SessionRoomController(FakeSessionApi(),
+        () async => (token: 'token', sessionId: 'session'), media,
+        realtime: FakeRealtimeClient());
+    addTearDown(controller.dispose);
+    unawaited(controller.join('live-session-1'));
+
+    await tester.pump(const Duration(seconds: 29));
+    expect(controller.state.status, SessionRoomStatus.loading);
+    await tester.pump(const Duration(seconds: 1));
+    expect(controller.state.status, SessionRoomStatus.error);
+    expect(controller.state.recovery, SessionRoomRecovery.retryable);
+
+    media.disconnects = 0;
+    media.answer.complete();
+    await tester.pump();
+    expect(media.disconnects, 1);
+    expect(controller.state.isAudioLive, isFalse);
+  });
+
+  testWidgets('entering in time is not stopped later', (tester) async {
+    final controller = SessionRoomController(FakeSessionApi(),
+        () async => (token: 'token', sessionId: 'session'), FakeMediaSession(),
+        realtime: FakeRealtimeClient());
+    addTearDown(controller.dispose);
+    await controller.join('live-session-1');
+
+    await tester.pump(const Duration(seconds: 31));
+    expect(controller.state.status, SessionRoomStatus.connected);
+  });
+}
+
+/// Audio that connects only when told to.
+class _SlowMediaSession extends FakeMediaSession {
+  final answer = Completer<void>();
+  int disconnects = 0;
+
+  @override
+  Future<void> connect(MediaConnection connection) => answer.future;
+
+  @override
+  Future<void> disconnect() async => disconnects++;
 }
 
 class FakeMediaSession implements MediaSession {

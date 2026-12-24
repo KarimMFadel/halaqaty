@@ -11,6 +11,7 @@ import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
@@ -57,6 +58,15 @@ class MainActivity : FlutterActivity() {
                 isAudioBorrowed = change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT
                 interruptionSink?.success("focusLost")
             }
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        // F-019 FR-042: the opening screen starts as the same pale logo, so the
+        // system's own fade and shrink would only show a jump.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            splashScreen.setOnExitAnimationListener { it.remove() }
         }
     }
 

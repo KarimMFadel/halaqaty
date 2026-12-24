@@ -71,7 +71,8 @@ class _ScheduleEditorScreenState extends ConsumerState<ScheduleEditorScreen> {
 
   Widget _buildBody(ScheduleEditorState state, bool rtl, bool degraded) {
     if (state.status == ScheduleListStatus.loading) {
-      return const HalaqatyLoading();
+      return const HalaqatyLoading(
+          words: (ar: 'جارٍ تحميل الجدول...', en: 'Loading the schedule...'));
     }
     if (state.status == ScheduleListStatus.error && state.schedules.isEmpty) {
       return _LoadFailure(failure: state.failure, rtl: rtl, onRetry: _reload);

@@ -1,8 +1,7 @@
 # Logo motion study
 
 **Status:** Karim chose **number 2, the pen**, on 2026-12-24, with the "draw once, then
-rest" improvement suggested by Codex, and approved the final sample the same day. Nothing is built in the app. F-019 must be amended
-through Spec-Kit before any code.
+rest" improvement suggested by Codex, and approved the final sample the same day. The rules for the app are F-019 FR-034 to FR-042.
 **Date:** 2026-12-24, app read at commit `86b5750`.
 **Target to build:** [logo-motion-final.html](logo-motion-final.html).
 **Record of the comparison:** [logo-motion-samples.html](logo-motion-samples.html) and one
@@ -64,7 +63,6 @@ The limits are proposals for the Spec-Kit plan.
 | Condition | Steps | Passes when | Who |
 |---|---|---|---|
 | Rules amended | Before step 1 | F-019 changed through Spec-Kit (section 5), with the UX brief and UI spec that `UI_UX_GOVERNANCE.md` asks for, and the choice recorded in the MVP decision register | Agents draft, Karim approves |
-| Right for a Quran circle | Before step 1 | A teacher Karim trusts has watched `logo-motion-final.html` and said yes. Best done before building | Karim |
 | Light on the Galaxy J7 | Each step | Real 32-bit release build against today's app: at most 100 KB more to download, start no more than 0.1 s slower, no more late frames than with today's spinner | Flutter engineer |
 | No jump at launch | Step 2 | Screen recordings on Android 9 and on 12 or later show no visible change of size or place, in light and dark. With "remove animations", only the strength of the colour changes | Flutter engineer |
 | Accessible | Each step, for what it adds | Tests for "remove animations", one announcement per change of words, failures, the 0.3, 0.6, 5, 15 and 30 second steps, the 2 second rule for a second load, English, and 200% text, in all three test layers | Flutter engineer, checked by UX |
@@ -299,6 +297,8 @@ never restarts the drawing, and cancel its timers on dispose. Move the pen tip w
 | "Remove animations" at opening | Proposed: the pale logo changes to the complete one at once, with no movement. Karim decides |
 | Final sample | Approved (Karim, 2026-12-24) |
 | Long waits | A Back button at 15 s, and a failure with Retry at 30 s (Karim, 2026-12-24) |
-| When to build | Proposed: after the closed trial starts. Karim decides |
+| When to build | Now, in the first version (Karim, 2026-12-24) |
+| A Quran teacher sees it first | Not required (Karim, 2026-12-24) |
 
-Next: a Quran teacher sees the sample, F-019 is amended through Spec-Kit, then step 1.
+Next: build it under F-019 Phase 9, then compare app pictures with
+`logo-motion-final.html`.

@@ -51,7 +51,8 @@ class _NotificationPreferencesScreenState
         title: Text(rtl ? 'إعدادات الإشعارات' : 'Notification settings'),
       ),
       body: preferences == null && !state.hasError
-          ? const Center(child: CircularProgressIndicator())
+          ? const HalaqatyLoading(
+              words: (ar: 'جارٍ تحميل الإعدادات...', en: 'Loading settings...'))
           : preferences == null
               ? Center(
                   child: Padding(

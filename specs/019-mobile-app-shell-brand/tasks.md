@@ -141,6 +141,22 @@ until Karim approves the complete Spec-Kit artifacts and analysis.
 - [X] T055 Confirm `.specify/memory/constitution.md`, backend code/contracts, database migrations, WebSocket catalog, and unrelated features are unchanged; record `git diff --stat` and status. Evidence: `final-gates.md` — diff touches only `mobile/` and `specs/019-mobile-app-shell-brand/`.
 - [X] T056 Mark completed tasks only from current evidence, list any incomplete/blocked task IDs, and create the requested final report with screens/files, gates, screenshots, reviews, and commit hashes. Evidence: `specs/019-mobile-app-shell-brand/evidence/final-report.md`; T049 listed as the only blocked task; no commits made.
 
+## Phase 9: Logo Motion Amendment (2026-12-24)
+
+**Purpose**: FR-034 to FR-042. Evidence goes to `specs/019-mobile-app-shell-brand/evidence/logo-motion.md`.
+
+- [ ] T057 [FR-034, FR-041] Pen painter and still logo in `mobile/lib/core/design/logo_pen.dart`, with tests in `mobile/test/core/design/logo_pen_test.dart`
+- [ ] T058 [FR-035 to FR-039] Loading steps, words, second load, and way back in `mobile/lib/core/design/halaqaty_components.dart`, with tests in `mobile/test/widget/halaqaty_loading_test.dart`
+- [ ] T059 [FR-034, FR-038] Opening screen in `mobile/lib/app/router.dart`
+- [ ] T060 [FR-042] Android launch resources and `MainActivity.kt`, with a test that their pale colours equal the painter's
+- [ ] T061 [FR-034, FR-038, FR-039] Live room connecting in `mobile/lib/features/sessions/presentation/room/room_layout.dart`
+- [ ] T062 [FR-040] 30 second limit in `mobile/lib/features/sessions/application/session_room_controller.dart`
+- [ ] T063 [FR-038] Words for every page that loads, and the pages that showed a bare spinner
+- [ ] T064 Gates: Flutter tests, analyze, format, and affected integration files on the emulator
+- [ ] T065 [FR-042] Compare app pictures with the sample, and check the launch hand-over on Android 15 and Android 9
+- [ ] T066 Measure download size, start time, and late frames on the Galaxy J7
+- [ ] T067 Independent attack review; fix findings
+
 ## Dependencies and Execution Order
 
 - Phase 1 blocks all production edits.

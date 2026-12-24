@@ -257,6 +257,23 @@ Unavailable integration prerequisites block the commit; they are not a pass.
 - **Tech Lead**: each coherent batch and final diff; Karim retains mandatory
   manual review for any security-sensitive existing flow touched.
 
+## Amendment: logo motion (2026-12-24)
+
+FR-034 to FR-042. Presentation only: no API, database, contract, or new dependency.
+
+- `core/design/logo_pen.dart`: the logo's shapes, the stroke order, and one painter that is
+  a function of time. After the drawing the finished logo is kept as one picture, and only
+  the gold points are painted again.
+- `core/design/halaqaty_components.dart`: `HalaqatyLoading` takes the words of its page and
+  follows the steps of FR-036 to FR-039.
+- `HalaqatySplash` and Android's launch resources share size, place, and pale colours.
+  `values-v31` holds the Android 12 icon, padded to its 288dp square.
+- `SessionRoomController` limits one attempt to enter the room to 30 seconds. Giving up
+  follows the same path as leaving while connecting.
+- Tests: drawing steps, reduced motion, words and their announcement, second load, way
+  back, 30 second limit, 200% text, and a check that Android and Flutter use the same pale
+  colours.
+
 ## Complexity Tracking
 
 No constitutional violation is planned. No new dependency, abstraction layer,

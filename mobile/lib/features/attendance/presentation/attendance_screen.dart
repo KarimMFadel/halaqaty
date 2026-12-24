@@ -50,7 +50,8 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
       appBar: AppBar(title: Text(rtl ? 'الحضور' : 'Attendance')),
       body: switch (state.status) {
         AttendanceViewStatus.loading when state.records.isEmpty =>
-          const HalaqatyLoading(),
+          const HalaqatyLoading(
+              words: (ar: 'جارٍ تحميل الحضور...', en: 'Loading attendance...')),
         AttendanceViewStatus.error when state.records.isEmpty => Center(
             child: Column(mainAxisSize: MainAxisSize.min, children: [
               Text(_errorLabel(state.failure, rtl)),

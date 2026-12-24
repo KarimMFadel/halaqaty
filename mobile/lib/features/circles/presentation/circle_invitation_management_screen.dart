@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:halaqaty_mobile/core/design/halaqaty_components.dart';
 import 'package:halaqaty_mobile/core/deleted_user.dart';
 import 'package:halaqaty_mobile/features/circles/application/circle_detail_controller.dart';
 import 'package:halaqaty_mobile/features/circles/application/circle_management_controller.dart';
@@ -114,7 +115,10 @@ class _CircleInvitationManagementScreenState
             style: Theme.of(context).textTheme.titleMedium,
           ),
           invitations.when(
-            loading: () => const Center(child: CircularProgressIndicator()),
+            loading: () => const HalaqatyLoading(words: (
+              ar: 'جارٍ تحميل الدعوات...',
+              en: 'Loading invitations...'
+            ), offersWayBack: false),
             error: (_, __) => Column(
               children: [
                 Semantics(

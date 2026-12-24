@@ -82,7 +82,16 @@ class _GroupChatScreenState extends ConsumerState<GroupChatScreen> {
                                 : 'Enter at least 2 characters')
                             : discovery.searchStatus ==
                                     ChatDiscoveryStatus.loading
-                                ? const CircularProgressIndicator()
+                                ? Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      const CircularProgressIndicator(),
+                                      const SizedBox(height: 8),
+                                      Text(rtl
+                                          ? 'جارٍ البحث...'
+                                          : 'Searching...'),
+                                    ],
+                                  )
                                 : discovery.searchFailure != null
                                     ? Column(
                                         mainAxisSize: MainAxisSize.min,

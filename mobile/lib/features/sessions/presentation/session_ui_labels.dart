@@ -291,6 +291,12 @@ class SessionUiLabels {
       : 'You enter with your microphone off until you turn it on.';
   static String entering(bool rtl) =>
       rtl ? 'جارٍ دخول الحلقة...' : 'Entering the circle...';
+  static String enteringSlow(bool rtl) => rtl
+      ? 'يستغرق الدخول وقتًا أطول من المعتاد...'
+      : 'Entering is taking longer than usual...';
+  static String enteringStill(bool rtl) => rtl
+      ? 'ما زلنا نحاول. يمكنك الانتظار أو الرجوع.'
+      : 'Still trying. You can wait or go back.';
   static String microphoneIsOff(bool rtl) =>
       rtl ? 'ميكروفونك مغلق.' : 'Your microphone is off.';
   static String checkInternet(bool rtl) => rtl

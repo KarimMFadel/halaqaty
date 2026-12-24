@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:halaqaty_mobile/core/design/halaqaty_components.dart';
 import 'package:halaqaty_mobile/features/circles/application/circle_detail_controller.dart';
 import 'package:halaqaty_mobile/features/circles/application/circle_discovery_controller.dart';
 import 'package:halaqaty_mobile/features/circles/application/circle_management_controller.dart';
@@ -26,7 +27,8 @@ class CircleInvitationInboxScreen extends ConsumerWidget {
         title: Text(rtl ? 'دعوات الحلقات' : 'Circle invitations'),
       ),
       body: invitations.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
+        loading: () => const HalaqatyLoading(
+            words: (ar: 'جارٍ تحميل الدعوات...', en: 'Loading invitations...')),
         error: (_, __) => Center(
           child: Column(
             mainAxisSize: MainAxisSize.min,

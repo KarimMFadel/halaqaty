@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:halaqaty_mobile/core/design/halaqaty_components.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 import 'package:halaqaty_mobile/features/notifications/application/notification_preferences_controller.dart';
 import 'package:halaqaty_mobile/features/notifications/application/notification_history_controller.dart';
@@ -32,7 +33,7 @@ void main() {
           ),
         ),
       ));
-      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      expect(find.byType(HalaqatyLoading), findsOneWidget);
       expect(
         find.text(rtl
             ? 'تعذّر تحميل إعدادات الإشعارات.'

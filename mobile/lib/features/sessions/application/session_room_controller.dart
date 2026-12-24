@@ -242,6 +242,9 @@ class SessionRoomController extends StateNotifier<SessionRoomState> {
   /// The longest a person waits for the server when leaving or coming back.
   static const departureWait = Duration(seconds: 3);
 
+  /// The longest one attempt to enter the room may take (F-019 FR-040).
+  static const enterLimit = Duration(seconds: 30);
+
   final SessionApiClient _api;
   final Future<({String token, String sessionId})> Function() _credentials;
   final MediaSession _mediaSession;
@@ -496,6 +499,9 @@ class SessionRoomController extends StateNotifier<SessionRoomState> {
         clearSpeakRequest: true,
         isTooEarly: false,
         recovery: SessionRoomRecovery.none);
+    final limit = Timer(enterLimit, () {
+      if (!isAbandoned()) unawaited(_giveUpEntering());
+    });
     try {
       // Retry and rejoin start with the microphone off, while the earlier
       // audio keeps playing until its replacement is ready.
@@ -583,6 +589,22 @@ class SessionRoomController extends StateNotifier<SessionRoomState> {
       // Audio from before a refused Retry must not outlive the access to it.
       // Nor may the notification outlive the audio.
       if (terminal || !state.isAudioLive) await _stopMedia();
+    } finally {
+      limit.cancel();
+    }
+  }
+
+  /// Ends an attempt that took too long, as leaving while connecting does, and
+  /// offers Retry (F-019 FR-040).
+  Future<void> _giveUpEntering() async {
+    state = state.copyWith(
+        status: SessionRoomStatus.error,
+        errorMessage: 'Entering the room took too long',
+        recovery: SessionRoomRecovery.retryable);
+    if (state.isAudioLive) {
+      _connectAttempt++;
+    } else {
+      await _stopMedia();
     }
   }
 

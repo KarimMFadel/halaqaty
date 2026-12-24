@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:dio/dio.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:go_router/go_router.dart';
+import 'package:halaqaty_mobile/core/design/logo_pen.dart';
 import 'package:halaqaty_mobile/app/app_locale_controller.dart';
 import 'package:halaqaty_mobile/app/chats_screen.dart';
 import 'package:halaqaty_mobile/app/home_screen.dart';
@@ -1972,7 +1973,8 @@ void main() {
         _TestAuthController(const AuthState(status: AuthStatus.unknown)),
       );
 
-      expect(find.byType(HalaqatyLogo), findsOneWidget);
+      expect(find.byType(LogoPen), findsOneWidget);
+      await tester.pump(const Duration(milliseconds: 600));
       final semantics = tester.getSemantics(
         find.byKey(const Key('authInitializing')),
       );

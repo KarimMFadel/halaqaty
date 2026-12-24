@@ -5,6 +5,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:halaqaty_mobile/core/design/logo_pen.dart';
 import 'package:halaqaty_mobile/features/sessions/application/media_session.dart';
 import 'package:halaqaty_mobile/features/sessions/application/session_room_controller.dart';
 import 'package:halaqaty_mobile/features/sessions/data/realtime_session_client.dart';
@@ -21,7 +22,8 @@ void main() {
     await tester.tap(find.text('انضمام'));
     await tester.pump();
 
-    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    expect(find.byType(LogoPen), findsOneWidget);
+    expect(find.text('جارٍ دخول الحلقة...'), findsOneWidget);
     await tester.pumpAndSettle();
     expect(find.bySemanticsLabel('تم الاتصال. يمكنك الاستماع الآن.'),
         findsOneWidget);
@@ -83,20 +85,26 @@ void main() {
         reason: 'an ended session offers no way in');
   });
 
-  testWidgets('the connecting wait shows a named progress circle',
+  testWidgets('a long wait to enter says so, then offers to leave, then stops',
       (tester) async {
-    await tester.pumpWidget(_app(WidgetSessionApi(),
-        canStart: false, direction: TextDirection.rtl));
-    await tester.tap(find.text('انضمام'));
+    await tester.pumpWidget(_app(_SilentSessionApi(),
+        canStart: false, direction: TextDirection.ltr));
+    await tester.tap(find.text('Join'));
     await tester.pump();
+    expect(find.text('Entering the circle...'), findsOneWidget);
 
+    await tester.pump(const Duration(seconds: 5));
     expect(
-        tester
-            .widget<CircularProgressIndicator>(
-                find.byType(CircularProgressIndicator))
-            .semanticsLabel,
-        'جارٍ التحميل');
-    await tester.pumpAndSettle();
+        find.text('Entering is taking longer than usual...'), findsOneWidget);
+    expect(find.byKey(const Key('sessionRoomLeave')), findsNothing);
+
+    await tester.pump(const Duration(seconds: 10));
+    expect(find.text('Still trying. You can wait or go back.'), findsOneWidget);
+    expect(find.byKey(const Key('sessionRoomLeave')), findsOneWidget);
+
+    await tester.pump(const Duration(seconds: 15));
+    expect(find.text('Connection was interrupted'), findsOneWidget);
+    expect(find.byKey(const Key('sessionRoomRetry')), findsOneWidget);
   });
 
   testWidgets('connection status changes are announced in a live region',
@@ -271,3 +279,15 @@ SessionConnection _connection() => SessionConnection(
           credential: 'credential',
           expiresAt: DateTime.now().add(const Duration(minutes: 1))),
     );
+
+/// A server that never answers.
+class _SilentSessionApi extends SessionApiClient {
+  _SilentSessionApi() : super(Dio());
+
+  @override
+  Future<SessionConnection> join(
+          {required String token,
+          required String sessionId,
+          required String liveSessionId}) =>
+      Completer<SessionConnection>().future;
+}

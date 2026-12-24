@@ -176,7 +176,9 @@ class _CircleDiscoveryScreenState extends ConsumerState<CircleDiscoveryScreen> {
     if (state.isLoading &&
         state.myCircles.isEmpty &&
         state.publicCircles.isEmpty) {
-      return const HalaqatyLoading(key: Key('circleDiscoveryLoading'));
+      return const HalaqatyLoading(
+          key: Key('circleDiscoveryLoading'),
+          words: (ar: 'جارٍ تحميل الحلقات...', en: 'Loading circles...'));
     }
     final joinedCircleIds = state.myCircles.map((circle) => circle.id).toSet();
     final publicCircles = state.publicCircles

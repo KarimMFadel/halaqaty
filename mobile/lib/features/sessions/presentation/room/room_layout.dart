@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:halaqaty_mobile/core/design/logo_pen.dart';
+import 'package:halaqaty_mobile/core/design/wait_stages.dart';
 import 'package:halaqaty_mobile/core/theme/halaqaty_theme.dart';
 import 'package:halaqaty_mobile/features/sessions/application/session_room_controller.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/session_ui_labels.dart';
@@ -193,8 +195,16 @@ class RoomStatePage extends StatelessWidget {
   final VoidCallback onLeave;
   final VoidCallback onReviewAttendance;
 
+  bool get _isEntering =>
+      state.status == SessionRoomStatus.loading ||
+      state.status == SessionRoomStatus.connected;
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => _isEntering
+      ? WaitStages(first: WaitStage.words, builder: _page)
+      : _page(context, WaitStage.blank);
+
+  Widget _page(BuildContext context, WaitStage stage) {
     final rtl = Directionality.of(context) == TextDirection.rtl;
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
@@ -221,9 +231,15 @@ class RoomStatePage extends StatelessWidget {
         ),
       SessionRoomStatus.loading || SessionRoomStatus.connected => (
           null,
-          SessionUiLabels.entering(rtl),
+          switch (stage) {
+            WaitStage.verySlow => SessionUiLabels.enteringStill(rtl),
+            WaitStage.slow => SessionUiLabels.enteringSlow(rtl),
+            _ => SessionUiLabels.entering(rtl),
+          },
           SessionUiLabels.microphoneIsOff(rtl),
-          <Widget>[],
+          <Widget>[
+            if (stage == WaitStage.verySlow) _leaveButton(rtl, scheme),
+          ],
         ),
       SessionRoomStatus.error when state.isTooEarly => (
           Icons.schedule,
@@ -326,9 +342,10 @@ class RoomStatePage extends StatelessWidget {
                         border: Border.all(color: scheme.stageRing, width: 2),
                       ),
                       child: icon == null
-                          ? CircularProgressIndicator(
-                              color: scheme.stageNow,
-                              semanticsLabel: rtl ? 'جارٍ التحميل' : 'Loading',
+                          ? LogoPen(
+                              size: 60,
+                              colors: LogoPenColors.seat(scheme),
+                              startsComplete: LogoPen.continuesLastWait(),
                             )
                           : ExcludeSemantics(
                               child:

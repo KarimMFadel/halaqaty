@@ -127,7 +127,10 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
           ),
         const SizedBox(height: 16),
         if (isLoading)
-          const HalaqatyLoading()
+          const HalaqatyLoading(words: (
+            ar: 'جارٍ تحميل الجدول...',
+            en: 'Loading the schedule...'
+          ), offersWayBack: false)
         else
           for (final child in [
             CalendarOverlapWarnings(

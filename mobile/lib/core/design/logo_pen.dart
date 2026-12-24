@@ -126,8 +126,8 @@ class _LogoPenState extends State<LogoPen> with SingleTickerProviderStateMixin {
     final isStill = LogoPen.isStill(context);
     if (isStill) {
       _ticker.stop();
-      // Moving again rests; it does not draw the logo a second time.
-      if (_time.value >= Duration.zero) _startedAt = logoDrawingTime;
+      // The still logo is complete, so moving again does not draw it.
+      _startedAt = logoDrawingTime;
     } else if (!_ticker.isActive) {
       unawaited(_ticker.start());
     }

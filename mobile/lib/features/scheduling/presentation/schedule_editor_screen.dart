@@ -119,13 +119,13 @@ class _ScheduleEditorScreenState extends ConsumerState<ScheduleEditorScreen> {
               entry: entry,
               circleName: widget.circleName,
               rtl: rtl,
-              canMutate: _canMutate && !degraded,
+              canMutate: _canMutate && state.status == ScheduleListStatus.ready,
               onEdit: () => _openPlanForm(existing: entry),
               onStop: () => _confirmStop(entry),
               onEditOccurrence: () => _openOccurrenceSheet(entry),
             ),
           ),
-        if (_canMutate && !degraded) ...[
+        if (_canMutate && state.status == ScheduleListStatus.ready) ...[
           const SizedBox(height: 16),
           FilledButton.icon(
             key: const Key('scheduleAddButton'),

@@ -254,7 +254,7 @@ class RoomStatePage extends StatelessWidget {
           SessionUiLabels.removedDetail(rtl),
           <Widget>[_leaveButton(rtl, scheme)],
         ),
-      SessionRoomStatus.error when state.isEntryTimedOut => (
+      SessionRoomStatus.error when state.isEntryTimedOut && !terminal => (
           Icons.error_outline,
           SessionUiLabels.somethingWrongTitle(rtl),
           SessionUiLabels.somethingWrongDetail(rtl),

@@ -787,6 +787,16 @@ erDiagram
         timestamptz assessed_at
         varchar idempotency_key
     }
+    next_assignments {
+        uuid circle_id PK,FK
+        uuid student_id PK,FK
+        varchar part PK
+        int surah_id FK
+        int from_ayah
+        int to_surah_id FK
+        int to_ayah
+        timestamptz set_at
+    }
     quran_divisions {
         int id PK
         int surah_id FK
@@ -1050,6 +1060,8 @@ erDiagram
     users ||--o{ circle_staff_periods : "served as staff"
     recitation_queue_entries ||--o{ recitation_grade_changes : "has grade history"
     users ||--o{ surah_assessments : "is assessed"
+    circle_members ||--o{ next_assignments : "prepares next"
+    quran_surahs ||--o{ next_assignments : "referenced by"
     circles ||--o{ surah_assessments : "hosts assessments"
     quran_surahs ||--o{ surah_assessments : "referenced by"
     quran_surahs ||--o{ quran_divisions : "divided into"
@@ -1494,6 +1506,10 @@ All foreign keys use `NO ACTION`. The [F-007 data model](../../../specs/007-stud
 - `surah_assessments` is append-only and holds a teacher's `memorized`, `needs_revision`, or `deferred` decision. `(assessed_by, idempotency_key)` is unique.
 
 Surah status, coverage, and rates are computed on read; nothing stores them. The down migration refuses to run while assessments, grade changes, or closed `membership` periods exist.
+
+#### F-021 next assignment (ADR-044; migration `000043`)
+
+`next_assignments` holds what a student prepares for next time in a circle: at most one range for each of `new_memorization`, `revision`, and `old_revision` (primary key circle, student, part). It holds current values only and never counts as progress. The row belongs to the membership and is deleted with it (`ON DELETE CASCADE`); account erasure deletes it too. Whether a part was recited, and what is left of it, is computed on read from turns of that type in sessions that started after `set_at`, leaving out turns graded `repeat`.
 
 #### F-007 excuses (ADR-029; migration `000026`)
 

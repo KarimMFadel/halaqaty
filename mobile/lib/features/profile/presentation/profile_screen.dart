@@ -14,6 +14,7 @@ import 'package:halaqaty_mobile/features/profile/presentation/country_field.dart
 import 'package:halaqaty_mobile/features/profile/presentation/data_sources_screen.dart';
 import 'package:halaqaty_mobile/features/progress/presentation/former_circles_screen.dart';
 import 'package:halaqaty_mobile/features/progress/presentation/progress_routes.dart';
+import 'package:halaqaty_mobile/features/scheduling/application/calendar_controller.dart';
 import 'package:halaqaty_mobile/features/scheduling/presentation/time_zone_field.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/floating_menu_field.dart';
 
@@ -60,7 +61,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   /// The two-letter code; the person sees only the country's name.
   String? _country;
   BirthDateParts _birthDate = const BirthDateParts();
-  String _timezone = 'UTC';
+
+  /// The zone chosen on this screen, or null while it is untouched.
+  String? _timezone;
   String _selectedLanguage = 'ar';
   _LanguageSave _languageSave = _LanguageSave.idle;
   bool _didSeedFromProfile = false;
@@ -90,6 +93,11 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     final state = ref.watch(profileControllerProvider);
     final isRtl = Directionality.of(context) == TextDirection.rtl;
     final profile = state.profile;
+    final savedZone = profile?.timezone ?? unchosenTimeZone;
+    // A person who never chose a zone gets the phone's, shown before saving.
+    final phoneZone = savedZone == unchosenTimeZone
+        ? ref.watch(phoneCityTimeZoneProvider)
+        : null;
 
     // A loaded profile replaces the locale with its preferred language
     // (FR-029).
@@ -350,7 +358,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                           // display; the server re-validates the name.
                           TimeZoneField(
                             key: const Key('profileTimezoneField'),
-                            value: _timezone,
+                            value: _timezone ?? phoneZone ?? savedZone,
                             onChanged: (zone) =>
                                 setState(() => _timezone = zone),
                             errorText: fieldErrorText(
@@ -377,7 +385,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                           const SizedBox(height: 24),
                           FilledButton(
                             key: const Key('profileSaveButton'),
-                            onPressed: state.isSaving ? null : _submit,
+                            onPressed: state.isSaving
+                                ? null
+                                : () => _submit(phoneZone),
                             child: state.isSaving
                                 ? SizedBox(
                                     height: 20,
@@ -475,7 +485,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     final country = profile.country?.trim().toUpperCase() ?? '';
     _country = country.isEmpty ? null : country;
     _phoneController.text = profile.phone ?? '';
-    _timezone = profile.timezone;
     _selectedLanguage = profile.preferredLanguage;
     _didSeedFromProfile = true;
   }
@@ -512,7 +521,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     });
   }
 
-  Future<void> _submit() async {
+  /// An untouched zone is sent only as [phoneZone], for a person without one.
+  Future<void> _submit(String? phoneZone) async {
     setState(() {
       _saveSucceeded = false;
       _languageSave = _LanguageSave.idle;
@@ -546,7 +556,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 bio: _bioController.text.trim(),
                 country: _country,
                 preferredLanguage: _selectedLanguage,
-                timezone: _timezone,
+                timezone: _timezone ?? phoneZone,
                 phone: _phoneController.text.trim(),
                 birthDate: birthDate == null ? null : birthDateToIso(birthDate),
               ),

@@ -196,6 +196,8 @@ Read on 2026-12-23 for SP-013 (G-UD and G-DS were read again the same day):
 
 **Status.** Decided 2026-12-22 (option 1), deferred. Karim: "خلينا هنسبورتها بس يعني نحطها في وقتها، مش دلوقتي". After erasure, the worker sends one short email through a free provider, then erases the address in the same run. Needs an ADR when built. Same priority as SP-006: built together once the core features are ready for testing, before store submission. Recorded as OQ-071 (F-001 T154). **Store status unchanged** until built.
 
+**To check before the iPhone release (raised 2026-12-24, not decided).** The review of the web page read A-DEL as allowing a scheduled deletion only when immediate deletion is offered too. The app has a fixed 30-day wait. Read the rule again then; Karim decides whether to add an immediate option.
+
 ## SP-008: Privacy policy
 
 **Question.** What must the privacy policy contain before release?

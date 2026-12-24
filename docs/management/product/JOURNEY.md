@@ -58,7 +58,7 @@ Cross-Cutting: Offline Behavior
 1. **Splash screen** — Halaqaty logo, 2s, then navigate to Onboarding.
 2. **Onboarding carousel** — 3 screens (circles, queue, progress). Skip button visible on all.
 3. **"Get Started"** button → navigate to T-02 (Register) or login screen.
-4. **Forgot password** on the login screen (OQ-079, built 2026-12-23): the person enters their email, already filled in if they typed it, and gets a link in the app's language. They choose the new password on the page it opens, then come back and sign in. The screen gives the same answer whether or not the email has an account. An account waiting for deletion reaches its restore screen after signing in.
+4. **Forgot password** on the login screen (OQ-079, built 2026-12-23): the person enters their email, already filled in if they typed it, and gets a link in the app's language. They choose the new password on the page it opens, then come back and sign in. The screen gives the same answer whether or not the email has an account. An account waiting for deletion reaches its restore screen after signing in. Signing in with the new password signs out the devices that were signed in before the reset and stops their notifications; they sign in again (decided 2026-12-24).
 5. **Login screen** shows: Email/password, "Continue with Google", "Continue with Apple" (iOS only).
 
 **Decision from MVP Register:** No phone-only accounts (OQ-001). Apple Sign-In required on iOS (App Store rule).
@@ -161,7 +161,7 @@ Cross-Cutting: Offline Behavior
 4. **System:** `POST /api/v1/circles/:id/join` → creates `circle_members` row (student role) → sends notification to teacher.
    - If the circle needs approval, the button says **"Ask to join"**. The request waits under My circles, where the student may withdraw it, until a current teacher or supervisor accepts or declines it from the circle's **Join requests** list. Staff get a push for each request and the student is told the result. After a decline the student may ask again 24 hours later (OQ-070). Withdrawing and asking again has no limit (OQ-076).
 5. Student lands on Circle view (member list, upcoming sessions).
-6. Teacher receives push notification: "[Student Name] has joined [Circle Name]".
+6. Teacher receives a push notification that a new member joined. It names neither the student nor the circle.
 
 **Error cases:**
 - Invalid or expired invite code → "This invite link is not valid or has expired."
@@ -234,11 +234,11 @@ Cross-Cutting: Offline Behavior
 3. Participant enters the same full-screen circle room (F-020). The bottom bar holds the microphone, raise hand, chat, and people.
 4. The student's microphone is **off** on entry. They can turn it on or off at any time; the queue does not control audio (ADR-020). A teacher or supervisor can mute any participant or everyone, but can never open someone else's microphone.
 
-**Request to speak:** A teacher or supervisor can ask a participant to speak. Only that person sees the prompt, and only they can open their microphone. The queue does not change.
+**Request to speak:** A teacher or supervisor can ask a participant to speak. Only that person sees the prompt, and only they can open their microphone. The queue does not change. On a locked Android phone the notification says it too, naming only the role.
 
 **Leaving:** Leave and Back ask everyone once. Back first closes an open menu, then chat or people. The last teacher or supervisor present gets the end-or-leave question of T-17 instead (F-020).
 
-**Phone locked or another app open:** The microphone stays as it was and listening goes on. On Android a lasting notification says whether the microphone is open and can turn it off. A phone call closes the microphone (F-020 FR-017a).
+**Phone locked or another app open:** The microphone stays as it was and listening goes on. On Android a silent notification says whether the microphone is open and, for a student, when they are next, chosen or reciting. Touching it opens the session page after the phone's unlock; its button also opens or closes the microphone there. A phone call closes the microphone (F-020 FR-017a).
 
 **Connection:** A dropped connection reconnects by itself after 1, 2, and 4 seconds, then offers Try again (OQ-052). Meanwhile the microphone stays as it was and can be closed, but cannot be opened, and queue actions are unavailable.
 

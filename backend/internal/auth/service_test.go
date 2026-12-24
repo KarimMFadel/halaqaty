@@ -35,7 +35,7 @@ func TestService_AuditNamesNoEmailOrDevice(t *testing.T) {
 		t.Fatal(err)
 	}
 	device := "Canary phone"
-	if _, err := svc.SignIn(context.Background(), "firebase-secret", time.Now(), &device, false); err != nil {
+	if _, err := svc.SignIn(context.Background(), AuthPrincipal{FirebaseUID: "firebase-secret"}, &device, false); err != nil {
 		t.Fatal(err)
 	}
 	if got := strings.Count(logs.String(), "user-id"); got < 3 {
@@ -59,11 +59,8 @@ func (stubServiceStore) UpsertProfileOnRegister(context.Context, string, string,
 func (stubServiceStore) GetUserProfileByUserID(context.Context, string) (UserProfile, error) {
 	return UserProfile{ID: "user-id"}, nil
 }
-func (stubServiceStore) CreateSession(context.Context, Session) error { return nil }
-
-func (s stubServiceStore) StartSession(ctx context.Context, in SignIn) (string, bool, error) {
-	in.Session.UserID = "user-id"
-	return "user-id", false, s.CreateSession(ctx, in.Session)
+func (stubServiceStore) StartSession(context.Context, SignIn) (string, bool, error) {
+	return "user-id", false, nil
 }
 
 func (s stubServiceStore) ClosedAccountAnswer(context.Context, string, time.Time) error {

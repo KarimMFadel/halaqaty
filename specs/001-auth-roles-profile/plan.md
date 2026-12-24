@@ -253,7 +253,7 @@ The 2026-12-03 review covers the old rule and cannot be reused. A new independen
 |---|---|---|
 | 1. Documents | Drafts, sample, decision, this plan | Now |
 | 2. Agreement | T170–T173 | After PR 1 |
-| 3. Microphone | T174 | After PR 1 and the open lock-screen branch, which changes the same files |
+| 3. Microphone | T174 | After PR 1; the lock-screen work it builds on reached `main` in PR 104 |
 | 4. Staff procedures | T175 | After the staff account block is decided (separate session) |
 | Release | T155, T176, T153 | Lawyer, app email, server choice |
 
@@ -280,4 +280,3 @@ Widget tests in Arabic and English, 320 dp at 200% text, light and dark. Journey
 ### Risks
 
 - The lawyer may ask for a separate consent record or other wording: one more version, and everyone is asked again. Before release this costs little.
-- The live room files are being changed on another branch; T174 waits for it.

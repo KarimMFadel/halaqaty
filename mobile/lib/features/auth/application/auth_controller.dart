@@ -5,6 +5,7 @@ import 'package:dio/dio.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:halaqaty_mobile/core/error_text.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import '../../chat/data/pending_message_store.dart';
@@ -168,6 +169,9 @@ class AuthController extends StateNotifier<AuthState> {
         }
       } on DioException catch (error) {
         unauthorized = error.response?.statusCode == 401;
+      } on FirebaseAuthException catch (error) {
+        // An expired token cannot be renewed offline; the session stays.
+        if (error.code != 'network-request-failed') rethrow;
       }
       if (user != null) {
         _cleanupUserId = user.id;
@@ -242,7 +246,7 @@ class AuthController extends StateNotifier<AuthState> {
       if (token == null) {
         await _clearLocalSession();
         state = state.copyWith(
-          errorMessage: 'Unable to get Firebase ID token.',
+          errorMessage: sessionMissingErrorKey,
           isLoading: false,
         );
         return;
@@ -268,7 +272,7 @@ class AuthController extends StateNotifier<AuthState> {
     } on FirebaseAuthException catch (e) {
       state = state.copyWith(
         isLoading: false,
-        errorMessage: e.message ?? 'Firebase sign-up failed.',
+        errorMessage: e.code,
       );
     } on DioException catch (e) {
       final replaySession = _sessionFromConflictReplay(e);
@@ -290,7 +294,7 @@ class AuthController extends StateNotifier<AuthState> {
       }
       await _handleDioError(e);
     } catch (e) {
-      state = state.copyWith(isLoading: false, errorMessage: e.toString());
+      state = state.copyWith(isLoading: false, errorMessage: unknownErrorKey);
     }
   }
 
@@ -318,7 +322,7 @@ class AuthController extends StateNotifier<AuthState> {
       if (token == null) {
         await _clearLocalSession();
         state = state.copyWith(
-          errorMessage: 'Unable to get Firebase ID token.',
+          errorMessage: sessionMissingErrorKey,
           isLoading: false,
         );
         return;
@@ -337,7 +341,7 @@ class AuthController extends StateNotifier<AuthState> {
     } on FirebaseAuthException catch (e) {
       state = state.copyWith(
         isLoading: false,
-        errorMessage: e.message ?? 'Firebase sign-in failed.',
+        errorMessage: e.code,
       );
     } on DioException catch (e) {
       final eraseAfter = _pendingDeletionDate(e);
@@ -349,7 +353,7 @@ class AuthController extends StateNotifier<AuthState> {
       }
       await _handleDioError(e);
     } catch (e) {
-      state = state.copyWith(isLoading: false, errorMessage: e.toString());
+      state = state.copyWith(isLoading: false, errorMessage: unknownErrorKey);
     }
   }
 
@@ -797,26 +801,14 @@ class AuthController extends StateNotifier<AuthState> {
   }
 
   Future<void> _handleDioError(DioException e) async {
-    final response = e.response;
-    final statusCode = response?.statusCode;
-    final data = response?.data;
-
-    String? message;
-    if (data is Map<String, dynamic>) {
-      final error = data['error'];
-      if (error is Map<String, dynamic>) {
-        message = error['message'] as String?;
-      }
-    }
-
-    if (statusCode == 401) {
+    if (e.response?.statusCode == 401) {
       await _clearLocalSession();
       return;
     }
 
     state = state.copyWith(
       isLoading: false,
-      errorMessage: message ?? e.message ?? 'Unknown error',
+      errorMessage: requestErrorKey(e),
     );
   }
 

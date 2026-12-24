@@ -15,16 +15,16 @@ Rules:
 |---|---|---|
 | Waiting to merge | 0 | Built on an open PR, not on `main` yet |
 | Done on main, not ticked | 0 | The code is on `main`; only the tick is missing |
-| In progress | 1 | A session or branch is building it now |
+| In progress | 2 | A session or branch is building it now |
 | Queued | 0 | Given to a session that starts it after its current PR |
 | Deferred | 3 | Left for later by a recorded decision |
-| Blocked | 14 | Needs a device, a release step or Karim |
-| Unowned | 6 | Nobody is on it |
-| **Total** | **24** | |
+| Blocked | 13 | Needs a device, a release step or Karim |
+| Unowned | 7 | Nobody is on it |
+| **Total** | **25** | |
 
-**Unowned:** F-001 T170–T173 (full terms and privacy policy, plan ready). F-001 T090. PR 73 ticked T089, its last dependency, and Karim's deletion review is already recorded; what is left is recording fresh F-001 gate results and ticking it, which could ride with T136. F-001 T165, a clear sign-in error, came from the password reset review.
+**Unowned:** F-001 T170–T174 (full terms and privacy policy, plan ready). F-001 T090. PR 73 ticked T089, its last dependency, and Karim's deletion review is already recorded; what is left is recording fresh F-001 gate results and ticking it, which could ride with T136. F-001 T165, a clear sign-in error, came from the password reset review.
 
-**In progress now:** F-001 T163.
+**In progress now:** F-001 T163 and T167.
 
 **Closed by Karim on 2026-12-23 with untested parts written down:** F-001 T135, F-007 T015 and T065, and F-020 T046 and T047. F-020 T040 is done on Android.
 
@@ -45,13 +45,14 @@ Rules:
 | T153 | Web deletion page | Deferred: `web/account-deletion/README.md`, before store submission | none | Picked up with T154 before store submission |
 | T154 | Email after erasure | Deferred with T153; needs an ADR | none | Same as T153 |
 | T155 | Privacy policy | Blocked: Karim's legal review and the app email | none (drafts in `docs/management/legal/`) | Karim gives the contact and reviews |
-| T163 | Try the password reset on a phone, also with an account waiting for deletion | In progress: phone try and a real email | Password reset session | The Firebase settings checked, then the try recorded |
+| T163 | Try the password reset on a phone, also with an account waiting for deletion | In progress: the reset, real email and new sign-in worked on a Galaxy J7 on 2026-12-24 | Password reset session | The restore screen tried on a phone after a reset, and the language and spam placement of the email checked |
 | T165 | One sign-in error in Arabic and English instead of Firebase's message | Unowned | none | A small mobile PR |
+| T167 | Independent security review of the sign-out after a password reset (T166) | In progress: the independent review accepts the fixed version | Karim's own review, or his acceptance of the independent one for PR 102 | Karim's answer recorded in `tasks.md` |
 | T170 | Full terms and policy readable in the app | Unowned: plan ready | none | The agreement PR |
 | T171 | New agreement screen with the data tick | Unowned: after T170 | none | The agreement PR |
 | T172 | "Update the app" message | Unowned: after T171 | none | The agreement PR |
 | T173 | "Terms and privacy" page in the profile | Unowned: after T170 | none | The agreement PR |
-| T174 | Microphone notice before first use | Blocked: the lock-screen branch | none | Its own PR after that branch merges |
+| T174 | Microphone notice before first use | Unowned: ready, the lock-screen work is on `main` | none | Its own PR |
 | T175 | Staff procedures behind the promises | Blocked: staff account block, lawyer | none | DEPLOYMENT.md 7.7 written |
 | T176 | Fill placeholders and publish | Blocked: lawyer, app email, server | none | Both texts published |
 | T177 | Independent review of T170–T174 | Blocked: T170–T174 | none | Review recorded |
@@ -103,7 +104,7 @@ PR 45 merged (`80f97f4`); PR 57 ticked T050; PR 73 (`5eea411`) ticked T009.
 | Item | State | Owner | What closes it |
 |---|---|---|---|
 | Flaky integration test `TestCorrectAttendance_SharesTheCircleLock` (`backend/internal/attendance/attendance_repository_integration_test.go:418`): failed PR 47's CI and once locally; passed on re-run | Done | PR 60 (`6f43d55`) | Merged; tests only, nothing to tick |
-| Signing out other devices after a password reset: an open live connection, push notifications and an audio room already joined can outlast the reset. The proposed backend change is in the F-001 spec, under FR-062 | Waiting | none | Karim's decision, then a separate backend PR |
+| Signing out other devices after a password reset | Done | F-001 T166 | Approved by Karim on 2026-12-24 and built; the review is T167. A person already in an audio room can still stay until its 4-hour limit |
 
 ## Release gaps
 
@@ -113,7 +114,7 @@ What still stands between `main` and a first release, in order. Checked in the c
 | Step | Gap | Evidence | Waits for |
 |---|---|---|---|
 | 1 | Reconnecting after a sudden network change was refused. A test confirmed it: with three silent connections, the room's retries after 1, 2 and 4 seconds all got HTTP 429. Now, at the limit, the server pings the person's open connections and closes those that stay silent for 3 seconds; the limit of 3 is unchanged | `dropSilentConnections` in `backend/internal/realtime/hub.go`; `hub_silent_connections_test.go` | Fixed in code; the check on a phone with Wi-Fi switched to mobile data is part of step 6 |
-| 1 | The microphone stays open when an Android phone locks. On 2026-12-24 a voice was heard from a locked Galaxy J7 (Android 9), whose microphone kept recording with the screen off for three minutes without a break | F-020 FR-017a (PR 93); `specs/020-live-circle-room/evidence/phones-2026-12-24/locked-microphone.md` | Done on one phone; the longer session is part of step 6 |
+| 1 | The microphone stays open when an Android phone locks. On 2026-12-24 a voice was heard from a locked Galaxy J7 (Android 9), whose microphone kept recording with the screen off for three minutes without a break | F-020 FR-017a (PR 93); `specs/020-live-circle-room/evidence/phones-2026-12-24/locked-microphone.md` | Done on one phone; the longer session, and the lock-screen notification (T067), are part of step 6 |
 | 2 | Done: the production example in `DEPLOYMENT.md` matches the code. It ran on one computer with dummy values; a real server, certificate and Cloudflare are step 5 | `DEPLOYMENT.md` sections 6, 8, 9 and 10 (PR 91) | Nothing |
 | 3 | No signed Android release: release builds use the debug key, an unset server address falls back to the emulator or localhost, Firebase points at the test project, the app name shows as `halaqaty_mobile`, and CI builds debug only | `mobile/android/app/build.gradle.kts`, `auth_api_client.dart`, `firebase_options.dart`, `AndroidManifest.xml`, `mobile-build.yml` | Karim: signing key owner, Firebase project |
 | 3 | Email enumeration protection must be on in the release's Firebase project, so sign-in does not reveal who has an account | F-001 RC-006; `firebase-livekit-testing-setup.md` | Karim: Firebase console |

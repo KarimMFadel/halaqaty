@@ -207,7 +207,7 @@ Read on 2026-12-23 for SP-013 (G-UD and G-DS were read again the same day):
 
 **Halaqaty today.** No policy. RC-003 lists the content: what is erased, what is kept and why, the 30 days, the isnad choice, backup and log periods, a contact for removing a kept name, and no claim that the remaining history is anonymous. **Store status: Breaks** (both) until published.
 
-**Recommendation.** Write it once SP-001, SP-009 and SP-010 are decided. Name Firebase (Google), LiveKit and the hosting provider as processors. Do not call kept history "anonymous": Google treats data as anonymous only when it "can no longer be associated with an individual user" (G-DS), and Apple treats it as linked unless identifiers are stripped and re-linking is prevented (A-PRIV).
+**Recommendation.** Write it once SP-001, SP-009 and SP-010 are decided. Name Firebase (Google), LiveKit and the hosting provider as processors. Do not call kept history "anonymous": Google treats data as anonymous only when it "can no longer be associated with an individual user" (G-DS), and Apple treats it as linked unless identifiers are stripped and re-linking is prevented (A-PRIV). List the profile language too (added 2026-12-24): it is stored with the account and selects the app and push text.
 
 **Input needed.** Karim: legal review and the contact. Architect: the list of processors and data flows.
 
@@ -307,7 +307,7 @@ Read on 2026-12-23 for SP-013 (G-UD and G-DS were read again the same day):
 
 **Question.** F-020 FR-017a keeps listening, and a microphone the person opened, running while the phone is locked or another app is on screen. What does Google Play require? Android only; the iPhone is deferred.
 
-**Rules found (2026-12-23).**
+**Rules found (2026-12-23; read again on 2026-12-24 for the notification's button).**
 - Types: `mediaPlayback` is to "continue audio or video playback from the background"; `microphone` is to "continue microphone capture from the background, such as voice recorders or communication apps"; `phoneCall` is to continue a call "using the ConnectionService APIs" and needs `MANAGE_OWN_CALLS` or the dialer role (D-TYPE).
 - Use: the service must serve a core feature, be started by the user or noticeable to them, be stoppable by them, and run only as long as needed (G-DNA).
 - Declaration: for each type, a description, the effect on the user if the system defers or interrupts the task, a use case (it can be typed by hand), and a video link showing the steps that start the feature (G-FGS).
@@ -318,7 +318,7 @@ Read on 2026-12-23 for SP-013 (G-UD and G-DS were read again the same day):
 
 **Halaqaty today.**
 - **Types: Meets.** Listening uses `mediaPlayback`; `microphone` is added only while it is open, and only from the screen. **Review risk:** Google's form lists internet calls under `phoneCall`, and the only listed microphone use case is background audio access, with voice commands and recording as examples. Type the use case by hand. Starting the service on screen also fits the Android 17 audio limits (D-A17).
-- **Stopping: Meets.** The notification closes the microphone; leaving, removal, session end, lost audio and swiping the app away stop the service.
+- **Stopping: Meets.** The person closes the microphone on the session page, which the notification's button opens (Karim, 2026-12-24); leaving, removal, session end, lost audio and swiping the app away stop the service.
 - **Disclosure: Breaks** (my reading of the background example). The system prompt appears with no explanation before it, and "everyone hears you" appears only after opening.
 - **Notifications refused: Partly** (my reading). The microphone stays open on lock (Karim, 2026-12-23). Google does not need the notification, but the app itself then shows nothing. Items 1 and 3 below close this.
 - **Wake lock: Partly.** The name, the six-hour limit and the release are right. The lock is our own (`halaqaty:liveRoom`), so it is probably not exempt, and it is held for the whole session. Members with over 2 hours of sessions a day would count as excessive.
@@ -329,14 +329,14 @@ Read on 2026-12-23 for SP-013 (G-UD and G-DS were read again the same day):
 | | `mediaPlayback` | `microphone` |
 |---|---|---|
 | Use case | Media playback | Typed by hand: "Live group voice session: the user's open microphone continues in the background" |
-| Description | "The user joins a live Quran circle and hears the other participants. Listening continues when the screen is locked or another app is open, until the user leaves or the session ends." | "In a live Quran circle, the user taps the microphone button to recite to the group. It stays open when the screen is locked, with an ongoing notification that can turn it off. The app never opens it by itself." |
+| Description | "The user joins a live Quran circle and hears the other participants. Listening continues when the screen is locked or another app is open, until the user leaves or the session ends." | "In a live Quran circle, the user opens the microphone in the app to recite to the group. It stays open when the screen is locked or another app is open, until the user closes it, leaves, or the session ends, or it is muted or interrupted. When notifications are allowed, an ongoing notification shows its state. Its button opens the session page, after the phone's unlock if it is locked, and opens or closes the microphone there. The app never opens the microphone without the user's press. After a short connection loss it returns as the user left it." |
 | If deferred | "The user joins but hears nothing." | "The user recites and nobody hears them." |
 | If interrupted | "The user misses part of the live session, which cannot be replayed." | "The recitation is cut off and the teacher cannot correct it." |
-| Video | Join a session, hear someone, lock the phone, audio continues, show the notification, leave, notification gone | Tap the microphone, disclosure, permission, speak, lock the phone, a second phone still hears, turn it off from the notification |
+| Video | Join a session, hear someone, lock the phone, audio continues, show the notification, leave, notification gone | Tap the microphone, disclosure, permission, speak, lock the phone, a second phone still hears; expand the notification, close, unlock, closed on the session page; lock again, open, unlock, and a second phone hears |
 
 **Recommendation.**
 1. Before release: before the first microphone request, a short screen with a button to agree. Draft: "Halaqaty sends your voice to the people in your session so they can hear your recitation, even when the phone is locked or another app is open, until you turn the microphone off." People who already gave the permission see it once too.
-2. Before release: the declaration and two videos; the same facts in the privacy policy (SP-008); Data safety: voice or sound recordings, collected, for app functionality. Stored voice messages mean this type cannot be declared as only ephemeral.
+2. Before release: the declaration and two videos; the same facts in the privacy policy (SP-008), with the sentence "Your microphone may stay on while the phone is locked or another app is open, until you close it, leave, or the session ends."; Data safety: voice or sound recordings, collected, for app functionality. Stored voice messages mean this type cannot be declared as only ephemeral.
 3. Should: when notifications are off, say so in the room when the microphone opens, with a link to turn them on.
 4. Should: test whether the wake lock is needed while audio plays or the microphone is open, hold it only where it is, and watch Android vitals during testing.
 

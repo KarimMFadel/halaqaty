@@ -473,6 +473,7 @@ Future<void> _showQueueReorderDialog(
   final originalOrder = [for (final student in order) student.studentId];
   await showDialog<void>(
     context: context,
+    routeSettings: RoomDialog.routeSettings,
     builder: (_) => StatefulBuilder(
       builder: (context, setDialogState) => RoomDialog(
         sessionId: sessionId,
@@ -492,8 +493,8 @@ Future<void> _showQueueReorderDialog(
                         IconButton(
                           key: Key('queueMoveUp-${order[index].studentId}'),
                           tooltip: rtl
-                              ? 'نقل ${order[index].studentName} للأعلى إلى الموضع $index'
-                              : 'Move ${order[index].studentName} up to position $index',
+                              ? 'نقل ${localizedPersonName(order[index].studentName, rtl: rtl)} للأعلى إلى الموضع $index'
+                              : 'Move ${localizedPersonName(order[index].studentName, rtl: rtl)} up to position $index',
                           onPressed: index == 0
                               ? null
                               : () => setDialogState(() {
@@ -505,8 +506,8 @@ Future<void> _showQueueReorderDialog(
                         IconButton(
                           key: Key('queueMoveDown-${order[index].studentId}'),
                           tooltip: rtl
-                              ? 'نقل ${order[index].studentName} للأسفل إلى الموضع ${index + 2}'
-                              : 'Move ${order[index].studentName} down to position ${index + 2}',
+                              ? 'نقل ${localizedPersonName(order[index].studentName, rtl: rtl)} للأسفل إلى الموضع ${index + 2}'
+                              : 'Move ${localizedPersonName(order[index].studentName, rtl: rtl)} down to position ${index + 2}',
                           onPressed: index == order.length - 1
                               ? null
                               : () => setDialogState(() {
@@ -559,6 +560,7 @@ Future<void> _showQueuePolicyDialog(
   var correction = policy.gradeCorrection;
   await showDialog<void>(
     context: context,
+    routeSettings: RoomDialog.routeSettings,
     builder: (_) => StatefulBuilder(
       builder: (context, setDialogState) {
         Widget choice(
@@ -712,6 +714,7 @@ Future<void> _showGradeDialog(
   if (entryId == null) return;
   await showDialog<void>(
     context: context,
+    routeSettings: RoomDialog.routeSettings,
     builder: (_) => _GradeDialog(
       sessionId: sessionId,
       rtl: rtl,
@@ -838,6 +841,7 @@ Future<void> _showRoundDetailsDialog(
 }) =>
     showDialog<void>(
       context: context,
+      routeSettings: RoomDialog.routeSettings,
       builder: (_) => _RoundDetailsDialog(
         sessionId: sessionId,
         rtl: rtl,
@@ -948,6 +952,7 @@ Future<void> _showMoveEntryDialog(
 }) =>
     showDialog<void>(
       context: context,
+      routeSettings: RoomDialog.routeSettings,
       builder: (_) => _MoveEntryDialog(
         sessionId: sessionId,
         rtl: rtl,

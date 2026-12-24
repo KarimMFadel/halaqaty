@@ -128,6 +128,7 @@ As a circle member, I receive the required notice when a manager closes their ac
 - **FR-022**: F-008 MUST consume only F-003's original immutable prompt-occurrence facts for `queue.next_soon` and `queue.your_turn` projection and replay. It MUST preserve the existing session source reference and notification history, and MUST NOT reconstruct the original occurrence, recipient, or queue entry from later queue state. For a legacy notification whose original occurrence or recipient cannot be verified, F-008 MUST suppress push while retaining existing history; it MUST NOT invent an original recipient for a legacy outbox event.
 - **FR-023**: The stable UUIDv5 identity for a queue notification MUST be based on the original outbox event, prompt type, and recipient, so projection and replay of the same original occurrence retain the same notification identity.
 - **FR-024**: Immediately before dispatching a queue-notification push, F-008 MUST verify current eligibility for that exact original occurrence. When a student ceases to be next in a round, their pending `queue.next_soon` occurrence becomes permanently ineligible for push, even if they later become next again in the same round; that later transition is a new F-003 occurrence with a fresh stable source identity. F-008 MUST never replay the old occurrence or treat later eligibility as restoring it. The existing UUIDv5 construction and source session reference remain unchanged. This verification MUST NOT alter F-003's voluntary queue behavior or its separation from audio control.
+- **FR-025**: Each push MUST be sent in the recipient's profile language current when it is sent: Arabic for `ar`, English for `en`, and Arabic when the value is missing or unknown. A language change applies to pushes still waiting. The text MUST stay generic in both languages. Stored history text and the REST contract are unchanged; the app shows history and foreground alerts in the app language.
 
 ### Notification Matrix
 
@@ -239,3 +240,7 @@ This inventory records existing notification requirements and explicit deferrals
 ### Session 2026-12-21
 
 - Q: Must closing a manager account still name one supervisor for each owned active circle (`supervisor_handoffs`)? → A: No. Karim replaced that rule on 2026-12-20 (OQ-006). Each owned active circle is transferred to a teacher or supervisor who accepts, or archived. F-001 owns these rules, and F-008 only notifies the members of archived circles.
+
+### Session 2026-12-24
+
+- Q: In which language is a push shown on a locked phone? → A: In the person's own language. Karim replaced the 2026-10-25 decision that kept the server's push text in English (FR-025).

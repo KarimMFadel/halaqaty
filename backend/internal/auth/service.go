@@ -19,7 +19,6 @@ type Store interface {
 	UpsertUserByFirebaseUID(ctx context.Context, firebaseUID, email string) (User, bool, error)
 	UpsertProfileOnRegister(ctx context.Context, userID, displayName, preferredLanguage string) error
 	GetUserProfileByUserID(ctx context.Context, userID string) (UserProfile, error)
-	CreateSession(ctx context.Context, session Session) error
 	StartSession(ctx context.Context, in SignIn) (userID string, restored bool, err error)
 	ClosedAccountAnswer(ctx context.Context, firebaseUID string, authTime time.Time) error
 	Revoke(ctx context.Context, sessionID string, revokedAt time.Time) error
@@ -45,6 +44,8 @@ type RegisterInput struct {
 	PreferredLanguage string
 	// AuthTime is when the person last entered their credentials.
 	AuthTime time.Time
+	// TokensValidAfter ends every backend session created before it (FR-063).
+	TokensValidAfter time.Time
 }
 
 // RegisterResult is the outcome of a registration call. Created is true for a
@@ -99,9 +100,11 @@ func (s *Service) Register(ctx context.Context, in RegisterInput) (RegisterResul
 		s.audit.Log(ctx, logging.RegisterEvent(user.ID))
 	}
 
-	response, err := s.newDeviceSession(ctx, user.ID, nil)
+	response, err := s.startSession(ctx, SignIn{
+		FirebaseUID: in.FirebaseUID, AuthTime: in.AuthTime, TokensValidAfter: in.TokensValidAfter, Session: s.newSession(nil),
+	})
 	if err != nil {
-		return RegisterResult{}, err
+		return RegisterResult{}, fmt.Errorf("start registration session: %w", err)
 	}
 	return RegisterResult{Response: response, Created: inserted}, nil
 }
@@ -109,17 +112,15 @@ func (s *Service) Register(ctx context.Context, in RegisterInput) (RegisterResul
 // SignIn issues a session for a verified sign-in, restoring a deactivated
 // account, or a deletion when cancelDeletion confirms it. See
 // SessionRepository.StartSession for the refusals.
-func (s *Service) SignIn(ctx context.Context, firebaseUID string, authTime time.Time, deviceName *string, cancelDeletion bool) (BackendSessionResponse, error) {
-	session := s.newSession(deviceName)
-	userID, restored, err := s.store.StartSession(ctx, SignIn{FirebaseUID: firebaseUID, AuthTime: authTime, Session: session, CancelDeletion: cancelDeletion})
+func (s *Service) SignIn(ctx context.Context, principal AuthPrincipal, deviceName *string, cancelDeletion bool) (BackendSessionResponse, error) {
+	response, err := s.startSession(ctx, SignIn{
+		FirebaseUID: principal.FirebaseUID, AuthTime: principal.AuthTime, TokensValidAfter: principal.TokensValidAfter,
+		Session: s.newSession(deviceName), CancelDeletion: cancelDeletion,
+	})
 	if err != nil {
 		return BackendSessionResponse{}, fmt.Errorf("sign in: %w", err)
 	}
-	if restored {
-		s.audit.Log(ctx, logging.AccountRestoreEvent(userID))
-	}
-	session.UserID = userID
-	return s.sessionResponse(ctx, session)
+	return response, nil
 }
 
 // Logout revokes exactly the given session. Session ownership and validity are
@@ -132,13 +133,16 @@ func (s *Service) Logout(ctx context.Context, userID, sessionID string) error {
 	return nil
 }
 
-func (s *Service) newDeviceSession(ctx context.Context, userID string, deviceName *string) (BackendSessionResponse, error) {
-	session := s.newSession(deviceName)
-	session.UserID = userID
-	if err := s.store.CreateSession(ctx, session); err != nil {
-		return BackendSessionResponse{}, fmt.Errorf("create session: %w", err)
+func (s *Service) startSession(ctx context.Context, in SignIn) (BackendSessionResponse, error) {
+	userID, restored, err := s.store.StartSession(ctx, in)
+	if err != nil {
+		return BackendSessionResponse{}, err
 	}
-	return s.sessionResponse(ctx, session)
+	if restored {
+		s.audit.Log(ctx, logging.AccountRestoreEvent(userID))
+	}
+	in.Session.UserID = userID
+	return s.sessionResponse(ctx, in.Session)
 }
 
 func (s *Service) newSession(deviceName *string) Session {

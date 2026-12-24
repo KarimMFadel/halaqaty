@@ -1,16 +1,23 @@
 package notifications
 
-const getNotificationPreferencesQuery = `
+const quietHoursColumns = `
 SELECT COALESCE(p.timezone, 'UTC'),
        COALESCE(q.enabled, TRUE),
        COALESCE(to_char(q.quiet_hours_start, 'HH24:MI'), '22:00'),
-       COALESCE(to_char(q.quiet_hours_end, 'HH24:MI'), '07:00')
+       COALESCE(to_char(q.quiet_hours_end, 'HH24:MI'), '07:00')`
+
+const quietHoursSource = `
 FROM users u
 LEFT JOIN profiles p ON p.user_id = u.id
 LEFT JOIN notification_preferences q
        ON q.user_id = u.id AND q.notification_type IS NULL
 WHERE u.id = $1 AND u.deleted_at IS NULL
 `
+
+const getNotificationPreferencesQuery = quietHoursColumns + quietHoursSource
+
+// getDispatchGatesQuery adds the language a push is sent in.
+const getDispatchGatesQuery = quietHoursColumns + `, COALESCE(p.preferred_language, 'ar')` + quietHoursSource
 
 const listNotificationTypePreferencesQuery = `
 SELECT notification_type, enabled

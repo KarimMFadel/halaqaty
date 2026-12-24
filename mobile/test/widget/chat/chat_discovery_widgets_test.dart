@@ -113,6 +113,15 @@ void main() {
     expect(find.byIcon(Icons.info_outline), findsOneWidget);
   });
 
+  testWidgets('five-pin conflict reads in English', (tester) async {
+    await tester.pumpWidget(_host(
+      direction: TextDirection.ltr,
+      child: const ChatPinLimitNotice(),
+    ));
+
+    expect(find.text('Five messages are already pinned'), findsOneWidget);
+  });
+
   testWidgets('chat discovery errors use the shared visual error treatment',
       (tester) async {
     await tester.pumpWidget(_host(

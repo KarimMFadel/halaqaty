@@ -110,7 +110,9 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
   ) {
     final name = switch (record.displayName) {
       '' => rtl ? 'العضو ${index + 1}' : 'Member ${index + 1}',
-      final name => name,
+      // An erased person has no name; the widgets show the label for that.
+      null => null,
+      final name => localizedPersonName(name, rtl: rtl),
     };
     final userId = record.userId;
     // An erased person has no ID, so nobody can correct their record.

@@ -34,6 +34,7 @@ These must be solved, or the sentence removed, before publishing.
 | Objecting to a decision within 30 days (terms 10) | Approved by Karim 2026-12-24; needs the contact email and someone to answer (T175) |
 | Separate consent to sensitive data (privacy 3) | Approved, not built (T171). One version covers the terms, the policy and the tick (ADR-043 amendment) |
 | Reading the terms and policy from the profile (terms 1) | Not built (T173); "Privacy & security" answers "not available yet" |
+| Everyone can deactivate or delete their account in the app (terms 13, privacy 9) | The server still refuses circle owners, teachers and supervisors until T140 is approved and turned on |
 | Web deletion page (privacy 9) | T153, deferred |
 | Child-abuse evidence and reporting to the authorities (terms 6, 10) | DEPLOYMENT.md 7.7 says this handling is still to be written |
 | Copy, correction or guardian requests (privacy 10, 11) | No written staff procedure |

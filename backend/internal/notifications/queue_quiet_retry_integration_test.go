@@ -12,6 +12,7 @@ import (
 
 	"github.com/KarimMFadel/halaqaty/backend/internal/auth"
 	"github.com/KarimMFadel/halaqaty/backend/internal/notifications"
+	"github.com/KarimMFadel/halaqaty/backend/internal/testsupport"
 )
 
 func TestQueueRetryStopsWhenQuietHoursBecomeActive(t *testing.T) {
@@ -25,7 +26,7 @@ func TestQueueRetryStopsWhenQuietHoursBecomeActive(t *testing.T) {
 	repo := notifications.NewRepository(pool)
 	disableQuietHours(t, ctx, repo, userID)
 	authRepo := auth.NewSessionRepository(pool)
-	if err := authRepo.UpsertDeviceToken(ctx, userID.String(), "quiet-retry-"+uuid.NewString(), "android", nil); err != nil {
+	if err := authRepo.UpsertDeviceToken(ctx, auth.DeviceToken{UserID: userID.String(), SessionID: testsupport.DeviceSession(t, pool, userID.String()), Token: "quiet-retry-" + uuid.NewString(), Platform: "android"}); err != nil {
 		t.Fatal(err)
 	}
 	now := time.Now().UTC().Add(time.Second)

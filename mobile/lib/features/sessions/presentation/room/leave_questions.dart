@@ -3,6 +3,7 @@ import 'dart:ui' show SemanticsRole;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:halaqaty_mobile/core/deleted_user.dart';
 import 'package:halaqaty_mobile/features/circles/data/circle_api_client.dart';
 import 'package:halaqaty_mobile/features/sessions/application/session_room_controller.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/room_dialog.dart';
@@ -121,7 +122,8 @@ Future<_Choice?> _askToLeave(
                   color: canEnd ? null : error,
                   detail: staying == null
                       ? null
-                      : SessionUiLabels.continuesWith(staying, rtl)),
+                      : SessionUiLabels.continuesWith(
+                          localizedPersonName(staying, rtl: rtl), rtl)),
               if (canEnd)
                 option(
                     const Key('leaveQuestionEnd'),
@@ -144,6 +146,7 @@ Future<bool> _askLastManager(BuildContext context, String sessionId,
   final choice = await _askWhileOpen<_Choice>(
     context,
     controller,
+    routeSettings: RoomDialog.routeSettings,
     (close) => RoomDialog(
       key: const Key('lastManagerDialog'),
       sessionId: sessionId,
@@ -182,6 +185,7 @@ Future<void> confirmEndingSession(BuildContext context, String sessionId,
   final confirmed = await _askWhileOpen<bool>(
     context,
     controller,
+    routeSettings: RoomDialog.routeSettings,
     (close) => RoomDialog(
       key: const Key('endSessionDialog'),
       sessionId: sessionId,
@@ -232,7 +236,8 @@ Future<T?> _askWhileOpen<T>(
     BuildContext context,
     SessionRoomController controller,
     Widget Function(void Function([T? choice]) close) build,
-    {Color? barrierColor}) async {
+    {Color? barrierColor,
+    RouteSettings? routeSettings}) async {
   BuildContext? dialog;
   void close([T? choice]) {
     final context = dialog;
@@ -248,6 +253,7 @@ Future<T?> _askWhileOpen<T>(
   }, fireImmediately: false);
   final choice = await showDialog<T>(
     context: context,
+    routeSettings: routeSettings,
     barrierColor: barrierColor,
     builder: (context) {
       dialog = context;

@@ -36,11 +36,8 @@ func (s *createSessionStubStore) GetUserProfileByUserID(_ context.Context, _ str
 		CreatedAt:         time.Now().UTC(),
 	}, nil
 }
-func (s *createSessionStubStore) CreateSession(_ context.Context, _ auth.Session) error { return nil }
-
-func (s *createSessionStubStore) StartSession(ctx context.Context, in auth.SignIn) (string, bool, error) {
-	in.Session.UserID = testLocalUserID
-	return testLocalUserID, false, s.CreateSession(ctx, in.Session)
+func (s *createSessionStubStore) StartSession(context.Context, auth.SignIn) (string, bool, error) {
+	return testLocalUserID, false, nil
 }
 
 func (s *createSessionStubStore) ClosedAccountAnswer(context.Context, string, time.Time) error {

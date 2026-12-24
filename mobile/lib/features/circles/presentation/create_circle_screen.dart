@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:halaqaty_mobile/core/error_text.dart';
 import 'package:halaqaty_mobile/core/deleted_user.dart';
 import 'package:halaqaty_mobile/features/circles/application/create_circle_controller.dart';
 import 'package:halaqaty_mobile/features/circles/data/circle_api_client.dart';
@@ -59,7 +60,8 @@ class _CreateCircleScreenState extends ConsumerState<CreateCircleScreen> {
                   maxLength: 100,
                   decoration: InputDecoration(
                     labelText: rtl ? 'اسم الحلقة' : 'Circle name',
-                    errorText: state.fieldErrors['name'],
+                    errorText:
+                        fieldErrorText(state.fieldErrors, 'name', rtl: rtl),
                   ),
                   validator: (value) => (value?.trim().isEmpty ?? true)
                       ? (rtl ? 'اسم الحلقة مطلوب' : 'Circle name is required')
@@ -88,8 +90,8 @@ class _CreateCircleScreenState extends ConsumerState<CreateCircleScreen> {
                           container: true,
                           button: true,
                           label: rtl
-                              ? 'اختيار ${user.displayName} مشرفاً'
-                              : 'Select ${user.displayName} as supervisor',
+                              ? 'اختيار ${localizedPersonName(user.displayName, rtl: rtl)} مشرفاً'
+                              : 'Select ${localizedPersonName(user.displayName, rtl: rtl)} as supervisor',
                           onTap: () => _setSupervisor(user),
                           child: ExcludeSemantics(
                             child: TextButton(
@@ -107,7 +109,7 @@ class _CreateCircleScreenState extends ConsumerState<CreateCircleScreen> {
                     children: [
                       InputChip(
                         label: Text(
-                          '${rtl ? 'مشرف' : 'Supervisor'}: ${_backupSupervisor!.displayName}',
+                          '${rtl ? 'مشرف' : 'Supervisor'}: ${localizedPersonName(_backupSupervisor!.displayName, rtl: rtl)}',
                         ),
                         onDeleted: () =>
                             setState(() => _backupSupervisor = null),
@@ -120,7 +122,8 @@ class _CreateCircleScreenState extends ConsumerState<CreateCircleScreen> {
                   maxLength: 500,
                   decoration: InputDecoration(
                     labelText: rtl ? 'الوصف' : 'Description',
-                    errorText: state.fieldErrors['description'],
+                    errorText: fieldErrorText(state.fieldErrors, 'description',
+                        rtl: rtl),
                   ),
                 ),
                 const SizedBox(height: 12),
@@ -130,7 +133,8 @@ class _CreateCircleScreenState extends ConsumerState<CreateCircleScreen> {
                   maxLines: 3,
                   decoration: InputDecoration(
                     labelText: rtl ? 'القواعد' : 'Rules',
-                    errorText: state.fieldErrors['rules'],
+                    errorText:
+                        fieldErrorText(state.fieldErrors, 'rules', rtl: rtl),
                   ),
                 ),
                 const SizedBox(height: 12),
@@ -140,7 +144,8 @@ class _CreateCircleScreenState extends ConsumerState<CreateCircleScreen> {
                   keyboardType: TextInputType.number,
                   decoration: InputDecoration(
                     labelText: rtl ? 'السعة' : 'Capacity',
-                    errorText: state.fieldErrors['max_capacity'],
+                    errorText: fieldErrorText(state.fieldErrors, 'max_capacity',
+                        rtl: rtl),
                   ),
                   validator: (value) {
                     final capacity = int.tryParse(value ?? '');
@@ -157,7 +162,9 @@ class _CreateCircleScreenState extends ConsumerState<CreateCircleScreen> {
                   initialValue: _gender,
                   decoration: InputDecoration(
                     labelText: rtl ? 'الفئة' : 'Student audience',
-                    errorText: state.fieldErrors['gender_restriction'],
+                    errorText: fieldErrorText(
+                        state.fieldErrors, 'gender_restriction',
+                        rtl: rtl),
                   ),
                   items: [
                     DropdownMenuItem(
@@ -185,7 +192,8 @@ class _CreateCircleScreenState extends ConsumerState<CreateCircleScreen> {
                   initialValue: _language,
                   decoration: InputDecoration(
                     labelText: rtl ? 'لغة الحلقة' : 'Circle language',
-                    errorText: state.fieldErrors['language'],
+                    errorText:
+                        fieldErrorText(state.fieldErrors, 'language', rtl: rtl),
                   ),
                   items: const [
                     DropdownMenuItem(value: 'ar', child: Text('العربية')),
@@ -218,7 +226,7 @@ class _CreateCircleScreenState extends ConsumerState<CreateCircleScreen> {
                 if (state.errorMessage != null && state.fieldErrors.isEmpty)
                   Padding(
                     padding: const EdgeInsets.only(top: 12),
-                    child: Text(state.errorMessage!,
+                    child: Text(errorText(state.errorMessage!, rtl: rtl),
                         style: TextStyle(
                             color: Theme.of(context).colorScheme.error)),
                   ),

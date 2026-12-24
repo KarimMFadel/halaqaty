@@ -140,14 +140,16 @@ Widget _buildScreen(
     ],
     child: MaterialApp(
       theme: dark ? halaqatyDarkTheme() : halaqatyLightTheme(),
-      home: Directionality(
+      // Around the navigator, as in the app, so the sheets follow it too.
+      builder: (_, child) => Directionality(
         textDirection: rtl ? TextDirection.rtl : TextDirection.ltr,
-        child: ScheduleEditorScreen(
-          circleId: 'circle-1',
-          circleName: 'Tajweed Circle',
-          canManage: canManage,
-          isArchived: isArchived,
-        ),
+        child: child!,
+      ),
+      home: ScheduleEditorScreen(
+        circleId: 'circle-1',
+        circleName: 'Tajweed Circle',
+        canManage: canManage,
+        isArchived: isArchived,
       ),
     ),
   );
@@ -389,6 +391,27 @@ void main() {
       );
       expect(find.text('Circle schedule'), findsOneWidget);
       expect(find.text('Add schedule'), findsOneWidget);
+    });
+
+    testWidgets('an untouched default title is stored in one form',
+        (tester) async {
+      final stub = _StubScheduleController(
+          initialState: _readyWith([
+        _entry(title: 'Circle Session', anchorLocalDate: '2090-10-06')
+      ]));
+      await tester.pumpWidget(_buildScreen(stub, rtl: true));
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('scheduleEdit-sched-1')));
+      await tester.pumpAndSettle();
+      final field = find.byKey(const Key('scheduleTitleField'));
+      expect(find.descendant(of: field, matching: find.text('جلسة الحلقة')),
+          findsOneWidget);
+
+      await _selectAnchorWeekday(tester);
+      await tester.ensureVisible(find.byKey(const Key('scheduleSubmitButton')));
+      await tester.tap(find.byKey(const Key('scheduleSubmitButton')));
+      await tester.pumpAndSettle();
+      expect(stub.changedPlan?.title, 'Circle Session');
     });
 
     testWidgets('renders Arabic copy in RTL', (tester) async {

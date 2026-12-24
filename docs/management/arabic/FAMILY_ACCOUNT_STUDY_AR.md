@@ -2,6 +2,7 @@
 
 > **المرجع الإنجليزي، وفيه المصادر والتفاصيل:** [FAMILY_ACCOUNT_STUDY.md](../business/FAMILY_ACCOUNT_STUDY.md)
 > **شاشات توضيحية:** [family-account-sample.html](../../engineering/design/family-account-sample.html)
+> **الحالة:** مؤجلة إلى ما بعد الإطلاق الأول. [السبب والصور ورسالة جوجل وأسئلة المحامي](../business/family-account/README.md)
 > **التاريخ:** 2026-12-24. دراسة فقط، ولم يتقرر شيء. القاعدة الحالية كما هي: 13 سنة فأكثر، والتجربة المغلقة لمن عمره 18 فأكثر.
 > هذه ليست استشارة قانونية.
 

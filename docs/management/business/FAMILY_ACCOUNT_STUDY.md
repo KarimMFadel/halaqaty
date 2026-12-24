@@ -1,7 +1,7 @@
 # Study: A Family Account With Child Profiles
 
 **Date:** 2026-12-24. Web pages were read on this date unless a line says otherwise.
-**Status:** Study only. Nothing is decided or built. The rule stays 13 and over ([OQ-069](../product/MVP_DECISION_REGISTER.md)), and the closed trial stays 18 and over.
+**Status:** On hold until after the first launch. Study only; nothing is decided or built. [Why, the screens, the message to Google and the lawyer's questions](family-account/README.md). The rule stays 13 and over ([OQ-069](../product/MVP_DECISION_REGISTER.md)), and the closed trial stays 18 and over.
 **Builds on:** [Children under 13](CHILDREN_UNDER_13_STUDY.md), which holds the laws and the first look at other apps.
 **Arabic summary:** [FAMILY_ACCOUNT_STUDY_AR.md](../arabic/FAMILY_ACCOUNT_STUDY_AR.md) · **Sample screens:** [family-account-sample.html](../../engineering/design/family-account-sample.html)
 

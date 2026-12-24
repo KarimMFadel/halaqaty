@@ -2,13 +2,15 @@
 
 **Date:** 2026-12-24. **Code:** `a344888e`. An independent agent review.
 
-**Verdict:** accept after three fixes (F1 to F3). F6 and F7 were fixed with them. The reviewer has not re-checked the fixes yet, so T039 stays open.
+**Verdict:** accepted. The first verdict was to accept after three fixes (F1 to F3); F6 and F7 were fixed with them. The reviewer re-checked the fixes at `8f216323` and accepted them with nothing left to fix. To test the tests, the reviewer removed 16 protections one at a time: 12 made a test fail. The merge of `main` at `93d5a56c` left the files of this feature unchanged.
+
+This review covers the app only: the pull request has no server code.
 
 ## Findings
 
 | Finding | Fix | Status |
 |---|---|---|
-| F1 (medium): while assignments are loading, "Finish recitation" in a round without grades recorded the round's range with no message. A recorded range cannot be corrected (ADR-033), and it could close a part that was only partly recited | Finish then opens the confirmation, which fills in when the part arrives. The turn and the confirmation say that the assignment is loading. No button waits for it. Tests: `next_assignment_step_test.dart` | Fixed |
+| F1 (medium): while assignments are loading, "Finish recitation" in a round without grades recorded the round's range with no message, and a graded round did not say that the assignment was still loading. A recorded range cannot be corrected (ADR-033), and it could close a part that was only partly recited | Finish then opens the confirmation, which fills in when the part arrives. The turn and the confirmation say that the assignment is loading. No button waits for it. Tests: `next_assignment_step_test.dart` | Fixed |
 | F2 (medium): at 320 dp and 200% text, staff could confirm a range they could not see | The button names the range it sends: "Confirm: Al-Mulk 1–15". Tests: `queue_grading_panel_test.dart`. Added to `wave2_sessions_visual_test.dart` | Fixed |
 | F3 (medium): the step shared its unsaved choices with the student's progress page kept alive in another tab, so a forgotten "Clear" there was saved from the room | The step starts without them, and "Not now" drops its own. Tested with the real page kept alive in `next_assignment_step_test.dart` | Fixed |
 | F4: a slow save holds the teacher in the step until the request times out | None | Follow-up |
@@ -18,9 +20,13 @@
 
 The tests for F1, F2, F3, and F6 failed before their fixes.
 
-A side effect of F3: opening the step also drops unsaved choices left on that student's progress page.
+The reviewer accepted three behaviours: confirming while the assignment is loading, because the button names what is recorded; dropping the unsaved choices left on that student's progress page when the step opens; and ignoring a tap within half a second of a new range. Switch access was not tested.
 
 ## Still open
 
-- The reviewer's check of these fixes
-- T028, T032, and T038: the emulator pictures, and the walk-through with a working audio server
+- F4 and F5, listed in `TASK_TRACKER.md`
+- The two changes made after the accepted commit, which nobody reviewed yet:
+  - `queue_manager_panel.dart`: the line "Loading the student's assignment…" waits 300 ms
+  - A test for a save from the student's page that is still on its way when the step opens. It covers two of the three untested guards in `next_assignment_step.dart`. The third, `_isStarted` before closing after a save, cannot be reached: that save refreshes the list first, which starts the step
+
+The emulator pictures and the walk-through are in [their own record](room-walk-through-2026-12-24/README.md).

@@ -1001,7 +1001,7 @@ After a student recites, the teacher sets what that student prepares for next ti
 
 **Built in the first part:** staff set, change, and clear the assignment on the student's progress page and are offered what is left of a part; the student sees it in My progress and under the grade. It was tried on the emulator on 2026-12-24, not on a real phone.
 
-**Built in the second part, the live room:** the student's turn starts from the matching part, or from what is left of it; the student sees their own; a round without grades asks to confirm the range when there is a matching part; the step that sets the next assignment opens right after the turn; and revision rounds are named near and far revision. It was not tried on an emulator or a phone yet.
+**Built in the second part, the live room:** the student's turn starts from the matching part, or from what is left of it; the student sees their own; a round without grades asks to confirm the range when there is a matching part; the step that sets the next assignment opens right after the turn; and revision rounds are named near and far revision. It was tried on the emulator on 2026-12-24, not on a real phone.
 
 ---
 

@@ -76,7 +76,7 @@ says when it can start:
 - [X] T025 [US3] (ROOM) Start the recited range from the part in `queue/queue_grading_panel.dart` and `recitation_range_fields.dart` under `mobile/lib/features/sessions/presentation/` (depends on T022)
 - [X] T026 [US3] (ROOM) Show the part by the current student, and confirm the range in a round without grades, in `mobile/lib/features/sessions/presentation/queue/queue_manager_panel.dart` (depends on T024, T025)
 - [X] T027 [US3] (ROOM) The student's own part in `mobile/lib/features/sessions/presentation/room/student_turn.dart` (depends on T023, T024)
-- [ ] T028 [US3] (ROOM) (written; open until the pictures are taken on the emulator) Extend `mobile/integration_test/teacher_round_journey_test.dart` and the pictures in `wave2_sessions_visual_test.dart` (depends on T026, T027)
+- [X] T028 [US3] (ROOM) Extend `mobile/integration_test/teacher_round_journey_test.dart` and the pictures in `wave2_sessions_visual_test.dart` (depends on T026, T027)
 
 **Checkpoint**: The teacher no longer types each student's range
 
@@ -90,7 +90,7 @@ says when it can start:
 - [X] T029 [US4] (ROOM) Widget tests in `mobile/test/widget/sessions/room/next_assignment_step_test.dart`: opens after a completed turn of a current student; "Not now"; the rest of the part just recited saved with one tap, while a rest of another part is only suggested; the line about the next session; a failed save keeps the choices and the grade
 - [X] T030 [US4] (ROOM) `mobile/lib/features/sessions/presentation/room/next_assignment_step.dart`, with the editor of T016 and `DockButtons` (depends on T020, T029)
 - [X] T031 [US4] (ROOM) Open and close the step in `queue/queue_manager_panel.dart` and `session_room_screen.dart` under `mobile/lib/features/sessions/presentation/` (depends on T026, T030)
-- [ ] T032 [US4] (ROOM) (written; open until the pictures are taken on the emulator) Add the step to `mobile/integration_test/teacher_round_journey_test.dart` and `wave2_sessions_visual_test.dart` (depends on T031)
+- [X] T032 [US4] (ROOM) Add the step to `mobile/integration_test/teacher_round_journey_test.dart` and `wave2_sessions_visual_test.dart` (depends on T031)
 
 ---
 
@@ -111,8 +111,8 @@ says when it can start:
 - [X] T035 (ROOM) Rename the revision rounds in `mobile/lib/features/sessions/presentation/session_ui_labels.dart` and the tests that read them
 - [X] T036 [P] (NOW) Documents for the first pull request: say in `JOURNEY.md` (S-02), `ROLES.md`, `FEATURES.md`, and `PRD.md` under `docs/management/product/`, and in their copies under `docs/management/arabic/`, that setting and seeing the assignment is built and that the turn is not; update `TASK_TRACKER.md` (depends on T020, T021)
 - [X] T037 [P] (ROOM) Documents for the room: the step after the grade (Q3) and the range confirmation (Q7) in `JOURNEY.md` (T-13) and `docs/management/arabic/JOURNEY_AR.md` (teacher step 5), and the Q7 exception in `specs/020-live-circle-room/spec.md` (story 3, scenario 3); finish `FEATURES.md`, `FEATURES_AR.md`, and `TASK_TRACKER.md` (depends on T028, T032, T036)
-- [ ] T038 (EACH PR) All gates in `AGENTS.md`, unfiltered; walk through `specs/021-next-assignment/quickstart.md` on one emulator beside the sample; record what was skipped
-- [ ] T039 (EACH PR) Independent review with architect, Go, Flutter, UX, and security roles, recorded in `specs/021-next-assignment/evidence/`. Karim reviews access and erasure (T007, T010) himself, or names the review that replaces his. First pull request: [review of 2026-12-24](evidence/first-part-review-2026-12-24.md). Second: [review of 2026-12-24](evidence/room-part-review-2026-12-24.md), fixes to be re-checked
+- [X] T038 (EACH PR) All gates in `AGENTS.md`, unfiltered; walk through `specs/021-next-assignment/quickstart.md` on one emulator beside the sample; record what was skipped. First pull request: [walk-through](evidence/walk-through-2026-12-24/README.md). Second: [walk-through](evidence/room-walk-through-2026-12-24/README.md)
+- [ ] T039 (EACH PR) Independent review with architect, Go, Flutter, UX, and security roles, recorded in `specs/021-next-assignment/evidence/`. Karim reviews access and erasure (T007, T010) himself, or names the review that replaces his. First pull request: [review of 2026-12-24](evidence/first-part-review-2026-12-24.md). Second: [review of 2026-12-24](evidence/room-part-review-2026-12-24.md), accepted at `8f216323`; the loading-line change after it is not reviewed yet
 
 ---
 

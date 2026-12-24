@@ -96,13 +96,13 @@ PR 45 merged (`80f97f4`); PR 57 ticked T050; PR 73 (`5eea411`) ticked T009.
 
 ## F-021 Next assignment
 
-The first part (T001 to T021, T033, T034 and T036) merged in PR 103 (`12ff724e`). For that pull request Karim approved the look, accepted the independent review in place of his own for access and erasure (T007, T010), and approved the merge on 2026-12-24. The live room (T022 to T032, T035 and T037) is written on branch `021-next-assignment-room`, which needs its own review.
+The first part (T001 to T021, T033, T034 and T036) merged in PR 103 (`12ff724e`). For that pull request Karim approved the look, accepted the independent review in place of his own for access and erasure (T007, T010), and approved the merge on 2026-12-24. The live room (T022 to T032, T035 and T037) is written on branch `021-next-assignment-room` (PR 117), with its [walk-through](../../../specs/021-next-assignment/evidence/room-walk-through-2026-12-24/README.md) done on 2026-12-24.
 
 | Task | Title | State | Owner | What closes it |
 |---|---|---|---|---|
-| T028, T032 | Real-server journey and pictures of the room | Blocked: the emulator; both are written | none | The new pictures of `wave2_sessions_visual_test.dart` are taken and compared with the sample |
-| T038 | Gates, and the walk-through on one emulator | Blocked: the emulator, with a working audio server, for the live room part | none | Quickstart steps 3 to 7 and 10 walked through beside the sample |
-| T039 | Independent review | Blocked: the live room part was reviewed on 2026-12-24 and its fixes are not re-checked | none | The reviewer accepts the fixes in `evidence/room-part-review-2026-12-24.md` |
+| T039 | Independent review | Open: the live room part was accepted on 2026-12-24 at `8f216323`. One small change after it, the loading line waiting 300 ms, is not reviewed | none | The reviewer accepts that change |
+| Follow-up F4 | A slow save holds the teacher in the step until the request times out | Open | none | The teacher can leave the step while the save goes on |
+| Follow-up F5 | Unsaved choices are lost without a message when the session ends or the teacher leaves | Open | none | The teacher is told, or the choices are kept |
 
 ## Other open items (not Spec-Kit tasks)
 

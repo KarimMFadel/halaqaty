@@ -5,6 +5,7 @@ import 'package:halaqaty_mobile/core/error_text.dart';
 import 'package:halaqaty_mobile/app/app_locale_controller.dart';
 import 'package:halaqaty_mobile/core/design/halaqaty_components.dart';
 import 'package:halaqaty_mobile/core/person_initial.dart';
+import 'package:halaqaty_mobile/features/auth/presentation/legal_hub_screen.dart';
 import 'package:halaqaty_mobile/features/auth/presentation/auth_screens.dart';
 import 'package:halaqaty_mobile/features/profile/application/profile_controller.dart';
 import 'package:halaqaty_mobile/features/profile/data/profile_api_client.dart';
@@ -432,11 +433,20 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                             title:
                                 isRtl ? 'الحساب والدعم' : 'Account & support',
                           ),
-                          _NoticeTile(
-                            icon: Icons.lock_outline,
-                            label: isRtl
-                                ? 'الخصوصية والأمان'
-                                : 'Privacy & security',
+                          ListTile(
+                            key: const Key('profileLegalEntry'),
+                            contentPadding: EdgeInsets.zero,
+                            leading: const Icon(Icons.lock_outline),
+                            title: Text(isRtl
+                                ? 'الشروط والخصوصية'
+                                : 'Terms and privacy'),
+                            trailing:
+                                const Icon(Icons.arrow_forward_ios, size: 16),
+                            onTap: () => Navigator.of(context).push(
+                              MaterialPageRoute<void>(
+                                builder: (_) => const LegalHubScreen(),
+                              ),
+                            ),
                           ),
                           _NoticeTile(
                             icon: Icons.help_outline,

@@ -99,6 +99,15 @@ class AuthState {
   }
 }
 
+/// What became of an attempt to accept the terms (OQ-078, FR-074).
+enum TermsAcceptance {
+  accepted,
+
+  /// The server shows newer terms than this version of the app carries.
+  outdatedApp,
+  failed,
+}
+
 class AuthController extends StateNotifier<AuthState> {
   AuthController({
     required AuthApiClient apiClient,
@@ -582,26 +591,30 @@ class AuthController extends StateNotifier<AuthState> {
     );
   }
 
-  /// Records that the person accepted the current terms of use, and lets
-  /// the terms gate open at once. Answers false on any failure; nothing then
-  /// changes here (OQ-078).
-  Future<bool> acceptTerms() async {
+  /// Records that the person accepted the current terms of use, the privacy
+  /// policy and the use of their data, and lets the terms gate open at once.
+  /// On any other answer nothing changes here (OQ-078).
+  Future<TermsAcceptance> acceptTerms() async {
     final sessionId = state.sessionId;
     final user = state.user;
-    if (sessionId == null || user == null) return false;
+    if (sessionId == null || user == null) return TermsAcceptance.failed;
     try {
       final token = await _requireFirebaseIDToken();
-      if (token == null) return false;
+      if (token == null) return TermsAcceptance.failed;
       await _apiClient.acceptTerms(
           firebaseIdToken: token,
           sessionId: sessionId,
           version: currentTermsVersion);
+    } on DioException catch (e) {
+      return _isUnknownTermsVersion(e)
+          ? TermsAcceptance.outdatedApp
+          : TermsAcceptance.failed;
     } catch (_) {
-      return false;
+      return TermsAcceptance.failed;
     }
     final current = state.user;
     if (!mounted || state.sessionId != sessionId || current?.id != user.id) {
-      return false;
+      return TermsAcceptance.failed;
     }
     state = state.copyWith(
       user: BackendUser(
@@ -618,7 +631,15 @@ class AuthController extends StateNotifier<AuthState> {
         createdAt: current.createdAt,
       ),
     );
-    return true;
+    return TermsAcceptance.accepted;
+  }
+
+  bool _isUnknownTermsVersion(DioException e) {
+    final data = e.response?.data;
+    final error = data is Map<String, dynamic> ? data['error'] : null;
+    return e.response?.statusCode == 422 &&
+        error is Map<String, dynamic> &&
+        error['code'] == 'ERR_TERMS_VERSION_UNKNOWN';
   }
 
   Future<String?> _requireFirebaseIDToken() async {

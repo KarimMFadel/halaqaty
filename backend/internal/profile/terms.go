@@ -12,10 +12,11 @@ import (
 	"github.com/KarimMFadel/halaqaty/backend/internal/platform/logging"
 )
 
-// CurrentTermsVersion names the terms of use the app shows now (OQ-078,
-// ADR-043). The text lives in the app; change both together, and the app
-// asks everyone to accept the new version.
-const CurrentTermsVersion = "2026-12-23"
+// CurrentTermsVersion names what the app's agreement screen shows now: the
+// terms of use, the privacy policy and the consent to the use of personal
+// data (OQ-078, ADR-043). The texts live in the app; change both together,
+// and the app asks everyone to accept the new version.
+const CurrentTermsVersion = "2026-12-24"
 
 // ErrUnknownTermsVersion refuses any version but CurrentTermsVersion, so an
 // old app cannot record terms the person was never shown.

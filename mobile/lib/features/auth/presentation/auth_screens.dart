@@ -6,6 +6,7 @@ import 'package:halaqaty_mobile/core/design/halaqaty_components.dart';
 import 'package:halaqaty_mobile/core/error_text.dart';
 
 import '../application/auth_controller.dart';
+import 'legal_text_screen.dart';
 import 'password_reset_screen.dart';
 
 /// The app's own auth messages are English constants; anything else is an
@@ -284,6 +285,34 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                   child: isLoading
                       ? _submitProgress(context)
                       : Text(isRtl ? 'إنشاء حساب' : 'Register'),
+                ),
+                const SizedBox(height: 16),
+                // The email reaches us before the agreement screen, so what
+                // it is for, and both texts, are here as well (FR-073).
+                Text(
+                  isRtl
+                      ? 'نستخدم بريدك الإلكتروني لإنشاء حسابك وتسجيل دخولك.'
+                      : 'We use your email to create your account and sign you in.',
+                  key: const Key('registerEmailNotice'),
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                ),
+                Wrap(
+                  alignment: WrapAlignment.center,
+                  spacing: 8,
+                  children: [
+                    for (final text in LegalText.values)
+                      TextButton(
+                        key: Key('registerLegal-${text.name}'),
+                        style: TextButton.styleFrom(
+                          minimumSize: const Size(48, 48),
+                        ),
+                        onPressed: () => context.push(text.path),
+                        child: Text(text.title(rtl: isRtl)),
+                      ),
+                  ],
                 ),
                 TextButton(
                   key: const Key('registerToLoginLink'),

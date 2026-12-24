@@ -62,6 +62,7 @@ The `adr/` subdirectory records the key architectural decisions made for Halaqat
 | [ADR-040](adr/ADR-040-profile-birth-year.md) | Birth Year in the Profile | Proposed | 2026-12-22 |
 | [ADR-041](adr/ADR-041-erased-list-export-and-circle-takeover.md) | Erased-List Export and Taking Over a Circle of an Erased Owner | Accepted | 2026-12-23 |
 | [ADR-042](adr/ADR-042-chat-reports-and-blocks.md) | Chat Reports and Blocks | Accepted | 2026-12-23 |
+| [ADR-044](adr/ADR-044-next-assignment-storage.md) | Next Assignment Storage | Accepted | 2026-12-24 |
 
 ---
 

@@ -191,6 +191,11 @@ class OpenApiContract {
     if (value == null) {
       return [if (schema['nullable'] != true) '$at is null'];
     }
+    if (schema['allOf'] case final YamlList parts) {
+      return [
+        for (final part in parts) ..._valueProblems(part as YamlMap, value, at),
+      ];
+    }
     final isRightType = switch (schema['type']) {
       'object' => value is Map<String, dynamic>,
       'array' => value is List,

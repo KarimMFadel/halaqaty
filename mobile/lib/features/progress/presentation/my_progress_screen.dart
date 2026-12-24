@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:halaqaty_mobile/features/progress/application/progress_providers.dart';
 import 'package:halaqaty_mobile/features/progress/presentation/circle_filter.dart';
+import 'package:halaqaty_mobile/features/progress/presentation/next_assignment_card.dart';
 import 'package:halaqaty_mobile/features/progress/presentation/progress_labels.dart';
 import 'package:halaqaty_mobile/features/progress/presentation/progress_tabs_screen.dart';
 
@@ -23,12 +24,18 @@ class MyProgressScreen extends ConsumerWidget {
     final circleId = ref.watch(view.select((view) => view.circleId));
     return ProgressTabsScreen(
       title: labels.text('تقدمي', 'My progress'),
-      filter: CircleFilter(
-        circles: ref.watch(myCirclesProvider),
-        selectedId: circleId,
-        labels: labels,
-        onChanged: ref.read(view.notifier).chooseCircle,
-        onRetry: ref.read(myCirclesProvider.notifier).load,
+      filter: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          CircleFilter(
+            circles: ref.watch(myCirclesProvider),
+            selectedId: circleId,
+            labels: labels,
+            onChanged: ref.read(view.notifier).chooseCircle,
+            onRetry: ref.read(myCirclesProvider.notifier).load,
+          ),
+          NextAssignmentCard(circleId: circleId, labels: labels),
+        ],
       ),
       onOpenSurah: (surahId) => onOpenSurah(surahId, circleId),
       onOpenRecitation: (recitation) =>

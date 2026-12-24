@@ -185,6 +185,7 @@ const (
 	FieldPeriod        = "period"
 	FieldLevel         = "level"
 	FieldOutcome       = "outcome"
+	FieldRange         = "range"
 
 	// Excuse request fields (F-007), named as in the canonical contract.
 	FieldReason            = "reason"

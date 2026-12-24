@@ -185,6 +185,8 @@ const (
 	ErrorMessageProgressLevelInvalid          = "level must be juz, hizb, or rub"
 	ErrorMessageProgressOutcomeInvalid        = "outcome must be memorized, needs_revision, or deferred"
 	ErrorMessageProgressIdempotencyKeyInvalid = "Idempotency-Key header is required and must be at most 128 characters"
+	ErrorMessageAssignmentPartsInvalid        = "name at least one of new_memorization, revision, and old_revision, and nothing else"
+	ErrorMessageAssignedRangeInvalid          = "each range must stay inside its Surahs and must not end before it starts"
 	ErrorMessageProgressIdempotencyConflict   = "idempotency key was already used for a different assessment"
 
 	// Attendance messages (F-006). User-safe: they never say whether the

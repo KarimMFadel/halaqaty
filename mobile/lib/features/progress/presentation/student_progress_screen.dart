@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:halaqaty_mobile/features/progress/application/progress_providers.dart';
 import 'package:halaqaty_mobile/features/progress/domain/progress_models.dart';
+import 'package:halaqaty_mobile/features/progress/presentation/next_assignment_editor.dart';
 import 'package:halaqaty_mobile/features/progress/presentation/progress_labels.dart';
 import 'package:halaqaty_mobile/features/progress/presentation/progress_layout.dart';
 import 'package:halaqaty_mobile/features/progress/presentation/progress_tabs_screen.dart';
@@ -24,18 +25,26 @@ class StudentProgressScreen extends ConsumerWidget {
     // What the server allows here comes with the map of this circle.
     final map = ref.watch(quranMapProvider(view.ownCircle)).pages.lastOrNull;
     final canAssess = map?.canAssess ?? false;
+    final isReadOnly = student.watchAccessUntil(ref) != null;
     final hasScope =
         view.tab == ProgressTab.map || view.tab == ProgressTab.recitations;
     return ProgressTabsScreen(
       student: student,
       title: labels.text('تقدم الطالب', 'Student progress'),
-      filter: _ScopeControl(
-        circleName: student.circleName,
-        isReadOnly: student.watchAccessUntil(ref) != null,
-        canChoose: hasScope && (canAssess || view.showsAllCircles),
-        showsAllCircles: view.showsAllCircles,
-        onChanged: ref.read(provider.notifier).showAllCircles,
-        labels: labels,
+      filter: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (!isReadOnly)
+            NextAssignmentEditor(student: student.key, labels: labels),
+          _ScopeControl(
+            circleName: student.circleName,
+            isReadOnly: isReadOnly,
+            canChoose: hasScope && (canAssess || view.showsAllCircles),
+            showsAllCircles: view.showsAllCircles,
+            onChanged: ref.read(provider.notifier).showAllCircles,
+            labels: labels,
+          ),
+        ],
       ),
       mapHint: canAssess
           ? labels.text('اختر سورة لعرضها أو لتقييم حفظها.',

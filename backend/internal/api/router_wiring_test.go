@@ -190,7 +190,7 @@ func fullWiringMiddlewareSet(authMW *middleware.AuthMiddleware, extras ...func(*
 		CalendarHandler:   scheduling.NewCalendarHandler(nil, nil, nil),
 		AttendanceHandler: attendance.NewHandler(wiringAttendanceCommands{}),
 		ExcuseHandler:     attendance.NewExcuseHandler(wiringExcuseCommands{}),
-		ProgressHandler:   progress.NewHandler(wiringProgressReader{}, nil, nil),
+		ProgressHandler:   progress.NewHandler(wiringProgressReader{}, nil, nil, nil),
 		// Nil store: the handler still registers the routes; the store
 		// guard inside each method serves the not-configured 500.
 		NotificationHandler: notifications.NewHandler(nil, nil),

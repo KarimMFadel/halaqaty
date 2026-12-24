@@ -15,16 +15,16 @@ Rules:
 |---|---|---|
 | Waiting to merge | 0 | Built on an open PR, not on `main` yet |
 | Done on main, not ticked | 0 | The code is on `main`; only the tick is missing |
-| In progress | 0 | A session or branch is building it now |
+| In progress | 1 | A session or branch is building it now |
 | Queued | 0 | Given to a session that starts it after its current PR |
 | Deferred | 2 | Left for later by a recorded decision |
 | Blocked | 10 | Needs a device, a release step or Karim |
-| Unowned | 1 | Nobody is on it |
-| **Total** | **13** | |
+| Unowned | 2 | Nobody is on it |
+| **Total** | **15** | |
 
-**Unowned:** F-001 T090. PR 73 ticked T089, its last dependency, and Karim's deletion review is already recorded; what is left is recording fresh F-001 gate results and ticking it, which could ride with T136.
+**Unowned:** F-001 T090. PR 73 ticked T089, its last dependency, and Karim's deletion review is already recorded; what is left is recording fresh F-001 gate results and ticking it, which could ride with T136. F-001 T165, a clear sign-in error, came from the password reset review.
 
-**In progress now:** none.
+**In progress now:** F-001 T163.
 
 **Closed by Karim on 2026-12-23 with untested parts written down:** F-001 T135, F-007 T015 and T065, and F-020 T046 and T047. F-020 T040 is done on Android.
 
@@ -45,6 +45,8 @@ Rules:
 | T153 | Web deletion page | Deferred: `web/account-deletion/README.md`, before store submission | none | Picked up with T154 before store submission |
 | T154 | Email after erasure | Deferred with T153; needs an ADR | none | Same as T153 |
 | T155 | Privacy policy | Blocked: Karim's legal review and the app email | none (draft notes on main) | Karim gives the contact and reviews |
+| T163 | Try the password reset on a phone, also with an account waiting for deletion | In progress: phone try and a real email | Password reset session | The Firebase settings checked, then the try recorded |
+| T165 | One sign-in error in Arabic and English instead of Firebase's message | Unowned | none | A small mobile PR |
 
 Merged: PR 47 ticked T080; PR 45 ticked T143; PR 51 (`cc92a3e`) ticked T147, T150–T152 and T156–T160; PR 74 (`2ffa3b7`) ticked T148 and T149; PR 73 (`5eea411`) ticked T089.
 
@@ -92,6 +94,7 @@ PR 45 merged (`80f97f4`); PR 57 ticked T050; PR 73 (`5eea411`) ticked T009.
 | Item | State | Owner | What closes it |
 |---|---|---|---|
 | Flaky integration test `TestCorrectAttendance_SharesTheCircleLock` (`backend/internal/attendance/attendance_repository_integration_test.go:418`): failed PR 47's CI and once locally; passed on re-run | Done | PR 60 (`6f43d55`) | Merged; tests only, nothing to tick |
+| Signing out other devices after a password reset: an open live connection, push notifications and an audio room already joined can outlast the reset. The proposed backend change is in the F-001 spec, under FR-062 | Waiting | none | Karim's decision, then a separate backend PR |
 
 ## Release gaps
 
@@ -104,6 +107,7 @@ What still stands between `main` and a first release, in order. Checked in the c
 | 1 | The microphone stays open when an Android phone locks. Tried on an Android 15 emulator, whose microphone gives only silence | F-020 FR-017a (PR 93) | A real phone: a voice heard while it is locked, and a few minutes locked under the maker's battery rules |
 | 2 | Done: the production example in `DEPLOYMENT.md` matches the code. It ran on one computer with dummy values; a real server, certificate and Cloudflare are step 5 | `DEPLOYMENT.md` sections 6, 8, 9 and 10 (PR 91) | Nothing |
 | 3 | No signed Android release: release builds use the debug key, an unset server address falls back to the emulator or localhost, Firebase points at the test project, the app name shows as `halaqaty_mobile`, and CI builds debug only | `mobile/android/app/build.gradle.kts`, `auth_api_client.dart`, `firebase_options.dart`, `AndroidManifest.xml`, `mobile-build.yml` | Karim: signing key owner, Firebase project |
+| 3 | Email enumeration protection must be on in the release's Firebase project, so sign-in does not reveal who has an account | F-001 RC-006; `firebase-livekit-testing-setup.md` | Karim: Firebase console |
 | 4 | Final gates and the new independent security review, before any real person's data: student deletion and erasure are already active | F-001 T090, T136, T137 | Nobody yet |
 | 5 | A real server with TLS, LiveKit, file storage and backups; migrations in order (`000026` before the backend); one rehearsed restore on it (so far only on throwaway databases); fix forward, no rollback | `DEPLOYMENT.md` sections 6 to 10 | Karim: server and domain; then steps 2 and 3 |
 | 5 | Monitoring and crash reports. The API exposes `/metrics`, but nothing reads it, and the app reports no crashes | `DEPLOYMENT.md` section 7; `mobile/pubspec.yaml` | Nobody yet |

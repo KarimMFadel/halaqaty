@@ -3,9 +3,8 @@
 **Input**: [spec.md](spec.md), [plan.md](plan.md), [research.md](research.md), [data-model.md](data-model.md), [contracts](contracts/assignments.md), [quickstart.md](quickstart.md)
 **Tests**: Required by constitution VI. Write them first and see them fail.
 
-**Nothing starts before T001**, which closes only when Q1–Q8 are all answered. The tasks are
-written on the recommendations; T001 also changes any task whose answer is different. After
-it, each task says when it can start:
+T001 closed on 2026-12-24: Karim approved all eight answers as recommended. Each other task
+says when it can start:
 
 - **(NOW)**: does not touch the live room screens.
 - **(ROOM)**: waits until the approved room look (branch `claude/live-room-approved-design-27c34c`) is merged to `main` and this branch has it.
@@ -13,7 +12,7 @@ it, each task says when it can start:
 
 ## Phase 1: Approval and contract
 
-- [ ] T001 Record Karim's answers to Q1–Q8 and his approval in `specs/021-next-assignment/spec.md`, correct the spec and these tasks where an answer differs, settle "next session" or "next turn" in F-021 in `docs/management/product/FEATURES.md`, record the answers in `docs/management/product/MVP_DECISION_REGISTER.md`, update `docs/management/arabic/DECISIONS_AR.md`, and set `docs/engineering/architecture/adr/ADR-044-next-assignment-storage.md` to Accepted
+- [X] T001 Record Karim's answers to Q1–Q8 and his approval in `specs/021-next-assignment/spec.md`, correct the spec and these tasks where an answer differs, settle "next session" or "next turn" in F-021 in `docs/management/product/FEATURES.md`, record the answers in `docs/management/product/MVP_DECISION_REGISTER.md`, update `docs/management/arabic/DECISIONS_AR.md`, and set `docs/engineering/architecture/adr/ADR-044-next-assignment-storage.md` to Accepted
 - [ ] T002 (NOW) Add the three operations and two schemas from `contracts/assignments.md` to `docs/contracts/openapi.yaml`; `make api-lint` passes
 - [ ] T003 [P] (NOW) Add `next_assignments` to `docs/engineering/architecture/ARCHITECTURE.md` (diagram and table notes)
 

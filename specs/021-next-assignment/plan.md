@@ -3,7 +3,7 @@
 **Branch**: `021-next-assignment` | **Date**: 2026-12-23 | **Spec**: [spec.md](spec.md)
 **Input**: Feature specification from `/specs/021-next-assignment/spec.md`
 
-**Status**: Design complete, not approved. No code exists. Q1 to Q8 in the spec and [ADR-044](../../docs/engineering/architecture/adr/ADR-044-next-assignment-storage.md) wait for Karim.
+**Status**: Approved by Karim, 2026-12-24, with [ADR-044](../../docs/engineering/architecture/adr/ADR-044-next-assignment-storage.md).
 
 ## Summary
 
@@ -29,18 +29,15 @@ room. Choices and rejected options are in [research.md](research.md).
 
 | Gate | Before design | After design |
 |---|---|---|
-| I. Approved spec before code | **Open**: feature approved, spec not | **Open**: T001 blocks every other task |
+| I. Approved spec before code | Feature approved, spec not | Pass: approved 2026-12-24 (T001) |
 | II. Mission | Pass | Pass: no late marks, no ranking, no reminders |
 | III. Stack | Pass | Pass: nothing new |
 | IV. Roles from PostgreSQL, checked input, parameterized SQL | Required | Pass: checked under lock in the same transaction as the change |
 | V. Audio | Pass | Pass: untouched |
 | VI. Tests first, 80% Go coverage, migration on a fresh schema | Required | In [tasks.md](tasks.md) |
 | VII. YAGNI | Required | Pass: no history, version, event, or notification |
-| Schema change needs an ADR | Required | **Open**: ADR-044 is Proposed |
+| Schema change needs an ADR | Required | Pass: ADR-044 accepted 2026-12-24 |
 | Contract before endpoint | Required | Pass: [proposal](contracts/assignments.md), T002 first |
-
-The two open gates are approvals, not design faults. Planning finished on the
-recommendations in the spec; implementation may not start on them.
 
 ## Design: server
 
@@ -110,7 +107,7 @@ mobile/
 
 ## Texts of other features
 
-A yes to Q3 changes `JOURNEY.md` T-13, and a yes to Q7 changes F-020 and the journey in both
+Q3 changes `JOURNEY.md` T-13, and Q7 changes F-020 and the journey in both
 languages. The spec lists them under the questions. T037 makes the changes with the code.
 
 ## Rollout

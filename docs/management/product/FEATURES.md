@@ -980,7 +980,7 @@ After a student recites, the teacher sets what that student prepares for next ti
 
 - While finishing a turn, or later, the teacher or supervisor sets the student's next assignment: new memorisation, revision, or both. It is optional and never blocks finishing the turn
 - The student sees the current assignment for each circle
-- On the student's next turn, the matching part of the assignment is the suggested range; the teacher can change it
+- From the next session, the matching part of the assignment is the suggested range on the student's turn; the teacher can change it
 - An assignment is not a recitation: it never counts in progress, coverage, or grades
 
 #### Settled with Karim (2026-12-23)
@@ -989,11 +989,10 @@ After a student recites, the teacher sets what that student prepares for next ti
 - Rounds stay as they are, one type each. In a round, each student's turn shows the matching part, ready and editable. Reciting several kinds in one turn is a question for the trial
 - An assignment stays open until it is recited or changed, also when the student is absent. When only part was recited, the application suggests the rest and the teacher or supervisor accepts or changes it
 - The teacher or a supervisor sets it. Approving a Surah as memorised stays with the teacher
-- It reaches the student with the existing grade notification (proposed to Karim, who did not object; confirm in clarify)
+- It reaches the student with the existing grade notification. Without a grade, or when it is set later, the student sees it in My progress
+- Agreed on 2026-12-24: no date; it applies from the next session; the teacher sets it right after the grade; "Repeat" leaves it open; the rounds use the same names; a round without grades asks for a short confirmation when the student has a matching part; after "Not now" the rest is ready
 
-**Specification:** [written, waiting for Karim](../../../specs/021-next-assignment/spec.md), with a [plan](../../../specs/021-next-assignment/plan.md) and [tasks](../../../specs/021-next-assignment/tasks.md). Storage is proposed in [ADR-044](../../engineering/architecture/adr/ADR-044-next-assignment-storage.md). No code exists.
-
-**Still open:** Q1 to Q8 in the specification: a date, the grade notification, when the step appears, a turn graded "Repeat", the names of the revision rounds, whether it applies from the next session or the next turn (this section says both), confirming the range in a round without grades, and what is ready after "Not now".
+**Specification:** [approved 2026-12-24](../../../specs/021-next-assignment/spec.md), with a [plan](../../../specs/021-next-assignment/plan.md) and [tasks](../../../specs/021-next-assignment/tasks.md). Storage: [ADR-044](../../engineering/architecture/adr/ADR-044-next-assignment-storage.md). No code exists.
 
 Work on the live room screens starts after the F-020 look merges, because both change the grading panel.
 

@@ -13,8 +13,8 @@
 
 ## Requirement Completeness
 
-- [ ] No open clarification remains. **Fails:** Q1 to Q8 wait for Karim
-- [x] Requirements are testable and unambiguous, given the recommendations
+- [x] No open clarification remains. Karim answered Q1 to Q8 on 2026-12-24
+- [x] Requirements are testable and unambiguous, given the answers to Q1 to Q8
 - [x] Success criteria are measurable
 - [x] Success criteria are technology-agnostic
 - [x] All acceptance scenarios are defined
@@ -40,12 +40,11 @@
 - [x] CHK007 Is a round without grades covered both on the turn and for the notification? [Coverage, Spec §US3, §Q2]
 - [x] CHK008 Is simultaneous editing by two members of staff specified? [Coverage, Spec §Edge Cases]
 - [x] CHK009 Is it stated that an assignment never counts in progress? [Completeness, Spec §FR-013]
-- [ ] CHK010 Are all behaviours approved by the product owner? [Assumption] **Fails:** Q1 to Q8
+- [x] CHK010 Are all behaviours approved by the product owner? [Assumption] Karim, 2026-12-24
 - [x] CHK011 Is it defined from when an assignment applies: during a turn, before the first turn, a second round, and a restarted session? [Clarity, Spec §FR-006, §Edge Cases]
 - [x] CHK012 Is "changed part" defined, including the same range set again? [Clarity, Spec §FR-003]
 - [x] CHK013 Are conflicts with approved F-020 and journey text listed with what each needs? [Conflict, Spec §Q3, §Q7]
 
 ## Notes
 
-- The two failing items close when Karim answers. `/speckit.implement` must not start before that.
-- Clarify coverage: scope, roles, data, lifecycle, privacy, failure, and terms are clear. Date, notification, step placement, "Repeat", round names, next session or next turn, confirming the range without grades, and what is ready after "Not now" are outstanding.
+- Clarify coverage: nothing is outstanding.

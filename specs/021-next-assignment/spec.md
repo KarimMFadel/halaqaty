@@ -2,7 +2,7 @@
 
 **Feature Branch**: `021-next-assignment`
 **Created**: 2026-12-23
-**Status**: Draft. The feature and the points under "Settled with Karim" are approved; this specification is not. Q1 to Q8 are open.
+**Status**: Approved by Karim, 2026-12-24, with Q1 to Q8 as recommended.
 **Input**: After a student recites, the teacher sets what that student prepares for next time (واجب المرة القادمة). [FEATURES.md, F-021](../../docs/management/product/FEATURES.md#f-021-next-assignment)
 
 ## Scope
@@ -40,24 +40,22 @@ These come from FEATURES.md and the decision register. They are not reopened her
 - Q: When does it close? → A: When it is recited or changed, also after an absence. After a partial recitation the application suggests the rest, and staff accept or change it.
 - Q: Who sets it? → A: The teacher or a supervisor. Approving a Surah as memorised stays with the teacher.
 
-### Open questions, not approved
+### Settled with Karim, 2026-12-24
 
-Nobody has answered these. Requirements marked (Qn) are written on the recommendation so
-that planning could finish. They are proposals, not decisions. Building starts only after
-all eight are answered (task T001).
+Karim approved all eight answers as they were recommended. Requirements marked (Qn) follow them.
 
-| # | Question | Recommendation | If the answer is different |
-|---|---|---|---|
-| Q1 | Does an assignment have a date? | **No.** It is for the next session in which the student recites, whenever that is. A date brings late marks and reminders, and an absent student's assignment stays open anyway | Add a date to storage, contract, and screens. Stored assignments stay valid |
-| Q2 | Does it reach the student with the existing grade notification? | **Yes, with no new notification.** The student opens the grade and finds the assignment under it. If the turn has no grade, or the assignment is set later, no notification is sent and the student sees it in My progress | Leave out story 5, or plan a new notification |
-| Q3 | When does the teacher set it during a session? | **Right after "Save grade", as its own short step, with "Not now".** `JOURNEY.md` T-13 lists it inside the grading form. That form is already long on a small phone, and a separate step cannot block the grade | Story 4 moves into the grading form |
-| Q4 | Does a turn graded "Repeat" count as recited? | **No: the part stays open.** The only sign of what "Repeat" means is a comment in `queue_types.go` ("requires the same range again next turn"). Nothing enforces it, and the settled rule names no exception. If it counted, the teacher would set the same range again by hand | Drop the exception from FR-006 and task T021 |
-| Q5 | The rounds say «مراجعة» and «مراجعة قديمة». Should they use the assignment's names? | **Yes: «مراجعة قريبة» and «مراجعة بعيدة» in both places,** so the teacher sees one name for one thing | Drop task T035 |
-| Q6 | Does an assignment apply from the next session, or from the student's next turn? | **From the next session.** Otherwise a turn already under way, or a second round the same evening, uses up what was set for next time. The cost: one set after a session has started, even before the student's first turn, is not used in that session. FEATURES.md says both "at the next session" and "on the student's next turn" | FR-006 and FR-008 count from the next turn; a turn under way needs its own rule |
-| Q7 | In a round without grades, does finishing a turn ask to confirm the range? | **Yes, a short confirmation, only when the student has a matching part.** Without it, the application records Ayahs that nobody confirmed, and a partial recitation cannot be recorded. This changes an approved rule: F-020 says such a turn "completes with no grading step" | F-020 stands: the turn finishes at once and records the range shown by the student's name |
-| Q8 | After a partial recitation, if staff pressed "Not now", what is ready on the next turn? | **The rest.** The student already recited the beginning. The part itself stays as it was set | The whole part is ready |
+| # | Question | Answer and reason |
+|---|---|---|
+| Q1 | Does an assignment have a date? | **No.** It is for the next session in which the student recites, whenever that is. A date brings late marks and reminders, and an absent student's assignment stays open anyway |
+| Q2 | Does it reach the student with the existing grade notification? | **Yes, with no new notification.** The student opens the grade and finds the assignment under it. If the turn has no grade, or the assignment is set later, no notification is sent and the student sees it in My progress |
+| Q3 | When does the teacher set it during a session? | **Right after "Save grade", as its own short step, with "Not now".** `JOURNEY.md` T-13 lists it inside the grading form. That form is already long on a small phone, and a separate step cannot block the grade |
+| Q4 | Does a turn graded "Repeat" count as recited? | **No: the part stays open.** The only sign of what "Repeat" means is a comment in `queue_types.go` ("requires the same range again next turn"). Nothing enforces it, and the settled rule names no exception. If it counted, the teacher would set the same range again by hand |
+| Q5 | The rounds say «مراجعة» and «مراجعة قديمة». Should they use the assignment's names? | **Yes: «مراجعة قريبة» and «مراجعة بعيدة» in both places,** so the teacher sees one name for one thing |
+| Q6 | Does an assignment apply from the next session, or from the student's next turn? | **From the next session.** Otherwise a turn already under way, or a second round the same evening, uses up what was set for next time. The cost: one set after a session has started, even before the student's first turn, is not used in that session |
+| Q7 | In a round without grades, does finishing a turn ask to confirm the range? | **Yes, a short confirmation, only when the student has a matching part.** Without it, the application records Ayahs that nobody confirmed, and a partial recitation cannot be recorded. This adds an exception to F-020, which says such a turn "completes with no grading step" |
+| Q8 | After a partial recitation, if staff pressed "Not now", what is ready on the next turn? | **The rest.** The student already recited the beginning. The part itself stays as it was set |
 
-**A yes to Q7 also changes these approved texts.** They are not changed now:
+**Q7 also changes these texts.** T037 changes them with the code:
 
 - `specs/020-live-circle-room/spec.md`, story 3, scenario 3: add the exception for a student with a matching part.
 - `docs/management/product/JOURNEY.md`, T-13 step 1: the same exception.
@@ -160,7 +158,7 @@ grade. (Q2)
 
 **Why this priority**: The student should not have to go looking for it. It can be left out of
 the first release if time is short: the student still has My progress. The grade notification
-would then lead to no assignment, so tell Karim first, because he was told it does.
+would then lead to no assignment, so tell Karim first, because he was told it does. (Karim, 2026-12-24: it stays.)
 
 **Independent Test**: Grade a turn, set an assignment, open the notification as the
 student, and see the assignment of that circle under the grade.

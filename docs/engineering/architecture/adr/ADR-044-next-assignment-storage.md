@@ -1,7 +1,7 @@
 # ADR-044: Next Assignment Storage
 
-**Status:** Proposed. Not approved and not built.
-**Date:** 2026-12-23
+**Status:** Accepted
+**Date:** 2026-12-24
 **Decider:** Karim (product owner)
 **Decision reference:** F-021 in [MVP_DECISION_REGISTER.md](../../../management/product/MVP_DECISION_REGISTER.md)
 **Amends:** ADR-019, only by naming one table that is not history and may cascade from a membership.
@@ -16,12 +16,12 @@ An assignment is an instruction for the future. It is not a record of what happe
 
 1. **One table, current values only.** `next_assignments`, with primary key `(circle_id, student_id, part)`. `part` is `new_memorization`, `revision`, or `old_revision`, the values the rounds use. The range uses the four columns and the check of ADR-033. `set_at` is when it was set, also when the same range is set again. A change replaces the row, the last save wins, and clearing deletes it. There is no version column.
 2. **It belongs to the membership.** `(circle_id, student_id)` references `circle_members (circle_id, user_id)` with `ON DELETE CASCADE`. Leaving, removal, and any later way of ending a membership delete the assignment in the same transaction. Joining again starts empty.
-3. **"Recited" and "the rest" are worked out when reading.** The server takes the `memorization_progress` rows of the same student, circle, and type, from sessions whose `actual_start` is after `set_at`, leaves out those graded `repeat`, and subtracts their ranges from the part. Nothing left means the part is done and is not returned. Otherwise the rest is the shortest continuous range holding what is left. Finishing a turn writes nothing here, so `backend/internal/queue/` does not change. Both the session rule and the `repeat` rule wait for Karim (Q6 and Q4 in the specification); neither changes the table.
+3. **"Recited" and "the rest" are worked out when reading.** The server takes the `memorization_progress` rows of the same student, circle, and type, from sessions whose `actual_start` is after `set_at`, leaves out those graded `repeat`, and subtracts their ranges from the part. Nothing left means the part is done and is not returned. Otherwise the rest is the shortest continuous range holding what is left. Finishing a turn writes nothing here, so `backend/internal/queue/` does not change. Karim settled the session rule and the `repeat` rule (Q6 and Q4 in the specification).
 4. **Who may see and change it.** The student reads their own. Current teachers and supervisors of that circle read and change it. Former staff, other students, and staff of other circles are refused. The former-staff access and the "all circles" view of ADR-029 do not include it. It is not shown or changed while the circle is archived, the person is not a student there, or the student's account is closed.
 5. **Erasure.** A deactivated account keeps its rows, so a return restores them. Erasure deletes them, also when the person left their name, because an assignment is not part of anyone's isnad. Erasure keeps the membership row, so this needs its own delete in the erasure transaction and a line in the erasure inventory. Applying the erased list after a restore runs the same delete.
 6. **No author column.** Who set a part is not asked for or shown.
 
-Migration: `000043_next_assignments`, or the next free number when it is built.
+Migration: `000043_next_assignments`.
 
 ## Consequences
 

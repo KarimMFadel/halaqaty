@@ -121,7 +121,7 @@ A trusted member appointed during circle creation or by a circle manager to help
 | Start live session | ✅ | ❌ | ✅ |
 | Manage queue (reorder/skip) | ✅ | ❌ | ✅ |
 | Grade recitation | ✅ | ❌ | ✅ |
-| Set a student's next assignment (F-021, not built) | ✅ | ❌ | ✅ |
+| Set a student's next assignment (F-021) | ✅ | ❌ | ✅ |
 | Share a follow-up message (F-011, not built) | ✅ | ❌ | ✅ |
 | Mute other participants | ✅ | ❌ | ✅ |
 | Open another person's microphone | ❌ | ❌ | ❌ |

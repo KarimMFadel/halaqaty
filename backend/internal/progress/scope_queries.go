@@ -47,6 +47,12 @@ SELECT student_id::text FROM surah_assessments WHERE circle_id = $1::uuid
 UNION
 SELECT a.user_id::text FROM session_attendance a JOIN sessions s ON s.id = a.session_id WHERE s.circle_id = $1::uuid`
 
+// surahOffsetsCTE numbers Ayahs from the start of the Quran: Ayah n of a Surah is
+// ayahs_before + n.
+const surahOffsetsCTE = `surah_offsets AS (
+    SELECT id, ayah_count, SUM(ayah_count) OVER (ORDER BY id) - ayah_count AS ayahs_before FROM quran_surahs
+)`
+
 // scopedCTEs holds the access rules as SQL. Every progress query starts with it
 // and reads only from the scoped_* sets, and from recitation_parts, so the
 // cutoff applies before any filter, total, or page. Parameters $1 to $4 come
@@ -106,9 +112,7 @@ recitation_parts AS (
     FROM scoped_recitations r
     JOIN quran_surahs s ON s.id BETWEEN r.surah_id AND r.to_surah_id
 ),
-surah_offsets AS (
-    SELECT id, SUM(ayah_count) OVER (ORDER BY id) - ayah_count AS ayahs_before FROM quran_surahs
-),
+` + surahOffsetsCTE + `,
 scoped_assessments AS (
     SELECT a.*
     FROM scope

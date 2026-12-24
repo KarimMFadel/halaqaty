@@ -3192,6 +3192,63 @@ paths:
         "429": { $ref: "#/components/responses/TooManyRequests" }
         "500": { $ref: "#/components/responses/InternalServerError" }
 
+  /students/me/assignments:
+    get:
+      operationId: listMyAssignments
+      tags: [Progress]
+      summary: List what I prepare for next time
+      description: "The caller's open parts in each active circle where they are a student. Circles with no open part are left out."
+      responses:
+        "200":
+          description: Success
+          content: { application/json: { schema: { $ref: "#/components/schemas/MyAssignmentList" } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+
+  "/circles/{circleId}/assignments":
+    get:
+      operationId: listCircleAssignments
+      tags: [Progress]
+      summary: List the students' next assignments in a circle
+      description: "For the circle's current teachers and supervisors. Lists every current student, also with no open part."
+      parameters: [{ $ref: "#/components/parameters/CircleId" }]
+      responses:
+        "200":
+          description: Success
+          content: { application/json: { schema: { $ref: "#/components/schemas/StudentAssignmentList" } } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+
+  "/circles/{circleId}/assignments/{userId}":
+    patch:
+      operationId: updateStudentAssignment
+      tags: [Progress]
+      summary: Set or clear parts of a student's next assignment
+      description: |
+        For the circle's current teachers and supervisors. All changes are saved together or not
+        at all. Every other caller, a missing or archived circle, and a person who is not a
+        current student there get the same `403`.
+      parameters:
+        - { $ref: "#/components/parameters/CircleId" }
+        - { $ref: "#/components/parameters/UserId" }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/UpdateAssignmentRequest" } } }
+      responses:
+        "200":
+          description: The student's open parts after the change
+          content: { application/json: { schema: { $ref: "#/components/schemas/StudentAssignment" } } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/UnprocessableEntity" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+
   /students/me/progress:
     get:
       operationId: getMyProgress
@@ -5244,6 +5301,75 @@ components:
           nullable: true
         recited_range:
           $ref: '#/components/schemas/RecitedRange'
+
+    AssignedRange:
+      type: object
+      additionalProperties: false
+      required: [surah_id, from_ayah, to_ayah]
+      description: One continuous Quran range (ADR-033).
+      properties:
+        surah_id: { type: integer, minimum: 1, maximum: 114, description: The Surah where the range starts }
+        from_ayah: { type: integer, minimum: 1 }
+        to_surah_id: { type: integer, minimum: 1, maximum: 114, description: The Surah where the range ends; omitted means `surah_id` }
+        to_ayah: { type: integer, minimum: 1, description: An Ayah of the Surah where the range ends }
+
+    AssignmentPart:
+      type: object
+      additionalProperties: false
+      required: [part, range, set_at]
+      properties:
+        part: { type: string, enum: [new_memorization, revision, old_revision] }
+        range: { $ref: "#/components/schemas/AssignedRange" }
+        rest:
+          allOf: [{ $ref: "#/components/schemas/AssignedRange" }]
+          description: What is left. Present when some of the part was recited; `range` stays as it was set.
+        set_at:
+          type: string
+          format: date-time
+          description: The part applies to sessions whose `actual_start` is later.
+
+    MyAssignment:
+      type: object
+      additionalProperties: false
+      required: [circle_id, circle_name, parts]
+      properties:
+        circle_id: { type: string, format: uuid }
+        circle_name: { type: string }
+        parts: { type: array, minItems: 1, maxItems: 3, items: { $ref: "#/components/schemas/AssignmentPart" } }
+
+    MyAssignmentList:
+      type: object
+      additionalProperties: false
+      required: [data]
+      properties:
+        data: { type: array, items: { $ref: "#/components/schemas/MyAssignment" } }
+
+    StudentAssignment:
+      type: object
+      additionalProperties: false
+      required: [student_id, parts]
+      properties:
+        student_id: { type: string, format: uuid }
+        parts: { type: array, maxItems: 3, items: { $ref: "#/components/schemas/AssignmentPart" } }
+
+    StudentAssignmentList:
+      type: object
+      additionalProperties: false
+      required: [data]
+      properties:
+        data: { type: array, items: { $ref: "#/components/schemas/StudentAssignment" } }
+
+    UpdateAssignmentRequest:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      description: |
+        A range sets the part again, also when it equals the stored one. `null` clears the part,
+        and a missing part is unchanged. For the same part, the last save wins.
+      properties:
+        new_memorization: { nullable: true, allOf: [{ $ref: "#/components/schemas/AssignedRange" }] }
+        revision: { nullable: true, allOf: [{ $ref: "#/components/schemas/AssignedRange" }] }
+        old_revision: { nullable: true, allOf: [{ $ref: "#/components/schemas/AssignedRange" }] }
 
     RecitedRange:
       type: object

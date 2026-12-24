@@ -1,7 +1,9 @@
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:halaqaty_mobile/features/auth/data/auth_api_client.dart';
+import 'package:halaqaty_mobile/core/quran/recitation_range.dart';
 import 'package:halaqaty_mobile/features/progress/domain/circle_progress.dart';
+import 'package:halaqaty_mobile/features/progress/domain/next_assignment.dart';
 import 'package:halaqaty_mobile/features/progress/domain/progress_models.dart';
 import 'package:halaqaty_mobile/features/progress/domain/progress_statistics.dart';
 import 'package:halaqaty_mobile/features/progress/domain/quran_divisions.dart';
@@ -171,6 +173,44 @@ class ProgressApiClient {
         '/students/me/recitations/${Uri.encodeComponent(recitationId)}',
         credentials,
       ));
+
+  Future<List<MyAssignment>> myAssignments(
+      ProgressCredentials credentials) async {
+    final body = await _get('/students/me/assignments', credentials);
+    return parseProgressList(body['data'], myAssignmentFromJson);
+  }
+
+  /// The open parts of every current student, by student ID.
+  Future<Map<String, OpenParts>> circleAssignments(
+    ProgressCredentials credentials,
+    String circleId,
+  ) async {
+    final body =
+        await _get('${_circlePath(circleId)}/assignments', credentials);
+    return Map.fromEntries(parseProgressList(
+        body['data'],
+        (json) => MapEntry(
+            json['student_id'] as String, openPartsFromJson(json['parts']))));
+  }
+
+  /// Sets the named parts, or clears those without a range. Returns what is
+  /// open afterwards.
+  Future<OpenParts> updateAssignment(
+    ProgressCredentials credentials,
+    StudentInCircle student,
+    Map<AssignmentPart, RecitationRange?> changes,
+  ) async {
+    final response = await _dio.patch<Map<String, dynamic>>(
+      '${_circlePath(student.circleId)}/assignments/'
+      '${Uri.encodeComponent(student.studentId)}',
+      data: {
+        for (final MapEntry(key: part, value: range) in changes.entries)
+          part.wire: range?.toJson(),
+      },
+      options: Options(headers: _headers(credentials)),
+    );
+    return openPartsFromJson(response.data!['parts']);
+  }
 
   static String _circlePath(String circleId) =>
       '/circles/${Uri.encodeComponent(circleId)}';

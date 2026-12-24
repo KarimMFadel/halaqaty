@@ -424,7 +424,7 @@ func main() {
 		CalendarHandler:     calendarHandler,
 		AttendanceHandler:   attendanceHandler,
 		ExcuseHandler:       excuseHandler,
-		ProgressHandler:     progress.NewHandler(progress.NewReader(pool), progress.NewResolver(pool), progress.NewAssessor(pool)),
+		ProgressHandler:     progress.NewHandler(progress.NewReader(pool), progress.NewResolver(pool), progress.NewAssessor(pool), progress.NewAssignments(pool)),
 		NotificationHandler: notificationHandler,
 		Timeout:             cfg.RequestTimeout,
 		Logger:              logger,

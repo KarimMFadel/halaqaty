@@ -583,9 +583,15 @@ class ProgressCard extends StatelessWidget {
     required this.child,
     this.onTap,
     this.margin = const EdgeInsets.only(bottom: 12),
+    this.hasControls = false,
   });
 
   final Widget child;
+
+  /// Keeps the content as separate items for screen readers. Flutter 3.47 also
+  /// fails to build the merged item of a card with buttons that is scrolled out
+  /// of view when its screen shows again.
+  final bool hasControls;
   final EdgeInsetsGeometry margin;
   final VoidCallback? onTap;
 
@@ -594,6 +600,7 @@ class ProgressCard extends StatelessWidget {
     final content = Padding(padding: const EdgeInsets.all(14), child: child);
     return Card(
       margin: margin,
+      semanticContainer: !hasControls,
       clipBehavior: Clip.antiAlias,
       child: onTap == null ? content : InkWell(onTap: onTap, child: content),
     );

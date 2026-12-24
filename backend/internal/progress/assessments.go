@@ -51,7 +51,9 @@ func (a *Assessor) Assess(ctx context.Context, command AssessmentCommand) (Asses
 		return Assessment{}, fmt.Errorf("begin surah assessment: %w", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	if err := lockAssessmentAccess(ctx, tx, command); err != nil {
+	if err := lockStudentAccess(ctx, tx, lockedAccess{
+		StaffID: command.TeacherID, CircleID: command.CircleID, StudentID: command.StudentID, StaffRoles: []string{"teacher"},
+	}); err != nil {
 		return Assessment{}, err
 	}
 	id, err := storeAssessment(ctx, tx, command)
@@ -75,18 +77,25 @@ func (o AssessmentOutcome) valid() bool {
 	return o == OutcomeMemorized || o == OutcomeNeedsRevision || o == OutcomeDeferred
 }
 
-// lockAssessmentAccess checks the conditions behind canAssess again and holds
-// them until commit, so a removal, role change, or archive that is in progress
-// decides first. It locks accounts, then the circle, then memberships, in the
-// same order as account closure and membership changes.
-func lockAssessmentAccess(ctx context.Context, tx pgx.Tx, command AssessmentCommand) error {
-	accounts, err := tx.Exec(ctx, lockAssessmentAccountsQuery, []string{command.TeacherID, command.StudentID})
+// lockedAccess names a member of staff, in one of the given roles, and a student
+// of the same active circle.
+type lockedAccess struct {
+	StaffID, CircleID, StudentID string
+	StaffRoles                   []string
+}
+
+// lockStudentAccess checks that access and holds its conditions until commit, so
+// a removal, role change, or archive that is in progress decides first. It locks
+// accounts, then the circle, then memberships, in the same order as account
+// closure and membership changes.
+func lockStudentAccess(ctx context.Context, tx pgx.Tx, access lockedAccess) error {
+	accounts, err := tx.Exec(ctx, lockAccountsQuery, []string{access.StaffID, access.StudentID})
 	if err != nil {
-		return fmt.Errorf("lock assessment accounts: %w", err)
+		return fmt.Errorf("lock accounts: %w", err)
 	}
-	memberships, err := tx.Exec(ctx, lockAssessmentMembershipsQuery, command.CircleID, command.TeacherID, command.StudentID)
+	memberships, err := tx.Exec(ctx, lockMembershipsQuery, access.CircleID, access.StaffID, access.StudentID, access.StaffRoles)
 	if err != nil {
-		return fmt.Errorf("lock assessment memberships: %w", err)
+		return fmt.Errorf("lock memberships: %w", err)
 	}
 	if accounts.RowsAffected() != 2 || memberships.RowsAffected() != 1 {
 		return ErrForbidden

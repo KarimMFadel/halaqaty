@@ -86,7 +86,9 @@ We found almost nothing from teachers about family accounts, and we read no Arab
 6. Tools that are not approved for children may be used only behind a neutral age question, or if they collect nothing from children. In our design only the adult signs in. **Not verified** for our sign-in, notification and audio tools.
 7. An app mainly for chatting with strangers may not target children. Halaqaty is a class with a known teacher, and children's circles are closed and have no chat (our reading).
 
-**One warning remains.** Google's advice says that direct contact between users may not suit ages 9 to 12 [18]. It is advice, not a ban, but a reviewer may raise it. We can ask Google before building. We found no formal approval in advance.
+**The safe path is a "mixed audience".** Halaqaty is for everyone who memorises, from children to people over 60. Google allows an app to choose adult and child age groups together. For us that means 6 to 8, 9 to 12, 13 to 15, 16 to 17, and 18 and over. The whole app then follows the Families policy, but it does not have to become a children's app.
+
+**One warning remains.** Google's advice says that direct contact between users may not suit ages 9 to 12 [18]. It is advice, not a ban, but a reviewer may raise it. The advice for ages 6 to 8 does not mention this point; that is not permission. A younger child also depends more on the guardian, so the rule that the guardian sits beside the child matters more. It should be written in the terms as well, but the terms alone do not remove our duties. We can ask Google before building. We found no formal approval in advance.
 
 ### Apple: mostly yes
 
@@ -291,7 +293,7 @@ None is needed before the trial. The first one opens the others.
 | # | Decision | Recommendation |
 |---|---|---|
 | 1 | **Do we follow Google's Families policy openly, instead of relying on "13+"?** | **Yes.** Without it, the idea does not work on Google Play |
-| 2 | Which ages come first? | 9 to 17. Below 9, wait until the first teacher tells us how young children manage. This is a judgement, not a rule, and many children start memorising earlier |
+| 2 | Which ages come first? | From 6 years. Changed on 2026-12-24 after Karim's input: children under 9 are the main need, because parents want them to start before school and sports take their time. This study first suggested 9. Under 6 is a separate Google group and waits. The lawyer and Google must accept it first |
 | 3 | Are circles for children separate from adults, with the microphones closed when one adult and one child are alone? | Yes to both. The second rule means a session with one child needs a supervisor |
 | 4 | Is the guardian's PIN needed for every live session? | Yes in the first version. Look again after the family trial |
 | 5 | Who may add a child? | Any adult may hold the account, but consent comes from the legal guardian, as the lawyer explains |

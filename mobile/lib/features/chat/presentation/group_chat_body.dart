@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:halaqaty_mobile/core/design/halaqaty_components.dart';
 import 'package:halaqaty_mobile/core/deleted_user.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 import 'package:halaqaty_mobile/features/chat/application/chat_discovery_controller.dart';
@@ -200,9 +201,8 @@ class _GroupChatBodyState extends ConsumerState<GroupChatBody> {
 
     final presence = _controller.presence;
     return switch (state.status) {
-      GroupChatStatus.idle ||
-      GroupChatStatus.loading =>
-        _LoadingStatus(labels: labels),
+      GroupChatStatus.idle || GroupChatStatus.loading => const HalaqatyLoading(
+          words: (ar: ChatUiLabels.loading, en: ChatUiLabels.loadingEn)),
       GroupChatStatus.error => _ErrorStatus(
           labels: labels,
           onRetry: () => unawaited(_controller.open(widget.circleId)),
@@ -422,24 +422,6 @@ class _GroupChatBodyState extends ConsumerState<GroupChatBody> {
 /// The most of the thread's height the notices above it may take at large
 /// text.
 const _noticesShare = 0.2;
-
-class _LoadingStatus extends StatelessWidget {
-  const _LoadingStatus({required this.labels});
-
-  final GroupChatLabels labels;
-
-  @override
-  Widget build(BuildContext context) => Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const CircularProgressIndicator(),
-            const SizedBox(height: 8),
-            Text(labels.loading),
-          ],
-        ),
-      );
-}
 
 class _ErrorStatus extends StatelessWidget {
   const _ErrorStatus({required this.labels, required this.onRetry});

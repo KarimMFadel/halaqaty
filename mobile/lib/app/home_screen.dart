@@ -250,7 +250,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 ),
               ),
               if (state.isLoading && state.myCircles.isEmpty)
-                const HalaqatyLoading(key: Key('homeLoading')),
+                const HalaqatyLoading(
+                    key: Key('homeLoading'),
+                    words: (
+                      ar: 'جارٍ تحميل حلقاتك...',
+                      en: 'Loading your circles...'
+                    ),
+                    offersWayBack: false),
               if (!state.isLoading &&
                   state.myCircles.isEmpty &&
                   state.myCirclesFailure == null)

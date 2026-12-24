@@ -258,6 +258,7 @@ From the v3 sample; applied once in the theme and `HalaqatyBadge`.
 ### Motion
 - No auto-playing videos
 - Animations duration: 200–400ms (respectful pace)
+- Exception: the logo drawing on opening and loading takes 1.35s, once, and never delays anyone ([logo motion](logo-motion-study.md))
 - Never use strobing or flashing (risk of seizures)
 
 ---

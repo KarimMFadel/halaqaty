@@ -128,7 +128,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       ),
       body: SafeArea(
         child: state.isLoading && state.profile == null
-            ? const HalaqatyLoading()
+            ? const HalaqatyLoading(words: (
+                ar: 'جارٍ تحميل ملفك الشخصي...',
+                en: 'Loading your profile...'
+              ))
             : state.profile == null && state.errorMessage != null
                 ? _LoadError(
                     message: errorText(state.errorMessage!, rtl: isRtl),

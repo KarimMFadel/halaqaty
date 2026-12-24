@@ -356,6 +356,8 @@ void main() {
       await tester.scrollUntilVisible(
         find.byKey(const Key('circleSessionsSection')),
         200,
+        // The loader can scroll too, so name the page.
+        scrollable: find.byType(Scrollable).first,
       );
 
       expect(find.byKey(const Key('circleSessionsLoading')), findsOneWidget);

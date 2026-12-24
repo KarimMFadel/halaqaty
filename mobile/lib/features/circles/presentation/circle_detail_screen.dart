@@ -626,7 +626,8 @@ class CircleDetailScreen extends ConsumerWidget {
             ],
           );
         },
-        loading: () => const HalaqatyLoading(),
+        loading: () => const HalaqatyLoading(
+            words: (ar: 'جارٍ تحميل الحلقة...', en: 'Loading the circle...')),
         error: (error, stack) {
           // 403/404 mean access lost or the circle is gone: terminal — state
           // the reason and do not offer a retry that cannot succeed.

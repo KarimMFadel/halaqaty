@@ -35,5 +35,5 @@ These were reported with the pull request, and the review raised no finding agai
 
 ## Still open
 
-- T038: `make coverage` has no valid result yet, and the quickstart has not been walked through on an emulator.
+- T038: the quickstart has not been walked through on an emulator. Go coverage on `801a4a31` is 81.35%, from the unit, contract and integration suites run one after another with their profiles merged. No test failed; the ones that need `ffprobe` or `qpdf` were skipped.
 - T007 and T010: Karim's own review of access and erasure.

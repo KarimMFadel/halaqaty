@@ -166,7 +166,7 @@ Evidence: F-004 `tasks.md`, 2026-12-19 entry for T097.
 
 ## Follow-up: quiet hours on the person's own clock (2026-12-24)
 
-- [ ] T116 (senior-flutter-mobile-engineer) Save the phone's time zone for a person who never chose one: shown and sent by the profile completion form (`mobile/lib/features/profile/presentation/profile_screen.dart`), and once for existing accounts on `UTC` (`mobile/lib/features/profile/application/phone_time_zone_saver.dart`). No REST field or column (FR-005, OQ-062). Tests: `phone_time_zone_saver_test.dart`, `profile_form_test.dart`, `widget_test.dart` and `backend/internal/notifications/quiet_hours_profile_zone_integration_test.go`.
+- [X] T116 (senior-flutter-mobile-engineer) Save the phone's time zone for a person who never chose one: shown and sent by the profile completion form (`mobile/lib/features/profile/presentation/profile_screen.dart`), and once for existing accounts on `UTC` (`mobile/lib/features/profile/application/phone_time_zone_saver.dart`). No REST field or column (FR-005, OQ-062). Tests: `phone_time_zone_saver_test.dart`, `profile_form_test.dart`, `widget_test.dart` and `backend/internal/notifications/quiet_hours_profile_zone_integration_test.go`. Evidence (2026-12-24): `flutter test test` 2278 passed after merging `main`; `flutter analyze` and `dart format` clean; the notifications suite green on a real database. The Go test checks the server's existing rule with a zone sent at the first save; the change itself is in the app. An independent review found that publishing the saved zone would rebuild an open live room or calendar, so the signed-in user is left as it is. Not checked on a real phone.
 
 ## Follow-up: remove the "student joined session" notice (Karim, 2026-12-22)
 

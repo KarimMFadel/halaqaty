@@ -473,6 +473,7 @@ Future<void> _showQueueReorderDialog(
   final originalOrder = [for (final student in order) student.studentId];
   await showDialog<void>(
     context: context,
+    routeSettings: RoomDialog.routeSettings,
     builder: (_) => StatefulBuilder(
       builder: (context, setDialogState) => RoomDialog(
         sessionId: sessionId,
@@ -559,6 +560,7 @@ Future<void> _showQueuePolicyDialog(
   var correction = policy.gradeCorrection;
   await showDialog<void>(
     context: context,
+    routeSettings: RoomDialog.routeSettings,
     builder: (_) => StatefulBuilder(
       builder: (context, setDialogState) {
         Widget choice(
@@ -712,6 +714,7 @@ Future<void> _showGradeDialog(
   if (entryId == null) return;
   await showDialog<void>(
     context: context,
+    routeSettings: RoomDialog.routeSettings,
     builder: (_) => _GradeDialog(
       sessionId: sessionId,
       rtl: rtl,
@@ -838,6 +841,7 @@ Future<void> _showRoundDetailsDialog(
 }) =>
     showDialog<void>(
       context: context,
+      routeSettings: RoomDialog.routeSettings,
       builder: (_) => _RoundDetailsDialog(
         sessionId: sessionId,
         rtl: rtl,
@@ -948,6 +952,7 @@ Future<void> _showMoveEntryDialog(
 }) =>
     showDialog<void>(
       context: context,
+      routeSettings: RoomDialog.routeSettings,
       builder: (_) => _MoveEntryDialog(
         sessionId: sessionId,
         rtl: rtl,

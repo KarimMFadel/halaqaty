@@ -2,11 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:halaqaty_mobile/core/theme/halaqaty_theme.dart';
 import 'package:halaqaty_mobile/features/sessions/application/session_room_controller.dart';
+import 'package:halaqaty_mobile/features/sessions/application/student_turn.dart';
 import 'package:halaqaty_mobile/features/sessions/data/queue_api_client.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/microphone_control.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/queue/queue_student_panel.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/room/room_stage.dart';
-import 'package:halaqaty_mobile/features/sessions/presentation/room/student_turn.dart';
 
 import '../../../helpers/small_phone.dart';
 
@@ -130,6 +130,15 @@ void main() {
           optOut: StudentOptOutStatus.declined));
       expect(find.text('Your turn stays saved for you'), findsOneWidget);
       expect(find.byType(TextButton), findsNothing);
+    });
+
+    testWidgets('first in a round that has not started is not next yet',
+        (tester) async {
+      await tester.pumpWidget(_panel(
+          TextDirection.ltr, [_entry('mine', 1, 'waiting', mine: true)],
+          lifecycle: 'prepared'));
+      expect(find.text('You are in the circle'), findsOneWidget);
+      expect(find.text('You are next'), findsNothing);
     });
 
     testWidgets('an early finish is not reported as a skip', (tester) async {

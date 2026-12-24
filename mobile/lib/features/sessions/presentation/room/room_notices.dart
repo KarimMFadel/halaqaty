@@ -38,7 +38,11 @@ class RoomNotices extends ConsumerWidget {
                 gradingEntryId: queueState?.gradingEntryId)
             .main ==
         NextStepAction.saveGrade;
-    final microphone = state.isAudioLive ? state.microphoneNotice : null;
+    // A press refused for lack of a connection says so while there is none.
+    final microphone = state.isAudioLive ||
+            state.microphoneNotice == MicrophoneNotice.refusedOffline
+        ? state.microphoneNotice
+        : null;
     final notices = [
       if (state.status == SessionRoomStatus.loading)
         _Notice(

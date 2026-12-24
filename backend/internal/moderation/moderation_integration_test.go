@@ -399,6 +399,12 @@ func TestRemovingMessages_OfAClosedPerson(t *testing.T) {
 	if report := f.mustDecide(late, moderation.Decision{Decision: "remove"}); *report.Outcome != "removed" || !report.Message.Deleted {
 		t.Fatalf("late report = %+v", report)
 	}
+	// A decided report keeps its decision when its message is removed later.
+	last := f.report(f.reporter, f.student, f.message(f.student, now))
+	f.mustDecide(last, moderation.Decision{Decision: "dismiss"})
+	if report := f.mustDecide(last, moderation.Decision{Decision: "remove"}); *report.Outcome != "dismissed" || !report.Message.Deleted {
+		t.Fatalf("decided report = %+v", report)
+	}
 	action := uuid.MustParse(f.text(`SELECT id::text FROM account_actions`))
 	if err := f.service.Reverse(context.Background(), uuid.MustParse(f.staff), action, "wrong person"); err != nil {
 		t.Fatal(err)

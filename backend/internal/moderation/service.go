@@ -285,7 +285,8 @@ func (s *Service) decideInTx(ctx context.Context, tx pgx.Tx, staffID, reportID u
 	if err != nil {
 		return outcome{}, fmt.Errorf("lock report: %w", err)
 	}
-	if reviewed {
+	// A decided report can still lose its message; the decision stays.
+	if reviewed && decision.Decision != decisionRemove {
 		return outcome{}, ErrReportReviewed
 	}
 	done := outcome{userID: userID}
@@ -308,8 +309,10 @@ func (s *Service) decideInTx(ctx context.Context, tx pgx.Tx, staffID, reportID u
 	if err != nil {
 		return outcome{}, err
 	}
-	if _, err := tx.Exec(ctx, reviewReportQuery, reportID, reportOutcome, staffID); err != nil {
-		return outcome{}, fmt.Errorf("mark report reviewed: %w", err)
+	if !reviewed {
+		if _, err := tx.Exec(ctx, reviewReportQuery, reportID, reportOutcome, staffID); err != nil {
+			return outcome{}, fmt.Errorf("mark report reviewed: %w", err)
+		}
 	}
 	if !decision.RemoveMessage && decision.Decision != decisionRemove {
 		return done, nil
@@ -408,50 +411,59 @@ func (s *Service) Reverse(ctx context.Context, staffID, actionID uuid.UUID, note
 	if !ok {
 		return ErrInvalidDecision
 	}
-	userID, err := pgtx.RetryDeadlock(func() (uuid.UUID, error) {
-		return inTx(ctx, s, func(tx pgx.Tx) (uuid.UUID, error) { return s.reverseInTx(ctx, tx, staffID, actionID, note) })
+	done, err := pgtx.RetryDeadlock(func() (reversal, error) {
+		return inTx(ctx, s, func(tx pgx.Tx) (reversal, error) { return s.reverseInTx(ctx, tx, staffID, actionID, note) })
 	})
 	if err != nil {
 		return fmt.Errorf("reverse decision: %w", err)
 	}
-	s.Audit.Log(ctx, logging.StaffDecisionEvent(logging.ActionAccountActionReverse, staffID.String(), userID.String(), "action_id", actionID.String()))
+	event := logging.StaffDecisionEvent(logging.ActionAccountActionReverse, staffID.String(), done.userID.String(), "action_id", actionID.String())
+	// A restore repeats a closure unless a closure was reversed (DEPLOYMENT.md 8).
+	event.Metadata["kind"] = done.kind
+	s.Audit.Log(ctx, event)
 	return nil
 }
 
-func (s *Service) reverseInTx(ctx context.Context, tx pgx.Tx, staffID, actionID uuid.UUID, note string) (uuid.UUID, error) {
+// reversal is what a finished reversal writes in the audit log.
+type reversal struct {
+	userID uuid.UUID
+	kind   string
+}
+
+func (s *Service) reverseInTx(ctx context.Context, tx pgx.Tx, staffID, actionID uuid.UUID, note string) (reversal, error) {
 	var userID uuid.UUID
 	var kind string
 	var circles []uuid.UUID
 	var reversed bool
 	err := tx.QueryRow(ctx, lockActionQuery, actionID, staffID).Scan(&userID, &kind, &circles, &reversed)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return uuid.Nil, ErrNotFound
+		return reversal{}, ErrNotFound
 	}
 	if err != nil {
-		return uuid.Nil, fmt.Errorf("lock decision: %w", err)
+		return reversal{}, fmt.Errorf("lock decision: %w", err)
 	}
 	if reversed {
-		return uuid.Nil, ErrNotReversible
+		return reversal{}, ErrNotReversible
 	}
 	if kind == kindClosure {
 		reopened, err := s.Accounts.ReopenByStaffInTx(ctx, tx, userID.String(), circles)
 		if errors.Is(err, auth.ErrNotClosedByStaff) || errors.Is(err, auth.ErrAccountDeleted) {
-			return uuid.Nil, ErrNotReversible
+			return reversal{}, ErrNotReversible
 		}
 		if err != nil {
-			return uuid.Nil, err
+			return reversal{}, err
 		}
 		if err := s.tellMembers(ctx, tx, userID, reopened); err != nil {
-			return uuid.Nil, err
+			return reversal{}, err
 		}
 		if _, err := tx.Exec(ctx, reopenSweptReportsQuery, actionID); err != nil {
-			return uuid.Nil, fmt.Errorf("reopen other reports: %w", err)
+			return reversal{}, fmt.Errorf("reopen other reports: %w", err)
 		}
 	}
 	if _, err := tx.Exec(ctx, reverseActionQuery, actionID, staffID, note); err != nil {
-		return uuid.Nil, fmt.Errorf("store reversal: %w", err)
+		return reversal{}, fmt.Errorf("store reversal: %w", err)
 	}
-	return userID, nil
+	return reversal{userID: userID, kind: kind}, nil
 }
 
 func (s *Service) tellMembers(ctx context.Context, tx pgx.Tx, ownerID uuid.UUID, circles []uuid.UUID) error {

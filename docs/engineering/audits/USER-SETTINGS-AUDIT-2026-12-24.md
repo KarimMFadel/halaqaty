@@ -15,16 +15,16 @@ Karim decided on 2026-12-24 that everything a person sees follows their own sett
 | Changing the language | Leaving Profile before the server replied kept the old app language |
 | Session title nobody wrote | "Circle Session" in English for Arabic readers (home, calendar, schedules, one-off form) |
 | A person without a name | "Member" in English in dialogs, the live room, requests, and screen-reader labels |
+| Quiet hours of a person who never chose a time zone | They ran on universal time: in Cairo, 22:00–07:00 became about 00:00–09:00. The phone's zone is now saved (F-008 T116, a later change) |
 | Logo label and app name in recent apps | Always "Halaqaty" |
 | Arabic notification wording | Four awkward sentences and one title that named a "group" instead of a circle |
 
 ## Needs Karim
 
-Not language, or a product choice. Nothing here was changed.
+Not language, or a product choice. Nothing here was changed. Item 1, the quiet-hours time zone, has since been fixed and moved to the list above.
 
 | # | Finding | Recommendation |
 |---|---|---|
-| 1 | **Quiet hours of a person who never chose a time zone run on universal time** (`preference_queries.go`). In Cairo, 22:00–07:00 becomes about 00:00–09:00, while the calendar uses the phone's zone | Save the phone's time zone at registration. Do this before the trial |
 | 2 | Chat read times, notification times, and the closing and ownership dates use the phone's zone, not the profile's | Use the profile zone everywhere, as the calendar does |
 | 3 | Schedule forms take "tomorrow" and the earliest date from the phone's zone, and "Joined" shows the server's date | Fix with item 2 |
 | 4 | There is no light/dark setting; the app follows the phone, and Profile says it is not built yet | Keep following the phone for the first release |

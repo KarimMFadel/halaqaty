@@ -1,9 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:halaqaty_mobile/core/phone_time_zone.dart';
 import 'package:halaqaty_mobile/features/scheduling/application/calendar_controller.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/floating_menu_field.dart';
-import 'package:timezone/timezone.dart' as tz;
 
 /// Cities of the Arab world, listed first and named in Arabic.
 const _arabCities = {
@@ -47,25 +45,11 @@ const _searchWords = {
   'Asia/Aden': 'عدن اليمن yemen',
 };
 
-const _areas = {
-  'Africa',
-  'America',
-  'Asia',
-  'Atlantic',
-  'Australia',
-  'Europe',
-  'Indian',
-  'Pacific',
-};
-
 /// Arab cities, then the rest by name. Universal time is not offered, because
 /// the server stores it for a person who has not chosen a zone.
 final List<String> _zones = () {
-  initializeCalendarTimeZones();
-  final rest = tz.timeZoneDatabase.locations.keys
-      .where((zone) =>
-          _areas.contains(zone.split('/').first) &&
-          !_arabCities.containsKey(zone))
+  final rest = cityTimeZones
+      .where((zone) => !_arabCities.containsKey(zone))
       .toList()
     ..sort((a, b) => timeZoneCity(a, false).compareTo(timeZoneCity(b, false)));
   return [..._arabCities.keys, ...rest];
@@ -125,8 +109,7 @@ class TimeZoneField extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final rtl = Directionality.of(context) == TextDirection.rtl;
-    final reported = ref.watch(phoneTimeZoneProvider).valueOrNull;
-    final phone = _zones.contains(reported) ? reported : null;
+    final phone = ref.watch(phoneCityTimeZoneProvider);
     final zones = [
       if (phone != null) phone,
       ..._zones.where((zone) => zone != phone),

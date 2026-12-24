@@ -3,6 +3,8 @@ package middleware
 import (
 	"context"
 	"errors"
+	"fmt"
+	"log/slog"
 	"net/http"
 	"strings"
 	"time"
@@ -22,6 +24,14 @@ type AuthPrincipal = auth.AuthPrincipal
 func CurrentPrincipal(ctx context.Context) (AuthPrincipal, bool) {
 	return auth.CurrentPrincipal(ctx)
 }
+
+// statusClientClosedRequest is recorded when the client gave up before the
+// check ended. Nobody receives it, and it does not count as a server error.
+const statusClientClosedRequest = 499
+
+// errBearerRefused means the credentials were checked and are not accepted.
+// Any other error means the check itself failed.
+var errBearerRefused = errors.New("bearer token refused")
 
 // SessionRepository defines the session storage needed by auth middleware.
 type SessionRepository interface {
@@ -70,8 +80,8 @@ func (m *AuthMiddleware) requireBearer(next http.Handler, checkRevoked bool) htt
 		}
 
 		start := time.Now()
-		principal, ok := m.authenticateBearer(r, checkRevoked)
-		if !ok {
+		principal, err := m.authenticateBearer(r, checkRevoked)
+		if errors.Is(err, errBearerRefused) {
 			m.metrics.RecordRejection()
 			phttp.WriteError(
 				w,
@@ -79,6 +89,10 @@ func (m *AuthMiddleware) requireBearer(next http.Handler, checkRevoked bool) htt
 				httpconst.ErrorMessageUnauthorized,
 				http.StatusUnauthorized,
 			)
+			return
+		}
+		if err != nil {
+			writeCheckFault(w, r, err)
 			return
 		}
 
@@ -172,12 +186,15 @@ func (m *AuthMiddleware) requireSession(next http.Handler, checkRevoked bool) ht
 		}
 
 		session, err := m.sessionRepo.GetByID(r.Context(), sessionID)
-		if err != nil {
-			code := httpconst.ErrorCodeUnauthorized
-			if errors.Is(err, auth.ErrSessionNotFound) {
-				code = httpconst.ErrorCodeSessionNotFound
-			}
-			reject(code, httpconst.ErrorMessageInvalidSession, http.StatusUnauthorized)
+		switch {
+		case errors.Is(err, auth.ErrSessionNotFound):
+			reject(httpconst.ErrorCodeSessionNotFound, httpconst.ErrorMessageInvalidSession, http.StatusUnauthorized)
+			return
+		case errors.Is(err, auth.ErrMalformedSessionID):
+			reject(httpconst.ErrorCodeUnauthorized, httpconst.ErrorMessageInvalidSession, http.StatusUnauthorized)
+			return
+		case err != nil:
+			writeCheckFault(w, r, fmt.Errorf("read session: %w", err))
 			return
 		}
 
@@ -198,8 +215,15 @@ func (m *AuthMiddleware) requireSession(next http.Handler, checkRevoked bool) ht
 		}
 
 		m.sessionService.Touch(&session)
-		if err := m.sessionRepo.Touch(r.Context(), session.ID, session.LastActivityAt); err != nil {
+		err = m.sessionRepo.Touch(r.Context(), session.ID, session.LastActivityAt)
+		if errors.Is(err, auth.ErrSessionNotFound) {
 			reject(httpconst.ErrorCodeUnauthorized, httpconst.ErrorMessageInvalidSession, http.StatusUnauthorized)
+			return
+		}
+		// The update also proves that the session still exists, so without its
+		// answer the request does not go through.
+		if err != nil {
+			writeCheckFault(w, r, fmt.Errorf("update session activity: %w", err))
 			return
 		}
 
@@ -208,21 +232,41 @@ func (m *AuthMiddleware) requireSession(next http.Handler, checkRevoked bool) ht
 	}), checkRevoked)
 }
 
-func (m *AuthMiddleware) authenticateBearer(r *http.Request, checkRevoked bool) (AuthPrincipal, bool) {
-	var decoded *auth.DecodedToken
-	var ok bool
-	if checkRevoked {
-		decoded, ok = m.verifyRevocationCheckedBearer(r)
-	} else {
-		decoded, ok = m.verifyBearer(r)
+// writeCheckFault answers a request whose credentials could not be checked. It
+// is not a 401, because the app signs the person out on a 401.
+func writeCheckFault(w http.ResponseWriter, r *http.Request, err error) {
+	if errors.Is(r.Context().Err(), context.Canceled) {
+		w.WriteHeader(statusClientClosedRequest)
+		return
 	}
-	if !ok {
-		return AuthPrincipal{}, false
+	slog.ErrorContext(r.Context(), "authentication check failed",
+		"request_id", phttp.RequestIDFromContext(r.Context()), "route", r.Pattern, "error", err)
+	phttp.WriteError(w, httpconst.ErrorCodeServiceUnavailable, httpconst.ErrorMessageServiceUnavailable, http.StatusServiceUnavailable)
+}
+
+// authenticateBearer returns errBearerRefused for credentials that are not
+// accepted, and another error when they could not be checked.
+func (m *AuthMiddleware) authenticateBearer(r *http.Request, checkRevoked bool) (AuthPrincipal, error) {
+	var decoded *auth.DecodedToken
+	if checkRevoked {
+		var ok bool
+		// FR-064: also a refusal when Firebase cannot answer.
+		if decoded, ok = m.verifyRevocationCheckedBearer(r); !ok {
+			return AuthPrincipal{}, errBearerRefused
+		}
+	} else {
+		var err error
+		if decoded, err = m.verifyBearer(r); err != nil {
+			return AuthPrincipal{}, err
+		}
 	}
 
 	localUserID, err := m.sessionRepo.GetLocalUserIDByFirebaseUID(r.Context(), decoded.UID)
+	if errors.Is(err, auth.ErrUserNotFound) {
+		return AuthPrincipal{}, errBearerRefused
+	}
 	if err != nil {
-		return AuthPrincipal{}, false
+		return AuthPrincipal{}, fmt.Errorf("find user: %w", err)
 	}
 
 	return AuthPrincipal{
@@ -231,21 +275,24 @@ func (m *AuthMiddleware) authenticateBearer(r *http.Request, checkRevoked bool) 
 		Email:       decoded.Email,
 		Claims:      decoded.Claims,
 		AuthTime:    decoded.AuthTime,
-	}, true
+	}, nil
 }
 
-func (m *AuthMiddleware) verifyBearer(r *http.Request) (*auth.DecodedToken, bool) {
+func (m *AuthMiddleware) verifyBearer(r *http.Request) (*auth.DecodedToken, error) {
 	bearerToken, ok := extractBearerToken(r.Header.Get(httpconst.HeaderAuthorization))
 	if !ok {
-		return nil, false
+		return nil, errBearerRefused
 	}
 
 	decoded, err := m.verifier.Verify(r.Context(), bearerToken)
+	if errors.Is(err, auth.ErrTokenCheckUnavailable) {
+		return nil, fmt.Errorf("verify token: %w", err)
+	}
 	if err != nil {
-		return nil, false
+		return nil, errBearerRefused
 	}
 
-	return decoded, true
+	return decoded, nil
 }
 
 func (m *AuthMiddleware) verifyRevocationCheckedBearer(r *http.Request) (*auth.DecodedToken, bool) {

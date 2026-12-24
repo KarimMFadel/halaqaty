@@ -17,6 +17,9 @@ var (
 	ErrExpiredToken = errors.New("expired bearer token")
 	// ErrRevokedToken indicates a token issued before Firebase revoked the account's tokens.
 	ErrRevokedToken = errors.New("revoked bearer token")
+	// ErrTokenCheckUnavailable means the keys that sign Firebase tokens could not
+	// be read, so the token was neither accepted nor refused.
+	ErrTokenCheckUnavailable = errors.New("firebase token check is unavailable")
 	// ErrRevocationCheckUnavailable means Firebase could not confirm token revocation.
 	ErrRevocationCheckUnavailable = errors.New("firebase token revocation check is unavailable")
 )
@@ -67,7 +70,9 @@ func NewFirebaseVerifier(client firebaseTokenClient) *FirebaseVerifier {
 	}
 }
 
-// Verify validates and decodes a bearer token.
+// Verify validates and decodes a bearer token. It returns
+// ErrTokenCheckUnavailable when the keys of Firebase cannot be read; every
+// other error is a refusal.
 func (v *FirebaseVerifier) Verify(ctx context.Context, bearerToken string) (*DecodedToken, error) {
 	token := strings.TrimSpace(bearerToken)
 	if token == "" {
@@ -75,6 +80,9 @@ func (v *FirebaseVerifier) Verify(ctx context.Context, bearerToken string) (*Dec
 	}
 
 	raw, err := v.client.VerifyIDToken(ctx, token)
+	if firebaseauth.IsCertificateFetchFailed(err) {
+		return nil, fmt.Errorf("%w: %w", ErrTokenCheckUnavailable, err)
+	}
 	if err != nil {
 		return nil, err
 	}

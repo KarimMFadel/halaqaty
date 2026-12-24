@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -15,6 +16,8 @@ import (
 const (
 	// pgUniqueViolation is the PostgreSQL SQLSTATE for unique-constraint breaches.
 	pgUniqueViolation = "23505"
+	// pgDataExceptionClass starts the SQLSTATE of a value PostgreSQL cannot read.
+	pgDataExceptionClass = "22"
 	// usersEmailConstraint is the unique index on users.email from migration 000010.
 	usersEmailConstraint = "users_email_key"
 )
@@ -22,6 +25,9 @@ const (
 var (
 	// ErrSessionNotFound is returned when a session ID does not exist.
 	ErrSessionNotFound = errors.New("session not found")
+	// ErrMalformedSessionID is returned when PostgreSQL cannot read a session ID
+	// as a UUID.
+	ErrMalformedSessionID = errors.New("malformed session ID")
 	// ErrSessionNotActive is returned when a push token is registered after its
 	// account closed or its session ended.
 	ErrSessionNotActive = errors.New("account or session is no longer active")
@@ -257,9 +263,15 @@ func (r *SessionRepository) ListPendingFirebaseDeletions(ctx context.Context, af
 	return items, nil
 }
 
-// GetByID fetches a session by its opaque UUID.
+// GetByID fetches a session by its opaque UUID. It returns
+// ErrMalformedSessionID when the ID, which comes from the client, is not a UUID.
 func (r *SessionRepository) GetByID(ctx context.Context, sessionID string) (Session, error) {
-	return r.scanSession(ctx, r.pool.QueryRow(ctx, getSessionByIDQuery, sessionID))
+	session, err := r.scanSession(ctx, r.pool.QueryRow(ctx, getSessionByIDQuery, sessionID))
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && strings.HasPrefix(pgErr.Code, pgDataExceptionClass) {
+		return Session{}, ErrMalformedSessionID
+	}
+	return session, err
 }
 
 // GetByIDAndUserID fetches a session only if it is owned by the given user.

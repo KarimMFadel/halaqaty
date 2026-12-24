@@ -1,7 +1,7 @@
 # Logo motion study
 
 **Status:** Karim chose **number 2, the pen**, on 2026-12-24, with the "draw once, then
-rest" improvement suggested by Codex. Nothing is built in the app. F-019 must be amended
+rest" improvement suggested by Codex, and approved the final sample the same day. Nothing is built in the app. F-019 must be amended
 through Spec-Kit before any code.
 **Date:** 2026-12-24, app read at commit `86b5750`.
 **Target to build:** [logo-motion-final.html](logo-motion-final.html).
@@ -297,7 +297,8 @@ never restarts the drawing, and cancel its timers on dispose. Move the pen tip w
 | Large and small | The same motion, without the pen tip below 96dp |
 | Buttons, thin bars, reconnecting inside the room | Proposed: keep the plain spinner |
 | "Remove animations" at opening | Proposed: the pale logo changes to the complete one at once, with no movement. Karim decides |
-| Long waits | Proposed: a Back button at 15 s, and a failure with Retry at 30 s. Karim decides |
+| Final sample | Approved (Karim, 2026-12-24) |
+| Long waits | A Back button at 15 s, and a failure with Retry at 30 s (Karim, 2026-12-24) |
 | When to build | Proposed: after the closed trial starts. Karim decides |
 
-Next: Karim approves the final sample, F-019 is amended through Spec-Kit, then step 1.
+Next: a Quran teacher sees the sample, F-019 is amended through Spec-Kit, then step 1.

@@ -13,8 +13,8 @@ says when it can start:
 ## Phase 1: Approval and contract
 
 - [X] T001 Record Karim's answers to Q1–Q8 and his approval in `specs/021-next-assignment/spec.md`, correct the spec and these tasks where an answer differs, settle "next session" or "next turn" in F-021 in `docs/management/product/FEATURES.md`, record the answers in `docs/management/product/MVP_DECISION_REGISTER.md`, update `docs/management/arabic/DECISIONS_AR.md`, and set `docs/engineering/architecture/adr/ADR-044-next-assignment-storage.md` to Accepted
-- [ ] T002 (NOW) Add the three operations and two schemas from `contracts/assignments.md` to `docs/contracts/openapi.yaml`; `make api-lint` passes
-- [ ] T003 [P] (NOW) Add `next_assignments` to `docs/engineering/architecture/ARCHITECTURE.md` (diagram and table notes)
+- [X] T002 (NOW) Add the three operations and two schemas from `contracts/assignments.md` to `docs/contracts/openapi.yaml`; `make api-lint` passes
+- [X] T003 [P] (NOW) Add `next_assignments` to `docs/engineering/architecture/ARCHITECTURE.md` (diagram and table notes)
 
 ---
 
@@ -22,10 +22,10 @@ says when it can start:
 
 **Purpose**: The table and its deletion rules, before anything writes to it
 
-- [ ] T004 (NOW) Integration test in `backend/tests/integration/next_assignments_migration_test.go`: up, down, and up again on a fresh schema; range check; one row per part; the row goes when the membership is deleted
-- [ ] T005 (NOW) Migration `backend/migrations/000043_next_assignments.up.sql` and `.down.sql`, or the next free number (depends on T004)
-- [ ] T006 (NOW) Erasure test in `backend/internal/auth/account_erasure_integration_test.go` (rows gone with and without a kept name; kept for a deactivated account) and the line in `backend/internal/auth/erasure_inventory_integration_test.go`
-- [ ] T007 (NOW) Delete the person's assignments in `backend/internal/auth/account_erasure.go` and `account_erasure_queries.go`; add the inventory row in `specs/001-auth-roles-profile/data-model.md` (depends on T005, T006)
+- [X] T004 (NOW) Integration test in `backend/tests/integration/next_assignments_migration_test.go`: up, down, and up again on a fresh schema; range check; one row per part; the row goes when the membership is deleted
+- [X] T005 (NOW) Migration `backend/migrations/000043_next_assignments.up.sql` and `.down.sql`, or the next free number (depends on T004)
+- [X] T006 (NOW) Erasure test in `backend/internal/auth/account_erasure_integration_test.go` (rows gone with and without a kept name; kept for a deactivated account) and the line in `backend/internal/auth/erasure_inventory_integration_test.go`
+- [X] T007 (NOW) Delete the person's assignments in `backend/internal/auth/account_erasure.go` and `account_erasure_queries.go`; add the inventory row in `specs/001-auth-roles-profile/data-model.md` (depends on T005, T006)
 
 **Checkpoint**: An assignment cannot outlive the membership or the account
 
@@ -36,16 +36,16 @@ says when it can start:
 **Goal**: Staff set it on the student's page; the student sees it in My progress
 **Independent Test**: quickstart steps 1, 2, and 9
 
-- [ ] T008 [P] [US1] (NOW) Contract tests for the three operations in `backend/tests/contract/next_assignments_contract_test.go`
-- [ ] T009 [P] [US1] (NOW) Integration tests in `backend/tests/integration/next_assignments_access_test.go`: every role in FR-012, former staff, another circle's staff, an archived circle, a closed account, a student who became staff; changing one part keeps the others; two staff changing different parts at once; progress map and statistics unchanged (SC-004)
-- [ ] T010 [US1] (NOW) Reads and the locked change in `backend/internal/progress/assignments.go` and `assignments_queries.go` (depends on T005, T009)
-- [ ] T011 [US1] (NOW) Handlers in `backend/internal/progress/handler.go` and `circle_handler.go`; paths in `backend/internal/api/routes.go` and `backend/cmd/api/routes.go`; messages in `backend/internal/platform/httpconst/` (depends on T002, T008, T010)
-- [ ] T012 [P] [US1] (NOW) App tests: request shapes in `mobile/test/contract/openapi_requests_test.dart`; loading, failure, a second save sends only its own parts, and the same range chosen again is sent while a part only opened is not, in `mobile/test/features/progress/next_assignment_test.dart`
-- [ ] T013 [US1] (NOW) `mobile/lib/features/progress/domain/next_assignment.dart`, calls in `data/progress_api_client.dart`, and `application/next_assignment_providers.dart` (depends on T002, T012)
-- [ ] T014 [P] [US1] (NOW) Widget tests in `mobile/test/widget/progress/next_assignment_test.dart`: the student's card with the circle filter, empty, and failed states; the staff editor setting, changing, and clearing, choosing the same range again, opening and closing a part without choosing, a failed save, the line about the next session, and nothing for former staff; both languages, 320 dp, 200% text
-- [ ] T015 [US1] (NOW) `mobile/lib/features/progress/presentation/next_assignment_card.dart`, shown in `my_progress_screen.dart` (depends on T013, T014)
-- [ ] T016 [US1] (NOW) `mobile/lib/features/progress/presentation/next_assignment_editor.dart`, shown in `student_progress_screen.dart` (depends on T013, T014)
-- [ ] T017 [US1] (NOW) Journey in `mobile/integration_test/next_assignment_flow_test.dart` (depends on T015, T016)
+- [X] T008 [P] [US1] (NOW) Contract tests for the three operations in `backend/tests/contract/next_assignments_contract_test.go`
+- [X] T009 [P] [US1] (NOW) Integration tests in `backend/tests/integration/next_assignments_access_test.go`: every role in FR-012, former staff, another circle's staff, an archived circle, a closed account, a student who became staff; changing one part keeps the others; two staff changing different parts at once; progress map and statistics unchanged (SC-004)
+- [X] T010 [US1] (NOW) Reads and the locked change in `backend/internal/progress/assignments.go` and `assignments_queries.go` (depends on T005, T009)
+- [X] T011 [US1] (NOW) Handlers in `backend/internal/progress/handler.go` and `circle_handler.go`; paths in `backend/internal/api/routes.go` and `backend/cmd/api/routes.go`; messages in `backend/internal/platform/httpconst/` (depends on T002, T008, T010)
+- [X] T012 [P] [US1] (NOW) App tests: request shapes in `mobile/test/contract/openapi_requests_test.dart`; loading, failure, a second save sends only its own parts, and the same range chosen again is sent while a part only opened is not, in `mobile/test/features/progress/next_assignment_test.dart`
+- [X] T013 [US1] (NOW) `mobile/lib/features/progress/domain/next_assignment.dart`, calls in `data/progress_api_client.dart`, and `application/next_assignment_providers.dart` (depends on T002, T012)
+- [X] T014 [P] [US1] (NOW) Widget tests in `mobile/test/widget/progress/next_assignment_test.dart`: the student's card with the circle filter, empty, and failed states; the staff editor setting, changing, and clearing, choosing the same range again, opening and closing a part without choosing, a failed save, the line about the next session, and nothing for former staff; both languages, 320 dp, 200% text
+- [X] T015 [US1] (NOW) `mobile/lib/features/progress/presentation/next_assignment_card.dart`, shown in `my_progress_screen.dart` (depends on T013, T014)
+- [X] T016 [US1] (NOW) `mobile/lib/features/progress/presentation/next_assignment_editor.dart`, shown in `student_progress_screen.dart` (depends on T013, T014)
+- [X] T017 [US1] (NOW) Journey in `mobile/integration_test/next_assignment_flow_test.dart` (depends on T015, T016)
 
 **Checkpoint**: Useful by itself, without the live room
 
@@ -56,10 +56,10 @@ says when it can start:
 **Goal**: A recited part goes; the rest is suggested
 **Independent Test**: quickstart step 5, with turns completed through the existing API
 
-- [ ] T018 [US2] (NOW) Integration tests in `backend/tests/integration/next_assignments_rest_test.go`: recited in full, start, middle, end, two turns, across Surahs, more than assigned; another type, a test round, another circle, a session that started before `set_at`; a part set while the student is reciting; a part set after the session started and before the first turn; a second round the same evening; a later session, also one restarted the same evening; skipped and opted out; the same range set again; 30 students within 500 ms
-- [ ] T019 [US2] (NOW) Done and rest in `backend/internal/progress/assignments_queries.go` (depends on T010, T018)
-- [ ] T020 [US2] (NOW) Show the rest on its row and accept it by tapping, so that saving another part leaves it alone, in `mobile/lib/features/progress/presentation/next_assignment_editor.dart`, test first in `mobile/test/widget/progress/next_assignment_test.dart` (depends on T016, T019)
-- [ ] T021 [US2] (NOW) Turns graded "Repeat" do not count, also after a grade correction, while turns with no grade still count (`IS DISTINCT FROM`): test and condition in the files of T018 and T019
+- [X] T018 [US2] (NOW) Integration tests in `backend/tests/integration/next_assignments_rest_test.go`: recited in full, start, middle, end, two turns, across Surahs, more than assigned; another type, a test round, another circle, a session that started before `set_at`; a part set while the student is reciting; a part set after the session started and before the first turn; a second round the same evening; a later session, also one restarted the same evening; skipped and opted out; the same range set again; 30 students within 500 ms
+- [X] T019 [US2] (NOW) Done and rest in `backend/internal/progress/assignments_queries.go` (depends on T010, T018)
+- [X] T020 [US2] (NOW) Show the rest on its row and accept it by tapping, so that saving another part leaves it alone, in `mobile/lib/features/progress/presentation/next_assignment_editor.dart`, test first in `mobile/test/widget/progress/next_assignment_test.dart` (depends on T016, T019)
+- [X] T021 [US2] (NOW) Turns graded "Repeat" do not count, also after a grade correction, while turns with no grade still count (`IS DISTINCT FROM`): test and condition in the files of T018 and T019
 
 **Checkpoint**: The assignment keeps itself up to date
 
@@ -101,15 +101,15 @@ says when it can start:
 **Goal**: The assignment shows under the grade
 **Independent Test**: quickstart step 6, with a turn completed through the existing API
 
-- [ ] T033 [US5] (NOW) Widget tests in `mobile/test/widget/progress/recitation_detail_screen_test.dart`: the assignment of the recitation's circle only; nothing when there is none; the staff view of a recitation is unchanged
-- [ ] T034 [US5] (NOW) Show `NextAssignmentCard` in `mobile/lib/features/progress/presentation/recitation_detail_screen.dart` (depends on T015, T033)
+- [X] T033 [US5] (NOW) Widget tests in `mobile/test/widget/progress/recitation_detail_screen_test.dart`: the assignment of the recitation's circle only; nothing when there is none; the staff view of a recitation is unchanged
+- [X] T034 [US5] (NOW) Show `NextAssignmentCard` in `mobile/lib/features/progress/presentation/recitation_detail_screen.dart` (depends on T015, T033)
 
 ---
 
 ## Phase 8: Finish
 
 - [ ] T035 (ROOM) Rename the revision rounds in `mobile/lib/features/sessions/presentation/session_ui_labels.dart` and the tests that read them
-- [ ] T036 [P] (NOW) Documents for the first pull request: say in `JOURNEY.md` (S-02), `ROLES.md`, `FEATURES.md`, and `PRD.md` under `docs/management/product/`, and in their copies under `docs/management/arabic/`, that setting and seeing the assignment is built and that the turn is not; update `TASK_TRACKER.md` (depends on T020, T021)
+- [X] T036 [P] (NOW) Documents for the first pull request: say in `JOURNEY.md` (S-02), `ROLES.md`, `FEATURES.md`, and `PRD.md` under `docs/management/product/`, and in their copies under `docs/management/arabic/`, that setting and seeing the assignment is built and that the turn is not; update `TASK_TRACKER.md` (depends on T020, T021)
 - [ ] T037 [P] (ROOM) Documents for the room: the step after the grade (Q3) and the range confirmation (Q7) in `JOURNEY.md` (T-13) and `docs/management/arabic/JOURNEY_AR.md` (teacher step 5), and the Q7 exception in `specs/020-live-circle-room/spec.md` (story 3, scenario 3); finish `FEATURES.md`, `FEATURES_AR.md`, and `TASK_TRACKER.md` (depends on T028, T032, T036)
 - [ ] T038 (EACH PR) All gates in `AGENTS.md`, unfiltered; walk through `specs/021-next-assignment/quickstart.md` on one emulator beside the sample; record what was skipped
 - [ ] T039 (EACH PR) Independent review with architect, Go, Flutter, UX, and security roles, recorded in `specs/021-next-assignment/evidence/`. Karim reviews access and erasure (T007, T010) himself, or names the review that replaces his

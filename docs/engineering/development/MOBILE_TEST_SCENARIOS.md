@@ -208,6 +208,7 @@ Setup: LIVE-01, with no round yet. Grades:
 | PROG-07 | Teacher approves a Surah as memorized | Status and teacher shown, coverage unchanged | `test/widget/progress/assessment_test.dart`, `backend/tests/integration/progress_assessments_test.go` | **S** | Phones 12-21 |
 | PROG-08 | Supervisor opens the same Surah | Cannot make an assessment | `test/widget/progress/circle_progress_screen_test.dart`, `backend/tests/integration/progress_access_matrix_test.go` | W | Not on phone |
 | PROG-09 | Former staff member opens a former circle | Read-only, up to the day access ended | `test/widget/progress/former_circles_screen_test.dart`, `backend/tests/integration/progress_access_matrix_test.go` | W | Not on phone |
+| PROG-10 | Staff set a student's next assignment; the student opens My Progress | The student sees exactly the parts that were set | `integration_test/next_assignment_flow_test.dart`, `test/widget/progress/next_assignment_test.dart`, `backend/tests/integration/next_assignments_access_test.go` | W | Not on phone |
 
 The full rule-by-rule list for F-007 is its
 [quickstart](../../../specs/007-student-progress-tracking/quickstart.md).

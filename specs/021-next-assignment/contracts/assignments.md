@@ -2,7 +2,7 @@
 
 Goes into `docs/contracts/openapi.yaml` (task T002) before any handler. No WebSocket change and no change to a queue payload.
 
-`Range` is the existing `RecitedRange` schema: `surah_id`, `from_ayah`, optional `to_surah_id`, `to_ayah`.
+A range has the fields of the existing `RecitedRange`: `surah_id`, `from_ayah`, optional `to_surah_id`, `to_ayah`. It has its own schema, `AssignedRange`, because `RecitedRange` describes what was recited and says that leaving it out means the round's range.
 
 ## Schemas
 
@@ -13,9 +13,9 @@ AssignmentPart:
   required: [part, range, set_at]
   properties:
     part: { type: string, enum: [new_memorization, revision, old_revision] }
-    range: { $ref: "#/components/schemas/RecitedRange" }
+    range: { $ref: "#/components/schemas/AssignedRange" }
     rest:
-      allOf: [{ $ref: "#/components/schemas/RecitedRange" }]
+      allOf: [{ $ref: "#/components/schemas/AssignedRange" }]
       description: What is left. Present when some of the part was recited. The range itself is unchanged.
     set_at: { type: string, format: date-time, description: The part applies to sessions whose actual_start is later. }
 StudentAssignment:

@@ -18,9 +18,9 @@ Rules:
 | In progress | 1 | A session or branch is building it now |
 | Queued | 0 | Given to a session that starts it after its current PR |
 | Deferred | 2 | Left for later by a recorded decision |
-| Blocked | 10 | Needs a device, a release step or Karim |
+| Blocked | 25 | Needs a device, a release step or Karim |
 | Unowned | 2 | Nobody is on it |
-| **Total** | **15** | |
+| **Total** | **30** | |
 
 **Unowned:** F-001 T090. PR 73 ticked T089, its last dependency, and Karim's deletion review is already recorded; what is left is recording fresh F-001 gate results and ticking it, which could ride with T136. F-001 T165, a clear sign-in error, came from the password reset review.
 
@@ -88,6 +88,16 @@ PR 45 merged (`80f97f4`); PR 57 ticked T050; PR 73 (`5eea411`) ticked T009.
 | Task | Title | State | Owner | What closes it |
 |---|---|---|---|---|
 | T045 | Pictures of every state for Karim | Blocked: Karim's review of 48 pictures at 320 dp and 200% text (PR 73) | none | Karim reviews |
+
+## F-021 Next assignment
+
+T001 to T021, T033, T034 and T036 are built and ticked on branch `021-next-assignment` (first pull request). The room look that the others waited for is on `main` (PR 95).
+
+| Task | Title | State | Owner | What closes it |
+|---|---|---|---|---|
+| T022–T032 | The assignment on the turn, and the step after the grade | Blocked: the first pull request | none | Built on `main` after the first part merges |
+| T035, T037 | Round names, and the documents of the room | Blocked: the first pull request | none | Built with the tasks above |
+| T038, T039 | Gates and review | Blocked: the second pull request | none | Done for each pull request, ticked with the last |
 
 ## Other open items (not Spec-Kit tasks)
 

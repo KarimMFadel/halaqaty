@@ -22,6 +22,12 @@ final isInLiveRoomProvider = Provider<bool Function()>((ref) {
   return () => openRooms.any((room) => room._isLive);
 });
 
+/// Tells whether a room screen is open, also before joining and after the end.
+final isRoomScreenOpenProvider = Provider<bool Function()>((ref) {
+  final openRooms = ref.watch(_openRoomsProvider);
+  return () => openRooms.isNotEmpty;
+});
+
 /// Asks to leave the live room, if there is one, before something else takes
 /// its place. Returns whether the way is clear. A room of [aboutSessionId]
 /// stays, and comes back on screen without a question, because it is where the

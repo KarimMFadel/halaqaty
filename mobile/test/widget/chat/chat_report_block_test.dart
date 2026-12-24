@@ -1,12 +1,15 @@
 import 'dart:async';
 
 import 'package:dio/dio.dart';
+import 'package:firebase_auth/firebase_auth.dart' as firebase;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 import 'package:halaqaty_mobile/features/auth/data/auth_api_client.dart';
+import 'package:halaqaty_mobile/features/chat/application/chat_discovery_controller.dart';
 import 'package:halaqaty_mobile/features/chat/application/chat_safety_controller.dart';
 import 'package:halaqaty_mobile/features/chat/application/direct_chat_controller.dart';
 import 'package:halaqaty_mobile/features/chat/application/group_chat_controller.dart';
@@ -15,6 +18,7 @@ import 'package:halaqaty_mobile/features/chat/data/chat_realtime_client.dart';
 import 'package:halaqaty_mobile/features/chat/presentation/chat_safety_widgets.dart';
 import 'package:halaqaty_mobile/features/chat/presentation/direct_chat_screen.dart';
 import 'package:halaqaty_mobile/features/chat/presentation/group_chat_screen.dart';
+import 'package:halaqaty_mobile/features/circles/application/circle_detail_controller.dart';
 
 import '../../helpers/stub_auth_notifier.dart';
 
@@ -161,6 +165,8 @@ class _Api extends ChatApiClient {
   }
 }
 
+class _NoDiscovery extends Fake implements ChatDiscoveryApi {}
+
 class _Realtime implements ChatRealtimeClient, ChatRealtimePresenceClient {
   @override
   Stream<ChatRealtimeEvent> circleChatEvents(String circleId,
@@ -231,7 +237,92 @@ Future<void> _pumpDirect(
   await tester.pumpAndSettle();
 }
 
+class _FirebaseAuth extends Fake implements firebase.FirebaseAuth {
+  @override
+  final firebase.User currentUser = _FirebaseUser();
+}
+
+class _FirebaseUser extends Fake implements firebase.User {
+  @override
+  String get uid => 'fb-me';
+
+  @override
+  Future<String?> getIdToken([bool forceRefresh = false]) async => 'token';
+}
+
 void main() {
+  for (final (name, chat) in [
+    ('group', const GroupChatScreen(circleId: _circleId)),
+    ('direct', const DirectChatScreen(peerId: _otherId)),
+  ]) {
+    testWidgets(
+        'a $name chat opened after an offline start loads once the user is known',
+        (tester) async {
+      final auth = StubAuthNotifier()..becomeAuthenticated('session');
+      final api = _Api([_message('m1', 'السلام عليكم')])
+        ..blocked = [
+          const ChatBlockedPerson(userId: 'blocked-1', displayName: 'Huda')
+        ];
+      FlutterSecureStorage.setMockInitialValues({});
+      await tester.pumpWidget(ProviderScope(
+        overrides: [
+          authControllerProvider.overrideWith((_) => auth),
+          firebaseAuthProvider.overrideWithValue(_FirebaseAuth()),
+          chatApiClientProvider.overrideWithValue(api),
+          chatRealtimeClientProvider.overrideWithValue(_Realtime()),
+          circleMembersProvider(_circleId).overrideWith((_) async => []),
+          chatDiscoveryControllerProvider.overrideWith(
+              (_, __) => ChatDiscoveryController(_NoDiscovery(), _credentials)),
+        ],
+        child: MaterialApp(home: chat),
+      ));
+      await tester.pumpAndSettle();
+      expect(find.text('السلام عليكم'), findsNothing);
+
+      auth.learnUser(_auth().state.user!);
+      await _settleReload(tester);
+
+      expect(find.text('السلام عليكم'), findsOneWidget);
+      final container = ProviderScope.containerOf(
+          tester.element(find.byType(chat.runtimeType)));
+      expect(
+          container.read(chatSafetyControllerProvider).isBlocked('blocked-1'),
+          isTrue);
+    });
+  }
+
+  testWidgets('an open list of blocked people loads once the user is known',
+      (tester) async {
+    final auth = StubAuthNotifier()..becomeAuthenticated('session');
+    final api = _Api([])
+      ..blocked = [
+        const ChatBlockedPerson(userId: 'blocked-1', displayName: 'Huda')
+      ];
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        authControllerProvider.overrideWith((_) => auth),
+        firebaseAuthProvider.overrideWithValue(_FirebaseAuth()),
+        chatApiClientProvider.overrideWithValue(api),
+      ],
+      child: MaterialApp(
+        home: Builder(
+          builder: (context) => TextButton(
+            onPressed: () => showChatBlockedList(context),
+            child: const Text('open'),
+          ),
+        ),
+      ),
+    ));
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    expect(find.text('Huda'), findsNothing);
+
+    auth.learnUser(_auth().state.user!);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Huda'), findsOneWidget);
+  });
+
   setUp(() {
     // The composer's voice recorder talks to its plugin; tests have none.
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger

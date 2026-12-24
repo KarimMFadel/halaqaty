@@ -4,10 +4,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:halaqaty_mobile/core/design/halaqaty_components.dart';
+import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
+import 'package:halaqaty_mobile/features/auth/data/auth_api_client.dart';
 import 'package:halaqaty_mobile/features/circles/application/circle_detail_controller.dart';
 import 'package:halaqaty_mobile/features/circles/data/circle_api_client.dart';
 import 'package:halaqaty_mobile/features/circles/presentation/circle_members_screen.dart';
 import 'package:halaqaty_mobile/core/theme/halaqaty_theme.dart';
+
+import '../../helpers/stub_auth_notifier.dart';
 
 void main() {
   Widget createWidgetUnderTest({
@@ -15,7 +19,10 @@ void main() {
     TextDirection textDirection = TextDirection.rtl,
   }) {
     return ProviderScope(
-      overrides: overrides,
+      overrides: [
+        authControllerProvider.overrideWith((_) => StubAuthNotifier()),
+        ...overrides,
+      ],
       child: MaterialApp(
         theme: halaqatyLightTheme(),
         home: Directionality(
@@ -25,6 +32,38 @@ void main() {
       ),
     );
   }
+
+  testWidgets(
+      'a page opened after an offline start knows the reader once the user loads',
+      (tester) async {
+    final auth = StubAuthNotifier()..becomeAuthenticated('session-1');
+    await tester.pumpWidget(createWidgetUnderTest(overrides: [
+      authControllerProvider.overrideWith((_) => auth),
+      circleMembersProvider('circle-1').overrideWith((_) async => [
+            for (final id in ['me', 'u2'])
+              CircleMember(
+                userId: id,
+                displayName: id,
+                role: CircleRole.teacher,
+                joinedAt: DateTime(2023),
+              ),
+          ]),
+      circleDetailProvider('circle-1')
+          .overrideWith((_) async => _mockCircle(isArchived: false)),
+    ]));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('personSafetyMenu-u2')), findsNothing);
+
+    auth.learnUser(BackendUser(
+        id: 'me',
+        firebaseUid: 'fb-me',
+        preferredLanguage: 'ar',
+        createdAt: DateTime(2023)));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('personSafetyMenu-u2')), findsOneWidget);
+    expect(find.byKey(const Key('personSafetyMenu-me')), findsNothing);
+  });
 
   testWidgets('displays loading state initially', (tester) async {
     final completer = Completer<List<CircleMember>>();

@@ -332,7 +332,8 @@ final viewerTimeZoneProvider = Provider<String>((ref) {
 
 final calendarControllerProvider =
     StateNotifierProvider.autoDispose<CalendarController, CalendarState>((ref) {
-  ref.watch(authControllerProvider);
+  // Not the whole state: a user that loads late would drop the loaded month.
+  ref.watch(authControllerProvider.select((auth) => auth.sessionId));
   final controller = CalendarController(
     ref.watch(calendarApiClientProvider),
     () async {

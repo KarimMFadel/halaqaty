@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:halaqaty_mobile/app/app_locale_controller.dart';
+import 'package:halaqaty_mobile/app/missing_user_loader.dart';
 import 'package:halaqaty_mobile/app/router.dart';
 import 'package:halaqaty_mobile/core/theme/halaqaty_theme.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
@@ -68,6 +69,7 @@ class _MyAppState extends ConsumerState<MyApp> {
     // lifetime; F-008 T026 routing + presentation consume its state below.
     ref.read(notificationFcmControllerProvider.notifier);
     ref.read(phoneTimeZoneSaverProvider);
+    ref.read(missingUserLoaderProvider);
   }
 
   Future<void> _openPendingNotification() async {

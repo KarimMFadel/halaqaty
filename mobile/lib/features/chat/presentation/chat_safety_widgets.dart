@@ -346,6 +346,9 @@ class _ChatBlockedListState extends ConsumerState<_ChatBlockedList> {
   Widget build(BuildContext context) {
     final rtl = Directionality.of(context) == TextDirection.rtl;
     final labels = ChatSafetyLabels(rtl);
+    // New when the account becomes known: it has loaded nothing yet.
+    ref.listen(chatSafetyControllerProvider.notifier,
+        (_, controller) => unawaited(controller.load()));
     final safety = ref.watch(chatSafetyControllerProvider);
     final blocked = safety.blocked;
     return SafeArea(

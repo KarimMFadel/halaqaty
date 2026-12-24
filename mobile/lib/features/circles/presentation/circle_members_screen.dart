@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:halaqaty_mobile/core/deleted_user.dart';
 import 'package:halaqaty_mobile/core/design/halaqaty_components.dart';
 import 'package:halaqaty_mobile/core/theme/halaqaty_theme.dart';
+import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 import 'package:halaqaty_mobile/features/circles/application/circle_detail_controller.dart';
 import 'package:halaqaty_mobile/features/circles/data/circle_api_client.dart';
 import 'package:halaqaty_mobile/features/chat/presentation/chat_safety_widgets.dart';
@@ -56,6 +57,9 @@ class CircleMembersScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // Unknown when the page opened after an offline start, and known later.
+    final currentUserId = this.currentUserId ??
+        ref.watch(authControllerProvider.select((auth) => auth.user?.id));
     final membersAsync = ref.watch(circleMembersProvider(circleId));
     final circleAsync = ref.watch(circleDetailProvider(circleId));
     final isArchived = circleAsync.valueOrNull?.isArchived ?? false;

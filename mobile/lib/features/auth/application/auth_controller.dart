@@ -22,6 +22,14 @@ const authLogoutCleanupError = 'Could not sign out safely. Please try again.';
 const authFcmCleanupError =
     'Unable to safely clear the previous device notification token. Please try again.';
 
+/// Firebase's answers for a sign-in that is no longer valid.
+const _endedFirebaseSignIn = {
+  'user-disabled',
+  'user-not-found',
+  'user-token-expired',
+  'invalid-user-token',
+};
+
 enum AuthStatus { unknown, authenticated, unauthenticated }
 
 /// Why a restore, or a deletion of a closed account, did not finish.
@@ -198,6 +206,7 @@ class AuthController extends StateNotifier<AuthState> {
   Future<void> _authTail = Future.value();
   bool _fcmCleanupPending = false;
   bool _restorationUncertain = false;
+  bool _isLoadingMissingUser = false;
 
   Future<void> _serializeAuth(Future<void> Function() action) {
     final operation = _authTail.then((_) => action());
@@ -224,23 +233,14 @@ class AuthController extends StateNotifier<AuthState> {
       BackendUser? user;
       var unauthorized = false;
       try {
-        final token = await firebaseUser.getIdToken();
-        if (token != null && token.isNotEmpty) {
-          user = await _apiClient.getMe(
-            firebaseIdToken: token,
-            sessionId: storedSessionId,
-          );
-        }
+        user = await _readUser(storedSessionId);
       } on DioException catch (error) {
         unauthorized = error.response?.statusCode == 401;
       } on FirebaseAuthException catch (error) {
         // An expired token cannot be renewed offline; the session stays.
         if (error.code != 'network-request-failed') rethrow;
       }
-      if (user != null) {
-        _cleanupUserId = user.id;
-        await _secureStorage.write(key: _sessionOwnerKey, value: user.id);
-      }
+      if (user != null) await _storeOwner(user);
       state = state.copyWith(
         status: AuthStatus.authenticated,
         sessionId: storedSessionId,
@@ -258,6 +258,61 @@ class AuthController extends StateNotifier<AuthState> {
     }
     state = state.copyWith(status: AuthStatus.unauthenticated);
   }
+
+  /// Null when Firebase has no token to ask with.
+  Future<BackendUser?> _readUser(String sessionId) async {
+    final token = await _requireFirebaseIDToken();
+    if (token == null || token.isEmpty) return null;
+    return _apiClient.getMe(firebaseIdToken: token, sessionId: sessionId);
+  }
+
+  Future<void> _storeOwner(BackendUser user) async {
+    _cleanupUserId = user.id;
+    await _secureStorage.write(key: _sessionOwnerKey, value: user.id);
+  }
+
+  /// Reads the account when the start could not, and then continues as that
+  /// start would have. A sign-in that has ended signs out; after any other
+  /// failure the person stays signed in, without an error, until a later call.
+  ///
+  /// The answer is dropped when [canApply] says that this is a bad moment.
+  Future<void> loadMissingUser({required bool Function() canApply}) async {
+    final sessionId = state.sessionId;
+    if (_isLoadingMissingUser || sessionId == null || !_lacksUser(sessionId)) {
+      return;
+    }
+    _isLoadingMissingUser = true;
+    try {
+      // Read outside the queue, so that signing out never waits for it.
+      final user = await _readUser(sessionId);
+      if (user == null) return;
+      await _serializeAuth(() async {
+        if (!_lacksUser(sessionId) || !canApply()) return;
+        await _storeOwner(user);
+        if (!mounted) return;
+        state = state.copyWith(user: user);
+        await registerCurrentFcmToken();
+      });
+    } catch (error) {
+      if (_isSignInEnded(error) && _lacksUser(sessionId)) await logout();
+    } finally {
+      _isLoadingMissingUser = false;
+    }
+  }
+
+  /// Whether [sessionId] is still the open session, and its user is unknown.
+  bool _lacksUser(String sessionId) =>
+      mounted &&
+      state.isAuthenticated &&
+      state.sessionId == sessionId &&
+      state.user == null;
+
+  bool _isSignInEnded(Object error) => switch (error) {
+        DioException(:final response) => response?.statusCode == 401,
+        FirebaseAuthException(:final code) =>
+          _endedFirebaseSignIn.contains(code),
+        _ => false,
+      };
 
   Future<void> _initialize() async {
     try {

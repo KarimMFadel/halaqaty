@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:halaqaty_mobile/features/sessions/application/student_turn.dart';
 import 'package:halaqaty_mobile/features/sessions/data/queue_api_client.dart';
-import 'package:halaqaty_mobile/features/sessions/presentation/room/student_turn.dart';
 
 void main() {
   const me = 'student-me';
@@ -37,15 +37,41 @@ void main() {
     expect(turn.canAskToSkip, isTrue);
   });
 
-  test('another chosen student still counts as before mine', () {
+  for (final (name, chosen, mine) in [
+    ('before mine', 1, 2),
+    ('after mine', 2, 1),
+  ]) {
+    test('a chosen student $name is not counted, so mine is next', () {
+      final turn = studentTurn(
+          _queue([
+            _entry('b', chosen, 'waiting'),
+            _entry('mine', mine, 'waiting', studentId: me),
+          ], selected: 'b'),
+          me);
+      expect(turn.kind, StudentTurnKind.waiting);
+      expect(turn.before, 0);
+      expect(turn.isNext, isTrue);
+    });
+  }
+
+  test('only the first waiting student is next', () {
     final turn = studentTurn(
         _queue([
           _entry('b', 1, 'waiting'),
           _entry('mine', 2, 'waiting', studentId: me),
-        ], selected: 'b'),
+        ]),
         me);
-    expect(turn.kind, StudentTurnKind.waiting);
     expect(turn.before, 1);
+    expect(turn.isNext, isFalse);
+  });
+
+  test('nobody is next in a round that has not started', () {
+    final turn = studentTurn(
+        _queue([_entry('mine', 1, 'waiting', studentId: me)],
+            lifecycle: 'prepared'),
+        me);
+    expect(turn.before, 0);
+    expect(turn.isNext, isFalse);
   });
 
   for (final (status, kind) in [

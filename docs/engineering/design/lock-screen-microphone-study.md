@@ -42,6 +42,8 @@ Read on 2026-12-24 in the apps' own public code, not tried on a phone.
 - **Touch to return is what all five do.** Four of the five have no microphone button outside the app.
 - **Karim's shortcut** (unlock, then act) is not used for a microphone in any of them. The closest is Signal's "answer" button, which opens the call screen and answers there.
 - **Zoom, Google Meet, Teams, WhatsApp and Discord:** not known. Their code is closed, and no official page describing these buttons was found.
+- **Ordinary phone calls are a different case.** The phone manages them itself, so a person can answer from the lock screen or a headset. Nothing here changes that. A session is not a call that rings:
+  the person is already in it, so opening the microphone waits for the unlock.
 - *Proposal:* no "Leave" button. A touch by mistake would take the person out of the session.
 
 ## 4. What the notification says (*proposal*)
@@ -66,6 +68,8 @@ It never shows the circle, a name, a surah or a grade. It makes no sound.
 - Teachers and supervisors see no turn states.
 - When the session ends, or the person leaves, is removed, or loses the sound for good, it disappears at once, as today.
 - "Next" means the first student still waiting after the chosen one, as the server counts it. The student's card in the room counts differently today, so one student can get the push "you are next" while the card says one student is before them. The card should follow the same rule.
+
+**Language.** The notification follows the language the person chose in the app, Arabic by default. It has nothing to do with how they wrote their name, and no name appears.
 
 **Sound for the turn.** The app already sends a separate push for "you are next" and for "your turn", the second only when recitation starts.
 Being chosen has no push, and quiet hours (10pm to 7am by default) stop both. The person still hears the teacher call them, so no new sound is proposed.
@@ -152,8 +156,11 @@ On the Galaxy J7 (Android 9) the likely reason is Samsung's "icons only" style. 
 10. Changing the text while locked never closes an open microphone.
 11. A channel the person blocked stays blocked, and the microphone stays open as Karim decided.
 
-**Known limits, not part of this work:** the server's push text is English by a recorded decision (decision register, 2026-10-25), so on a locked phone the "your turn" push may be
-in English beside this Arabic notification. Being chosen has no push. A touch on a turn push when the person is not in the session does not open that session.
+**Separate work, F-008: pushes in the person's language.** Pushes that arrive while the app is closed or the phone is locked are in English for everybody. Nothing forces this. The decision of 2026-10-25 expected the app to show the Arabic text,
+and it does so only inside the app's notification list. Karim said on 2026-12-24 that Arabic is fine. The server already stores each person's app language (`preferred_language`, Arabic by default), so it can choose the text.
+This covers every push type, not only "your turn", and changes a recorded decision.
+
+**Known limits, not part of this work:** being chosen has no push. A touch on a turn push when the person is not in the session does not open that session.
 
 ## 8. Open checks (need a phone; none was run)
 

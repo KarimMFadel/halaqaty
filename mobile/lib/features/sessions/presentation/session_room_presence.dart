@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:halaqaty_mobile/core/audio/live_room_service.dart';
 import 'package:halaqaty_mobile/core/audio/voice_gate.dart';
@@ -9,6 +10,7 @@ import 'package:halaqaty_mobile/features/sessions/presentation/floating_menu_fie
 import 'package:halaqaty_mobile/features/sessions/presentation/room/leave_questions.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/room/press_result.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/room/room_views.dart';
+import 'package:halaqaty_mobile/features/sessions/presentation/room_dialog.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/session_ui_labels.dart';
 
 /// The room screens that are open, including covered ones.
@@ -112,25 +114,43 @@ class _SessionRoomPresenceState extends ConsumerState<SessionRoomPresence> {
   Future<void> _applyPress(LiveRoomCommand command) async {
     if (!await returnToRoom() || !mounted) return;
     if (command == LiveRoomCommand.show) return;
-    final opens = command == LiveRoomCommand.open;
-    // The room's own notices and controls say how opening went, unless a
-    // dialog covers them. Nothing else there says that closing worked.
-    final isCovered = ModalRoute.of(context)?.isCurrent == false;
-    if (isCovered || !opens) _showPressResult(opens: opens);
-    await (opens
-        ? widget.controller.openMicrophone(fromNotification: true)
-        : widget.controller.closeMicrophone());
+    // The room and its own dialogs say what came of it. Any other dialog
+    // hides that.
+    final top = _topRoute(Navigator.of(context));
+    if (top != ModalRoute.of(context) &&
+        top?.settings.name != RoomDialog.routeName) {
+      _showPressResult();
+    }
+    SessionRoomState room() =>
+        ref.read(sessionRoomControllerProvider(widget.sessionId));
+    final before = room().microphoneNotice;
+    if (command == LiveRoomCommand.close) {
+      await widget.controller.closeMicrophone(fromNotification: true);
+      return;
+    }
+    await widget.controller.openMicrophone(fromNotification: true);
+    if (!mounted) return;
+    final notice = room().microphoneNotice;
+    if (room().isMicrophoneOn) {
+      _announce(SessionUiLabels.everyoneHears);
+    } else if (notice != null && notice == before) {
+      // The same words on screen again say nothing to a screen reader.
+      _announce((rtl) => SessionUiLabels.microphoneNotice(notice, rtl));
+    }
   }
 
-  void _showPressResult({required bool opens}) {
+  void _announce(String Function(bool rtl) words) {
+    final direction = Directionality.of(context);
+    unawaited(SemanticsService.sendAnnouncement(
+        View.of(context), words(direction == TextDirection.rtl), direction));
+  }
+
+  void _showPressResult() {
     _hidePressResult();
     final key = UniqueKey();
     final entry = OverlayEntry(
         builder: (_) => PressResult(
-            key: key,
-            sessionId: widget.sessionId,
-            opens: opens,
-            onDone: _hidePressResult));
+            key: key, sessionId: widget.sessionId, onDone: _hidePressResult));
     _pressResult = entry;
     Overlay.of(context, rootOverlay: true).insert(entry);
   }
@@ -146,6 +166,15 @@ class _SessionRoomPresenceState extends ConsumerState<SessionRoomPresence> {
   /// but not under a dialog, where the microphone button is still visible.
   bool get _isUnderPage => mounted && !TickerMode.valuesOf(context).enabled;
 
+  static Route<dynamic>? _topRoute(NavigatorState navigator) {
+    Route<dynamic>? top;
+    navigator.popUntil((route) {
+      top = route;
+      return true;
+    });
+    return top;
+  }
+
   /// Closes a full page that covers the room, through its own Back handling.
   /// A dialog over the room stays, with what was typed in it. Returns whether
   /// the room is on screen.
@@ -153,11 +182,7 @@ class _SessionRoomPresenceState extends ConsumerState<SessionRoomPresence> {
     final navigator = Navigator.of(context);
     final room = ModalRoute.of(context);
     while (_isUnderPage) {
-      Route<dynamic>? top;
-      navigator.popUntil((route) {
-        top = route;
-        return true;
-      });
+      final top = _topRoute(navigator);
       if (top == room) return false;
       await navigator.maybePop();
       if (top?.isActive ?? false) return false;

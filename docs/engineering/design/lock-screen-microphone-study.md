@@ -1,9 +1,9 @@
 # Lock-screen session notification study
 
 **Status:** Approved by Karim on 2026-12-24: the behaviour, the texts and the rules of sections 4 and 5. Built as an amendment to F-020 (`specs/020-live-circle-room/`), which now decides.
-**Date:** 2026-12-24. Describes the app at `9d1c39b`. No phone or emulator was used; section 8 lists what a phone must still show.
+**Date:** 2026-12-24. Describes the app at `9d1c39b`. "Today" below means before the build. No phone or emulator was used; section 8 lists what a phone must still show.
 **Short reading:** sections 1, 2, 4 and 5, and the sample. The rest is for the build.
-**Sample:** [lock-screen-microphone-sample.html](lock-screen-microphone-sample.html) (draft pictures, Arabic, light and dark)
+**Sample:** [lock-screen-microphone-sample.html](lock-screen-microphone-sample.html) (the approved texts in drawn pictures, Arabic, light and dark)
 
 ## 1. What Karim decided
 

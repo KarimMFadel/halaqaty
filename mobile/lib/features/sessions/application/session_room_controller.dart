@@ -39,6 +39,9 @@ enum MicrophoneNotice {
   /// Opening after a press on the notification (FR-017a).
   opening,
 
+  /// Closed by a press on the notification; it goes away by itself.
+  closed,
+
   /// Not opened, because the connection was lost (FR-019).
   refusedOffline,
 
@@ -547,6 +550,8 @@ class SessionRoomController extends StateNotifier<SessionRoomState> {
           isLocked: connection.session.isLocked,
           isModerator: isModerator,
           recovery: SessionRoomRecovery.none,
+          clearMicrophoneNotice:
+              state.microphoneNotice == MicrophoneNotice.refusedOffline,
           clearActionError: true);
       _queue?.setManager(isModerator);
       await _queue?.connect(liveSessionId, listenRealtime: false);
@@ -576,7 +581,8 @@ class SessionRoomController extends StateNotifier<SessionRoomState> {
               ? SessionRoomRecovery.terminal
               : SessionRoomRecovery.retryable);
       // Audio from before a refused Retry must not outlive the access to it.
-      if (terminal) await _stopMedia();
+      // Nor may the notification outlive the audio.
+      if (terminal || !state.isAudioLive) await _stopMedia();
     }
   }
 
@@ -585,12 +591,9 @@ class SessionRoomController extends StateNotifier<SessionRoomState> {
   /// where the room also says that it is opening.
   Future<void> openMicrophone({bool fromNotification = false}) async {
     if (state.isMicrophoneOn || state.isMicrophonePending) return;
-    // FR-019: opening needs the room connected; closing never does.
-    final isConnected =
-        state.isAudioLive && state.status == SessionRoomStatus.connected;
-    if (!isConnected || state.isVoiceBusy) {
+    if (!_canUseMicrophone || state.isVoiceBusy) {
       state = state.copyWith(
-          microphoneNotice: isConnected
+          microphoneNotice: _canUseMicrophone
               ? MicrophoneNotice.refusedVoiceMessage
               : MicrophoneNotice.refusedOffline);
       return;
@@ -610,6 +613,11 @@ class SessionRoomController extends StateNotifier<SessionRoomState> {
         case MicrophoneAccess.granted:
           final isTaken = await _interruptions?.isTaken() ?? false;
           if (isAbandoned()) return;
+          // The connection can drop while the system prompt is open.
+          if (!_canUseMicrophone) {
+            notice = MicrophoneNotice.refusedOffline;
+            break;
+          }
           if (isTaken) {
             notice = MicrophoneNotice.refusedAudioInUse;
             break;
@@ -639,11 +647,17 @@ class SessionRoomController extends StateNotifier<SessionRoomState> {
         microphoneNotice: notice);
     if (state.isMicrophoneOn) {
       dismissSpeakRequest();
-      // Opening may have moved the audio to the media library; ask for it
-      // again so a call that follows is still noticed.
-      unawaited(_interruptions?.reclaim());
+      // Opening may have moved the audio to the media library, so this also
+      // asks for it again. A call that came meanwhile closes the microphone.
+      if (await _interruptions?.isTaken() ?? false) {
+        if (!isAbandoned()) await _closeForInterruption();
+      }
     }
   }
+
+  /// FR-019: opening needs the room connected; closing never does.
+  bool get _canUseMicrophone =>
+      state.isAudioLive && state.status == SessionRoomStatus.connected;
 
   /// Whether this person is in the session, or entering it.
   bool get isInLiveSession =>
@@ -733,8 +747,9 @@ class SessionRoomController extends StateNotifier<SessionRoomState> {
   }
 
   /// Closes the microphone, or cancels one that is still opening. If it cannot
-  /// be closed, audio is disconnected instead of staying open.
-  Future<void> closeMicrophone() async {
+  /// be closed, audio is disconnected instead of staying open. After a press
+  /// on the notification ([fromNotification]) the room says that it closed.
+  Future<void> closeMicrophone({bool fromNotification = false}) async {
     if (!isMicrophoneActive) return;
     final attempt = ++_microphoneAttempt;
     state =
@@ -753,7 +768,21 @@ class SessionRoomController extends StateNotifier<SessionRoomState> {
     if (!mounted || attempt != _microphoneAttempt) return;
     state = state.copyWith(
         isMicrophonePending: false,
-        isMicrophoneOn: _mediaSession.microphoneEnabled.value);
+        isMicrophoneOn: _mediaSession.microphoneEnabled.value,
+        microphoneNotice: fromNotification ? MicrophoneNotice.closed : null);
+    if (fromNotification) {
+      _closedNoticeTimer?.cancel();
+      _closedNoticeTimer = Timer(closedNoticeShownFor, _hideClosedNotice);
+    }
+  }
+
+  /// Long enough to read with large text or to hear from a screen reader.
+  static const closedNoticeShownFor = Duration(seconds: 8);
+  Timer? _closedNoticeTimer;
+
+  void _hideClosedNotice() {
+    if (state.microphoneNotice != MicrophoneNotice.closed) return;
+    state = state.copyWith(clearMicrophoneNotice: true);
   }
 
   /// Closes the microphone for a voice message and says why. Returns whether
@@ -947,6 +976,10 @@ class SessionRoomController extends StateNotifier<SessionRoomState> {
         _now().difference(openedAt) >= realtimeSteadyAfter) {
       _realtimeFailures = 0;
     }
+    _retryRealtime();
+  }
+
+  void _retryRealtime() {
     final liveSessionId = _liveSessionId;
     if (liveSessionId == null ||
         _realtimeFailures >= realtimeRetryDelays.length) {
@@ -1002,9 +1035,7 @@ class SessionRoomController extends StateNotifier<SessionRoomState> {
         await _stopMedia();
         return;
       }
-      // Counted as a drop of a connected room, so the next delay follows.
-      state = state.copyWith(status: SessionRoomStatus.connected);
-      _handleRealtimeDisconnect();
+      _retryRealtime();
     }
   }
 
@@ -1368,6 +1399,7 @@ class SessionRoomController extends StateNotifier<SessionRoomState> {
         .removeListener(_scheduleParticipantRefresh);
     _participantRefresh?.cancel();
     unawaited(_realtime.dispose());
+    _closedNoticeTimer?.cancel();
     unawaited(_noticePresses.close());
     unawaited(_disconnectMedia(wasMicrophoneActive));
     super.dispose();

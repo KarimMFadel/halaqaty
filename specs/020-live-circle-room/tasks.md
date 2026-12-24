@@ -139,7 +139,7 @@ FR-017a and FR-008 as amended on 2026-12-24; plan, "Design: the lock-screen noti
 | FR-017 | T033, T036, T040–T042, T061 |
 | FR-017a | T058–T067 |
 | FR-018 | T011; existing F-005 tests stay |
-| FR-019 | T043 |
+| FR-019 | T043, T061 |
 | FR-020 | T022, T023 |
 | FR-021, FR-022 | T013, T014, T034, T045, T046, T051 to T054 |
 | SC-001 to SC-006 | T001, T025, T017, T041, T045, T047 |

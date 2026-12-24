@@ -106,12 +106,15 @@ No server change.
    dropped when the app is hidden first. Then it goes to the room of that session.
 4. **The room.** `SessionRoomPresence` first shows the session page, then closes or opens the
    microphone through the room's own controller. Opening gives a reason when it is refused.
-   The result shows in the room's notices, or on a card above a dialog that covers them.
+   The result shows in the room's notices, in the room's own dialogs, which have the microphone
+   button, or on a card above any other dialog, and a screen reader says it once.
 5. **Pages that can cover a live room:** none today, only dialogs, sheets and small menus.
    Attendance opens only after the session ended. A page that covers it later is closed through
    its own Back handling; if it stays, the press is dropped.
 6. **A call holds the audio.** Before opening, the app asks Android: a ringing or answered call,
    an audio loss not given back yet, or a refused request for the audio means no.
+   After a lasting loss, such as a music app, Android never tells when it is over, so the press
+   asks for the audio, and Android then stops the other app.
 7. **Channel.** A new one at normal importance without sound or vibration, because Android 14
    hides quiet ones on the lock screen. The old one is deleted, unless the person changed it.
 
@@ -122,9 +125,9 @@ No server change.
 | Asked to speak | The teacher is asking you to speak, or The supervisor | Your microphone is off. Turn it on to speak. |
 | Reciting | It is your turn now | Your microphone is off. Turn it on to recite. |
 | Chosen | Get ready, it is your turn | Your microphone is off. Turn it on when you are ready. |
-| Next | You are next | Get ready, your turn is close. |
+| Next | You are next | Get ready, your turn is coming up. |
 | Muted | Your microphone was muted | You can turn it on again. |
-| Audio taken | Your microphone was turned off | A call or another app took the sound. |
+| Audio taken | Your microphone was turned off | A call or another app used the audio. |
 | Listening | You are in the session | Your microphone is off. You can still listen. |
 
 Open: "Your microphone is on.", and for listening the title "Your microphone is on" with
@@ -133,10 +136,11 @@ message." Buttons: "Turn on microphone", "Turn off microphone".
 
 After a press: "Turning on your microphone…"; "Your microphone did not turn on because the
 connection was lost. Turn it on when you are connected again."; "Your microphone did not turn on
-during the voice message. You can turn it on after."; "Your microphone did not turn on because a
-call or another app is using the sound. Turn it on after that."
+during the voice message. You can turn it on when it ends."; "Your microphone did not turn on because a
+call or another app is using the audio. Try again when it ends."
 
-**Tests.** Plain JUnit covers the codes, the waiting press and the choice of channel; the rest of
+**Tests.** Plain JUnit covers the codes, the waiting press, the choice of channel and whether the
+audio is taken; the rest of
 the Android side needs a phone or the emulator (`quickstart.md`). Dart covers the rest.
 
 ## Design: server

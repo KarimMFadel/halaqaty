@@ -14,6 +14,7 @@ void main() {
     late FakeMicrophoneMedia media;
     late FakeMicrophonePermission permission;
     late FakeRoomRealtime realtime;
+    late FakeRoomApi api;
     late FakeLiveRoomService service;
     late SessionRoomController room;
     late bool isDisposed;
@@ -23,11 +24,12 @@ void main() {
       media = FakeMicrophoneMedia();
       permission = FakeMicrophonePermission();
       realtime = FakeRoomRealtime();
+      api = FakeRoomApi();
       service = FakeLiveRoomService();
       isDisposed = false;
       isHidden = false;
       room = fakeRoomController(
-          api: FakeRoomApi(),
+          api: api,
           media: media,
           permission: permission,
           realtime: realtime,
@@ -158,6 +160,46 @@ void main() {
       expect(room.state.microphoneNotice, isNull);
       expect(service.shown?.button, LiveRoomCommand.open);
       expect(media.microphoneCommands, isEmpty);
+    });
+
+    test('audio that cannot be connected again removes it', () async {
+      media.connectError = StateError('no audio');
+      await room.join(roomSessionId);
+      expect(room.state.status, SessionRoomStatus.error);
+      expect(service.shown, isNull);
+    });
+
+    test('each failed reconnect says nothing new', () async {
+      api.participantsError = StateError('offline');
+      await realtime.drop();
+      service.updates.clear();
+      await Future<void>.delayed(const Duration(milliseconds: 1200));
+      expect(service.updates, isEmpty);
+      expect(service.shown?.standing, LiveRoomStanding.reconnecting);
+    });
+
+    test('a connection lost during the permission prompt refuses the press',
+        () async {
+      permission.promptGate = Completer<void>();
+      final opening = room.openMicrophone(fromNotification: true);
+      await pumpEventQueue();
+      await realtime.drop();
+      permission.promptGate!.complete();
+      await opening;
+      expect(media.microphoneCommands, isEmpty);
+      expect(room.state.microphoneNotice, MicrophoneNotice.refusedOffline);
+    });
+
+    test('a refusal does not outlive a manual reconnect', () async {
+      media.connectGate = Completer<void>();
+      final joining = room.join(roomSessionId);
+      await pumpEventQueue();
+      await room.openMicrophone(fromNotification: true);
+      expect(room.state.microphoneNotice, MicrophoneNotice.refusedOffline);
+      media.connectGate!.complete();
+      await joining;
+      expect(room.state.status, SessionRoomStatus.connected);
+      expect(room.state.microphoneNotice, isNull);
     });
 
     test('a manager muting this person is shown', () async {

@@ -1,6 +1,7 @@
 package com.halaqaty.mobile
 
 import android.app.NotificationManager
+import android.media.AudioManager
 import android.service.notification.NotificationListenerService.Ranking
 import java.util.UUID
 
@@ -70,3 +71,15 @@ fun isOldChannelChanged(importance: Int, importanceSetByUser: Boolean, lockScree
     importance != NotificationManager.IMPORTANCE_LOW ||
         importanceSetByUser ||
         lockScreen != Ranking.VISIBILITY_NO_OVERRIDE
+
+/**
+ * Whether a call or another app holds the audio (F-020 FR-017). The
+ * in-communication [mode] says nothing: the media library sets it for our own
+ * session. [claim] asks for the audio, and is not called when the answer is
+ * already known.
+ */
+fun isAudioTaken(mode: Int, isBorrowed: Boolean, claim: () -> Boolean): Boolean =
+    mode == AudioManager.MODE_RINGTONE ||
+        mode == AudioManager.MODE_IN_CALL ||
+        isBorrowed ||
+        !claim()

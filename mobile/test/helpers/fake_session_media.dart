@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:halaqaty_mobile/core/audio/audio_interruptions.dart';
 import 'package:halaqaty_mobile/core/audio/live_room_service.dart';
 import 'package:halaqaty_mobile/features/sessions/application/media_session.dart';
 import 'package:halaqaty_mobile/features/sessions/application/microphone_permission.dart';
@@ -41,6 +42,9 @@ class FakeMicrophoneMedia implements MediaSession {
   /// Holds the next connect open when set.
   Completer<void>? connectGate;
 
+  /// Fails every connect when set.
+  Object? connectError;
+
   /// Holds disconnects open when set.
   Completer<void>? disconnectGate;
 
@@ -53,6 +57,7 @@ class FakeMicrophoneMedia implements MediaSession {
     credentials.add(connection.credential);
     microphoneEnabled.value = false;
     await connectGate?.future;
+    if (connectError case final error?) throw error;
     isConnected = true;
     connected.value = true;
   }
@@ -143,4 +148,25 @@ class FakeMicrophonePermission implements MicrophonePermission {
 
   @override
   Future<void> openSettings() async => settingsOpened++;
+}
+
+class FakeAudioInterruptions implements AudioInterruptions {
+  final _events = StreamController<void>.broadcast();
+  int reclaims = 0;
+
+  /// Whether a call or another app holds the audio.
+  bool isHeld = false;
+
+  bool get listening => _events.hasListener;
+
+  void take() => _events.add(null);
+
+  @override
+  Stream<void> get taken => _events.stream;
+
+  @override
+  Future<void> reclaim() async => reclaims++;
+
+  @override
+  Future<bool> isTaken() async => isHeld;
 }

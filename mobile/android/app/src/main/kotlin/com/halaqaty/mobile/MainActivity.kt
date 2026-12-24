@@ -206,17 +206,15 @@ class MainActivity : FlutterActivity() {
     }
 
     /**
-     * Whether a call or another app holds the audio now. Android refuses the
-     * audio to other apps during a phone call, and tells us when an app that
-     * borrowed it gives it back. The in-communication mode says nothing here:
-     * the media library sets it for our own session.
+     * Whether a call or another app holds the audio now. It asks for the
+     * audio, so a yes to us stops an app that took it for good. Known limit:
+     * Android also says yes during an internet call that we never saw take it.
      */
-    private fun isAudioTaken(): Boolean {
-        val mode = audioManager.mode
-        if (mode == AudioManager.MODE_RINGTONE || mode == AudioManager.MODE_IN_CALL) return true
-        if (interruptionSink == null) return false
-        return isAudioBorrowed || !claimAudioFocus()
-    }
+    private fun isAudioTaken(): Boolean = isAudioTaken(
+        audioManager.mode,
+        isAudioBorrowed,
+        claim = { interruptionSink == null || claimAudioFocus() },
+    )
 
     /** Asks for the audio. Returns whether the phone gave it. */
     private fun claimAudioFocus(): Boolean {

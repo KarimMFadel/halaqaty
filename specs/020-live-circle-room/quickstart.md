@@ -7,7 +7,8 @@ environment inventory before starting a container or an emulator.
 
 | Check | Command | Folder |
 |---|---|---|
-| Room widgets and controllers | `flutter test test/widget/sessions test/features/sessions` | `mobile/` |
+| Room widgets and controllers | `flutter test test/widget/sessions test/features/sessions test/unit/sessions test/core/audio` | `mobile/` |
+| Android presses and channel | `./gradlew :app:testDebugUnitTest` | `mobile/android/` |
 | Chat unchanged | `flutter test test/widget/chat` | `mobile/` |
 | Analyze and format | `flutter analyze`, then `dart format --set-exit-if-changed .` | `mobile/` |
 | Queue unit tests | `go test -short ./internal/queue/...` | `backend/` |
@@ -35,9 +36,13 @@ newer; iPhone after the first Android release. Record what was not tested.
 **The lock-screen notification** (Android 9, and 14 or later, with a screen lock):
 
 1. It shows on the lock screen and makes no sound. On Samsung also with the view style "Detailed".
-2. Open from it: unlock, session page, the microphone opens, a second phone hears it. Then close.
+2. Open from it: unlock, session page, the microphone opens, a second phone hears it. Lock, then close from it: the second phone hears until the unlock, and no longer after it.
 3. Cancel the unlock: nothing changes, then or after a normal unlock.
 4. Return from the recent apps list: nothing repeats. Swipe it away: it comes back.
 5. Locked for 10 minutes with the microphone open, change the turn from another phone: the text changes and the microphone stays open.
 6. With the phone's settings page open over the app: a press returns to the same session, once.
-7. The "your turn" push beside it. TalkBack reads title, text and button. Large text, and Arabic on an English phone.
+7. The "your turn" push beside it. TalkBack reads title, text and button. Large text, and Arabic on an English phone. TalkBack also says the result in the room after the unlock, once.
+8. Press open during a real call: it does not open, and the room says why. The same while another app plays sound: that app stops, or the room says why.
+9. Turn the notification's channel off in the phone's settings, update the app over an older one: it stays off.
+10. Without the microphone permission, press open: the phone asks on the session page, and agreeing opens it.
+11. Leave, join a second session without closing the app: a press acts on the second one.

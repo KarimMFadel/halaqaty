@@ -109,6 +109,21 @@ class LiveRoomPressTest {
         assertTrue(isOldChannelChanged(LOW, importanceSetByUser = false, lockScreen = SECRET))
     }
 
+    @Test
+    fun `a call or a borrowed audio is taken, without asking for it`() {
+        val neverAsked = { error("asked for the audio") }
+
+        assertTrue(isAudioTaken(RINGING, isBorrowed = false, claim = neverAsked))
+        assertTrue(isAudioTaken(PHONE_CALL, isBorrowed = false, claim = neverAsked))
+        assertTrue(isAudioTaken(OUR_SESSION, isBorrowed = true, claim = neverAsked))
+    }
+
+    @Test
+    fun `otherwise the audio is taken only when the phone refuses it`() {
+        assertFalse(isAudioTaken(OUR_SESSION, isBorrowed = false) { true })
+        assertTrue(isAudioTaken(OUR_SESSION, isBorrowed = false) { false })
+    }
+
     private companion object {
         val PRESS = LiveRoomPress(LiveRoomCommand.OPEN, "session-1")
 
@@ -117,5 +132,10 @@ class LiveRoomPressTest {
         const val LOW = 2
         const val NO_CHOICE = -1000
         const val SECRET = -1
+
+        // The modes of AudioManager. The media library sets the last one.
+        const val RINGING = 1
+        const val PHONE_CALL = 2
+        const val OUR_SESSION = 3
     }
 }

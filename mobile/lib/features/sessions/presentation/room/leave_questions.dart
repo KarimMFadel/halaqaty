@@ -248,6 +248,7 @@ Future<T?> _askWhileOpen<T>(
   }, fireImmediately: false);
   final choice = await showDialog<T>(
     context: context,
+    routeSettings: RoomDialog.routeSettings,
     barrierColor: barrierColor,
     builder: (context) {
       dialog = context;

@@ -63,6 +63,11 @@ class RoomDialog extends StatelessWidget {
     required this.actions,
   });
 
+  /// The name its route is shown with, so that the room knows that the
+  /// microphone button is still on screen.
+  static const routeName = 'roomDialog';
+  static const routeSettings = RouteSettings(name: routeName);
+
   final String sessionId;
   final String title;
 

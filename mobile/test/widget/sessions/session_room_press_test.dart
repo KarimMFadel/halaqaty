@@ -8,6 +8,7 @@ import 'package:halaqaty_mobile/core/audio/voice_gate.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 import 'package:halaqaty_mobile/features/sessions/application/microphone_permission.dart';
 import 'package:halaqaty_mobile/features/sessions/application/session_room_controller.dart';
+import 'package:halaqaty_mobile/features/sessions/presentation/room_dialog.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/session_room_presence.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/session_room_screen.dart';
 
@@ -25,6 +26,7 @@ void main() {
   late FakeLiveRoomService service;
   late FakeRoomRealtime realtime;
   late VoiceGate voice;
+  late FakeAudioInterruptions interruptions;
   late GlobalKey<NavigatorState> navigator;
 
   setUp(() {
@@ -33,6 +35,7 @@ void main() {
     service = FakeLiveRoomService();
     realtime = FakeRoomRealtime();
     voice = VoiceGate();
+    interruptions = FakeAudioInterruptions();
     navigator = GlobalKey<NavigatorState>();
   });
 
@@ -50,6 +53,7 @@ void main() {
                 media: media,
                 permission: permission,
                 realtime: realtime,
+                interruptions: interruptions,
                 service: service)),
       ],
       child: MaterialApp(
@@ -98,17 +102,62 @@ void main() {
     await press(tester, LiveRoomCommand.open);
     expect(media.microphoneCommands, [true]);
     expect(find.text('ميكروفونك مفتوح، والجميع يسمعك'), findsOneWidget);
-    expect(find.byKey(_result), findsNothing);
+    expect(tester.takeAnnouncements().map((a) => a.message),
+        ['ميكروفونك مفتوح، والجميع يسمعك']);
 
     await press(tester, LiveRoomCommand.close);
     expect(media.microphoneCommands, [true, false]);
-    expect(
-        find.descendant(
-            of: find.byKey(_result), matching: find.text('تم إغلاق ميكروفونك')),
-        findsOneWidget);
+    expect(find.text('تم إغلاق ميكروفونك'), findsOneWidget);
     await tester.pump(const Duration(seconds: 8));
     await tester.pump();
+    expect(find.text('تم إغلاق ميكروفونك'), findsNothing);
     expect(find.byKey(_result), findsNothing);
+  });
+
+  for (final (direction, reason) in [
+    (
+      TextDirection.rtl,
+      'لم يُفتح ميكروفونك لأن مكالمة أو تطبيقًا آخر يستخدم الصوت. '
+          'افتحه بعد ذلك.'
+    ),
+    (
+      TextDirection.ltr,
+      'Your microphone did not turn on because a call or another app is using '
+          'the audio. Try again when it ends.'
+    ),
+  ]) {
+    testWidgets(
+        'a call refuses it, and the same refusal twice is said again to '
+        'a screen reader (${direction.name})', (tester) async {
+      await enter(tester, direction: direction);
+      interruptions.isHeld = true;
+      await press(tester, LiveRoomCommand.open);
+      expect(find.text(reason), findsOneWidget);
+      expect(tester.takeAnnouncements(), isEmpty, reason: 'a live region');
+      await press(tester, LiveRoomCommand.open);
+      expect(tester.takeAnnouncements().map((a) => a.message), [reason]);
+      expect(media.microphoneCommands, isEmpty);
+    });
+  }
+
+  testWidgets("the room's own dialog says the result, without a card",
+      (tester) async {
+    await enter(tester);
+    unawaited(showDialog<void>(
+        context: navigator.currentContext!,
+        routeSettings: RoomDialog.routeSettings,
+        builder: (_) => const RoomDialog(
+            sessionId: roomSessionId, title: 'T', slivers: [], actions: [])));
+    await tester.pumpAndSettle();
+    await press(tester, LiveRoomCommand.open);
+    await press(tester, LiveRoomCommand.close);
+    expect(media.microphoneCommands, [true, false]);
+    expect(find.byKey(_result), findsNothing);
+    expect(
+        find.descendant(
+            of: find.byType(RoomDialog),
+            matching: find.text('تم إغلاق ميكروفونك')),
+        findsOneWidget);
   });
 
   testWidgets('a touch only shows the session page', (tester) async {
@@ -138,7 +187,7 @@ void main() {
     (
       TextDirection.ltr,
       'Your microphone did not turn on during the voice message. You can '
-          'turn it on after.'
+          'turn it on when it ends.'
     ),
   ]) {
     testWidgets('a refused press says why, then works (${direction.name})',
@@ -157,6 +206,23 @@ void main() {
       expect(media.microphoneCommands, [true]);
     });
   }
+
+  testWidgets('in English, closing and a lost connection are said too',
+      (tester) async {
+    await enter(tester, direction: TextDirection.ltr);
+    await press(tester, LiveRoomCommand.open);
+    await press(tester, LiveRoomCommand.close);
+    expect(find.text('Your microphone was turned off'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 8));
+
+    await realtime.drop(offline: true);
+    await outlastRealtimeRetries(tester);
+    await press(tester, LiveRoomCommand.open);
+    expect(
+        find.text('Your microphone did not turn on because the connection was '
+            'lost. Turn it on when you are connected again.'),
+        findsOneWidget);
+  });
 
   testWidgets('without a connection the reason shows in the room',
       (tester) async {
@@ -180,12 +246,13 @@ void main() {
     expect(find.text('half a note'), findsOneWidget);
     expect(media.microphoneCommands, [true]);
     expect(
-        find
-            .descendant(
-                of: find.byKey(_result),
-                matching: find.text('ميكروفونك مفتوح، والجميع يسمعك'))
-            .hitTestable(),
+        find.descendant(
+            of: find.byKey(_result),
+            matching: find.text('ميكروفونك مفتوح، والجميع يسمعك')),
         findsOneWidget);
+    await tester.pump(const Duration(seconds: 8));
+    await tester.pump();
+    expect(find.byKey(_result), findsNothing);
   });
 
   testWidgets('a refused permission is said above a dialog too',
@@ -201,6 +268,10 @@ void main() {
                 'لم يُسمح باستخدام الميكروفون. ما زال بإمكانك الاستماع.')),
         findsOneWidget);
     expect(tester.takeException(), isNull);
+
+    permission.access = MicrophoneAccess.granted;
+    await press(tester, LiveRoomCommand.open);
+    expect(media.microphoneCommands, [true]);
   });
 
   testWidgets('a page over the room closes, then the press acts',
@@ -240,9 +311,10 @@ void main() {
 
   testWidgets('leaving removes a result that is still shown', (tester) async {
     await enter(tester);
-    await press(tester, LiveRoomCommand.close);
+    await openDialog(tester);
+    await press(tester, LiveRoomCommand.open);
     expect(find.byKey(_result), findsOneWidget);
-    navigator.currentState!.pop();
+    navigator.currentState!.popUntil((route) => route.isFirst);
     await tester.pumpAndSettle();
     expect(find.byKey(_result), findsNothing);
   });

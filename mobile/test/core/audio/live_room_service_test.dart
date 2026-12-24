@@ -63,7 +63,7 @@ void main() {
         'أنت التالي',
         'استعد، دورك قريب.',
         'You are next',
-        'Get ready, your turn is close.'
+        'Get ready, your turn is coming up.'
       ),
       (
         LiveRoomStanding.muted,
@@ -77,7 +77,7 @@ void main() {
         'تم إغلاق ميكروفونك',
         'مكالمة أو تطبيق آخر استخدم الصوت.',
         'Your microphone was turned off',
-        'A call or another app took the sound.'
+        'A call or another app used the audio.'
       ),
       (
         LiveRoomStanding.listening,

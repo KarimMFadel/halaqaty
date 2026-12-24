@@ -233,7 +233,7 @@ The full rule-by-rule list for F-007 is its
 | NOTIF-03 | Sign in; the app registers the phone for push | Server accepts the registration | `test/contract/openapi_requests_test.dart` (the request only), `test/features/auth/data/fcm_token_request_test.dart` | **S** | Fixed 12-21, rechecked: the server accepts it |
 | NOTIF-04 | App in the background, then closed: cause a notice, tap it | Notice arrives; tap opens the right screen | `test/widget_test.dart` (starts from a pretend tap) | **S** | Not on phone |
 | NOTIF-05 | Same as NOTIF-04, phone locked and unused for an hour | Notice still arrives in reasonable time | None | **P** | Not on phone |
-| NOTIF-06 | Notice arrives while in a live room, then tap it | Room stays open; the notice opens after leaving it. One about this session shows the session page | `test/widget_test.dart` | W | Not on phone |
+| NOTIF-06 | Notice arrives while in a live room, then tap it | Room stays open; the notice opens after leaving it. One about this session shows the session page | `test/widget_test.dart`, `test/widget/sessions/session_room_press_test.dart` | W | Not on phone |
 
 ### Offline and recovery (OFF)
 

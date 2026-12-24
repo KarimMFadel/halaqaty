@@ -132,6 +132,15 @@ void main() {
       expect(find.byType(TextButton), findsNothing);
     });
 
+    testWidgets('first in a round that has not started is not next yet',
+        (tester) async {
+      await tester.pumpWidget(_panel(
+          TextDirection.ltr, [_entry('mine', 1, 'waiting', mine: true)],
+          lifecycle: 'prepared'));
+      expect(find.text('You are in the circle'), findsOneWidget);
+      expect(find.text('You are next'), findsNothing);
+    });
+
     testWidgets('an early finish is not reported as a skip', (tester) async {
       await tester.pumpWidget(_panel(TextDirection.ltr,
           [_entry('mine', 1, 'skipped', mine: true, byFinish: true)],

@@ -1,4 +1,4 @@
-import 'package:halaqaty_mobile/core/audio/live_room_service.dart';
+import 'package:halaqaty_mobile/core/audio/live_room_standing.dart';
 
 /// The words of a live session's notification, in both languages. Karim
 /// approved the Arabic on 2026-12-24
@@ -71,12 +71,12 @@ abstract final class LiveRoomWords {
           ? 'ميكروفونك مغلق. افتحه عندما تكون جاهزًا.'
           : 'Your microphone is off. Turn it on when you are ready.',
       LiveRoomStanding.next =>
-        arabic ? 'استعد، دورك قريب.' : 'Get ready, your turn is close.',
+        arabic ? 'استعد، دورك قريب.' : 'Get ready, your turn is coming up.',
       LiveRoomStanding.muted =>
         arabic ? 'يمكنك فتحه مرة أخرى.' : 'You can turn it on again.',
       LiveRoomStanding.audioTaken => arabic
           ? 'مكالمة أو تطبيق آخر استخدم الصوت.'
-          : 'A call or another app took the sound.',
+          : 'A call or another app used the audio.',
       LiveRoomStanding.listening => arabic
           ? 'ميكروفونك مغلق، والاستماع مستمر.'
           : 'Your microphone is off. You can still listen.',

@@ -307,7 +307,7 @@ Read on 2026-12-23 for SP-013 (G-UD and G-DS were read again the same day):
 
 **Question.** F-020 FR-017a keeps listening, and a microphone the person opened, running while the phone is locked or another app is on screen. What does Google Play require? Android only; the iPhone is deferred.
 
-**Rules found (2026-12-23).**
+**Rules found (2026-12-23; read again on 2026-12-24 for the notification's button).**
 - Types: `mediaPlayback` is to "continue audio or video playback from the background"; `microphone` is to "continue microphone capture from the background, such as voice recorders or communication apps"; `phoneCall` is to continue a call "using the ConnectionService APIs" and needs `MANAGE_OWN_CALLS` or the dialer role (D-TYPE).
 - Use: the service must serve a core feature, be started by the user or noticeable to them, be stoppable by them, and run only as long as needed (G-DNA).
 - Declaration: for each type, a description, the effect on the user if the system defers or interrupts the task, a use case (it can be typed by hand), and a video link showing the steps that start the feature (G-FGS).
@@ -329,14 +329,14 @@ Read on 2026-12-23 for SP-013 (G-UD and G-DS were read again the same day):
 | | `mediaPlayback` | `microphone` |
 |---|---|---|
 | Use case | Media playback | Typed by hand: "Live group voice session: the user's open microphone continues in the background" |
-| Description | "The user joins a live Quran circle and hears the other participants. Listening continues when the screen is locked or another app is open, until the user leaves or the session ends." | "In a live Quran circle, the user opens the microphone in the app to recite to the group. It stays open when the screen is locked or another app is open, until the user closes it, leaves, or the session ends, or it is muted or interrupted. When notifications are allowed, an ongoing notification shows its state. Its button opens the session page, after the phone's unlock if it is locked, and opens or closes the microphone there. The app never opens the microphone without the user's press." |
+| Description | "The user joins a live Quran circle and hears the other participants. Listening continues when the screen is locked or another app is open, until the user leaves or the session ends." | "In a live Quran circle, the user opens the microphone in the app to recite to the group. It stays open when the screen is locked or another app is open, until the user closes it, leaves, or the session ends, or it is muted or interrupted. When notifications are allowed, an ongoing notification shows its state. Its button opens the session page, after the phone's unlock if it is locked, and opens or closes the microphone there. The app never opens the microphone without the user's press. After a short connection loss it returns as the user left it." |
 | If deferred | "The user joins but hears nothing." | "The user recites and nobody hears them." |
 | If interrupted | "The user misses part of the live session, which cannot be replayed." | "The recitation is cut off and the teacher cannot correct it." |
 | Video | Join a session, hear someone, lock the phone, audio continues, show the notification, leave, notification gone | Tap the microphone, disclosure, permission, speak, lock the phone, a second phone still hears; expand the notification, close, unlock, closed on the session page; lock again, open, unlock, and a second phone hears |
 
 **Recommendation.**
 1. Before release: before the first microphone request, a short screen with a button to agree. Draft: "Halaqaty sends your voice to the people in your session so they can hear your recitation, even when the phone is locked or another app is open, until you turn the microphone off." People who already gave the permission see it once too.
-2. Before release: the declaration and two videos; the same facts in the privacy policy (SP-008), with the sentence "Your microphone may stay on while the phone is locked, until you close it, leave, or the session ends."; Data safety: voice or sound recordings, collected, for app functionality. Stored voice messages mean this type cannot be declared as only ephemeral.
+2. Before release: the declaration and two videos; the same facts in the privacy policy (SP-008), with the sentence "Your microphone may stay on while the phone is locked or another app is open, until you close it, leave, or the session ends."; Data safety: voice or sound recordings, collected, for app functionality. Stored voice messages mean this type cannot be declared as only ephemeral.
 3. Should: when notifications are off, say so in the room when the microphone opens, with a link to turn them on.
 4. Should: test whether the wake lock is needed while audio plays or the microphone is open, hold it only where it is, and watch Android vitals during testing.
 

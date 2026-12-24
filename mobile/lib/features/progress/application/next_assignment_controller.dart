@@ -50,15 +50,19 @@ class NextAssignmentController extends StateNotifier<NextAssignmentDraft> {
 
   final Future<void> Function(Map<AssignmentPart, RecitationRange?>) _send;
 
-  /// Opens [part] starting from [current], or closes it unchanged.
-  void toggle(AssignmentPart part, RecitationRange? current) =>
-      state = state.opened == part
-          ? NextAssignmentDraft(changes: state.changes)
-          : NextAssignmentDraft(
-              changes: state.changes,
-              opened: part,
-              openedRange: current ?? _firstRange,
-            );
+  /// Opens [part] starting from [current], or closes it unchanged. While
+  /// another part is open nothing happens, so its range is not lost.
+  void toggle(AssignmentPart part, RecitationRange? current) {
+    final opened = state.opened;
+    if (opened != null && opened != part) return;
+    state = opened == part
+        ? NextAssignmentDraft(changes: state.changes)
+        : NextAssignmentDraft(
+            changes: state.changes,
+            opened: part,
+            openedRange: current ?? _firstRange,
+          );
+  }
 
   void chooseRange(RecitationRange? range) => state = NextAssignmentDraft(
       changes: state.changes, opened: state.opened, openedRange: range);

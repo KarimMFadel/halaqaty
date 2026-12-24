@@ -71,6 +71,18 @@ void main() {
     });
   });
 
+  test('another part cannot open over a range that is being chosen', () {
+    controller.toggle(AssignmentPart.newMemorization, null);
+    controller.chooseRange(_mulk);
+    controller.toggle(AssignmentPart.nearRevision, _nuh);
+    expect(controller.state.opened, AssignmentPart.newMemorization);
+    expect(controller.state.openedRange, _mulk);
+
+    controller.toggle(AssignmentPart.newMemorization, null);
+    controller.toggle(AssignmentPart.nearRevision, _nuh);
+    expect(controller.state.opened, AssignmentPart.nearRevision);
+  });
+
   test('clearing a part that was never stored sends nothing', () async {
     controller.set(AssignmentPart.farRevision, _nuh);
     controller.clear(AssignmentPart.farRevision, isStored: false);

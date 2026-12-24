@@ -104,6 +104,10 @@ class NextAssignmentEditor extends ConsumerWidget {
               ],
             ),
           ),
+        if (draft.opened != null)
+          ProgressNote(labels.text(
+              'اختر النطاق المفتوح أو أغلقه قبل تغيير جزء آخر أو الحفظ.',
+              'Use the open range or close it before you change another part or save.')),
         FilledButton(
           key: const Key('assignmentSave'),
           onPressed: draft.canSave ? controller.save : null,
@@ -177,7 +181,9 @@ class _PartRow extends StatelessWidget {
                   (_, null) => labels.text('اختيار', 'Choose'),
                   _ => labels.text('تغيير', 'Change'),
                 },
-                onPressed: () => controller.toggle(part, range),
+                onPressed: draft.opened == null || isOpened
+                    ? () => controller.toggle(part, range)
+                    : null,
               ),
               if (range != null)
                 _action(
@@ -192,8 +198,10 @@ class _PartRow extends StatelessWidget {
         if (rest != null && !isChanged)
           OutlinedButton(
             key: Key('assignmentRest-${part.name}'),
-            onPressed:
-                draft.isSending ? null : () => controller.set(part, rest),
+            // Accepting it would drop the range being chosen for this part.
+            onPressed: draft.isSending || isOpened
+                ? null
+                : () => controller.set(part, rest),
             child: Text(labels.text(
                 'اقتراح: الباقي ${rest.text(rtl: true)}، اضغط للقبول',
                 'Suggestion: the rest, ${rest.text(rtl: false)}. Tap to accept')),
@@ -219,7 +227,7 @@ class _PartRow extends StatelessWidget {
   Widget _action({
     required String key,
     required String label,
-    required VoidCallback onPressed,
+    required VoidCallback? onPressed,
   }) =>
       TextButton(
         key: Key('$key-${part.name}'),

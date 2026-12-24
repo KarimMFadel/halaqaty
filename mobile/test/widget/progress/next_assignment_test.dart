@@ -199,6 +199,54 @@ void main() {
       expect(_sent(server).last, {'new_memorization': rangeJson(67, 11, 15)});
     });
 
+    testWidgets('a range being chosen is never dropped without notice',
+        (tester) async {
+      final server = FakeProgressServer()
+        ..assignments = {
+          'ahmad': [
+            partJson('new_memorization', rangeJson(67, 1, 15),
+                rest: rangeJson(67, 11, 15)),
+            partJson('revision', rangeJson(71, 1, 28),
+                rest: rangeJson(71, 20, 28)),
+          ]
+        };
+      await _openStudent(tester, server, rtl: false);
+      bool isEnabled(Finder button) =>
+          tester.widget<ButtonStyleButton>(button).enabled;
+      final near = _action('assignmentOpen', 'nearRevision');
+      final far = _action('assignmentOpen', 'farRevision');
+      final ownRest = find.byKey(const Key('assignmentRest-newMemorization'));
+      final otherRest = find.byKey(const Key('assignmentRest-nearRevision'));
+      final note = find.text(
+          'Use the open range or close it before you change another part or save.');
+      expect(note, findsNothing);
+
+      await _tap(tester, _action('assignmentOpen', 'newMemorization'));
+      expect([near, far, ownRest, _save].map(isEnabled), everyElement(isFalse));
+      expect(note, findsOneWidget);
+      for (final label in ['Change Near revision', 'Choose Far revision']) {
+        expect(
+            tester.getSemantics(find.bySemanticsLabel(label)),
+            isSemantics(
+                isButton: true, hasEnabledState: true, isEnabled: false),
+            reason: label);
+      }
+
+      await _tap(tester, otherRest);
+      expect(find.byType(RecitationRangeFields), findsOneWidget,
+          reason: 'accepting the rest of another part keeps the open range');
+      expect(isEnabled(_save), isFalse);
+
+      expect(find.bySemanticsLabel('Close New memorization'), findsOneWidget);
+      await _tap(tester, _action('assignmentOpen', 'newMemorization'));
+      expect([near, far, ownRest, _save].map(isEnabled), everyElement(isTrue));
+      expect(note, findsNothing);
+      await _tap(tester, _save);
+      expect(_sent(server), [
+        {'revision': rangeJson(71, 20, 28)},
+      ]);
+    });
+
     testWidgets('a failed save keeps the choices', (tester) async {
       var isOffline = true;
       final server = FakeProgressServer()

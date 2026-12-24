@@ -80,7 +80,7 @@ Read from the code on `007-completion` at `130561f` on 2026-12-21. Nothing was r
 ## 12. The lock-screen notification (FR-017a, 2026-12-24)
 
 - **Decision:** the state on the lock screen, and one button that unlocks, opens the session page, then acts. Evidence, other apps and sources are in the [study](../../docs/engineering/design/lock-screen-microphone-study.md).
-- **Replaces** in item 11: the notification's direct mute. The internal path that closes a microphone Android refuses stays.
+- **Replaces** in item 11: the notification's direct mute. A microphone that Android refuses to keep is still closed.
 - **Rejected:** acting from outside without an unlock, because anyone holding the phone could send the person's voice; a plain "open" command, because any app can start `MainActivity`; a media or call style, because they bring other buttons.
 - **Rejected:** Robolectric for the Android tests. It is a large dependency for one file; plain JUnit covers the rules that hold decisions.
 - **Known limit:** an app the person allowed to read notifications can press their buttons, here as in any app. The microphone then opens only on screen, on an unlocked phone.

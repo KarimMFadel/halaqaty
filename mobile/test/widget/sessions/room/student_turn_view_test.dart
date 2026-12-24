@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:halaqaty_mobile/core/theme/halaqaty_theme.dart';
 import 'package:halaqaty_mobile/features/sessions/application/session_room_controller.dart';
+import 'package:halaqaty_mobile/features/sessions/application/student_turn.dart';
 import 'package:halaqaty_mobile/features/sessions/data/queue_api_client.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/microphone_control.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/queue/queue_student_panel.dart';

@@ -2,10 +2,12 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:halaqaty_mobile/core/audio/live_room_service.dart';
 import 'package:halaqaty_mobile/core/audio/voice_gate.dart';
 import 'package:halaqaty_mobile/features/sessions/application/session_room_controller.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/floating_menu_field.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/room/leave_questions.dart';
+import 'package:halaqaty_mobile/features/sessions/presentation/room/press_result.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/room/room_views.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/session_ui_labels.dart';
 
@@ -20,13 +22,17 @@ final isInLiveRoomProvider = Provider<bool Function()>((ref) {
 
 /// Asks to leave the live room, if there is one, before something else takes
 /// its place. Returns whether the way is clear. A room of [aboutSessionId]
-/// stays without a question, because the person is already where they want.
+/// stays, and comes back on screen without a question, because it is where the
+/// person wants to go.
 final leaveLiveRoomProvider =
     Provider<Future<bool> Function({String? aboutSessionId})>((ref) {
   final openRooms = ref.watch(_openRoomsProvider);
   return ({aboutSessionId}) async {
     for (final room in openRooms.where((room) => room._isLive).toList()) {
-      if (room.widget.sessionId == aboutSessionId) return false;
+      if (room.widget.sessionId == aboutSessionId) {
+        await room.returnToRoom();
+        return false;
+      }
       if (!await room.requestLeave()) return false;
     }
     return true;
@@ -70,6 +76,8 @@ class _SessionRoomPresenceState extends ConsumerState<SessionRoomPresence> {
   late final Set<_SessionRoomPresenceState> _openRooms;
   late final VoiceGate _voice;
   late final VoidCallback _leaveVoice;
+  late final StreamSubscription<LiveRoomCommand> _presses;
+  OverlayEntry? _pressResult;
 
   @override
   void initState() {
@@ -85,6 +93,8 @@ class _SessionRoomPresenceState extends ConsumerState<SessionRoomPresence> {
           if (widget.controller.keepsMicrophoneWhenHidden) return;
           closeMicrophoneForCover(context, widget.controller);
         });
+    _presses = widget.controller.noticePresses
+        .listen((command) => unawaited(_applyPress(command)));
     // A voice message in this room's chat closes the microphone first and
     // keeps it shut until it ends (FR-017).
     _voice = ref.read(voiceGateProvider)..addListener(_followVoice);
@@ -97,12 +107,69 @@ class _SessionRoomPresenceState extends ConsumerState<SessionRoomPresence> {
     if (mounted) widget.controller.setVoiceBusy(_voice.isBusy);
   }
 
+  /// A press on this session's notification: the session page first, then the
+  /// microphone, once (FR-017a). Leaving a page above it open drops the press.
+  Future<void> _applyPress(LiveRoomCommand command) async {
+    if (!await returnToRoom() || !mounted) return;
+    if (command == LiveRoomCommand.show) return;
+    final opens = command == LiveRoomCommand.open;
+    // The room's own notices and controls say how opening went, unless a
+    // dialog covers them. Nothing else there says that closing worked.
+    final isCovered = ModalRoute.of(context)?.isCurrent == false;
+    if (isCovered || !opens) _showPressResult(opens: opens);
+    await (opens
+        ? widget.controller.openMicrophone(fromNotification: true)
+        : widget.controller.closeMicrophone());
+  }
+
+  void _showPressResult({required bool opens}) {
+    _hidePressResult();
+    final key = UniqueKey();
+    final entry = OverlayEntry(
+        builder: (_) => PressResult(
+            key: key,
+            sessionId: widget.sessionId,
+            opens: opens,
+            onDone: _hidePressResult));
+    _pressResult = entry;
+    Overlay.of(context, rootOverlay: true).insert(entry);
+  }
+
+  void _hidePressResult() {
+    _pressResult
+      ?..remove()
+      ..dispose();
+    _pressResult = null;
+  }
+
+  /// Tickers stop for a room hidden by any full-screen route or another tab,
+  /// but not under a dialog, where the microphone button is still visible.
+  bool get _isUnderPage => mounted && !TickerMode.valuesOf(context).enabled;
+
+  /// Closes a full page that covers the room, through its own Back handling.
+  /// A dialog over the room stays, with what was typed in it. Returns whether
+  /// the room is on screen.
+  Future<bool> returnToRoom() async {
+    final navigator = Navigator.of(context);
+    final room = ModalRoute.of(context);
+    while (_isUnderPage) {
+      Route<dynamic>? top;
+      navigator.popUntil((route) {
+        top = route;
+        return true;
+      });
+      if (top == room) return false;
+      await navigator.maybePop();
+      if (top?.isActive ?? false) return false;
+      await WidgetsBinding.instance.endOfFrame;
+    }
+    return mounted;
+  }
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    // Tickers stop for a room hidden by any full-screen route or another tab,
-    // but not under a dialog, where the microphone button is still visible.
-    if (TickerMode.valuesOf(context).enabled) return;
+    if (!_isUnderPage) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) closeMicrophoneForCover(context, widget.controller);
     });
@@ -112,6 +179,8 @@ class _SessionRoomPresenceState extends ConsumerState<SessionRoomPresence> {
   void dispose() {
     _openRooms.remove(this);
     _lifecycle.dispose();
+    unawaited(_presses.cancel());
+    _hidePressResult();
     _leaveVoice();
     _voice.removeListener(_followVoice);
     // Covers removal without a pop, such as opening a notification. Deferred

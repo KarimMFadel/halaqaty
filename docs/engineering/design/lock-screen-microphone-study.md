@@ -23,7 +23,7 @@ also opens while the app is on screen, so we depend less on what phones allow in
 **What it costs:** closing takes a few seconds longer than today, and people still hear the person until the
 unlock succeeds. A phone with no screen lock, or one kept unlocked by a watch or a trusted place, goes straight in.
 
-## 2. Questions for Karim
+## 2. Questions, both answered yes by Karim on 2026-12-24
 
 1. **The texts and rules in sections 4 and 5.** "Open" also shows when it is not the person's turn, and teachers see no turn states. One text, "the teacher asks you to speak", can be read by anyone near the phone. It names nobody. Recommended: approve all.
 2. **Start building,** as an amendment to F-020? Recommended: yes.
@@ -45,7 +45,7 @@ Read on 2026-12-24 in the apps' own public code, not tried on a phone.
 - **Zoom, Google Meet, Teams, WhatsApp and Discord:** not known. Their code is closed, and no official page describing these buttons was found.
 - **Ordinary phone calls are a different case.** The phone manages them itself, so a person can answer from the lock screen or a headset. Nothing here changes that. A session is not a call that rings:
   the person is already in it, so opening the microphone waits for the unlock.
-- *Proposal:* no "Leave" button. A touch by mistake would take the person out of the session.
+- No "Leave" button. A touch by mistake would take the person out of the session.
 
 ## 4. What the notification says (approved)
 

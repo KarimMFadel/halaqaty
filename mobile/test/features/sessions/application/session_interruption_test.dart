@@ -92,6 +92,22 @@ void main() {
       expect(room.state.isMicrophoneOn, isTrue);
     });
 
+    test('while it still holds the audio, opening is refused and says why',
+        () async {
+      phone.isHeld = true;
+      await room.openMicrophone();
+      expect(media.microphoneCommands, isEmpty);
+      expect(room.state.isMicrophonePending, isFalse);
+      expect(room.state.microphoneNotice, MicrophoneNotice.refusedAudioInUse);
+
+      phone.isHeld = false;
+      await pumpEventQueue();
+      expect(media.microphoneCommands, isEmpty, reason: 'it never waits');
+      await room.openMicrophone();
+      expect(room.state.isMicrophoneOn, isTrue);
+      expect(room.state.microphoneNotice, isNull);
+    });
+
     test('leaving stops watching', () async {
       expect(phone.listening, isTrue);
       await room.leave();
@@ -104,6 +120,9 @@ class _FakeInterruptions implements AudioInterruptions {
   final _events = StreamController<void>.broadcast();
   int reclaims = 0;
 
+  /// Whether a call or another app holds the audio.
+  bool isHeld = false;
+
   bool get listening => _events.hasListener;
 
   void take() => _events.add(null);
@@ -113,4 +132,7 @@ class _FakeInterruptions implements AudioInterruptions {
 
   @override
   Future<void> reclaim() async => reclaims++;
+
+  @override
+  Future<bool> isTaken() async => isHeld;
 }

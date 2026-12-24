@@ -187,7 +187,27 @@ class SessionUiLabels {
             ? 'الميكروفون مغلق أثناء الرسالة الصوتية. يمكنك فتحه بعدها.'
             : 'Your microphone is off during the voice message. You can '
                 'turn it on after.',
+        MicrophoneNotice.opening =>
+          rtl ? 'جارٍ فتح الميكروفون…' : 'Turning on your microphone…',
+        MicrophoneNotice.refusedOffline => rtl
+            ? 'لم يُفتح ميكروفونك لأن الاتصال انقطع. '
+                'افتحه بعد عودة الاتصال.'
+            : 'Your microphone did not turn on because the connection was '
+                'lost. Turn it on when you are connected again.',
+        MicrophoneNotice.refusedVoiceMessage => rtl
+            ? 'لم يُفتح ميكروفونك أثناء الرسالة الصوتية. يمكنك فتحه بعدها.'
+            : 'Your microphone did not turn on during the voice message. You '
+                'can turn it on after.',
+        MicrophoneNotice.refusedAudioInUse => rtl
+            ? 'لم يُفتح ميكروفونك لأن مكالمة أو تطبيقًا آخر يستخدم الصوت. '
+                'افتحه بعد ذلك.'
+            : 'Your microphone did not turn on because a call or another app '
+                'is using the sound. Turn it on after that.',
       };
+
+  /// The result of closing the microphone from the notification.
+  static String microphoneClosed(bool rtl) =>
+      rtl ? 'تم إغلاق ميكروفونك' : 'Your microphone was turned off';
 
   static String speakRequest(CircleRole role, bool rtl,
       {required bool isMicrophoneOn}) {

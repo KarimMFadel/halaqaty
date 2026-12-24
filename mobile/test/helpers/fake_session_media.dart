@@ -79,33 +79,51 @@ class FakeMicrophoneMedia implements MediaSession {
 /// A phone whose lasting notification can be watched, and which can refuse
 /// to keep the microphone.
 class FakeLiveRoomService implements LiveRoomService {
-  final _mutes = StreamController<void>.broadcast();
+  final _presses = StreamController<LiveRoomPress>.broadcast();
   bool keepsMicrophone = true;
 
-  /// What the notification says about the microphone; null when there is none.
-  bool? shownMicrophoneOpen;
+  /// What the notification says; null when there is none.
+  LiveRoomNotice? shown;
+
+  /// What it says about the microphone; null when there is none.
+  bool? get shownMicrophoneOpen => shown?.microphoneOpen;
   int stops = 0;
 
   /// Every time the notification said the microphone is open.
   final claims = <bool>[];
 
-  void tapMute() => _mutes.add(null);
+  /// How often the phone was asked for the session or the microphone.
+  int shows = 0;
+
+  /// Every change of words alone, in order.
+  final updates = <LiveRoomNotice>[];
+
+  /// Presses the notification, as it arrives after the unlock.
+  void press(LiveRoomCommand command, {required String sessionId}) =>
+      _presses.add((command: command, sessionId: sessionId));
 
   @override
-  Future<bool> show({required bool microphoneOpen}) async {
-    shownMicrophoneOpen = microphoneOpen;
-    if (microphoneOpen) claims.add(true);
+  Future<bool> show(LiveRoomNotice notice) async {
+    shows++;
+    shown = notice;
+    if (notice.microphoneOpen) claims.add(true);
     return keepsMicrophone;
+  }
+
+  @override
+  Future<void> update(LiveRoomNotice notice) async {
+    shown = notice;
+    updates.add(notice);
   }
 
   @override
   Future<void> stop() async {
     stops++;
-    shownMicrophoneOpen = null;
+    shown = null;
   }
 
   @override
-  Stream<void> get muteRequests => _mutes.stream;
+  Stream<LiveRoomPress> get presses => _presses.stream;
 }
 
 class FakeMicrophonePermission implements MicrophonePermission {

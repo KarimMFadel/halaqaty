@@ -995,7 +995,7 @@ After a student recites, the teacher sets what that student prepares for next ti
 
 **Specification:** [approved 2026-12-24](../../../specs/021-next-assignment/spec.md), with a [plan](../../../specs/021-next-assignment/plan.md) and [tasks](../../../specs/021-next-assignment/tasks.md). Storage: [ADR-044](../../engineering/architecture/adr/ADR-044-next-assignment-storage.md).
 
-**Built in the first part:** staff set, change, and clear the assignment on the student's progress page and are offered what is left of a part; the student sees it in My progress and under the grade. It has not been tried on a phone.
+**Built in the first part:** staff set, change, and clear the assignment on the student's progress page and are offered what is left of a part; the student sees it in My progress and under the grade. It was tried on the emulator on 2026-12-24, not on a real phone.
 
 **Not built yet:** everything in the live room: the part filled in on the student's turn, the step right after the grade, and the new round names. It starts after the first part merges; the F-020 look it waited for is on `main` (PR 95).
 

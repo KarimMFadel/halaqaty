@@ -64,7 +64,10 @@ class _CircleJoinRequestsScreenState
               ),
             const Divider(height: 24),
             requests.when(
-              loading: () => const HalaqatyLoading(),
+              loading: () => const HalaqatyLoading(words: (
+                ar: 'جارٍ تحميل الطلبات...',
+                en: 'Loading requests...'
+              ), offersWayBack: false),
               error: (error, _) => _noLongerStaff(error)
                   ? Text(
                       key: const Key('joinRequestsNotStaff'),

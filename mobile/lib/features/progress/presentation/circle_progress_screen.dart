@@ -35,6 +35,7 @@ class CircleProgressScreen extends ConsumerWidget {
         SliverToBoxAdapter(child: ProgressUnavailable(labels: labels)),
       ]);
     }
+    final insights = _insights(ref, labels);
     final accessUntil = state.pages.lastOrNull?.accessUntil;
     return ProgressScaffold(
       title: title,
@@ -49,7 +50,8 @@ class CircleProgressScreen extends ConsumerWidget {
           onRetry: ref.read(provider.notifier).load,
           builder: (pages) => _students(context, ref, pages.last, labels),
         ),
-        _insights(ref, labels),
+        // One logo at a time: both load at once, the students show first.
+        if (state.pages.isNotEmpty || state.failure != null) insights,
       ],
     );
   }

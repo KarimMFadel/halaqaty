@@ -77,7 +77,12 @@ class _NotificationHistoryScreenState
     } else {
       switch (state.status) {
         case NotificationHistoryStatus.loading:
-          body = const HalaqatyLoading(key: Key('notificationHistoryLoading'));
+          body = const HalaqatyLoading(
+              key: Key('notificationHistoryLoading'),
+              words: (
+                ar: 'جارٍ تحميل الإشعارات...',
+                en: 'Loading notifications...'
+              ));
         case NotificationHistoryStatus.error:
           body = ListView(
             children: [

@@ -68,6 +68,7 @@ class CircleExcusesScreen extends ConsumerWidget {
           ),
         ProgressLoadSliver(
           key: ValueKey(provider),
+          words: const (ar: 'جارٍ تحميل الأعذار...', en: 'Loading excuses...'),
           state: state,
           labels: labels,
           onRetry: controller.load,

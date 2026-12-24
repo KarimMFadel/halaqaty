@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:halaqaty_mobile/core/design/halaqaty_components.dart';
 import 'package:halaqaty_mobile/core/deleted_user.dart';
 import 'package:halaqaty_mobile/features/circles/application/circle_detail_controller.dart';
 import 'package:halaqaty_mobile/features/circles/application/circle_management_controller.dart';
@@ -186,10 +187,12 @@ class CircleManagementScreen extends ConsumerWidget {
           title: Text(
               rtl ? CircleDetailLabels.manageAr : CircleDetailLabels.manageEn)),
       body: circle.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
+        loading: () => const HalaqatyLoading(
+            words: (ar: 'جارٍ تحميل الحلقة...', en: 'Loading the circle...')),
         error: (_, __) => Center(child: Text(circleLoadErrorLabel(rtl))),
         data: (circle) => members.when(
-          loading: () => const Center(child: CircularProgressIndicator()),
+          loading: () => const HalaqatyLoading(
+              words: (ar: 'جارٍ تحميل الحلقة...', en: 'Loading the circle...')),
           error: (_, __) =>
               Center(child: Text(circleMembersLoadErrorLabel(rtl))),
           data: (members) {

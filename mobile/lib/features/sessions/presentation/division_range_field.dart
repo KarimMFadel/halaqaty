@@ -62,6 +62,10 @@ class DivisionRangeField extends ConsumerWidget {
                     slivers: [
                       ProgressLoadSliver(
                         key: const ValueKey('roundDivisions'),
+                        words: const (
+                          ar: 'جارٍ تحميل القائمة...',
+                          en: 'Loading the list...'
+                        ),
                         state: loaded,
                         labels: labels,
                         onRetry: ref.read(quranDivisionsProvider.notifier).load,

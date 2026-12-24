@@ -81,7 +81,7 @@ All error paths, including request timeouts, use the JSON envelope above.
 | `ERR_INTERNAL_SERVER_ERROR` | 500 | Unexpected server error |
 | `ERR_UPLOAD_TOO_LARGE` | 413 | Upload exceeds its size limit |
 | `ERR_UNSUPPORTED_MEDIA_TYPE` | 415 | Upload type is not allowed |
-| `ERR_SERVICE_UNAVAILABLE` | 503 | A dependency failed temporarily |
+| `ERR_SERVICE_UNAVAILABLE` | 503 | A dependency failed temporarily, or the sign-in could not be checked. The session is not refused: the client stays signed in |
 | `ERR_MEDIA_UNAVAILABLE` | 503 | The session media service is unreachable |
 | `ERR_QUEUE_NO_WAITING_ENTRY` | 409 | Advance found no waiting entry |
 | `ERR_QUEUE_ENTRY_RECITING` | 409 | The entry is currently reciting |

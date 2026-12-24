@@ -360,7 +360,7 @@ void main() {
       expect(_excuseChip('s1', 'عذر قيد المراجعة'), findsOneWidget);
       server.excuses.requests.clear();
       auth.switchTo('account-b');
-      await tester.pumpAndSettle();
+      await _settleAfterLoading(tester);
       expect(_excuseChip('s1', 'اعتذار'), findsOneWidget);
     });
 
@@ -377,13 +377,13 @@ void main() {
 
       server.excuses.requests.clear();
       auth.switchTo('account-b');
-      await tester.pumpAndSettle();
+      await _settleAfterLoading(tester);
       expect(find.text('عندي امتحان في المدرسة.'), findsNothing);
 
       await tester.enterText(find.byKey(const Key('excuseReason')), 'سر');
       await tester.pumpAndSettle();
       auth.switchTo('account-c');
-      await tester.pumpAndSettle();
+      await _settleAfterLoading(tester);
       expect(find.byKey(const Key('excuseReason')), findsOneWidget);
       expect(find.text('سر'), findsNothing);
       expect(find.text('0 / 500'), findsOneWidget);
@@ -965,4 +965,14 @@ void main() {
       }
     });
   }
+}
+
+/// A new wait shows nothing at first, so there is no frame to settle on until
+/// its content comes.
+Future<void> _settleAfterLoading(WidgetTester tester) async {
+  // The page answers first, then its excuses.
+  for (var i = 0; i < 5; i++) {
+    await tester.pump(const Duration(milliseconds: 50));
+  }
+  await tester.pumpAndSettle();
 }

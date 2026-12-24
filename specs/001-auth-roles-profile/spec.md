@@ -369,7 +369,7 @@ FR-014 to FR-021 are rewritten here. The 2026-09-26 versions describe the runnin
 - **FR-073**: The registration screen MUST say that the email is used to create the account, and link to both texts, before the account is created.
 - **FR-074**: When the server does not know the app's terms version, the app MUST ask the person to update the app, and MUST NOT describe it as a failed save.
 - **FR-075**: The profile MUST have a "Terms and privacy" page with both texts, the date of the agreed version, and a way to open the phone's permission settings.
-- **FR-076**: Before the first time a person opens the microphone in a live room, the app MUST say who hears them, that it keeps working while the phone is locked or another app is open, and that the session is not recorded. The phone's own permission request MUST come only after they agree. "Not now" MUST leave them listening.
+- **FR-076**: Before the first time a person opens the microphone in a live room, the app MUST say who hears them, that it keeps working while the phone is locked or another app is open, and that the session is not recorded. The phone's own permission request MUST come only after they agree. "Not now" MUST leave them listening. After a refused phone request it MUST come again before the next one.
 - **FR-077**: The terms and the policy MUST NOT be published, and no release build MUST be made, while a text holds an unfilled placeholder.
 - **FR-078**: Every promise in the texts about staff (closing an account, objections within 30 days, data and guardian requests, abuse evidence) MUST have a written staff procedure before publication, or be removed from the text.
 

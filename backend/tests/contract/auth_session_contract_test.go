@@ -110,6 +110,16 @@ func TestAuthSessionContract(t *testing.T) {
 			wantCode:   httpconst.ErrorCodeSessionUserMismatch,
 		},
 		{
+			name:       "session that cannot be read is a temporary fault, not a sign-out",
+			authHeader: "Bearer valid-token",
+			sessionID:  testSessionID,
+			repoSetup: func(r *stubSessionRepo) {
+				r.readErr = errors.New("connection refused")
+			},
+			wantStatus: http.StatusServiceUnavailable,
+			wantCode:   httpconst.ErrorCodeServiceUnavailable,
+		},
+		{
 			name:       "valid bearer and session is accepted",
 			authHeader: "Bearer valid-token",
 			sessionID:  testSessionID,
@@ -125,6 +135,7 @@ func TestAuthSessionContract(t *testing.T) {
 			repo.revokedAt = nil
 			repo.expiresAt = time.Now().UTC().Add(24 * time.Hour)
 			repo.touched = false
+			repo.readErr = nil
 			if tc.repoSetup != nil {
 				tc.repoSetup(repo)
 			}
@@ -203,9 +214,13 @@ type stubSessionRepo struct {
 	revokedAt *time.Time
 	expiresAt time.Time
 	touched   bool
+	readErr   error
 }
 
 func (r *stubSessionRepo) GetByID(_ context.Context, sessionID string) (auth.Session, error) {
+	if r.readErr != nil {
+		return auth.Session{}, r.readErr
+	}
 	if strings.TrimSpace(sessionID) == "" || sessionID != r.sessionID {
 		return auth.Session{}, auth.ErrSessionNotFound
 	}

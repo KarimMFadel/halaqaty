@@ -109,7 +109,8 @@ Each screen's UX brief must define:
 - Arabic is designed RTL-first; directional icons, progress, gestures, and
   ordering are verified in both directions.
 - Quranic text and Arabic diacritics must not clip at supported text scales.
-- Motion is purposeful, 200–400ms by default, and honors reduced-motion settings.
+- Motion is purposeful, 200–400ms by default, and honors reduced-motion settings. The
+  approved exception is the logo drawing (F-019 FR-034).
 
 ## 4. Required delivery workflow
 

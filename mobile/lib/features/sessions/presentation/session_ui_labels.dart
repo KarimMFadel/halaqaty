@@ -137,6 +137,19 @@ class SessionUiLabels {
   static String yourPosition(int position) => 'موضعك: $position';
   static String position(int position) => 'الموضع $position';
 
+  /// What the live microphone does, said before its first use (FR-076).
+  static List<String> microphoneDisclosure(bool rtl) => rtl
+      ? const [
+          'يرسل حلقتي صوتك إلى من معك في الجلسة ليسمعوا تلاوتك.',
+          'يظل الميكروفون يعمل والهاتف مقفل أو وأنت في تطبيق آخر، حتى تغلقه أو تخرج أو تنتهي الجلسة.',
+          'لا يسجل حلقتي الجلسة، ولا يفتح الميكروفون من تلقاء نفسه.',
+        ]
+      : const [
+          'Halaqaty sends your voice to the people in your session so they can hear your recitation.',
+          'The microphone keeps working while your phone is locked or you are in another app, until you turn it off, leave, or the session ends.',
+          'Halaqaty does not record the session and never turns the microphone on by itself.',
+        ];
+
   static String microphoneAction({required bool isOn, required bool rtl}) =>
       isOn
           ? (rtl ? 'إغلاق الميكروفون' : 'Turn off microphone')
@@ -291,6 +304,17 @@ class SessionUiLabels {
       : 'You enter with your microphone off until you turn it on.';
   static String entering(bool rtl) =>
       rtl ? 'جارٍ دخول الحلقة...' : 'Entering the circle...';
+  static String enteringSlow(bool rtl) => rtl
+      ? 'يستغرق الدخول وقتًا أطول من المعتاد...'
+      : 'Entering is taking longer than usual...';
+  static String enteringStill(bool rtl) => rtl
+      ? 'ما زلنا نحاول. يمكنك الانتظار أو الرجوع.'
+      : 'Still trying. You can wait or go back.';
+  static String goBack(bool rtl) => rtl ? 'رجوع' : 'Go back';
+  static String somethingWrongTitle(bool rtl) =>
+      rtl ? 'حدث خطأ' : 'Something went wrong';
+  static String somethingWrongDetail(bool rtl) =>
+      rtl ? 'حاول مرة أخرى بعد قليل.' : 'Try again in a moment.';
   static String microphoneIsOff(bool rtl) =>
       rtl ? 'ميكروفونك مغلق.' : 'Your microphone is off.';
   static String checkInternet(bool rtl) => rtl

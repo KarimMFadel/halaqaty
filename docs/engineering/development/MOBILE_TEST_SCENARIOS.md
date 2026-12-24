@@ -270,7 +270,7 @@ Run the affected checks on every new or changed screen.
 | X-06 | Rotation | Turn the phone in a form and in a live room | None. The app does not lock rotation | **S** | Not on phone |
 | X-07 | Android Back | Button and gesture, from every dialog and the live room | `test/widget/sessions/session_room_leave_test.dart` | **S** | Not on phone |
 | X-08 | Notification permission | Allow, deny; Android 13 and later ask at run time | `test/features/notifications/application/notification_permission_controller_test.dart` | **S** | Not on phone |
-| X-09 | Microphone permission | Allow, deny, deny twice, remove it in settings and return | `test/features/sessions/application/microphone_permission_test.dart` | **S** | Not on phone |
+| X-09 | Microphone explanation and permission | The first press in a live room explains first, once per account; then allow, deny, deny twice, remove it in settings and return | `test/features/sessions/application/microphone_permission_test.dart`, `test/widget/sessions/microphone_disclosure_test.dart` | **S** | Not on phone |
 | X-10 | App in the background, then killed by Android | Returns signed in, no lost draft, microphone off | `test/widget/sessions/session_room_microphone_test.dart` (background only) | **S** | Not on phone |
 | X-11 | App upgrade | Install the new build over the previous one, without deleting data | None | **S** | Not on phone |
 | X-12 | Release build | Install a release build: sign in, join a session, receive a notice | None | **S** | Not on phone |

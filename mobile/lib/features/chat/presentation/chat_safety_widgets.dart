@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:halaqaty_mobile/core/design/halaqaty_components.dart';
 import 'package:halaqaty_mobile/core/deleted_user.dart';
 import 'package:halaqaty_mobile/features/chat/application/chat_safety_controller.dart';
 import 'package:halaqaty_mobile/features/chat/domain/chat_models.dart';
@@ -374,9 +375,13 @@ class _ChatBlockedListState extends ConsumerState<_ChatBlockedList> {
               ]),
             )
           else if (!safety.loaded && blocked.isEmpty)
-            const Padding(
-              padding: EdgeInsets.all(16),
-              child: Center(child: CircularProgressIndicator()),
+            const Flexible(
+              child: SingleChildScrollView(
+                child: HalaqatyLoading(words: (
+                  ar: 'جارٍ تحميل قائمة المحظورين...',
+                  en: 'Loading blocked people...'
+                ), offersWayBack: false),
+              ),
             )
           else if (blocked.isEmpty)
             Padding(

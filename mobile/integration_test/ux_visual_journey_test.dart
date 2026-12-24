@@ -115,6 +115,9 @@ class _VisualAuthController extends StateNotifier<AuthState>
   @override
   Future<void> leaveAccountReturn() async {}
 
+  @override
+  Future<void> requestClosedAccountDeletion() async {}
+
   _VisualAuthController()
       : super(AuthState(
           status: AuthStatus.authenticated,

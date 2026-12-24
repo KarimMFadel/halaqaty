@@ -10,6 +10,7 @@ import (
 
 	phttp "github.com/KarimMFadel/halaqaty/backend/internal/platform/http"
 	"github.com/KarimMFadel/halaqaty/backend/internal/platform/httpconst"
+	"github.com/KarimMFadel/halaqaty/backend/internal/platform/logging"
 	"github.com/google/uuid"
 )
 
@@ -28,6 +29,14 @@ type Handler struct {
 	service  *Service
 	deletion *AccountDeletionService
 	tokens   DeviceTokenStore
+	closed   ClosedAccountErasure
+	audit    AuditLogger
+}
+
+// ClosedAccountErasure starts the wait before erasure for a person whose
+// account app staff closed.
+type ClosedAccountErasure interface {
+	RequestErasureWhileClosed(ctx context.Context, firebaseUID string) (userID string, eraseAfter time.Time, err error)
 }
 
 // DeviceTokenStore persists FCM token registration for an authenticated user.
@@ -48,6 +57,11 @@ func (h *Handler) SetAccountDeletionService(service *AccountDeletionService) {
 
 // SetDeviceTokenStore wires authenticated FCM token persistence.
 func (h *Handler) SetDeviceTokenStore(store DeviceTokenStore) { h.tokens = store }
+
+// SetClosedAccountErasure wires deletion for accounts closed by app staff.
+func (h *Handler) SetClosedAccountErasure(store ClosedAccountErasure, audit AuditLogger) {
+	h.closed, h.audit = store, audit
+}
 
 // DeleteMe handles DELETE /auth/me: it closes the account and starts the wait
 // before erasure.
@@ -317,6 +331,44 @@ func (h *Handler) Reactivate(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// DeleteClosedAccount handles POST /auth/closed-account/deletion: a person whose
+// account app staff closed asks for their data to be erased. The account stays
+// closed.
+func (h *Handler) DeleteClosedAccount(w http.ResponseWriter, r *http.Request) {
+	if h == nil || h.closed == nil || h.audit == nil {
+		phttp.WriteError(w, httpconst.ErrorCodeInternalServerError, httpconst.ErrorMessageAuthHandlerNotConfigured, http.StatusInternalServerError)
+		return
+	}
+	principal, ok := CurrentPrincipal(r.Context())
+	if !ok || principal.FirebaseUID == "" {
+		phttp.WriteError(w, httpconst.ErrorCodeUnauthorized, httpconst.ErrorMessageUnauthorized, http.StatusUnauthorized)
+		return
+	}
+	var req struct {
+		Confirm bool `json:"confirm"`
+	}
+	if !phttp.DecodeJSONBody(w, r, &req) || !confirmAccountDeletion(w, req.Confirm) {
+		return
+	}
+	// The person cannot cancel this deletion, so an old sign-in is not enough.
+	if age := time.Since(principal.AuthTime); principal.AuthTime.IsZero() || age < 0 || age > recentAuthenticationWindow {
+		phttp.WriteError(w, httpconst.ErrorCodeUnauthorized, httpconst.ErrorMessageUnauthorized, http.StatusUnauthorized)
+		return
+	}
+	userID, eraseAfter, err := h.closed.RequestErasureWhileClosed(r.Context(), principal.FirebaseUID)
+	switch {
+	case err == nil:
+		h.audit.Log(r.Context(), logging.AccountClosureEvent(userID, true))
+		phttp.WriteJSON(w, http.StatusAccepted, accountDeletionResponse{Status: accountPendingDeletion, EraseAfter: eraseAfter.UTC()})
+	case errors.Is(err, ErrNotClosedByStaff):
+		phttp.WriteError(w, httpconst.ErrorCodeConflict, httpconst.ErrorMessageAccountNotClosedByStaff, http.StatusConflict)
+	case errors.Is(err, ErrAccountDeleted):
+		phttp.WriteError(w, httpconst.ErrorCodeUnauthorized, httpconst.ErrorMessageUnauthorized, http.StatusUnauthorized)
+	default:
+		phttp.WriteError(w, httpconst.ErrorCodeServiceUnavailable, httpconst.ErrorMessageServiceUnavailable, http.StatusServiceUnavailable)
+	}
+}
+
 func validDeviceName(w http.ResponseWriter, raw string) (*string, bool) {
 	trimmed := strings.TrimSpace(raw)
 	if trimmed == "" {
@@ -336,12 +388,43 @@ type pendingDeletionResponse struct {
 	EraseAfter time.Time       `json:"erase_after"`
 }
 
+type closedByStaffResponse struct {
+	Error       phttp.ErrorBody `json:"error"`
+	Reason      string          `json:"reason,omitempty"`
+	Explanation string          `json:"explanation,omitempty"`
+	ClosedAt    *time.Time      `json:"closed_at,omitempty"`
+	EraseAfter  *time.Time      `json:"erase_after,omitempty"`
+	Language    string          `json:"preferred_language,omitempty"`
+}
+
+func newClosedByStaffResponse(closed *ClosedByStaffError) closedByStaffResponse {
+	response := closedByStaffResponse{
+		Error:       phttp.ErrorBody{Code: httpconst.ErrorCodeAccountClosedByStaff, Message: httpconst.ErrorMessageAccountClosedByStaff},
+		Reason:      closed.Reason,
+		Explanation: closed.Explanation,
+		Language:    closed.Language,
+	}
+	if !closed.ClosedAt.IsZero() {
+		closedAt := closed.ClosedAt.UTC()
+		response.ClosedAt = &closedAt
+	}
+	if closed.EraseAfter != nil {
+		eraseAfter := closed.EraseAfter.UTC()
+		response.EraseAfter = &eraseAfter
+	}
+	return response
+}
+
 // writeClosedAccountAnswer answers a sign-in that reached a closed account. A
 // refusal looks the same as an unknown account, except to a sign-in made after
-// a deletion request, which learns the erasure date.
+// a deletion request, which learns the erasure date, and to one that app staff
+// closed, which learns why.
 func writeClosedAccountAnswer(w http.ResponseWriter, err error) bool {
 	var pending *PendingDeletionError
+	var closed *ClosedByStaffError
 	switch {
+	case errors.As(err, &closed):
+		phttp.WriteJSON(w, http.StatusForbidden, newClosedByStaffResponse(closed))
 	case errors.As(err, &pending):
 		phttp.WriteJSON(w, http.StatusForbidden, pendingDeletionResponse{
 			Error:      phttp.ErrorBody{Code: httpconst.ErrorCodeAccountPendingDeletion, Message: httpconst.ErrorMessageAccountPendingDeletion},

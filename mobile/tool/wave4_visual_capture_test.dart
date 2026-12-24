@@ -327,6 +327,9 @@ class _StubAuth extends StateNotifier<AuthState> implements AuthController {
   @override
   Future<void> leaveAccountReturn() async {}
 
+  @override
+  Future<void> requestClosedAccountDeletion() async {}
+
   _StubAuth({this.submitError, this.hangSubmit = false})
       : super(const AuthState(status: AuthStatus.unauthenticated));
 

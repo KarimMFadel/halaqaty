@@ -86,6 +86,9 @@ func (r *SessionRepository) eraseAccountOnce(ctx context.Context, userID string)
 	if err := r.eraseChat(ctx, tx, userID); err != nil {
 		return false, fmt.Errorf("erase chat: %w", err)
 	}
+	if err := r.keepClosedEmail(ctx, tx, userID); err != nil {
+		return false, err
+	}
 	for _, step := range erasureSteps(keepName) {
 		if _, err := tx.Exec(ctx, step.query, userID); err != nil {
 			return false, fmt.Errorf("erase %s: %w", step.name, err)
@@ -143,6 +146,7 @@ func erasureSteps(keepName bool) []erasureStep {
 		{"device tokens", deleteUserDeviceTokensQuery},
 		{"invitations", revokePendingInvitationsQuery},
 		{"ownership transfers", cancelOwnershipTransfersQuery},
+		{"warnings and closures", deleteAccountActionsQuery},
 		{"join requests", deleteJoinRequestsQuery},
 		{"join request decisions", forgetJoinRequestDecisionsQuery},
 		{"next assignments", deleteNextAssignmentsQuery},

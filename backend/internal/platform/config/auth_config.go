@@ -46,7 +46,12 @@ type AuthConfig struct {
 	// ErasureKnownFirebaseUID names an account that must exist in the Firebase
 	// project before the erasure worker runs (SP-005). Empty keeps erasure off.
 	ErasureKnownFirebaseUID string
+	// ClosedEmailKey keys the fingerprint of an email kept for a year after
+	// staff closed the account (F-022). Empty keeps none. Never log it.
+	ClosedEmailKey string
 }
+
+const closedEmailKeyMinLength = 32
 
 // DefaultAuthConfig provides production-safe defaults.
 func DefaultAuthConfig() AuthConfig {
@@ -71,6 +76,10 @@ func loadAuthConfig(getenv func(string) string) (AuthConfig, error) {
 	cfg.FirebaseProjectID = getenv("FIREBASE_PROJECT_ID")
 	cfg.ErasureKnownFirebaseUID = getenv("ERASURE_KNOWN_FIREBASE_UID")
 	cfg.MetricsToken = getenv("METRICS_TOKEN")
+	cfg.ClosedEmailKey = getenv("CLOSED_EMAIL_KEY")
+	if n := len(cfg.ClosedEmailKey); n > 0 && n < closedEmailKeyMinLength {
+		return AuthConfig{}, fmt.Errorf("CLOSED_EMAIL_KEY must have at least %d characters", closedEmailKeyMinLength)
+	}
 
 	var err error
 	cfg.SessionInactivityTTL, err = envDuration(getenv, "AUTH_SESSION_INACTIVITY_TTL", cfg.SessionInactivityTTL)

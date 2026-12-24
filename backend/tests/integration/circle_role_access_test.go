@@ -104,6 +104,7 @@ func setupCircleRoleEnv(t *testing.T) *circleRoleEnv {
 		"000040_circle_takeover_notices.up.sql",
 		"000041_keep_reports_after_reporter_erasure.up.sql",
 		"000042_terms_acceptance.up.sql",
+		"000044_account_moderation.up.sql",
 	} {
 		runMigrationFile(t, conn, ctx, file)
 	}

@@ -48,6 +48,7 @@ type SessionRepository struct {
 	wrapNotificationTx func(pgx.Tx) pgx.Tx
 	deviceTokenWake    func(context.Context, string)
 	eraseChat          ChatErasure
+	closedEmailKey     []byte
 }
 
 // NewSessionRepository constructs a session repository.
@@ -80,6 +81,12 @@ func (r *SessionRepository) UpsertUserByFirebaseUID(ctx context.Context, firebas
 			return User{}, false, ErrDuplicateEmail
 		}
 		return User{}, false, fmt.Errorf("upsert user by firebase uid: %w", err)
+	}
+	if inserted {
+		// After the insert: it waited for an erasure of the same email to end.
+		if err := r.refuseClosedEmail(ctx, tx, email); err != nil {
+			return User{}, false, err
+		}
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return User{}, false, fmt.Errorf("commit user upsert: %w", err)
@@ -114,6 +121,7 @@ func (r *SessionRepository) GetUserProfileByUserID(ctx context.Context, userID s
 		&profile.Timezone,
 		&profile.BirthYear,
 		&profile.TermsVersion,
+		&profile.IsStaff,
 		&profile.CreatedAt,
 	)
 	if err != nil {

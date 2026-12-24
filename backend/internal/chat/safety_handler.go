@@ -22,8 +22,8 @@ type ChatSafetyService interface {
 	ListBlocks(ctx context.Context, blockerID uuid.UUID) ([]BlockedPerson, error)
 }
 
-// SafetyHandler exposes report and block. There is no route that reads
-// reports: staff review them on the server (ADR-042).
+// SafetyHandler exposes report and block. App staff read reports through the
+// moderation package (ADR-045).
 type SafetyHandler struct {
 	service ChatSafetyService
 }

@@ -59,6 +59,7 @@ func (r *Repository) GetByUserID(ctx context.Context, userID string) (Record, er
 		&profile.Timezone,
 		&profile.BirthYear,
 		&profile.TermsVersion,
+		&profile.IsStaff,
 		&profile.CreatedAt,
 		&completedAt,
 	)

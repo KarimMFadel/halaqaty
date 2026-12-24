@@ -47,7 +47,7 @@ Rules:
 | T155 | Privacy policy | Blocked: Karim's legal review and the app email | none (drafts in `mobile/assets/legal/`) | Karim gives the contact and reviews |
 | T163 | Try the password reset on a phone, also with an account waiting for deletion | In progress: the reset, real email and new sign-in worked on a Galaxy J7 on 2026-12-24 | Password reset session | The restore screen tried on a phone after a reset, and the language and spam placement of the email checked |
 | T165 | One sign-in error in Arabic and English instead of Firebase's message | Unowned: PR 105 did most of it | none | The same message for a disabled account, and the missing sign-in tests (see `tasks.md`) |
-| T175 | Staff procedures behind the promises | Blocked: staff account block, lawyer | none | DEPLOYMENT.md 7.7 written |
+| T175 | Staff procedures behind the promises | Blocked: lawyer; the rest is written in DEPLOYMENT.md 7.7 and 7.8 | none | Child-abuse evidence and reporting written |
 | T176 | Fill placeholders and publish | Blocked: lawyer, app email, server | none | Both texts published |
 | T177 | Independent review of T170–T174 | Unowned: T170–T174 are built | none | Review recorded |
 | T178 | Guardian's consent for 13 to 17 | Deferred: closed trial is 18 and over | none | Lawyer's answer, then Karim |

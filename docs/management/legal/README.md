@@ -30,12 +30,12 @@ These must be solved, or the sentence removed, before publishing.
 
 | Text | Gap |
 |---|---|
-| Staff close the account of a person who breaks the rules (terms 2, 5, 10), also in the summary on the agreement screen | No documented staff tool closes an account, and a closed account opens again when its owner signs in (`POST /auth/reactivation`). Staff need a block that the person cannot undo |
-| Objecting to a decision within 30 days (terms 10) | Approved by Karim 2026-12-24; needs the contact email and someone to answer (T175) |
+| The privacy policy names all the data we keep | Two facts from F-022 are missing (ADR-045): warnings and closures are recorded, and after a closed account is erased, a coded fingerprint of its email is kept for one year to refuse a new registration |
+| Objecting to a decision within 30 days (terms 10) | Approved by Karim 2026-12-24; the steps are in DEPLOYMENT.md 7.7; needs the contact email and someone to answer |
 | Everyone can deactivate or delete their account in the app (terms 13, privacy 9) | The server still refuses circle owners, teachers and supervisors until T140 is approved and turned on |
 | Web deletion page (privacy 9) | T153, deferred |
-| Child-abuse evidence and reporting to the authorities (terms 6, 10) | DEPLOYMENT.md 7.7 says this handling is still to be written |
-| Copy, correction or guardian requests (privacy 10, 11) | No written staff procedure |
+| Child-abuse evidence and reporting to the authorities (terms 6, 10) | DEPLOYMENT.md 7.8 has only temporary steps for the closed trial; the rest waits for question 7 |
+| Copy, correction or guardian requests (privacy 10, 11) | The steps are in DEPLOYMENT.md 7.8; needs the contact email, the time limit, and what proves a guardian (question 3) |
 | Guardian consent under 18 (terms 2) | The app does not ask for it or record it. The closed trial is 18 and over only (OQ-069, 2026-12-24) |
 
 ## Facts checked in the code (main `5d277324`)

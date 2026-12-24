@@ -13,6 +13,7 @@ import (
 	"github.com/KarimMFadel/halaqaty/backend/internal/notifications"
 	"github.com/KarimMFadel/halaqaty/backend/internal/rbac"
 	"github.com/KarimMFadel/halaqaty/backend/internal/sessions"
+	"github.com/KarimMFadel/halaqaty/backend/internal/testsupport"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -161,11 +162,8 @@ func TestAccountClosure_StudentRetriesOnceAfterADeadlock(t *testing.T) {
 	ctx := context.Background()
 	a := newExcuseAPI(t)
 	accounts := auth.NewSessionRepository(a.poolWithDeadlockTimeout("3s"))
-	device := auth.Session{ID: uuid.NewString(), UserID: a.student, LastActivityAt: time.Now(), ExpiresAt: time.Now().Add(time.Hour)}
-	if err := accounts.CreateSession(ctx, device); err != nil {
-		t.Fatal(err)
-	}
-	other, backend := lockRow(t, a.poolWithDeadlockTimeout("10min"), `SELECT pg_backend_pid() FROM user_sessions WHERE session_id=$1::uuid FOR UPDATE`, device.ID)
+	device := testsupport.DeviceSession(t, a.Pool, a.student)
+	other, backend := lockRow(t, a.poolWithDeadlockTimeout("10min"), `SELECT pg_backend_pid() FROM user_sessions WHERE session_id=$1::uuid FOR UPDATE`, device)
 	closed := make(chan error, 1)
 	go func() {
 		_, err := accounts.CloseAccount(ctx, a.student, auth.AccountClosure{Kind: auth.ClosureDeletion})

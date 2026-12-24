@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:halaqaty_mobile/core/error_text.dart';
 import 'package:halaqaty_mobile/app/app_locale_controller.dart';
 import 'package:halaqaty_mobile/core/design/halaqaty_components.dart';
 import 'package:halaqaty_mobile/core/person_initial.dart';
@@ -123,7 +124,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               ))
             : state.profile == null && state.errorMessage != null
                 ? _LoadError(
-                    message: state.errorMessage!,
+                    message: errorText(state.errorMessage!, rtl: isRtl),
                     onRetry: () => ref
                         .read(profileControllerProvider.notifier)
                         .loadProfile(),
@@ -220,7 +221,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                 isRtl ? TextDirection.rtl : TextDirection.ltr,
                             decoration: InputDecoration(
                               labelText: isRtl ? 'الاسم الكامل' : 'Full Name',
-                              errorText: state.fieldErrors['full_name'],
+                              errorText: fieldErrorText(
+                                  state.fieldErrors, 'full_name',
+                                  rtl: isRtl),
                             ),
                             validator: (value) {
                               final v = value?.trim() ?? '';
@@ -247,7 +250,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                             decoration: InputDecoration(
                               labelText:
                                   isRtl ? 'الاسم المعروض' : 'Display Name',
-                              errorText: state.fieldErrors['display_name'],
+                              errorText: fieldErrorText(
+                                  state.fieldErrors, 'display_name',
+                                  rtl: isRtl),
                             ),
                           ),
                           const SizedBox(height: 16),
@@ -260,7 +265,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                             decoration: InputDecoration(
                               labelText: isRtl ? 'نبذة' : 'Bio',
                               hintText: isRtl ? 'اختياري' : 'Optional',
-                              errorText: state.fieldErrors['bio'],
+                              errorText: fieldErrorText(
+                                  state.fieldErrors, 'bio',
+                                  rtl: isRtl),
                             ),
                           ),
                           const SizedBox(height: 16),
@@ -269,7 +276,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                             code: _country,
                             onChanged: (code) =>
                                 setState(() => _country = code),
-                            errorText: state.fieldErrors['country'],
+                            errorText: fieldErrorText(
+                                state.fieldErrors, 'country',
+                                rtl: isRtl),
                           ),
                           const SizedBox(height: 16),
                           BirthDateField(
@@ -278,7 +287,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                             onChanged: (parts) =>
                                 setState(() => _birthDate = parts),
                             savedYear: profile?.birthYear,
-                            errorText: state.fieldErrors['birth_date'],
+                            errorText: fieldErrorText(
+                                state.fieldErrors, 'birth_date',
+                                rtl: isRtl),
                           ),
                           const SizedBox(height: 16),
                           TextFormField(
@@ -289,7 +300,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                             decoration: InputDecoration(
                               labelText: isRtl ? 'الهاتف' : 'Phone',
                               hintText: isRtl ? 'اختياري' : 'Optional',
-                              errorText: state.fieldErrors['phone'],
+                              errorText: fieldErrorText(
+                                  state.fieldErrors, 'phone',
+                                  rtl: isRtl),
                             ),
                           ),
                           const SizedBox(height: 32),
@@ -343,7 +356,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                             value: _timezone,
                             onChanged: (zone) =>
                                 setState(() => _timezone = zone),
-                            errorText: state.fieldErrors['timezone'],
+                            errorText: fieldErrorText(
+                                state.fieldErrors, 'timezone',
+                                rtl: isRtl),
                           ),
                           const SizedBox(height: 8),
                           _NoticeTile(
@@ -401,7 +416,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                               state.errorMessage != null &&
                               state.fieldErrors.isEmpty) ...[
                             const SizedBox(height: 12),
-                            _InlineError(message: state.errorMessage!),
+                            _InlineError(
+                                message:
+                                    errorText(state.errorMessage!, rtl: isRtl)),
                           ],
                           const SizedBox(height: 32),
                           SectionHeader(
@@ -541,10 +558,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     if (!mounted || !success) {
       return;
     }
-    // A successful save updates the app locale and direction.
-    ref
-        .read(appLocaleControllerProvider.notifier)
-        .applyProfileLanguage(_selectedLanguage);
     // Consequential success stays visible in context (FR-008) — retained
     // until the next save attempt, not a transient snackbar.
     setState(() => _saveSucceeded = true);

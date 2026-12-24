@@ -58,7 +58,7 @@ Cross-Cutting: Offline Behavior
 1. **Splash screen** — Halaqaty logo, 2s, then navigate to Onboarding.
 2. **Onboarding carousel** — 3 screens (circles, queue, progress). Skip button visible on all.
 3. **"Get Started"** button → navigate to T-02 (Register) or login screen.
-4. **Forgot password** on the login screen (OQ-079, built 2026-12-23): the person enters their email, already filled in if they typed it, and gets a link in the app's language. They choose the new password on the page it opens, then come back and sign in. The screen gives the same answer whether or not the email has an account. An account waiting for deletion reaches its restore screen after signing in.
+4. **Forgot password** on the login screen (OQ-079, built 2026-12-23): the person enters their email, already filled in if they typed it, and gets a link in the app's language. They choose the new password on the page it opens, then come back and sign in. The screen gives the same answer whether or not the email has an account. An account waiting for deletion reaches its restore screen after signing in. Signing in with the new password signs out the devices that were signed in before the reset and stops their notifications; they sign in again (decided 2026-12-24).
 5. **Login screen** shows: Email/password, "Continue with Google", "Continue with Apple" (iOS only).
 
 **Decision from MVP Register:** No phone-only accounts (OQ-001). Apple Sign-In required on iOS (App Store rule).
@@ -161,7 +161,7 @@ Cross-Cutting: Offline Behavior
 4. **System:** `POST /api/v1/circles/:id/join` → creates `circle_members` row (student role) → sends notification to teacher.
    - If the circle needs approval, the button says **"Ask to join"**. The request waits under My circles, where the student may withdraw it, until a current teacher or supervisor accepts or declines it from the circle's **Join requests** list. Staff get a push for each request and the student is told the result. After a decline the student may ask again 24 hours later (OQ-070). Withdrawing and asking again has no limit (OQ-076).
 5. Student lands on Circle view (member list, upcoming sessions).
-6. Teacher receives push notification: "[Student Name] has joined [Circle Name]".
+6. Teacher receives a push notification that a new member joined. It names neither the student nor the circle.
 
 **Error cases:**
 - Invalid or expired invite code → "This invite link is not valid or has expired."

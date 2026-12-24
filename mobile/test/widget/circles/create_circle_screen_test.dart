@@ -228,7 +228,7 @@ void main() {
       find.byKey(const Key('createCircleSubmitButton')),
     );
 
-    expect(find.text('This name is unavailable'), findsOneWidget);
+    expect(find.text('اسم الحلقة من حرفين إلى 100 حرف.'), findsOneWidget);
   });
 
   testWidgets(
@@ -344,6 +344,6 @@ void main() {
     );
 
     expect(await controller.searchUsers('Ai'), isEmpty);
-    expect(controller.state.errorMessage, 'Token refresh failed');
+    expect(controller.state.errorMessage, 'token-refresh-failed');
   });
 }

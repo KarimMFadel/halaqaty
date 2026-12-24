@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:halaqaty_mobile/core/session_title.dart';
 import 'package:halaqaty_mobile/core/design/halaqaty_components.dart';
 import 'package:halaqaty_mobile/features/scheduling/application/schedule_controller.dart';
 import 'package:halaqaty_mobile/features/scheduling/data/schedule_api_client.dart';
@@ -239,8 +240,8 @@ class _ScheduleCard extends StatelessWidget {
               // color alone (FR-005).
               leading: const Icon(Icons.event_repeat),
               title: Text(
-                plan.title ??
-                    (rtl ? _Labels.defaultTitleAr : _Labels.defaultTitleEn),
+                localizedSessionTitle(plan.title ?? defaultSessionTitle,
+                    rtl: rtl),
               ),
               subtitle: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -490,6 +491,17 @@ class _SchedulePlanFormState extends ConsumerState<_SchedulePlanForm> {
           : DateTime.tryParse(plan.endLocalDate!);
     }
     _syncAnchorToWeekdays();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // A stored default title is edited in the language of the screen.
+    final title = _titleController.text;
+    if (title.isNotEmpty && storedSessionTitle(title) == defaultSessionTitle) {
+      _titleController.text = localizedSessionTitle(defaultSessionTitle,
+          rtl: Directionality.of(context) == TextDirection.rtl);
+    }
   }
 
   @override
@@ -925,7 +937,7 @@ class _SchedulePlanFormState extends ConsumerState<_SchedulePlanForm> {
       localEndTime: _formatClock(_endTime),
       durationMinutes: int.parse(_durationController.text.trim()),
       timezone: _timezone,
-      title: title.isEmpty ? null : title,
+      title: title.isEmpty ? null : storedSessionTitle(title),
       endLocalDate: _endDate == null ? null : _formatDate(_endDate!),
       weekCadence: _mode == ScheduleModes.weekdayPattern ? _weekCadence : null,
       weekdays: _mode == ScheduleModes.weekdayPattern
@@ -1283,8 +1295,6 @@ abstract final class _Labels {
   static const staleEn = 'Could not refresh — showing the last loaded schedule';
   static const saveSuccessAr = 'تم حفظ الموعد';
   static const saveSuccessEn = 'Schedule saved';
-  static const defaultTitleAr = 'جلسة الحلقة';
-  static const defaultTitleEn = 'Circle Session';
   static const stoppedAr = 'متوقف منذ ';
   static const stoppedEn = 'Stopped from ';
   static const editTooltipAr = 'تعديل الموعد';

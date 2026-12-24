@@ -206,8 +206,9 @@ class _DirectChatScreenState extends ConsumerState<DirectChatScreen> {
                     children: [
                       if (_controller.presence case final presence?)
                         ChatTypingIndicator(
-                          userNames: presence.typingUserIdsFor(
-                              dmPeerId: widget.peerId),
+                          count: presence
+                              .typingUserIdsFor(dmPeerId: widget.peerId)
+                              .length,
                         ),
                       Expanded(
                         child: state.messages.isEmpty

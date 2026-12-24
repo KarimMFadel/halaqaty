@@ -61,10 +61,9 @@ func TestSessionRepository_CloseAccountSerializesSessionCreation(t *testing.T) {
 			if i%2 == 0 {
 				_, _, err = repo.UpsertUserByFirebaseUID(ctx, "firebase-auth-closure-race", "closure-race@example.com")
 			} else {
-				err = repo.CreateSession(ctx, Session{
-					ID: uuid.NewString(), UserID: userID,
-					LastActivityAt: time.Now().UTC(), ExpiresAt: time.Now().UTC().Add(time.Hour),
-				})
+				_, _, err = repo.StartSession(ctx, SignIn{FirebaseUID: "firebase-auth-closure-race", Session: Session{
+					ID: uuid.NewString(), LastActivityAt: time.Now().UTC(), ExpiresAt: time.Now().UTC().Add(time.Hour),
+				}})
 			}
 			results <- err
 		}(i)
@@ -193,7 +192,11 @@ func createRepoSession(t *testing.T, repo *SessionRepository, userID string, dev
 		LastActivityAt: time.Now().UTC().Truncate(time.Second),
 		ExpiresAt:      time.Now().UTC().Add(24 * time.Hour).Truncate(time.Second),
 	}
-	if err := repo.CreateSession(context.Background(), session); err != nil {
+	var firebaseUID string
+	if err := repo.pool.QueryRow(context.Background(), `SELECT firebase_uid FROM users WHERE id = $1::uuid`, userID).Scan(&firebaseUID); err != nil {
+		t.Fatalf("read identity: %v", err)
+	}
+	if _, _, err := repo.StartSession(context.Background(), SignIn{FirebaseUID: firebaseUID, Session: session}); err != nil {
 		t.Fatalf("create session: %v", err)
 	}
 	return session
@@ -255,11 +258,13 @@ func TestSessionRepository_DeviceTokenUpsertAndOwnerScopedRemoval(t *testing.T) 
 		t.Fatalf("seed queue intent: %v", err)
 	}
 	label := "Browser"
-	if err := repo.UpsertDeviceToken(ctx, owner, "opaque-token", "web", &label); err != nil {
+	browser := DeviceToken{UserID: owner, SessionID: createRepoSession(t, repo, owner, nil).ID, Token: "opaque-token", Platform: "web", Label: &label}
+	if err := repo.UpsertDeviceToken(ctx, browser); err != nil {
 		t.Fatalf("register token: %v", err)
 	}
 	updatedLabel := "Updated Browser"
-	if err := repo.UpsertDeviceToken(ctx, owner, "opaque-token", "web", &updatedLabel); err != nil {
+	browser.Label = &updatedLabel
+	if err := repo.UpsertDeviceToken(ctx, browser); err != nil {
 		t.Fatalf("refresh token: %v", err)
 	}
 	if err := repo.DeleteDeviceToken(ctx, other, "opaque-token"); err != nil {
@@ -292,6 +297,7 @@ func TestSessionRepository_DeviceTokenWakeAfterCommit(t *testing.T) {
 	repo := newSessionRepo(t)
 	ctx := context.Background()
 	userID := seedAuthUser(t, repo, "fcm-wake")
+	sessionID := createRepoSession(t, repo, userID, nil).ID
 	calls := 0
 	repo.SetDeviceTokenWake(func(ctx context.Context, gotUserID string) {
 		calls++
@@ -300,13 +306,13 @@ func TestSessionRepository_DeviceTokenWakeAfterCommit(t *testing.T) {
 			t.Errorf("wake must observe committed registration for user: count=%d err=%v", count, err)
 		}
 	})
-	if err := repo.UpsertDeviceToken(ctx, userID, "wake-token", "android", nil); err != nil {
+	if err := repo.UpsertDeviceToken(ctx, DeviceToken{UserID: userID, SessionID: sessionID, Token: "wake-token", Platform: "android"}); err != nil {
 		t.Fatal(err)
 	}
 	if calls != 1 {
 		t.Fatalf("wake calls = %d, want 1", calls)
 	}
-	if err := repo.UpsertDeviceToken(ctx, uuid.NewString(), "other-token", "android", nil); !errors.Is(err, ErrAccountDeleted) {
+	if err := repo.UpsertDeviceToken(ctx, DeviceToken{UserID: uuid.NewString(), SessionID: sessionID, Token: "other-token", Platform: "android"}); !errors.Is(err, ErrSessionNotActive) {
 		t.Fatalf("missing account: %v", err)
 	}
 	if calls != 1 {
@@ -319,6 +325,7 @@ func TestSessionRepository_DeviceTokenUpsertWaitsForAccountClosure(t *testing.T)
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	userID := seedAuthUser(t, repo, "fcm-close-race")
+	sessionID := createRepoSession(t, repo, userID, nil).ID
 	tx, err := repo.pool.Begin(ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -329,7 +336,7 @@ func TestSessionRepository_DeviceTokenUpsertWaitsForAccountClosure(t *testing.T)
 	}
 	registered := make(chan error, 1)
 	go func() {
-		registered <- repo.UpsertDeviceToken(ctx, userID, "overlap-token", "android", nil)
+		registered <- repo.UpsertDeviceToken(ctx, DeviceToken{UserID: userID, SessionID: sessionID, Token: "overlap-token", Platform: "android"})
 	}()
 	select {
 	case err := <-registered:
@@ -339,8 +346,8 @@ func TestSessionRepository_DeviceTokenUpsertWaitsForAccountClosure(t *testing.T)
 	if err := tx.Commit(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if err := <-registered; !errors.Is(err, ErrAccountDeleted) {
-		t.Fatalf("overlapping registration = %v, want %v", err, ErrAccountDeleted)
+	if err := <-registered; !errors.Is(err, ErrSessionNotActive) {
+		t.Fatalf("overlapping registration = %v, want %v", err, ErrSessionNotActive)
 	}
 	var count int
 	if err := repo.pool.QueryRow(ctx, `SELECT count(*) FROM device_tokens WHERE user_id = $1::uuid`, userID).Scan(&count); err != nil || count != 0 {
@@ -555,11 +562,12 @@ func TestSessionRepository_CancelledContext_WrapsOperationContext(t *testing.T) 
 			wantPrefix: "create empty profile",
 		},
 		{
-			name: "create session",
+			name: "start session",
 			run: func(ctx context.Context) error {
-				return repo.CreateSession(ctx, Session{ID: uuid.NewString(), UserID: userID, ExpiresAt: time.Now()})
+				_, _, err := repo.StartSession(ctx, SignIn{FirebaseUID: "uid-cancel", Session: Session{ID: uuid.NewString()}})
+				return err
 			},
-			wantPrefix: "create session",
+			wantPrefix: "begin sign-in",
 		},
 		{
 			name: "get by id and user",

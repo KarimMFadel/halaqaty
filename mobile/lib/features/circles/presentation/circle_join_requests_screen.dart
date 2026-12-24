@@ -3,6 +3,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:halaqaty_mobile/core/deleted_user.dart';
 import 'package:halaqaty_mobile/core/design/halaqaty_components.dart';
 import 'package:halaqaty_mobile/features/circles/application/circle_detail_controller.dart';
 import 'package:halaqaty_mobile/features/circles/data/circle_api_client.dart';
@@ -113,7 +114,7 @@ class _CircleJoinRequestsScreenState
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             CircleNameText(
-              name: request.requesterDisplayName,
+              name: localizedPersonName(request.requesterDisplayName, rtl: rtl),
               maxLines: null,
               style: Theme.of(context).textTheme.titleMedium,
             ),

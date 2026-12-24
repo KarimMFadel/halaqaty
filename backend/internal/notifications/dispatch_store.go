@@ -154,15 +154,16 @@ func (r *Repository) MarkPushAttemptStarted(ctx context.Context, notificationID 
 }
 
 // LoadDispatchGates resolves the current type preference (matrix default ON
-// when no row exists) and the quiet-hours configuration with the profile IANA
-// timezone, reusing the T008 preference resolution.
+// when no row exists), the quiet-hours configuration with the profile IANA
+// timezone, reusing the T008 preference resolution, and the profile language.
 func (r *Repository) LoadDispatchGates(ctx context.Context, userID uuid.UUID, eventType EventType) (DispatchGates, error) {
 	var gates DispatchGates
-	err := r.pool.QueryRow(ctx, getNotificationPreferencesQuery, userID).Scan(
+	err := r.pool.QueryRow(ctx, getDispatchGatesQuery, userID).Scan(
 		&gates.QuietHours.Timezone,
 		&gates.QuietHours.Enabled,
 		&gates.QuietHours.StartLocal,
 		&gates.QuietHours.EndLocal,
+		&gates.Language,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return DispatchGates{}, ErrRecipientNotFound

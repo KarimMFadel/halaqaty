@@ -311,6 +311,45 @@ void main() {
     expect(tops, [...tops]..sort());
   });
 
+  for (final direction in TextDirection.values) {
+    testWidgets('no current type shows its technical name (${direction.name})',
+        (tester) async {
+      tester.view.physicalSize = const Size(400, 4000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      const types = [
+        'session_reminder',
+        'group_message',
+        'private_message',
+        'grade_posted',
+        'circle_invitation',
+        'queue_next_soon',
+        'queue_your_turn',
+        'student_joined_circle',
+        'circle_archived',
+        'session_started',
+        'session_ended',
+        'excuse_requested',
+        'excuse_decided',
+        'ownership_transfer_requested',
+        'ownership_transfer_decided',
+        'circle_join_requested',
+        'circle_join_resolved',
+        'circle_takeover_available',
+        'circle_reopened',
+      ];
+      await tester.pumpWidget(_screen(_PreferencesRepository(_types(types)),
+          builder: (_, child) =>
+              Directionality(textDirection: direction, child: child!)));
+      await tester.pumpAndSettle();
+
+      for (final type in types) {
+        expect(find.byKey(Key('notificationPreference-$type')), findsOneWidget);
+        expect(find.text(type), findsNothing);
+      }
+    });
+  }
+
   testWidgets('a failed save is announced above the list', (tester) async {
     final repository = _PreferencesRepository(_preferences(enabled: true))
       ..failsSaves = true;

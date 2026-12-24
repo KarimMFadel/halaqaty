@@ -238,8 +238,9 @@ class _GroupChatBodyState extends ConsumerState<GroupChatBody> {
                           const ChatPinLimitNotice(),
                         if (presence != null)
                           ChatTypingIndicator(
-                            userNames: presence.typingUserIdsFor(
-                                circleId: widget.circleId),
+                            count: presence
+                                .typingUserIdsFor(circleId: widget.circleId)
+                                .length,
                           ),
                         if (state.actionErrorMessage != null)
                           _ActionErrorLabel(labels: labels),

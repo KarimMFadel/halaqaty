@@ -1,6 +1,8 @@
 import 'package:dio/dio.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:halaqaty_mobile/app/app_locale_controller.dart';
+import 'package:halaqaty_mobile/core/error_text.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 import 'package:halaqaty_mobile/features/profile/data/profile_api_client.dart';
 
@@ -73,6 +75,7 @@ class ProfileController extends StateNotifier<ProfileState> {
   final void Function(ProfileUser)? _onProfileSaved;
 
   Future<void> loadProfile() async {
+    final sessionId = _readAuthState().sessionId;
     state = state.copyWith(
       isLoading: true,
       clearErrorMessage: true,
@@ -81,10 +84,11 @@ class ProfileController extends StateNotifier<ProfileState> {
 
     try {
       final credentials = await _loadCredentials();
+      if (!mounted) return;
       if (credentials == null) {
         state = state.copyWith(
           isLoading: false,
-          errorMessage: 'Session is missing. Please sign in again.',
+          errorMessage: sessionMissingErrorKey,
         );
         return;
       }
@@ -93,28 +97,38 @@ class ProfileController extends StateNotifier<ProfileState> {
         firebaseIdToken: credentials.token,
         sessionId: credentials.sessionId,
       );
+      if (!mounted) return;
       state = state.copyWith(profile: profile, isLoading: false);
     } on DioException catch (e) {
       if (e.response?.statusCode == 401) {
-        await _logout();
+        if (_isStillIn(sessionId)) await _logout();
+        if (!mounted) return;
         state = state.copyWith(
           isLoading: false,
-          errorMessage: 'Session expired. Please sign in again.',
+          errorMessage: sessionMissingErrorKey,
         );
         return;
       }
+      if (!mounted) return;
       state = state.copyWith(
         isLoading: false,
-        errorMessage: _extractErrorMessage(e) ?? e.message ?? 'Unknown error',
+        errorMessage: requestErrorKey(e),
       );
+    } on FirebaseAuthException catch (e) {
+      if (!mounted) return;
+      state = state.copyWith(isLoading: false, errorMessage: e.code);
     } catch (e) {
-      state = state.copyWith(isLoading: false, errorMessage: e.toString());
+      if (!mounted) return;
+      state = state.copyWith(isLoading: false, errorMessage: unknownErrorKey);
     }
   }
 
+  /// Saves [request]. The reply is applied even when the person has already
+  /// left the screen.
   Future<bool> updateProfile({
     required UpdateProfileRequest request,
   }) async {
+    final sessionId = _readAuthState().sessionId;
     state = state.copyWith(
       isSaving: true,
       clearErrorMessage: true,
@@ -125,9 +139,10 @@ class ProfileController extends StateNotifier<ProfileState> {
     try {
       final credentials = await _loadCredentials();
       if (credentials == null) {
+        if (!mounted) return false;
         state = state.copyWith(
           isSaving: false,
-          errorMessage: 'Session is missing. Please sign in again.',
+          errorMessage: sessionMissingErrorKey,
         );
         return false;
       }
@@ -137,23 +152,26 @@ class ProfileController extends StateNotifier<ProfileState> {
         sessionId: credentials.sessionId,
         request: request,
       );
+      if (_isStillIn(sessionId)) _onProfileSaved?.call(profile);
+      if (!mounted) return true;
       state = state.copyWith(
         profile: profile,
         isSaving: false,
         clearErrorMessage: true,
         clearFieldErrors: true,
       );
-      _onProfileSaved?.call(profile);
       return true;
     } on DioException catch (e) {
       if (e.response?.statusCode == 401) {
-        await _logout();
+        if (_isStillIn(sessionId)) await _logout();
+        if (!mounted) return false;
         state = state.copyWith(
           isSaving: false,
-          errorMessage: 'Session expired. Please sign in again.',
+          errorMessage: sessionMissingErrorKey,
         );
         return false;
       }
+      if (!mounted) return false;
       if (e.response?.statusCode == 422 &&
           _extractErrorCode(e) == belowMinimumAgeCode) {
         // The screen says it gently; nothing was stored.
@@ -163,15 +181,23 @@ class ProfileController extends StateNotifier<ProfileState> {
       final fieldErrors = _extractFieldErrors(e);
       state = state.copyWith(
         isSaving: false,
-        errorMessage: _extractErrorMessage(e) ?? e.message ?? 'Unknown error',
+        errorMessage: requestErrorKey(e),
         fieldErrors: fieldErrors,
       );
       return false;
+    } on FirebaseAuthException catch (e) {
+      if (!mounted) return false;
+      state = state.copyWith(isSaving: false, errorMessage: e.code);
+      return false;
     } catch (e) {
-      state = state.copyWith(isSaving: false, errorMessage: e.toString());
+      if (!mounted) return false;
+      state = state.copyWith(isSaving: false, errorMessage: unknownErrorKey);
       return false;
     }
   }
+
+  /// A late reply must not touch the session of whoever signed in next.
+  bool _isStillIn(String? sessionId) => _readAuthState().sessionId == sessionId;
 
   Future<_ProfileCredentials?> _loadCredentials() async {
     final firebaseUser = _firebaseAuth.currentUser;
@@ -185,9 +211,6 @@ class ProfileController extends StateNotifier<ProfileState> {
     }
     return _ProfileCredentials(token: token, sessionId: sessionId);
   }
-
-  String? _extractErrorMessage(DioException e) =>
-      _errorBody(e)?['message'] as String?;
 
   String? _extractErrorCode(DioException e) =>
       _errorBody(e)?['code'] as String?;
@@ -238,15 +261,21 @@ class _ProfileCredentials {
 
 final profileControllerProvider =
     StateNotifierProvider.autoDispose<ProfileController, ProfileState>((ref) {
+  // A reply can arrive after the screen, and this provider, are gone.
+  final container = ref.container;
   return ProfileController(
     apiClient: ref.watch(profileApiClientProvider),
     firebaseAuth: ref.watch(firebaseAuthProvider),
-    readAuthState: () => ref.read(authControllerProvider),
-    logout: () => ref.read(authControllerProvider.notifier).logout(),
-    onProfileSaved: (profile) =>
-        ref.read(authControllerProvider.notifier).applySavedProfile(
-              timezone: profile.timezone,
-              birthYear: profile.birthYear,
-            ),
+    readAuthState: () => container.read(authControllerProvider),
+    logout: () => container.read(authControllerProvider.notifier).logout(),
+    onProfileSaved: (profile) {
+      container.read(authControllerProvider.notifier).applySavedProfile(
+            timezone: profile.timezone,
+            birthYear: profile.birthYear,
+          );
+      container
+          .read(appLocaleControllerProvider.notifier)
+          .applyProfileLanguage(profile.preferredLanguage);
+    },
   );
 });

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:halaqaty_mobile/core/session_title.dart';
 import 'package:halaqaty_mobile/core/design/halaqaty_components.dart';
 import 'package:halaqaty_mobile/core/theme/halaqaty_theme.dart';
 import 'package:halaqaty_mobile/core/localized_dates.dart';
@@ -396,7 +397,8 @@ class _NextSessionCard extends StatelessWidget {
             if (item.title.isNotEmpty) ...[
               const SizedBox(height: 2),
               Text(
-                item.title,
+                localizedSessionTitle(item.title,
+                    rtl: Directionality.of(context) == TextDirection.rtl),
                 style: Theme.of(context)
                     .textTheme
                     .bodyMedium

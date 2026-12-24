@@ -15,7 +15,7 @@ Canonical public contract changes are applied to `docs/contracts/openapi.yaml` d
 
 ## Token lifecycle
 
-- `POST /auth/fcm-token` registers or refreshes an Android, iOS, or web token under the authenticated F-001 boundary. `DELETE /auth/fcm-token` accepts the raw token in its JSON body and removes only that token for the authenticated account; clients call it before logout/account switch for immediate server detachment. Neither operation returns or logs the raw token.
+- `POST /auth/fcm-token` registers or refreshes an Android, iOS, or web token under the authenticated F-001 boundary, after Firebase confirms the sign-in was not revoked (F-001 FR-064). `DELETE /auth/fcm-token` accepts the raw token in its JSON body and removes only that token for the authenticated account; clients call it before logout/account switch for immediate server detachment. Neither operation returns or logs the raw token.
 - Token values are write-only and never returned. Invalid provider tokens are removed server-side. Account closure deletes all associated tokens.
 - When a token registers, the dispatcher reconsiders pending intents that have not expired and whose source remains eligible; it does not replay terminally suppressed or completed intents to later devices.
 
@@ -25,7 +25,7 @@ See [realtime.md](realtime.md) for the exact `notification.updated` envelope and
 
 ## FCM projection
 
-FCM data contains a stable notification ID and typed source reference only; generic notification display text is safe on a lock screen. No source message body, grade detail, media data, authorization token, or arbitrary URL. App open handling uses the existing route authorization process and marks the selected notice read. A `grade_posted` tap only marks the notice read and does not navigate while F-007 is postponed. A `circle_invitation` tap opens authenticated My Invitations; the server response selects the invitation, not notification-provided data. Foreground F-008 alert presentation is muted by OFF preference; underlying F-004 chat delivery remains unchanged.
+FCM data contains a stable notification ID and typed source reference only; generic notification display text is safe on a lock screen. The title and body are sent in the recipient's profile language current at each device send: the stored English text for `en`, otherwise the Arabic text for the type. No source message body, grade detail, media data, authorization token, or arbitrary URL. App open handling uses the existing route authorization process and marks the selected notice read. A `grade_posted` tap only marks the notice read and does not navigate while F-007 is postponed. A `circle_invitation` tap opens authenticated My Invitations; the server response selects the invitation, not notification-provided data. Foreground F-008 alert presentation is muted by OFF preference; underlying F-004 chat delivery remains unchanged.
 
 ## Error and delivery semantics
 

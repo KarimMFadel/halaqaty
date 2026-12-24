@@ -115,7 +115,8 @@ class _StudentCard extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               switch (request.studentName) {
-                final name? => ProgressRowIcon.initial(name),
+                final name? => ProgressRowIcon.initial(localizedPersonName(name,
+                    rtl: Directionality.of(context) == TextDirection.rtl)),
                 null => const ProgressRowIcon(Icons.person_outline),
               },
               Expanded(

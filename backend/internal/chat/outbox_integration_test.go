@@ -104,12 +104,8 @@ func TestOutboxIntegration_DispatchDueProjectsToAuthorizedSubscriber(t *testing.
 	defer server.Close()
 	sessionRepo := auth.NewSessionRepository(repo.pool)
 	sessionID := uuid.NewString()
-	if err := sessionRepo.CreateSession(ctx, auth.Session{
-		ID:             sessionID,
-		UserID:         student.String(),
-		LastActivityAt: time.Now().UTC(),
-		ExpiresAt:      time.Now().UTC().Add(time.Hour),
-	}); err != nil {
+	if _, err := repo.pool.Exec(ctx, `INSERT INTO user_sessions (session_id, user_id, last_activity_at, expires_at)
+		VALUES ($1::uuid, $2::uuid, NOW(), NOW() + INTERVAL '1 hour')`, sessionID, student); err != nil {
 		t.Fatalf("create backend session: %v", err)
 	}
 	ticket, err := tickets.IssueForSession(ctx, student.String(), sessionID)

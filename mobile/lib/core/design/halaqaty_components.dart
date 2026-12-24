@@ -198,7 +198,9 @@ class HalaqatyLogo extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Semantics(
-      label: 'Halaqaty',
+      label: Directionality.of(context) == TextDirection.rtl
+          ? 'حِلْقَتي'
+          : 'Halaqaty',
       image: true,
       child: SvgPicture.asset(
         monochrome

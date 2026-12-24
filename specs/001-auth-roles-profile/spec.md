@@ -56,6 +56,17 @@ Derived from existing decisions, without a new question:
 - The question about the name is for anyone whose grade, note, or assessment is on another person's record, whatever their role today.
 - An attendance-correction reason follows the same rule as a note.
 
+### Session 2026-12-23 — password reset
+
+- Q: Does the first version need password reset? → A: Yes, by email, before the closed trial (OQ-079, Karim).
+
+Derived from OQ-079, the approved scope and Firebase's documented behaviour, without a new question:
+
+- The app asks Firebase to send the email, and the person chooses the new password on Firebase's page. The backend takes no part, so there is no new endpoint, table or email service.
+- The email uses the app's language, Arabic or English.
+- An account that is deactivated or waiting for erasure resets its password like any other. Signing in then follows US5 and US6.
+- Still open for Karim: whether other devices must be signed out at once. A reset ends their Firebase sign-in, so API requests stop within one hour. A live connection that stays open, push notifications and an audio room already joined can go on longer. See "Limits" under FR-062.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Secure Account Access (Priority: P1)
@@ -73,6 +84,9 @@ As a new or returning user, I can register or sign in with email and password so
    - **Given** a registration with a **different** Firebase UID but an email already bound to a local user, **When** the Flutter client sends provisioning, **Then** the API returns HTTP 409 with `ERR_CONFLICT` and no session body.
 2. **Given** valid credentials, **When** the user signs in through the Flutter Firebase SDK and creates a backend session, **Then** the mobile session becomes active.
 3. **Given** an authenticated user, **When** the user logs out from the current device/session, **Then** only that session is invalidated and protected backend access is rejected until sign-in.
+4. **Given** a person who forgot the password, **When** they open "Forgot password?" from sign-in and send their email, **Then** the email they typed is already there, and the answer is the same whether or not it has an account.
+5. **Given** a reset request that cannot be sent (bad email, no internet, too many requests), **When** the app shows the reason, **Then** the email stays in place for another try.
+6. **Given** an account waiting for erasure whose password was reset, **When** the person signs in with the new password, **Then** the restore screen opens (US6).
 
 ---
 
@@ -208,6 +222,7 @@ As a person who asked for deletion, my personal data is really erased after the 
 - A missing, revoked, unknown, inactive, or user-mismatched backend session ID is rejected on a protected request.
 - Backend session inactivity beyond 30 days forces re-authentication.
 - Missing full_name or country during first-time profile completion blocks completion until both are provided.
+- A password reset asked for an email with no account, or a disabled one, shows the same answer as for any other email.
 - Backend authentication endpoints never accept passwords or return Firebase ID or refresh tokens.
 - A deleted account must not be able to create a new backend session using an old token, even if Firebase identity removal is delayed or fails.
 - Retained teaching, chat, and recitation history must remain accessible only to users who were already authorized for that history.
@@ -314,6 +329,22 @@ FR-014 to FR-021 are rewritten here. The 2026-09-26 versions describe the runnin
 - **FR-058**: No stored digest of the sign-in identity may remain after erasure.
 - **FR-059**: Sign-up MUST say that a person who teaches may be asked to leave their name on their students' records, and why. This notice does not replace the question in FR-054.
 
+**Password reset (OQ-079)**
+
+- **FR-060**: The sign-in screen MUST offer a password reset by email, sent by Firebase Auth from the app. The backend MUST NOT receive the request or the new password.
+- **FR-061**: On the reset screen, the answer MUST be the same whether or not the email has an account, whatever Firebase reports. A bad email, no internet, too many requests and any other failure MUST each have a clear message in Arabic and English.
+- **FR-062**: The email MUST be requested in the app's current language.
+
+**Limits**: Firebase revokes the account's refresh tokens on a reset, and an ID token already issued lives up to one hour. The backend does not learn of the reset, so backend sessions stay valid: a live connection already open on another device keeps receiving until it closes or its session goes idle (30 days), that device keeps its push notifications, and a person already in an audio room can stay until the room's 4-hour limit. Firebase also limits resets for each account, so its "too many requests" answer may reveal that an email has an account; this was not tried on the live service.
+
+**Proposed, waiting for Karim (a separate backend PR)**: end the other devices at the next sign-in or restore.
+
+1. Read the account's `tokensValidAfter` time from Firebase before the database transaction. If that read fails, refuse the sign-in.
+2. In the transaction, under the account lock: revoke the backend sessions created before that time; delete the push tokens created before it, and all of the account's push tokens if any session was revoked, because an old device can register a new token in its last hour; insert the new session last.
+3. Recheck the session inside the query that registers a push token, so a request already on its way cannot add one after its session was revoked.
+
+It takes effect only when the person signs in again, and it does not remove anyone from an audio room.
+
 ### Key Entities *(include if feature involves data)*
 
 - **User**: Authenticated account identity with Firebase UID, email, status, and audit timestamps.
@@ -349,6 +380,7 @@ These are outside this implementation and must be complete before a public store
 - **RC-003 (both)**: A published privacy policy that lists what is erased, what is kept and why, the 30 days, the isnad choice, and how long backups and logs keep data. It must not call the remaining history anonymous. Monthly database backups are kept for 12 months today and archived logs have no limit, so Karim must decide both periods. It also needs a contact for removing a name that was left.
 - **RC-004 (App Store)**: When Sign in with Apple is added, erasure must also revoke the person's Apple tokens.
 - **RC-005 (both)**: A name left by choice, notes written by a deleted teacher, and history without a name are a known review risk. Karim must confirm the published justification before submission.
+- **RC-006 (both)**: **Email enumeration protection** is on in the Firebase project of the release (see the [setup guide](../../docs/engineering/guides/firebase-livekit-testing-setup.md)). Without it, sign-in can tell anyone whether an email has an account. It must be on before any real person's data, including the closed trial.
 
 ## Assumptions
 
@@ -362,4 +394,4 @@ These are outside this implementation and must be complete before a public store
 - Ownership transfer is offered only inside the closure flow. A general "transfer my circle" screen is not part of this work.
 - Email/password is the only sign-in method in the app, so reauthentication uses the password.
 - Avatar upload does not exist. Whoever adds it must add its files to erasure. Until then the first version shows the first letter of the name and accepts no picture URL (Karim, 2026-12-22). When upload comes, any picture is allowed, not only a real face; the only rule is no inappropriate content.
-- Avatar upload, email verification, Google/Apple sign-in, and password reset remain separate F-001 work.
+- Avatar upload, email verification, and Google/Apple sign-in remain separate F-001 work.

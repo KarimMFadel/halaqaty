@@ -5,6 +5,7 @@ import 'package:halaqaty_mobile/app/app_locale_controller.dart';
 import 'package:halaqaty_mobile/core/design/halaqaty_components.dart';
 
 import '../application/auth_controller.dart';
+import 'password_reset_screen.dart';
 
 String _localizedAuthError(BuildContext context, String message) {
   if (message == authAlreadySignedInError &&
@@ -422,7 +423,20 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     return null;
                   },
                 ),
-                const SizedBox(height: 32),
+                Align(
+                  alignment: AlignmentDirectional.centerEnd,
+                  child: TextButton(
+                    key: const Key('forgotPasswordLink'),
+                    onPressed: isLoading
+                        ? null
+                        : () => context.push(passwordResetPath,
+                            extra: _emailController.text.trim()),
+                    child: Text(
+                      isRtl ? 'نسيت كلمة المرور؟' : 'Forgot password?',
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
                 FilledButton(
                   key: const Key('submitButton'),
                   onPressed: isLoading ? null : _submit,

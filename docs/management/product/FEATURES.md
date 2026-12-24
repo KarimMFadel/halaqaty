@@ -77,9 +77,9 @@ teacher says after the [closed trial](TASK_TRACKER.md#release-gaps).
 
 | Order | Work | Where it lives | Before the trial? |
 |---|---|---|---|
-| 1 | Password reset by email | A task in F-001 (OQ-079) | Yes |
+| 1 | Password reset by email | Built in F-001 (OQ-079, T162); one try on a phone is left (T163) | Yes |
 | 2 | Next assignment for each student | [F-021](#f-021-next-assignment), a new feature | Yes |
-| 3 | Follow-up message the teacher shares | [F-011](#f-011-reports--statistics), first part; uses the assignment of F-021 | Not decided |
+| 3 | Follow-up message the teacher shares | [F-011](#f-011-reports--statistics), first part; uses the assignment of F-021 | The trial does not wait for it |
 | 4 | Children under 13 | A study only, no feature number yet ([after the first version](AFTER_PILOT.md)) | No |
 
 ### Built, tested on phones, ready to release
@@ -104,7 +104,7 @@ later, so what they added was not tried on a phone.
 | F-008 | Yes, checked with the test server only | In-app history. A push reached a phone from the test server | Delivery from the real server; reminders are F-006 T066 |
 | F-018 | Yes | Not applicable | Nothing |
 | F-019 | Yes | The screens above | Nothing |
-| F-020 | Yes | The teacher's and student's room, in Arabic | A voice heard from a locked phone (tried on an emulator only), and Karim's look at the pictures (T045) |
+| F-020 | Yes | The teacher's and student's room, in Arabic | Karim's look at the pictures (T045) |
 
 **Ready to release: none yet.** Nothing is deployed, and there is no signed release build or published
 privacy policy. See [release gaps](TASK_TRACKER.md#release-gaps). iPhone checks come after the first Android release.
@@ -145,7 +145,7 @@ the [task record](../../../specs/001-auth-roles-profile/tasks.md).
 - Optional phone OTP verification for an existing email/social account; phone-only accounts are prohibited by OQ-001
 - Firebase Auth registration/sign-in and ID-token refresh in the Flutter client; backend-validated per-device sessions with 30-day inactivity expiry and current-device logout
 - User profile: display name, avatar (stored in MinIO), bio (optional), preferred language
-- Password reset via email (approved for the first version on 2026-12-23, not built; OQ-079)
+- Password reset via email, from the sign-in screen (OQ-079; built 2026-12-23, not tried on a phone)
 - Account deletion after recent Firebase reauthentication: invalidate every backend session, remove the Firebase identity and non-retained personal profile data, and preserve authorized teaching history with display-name attribution. It serves accounts with no active teacher/supervisor role or owned active circle.
 - Account deactivation without a time limit, and 30 days to undo a deletion before personal data, the person's messages, and their name are erased, unless a teacher chooses to leave their name for the isnad (OQ-056). Includes circle transfer or archiving for owners (OQ-006). Built in Phases 9–14 of [F-001](../../../specs/001-auth-roles-profile/tasks.md), under ADR-035. Closing an account that owns a circle or teaches or supervises in one stays switched off until T140
 - Device token registration for FCM push notifications
@@ -759,7 +759,7 @@ Give the teacher a summary when a session ends, and a ready follow-up message fo
 **First part, approved**
 
 - After a session, the teacher sees who recited, who did not, and the grades given
-- For each student, the application writes a short message: attendance, what was recited, the grade, the teacher's note, and the next assignment (F-021)
+- For each student, the application writes a short message about that one session: attendance, what was recited of each kind, the grade, and the next assignment (F-021)
 - The teacher reads the message, can edit it, and shares or copies it
 
 **Later, not approved**
@@ -768,13 +768,12 @@ Give the teacher a summary when a session ends, and a ready follow-up message fo
 
 **Removed:** heatmaps, completion wheels, and "top performers", which conflicts with the no-ranking rule in F-007.
 
-#### To settle in clarify
+#### Settled with Karim (2026-12-23)
 
-- Whether the message is per session, per week, or both
-- Whether a supervisor may share it as well as the teacher
-- Whether the teacher's note is included by default, since it was written for the student
-- What the student is told, since the message leaves the application
-- Whether it must be ready before the closed trial
+- One message covers one session. The teacher or a supervisor chooses which students to send it for. A weekly message comes later, if teachers ask
+- A note is optional: a ready phrase such as "attentive" or "needs more focus", or the sender's own words. It goes into the message only and is not kept in the student's record
+- The student is told by a fixed line on the circle page that the teacher or supervisor may share a session summary with their parent. There is no notice for each message
+- It is built after F-021, and the closed trial does not wait for it. Ask the first teacher what they really send to parents
 
 ---
 
@@ -965,7 +964,7 @@ The live session becomes a full-screen room without the main bar, with one next 
 **Status — 🟠 In Progress:** Built and merged in PR 45, and used by a teacher and a student on two
 Android phones on 2026-12-23. It is not Done until Karim has looked at the pictures (T045).
 Since 2026-12-23 locking an Android phone does not close the microphone (Karim's decision, FR-017a).
-This was tried on an emulator; a voice heard from a locked phone is not tried yet.
+On 2026-12-24 a voice was heard from a locked Galaxy J7.
 
 ---
 
@@ -979,18 +978,20 @@ After a student recites, the teacher sets what that student prepares for next ti
 
 #### Acceptance Criteria
 
-- While finishing a turn, or later, the teacher sets the student's next assignment: new memorisation, revision, or both. It is optional and never blocks finishing the turn
+- While finishing a turn, or later, the teacher or supervisor sets the student's next assignment: new memorisation, revision, or both. It is optional and never blocks finishing the turn
 - The student sees the current assignment for each circle
 - On the student's next turn, the matching part of the assignment is the suggested range; the teacher can change it
 - An assignment is not a recitation: it never counts in progress, coverage, or grades
 
-#### To settle in clarify
+#### Settled with Karim (2026-12-23)
 
-- Whether a supervisor, who may already grade, may also set it
-- One revision part, or near and far revision separately
-- What happens to it when the student is absent or recites only part of it
-- How new memorisation and revision fit one session, since a round has one type today
-- Whether it has a date, and whether the student is notified
+- Three optional parts: new memorisation, near revision, and far revision, matching the round types. Empty parts are not shown to the student
+- Rounds stay as they are, one type each. In a round, each student's turn shows the matching part, ready and editable. Reciting several kinds in one turn is a question for the trial
+- An assignment stays open until it is recited or changed, also when the student is absent. When only part was recited, the application suggests the rest and the teacher or supervisor accepts or changes it
+- The teacher or a supervisor sets it. Approving a Surah as memorised stays with the teacher
+- It reaches the student with the existing grade notification (proposed to Karim, who did not object; confirm in clarify)
+
+**Still open:** whether an assignment has a date.
 
 **Needs:** an ADR for storing assignments. Work on the live room screens starts after the F-020 look merges, because both change the grading panel.
 

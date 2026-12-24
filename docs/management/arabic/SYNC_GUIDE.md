@@ -27,6 +27,7 @@ Technical deep-dive docs are maintained in English only.
 | Roles and business permissions | [`ROLES.md`](../product/ROLES.md) | [`ROLES_AR.md`](ROLES_AR.md) |
 | Frozen MVP decisions | [`MVP_DECISION_REGISTER.md`](../product/MVP_DECISION_REGISTER.md) | [`DECISIONS_AR.md`](DECISIONS_AR.md) |
 | Market and competitor research | [`QURAN_MEMORIZATION_COMPETITOR_ANALYSIS.md`](../business/QURAN_MEMORIZATION_COMPETITOR_ANALYSIS.md) | [`COMPETITOR_ANALYSIS_AR.md`](COMPETITOR_ANALYSIS_AR.md) |
+| Children under 13 study | [`CHILDREN_UNDER_13_STUDY.md`](../business/CHILDREN_UNDER_13_STUDY.md) | [`CHILDREN_UNDER_13_STUDY_AR.md`](CHILDREN_UNDER_13_STUDY_AR.md) |
 
 ### Source-of-truth rules
 
@@ -66,6 +67,7 @@ Technical deep-dive docs are maintained in English only.
 | الأدوار والصلاحيات التجارية | [`ROLES.md`](../product/ROLES.md) | [`ROLES_AR.md`](ROLES_AR.md) |
 | قرارات MVP المحسومة | [`MVP_DECISION_REGISTER.md`](../product/MVP_DECISION_REGISTER.md) | [`DECISIONS_AR.md`](DECISIONS_AR.md) |
 | السوق وتحليل المنافسين | [`QURAN_MEMORIZATION_COMPETITOR_ANALYSIS.md`](../business/QURAN_MEMORIZATION_COMPETITOR_ANALYSIS.md) | [`COMPETITOR_ANALYSIS_AR.md`](COMPETITOR_ANALYSIS_AR.md) |
+| دراسة الأطفال دون 13 سنة | [`CHILDREN_UNDER_13_STUDY.md`](../business/CHILDREN_UNDER_13_STUDY.md) | [`CHILDREN_UNDER_13_STUDY_AR.md`](CHILDREN_UNDER_13_STUDY_AR.md) |
 
 ### قواعد المزامنة
 

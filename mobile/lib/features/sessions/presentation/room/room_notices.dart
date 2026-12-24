@@ -96,10 +96,14 @@ class RoomNotices extends ConsumerWidget {
         _Notice(
           key: const Key('queuePendingRequests'),
           text: SessionUiLabels.skipRequests(skipRequests, rtl,
-              grading: grading, inOrder: view == RoomView.turn),
+              grading: grading && queue!.gradingRequired,
+              // The next assignment and a range to confirm cover the order.
+              inOrder: view == RoomView.turn &&
+                  !grading &&
+                  queueState?.completedTurn == null),
           // Not announced again because the person changed the view.
           spoken: SessionUiLabels.skipRequests(skipRequests, rtl,
-              grading: grading, inOrder: false),
+              grading: grading && queue!.gradingRequired, inOrder: false),
         ),
     ];
     if (notices.isEmpty) return const SizedBox.shrink();

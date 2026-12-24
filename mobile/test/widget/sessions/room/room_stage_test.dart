@@ -192,7 +192,7 @@ void main() {
     expect(find.byKey(const Key('roomSeatDone')), findsOneWidget);
     expect(find.text('Reciting now'), findsOneWidget);
     expect(find.text('Yousef'), findsOneWidget);
-    expect(find.text('Round 1 · Revision'), findsOneWidget);
+    expect(find.text('Round 1 · Near revision'), findsOneWidget);
   });
 
   testWidgets('a screen reader hears one sentence, never the drawing',

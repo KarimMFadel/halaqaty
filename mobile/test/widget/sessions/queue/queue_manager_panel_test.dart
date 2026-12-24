@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:halaqaty_mobile/core/quran/recitation_range.dart';
 import 'package:halaqaty_mobile/core/theme/halaqaty_theme.dart';
 import 'package:halaqaty_mobile/features/sessions/data/queue_api_client.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/queue/queue_manager_panel.dart';
@@ -84,6 +85,99 @@ void main() {
         queue: _queueState(entryStatus: 'waiting'),
         actions: []));
     expect(find.text('Wants to skip this turn'), findsNothing);
+  });
+
+  group("the current student's assignment", () {
+    const due = (surahId: 2, fromAyah: 1, toSurahId: 2, toAyah: 3);
+    final shown = find.byKey(const Key('queueDueAssignment'));
+    final retry = find.byKey(const Key('queueRetryAssignments'));
+
+    testWidgets('shows by their name while chosen and reciting',
+        (tester) async {
+      for (final status in ['selected', 'reciting']) {
+        await tester.pumpWidget(_panel(
+            direction: TextDirection.rtl,
+            queue: _queueState(entryStatus: status),
+            dueRange: due,
+            actions: []));
+        expect(find.text('واجب مريم: مراجعة قريبة'), findsOneWidget);
+        expect(find.descendant(of: shown, matching: visibleText('البقرة 1–3')),
+            findsOneWidget);
+      }
+    });
+
+    testWidgets('without grades, finishing asks for the range only with one',
+        (tester) async {
+      for (final (range, action) in [
+        (due, 'grade entry-1'),
+        (null, 'complete entry-1'),
+      ]) {
+        final actions = <String>[];
+        await tester.pumpWidget(_panel(
+            direction: TextDirection.ltr,
+            queue: _queueState(entryStatus: 'reciting'),
+            dueRange: range,
+            actions: actions));
+        await tester.tap(find.text('Finish recitation'));
+        expect(actions, [action]);
+        expect(shown, range == null ? findsNothing : findsOneWidget);
+      }
+    });
+
+    testWidgets('is confirmed in place, with no grade', (tester) async {
+      final actions = <String>[];
+      await tester.pumpWidget(_panel(
+          direction: TextDirection.ltr,
+          queue: _queueState(entryStatus: 'reciting'),
+          gradingEntryId: 'entry-1',
+          dueRange: due,
+          actions: actions));
+      expect(find.text('Excellent'), findsNothing);
+      await tester.tap(find.text('Back'));
+      await tester.tap(find.text('Confirm range'));
+      expect(actions, ['back', 'save entry-1 null 1–3']);
+    });
+
+    testWidgets('that did not load is said, and blocks nothing',
+        (tester) async {
+      for (final gradingEntryId in [null, 'entry-1']) {
+        final actions = <String>[];
+        await tester.pumpWidget(_panel(
+            direction: TextDirection.ltr,
+            queue: _queueState(entryStatus: 'reciting', gradingRequired: true),
+            gradingEntryId: gradingEntryId,
+            assignmentsFailed: true,
+            actions: actions));
+        expect(
+            find.textContaining('Could not load the student'), findsOneWidget);
+        await tester.tap(retry);
+        expect(actions, ['retry']);
+      }
+      final actions = <String>[];
+      await tester.pumpWidget(_panel(
+          direction: TextDirection.ltr,
+          queue: _queueState(entryStatus: 'reciting'),
+          assignmentsFailed: true,
+          actions: actions));
+      await tester.tap(find.text('Finish recitation'));
+      expect(actions, ['complete entry-1']);
+    });
+
+    testWidgets('is not mentioned in a test round or between turns',
+        (tester) async {
+      for (final queue in [
+        _queueState(entryStatus: 'reciting', roundType: 'test'),
+        _queueState(entryStatus: 'waiting'),
+      ]) {
+        await tester.pumpWidget(_panel(
+            direction: TextDirection.ltr,
+            queue: queue,
+            assignmentsFailed: true,
+            actions: []));
+        expect(retry, findsNothing);
+        expect(shown, findsNothing);
+      }
+    });
   });
 
   group('a manager who was the student of a turn', () {
@@ -533,7 +627,7 @@ void main() {
       queue: _queueState(entryStatus: 'selected'),
       actions: <String>[],
     ));
-    expect(find.text('Round 1 · Revision'), findsOneWidget);
+    expect(find.text('Round 1 · Near revision'), findsOneWidget);
     expect(visibleText('Al-Baqarah 1–5'), findsOneWidget);
   });
 
@@ -584,6 +678,8 @@ Widget _panel({
   String? currentUserId,
   String? gradingEntryId,
   bool isAnsweringOptOut = false,
+  RecitationRange? dueRange,
+  bool assignmentsFailed = false,
 }) =>
     MaterialApp(
       theme: theme,
@@ -596,6 +692,9 @@ Widget _panel({
               status: status,
               currentUserId: currentUserId,
               gradingEntryId: gradingEntryId,
+              dueRange: dueRange,
+              onRetryAssignments:
+                  assignmentsFailed ? () => actions.add('retry') : null,
               onPrepare: () => actions.add('prepare'),
               onCorrect: (id) => actions.add('correct $id'),
               onReorder: (target) =>
@@ -606,8 +705,9 @@ Widget _panel({
               onSkip: () => actions.add('skip'),
               onBeginGrading: (id) => actions.add('grade $id'),
               onCompleteWithoutGrade: (id) => actions.add('complete $id'),
-              onSaveGrade: (id, grade, notes, range) =>
-                  actions.add('save $id $grade'),
+              onSaveGrade: (id, grade, notes, range) => actions.add(
+                  'save $id $grade'
+                  '${range == null ? '' : ' ${range.fromAyah}–${range.toAyah}'}'),
               onCancelGrading: () => actions.add('back'),
               onFinishRound: () => actions.add('finish'),
               onEditPolicy: () => actions.add('policy'),
@@ -631,12 +731,13 @@ QueueState _queueState({
   List<Map<String, dynamic>> more = const [],
   int? nextPrepared,
   String unfinished = 'mark_unfinished_skipped',
+  String roundType = 'revision',
 }) =>
     QueueState.fromJson({
       'session_id': 'session-1',
       'round_id': 'round-1',
       'round_number': 1,
-      'round_type': 'revision',
+      'round_type': roundType,
       'lifecycle': lifecycle,
       'surah_id': 2,
       'from_ayah': 1,

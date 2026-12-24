@@ -232,9 +232,13 @@ class FakeRoomApi extends SessionApiClient {
     );
   }
 
-  static SessionModel _session(String status) => SessionModel(
+  String circleId = 'circle-1';
+  DateTime? actualStart;
+
+  SessionModel _session(String status) => SessionModel(
         id: roomSessionId,
-        circleId: 'circle-1',
+        circleId: circleId,
+        actualStart: actualStart,
         status: status,
         mediaMode: 'audio',
         participantCount: 1,

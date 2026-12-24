@@ -54,6 +54,15 @@ void main() {
     expect(step.beside, NextStepAction.back);
   });
 
+  test('confirming the range without grades: the same place, with Back', () {
+    final step = teacherNextStep(
+        _queue([_entry('a', 1, 'reciting')], selected: 'a'),
+        currentUserId: teacher,
+        gradingEntryId: 'a');
+    expect(step.main, NextStepAction.saveGrade);
+    expect(step.beside, NextStepAction.back);
+  });
+
   test('a grading mark for a turn that already ended is not kept', () {
     final step = teacherNextStep(
         _queue([_entry('a', 1, 'completed'), _entry('b', 2, 'waiting')],

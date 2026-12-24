@@ -95,7 +95,7 @@ void main() {
     await chooseInOpenMenu(tester, '114. An-Nas');
     await tap(inDialog(find.text('Grading required')));
     await tap(find.bySemanticsLabel('Confirm'));
-    await _pumpUntil(tester, find.text('Round 1 · Revision'));
+    await _pumpUntil(tester, find.text('Round 1 · Near revision'));
     expect(visibleText('An-Naba 1 – An-Nas 6'), findsOneWidget);
 
     // First turn: recite less than the round, grade, then correct the grade.

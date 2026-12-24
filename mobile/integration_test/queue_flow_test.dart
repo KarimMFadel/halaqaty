@@ -252,7 +252,7 @@ void main() {
     await chooseInOpenMenu(tester, '114. An-Nas');
     await tap(find.byType(SwitchListTile));
     await tap(find.bySemanticsLabel('Confirm'));
-    expect(find.text('Round 1 · Revision'), findsOneWidget);
+    expect(find.text('Round 1 · Near revision'), findsOneWidget);
     expect(visibleText('An-Naba 1 – An-Nas 6'), findsOneWidget);
 
     await queue.advance();

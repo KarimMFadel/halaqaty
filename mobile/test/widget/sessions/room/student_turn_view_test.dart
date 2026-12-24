@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:halaqaty_mobile/core/quran/recitation_range.dart';
 import 'package:halaqaty_mobile/core/theme/halaqaty_theme.dart';
 import 'package:halaqaty_mobile/features/sessions/application/session_room_controller.dart';
 import 'package:halaqaty_mobile/features/sessions/application/student_turn.dart';
@@ -9,6 +10,7 @@ import 'package:halaqaty_mobile/features/sessions/presentation/queue/queue_stude
 import 'package:halaqaty_mobile/features/sessions/presentation/room/room_stage.dart';
 
 import '../../../helpers/small_phone.dart';
+import '../../progress/progress_test_app.dart';
 
 const _me = 'student-me';
 
@@ -46,6 +48,28 @@ void main() {
           find.text('Turn on your microphone at the bottom.'), findsOneWidget);
       expect(find.widgetWithText(TextButton, 'Skip my turn'), findsOneWidget);
     });
+
+    for (final (direction, words) in [
+      (TextDirection.ltr, 'Your assignment: Al-Baqarah 1–3'),
+      (TextDirection.rtl, 'واجبك: البقرة 1–3'),
+    ]) {
+      testWidgets('their own assignment, only on their turn ($direction)',
+          (tester) async {
+        for (final (status, selected, isShown) in [
+          ('waiting', null, false),
+          ('waiting', 'mine', true),
+          ('reciting', null, true),
+          ('completed', null, false),
+        ]) {
+          await tester.pumpWidget(_panel(
+              direction, [_entry('mine', 1, status, mine: true)],
+              selected: selected,
+              dueRange: (surahId: 2, fromAyah: 1, toSurahId: 2, toAyah: 3)));
+          expect(visibleText(words), isShown ? findsOneWidget : findsNothing,
+              reason: '$status $selected');
+        }
+      });
+    }
 
     testWidgets('a new turn is announced once', (tester) async {
       final chosen = [_entry('mine', 1, 'waiting', mine: true)];
@@ -257,6 +281,7 @@ Widget _panel(
   StudentOptOutStatus optOut = StudentOptOutStatus.notRequested,
   QueueStudentPanelStatus status = QueueStudentPanelStatus.ready,
   bool isMicrophoneOn = false,
+  RecitationRange? dueRange,
   TransitionBuilder? builder,
 }) {
   final theme = builder == null ? null : halaqatyLightTheme();
@@ -280,6 +305,7 @@ Widget _panel(
             status: status,
             optOutStatus: optOut,
             isMicrophoneOn: isMicrophoneOn,
+            dueRange: dueRange,
             onRequestOptOut: () {},
           ),
         ),

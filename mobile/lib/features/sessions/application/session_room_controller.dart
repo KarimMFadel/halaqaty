@@ -12,6 +12,7 @@ import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 import 'package:halaqaty_mobile/features/sessions/application/live_room_notice.dart';
 import 'package:halaqaty_mobile/features/sessions/application/media_session.dart';
 import 'package:halaqaty_mobile/features/sessions/application/media_session_provider.dart';
+import 'package:halaqaty_mobile/features/sessions/application/microphone_disclosure.dart';
 import 'package:halaqaty_mobile/features/sessions/application/microphone_permission.dart';
 import 'package:halaqaty_mobile/features/sessions/application/queue_controller.dart';
 import 'package:halaqaty_mobile/features/sessions/data/realtime_session_client.dart';
@@ -67,6 +68,7 @@ class SessionRoomState {
       this.isAudioLive = false,
       this.isMicrophoneOn = false,
       this.isMicrophonePending = false,
+      this.asksMicrophoneDisclosure = false,
       this.isVoiceBusy = false,
       this.microphoneNotice,
       this.speakRequest,
@@ -90,6 +92,10 @@ class SessionRoomState {
   final bool isAudioLive;
   final bool isMicrophoneOn;
   final bool isMicrophonePending;
+
+  /// The person pressed the microphone and must first agree to what it does
+  /// (FR-076).
+  final bool asksMicrophoneDisclosure;
 
   /// A voice message holds the sound, so the microphone cannot open.
   final bool isVoiceBusy;
@@ -136,6 +142,7 @@ class SessionRoomState {
           bool? isAudioLive,
           bool? isMicrophoneOn,
           bool? isMicrophonePending,
+          bool? asksMicrophoneDisclosure,
           bool? isVoiceBusy,
           MicrophoneNotice? microphoneNotice,
           bool clearMicrophoneNotice = false,
@@ -161,6 +168,8 @@ class SessionRoomState {
         isAudioLive: isAudioLive ?? this.isAudioLive,
         isMicrophoneOn: isMicrophoneOn ?? this.isMicrophoneOn,
         isMicrophonePending: isMicrophonePending ?? this.isMicrophonePending,
+        asksMicrophoneDisclosure:
+            asksMicrophoneDisclosure ?? this.asksMicrophoneDisclosure,
         isVoiceBusy: isVoiceBusy ?? this.isVoiceBusy,
         microphoneNotice: clearMicrophoneNotice
             ? null
@@ -184,6 +193,7 @@ class SessionRoomController extends StateNotifier<SessionRoomState> {
     QueueController? queue,
     String? currentUserId,
     MicrophonePermission microphonePermission = const MicrophonePermission(),
+    MicrophoneDisclosure? microphoneDisclosure,
     AudioInterruptions? interruptions,
     LiveRoomService? liveRoomService,
     bool Function() isAppHidden = _isAppHidden,
@@ -192,6 +202,7 @@ class SessionRoomController extends StateNotifier<SessionRoomState> {
         _now = now,
         _moderatorFloor = isModerator,
         _microphonePermission = microphonePermission,
+        _microphoneDisclosure = microphoneDisclosure,
         _interruptions = interruptions,
         _liveRoomService = liveRoomService,
         _appIsHidden = isAppHidden,
@@ -247,6 +258,9 @@ class SessionRoomController extends StateNotifier<SessionRoomState> {
   final MediaSession _mediaSession;
   final RealtimeSessionClient _realtime;
   final MicrophonePermission _microphonePermission;
+
+  /// Null only in tests and previews, where nothing is asked first.
+  final MicrophoneDisclosure? _microphoneDisclosure;
 
   /// A role given before the server answers, by tests and previews; the app
   /// passes none, so the server's answer alone decides (T007a).
@@ -606,6 +620,15 @@ class SessionRoomController extends StateNotifier<SessionRoomState> {
         microphoneNotice: MicrophoneNotice.opening);
     MicrophoneNotice? notice;
     try {
+      final agreed = await _microphoneDisclosure?.isAgreed() ?? true;
+      if (isAbandoned()) return;
+      if (!agreed) {
+        state = state.copyWith(
+            isMicrophonePending: false,
+            clearMicrophoneNotice: true,
+            asksMicrophoneDisclosure: true);
+        return;
+      }
       final access = await _microphonePermission.request();
       // The room can close or be covered while the system prompt is open.
       if (isAbandoned()) return;
@@ -653,6 +676,16 @@ class SessionRoomController extends StateNotifier<SessionRoomState> {
         if (!isAbandoned()) await _closeForInterruption();
       }
     }
+  }
+
+  /// The person's answer to the microphone disclosure. Agreeing opens the
+  /// microphone they had pressed; anything else leaves them listening.
+  Future<void> answerMicrophoneDisclosure({required bool agreed}) async {
+    if (!state.asksMicrophoneDisclosure) return;
+    state = state.copyWith(asksMicrophoneDisclosure: false);
+    if (!agreed) return;
+    await _microphoneDisclosure?.agree();
+    if (mounted) await openMicrophone();
   }
 
   /// FR-019: opening needs the room connected; closing never does.
@@ -1427,6 +1460,7 @@ final sessionRoomControllerProvider = StateNotifierProvider.family<
       queue: ref.watch(queueControllerProvider(liveSessionId).notifier),
       currentUserId: auth.user?.id,
       microphonePermission: ref.watch(microphonePermissionProvider),
+      microphoneDisclosure: ref.watch(microphoneDisclosureProvider),
       interruptions: ref.watch(audioInterruptionsProvider),
       liveRoomService: ref.watch(liveRoomServiceProvider));
 });

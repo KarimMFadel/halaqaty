@@ -137,6 +137,19 @@ class SessionUiLabels {
   static String yourPosition(int position) => 'موضعك: $position';
   static String position(int position) => 'الموضع $position';
 
+  /// What the live microphone does, said before its first use (FR-076).
+  static List<String> microphoneDisclosure(bool rtl) => rtl
+      ? const [
+          'يرسل حلقتي صوتك إلى من معك في الجلسة ليسمعوا تلاوتك.',
+          'يظل الميكروفون يعمل والهاتف مقفل أو وأنت في تطبيق آخر، حتى تغلقه أو تخرج أو تنتهي الجلسة.',
+          'لا يسجل حلقتي الجلسة، ولا يفتح الميكروفون من تلقاء نفسه.',
+        ]
+      : const [
+          'Halaqaty sends your voice to the people in your session so they can hear your recitation.',
+          'The microphone keeps working while your phone is locked or you are in another app, until you turn it off, leave, or the session ends.',
+          'Halaqaty does not record the session and never turns the microphone on by itself.',
+        ];
+
   static String microphoneAction({required bool isOn, required bool rtl}) =>
       isOn
           ? (rtl ? 'إغلاق الميكروفون' : 'Turn off microphone')

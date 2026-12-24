@@ -7,6 +7,7 @@ import 'package:halaqaty_mobile/core/audio/live_room_service.dart';
 import 'package:halaqaty_mobile/core/audio/voice_gate.dart';
 import 'package:halaqaty_mobile/features/sessions/application/session_room_controller.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/floating_menu_field.dart';
+import 'package:halaqaty_mobile/features/sessions/presentation/microphone_disclosure_dialog.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/room/leave_questions.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/room/press_result.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/room/room_views.dart';
@@ -114,13 +115,7 @@ class _SessionRoomPresenceState extends ConsumerState<SessionRoomPresence> {
   Future<void> _applyPress(LiveRoomCommand command) async {
     if (!await returnToRoom() || !mounted) return;
     if (command == LiveRoomCommand.show) return;
-    // The room and its own dialogs say what came of it. Any other dialog
-    // hides that.
-    final top = _topRoute(Navigator.of(context));
-    if (top != ModalRoute.of(context) &&
-        top?.settings.name != RoomDialog.routeName) {
-      _showPressResult();
-    }
+    if (_hidesMicrophone) _showPressResult();
     SessionRoomState room() =>
         ref.read(sessionRoomControllerProvider(widget.sessionId));
     final before = room().microphoneNotice;
@@ -140,6 +135,22 @@ class _SessionRoomPresenceState extends ConsumerState<SessionRoomPresence> {
       // reasons come after "opening", so they are new again.
       _announce((rtl) => SessionUiLabels.microphoneNotice(notice!, rtl));
     }
+  }
+
+  /// The room and its own dialogs say what came of the microphone. Any other
+  /// dialog hides that.
+  bool get _hidesMicrophone {
+    final top = _topRoute(Navigator.of(context));
+    return top != ModalRoute.of(context) &&
+        top?.settings.name != RoomDialog.routeName;
+  }
+
+  /// FR-076: every way to open the microphone passes here the first time.
+  Future<void> _askToUseMicrophone() async {
+    final agreed = await askToUseMicrophone(context, widget.sessionId);
+    if (!mounted) return;
+    if (agreed && _hidesMicrophone) _showPressResult();
+    await widget.controller.answerMicrophoneDisclosure(agreed: agreed);
   }
 
   void _announce(String Function(bool rtl) words) {
@@ -218,21 +229,28 @@ class _SessionRoomPresenceState extends ConsumerState<SessionRoomPresence> {
   }
 
   @override
-  Widget build(BuildContext context) => PopScope(
-        canPop: !widget.asksBeforeLeaving,
-        onPopInvokedWithResult: (didPop, _) {
-          if (!didPop) {
-            if (FloatingMenuField.takesBack) return;
-            // FR-004: chat or people return to the turn before any question.
-            if (roomBackClosesView(ref, widget.sessionId)) return;
-            unawaited(requestLeave());
-            return;
-          }
-          _wasPopped = true;
-          unawaited(widget.controller.leave());
-        },
-        child: widget.child,
-      );
+  Widget build(BuildContext context) {
+    ref.listen(
+        sessionRoomControllerProvider(widget.sessionId)
+            .select((room) => room.asksMicrophoneDisclosure), (_, asks) {
+      if (asks) unawaited(_askToUseMicrophone());
+    });
+    return PopScope(
+      canPop: !widget.asksBeforeLeaving,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) {
+          if (FloatingMenuField.takesBack) return;
+          // FR-004: chat or people return to the turn before any question.
+          if (roomBackClosesView(ref, widget.sessionId)) return;
+          unawaited(requestLeave());
+          return;
+        }
+        _wasPopped = true;
+        unawaited(widget.controller.leave());
+      },
+      child: widget.child,
+    );
+  }
 
   bool get _isLive =>
       widget.controller.isInLiveSession || widget.controller.asksBeforeLeaving;

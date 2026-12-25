@@ -42,6 +42,7 @@ func execute() (err error) {
 	pool := flag.Int("pool", 4, "database connections of the API; 4 is its default on a server with 2 processors")
 	procs := flag.Int("procs", 2, "processors the API may use")
 	outage := flag.Duration("outage", 0, "extra time the server stays down in the restart")
+	together := flag.Bool("together", false, "all teachers act in the same instant instead of spread over 6 seconds")
 	flag.Parse()
 
 	admin, err := parseLocalAdminURL(os.Getenv("LOAD_ADMIN_DATABASE_URL"))
@@ -133,6 +134,7 @@ func execute() (err error) {
 
 	record := newRecorder()
 	r := newRun(chosen, api, stub, record)
+	r.together = *together
 	runErr := r.evening(ctx, *outage)
 	stopWatch()
 	<-watched

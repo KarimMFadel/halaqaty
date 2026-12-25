@@ -264,11 +264,14 @@ under 1%, no dropped participant, and the API targets above still met at the sam
 - Turn on the merge rule in gap 2.
 - Decide on the request limit per internet address: a circle that sits together loses requests today
   (problem 1 in the [baseline](../audits/LOAD-BASELINE-2026-12-25.md#problems-found)).
+- Set `pool_max_conns=20` in the server's `DATABASE_URL`, so a few queue actions in the same instant cannot stop
+  the API (problem 2 there).
 - Do the release checklist once. No load test is needed for six people.
 
 **Before public launch**
 
 - Close gaps 1, 3, and 4.
+- Fix problem 2 in the baseline in the code; the setting above only makes it rare.
 - On the real server, before it holds real people: the audio measurement above, and the `launch` profile
   against a copy of the API there with a temporary database. Not after: it would slow the people using it.
 - Fix or accept, by name, the other problems in the baseline.

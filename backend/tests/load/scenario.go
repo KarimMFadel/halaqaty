@@ -91,6 +91,7 @@ type run struct {
 	record      *recorder
 	client      *http.Client
 	phones      [][]*phone // by circle, teacher first
+	together    bool       // all teachers act in the same instant
 	queueEvents *deliveries
 	chatEvents  *deliveries
 	sockets     atomic.Int64
@@ -279,7 +280,10 @@ func (r *run) teach(ctx context.Context, circle []*phone) {
 		if body["grade"] != nil {
 			people = 2 // a grade reaches only the teacher and that student
 		}
-		return r.queueAction(ctx, teacher, people, name, method, path, body, &state) && pause(ctx, turnEvery)
+		return r.queueAction(ctx, teacher, people, name, method, path, body, &state) && r.nextTurn(ctx)
+	}
+	if r.together && !r.nextTurn(ctx) {
+		return
 	}
 	if !act("POST start round", http.MethodPost, path+"/rounds", map[string]any{
 		"round_type": "revision", "surah_id": 1, "from_ayah": 1, "to_ayah": 7, "grading_required": true,
@@ -299,6 +303,15 @@ func (r *run) teach(ctx context.Context, circle []*phone) {
 			return
 		}
 	}
+}
+
+// nextTurn waits for the teacher's next action.
+func (r *run) nextTurn(ctx context.Context) bool {
+	if r.together {
+		now := time.Now()
+		return pause(ctx, now.Truncate(turnEvery).Add(turnEvery).Sub(now))
+	}
+	return pause(ctx, turnEvery)
 }
 
 func (r *run) queueAction(ctx context.Context, teacher *phone, people int, name, method, path string, body any, state *queueState) bool {

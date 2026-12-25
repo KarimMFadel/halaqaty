@@ -7,8 +7,10 @@ server can carry.** The plan around them is in
 
 ## Verdict
 
-- **Trial (6 people) and launch (50 people in 10 circles): fast enough.** No failed request in normal use, and
-  every measured time is far inside its target.
+- **Trial (6 people) and launch (50 people in 10 circles): fast enough while the teachers' actions are spread
+  out.** No failed request, and every measured time is far inside its target.
+- **When several teachers act in the same instant, the whole API stops for about 15 seconds** (problem 2). It
+  must be fixed before public launch.
 - **Growth (300 people in 10 circles): everything passes except chat.** For about 15 seconds after many people
   open their chat, new messages arrive up to 16 s late. The target, set for 50 people, is 2 s.
 - **The first real problem needs no load at all:** six people behind one internet address are refused by the
@@ -53,12 +55,14 @@ The 10 s for a restart is our own working target; no spec sets one.
 The API came back 0.2 s after it was stopped. At no moment were more than the 4 connections busy, but all 4
 were at the peaks, which is where the join times in `growth` come from.
 
-Two extra runs of `launch`:
+Extra runs of `launch`:
 
 - **Server down for 10 s:** chat and notifications came back by themselves; all 50 people lost the session
-  screen's live connection until they tap to retry (problem 4).
+  screen's live connection until they tap to retry (problem 5).
 - **One tenth of the history:** same response times, but attendance row updates fell from 140,976 to 27,856
-  (problem 3).
+  (problem 4).
+- **All teachers act in the same instant:** run twice with 4 connections, and queue actions got no answer in 15 s
+  both times. With 20 connections, no failures (problem 2).
 
 ### Where the database time goes
 
@@ -84,20 +88,28 @@ Recorded, not fixed. Ordered by who meets them first.
    `open`). Two or three people use up the limit for everyone behind the same Wi-Fi, every time. When a whole
    circle opened the app and its chat within 30 seconds, HTTP 429 stopped 3 of 6 people in `trial`, 2 of 5 in
    `launch`, and 28 of 30 in `growth` before they saw anything. Mobile networks that share one address between customers can do the same.
-2. **Chat falls behind after many people open it.** One loop sends chat events one at a time, oldest first,
+2. **Queue actions can block the whole API.** A queue action holds one database connection and, before it
+   finishes, asks for a second one, for example in `EntryQueueID`
+   ([queue_repository.go](../../../backend/internal/queue/queue_repository.go)). With 4 connections, 4 actions in
+   the same instant hold all of them and wait for each other. Nobody gets a connection, so chat and everything
+   else waits too, until the phones give up after 15 s. More connections (`pool_max_conns=20` in `DATABASE_URL`)
+   make it much rarer but do not remove it. The fix is to read through the connection the action already holds;
+   the helper `queryRow` in the same file does that. The chance is small with one circle and grows with each
+   circle that is live at the same time.
+3. **Chat falls behind after many people open it.** One loop sends chat events one at a time, oldest first,
    for the whole server ([outbox.go](../../../backend/internal/chat/outbox.go)). In `growth`, people
    sent 4,820 read receipts while joining, and about 3,500 were still waiting ahead of the first new messages.
    Not sending what is already read, or one request that marks a whole chat as read, would remove most of this
    and of problem 1. Queue changes have their own loop and were not affected.
-3. **The server rechecks old sessions forever.** Every 30 seconds a recovery job goes through up to 2,500
+4. **The server rechecks old sessions forever.** Every 30 seconds a recovery job goes through up to 2,500
    ended sessions and rewrites their attendance rows, though nothing changed
    ([reconciler.go](../../../backend/internal/sessions/reconciler.go)). With 6 people it made 132,480 row
    updates in about 3 minutes and was the largest use of the database. It is harmless in the trial, which has
    no history, and grows up to that cap.
-4. **A restart longer than about 7 seconds ends the live connection.** The session screen tries again after 1,
+5. **A restart longer than about 7 seconds ends the live connection.** The session screen tries again after 1,
    2, and 4 seconds and then waits for a tap. All phones also retry in the same second, because the delays
    have no random part.
-5. **One event makes everyone reload.** Each queue change makes every phone in the room request the whole
+6. **One event makes everyone reload.** Each queue change makes every phone in the room request the whole
    queue, and each read receipt makes the sender request the messages again (in `growth`, about
    10 loads for each new message, on top of those from the waiting receipts).
 
@@ -116,6 +128,7 @@ make load-baseline LOAD_PROFILE=launch
 make load-baseline LOAD_PROFILE=growth
 make load-baseline LOAD_PROFILE=launch LOAD_FLAGS="-outage 10s"
 make load-baseline LOAD_PROFILE=launch LOAD_FLAGS="-circles 10"
+make load-baseline LOAD_PROFILE=launch LOAD_FLAGS="-circles 10 -together"           # add -pool 20 to compare
 ```
 
 Run one at a time with nothing heavy beside it, and compare only runs from the same computer. The tool prints

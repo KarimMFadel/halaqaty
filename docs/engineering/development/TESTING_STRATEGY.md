@@ -264,7 +264,8 @@ under 1%, no dropped participant, and the API targets above still met at the sam
 - Turn on the merge rule in gap 2.
 - Decide on the request limit per internet address: a circle that sits together loses requests today
   (problem 1 in the [baseline](../audits/LOAD-BASELINE-2026-12-25.md#problems-found)).
-- Set `pool_max_conns=20` in the server's `DATABASE_URL`, so a few queue actions in the same instant cannot stop
+- Give the API its own database address with `pool_max_conns=20`. The address it shares with `migrate` in
+  `DEPLOYMENT.md` must not have it, or migrations fail. Then a few queue actions in the same instant cannot stop
   the API (problem 2 there).
 - Do the release checklist once. No load test is needed for six people.
 

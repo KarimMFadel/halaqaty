@@ -92,8 +92,8 @@ Recorded, not fixed. Ordered by who meets them first.
    finishes, asks for a second one, for example in `EntryQueueID`
    ([queue_repository.go](../../../backend/internal/queue/queue_repository.go)). With 4 connections, 4 actions in
    the same instant hold all of them and wait for each other. Nobody gets a connection, so chat and everything
-   else waits too, until the phones give up after 15 s. More connections (`pool_max_conns=20` in `DATABASE_URL`)
-   make it much rarer but do not remove it. The fix is to read through the connection the action already holds;
+   else waits too, until the phones give up after 15 s. More connections (`pool_max_conns=20` in the API's own
+   database address, not the one it shares with `migrate`, which would refuse to start) make it much rarer but do not remove it. The fix is to read through the connection the action already holds;
    the helper `queryRow` in the same file does that. The chance is small with one circle and grows with each
    circle that is live at the same time.
 3. **Chat falls behind after many people open it.** One loop sends chat events one at a time, oldest first,

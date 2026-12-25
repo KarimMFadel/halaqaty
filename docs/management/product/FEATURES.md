@@ -756,6 +756,8 @@ F-007 already built the student's progress screens and the teacher's circle prog
 
 Give the teacher a summary when a session ends, and a ready follow-up message for each student that the teacher reads and then shares from their own phone, for example with a parent on WhatsApp. The application sends nothing by itself and stores no parent contact.
 
+**Specification:** drafted 2026-12-25 in [`specs/011-follow-up-message/`](../../../specs/011-follow-up-message/spec.md), with a [sample](../../engineering/design/follow-up-message-sample.html). Both wait for Karim (K1 to K4); nothing is built.
+
 #### Acceptance Criteria
 
 **First part, approved**

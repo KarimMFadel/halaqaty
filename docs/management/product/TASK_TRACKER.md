@@ -104,6 +104,15 @@ T001 to T021, T033, T034 and T036 are built on branch `021-next-assignment` (fir
 | T035, T037 | Round names, and the documents of the room | Blocked: the first pull request | none | Built with the tasks above |
 | T038, T039 | Gates and review | Blocked: the second pull request | none | Done for each pull request, ticked with the last |
 
+## F-011 Session summary and follow-up message
+
+Specification, plan, tasks and sample are a draft on branch `011-follow-up-message`; nothing is built.
+
+| Task | Title | State | Owner | What closes it |
+|---|---|---|---|---|
+| T001 | Karim's answers to K1 to K4, and his approval of the texts and the sample | Blocked: Karim | Karim | Karim answers |
+| T002–T027 | Contract, summary, message, the student's line, and the finish | Blocked: T001, and PR 117 for the code | none | Built after both |
+
 ## Other open items (not Spec-Kit tasks)
 
 | Item | State | Owner | What closes it |

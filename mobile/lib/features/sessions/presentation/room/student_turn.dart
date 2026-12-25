@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
+import 'package:halaqaty_mobile/core/quran/recitation_range.dart';
 import 'package:halaqaty_mobile/features/sessions/application/student_turn.dart';
 import 'package:halaqaty_mobile/features/sessions/data/queue_api_client.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/session_ui_labels.dart';
@@ -15,6 +16,7 @@ class StudentTurnCard extends StatefulWidget {
     required this.me,
     this.isMicrophoneOn = false,
     this.note,
+    this.dueRange,
   });
 
   /// Null before the teacher prepares a round.
@@ -26,6 +28,10 @@ class StudentTurnCard extends StatefulWidget {
 
   /// The answer to a skip request, or that it is still waiting.
   final String? note;
+
+  /// What is left of the student's own assignment for this round, shown while
+  /// it is their turn.
+  final RecitationRange? dueRange;
 
   @override
   State<StudentTurnCard> createState() => _StudentTurnCardState();
@@ -91,6 +97,12 @@ class _StudentTurnCardState extends State<StudentTurnCard> {
           ),
           if (detail != null)
             Text(detail,
+                style: theme.textTheme.bodyMedium?.copyWith(color: ink)),
+          if (widget.dueRange case final range? when turn.isNow)
+            Text(
+                '${rtl ? 'واجبك' : 'Your assignment'}: '
+                '${range.text(rtl: rtl)}',
+                key: const Key('studentDueRange'),
                 style: theme.textTheme.bodyMedium?.copyWith(color: ink)),
           if (widget.note case final note?)
             Semantics(

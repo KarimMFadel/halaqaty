@@ -43,20 +43,10 @@ class NextAssignmentEditor extends ConsumerWidget {
     }
     final open = students[student.studentId];
     if (open == null) return const SizedBox.shrink();
-    final draft = ref.watch(nextAssignmentProvider(student));
-    final controller = ref.read(nextAssignmentProvider(student).notifier);
     return _card(context, [
-      for (final part in AssignmentPart.values) ...[
-        const Divider(height: 1),
-        _PartRow(
-          part: part,
-          open: open[part],
-          draft: draft,
-          controller: controller,
-          labels: labels,
-        ),
-      ],
-      ..._saving(Theme.of(context), draft, controller),
+      const Divider(height: 1),
+      AssignmentParts(student: student, open: open, labels: labels),
+      AssignmentSaveButton(student: student, labels: labels),
     ]);
   }
 
@@ -76,13 +66,43 @@ class NextAssignmentEditor extends ConsumerWidget {
           ],
         ),
       );
+}
 
-  List<Widget> _saving(
-    ThemeData theme,
-    NextAssignmentDraft draft,
-    NextAssignmentController controller,
-  ) =>
-      [
+/// The three parts of [student]'s assignment and what became of the latest
+/// save.
+class AssignmentParts extends ConsumerWidget {
+  const AssignmentParts({
+    super.key,
+    required this.student,
+    required this.open,
+    required this.labels,
+  });
+
+  final StudentInCircle student;
+
+  /// What is stored.
+  final OpenParts open;
+  final ProgressLabels labels;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final draft = ref.watch(nextAssignmentProvider(student));
+    final controller = ref.read(nextAssignmentProvider(student).notifier);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 8,
+      children: [
+        for (final part in AssignmentPart.values) ...[
+          if (part != AssignmentPart.values.first) const Divider(height: 1),
+          _PartRow(
+            part: part,
+            open: open[part],
+            draft: draft,
+            controller: controller,
+            labels: labels,
+          ),
+        ],
         if (draft.failure case final failure?)
           Semantics(
               liveRegion: true, child: ProgressNote(_failureMessage(failure))),
@@ -108,14 +128,9 @@ class NextAssignmentEditor extends ConsumerWidget {
           ProgressNote(labels.text(
               'اختر النطاق المفتوح أو أغلقه قبل تغيير جزء آخر أو الحفظ.',
               'Use the open range or close it before you change another part or save.')),
-        FilledButton(
-          key: const Key('assignmentSave'),
-          onPressed: draft.canSave ? controller.save : null,
-          child: Text(draft.isSending
-              ? labels.text('جارٍ الحفظ…', 'Saving…')
-              : labels.text('حفظ الواجب', 'Save assignment')),
-        ),
-      ];
+      ],
+    );
+  }
 
   String _failureMessage(ProgressFailure failure) => switch (failure) {
         ProgressFailure.network => labels.text(
@@ -125,6 +140,31 @@ class NextAssignmentEditor extends ConsumerWidget {
         _ => labels.text('تعذر حفظ الواجب. حاول مرة أخرى.',
             'Could not save the assignment. Try again.'),
       };
+}
+
+/// Saves what was changed in [student]'s assignment.
+class AssignmentSaveButton extends ConsumerWidget {
+  const AssignmentSaveButton(
+      {super.key, required this.student, required this.labels});
+
+  final StudentInCircle student;
+  final ProgressLabels labels;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final draft = ref.watch(nextAssignmentProvider(student));
+    return FilledButton(
+      key: const Key('assignmentSave'),
+      onPressed: draft.canSave
+          ? ref.read(nextAssignmentProvider(student).notifier).save
+          : null,
+      child: Text(
+          draft.isSending
+              ? labels.text('جارٍ الحفظ…', 'Saving…')
+              : labels.text('حفظ الواجب', 'Save assignment'),
+          textAlign: TextAlign.center),
+    );
+  }
 }
 
 /// One part with its range, what is left of it, and the fields that change it.

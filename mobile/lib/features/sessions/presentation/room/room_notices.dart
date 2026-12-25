@@ -83,6 +83,11 @@ class RoomNotices extends ConsumerWidget {
                   ? 'تعذر تأكيد تحديث قائمة التلاوة'
                   : 'Could not confirm the queue update'),
         ),
+      if (queueState?.isAssignmentSaved ?? false)
+        _Notice(
+          leading: Icon(Icons.check, color: scheme.primary),
+          text: rtl ? 'حُفظ الواجب' : 'Assignment saved',
+        ),
       if (microphone != null)
         _Notice(
           leading: const Icon(Icons.mic_off),
@@ -96,10 +101,14 @@ class RoomNotices extends ConsumerWidget {
         _Notice(
           key: const Key('queuePendingRequests'),
           text: SessionUiLabels.skipRequests(skipRequests, rtl,
-              grading: grading, inOrder: view == RoomView.turn),
+              grading: grading && queue!.gradingRequired,
+              // The next assignment and a range to confirm cover the order.
+              inOrder: view == RoomView.turn &&
+                  !grading &&
+                  queueState?.completedTurn == null),
           // Not announced again because the person changed the view.
           spoken: SessionUiLabels.skipRequests(skipRequests, rtl,
-              grading: grading, inOrder: false),
+              grading: grading && queue!.gradingRequired, inOrder: false),
         ),
     ];
     if (notices.isEmpty) return const SizedBox.shrink();

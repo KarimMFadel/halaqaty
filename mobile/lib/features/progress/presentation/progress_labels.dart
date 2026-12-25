@@ -55,12 +55,9 @@ class ProgressLabels {
       ].join(rtl ? '، ' : ', '),
       rtl: rtl);
 
-  /// Rounds keep their older names until the live room takes these (F-021 T035).
-  String assignmentPart(AssignmentPart part) => switch (part) {
-        AssignmentPart.newMemorization => text('حفظ جديد', 'New memorization'),
-        AssignmentPart.nearRevision => text('مراجعة قريبة', 'Near revision'),
-        AssignmentPart.farRevision => text('مراجعة بعيدة', 'Far revision'),
-      };
+  /// A part has the name of the round it is recited in.
+  String assignmentPart(AssignmentPart part) =>
+      SessionUiLabels.roundTypeLabel(part.wire, rtl);
 
   String recitationTitle(Recitation recitation) => recitationRangeText(
         rtl: rtl,

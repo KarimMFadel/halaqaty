@@ -108,7 +108,7 @@ Like the rest of Halaqaty, it is not for profit (see [section 9](#9-funding-mode
 - Real-time chat + voice notes
 - Live sessions (audio-only via LiveKit for MVP)
 - Scheduling + reminders + attendance basics
-- Next assignment for each student (F-021): setting and seeing it is built; filling it in on the student's turn is not
+- Next assignment for each student (F-021): set on the student's progress page or right after their turn, seen by the student, and filled in on their next turn
 - Password reset by email (OQ-079, built 2026-12-23)
 - Full student progress tracking via F-007: Quran Map (114 Surahs), attendance vs practiced history, recitation log, and analytics
 

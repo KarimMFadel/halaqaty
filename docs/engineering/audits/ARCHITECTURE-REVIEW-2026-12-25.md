@@ -60,7 +60,7 @@ There is no separate unread count for chats; the count comes with the notices. W
 
 ### With many people at once
 
-The load session measured this separately, on a laptop with the API limited to 2 processors and 4 database connections, with 10,000 past sessions and 200,000 messages (`LOAD-BASELINE-2026-12-25.md`, in its own pull request). The numbers are rough and do not say what a real server can carry.
+The load session measured this separately, on a laptop with the API limited to 2 processors and 4 database connections, with 10,000 past sessions and 200,000 messages (`LOAD-BASELINE-2026-12-25.md`, [pull request 123](https://github.com/KarimMFadel/halaqaty/pull/123)). The numbers are rough and do not say what a real server can carry.
 
 | | 6 people | 50 people | 300 people |
 |---|---|---|---|
@@ -68,6 +68,8 @@ The load session measured this separately, on a laptop with the API limited to 2
 | A queue change reaches each person (target 500 ms) | 121 ms | 113 ms | 107 ms |
 | A chat message reaches each person (target 2 s) | 0.1 s | 0.1 s | **14.2 s** |
 | Database connections busy, average of 4 | 0.25 | 0.32 | 0.96 |
+
+In these runs the circles acted at slightly different moments. When all teachers of the 50 people acted at the same instant, the API froze (finding 6).
 
 Reads stay fast at 300 people, so this also gives no reason for a cache. The chat delay comes from the read marks of finding 2: they wait in one line ahead of the new messages. The largest database work was the repeated attendance job (finding 7), and at 300 people the last-seen time (finding 14, 25% of the work seen). Both are writes.
 
@@ -189,7 +191,7 @@ Fix: give the API **its own** database address, with a pool of 20 and the three 
 ### Fix before launch
 
 **6. Queue commands need two connections at once. S.**
-A queue command starts a group of changes (a "transaction") on one connection, then asks for another ([`queue_repository.go:869, 890, 919, 989`](../../../backend/internal/queue/queue_repository.go)). Starting a planned session does the same ([`session_service.go:259`](../../../backend/internal/sessions/session_service.go)). *Measured:* with 4 connections, commands that start at the same instant can wait for each other until the 15-second limit, and other requests wait with them. With starts spread over 50 ms it never happened in 30 tries, and with 20 connections it did not happen in 30. So it is rare, but it can stop the whole API.
+A queue command starts a group of changes (a "transaction") on one connection, then asks for another ([`queue_repository.go:869, 890, 919, 989`](../../../backend/internal/queue/queue_repository.go)). Starting a planned session does the same ([`session_service.go:259`](../../../backend/internal/sessions/session_service.go)). *Measured:* with 4 connections, commands that start at the same instant can wait for each other until the 15-second limit, and other requests wait with them. With starts spread over 50 ms it never happened in 30 tries, and with 20 connections it did not happen in 30. The load session then saw it with the real program: 50 people in 10 circles, with all teachers acting at the same instant. With 4 connections, 10 queue commands got no answer within 15 seconds in each of two runs, and sending a chat message took up to about 13 seconds (95 of 100 within). With 20 connections nothing failed, and queue commands took about 30 ms. So it needs an unlucky moment, but it can stop the whole API. The trial has one teacher, so the larger pool of finding 5 is enough there; the fix must come before launch.
 Fix: use the helper that already exists in the same file (`queryRow`), so that the read uses the open transaction. A larger pool only moves the limit.
 
 **7. A background job repeats every finished session for ever. S to M.**

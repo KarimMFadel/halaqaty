@@ -2,9 +2,9 @@
 
 **Date:** 2026-12-24. **Phone:** the project emulator, Android 15, against a temporary local server with a working audio server, with three new test accounts in the Firebase test project, deleted afterwards.
 
-**Result:** every step below passed through the real screens, with one small fix (the loading line). Nobody reviewed that fix yet.
+**Result:** every step below passed through the real screens, with one small fix (the loading line). The reviewer accepted it at `0df979ed`.
 
-**Build:** `main` was merged first (`93d5a56c`, with the logo motion of PR 113), so no step ran on the older code. Session 1 (steps 3 to 6, and the first half of 7) ran on `93d5a56c`. Everything after it ran with the loading-line fix. Only one emulator was used: when the teacher was in the app, the students were connected to the audio server by a helper, and the other way round.
+**Build:** `main` was merged first (`93d5a56c`, with the logo motion of PR 113), so no step ran on the older code. Session 1 (steps 3 to 6, and the first half of 7) ran on `93d5a56c`. Everything after it ran with the loading-line fix. On 2026-12-25, after the last merge of `main` (`0df979ed`), the teacher opened a room, left it and opened it again, before a round and during a student's turn: the turn and the student's assignment came back. Only one emulator was used: when the teacher was in the app, the students were connected to the audio server by a helper, and the other way round.
 
 | Step | Result |
 |---|---|
@@ -46,14 +46,14 @@ All names are made up.
 
 **Beside the approved sample:** the same content, order, colours and buttons. The differences come from the room as it already was: the circle of names on the turn, the reciting student's name above the grading, and «تخطي» where the sample says «تجاوز». The step uses the student's full name, and the "rest" tag has a check mark.
 
-## For a decision
+## Kept as approved
 
-- **After a failed load, a round without grades records the round's range at once.** The turn says that the load failed and offers Retry, but Finish does not ask. A recorded range cannot be corrected, and while loading the app does ask.
+- **After a failed load, a round without grades records the round's range at once.** The turn says that the load failed and offers Retry, but Finish does not ask. FR-009 approves this. Asking there too is a possible later improvement.
 
 ## Seen on the way, not fixed
 
-- If starting a session fails because the server does not answer, Retry tries to join instead of starting, so it keeps failing. Leaving and starting again works. This is older than the feature.
-- For about two seconds after joining again, the room says that no round has started, and "Prepare a round" can be pressed, before the running round shows. This is older than the feature.
+- If starting a session fails because the server does not answer, Retry tries to join instead of starting, so it keeps failing. Leaving and starting again works. This is older than the feature and is now in `TASK_TRACKER.md`.
+- For about two seconds after joining again, the room says that no round has started, and "Prepare a round" can be pressed, before the running round shows. This is older than the feature and is now in `TASK_TRACKER.md`.
 - At 320 dp with 200% text, "Save assignment" can be pressed before the range has been scrolled into view. The assignment can still be changed at any time.
 - At that size, the list that opens after "Change" was missing from what the phone offers to a screen reader, because its field is behind the buttons. The list is older than the feature. TalkBack itself was not tried.
 

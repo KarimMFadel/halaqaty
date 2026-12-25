@@ -169,7 +169,9 @@ void main() {
       expect(tester.getTopLeft(find.text('ترتيب التلاوة')), order);
 
       await tester.pump(const Duration(milliseconds: 100));
-      expect(visibleText('جارٍ تحميل واجب الطالب'), findsOneWidget);
+      final loading = visibleText('جارٍ تحميل واجب الطالب');
+      expect(loading, findsOneWidget);
+      expect(tester.getSemantics(loading).flagsCollection.isLiveRegion, isTrue);
       answer.complete(null);
       await tester.pumpAndSettle();
       expect(visibleText('جارٍ تحميل واجب الطالب'), findsNothing);

@@ -159,9 +159,13 @@ class QueueManagerPanel extends StatelessWidget {
               ? const SizedBox.shrink()
               : Padding(
                   padding: const EdgeInsets.only(bottom: 8),
-                  child: Text(rtl
-                      ? 'جارٍ تحميل واجب الطالب…'
-                      : "Loading the student's assignment…"),
+                  child: Semantics(
+                    container: true,
+                    liveRegion: true,
+                    child: Text(rtl
+                        ? 'جارٍ تحميل واجب الطالب…'
+                        : "Loading the student's assignment…"),
+                  ),
                 ),
         ),
       null => null,

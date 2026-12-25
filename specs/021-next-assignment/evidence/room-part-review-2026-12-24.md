@@ -22,11 +22,18 @@ The tests for F1, F2, F3, and F6 failed before their fixes.
 
 The reviewer accepted three behaviours: confirming while the assignment is loading, because the button names what is recorded; dropping the unsaved choices left on that student's progress page when the step opens; and ignoring a tap within half a second of a new range. Switch access was not tested.
 
+## Last review, at `0df979ed`
+
+**Verdict:** accepted, with nothing that must be fixed. It covers the later merge of `main` and the change that shows "Loading the student's assignment…" only after 300 ms. 228 targeted tests passed. The reviewer removed 10 rules one at a time: 7 made a test fail.
+
+- The new test, for a save from the student's page that is still on its way when the step opens, covers one of the three untested guards in `next_assignment_step.dart`.
+- L1 (low, accepted): the 300 ms delay does not start again when the turn moves straight to another student.
+- L2 (low): a screen reader was not told about the loading line. Fixed after this review exactly as the reviewer prescribed, with a test that failed first.
+- L3 (low, accepted): the loading line disappears for 300 ms after Finish.
+
 ## Still open
 
 - F4 and F5, listed in `TASK_TRACKER.md`
-- The two changes made after the accepted commit, which nobody reviewed yet:
-  - `queue_manager_panel.dart`: the line "Loading the student's assignment…" waits 300 ms
-  - A test for a save from the student's page that is still on its way when the step opens. It covers two of the three untested guards in `next_assignment_step.dart`. The third, `_isStarted` before closing after a save, cannot be reached: that save refreshes the list first, which starts the step
+- Hiding the parts before the step starts, in `next_assignment_step.dart`, is still not caught by a test
 
 The emulator pictures and the walk-through are in [their own record](room-walk-through-2026-12-24/README.md).

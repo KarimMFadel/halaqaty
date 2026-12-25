@@ -99,9 +99,11 @@ The first part (T001 to T021, T033, T034 and T036) merged in PR 103 (`12ff724e`)
 
 | Task | Title | State | Owner | What closes it |
 |---|---|---|---|---|
-| T039 | Independent review | Open: the live room part was accepted on 2026-12-24 at `8f216323`. One small change after it, the loading line waiting 300 ms, is not reviewed | none | The reviewer accepts that change |
+| T039 | Independent review | Done: the live room part was accepted on 2026-12-24 at `0df979ed`. The screen-reader line added after it is the reviewer's own prescribed fix | PR 117 | Nothing |
 | Follow-up F4 | A slow save holds the teacher in the step until the request times out | Open | none | The teacher can leave the step while the save goes on |
 | Follow-up F5 | Unsaved choices are lost without a message when the session ends or the teacher leaves | Open | none | The teacher is told, or the choices are kept |
+| Follow-up | Older than F-021: when starting a session fails because the server does not answer, Retry tries to join instead of starting, so it keeps failing. Leaving and starting again works | Open | none | Retry starts the session |
+| Follow-up | Older than F-021: for about two seconds after joining again, the room says that no round has started, and "Prepare a round" can be pressed | Open | none | The room says that it is loading until the round is known |
 
 ## Other open items (not Spec-Kit tasks)
 

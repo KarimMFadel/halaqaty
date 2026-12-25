@@ -58,6 +58,19 @@ Two notes. The first five calls for circle progress on each new connection took 
 
 There is no separate unread count for chats; the count comes with the notices. We found no missing index behind these reads.
 
+### With many people at once
+
+The load session measured this separately, on a laptop with the API limited to 2 processors and 4 database connections, with 10,000 past sessions and 200,000 messages (`LOAD-BASELINE-2026-12-25.md`, in its own pull request). The numbers are rough and do not say what a real server can carry.
+
+| | 6 people | 50 people | 300 people |
+|---|---|---|---|
+| Calendar, the slowest call when the app opens, 95 of 100 within | 12 ms | 10 ms | 6 ms |
+| A queue change reaches each person (target 500 ms) | 121 ms | 113 ms | 107 ms |
+| A chat message reaches each person (target 2 s) | 0.1 s | 0.1 s | **14.2 s** |
+| Database connections busy, average of 4 | 0.25 | 0.32 | 0.96 |
+
+Reads stay fast at 300 people, so this also gives no reason for a cache. The chat delay comes from the read marks of finding 2: they wait in one line ahead of the new messages. The largest database work was the repeated attendance job (finding 7), and at 300 people the last-seen time (finding 14, 25% of the work seen). Both are writes.
+
 ### The options, cheapest first
 
 | Option | Verdict now |
@@ -144,7 +157,7 @@ All limits below were read in the code. The behaviour was measured through the r
 
 **Proposal.** Raise the address limit to 600 and keep 240 per person. The setting exists (`AUTH_RATE_LIMIT_IP_PER_MIN`), but the server setup in the guide does not pass it to the API, so it must be added there too. The address limit then stops floods, and the person limit does its job. This does not open sign-up to abuse: it still needs a valid Firebase sign-in, and the constitution asks for both limits without a number. Give LiveKit's calls their own higher limit; do not remove it, because the path is public. Send the "try again after" time with 429.
 
-The heavy tests belong to the load session. It was given these numbers to try; its results had not arrived when this was written.
+The load session tried the default limit with a whole circle opening the app and chat within 30 seconds behind one address (*measured*): 3 of 6 people were refused in the trial size, and 28 of 30 in the large one.
 
 ## 3. Findings, by harm
 
@@ -159,7 +172,7 @@ Fix: read the token for each request, as the progress pages already do. **Do thi
 **2. Opening a chat sends up to 50 writes, every time. S now, M later.**
 [`group_chat_controller.dart:182`](../../../mobile/lib/features/chat/application/group_chat_controller.dart) sends one "read" request for each message from others, also when it was already read. [`direct_chat_controller.dart:95`](../../../mobile/lib/features/chat/application/direct_chat_controller.dart) does the same, and one failure there hides the conversation. *Read.* No cache helps, because these are writes.
 The worst part is on the other side: each first "read" makes the sender's open chat load all 50 messages again (`ChatMessageReadEvent`, `group_chat_controller.dart:635`). Five students who each open 50 new messages can make a teacher's phone load its chat up to 250 times, more than the teacher's own limit of 240.
-Fix now: on a read event, only update the read mark, without a reload. The app already stores who read it ([`chat_presence_controller.dart:117`](../../../mobile/lib/features/chat/application/chat_presence_controller.dart)), but the icon on the message comes from the reload, so the event must also set that message to "read", in group and direct chats. Do not mark the same message twice in one app run, do not let a failed mark hide the chat, and raise the address limit (section 2). Before launch: one request, "read up to here". Keep the old route for old apps.
+Fix now: on a read event, only update the read mark, without a reload. The app already stores who read it ([`chat_presence_controller.dart:117`](../../../mobile/lib/features/chat/application/chat_presence_controller.dart)), but the icon on the message comes from the reload, so the event must also set that message to "read", in group and direct chats. Do not mark the same message twice in one app run, do not let a failed mark hide the chat, and raise the address limit (section 2). Before launch: one request, "read up to here". It also removes most of the 14-second chat delay seen with 300 people. Keep the old route for old apps.
 
 **3. Nobody is told when the server is broken. S.**
 `/health` always answers 200 ([`router.go:200`](../../../backend/internal/api/router.go)), so the planned uptime check stays green when the database is down. The alerts in the deployment guide belong to a later phase. *Read.*
@@ -237,7 +250,7 @@ Fix: the server's limit a little above the request limit, and a longer one for u
 
 ## 5. One server
 
-**What a restart loses:** live connections, connection tickets, and limit counters. Phones reconnect by themselves. Nothing saved is lost.
+**What a restart loses:** live connections, connection tickets, and limit counters. Nothing saved is lost. Chat and notices reconnect by themselves. The live room tries again after 1, 2 and 4 seconds and then waits for a tap, so after an outage of 10 seconds all 50 test people had to tap (*measured* by the load session). Fix before launch: keep trying, with a small random delay so that phones do not all return in the same second. S.
 
 **What stops us running two copies:** tickets, limits, and the list of connected phones live in one process. An event picked up by one copy would reach only the phones connected to that copy. ADR-037 says "one copy" but does not mention this last point; it should. Sending each phone always to the same copy does not solve it.
 
@@ -332,7 +345,7 @@ Nothing here has started. Each line can be its own small change.
 11. Update page, unknown values, and the rule for old apps (10).
 12. Home's own next session (the rest of 9).
 13. Repeat-safe circle, session and direct message; replies kept (11).
-14. "Read up to here" (2), time limits (13), a separate limit for LiveKit's calls.
+14. "Read up to here" (2), time limits (13), a separate limit for LiveKit's calls, and a live room that keeps trying to reconnect (section 5).
 15. Copies of chat files and the audit log; guide edits marked "launch".
 16. Cleaning job (12).
 17. The shared step in the app's HTTP client, feature by feature.
@@ -353,6 +366,6 @@ Two texts of approved decisions need an edit later: ADR-001 (shared tables) and 
 ## 10. How this was checked, and what was not
 
 - Two agents collected evidence, one for the database and one for the API, structure and deployment. The main claims were then read again in the code, and finding 1 and finding 13 were tested separately.
-- A tech lead who did not write it attacked the first draft and scored it 77 out of 100: the diagnosis held, but several fixes were unsafe or incomplete. They are corrected here. The second score was 88, with two more corrections, which are applied. With them the reviewer gives 91, not more, because nothing was tried on a real server, on a phone, or with many people at once.
+- A tech lead who did not write it attacked the first draft and scored it 77 out of 100: the diagnosis held, but several fixes were unsafe or incomplete. They are corrected here. The second score was 88, with two more corrections, which are applied. With them the reviewer gives 91, not more, because nothing was tried on a real server or on a phone. The load numbers and the reconnect point were added after that review, from the load session's document, and were not scored again.
 - The database for the measurements was made for this review and dropped. The database `halaqaty` was not used.
-- **Not checked:** a phone, a real server, a real Cloudflare account, many people at once, or real LiveKit and file store times. Row counts for a year are assumptions. This was not a security review.
+- **Not checked:** a phone, a real server, a real Cloudflare account, or real LiveKit and file store times. Row counts for a year are assumptions. This was not a security review.

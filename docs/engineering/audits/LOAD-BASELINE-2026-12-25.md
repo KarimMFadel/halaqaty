@@ -10,7 +10,7 @@ server can carry.** The plan around them is in
 - **Trial (6 people) and launch (50 people in 10 circles): fast enough.** No failed request in normal use, and
   every measured time is far inside its target.
 - **Growth (300 people in 10 circles): everything passes except chat.** For about 15 seconds after many people
-  open a chat with unread messages, new messages arrive up to 16 s late. The target is 2 s.
+  open their chat, new messages arrive up to 16 s late. The target, set for 50 people, is 2 s.
 - **The first real problem needs no load at all:** six people behind one internet address are refused by the
   request limit (problem 1).
 
@@ -21,18 +21,19 @@ server can carry.** The plan around them is in
 | Code | `main` at `8525ce24`, real API binary, production limits unchanged |
 | Computer | Laptop, i7-11800H (16 threads), Docker with 16.6 GB, shared with other work |
 | API allowance | 2 processors (`GOMAXPROCS`) and 4 database connections, as on the 2-processor server in ADR-014 |
-| Database | PostgreSQL 16 on the same computer, so with almost no network delay |
+| Database | PostgreSQL 16 on the same computer, with almost no network delay and **not limited** to a small server. On the real one, the API, database, files, and audio share the same 2 processors |
 | Data | 100 circles, 1,040–1,290 people, 10,000 past sessions, 200,000 messages, 94,000–119,000 attendance rows, 104,000–129,000 notifications |
 | Stubs | Firebase and LiveKit. Nothing outside the computer received load |
-| Runs | One per profile, about 3 minutes each |
+| Runs | About 3 minutes each. Each profile was repeated and agreed, and the memory and processor rows below are from the repeats: chat in `growth` was 13.5 s the second time |
 
-Assumptions: every session starts at once; one third of the people open the chat, each with about 48 unread
+Assumptions: every session starts at once; one third of the people open the chat, each loading 50
 messages; one queue action every 6 seconds and one chat message every 10 seconds in each circle, which is
 faster than real recitation.
 
 ## Results
 
-Milliseconds, median / p95.
+Milliseconds, median / p95. Delivery is timed from the sender's request, which is stricter than the specs.
+The 10 s for a restart is our own working target; no spec sets one.
 
 | | Target (p95) | Trial, 6 people | Launch, 50 | Growth, 300 |
 |---|---:|---:|---:|---:|
@@ -45,7 +46,8 @@ Milliseconds, median / p95.
 | Session back after a restart | 10,000 | 1,130 / 1,132 | 1,530 / 1,555 | 3,578 / 3,622 |
 | Failed requests, normal use | | 0 | 0 | 0 |
 | Open WebSockets | | 18 | 150 | 900 |
-| API memory | | 40 MiB | 55 MiB | 134 MiB |
+| API memory while live | | 43 MiB | 63 MiB | 134 MiB |
+| API processor time in the first 95 s | | 14 s | 20 s | 47 s |
 | Database connections busy, average of 4 | | 0.25 | 0.32 | 0.96 |
 
 The API came back 0.2 s after it was stopped. At no moment were more than the 4 connections busy, but all 4
@@ -75,16 +77,18 @@ of a database that others were using.
 
 Recorded, not fixed. Ordered by who meets them first.
 
-1. **A circle in one place is refused.** The limit is 120 requests a minute for each internet address. Opening
-   a chat sends one "read" request for each unread message
-   ([chat_presence_controller.dart](../../../mobile/lib/features/chat/application/chat_presence_controller.dart)),
-   so two people use it up for everyone behind the same Wi-Fi. When a whole circle opened the app within 30
-   seconds, HTTP 429 stopped 3 of 6 people in `trial`, 2 of 5 in `launch`, and 28 of 30 in `growth` before
-   they saw anything. Mobile networks that share one address between customers can do the same.
+1. **A circle in one place is refused.** The limit is 120 requests a minute for each internet address. Every
+   time a chat opens, the app sends one "read" request for each loaded message from someone else, up to 50,
+   **even those already read**
+   ([group_chat_controller.dart](../../../mobile/lib/features/chat/application/group_chat_controller.dart),
+   `open`). Two or three people use up the limit for everyone behind the same Wi-Fi, every time. When a whole
+   circle opened the app and its chat within 30 seconds, HTTP 429 stopped 3 of 6 people in `trial`, 2 of 5 in
+   `launch`, and 28 of 30 in `growth` before they saw anything. Mobile networks that share one address between customers can do the same.
 2. **Chat falls behind after many people open it.** One loop sends chat events one at a time, oldest first,
-   for the whole server ([outbox.go](../../../backend/internal/chat/outbox.go)). In `growth`, 4,820 read
-   receipts were waiting ahead of the first new messages. One request that marks a whole chat as read would
-   remove most of this and of problem 1. Queue changes have their own loop and were not affected.
+   for the whole server ([outbox.go](../../../backend/internal/chat/outbox.go)). In `growth`, people
+   sent 4,820 read receipts while joining, and about 3,500 were still waiting ahead of the first new messages.
+   Not sending what is already read, or one request that marks a whole chat as read, would remove most of this
+   and of problem 1. Queue changes have their own loop and were not affected.
 3. **The server rechecks old sessions forever.** Every 30 seconds a recovery job goes through up to 2,500
    ended sessions and rewrites their attendance rows, though nothing changed
    ([reconciler.go](../../../backend/internal/sessions/reconciler.go)). With 6 people it made 132,480 row
@@ -94,8 +98,8 @@ Recorded, not fixed. Ordered by who meets them first.
    2, and 4 seconds and then waits for a tap. All phones also retry in the same second, because the delays
    have no random part.
 5. **One event makes everyone reload.** Each queue change makes every phone in the room request the whole
-   queue, and each read receipt makes the sender request the messages again (4,057 message loads for 60
-   messages in `growth`).
+   queue, and each read receipt makes the sender request the messages again (in `growth`, about
+   10 loads for each new message, on top of those from the waiting receipts).
 
 Large tables are read by index, except `sessions`, which was read in full about 500 times in a run (10,000
 rows each). The full reads of `message_reads` in the raw output come partly from the test: the table was empty
@@ -115,11 +119,12 @@ make load-baseline LOAD_PROFILE=launch LOAD_FLAGS="-circles 10"
 ```
 
 Run one at a time with nothing heavy beside it, and compare only runs from the same computer. The tool prints
-the full tables. It creates a database named `halaqaty_load_…` and drops it at the end; if it is killed, drop
-that one by hand.
+the full tables. It creates a database named `halaqaty_load_…` and drops it at the end, also after Ctrl+C; if it
+is killed, drop that one by hand.
 
-It refuses a database address that is not on the same computer, and it has no setting for the address of an
-API: it starts its own. So it cannot load a server that people use.
+It has no setting for the address of an API: it starts its own, on a database it created, and refuses a
+database address outside the same computer. It cannot tell what is behind a tunnel, or that this computer is
+the production server, so do not run it through a tunnel or beside a database people use.
 
 ## Not measured
 

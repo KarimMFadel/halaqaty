@@ -189,7 +189,8 @@ func (a *apiServer) start(ctx context.Context) error {
 		time.Sleep(20 * time.Millisecond)
 	}
 	a.stop()
-	return fmt.Errorf("the API did not become healthy; see %s", a.logPath)
+	tail, _ := os.ReadFile(a.logPath)
+	return fmt.Errorf("the API did not become healthy; the end of its log:\n%s", tail[max(0, len(tail)-2000):])
 }
 
 // stop ends only the process this tool started.

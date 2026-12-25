@@ -74,7 +74,7 @@ func TestQueueService_AddStudent(t *testing.T) {
 - Database constraint violations (duplicate invite codes, FK violations, etc.)
 - Migration up/down cycle: `migrate up` from zero should produce the expected schema
 
-**Test database setup:** each test creates its own schema, applies the migrations it needs from `backend/migrations/`, and drops the schema at the end.
+**Test database setup:** most tests create their own schema, apply the migrations they need from `backend/migrations/`, and drop the schema at the end. The notification tests need a database that is already migrated, as in CI.
 
 ---
 
@@ -191,8 +191,8 @@ Phone checks and screen scenarios are in [MOBILE_TEST_SCENARIOS.md](MOBILE_TEST_
 | # | Gap | What a person would see | Cost to close | When |
 |---|---|---|---|---|
 | 1 | Nothing tries an older app against a newer server. The app throws on a role, status, or type it does not know, and one such item fails the whole list. Unknown extra fields are fine | After a server update, everyone who has not updated the app sees an error instead of their circles or chat | Small: one app change to accept unknown values, with a test per list | Before public launch. In the trial everyone gets the same build |
-| 2 | Two pull requests can pass alone and break `main` together, as [PR 102](https://github.com/KarimMFadel/halaqaty/pull/102) and [PR 105](https://github.com/KarimMFadel/halaqaty/pull/105) did on 2026-12-24. CI finds it only after the merge | Nothing, unless a release is built from a red `main` | No code. A GitHub rule that a branch must be up to date and green before merging; about 10 more minutes of CI for a pull request that fell behind | Before the trial |
-| 3 | Chat file tests skip in CI, which has no file storage (`chat_media_test.go`) | A photo or voice message that cannot be sent or opened | Small: add the MinIO container to the CI job | Before public launch |
+| 2 | Two pull requests can pass alone and break `main` together, as [PR 102](https://github.com/KarimMFadel/halaqaty/pull/102) and [PR 105](https://github.com/KarimMFadel/halaqaty/pull/105) did on 2026-12-24. CI finds it only after the merge | Nothing, unless a release is built from a red `main` | No code. A GitHub rule that a branch must be up to date and green before merging (the rule set `main` exists but is disabled and lacks this rule. Do not just switch it on: it also demands CodeQL results, which no workflow here produces); about 10 more minutes of CI for a pull request that fell behind | Before the trial |
+| 3 | Chat file tests skip in CI, which has no file storage (`chat_media_test.go`) | A photo or voice message that cannot be sent or opened | Small: add MinIO, `ffprobe`, and `qpdf` to the CI job | Before public launch |
 | 4 | Approving and refusing a join request, and deciding a report, are tested in the service but not through HTTP beyond "not signed in" | A button that always fails, or a wrong person allowed to press it | Small: one contract test file each | Before public launch |
 | 5 | No test in CI signs in, joins, recites, and gets a grade through a real server in one go | A break between two parts that are each fine | Medium, and slow to run. `make load-baseline` does most of it on demand | After launch |
 
@@ -200,8 +200,9 @@ Closed on 2026-12-25:
 
 - **Upgrading a database that already holds data.** `migrations_keep_data_test.go` writes rows under older
   rules, applies every migration in order, and fails when a stored value is lost or changed without being
-  listed on purpose. New migrations are included automatically. A migration that adds a table should also
-  add a row for it there.
+  listed on purpose. New migrations are included automatically. It holds rows in the main tables
+  only: 18 supporting ones, such as schedule changes, preferences, and uploads, are empty in it. A migration
+  that touches one of those should add a row for it there.
 - **Scheduling contract tests did not run in CI.** `make test-contract` now includes them.
 
 ### Before each release
@@ -231,7 +232,7 @@ There are two kinds, and neither says what the real server can carry.
   crowding.
 - `make load-baseline` (in `backend/`) runs on demand and never in CI. It starts the real API on this computer
   with its own temporary database, imitates phones, and removes everything. It cannot be pointed at a running
-  server, and Firebase and LiveKit are stubs, so nothing outside receives load. Results, problems found, and
+  API, and Firebase and LiveKit are stubs, so nothing outside receives load. Results, problems found, and
   how to repeat: [LOAD-BASELINE-2026-12-25.md](../audits/LOAD-BASELINE-2026-12-25.md).
 
 The loads are assumptions, not measured use. The hard moment is the evening: many circles start together.
@@ -243,8 +244,7 @@ The loads are assumptions, not measured use. The hard moment is the evening: man
 | `growth` | 300 | 10 | The same circles, full |
 
 Targets come from the specs: a queue change reaches everyone within 500 ms (p95, F-003 SC-008), a chat message
-within 2 s (p95, F-004 SC-006), chat history within 2 s (p95, F-004 SC-005), and after a break everyone sees the
-same state within 10 s (F-003 SC-007).
+within 2 s (p95, F-004 SC-006), chat history within 2 s (p95, F-004 SC-005). They are set for 50 people.
 
 ### Live audio
 
@@ -270,7 +270,7 @@ under 1%, no dropped participant, and the API targets above still met at the sam
 
 - Close gaps 1, 3, and 4.
 - On the real server, before it holds real people: the audio measurement above, and the `launch` profile
-  against a copy of the API there with a temporary database.
+  against a copy of the API there with a temporary database. Not after: it would slow the people using it.
 - Fix or accept, by name, the other problems in the baseline.
 
 **After launch**

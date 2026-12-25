@@ -3,7 +3,9 @@
 // It creates its own database on this computer, fills it, starts the API binary
 // it is given against that database, imitates phones, and removes everything
 // again. Firebase and LiveKit are replaced by stubs inside the process. It has
-// no option to load a server that is already running, by design. Run it with
+// no option to load an API that is already running, by design. Do not run it
+// through a tunnel or beside a database that people use: "this computer" is all
+// it can check. Run it with
 // `make load-baseline`; docs/engineering/audits/LOAD-BASELINE-2026-12-25.md
 // explains the results.
 package main
@@ -64,7 +66,7 @@ func execute() (err error) {
 	}
 	defer func() { _ = adminDB.Close(context.Background()) }()
 	name := databasePrefix + strconv.FormatInt(time.Now().UnixNano(), 36)
-	if _, err := adminDB.Exec(ctx, "CREATE DATABASE "+pgx.Identifier{name}.Sanitize()); err != nil {
+	if _, err := adminDB.Exec(context.Background(), "CREATE DATABASE "+pgx.Identifier{name}.Sanitize()); err != nil {
 		return fmt.Errorf("create database: %w", err)
 	}
 	defer func() {
@@ -101,6 +103,7 @@ func execute() (err error) {
 	if err != nil {
 		return fmt.Errorf("create work folder: %w", err)
 	}
+	defer func() { _ = os.RemoveAll(workDir) }()
 	stub, err := startStubs()
 	if err != nil {
 		return err
@@ -131,7 +134,6 @@ func execute() (err error) {
 	record := newRecorder()
 	r := newRun(chosen, api, stub, record)
 	runErr := r.evening(ctx, *outage)
-	cpu, memory := api.usage()
 	stopWatch()
 	<-watched
 	_ = watchDB.Close(context.Background())
@@ -139,7 +141,7 @@ func execute() (err error) {
 		r.sharedAddress(ctx)
 	}
 	record.write(os.Stdout)
-	fmt.Printf("\nOpen WebSockets while live: %d. API memory at the end: %.0f MiB. CPU after the restart: %.1f s.\n", r.peakSockets, memory, cpu)
+	fmt.Printf("\nAt the end of the live phase: %d open WebSockets, API memory %.0f MiB, API processor time so far %.1f s.\n", r.liveSockets, r.liveMemory, r.liveCPU)
 	return errors.Join(runErr, watch.write(ctx, os.Stdout, db), copyAPIErrors(os.Stdout, api.logPath))
 }
 

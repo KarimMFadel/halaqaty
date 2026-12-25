@@ -17,18 +17,20 @@ import (
 )
 
 // approvedDataChanges lists what a migration may take away or rewrite in rows
-// that already exist, as "table.column", "table" for deleted rows. A new
-// migration that changes stored data must be added here on purpose.
+// that already exist: "table.column" for a value, or "table:text" for deleted
+// rows that contain the text. A new migration that changes stored data must be
+// added here on purpose.
 var approvedDataChanges = map[string][]string{
 	"000024_remove_managers_only_grade_visibility.up.sql": {"sessions.queue_grade_visibility", "sessions.queue_policy_version"},
 	"000030_account_closure_states.up.sql":                {"users.deleted_firebase_uid_hash"},
-	"000032_remove_student_joined_session.up.sql":         {"notifications", "notification_preferences"},
+	"000032_remove_student_joined_session.up.sql":         {`notifications:type="student_joined_session"`},
 	"000034_circle_capacity_thirty.up.sql":                {"circles.max_capacity"},
 	"000036_clear_profile_avatar_urls.up.sql":             {"profiles.avatar_url"},
 }
 
 // upgradeData is written while the database is at the named migration, so the
-// later migrations meet rows made under the older rules.
+// later migrations meet rows made under the older rules. Migrations before the
+// first stage meet empty tables: no database with real people is that old.
 var upgradeData = map[string][]string{
 	"000023_queue_prompt_occurrences.up.sql": {
 		`INSERT INTO users (id, firebase_uid, email, deleted_at, deleted_firebase_uid_hash) VALUES
@@ -199,7 +201,7 @@ func readTables(t *testing.T, db *pgx.Conn, schema string) map[string]tableConte
 func lostData(before, after map[string]tableContent, approved []string) []string {
 	var lost []string
 	for name, old := range before {
-		if len(old.rows) == 0 || slices.Contains(approved, name) {
+		if len(old.rows) == 0 {
 			continue
 		}
 		current, ok := after[name]
@@ -224,6 +226,12 @@ func lostData(before, after map[string]tableContent, approved []string) []string
 		for _, row := range old.rows {
 			text := rowText(row, compared)
 			if kept[text] == 0 {
+				if slices.ContainsFunc(approved, func(entry string) bool {
+					deleted, ok := strings.CutPrefix(entry, name+":")
+					return ok && strings.Contains(text, deleted)
+				}) {
+					continue
+				}
 				lost = append(lost, "a row of "+name+" is gone or changed: "+text)
 				continue
 			}

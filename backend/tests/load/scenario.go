@@ -94,7 +94,9 @@ type run struct {
 	queueEvents *deliveries
 	chatEvents  *deliveries
 	sockets     atomic.Int64
-	peakSockets int64
+	liveSockets int64
+	liveCPU     float64
+	liveMemory  float64
 	work        sync.WaitGroup
 }
 
@@ -208,7 +210,8 @@ func (r *run) evening(ctx context.Context, outage time.Duration) error {
 
 	r.record.setPhase("3. Live: one queue action every 6 seconds and one chat message every 10 seconds in each circle")
 	r.live(ctx)
-	r.peakSockets = r.sockets.Load()
+	r.liveSockets = r.sockets.Load()
+	r.liveCPU, r.liveMemory = r.api.usage()
 	pause(ctx, settleTime)
 	r.queueEvents.report(r.record, "queue action to each person")
 	r.chatEvents.report(r.record, "chat message to each person")

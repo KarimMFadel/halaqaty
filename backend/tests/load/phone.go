@@ -63,8 +63,6 @@ func (d *debounce) after(delay time.Duration, call func()) {
 	d.timer = time.AfterFunc(delay, call)
 }
 
-func (p *phone) teacher() bool { return p.member == 0 }
-
 // call sends one request and records it under name. A status outside 2xx is a
 // failure, except the 404 that means "no round yet".
 func (p *phone) call(ctx context.Context, name, method, path string, body, into any) bool {

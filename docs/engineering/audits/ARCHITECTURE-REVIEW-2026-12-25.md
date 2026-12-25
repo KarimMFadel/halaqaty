@@ -1,0 +1,350 @@
+# Architecture, API, cache and deployment review, 2026-12-25
+
+Karim asked: should we review the API and the project's structure, is a layer missing, and do we need a cache? This is a review of the code at `065bb0a6`. It changes no code and no approved decision.
+
+Each claim has a label:
+
+- **Measured**: run on seeded data or in a small local test.
+- **Read**: seen in the code or in a document, not run.
+- **Assumed**: a judgement or an estimate.
+
+## The answer
+
+**We do not need a server cache now.** Every page we measured is answered in 3 to 50 milliseconds with a year of data for 2,000 people. Our own target is 500. The app does not ask the server on a timer. PostgreSQL already keeps the data it uses often in memory. The "no Redis" decision still holds.
+
+**A cache would not fix what is slow or risky today.** The real costs are in four places, and none of them is a repeated read:
+
+1. The app sends too many small **writes** when a chat opens.
+2. Background jobs **repeat finished work** every 30 seconds.
+3. Some commands hold one database connection and wait for a second.
+4. The app keeps some data **too long**. One of these, an old sign-in token, signs people out.
+
+**No layer is missing on the server.** The app misses one small shared part: a single place that adds a fresh sign-in token to every request.
+
+**The API is in good shape.** The contract and the routes match, and errors have one form. The gaps are the limit for people behind one address, a few actions that can happen twice, and old app versions after an update.
+
+**The deployment guide is detailed but has holes.** Nobody is told when the server fails, and chat files have no copy outside the server.
+
+**Before the trial:** six small items (section 8). None needs a new service or a new table.
+
+## 1. The cache
+
+### What PostgreSQL already does
+
+PostgreSQL keeps recently used data in the server's memory, and so does the operating system. A page that was read a moment ago comes from memory, not from the disk. The data of 50 people is about 60 MB a year (assumed, from measured row sizes), so all of it fits in memory. A second cache in front would mostly copy one memory into another, and would add a new problem: old answers.
+
+### The hot reads
+
+Measured on a database we made and then dropped: 2,000 people, 200 circles, 31,201 sessions, 531,000 recitations, 520,000 messages. The reader is a heavy user, in 10 circles with 1,137 recitations. Times are for the server and the database, one request at a time, with data already in memory. The Firebase check and the phone's network are not included. The computer has 16 cores, so a small server will be slower.
+
+| Read | When the app asks | Database statements | Time (ms) | Cheapest useful step |
+|---|---|---|---|---|
+| Sign-in check (person, session, last-seen time) | every request | 3, one is a write | part of every row below | Write the last-seen time at most once a minute. Never cache the check |
+| Circles list | Home, Circles, Chats | 4 | 3 | none |
+| Circle, members | circle page, first time only | 5, 6 | 4, 5 | The opposite of a cache: reload when the page opens (finding 9) |
+| Calendar month | Home, Calendar | 21 | 35 | One schedule query for all circles, when it grows |
+| My progress, statistics, divisions | progress page | 8, 7, 7 | 18, 20, 15 | none |
+| Circle progress (teacher) | teacher's progress page | 8 | 49 | One database setting (`random_page_cost`), when it grows |
+| Chat page of 50 | every chat open | 28 | 20 | Load read marks and replies in one query, when it grows |
+| Pinned messages | every chat open | 7 | 5 | none |
+| Direct chat page of 50 | every open | 30 | 24 | same as chat |
+| Notices with the unread count | start, resume, new notice | 7 | 5 | none |
+| Live queue (student, teacher) | every queue change | 14, 16 | 9, 10 | none. It must be live |
+| Session participants | joining, reconnecting | 6 | 5 | none |
+| Sessions of a circle | every circle page | 5 | 6 | Add paging (finding 14) |
+| Quran divisions | once per app run | 4 | 4 | none |
+
+Two notes. The first five calls for circle progress on each new connection took about 110 ms, and up to 309 ms for the very first. With recitations that span many Surahs, "my progress" rose to 47 ms. Both are inside the 500 ms target of [ADR-029](../architecture/adr/ADR-029-student-progress-access-and-history.md) and [ADR-033](../architecture/adr/ADR-033-recitation-range-across-surahs.md).
+
+There is no separate unread count for chats; the count comes with the notices. We found no missing index behind these reads.
+
+### The options, cheapest first
+
+| Option | Verdict now |
+|---|---|
+| Better query or index | Enough for every read above |
+| One query instead of many | Useful for chat and calendar when they grow |
+| `ETag` (the server answers "nothing changed") | Saves mobile data, not database work: the server must still read to know. No need shown |
+| Keep data in the app | Useful for a few things that rarely change (next part) |
+| Small cache in the server's memory | No read needs it. Wrong answers after a change are a real risk |
+| Redis | A new service to run, secure, watch and update, for no measured gain |
+
+### What may never be old
+
+Permissions and roles, membership, blocks, closed accounts, sign-in sessions, the app staff mark, and the live queue. [ADR-004](../architecture/adr/ADR-004-auth-boundary.md) already says that a role change acts at once. These are also the cheapest reads we have, so caching them would add risk and save nothing.
+
+### What is stable enough to keep
+
+Karim agreed that circles need no cache and asked what else is stable. Most of the best candidates are already kept.
+
+| Data | How often it changes | Where it should live | How it is refreshed | Gain | Size |
+|---|---|---|---|---|---|
+| Surah names, countries, terms and privacy text, fonts, logo | With a release | **Already inside the app** | App update | Done | none |
+| Firebase's public keys | Rarely | **Already in the server's memory**, by Firebase's library | By the library | Done | none |
+| Server settings | With a release | **Already in the server's memory** | Restart | Done | none |
+| Quran divisions (46 KB) | Never in practice | Already in the app's memory for one run. Could be saved on the phone | A version number in the app | One 46 KB download per app run | small |
+| Chat pictures and PDFs | The content never changes, but a message can be deleted | The phone's private storage, named by the message ID | Removed when the message is deleted, access ends, or the person signs out | **The only clear gain for people**: today each new link has a new address, so the same picture is downloaded again | medium, and needs a privacy decision |
+| My own profile basics | Rarely | The phone | On every start with a connection | The name shows after a start without internet | small |
+| Notification settings | Rarely | Leave as it is | - | 4 ms, seldom read | none |
+| Website pages (not online yet) | With a release | The browser and the web host, by normal HTTP headers | A new file name or a short lifetime | Faster page | small, part of publishing |
+| Pictures of people | - | - | - | The app has none today | none |
+
+**Is a large cycle needed? No.** The steps, each on its own:
+
+1. **Now: nothing.** No candidate solves a problem the trial will meet.
+2. **First step that is worth it: chat pictures and PDFs on the phone.** Do it when people complain about mobile data or slow pictures. Agree the privacy rule first, because a file on the phone can outlive the message for a while.
+3. Later, together with an "open without internet" feature if Karim wants one: divisions and profile basics.
+
+### When to look at a cache again
+
+The number of users alone is not a trigger. Ask again when **one** of these is true:
+
+1. **Time.** One read takes more than 500 ms for 1 in 20 requests, for a week, after its query and indexes were improved. The server log has the time of each request, so this can be read today by hand.
+2. **Load.** The database uses more than 60% of the processor at busy hours, and reads that may be a little old cause most of it.
+3. **A second API copy.** [ADR-037](../architecture/adr/ADR-037-single-api-instance-in-memory-state.md) then requires shared storage for tickets and limits, and live events need it too. That is shared state, not a cache. PostgreSQL may be enough; decide it in that ADR.
+
+## 2. API limits
+
+All limits below were read in the code. The behaviour was measured through the real router with the default numbers, unless marked.
+
+| Limit | Number | Counted by | Covers |
+|---|---|---|---|
+| Address limit | 120 a minute | IP address | Every request, also `/health`, sign-in and LiveKit's own calls |
+| Person limit | 240 a minute | Account, all devices together | Every signed-in request. Not sign-up, sign-in, restore, or deletion of a closed account, which have only the address limit |
+| Chat sending | 30 a minute | Person and circle, or person and other person | Sending only |
+| Uploads | 10 in an hour | Person | Voice, picture, PDF. Counted in the database |
+| "Asked to speak" | one in 15 seconds | Participant | Live room |
+| Live connections | 3 open | Person | WebSocket |
+| Live messages | 30 a minute | Connection, pings included | WebSocket |
+| Live message size | 64 KB | Message | WebSocket |
+| Request size | 1 MB; uploads 21 MB (voice 20, PDF 10, picture 5) | Request | All |
+| Text message | 4,000 characters | Message | Chat |
+
+**What happens in practice**
+
+- **Many requests in the same second.** There is no limit per second. Request 121 in a minute is refused. Because the count starts again on each full minute, 240 requests passed within two seconds around that moment. This is acceptable: the refused ones cost no database work.
+- **A whole circle on one Wi-Fi, or behind one mobile-carrier address.** They share 120. App start and Home cost about 8 to 10 requests, so about 12 phones starting in one minute reach it (read). When the address limit is reached, **everyone** behind it is refused. One full chat costs about 55, so two or three chat opens are enough, even by one person (finding 2).
+- **A person over 240.** Only that person is refused. But 120 is lower than 240, so a person on one address never reaches the second limit.
+- **Retries from the app.** Only chat text is repeated by itself: after 1, 2 and 4 seconds. A repeat counts against the 30. The server sends no "try again after" time, so the app stops after about 7 seconds and offers a manual retry, although the limit can last up to a minute (read).
+- **What the person sees on 429.** Mostly "Too many attempts. Wait a little, then try again" in their language. In a direct chat, one refused read mark replaces the whole conversation with an error page (read).
+- **A restart** sets the counters back to zero, except uploads. **A second API copy** would give each person double the limit; ADR-037 forbids it for now. **Behind a proxy** the server must know how many proxies it has. The deployment guide sets 2, which matches Cloudflare and nginx. If the setting is forgotten, all users share one 120.
+- **LiveKit's own calls** come from one inside address and share one 120. A session of 30 people makes many calls when it starts, so two large sessions can lose some. A repair job notices departures within about 90 seconds (read, not measured).
+- **Fourth live connection:** refused with 429, after silent old ones are dropped. **Message 31:** refused, and the connection stays. **A message above 64 KB:** the connection closes.
+
+**Two identical writes at the same moment** (measured, five pairs each)
+
+| Action | Result |
+|---|---|
+| Group message or direct message with the same key, schedule with the same key | One row. Good |
+| Queue "next" twice | One step. Good |
+| Joining with a code twice | One membership; the second gets 409. Good |
+| **Creating a circle twice** | **Two circles** |
+| **Starting an unplanned session twice** | **Two sessions** |
+| Direct message with two different keys | Two messages. The app makes a new key for each press |
+
+**Proposal.** Raise the address limit to 600 with the existing setting and keep 240 per person. The address limit then stops only floods, and the person limit does its job. Leave LiveKit's calls out of the address limit, because they carry their own signature. Send the "try again after" time with 429.
+
+The heavy tests belong to the load session. It was given these numbers to try; its results had not arrived when this was written.
+
+## 3. Findings, by harm
+
+Size: **S** is hours, **M** is a few days of normal work with tests.
+
+### Fix before the trial
+
+**1. The app can sign a person out after about an hour. S.**
+[`circle_detail_controller.dart:24`](../../../mobile/lib/features/circles/application/circle_detail_controller.dart) reads the sign-in token once and keeps it. Firebase tokens last one hour. After that, the next circle page sends the old token, the server answers 401, and the app signs the person out. A teacher who opens a circle page after a long session is the likely victim. *Measured* with the app's real code in a temporary test: after the token was renewed, the second request still carried the old one and sign-out ran once. The one-hour wait on a phone was not run.
+Fix: read the token for each request, as the progress pages already do.
+
+**2. Opening a chat sends up to 50 writes, every time. S now, M later.**
+[`group_chat_controller.dart:182`](../../../mobile/lib/features/chat/application/group_chat_controller.dart) sends one "read" request for each message from others, also when it was already read. [`direct_chat_controller.dart:95`](../../../mobile/lib/features/chat/application/direct_chat_controller.dart) does the same, and one failure there hides the conversation. Each first "read" also makes the sender's open chat load all 50 messages again (`ChatMessageReadEvent`). *Read.* No cache helps, because these are writes.
+Fix now: raise the address limit (section 2), do not mark the same message twice in one app run, and do not let a failed mark hide the chat. Before launch: one request, "read up to here". Keep the old route for old apps.
+
+**3. Nobody is told when the server is broken. S.**
+`/health` always answers 200 ([`router.go:200`](../../../backend/internal/api/router.go)), so the planned uptime check stays green when the database is down. The alerts in the deployment guide belong to a later phase. *Read.*
+Fix: `/health` also asks the database, with a short limit. One small script on the server checks the disk, the age of the last backup and the overdue counters, and reports to an outside service only when all is well. Silence then means a problem.
+
+**4. Nothing limits the log files. S.**
+The documented server setup has no log size limit, no swap and no memory limits for its services. A full disk stops PostgreSQL. *Read.*
+Fix: a log size limit and swap in the deployment guide.
+
+**5. The connection pool and time limits are defaults. S.**
+[`main.go:88`](../../../backend/cmd/api/main.go) sets no pool size, so a small server gets 4 connections. The database has no time limit for a statement, a lock, or a forgotten transaction (all are 0, *measured* on the local container, and not set in the guide). With finding 6, four connections are too few.
+Fix: set the pool to 20 in `DATABASE_URL`, and the three time limits on the database role. This needs no code.
+
+### Fix before launch
+
+**6. Queue commands need two connections at once. S.**
+A queue command opens a transaction, then asks the pool for another connection ([`queue_repository.go:869, 890, 919, 989`](../../../backend/internal/queue/queue_repository.go)). Starting a planned session does the same ([`session_service.go:259`](../../../backend/internal/sessions/session_service.go)). *Measured:* with 4 connections, four "next" commands at the same instant blocked each other until the 15-second limit, 3 times out of 3. With starts spread over 50 ms it never happened in 30 tries. With 20 connections it did not happen in 30. So it is rare, but it stops the whole API when it does.
+Fix: use the helper that already exists in the same file (`queryRow`), so that the read uses the open transaction. A larger pool only moves the limit.
+
+**7. A background job repeats every finished session for ever. S to M.**
+[`session_queries.go:92`](../../../backend/internal/sessions/session_queries.go) selects all ended sessions, and [`reconciler.go:254`](../../../backend/internal/sessions/reconciler.go) writes their attendance again. *Measured:* 2,500 ended sessions took 54 seconds and 84,000 statements, and the next run did it all again. It runs every 30 seconds. Five circles would reach about 780 sessions in a year, or about 17 seconds of work in every 30 (assumed). In the trial it is small. [ADR-017](../architecture/adr/ADR-017-session-recovery-and-reconciliation.md) allows 25 sessions per state in each run; the code goes up to 2,500.
+Fix: select only sessions that ended recently or whose attendance is not final.
+
+**8. A second job checks every chat file every 30 seconds. S.**
+[`media_reconciler.go:55`](../../../backend/internal/chat/media_reconciler.go) walks all media messages and asks the file store about each. *Measured:* 17.5 seconds for 25,000 messages, for the database part alone. One full run also happens before the server starts to answer ([`main.go:593`](../../../backend/cmd/api/main.go)), so each restart gets slower as files grow.
+Fix: run the first pass in the background; check recent messages often and all of them once a day.
+
+**9. Circle and home pages can show old data. S.**
+Circle details and members load once and then stay until the app restarts, unless the person changes something. Home's next session follows the month last opened in Calendar and does not look into the next month. *Read* ([`circle_detail_controller.dart:47`](../../../mobile/lib/features/circles/application/circle_detail_controller.dart), [`home_screen.dart:33`](../../../mobile/lib/app/home_screen.dart)). This is the harm an unplanned cache does.
+Fix: load again when the page opens. Home asks for its own next session.
+
+**10. Installed old apps can get stuck after a server update. M, in small pieces. Before the first store release.**
+*Read.* After the next change of the terms, an old app cannot sign up new people. An unknown excuse status, role or message type makes the old app fail; one new excuse status would break the whole calendar month. There is no "please update" page. The path has a version (`/api/v1`), and unknown extra fields are ignored by the app, which is good. The server refuses unknown fields in a request ([`json.go`](../../../backend/internal/platform/http/json.go)), so removing an accepted field breaks old apps.
+Fix: an update page, an "unknown" value in the app's lists, and a written rule: never remove a field that was accepted.
+
+**11. Some actions can happen twice or lose something. S each.**
+A circle, an unplanned session and a direct message can be created twice (section 2). A failed reply in chat is sent again as a normal message, without what it replied to ([`pending_message_store.dart`](../../../mobile/lib/features/chat/data/pending_message_store.dart), *read*).
+Fix: the app keeps one key per action until it has an answer, and the server respects it for circles and sessions, using the way schedules already work. Store what the reply was for. If this needs a table or column, it needs an ADR.
+
+**12. Some tables only grow. S to M.**
+*Read:* nothing deletes delivered events, queue receipts or ended sign-in sessions. *Measured:* the first two were 41% of the test database. They do not slow the app. The notice cleaner removes at most 12,000 rows a day; about 520 group messages a day in circles of 23 would create more than that (assumed rate).
+Fix: one job that deletes old rows in groups, and a cleaner that continues until it is done.
+
+**13. The time limits contradict each other. S.**
+The server cuts every answer at 15 seconds ([`main.go:481-482`](../../../backend/cmd/api/main.go)), but uploads are meant to have 60, and the "request timeout" error is also sent at 15. *Measured* in a scaled test: the person gets a dropped connection instead of our error, and work on an upload longer than 15 seconds is lost. nginx should hide most slow uploads (assumed).
+Fix: the server's limit a little above the request limit, and a longer one for uploads.
+
+### When it grows
+
+**14. Smaller costs.** Each is fine today.
+
+- The session list of a circle has no paging, although the contract promises it: 51 KB after a year (*measured*, [`session_queries.go:33`](../../../backend/internal/sessions/session_queries.go)). S. Old apps never ask for a second page, so keep a large default.
+- Group messages reach people one by one: 50 to 60 ms for 20 students, so about 15 to 20 messages a second for the whole app (*measured*). M.
+- The last-seen time is written on every request, and an index that no query uses makes each write dearer (*measured*: 0 of 864 were the cheap kind). S.
+- Chat pages ask per message (28 statements). Bounded by the page size. M.
+- File store and LiveKit calls run inside open transactions ([`moderation_service.go:53, 115`](../../../backend/internal/chat/moderation_service.go), [`session_repository.go:378`](../../../backend/internal/sessions/session_repository.go)). They have time limits. Watch.
+- Every queue change makes each phone in the room load the queue again. About 90 requests per turn for 30 phones. Watch.
+
+## 4. The structure
+
+**The server: no layer is missing.**
+
+- *Measured* with a script: no circular imports. Sign-in and shared code are at the bottom; the entry point is on top.
+- Most packages keep handler, service, repository. Progress, notifications and moderation skip a step. That fits their size.
+- `main.go` connects packages with 48 "set" calls after creation. This avoids circles between packages. A forgotten call would silently switch a feature off. Watch only.
+- [ADR-001](../architecture/adr/ADR-001-modular-monolith.md) says no package reads another package's table. In practice many do, mostly to check membership in the same query, and account erasure writes to 12 tables in one transaction. The code is right: separate calls would add queries and lose the single transaction. **The ADR text should change.** The real risk is a new table with personal data that erasure forgets.
+- The largest files are `rbac/service.go` (1,498 lines) and `queue_repository.go` (1,409). They are long, but each is about one subject. Split the first when it is next changed.
+- Three packages have their own event sender with different rules. Do not merge them.
+
+**The app: one shared part is missing.** All features share one HTTP client, but about 20 places repeat "get the token, add the session, sign out on 401". Finding 1 comes from that. One interceptor in the HTTP client, adopted feature by feature, prevents the next one. M in total, S for each feature.
+
+**Without internet** the app shows errors with a retry. It keeps only the session, the language and unsent chat text. That is an honest state, not a defect. Opening pages offline would be a new feature.
+
+**The contract.** *Measured:* 138 routes against 137 operations. The three extra routes are technical, and the two extra operations are marked as not built. All 32 live-event names match. Small gaps: creating a circle can answer 409, which is not documented, and 24 operations do not mention 429.
+
+## 5. One server
+
+**What a restart loses:** live connections, connection tickets, and limit counters. Phones reconnect by themselves. Nothing saved is lost.
+
+**What stops us running two copies:** tickets, limits, and the list of connected phones live in one process. An event picked up by one copy would reach only the phones connected to that copy. ADR-037 says "one copy" but does not mention this last point; it should. Sending each phone always to the same copy does not solve it.
+
+**What is missing:** see findings 3 to 5 and the next section. Timing per page can be read from the log. `/metrics` has no response times per page and no pool numbers. That is enough for the trial.
+
+## 6. The deployment documents
+
+There is no server yet, so this compares documents and code. The server choice is open; nothing here depends on it. **WRONG** means the text contradicts the code or another document. "Guide" is [DEPLOYMENT.md](../deployment/DEPLOYMENT.md), with line numbers of today.
+
+| Subject | Verdict | Proposed edit | When |
+|---|---|---|---|
+| Uptime and alerts (707, 782) | MISSING | The health check and the script of finding 3 | trial |
+| Logs, swap, memory (section 6) | MISSING | Log size limit, swap | trial |
+| Settings file `.env` | MISSING | It is in no backup. Keep a copy in a password manager. `CLOSED_EMAIL_KEY` cannot be replaced without losing its purpose | trial |
+| Cloudflare "Bot Fight Mode ON" (1224) | WRONG | OFF. It can ask a phone app to prove it is a browser, which it cannot | trial |
+| Restore test | MISSING | The steps are good but were never run for real. Do one restore on the new server and write down the date and time taken | trial |
+| Networks that allow only port 443 | MISSING | The guide opens 7881 and 7882 for sound and has no TURN relay. On such a network people enter the room and hear nothing. [ADR-008](../architecture/adr/ADR-008-webrtc-solution.md) counts on TURN. Write it down now; add TURN only if the trial shows a need | trial (text) |
+| Chat files (1022, 1033) | WRONG | "Daily snapshots" have no setup step, and the backup script copies only the database. A lost disk loses every voice note, picture and PDF. Add a nightly copy, with the same erasure periods | launch |
+| Audit log (824) | WRONG | It lives only in the container's log and goes when the container is replaced. A restore needs it to repeat staff closures. Send logs to the host and archive them daily | launch |
+| Files after a restore | MISSING | Files newer than the restored database have no row, so erasure never finds them. Add one restore step that removes them | launch |
+| "Only the last hour can be lost" (1194) | WRONG | True for deletion requests only. The database can lose up to 24 hours. Files lose everything today | launch (text) |
+| Metrics, tracing, dashboards (7.5, 7.6) | OUTDATED | Mark as not built. Images `minio/mc` and `certbot` should have fixed versions | launch |
+| Growth to many copies, "add read replica" (phases 3 and 4, 744) | WRONG | The code cannot use either. Mark as an outline that needs a new ADR | text now, work when it grows |
+| Provider names and prices | OUTDATED | One note at the top: not decided, names and prices are examples | launch (text) |
+| TLS, proxy count, WebSocket times, body sizes, signed links, secrets, migration order, "fix forward, no rollback", restart | FINE | none | - |
+
+**Growth from one server.** Keep this order: a larger server first, then move LiveKit to its own server, then move the database. A second API copy comes last and needs the ADR above. The guide's first two phases already say most of this.
+
+**The deployed system.** The guide has one diagram (87-107). It is almost right: it draws LiveKit's signalling through Cloudflare, although its own text says that name is "DNS only", and it leaves out Firebase and the backups. Proposed replacement:
+
+```mermaid
+graph LR
+    Phone["Phone app"]
+    CF["Cloudflare<br/>TLS, protection"]
+    FB["Firebase<br/>sign-in, push"]
+    Store[("Backup storage<br/>outside the server")]
+    subgraph Server["One server, Docker Compose"]
+        NG["nginx"]
+        API["Go API<br/>REST and WebSocket, one copy"]
+        LK["LiveKit<br/>live sound"]
+        PG[("PostgreSQL")]
+        MO[("MinIO<br/>chat files")]
+    end
+    Phone -->|"api, files: 443"| CF --> NG
+    Phone -->|"lk: 443, DNS only"| NG
+    Phone -->|"sound: 7882 UDP, 7881 TCP"| LK
+    Phone --> FB
+    NG --> API
+    NG --> MO
+    NG --> LK
+    API --> PG
+    API --> MO
+    API --> LK
+    API --> FB
+    PG -->|"daily copy"| Store
+    MO -.->|"missing today"| Store
+```
+
+## 7. What is good and should stay
+
+- PostgreSQL as the only store, and permissions read fresh on every request.
+- One API copy, with the decision written down.
+- Changes and their events saved together, so a crash does not lose an event. The two senders that look every 100 ms cost about 2 ms each time, over millions of old rows (*measured*). Leave them.
+- Paging by position, not by page number, in chat, notices and history.
+- Keys that make chat messages, schedules, grades and queue steps safe to repeat.
+- One error form, one HTTP client, state apart from data in every feature.
+- The release steps: stop, back up, migrate, start closed, check, open.
+- Limits that refuse a flood before it touches the database.
+
+## 8. Proposed order
+
+Nothing here has started. Each line can be its own small change.
+
+**Before the trial**
+
+1. Fresh token on circle pages (finding 1).
+2. Chat read marks, the small part, and the address limit at 600 (finding 2).
+3. Health check that asks the database, and the server script (finding 3).
+4. Pool size and database time limits (finding 5).
+5. Guide edits marked "trial", with log limits (finding 4).
+6. One real restore on the new server.
+
+**Before launch**
+
+7. Queue commands on one connection (6).
+8. The two repeating jobs (7, 8).
+9. Update page, unknown values, and the rule for old apps (10).
+10. Fresh circle and home pages (9).
+11. Repeat-safe circle, session and direct message; replies kept (11).
+12. "Read up to here" (2), time limits (13), LiveKit calls outside the address limit.
+13. Copies of chat files and the audit log; guide edits marked "launch".
+14. Cleaning job (12).
+15. The shared interceptor in the app, feature by feature.
+
+**When it grows:** finding 14, chat pictures on the phone, TURN if the trial shows a need, then the triggers in section 1.
+
+Two texts of approved decisions need an edit later: ADR-001 (shared tables) and ADR-037 (live events). Neither changes what is built.
+
+## 9. Decisions for Karim
+
+| Decision | Recommendation |
+|---|---|
+| Keep "no Redis, no server cache" for the first version? | **Yes.** Look again only at the triggers in section 1 |
+| May chat pictures stay on the phone after they are opened? | **Not now.** If people complain about data use, yes, in the app's private storage, removed with the message |
+| Do the six trial items first? | **Yes** |
+
+## 10. How this was checked, and what was not
+
+- Two agents collected evidence, one for the database and one for the API, structure and deployment. The main claims were then read again in the code, and finding 1 and finding 13 were tested separately.
+- The database for the measurements was made for this review and dropped. The database `halaqaty` was not used.
+- **Not checked:** a phone, a real server, a real Cloudflare account, many people at once, or real LiveKit and file store times. Row counts for a year are assumptions. This was not a security review.

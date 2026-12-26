@@ -113,39 +113,52 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
                   hint: labels.text('ستظهر سجلات الحضور بعد انتهاء الجلسة',
                       'Attendance records appear after the session ends'),
                 ),
-        _ => RefreshIndicator(
-            onRefresh: _load,
-            child: ListView(
-              padding: const EdgeInsets.all(16),
-              physics: const AlwaysScrollableScrollPhysics(),
-              children: [
-                if (widget.circleName case final name? when isSummary)
-                  ProgressNote(labels.name(name)),
-                if (widget.startedAt case final startedAt?)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: Text(
-                      labels.dateTime(startedAt),
-                      key: const Key('attendanceSessionDate'),
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
-                  ),
-                ...isSummary
-                    ? _summary(state, turns, assignments!, labels)
-                    : _attendanceCards(context, state, labels.rtl),
-                if (state.failure != null)
-                  Padding(
-                    padding: const EdgeInsets.all(8),
-                    child: Text(_errorLabel(state.failure, labels.rtl),
-                        style: TextStyle(
-                            color: Theme.of(context).colorScheme.error)),
-                  ),
-              ],
-            ),
+        _ => _records(
+            state,
+            labels,
+            isSummary: isSummary,
+            children: isSummary
+                ? _summary(state, turns, assignments!, labels)
+                : _attendanceCards(context, state, labels.rtl),
           ),
       },
     );
   }
+
+  Widget _records(
+    AttendanceState state,
+    ProgressLabels labels, {
+    required bool isSummary,
+    required List<Widget> children,
+  }) =>
+      RefreshIndicator(
+        onRefresh: _load,
+        child: ListView(
+          padding: const EdgeInsets.all(16),
+          physics: const AlwaysScrollableScrollPhysics(),
+          children: [
+            if (widget.circleName case final name? when isSummary)
+              ProgressNote(labels.name(name)),
+            if (widget.startedAt case final startedAt?)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Text(
+                  labels.dateTime(startedAt),
+                  key: const Key('attendanceSessionDate'),
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+              ),
+            ...children,
+            if (state.failure != null)
+              Padding(
+                padding: const EdgeInsets.all(8),
+                child: Text(_errorLabel(state.failure, labels.rtl),
+                    style:
+                        TextStyle(color: Theme.of(context).colorScheme.error)),
+              ),
+          ],
+        ),
+      );
 
   static bool _isFirstLoad(ProgressLoadState<Object?> state) =>
       state.pages.isEmpty && state.failure == null;

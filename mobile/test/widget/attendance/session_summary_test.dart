@@ -191,6 +191,20 @@ void main() {
     expect(find.text('غائب'), findsNothing);
   });
 
+  testWidgets('nobody else can be corrected while a correction is saving',
+      (tester) async {
+    final app = SessionSummaryApp();
+    await app.pump(tester, size: _tall);
+    final save = app.holds['yusuf'] = Completer();
+    await _correctYusuf(tester, app);
+    final correctOmar = find.byKey(const Key('attendanceCorrect-omar'));
+    expect(tester.widget<IconButton>(correctOmar).onPressed, isNull);
+
+    save.complete();
+    await tester.pumpAndSettle();
+    expect(tester.widget<IconButton>(correctOmar).onPressed, isNotNull);
+  });
+
   testWidgets('a refresh during a save does not bring reports back early',
       (tester) async {
     final app = SessionSummaryApp();

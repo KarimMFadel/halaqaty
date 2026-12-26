@@ -348,7 +348,8 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
     return IconButton(
       key: Key('attendanceCorrect-$userId'),
       tooltip: rtl ? 'تصحيح حضور $name' : 'Correct attendance for $name',
-      onPressed: state.savingUserId == userId
+      // The controller saves one correction at a time and refuses others.
+      onPressed: state.savingUserId != null
           ? null
           : () => _showCorrection(context, userId, record, rtl),
       icon: const Icon(Icons.edit_outlined),

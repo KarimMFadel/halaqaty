@@ -249,8 +249,8 @@ func TestRealtimeProjector_ArchivedCircleReceivesNoLiveEvent(t *testing.T) {
 			event.EventType, event.RecipientID = eventType, &readerID
 			project := func(event OutboxEvent, lookupErr error) error {
 				projector := NewRealtimeProjector(fakeMembershipReader{members: members, circles: circles, err: lookupErr}, hub, validProjectorSession)
-				projector.SetReadReceiptLoader(func(context.Context, uuid.UUID, uuid.UUID) (MessageRead, error) {
-					return MessageRead{UserID: &readerID, ReadAt: deletedAt}, nil
+				projector.SetReadBatchLoader(func(_ context.Context, message, _ uuid.UUID) ([]MessageRead, error) {
+					return []MessageRead{{MessageID: message, UserID: &readerID, ReadAt: deletedAt}}, nil
 				})
 				return projector.ProjectMessage(context.Background(), event, msg)
 			}
@@ -476,8 +476,8 @@ func TestRealtimeProjector_ProjectsReadEventOnlyToSender(t *testing.T) {
 		members: map[string]bool{projectorMember(projectorCircleID, senderID.String()): true},
 	}, hub, validProjectorSession)
 	readAt := time.Date(2026, 9, 3, 12, 2, 0, 0, time.UTC)
-	projector.SetReadReceiptLoader(func(context.Context, uuid.UUID, uuid.UUID) (MessageRead, error) {
-		return MessageRead{UserID: &readerID, ReadAt: readAt}, nil
+	projector.SetReadBatchLoader(func(_ context.Context, message, _ uuid.UUID) ([]MessageRead, error) {
+		return []MessageRead{{MessageID: message, UserID: &readerID, ReadAt: readAt}}, nil
 	})
 	msg, event := projectorTestMessage(t)
 	msg.SenderID = senderID
@@ -663,8 +663,8 @@ func TestRealtimeProjector_ErasedPersonIsNull(t *testing.T) {
 			projector := NewRealtimeProjector(fakeMembershipReader{}, hub, validProjectorSession)
 			projector.SetDMEligibilityChecker(func(context.Context, uuid.UUID, uuid.UUID) (bool, error) { return true, nil })
 			msg, event := projectorTestMessage(t)
-			projector.SetReadReceiptLoader(func(context.Context, uuid.UUID, uuid.UUID) (MessageRead, error) {
-				return MessageRead{ReadAt: msg.SentAt}, nil
+			projector.SetReadBatchLoader(func(_ context.Context, message, _ uuid.UUID) ([]MessageRead, error) {
+				return []MessageRead{{MessageID: message, ReadAt: msg.SentAt}}, nil
 			})
 			msg.CircleID, msg.SenderID, msg.DeletedAt = nil, senderID, &msg.SentAt
 			msg.DMRecipientID, msg.DMRecipientErased = &erasedID, true

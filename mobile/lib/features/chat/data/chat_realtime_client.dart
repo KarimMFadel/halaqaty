@@ -30,10 +30,12 @@ class ChatMessageEvent extends ChatRealtimeEvent {
 class ChatMessageReadEvent extends ChatRealtimeEvent {
   const ChatMessageReadEvent(
       {required super.eventId,
-      required this.messageId,
+      required this.messageIds,
       required this.readerId,
       required this.readAt});
-  final String messageId;
+
+  /// The messages this person read with one request.
+  final List<String> messageIds;
 
   /// Null for an erased person whose name was not kept.
   final String? readerId;
@@ -115,7 +117,9 @@ class ChatRealtimeEventDecoder {
       try {
         return ChatMessageReadEvent(
           eventId: eventId,
-          messageId: payload[ChatJsonKeys.messageId] as String,
+          messageIds: List<String>.from(
+              payload[ChatJsonKeys.messageIds] as List? ??
+                  [payload[ChatJsonKeys.messageId] as String]),
           readerId: payload[ChatJsonKeys.readerId] as String?,
           readAt: DateTime.parse(payload[ChatJsonKeys.readAt] as String),
         );

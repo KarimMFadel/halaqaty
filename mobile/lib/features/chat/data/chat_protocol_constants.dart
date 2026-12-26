@@ -10,11 +10,11 @@ abstract final class ChatApiPaths {
   static String searchCircleMessages(String circleId) =>
       '/circles/$circleId/messages/search';
 
-  static String markCircleMessageRead(String circleId, String messageId) =>
-      '/circles/$circleId/messages/$messageId/read';
+  static String markCircleMessagesRead(String circleId) =>
+      '/circles/$circleId/messages/read';
 
-  static String markDirectMessageRead(String userId, String messageId) =>
-      '/dm/$userId/messages/$messageId/read';
+  static String markDirectMessagesRead(String userId) =>
+      '/dm/$userId/messages/read';
 
   static String directMessages(String userId) => '/dm/$userId';
 
@@ -56,6 +56,7 @@ abstract final class ChatJsonKeys {
   static const data = 'data';
   static const id = 'id';
   static const messageId = 'message_id';
+  static const messageIds = 'message_ids';
   static const circleId = 'circle_id';
   static const dmPeerId = 'dm_peer_id';
   static const senderId = 'sender_id';
@@ -130,6 +131,9 @@ const chatRetryAfterCap = Duration(seconds: 30);
 abstract final class ChatLimits {
   /// Contract `SendMessageRequest.content.maxLength`.
   static const maxContentLength = 4000;
+
+  /// Contract `MarkMessagesReadRequest.message_ids.maxItems`.
+  static const maxReadBatch = 100;
 
   /// Contract `/uploads/voice`: at most 300 seconds (FR-020).
   static const maxVoiceDurationSeconds = 300;

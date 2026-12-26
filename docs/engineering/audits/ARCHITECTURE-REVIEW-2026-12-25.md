@@ -73,7 +73,7 @@ These are the numbers of 2026-12-25; the chat time is about 10 s since the fixes
 
 In these runs the circles acted at slightly different moments. When all teachers of the 50 people acted at the same instant, the API froze (finding 6).
 
-Reads stay fast at 300 people, so this also gives no reason for a cache. The chat delay comes from the read marks of finding 2: they wait in one line ahead of the new messages. The largest database work was the repeated attendance job (finding 7), and at 300 people the last-seen time (finding 14, 25% of the work seen). Both are writes.
+Reads stay fast at 300 people, so this also gives no reason for a cache. The chat delay comes from the read marks of finding 2: they wait in one line ahead of the new messages (fixed since; see finding 2). The largest database work was the repeated attendance job (finding 7), and at 300 people the last-seen time (finding 14, 25% of the work seen). Both are writes.
 
 ### The options, cheapest first
 
@@ -182,6 +182,7 @@ The worst part is on the other side: each first "read" makes the sender's open c
 Fix now: on a read event, only update the read mark, without a reload. The app already stores who read it ([`chat_presence_controller.dart:117`](../../../mobile/lib/features/chat/application/chat_presence_controller.dart)), but the icon on the message comes from the reload, so the event must also set that message to "read", in group and direct chats. Do not mark the same message twice in one app run, do not let a failed mark hide the chat, and raise the address limit (section 2). Before launch: one request, "read up to here". It also removes most of the 14-second chat delay seen with 300 people. Keep the old route for old apps.
 **Small part fixed on 2026-12-26**, in group and direct chats: a read event causes no reload, a message is marked once in an app run, and a failed mark is sent again later without disturbing the chat. In group chat the icon already followed the stored readers, so only the direct chat needed the change to its icon. A direct chat now also catches up after a reconnect. One short gap stays: a read that arrives in the moment between loading the page and the live connection shows after the next reconnect or opening. The first opening after each app start still sends up to 50 marks, also for messages read before: "read up to here" remains.
 **Measured after both fixes** ([numbers](LOAD-BASELINE-2026-12-25.md#after-the-app-fixes)): circles of 5 and 6 people behind one address are never refused, but 20 of 30 people still are (28 before). With 300 people a chat message still takes about 10 s to reach everyone (14 s before; target 2 s). "Read up to here" is the smallest fix for both, if it also sends one event instead of 50.
+**The rest fixed on 2026-12-26** ([numbers](LOAD-BASELINE-2026-12-25.md#after-read-up-to-here)): opening a chat sends one request with the messages it shows, and each sender gets one event for it. None of 30 people behind one address is refused, and with 300 people a chat message reaches everyone in about 0.3 s. The old route stays for old apps.
 
 **3. Nobody is told when the server is broken. S.**
 **Status 2026-12-26: the code part is done.** `/health` asks the database for at most 2 seconds and answers 503 when it cannot use it. Nothing restarts the API because of it. The script waits until there is a server.
@@ -357,7 +358,7 @@ Done items are marked. Each line can be its own small change.
 11. Update page, unknown values, and the rule for old apps (10).
 12. Home's own next session (the rest of 9).
 13. Repeat-safe circle, session and direct message; replies kept (11).
-14. "Read up to here" (2), time limits (13), a separate limit for LiveKit's calls, and a live room that keeps trying to reconnect (section 5).
+14. "Read up to here" (2, **done**), time limits (13), a separate limit for LiveKit's calls, and a live room that keeps trying to reconnect (section 5).
 15. Copies of chat files and the audit log; guide edits marked "launch".
 16. Cleaning job (12).
 17. The shared step in the app's HTTP client, feature by feature.

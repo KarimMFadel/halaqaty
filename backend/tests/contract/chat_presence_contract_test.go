@@ -6,8 +6,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -23,14 +26,16 @@ type presenceServiceStub struct {
 	groupErr     error
 	directErr    error
 	directPeerID uuid.UUID
+	messageIDs   []uuid.UUID
 }
 
-func (s presenceServiceStub) MarkGroupMessageRead(context.Context, uuid.UUID, uuid.UUID, uuid.UUID) error {
+func (s *presenceServiceStub) MarkGroupMessagesRead(_ context.Context, _, _ uuid.UUID, messageIDs ...uuid.UUID) error {
+	s.messageIDs = messageIDs
 	return s.groupErr
 }
 
-func (s *presenceServiceStub) MarkDirectMessageRead(_ context.Context, _ uuid.UUID, peerID, _ uuid.UUID) error {
-	s.directPeerID = peerID
+func (s *presenceServiceStub) MarkDirectMessagesRead(_ context.Context, _, peerID uuid.UUID, messageIDs ...uuid.UUID) error {
+	s.directPeerID, s.messageIDs = peerID, messageIDs
 	return s.directErr
 }
 
@@ -185,8 +190,8 @@ func TestChatPresenceContract_MessageReadTargetsOnlyTheAuthorizedSender(t *testi
 				})
 			}
 			readAt := time.Now().UTC().Round(0)
-			projector.SetReadReceiptLoader(func(context.Context, uuid.UUID, uuid.UUID) (chat.MessageRead, error) {
-				return chat.MessageRead{UserID: &readerID, ReadAt: readAt}, nil
+			projector.SetReadBatchLoader(func(_ context.Context, message, _ uuid.UUID) ([]chat.MessageRead, error) {
+				return []chat.MessageRead{{MessageID: message, UserID: &readerID, ReadAt: readAt}}, nil
 			})
 			senderTicket, err := tickets.IssueForSession(context.Background(), senderID.String(), "sender-session")
 			if err != nil {
@@ -212,7 +217,7 @@ func TestChatPresenceContract_MessageReadTargetsOnlyTheAuthorizedSender(t *testi
 			}
 			event := readWS(t, sender)
 			payload, ok := event["payload"].(map[string]any)
-			if !ok || event["type"] != realtime.EventChatMessageRead || event["event_id"] != eventID.String() || payload["message_id"] != message.ID.String() || payload["reader_id"] != readerID.String() || payload["read_at"] != readAt.Format(time.RFC3339Nano) {
+			if !ok || event["type"] != realtime.EventChatMessageRead || event["event_id"] != eventID.String() || payload["message_id"] != message.ID.String() || !slices.Equal(payload["message_ids"].([]any), []any{message.ID.String()}) || payload["reader_id"] != readerID.String() || payload["read_at"] != readAt.Format(time.RFC3339Nano) {
 				t.Fatalf("message-read event = %v", event)
 			}
 			_ = reader.SetReadDeadline(time.Now().Add(100 * time.Millisecond))
@@ -498,4 +503,70 @@ func (m presenceMembership) FindCircleByID(_ context.Context, circleID string) (
 		return rbac.Circle{}, rbac.ErrCircleNotFound
 	}
 	return rbac.Circle{ID: circleID}, nil
+}
+
+// One request marks many messages. The list is bounded, and a refusal is the
+// same as for a single message.
+func TestChatPresenceContract_MarkManyMessagesRead(t *testing.T) {
+	conversationID := "22222222-2222-2222-2222-222222222222"
+	list := func(count int) (string, []uuid.UUID) {
+		ids := make([]uuid.UUID, count)
+		for i := range ids {
+			ids[i] = uuid.New()
+		}
+		body, err := json.Marshal(map[string]any{"message_ids": ids})
+		if err != nil {
+			t.Fatalf("encode body: %v", err)
+		}
+		return string(body), ids
+	}
+	full, fullIDs := list(100)
+	tooMany, _ := list(101)
+	for _, test := range []struct {
+		name  string
+		body  string
+		noKey bool
+		err   error
+		want  int
+		ids   []uuid.UUID
+	}{
+		{name: "a full page", body: full, want: http.StatusNoContent, ids: fullIDs},
+		{name: "too many", body: tooMany, want: http.StatusBadRequest},
+		{name: "none", body: `{"message_ids":[]}`, want: http.StatusBadRequest},
+		{name: "no body", want: http.StatusBadRequest},
+		{name: "not an id", body: `{"message_ids":["x"]}`, want: http.StatusBadRequest},
+		{name: "unknown field", body: `{"before":"x"}`, want: http.StatusBadRequest},
+		{name: "no idempotency key", body: full, noKey: true, want: http.StatusBadRequest},
+		{name: "refused", body: full, err: chat.ErrDMNotEligible, want: http.StatusForbidden, ids: fullIDs},
+	} {
+		for _, direct := range []bool{false, true} {
+			name := test.name + ", group"
+			if direct {
+				name = test.name + ", direct"
+			}
+			t.Run(name, func(t *testing.T) {
+				stub := &presenceServiceStub{directErr: test.err}
+				if test.err != nil {
+					stub.groupErr = chat.ErrCircleNotVisible
+				}
+				handler := chat.NewPresenceHandler(stub)
+				req := presenceRequest(http.MethodPost, "/")
+				req.Body = io.NopCloser(strings.NewReader(test.body))
+				if test.noKey {
+					req.Header.Del("Idempotency-Key")
+				}
+				mark := handler.MarkCircleMessagesRead
+				req.SetPathValue("circleId", conversationID)
+				if direct {
+					mark = handler.MarkDirectMessagesRead
+					req.SetPathValue("userId", conversationID)
+				}
+				rec := httptest.NewRecorder()
+				mark(rec, req)
+				if rec.Code != test.want || !slices.Equal(stub.messageIDs, test.ids) {
+					t.Fatalf("status = %d with %d messages, want %d with %d", rec.Code, len(stub.messageIDs), test.want, len(test.ids))
+				}
+			})
+		}
+	}
 }

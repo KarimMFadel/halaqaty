@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 import 'package:halaqaty_mobile/features/chat/data/chat_api_client.dart';
+import 'package:halaqaty_mobile/features/chat/data/chat_protocol_constants.dart';
 import 'package:halaqaty_mobile/features/chat/data/chat_realtime_client.dart';
 
 /// Credentials required for a presence mutation.
@@ -98,31 +99,33 @@ class ChatPresenceController extends StateNotifier<ChatPresenceState> {
         .toList(growable: false);
   }
 
-  /// Records a group read fact unless the current user sent the message.
+  /// Records group read facts for [messages], except the current user's own.
   /// Callers should not invoke this for archived conversations.
-  Future<void> markGroupMessageRead(ChatMessage message, String circleId) =>
+  Future<void> markGroupMessagesRead(
+          Iterable<ChatMessage> messages, String circleId) =>
       _markOnce(
-        message,
+        messages,
         circleId,
-        (credentials) => _api.markMessageRead(
+        (credentials, messageIds) => _api.markMessagesRead(
           token: credentials.token,
           sessionId: credentials.sessionId,
           circleId: circleId,
-          messageId: message.id,
+          messageIds: messageIds,
           idempotencyKey: newChatIdempotencyKey(),
         ),
       );
 
-  /// Records a direct-message read fact unless the current user sent it.
-  Future<void> markDirectMessageRead(ChatMessage message, String userId) =>
+  /// Does the same for direct [messages] in the conversation with [userId].
+  Future<void> markDirectMessagesRead(
+          Iterable<ChatMessage> messages, String userId) =>
       _markOnce(
-        message,
+        messages,
         userId,
-        (credentials) => _api.markDirectMessageRead(
+        (credentials, messageIds) => _api.markDirectMessagesRead(
           token: credentials.token,
           sessionId: credentials.sessionId,
           userId: userId,
-          messageId: message.id,
+          messageIds: messageIds,
           idempotencyKey: newChatIdempotencyKey(),
         ),
       );
@@ -130,20 +133,30 @@ class ChatPresenceController extends StateNotifier<ChatPresenceState> {
   /// Never throws: a failed mark must not disturb the conversation on screen.
   /// It is sent again when the message is next shown or after a reconnect.
   Future<void> _markOnce(
-    ChatMessage message,
+    Iterable<ChatMessage> messages,
     String conversationId,
     Future<void> Function(
-            ({String token, String sessionId, String userId}) credentials)
+            ({String token, String sessionId, String userId}) credentials,
+            List<String> messageIds)
         send,
   ) async {
-    if (message.deletedAt != null) return;
-    final key = '$conversationId/${message.id}';
-    if (!_marked.add(key)) return;
-    try {
-      final credentials = await _credentials();
-      if (message.senderId != credentials.userId) await send(credentials);
-    } catch (_) {
-      _marked.remove(key);
+    String key(ChatMessage message) => '$conversationId/${message.id}';
+    final fresh = [
+      for (final message in messages)
+        if (message.deletedAt == null && _marked.add(key(message))) message,
+    ];
+    for (var i = 0; i < fresh.length; i += ChatLimits.maxReadBatch) {
+      final batch = fresh.skip(i).take(ChatLimits.maxReadBatch);
+      try {
+        final credentials = await _credentials();
+        final messageIds = [
+          for (final message in batch)
+            if (message.senderId != credentials.userId) message.id,
+        ];
+        if (messageIds.isNotEmpty) await send(credentials, messageIds);
+      } catch (_) {
+        _marked.removeAll(batch.map(key));
+      }
     }
   }
 
@@ -152,14 +165,20 @@ class ChatPresenceController extends StateNotifier<ChatPresenceState> {
   void handleRealtimeEvent(ChatRealtimeEvent event) {
     switch (event) {
       case final ChatMessageReadEvent read:
-        final current = [...(state.readReceipts[read.messageId] ?? const [])];
-        if (!current.any((receipt) => receipt.readerId == read.readerId)) {
-          current.add(
-              ChatReadReceipt(readerId: read.readerId, readAt: read.readAt));
-          state = state.copyWith(readReceipts: {
-            ...state.readReceipts,
-            read.messageId: List.unmodifiable(current),
-          });
+        final added = <String, List<ChatReadReceipt>>{};
+        for (final messageId in read.messageIds) {
+          final known = state.readReceipts[messageId] ?? const [];
+          if (known.any((receipt) => receipt.readerId == read.readerId)) {
+            continue;
+          }
+          added[messageId] = List.unmodifiable([
+            ...known,
+            ChatReadReceipt(readerId: read.readerId, readAt: read.readAt),
+          ]);
+        }
+        if (added.isNotEmpty) {
+          state =
+              state.copyWith(readReceipts: {...state.readReceipts, ...added});
         }
       case final ChatTypingEvent typing:
         final key = typing.circleId ?? typing.dmPeerId ?? '';

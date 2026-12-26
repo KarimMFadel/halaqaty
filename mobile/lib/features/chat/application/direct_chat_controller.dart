@@ -100,9 +100,7 @@ class DirectChatController extends StateNotifier<DirectChatControllerState> {
         nextBefore: page.nextBefore,
       );
       if (_catchUpOnceReady) unawaited(_recoverAfterReconnect(peerId));
-      for (final message in page.messages) {
-        await presence?.markDirectMessageRead(message, peerId);
-      }
+      await presence?.markDirectMessagesRead(page.messages, peerId);
     } catch (error) {
       state = DirectChatControllerState(
         status: _isAccessLost(error)
@@ -134,7 +132,7 @@ class DirectChatController extends StateNotifier<DirectChatControllerState> {
         presence?.handleRealtimeEvent(event);
         state = state.copyWith(
             messages: mergeLiveChatMessage(state.messages, message.message));
-        unawaited(presence?.markDirectMessageRead(message.message, peerId));
+        unawaited(presence?.markDirectMessagesRead([message.message], peerId));
       case ChatMessageReadEvent():
         // Kept by message ID, also when it overtakes the answer to the send.
         presence?.handleRealtimeEvent(event);
@@ -180,9 +178,7 @@ class DirectChatController extends StateNotifier<DirectChatControllerState> {
       caughtUp = await _reconcile(peerId);
     }
     if (!mounted || _peerId != peerId) return;
-    for (final message in state.messages) {
-      await presence?.markDirectMessageRead(message, peerId);
-    }
+    await presence?.markDirectMessagesRead(state.messages, peerId);
   }
 
   ChatMessage _redacted(ChatMessage message, DateTime deletedAt) => ChatMessage(
@@ -247,9 +243,7 @@ class DirectChatController extends StateNotifier<DirectChatControllerState> {
         hasMore: page.hasMore,
         nextBefore: page.nextBefore,
       );
-      for (final message in page.messages) {
-        await presence?.markDirectMessageRead(message, peerId);
-      }
+      await presence?.markDirectMessagesRead(page.messages, peerId);
     } catch (error) {
       state = state.copyWith(errorMessage: _safeError(error));
     }

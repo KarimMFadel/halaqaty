@@ -372,33 +372,50 @@ func (r *Repository) hydrateDeletedReplyPreviews(ctx context.Context, messages [
 	return nil
 }
 
-// LockVisibleGroupMessageForRead returns the sender of an active message in
-// circleID that is visible in readerID's current membership period and sent by
-// a different user. The message row remains locked through the transaction.
-func (t *Tx) LockVisibleGroupMessageForRead(ctx context.Context, circleID, readerID, messageID uuid.UUID) (uuid.UUID, error) {
-	var senderID uuid.UUID
-	err := t.tx.QueryRow(ctx, lockVisibleGroupMessageForReadQuery, circleID, readerID, messageID).Scan(&senderID)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return uuid.Nil, ErrMessageNotVisible
-	}
-	if err != nil {
-		return uuid.Nil, fmt.Errorf("lock visible group message for read: %w", err)
-	}
-	return senderID, nil
+// readTarget is one message that a reader may mark, with its sender.
+type readTarget struct {
+	messageID uuid.UUID
+	senderID  uuid.UUID
 }
 
-// LockEligibleDirectMessageForRead returns the sender of one visible direct
-// message while rechecking the reader's current qualifying relationship.
-func (t *Tx) LockEligibleDirectMessageForRead(ctx context.Context, readerID, peerID, messageID uuid.UUID) (uuid.UUID, error) {
-	var senderID uuid.UUID
-	err := t.tx.QueryRow(ctx, lockEligibleDirectMessageForReadQuery, readerID, peerID, messageID).Scan(&senderID)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return uuid.Nil, ErrDMNotEligible
-	}
+// LockVisibleGroupMessagesForRead returns, newest first, those of messageIDs
+// that circleID's history shows readerID now and that someone else sent. The
+// rows remain locked through the transaction. It fails when none is left.
+func (t *Tx) LockVisibleGroupMessagesForRead(ctx context.Context, circleID, readerID uuid.UUID, messageIDs ...uuid.UUID) ([]readTarget, error) {
+	targets, err := t.lockReadTargets(ctx, lockVisibleGroupMessagesForReadQuery, circleID, readerID, messageIDs)
 	if err != nil {
-		return uuid.Nil, fmt.Errorf("lock eligible direct message for read: %w", err)
+		return nil, fmt.Errorf("lock visible group messages for read: %w", err)
 	}
-	return senderID, nil
+	if len(targets) == 0 {
+		return nil, ErrMessageNotVisible
+	}
+	return targets, nil
+}
+
+// LockEligibleDirectMessagesForRead returns, newest first, those of messageIDs
+// that peerID sent to readerID and that are visible, while rechecking the
+// pair's current qualifying relationship. It fails when none is left.
+func (t *Tx) LockEligibleDirectMessagesForRead(ctx context.Context, readerID, peerID uuid.UUID, messageIDs ...uuid.UUID) ([]readTarget, error) {
+	targets, err := t.lockReadTargets(ctx, lockEligibleDirectMessagesForReadQuery, readerID, peerID, messageIDs)
+	if err != nil {
+		return nil, fmt.Errorf("lock eligible direct messages for read: %w", err)
+	}
+	if len(targets) == 0 {
+		return nil, ErrDMNotEligible
+	}
+	return targets, nil
+}
+
+func (t *Tx) lockReadTargets(ctx context.Context, query string, args ...any) ([]readTarget, error) {
+	rows, err := t.tx.Query(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (readTarget, error) {
+		var target readTarget
+		err := row.Scan(&target.messageID, &target.senderID)
+		return target, err
+	})
 }
 
 // InsertOutboxEvent persists one identifier-only chat event in the same
@@ -410,24 +427,37 @@ func (t *Tx) InsertOutboxEvent(ctx context.Context, messageID uuid.UUID, eventTy
 	return nil
 }
 
-// InsertMessageRead records one read fact idempotently: a repeated
-// (message_id, user_id) reports inserted=false and leaves the original fact
-// untouched.
-func (t *Tx) InsertMessageRead(ctx context.Context, messageID, userID uuid.UUID) (bool, error) {
-	tag, err := t.tx.Exec(ctx, insertMessageReadQuery, messageID, userID)
+// InsertMessageReads records read facts idempotently and returns the messages
+// that had none yet. An existing fact stays untouched.
+func (t *Tx) InsertMessageReads(ctx context.Context, userID uuid.UUID, messageIDs ...uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := t.tx.Query(ctx, insertMessageReadsQuery, messageIDs, userID)
 	if err != nil {
-		return false, fmt.Errorf("insert chat read receipt: %w", err)
+		return nil, fmt.Errorf("insert chat read receipts: %w", err)
 	}
-	return tag.RowsAffected() == 1, nil
+	inserted, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+	if err != nil {
+		return nil, fmt.Errorf("insert chat read receipts: %w", err)
+	}
+	return inserted, nil
 }
 
-// FindMessageRead loads one authoritative read fact for realtime projection.
-func (r *Repository) FindMessageRead(ctx context.Context, messageID, userID uuid.UUID) (MessageRead, error) {
-	var read MessageRead
-	if err := r.pool.QueryRow(ctx, findMessageReadQuery, messageID, userID).Scan(&read.MessageID, &read.UserID, &read.ReadAt); err != nil {
-		return MessageRead{}, fmt.Errorf("load chat read receipt: %w", err)
+// FindReadBatch loads, newest first, the read facts that one realtime event
+// reports: the given one and those stored with it for the same sender. It is
+// empty when the sender may see none of them any more.
+func (r *Repository) FindReadBatch(ctx context.Context, messageID, readerID uuid.UUID) ([]MessageRead, error) {
+	rows, err := r.pool.Query(ctx, findReadBatchQuery, messageID, readerID)
+	if err != nil {
+		return nil, fmt.Errorf("load chat read receipts for event: %w", err)
 	}
-	return read, nil
+	reads, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (MessageRead, error) {
+		var read MessageRead
+		err := row.Scan(&read.MessageID, &read.UserID, &read.ReadAt)
+		return read, err
+	})
+	if err != nil {
+		return nil, fmt.Errorf("load chat read receipts for event: %w", err)
+	}
+	return reads, nil
 }
 
 // LoadSenderReadReceipts returns only currently authorized readers for a

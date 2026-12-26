@@ -127,15 +127,15 @@ class FakeRoomChatApi extends ChatApiClient {
       [for (final id in blockedIds) ChatBlockedPerson(userId: id)];
 
   @override
-  Future<void> markMessageRead({
+  Future<void> markMessagesRead({
     required String token,
     required String sessionId,
     required String circleId,
-    required String messageId,
+    required List<String> messageIds,
     required String idempotencyKey,
     String? replyToId,
   }) async =>
-      readIds.add(messageId);
+      readIds.addAll(messageIds);
 
   @override
   Future<ChatMessagePage> listMessages({

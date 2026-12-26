@@ -132,8 +132,8 @@ func connectRecipient(t *testing.T, access *liveAccess, recipient uuid.UUID) (*c
 	projector.SetDMEligibilityChecker(func(context.Context, uuid.UUID, uuid.UUID) (bool, error) {
 		return !access.relationshipGone.Load(), nil
 	})
-	projector.SetReadReceiptLoader(func(_ context.Context, _, reader uuid.UUID) (chat.MessageRead, error) {
-		return chat.MessageRead{UserID: &reader, ReadAt: time.Now()}, nil
+	projector.SetReadBatchLoader(func(_ context.Context, message, reader uuid.UUID) ([]chat.MessageRead, error) {
+		return []chat.MessageRead{{MessageID: message, UserID: &reader, ReadAt: time.Now()}}, nil
 	})
 	projector.SetBlockChecker(func(context.Context, uuid.UUID, uuid.UUID) (bool, error) { return access.blocked.Load(), nil })
 

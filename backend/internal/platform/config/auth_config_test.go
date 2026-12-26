@@ -53,7 +53,7 @@ func TestDefaultAuthConfig_ProvidesProductionDefaults(t *testing.T) {
 	if cfg.SessionAbsoluteTTL != 90*24*time.Hour {
 		t.Fatalf("SessionAbsoluteTTL: got %v", cfg.SessionAbsoluteTTL)
 	}
-	if cfg.RateLimitPerIPPerMin != 120 || cfg.RateLimitPerUserPerMin != 240 {
+	if cfg.RateLimitPerIPPerMin != 600 || cfg.RateLimitPerUserPerMin != 240 {
 		t.Fatalf("rate limits: got %+v", cfg)
 	}
 }

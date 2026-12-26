@@ -269,9 +269,6 @@ under 1%, no dropped participant, and the API targets above still met at the sam
 **Before public launch**
 
 - Close gaps 1, 3, and 4.
-- Add one request, "read up to here", and measure again. Without it, 20 of 30 people behind one internet address
-  are refused, and chat is about 10 s late with 300 people
-  ([baseline](../audits/LOAD-BASELINE-2026-12-25.md#after-the-app-fixes)).
 - On the real server, before it holds real people: the audio measurement above, and the `launch` profile
   against a copy of the API there with a temporary database. Not after: it would slow the people using it.
 - Fix or accept, by name, the other problems in the baseline.

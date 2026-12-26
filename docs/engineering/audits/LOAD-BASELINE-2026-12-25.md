@@ -11,10 +11,10 @@ server can carry.** The plan around them is in
   out.** No failed request, and every measured time is far inside its target.
 - **When several teachers act in the same instant, the whole API stops for about 15 seconds** (problem 2, fixed
   on 2026-12-26).
-- **Growth (300 people in 10 circles): everything passes except chat.** For about 15 seconds after many people
-  open their chat, new messages arrive up to 16 s late. The target, set for 50 people, is 2 s.
+- **Growth (300 people in 10 circles): everything passes except chat** (fixed on 2026-12-26). For about 15 seconds
+  after many people open their chat, new messages arrive up to 16 s late. The target, set for 50 people, is 2 s.
 - **The first real problem needs no load at all:** six people behind one internet address are refused by the
-  request limit (problem 1, fixed for 6 people on 2026-12-26, not for 30).
+  request limit (problem 1, fixed on 2026-12-26, also for 30).
 
 ## Update, 2026-12-26
 
@@ -77,9 +77,38 @@ New messages with 300 people (`growth`), p95. The target is 2 s:
 - No request failed in normal use. In `launch` and `growth` the other times stayed close to the ones below. A few
   in the single `trial` run were about twice as long, such as the calendar at 24 ms, still far inside the targets.
 
-**Smallest next fix: one request, "read up to here",** already planned before public launch. One mark per opening
-instead of up to 50 brings a person to about 16 requests, so 30 people need about 480 of the 600. It must also
-send **one** event for the whole opening, or the chat delay stays.
+**Smallest next fix: one request, "read up to here".** It was built the same day; the next section has its numbers.
+
+### After "read up to here"
+
+Opening a chat now sends one request that lists the messages shown, instead of up to 50 requests, and each sender
+gets one event for it instead of one for each message. The load tool does the same. `growth` was run twice, `trial`
+and `launch` once, on the same laptop.
+
+People refused when a whole circle opens the app and its chat within 30 seconds behind one address:
+
+| | 5 people | 6 people | 30 people |
+|---|---:|---:|---:|
+| Before all fixes | 2 | 3 | 28 |
+| After the app fixes, also after a restart of the app | 0 | 0 | 20 |
+| Now, nobody has read the messages yet | 0 | 0 | **0** |
+| Now, all read before, then the app was restarted | 0 | 0 | **0** |
+
+New messages with 300 people (`growth`), p95. The target is 2 s:
+
+| | Chat message reaches each person |
+|---|---:|
+| Before all fixes, two runs | 14.2 s and 13.5 s |
+| After the app fixes, two runs | 9.8 s and 9.4 s |
+| Now, two runs | **0.22 s and 0.29 s** |
+
+- **Problems 1 and 3 are fixed at these sizes.** No request failed in the four runs.
+- One person needs 16 requests to open the app and the chat, so 30 people use 480 of the 600 a minute. About 37
+  people fit behind one address. A larger circle in one place, or people who also move around in the app during
+  that minute, can still reach the limit.
+- The 100 people who opened the chat while joining sent 100 marks instead of 4,820. Joining got faster too: p95 52
+  and 86 ms instead of about 1 s.
+- A phone with an older version of the app still sends up to 50 marks. This was not measured.
 
 ## Setup
 
@@ -144,10 +173,10 @@ of a database that others were using.
 
 ## Problems found
 
-As found on 2026-12-25, ordered by who meets them first. Problem 2 is fixed, problems 1 and 6 partly; see the
-update above.
+As found on 2026-12-25, ordered by who meets them first. Problems 1, 2, and 3 are fixed and problem 6 partly;
+see the update above.
 
-1. **A circle in one place is refused** (fixed for small circles). The limit is 120 requests a minute for each internet address. Every
+1. **A circle in one place is refused** (fixed for up to 30 people). The limit is 120 requests a minute for each internet address. Every
    time a chat opens, the app sends one "read" request for each loaded message from someone else, up to 50,
    **even those already read**
    ([group_chat_controller.dart](../../../mobile/lib/features/chat/application/group_chat_controller.dart),
@@ -162,7 +191,7 @@ update above.
    database address, not the one it shares with `migrate`, which would refuse to start) make it much rarer but do not remove it. The fix is to read through the connection the action already holds;
    the helper `queryRow` in the same file does that. The chance is small with one circle and grows with each
    circle that is live at the same time.
-3. **Chat falls behind after many people open it** (a little better, not fixed). One loop sends chat events one at a time, oldest first,
+3. **Chat falls behind after many people open it** (fixed). One loop sends chat events one at a time, oldest first,
    for the whole server ([outbox.go](../../../backend/internal/chat/outbox.go)). In `growth`, people
    sent 4,820 read receipts while joining, and about 3,500 were still waiting ahead of the first new messages.
    Not sending what is already read, or one request that marks a whole chat as read, would remove most of this

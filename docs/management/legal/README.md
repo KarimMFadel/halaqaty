@@ -1,6 +1,6 @@
 # Terms of use and privacy policy (drafts)
 
-**Status:** draft, written 2026-12-24. Karim approved the sample and the new rules the same day; the plan is F-001 T170–T178. Not legal advice, not reviewed by a lawyer, and not published. The app shows them as drafts, with the placeholders marked, since version `2026-12-24` (OQ-078, ADR-043).
+**Status:** draft, written 2026-12-24. Karim approved the sample and the new rules the same day; the plan is F-001 T170–T178. Not legal advice, not reviewed by a lawyer, and not published. The app shows them as drafts, with the placeholders marked, since version `2026-12-24`; the current version is `2026-12-26` (OQ-078, ADR-043).
 
 | Text | Arabic | English |
 |---|---|---|
@@ -30,12 +30,11 @@ These must be solved, or the sentence removed, before publishing.
 
 | Text | Gap |
 |---|---|
-| Staff close the account of a person who breaks the rules (terms 2, 5, 10), also in the summary on the agreement screen | No documented staff tool closes an account, and a closed account opens again when its owner signs in (`POST /auth/reactivation`). Staff need a block that the person cannot undo |
-| Objecting to a decision within 30 days (terms 10) | Approved by Karim 2026-12-24; needs the contact email and someone to answer (T175) |
+| Objecting to a decision within 30 days (terms 10) | Approved by Karim 2026-12-24; the steps are in DEPLOYMENT.md 7.7; needs the contact email and someone to answer |
 | Everyone can deactivate or delete their account in the app (terms 13, privacy 9) | The server still refuses circle owners, teachers and supervisors until T140 is approved and turned on |
 | Web deletion page (privacy 9) | T153, deferred |
-| Child-abuse evidence and reporting to the authorities (terms 6, 10) | DEPLOYMENT.md 7.7 says this handling is still to be written |
-| Copy, correction or guardian requests (privacy 10, 11) | No written staff procedure |
+| Child-abuse evidence and reporting to the authorities (terms 6, 10) | DEPLOYMENT.md 7.8 has only temporary steps for the closed trial; the rest waits for question 7 |
+| Copy, correction or guardian requests (privacy 10, 11) | The steps are in DEPLOYMENT.md 7.8; needs the contact email, the time limit, and what proves a guardian (question 3) |
 | Guardian consent under 18 (terms 2) | The app does not ask for it or record it. The closed trial is 18 and over only (OQ-069, 2026-12-24) |
 
 ## Facts checked in the code (main `5d277324`)
@@ -54,7 +53,7 @@ These must be solved, or the sentence removed, before publishing.
 
 1. Does Halaqaty need a licence or permit in Egypt under Law 151 of 2020, as an individual or a charity, and what does it cost?
 2. Is Quran learning data "religious belief" data, and is a tick in the app a valid written consent?
-3. What consent is needed at 13 to 14 and at 15 to 17, and how must it be recorded?
+3. What consent is needed at 13 to 14 and at 15 to 17, and how must it be recorded? Is it enough that the terms ask the student and the guardian for it? Teachers are not asked to check age or consent (Karim, 2026-12-26).
 4. What is needed to keep data with Google in the United States and on a server in Germany?
 5. Is a data protection officer needed?
 6. Which law and courts should apply to users outside Egypt, and is the liability section valid?

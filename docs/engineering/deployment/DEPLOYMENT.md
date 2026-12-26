@@ -909,7 +909,66 @@ printf '%s' '<email>' | openssl dgst -sha256 -hmac "$CLOSED_EMAIL_KEY"
 
 **Support address.** The app shows it only when the release is built with `--dart-define=SUPPORT_EMAIL=<address>`. **Do not release without it:** a closed person would be told to write to the team with no address, and both stores ask for a contact.
 
-**Erasure.** A closed person may ask for deletion from the closed page; the 30 days run and the account stays closed. Reports and decisions about an erased account are deleted with it, so handle every open report about a closed account before its `erase_after` date. A closed account must not reach erasure while a report about it concerns abuse material; such evidence may have to be kept by law, and that handling is still to be written before submission. A report whose reporter was erased stays, with the reporter and note empty; handle it like any other (OQ-077). The `chat.report` audit line still links the report ID to the reporter until archived logs are deleted after 90 days (7.5), so do not join the two.
+**Erasure.** A closed person may ask for deletion from the closed page; the 30 days run and the account stays closed. Reports and decisions about an erased account are deleted with it, so handle every open report about a closed account before its `erase_after` date. A closed account must not reach erasure while a report about it concerns abuse material; such evidence may have to be kept by law. See 7.8. A report whose reporter was erased stays, with the reporter and note empty; handle it like any other (OQ-077). The `chat.report` audit line still links the report ID to the reporter until archived logs are deleted after 90 days (7.5), so do not join the two.
+
+### 7.8 Requests about personal data (app staff)
+
+The terms and the privacy policy let people write to the support address about their data (F-001 FR-078). **Until a lawyer sets the time limit, aim to answer within 7 days;** the published text must give the same time (T176).
+
+**For every request**
+
+1. Write the date, the kind of request and the account ID in the team log. Not the content, and no identity document.
+2. Check who is asking. The request must come from the account's own email address. If it comes from another address, answer only to the account's address and ask for a confirmation there. Never say to another address whether an account exists. The app does not check that an email address is real or belongs to the person, so for a copy of the data also ask for something only they would know, such as the name of a circle and its teacher.
+3. Do it, answer in the person's language, and write the date of the answer in the log.
+
+**A copy of the data.** Run the export on the server. It reads only.
+
+```bash
+docker compose exec -T postgres psql -U <user> -d halaqaty -qAt -v id=<user id> < personal_data_export.sql > copy.json
+```
+
+[personal_data_export.sql](personal_data_export.sql) leaves out what belongs to other people: messages others sent, and reports about the person. If they ask about reports, say that we do not share them, so that nobody learns who reported. Read the file before sending, and take out anything about someone else in a teacher's note. For voice messages, pictures and files, copy each `object_key` that has no `file_removed_at` from the bucket. When the message has a `deleted_at`, the file is behind a delete marker, so copy its previous version. Send it to the account's email address, as a file with a password that you send separately, then delete it from the server and your computer.
+
+**A correction.** The person edits their name, phone, bio, country and language in the app. A grade, a note or attendance belongs to the teacher, who corrects it in the circle; staff do not change it. Only the year of birth is stored. If it is wrong, and the person is 13 or over by the new date:
+
+```sql
+UPDATE profiles SET birth_year = <year>, updated_at = NOW() WHERE user_id = '<user id>';
+```
+
+**Deletion, or withdrawing consent.** The person deletes the account in the app. If they cannot sign in, help them reset the password first. Do not erase by hand. The server still refuses the teacher or supervisor of an active circle until F-001 T140 is turned on: send that request to Karim, and tell the person that it has arrived and is not done yet.
+
+**A guardian's request**
+
+1. The guardian writes from their own address, so step 2 above does not fit. Ask the account's address to confirm that this is the guardian. If the student does not answer or disagrees, do not act and do not share anything; ask Karim. What proof is enough is a question for the lawyer (question 3 in [the legal README](../../management/legal/README.md)).
+2. For a copy or a correction, follow the steps above. Take `reports_sent`, `people_blocked` and private messages (`"private": true`) out of the guardian's copy: a report may be about someone at home. Send them only to the student, unless the student agrees in writing.
+3. For deletion, ask the guardian to delete the account in the app together with the student.
+
+**An account that belongs to a child under 13.** The terms say that we close it and erase its data. Sign-up refuses an age under 13, so this means a wrong date was given.
+
+1. Be sure first: ask the account's address. A complaint alone is not enough. Do not ask the teacher about a student's age.
+2. Look for reports by the child or about them in the app. If any of them may concern abuse, stop and ask Karim: the erasure in step 5 removes the child's messages, the reports about them, and their name and note from the reports they sent.
+3. If no open report about the person exists, add one on the server, because an account is closed only from a report:
+
+   ```sql
+   INSERT INTO chat_reports (reported_user_id, reason) VALUES ('<user id>', 'other');
+   ```
+
+4. In the app, open the report and close the account with the reason "child safety". Write a kind explanation: Halaqaty is for 13 and over for now, and the data will be erased in 30 days.
+5. Start the 30 days, as the closed page does. This changes nothing on an account that staff did not close:
+
+   ```sql
+   UPDATE users SET erase_after = NOW() + INTERVAL '720 hours', keep_name = FALSE, updated_at = NOW()
+   WHERE id = '<user id>' AND closed_by_staff_at IS NOT NULL AND erase_after IS NULL AND erased_at IS NULL;
+   ```
+
+6. Erasure keeps the email fingerprint for a year, which would refuse the child at 13. After the erasure date, delete it as in 7.7. The email is gone from the database by then, so ask them to write to us when they want to join.
+
+**Content that exploits a child: not ready.** Who must be told, how long evidence is kept, and by whom wait for the lawyer (question 7). **Do not open the app to the public before that is written here.** If it happens in the closed trial:
+
+1. Tell Karim at once. If a child is in danger now, contact the police first.
+2. Close the account from the report with the reason "child safety", and remove the message in the same step. It disappears for everyone at once. The text and the file stay hidden on the server until the account is erased, so the evidence is not lost.
+3. Do not download, copy or forward the content. Write only the report ID and the time in the log.
+4. If the person has asked for deletion, check the `erase_after` date and get the lawyer's answer before it. Erasure removes the reports about them.
 
 ---
 

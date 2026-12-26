@@ -5,7 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// The terms of use this app shows (OQ-078, ADR-043). It must equal the
 /// server's `CurrentTermsVersion`; change both, and the text, together.
-const currentTermsVersion = '2026-12-24';
+const currentTermsVersion = '2026-12-26';
 
 class BackendUser {
   const BackendUser({

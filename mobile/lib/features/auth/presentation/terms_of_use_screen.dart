@@ -49,7 +49,7 @@ class TermsOfUseText {
           (
             icon: Icons.flag_outlined,
             title: 'عند المخالفة',
-            body: 'نحذف المحتوى، وقد نُخرج المخالف من الحلقة أو نغلق حسابه.'
+            body: 'نحذف المحتوى، وقد نحذّر المخالف أو نغلق حسابه.'
           ),
           (
             icon: Icons.lock_outline,
@@ -86,7 +86,7 @@ class TermsOfUseText {
             icon: Icons.flag_outlined,
             title: 'When a rule is broken',
             body:
-                'We remove the content, and may remove the person from the circle or close their account.'
+                'We remove the content, and may warn the person or close their account.'
           ),
           (
             icon: Icons.lock_outline,

@@ -16,7 +16,7 @@ import (
 // terms of use, the privacy policy and the consent to the use of personal
 // data (OQ-078, ADR-043). The texts live in the app; change both together,
 // and the app asks everyone to accept the new version.
-const CurrentTermsVersion = "2026-12-24"
+const CurrentTermsVersion = "2026-12-26"
 
 // ErrUnknownTermsVersion refuses any version but CurrentTermsVersion, so an
 // old app cannot record terms the person was never shown.

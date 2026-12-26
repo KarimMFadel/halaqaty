@@ -5038,7 +5038,7 @@ components:
             /auth/me/terms), or null before they accept any. The app shows its
             terms until this equals the version it ships (OQ-078, ADR-043).
             Returned to the account owner only; erased with the account.
-          example: "2026-12-24"
+          example: "2026-12-26"
         is_staff:
           type: boolean
           description: Whether the person is app staff (F-022). Returned to the account owner only.

@@ -218,6 +218,7 @@ const (
 	routeFormerStaffCirclesGet  = "GET /api/v1/progress/former-circles"
 	routeCircleProgressGet      = "GET /api/v1/circles/{circleId}/progress"
 	routeCircleSurahInsightsGet = "GET /api/v1/circles/{circleId}/surah-insights"
+	routeSessionRecitationsList = "GET /api/v1/circles/{circleId}/sessions/{sessionId}/recitations"
 	routeCircleUserProgressGet  = "GET /api/v1/circles/{circleId}/progress/{userId}"
 	routeCircleUserSessionsGet  = "GET /api/v1/circles/{circleId}/progress/{userId}/sessions"
 	routeCircleUserSurahGet     = "GET /api/v1/circles/{circleId}/progress/{userId}/surahs/{surahId}"
@@ -240,6 +241,7 @@ const (
 	RouteFormerStaffCirclesGet  = routeFormerStaffCirclesGet
 	RouteCircleProgressGet      = routeCircleProgressGet
 	RouteCircleSurahInsightsGet = routeCircleSurahInsightsGet
+	RouteSessionRecitationsList = routeSessionRecitationsList
 	RouteCircleUserProgressGet  = routeCircleUserProgressGet
 	RouteCircleUserSessionsGet  = routeCircleUserSessionsGet
 	RouteCircleUserSurahGet     = routeCircleUserSurahGet

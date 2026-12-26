@@ -38,12 +38,14 @@ type ScopedReader interface {
 	Stats(ctx context.Context, scope Scope, filter StatsFilter) (Stats, error)
 	CircleSummary(ctx context.Context, circle CircleScope) (CircleSummary, error)
 	SurahInsights(ctx context.Context, circle CircleScope) (SurahInsights, error)
+	SessionRecitations(ctx context.Context, circle CircleScope, sessionID string) (SessionRecitationList, error)
 }
 
 // AccessResolver decides what a caller may read through a circle.
 type AccessResolver interface {
 	ResolveStudent(ctx context.Context, access StudentAccess) (Scope, error)
 	ResolveCircle(ctx context.Context, callerID, circleID string) (CircleScope, error)
+	ResolveActiveCircle(ctx context.Context, callerID, circleID string) (CircleScope, error)
 	FormerCircles(ctx context.Context, callerID string) (FormerCircleList, error)
 }
 
@@ -213,6 +215,10 @@ func (p *params) circleID() *string {
 
 func (p *params) pathCircleID(r *http.Request) string {
 	return p.uuid(r.PathValue("circleId"), httpconst.FieldCircleID, httpconst.ErrorMessageCircleIDInvalid)
+}
+
+func (p *params) pathSessionID(r *http.Request) string {
+	return p.uuid(r.PathValue("sessionId"), httpconst.FieldSessionID, httpconst.ErrorMessageSessionIDInvalid)
 }
 
 func (p *params) pathUserID(r *http.Request) string {

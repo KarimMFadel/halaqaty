@@ -656,6 +656,7 @@ func (r *Router) registerRoutes() {
 			r.mux.Handle(routeFormerStaffCirclesGet, r.requireWithUserLimit(http.HandlerFunc(progressH.ListFormerStaffCircles)))
 			r.mux.Handle(routeCircleProgressGet, r.requireWithUserLimit(http.HandlerFunc(progressH.GetCircleProgress)))
 			r.mux.Handle(routeCircleSurahInsightsGet, r.requireWithUserLimit(http.HandlerFunc(progressH.GetCircleSurahInsights)))
+			r.mux.Handle(routeSessionRecitationsList, r.requireWithUserLimit(http.HandlerFunc(progressH.ListSessionRecitations)))
 			r.mux.Handle(routeCircleUserProgressGet, r.requireWithUserLimit(http.HandlerFunc(progressH.GetCircleUserProgress)))
 			r.mux.Handle(routeCircleUserSessionsGet, r.requireWithUserLimit(http.HandlerFunc(progressH.GetCircleUserSessions)))
 			r.mux.Handle(routeCircleUserSurahGet, r.requireWithUserLimit(http.HandlerFunc(progressH.GetCircleUserSurahProgress)))

@@ -105,6 +105,21 @@ func (h *Handler) CreateSurahAssessment(w http.ResponseWriter, r *http.Request) 
 	})
 }
 
+// ListSessionRecitations serves GET /api/v1/circles/{circleId}/sessions/{sessionId}/recitations.
+func (h *Handler) ListSessionRecitations(w http.ResponseWriter, r *http.Request) {
+	serve(w, r, http.StatusOK, func(params *params, callerID string) (SessionRecitationList, error) {
+		circleID, sessionID := params.pathCircleID(r), params.pathSessionID(r)
+		if params.invalid() {
+			return SessionRecitationList{}, errInvalidParams
+		}
+		circle, err := h.access.ResolveActiveCircle(r.Context(), callerID, circleID)
+		if err != nil {
+			return SessionRecitationList{}, err
+		}
+		return h.reader.SessionRecitations(r.Context(), circle, sessionID)
+	})
+}
+
 // ListCircleAssignments serves GET /api/v1/circles/{circleId}/assignments.
 func (h *Handler) ListCircleAssignments(w http.ResponseWriter, r *http.Request) {
 	serve(w, r, http.StatusOK, func(params *params, callerID string) (StudentAssignmentList, error) {

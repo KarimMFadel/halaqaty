@@ -215,6 +215,20 @@ func (r *Reader) SurahInsights(ctx context.Context, circle CircleScope) (SurahIn
 	return SurahInsights{CircleID: *scope.circleID, Data: insights}, nil
 }
 
+// SessionRecitations returns the completed turns of one ended session of the
+// circle, oldest first. Any other session has none.
+func (r *Reader) SessionRecitations(ctx context.Context, circle CircleScope, sessionID string) (SessionRecitationList, error) {
+	var turns []SessionRecitation
+	err := r.snapshot(ctx, circle.scope, func(tx pgx.Tx) (err error) {
+		turns, err = queryRows(ctx, tx, circle.scope, listEndedSessionTurnsQuery, pgx.RowToStructByPos[SessionRecitation], sessionID)
+		return err
+	})
+	if err != nil {
+		return SessionRecitationList{}, fmt.Errorf("list session recitations: %w", err)
+	}
+	return SessionRecitationList{Data: turns}, nil
+}
+
 // snapshot runs one read's queries against a single state of the data, so a
 // concurrent grade or assessment cannot make parts of a response disagree.
 func (r *Reader) snapshot(ctx context.Context, scope Scope, read func(tx pgx.Tx) error) error {

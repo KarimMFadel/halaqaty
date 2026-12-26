@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 )
 
 func TestModerationService_SelfDeleteUsesAuthoritativeDatabaseTime(t *testing.T) {
@@ -202,5 +203,72 @@ func TestModerationService_AttachedMediaWithoutStoreFailsClosed(t *testing.T) {
 	}
 	if deletedAt != nil {
 		t.Fatal("fail-closed media deletion must not soft-delete the database row")
+	}
+}
+
+// A read, a pin or a reply locks the circle and then the message. A delete that
+// takes them in the other order deadlocks with it, and one of the two fails.
+func TestModerationService_DeleteLocksTheCircleBeforeTheMessage(t *testing.T) {
+	ctx := context.Background()
+	repo := newChatRepo(t)
+	teacher := seedUser(t, repo, "moderation-order-teacher")
+	student := seedUser(t, repo, "moderation-order-student")
+	circle := seedCircle(t, repo, "Moderation order", teacher)
+	joined := time.Now().UTC().Add(-time.Hour)
+	seedMember(t, repo, circle, teacher, "teacher", joined)
+	seedMember(t, repo, circle, student, "student", joined)
+	sent := time.Now().UTC()
+	inCircle := seedMessage(t, repo, teacher, &circle, nil, sent, "circle message")
+	direct := seedMessage(t, repo, teacher, nil, &student, sent, "direct message")
+
+	for _, tc := range []struct {
+		name          string
+		circle        uuid.UUID
+		message       uuid.UUID
+		lockCircle    func(*Tx) error
+		lockItsTarget func(*Tx) error
+	}{
+		{"circle, against a read", circle, inCircle,
+			func(tx *Tx) error { return tx.LockActiveCircleMember(ctx, circle, student) },
+			func(tx *Tx) error {
+				_, err := tx.LockVisibleGroupMessagesForRead(ctx, circle, student, inCircle)
+				return err
+			}},
+		{"direct, against a reply", uuid.Nil, direct,
+			func(tx *Tx) error { return tx.LockDirectSend(ctx, student, teacher) },
+			func(tx *Tx) error {
+				_, err := tx.LockVisibleDirectReplyTarget(ctx, student, teacher, direct)
+				return err
+			}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			deleted := make(chan error, 1)
+			err := repo.WithTx(ctx, func(tx *Tx) error {
+				if err := tc.lockCircle(tx); err != nil {
+					t.Fatalf("lock the circle: %v", err)
+				}
+				go func() { deleted <- NewModerationService(repo, nil).Delete(ctx, teacher, tc.circle, tc.message) }()
+				waitForLockWaiter(t, repo, tx.tx)
+				return tc.lockItsTarget(tx)
+			})
+			if err != nil {
+				t.Errorf("the other action failed: %v", err)
+			}
+			if err := <-deleted; err != nil {
+				t.Errorf("delete failed: %v", err)
+			}
+		})
+	}
+}
+
+// waitForLockWaiter returns once another transaction waits for a lock of holder.
+func waitForLockWaiter(t *testing.T, repo *Repository, holder pgx.Tx) {
+	t.Helper()
+	const waiting = `SELECT COUNT(*) FROM pg_stat_activity WHERE $1::int = ANY(pg_blocking_pids(pid))`
+	pid := holder.Conn().PgConn().PID()
+	for deadline := time.Now().Add(5 * time.Second); countRows(t, repo, waiting, pid) == 0; time.Sleep(5 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("no transaction waited for the lock")
+		}
 	}
 }

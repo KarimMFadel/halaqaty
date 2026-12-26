@@ -547,8 +547,10 @@ WHERE m.id = $1::uuid
   AND m.circle_id IS NULL
 FOR UPDATE OF m, u`
 
-var lockMessageForModerationQuery = `
-SELECT ` + messageColumns + ` FROM messages m WHERE m.id = $1::uuid FOR UPDATE`
+var findMessageForModerationQuery = `
+SELECT ` + messageColumns + ` FROM messages m WHERE m.id = $1::uuid`
+
+var lockMessageForModerationQuery = findMessageForModerationQuery + ` FOR UPDATE`
 
 var findMessageUploadForDeleteQuery = `
 SELECT ` + messageColumns + `, ` + uploadColumns + `

@@ -28,3 +28,18 @@ One ended session: Layla recited twice, Omar once with "Repeat", Maryam attended
 - WhatsApp on a real phone (T027), and an iPhone.
 - Steps 1 and 6 on the screen (the session was made through the server's own requests; corrections are covered by tests), step 9 (removed student, archived circle), step 10 (no network), and the supervisor in step 7. Automated tests cover the access rules, the missing assignment list, the archived circle, and the failed reads.
 - 320 dp on a device; the widget tests cover it at 200% text.
+
+## Gates, same day
+
+| Gate | Result |
+|---|---|
+| Go unit, contract, integration, and performance in one run | Pass; 82.84% of `internal/` |
+| golangci-lint 2.12.2, gofmt on the changed files | No finding |
+| Flutter tests, analyze, format | 2632 pass; no finding |
+| Kotlin tests of the temporary folder | 6 pass |
+| Android debug builds, x64 and 32-bit | Pass |
+| `session_summary_flow_test.dart` and `wave2_sessions_visual_test.dart` on the emulator | Pass |
+| Spectral, gitleaks | Pass |
+
+Two earlier Go runs, with several packages at once on a busy computer, had failures in packages this
+feature does not change. All of them pass in the run above, one package at a time.

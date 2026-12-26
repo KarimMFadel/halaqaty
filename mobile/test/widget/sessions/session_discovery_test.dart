@@ -10,6 +10,7 @@ import 'package:halaqaty_mobile/features/circles/application/circle_detail_contr
 import 'package:halaqaty_mobile/features/circles/data/circle_api_client.dart';
 import 'package:halaqaty_mobile/features/circles/presentation/circle_detail_screen.dart';
 import 'package:halaqaty_mobile/features/circles/presentation/circle_retirement_screen.dart';
+import 'package:halaqaty_mobile/features/attendance/presentation/attendance_screen.dart';
 import 'package:halaqaty_mobile/features/sessions/application/circle_sessions_controller.dart';
 import 'package:halaqaty_mobile/features/sessions/application/media_session.dart';
 import 'package:halaqaty_mobile/features/sessions/application/session_room_controller.dart';
@@ -204,8 +205,14 @@ void main() {
         expect(room.canCorrectAttendance, canCorrect);
         expect(room.startedAt, startedAt);
         expect(room.circleId, 'circle-1');
-        expect(find.text(canCorrect ? 'Session summary' : 'Review attendance'),
-            findsOneWidget);
+        await tester.tap(
+            find.text(canCorrect ? 'Session summary' : 'Review attendance'));
+        await tester.pump();
+        await tester.pump();
+        final records =
+            tester.widget<AttendanceScreen>(find.byType(AttendanceScreen));
+        expect(records.circleId, 'circle-1');
+        expect(records.canCorrect, canCorrect);
       });
     }
 

@@ -200,7 +200,7 @@ class SessionRoomScreen extends ConsumerWidget {
             builder: (_) => AttendanceScreen(
               sessionId: sessionId,
               canCorrect: canCorrectAttendance,
-              circleId: circleId,
+              circleId: this.circleId,
               circleName: circleName,
               startedAt: startedAt ?? state.connection?.session.actualStart,
             ),

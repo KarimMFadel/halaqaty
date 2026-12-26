@@ -69,7 +69,7 @@ func (s *ModerationServiceImpl) Delete(ctx context.Context, actorID, circleID, m
 		return errors.New("delete chat message: repository is not configured")
 	}
 	return s.repo.WithTx(ctx, func(tx *Tx) error {
-		message, err := tx.LockMessageForModeration(ctx, messageID)
+		message, err := tx.FindMessageForModeration(ctx, messageID)
 		if err != nil {
 			return err
 		}
@@ -93,6 +93,12 @@ func (s *ModerationServiceImpl) Delete(ctx context.Context, actorID, circleID, m
 			if err := tx.LockQualifyingDMCircle(ctx, message.SenderID, *message.DMRecipientID); err != nil {
 				return err
 			}
+		}
+		// No chat action locks a circle after a message. That order deadlocks with
+		// someone who reads or answers this message now.
+		message, err = tx.LockMessageForModeration(ctx, messageID)
+		if err != nil {
+			return err
 		}
 		if message.State == MessageStateDeleted {
 			return nil

@@ -23,6 +23,7 @@ class ChatMessageBubble extends StatelessWidget {
     this.onTogglePin,
     this.hasTerminalFailure = false,
     this.readers = const [],
+    this.isRead = false,
   });
 
   final ChatMessage message;
@@ -31,6 +32,9 @@ class ChatMessageBubble extends StatelessWidget {
   /// Who read this message and when. Given only for the sender's own group
   /// messages; the read mark then opens a small list of them (FR-014).
   final List<ChatReader> readers;
+
+  /// Whether a live read fact says it was read, before history says so.
+  final bool isRead;
   final bool canDelete;
   final VoidCallback? onDelete;
   final VoidCallback? onTogglePin;
@@ -153,7 +157,8 @@ class ChatMessageBubble extends StatelessWidget {
             if (isOwn && !hasTerminalFailure)
               if (readers.isEmpty)
                 _DeliveryStatusBadge(
-                  status: message.deliveryStatus,
+                  status:
+                      isRead ? ChatDeliveryStatus.read : message.deliveryStatus,
                   labels: labels,
                   colorScheme: colorScheme,
                 )

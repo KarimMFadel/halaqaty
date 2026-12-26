@@ -6,6 +6,7 @@ import 'package:halaqaty_mobile/features/circles/application/circle_detail_contr
 import 'package:halaqaty_mobile/features/circles/application/circle_retirement_controller.dart';
 import 'package:halaqaty_mobile/features/circles/data/circle_api_client.dart';
 import 'package:halaqaty_mobile/features/circles/presentation/circle_ui_labels.dart';
+import 'package:halaqaty_mobile/features/circles/presentation/reload_circle_on_open.dart';
 import 'package:halaqaty_mobile/features/sessions/application/circle_sessions_controller.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/circle_session_ui_labels.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/session_room_screen.dart';
@@ -151,46 +152,53 @@ class CircleRetirementScreen extends ConsumerWidget {
     final rtl = Directionality.of(context) == TextDirection.rtl;
     final circle = ref.watch(circleDetailProvider(circleId));
     final members = ref.watch(circleMembersProvider(circleId));
-    return Scaffold(
-      appBar: AppBar(
-          title: Text(rtl
-              ? CircleDetailLabels.archiveAr
-              : CircleDetailLabels.archiveEn)),
-      body: circle.when(
-        loading: () => const HalaqatyLoading(
-            words: (ar: 'جارٍ تحميل الحلقة...', en: 'Loading the circle...')),
-        error: (_, __) => Center(child: Text(circleLoadErrorLabel(rtl))),
-        data: (circle) => members.when(
+    return ReloadCircleOnOpen(
+      circleId: circleId,
+      child: Scaffold(
+        appBar: AppBar(
+            title: Text(rtl
+                ? CircleDetailLabels.archiveAr
+                : CircleDetailLabels.archiveEn)),
+        body: circle.when(
+          skipError: !isCircleAccessLost(circle.error),
           loading: () => const HalaqatyLoading(
               words: (ar: 'جارٍ تحميل الحلقة...', en: 'Loading the circle...')),
-          error: (_, __) =>
-              Center(child: Text(circleMembersLoadErrorLabel(rtl))),
-          data: (members) {
-            final current = members
-                .where((member) => member.userId == currentUserId)
-                .firstOrNull;
-            if (circle.isArchived) {
+          error: (_, __) => Center(child: Text(circleLoadErrorLabel(rtl))),
+          data: (circle) => members.when(
+            skipError: !isCircleAccessLost(members.error),
+            loading: () => const HalaqatyLoading(words: (
+              ar: 'جارٍ تحميل الحلقة...',
+              en: 'Loading the circle...'
+            )),
+            error: (_, __) =>
+                Center(child: Text(circleMembersLoadErrorLabel(rtl))),
+            data: (members) {
+              final current = members
+                  .where((member) => member.userId == currentUserId)
+                  .firstOrNull;
+              if (circle.isArchived) {
+                return Center(
+                    child: Text(rtl
+                        ? CircleDetailLabels.archivedAr
+                        : CircleDetailLabels.archivedEn));
+              }
+              if (current?.role != CircleRole.teacher) {
+                return Center(
+                    child: Text(rtl
+                        ? 'لا تملك صلاحية أرشفة الحلقة'
+                        : 'You are not allowed to archive this circle'));
+              }
               return Center(
-                  child: Text(rtl
-                      ? CircleDetailLabels.archivedAr
-                      : CircleDetailLabels.archivedEn));
-            }
-            if (current?.role != CircleRole.teacher) {
-              return Center(
-                  child: Text(rtl
-                      ? 'لا تملك صلاحية أرشفة الحلقة'
-                      : 'You are not allowed to archive this circle'));
-            }
-            return Center(
-              child: FilledButton.tonalIcon(
-                style: ButtonStyle(side: tonalButtonFocusSide(context)),
-                key: const Key('archiveCircleButton'),
-                onPressed: () => _confirmArchive(context, ref),
-                icon: const Icon(Icons.archive),
-                label: Text(_archiveLabel(rtl)),
-              ),
-            );
-          },
+                child: FilledButton.tonalIcon(
+                  style: ButtonStyle(side: tonalButtonFocusSide(context)),
+                  key: const Key('archiveCircleButton'),
+                  onPressed: () => _confirmArchive(context, ref),
+                  icon: const Icon(Icons.archive),
+                  label: Text(_archiveLabel(rtl)),
+                ),
+              );
+            },
+          ),
         ),
       ),
     );

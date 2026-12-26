@@ -257,7 +257,7 @@ graph TD
 
 - **Rolling deployments:** zero downtime updates
 - **Auto-scaling:** Go backend pods scale up/down based on load
-- **Health checks:** Kubernetes restarts crashed containers automatically
+- **Health checks:** Kubernetes restarts crashed containers automatically. Use `/health` for readiness only: it fails when the database is down, and a restart does not repair that
 - **Horizontal Pod Autoscaler:** Go backend 2–10 pods based on CPU/connection count
 - **Persistent Volumes:** PostgreSQL and MinIO data survives pod restarts
 
@@ -704,7 +704,7 @@ internet, so read it on the server or through an SSH tunnel.
 | Tool | Purpose | Cost |
 |------|---------|------|
 | Hetzner Cloud Graphs | CPU, RAM, network | Free (built-in) |
-| UptimeRobot | HTTP uptime checks (every 5 min) | Free tier |
+| UptimeRobot | HTTP uptime checks (every 5 min) on `/health`, which answers 503 when the API cannot use its database | Free tier |
 | PostgreSQL logs | Query analysis, slow queries (settings in section 6 keep values out) | Built-in |
 | Docker logs | Application logs | Built-in |
 

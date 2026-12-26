@@ -74,7 +74,7 @@ Widget _app(_FakeCircleApi api, TextDirection direction,
     ProviderScope(
       overrides: [
         circleCredentialsProvider.overrideWith(
-          (_) => Future.value((token: 'token', sessionId: 'session')),
+          (_) => () => Future.value((token: 'token', sessionId: 'session')),
         ),
         circleApiClientProvider.overrideWithValue(api),
         if (logouts != null)
@@ -143,7 +143,7 @@ void main() {
       overrides: [
         authControllerProvider.overrideWith((_) => StubAuthNotifier()),
         circleCredentialsProvider.overrideWith(
-          (_) => Future.value((token: 'token', sessionId: 'session')),
+          (_) => () => Future.value((token: 'token', sessionId: 'session')),
         ),
         circleApiClientProvider.overrideWithValue(api),
         circleDetailProvider('circle-1')

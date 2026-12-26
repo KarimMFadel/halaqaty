@@ -124,8 +124,11 @@ void main() {
   });
 
   test('parts read in their fixed order, and an unknown part is left out', () {
-    Map<String, dynamic> row(String part) =>
-        {'part': part, 'range': _mulk.toJson()};
+    Map<String, dynamic> row(String part) => {
+          'part': part,
+          'range': _mulk.toJson(),
+          'set_at': '2026-12-16T18:00:00Z',
+        };
     final parts = openPartsFromJson([
       row('old_revision'),
       row('future_part'),
@@ -133,6 +136,31 @@ void main() {
     ]);
     expect(parts.keys,
         [AssignmentPart.newMemorization, AssignmentPart.farRevision]);
-    expect(parts[AssignmentPart.newMemorization], (range: _mulk, rest: _nuh));
+    expect(parts[AssignmentPart.newMemorization],
+        (range: _mulk, rest: _nuh, setAt: DateTime.utc(2026, 12, 16, 18)));
+  });
+
+  test('a turn starts from what is left of a part set before the session', () {
+    final setAt = DateTime.utc(2026, 12, 16, 18);
+    final later = setAt.add(const Duration(days: 1));
+    const part = AssignmentPart.nearRevision;
+    final whole = {part: (range: _mulk, rest: null, setAt: setAt)};
+    final partly = {part: (range: _mulk, rest: _nuh, setAt: setAt)};
+    RecitationRange? due(OpenParts? parts, AssignmentPart? part,
+            [DateTime? start]) =>
+        dueRange(parts, part, sessionStart: start);
+
+    expect(due(whole, part, later), _mulk);
+    expect(due(partly, part, later), _nuh);
+    expect(due(whole, part, setAt), isNull, reason: 'set as it started');
+    expect(due(whole, part, setAt.subtract(const Duration(minutes: 1))), isNull,
+        reason: 'set during the session');
+    expect(due(whole, part), isNull, reason: 'the start is unknown');
+    expect(due(whole, AssignmentPart.farRevision, later), isNull);
+    expect(due(null, part, later), isNull);
+    expect(AssignmentPart.ofRound('revision'), part);
+    expect(AssignmentPart.ofRound('old_revision'), AssignmentPart.farRevision);
+    expect(AssignmentPart.ofRound('test'), isNull);
+    expect(due(whole, AssignmentPart.ofRound('test'), later), isNull);
   });
 }

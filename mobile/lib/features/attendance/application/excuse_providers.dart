@@ -10,7 +10,10 @@ import 'package:halaqaty_mobile/features/progress/application/progress_providers
 /// have one yet.
 typedef ExcuseLookup = ({String? requestId, ExcuseOccurrence? occurrence});
 
-String? _myId(Ref ref) => ref.read(authControllerProvider).user?.id;
+/// Watched, because an app that starts offline learns it later; until then a
+/// look-up cannot find the student's own request.
+String? _watchMyId(Ref ref) =>
+    ref.watch(authControllerProvider.select((auth) => auth.user?.id));
 
 /// One request, or null when the student has none for the occurrence.
 final excuseRequestProvider = StateNotifierProvider.autoDispose.family<
@@ -19,11 +22,13 @@ final excuseRequestProvider = StateNotifierProvider.autoDispose.family<
     ExcuseLookup>((ref, lookup) {
   final request = ref.watch(signedInRequestProvider);
   final api = ref.watch(excuseApiClientProvider);
+  // A request opened by its ID needs none, and would lose the open page.
+  final myId = lookup.requestId == null ? _watchMyId(ref) : null;
   return ProgressLoadController((_) => request((credentials) async => (
         content: switch (lookup.requestId) {
           final id? => await api.get(credentials, id),
-          null => await api.find(credentials, lookup.occurrence!,
-              studentId: _myId(ref)),
+          null =>
+            await api.find(credentials, lookup.occurrence!, studentId: myId),
         },
         nextCursor: null,
       )));
@@ -104,10 +109,11 @@ final sessionExcusesProvider =
         (ref) {
   final request = ref.watch(signedInRequestProvider);
   final api = ref.watch(excuseApiClientProvider);
+  final myId = _watchMyId(ref);
   return SessionExcusesController(
     hasAny: (circleId) =>
         request((credentials) => api.hasAny(credentials, circleId)),
-    find: (occurrence) => request((credentials) =>
-        api.find(credentials, occurrence, studentId: _myId(ref))),
+    find: (occurrence) => request(
+        (credentials) => api.find(credentials, occurrence, studentId: myId)),
   );
 });

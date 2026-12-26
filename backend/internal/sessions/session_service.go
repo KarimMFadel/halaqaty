@@ -56,6 +56,14 @@ type CircleRoleReader interface {
 	ActiveRoleInCircle(ctx context.Context, circleID, userID string) (string, error)
 }
 
+// transactionalRoleReader reads roles through an open transaction. A check on a
+// second connection could leave every connection waiting for another one.
+type transactionalRoleReader interface {
+	InTx(pgx.Tx) *rbac.Repository
+}
+
+var _ transactionalRoleReader = (*rbac.Repository)(nil)
+
 // Service owns the provider-neutral start/join policy: role authorization,
 // lifecycle compare-and-set, capacity, and least-privilege media connection
 // issuance (US1). LiveKit specifics stay behind SessionMediaGateway (ADR-015).
@@ -143,12 +151,16 @@ func (s *Service) authorize(ctx context.Context, circleID, actorID string, moder
 // follow-up membership read that distinguishes a retained member of an
 // archived circle (ErrCircleArchived) from a non-member (ErrNotCircleMember).
 func (s *Service) authorizeActive(ctx context.Context, circleID, actorID string, moderatorOnly bool) (string, error) {
-	role, err := s.roles.ActiveRoleInCircle(ctx, circleID, actorID)
+	return authorizeActiveRole(ctx, s.roles, circleID, actorID, moderatorOnly)
+}
+
+func authorizeActiveRole(ctx context.Context, roles CircleRoleReader, circleID, actorID string, moderatorOnly bool) (string, error) {
+	role, err := roles.ActiveRoleInCircle(ctx, circleID, actorID)
 	if err != nil {
 		return "", fmt.Errorf("authorize active session access: %w", err)
 	}
 	if role == "" {
-		memberRole, memberErr := s.roles.RoleInCircle(ctx, circleID, actorID)
+		memberRole, memberErr := roles.RoleInCircle(ctx, circleID, actorID)
 		if memberErr != nil {
 			return "", fmt.Errorf("authorize session access: %w", memberErr)
 		}
@@ -256,7 +268,11 @@ func (s *Service) StartSessionWithConnectionInTx(ctx context.Context, tx pgx.Tx,
 	if err != nil {
 		return Session{}, MediaConnection{}, fmt.Errorf("start session in transaction: load session: %w", err)
 	}
-	if _, err := s.authorizeActive(ctx, circleID, actorID, true); err != nil {
+	roles, ok := s.roles.(transactionalRoleReader)
+	if !ok {
+		return Session{}, MediaConnection{}, errors.New("transactional role check is not configured")
+	}
+	if _, err := authorizeActiveRole(ctx, roles.InTx(tx), circleID, actorID, true); err != nil {
 		return Session{}, MediaConnection{}, err
 	}
 	if status == SessionStatusScheduled {

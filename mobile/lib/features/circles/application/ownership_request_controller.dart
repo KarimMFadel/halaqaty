@@ -57,7 +57,7 @@ class OwnershipAnswerController extends StateNotifier<OwnershipAnswerState> {
         accepts ? OwnershipAnswer.accepted : OwnershipAnswer.declined;
     state = OwnershipAnswerState(submitting: answer);
     try {
-      final credentials = await _ref.read(circleCredentialsProvider.future);
+      final credentials = await _ref.read(circleCredentialsProvider)();
       await _ref.read(circleApiClientProvider).answerOwnershipTransfer(
             firebaseIdToken: credentials.token,
             sessionId: credentials.sessionId,

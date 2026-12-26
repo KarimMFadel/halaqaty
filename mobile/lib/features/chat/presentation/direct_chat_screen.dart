@@ -19,16 +19,31 @@ import 'package:halaqaty_mobile/features/chat/presentation/chat_ui_labels.dart';
 import 'package:halaqaty_mobile/features/chat/presentation/chat_widgets.dart';
 import 'package:halaqaty_mobile/features/chat/presentation/chat_status_widgets.dart';
 
-class DirectChatScreen extends ConsumerStatefulWidget {
+class DirectChatScreen extends ConsumerWidget {
   const DirectChatScreen({super.key, required this.peerId});
 
   final String peerId;
 
+  /// The conversation holds its account's controllers, so it starts again when
+  /// the account becomes known after an offline start.
   @override
-  ConsumerState<DirectChatScreen> createState() => _DirectChatScreenState();
+  Widget build(BuildContext context, WidgetRef ref) => _DirectChat(
+        key: ValueKey(
+            ref.watch(authControllerProvider.select((auth) => auth.user?.id))),
+        peerId: peerId,
+      );
 }
 
-class _DirectChatScreenState extends ConsumerState<DirectChatScreen> {
+class _DirectChat extends ConsumerStatefulWidget {
+  const _DirectChat({super.key, required this.peerId});
+
+  final String peerId;
+
+  @override
+  ConsumerState<_DirectChat> createState() => _DirectChatState();
+}
+
+class _DirectChatState extends ConsumerState<_DirectChat> {
   final _composer = TextEditingController();
   late final DirectChatController _controller;
   bool _typing = false;
@@ -234,6 +249,10 @@ class _DirectChatScreenState extends ConsumerState<DirectChatScreen> {
                                         message: message,
                                         isOwn:
                                             message.senderId == currentUserId,
+                                        isRead: _controller.presence
+                                                ?.readReceiptsFor(message)
+                                                .isNotEmpty ??
+                                            false,
                                         canDelete: moderation.canDelete(message,
                                             userId: currentUserId ?? '',
                                             now: DateTime.now().toUtc()),

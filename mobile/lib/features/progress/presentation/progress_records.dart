@@ -84,6 +84,9 @@ class _MySessionCardState extends ConsumerState<MySessionCard> {
   @override
   Widget build(BuildContext context) {
     final MySessionCard(:session, :labels) = widget;
+    // New when the account becomes known: it has looked nothing up yet.
+    ref.listen(sessionExcusesProvider.notifier,
+        (_, excuses) => excuses.lookUpOnce(_occurrence));
     final excuses = ref.watch(sessionExcusesProvider).known;
     final excuse = excuses[session.sessionId];
     // While it is unknown, the action could hide an existing request.

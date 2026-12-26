@@ -1,7 +1,9 @@
 package api
 
 import (
+	"context"
 	"crypto/subtle"
+	"errors"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -39,6 +41,9 @@ const defaultRequestTimeout = 15 * time.Second
 // JSON-based routes (1 MiB).
 const defaultMaxRequestBodyBytes = 1 << 20
 
+// healthCheckTimeout is how long the health check waits for the database.
+const healthCheckTimeout = 2 * time.Second
+
 // MiddlewareSet defines all cross-cutting middleware dependencies.
 type MiddlewareSet struct {
 	Auth                  *middleware.AuthMiddleware
@@ -66,7 +71,10 @@ type MiddlewareSet struct {
 	ExcuseHandler         *attendance.ExcuseHandler
 	ProgressHandler       *progress.Handler
 	NotificationHandler   *notifications.Handler
-	Timeout               time.Duration
+	// PingDatabase reports whether the database answers. The health check fails
+	// without it.
+	PingDatabase func(context.Context) error
+	Timeout      time.Duration
 	// ChatUploadTimeout overrides Timeout on the upload routes; zero selects
 	// DefaultChatUploadTimeout.
 	ChatUploadTimeout time.Duration
@@ -196,10 +204,33 @@ func (r *Router) revocationCheckedRoute(next http.Handler) http.Handler {
 	return r.mw.Auth.RequireRevocationChecked(next)
 }
 
+// health answers 200 when the API can use its database and 503 when it cannot.
+// The reason goes to the log only, because the address is public. Do not let it
+// restart the API: a restart does not repair the database.
+func (r *Router) health(w http.ResponseWriter, req *http.Request) {
+	err := errors.New("database check is not configured")
+	if r.mw.PingDatabase != nil {
+		ctx, cancel := context.WithTimeout(req.Context(), healthCheckTimeout)
+		defer cancel()
+		err = r.mw.PingDatabase(ctx)
+	}
+	if err != nil {
+		logger := r.mw.Logger
+		if logger == nil {
+			logger = slog.Default()
+		}
+		// A caller that hung up says nothing about the database.
+		if req.Context().Err() == nil {
+			logger.Error("health check failed", "error", err)
+		}
+		phttp.WriteError(w, httpconst.ErrorCodeServiceUnavailable, httpconst.ErrorMessageServiceUnavailable, http.StatusServiceUnavailable)
+		return
+	}
+	w.WriteHeader(http.StatusOK)
+}
+
 func (r *Router) registerRoutes() {
-	r.mux.Handle(routeHealth, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.WriteHeader(http.StatusOK)
-	}))
+	r.mux.Handle(routeHealth, http.HandlerFunc(r.health))
 	if r.mw.Metrics != nil && r.mw.MetricsToken != "" {
 		r.mux.Handle(routeMetrics, r.metricsHandler())
 	}

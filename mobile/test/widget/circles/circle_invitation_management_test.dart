@@ -102,7 +102,7 @@ void main() {
       ProviderScope(
         overrides: [
           circleCredentialsProvider.overrideWith(
-            (_) => Future.value((token: 'token', sessionId: 'session')),
+            (_) => () => Future.value((token: 'token', sessionId: 'session')),
           ),
           circleApiClientProvider.overrideWithValue(api),
         ],
@@ -141,7 +141,7 @@ void main() {
     await tester.pumpWidget(ProviderScope(
       overrides: [
         circleCredentialsProvider.overrideWith(
-          (_) => Future.value((token: 'token', sessionId: 'session')),
+          (_) => () => Future.value((token: 'token', sessionId: 'session')),
         ),
         circleApiClientProvider.overrideWithValue(api),
       ],
@@ -253,7 +253,7 @@ void main() {
       ProviderScope(
         overrides: [
           circleCredentialsProvider.overrideWith(
-            (_) => Future.value((token: 'token', sessionId: 'session')),
+            (_) => () => Future.value((token: 'token', sessionId: 'session')),
           ),
           circleApiClientProvider.overrideWithValue(api),
           myCircleInvitationsProvider.overrideWith(
@@ -302,7 +302,7 @@ void main() {
     await tester.pumpWidget(ProviderScope(
       overrides: [
         circleCredentialsProvider.overrideWith(
-          (_) => Future.value((token: 'token', sessionId: 'session')),
+          (_) => () => Future.value((token: 'token', sessionId: 'session')),
         ),
         circleApiClientProvider.overrideWithValue(api),
         myCircleInvitationsProvider.overrideWith((_) async => [invitation]),
@@ -344,7 +344,7 @@ void main() {
     await tester.pumpWidget(ProviderScope(
       overrides: [
         circleCredentialsProvider.overrideWith(
-          (_) => Future.value((token: 'token', sessionId: 'session')),
+          (_) => () => Future.value((token: 'token', sessionId: 'session')),
         ),
         circleApiClientProvider.overrideWithValue(api),
         myCircleInvitationsProvider.overrideWith((_) async => [invitation]),
@@ -388,7 +388,7 @@ void main() {
     await tester.pumpWidget(ProviderScope(
       overrides: [
         circleCredentialsProvider.overrideWith(
-          (_) => Future.value((token: 'token', sessionId: 'session')),
+          (_) => () => Future.value((token: 'token', sessionId: 'session')),
         ),
         circleApiClientProvider.overrideWithValue(api),
         myCircleInvitationsProvider.overrideWith(
@@ -430,7 +430,7 @@ void main() {
     var listCalls = 0;
     final container = ProviderContainer(overrides: [
       circleCredentialsProvider.overrideWith(
-        (_) => Future.value((token: 'token', sessionId: 'session')),
+        (_) => () => Future.value((token: 'token', sessionId: 'session')),
       ),
       circleApiClientProvider.overrideWithValue(api),
       myCircleInvitationsProvider.overrideWith((_) async {
@@ -477,7 +477,7 @@ void main() {
     );
     final container = ProviderContainer(overrides: [
       circleCredentialsProvider.overrideWith(
-        (_) => Future.value((token: 'token', sessionId: 'session')),
+        (_) => () => Future.value((token: 'token', sessionId: 'session')),
       ),
       circleApiClientProvider.overrideWithValue(api),
       myCircleInvitationsProvider.overrideWith((_) async => [invitation]),

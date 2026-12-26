@@ -145,7 +145,7 @@ Widget _app(_InvitationFlowApi api, Widget home) => ProviderScope(
       overrides: [
         circleApiClientProvider.overrideWithValue(api),
         circleCredentialsProvider.overrideWith(
-          (_) => Future.value((token: 'token', sessionId: 'session')),
+          (_) => () => Future.value((token: 'token', sessionId: 'session')),
         ),
         circleDiscoveryControllerProvider.overrideWith(
           (_) => CircleDiscoveryController(

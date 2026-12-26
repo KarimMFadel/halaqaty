@@ -79,34 +79,157 @@ void main() {
         controller.state.messages.map((message) => message.id), ['incoming']);
   });
 
-  test('active read event refreshes the peer history authoritatively',
-      () async {
-    final api = _FakeDirectApi()
-      ..pages.add(ChatMessagePage(
-          messages: [_directMessage('readable')], hasMore: false))
-      ..pages.add(ChatMessagePage(messages: [
-        _directMessage('readable', status: ChatDeliveryStatus.read)
-      ], hasMore: false));
-    final realtime = _FakeDirectRealtimeClient();
-    final controller = DirectChatController(
-      api,
-      () async => (token: 'token', sessionId: 'session', userId: 'user'),
-      realtime: realtime,
-    );
-    addTearDown(controller.dispose);
+  group('read marks', () {
+    late _FakeDirectApi api;
+    late _FakeDirectRealtimeClient realtime;
+    late ChatPresenceController presence;
+    late DirectChatController controller;
 
-    await controller.open(_peerId);
-    realtime.emit(ChatMessageReadEvent(
-      eventId: 'read-active',
-      messageId: 'readable',
-      readerId: _peerId,
-      readAt: DateTime.utc(2026, 9, 3, 12),
-    ));
-    await Future<void>.delayed(Duration.zero);
+    setUp(() {
+      api = _FakeDirectApi();
+      realtime = _FakeDirectRealtimeClient();
+      presence = ChatPresenceController(
+        api,
+        () async => (token: 'token', sessionId: 'session', userId: 'user'),
+      );
+      controller = DirectChatController(
+        api,
+        () async => (token: 'token', sessionId: 'session', userId: 'user'),
+        realtime: realtime,
+        presence: presence,
+        retryDelay: (_) async {},
+      );
+      addTearDown(() {
+        controller.dispose();
+        presence.dispose();
+      });
+    });
 
-    expect(controller.state.messages.single.deliveryStatus,
-        ChatDeliveryStatus.read);
-    expect(api.listCalls, 2);
+    test('a reconnect during the first load catches up once it is there',
+        () async {
+      final firstPage = Completer<ChatMessagePage>();
+      api.nextPage = firstPage.future;
+      final opening = controller.open(_peerId);
+      await pumpEventQueue();
+      realtime.emit(const ChatReconnectedEvent(eventId: 'reconnected'));
+      api.pages.add(ChatMessagePage(
+          messages: [_directMessage('sent', status: ChatDeliveryStatus.read)],
+          hasMore: false));
+      firstPage.complete(
+          ChatMessagePage(messages: [_directMessage('sent')], hasMore: false));
+      await opening;
+      await pumpEventQueue();
+
+      expect(controller.state.messages.single.deliveryStatus,
+          ChatDeliveryStatus.read);
+      expect(api.listCalls, 2);
+    });
+
+    test('catching up after a reconnect is tried again when it fails',
+        () async {
+      api.pages.add(
+          ChatMessagePage(messages: [_directMessage('sent')], hasMore: false));
+      await controller.open(_peerId);
+      api
+        ..listFailuresLeft = 2
+        ..pages.add(ChatMessagePage(
+            messages: [_directMessage('sent', status: ChatDeliveryStatus.read)],
+            hasMore: false));
+
+      realtime.emit(const ChatReconnectedEvent(eventId: 'reconnected'));
+      await pumpEventQueue();
+
+      expect(controller.state.messages.single.deliveryStatus,
+          ChatDeliveryStatus.read);
+      expect(api.listCalls, 4);
+    });
+
+    test('a read event updates the mark of that message without a reload',
+        () async {
+      api.pages.add(
+          ChatMessagePage(messages: [_directMessage('sent')], hasMore: false));
+      await controller.open(_peerId);
+
+      realtime.emit(ChatMessageReadEvent(
+        eventId: 'read-active',
+        messageId: 'sent',
+        readerId: _peerId,
+        readAt: DateTime.utc(2026, 9, 3, 12),
+      ));
+      await pumpEventQueue();
+
+      expect(
+          presence
+              .readReceiptsFor(controller.state.messages.single)
+              .map((receipt) => receipt.readerId),
+          [_peerId]);
+      expect(api.listCalls, 1);
+    });
+
+    test('a read event that overtakes the answer to the send is kept',
+        () async {
+      api.pages.add(const ChatMessagePage(messages: [], hasMore: false));
+      await controller.open(_peerId);
+
+      realtime.emit(ChatMessageReadEvent(
+        eventId: 'early-read',
+        messageId: 'server-message',
+        readerId: _peerId,
+        readAt: DateTime.utc(2026, 9, 3, 12),
+      ));
+      await controller.sendText('سلام');
+
+      expect(presence.readReceiptsFor(controller.state.messages.single),
+          hasLength(1));
+    });
+
+    test('a failed mark hides neither the conversation nor older messages',
+        () async {
+      api
+        ..readFailure = const ChatApiException(
+            statusCode: 403, code: 'forbidden', message: 'forbidden')
+        ..pages.add(ChatMessagePage(
+            messages: [_directMessage('new')],
+            hasMore: true,
+            nextBefore: 'cursor'))
+        ..pages.add(
+            ChatMessagePage(messages: [_directMessage('old')], hasMore: false));
+
+      await controller.open(_peerId);
+      expect(controller.state.status, DirectChatStatus.ready);
+      await controller.loadOlder();
+
+      expect(controller.state.status, DirectChatStatus.ready);
+      expect(controller.state.errorMessage, isNull);
+      expect(controller.state.messages.map((m) => m.id),
+          unorderedEquals(['new', 'old']));
+    });
+
+    test('a reconnect shows what was read meanwhile and reads what arrived',
+        () async {
+      api
+        ..pages.add(ChatMessagePage(
+            messages: [_directMessage('known')], hasMore: false))
+        ..pages.add(ChatMessagePage(messages: [
+          _directMessage('missed'),
+          _directMessage('known', status: ChatDeliveryStatus.read),
+        ], hasMore: false));
+      await controller.open(_peerId);
+      expect(api.readIds, ['known']);
+
+      realtime.emit(const ChatReconnectedEvent(eventId: 'reconnected'));
+      await pumpEventQueue();
+
+      final status = {
+        for (final message in controller.state.messages)
+          message.id: message.deliveryStatus
+      };
+      expect(status, {
+        'missed': ChatDeliveryStatus.delivered,
+        'known': ChatDeliveryStatus.read,
+      });
+      expect(api.readIds, ['known', 'missed']);
+    });
   });
 
   test('cross-peer direct events do not alter the active thread', () async {
@@ -150,7 +273,7 @@ void main() {
 
     expect(controller.state.messages.map((message) => message.id), ['active']);
     expect(api.listCalls, 1);
-    expect(presence.state.readReceipts, isEmpty);
+    expect(presence.readReceiptsFor(controller.state.messages.single), isEmpty);
     expect(presence.state.typing, isEmpty);
   });
 
@@ -468,10 +591,13 @@ class _FakeDirectApi extends ChatApiClient {
   final pages = <ChatMessagePage>[];
   Future<ChatMessagePage>? nextPage;
   int listCalls = 0;
+  int listFailuresLeft = 0;
   final sentPeerIds = <String>[];
   Object? openError;
   Object? sendError;
   final replyTargets = <String>[];
+  final readIds = <String>[];
+  Object? readFailure;
 
   @override
   Future<ChatMessage> sendDirectReplyMessage({
@@ -494,7 +620,10 @@ class _FakeDirectApi extends ChatApiClient {
     required String userId,
     required String messageId,
     required String idempotencyKey,
-  }) async {}
+  }) async {
+    if (readFailure case final failure?) throw failure;
+    readIds.add(messageId);
+  }
 
   @override
   Future<ChatMessagePage> listDirectMessages({
@@ -506,6 +635,10 @@ class _FakeDirectApi extends ChatApiClient {
   }) async {
     listCalls++;
     if (openError != null) throw openError!;
+    if (listFailuresLeft > 0) {
+      listFailuresLeft--;
+      throw StateError('socket reset');
+    }
     if (nextPage case final page?) {
       nextPage = null;
       return page;

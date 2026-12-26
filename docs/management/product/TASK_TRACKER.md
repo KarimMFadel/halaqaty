@@ -95,14 +95,15 @@ PR 45 merged (`80f97f4`); PR 57 ticked T050; PR 73 (`5eea411`) ticked T009.
 
 ## F-021 Next assignment
 
-T001 to T021, T033, T034 and T036 are built on branch `021-next-assignment` (first pull request, PR 103), and all but T007 and T010 are ticked. The room look that the others waited for is on `main` (PR 95).
+The first part (T001 to T021, T033, T034 and T036) merged in PR 103 (`12ff724e`). For that pull request Karim approved the look, accepted the independent review in place of his own for access and erasure (T007, T010), and approved the merge on 2026-12-24. The live room (T022 to T032, T035 and T037) is written on branch `021-next-assignment-room` (PR 117), with its [walk-through](../../../specs/021-next-assignment/evidence/room-walk-through-2026-12-24/README.md) done on 2026-12-24.
 
 | Task | Title | State | Owner | What closes it |
 |---|---|---|---|---|
-| T007, T010 | Erasure of assignments, and access to them | Blocked: Karim's own review; both are built | Karim | Karim reviews them, or names the review that replaces his |
-| T022–T032 | The assignment on the turn, and the step after the grade | Blocked: the first pull request | none | Built on `main` after the first part merges |
-| T035, T037 | Round names, and the documents of the room | Blocked: the first pull request | none | Built with the tasks above |
-| T038, T039 | Gates and review | Blocked: the second pull request | none | Done for each pull request, ticked with the last |
+| T039 | Independent review | Done: the live room part was accepted on 2026-12-24 at `0df979ed`. The screen-reader line added after it is the reviewer's own prescribed fix | PR 117 | Nothing |
+| Follow-up F4 | A slow save holds the teacher in the step until the request times out | Open | none | The teacher can leave the step while the save goes on |
+| Follow-up F5 | Unsaved choices are lost without a message when the session ends or the teacher leaves | Open | none | The teacher is told, or the choices are kept |
+| Follow-up | Older than F-021: when starting a session fails because the server does not answer, Retry tries to join instead of starting, so it keeps failing. Leaving and starting again works | Open | none | Retry starts the session |
+| Follow-up | Older than F-021: for about two seconds after joining again, the room says that no round has started, and "Prepare a round" can be pressed | Open | none | The room says that it is loading until the round is known |
 
 ## Other open items (not Spec-Kit tasks)
 

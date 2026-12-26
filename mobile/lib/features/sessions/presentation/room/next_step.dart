@@ -46,8 +46,8 @@ class NextStep {
 }
 
 /// Maps the queue to the teacher's next step. It holds every rule, so the
-/// widget only draws it. [gradingEntryId] is the turn whose grade the teacher
-/// opened after finishing the recitation.
+/// widget only draws it. [gradingEntryId] is the turn whose grade, or recited
+/// range in a round without grades, the teacher opened after the recitation.
 NextStep teacherNextStep(
   QueueState? queue, {
   required String? currentUserId,
@@ -83,7 +83,8 @@ NextStep teacherNextStep(
     // Nobody grades their own recitation or an erased student's.
     final cannotGrade =
         current.studentId == null || current.studentId == currentUserId;
-    if (queue.gradingRequired && gradingEntryId == current.id && !cannotGrade) {
+    final canFinish = !(queue.gradingRequired && cannotGrade);
+    if (gradingEntryId == current.id && canFinish) {
       return NextStep(
         main: NextStepAction.saveGrade,
         beside: NextStepAction.back,
@@ -94,7 +95,7 @@ NextStep teacherNextStep(
     return NextStep(
       main: NextStepAction.finishRecitation,
       beside: NextStepAction.skip,
-      mainEnabled: !(queue.gradingRequired && cannotGrade),
+      mainEnabled: canFinish,
       entryId: current.id,
       studentName: current.studentName,
       skipNeedsConfirmation: true,

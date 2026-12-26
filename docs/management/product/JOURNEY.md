@@ -257,6 +257,7 @@ Cross-Cutting: Offline Behavior
 3. No microphone changes: marking a student `reciting` only updates the displayed queue state (ADR-020).
 4. No per-student timer is shown or enforced; the teacher manages timing verbally.
 5. The student sees their own state and how many are before them.
+6. If the student has an assignment for this kind of round, set before the session started, the teacher sees what is left of it by the student's name, and the student sees their own (F-021). Everyone still sees the round's range.
 
 ---
 
@@ -265,17 +266,17 @@ Cross-Cutting: Offline Behavior
 **Actor:** Teacher or Supervisor  
 **Entry:** Circle room → main button **Finish recitation**
 
-1. If the round needs a grade, grading opens in the same place; **Back** returns without finishing the turn. A round without grades completes the turn with no grading step (F-020). The grading panel has:
+1. If the round needs a grade, grading opens in the same place; **Back** returns without finishing the turn. A round without grades completes the turn with no grading step (F-020), except that a student with a matching assignment gets a short confirmation of the range recited, with no grade (F-021). The grading panel has:
    - **Grade:** Excellent / Good / Acceptable / Needs Review / Repeat (optional unless the round requires it). When the range covers several Surahs: the grader chooses one grade for everything recited, or grades by Juz, Hizb, or selected Surahs; the application works out each Surah's result (approved 2026-12-20, not built yet)
-   - **Surah + Ayah range** (from Mushaf picker or manual entry)
+   - **Surah + Ayah range** (from Mushaf picker or manual entry), filled in from the student's assignment (T-12), otherwise from the round
    - **Notes** (optional, free text, max 500 chars)
-   - **Next assignment** (F-021, approved 2026-12-23): new memorisation, near revision and far revision for this student, each optional. After a partial recitation, the rest is suggested. It is set on the student's progress page and starts from the next session; setting it here, right after the grade, is not built yet
 2. Tap **"Save grade"**.
 3. **System:**
    - Executes the canonical F-003 grade-and-complete operation defined during contract planning
    - Creates or idempotently updates the completed turn's progress/practice record
    - Clears the current turn; nobody is called by itself. The teacher's main button becomes **Next: *name*** (T-12), and pressing it calls that student (F-020)
    - The student coming up soon gets "You're next" (`queue.next_soon`)
+4. **Next assignment** (F-021): once the turn is saved, a step in the same place offers new memorisation, near revision and far revision for this student, each optional. After a partial recitation, the rest is filled in. **Save assignment** sets it from the next session; **Not now** changes nothing. It can also be set on the student's progress page.
 
 **Decision from MVP Register:** Multiple passes allowed, full history retained (OQ-021). No self-logging (OQ-020). Five-grade scale (GRADE-ENUM, ADR-013).
 
@@ -456,7 +457,7 @@ Cross-Cutting: Offline Behavior
 2. Completes T-11: authorized `POST /sessions/:id/join` returns only their participant-specific `MediaConnection`.
 3. Enters the full-screen circle room with the microphone off, subscribed to audio (F-020).
 4. Sees their own state and how many are before them.
-5. When called (T-12): their queue entry shows as reciting; the microphone does not change.
+5. When called (T-12): their queue entry shows as reciting, with their own assignment if they have one for this round (F-021); the microphone does not change.
 6. When done (T-13): the entry shows as completed. They stay in the room and can still speak and hear others.
 
 ### S-04 — Request an Excuse

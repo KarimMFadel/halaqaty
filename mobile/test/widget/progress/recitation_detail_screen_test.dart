@@ -20,7 +20,8 @@ void main() {
     await pumpProgress(tester, server, location: '/progress/recitations/r1');
 
     expect(visibleText('البقرة 1–100'), findsOneWidget);
-    expect(visibleText('مراجعة، حلقة الفجر، 16 نوفمبر 2026'), findsOneWidget,
+    expect(
+        visibleText('مراجعة قريبة، حلقة الفجر، 16 نوفمبر 2026'), findsOneWidget,
         reason: '23:00 UTC is the next day in Cairo');
     expect(visibleText('ممتاز'), findsOneWidget);
     expect(visibleText('انتبه لأحكام المد.'), findsOneWidget);

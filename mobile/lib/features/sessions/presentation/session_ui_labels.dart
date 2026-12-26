@@ -57,8 +57,8 @@ class SessionUiLabels {
   static const student = 'الطالب';
   static const newPosition = 'الموضع الجديد';
   static const roundTypeNewMemorization = 'حفظ جديد';
-  static const roundTypeRevision = 'مراجعة';
-  static const roundTypeOldRevision = 'مراجعة قديمة';
+  static const roundTypeRevision = 'مراجعة قريبة';
+  static const roundTypeOldRevision = 'مراجعة بعيدة';
   static const roundTypeTest = 'اختبار';
   static const reciting = 'يتلو الآن';
   static const waiting = 'بانتظار الدور';
@@ -403,8 +403,8 @@ class SessionUiLabels {
   static String roundTypeLabel(String value, bool rtl) => switch (value) {
         'new_memorization' =>
           rtl ? roundTypeNewMemorization : 'New memorization',
-        'revision' => rtl ? roundTypeRevision : 'Revision',
-        'old_revision' => rtl ? roundTypeOldRevision : 'Old revision',
+        'revision' => rtl ? roundTypeRevision : 'Near revision',
+        'old_revision' => rtl ? roundTypeOldRevision : 'Far revision',
         'test' => rtl ? roundTypeTest : 'Test',
         _ => value,
       };

@@ -119,7 +119,7 @@ Widget _managementApp(_RoleInviteFlowApiClient apiClient) => ProviderScope(
       overrides: [
         circleApiClientProvider.overrideWithValue(apiClient),
         circleCredentialsProvider.overrideWith(
-          (_) => Future.value((token: 'token', sessionId: 'session')),
+          (_) => () => Future.value((token: 'token', sessionId: 'session')),
         ),
       ],
       child: const HalaqatyTestApp(

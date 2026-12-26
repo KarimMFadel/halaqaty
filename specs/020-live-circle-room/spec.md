@@ -122,7 +122,7 @@ prepared second round using only the main button and the one beside it.
 
 1. **Given** each moment in the table, **When** the teacher looks at the room, **Then** they see exactly those buttons.
 2. **Given** a recitation just finished, **When** the round needs a grade, **Then** grading opens in the same place, and Back returns without finishing the turn.
-3. **Given** a round without grades, **When** the recitation is finished, **Then** the turn completes with no grading step.
+3. **Given** a round without grades, **When** the recitation is finished, **Then** the turn completes with no grading step. Exception (F-021 Q7, approved 2026-12-24): when the student has a matching assignment, the teacher first confirms the range recited, with no grade.
 4. **Given** the round is running, **When** the teacher finishes it early, **Then** the room first names the round and any student reciting or being graded, gives the number still waiting, says what happens to them under the session's policy, and says that grades are kept and this cannot be undone. The button reads "Finish round 1 and start round 2" when one is prepared, otherwise "Finish round 1".
 5. **Given** round 2 is prepared and every turn of round 1 has ended, **When** the teacher presses Start round 2, **Then** round 1 is finished and round 2 starts in one action, with no extra round.
 6. **Given** two teachers finish the same round, **When** the second request arrives, **Then** it is refused and round 2 keeps running.

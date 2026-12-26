@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:halaqaty_mobile/core/quran/recitation_range.dart';
 import 'package:halaqaty_mobile/features/sessions/application/student_turn.dart';
 import 'package:halaqaty_mobile/features/sessions/data/queue_api_client.dart';
 import 'package:halaqaty_mobile/features/sessions/domain/session_models.dart';
@@ -42,6 +43,7 @@ class QueueStudentPanel extends StatelessWidget {
     required this.onRequestOptOut,
     this.participants = const [],
     this.isMicrophoneOn = false,
+    this.dueRange,
   });
 
   final QueueState? queue;
@@ -53,6 +55,9 @@ class QueueStudentPanel extends StatelessWidget {
   /// The people in the session, for the circle.
   final List<SessionParticipant> participants;
   final bool isMicrophoneOn;
+
+  /// What is left of the student's own assignment for this round.
+  final RecitationRange? dueRange;
 
   @override
   Widget build(BuildContext context) {
@@ -82,6 +87,7 @@ class QueueStudentPanel extends StatelessWidget {
             me: myEntry?.studentId,
             isMicrophoneOn:
                 status == QueueStudentPanelStatus.ready ? isMicrophoneOn : null,
+            dueRange: dueRange,
             note: showsOptOut ? labels.optOutNote(optOutStatus) : null,
           ),
         if (entries.isNotEmpty) ...[

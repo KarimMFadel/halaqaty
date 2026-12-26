@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 import 'package:halaqaty_mobile/features/chat/application/chat_discovery_controller.dart';
 import 'package:halaqaty_mobile/features/chat/application/group_chat_controller.dart';
 import 'package:halaqaty_mobile/features/chat/presentation/chat_discovery_widgets.dart';
@@ -178,6 +179,10 @@ class _GroupChatScreenState extends ConsumerState<GroupChatScreen> {
         ],
       ),
       body: GroupChatBody(
+        // The thread holds its account's controllers, so it starts again when
+        // the account becomes known after an offline start.
+        key: ValueKey(
+            ref.watch(authControllerProvider.select((auth) => auth.user?.id))),
         circleId: widget.circleId,
         readOnly: widget.readOnly,
         onExit: () => unawaited(Navigator.maybePop(context)),

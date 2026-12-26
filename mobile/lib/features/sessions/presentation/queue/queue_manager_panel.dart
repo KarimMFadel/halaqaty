@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:halaqaty_mobile/core/deleted_user.dart';
+import 'package:halaqaty_mobile/core/design/wait_stages.dart';
 import 'package:halaqaty_mobile/core/quran/recitation_range.dart';
+import 'package:halaqaty_mobile/features/progress/domain/next_assignment.dart';
 import 'package:halaqaty_mobile/features/sessions/data/queue_api_client.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/queue/queue_grading_panel.dart';
 import 'package:halaqaty_mobile/features/sessions/domain/session_models.dart';
@@ -39,6 +41,9 @@ class QueueManagerPanel extends StatelessWidget {
     this.preparedRoundNumber,
     this.currentUserId,
     this.gradingEntryId,
+    this.dueRange,
+    this.isLoadingAssignments = false,
+    this.onRetryAssignments,
     required this.onPrepare,
     required this.onReorder,
     required this.onMove,
@@ -68,8 +73,18 @@ class QueueManagerPanel extends StatelessWidget {
   /// Nobody grades their own recitation, for example after a change of role.
   final String? currentUserId;
 
-  /// The reciting turn whose grade is open in place.
+  /// The reciting turn whose grade, or recited range, is open in place.
   final String? gradingEntryId;
+
+  /// What is left of the current student's assignment for this round.
+  final RecitationRange? dueRange;
+
+  /// Whether [dueRange] may still arrive.
+  final bool isLoadingAssignments;
+
+  /// Set when the assignments could not be loaded, so the round's range is
+  /// used.
+  final VoidCallback? onRetryAssignments;
   final VoidCallback onPrepare;
   final ValueChanged<QueueReorderTarget> onReorder;
   final VoidCallback onMove;
@@ -133,11 +148,35 @@ class QueueManagerPanel extends StatelessWidget {
                   key: const Key('queueNextPrepared')),
             ),
           );
+    final part = AssignmentPart.ofRound(queue?.roundType);
+    final hasPart = !isTerminal && current != null && part != null;
+    final assignmentsNote = switch (onRetryAssignments) {
+      _ when !hasPart => null,
+      final onRetry? => _AssignmentsFailed(onRetry: onRetry, rtl: rtl),
+      // A short load says nothing, so the order does not move down and back.
+      null when isLoadingAssignments => WaitStages(
+          builder: (_, stage) => stage == WaitStage.blank
+              ? const SizedBox.shrink()
+              : Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Semantics(
+                    container: true,
+                    liveRegion: true,
+                    child: Text(rtl
+                        ? 'جارٍ تحميل واجب الطالب…'
+                        : "Loading the student's assignment…"),
+                  ),
+                ),
+        ),
+      null => null,
+    };
     if (grading != null && queue != null) {
       return QueueGradingPanel(
         key: ValueKey('grading-${grading.id}'),
         entry: grading,
         assignedRange: queue.range,
+        dueRange: dueRange,
+        asksGrade: queue.gradingRequired,
         gradingRequired: queue.gradingRequired,
         lifecycle: queue.lifecycle,
         enabled: interactive,
@@ -150,6 +189,7 @@ class QueueManagerPanel extends StatelessWidget {
           dock: buttons,
           children: [
             _StatusMessage(status: status, labels: labels),
+            if (assignmentsNote != null) assignmentsNote,
             ...fields,
             if (preparedLine != null) preparedLine,
           ],
@@ -173,6 +213,15 @@ class QueueManagerPanel extends StatelessWidget {
             ),
       children: [
         _StatusMessage(status: status, labels: labels),
+        if (assignmentsNote != null) assignmentsNote,
+        if (dueRange case final range?
+            when !isTerminal && current != null && part != null)
+          _DueAssignment(
+            text: labels.assignmentOf(
+                nameOrDeletedUser(current.studentName, rtl: rtl),
+                SessionUiLabels.roundTypeLabel(part.wire, rtl)),
+            range: range.text(rtl: rtl),
+          ),
         if (queue != null)
           // Wraps at large text so the menu never pushes the title off screen.
           Wrap(
@@ -276,7 +325,13 @@ class QueueManagerPanel extends StatelessWidget {
       case NextStepAction.start:
         onStart();
       case NextStepAction.finishRecitation:
-        if (queue?.gradingRequired == true) {
+        // Without a grade, only an assignment asks what was recited, also one
+        // that may still arrive: a recorded range cannot be corrected.
+        final mayHaveAssignment = isLoadingAssignments &&
+            AssignmentPart.ofRound(queue?.roundType) != null;
+        if (queue?.gradingRequired == true ||
+            dueRange != null ||
+            mayHaveAssignment) {
           onBeginGrading(step.entryId!);
         } else {
           onCompleteWithoutGrade(step.entryId!);
@@ -571,6 +626,73 @@ class _MenuLines extends StatelessWidget {
   }
 }
 
+/// What the current student prepared for this round.
+class _DueAssignment extends StatelessWidget {
+  const _DueAssignment({required this.text, required this.range});
+
+  final String text;
+  final String range;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final ink = theme.colorScheme.onSecondaryContainer;
+    return MergeSemantics(
+      child: Container(
+        key: const Key('queueDueAssignment'),
+        margin: const EdgeInsets.only(bottom: 12),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        decoration: BoxDecoration(
+          color: theme.colorScheme.secondaryContainer,
+          borderRadius: BorderRadius.circular(16),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(text,
+                style: theme.textTheme.titleMedium?.copyWith(color: ink)),
+            Text(range,
+                style: theme.textTheme.bodyMedium?.copyWith(color: ink)),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Says that the turn goes on without the student's assignment.
+class _AssignmentsFailed extends StatelessWidget {
+  const _AssignmentsFailed({required this.onRetry, required this.rtl});
+
+  final VoidCallback onRetry;
+  final bool rtl;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Semantics(
+              container: true,
+              liveRegion: true,
+              child: Text(rtl
+                  ? 'تعذر تحميل واجب الطالب، لذلك يظهر نطاق الجولة.'
+                  : "Could not load the student's assignment, so the round's "
+                      'range is used.'),
+            ),
+            TextButton(
+              key: const Key('queueRetryAssignments'),
+              style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+              onPressed: onRetry,
+              child: Text(rtl ? SessionUiLabels.retry : 'Retry'),
+            ),
+          ],
+        ),
+      );
+}
+
 class _StatusMessage extends StatelessWidget {
   const _StatusMessage({required this.status, required this.labels});
 
@@ -682,6 +804,8 @@ class _QueueLabels {
   String readyRound(int number, RecitationRange range) => rtl
       ? 'الجولة $number جاهزة: ${range.text(rtl: true)}'
       : 'Round $number is ready: ${range.text(rtl: false)}';
+  String assignmentOf(String name, String part) =>
+      rtl ? 'واجب $name: $part' : "$name's assignment: $part";
   String get skip => rtl ? 'تخطي' : 'Skip';
   String get gradesKept => rtl
       ? 'التقييمات محفوظة، ولا يمكن التراجع عن هذا.'

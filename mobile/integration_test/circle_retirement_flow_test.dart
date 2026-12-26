@@ -85,7 +85,7 @@ void main() {
         overrides: [
           circleApiClientProvider.overrideWithValue(apiClient),
           circleCredentialsProvider.overrideWith(
-            (_) => Future.value((token: 'token', sessionId: 'session')),
+            (_) => () => Future.value((token: 'token', sessionId: 'session')),
           ),
         ],
         child: HalaqatyTestApp(

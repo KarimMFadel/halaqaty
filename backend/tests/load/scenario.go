@@ -8,6 +8,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 )
 
 // profile is one assumed size of the evening peak: every live circle starts
@@ -335,14 +337,55 @@ func (r *run) say(ctx context.Context, circle []*phone, sender *phone, n int) {
 }
 
 // sharedAddress puts one whole circle behind one internet address, as in a
-// mosque or a home, where the limit per address counts them together.
-func (r *run) sharedAddress(ctx context.Context) {
+// mosque or a home, where the limit per address counts them together. It opens
+// the app three times, with a different part of the newest page left to mark.
+func (r *run) sharedAddress(ctx context.Context, db *pgx.Conn) error {
+	circle := r.phones[0]
+	id := circleID(1)
+	const opening = " One circle behind one internet address opens the app, the circle, and the chat within 30 seconds: "
+
+	if _, err := db.Exec(ctx, `DELETE FROM message_reads r USING messages m WHERE m.id = r.message_id AND m.circle_id = $1`, id); err != nil {
+		return fmt.Errorf("make the chat unread: %w", err)
+	}
+	for _, p := range circle {
+		p.marked.Clear()
+	}
+	r.openTogether(ctx, circle, "5."+opening+"nobody has read the messages yet")
+
+	if _, err := db.Exec(ctx, `INSERT INTO message_reads (message_id, user_id)
+		SELECT m.id, c.user_id FROM (SELECT id, sender_id FROM messages WHERE circle_id = $1 ORDER BY sent_at DESC LIMIT 100) m
+		JOIN circle_members c ON c.circle_id = $1 AND c.user_id <> m.sender_id
+		ON CONFLICT DO NOTHING`, id); err != nil {
+		return fmt.Errorf("make the chat read: %w", err)
+	}
+	for _, p := range circle {
+		p.marked.Clear()
+	}
+	r.openTogether(ctx, circle, "6."+opening+"all read before, and the app was restarted since")
+
+	rows, err := db.Query(ctx, `SELECT id::text FROM messages WHERE circle_id = $1`, id)
+	if err != nil {
+		return fmt.Errorf("list the messages: %w", err)
+	}
+	messages, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return fmt.Errorf("list the messages: %w", err)
+	}
+	for _, p := range circle {
+		for _, message := range messages {
+			p.marked.Store(message, true)
+		}
+	}
+	r.openTogether(ctx, circle, "7."+opening+"all marked in this app run")
+	return nil
+}
+
+func (r *run) openTogether(ctx context.Context, circle []*phone, phase string) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer func() { cancel(); r.work.Wait() }()
-	r.record.setPhase("5. One circle behind one internet address opens the app, the circle, and the chat within 30 seconds")
+	r.record.setPhase(phase)
 	// The limiter counts whole clock minutes; start at the beginning of one.
 	pause(ctx, time.Until(time.Now().Truncate(time.Minute).Add(time.Minute+time.Second)))
-	circle := r.phones[0]
 	var group sync.WaitGroup
 	for i, p := range circle {
 		p.address = "10.9.9.9"

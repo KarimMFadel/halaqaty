@@ -14,11 +14,13 @@ server can carry.** The plan around them is in
 - **Growth (300 people in 10 circles): everything passes except chat.** For about 15 seconds after many people
   open their chat, new messages arrive up to 16 s late. The target, set for 50 people, is 2 s.
 - **The first real problem needs no load at all:** six people behind one internet address are refused by the
-  request limit (problem 1).
+  request limit (problem 1, fixed for 6 people on 2026-12-26, not for 30).
 
 ## Update, 2026-12-26
 
-The numbers below are from before these two server changes. The same laptop and the same profiles, after them:
+The verdict above and the sections after this one are from before these changes. Same laptop, same profiles.
+
+### After the server fixes
 
 | | Before | After |
 |---|---|---|
@@ -30,8 +32,54 @@ The numbers below are from before these two server changes. The same laptop and 
 
 - **Problem 2 is fixed.** Queue actions and the start of a planned session use one connection.
 - **Problem 1 is fixed for small circles only.** The limit for one address is now 600 requests a minute, and the
-  limit for one person stays 240. A large circle still needs the app to stop sending "read" for messages that
-  are already read.
+  limit for one person stays 240.
+
+### After the app fixes
+
+Measured with `main` at `6d71359f`. The app now marks a message as read once while it runs, and a read event no
+longer loads the messages again. The load tool does the same.
+
+People refused when a whole circle opens the app and its chat within 30 seconds behind one address:
+
+| | 5 people | 6 people | 30 people |
+|---|---:|---:|---:|
+| Before both fixes | 2 | 3 | 28 |
+| After the server fixes only | 0 | 0 | 21 |
+| Now, nobody has read the messages yet | 0 | 0 | **20** |
+| Now, all read before, then the app was restarted | 0 | 0 | **20** |
+| Now, all marked while this app was running | 0 | 0 | **0** |
+
+- **After a normal restart, people meet the second "now" row, not the third.** The app remembers its marks only
+  while it runs, so the first opening sends up to 50 again. The third row is someone who comes back to a chat in
+  an app that stayed open.
+- **So a circle of 30 on one Wi-Fi is still refused.** One person needs about 60 requests, of which up to 50 are
+  marks, so about 10 people fit in a minute. Without the marks one person needs 15, and all 30 fit.
+- The three "now" results for 30 people were the same in three runs, one of them the slow run described below.
+  Those for 5 and 6 people were run once.
+- The last row repeats the whole start of the app, which someone whose app stayed open does not need. Their real
+  number of requests is lower.
+
+New messages with 300 people (`growth`), p95. The target is 2 s:
+
+| | Chat message reaches each person |
+|---|---:|
+| Before, two runs | 14.2 s and 13.5 s |
+| After the server fixes only | 11.7 s |
+| Now, two runs on a quiet laptop | **9.8 s and 9.4 s** |
+
+- **The chat delay is a little shorter but still there.** The phones no longer load the messages about 5,000 times,
+  but the 4,820 first marks still wait in line ahead of the new messages.
+- The first run gave 17.1 s, and joining took 14.7 s (p95) instead of about 1 s. It is not counted: filling the
+  database, before any load, already took 1 min 46 s instead of 44 s, so the laptop was slow. It was then run twice
+  more with the same code, and both were normal. What slowed the laptop was not recorded.
+- This delay needs many people opening **unread** messages together. The server ignores a repeated mark, so a
+  restart alone adds requests but nothing to that line.
+- No request failed in normal use. In `launch` and `growth` the other times stayed close to the ones below. A few
+  in the single `trial` run were about twice as long, such as the calendar at 24 ms, still far inside the targets.
+
+**Smallest next fix: one request, "read up to here",** already planned before public launch. One mark per opening
+instead of up to 50 brings a person to about 16 requests, so 30 people need about 480 of the 600. It must also
+send **one** event for the whole opening, or the chat delay stays.
 
 ## Setup
 
@@ -96,10 +144,10 @@ of a database that others were using.
 
 ## Problems found
 
-As found on 2026-12-25, ordered by who meets them first. Problem 2 is fixed and problem 1 partly; see the update
-above.
+As found on 2026-12-25, ordered by who meets them first. Problem 2 is fixed, problems 1 and 6 partly; see the
+update above.
 
-1. **A circle in one place is refused** (partly fixed). The limit is 120 requests a minute for each internet address. Every
+1. **A circle in one place is refused** (fixed for small circles). The limit is 120 requests a minute for each internet address. Every
    time a chat opens, the app sends one "read" request for each loaded message from someone else, up to 50,
    **even those already read**
    ([group_chat_controller.dart](../../../mobile/lib/features/chat/application/group_chat_controller.dart),
@@ -114,7 +162,7 @@ above.
    database address, not the one it shares with `migrate`, which would refuse to start) make it much rarer but do not remove it. The fix is to read through the connection the action already holds;
    the helper `queryRow` in the same file does that. The chance is small with one circle and grows with each
    circle that is live at the same time.
-3. **Chat falls behind after many people open it.** One loop sends chat events one at a time, oldest first,
+3. **Chat falls behind after many people open it** (a little better, not fixed). One loop sends chat events one at a time, oldest first,
    for the whole server ([outbox.go](../../../backend/internal/chat/outbox.go)). In `growth`, people
    sent 4,820 read receipts while joining, and about 3,500 were still waiting ahead of the first new messages.
    Not sending what is already read, or one request that marks a whole chat as read, would remove most of this
@@ -127,7 +175,7 @@ above.
 5. **A restart longer than about 7 seconds ends the live connection.** The session screen tries again after 1,
    2, and 4 seconds and then waits for a tap. All phones also retry in the same second, because the delays
    have no random part.
-6. **One event makes everyone reload.** Each queue change makes every phone in the room request the whole
+6. **One event makes everyone reload** (fixed for read receipts). Each queue change makes every phone in the room request the whole
    queue, and each read receipt makes the sender request the messages again (in `growth`, about
    10 loads for each new message, on top of those from the waiting receipts).
 

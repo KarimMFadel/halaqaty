@@ -558,7 +558,7 @@ void main() {
 
     controller.handleRealtimeEvent(ChatMessageReadEvent(
       eventId: 'read',
-      messageId: 'mine',
+      messageIds: ['mine'],
       readerId: 'peer',
       readAt: DateTime.utc(2026, 1, 1, 1),
     ));

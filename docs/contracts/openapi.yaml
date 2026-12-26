@@ -2571,6 +2571,39 @@ paths:
         '500': { $ref: '#/components/responses/InternalServerError' }
         '503': { $ref: '#/components/responses/ServiceUnavailable' }
 
+  /circles/{circleId}/messages/read:
+    parameters:
+      - $ref: '#/components/parameters/CircleId'
+    post:
+      operationId: markCircleMessagesRead
+      tags: [Chat]
+      summary: Record the caller's read facts for several messages idempotently
+      description: |
+        Marks the listed messages with the same rules as the single-message
+        route, checked for each message. The list names the messages the app
+        loaded and showed, so an older page that was never loaded stays unread.
+        A listed message that the caller cannot mark is skipped, and only a
+        request without any markable message fails. Repeating a request stores
+        and sends nothing new. Each sender gets at most one
+        `chat.message_read` event for one request.
+      parameters:
+        - $ref: '#/components/parameters/RequiredIdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MarkMessagesReadRequest' }
+      responses:
+        '204': { description: Read facts recorded }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '500': { $ref: '#/components/responses/InternalServerError' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+
   /circles/{circleId}/messages/{messageId}/read:
     parameters:
       - $ref: '#/components/parameters/CircleId'
@@ -2688,6 +2721,40 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '500': { $ref: '#/components/responses/InternalServerError' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+
+  /dm/{userId}/messages/read:
+    parameters:
+      - name: userId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      operationId: markDirectMessagesRead
+      tags: [Chat]
+      summary: Record the caller's read facts for several messages idempotently
+      description: |
+        Marks the listed messages with the same rules as the single-message
+        route, checked for each message. The list names the messages the app
+        loaded and showed, so an older page that was never loaded stays unread.
+        A listed message that the caller cannot mark is skipped, and only a
+        request without any markable message fails. Repeating a request stores
+        and sends nothing new. Each sender gets at most one
+        `chat.message_read` event for one request.
+      parameters:
+        - $ref: '#/components/parameters/RequiredIdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MarkMessagesReadRequest' }
+      responses:
+        '204': { description: Read facts recorded }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
         '500': { $ref: '#/components/responses/InternalServerError' }
         '503': { $ref: '#/components/responses/ServiceUnavailable' }
@@ -7038,6 +7105,17 @@ components:
           description: Seven-day expiry for chat media; callers must use the returned timestamp.
 
     # ── Report and block (F-004 T102, ADR-042) ─────────────
+    MarkMessagesReadRequest:
+      type: object
+      additionalProperties: false
+      required: [message_ids]
+      properties:
+        message_ids:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items: { type: string, format: uuid }
+
     CreateChatReportRequest:
       type: object
       required: [reason]

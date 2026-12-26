@@ -30,7 +30,7 @@ func TestPresenceService_MarkGroupMessageReadIsIdempotent(t *testing.T) {
 	messageID := seedMessage(t, repo, senderID, &circleID, nil, joinedAt.Add(time.Minute), "visible history")
 
 	for attempt := 0; attempt < 2; attempt++ {
-		if err := service.MarkGroupMessageRead(ctx, readerID, circleID, messageID); err != nil {
+		if err := service.MarkGroupMessagesRead(ctx, readerID, circleID, messageID); err != nil {
 			t.Fatalf("MarkGroupMessageRead() attempt %d: %v", attempt+1, err)
 		}
 	}
@@ -67,7 +67,7 @@ func TestPresenceService_MarkGroupMessageReadRejectsArchivedCircle(t *testing.T)
 		t.Fatalf("archive circle: %v", err)
 	}
 
-	err := service.MarkGroupMessageRead(ctx, readerID, circleID, messageID)
+	err := service.MarkGroupMessagesRead(ctx, readerID, circleID, messageID)
 	if !errors.Is(err, ErrCircleArchived) {
 		t.Fatalf("MarkGroupMessageRead() error = %v, want ErrCircleArchived", err)
 	}
@@ -88,7 +88,7 @@ func TestPresenceService_MarkGroupMessageReadRejectsOwnMessage(t *testing.T) {
 	seedMember(t, repo, circleID, senderID, "teacher", joinedAt)
 	messageID := seedMessage(t, repo, senderID, &circleID, nil, joinedAt.Add(time.Minute), "own message")
 
-	err := service.MarkGroupMessageRead(ctx, senderID, circleID, messageID)
+	err := service.MarkGroupMessagesRead(ctx, senderID, circleID, messageID)
 	if !errors.Is(err, ErrMessageNotVisible) {
 		t.Fatalf("MarkGroupMessageRead() error = %v, want ErrMessageNotVisible", err)
 	}
@@ -112,7 +112,7 @@ func TestPresenceService_MarkDirectMessageReadIsIdempotent(t *testing.T) {
 	messageID := seedMessage(t, repo, teacherID, nil, &studentID, joinedAt.Add(time.Minute), "dm")
 
 	for attempt := 0; attempt < 2; attempt++ {
-		if err := service.MarkDirectMessageRead(ctx, studentID, teacherID, messageID); err != nil {
+		if err := service.MarkDirectMessagesRead(ctx, studentID, teacherID, messageID); err != nil {
 			t.Fatalf("MarkDirectMessageRead() attempt %d: %v", attempt+1, err)
 		}
 	}
@@ -168,7 +168,7 @@ func TestPresenceService_MarkGroupMessageReadRejectsPostRemoval(t *testing.T) {
 		t.Fatalf("remove reader: %v", err)
 	}
 
-	err := service.MarkGroupMessageRead(ctx, readerID, circleID, messageID)
+	err := service.MarkGroupMessagesRead(ctx, readerID, circleID, messageID)
 	if !errors.Is(err, ErrCircleNotVisible) {
 		t.Fatalf("MarkGroupMessageRead() error = %v, want ErrCircleNotVisible", err)
 	}
@@ -219,13 +219,13 @@ func TestPresenceService_RestoredDMEligibilityPreservesReadFacts(t *testing.T) {
 	seedMember(t, repo, circleID, teacherID, "teacher", joinedAt)
 	seedMember(t, repo, circleID, studentID, "student", joinedAt)
 	messageID := seedMessage(t, repo, teacherID, nil, &studentID, joinedAt.Add(time.Minute), "retained dm")
-	if err := service.MarkDirectMessageRead(ctx, studentID, teacherID, messageID); err != nil {
+	if err := service.MarkDirectMessagesRead(ctx, studentID, teacherID, messageID); err != nil {
 		t.Fatalf("record initial DM read: %v", err)
 	}
 	if err := rbac.NewRepository(repo.pool).RemoveMember(ctx, circleID.String(), studentID.String()); err != nil {
 		t.Fatalf("remove student: %v", err)
 	}
-	if err := service.MarkDirectMessageRead(ctx, studentID, teacherID, messageID); !errors.Is(err, ErrDMNotEligible) {
+	if err := service.MarkDirectMessagesRead(ctx, studentID, teacherID, messageID); !errors.Is(err, ErrDMNotEligible) {
 		t.Fatalf("removed DM reader error = %v, want ErrDMNotEligible", err)
 	}
 	seedMember(t, repo, circleID, studentID, "student", time.Now().UTC())

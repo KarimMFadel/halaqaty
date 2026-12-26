@@ -188,7 +188,7 @@ void main() {
 
       realtime.emit(ChatMessageReadEvent(
         eventId: 'read-1',
-        messageId: 'read',
+        messageIds: ['read'],
         readerId: 'other',
         readAt: DateTime.utc(2026, 9, 3, 13),
       ));
@@ -774,16 +774,16 @@ class _FakeChatApi extends ChatApiClient {
   Object? readFailure;
 
   @override
-  Future<void> markMessageRead({
+  Future<void> markMessagesRead({
     required String token,
     required String sessionId,
     required String circleId,
-    required String messageId,
+    required List<String> messageIds,
     required String idempotencyKey,
     String? replyToId,
   }) async {
     if (readFailure case final failure?) throw failure;
-    groupReadIds.add(messageId);
+    groupReadIds.addAll(messageIds);
   }
 
   @override

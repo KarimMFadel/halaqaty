@@ -16,7 +16,8 @@ void main() {
     final controller = buildController(api: api);
     addTearDown(controller.dispose);
 
-    await controller.markGroupMessageRead(_message(senderId: 'me'), 'circle-1');
+    await controller
+        .markGroupMessagesRead([_message(senderId: 'me')], 'circle-1');
 
     expect(api.circleReads, isEmpty);
   });
@@ -27,8 +28,8 @@ void main() {
     final controller = buildController(api: api);
     addTearDown(controller.dispose);
 
-    await controller.markGroupMessageRead(_message(), 'circle-1');
-    await controller.markDirectMessageRead(_message(), 'peer-1');
+    await controller.markGroupMessagesRead([_message()], 'circle-1');
+    await controller.markDirectMessagesRead([_message()], 'peer-1');
 
     expect(api.circleReads, contains('circle-1:message-1'));
     expect(api.directReads, contains('peer-1:message-1'));
@@ -40,12 +41,12 @@ void main() {
     addTearDown(controller.dispose);
 
     await Future.wait([
-      controller.markGroupMessageRead(_message(), 'circle-1'),
-      controller.markGroupMessageRead(_message(), 'circle-1'),
+      controller.markGroupMessagesRead([_message()], 'circle-1'),
+      controller.markGroupMessagesRead([_message()], 'circle-1'),
     ]);
-    await controller.markGroupMessageRead(_message(), 'circle-1');
-    await controller.markDirectMessageRead(_message(), 'peer-1');
-    await controller.markDirectMessageRead(_message(), 'peer-1');
+    await controller.markGroupMessagesRead([_message()], 'circle-1');
+    await controller.markDirectMessagesRead([_message()], 'peer-1');
+    await controller.markDirectMessagesRead([_message()], 'peer-1');
 
     expect(api.circleReads, ['circle-1:message-1']);
     expect(api.directReads, ['peer-1:message-1']);
@@ -57,8 +58,8 @@ void main() {
     addTearDown(controller.dispose);
     final deleted = _message().copyWith(deletedAt: DateTime.utc(2026, 1, 2));
 
-    await controller.markGroupMessageRead(deleted, 'circle-1');
-    await controller.markDirectMessageRead(deleted, 'peer-1');
+    await controller.markGroupMessagesRead([deleted], 'circle-1');
+    await controller.markDirectMessagesRead([deleted], 'peer-1');
 
     expect([...api.circleReads, ...api.directReads], isEmpty);
   });
@@ -69,16 +70,59 @@ void main() {
     final controller = buildController(api: api);
     addTearDown(controller.dispose);
 
-    await controller.markGroupMessageRead(_message(), 'circle-1');
-    await controller.markDirectMessageRead(_message(), 'peer-1');
+    await controller.markGroupMessagesRead([_message()], 'circle-1');
+    await controller.markDirectMessagesRead([_message()], 'peer-1');
     expect(api.circleReads, isEmpty);
     expect(api.directReads, isEmpty);
 
     api.failure = null;
-    await controller.markGroupMessageRead(_message(), 'circle-1');
-    await controller.markDirectMessageRead(_message(), 'peer-1');
+    await controller.markGroupMessagesRead([_message()], 'circle-1');
+    await controller.markDirectMessagesRead([_message()], 'peer-1');
     expect(api.circleReads, hasLength(1));
     expect(api.directReads, hasLength(1));
+  });
+
+  test('one request marks all messages of others, at most 100 at a time',
+      () async {
+    final api = _PresenceApi();
+    final controller = buildController(api: api);
+    addTearDown(controller.dispose);
+    final page = [
+      _message(id: 'mine', senderId: 'me'),
+      _message(id: 'deleted').copyWith(deletedAt: DateTime.utc(2026, 1, 2)),
+      for (var i = 0; i < 49; i++) _message(id: 'm$i'),
+    ];
+
+    await controller.markGroupMessagesRead(page, 'circle-1');
+    await controller.markGroupMessagesRead(page, 'circle-1');
+    expect(api.requestSizes, [49]);
+    expect(api.circleReads, isNot(contains('circle-1:mine')));
+
+    await controller.markDirectMessagesRead(
+        [for (var i = 0; i < 150; i++) _message(id: 'd$i')], 'peer-1');
+    expect(api.requestSizes, [49, 100, 50]);
+    expect(api.directReads.toSet(), hasLength(150));
+  });
+
+  test('one read event tells about every message it lists', () {
+    final controller = buildController();
+    addTearDown(controller.dispose);
+    final readAt = DateTime.utc(2026, 1, 1, 10);
+    void read(List<String> messageIds) =>
+        controller.handleRealtimeEvent(ChatMessageReadEvent(
+            eventId: messageIds.join(),
+            messageIds: messageIds,
+            readerId: 'reader',
+            readAt: readAt));
+
+    read(['m2']);
+    read(['m3', 'm2', 'm1']);
+
+    for (final id in ['m1', 'm2', 'm3']) {
+      expect(controller.readReceiptsFor(_message(id: id)), hasLength(1),
+          reason: id);
+    }
+    expect(controller.readReceiptsFor(_message(id: 'm4')), isEmpty);
   });
 
   test('T101: read receipts merge history with live reads, oldest first', () {
@@ -100,7 +144,7 @@ void main() {
     for (final (reader, minute) in [('a', 3), ('b', 6)]) {
       controller.handleRealtimeEvent(ChatMessageReadEvent(
         eventId: 'read-$reader',
-        messageId: 'message-1',
+        messageIds: ['message-1'],
         readerId: reader,
         readAt: DateTime.utc(2026, 1, 1, 9, minute),
       ));
@@ -118,13 +162,13 @@ void main() {
     final at = DateTime.utc(2026, 1, 1);
     final firstRead = ChatMessageReadEvent(
         eventId: 'read-1',
-        messageId: 'message-1',
+        messageIds: ['message-1'],
         readerId: 'reader-1',
         readAt: at);
     controller.handleRealtimeEvent(firstRead);
     controller.handleRealtimeEvent(ChatMessageReadEvent(
         eventId: 'read-2',
-        messageId: 'message-1',
+        messageIds: ['message-1'],
         readerId: 'reader-2',
         readAt: at.add(const Duration(minutes: 1))));
     controller.handleRealtimeEvent(firstRead);
@@ -198,8 +242,9 @@ void main() {
   });
 }
 
-ChatMessage _message({String senderId = 'other'}) => ChatMessage(
-      id: 'message-1',
+ChatMessage _message({String id = 'message-1', String senderId = 'other'}) =>
+    ChatMessage(
+      id: id,
       senderId: senderId,
       circleId: 'circle-1',
       content: 'text',
@@ -213,29 +258,32 @@ class _PresenceApi extends ChatApiClient {
 
   final circleReads = <String>[];
   final directReads = <String>[];
+  final requestSizes = <int>[];
   Object? failure;
 
   @override
-  Future<void> markMessageRead({
+  Future<void> markMessagesRead({
     required String token,
     required String sessionId,
     required String circleId,
-    required String messageId,
+    required List<String> messageIds,
     required String idempotencyKey,
   }) async {
     if (failure case final failure?) throw failure;
-    circleReads.add('$circleId:$messageId');
+    requestSizes.add(messageIds.length);
+    circleReads.addAll(messageIds.map((id) => '$circleId:$id'));
   }
 
   @override
-  Future<void> markDirectMessageRead({
+  Future<void> markDirectMessagesRead({
     required String token,
     required String sessionId,
     required String userId,
-    required String messageId,
+    required List<String> messageIds,
     required String idempotencyKey,
   }) async {
     if (failure case final failure?) throw failure;
-    directReads.add('$userId:$messageId');
+    requestSizes.add(messageIds.length);
+    directReads.addAll(messageIds.map((id) => '$userId:$id'));
   }
 }

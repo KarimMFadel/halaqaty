@@ -235,7 +235,7 @@ type messagePage struct {
 }
 
 // openChat loads the circle chat. Someone who looks at it marks the loaded
-// messages of others as read, one request each, as the app does.
+// messages of others as read in one request, as the app does.
 func (p *phone) openChat(ctx context.Context) {
 	p.run.background(func() {
 		p.keepSocket(ctx, "chat", "circle."+circleID(p.circle), 0, nil)
@@ -244,27 +244,36 @@ func (p *phone) openChat(ctx context.Context) {
 	if !p.call(ctx, "GET messages", http.MethodGet, p.circlePath()+"/messages", nil, &page) || !p.viewsChat {
 		return
 	}
-	calls := []func(){
+	together(
 		func() { p.get(ctx, "GET pinned", p.circlePath()+"/messages/pinned") },
 		func() { p.get(ctx, "GET blocks", "/users/me/blocks") },
-	}
-	for _, message := range page.Data {
-		calls = append(calls, func() { p.markRead(ctx, message) })
-	}
-	together(calls...)
+		func() { p.markRead(ctx, page.Data) },
+	)
 }
 
-// markRead sends one mark for a message in an app run. A failed mark is
-// forgotten, so the next opening or reconnect sends it again.
-func (p *phone) markRead(ctx context.Context, message chatMessage) {
-	if !p.viewsChat || message.SenderID == p.id {
+// markRead sends one request for all messages of others not yet marked in this
+// app run. Failed marks are forgotten, so the next opening or reconnect sends
+// them again. A page is never longer than one request may be.
+func (p *phone) markRead(ctx context.Context, messages []chatMessage) {
+	if !p.viewsChat {
 		return
 	}
-	if _, sent := p.marked.LoadOrStore(message.ID, true); sent {
+	var fresh []string
+	for _, message := range messages {
+		if message.SenderID == p.id {
+			continue
+		}
+		if _, sent := p.marked.LoadOrStore(message.ID, true); !sent {
+			fresh = append(fresh, message.ID)
+		}
+	}
+	if len(fresh) == 0 {
 		return
 	}
-	if !p.call(ctx, "POST message read", http.MethodPost, p.circlePath()+"/messages/"+message.ID+"/read", nil, nil) {
-		p.marked.Delete(message.ID)
+	if !p.call(ctx, "POST messages read", http.MethodPost, p.circlePath()+"/messages/read", map[string]any{"message_ids": fresh}, nil) {
+		for _, id := range fresh {
+			p.marked.Delete(id)
+		}
 	}
 }
 
@@ -277,9 +286,7 @@ func (p *phone) catchUp(ctx context.Context) {
 			return
 		}
 	}
-	for _, message := range page.Data {
-		p.run.background(func() { p.markRead(ctx, message) })
-	}
+	p.markRead(ctx, page.Data)
 }
 
 // keepSocket holds one WebSocket open the way the app does until ctx ends. A
@@ -435,7 +442,7 @@ func (p *phone) handle(ctx context.Context, kind string, event serverEvent, at t
 			return
 		}
 		p.run.chatEvents.arrived(body.ID, p.id, at)
-		p.run.background(func() { p.markRead(ctx, body) })
+		p.run.background(func() { p.markRead(ctx, []chatMessage{body}) })
 	}
 	// The app sends nothing for a "chat.message_read" event.
 }

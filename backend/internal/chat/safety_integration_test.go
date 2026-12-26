@@ -134,7 +134,7 @@ func TestSafety_BlockStopsDirectMessagesBothWays(t *testing.T) {
 	}
 	// A read receipt is a direct-message path too.
 	if err := f.repo.WithTx(ctx, func(tx *Tx) error {
-		_, err := tx.LockEligibleDirectMessageForRead(ctx, f.blocker, f.teacher, sent.ID)
+		_, err := tx.LockEligibleDirectMessagesForRead(ctx, f.blocker, f.teacher, sent.ID)
 		return err
 	}); !errors.Is(err, ErrDMNotEligible) {
 		t.Fatalf("read receipt after block = %v, want ErrDMNotEligible", err)

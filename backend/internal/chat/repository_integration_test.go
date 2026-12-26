@@ -505,7 +505,7 @@ func TestRepository_DMHistoryPage_UnorderedPairBothDirections(t *testing.T) {
 	}
 }
 
-func TestRepository_InsertMessageRead_IdempotentFact(t *testing.T) {
+func TestRepository_InsertMessageReads_IdempotentFact(t *testing.T) {
 	repo := newChatRepo(t)
 	ctx := context.Background()
 	sender := seedUser(t, repo, "read-sender")
@@ -517,11 +517,11 @@ func TestRepository_InsertMessageRead_IdempotentFact(t *testing.T) {
 	results := make([]bool, 0, 2)
 	for i := 0; i < 2; i++ {
 		if err := repo.WithTx(ctx, func(tx *Tx) error {
-			inserted, err := tx.InsertMessageRead(ctx, messageID, reader)
+			inserted, err := tx.InsertMessageReads(ctx, reader, messageID)
 			if err != nil {
 				return err
 			}
-			results = append(results, inserted)
+			results = append(results, len(inserted) == 1)
 			return nil
 		}); err != nil {
 			t.Fatalf("read insert %d: %v", i+1, err)
@@ -878,8 +878,8 @@ func TestClosedChatActorCannotReadOrAuthorizeDirect(t *testing.T) {
 	}{
 		{"group history", groupHistoryPageQuery, []any{circle, actor, nil, nil, 10}},
 		{"group search", groupSearchPageQuery, []any{circle, actor, "hello", nil, 10}},
-		{"group read", lockVisibleGroupMessageForReadQuery, []any{circle, actor, group}},
-		{"direct read", lockEligibleDirectMessageForReadQuery, []any{actor, peer, direct}},
+		{"group read", lockVisibleGroupMessagesForReadQuery, []any{circle, actor, []uuid.UUID{group}}},
+		{"direct read", lockEligibleDirectMessagesForReadQuery, []any{actor, peer, []uuid.UUID{direct}}},
 		{"direct history", dmHistoryPageQuery, []any{actor, peer, nil, nil, 10}},
 		{"direct reply", lockVisibleDirectReplyTargetQuery, []any{actor, peer, direct}},
 		{"direct preview", findVisibleDirectReplyPreviewQuery, []any{direct, actor, peer}},

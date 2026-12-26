@@ -20,7 +20,7 @@ type RealtimeProjector struct {
 	hub            *realtime.Hub
 	sessionValid   func(context.Context, string, string) (bool, error)
 	dmEligible     func(context.Context, uuid.UUID, uuid.UUID) (bool, error)
-	readReceipt    func(context.Context, uuid.UUID, uuid.UUID) (MessageRead, error)
+	readBatch      func(context.Context, uuid.UUID, uuid.UUID) ([]MessageRead, error)
 	blocked        func(context.Context, uuid.UUID, uuid.UUID) (bool, error)
 	notifications  notificationCreator
 	listRecipients func(context.Context, uuid.UUID, uuid.UUID, time.Time) ([]uuid.UUID, error)
@@ -76,11 +76,12 @@ func (p *RealtimeProjector) blockedFromSender(ctx context.Context, viewerRaw, se
 	return blocked, nil
 }
 
-// SetReadReceiptLoader supplies the authoritative read fact for a targeted
-// read event. The outbox stores the reader ID in RecipientID for this event;
-// the projector derives the sender target from the message itself.
-func (p *RealtimeProjector) SetReadReceiptLoader(loader func(context.Context, uuid.UUID, uuid.UUID) (MessageRead, error)) {
-	p.readReceipt = loader
+// SetReadBatchLoader supplies the authoritative read facts for a targeted
+// read event, newest message first. The outbox stores the reader ID in
+// RecipientID for this event; the projector derives the sender target from the
+// message itself.
+func (p *RealtimeProjector) SetReadBatchLoader(loader func(context.Context, uuid.UUID, uuid.UUID) ([]MessageRead, error)) {
+	p.readBatch = loader
 }
 
 // SetNotificationProjection configures durable history projection and the
@@ -186,22 +187,32 @@ func (p *RealtimeProjector) projectDeletedMessage(ctx context.Context, event Out
 }
 
 func (p *RealtimeProjector) projectRead(ctx context.Context, event OutboxEvent, msg Message) error {
-	if event.RecipientID == nil || p.readReceipt == nil {
+	if event.RecipientID == nil || p.readBatch == nil {
 		return errors.New("project chat read event: receipt is not configured")
 	}
-	receipt, err := p.readReceipt(ctx, msg.ID, *event.RecipientID)
+	reads, err := p.readBatch(ctx, msg.ID, *event.RecipientID)
 	if err != nil {
-		return fmt.Errorf("load chat read receipt: %w", err)
+		return fmt.Errorf("load chat read receipts: %w", err)
 	}
+	if len(reads) == 0 {
+		return nil
+	}
+	messageIDs := make([]string, len(reads))
+	for i, read := range reads {
+		messageIDs[i] = read.MessageID.String()
+	}
+	readAt := reads[0].ReadAt.UTC().Format(time.RFC3339Nano)
 	eventID := event.EventID.String()
 	envelope := map[string]any{
 		"type":        realtime.EventChatMessageRead,
 		"event_id":    eventID,
-		"occurred_at": receipt.ReadAt.UTC().Format(time.RFC3339Nano),
+		"occurred_at": readAt,
 		"payload": map[string]any{
-			"message_id": msg.ID.String(),
-			"reader_id":  receipt.UserID,
-			"read_at":    receipt.ReadAt.UTC().Format(time.RFC3339Nano),
+			// Apps from before message_ids read only this one.
+			"message_id":  messageIDs[0],
+			"message_ids": messageIDs,
+			"reader_id":   reads[0].UserID,
+			"read_at":     readAt,
 		},
 	}
 	delivery := realtime.AuthorizedDelivery{EventID: eventID, Payload: envelope, Authorize: p.authorizeReadDelivery(msg)}

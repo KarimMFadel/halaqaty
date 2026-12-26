@@ -180,6 +180,7 @@ const (
 	FieldDMPeerID        = "dm_peer_id"
 	FieldDurationSeconds = "duration_seconds"
 	FieldMessageID       = "message_id"
+	FieldMessageIDs      = "message_ids"
 
 	// Schedule request fields (F-006 US1), named as in the canonical schedule
 	// contracts.

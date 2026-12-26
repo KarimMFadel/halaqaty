@@ -299,38 +299,35 @@ class ChatApiClient implements ChatModerationApi, ChatSafetyApi {
     }
   }
 
-  /// Records a durable read fact for an active-circle message.
-  Future<void> markMessageRead({
+  /// Records durable read facts for messages of an active circle, at most
+  /// [ChatLimits.maxReadBatch] in one request.
+  Future<void> markMessagesRead({
     required String token,
     required String sessionId,
     required String circleId,
-    required String messageId,
+    required List<String> messageIds,
     required String idempotencyKey,
-  }) async {
-    try {
-      await _dio.post<void>(
-        ChatApiPaths.markCircleMessageRead(circleId, messageId),
-        options: Options(headers: {
-          ...sessionRequestHeaders(token, sessionId),
-          ChatHeaders.idempotencyKey: idempotencyKey,
-        }),
-      );
-    } on DioException catch (error) {
-      throw mapChatApiException(error);
-    }
-  }
+  }) =>
+      _markRead(ChatApiPaths.markCircleMessagesRead(circleId), token, sessionId,
+          messageIds, idempotencyKey);
 
-  /// Records a durable read fact for an eligible direct message.
-  Future<void> markDirectMessageRead({
+  /// Does the same for direct messages from [userId].
+  Future<void> markDirectMessagesRead({
     required String token,
     required String sessionId,
     required String userId,
-    required String messageId,
+    required List<String> messageIds,
     required String idempotencyKey,
-  }) async {
+  }) =>
+      _markRead(ChatApiPaths.markDirectMessagesRead(userId), token, sessionId,
+          messageIds, idempotencyKey);
+
+  Future<void> _markRead(String path, String token, String sessionId,
+      List<String> messageIds, String idempotencyKey) async {
     try {
       await _dio.post<void>(
-        ChatApiPaths.markDirectMessageRead(userId, messageId),
+        path,
+        data: {ChatJsonKeys.messageIds: messageIds},
         options: Options(headers: {
           ...sessionRequestHeaders(token, sessionId),
           ChatHeaders.idempotencyKey: idempotencyKey,

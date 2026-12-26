@@ -248,7 +248,7 @@ void main() {
       ProviderScope(
         overrides: [
           authControllerProvider.overrideWith((_) => StubAuthNotifier()),
-          circleDetailProvider('circle-1').overrideWith((_) {
+          circleDetailProvider('circle-1').overrideWith((_) async {
             attempts++;
             if (attempts == 1) {
               throw DioException(

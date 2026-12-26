@@ -7,6 +7,7 @@ import 'package:halaqaty_mobile/features/circles/application/circle_detail_contr
 import 'package:halaqaty_mobile/features/circles/application/circle_management_controller.dart';
 import 'package:halaqaty_mobile/features/circles/data/circle_api_client.dart';
 import 'package:halaqaty_mobile/features/circles/presentation/circle_ui_labels.dart';
+import 'package:halaqaty_mobile/features/circles/presentation/reload_circle_on_open.dart';
 
 class CircleManagementScreen extends ConsumerWidget {
   const CircleManagementScreen({
@@ -182,87 +183,95 @@ class CircleManagementScreen extends ConsumerWidget {
     final rtl = Directionality.of(context) == TextDirection.rtl;
     final circle = ref.watch(circleDetailProvider(circleId));
     final members = ref.watch(circleMembersProvider(circleId));
-    return Scaffold(
-      appBar: AppBar(
-          title: Text(
-              rtl ? CircleDetailLabels.manageAr : CircleDetailLabels.manageEn)),
-      body: circle.when(
-        loading: () => const HalaqatyLoading(
-            words: (ar: 'جارٍ تحميل الحلقة...', en: 'Loading the circle...')),
-        error: (_, __) => Center(child: Text(circleLoadErrorLabel(rtl))),
-        data: (circle) => members.when(
+    return ReloadCircleOnOpen(
+      circleId: circleId,
+      child: Scaffold(
+        appBar: AppBar(
+            title: Text(rtl
+                ? CircleDetailLabels.manageAr
+                : CircleDetailLabels.manageEn)),
+        body: circle.when(
+          skipError: !isCircleAccessLost(circle.error),
           loading: () => const HalaqatyLoading(
               words: (ar: 'جارٍ تحميل الحلقة...', en: 'Loading the circle...')),
-          error: (_, __) =>
-              Center(child: Text(circleMembersLoadErrorLabel(rtl))),
-          data: (members) {
-            final current = members
-                .where((member) => member.userId == currentUserId)
-                .firstOrNull;
-            final canManage = !circle.isArchived &&
-                current != null &&
-                _canManage(current.role);
-            if (!canManage) {
-              return Center(
-                  key: const Key('circleManagementDenied'),
-                  child: Text(rtl
-                      ? 'لا تملك صلاحية إدارة الحلقة'
-                      : 'You are not allowed to manage this circle'));
-            }
-            return ListView(
-              padding: const EdgeInsets.all(16),
-              children: [
-                if (current.role == CircleRole.teacher) ...[
-                  SelectableText(circle.inviteLink,
-                      key: const Key('circleInviteLink')),
-                  Row(children: [
-                    IconButton(
-                        key: const Key('shareCircleInvite'),
-                        tooltip:
-                            rtl ? 'مشاركة رابط الدعوة' : 'Share invite link',
-                        onPressed: () =>
-                            _shareInvite(context, circle.inviteLink),
-                        icon: const Icon(Icons.share)),
-                    IconButton(
-                        key: const Key('refreshCircleInvite'),
-                        tooltip:
-                            rtl ? 'تحديث رابط الدعوة' : 'Refresh invite link',
-                        onPressed: () => _confirmRefresh(context, ref),
-                        icon: const Icon(Icons.refresh)),
-                  ]),
-                ],
-                for (final member in members)
-                  ListTile(
-                    title:
-                        Text(localizedPersonName(member.displayName, rtl: rtl)),
-                    subtitle: Text(_roleLabel(member.role, rtl)),
-                    trailing: member.userId == currentUserId
-                        ? null
-                        : Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              IconButton(
-                                key: Key('manageRole-${member.userId}'),
-                                tooltip: rtl ? 'إدارة الدور' : 'Change role',
-                                onPressed: () =>
-                                    _confirmRole(context, ref, member),
-                                icon: const Icon(Icons.manage_accounts),
-                              ),
-                              if (current.role == CircleRole.teacher)
+          error: (_, __) => Center(child: Text(circleLoadErrorLabel(rtl))),
+          data: (circle) => members.when(
+            skipError: !isCircleAccessLost(members.error),
+            loading: () => const HalaqatyLoading(words: (
+              ar: 'جارٍ تحميل الحلقة...',
+              en: 'Loading the circle...'
+            )),
+            error: (_, __) =>
+                Center(child: Text(circleMembersLoadErrorLabel(rtl))),
+            data: (members) {
+              final current = members
+                  .where((member) => member.userId == currentUserId)
+                  .firstOrNull;
+              final canManage = !circle.isArchived &&
+                  current != null &&
+                  _canManage(current.role);
+              if (!canManage) {
+                return Center(
+                    key: const Key('circleManagementDenied'),
+                    child: Text(rtl
+                        ? 'لا تملك صلاحية إدارة الحلقة'
+                        : 'You are not allowed to manage this circle'));
+              }
+              return ListView(
+                padding: const EdgeInsets.all(16),
+                children: [
+                  if (current.role == CircleRole.teacher) ...[
+                    SelectableText(circle.inviteLink,
+                        key: const Key('circleInviteLink')),
+                    Row(children: [
+                      IconButton(
+                          key: const Key('shareCircleInvite'),
+                          tooltip:
+                              rtl ? 'مشاركة رابط الدعوة' : 'Share invite link',
+                          onPressed: () =>
+                              _shareInvite(context, circle.inviteLink),
+                          icon: const Icon(Icons.share)),
+                      IconButton(
+                          key: const Key('refreshCircleInvite'),
+                          tooltip:
+                              rtl ? 'تحديث رابط الدعوة' : 'Refresh invite link',
+                          onPressed: () => _confirmRefresh(context, ref),
+                          icon: const Icon(Icons.refresh)),
+                    ]),
+                  ],
+                  for (final member in members)
+                    ListTile(
+                      title: Text(
+                          localizedPersonName(member.displayName, rtl: rtl)),
+                      subtitle: Text(_roleLabel(member.role, rtl)),
+                      trailing: member.userId == currentUserId
+                          ? null
+                          : Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
                                 IconButton(
-                                  key: Key('removeMember-${member.userId}'),
-                                  tooltip:
-                                      rtl ? 'إزالة العضو' : 'Remove member',
+                                  key: Key('manageRole-${member.userId}'),
+                                  tooltip: rtl ? 'إدارة الدور' : 'Change role',
                                   onPressed: () =>
-                                      _confirmRemoval(context, ref, member),
-                                  icon: const Icon(Icons.person_remove),
+                                      _confirmRole(context, ref, member),
+                                  icon: const Icon(Icons.manage_accounts),
                                 ),
-                            ],
-                          ),
-                  ),
-              ],
-            );
-          },
+                                if (current.role == CircleRole.teacher)
+                                  IconButton(
+                                    key: Key('removeMember-${member.userId}'),
+                                    tooltip:
+                                        rtl ? 'إزالة العضو' : 'Remove member',
+                                    onPressed: () =>
+                                        _confirmRemoval(context, ref, member),
+                                    icon: const Icon(Icons.person_remove),
+                                  ),
+                              ],
+                            ),
+                    ),
+                ],
+              );
+            },
+          ),
         ),
       ),
     );

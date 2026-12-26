@@ -44,29 +44,69 @@ Future<T> _loadCircleResource<T>(
   }
 }
 
+/// Whether the server refused the circle itself: this person may no longer see
+/// it, or it is gone. What was loaded before must then leave the screen.
+bool isCircleAccessLost(Object? error) =>
+    error is DioException &&
+    (error.response?.statusCode == 403 || error.response?.statusCode == 404);
+
+/// The last refusal of each resource below, until it loads again.
+final _refusalsProvider = Provider<Map<String, DioException>>((ref) {
+  ref.watch(circleCredentialsProvider);
+  return {};
+});
+
+/// Loads what the circle pages keep after they close, so it shows at once when
+/// one opens again. A new account drops it (auto-dispose): nobody may see the
+/// circle of the person before them, not even when their own load fails.
+///
+/// After a refusal, a load that fails for another reason, such as no
+/// connection, still reports the refusal, so the old data does not come back.
+Future<T> _loadKeptCircleResource<T>(
+  Ref ref,
+  String key,
+  Future<T> Function(CircleApiClient, CircleCredentials) request,
+) async {
+  ref.keepAlive();
+  final refusals = ref.watch(_refusalsProvider);
+  try {
+    final value = await _loadCircleResource(ref, request);
+    refusals.remove(key);
+    return value;
+  } catch (error) {
+    if (error is DioException && isCircleAccessLost(error)) {
+      refusals[key] = error;
+    }
+    if (refusals[key] case final refusal?) throw refusal;
+    rethrow;
+  }
+}
+
 final circleDetailProvider =
-    FutureProvider.family<CircleResponse, String>((ref, circleId) async {
-  return _loadCircleResource(
+    FutureProvider.autoDispose.family<CircleResponse, String>(
+  (ref, circleId) => _loadKeptCircleResource(
     ref,
+    'details/$circleId',
     (apiClient, credentials) => apiClient.getCircle(
       firebaseIdToken: credentials.token,
       sessionId: credentials.sessionId,
       circleId: circleId,
     ),
-  );
-});
+  ),
+);
 
 final circleMembersProvider =
-    FutureProvider.family<List<CircleMember>, String>((ref, circleId) async {
-  return _loadCircleResource(
+    FutureProvider.autoDispose.family<List<CircleMember>, String>(
+  (ref, circleId) => _loadKeptCircleResource(
     ref,
+    'members/$circleId',
     (apiClient, credentials) => apiClient.listCircleMembers(
       firebaseIdToken: credentials.token,
       sessionId: credentials.sessionId,
       circleId: circleId,
     ),
-  );
-});
+  ),
+);
 
 final circleInvitationsProvider =
     FutureProvider.family<List<CircleInvitation>, String>(

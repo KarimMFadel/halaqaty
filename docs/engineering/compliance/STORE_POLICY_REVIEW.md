@@ -353,13 +353,13 @@ Read on 2026-12-23 for SP-013 (G-UD and G-DS were read again the same day):
 
 ## SP-014: Staff share a report picture about a student
 
-**Question.** F-011 lets a teacher or supervisor hand a picture with a student's name, attendance, recitations, grades and next assignment to another application, such as WhatsApp. Does this change the store answers?
+**Question.** F-011 lets a teacher or supervisor hand a picture with a student's name, the circle's name, the session's day, attendance, recitations, grades, next assignment, and any words the staff member adds about the student to another application, such as WhatsApp. Does this change the store answers?
 
 **Rules found (G-DS and A-PRIV, read 2026-12-26).**
 - Google: "sharing" is transferring user data collected from the app to a third party. A transfer "based on a specific user-initiated action", where the user reasonably expects it, need not be declared as sharing. Data processed only on the device is not "collected".
 - Apple: "collect" means sending data off the device so that the developer or its partners can access it. Data processed only on the device is not collected. The page does not mention the share sheet.
 
-**Halaqaty today. Meets both.** Staff choose the student, see the picture, and press Share each time. The picture is drawn on the phone and never sent to our server. The app asks for no new permission and stores no parent contact. The temporary file is in the app's private cache, readable only by the application the person picks, and is deleted afterwards. The privacy policy (section 5) and a fixed line on the circle page tell the student.
+**Halaqaty today. Meets both.** Staff choose the student, see the picture, and press Share each time. The picture is drawn on the phone and never sent to our server. The app asks for no new permission and stores no parent contact. The temporary file is in the app's private cache, readable only by the application the person picks. It is deleted ten minutes later if the app is running, otherwise the next time the app is opened after that, and at sign-out. The privacy policy (section 5) and a fixed line on the circle page tell the student.
 
 **Release form.** Data safety: no new "collected" entry, and nothing under "shared" for this feature. Apple privacy labels: no change.
 

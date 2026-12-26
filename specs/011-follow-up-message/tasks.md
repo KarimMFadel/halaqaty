@@ -47,8 +47,8 @@ description: "Task list for the session summary and follow-up report"
 
 - [X] T012 [P] [US2] Tests of the picture in `mobile/test/widget/progress/session_report_card_test.dart`: every row of `contracts/report-content.md` in both languages; empty sections absent; the assignment's `range` when there is a `rest`; no stored note and no reason; the same size and pixels under dark mode, bold, and 200% text; long names, thirty turns, a long note, and ranges across Surahs not cut
 - [X] T013 [P] [US2] Tests of the screen in `mobile/test/widget/progress/session_report_screen_test.dart`: Share hands over exactly the picture on screen; a failed share says so; the language changes the report only; the notice; nothing about age; the picture read by a screen reader and opened large; both languages, dark, 320 dp, 200% text
-- [X] T014 [P] [US2] Tests in `session_summary_test.dart`: a report only for current students, none when assignments did not load, and marks that last only while the summary is open
-- [X] T015 [P] [US2] Tests of the temporary file: `mobile/test/features/progress/report_sharer_test.dart` for when it is cleared (after a share, at start, at sign-out), and `mobile/android/app/src/test/kotlin/com/halaqaty/mobile/SharedReportsTest.kt` for the folder, the file's name, and the age
+- [X] T014 [P] [US2] Tests in `session_summary_test.dart`: a report only for current students, none when assignments did not load, none while attendance is being saved or loaded or after that failed, and marks that last only while the summary is open
+- [X] T015 [P] [US2] Tests of the temporary file: `mobile/test/features/progress/report_sharer_test.dart` for when it is cleared (after a share, at start, on coming back, at sign-out), and `mobile/android/app/src/test/kotlin/com/halaqaty/mobile/SharedReportsTest.kt` for the folder, the file's name, and the age
 
 ### Implementation
 

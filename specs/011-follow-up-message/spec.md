@@ -141,6 +141,8 @@ sessions with their parent.
 - **A grade or attendance corrected after sharing:** the application cannot change what was shared. The report opened again has the new values.
 - **An older session:** the report has that session's facts and today's open assignment, because no history of assignments is kept (ADR-044).
 - **Part of the assignment was recited:** the report shows the part as the student sees it in My progress, not the suggested rest.
+- **Attendance is being corrected, or something is loading again:** the report button waits, so that a report never shows the old value.
+- **The newest attendance did not load, or a correction was refused or not confirmed:** the summary says so and offers to load again. No report opens until it has loaded.
 - **The assignment could not be loaded:** no report opens until it loads, so that a missing part never looks like "no assignment". The summary still shows.
 - **A student who left, was removed, became staff, or whose account is closed or waiting for deletion:** their row stays in the summary as the records allow, with no report.
 - **An erased person without a kept name:** shown last, as today, under "Deleted accounts", and not counted: the application cannot say whether they recited.
@@ -184,7 +186,7 @@ sessions with their parent.
 
 **Privacy**
 
-- **FR-016**: The picture, the note, and the fact that something was shared MUST NOT reach the server or a log. Handing a picture to another application needs a temporary file, so one is written only when staff press Share, in the application's own private folder. The application MUST delete it ten minutes later, and all of them at sign-out. If the application was closed before that, it MUST delete them after the next start: older ones at once, and the rest ten minutes later. The ten minutes let the receiving application finish reading. The mark on the summary lasts only while it is open. (K4)
+- **FR-016**: The picture, the note, and the fact that something was shared MUST NOT reach the server or a log. Handing a picture to another application needs a temporary file, so one is written only when staff press Share, in the application's own private folder. The application MUST delete it ten minutes later if it is running then, and all of them at sign-out. The phone may stop or close the application while another one is in front, so whenever it is started or comes back it MUST delete those older than ten minutes at once, and the younger ones when their ten minutes pass. If the application is never opened again, the file stays in its private folder, which other applications cannot open, until the phone clears it or the application is removed. The ten minutes let the receiving application finish reading. The mark on the summary lasts only while it is open. (K4)
 - **FR-017**: The report MUST NOT hold: another student's name or result, the reason of an excuse or a correction, the teacher's stored note, an address or link, or an identifier. The file's name MUST NOT hold the student's name or an identifier.
 - **FR-018**: The report screen MUST say that the application does not send the report and deletes its temporary copy, and that it is for the student's parent only. It MUST NOT mention age or permission. (K1)
 - **FR-019**: The circle page of an active circle MUST tell its students, always and without a tap, that staff may share a summary of their sessions with their parent. It MUST ship in the same version as the report.
@@ -207,7 +209,7 @@ sessions with their parent.
 - **SC-002**: For five students, staff open the share list for all five in at most three minutes, without typing.
 - **SC-003**: In every case of the content table, the picture matches the summary, with no missing or extra fact.
 - **SC-004**: The picture is received whole and readable in WhatsApp on Android, in both languages.
-- **SC-005**: Ten minutes after sharing, and after signing out, no picture or note can be found on the phone, and never on the server.
+- **SC-005**: With the application open, no picture older than ten minutes can be found in its folder, and none at all after signing out. No picture or note is ever on the server.
 - **SC-006**: Every request from someone outside FR-005 is refused.
 - **SC-007**: In the closed trial, the teacher is asked what they really send to parents, and what the report lacks.
 

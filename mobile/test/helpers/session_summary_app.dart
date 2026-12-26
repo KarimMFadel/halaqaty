@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -47,6 +49,9 @@ class SessionSummaryApp {
 
   /// Statuses to fail with, by the last word of the path.
   final failures = <String, int>{};
+
+  /// Answers that wait until completed, by the last word of the path.
+  final holds = <String, Completer<void>>{};
   final requests = <RequestOptions>[];
 
   /// What reached the phone's share list.
@@ -56,9 +61,10 @@ class SessionSummaryApp {
   static const circlePath = '/circles/fajr/sessions/session-1/recitations';
 
   Dio get _dio => Dio()
-    ..interceptors.add(InterceptorsWrapper(onRequest: (options, handler) {
+    ..interceptors.add(InterceptorsWrapper(onRequest: (options, handler) async {
       requests.add(options);
       final subject = options.path.split('/').last;
+      await holds[subject]?.future;
       if (failures[subject] case final status?) {
         handler.reject(DioException.badResponse(
           statusCode: status,

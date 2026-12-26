@@ -64,7 +64,7 @@ class SessionStudentCard extends StatelessWidget {
     required this.isReportShared,
     this.correction,
     this.correctButton,
-    this.onReport,
+    this.report,
   });
 
   final SessionStudent student;
@@ -77,8 +77,9 @@ class SessionStudentCard extends StatelessWidget {
   final String? correction;
   final Widget? correctButton;
 
-  /// Null for a person whose report cannot be shared.
-  final VoidCallback? onReport;
+  /// Null for a person whose report cannot be shared. Its `open` is null while
+  /// the newest records are on their way.
+  final ({VoidCallback? open})? report;
 
   @override
   Widget build(BuildContext context) {
@@ -115,7 +116,7 @@ class SessionStudentCard extends StatelessWidget {
                   const Divider(height: 17),
                   _Turn(turn: turn, labels: labels),
                 ],
-                if (onReport != null || correctButton != null)
+                if (report != null || correctButton != null)
                   Padding(
                     padding: const EdgeInsets.only(top: 8),
                     child: Row(
@@ -135,8 +136,8 @@ class SessionStudentCard extends StatelessWidget {
   }
 
   Widget _report(BuildContext context, String name) {
-    final onReport = this.onReport;
-    if (onReport == null) return const SizedBox.shrink();
+    final report = this.report;
+    if (report == null) return const SizedBox.shrink();
     return Wrap(
       spacing: 8,
       runSpacing: 4,
@@ -144,7 +145,7 @@ class SessionStudentCard extends StatelessWidget {
       children: [
         OutlinedButton.icon(
           key: Key('sessionReport-${student.id}'),
-          onPressed: onReport,
+          onPressed: report.open,
           icon: const Icon(Icons.description_outlined),
           label: Text(
             labels.text('تقرير', 'Report'),

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -162,21 +164,95 @@ void main() {
       (tester) async {
     final app = SessionSummaryApp();
     await app.pump(tester, size: _tall);
-    await tester.tap(find.byKey(const Key('attendanceCorrect-yusuf')));
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byKey(const Key('attendanceReason')), 'حضر');
-    await tester.pump();
-    app.attendance = [
-      for (final record in app.attendance)
-        record['user_id'] == 'yusuf'
-            ? attendanceJson('yusuf', 'يوسف كمال', 'present', reason: 'حضر')
-            : record,
-    ];
-    await tester.tap(find.byKey(const Key('attendanceSaveCorrection')));
-    await tester.pumpAndSettle();
+    await _correctYusuf(tester, app);
     expect(_words(tester, find.byKey(const Key('attendance-yusuf'))),
         containsAll(['حاضر', 'تم التصحيح: حضر']));
   });
+
+  testWidgets('a report waits for a correction to be saved and loaded',
+      (tester) async {
+    final app = SessionSummaryApp();
+    await app.pump(tester, size: _tall);
+    final save = app.holds['yusuf'] = Completer();
+    final reload = app.holds['attendance'] = Completer();
+    await _correctYusuf(tester, app);
+    expect(_canReport(tester), isFalse);
+
+    save.complete();
+    await tester.pumpAndSettle();
+    expect(_canReport(tester), isFalse);
+
+    reload.complete();
+    await tester.pumpAndSettle();
+    expect(_canReport(tester), isTrue);
+    await tester.tap(find.byKey(const Key('sessionReport-yusuf')));
+    await tester.pumpAndSettle();
+    expect(find.text('حاضر'), findsOneWidget);
+    expect(find.text('غائب'), findsNothing);
+  });
+
+  testWidgets('a refresh during a save does not bring reports back early',
+      (tester) async {
+    final app = SessionSummaryApp();
+    await app.pump(tester, size: _tall);
+    final save = app.holds['yusuf'] = Completer();
+    await _correctYusuf(tester, app);
+    await _pullToRefresh(tester);
+    expect(_canReport(tester), isFalse);
+
+    save.complete();
+    await tester.pumpAndSettle();
+    expect(_canReport(tester), isTrue);
+  });
+
+  testWidgets('no report after a saved correction that did not load',
+      (tester) async {
+    final app = SessionSummaryApp();
+    await app.pump(tester, size: _tall);
+    app.failures['attendance'] = 500;
+    await _correctYusuf(tester, app);
+    await _expectReportsAfterRetry(
+        tester, app, 'قد لا يكون هذا أحدث حضور، فلا يمكن إعداد التقارير');
+    expect(_words(tester, find.byKey(const Key('attendance-yusuf'))),
+        contains('حاضر'));
+  });
+
+  testWidgets('no report after a refresh that failed', (tester) async {
+    final app = SessionSummaryApp();
+    await app.pump(tester, size: _tall);
+    app.failures['attendance'] = 500;
+    await _pullToRefresh(tester);
+    await _expectReportsAfterRetry(
+        tester, app, 'قد لا يكون هذا أحدث حضور، فلا يمكن إعداد التقارير');
+  });
+
+  testWidgets('a refused correction says so, and can be tried again',
+      (tester) async {
+    final app = SessionSummaryApp();
+    await app.pump(tester, size: _tall);
+    app.failures['yusuf'] = 409;
+    await _correctYusuf(tester, app);
+    expect(find.byKey(const Key('attendanceCorrect-yusuf')), findsOneWidget);
+    await _expectReportsAfterRetry(
+        tester, app, 'لم يُؤكَّد حفظ التصحيح. أعد التحميل لترى الحضور المسجل.');
+
+    await _correctYusuf(tester, app);
+    expect(_canReport(tester), isTrue);
+  });
+
+  for (final subject in ['recitations', 'assignments']) {
+    testWidgets('a report waits while $subject load again', (tester) async {
+      final app = SessionSummaryApp();
+      await app.pump(tester, size: _tall);
+      final reload = app.holds[subject] = Completer();
+      await _pullToRefresh(tester, settles: false);
+      expect(_canReport(tester), isFalse);
+
+      reload.complete();
+      await tester.pumpAndSettle();
+      expect(_canReport(tester), isTrue);
+    });
+  }
 
   testWidgets('a mark lasts only while the summary is open', (tester) async {
     final app = SessionSummaryApp();
@@ -227,6 +303,54 @@ void main() {
 
 /// Holds the whole summary, so that a lazy list builds every row.
 const _tall = Size(390, 2400);
+
+/// Corrects Yusuf's attendance from absent to present.
+Future<void> _correctYusuf(WidgetTester tester, SessionSummaryApp app) async {
+  await tester.tap(find.byKey(const Key('attendanceCorrect-yusuf')));
+  await tester.pumpAndSettle();
+  await tester.enterText(find.byKey(const Key('attendanceReason')), 'حضر');
+  await tester.pump();
+  app.attendance = [
+    for (final record in app.attendance)
+      record['user_id'] == 'yusuf'
+          ? attendanceJson('yusuf', 'يوسف كمال', 'present', reason: 'حضر')
+          : record,
+  ];
+  await tester.tap(find.byKey(const Key('attendanceSaveCorrection')));
+  await tester.pumpAndSettle();
+}
+
+Future<void> _pullToRefresh(WidgetTester tester, {bool settles = true}) async {
+  await tester.fling(find.byType(ListView), const Offset(0, 900), 2000);
+  // The refresh circle turns for as long as an answer is awaited.
+  if (settles) {
+    await tester.pumpAndSettle();
+    return;
+  }
+  for (var frame = 0; frame < 10; frame++) {
+    await tester.pump(const Duration(milliseconds: 200));
+  }
+}
+
+/// Whether Yusuf's report can be opened.
+bool _canReport(WidgetTester tester) {
+  final button = find.byKey(const Key('sessionReport-yusuf'));
+  return button.evaluate().isNotEmpty &&
+      tester.widget<ButtonStyleButton>(button).enabled;
+}
+
+/// No report opens until the failure that [message] names is retried.
+Future<void> _expectReportsAfterRetry(
+    WidgetTester tester, SessionSummaryApp app, String message) async {
+  expect(_canReport(tester), isFalse);
+  expect(find.text(message), findsOneWidget);
+
+  app.failures.clear();
+  await tester.tap(find.byKey(const Key('progressRefresh')));
+  await tester.pumpAndSettle();
+  expect(find.text(message), findsNothing);
+  expect(_canReport(tester), isTrue);
+}
 
 List<String> _words(WidgetTester tester, Finder card) => [
       for (final text in tester.widgetList<Text>(

@@ -39,7 +39,7 @@ Checked on 2026-12-26 with Flutter 3.47.4 and the resolved packages (`win32` 5.1
 **Decision:** one channel, `halaqaty/report_share`, beside the seven the application already has. FR-016 decides it: the application must be able to say when the picture is gone.
 
 - `share` writes the PNG to `cache/shared_reports/<random>/halaqaty-report.png` and opens the share list. The other application gets a one-time right to read that file, with no storage permission. On iPhone the folder is the temporary directory, which is not backed up either.
-- `clear` deletes what is older than a given age. The application calls it ten minutes after each share, at start, ten minutes after start, and with no age at sign-out.
+- `clear` deletes what is older than a given age. The application calls it ten minutes after each share, at start, ten minutes after start, each time it comes back to the front, and with no age at sign-out. The timer alone is not enough: the phone may stop it while another application is in front.
 - Android can close the application while WhatsApp is in front, above all on phones with little memory. Deleting everything at the next start could then break a picture still being sent, so the start keeps files younger than ten minutes and deletes them ten minutes later.
 
 **Copy is dropped.** Flutter's clipboard holds text only, and the share list already offers to save or copy a picture. If the list cannot open, the screen says so and Share can be pressed again.

@@ -2,15 +2,18 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 
 /// Hands a report's picture to the phone's own share list, and deletes the
 /// file that this needs (F-011 FR-016). The picture is never logged.
 class ReportSharer {
-  /// Deletes what an earlier run of the app left behind.
+  /// Deletes what an earlier run of the app left behind. The phone may stop
+  /// timers while another app is in front, so coming back deletes too.
   ReportSharer() {
-    unawaited(_clear(olderThan: _keep));
+    _lifecycle = AppLifecycleListener(onResume: _clearOld);
+    _clearOld();
     _clearLater();
   }
 
@@ -19,6 +22,7 @@ class ReportSharer {
   /// How long the receiving app may take to read the picture.
   static const _keep = Duration(minutes: 10);
 
+  late final AppLifecycleListener _lifecycle;
   final _timers = <Timer>{};
 
   /// Opens the share list. False means that it did not open; nothing tells
@@ -41,16 +45,19 @@ class ReportSharer {
   Future<void> clearAll() => _clear(olderThan: Duration.zero);
 
   void dispose() {
+    _lifecycle.dispose();
     for (final timer in _timers) {
       timer.cancel();
     }
   }
 
+  void _clearOld() => unawaited(_clear(olderThan: _keep));
+
   void _clearLater() {
     late final Timer timer;
     timer = Timer(_keep, () {
       _timers.remove(timer);
-      unawaited(_clear(olderThan: _keep));
+      _clearOld();
     });
     _timers.add(timer);
   }

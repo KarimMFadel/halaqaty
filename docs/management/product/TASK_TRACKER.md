@@ -28,7 +28,7 @@ Rules:
 
 **Closed by Karim on 2026-12-23 with untested parts written down:** F-001 T135, F-007 T015 and T065, and F-020 T046 and T047. F-020 T040 is done on Android.
 
-**Later, after the first Android release:** the iPhone checks ([decision register](MVP_DECISION_REGISTER.md), 2026-12-23). They are not tasks and block nothing.
+**Later, after the first Android release:** the iPhone checks ([decision register](MVP_DECISION_REGISTER.md), 2026-12-23). They are not tasks and block nothing. They include sharing an F-011 report, whose share list must not offer "Save Image".
 
 **Done on main, only the tick is missing:** none.
 

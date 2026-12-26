@@ -149,7 +149,8 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
                 ),
               ),
             ...children,
-            if (state.failure != null)
+            // The summary says it on top, with a way to try again.
+            if (state.failure != null && !isSummary)
               Padding(
                 padding: const EdgeInsets.all(8),
                 child: Text(_errorLabel(state.failure, labels.rtl),
@@ -193,37 +194,25 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
     ProgressLabels labels,
   ) {
     final loadedTurns = turns.pages.lastOrNull;
+    final failure = _summaryFailure(state, turns, assignments, labels);
+    final failureNote = failure == null
+        ? null
+        : ProgressRefreshFailed(
+            message: failure, labels: labels, onRetry: _load);
     if (loadedTurns == null) {
       // Without the turns nobody may be said not to have recited.
       return [
-        ProgressRefreshFailed(
-          key: const Key('summaryTurnsFailed'),
-          message: labels.text(
-              'تعذّر تحميل التسميع', 'Could not load the recitations'),
-          labels: labels,
-          onRetry: _load,
-        ),
+        if (failureNote != null) failureNote,
         ..._attendanceCards(context, state, labels.rtl),
       ];
     }
     final students = assignments.pages.lastOrNull;
     final shared = ref.watch(sharedReportsProvider(widget.sessionId));
+    // A report keeps what it was opened with, so it waits for every answer.
+    final isCurrent =
+        state.isCurrent && !turns.isLoading && !assignments.isLoading;
     return [
-      if (turns.failure != null)
-        ProgressRefreshFailed(
-          message: labels.text(
-              'قد لا يكون هذا أحدث ملخص', 'This may not be the latest summary'),
-          labels: labels,
-          onRetry: _load,
-        )
-      else if (students == null || assignments.failure != null)
-        ProgressRefreshFailed(
-          key: const Key('summaryAssignmentsFailed'),
-          message: labels.text('تعذّر تحميل الواجبات، فلا يمكن إعداد التقارير',
-              'Could not load the assignments, so no report can be made'),
-          labels: labels,
-          onRetry: _load,
-        ),
+      if (failureNote != null) failureNote,
       ...sessionSummaryGroups(
         summary: summarizeSession(state.records, loadedTurns),
         labels: labels,
@@ -247,12 +236,11 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
                     state,
                     labels.rtl),
             isReportShared: shared.contains(student.id),
-            // Only current students are in the list of assignments, and a part
-            // that failed to load must not look like no assignment.
-            onReport: switch (students?[student.id]) {
-              final parts?
-                  when turns.failure == null && assignments.failure == null =>
-                () => _openReport(student, parts),
+            // Only current students are in the list of assignments.
+            report: switch (students?[student.id]) {
+              final parts? when failure == null => (
+                  open: isCurrent ? () => _openReport(student, parts) : null
+                ),
               _ => null,
             },
           );
@@ -261,6 +249,35 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
             _attendanceCard(context, record, index, state, labels.rtl),
       ),
     ];
+  }
+
+  /// What did not load or save, in one sentence. No report is offered then:
+  /// it could tell a parent something that is no longer true.
+  static String? _summaryFailure(
+    AttendanceState state,
+    ProgressLoadState<List<SessionTurn>> turns,
+    ProgressLoadState<Map<String, OpenParts>> assignments,
+    ProgressLabels labels,
+  ) {
+    if (state.failure != null) {
+      return state.status == AttendanceViewStatus.error
+          ? labels.text('قد لا يكون هذا أحدث حضور، فلا يمكن إعداد التقارير',
+              'This may not be the latest attendance, so no report can be made')
+          : labels.text(
+              'لم يُؤكَّد حفظ التصحيح. أعد التحميل لترى الحضور المسجل.',
+              'The correction was not confirmed. Reload to see the recorded attendance.');
+    }
+    if (turns.failure != null) {
+      return turns.pages.isEmpty
+          ? labels.text('تعذّر تحميل التسميع', 'Could not load the recitations')
+          : labels.text(
+              'قد لا يكون هذا أحدث ملخص', 'This may not be the latest summary');
+    }
+    if (assignments.failure != null) {
+      return labels.text('تعذّر تحميل الواجبات، فلا يمكن إعداد التقارير',
+          'Could not load the assignments, so no report can be made');
+    }
+    return null;
   }
 
   void _openReport(SessionStudent student, OpenParts assignment) {

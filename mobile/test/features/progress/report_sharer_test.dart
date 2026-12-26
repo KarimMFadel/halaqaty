@@ -1,4 +1,5 @@
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
@@ -40,6 +41,28 @@ void main() {
     expect(calls, hasLength(1));
     await tester.pump(const Duration(seconds: 1));
     expect(calls.last, ('clear', _tenMinutes.inMilliseconds));
+    container.dispose();
+  });
+
+  testWidgets('coming back to the app deletes old pictures', (tester) async {
+    final calls = _record(tester);
+    final container = _start(tester);
+    await tester.pump();
+    calls.clear();
+
+    // The phone may stop the timer while another app is in front.
+    for (final state in [
+      AppLifecycleState.inactive,
+      AppLifecycleState.hidden,
+      AppLifecycleState.paused,
+      AppLifecycleState.hidden,
+      AppLifecycleState.inactive,
+    ]) {
+      tester.binding.handleAppLifecycleStateChanged(state);
+    }
+    expect(calls, isEmpty);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    expect(calls, [('clear', _tenMinutes.inMilliseconds)]);
     container.dispose();
   });
 

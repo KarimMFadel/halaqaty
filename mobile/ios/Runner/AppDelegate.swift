@@ -115,6 +115,9 @@ enum SharedReports {
     try png.write(to: file, options: .completeFileProtectionUntilFirstUserAuthentication)
 
     let list = UIActivityViewController(activityItems: [file], applicationActivities: nil)
+    // Saving to Photos needs a permission text that the app does not have; iOS
+    // closes an app that tries without one.
+    list.excludedActivityTypes = [.saveToCameraRoll]
     // An iPad shows the list as a bubble that needs a place to point at.
     list.popoverPresentationController?.sourceView = screen.view
     list.popoverPresentationController?.sourceRect = CGRect(

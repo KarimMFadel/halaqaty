@@ -25,11 +25,12 @@ One ended session: Layla recited twice, Omar once with "Repeat", Maryam attended
 
 **Not checked here**
 
-- WhatsApp on a real phone (T027), and an iPhone.
+- WhatsApp on a real phone (T027), and an iPhone. The iPhone check waits with the others and includes: the share list opens, has no "Save Image" (the app has no permission text for Photos, so it is left out), and the received picture is whole.
+- Deletion while another app is in front: the phone may stop the ten-minute timer, so the file can stay until the person comes back. The app deletes it on return since the review; a test covers that, not this walk-through. If the app is never opened again, the file stays in its private folder until the phone clears it or the app is removed.
 - Steps 1 and 6 on the screen (the session was made through the server's own requests; corrections are covered by tests), step 9 (removed student, archived circle), step 10 (no network), and the supervisor in step 7. Automated tests cover the access rules, the missing assignment list, the archived circle, and the failed reads.
 - 320 dp on a device; the widget tests cover it at 200% text.
 
-## Gates, same day
+## Gates, same day, before the independent review
 
 | Gate | Result |
 |---|---|

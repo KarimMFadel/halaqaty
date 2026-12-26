@@ -36,7 +36,7 @@ The year is added to the day only when it is not the current one. A session with
 
 ## Look
 
-Always light, 450 units wide, drawn at twice that size (900 pixels), in Cairo for both languages: the approved picture. A very tall one is drawn a little smaller so that its height stays within 4096 pixels, which older phones can draw. Present, Excused, and the ordinary grades are on green; Late, Absent, and "Repeat" are on gold. The PNG is always named `halaqaty-report.png`.
+Always light, 450 units wide, drawn at twice that size (900 pixels), in Cairo for both languages: the approved picture. A very tall one is drawn a little smaller so that its height stays within 4096 pixels, which older phones can draw. Present, Excused, and the ordinary grades are on green; Late, Absent, and "Repeat" are on gold. The picture itself has square corners and no see-through parts, because some applications show those black; the rounded frame is only on the screen. The PNG is always named `halaqaty-report.png`.
 
 ## On the screens
 

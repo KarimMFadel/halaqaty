@@ -22,6 +22,7 @@ import 'notification_history_flow_test.dart' as notification_history_flow;
 import 'profile_flow_test.dart' as profile_flow;
 import 'queue_flow_test.dart' as queue_flow;
 import 'quran_divisions_flow_test.dart' as quran_divisions_flow;
+import 'session_summary_flow_test.dart' as session_summary_flow;
 
 const fakeBackedJourneys = <String, void Function()>{
   'auth_journey_test.dart': auth_journey.main,
@@ -43,6 +44,7 @@ const fakeBackedJourneys = <String, void Function()>{
   'profile_flow_test.dart': profile_flow.main,
   'queue_flow_test.dart': queue_flow.main,
   'quran_divisions_flow_test.dart': quran_divisions_flow.main,
+  'session_summary_flow_test.dart': session_summary_flow.main,
 };
 
 void main() {

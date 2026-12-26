@@ -104,14 +104,14 @@ The first part (T001 to T021, T033, T034 and T036) merged in PR 103 (`12ff724e`)
 | Follow-up | Older than F-021: when starting a session fails because the server does not answer, Retry tries to join instead of starting, so it keeps failing. Leaving and starting again works | Open | none | Retry starts the session |
 | Follow-up | Older than F-021: for about two seconds after joining again, the room says that no round has started, and "Prepare a round" can be pressed | Open | none | The room says that it is loading until the round is known |
 
-## F-011 Session summary and follow-up message
+## F-011 Session summary and follow-up report
 
-Specification, plan, tasks and sample are a draft on branch `011-follow-up-message`; nothing is built.
+Built on branch `011-follow-up-message`; see [tasks.md](../../../specs/011-follow-up-message/tasks.md).
 
 | Task | Title | State | Owner | What closes it |
 |---|---|---|---|---|
-| T001 | Karim's answers to K2 to K4, and his approval of the texts and the sample | Blocked: Karim | Karim | Karim answers |
-| T002–T027 | Contract, summary, message, the student's line, and the finish | Blocked: T001, and PR 117 for the code | none | Built after both |
+| T027 | Share to WhatsApp from a real Android phone, in both languages | Open | none | The received picture is read on a phone |
+| T028 | Independent review, and Karim's review of who may read a session's recitations, or the review that replaces it | Open | none | The review is recorded in `evidence/` |
 
 ## Other open items (not Spec-Kit tasks)
 

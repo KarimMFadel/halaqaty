@@ -160,7 +160,7 @@ Cross-Cutting: Offline Behavior
 3. Tap **"Join"**.
 4. **System:** `POST /api/v1/circles/:id/join` → creates `circle_members` row (student role) → sends notification to teacher.
    - If the circle needs approval, the button says **"Ask to join"**. The request waits under My circles, where the student may withdraw it, until a current teacher or supervisor accepts or declines it from the circle's **Join requests** list. Staff get a push for each request and the student is told the result. After a decline the student may ask again 24 hours later (OQ-070). Withdrawing and asking again has no limit (OQ-076).
-5. Student lands on Circle view (member list, upcoming sessions).
+5. Student lands on Circle view (member list, upcoming sessions). A fixed line there says that the teacher or supervisor may share a summary of the student's sessions with their parent (F-011).
 6. Teacher receives a push notification that a new member joined. It names neither the student nor the circle.
 
 **Error cases:**
@@ -344,8 +344,8 @@ Cross-Cutting: Offline Behavior
    - Persists session status → `ended` first, then closes the session media room through the configured adapter (LiveKit in MVP; all participants disconnected)
    - A provider-close failure does not undo the committed end; background reconciliation retries it
    - All joined participants receive the metadata-only `session.ended` event with `end_reason`; general push delivery belongs to F-008.
-4. Everyone stays in the room, which shows that the session ended and why; **Leave** or Back returns to the page they came from. Teachers and supervisors also get **Review attendance** (F-020).
-5. There is no Session Summary screen yet; T-18 below describes the planned one.
+4. Everyone stays in the room, which shows that the session ended and why; **Leave** or Back returns to the page they came from. Teachers and supervisors also get **Session summary** (F-011), and students get **Review attendance** with their own record.
+5. **Session summary** opens T-18.
 
 **Leaving without ending:** The last present teacher or supervisor who leaves chooses "End for everyone" or "Leave only" and sees how many students are present. If they only leave, or lose connection, students continue.
 
@@ -356,15 +356,20 @@ Cross-Cutting: Offline Behavior
 ## T-18 — Post-Session: Progress Review
 
 **Actor:** Teacher or Supervisor  
-**Entry:** Session Summary screen (planned, not built; today the ended room offers **Review attendance**, T-17)
+**Entry:** An ended session, in its room or in the circle's list → **Session summary** (F-011)
 
-1. Screen shows:
-   - Students recited: count and list with grades when given
-   - Students skipped: list with reasons
-   - Duration: session start to end time
-   - Juz/Surah coverage across all students
-2. "View full progress" → navigates to Circle Progress: attendance and practice rates per student, last practice date, and a support flag for students who keep attending without reciting. It is a prompt to help, never a penalty.
-3. "Share follow-up" (F-011, approved 2026-12-23, not built yet) → a ready message about this session for one student, which the teacher or supervisor reads, edits, and shares from their own phone, with an optional note. The application sends nothing by itself.
+1. Screen shows, with no ranking and no order by grade:
+   - How many recited, of how many students
+   - Each student who recited: attendance, every range with its kind, and the grade when one was given
+   - Each student who did not recite, with attendance only. No reason is shown
+   - Attendance can be corrected here, with a reason
+2. **Report** next to a current student → a picture about this session for that student: attendance, recitation with grades, next assignment, and the teacher's word. Empty sections are left out.
+   - Staff see the picture first. They can add a ready phrase or their own words, and choose Arabic or English for this report
+   - **Share** opens the phone's share list. The application sends nothing by itself, keeps no copy on the server, and deletes its temporary file
+   - A mark shows that sharing was opened, until the summary is closed
+3. Attendance and practice rates per student are in the circle's progress page, not here.
+
+An archived circle, and a person who is no longer staff, get the attendance only.
 
 **Decision from MVP Register:** Attendance and recitation are separate facts. A completed recitation is always kept, whatever the attendance status; §7 of the register holds the counting rules.
 

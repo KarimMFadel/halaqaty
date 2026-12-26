@@ -133,7 +133,7 @@ App staff are the people responsible for the application. This is a mark on an a
 | Manage queue (reorder/skip) | ✅ | ❌ | ✅ |
 | Grade recitation | ✅ | ❌ | ✅ |
 | Set a student's next assignment (F-021) | ✅ | ❌ | ✅ |
-| Share a follow-up message (F-011, not built) | ✅ | ❌ | ✅ |
+| See the session summary and share a follow-up report (F-011) | ✅ | ❌ | ✅ |
 | Mute other participants | ✅ | ❌ | ✅ |
 | Open another person's microphone | ❌ | ❌ | ❌ |
 | Pin messages | ✅ | ❌ | ✅ |

@@ -10,7 +10,7 @@
   screens; open them inside the v3 samples.
 - [Live room focus study](LIVE_ROOM_FOCUS_STUDY.md) — background for F-020, option B chosen on 2026-12-21; its
   [sample](live-room-focus-sample.html) shows it.
-- [Follow-up message sample](follow-up-message-sample.html) — F-011, draft of 2026-12-25, waiting for Karim.
+- [Follow-up report sample](follow-up-message-sample.html) — F-011, look approved by Karim on 2026-12-26.
 - [Logo motion study](logo-motion-study.md) — the pen was chosen on 2026-12-24; build from the
   [final sample](logo-motion-final.html). The [seven options](logo-motion-samples.html) are the record.
 - [v2 screen samples](screen-samples-a-v2.html) — old design, kept for history

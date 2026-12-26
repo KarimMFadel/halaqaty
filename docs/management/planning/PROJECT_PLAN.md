@@ -172,7 +172,7 @@ If any milestone is deferred, the subsequent timeline compresses by 50% (e.g., M
 - [ ] Multi-language: English + Arabic complete
 - [ ] Visual Quran map — 114-surah color-coded grid, cross-circle (F-007 ✅ Approved — Phase 3)
 - [ ] Progress charts: weekly/monthly trend views, attendance vs practiced stats (F-007)
-- [ ] Session summary and follow-up message (F-011)
+- [ ] Session summary and follow-up report (F-011)
 
 ### Month 11: App Store Launch
 - [ ] Apple App Store submission and review

@@ -62,6 +62,7 @@ Read on 2026-12-23 for SP-013 (G-UD and G-DS were read again the same day):
 | SP-011 | Any member shares a link that joins at once | Closed | Join approval built (F-002 T099, ADR-039); each circle may require it |
 | SP-012 | Chat has no way to report or block a person | Built 2026-12-23; follow-ups decided 2026-12-23 | Report and block built (F-004 T102, ADR-042); 48-hour response with a 24-hour alert, report from the member list and live room, reports kept without the erased reporter, category Education; terms of use accepted at sign-up built (F-001 T161, ADR-043) (OQ-073 to OQ-078) |
 | SP-013 | Microphone and listening while the phone is locked (Android) | Open | The two service types fit; the disclosure before the first microphone use is built (F-001 T174); before release complete the Play Console declaration with two videos |
+| SP-014 | Staff share a report picture about a student | Built 2026-12-26 | Meets both stores: no new collection, no new permission, the person starts each share; the privacy text says it |
 
 ---
 
@@ -347,6 +348,26 @@ Read on 2026-12-23 for SP-013 (G-UD and G-DS were read again the same day):
 **Input needed.** Flutter engineer: items 3 and 4.
 
 **Status.** Open. Karim decided the behaviour itself on 2026-12-23 (FR-017a), also when notifications are off. Nothing else in this entry's recommendation is decided.
+
+---
+
+## SP-014: Staff share a report picture about a student
+
+**Question.** F-011 lets a teacher or supervisor hand a picture with a student's name, attendance, recitations, grades and next assignment to another application, such as WhatsApp. Does this change the store answers?
+
+**Rules found (G-DS and A-PRIV, read 2026-12-26).**
+- Google: "sharing" is transferring user data collected from the app to a third party. A transfer "based on a specific user-initiated action", where the user reasonably expects it, need not be declared as sharing. Data processed only on the device is not "collected".
+- Apple: "collect" means sending data off the device so that the developer or its partners can access it. Data processed only on the device is not collected. The page does not mention the share sheet.
+
+**Halaqaty today. Meets both.** Staff choose the student, see the picture, and press Share each time. The picture is drawn on the phone and never sent to our server. The app asks for no new permission and stores no parent contact. The temporary file is in the app's private cache, readable only by the application the person picks, and is deleted afterwards. The privacy policy (section 5) and a fixed line on the circle page tell the student.
+
+**Release form.** Data safety: no new "collected" entry, and nothing under "shared" for this feature. Apple privacy labels: no change.
+
+**Review risk (my reading).** The person who shares is staff, and the data is about a student who may be a minor. Neither page treats this case by itself; the notice, the privacy text and the "parent only" sentence are the mitigation.
+
+**Outside this file.** Whether privacy law asks for more is a legal question for Karim, with the legal review of the privacy policy (F-001 T155).
+
+**Status.** Built; no store question left open.
 
 ---
 

@@ -3617,6 +3617,32 @@ paths:
         "500": { $ref: "#/components/responses/InternalServerError" }
         "503": { $ref: "#/components/responses/ServiceUnavailable" }
 
+  "/circles/{circleId}/sessions/{sessionId}/recitations":
+    get:
+      operationId: listSessionRecitations
+      tags: [Progress]
+      summary: List the completed turns of one ended session
+      description: |
+        For the current teachers and supervisors of an active circle. Everyone else, also former
+        staff, and a missing or archived circle get the same `403`.
+
+        Turns are in the order they were completed. A session with no completed turn, one that has
+        not ended, a missing session, and a session of another circle all return an empty list.
+        People erased without a kept name are left out. `notes` are for staff.
+      parameters:
+        - { $ref: "#/components/parameters/CircleId" }
+        - { $ref: "#/components/parameters/SessionId" }
+      responses:
+        "200":
+          description: Success
+          content: { application/json: { schema: { $ref: "#/components/schemas/SessionRecitationList" } } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "500": { $ref: "#/components/responses/InternalServerError" }
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
+
   "/circles/{circleId}/assignments/{userId}":
     patch:
       operationId: updateStudentAssignment
@@ -5783,6 +5809,24 @@ components:
       required: [data]
       properties:
         data: { type: array, items: { $ref: "#/components/schemas/MyAssignment" } }
+
+    SessionRecitation:
+      type: object
+      additionalProperties: false
+      required: [student_id, student_name, recitation]
+      properties:
+        student_id: { type: string, format: uuid }
+        student_name:
+          type: string
+          description: "`Member` when the person gave no name."
+        recitation: { $ref: "#/components/schemas/Recitation" }
+
+    SessionRecitationList:
+      type: object
+      additionalProperties: false
+      required: [data]
+      properties:
+        data: { type: array, items: { $ref: "#/components/schemas/SessionRecitation" } }
 
     StudentAssignment:
       type: object

@@ -150,10 +150,29 @@ func (r *Resolver) ResolveCircle(ctx context.Context, callerID, circleID string)
 	if relation.staffRole == nil && relation.leftStaffAt == nil {
 		return CircleScope{}, ErrForbidden
 	}
-	scope := Scope{circleID: &circleID, attendanceCircleID: &circleID}
+	var accessUntil *time.Time
 	if relation.staffRole == nil {
-		scope.accessUntil = relation.leftStaffAt
+		accessUntil = relation.leftStaffAt
 	}
+	return r.circleScope(ctx, circleID, accessUntil)
+}
+
+// ResolveActiveCircle decides whether the caller may read a circle's lists as
+// its current staff. Unlike ResolveCircle it refuses former staff, and everyone
+// in an archived circle.
+func (r *Resolver) ResolveActiveCircle(ctx context.Context, callerID, circleID string) (CircleScope, error) {
+	relation, err := r.relation(ctx, callerID, circleID, nil)
+	if err != nil {
+		return CircleScope{}, err
+	}
+	if relation.staffRole == nil || relation.isArchived {
+		return CircleScope{}, ErrForbidden
+	}
+	return r.circleScope(ctx, circleID, nil)
+}
+
+func (r *Resolver) circleScope(ctx context.Context, circleID string, accessUntil *time.Time) (CircleScope, error) {
+	scope := Scope{circleID: &circleID, attendanceCircleID: &circleID, accessUntil: accessUntil}
 	rows, err := r.pool.Query(ctx, circleStudentIDsQuery, circleID)
 	if err != nil {
 		return CircleScope{}, fmt.Errorf("list progress circle students: %w", err)

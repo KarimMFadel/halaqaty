@@ -24,6 +24,7 @@ import 'package:halaqaty_mobile/features/sessions/presentation/session_ui_labels
 import '../test/helpers/assignment_room.dart';
 import '../test/helpers/halaqaty_test_app.dart';
 import '../test/helpers/fake_room_chat.dart';
+import '../test/helpers/session_summary_app.dart';
 import '../test/widget/progress/progress_test_app.dart';
 
 /// Wave 2 (US3) visual evidence harness: renders the circle sessions section
@@ -451,6 +452,16 @@ void main() {
         await studentAssignment.pump(tester,
             rtl: rtl, brightness: brightness, size: null);
         await captureAssignment('student_turn_assignment');
+
+        // What staff see of an ended session, and one student's report (F-011).
+        await tester.pumpWidget(const SizedBox.shrink());
+        await SessionSummaryApp()
+            .pump(tester, rtl: rtl, brightness: brightness, size: null);
+        await captureAssignment('session_summary');
+        await tapInPage(tester, find.byKey(const Key('sessionReport-layla')));
+        await tapInPage(tester, find.byKey(const Key('reportPhrase-effort')));
+        await tester.drag(find.byType(Scrollable).last, const Offset(0, 2000));
+        await captureAssignment('session_report');
 
         final managerModeration = await _RoomFixture.connected(
           manager: true,

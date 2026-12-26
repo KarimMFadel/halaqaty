@@ -37,6 +37,16 @@
             android:name=".LiveRoomService"
             android:exported="false"
             android:foregroundServiceType="microphone|mediaPlayback" />
+        <!-- F-011: lets the app a person chose read one report picture. -->
+        <provider
+            android:name=".ReportFileProvider"
+            android:authorities="${applicationId}.reports"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/shared_reports" />
+        </provider>
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
         <meta-data

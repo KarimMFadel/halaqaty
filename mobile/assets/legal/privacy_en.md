@@ -73,6 +73,7 @@ We rely on your consent, on needing the data to give you the service you asked f
 - Other users do not see your email address, phone number or birth year.
 - Your messages are protected while they travel, but they are not end-to-end encrypted. Staff do not read them, except a message that was reported, or when the law requires it, or when it is necessary to fix a fault.
 - Someone who receives your message or hears you may keep a copy outside the app, and we cannot prevent that.
+- After a session, your circle's teacher or supervisor may share a picture with your parent from their own phone. It shows your name, your circle's name, the day of the session, your attendance, recitations, grades and next assignment, and any words the teacher or supervisor adds about you. The app does not send it and keeps no details of your parent, and we cannot take back what was shared.
 
 ## 6. Who we share your data with outside the app
 

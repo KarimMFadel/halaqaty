@@ -50,6 +50,12 @@ abstract final class CircleDetailLabels {
   static const titleEn = 'Circle details';
   static const archivedAr = 'هذه الحلقة مؤرشفة ومتاحة للقراءة فقط';
   static const archivedEn = 'This circle is archived and read-only.';
+  // Tells students about the report staff can share (F-011).
+  static const reportSharingAr =
+      'قد يشارك المعلم أو المشرف ملخص جلساتك مع ولي أمرك.';
+  static const reportSharingEn =
+      'Your teacher or supervisor may share a summary of your sessions with '
+      'your parent.';
   // Taking over a circle whose owner's account was removed (F-001 T149).
   static const takeOverAr = 'تولَّ الحلقة وأعد فتحها';
   static const takeOverEn = 'Take over and reopen';

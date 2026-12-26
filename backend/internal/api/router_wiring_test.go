@@ -280,6 +280,7 @@ func TestRegisterRoutes_EveryProtectedRouteRejectsUnauthenticatedRequests(t *tes
 		{http.MethodGet, "/api/v1/progress/former-circles"},
 		{http.MethodGet, "/api/v1/circles/" + wiringCircleID + "/progress"},
 		{http.MethodGet, "/api/v1/circles/" + wiringCircleID + "/surah-insights"},
+		{http.MethodGet, "/api/v1/circles/" + wiringCircleID + "/sessions/" + wiringSessionIDPath + "/recitations"},
 		{http.MethodGet, "/api/v1/circles/" + wiringCircleID + "/progress/" + wiringOtherUserID},
 		{http.MethodGet, "/api/v1/circles/" + wiringCircleID + "/progress/" + wiringOtherUserID + "/sessions"},
 		{http.MethodGet, "/api/v1/circles/" + wiringCircleID + "/progress/" + wiringOtherUserID + "/surahs/1"},

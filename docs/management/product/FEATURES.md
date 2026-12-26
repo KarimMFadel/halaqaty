@@ -54,7 +54,7 @@ Acceptance criteria below describe scope, not progress. Feature status is the st
 | [F-008](#f-008-notification-system) | Notification System | P1 | 🟢 Done (local scope) | 2 | Backend |
 | [F-009](#f-009-built-in-digital-mushaf) | Built-in Digital Mushaf | P2 | 🔵 Proposed, after the trial | 4 | Mobile |
 | [F-010](#f-010-student--teacher-dashboards) | Student & Teacher Dashboards | — | 🔴 Merged into F-007 and F-011 | — | — |
-| [F-011](#f-011-reports--statistics) | Session Summary & Follow-up Message | P1 | 🟡 Approved (first part) | 3 | Mobile |
+| [F-011](#f-011-reports--statistics) | Session Summary & Follow-up Report | P1 | 🟠 In Progress (first part) | 3 | Full Stack |
 | [F-012](#f-012-multi-language-support) | More Languages | P3 | 🔵 Proposed, when asked for | 4 | Mobile |
 | [F-013](#f-013-ai-tajweed-assessment) | AI Tajweed Assessment | — | 🔴 Rejected | — | — |
 | [F-014](#f-014-ai-memorization-planner) | Memorization Plan (no AI) | P2 | 🔵 Proposed, after the trial | 4 | Full Stack |
@@ -80,7 +80,7 @@ teacher says after the [closed trial](TASK_TRACKER.md#release-gaps).
 |---|---|---|---|
 | 1 | Password reset by email | Built in F-001 (OQ-079, T162); one try on a phone is left (T163) | Yes |
 | 2 | Next assignment for each student | [F-021](#f-021-next-assignment), a new feature | Yes |
-| 3 | Follow-up message the teacher shares | [F-011](#f-011-reports--statistics), first part; uses the assignment of F-021 | The trial does not wait for it |
+| 3 | Follow-up report the teacher shares | [F-011](#f-011-reports--statistics), first part; uses the assignment of F-021 | The trial does not wait for it |
 | 4 | Children under 13 | A study only, no feature number yet ([after the first version](AFTER_PILOT.md)) | No |
 
 ### Built, tested on phones, ready to release
@@ -664,7 +664,7 @@ Owns student session history, recitation history, the Quran Map, progress summar
 | F-010 Student & Teacher Dashboards | Merged into F-007 and F-011 on 2026-12-23 |
 | F-008 Notification System | Enhancement — "grade posted" notification should deep-link to recitation log |
 | F-009 Digital Mushaf | Future consumer — will display `memorization_progress` data per Ayah |
-| F-011 Session Summary & Follow-up Message | Future consumer — reads the same progress data |
+| F-011 Session Summary & Follow-up Report | Reads the same progress data |
 
 #### Out of Scope
 
@@ -672,7 +672,7 @@ Owns student session history, recitation history, the Quran Map, progress summar
 |------|-------|
 | Memorization planning | F-014 |
 | AI tajweed error analysis | Rejected (F-013) |
-| Follow-up message and PDF reports | F-011 |
+| Follow-up report as a picture, and PDF reports | F-011 |
 | Parent/guardian access | Post-MVP |
 | Push notification on grade posted | F-008 |
 | Student self-logging outside sessions | Decided No (OQ-020) |
@@ -750,19 +750,26 @@ F-007 already built the student's progress screens and the teacher's circle prog
 
 ### F-011: Reports & Statistics
 
-**Priority:** P1 | **Status:** 🟡 Approved (first part, Karim, 2026-12-23) | **Phase:** 3
+**Priority:** P1 | **Status:** 🟠 In Progress (first part, approved by Karim, 2026-12-23) | **Phase:** 3
 
 #### Description
 
-Give the teacher a summary when a session ends, and a ready follow-up message for each student that the teacher reads and then shares from their own phone, for example with a parent on WhatsApp. The application sends nothing by itself and stores no parent contact.
+Give staff a summary when a session ends, and a report about one student that they share from their own phone, for example with a parent on WhatsApp. The report is a read-only picture with sections. The application sends nothing by itself and stores no parent contact.
+
+**Specification:** [`specs/011-follow-up-message/`](../../../specs/011-follow-up-message/spec.md), with the approved look in the [sample](../../engineering/design/follow-up-message-sample.html). It is In Progress until the independent review and the check on a real phone pass (T027, T028).
 
 #### Acceptance Criteria
 
-**First part, approved**
+**First part**
 
-- After a session, the teacher sees who recited, who did not, and the grades given
-- For each student, the application writes a short message about that one session: attendance, what was recited of each kind, the grade, and the next assignment (F-021)
-- The teacher reads the message, can edit it, and shares or copies it
+- After a session, the teacher or supervisor sees who recited, who did not, and the grades given
+- For each current student, the application makes a picture about that one session: attendance, what was recited of each kind with its grade, the next assignment (F-021), and the teacher's word. A section with nothing in it is not shown
+- Staff see the picture before they share it, and can add only a ready phrase or their own words
+
+**Later, pending and not in this version**
+
+- Automatic WhatsApp sending to a parent's registered number, if the parent asks for it: a paid service with a charge for each message
+- A notification to the parent in the circle's name that opens the child's evaluation page: needs the family account, which is on hold
 
 **Later, not approved**
 
@@ -770,12 +777,12 @@ Give the teacher a summary when a session ends, and a ready follow-up message fo
 
 **Removed:** heatmaps, completion wheels, and "top performers", which conflicts with the no-ranking rule in F-007.
 
-#### Settled with Karim (2026-12-23)
+#### Settled with Karim (2026-12-23 and 2026-12-26)
 
-- One message covers one session. The teacher or a supervisor chooses which students to send it for. A weekly message comes later, if teachers ask
-- A note is optional: a ready phrase such as "attentive" or "needs more focus", or the sender's own words. It goes into the message only and is not kept in the student's record
-- The student is told by a fixed line on the circle page that the teacher or supervisor may share a session summary with their parent. There is no notice for each message
-- It is built after F-021, and the closed trial does not wait for it. Ask the first teacher what they really send to parents
+- One report covers one session and one student of any age, chosen by the teacher or a supervisor. A weekly report comes later, if teachers ask
+- A note is optional: a ready phrase or the sender's own words. It goes into the picture only and is not kept in the student's record
+- The student is told by a fixed line on the circle page that the teacher or supervisor may share a session summary with their parent. There is no notice for each report
+- The closed trial does not wait for it. Ask the first teacher what they really send to parents
 
 ---
 

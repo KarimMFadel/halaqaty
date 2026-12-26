@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:halaqaty_mobile/features/attendance/application/attendance_controller.dart';
@@ -103,6 +105,49 @@ void main() {
 
       expect(controller.state.records.single.status, AttendanceStatus.excused);
       expect(controller.state.records.single.source, 'manual');
+    });
+
+    test('a slow older load does not undo what a correction loaded', () async {
+      final older = Completer<void>();
+      var getCount = 0;
+      final controller = AttendanceController(
+        AttendanceApiClient(_dio((options, handler) async {
+          if (options.method != 'GET') {
+            handler.resolve(Response<Map<String, dynamic>>(
+              requestOptions: options,
+              statusCode: 200,
+              data: _recordJson(status: 'present', source: 'manual'),
+            ));
+            return;
+          }
+          final isOlder = ++getCount == 2;
+          if (isOlder) await older.future;
+          handler.resolve(Response<List<dynamic>>(
+            requestOptions: options,
+            statusCode: 200,
+            data: [
+              _recordJson(
+                  status: getCount < 3 || isOlder ? 'absent' : 'present')
+            ],
+          ));
+        })),
+        () async => (token: 'token', sessionId: 'session'),
+        'session-1',
+        canCorrect: true,
+      );
+      addTearDown(controller.dispose);
+      await controller.load();
+      final slow = controller.load();
+      await controller.correct(
+        userId: 'student-1',
+        status: AttendanceStatus.present,
+        reason: 'Joined late',
+      );
+      older.complete();
+      await slow;
+
+      expect(controller.state.records.single.status, AttendanceStatus.present);
+      expect(controller.state.isCurrent, isTrue);
     });
 
     test('student cannot submit a correction', () async {

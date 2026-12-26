@@ -50,11 +50,11 @@ String recitationRangeText({
   required int toAyah,
 }) =>
     endSurah == null
-        ? '${_unbroken(surah)} ${ayahNumbers(fromAyah, toAyah, rtl: rtl)}'
-        : '${_unbroken(surah)} $fromAyah – ${_unbroken(endSurah)} $toAyah';
+        ? '${unbrokenSurah(surah)} ${ayahNumbers(fromAyah, toAyah, rtl: rtl)}'
+        : '${unbrokenSurah(surah)} $fromAyah – ${unbrokenSurah(endSurah)} $toAyah';
 
 /// A word joiner keeps "An-Nas" on one line.
-String _unbroken(String surah) =>
+String unbrokenSurah(String surah) =>
     isolatedName(surah.replaceAll('-', '-\u2060'));
 
 /// Keeps a name written in the other script from reordering its neighbours.

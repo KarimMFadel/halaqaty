@@ -28,7 +28,7 @@ Rules:
 
 **Closed by Karim on 2026-12-23 with untested parts written down:** F-001 T135, F-007 T015 and T065, and F-020 T046 and T047. F-020 T040 is done on Android.
 
-**Later, after the first Android release:** the iPhone checks ([decision register](MVP_DECISION_REGISTER.md), 2026-12-23). They are not tasks and block nothing.
+**Later, after the first Android release:** the iPhone checks ([decision register](MVP_DECISION_REGISTER.md), 2026-12-23). They are not tasks and block nothing. They include sharing an F-011 report, whose share list must not offer "Save Image".
 
 **Done on main, only the tick is missing:** none.
 
@@ -103,6 +103,15 @@ The first part (T001 to T021, T033, T034 and T036) merged in PR 103 (`12ff724e`)
 | Follow-up F5 | Unsaved choices are lost without a message when the session ends or the teacher leaves | Open | none | The teacher is told, or the choices are kept |
 | Follow-up | Older than F-021: when starting a session fails because the server does not answer, Retry tries to join instead of starting, so it keeps failing. Leaving and starting again works | Open | none | Retry starts the session |
 | Follow-up | Older than F-021: for about two seconds after joining again, the room says that no round has started, and "Prepare a round" can be pressed | Open | none | The room says that it is loading until the round is known |
+
+## F-011 Session summary and follow-up report
+
+Built on branch `011-follow-up-message`; see [tasks.md](../../../specs/011-follow-up-message/tasks.md).
+
+| Task | Title | State | Owner | What closes it |
+|---|---|---|---|---|
+| T027 | Share to WhatsApp from a real Android phone, in both languages | Open | none | The received picture is read on a phone |
+| T028 | Independent review, and Karim's review of who may read a session's recitations, or the review that replaces it | Open | none | The review is recorded in `evidence/` |
 
 ## Other open items (not Spec-Kit tasks)
 

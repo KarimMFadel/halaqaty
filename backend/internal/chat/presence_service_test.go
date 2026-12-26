@@ -31,7 +31,7 @@ func TestPresenceService_MarkGroupMessageReadIsIdempotent(t *testing.T) {
 
 	for attempt := 0; attempt < 2; attempt++ {
 		if err := service.MarkGroupMessagesRead(ctx, readerID, circleID, messageID); err != nil {
-			t.Fatalf("MarkGroupMessageRead() attempt %d: %v", attempt+1, err)
+			t.Fatalf("MarkGroupMessagesRead() attempt %d: %v", attempt+1, err)
 		}
 	}
 	if n := countRows(t, repo, `SELECT COUNT(*) FROM message_reads WHERE message_id = $1 AND user_id = $2`, messageID, readerID); n != 1 {
@@ -69,7 +69,7 @@ func TestPresenceService_MarkGroupMessageReadRejectsArchivedCircle(t *testing.T)
 
 	err := service.MarkGroupMessagesRead(ctx, readerID, circleID, messageID)
 	if !errors.Is(err, ErrCircleArchived) {
-		t.Fatalf("MarkGroupMessageRead() error = %v, want ErrCircleArchived", err)
+		t.Fatalf("MarkGroupMessagesRead() error = %v, want ErrCircleArchived", err)
 	}
 	if n := countRows(t, repo, `SELECT COUNT(*) FROM message_reads`); n != 0 {
 		t.Fatalf("archived mark-read must persist nothing: got %d read facts", n)
@@ -90,7 +90,7 @@ func TestPresenceService_MarkGroupMessageReadRejectsOwnMessage(t *testing.T) {
 
 	err := service.MarkGroupMessagesRead(ctx, senderID, circleID, messageID)
 	if !errors.Is(err, ErrMessageNotVisible) {
-		t.Fatalf("MarkGroupMessageRead() error = %v, want ErrMessageNotVisible", err)
+		t.Fatalf("MarkGroupMessagesRead() error = %v, want ErrMessageNotVisible", err)
 	}
 	if n := countRows(t, repo, `SELECT COUNT(*) FROM message_reads`); n != 0 {
 		t.Fatalf("sender read must persist nothing: got %d read facts", n)
@@ -113,7 +113,7 @@ func TestPresenceService_MarkDirectMessageReadIsIdempotent(t *testing.T) {
 
 	for attempt := 0; attempt < 2; attempt++ {
 		if err := service.MarkDirectMessagesRead(ctx, studentID, teacherID, messageID); err != nil {
-			t.Fatalf("MarkDirectMessageRead() attempt %d: %v", attempt+1, err)
+			t.Fatalf("MarkDirectMessagesRead() attempt %d: %v", attempt+1, err)
 		}
 	}
 	if n := countRows(t, repo, `SELECT COUNT(*) FROM message_reads WHERE message_id = $1 AND user_id = $2`, messageID, studentID); n != 1 {
@@ -170,7 +170,7 @@ func TestPresenceService_MarkGroupMessageReadRejectsPostRemoval(t *testing.T) {
 
 	err := service.MarkGroupMessagesRead(ctx, readerID, circleID, messageID)
 	if !errors.Is(err, ErrCircleNotVisible) {
-		t.Fatalf("MarkGroupMessageRead() error = %v, want ErrCircleNotVisible", err)
+		t.Fatalf("MarkGroupMessagesRead() error = %v, want ErrCircleNotVisible", err)
 	}
 	if n := countRows(t, repo, `SELECT COUNT(*) FROM message_reads WHERE message_id = $1`, messageID); n != 0 {
 		t.Fatalf("post-removal mark-read must persist nothing: got %d read facts", n)

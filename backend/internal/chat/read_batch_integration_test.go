@@ -253,3 +253,67 @@ func TestReadBatch_LiveEventListsWhatTheSenderMayStillSee(t *testing.T) {
 		t.Fatalf("undelivered events = %d, want 0", n)
 	}
 }
+
+// A mark further back than the 500 messages the event lookup covers is stored,
+// but the live event leaves it out.
+func TestReadBatch_LookupCoversOnlyTheLast500Messages(t *testing.T) {
+	f := newSafetyFixture(t)
+	ctx := context.Background()
+	service := NewPresenceService(f.repo, rbac.NewRepository(f.repo.pool))
+	outside := seedMessage(t, f.repo, f.teacher, &f.circle, nil, f.joined.Add(time.Second), "501st")
+	edge := seedMessage(t, f.repo, f.teacher, &f.circle, nil, f.joined.Add(2*time.Second), "500th")
+	if _, err := f.repo.pool.Exec(ctx, `
+		INSERT INTO messages (sender_id, circle_id, idempotency_key, message_type, content, sent_at)
+		SELECT $1, $2, 'between-' || n, 'text', 'between', $3::timestamptz + n * INTERVAL '1 second'
+		FROM generate_series(1, 498) AS n`, f.teacher, f.circle, f.joined.Add(2*time.Second)); err != nil {
+		t.Fatalf("seed messages between: %v", err)
+	}
+	newest := seedMessage(t, f.repo, f.teacher, &f.circle, nil, f.joined.Add(30*time.Minute), "newest")
+
+	if err := service.MarkGroupMessagesRead(ctx, f.blocker, f.circle, outside, edge, newest); err != nil {
+		t.Fatalf("mark: %v", err)
+	}
+	assertIDs(t, "read marks", readMarks(t, f.repo, f.blocker), map[uuid.UUID]bool{outside: true, edge: true, newest: true})
+	assertIDs(t, "batch", batchIDs(t, f.repo, newest, f.blocker), []uuid.UUID{newest, edge})
+}
+
+// An account erasure locks a person's messages in another order than a read
+// request. The reader still gets the marks.
+func TestReadBatch_SurvivesADeadlockWithADeletion(t *testing.T) {
+	f := newSafetyFixture(t)
+	ctx := context.Background()
+	service := NewPresenceService(f.repo, rbac.NewRepository(f.repo.pool))
+	older := seedMessage(t, f.repo, f.teacher, &f.circle, nil, f.joined.Add(time.Minute), "older")
+	newer := seedMessage(t, f.repo, f.teacher, &f.circle, nil, f.joined.Add(2*time.Minute), "newer")
+	deletion, err := f.repo.pool.Begin(ctx)
+	if err != nil {
+		t.Fatalf("begin deletion: %v", err)
+	}
+	defer func() { _ = deletion.Rollback(ctx) }()
+	const lock = `SELECT 1 FROM messages WHERE id = $1 FOR UPDATE`
+	if _, err := deletion.Exec(ctx, lock, older); err != nil {
+		t.Fatalf("lock older: %v", err)
+	}
+
+	marked := make(chan error, 1)
+	go func() { marked <- service.MarkGroupMessagesRead(ctx, f.blocker, f.circle, older, newer) }()
+	// The reader holds the newer message and waits for the older one.
+	const waiting = `SELECT COUNT(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`
+	for deadline := time.Now().Add(5 * time.Second); countRows(t, f.repo, waiting) == 0; time.Sleep(5 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("the reader never waited for the locked message")
+		}
+	}
+	// The reader waited first, so PostgreSQL cancels the reader.
+	if _, err := deletion.Exec(ctx, lock, newer); err != nil {
+		t.Fatalf("lock newer: %v", err)
+	}
+	if err := deletion.Commit(ctx); err != nil {
+		t.Fatalf("commit deletion: %v", err)
+	}
+	if err := <-marked; err != nil {
+		t.Fatalf("mark after a deadlock: %v", err)
+	}
+	assertIDs(t, "read marks", readMarks(t, f.repo, f.blocker), map[uuid.UUID]bool{older: true, newer: true})
+	assertIDs(t, "read events", readEvents(t, f.repo), map[uuid.UUID]int{newer: 1})
+}

@@ -1753,11 +1753,13 @@ does not expose separate add/delete entry controls.
 | POST | `/circles/{id}/messages/{msgId}/pin` | ✅ | Pin a message |
 | DELETE | `/circles/{id}/messages/{msgId}/pin` | ✅ | Unpin a message |
 | POST | `/circles/{id}/messages/{msgId}/read` | ✅ | Mark message as read in an active circle |
+| POST | `/circles/{id}/messages/read` | ✅ | Mark the listed messages as read, up to 100 |
 | GET | `/circles/{id}/messages/search` | ✅ | Search visible circle history |
 | GET | `/dm/{userId}` | ✅ | List DM conversation with a user |
 | POST | `/dm/{userId}` | ✅ | Send a direct message |
 | DELETE | `/dm/{userId}/messages/{msgId}` | ✅ | Delete own direct message within 10 minutes |
 | POST | `/dm/{userId}/messages/{msgId}/read` | ✅ | Mark direct message as read |
+| POST | `/dm/{userId}/messages/read` | ✅ | Mark the listed direct messages as read, up to 100 |
 | POST | `/messages/{msgId}/media-url` | ✅ | Reauthorize and renew short-lived media access |
 
 ### `/progress`

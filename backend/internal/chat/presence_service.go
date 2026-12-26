@@ -8,6 +8,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/KarimMFadel/halaqaty/backend/internal/platform/metrics"
+	"github.com/KarimMFadel/halaqaty/backend/internal/platform/pgtx"
 	"github.com/KarimMFadel/halaqaty/backend/internal/realtime"
 )
 
@@ -24,7 +25,7 @@ func NewPresenceService(repo *Repository, membership MembershipReader) *Presence
 
 // MaxReadBatch is the most messages one request can mark as read: the largest
 // history page.
-const MaxReadBatch = 100
+const MaxReadBatch = MaxHistoryPageSize
 
 // MarkGroupMessagesRead records the reader's read facts idempotently. The
 // circle membership, archive state, and visibility of each message are
@@ -34,15 +35,11 @@ func (s *PresenceService) MarkGroupMessagesRead(ctx context.Context, readerID, c
 	if err := authorizeActiveCircleMember(ctx, s.membership, readerID, circleID, func(metrics.ChatDenial) {}); err != nil {
 		return err
 	}
-	err := s.repo.WithTx(ctx, func(tx *Tx) error {
+	err := s.markRead(ctx, readerID, func(tx *Tx) ([]readTarget, error) {
 		if err := tx.LockActiveCircleMember(ctx, circleID, readerID); err != nil {
-			return err
+			return nil, err
 		}
-		targets, err := tx.LockVisibleGroupMessagesForRead(ctx, circleID, readerID, messageIDs...)
-		if err != nil {
-			return err
-		}
-		return recordReads(ctx, tx, readerID, targets)
+		return tx.LockVisibleGroupMessagesForRead(ctx, circleID, readerID, messageIDs...)
 	})
 	if err != nil {
 		return fmt.Errorf("mark group messages read: %w", err)
@@ -55,17 +52,28 @@ func (s *PresenceService) MarkGroupMessagesRead(ctx context.Context, readerID, c
 // transaction immediately before persistence. Messages the reader cannot mark
 // are skipped; if none is left, it fails.
 func (s *PresenceService) MarkDirectMessagesRead(ctx context.Context, readerID, peerID uuid.UUID, messageIDs ...uuid.UUID) error {
-	err := s.repo.WithTx(ctx, func(tx *Tx) error {
-		targets, err := tx.LockEligibleDirectMessagesForRead(ctx, readerID, peerID, messageIDs...)
-		if err != nil {
-			return err
-		}
-		return recordReads(ctx, tx, readerID, targets)
+	err := s.markRead(ctx, readerID, func(tx *Tx) ([]readTarget, error) {
+		return tx.LockEligibleDirectMessagesForRead(ctx, readerID, peerID, messageIDs...)
 	})
 	if err != nil {
 		return fmt.Errorf("mark direct messages read: %w", err)
 	}
 	return nil
+}
+
+// markRead locks and records in one transaction. It holds many messages at
+// once, so a deletion that takes them in another order can block it.
+func (s *PresenceService) markRead(ctx context.Context, readerID uuid.UUID, lock func(*Tx) ([]readTarget, error)) error {
+	_, err := pgtx.RetryDeadlock(func() (struct{}, error) {
+		return struct{}{}, s.repo.WithTx(ctx, func(tx *Tx) error {
+			targets, err := lock(tx)
+			if err != nil {
+				return err
+			}
+			return recordReads(ctx, tx, readerID, targets)
+		})
+	})
+	return err
 }
 
 // recordReads stores the read facts of targets, which come newest first, and

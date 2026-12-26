@@ -203,6 +203,9 @@ void main() {
             tester.widget<SessionRoomScreen>(find.byType(SessionRoomScreen));
         expect(room.canCorrectAttendance, canCorrect);
         expect(room.startedAt, startedAt);
+        expect(room.circleId, 'circle-1');
+        expect(find.text(canCorrect ? 'Session summary' : 'Review attendance'),
+            findsOneWidget);
       });
     }
 

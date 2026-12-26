@@ -185,11 +185,15 @@ class RoomStatePage extends StatelessWidget {
     required this.onRetry,
     required this.onLeave,
     required this.onReviewAttendance,
+    required this.isStaff,
   });
 
   final String? circleName;
   final SessionRoomState state;
   final bool canStart;
+
+  /// Whether an ended session opens its summary instead of one's attendance.
+  final bool isStaff;
   final VoidCallback onEnter;
   final VoidCallback onRetry;
   final VoidCallback onLeave;
@@ -288,7 +292,9 @@ class RoomStatePage extends StatelessWidget {
               key: const Key('sessionReviewAttendance'),
               style: _stageOutline(scheme),
               onPressed: onReviewAttendance,
-              child: Text(rtl ? 'مراجعة الحضور' : 'Review attendance'),
+              child: Text(isStaff
+                  ? (rtl ? 'ملخص الجلسة' : 'Session summary')
+                  : (rtl ? 'مراجعة الحضور' : 'Review attendance')),
             ),
           ],
         ),

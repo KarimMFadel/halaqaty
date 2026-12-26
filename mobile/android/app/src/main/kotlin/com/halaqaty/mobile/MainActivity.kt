@@ -3,6 +3,7 @@ package com.halaqaty.mobile
 import android.Manifest
 import android.app.KeyguardManager
 import android.content.ActivityNotFoundException
+import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -17,11 +18,14 @@ import android.os.Looper
 import android.provider.Settings
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
+import java.io.File
+import java.io.IOException
 import java.util.TimeZone
 
 class MainActivity : FlutterActivity() {
@@ -121,6 +125,43 @@ class MainActivity : FlutterActivity() {
             }
         }
         configureLiveRoomService(flutterEngine)
+        configureReportShare(flutterEngine)
+    }
+
+    /** F-011: hands a report's picture to the phone's own share list. */
+    private fun configureReportShare(flutterEngine: FlutterEngine) {
+        val reports = SharedReports(File(cacheDir, SharedReports.FOLDER))
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            "halaqaty/report_share",
+        ).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "share" -> shareReport(reports, call.arguments as ByteArray, result)
+                "clear" -> {
+                    reports.clear(olderThanMs = (call.arguments as Number).toLong())
+                    result.success(null)
+                }
+                else -> result.notImplemented()
+            }
+        }
+    }
+
+    private fun shareReport(reports: SharedReports, png: ByteArray, result: MethodChannel.Result) {
+        try {
+            val uri = FileProvider.getUriForFile(this, "$packageName.reports", reports.add(png))
+            val send = Intent(Intent.ACTION_SEND)
+                .setType("image/png")
+                .putExtra(Intent.EXTRA_STREAM, uri)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            // Gives the share list itself the right to show the picture.
+            send.clipData = ClipData.newRawUri(null, uri)
+            startActivity(Intent.createChooser(send, null))
+            result.success(null)
+        } catch (error: IOException) {
+            result.error("picture_not_written", null, null)
+        } catch (error: ActivityNotFoundException) {
+            result.error("share_unavailable", null, null)
+        }
     }
 
     override fun onNewIntent(intent: Intent) {

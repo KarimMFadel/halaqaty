@@ -6,6 +6,7 @@ import 'package:halaqaty_mobile/features/chat/application/group_chat_controller.
 import 'package:halaqaty_mobile/features/chat/application/chat_presence_controller.dart';
 import 'package:halaqaty_mobile/features/chat/data/chat_api_client.dart';
 import 'package:halaqaty_mobile/features/chat/data/chat_realtime_client.dart';
+import 'package:halaqaty_mobile/features/chat/data/pending_message_store.dart';
 
 const _circleId = '22222222-2222-2222-2222-222222222222';
 const _senderId = '33333333-3333-3333-3333-333333333333';
@@ -265,6 +266,7 @@ void main() {
         () async => (token: 'token', sessionId: 'session', userId: 'user'),
         realtime: realtime,
         presence: presence,
+        pendingStore: _MemoryDrafts(),
       )..setVisible(false);
       addTearDown(() {
         controller.dispose();
@@ -290,6 +292,71 @@ void main() {
 
       expect(controller.state.hasUnseen, isTrue);
       expect(api.groupReadIds, isEmpty);
+    });
+
+    Future<void> reconnectTo(List<ChatMessage> messages) async {
+      api.pages.add(_page(messages));
+      realtime.emit(const ChatReconnectedEvent(eventId: 'reconnected'));
+      await pumpEventQueue();
+    }
+
+    final later = DateTime.utc(2026, 9, 3, 13);
+    final earlier = DateTime.utc(2026, 9, 3, 11);
+
+    test('a message missed while disconnected raises the sign, unread',
+        () async {
+      await reconnectTo([
+        _message('missed', senderId: 'other', sentAt: later),
+        _message('old', senderId: 'other'),
+      ]);
+
+      expect(controller.state.messages, hasLength(2));
+      expect(controller.state.hasUnseen, isTrue);
+      expect(api.groupReadIds, isEmpty);
+
+      controller.setVisible(true);
+      await pumpEventQueue();
+      expect(controller.state.hasUnseen, isFalse);
+      expect(api.groupReadIds, unorderedEquals(['old', 'missed']));
+    });
+
+    test(
+        'the first message of an empty chat raises the sign, also next to '
+        'their own unsent one', () async {
+      api.pages.add(_page([]));
+      await controller.open(_circleId);
+      // Keeps the time of this phone, later than the missed message.
+      api.sendFailure = StateError('offline');
+      await controller.sendText('unsent');
+      expect(controller.state.messages.single.sentAt.isAfter(later), isTrue);
+
+      await reconnectTo([_message('missed', senderId: 'other')]);
+
+      expect(controller.state.messages, hasLength(2));
+      expect(controller.state.hasUnseen, isTrue);
+    });
+
+    test('a reconnect that brings nothing new raises nothing', () async {
+      await reconnectTo([
+        _message('mine', senderId: 'user', sentAt: later),
+        _message('old', senderId: 'other'),
+        // Fills the page after another message was deleted.
+        _message('older', senderId: 'other', sentAt: earlier),
+      ]);
+
+      expect(controller.state.messages, hasLength(3));
+      expect(controller.state.hasUnseen, isFalse);
+    });
+
+    test('a message missed while the chat shows raises nothing', () async {
+      controller.setVisible(true);
+      await reconnectTo([
+        _message('missed', senderId: 'other', sentAt: later),
+        _message('old', senderId: 'other'),
+      ]);
+
+      expect(controller.state.messages, hasLength(2));
+      expect(controller.state.hasUnseen, isFalse);
     });
 
     test('their own message, or the same one twice, raises nothing', () async {
@@ -673,6 +740,21 @@ GroupChatController _controller(
 class _ListCall {
   const _ListCall({this.before});
   final String? before;
+}
+
+class _MemoryDrafts extends Fake implements PendingMessageStore {
+  final _drafts = <String, PendingMessageEnvelope>{};
+
+  @override
+  Future<List<PendingMessageEnvelope>> loadAll() async => [..._drafts.values];
+
+  @override
+  Future<void> save(PendingMessageEnvelope envelope) async =>
+      _drafts[envelope.idempotencyKey] = envelope;
+
+  @override
+  Future<void> discard(String idempotencyKey) async =>
+      _drafts.remove(idempotencyKey);
 }
 
 class _FakeChatApi extends ChatApiClient {

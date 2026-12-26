@@ -694,6 +694,20 @@ class GroupChatController extends StateNotifier<GroupChatControllerState> {
     return true;
   }
 
+  /// Whether [page] has a message from someone else that arrived after the
+  /// history was loaded. An unknown message older than that history is not new:
+  /// it only fills the page after another one was deleted.
+  bool _hasMissed(List<ChatMessage> page) {
+    if (state.status != GroupChatStatus.ready) return false;
+    // An unsent message carries the time of this phone, which can be wrong.
+    final known = state.messages.where((m) => !isLocalChatMessage(m));
+    final knownIds = {for (final message in known) message.id};
+    return page.any((message) =>
+        message.senderId != _userId &&
+        !knownIds.contains(message.id) &&
+        (known.isEmpty || known.any((m) => message.sentAt.isAfter(m.sentAt))));
+  }
+
   /// Re-fetches the authoritative first page and merges it over the current
   /// projection, so unknown events and reconnects converge on server truth.
   /// False when the request failed and could succeed later.
@@ -720,7 +734,7 @@ class GroupChatController extends StateNotifier<GroupChatControllerState> {
         hasMore: page.hasMore,
         nextBefore: page.nextBefore,
         actionErrorMessage: state.actionErrorMessage,
-        hasUnseen: state.hasUnseen,
+        hasUnseen: state.hasUnseen || (!_visible && _hasMissed(page.messages)),
         terminalFailures: state.terminalFailures,
       );
       return true;

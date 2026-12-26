@@ -48,6 +48,10 @@ void main() {
 
     server.accountStatus = 200;
     await _returnToApp(tester);
+    // The page stays as it is while it loads the members, without an animation
+    // for pumpAndSettle to wait for.
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
 
     expect(_progressRow, findsOneWidget);
   });

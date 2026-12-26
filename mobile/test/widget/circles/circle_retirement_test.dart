@@ -43,7 +43,7 @@ Widget _build({
     ProviderScope(
       overrides: [
         circleCredentialsProvider.overrideWith(
-          (_) => missingCredentials
+          (_) => () => missingCredentials
               ? Future.error(StateError('missing credentials'))
               : Future.value((token: 'token', sessionId: 'session')),
         ),

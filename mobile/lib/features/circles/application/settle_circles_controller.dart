@@ -78,7 +78,7 @@ class SettleCirclesController extends StateNotifier<Map<String, CircleChoice>> {
         ));
     ClosureProblem? problem;
     try {
-      final credentials = await _ref.read(circleCredentialsProvider.future);
+      final credentials = await _ref.read(circleCredentialsProvider)();
       await request(_ref.read(circleApiClientProvider), credentials);
     } catch (error) {
       problem = transferProblem(error);

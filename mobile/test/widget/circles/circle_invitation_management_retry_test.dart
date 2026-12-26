@@ -33,7 +33,7 @@ void main() {
       overrides: [
         circleApiClientProvider.overrideWithValue(api),
         circleCredentialsProvider.overrideWith(
-            (ref) async => (token: 'token', sessionId: 'session')),
+            (ref) => () async => (token: 'token', sessionId: 'session')),
         circleInvitationsProvider.overrideWith((ref, circleId) async => [
               CircleInvitation(
                 id: 'invite',
@@ -101,7 +101,7 @@ void main() {
       overrides: [
         circleApiClientProvider.overrideWithValue(api),
         circleCredentialsProvider.overrideWith(
-            (ref) async => (token: 'token', sessionId: 'session')),
+            (ref) => () async => (token: 'token', sessionId: 'session')),
         circleInvitationsProvider.overrideWith((ref, circleId) async => [
               CircleInvitation(
                 id: 'invite',

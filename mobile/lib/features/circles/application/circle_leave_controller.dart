@@ -15,7 +15,7 @@ class CircleLeaveController {
 
   Future<CircleLeaveResult> leave(String circleId) async {
     try {
-      final credentials = await _ref.read(circleCredentialsProvider.future);
+      final credentials = await _ref.read(circleCredentialsProvider)();
       await _ref.read(circleApiClientProvider).leaveCircle(
             firebaseIdToken: credentials.token,
             sessionId: credentials.sessionId,

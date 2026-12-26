@@ -187,7 +187,7 @@ class _CircleJoinRequestsScreenState
   ) async {
     final rtl = Directionality.of(context) == TextDirection.rtl;
     try {
-      final credentials = await ref.read(circleCredentialsProvider.future);
+      final credentials = await ref.read(circleCredentialsProvider)();
       await action(ref.read(circleApiClientProvider), credentials);
       return null;
     } on DioException catch (error) {

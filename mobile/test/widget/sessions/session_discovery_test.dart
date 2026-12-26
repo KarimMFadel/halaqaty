@@ -110,7 +110,7 @@ void main() {
         role: CircleRole.teacher,
         extraOverrides: [
           circleCredentialsProvider.overrideWith(
-            (_) => Future.value((token: 'token', sessionId: 'session')),
+            (_) => () => Future.value((token: 'token', sessionId: 'session')),
           ),
           circleApiClientProvider.overrideWithValue(_ActiveSessionCircleApi()),
         ],

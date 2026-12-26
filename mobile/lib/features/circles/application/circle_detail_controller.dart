@@ -5,25 +5,25 @@ import 'package:halaqaty_mobile/features/circles/data/circle_api_client.dart';
 
 typedef CircleCredentials = ({String token, String sessionId});
 
-Future<CircleCredentials> _loadCircleCredentials(Ref ref) async {
-  final authState = ref.watch(authControllerProvider);
-  final sessionId = authState.sessionId;
-  if (!authState.isAuthenticated || sessionId == null || sessionId.isEmpty) {
-    throw StateError('User not authenticated');
-  }
-
-  final firebaseAuth = ref.watch(firebaseAuthProvider);
-  final token = await firebaseAuth.currentUser?.getIdToken();
-  if (token == null || token.isEmpty) {
-    throw StateError('No auth token available');
-  }
-
-  return (token: token, sessionId: sessionId);
-}
-
-final circleCredentialsProvider = FutureProvider<CircleCredentials>(
-  _loadCircleCredentials,
-);
+/// Loads the credentials of one request. Call it for every request and never
+/// keep what it returns: the token expires after an hour, and the server
+/// answers an expired one with the 401 that signs the person out.
+final circleCredentialsProvider =
+    Provider<Future<CircleCredentials> Function()>((ref) {
+  final (isAuthenticated, sessionId) = ref.watch(authControllerProvider
+      .select((auth) => (auth.isAuthenticated, auth.sessionId)));
+  return () async {
+    if (!isAuthenticated || sessionId == null || sessionId.isEmpty) {
+      throw StateError('User not authenticated');
+    }
+    final token =
+        await ref.read(firebaseAuthProvider).currentUser?.getIdToken();
+    if (token == null || token.isEmpty) {
+      throw StateError('No auth token available');
+    }
+    return (token: token, sessionId: sessionId);
+  };
+});
 
 final circleSessionLogoutProvider = Provider<Future<void> Function()>((ref) {
   return ref.read(authControllerProvider.notifier).logout;
@@ -33,7 +33,7 @@ Future<T> _loadCircleResource<T>(
   Ref ref,
   Future<T> Function(CircleApiClient, CircleCredentials) request,
 ) async {
-  final credentials = await ref.watch(circleCredentialsProvider.future);
+  final credentials = await ref.watch(circleCredentialsProvider)();
   try {
     return await request(ref.watch(circleApiClientProvider), credentials);
   } on DioException catch (error) {

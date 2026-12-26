@@ -216,6 +216,46 @@ void main() {
     await subscription.cancel();
   });
 
+  test('a reconnect asks for its ticket with the token of that moment',
+      () async {
+    final server = await _LoopbackChatServer.start();
+    server.closeAfterSubscribe = true;
+    addTearDown(server.close);
+    var token = 'token-of-hour-1';
+    final client =
+        WebSocketChatRealtimeClient(server.dio, loadToken: () async => token);
+    addTearDown(client.dispose);
+    final reconnected = Completer<void>();
+    final subscription = client
+        .circleChatEvents(_circleId, token: token, backendSessionId: 's')
+        .listen((event) {
+      if (event is ChatReconnectedEvent) reconnected.complete();
+    });
+    await _until(() => server.connectionCount == 1);
+    token = 'token-of-hour-2';
+
+    await reconnected.future.timeout(const Duration(seconds: 3));
+    expect(server.ticketTokens,
+        ['Bearer token-of-hour-1', 'Bearer token-of-hour-2']);
+    await subscription.cancel();
+  });
+
+  test('a signed-out person is not reconnected', () async {
+    final server = await _LoopbackChatServer.start();
+    addTearDown(server.close);
+    final client =
+        WebSocketChatRealtimeClient(server.dio, loadToken: () async => null);
+    addTearDown(client.dispose);
+
+    final done = Completer<void>();
+    client
+        .circleChatEvents(_circleId, token: 't', backendSessionId: 's')
+        .listen((_) {}, onDone: done.complete);
+
+    await done.future.timeout(const Duration(seconds: 3));
+    expect(server.ticketAttempts, 0);
+  });
+
   test('overlapping circle connections tear down independently', () async {
     final server = await _LoopbackChatServer.start();
     addTearDown(server.close);
@@ -325,6 +365,7 @@ class _LoopbackChatServer {
   /// HTTP status returned for realtime ticket requests (200 by default).
   int ticketStatus = 200;
   int ticketAttempts = 0;
+  final ticketTokens = <String?>[];
 
   /// When set, ticket responses wait on this completer first.
   Completer<void>? holdTickets;
@@ -338,6 +379,8 @@ class _LoopbackChatServer {
         final gate = server.holdTickets;
         if (gate != null) await gate.future;
         server.ticketAttempts++;
+        server.ticketTokens
+            .add(request.headers.value(HttpHeaders.authorizationHeader));
         if (server.ticketStatus != 200) {
           request.response.statusCode = server.ticketStatus;
           await request.response.close();

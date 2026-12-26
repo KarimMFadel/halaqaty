@@ -41,7 +41,7 @@ Measured on a database we made and then dropped: 2,000 people, 200 circles, 31,2
 |---|---|---|---|---|
 | Sign-in check (person, session, last-seen time) | every request | 3, one is a write | part of every row below | Write the last-seen time at most once a minute. Never cache the check |
 | Circles list | Home, Circles, Chats | 4 | 3 | none |
-| Circle, members | circle page, first time only | 5, 6 | 4, 5 | The opposite of a cache: reload when the page opens (finding 9) |
+| Circle, members | each opening of a circle page (since 2026-12-26) | 5, 6 | 4, 5 | none. It must be fresh (finding 9) |
 | Calendar month | Home, Calendar | 21 | 35 | One schedule query for all circles, when it grows |
 | My progress, statistics, divisions | progress page | 8, 7, 7 | 18, 20, 15 | none |
 | Circle progress (teacher) | teacher's progress page | 8 | 49 | One database setting (`random_page_cost`), when it grows |
@@ -141,7 +141,7 @@ All limits below were read in the code. The behaviour was measured through the r
 - **A whole circle on one Wi-Fi, or behind one mobile-carrier address.** They share 120. App start and Home cost about 8 to 10 requests, so about 12 phones starting in one minute reach it (read). When the address limit is reached, **everyone** behind it is refused. One full chat costs about 55, so two or three chat opens are enough, even by one person (finding 2).
 - **A person over 240.** Only that person is refused. But 120 is lower than 240, so a person on one address never reaches the second limit.
 - **Retries from the app.** Only chat text is repeated by itself: after 1, 2 and 4 seconds. A repeat counts against the 30. The server sends no "try again after" time, so the app stops after about 7 seconds and offers a manual retry, although the limit can last up to a minute (read).
-- **What the person sees on 429.** Mostly "Too many attempts. Wait a little, then try again" in their language. In a direct chat, one refused read mark replaces the whole conversation with an error page (read).
+- **What the person sees on 429.** Mostly "Too many attempts. Wait a little, then try again" in their language. A refused read mark shows nothing and is sent again later (since 2026-12-26; before, it hid a direct chat).
 - **A restart** sets the counters back to zero, except uploads. **A second API copy** would give each person double the limit; ADR-037 forbids it for now. **Behind a proxy** the server must know how many proxies it has. The deployment guide sets 2, which matches Cloudflare and nginx. If the setting is forgotten, all users share one 120.
 - **LiveKit's own calls** come from one inside address and share one 120. A session of 30 people makes many calls when it starts, so two large sessions can reach it. LiveKit tries again a few times (read in its library, not in the exact server version), and a repair job notices departures within about 90 seconds.
 - **Fourth live connection:** refused with 429, after silent old ones are dropped. **Message 31:** refused, and the connection stays. **A message above 64 KB:** the connection closes.
@@ -170,11 +170,13 @@ Size: **S** is hours, **M** is a few days of normal work with tests.
 **1. The app can sign a person out after about an hour. S.**
 [`circle_detail_controller.dart:24`](../../../mobile/lib/features/circles/application/circle_detail_controller.dart) reads the sign-in token once and keeps it. Firebase tokens last one hour. After that, anything on the circle pages that asks the server sends the old token, gets 401, and signs the person out: a circle not opened before, a list opened for the first time, a reload, or an action such as editing. A page already loaded sends nothing. A teacher who manages a circle after a long session is the likely victim. *Measured* with the app's real code in a temporary test: after the token was renewed, the second request still carried the old one and sign-out ran once. The one-hour wait on a phone was not run.
 Fix: read the token for each request, as the progress pages already do. **Do this before finding 9**, which makes these pages ask more often.
+**Fixed on 2026-12-26.** Every circle request now reads its own token, and a real 401 still signs out. We checked every other place that reads a token. One more kept it: an open chat asked for each reconnect with its first token, so after an hour a dropped chat stayed without new messages until it was opened again. That is fixed too.
 
 **2. Opening a chat sends up to 50 writes, every time. S now, M later.**
 [`group_chat_controller.dart:182`](../../../mobile/lib/features/chat/application/group_chat_controller.dart) sends one "read" request for each message from others, also when it was already read. [`direct_chat_controller.dart:95`](../../../mobile/lib/features/chat/application/direct_chat_controller.dart) does the same, and one failure there hides the conversation. *Read.* No cache helps, because these are writes.
 The worst part is on the other side: each first "read" makes the sender's open chat load all 50 messages again (`ChatMessageReadEvent`, `group_chat_controller.dart:635`). Five students who each open 50 new messages can make a teacher's phone load its chat up to 250 times, more than the teacher's own limit of 240.
 Fix now: on a read event, only update the read mark, without a reload. The app already stores who read it ([`chat_presence_controller.dart:117`](../../../mobile/lib/features/chat/application/chat_presence_controller.dart)), but the icon on the message comes from the reload, so the event must also set that message to "read", in group and direct chats. Do not mark the same message twice in one app run, do not let a failed mark hide the chat, and raise the address limit (section 2). Before launch: one request, "read up to here". It also removes most of the 14-second chat delay seen with 300 people. Keep the old route for old apps.
+**Small part fixed on 2026-12-26**, in group and direct chats: a read event causes no reload, a message is marked once in an app run, and a failed mark is sent again later without disturbing the chat. In group chat the icon already followed the stored readers, so only the direct chat needed the change to its icon. A direct chat now also catches up after a reconnect. One short gap stays: a read that arrives in the moment between loading the page and the live connection shows after the next reconnect or opening. The first opening of 50 new messages still sends 50 marks: "read up to here" remains.
 
 **3. Nobody is told when the server is broken. S.**
 `/health` always answers 200 ([`router.go:200`](../../../backend/internal/api/router.go)), so the planned uptime check stays green when the database is down. The alerts in the deployment guide belong to a later phase. *Read.*
@@ -205,6 +207,7 @@ Fix: run the first pass in the background; check recent messages often and all o
 **9. Circle and home pages can show old data. S. The circle part belongs before the trial.**
 Circle details and members load once and then stay until the app restarts, unless the person changes something. Home's next session follows the month last opened in Calendar and does not look into the next month. *Read* ([`circle_detail_controller.dart:47`](../../../mobile/lib/features/circles/application/circle_detail_controller.dart), [`home_screen.dart:33`](../../../mobile/lib/app/home_screen.dart)). This is the harm an unplanned cache does. In the trial, a teacher whose five students have just joined can still see the old list.
 Fix: load again when the page opens. Home asks for its own next session.
+**Circle part fixed on 2026-12-26:** the details, members, management, archive and join request pages load what they show again when they open. The old data stays until the new data arrives, and also if the reload fails, but not when the server says the person may no longer see the circle. Home's next session remains.
 
 **10. Installed old apps can get stuck after a server update. M, in small pieces. Before the first store release.**
 *Read.* After the next change of the terms, an old app cannot sign up new people. An unknown excuse status, role or message type makes the old app fail; one new excuse status would break the whole calendar month. There is no "please update" page. The path has a version (`/api/v1`), and unknown extra fields are ignored by the app, which is good. The server refuses unknown fields in a request ([`json.go`](../../../backend/internal/platform/http/json.go)), so removing an accepted field breaks old apps.
@@ -327,13 +330,13 @@ graph LR
 
 ## 8. Proposed order
 
-Nothing here has started. Each line can be its own small change.
+Items 1 to 3 are done (2026-12-26). Each line can be its own small change.
 
 **Before the trial**
 
-1. Fresh token on circle pages (finding 1).
-2. Circle and member pages load again when opened (the circle part of finding 9). Only after item 1.
-3. Chat read marks, the small part (finding 2).
+1. Done: fresh token on circle pages (finding 1).
+2. Done: circle and member pages load again when opened (the circle part of finding 9).
+3. Done: chat read marks, the small part (finding 2).
 4. Health check that asks the database, and the server script (finding 3).
 5. The API's own database address with pool size and time limits (finding 5).
 6. The other guide edits marked "trial": the address limit at 600, log limits (finding 4), `.env` copy, Bot Fight Mode off.

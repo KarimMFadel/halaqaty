@@ -168,6 +168,7 @@ const (
 	ErrorMessageChatDurationMalformed   = "duration_seconds must be an integer"
 	ErrorMessageChatUploadTargetInvalid = "exactly one of circle_id or dm_peer_id is required"
 	ErrorMessageChatMessageIDInvalid    = "message_id must be a valid UUID"
+	ErrorMessageChatMessageIDsInvalid   = "message_ids must list 1 to 100 messages"
 
 	// Report and block (F-004 T102, ADR-042). The same not-found message covers
 	// a missing person or message and one the caller cannot see.

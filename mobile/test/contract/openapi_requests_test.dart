@@ -470,17 +470,17 @@ _Requests _chatRequests(RecordingDio dio) {
           uploadId: _otherId,
           idempotencyKey: _key),
     ],
-    () => chat.markMessageRead(
+    () => chat.markMessagesRead(
         token: _token,
         sessionId: _session,
         circleId: _id,
-        messageId: _otherId,
+        messageIds: [_otherId],
         idempotencyKey: _key),
-    () => chat.markDirectMessageRead(
+    () => chat.markDirectMessagesRead(
         token: _token,
         sessionId: _session,
         userId: _id,
-        messageId: _otherId,
+        messageIds: [_otherId],
         idempotencyKey: _key),
     () => chat.deleteCircleMessage(
         token: _token, sessionId: _session, circleId: _id, messageId: _otherId),

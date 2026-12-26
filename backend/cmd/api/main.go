@@ -255,7 +255,7 @@ func main() {
 		_, eligible, err := chatRepo.FindQualifyingDMCircle(ctx, userA, userB)
 		return eligible, err
 	})
-	chatProjector.SetReadReceiptLoader(chatRepo.FindMessageRead)
+	chatProjector.SetReadBatchLoader(chatRepo.FindReadBatch)
 	chatProjector.SetBlockChecker(chatRepo.IsBlocked)
 	chatDispatcher := chat.NewOutboxDispatcher(
 		chat.NewPGOutboxStore(chatRepo),

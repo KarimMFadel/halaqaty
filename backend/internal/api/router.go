@@ -562,6 +562,8 @@ func (r *Router) registerRoutes() {
 			if r.mw.ChatPresenceHandler != nil {
 				r.mux.Handle(routeCircleMessageRead, r.requireWithUserLimit(http.HandlerFunc(r.mw.ChatPresenceHandler.MarkCircleMessageRead)))
 				r.mux.Handle(routeDirectMessageRead, r.requireWithUserLimit(http.HandlerFunc(r.mw.ChatPresenceHandler.MarkDirectMessageRead)))
+				r.mux.Handle(routeCircleMessagesRead, r.requireWithUserLimit(http.HandlerFunc(r.mw.ChatPresenceHandler.MarkCircleMessagesRead)))
+				r.mux.Handle(routeDirectMessagesRead, r.requireWithUserLimit(http.HandlerFunc(r.mw.ChatPresenceHandler.MarkDirectMessagesRead)))
 			}
 		}
 		if r.mw.ChatModerationHandler != nil {

@@ -127,16 +127,15 @@ void main() {
           ]),
       );
 
-      await client.markMessageRead(
+      await client.markMessagesRead(
         token: _token,
         sessionId: _backendSessionId,
         circleId: _circleId,
-        messageId: _messageId,
+        messageIds: [_messageId],
         idempotencyKey: 'read-key',
       );
 
-      expect(requests.single.path,
-          '/circles/$_circleId/messages/$_messageId/read');
+      expect(requests.single.path, '/circles/$_circleId/messages/read');
       expect(requests.single.method, 'POST');
       expect(requests.single.headers['Idempotency-Key'], 'read-key');
     });

@@ -130,21 +130,19 @@ class GroupChatController extends StateNotifier<GroupChatControllerState> {
     if (!visible || !mounted) return;
     final circleId = _circleId;
     if (circleId != null && readHeld) {
-      for (final message in _unread) {
-        unawaited(presence?.markGroupMessageRead(message, circleId));
-      }
+      unawaited(presence?.markGroupMessagesRead([..._unread], circleId));
     }
     _unread.clear();
     if (state.hasUnseen) state = state.copyWith(hasUnseen: false);
   }
 
-  Future<void> _markRead(ChatMessage message, String circleId) async {
+  Future<void> _markRead(List<ChatMessage> messages, String circleId) async {
     // The server takes no marks in an archived circle.
     if (_readOnly) return;
     if (_visible) {
-      await presence?.markGroupMessageRead(message, circleId);
+      await presence?.markGroupMessagesRead(messages, circleId);
     } else {
-      _unread.add(message);
+      _unread.addAll(messages);
     }
   }
 
@@ -179,9 +177,7 @@ class GroupChatController extends StateNotifier<GroupChatControllerState> {
           state.status == GroupChatStatus.accessLost) {
         return;
       }
-      for (final message in state.messages) {
-        unawaited(_markRead(message, circleId));
-      }
+      unawaited(_markRead(state.messages, circleId));
       await _restorePending(circleId, credentials.userId);
       if (!_isCurrentLifecycle(circleId, lifecycleEpoch) ||
           state.status == GroupChatStatus.accessLost) {
@@ -240,9 +236,7 @@ class GroupChatController extends StateNotifier<GroupChatControllerState> {
         nextBefore: page.nextBefore,
         hasUnseen: state.hasUnseen,
       );
-      for (final message in page.messages) {
-        await _markRead(message, circleId);
-      }
+      await _markRead(page.messages, circleId);
     } catch (error) {
       if (_isCurrentLifecycle(circleId, lifecycleEpoch) &&
           _isAccessRevoked(error)) {
@@ -619,7 +613,7 @@ class GroupChatController extends StateNotifier<GroupChatControllerState> {
     switch (event) {
       case final ChatMessageEvent message:
         final circleId = _circleId;
-        if (circleId != null) unawaited(_markRead(message.message, circleId));
+        if (circleId != null) unawaited(_markRead([message.message], circleId));
         if (state.status == GroupChatStatus.accessLost) return;
         final known = state.messages.any((m) => m.id == event.message.id);
         state = state.copyWith(
@@ -688,9 +682,7 @@ class GroupChatController extends StateNotifier<GroupChatControllerState> {
     if (!await _reconcile()) return false;
     final circleId = _circleId;
     if (!mounted || circleId == null) return true;
-    for (final message in state.messages) {
-      unawaited(_markRead(message, circleId));
-    }
+    unawaited(_markRead(state.messages, circleId));
     return true;
   }
 

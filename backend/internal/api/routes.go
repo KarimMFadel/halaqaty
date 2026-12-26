@@ -134,6 +134,8 @@ const (
 	routeCircleMessageDelete  = "DELETE /api/v1/circles/{circleId}/messages/{messageId}"
 	routeCircleMessageRead    = "POST /api/v1/circles/{circleId}/messages/{messageId}/read"
 	routeDirectMessageRead    = "POST /api/v1/dm/{userId}/messages/{messageId}/read"
+	routeCircleMessagesRead   = "POST /api/v1/circles/{circleId}/messages/read"
+	routeDirectMessagesRead   = "POST /api/v1/dm/{userId}/messages/read"
 	routeDirectMessagesGet    = "GET /api/v1/dm/{userId}"
 	routeDirectMessagesSend   = "POST /api/v1/dm/{userId}"
 	routeDirectMessageDelete  = "DELETE /api/v1/dm/{userId}/messages/{messageId}"
@@ -292,6 +294,8 @@ const (
 	RouteCircleMessageDelete  = routeCircleMessageDelete
 	RouteCircleMessageRead    = routeCircleMessageRead
 	RouteDirectMessageRead    = routeDirectMessageRead
+	RouteCircleMessagesRead   = routeCircleMessagesRead
+	RouteDirectMessagesRead   = routeDirectMessagesRead
 	RouteDirectMessagesGet    = routeDirectMessagesGet
 	RouteDirectMessagesSend   = routeDirectMessagesSend
 	RouteDirectMessageDelete  = routeDirectMessageDelete

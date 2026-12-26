@@ -53,8 +53,8 @@ void main() {
 
     final groupMessage = _message(circleId: 'circle-1');
     final directMessage = _message(dmPeerId: 'peer-1');
-    await presence.markGroupMessageRead(groupMessage, 'circle-1');
-    await presence.markDirectMessageRead(directMessage, 'peer-1');
+    await presence.markGroupMessagesRead([groupMessage], 'circle-1');
+    await presence.markDirectMessagesRead([directMessage], 'peer-1');
     expect(api.groupReads, ['circle-1:message-1']);
     expect(api.directReads, ['peer-1:message-1']);
 
@@ -311,24 +311,24 @@ class _PresenceApi extends ChatApiClient {
   final directReads = <String>[];
 
   @override
-  Future<void> markMessageRead({
+  Future<void> markMessagesRead({
     required String token,
     required String sessionId,
     required String circleId,
-    required String messageId,
+    required List<String> messageIds,
     required String idempotencyKey,
   }) async =>
-      groupReads.add('$circleId:$messageId');
+      groupReads.addAll(messageIds.map((id) => '$circleId:$id'));
 
   @override
-  Future<void> markDirectMessageRead({
+  Future<void> markDirectMessagesRead({
     required String token,
     required String sessionId,
     required String userId,
-    required String messageId,
+    required List<String> messageIds,
     required String idempotencyKey,
   }) async =>
-      directReads.add('$userId:$messageId');
+      directReads.addAll(messageIds.map((id) => '$userId:$id'));
 }
 
 class _ScreenApi extends _PresenceApi {

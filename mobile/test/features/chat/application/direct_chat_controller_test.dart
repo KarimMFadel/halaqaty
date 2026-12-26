@@ -152,7 +152,7 @@ void main() {
 
       realtime.emit(ChatMessageReadEvent(
         eventId: 'read-active',
-        messageId: 'sent',
+        messageIds: ['sent'],
         readerId: _peerId,
         readAt: DateTime.utc(2026, 9, 3, 12),
       ));
@@ -173,7 +173,7 @@ void main() {
 
       realtime.emit(ChatMessageReadEvent(
         eventId: 'early-read',
-        messageId: 'server-message',
+        messageIds: ['server-message'],
         readerId: _peerId,
         readAt: DateTime.utc(2026, 9, 3, 12),
       ));
@@ -260,7 +260,7 @@ void main() {
           message: _directMessage('other-message', dmPeerId: otherPeerId)))
       ..emit(ChatMessageReadEvent(
           eventId: 'other-read',
-          messageId: 'other-message',
+          messageIds: ['other-message'],
           readerId: otherPeerId,
           readAt: DateTime.utc(2026, 9, 3, 12)))
       ..emit(ChatTypingEvent(
@@ -614,15 +614,15 @@ class _FakeDirectApi extends ChatApiClient {
   }
 
   @override
-  Future<void> markDirectMessageRead({
+  Future<void> markDirectMessagesRead({
     required String token,
     required String sessionId,
     required String userId,
-    required String messageId,
+    required List<String> messageIds,
     required String idempotencyKey,
   }) async {
     if (readFailure case final failure?) throw failure;
-    readIds.add(messageId);
+    readIds.addAll(messageIds);
   }
 
   @override

@@ -27,6 +27,7 @@ ChatMessage _message(String id, {String? circleId, String? dmPeerId}) =>
 class _Api extends ChatApiClient {
   _Api() : super(Dio());
 
+  /// One entry for each request.
   final reads = <String>[];
 
   @override
@@ -37,8 +38,10 @@ class _Api extends ChatApiClient {
     int? limit,
     String? before,
   }) async =>
-      ChatMessagePage(
-          messages: [_message('in-group', circleId: circleId)], hasMore: false);
+      ChatMessagePage(messages: [
+        _message('group-2', circleId: circleId),
+        _message('group-1', circleId: circleId),
+      ], hasMore: false);
 
   @override
   Future<ChatMessagePage> listDirectMessages({
@@ -48,28 +51,30 @@ class _Api extends ChatApiClient {
     int? limit,
     String? before,
   }) async =>
-      ChatMessagePage(
-          messages: [_message('in-direct', dmPeerId: 'me')], hasMore: false);
+      ChatMessagePage(messages: [
+        _message('direct-2', dmPeerId: 'me'),
+        _message('direct-1', dmPeerId: 'me'),
+      ], hasMore: false);
 
   @override
-  Future<void> markMessageRead({
+  Future<void> markMessagesRead({
     required String token,
     required String sessionId,
     required String circleId,
-    required String messageId,
+    required List<String> messageIds,
     required String idempotencyKey,
   }) async =>
-      reads.add('$sessionId:$messageId');
+      reads.add('$sessionId:${messageIds.join('+')}');
 
   @override
-  Future<void> markDirectMessageRead({
+  Future<void> markDirectMessagesRead({
     required String token,
     required String sessionId,
     required String userId,
-    required String messageId,
+    required List<String> messageIds,
     required String idempotencyKey,
   }) async =>
-      reads.add('$sessionId:$messageId');
+      reads.add('$sessionId:${messageIds.join('+')}');
 }
 
 class _Realtime implements ChatRealtimeClient, ChatRealtimePresenceClient {
@@ -109,8 +114,9 @@ class _FirebaseAuth extends Fake implements FirebaseAuth {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  test('a message is marked once in an app run, and again for a new account',
-      () async {
+  test(
+      'opening a chat sends one read request in an app run, and one more for '
+      'a new account', () async {
     FlutterSecureStorage.setMockInitialValues({});
     final api = _Api();
     final firebase = _FirebaseAuth();
@@ -156,8 +162,12 @@ void main() {
 
     await openAndLeaveChats();
     await openAndLeaveChats();
-    expect(api.reads,
-        unorderedEquals(['session-first:in-group', 'session-first:in-direct']));
+    expect(
+        api.reads,
+        unorderedEquals([
+          'session-first:group-2+group-1',
+          'session-first:direct-2+direct-1'
+        ]));
 
     api.reads.clear();
     auth.becomeUnauthenticated();
@@ -165,7 +175,9 @@ void main() {
     await openAndLeaveChats();
     expect(
         api.reads,
-        unorderedEquals(
-            ['session-second:in-group', 'session-second:in-direct']));
+        unorderedEquals([
+          'session-second:group-2+group-1',
+          'session-second:direct-2+direct-1'
+        ]));
   });
 }

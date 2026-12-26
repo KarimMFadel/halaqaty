@@ -64,7 +64,7 @@ func newDepartedWorld(t *testing.T) *departedWorld {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := presence.MarkGroupMessageRead(ctx, student, circle, post.ID); err != nil {
+	if err := presence.MarkGroupMessagesRead(ctx, student, circle, post.ID); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := group.Pin(ctx, uuid.MustParse(w.colleague), circle, post.ID); err != nil {
@@ -74,7 +74,7 @@ func newDepartedWorld(t *testing.T) *departedWorld {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := presence.MarkDirectMessageRead(ctx, student, teacher, direct.ID); err != nil {
+	if err := presence.MarkDirectMessagesRead(ctx, student, teacher, direct.ID); err != nil {
 		t.Fatal(err)
 	}
 	return w

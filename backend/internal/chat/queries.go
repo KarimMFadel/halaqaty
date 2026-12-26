@@ -263,34 +263,35 @@ RETURNING id`
 
 // --- Read receipts -----------------------------------------------------------
 
-// lockVisibleGroupMessageForReadQuery verifies and locks one active group
-// message that is visible in the reader's current membership period. The
-// sender exclusion prevents users from recording read facts for their own
-// messages.
-const lockVisibleGroupMessageForReadQuery = `
-SELECT m.sender_id
+// lockVisibleGroupMessagesForReadQuery locks those of the given messages that
+// history shows the reader, newest first. The sender exclusion prevents users
+// from recording read facts for their own messages.
+var lockVisibleGroupMessagesForReadQuery = `
+SELECT m.id, m.sender_id
 FROM messages m
 JOIN circle_members cm ON cm.circle_id = m.circle_id AND cm.user_id = $2::uuid
 JOIN users actor ON actor.id = cm.user_id AND actor.deleted_at IS NULL
 WHERE m.circle_id = $1::uuid
-  AND m.id = $3::uuid
+  AND m.id = ANY($3::uuid[])
   AND m.deleted_at IS NULL
   AND m.sent_at >= cm.joined_at
   AND m.sender_id <> $2::uuid
+  AND ` + notBlockedBy("$2::uuid", "m.sender_id") + `
+ORDER BY m.sent_at DESC, m.id DESC
 FOR SHARE OF m`
 
-// lockEligibleDirectMessageForReadQuery verifies the reader is the recipient
-// of a visible DM and that the unordered pair still has an active qualifying
-// circle relationship, and that neither has blocked the other (ADR-042). The
-// sender is returned for targeted delivery.
-var lockEligibleDirectMessageForReadQuery = `
-SELECT m.sender_id
+// lockEligibleDirectMessagesForReadQuery locks those of the given messages
+// that are visible DMs to the reader, newest first, while the unordered pair
+// still has an active qualifying circle relationship and neither has blocked
+// the other (ADR-042). A pair that shares several circles repeats each row.
+var lockEligibleDirectMessagesForReadQuery = `
+SELECT m.id, m.sender_id
 FROM messages m
 JOIN circle_members cm_a ON cm_a.user_id = m.sender_id
 JOIN circle_members cm_b ON cm_b.circle_id = cm_a.circle_id AND cm_b.user_id = $1::uuid
 JOIN users actor ON actor.id = cm_b.user_id AND actor.deleted_at IS NULL
 JOIN circles c ON c.id = cm_a.circle_id AND c.is_archived = FALSE
-WHERE m.id = $3::uuid
+WHERE m.id = ANY($3::uuid[])
 	AND m.circle_id IS NULL
 	AND m.deleted_at IS NULL
 	AND m.dm_recipient_id = $1::uuid
@@ -302,19 +303,56 @@ WHERE m.id = $3::uuid
     OR (cm_a.role = 'student' AND cm_b.role = 'supervisor')
   )
   AND ` + pairNotBlocked("$1::uuid", "$2::uuid") + `
+ORDER BY m.sent_at DESC, m.id DESC
 FOR SHARE OF m`
 
-// insertMessageReadQuery records one read fact idempotently: a repeated
-// (message_id, user_id) insert affects zero rows and reports inserted=false.
-const insertMessageReadQuery = `
+// insertMessageReadsQuery records read facts idempotently and returns only the
+// new ones. All of one call share one read_at, the start of the transaction.
+// The fixed order keeps two calls of one reader from deadlocking.
+const insertMessageReadsQuery = `
 INSERT INTO message_reads (message_id, user_id)
-VALUES ($1::uuid, $2::uuid)
-ON CONFLICT (message_id, user_id) DO NOTHING`
+SELECT id, $2::uuid FROM unnest($1::uuid[]) AS id ORDER BY id
+ON CONFLICT (message_id, user_id) DO NOTHING
+RETURNING message_id`
 
-var findMessageReadQuery = `
-SELECT message_id, ` + historysql.PersonID("message_reads.user_id") + `, read_at
-FROM message_reads
-WHERE message_id = $1::uuid AND user_id = $2::uuid`
+// findReadBatchQuery returns, newest first, the read facts that one request
+// stored together with the given one for the same sender and conversation. The
+// shared read_at identifies them, so the outbox needs only the newest message.
+// It leaves out messages deleted since, and group messages from before the
+// sender's current membership period. Looking at the 500 messages up to the
+// newest one keeps the cost fixed; a fact further back is stored but not sent.
+var findReadBatchQuery = `
+WITH marked AS (
+  SELECT m.id, m.sender_id, m.circle_id, m.dm_recipient_id, m.sent_at, mr.user_id, mr.read_at
+  FROM message_reads mr
+  JOIN messages m ON m.id = mr.message_id
+  WHERE mr.message_id = $1::uuid AND mr.user_id = $2::uuid
+)
+SELECT mr.message_id, ` + historysql.PersonID("mr.user_id") + `, mr.read_at
+FROM marked
+CROSS JOIN LATERAL (
+  (SELECT m.id, m.sender_id, m.sent_at
+   FROM messages m
+   WHERE m.circle_id = marked.circle_id AND m.deleted_at IS NULL
+     AND (m.sent_at, m.id) <= (marked.sent_at, marked.id)
+   ORDER BY m.sent_at DESC, m.id DESC
+   LIMIT 500)
+  UNION ALL
+  (SELECT m.id, m.sender_id, m.sent_at
+   FROM messages m
+   WHERE m.circle_id IS NULL AND m.deleted_at IS NULL
+     AND m.sender_id = marked.sender_id AND m.dm_recipient_id = marked.dm_recipient_id
+     AND (m.sent_at, m.id) <= (marked.sent_at, marked.id)
+   ORDER BY m.sent_at DESC, m.id DESC
+   LIMIT 500)
+) recent
+JOIN message_reads mr ON mr.message_id = recent.id AND mr.user_id = marked.user_id AND mr.read_at = marked.read_at
+WHERE recent.sender_id = marked.sender_id
+  AND (marked.circle_id IS NULL OR EXISTS (
+    SELECT 1 FROM circle_members sender
+    WHERE sender.circle_id = marked.circle_id AND sender.user_id = marked.sender_id
+      AND recent.sent_at >= sender.joined_at))
+ORDER BY recent.sent_at DESC, recent.id DESC`
 
 var groupMessageReadReceiptsQuery = `
 SELECT mr.message_id, ` + historysql.PersonID("mr.user_id") + `, mr.read_at

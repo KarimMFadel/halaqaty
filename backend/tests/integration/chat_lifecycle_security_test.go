@@ -124,7 +124,7 @@ func TestChatLifecycleSecurity_RemovalRejoinAndArchive(t *testing.T) {
 		httpconst.HeaderIdempotencyKey: "archived-read",
 	})
 	assertChatError(t, readResponse.Code, readResponse.Body.Bytes(), http.StatusConflict, httpconst.ErrorCodeConflict)
-	if err := presence.MarkGroupMessageRead(ctx, studentID, circleID, afterRejoin); !errors.Is(err, chat.ErrCircleArchived) {
+	if err := presence.MarkGroupMessagesRead(ctx, studentID, circleID, afterRejoin); !errors.Is(err, chat.ErrCircleArchived) {
 		t.Fatalf("archived mark-read error=%v, want ErrCircleArchived", err)
 	}
 	var readFacts int

@@ -136,7 +136,9 @@ func (d *OutboxDispatcher) Dispatch(ctx context.Context, event OutboxEvent) erro
 	if err != nil {
 		return fmt.Errorf("reload chat outbox payload: %w", err)
 	}
-	if event.EventType != realtime.EventChatMessageDeleted && msg.State == MessageStateDeleted {
+	// A read event can also report other messages than the deleted one; the
+	// projector leaves out those deleted since.
+	if event.EventType == realtime.EventChatMessage && msg.State == MessageStateDeleted {
 		if err := d.store.MarkDelivered(ctx, event.EventID); err != nil {
 			return fmt.Errorf("mark stale chat outbox event delivered: %w", err)
 		}

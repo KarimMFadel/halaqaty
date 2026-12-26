@@ -62,6 +62,29 @@ void main() {
       expect((event as ChatMessageReadEvent).readerId, isNull);
     });
 
+    test('chat.message_read lists every message, or one from an older server',
+        () {
+      List<String> decode(Map<String, dynamic> ids) =>
+          (ChatRealtimeEventDecoder(null).decode(_frame(
+            type: ChatRealtimeTypes.messageRead,
+            eventId: 'read-$ids',
+            payload: {
+              ...ids,
+              'reader_id': 'reader',
+              'read_at': '2026-09-03T12:01:00Z',
+            },
+          )) as ChatMessageReadEvent)
+              .messageIds;
+
+      expect(
+          decode({
+            'message_id': 'm2',
+            'message_ids': ['m2', 'm1'],
+          }),
+          ['m2', 'm1']);
+      expect(decode({'message_id': 'm1'}), ['m1']);
+    });
+
     test('a private chat.message to an erased person still decodes', () {
       final event = ChatRealtimeEventDecoder(null).decode(_frame(
         type: ChatRealtimeTypes.message,

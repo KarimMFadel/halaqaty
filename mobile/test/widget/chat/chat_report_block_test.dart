@@ -101,19 +101,19 @@ class _Api extends ChatApiClient {
   }
 
   @override
-  Future<void> markMessageRead(
+  Future<void> markMessagesRead(
       {required String token,
       required String sessionId,
       required String circleId,
-      required String messageId,
+      required List<String> messageIds,
       required String idempotencyKey}) async {}
 
   @override
-  Future<void> markDirectMessageRead(
+  Future<void> markDirectMessagesRead(
       {required String token,
       required String sessionId,
       required String userId,
-      required String messageId,
+      required List<String> messageIds,
       required String idempotencyKey}) async {}
 
   @override

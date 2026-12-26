@@ -680,7 +680,15 @@ Clients immediately remove message, media, and quoted reply content. Object keys
 
 ### `chat.message_read` (Server → Client)
 
-Targeted to the message sender after the read fact is stored idempotently.
+Targeted to the message sender after the read fact is stored idempotently. A
+request that marks several messages sends each sender at most one event.
+`message_ids` lists that sender's messages from the request, newest first,
+without any deleted since or sent before the sender's current membership
+period. `message_id` repeats the first of them for apps from before
+`message_ids`; such an app shows the other messages as read when it next loads
+the history. For each event the server looks at the 500 conversation messages up
+to the newest marked one (for a direct chat, the sender's 500), so a mark
+further back is stored but not announced.
 
 ```json
 {
@@ -689,6 +697,7 @@ Targeted to the message sender after the read fact is stored idempotently.
   "occurred_at": "2026-09-03T10:32:00Z",
   "payload": {
     "message_id": "uuid",
+    "message_ids": ["uuid", "uuid"],
     "reader_id": "uuid-or-null",
     "read_at": "2026-09-03T10:32:00Z"
   }

@@ -866,7 +866,7 @@ func (r *Repository) DisplayNames(ctx context.Context, userIDs []string) (map[st
 // EntryQueueID resolves an entry's round before a mutation acquires locks.
 func (r *Repository) EntryQueueID(ctx context.Context, entryID string) (string, error) {
 	var roundID string
-	if err := r.pool.QueryRow(ctx, findEntryQueueIDQuery, entryID).Scan(&roundID); err != nil {
+	if err := r.queryRow(ctx, findEntryQueueIDQuery, entryID).Scan(&roundID); err != nil {
 		return "", fmt.Errorf("load queue entry round: %w", err)
 	}
 	return roundID, nil
@@ -877,7 +877,7 @@ func (r *Repository) EntryQueueID(ctx context.Context, entryID string) (string, 
 // session entry identifiers before a mutation begins.
 func (r *Repository) EntryQueueIDForSession(ctx context.Context, sessionID, entryID string) (string, error) {
 	var roundID string
-	if err := r.pool.QueryRow(ctx, findEntryQueueIDForSessionQuery, entryID, sessionID).Scan(&roundID); err != nil {
+	if err := r.queryRow(ctx, findEntryQueueIDForSessionQuery, entryID, sessionID).Scan(&roundID); err != nil {
 		return "", fmt.Errorf("load session queue entry round: %w", err)
 	}
 	return roundID, nil
@@ -887,7 +887,7 @@ func (r *Repository) EntryQueueIDForSession(ctx context.Context, sessionID, entr
 // the sessions row before the round row (e.g. completion/correction).
 func (r *Repository) EntrySessionID(ctx context.Context, entryID string) (string, error) {
 	var sessionID string
-	if err := r.pool.QueryRow(ctx, findEntrySessionIDQuery, entryID).Scan(&sessionID); err != nil {
+	if err := r.queryRow(ctx, findEntrySessionIDQuery, entryID).Scan(&sessionID); err != nil {
 		return "", fmt.Errorf("load queue entry session: %w", err)
 	}
 	return sessionID, nil
@@ -916,7 +916,7 @@ func (r *Repository) AccountOpen(ctx context.Context, userID uuid.UUID) (bool, e
 // the sessions row before the round row (e.g. advance).
 func (r *Repository) RoundSessionID(ctx context.Context, roundID string) (string, error) {
 	var sessionID string
-	if err := r.pool.QueryRow(ctx, findRoundSessionIDQuery, roundID).Scan(&sessionID); err != nil {
+	if err := r.queryRow(ctx, findRoundSessionIDQuery, roundID).Scan(&sessionID); err != nil {
 		return "", fmt.Errorf("load queue round session: %w", err)
 	}
 	return sessionID, nil
@@ -986,7 +986,7 @@ func (r *Repository) SessionRecipients(ctx context.Context, sessionID string) (S
 
 // SessionPolicy reads the five queue-policy dimensions for a session.
 func (r *Repository) SessionPolicy(ctx context.Context, sessionID string) (SessionPolicyContext, error) {
-	result, err := scanSessionPolicy(r.pool.QueryRow(ctx, findSessionQueuePolicyQuery, sessionID))
+	result, err := scanSessionPolicy(r.queryRow(ctx, findSessionQueuePolicyQuery, sessionID))
 	if err != nil {
 		return SessionPolicyContext{}, fmt.Errorf("load session queue policy: %w", err)
 	}

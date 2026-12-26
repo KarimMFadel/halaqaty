@@ -36,6 +36,8 @@ Not reopened here.
 ### Decided by Karim, 2026-12-26
 
 - Q (K1): A student who is 18 or over: may the message go to a parent? → A: Yes, the same as for any student. Staff have no part in the student's age or in asking permission, and the screen shows no reminder about either. Whether an adult son or daughter stays under a parent's account is between the two of them, and belongs to the family account (on hold), not here.
+- Q: What does the parent receive on WhatsApp? → A: A read-only picture with sections (attendance, recitation and grades, next assignment, the teacher's word), not running text. The requirements below still describe text and are rewritten before any code.
+- Q: How is a parent with an account told? → A: By a notification, not a chat message; tapping it opens the child's evaluation page. WhatsApp to the parent's registered number is an optional setting. Both need the family account (on hold, draft PR 121), which is not built, so they are not part of this specification.
 
 ### Open for Karim, 2026-12-25
 

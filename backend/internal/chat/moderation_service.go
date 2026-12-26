@@ -94,8 +94,8 @@ func (s *ModerationServiceImpl) Delete(ctx context.Context, actorID, circleID, m
 				return err
 			}
 		}
-		// Every chat action locks the circle first and then the message. The other
-		// order deadlocks with someone who reads or answers this message now.
+		// No chat action locks a circle after a message. That order deadlocks with
+		// someone who reads or answers this message now.
 		message, err = tx.LockMessageForModeration(ctx, messageID)
 		if err != nil {
 			return err

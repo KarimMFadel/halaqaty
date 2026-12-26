@@ -627,8 +627,8 @@ func (t *Tx) InsertModerationAudit(ctx context.Context, audit ModerationAudit) (
 	return recorded, nil
 }
 
-// LockMessageForModeration locks a message before a deletion changes it. Lock its
-// circle first.
+// LockMessageForModeration locks a message before a deletion changes it. A
+// caller that also locks its circle must do that first.
 func (t *Tx) LockMessageForModeration(ctx context.Context, messageID uuid.UUID) (Message, error) {
 	return t.messageForModeration(ctx, lockMessageForModerationQuery, messageID)
 }

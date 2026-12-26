@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 )
 
 func TestModerationService_SelfDeleteUsesAuthoritativeDatabaseTime(t *testing.T) {
@@ -244,10 +245,10 @@ func TestModerationService_DeleteLocksTheCircleBeforeTheMessage(t *testing.T) {
 			deleted := make(chan error, 1)
 			err := repo.WithTx(ctx, func(tx *Tx) error {
 				if err := tc.lockCircle(tx); err != nil {
-					return err
+					t.Fatalf("lock the circle: %v", err)
 				}
 				go func() { deleted <- NewModerationService(repo, nil).Delete(ctx, teacher, tc.circle, tc.message) }()
-				waitForLockWaiter(t, repo)
+				waitForLockWaiter(t, repo, tx.tx)
 				return tc.lockItsTarget(tx)
 			})
 			if err != nil {
@@ -260,13 +261,14 @@ func TestModerationService_DeleteLocksTheCircleBeforeTheMessage(t *testing.T) {
 	}
 }
 
-// waitForLockWaiter returns once a transaction waits for a lock.
-func waitForLockWaiter(t *testing.T, repo *Repository) {
+// waitForLockWaiter returns once another transaction waits for a lock of holder.
+func waitForLockWaiter(t *testing.T, repo *Repository, holder pgx.Tx) {
 	t.Helper()
-	const waiting = `SELECT COUNT(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`
-	for deadline := time.Now().Add(5 * time.Second); countRows(t, repo, waiting) == 0; time.Sleep(5 * time.Millisecond) {
+	const waiting = `SELECT COUNT(*) FROM pg_stat_activity WHERE $1::int = ANY(pg_blocking_pids(pid))`
+	pid := holder.Conn().PgConn().PID()
+	for deadline := time.Now().Add(5 * time.Second); countRows(t, repo, waiting, pid) == 0; time.Sleep(5 * time.Millisecond) {
 		if time.Now().After(deadline) {
-			t.Fatal("no transaction waited for a lock")
+			t.Fatal("no transaction waited for the lock")
 		}
 	}
 }

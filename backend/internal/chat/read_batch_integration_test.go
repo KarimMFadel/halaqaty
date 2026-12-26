@@ -298,7 +298,7 @@ func TestReadBatch_SurvivesADeadlockWithADeletion(t *testing.T) {
 	marked := make(chan error, 1)
 	go func() { marked <- service.MarkGroupMessagesRead(ctx, f.blocker, f.circle, older, newer) }()
 	// The reader holds the newer message and waits for the older one.
-	waitForLockWaiter(t, f.repo)
+	waitForLockWaiter(t, f.repo, deletion)
 	// The reader waited first, so PostgreSQL cancels the reader.
 	if _, err := deletion.Exec(ctx, lock, newer); err != nil {
 		t.Fatalf("lock newer: %v", err)

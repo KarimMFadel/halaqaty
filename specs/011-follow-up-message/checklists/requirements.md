@@ -13,8 +13,8 @@
 
 ## Requirement Completeness
 
-- [ ] No open clarification remains. K1 to K4 wait for Karim; each has a marked assumption
-- [x] Requirements are testable and unambiguous, given the assumptions for K1 to K4
+- [ ] No open clarification remains. K2 to K4 wait for Karim; each has a marked assumption
+- [x] Requirements are testable and unambiguous, given the assumptions for K2 to K4
 - [x] Success criteria are measurable
 - [x] Success criteria are technology-agnostic
 - [x] All acceptance scenarios are defined
@@ -44,5 +44,5 @@
 
 ## Notes
 
-- Clarify coverage: K1 to K4 are outstanding. Everything else was settled from approved decisions and the code, and is written in the edge cases.
+- Clarify coverage: K1 is decided; K2 to K4 are outstanding. Everything else was settled from approved decisions and the code, and is written in the edge cases.
 - Two items stay open on purpose until T001.

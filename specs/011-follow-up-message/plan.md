@@ -3,7 +3,7 @@
 **Branch**: `011-follow-up-message` | **Date**: 2026-12-25 | **Spec**: [spec.md](spec.md)
 **Input**: Feature specification from `/specs/011-follow-up-message/spec.md`
 
-**Status**: Draft, waiting for Karim (K1 to K4).
+**Status**: Draft, waiting for Karim (K2 to K4).
 
 ## Summary
 

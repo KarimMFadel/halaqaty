@@ -110,7 +110,7 @@ Specification, plan, tasks and sample are a draft on branch `011-follow-up-messa
 
 | Task | Title | State | Owner | What closes it |
 |---|---|---|---|---|
-| T001 | Karim's answers to K1 to K4, and his approval of the texts and the sample | Blocked: Karim | Karim | Karim answers |
+| T001 | Karim's answers to K2 to K4, and his approval of the texts and the sample | Blocked: Karim | Karim | Karim answers |
 | T002–T027 | Contract, summary, message, the student's line, and the finish | Blocked: T001, and PR 117 for the code | none | Built after both |
 
 ## Other open items (not Spec-Kit tasks)

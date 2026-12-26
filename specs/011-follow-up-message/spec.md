@@ -2,7 +2,7 @@
 
 **Feature Branch**: `011-follow-up-message`
 **Created**: 2026-12-25
-**Status**: Draft, waiting for Karim. K1 to K4 below are recommendations, not approvals.
+**Status**: Draft, waiting for Karim. K1 is decided; K2 to K4 below are recommendations, not approvals.
 **Input**: After a session, staff see who recited and the grades, and share a ready message about one student from their own phone. [FEATURES.md, F-011](../../docs/management/product/FEATURES.md#f-011-reports--statistics), first part.
 
 ## Scope
@@ -33,13 +33,16 @@ Not reopened here.
 - Q: Who sends it? → A: Staff, from their own phone. The application sends nothing and stores no parent contact.
 - Q: How does the student know? → A: From a fixed line on the circle page. No notice for each message.
 
+### Decided by Karim, 2026-12-26
+
+- Q (K1): A student who is 18 or over: may the message go to a parent? → A: Yes, the same as for any student. Staff have no part in the student's age or in asking permission, and the screen shows no reminder about either. Whether an adult son or daughter stays under a parent's account is between the two of them, and belongs to the family account (on hold), not here.
+
 ### Open for Karim, 2026-12-25
 
 Requirements marked (Kn) follow the recommendation and change if Karim answers otherwise.
 
 | # | Question | Recommended assumption and reason | Other options |
 |---|---|---|---|
-| K1 | A student who is 18 or over: may the message go to a parent? | **Yes, but the message screen always reminds staff to ask an adult student first.** The application does not show staff a person's age, and the closed trial has adults only | No reminder; or no message for adults, which leaves nothing to try in the trial and needs the server to reveal who is an adult |
 | K2 | In which language is the message when the parent reads another one? | **It opens in the language staff use, with a choice of Arabic or English for this message only.** The parent, not the teacher, reads it | Always the staff member's language; or always Arabic |
 | K3 | How is the grade "Repeat" written to a parent? | **As a sentence: «يُعاد التسميع بعد مزيد من التثبيت».** «إعادة» alone can read as failure. The other four grades keep their names | The word «إعادة» as in the application; or no weak grade in the message |
 | K4 | Does the application mark whose message was shared? | **Only while the summary is open.** It helps staff go through several students, and the application cannot know that anything was sent | No mark; or a mark that is kept, which needs a new table and says something the application cannot prove |
@@ -177,7 +180,7 @@ sessions with their parent.
 
 - **FR-016**: The text, the note, and the fact that something was shared or copied MUST NOT reach the server, a log, or the phone's storage. After Share or Copy, the marks on the summary MUST last only while it is open. (K4)
 - **FR-017**: The ready text MUST NOT hold: another student's name or result, the reason of an excuse or a correction, the teacher's stored note, an address or link, or an identifier.
-- **FR-018**: The message screen MUST say that the application does not send or keep the message, that it is for the student's parent only, and that a student of 18 or over is asked first. (K1)
+- **FR-018**: The message screen MUST say that the application does not send or keep the message, and that it is for the student's parent only. It MUST NOT ask staff about the student's age or permission. (K1)
 - **FR-019**: The circle page of an active circle MUST tell its students, always and without a tap, that staff may share a summary of their sessions with their parent. It MUST ship in the same version as the message.
 - **FR-020**: The privacy policy draft MUST say the same in both languages before the feature reaches real people.
 
@@ -204,7 +207,7 @@ sessions with their parent.
 
 ## Assumptions
 
-- K1 to K4 as recommended, until Karim answers.
+- K2 to K4 as recommended, until Karim answers.
 - Staff share from the phone where they use the application. The day in the message follows the staff member's own timezone, like every date they see.
 - F-021's live-room part is merged first. Its names for the kinds, near and far revision, are used here.
 - The first release is Android only; the iPhone check waits with the others.

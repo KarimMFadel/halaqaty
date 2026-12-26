@@ -45,5 +45,5 @@
 |---|---|---|
 | Circle page, for students | قد يشارك المعلم أو المشرف ملخص جلساتك مع ولي أمرك. | Your teacher or supervisor may share a summary of your sessions with your parent. |
 | Message screen | راجع الرسالة قبل مشاركتها. التطبيق لا يرسلها ولا يحتفظ بها. | Read the message before you share it. The app does not send it or keep it. |
-| Message screen (K1) | شاركها مع ولي أمر الطالب فقط. ومن بلغ 18 سنة يُستأذن أولًا. | Share it only with the student's parent. If the student is 18 or over, ask them first. |
+| Message screen (K1) | شاركها مع ولي أمر الطالب فقط. | Share it only with the student's parent. |
 | Row marks (K4) | فُتحت المشاركة / نُسخت الرسالة | Share opened / Message copied |

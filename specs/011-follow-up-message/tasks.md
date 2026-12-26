@@ -11,7 +11,7 @@ No code before T001. PR 117 (F-021, live-room part) must be on `main` before T00
 
 ## Phase 1: Approval and contract
 
-- [ ] T001 Record Karim's answers to K1 to K4 and his approval of the texts and the sample in `specs/011-follow-up-message/spec.md`, `contracts/message-text.md`, `docs/management/product/MVP_DECISION_REGISTER.md`, and `docs/management/arabic/DECISIONS_AR.md`; correct the spec and these tasks where an answer differs
+- [ ] T001 Record Karim's answers to K2 to K4 (K1 is recorded) and his approval of the texts and the sample in `specs/011-follow-up-message/spec.md`, `contracts/message-text.md`, `docs/management/product/MVP_DECISION_REGISTER.md`, and `docs/management/arabic/DECISIONS_AR.md`; correct the spec and these tasks where an answer differs
 - [ ] T002 Add `listSessionRecitations` and `SessionRecitation` to `docs/contracts/openapi.yaml`; `make api-lint` passes (depends on T001)
 
 ---

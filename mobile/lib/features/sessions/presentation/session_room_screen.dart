@@ -6,10 +6,13 @@ import 'package:halaqaty_mobile/core/deleted_user.dart';
 import 'package:halaqaty_mobile/core/quran/recitation_range.dart';
 import 'package:halaqaty_mobile/features/attendance/presentation/attendance_screen.dart';
 import 'package:halaqaty_mobile/features/notifications/application/notification_permission_controller.dart';
+import 'package:halaqaty_mobile/features/progress/application/next_assignment_providers.dart';
+import 'package:halaqaty_mobile/features/progress/domain/next_assignment.dart';
 import 'package:halaqaty_mobile/features/sessions/application/queue_controller.dart';
 import 'package:halaqaty_mobile/features/sessions/application/session_room_controller.dart';
 import 'package:halaqaty_mobile/features/sessions/data/queue_api_client.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/floating_menu_field.dart';
+import 'package:halaqaty_mobile/features/sessions/presentation/room/next_assignment_step.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/room/room_layout.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/room/room_notices.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/room/room_stage.dart';
@@ -24,6 +27,17 @@ import 'package:halaqaty_mobile/features/sessions/presentation/room_dialog.dart'
 import 'package:halaqaty_mobile/features/sessions/presentation/session_room_presence.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/session_ui_labels.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/speak_request_banner.dart';
+
+/// What the current turn starts from, and whether it may still arrive or could
+/// not be loaded.
+typedef _DueAssignment = ({
+  RecitationRange? range,
+  bool isLoading,
+  bool isFailed,
+});
+
+const _DueAssignment _noAssignment =
+    (range: null, isLoading: false, isFailed: false);
 
 /// Opens [room] over the whole app, so that no main bar shows (F-020 FR-001).
 /// Completes once the room is closed and the server was told, so a list
@@ -74,6 +88,54 @@ class SessionRoomScreen extends ConsumerWidget {
     );
   }
 
+  /// When the assignments have to be read again: the room opened, the turn
+  /// changed or was completed, or the step that sets the next one closed.
+  static Object? _assignmentMoment(SessionRoomState state) {
+    if (!state.asksBeforeLeaving) return null;
+    final queue = state.queueState?.queue;
+    return (
+      queue?.roundId,
+      currentTurn(queue)?.id,
+      queue?.entries.where((entry) => entry.status == 'completed').length,
+      state.queueState?.completedTurn == null,
+    );
+  }
+
+  /// What is left of the assignment of the person whose turn this is about: the
+  /// current student for staff, or the student's own.
+  _DueAssignment _dueAssignment(WidgetRef ref, SessionRoomState state) {
+    final session = state.connection?.session;
+    if (session == null) return _noAssignment;
+    final queue = state.queueState?.queue;
+    final OpenParts? parts;
+    var isFailed = false;
+    var isLoading = false;
+    if (state.isModerator) {
+      final circle = ref.watch(circleAssignmentsProvider(session.circleId));
+      isFailed = circle.failure != null;
+      // Without the session's start, no assignment is filled in anyway.
+      isLoading =
+          !isFailed && circle.pages.isEmpty && session.actualStart != null;
+      parts = isFailed
+          ? null
+          : circle.pages.lastOrNull?[currentTurn(queue)?.studentId];
+    } else {
+      parts = ref
+          .watch(myAssignmentsProvider)
+          .pages
+          .lastOrNull
+          ?.where((mine) => mine.circleId == session.circleId)
+          .firstOrNull
+          ?.parts;
+    }
+    return (
+      range: dueRange(parts, AssignmentPart.ofRound(queue?.roundType),
+          sessionStart: session.actualStart),
+      isLoading: isLoading,
+      isFailed: isFailed,
+    );
+  }
+
   Widget _buildRoom(
       BuildContext context, WidgetRef ref, SessionRoomController controller) {
     final state = ref.watch(sessionRoomControllerProvider(sessionId));
@@ -91,6 +153,27 @@ class SessionRoomScreen extends ConsumerWidget {
         }
       },
     );
+    void readAssignments() {
+      final circleId = ref
+          .read(sessionRoomControllerProvider(sessionId))
+          .connection
+          ?.session
+          .circleId;
+      if (circleId != null) ref.invalidate(circleAssignmentsProvider(circleId));
+      ref.invalidate(myAssignmentsProvider);
+    }
+
+    ref.listen(
+        sessionRoomControllerProvider(sessionId).select(_assignmentMoment),
+        (_, moment) {
+      // While the next assignment is being set, what it started from stays.
+      final isSetting = ref
+              .read(sessionRoomControllerProvider(sessionId))
+              .queueState
+              ?.completedTurn !=
+          null;
+      if (moment != null && !isSetting) readAssignments();
+    });
     final displayState =
         isEnded ? state.copyWith(status: SessionRoomStatus.ended) : state;
     final rtl = Directionality.of(context) == TextDirection.rtl;
@@ -150,15 +233,26 @@ class SessionRoomScreen extends ConsumerWidget {
                           child: _RoomViews(
                         sessionId: sessionId,
                         circleId: circleId,
-                        turn: _turnView(context, state, controller),
+                        turn: _turnView(
+                          context,
+                          state,
+                          controller,
+                          due: _dueAssignment(ref, state),
+                          onRetryAssignments: readAssignments,
+                        ),
                       )),
                     ],
                   ))),
     );
   }
 
-  Widget _turnView(BuildContext context, SessionRoomState state,
-      SessionRoomController controller) {
+  Widget _turnView(
+    BuildContext context,
+    SessionRoomState state,
+    SessionRoomController controller, {
+    required _DueAssignment due,
+    required VoidCallback onRetryAssignments,
+  }) {
     final rtl = Directionality.of(context) == TextDirection.rtl;
     final queueState = state.queueState;
     if (queueState == null) {
@@ -179,8 +273,18 @@ class SessionRoomScreen extends ConsumerWidget {
         status: _queueStudentPanelStatus(state),
         participants: state.participants,
         isMicrophoneOn: state.isMicrophoneOn,
+        dueRange: due.range,
         optOutStatus: _studentOptOutStatus(queueState.optOutFeedback),
         onRequestOptOut: controller.requestQueueOptOut,
+      );
+    }
+    final circleId = state.connection?.session.circleId;
+    if (queueState.completedTurn case final turn? when circleId != null) {
+      return NextAssignmentStep(
+        key: ValueKey(turn),
+        turn: turn,
+        circleId: circleId,
+        onClose: controller.closeCompletedTurn,
       );
     }
     return QueueManagerPanel(
@@ -190,6 +294,9 @@ class SessionRoomScreen extends ConsumerWidget {
       preparedRoundNumber: queueState.preparedRoundNumber,
       currentUserId: state.currentUserId,
       gradingEntryId: queueState.gradingEntryId,
+      dueRange: due.range,
+      isLoadingAssignments: due.isLoading,
+      onRetryAssignments: due.isFailed ? onRetryAssignments : null,
       onPrepare: () => _showRoundDetailsDialog(
         context,
         sessionId: sessionId,

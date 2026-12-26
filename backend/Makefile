@@ -10,7 +10,7 @@
 
 .DEFAULT_GOAL := help
 
-.PHONY: help test test-contract test-integration release-check coverage test-feature-003-coverage \
+.PHONY: help test test-contract test-integration release-check load-baseline coverage test-feature-003-coverage \
         test-feature-001-auth-roles-profile test-feature-001-unit test-feature-001-contract test-feature-001-integration \
         lint build \
         migrate-up migrate-down migrate-fresh migrate-status migrate-create
@@ -37,7 +37,20 @@ release-check: ## Fail when required release data is missing, such as the Quran 
 	RELEASE_CHECK=1 go test -count=1 -tags=integration ./tests/integration -run 'Release_'
 
 test-contract: ## Run ALL contract tests, unfiltered (the contract gate; focused subsets: test-feature-001-contract)
-	go test -tags=contract ./tests/contract/...
+	go test -tags=contract ./tests/contract/... ./internal/scheduling/...
+
+LOAD_PROFILE ?= trial
+LOAD_FLAGS ?=
+LOAD_POSTGRES ?= halaqaty-postgres
+LOAD_IMAGE ?= halaqaty/api:phase11
+
+load-baseline: ## Measure the API under a small local load; never part of CI. LOAD_PROFILE=trial|launch|growth (needs Docker and the local PostgreSQL container)
+	CGO_ENABLED=0 GOOS=linux go build -o bin/load/api ./cmd/api
+	CGO_ENABLED=0 GOOS=linux go build -o bin/load/load ./tests/load
+	MSYS_NO_PATHCONV=1 docker run --rm --cpus 6 --memory 3g --network "container:$(LOAD_POSTGRES)" \
+		-v "$(CURDIR)/bin/load:/load:ro" -v "$(CURDIR)/migrations:/migrations:ro" \
+		-e LOAD_ADMIN_DATABASE_URL="postgres://postgres:postgres@127.0.0.1:5432/postgres?sslmode=disable" \
+		--entrypoint /load/load $(LOAD_IMAGE) -api /load/api -migrations /migrations -profile $(LOAD_PROFILE) $(LOAD_FLAGS)
 
 coverage: ## Project-wide coverage gate: unit+contract+integration combined profile, >=80% aggregate floor over internal/ (requires DATABASE_URL)
 	powershell -NoProfile -Command "if (-not $$env:DATABASE_URL) { Write-Error 'DATABASE_URL is not set'; exit 1 }"

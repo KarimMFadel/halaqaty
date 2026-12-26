@@ -9,6 +9,7 @@ import 'package:halaqaty_mobile/features/circles/application/circle_detail_contr
 import 'package:halaqaty_mobile/features/circles/data/circle_api_client.dart';
 import 'package:halaqaty_mobile/features/circles/presentation/circle_name_text.dart';
 import 'package:halaqaty_mobile/features/circles/presentation/circle_ui_labels.dart';
+import 'package:halaqaty_mobile/features/circles/presentation/reload_circle_on_open.dart';
 
 /// Where a circle's waiting join requests are answered.
 String joinRequestsPath(String circleId) => '/circles/$circleId/join-requests';
@@ -42,63 +43,68 @@ class _CircleJoinRequestsScreenState
   Widget build(BuildContext context) {
     final rtl = Directionality.of(context) == TextDirection.rtl;
     final circle = ref.watch(circleDetailProvider(widget.circleId));
+    final refusal = circle.error;
     final requests = ref.watch(circleJoinRequestsProvider(widget.circleId));
-    return Scaffold(
-      appBar: AppBar(title: Text(rtl ? 'طلبات الانضمام' : 'Join requests')),
-      body: RefreshIndicator(
-        onRefresh: _reload,
-        child: ListView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.all(16),
-          children: [
-            if (circle.valueOrNull case final circle?)
-              SwitchListTile(
-                key: const Key('joinApprovalSwitch'),
-                contentPadding: EdgeInsets.zero,
-                title: Text(joinApprovalTitle(rtl)),
-                subtitle: Text(joinApprovalHint(rtl)),
-                value: circle.joinPolicy == joinPolicyApproval,
-                onChanged: _savingPolicy || circle.isArchived
-                    ? null
-                    : (value) => _setPolicy(value),
+    return ReloadCircleOnOpen(
+      circleId: widget.circleId,
+      child: Scaffold(
+        appBar: AppBar(title: Text(rtl ? 'طلبات الانضمام' : 'Join requests')),
+        body: RefreshIndicator(
+          onRefresh: _reload,
+          child: ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.all(16),
+            children: [
+              if (circle.valueOrNull case final circle?
+                  when !isCircleAccessLost(refusal))
+                SwitchListTile(
+                  key: const Key('joinApprovalSwitch'),
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(joinApprovalTitle(rtl)),
+                  subtitle: Text(joinApprovalHint(rtl)),
+                  value: circle.joinPolicy == joinPolicyApproval,
+                  onChanged: _savingPolicy || circle.isArchived
+                      ? null
+                      : (value) => _setPolicy(value),
+                ),
+              const Divider(height: 24),
+              requests.when(
+                loading: () => const HalaqatyLoading(words: (
+                  ar: 'جارٍ تحميل الطلبات...',
+                  en: 'Loading requests...'
+                ), offersWayBack: false),
+                error: (error, _) => _noLongerStaff(error)
+                    ? Text(
+                        key: const Key('joinRequestsNotStaff'),
+                        rtl
+                            ? 'لم تعد تدير هذه الحلقة'
+                            : 'You no longer manage this circle',
+                      )
+                    : Column(
+                        children: [
+                          Text(rtl
+                              ? 'تعذر تحميل الطلبات'
+                              : 'Could not load the requests'),
+                          const SizedBox(height: 8),
+                          FilledButton(
+                            onPressed: _reload,
+                            child: Text(rtl ? 'إعادة المحاولة' : 'Retry'),
+                          ),
+                        ],
+                      ),
+                data: (waiting) => waiting.isEmpty
+                    ? Text(
+                        key: const Key('noJoinRequests'),
+                        rtl ? 'لا توجد طلبات تنتظر' : 'No requests are waiting',
+                      )
+                    : Column(
+                        children: [
+                          for (final request in waiting) _card(request, rtl),
+                        ],
+                      ),
               ),
-            const Divider(height: 24),
-            requests.when(
-              loading: () => const HalaqatyLoading(words: (
-                ar: 'جارٍ تحميل الطلبات...',
-                en: 'Loading requests...'
-              ), offersWayBack: false),
-              error: (error, _) => _noLongerStaff(error)
-                  ? Text(
-                      key: const Key('joinRequestsNotStaff'),
-                      rtl
-                          ? 'لم تعد تدير هذه الحلقة'
-                          : 'You no longer manage this circle',
-                    )
-                  : Column(
-                      children: [
-                        Text(rtl
-                            ? 'تعذر تحميل الطلبات'
-                            : 'Could not load the requests'),
-                        const SizedBox(height: 8),
-                        FilledButton(
-                          onPressed: _reload,
-                          child: Text(rtl ? 'إعادة المحاولة' : 'Retry'),
-                        ),
-                      ],
-                    ),
-              data: (waiting) => waiting.isEmpty
-                  ? Text(
-                      key: const Key('noJoinRequests'),
-                      rtl ? 'لا توجد طلبات تنتظر' : 'No requests are waiting',
-                    )
-                  : Column(
-                      children: [
-                        for (final request in waiting) _card(request, rtl),
-                      ],
-                    ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -187,7 +193,7 @@ class _CircleJoinRequestsScreenState
   ) async {
     final rtl = Directionality.of(context) == TextDirection.rtl;
     try {
-      final credentials = await ref.read(circleCredentialsProvider.future);
+      final credentials = await ref.read(circleCredentialsProvider)();
       await action(ref.read(circleApiClientProvider), credentials);
       return null;
     } on DioException catch (error) {

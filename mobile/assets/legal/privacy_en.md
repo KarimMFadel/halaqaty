@@ -23,9 +23,9 @@ This policy explains what data the Halaqaty app collects, why, who sees it, and 
 | Age | We ask for your date of birth to check your age, then keep only the year |
 | Circles | The circles you joined and your role in them, invitations and join requests |
 | Messages | The texts, voice messages, pictures and PDF files you send, and when they were sent and read |
-| Learning | The verses you recited, your grades, teachers' notes and your memorization progress |
+| Learning | The verses you recited, your grades, teachers' notes, your memorization progress and your next assignment |
 | Attendance | When you entered and left sessions, your attendance status, and the reason for an excuse if you wrote one |
-| Safety | Reports you send or that are sent about you, and the people you blocked |
+| Safety | Reports you send or that are sent about you, the people you blocked, and any warning or closure of your account with its reason |
 | Agreement | The version of the terms you agreed to, and when |
 | Device | Your phone's system, and an identifier that lets us send it notifications |
 | Technical logs | Internet (IP) address, the time and type of each request, and your internal account number |
@@ -63,11 +63,12 @@ We rely on your consent, on needing the data to give you the service you asked f
 |---|---|
 | Any signed-in user | Your display name if they search for it. If you did not set one, your full name appears |
 | Members of your circle | Your display name, your role, your messages in the circle and which messages you have read. They hear you in the session when your microphone is on |
-| The circle's current teachers and supervisors | Your recitations, grades, notes, attendance and excuses |
+| The circle's current teachers and supervisors | Your recitations, grades, notes, next assignment, attendance and excuses |
 | Your current teacher | Also your recitations in your other circles and your whole memorization map |
 | A teacher or supervisor who left the circle | What happened in it until they left, to read only, without the reasons for excuses |
 | Everyone in the session | Your grade, if the circle chose to show grades to everyone |
 | The person you write to | Your private messages to them |
+| App staff | A report and the reported message, the name, role and note of the person who reported, and earlier decisions about the person reported |
 
 - Other users do not see your email address, phone number or birth year.
 - Your messages are protected while they travel, but they are not end-to-end encrypted. Staff do not read them, except a message that was reported, or when the law requires it, or when it is necessary to fix a fault.
@@ -107,6 +108,8 @@ The companies above work outside Egypt, and may be outside your own country too.
 | Technical logs | {log_retention} |
 | Backups | Up to about 5 weeks |
 | A deactivated account | Not erased until you ask for deletion |
+| An account we closed for breaking the rules | Not erased until you ask for deletion |
+| Fingerprint of a closed account's email | One year after the account is erased |
 
 ## 9. What happens when you delete your account
 
@@ -116,6 +119,7 @@ Delete your account from "Profile", then "Deactivate or delete account". If you 
 
 - **At once:** your access ends.
 - **For 30 days:** you can restore the account by signing in.
+- **If we closed your account for breaking the rules:** you can ask for its deletion, but signing in does not restore it.
 - **After 30 days:** we erase your email, name, phone, the rest of your profile, your messages and files, the reasons for your excuses, your sign-in, and what teachers wrote about your recitation.
 - **After about 5 more weeks:** your data is gone from backups.
 
@@ -123,6 +127,7 @@ Delete your account from "Profile", then "Deactivate or delete account". If you 
 
 - The circle's record of recitations, grades and attendance, shown as "Deleted user". It stays linked to an internal number, so we do not call it fully anonymous.
 - Notes you wrote about other students, because they are part of those students' records.
+- If we closed your account for breaking the rules, we keep a coded fingerprint of your email for one year, not the email itself, to stop it being used to register again.
 - A report you sent about someone else, without your name or your note. Reports about you are erased, except evidence the law requires us to keep.
 
 **A teacher's name on students' records.** If you graded or assessed others and delete your account, we ask whether your display name may stay on their records, because in Quran teaching a student's recitation is credited to the teacher who heard it. Nothing is chosen for you, and you can delete your account either way. If you agree, we keep your display name and teachers' notes about your own recitation, in addition to the above, and erase the rest. You can ask us to remove the name at any time, also after your account is erased, at {contact_email} or through {web_deletion_url}.

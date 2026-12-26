@@ -84,7 +84,6 @@ The following is not allowed in messages, pictures, files, audio, names, bios or
 - Any user can create a circle and becomes its teacher. We do not check or guarantee teachers' qualifications or identity, so check for yourself before you join or let your child join.
 - Teachers and supervisors keep good manners in the circle, act when a rule is broken, and report serious matters to us.
 - They use students' grades, notes, attendance and excuses for teaching only, and do not share them outside the circle.
-- If a circle has students under 18, the teacher makes sure their guardians consent, and should preferably require approval to join.
 - Grades and notes are the teacher's opinion. They are not an ijazah or a certificate from us.
 
 ## 9. Reporting and blocking
@@ -98,9 +97,9 @@ The following is not allowed in messages, pictures, files, audio, names, bios or
 
 ## 10. When a rule is broken
 
-**In short:** We remove the content, and may remove the person or close their account. They can object.
+**In short:** We remove the content, and may warn the person or close their account. They can object.
 
-- Depending on how serious the breach is and whether it is repeated, we may remove the content, remove the person from the circle, or close their account.
+- Depending on how serious the breach is and whether it is repeated, we may remove the content, warn the person, or close their account.
 - We close the account at the first breach in serious cases, such as child exploitation, threats or blackmail.
 - A teacher or supervisor may decide to remove a member from their circle.
 - If you think our decision is wrong, write to us at {contact_email} within 30 days. We will look at it again and answer you.
@@ -131,6 +130,7 @@ The following is not allowed in messages, pictures, files, audio, names, bios or
 
 - **Deactivate:** your account is paused, nothing is erased, and it returns when you sign in.
 - **Delete:** your access ends at once, and we erase your data 30 days later. If you sign in before then, we ask whether you want to restore the account.
+- If we closed your account for breaking the rules, signing in does not bring it back, and you can ask for its deletion.
 - If you own a circle, first transfer it to a teacher or supervisor who accepts it, or archive it.
 - The circle's teaching history stays without your name. If you taught, we ask whether your display name may stay on your students' records.
 - Removing the app from your phone does not delete your account.

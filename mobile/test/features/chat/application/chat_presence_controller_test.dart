@@ -34,6 +34,53 @@ void main() {
     expect(api.directReads, contains('peer-1:message-1'));
   });
 
+  test('marks a message once, however often it is shown', () async {
+    final api = _PresenceApi();
+    final controller = buildController(api: api);
+    addTearDown(controller.dispose);
+
+    await Future.wait([
+      controller.markGroupMessageRead(_message(), 'circle-1'),
+      controller.markGroupMessageRead(_message(), 'circle-1'),
+    ]);
+    await controller.markGroupMessageRead(_message(), 'circle-1');
+    await controller.markDirectMessageRead(_message(), 'peer-1');
+    await controller.markDirectMessageRead(_message(), 'peer-1');
+
+    expect(api.circleReads, ['circle-1:message-1']);
+    expect(api.directReads, ['peer-1:message-1']);
+  });
+
+  test('does not mark a deleted message, which the server refuses', () async {
+    final api = _PresenceApi();
+    final controller = buildController(api: api);
+    addTearDown(controller.dispose);
+    final deleted = _message().copyWith(deletedAt: DateTime.utc(2026, 1, 2));
+
+    await controller.markGroupMessageRead(deleted, 'circle-1');
+    await controller.markDirectMessageRead(deleted, 'peer-1');
+
+    expect([...api.circleReads, ...api.directReads], isEmpty);
+  });
+
+  test('a mark that failed throws nothing and is sent again next time',
+      () async {
+    final api = _PresenceApi()..failure = StateError('socket reset');
+    final controller = buildController(api: api);
+    addTearDown(controller.dispose);
+
+    await controller.markGroupMessageRead(_message(), 'circle-1');
+    await controller.markDirectMessageRead(_message(), 'peer-1');
+    expect(api.circleReads, isEmpty);
+    expect(api.directReads, isEmpty);
+
+    api.failure = null;
+    await controller.markGroupMessageRead(_message(), 'circle-1');
+    await controller.markDirectMessageRead(_message(), 'peer-1');
+    expect(api.circleReads, hasLength(1));
+    expect(api.directReads, hasLength(1));
+  });
+
   test('T101: read receipts merge history with live reads, oldest first', () {
     final controller = buildController();
     addTearDown(controller.dispose);
@@ -166,6 +213,7 @@ class _PresenceApi extends ChatApiClient {
 
   final circleReads = <String>[];
   final directReads = <String>[];
+  Object? failure;
 
   @override
   Future<void> markMessageRead({
@@ -174,8 +222,10 @@ class _PresenceApi extends ChatApiClient {
     required String circleId,
     required String messageId,
     required String idempotencyKey,
-  }) async =>
-      circleReads.add('$circleId:$messageId');
+  }) async {
+    if (failure case final failure?) throw failure;
+    circleReads.add('$circleId:$messageId');
+  }
 
   @override
   Future<void> markDirectMessageRead({
@@ -184,6 +234,8 @@ class _PresenceApi extends ChatApiClient {
     required String userId,
     required String messageId,
     required String idempotencyKey,
-  }) async =>
-      directReads.add('$userId:$messageId');
+  }) async {
+    if (failure case final failure?) throw failure;
+    directReads.add('$userId:$messageId');
+  }
 }

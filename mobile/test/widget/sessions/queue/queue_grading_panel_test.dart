@@ -5,6 +5,7 @@ import 'package:halaqaty_mobile/features/sessions/data/queue_api_client.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/queue/queue_grading_panel.dart';
 
 import '../../../helpers/floating_menu.dart';
+import '../../progress/progress_test_app.dart';
 
 void main() {
   testWidgets('a screen reader hears each grade on its own button',
@@ -112,6 +113,112 @@ void main() {
     await save();
     expect(recited.last, (surahId: 79, fromAyah: 1, toSurahId: 79, toAyah: 20),
         reason: 'a new start leaves the recited end alone');
+  });
+
+  group('a turn that starts from the assignment', () {
+    const due = (surahId: 78, fromAyah: 1, toSurahId: 78, toAyah: 40);
+    const rest = (surahId: 78, fromAyah: 11, toSurahId: 78, toAyah: 40);
+    late List<RecitationRange?> recited;
+    setUp(() => recited = []);
+    Widget panel({RecitationRange? dueRange, bool asksGrade = true}) => _panel(
+          direction: TextDirection.ltr,
+          gradingRequired: false,
+          dueRange: dueRange,
+          asksGrade: asksGrade,
+          onComplete: (_, __) {},
+          onRecited: recited.add,
+          onCorrect: (_, __, ___) {},
+        );
+    Future<void> save(WidgetTester tester) async {
+      await tester.ensureVisible(find.text('Save grade'));
+      await tester.tap(find.text('Save grade'));
+    }
+
+    testWidgets('sends it unchanged, since it is not the round',
+        (tester) async {
+      await tester.pumpWidget(panel(dueRange: due));
+      expect(visibleText('Recited: An-Naba 1–40'), findsOneWidget);
+      await save(tester);
+      expect(recited, [due]);
+    });
+
+    testWidgets('fills in one that arrives late', (tester) async {
+      await tester.pumpWidget(panel());
+      await tester.pumpWidget(panel(dueRange: rest));
+      expect(visibleText('Recited: An-Naba 11–40'), findsOneWidget);
+      await save(tester);
+      expect(recited, [rest]);
+    });
+
+    testWidgets('never replaces a range the teacher is changing',
+        (tester) async {
+      await tester.pumpWidget(panel());
+      await tester.tap(find.byKey(const Key('recitedRangeEdit')));
+      await tester.pumpAndSettle();
+      await chooseInOpenMenu(tester, '3');
+      await tester.pumpWidget(panel(dueRange: due));
+      await tester.pumpAndSettle();
+      await save(tester);
+      expect(recited, [(surahId: 78, fromAyah: 1, toSurahId: 114, toAyah: 3)]);
+    });
+
+    testWidgets('nor one that was only opened', (tester) async {
+      await tester.pumpWidget(panel());
+      await tester.tap(find.byKey(const Key('recitedRangeEdit')));
+      await tester.pumpAndSettle();
+      await tester.tapAt(Offset.zero);
+      await tester.pumpAndSettle();
+      await tester.pumpWidget(panel(dueRange: due));
+      await tester.pumpAndSettle();
+      expect(visibleText('An-Naba 1 – An-Nas 6'), findsOneWidget);
+      await save(tester);
+      expect(recited, [null], reason: 'what is shown is what is recorded');
+    });
+
+    testWidgets('without grades asks only for the range', (tester) async {
+      await tester.pumpWidget(panel(dueRange: due, asksGrade: false));
+      expect(find.text('Confirm the range: Maryam'), findsOneWidget);
+      expect(find.byType(GradeChoices), findsNothing);
+      expect(find.byType(TextField), findsNothing);
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.tap(visibleText('Confirm: An-Naba 1–40'));
+      expect(recited, [due]);
+    });
+
+    testWidgets('the confirm button names what it sends', (tester) async {
+      await tester.pumpWidget(panel(asksGrade: false));
+      expect(visibleText('Confirm: An-Naba 1 – An-Nas 6'), findsOneWidget);
+      await tester.pumpWidget(panel(dueRange: rest, asksGrade: false));
+      expect(visibleText('Confirm: An-Naba 11–40'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('recitedRangeEdit')));
+      await tester.pumpAndSettle();
+      await chooseInOpenMenu(tester, '20');
+      await tester.tap(visibleText('Confirm: An-Naba 11–20'));
+      expect(recited, [(surahId: 78, fromAyah: 11, toSurahId: 78, toAyah: 20)]);
+    });
+
+    testWidgets('a range that just appeared is not confirmed by a stray tap',
+        (tester) async {
+      await tester.pumpWidget(panel(asksGrade: false));
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pumpWidget(panel(dueRange: due, asksGrade: false));
+      final confirm = visibleText('Confirm: An-Naba 1–40');
+      await tester.tap(confirm);
+      expect(recited, isEmpty);
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.tap(confirm);
+      expect(recited, [due]);
+    });
+
+    testWidgets('a screen reader confirms at once', (tester) async {
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(accessibleNavigation: true);
+      addTearDown(
+          tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+      await tester.pumpWidget(panel(dueRange: due, asksGrade: false));
+      await tester.tap(visibleText('Confirm: An-Naba 1–40'));
+      expect(recited, [due]);
+    });
   });
 
   testWidgets('correction does not offer the recited range', (tester) async {
@@ -283,6 +390,8 @@ Widget _panel({
   String? entryGrade = 'good',
   String? entryNotes,
   bool gradingRequired = true,
+  RecitationRange? dueRange,
+  bool asksGrade = true,
 }) =>
     MaterialApp(
       home: Directionality(
@@ -301,6 +410,8 @@ Widget _panel({
               'version': 2,
             }),
             gradingRequired: gradingRequired,
+            dueRange: dueRange,
+            asksGrade: asksGrade,
             lifecycle: lifecycle,
             assignedRange: const (
               surahId: 78,

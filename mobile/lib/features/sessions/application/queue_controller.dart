@@ -12,6 +12,15 @@ enum QueueControllerStatus { idle, loading, ready, error, ended }
 
 enum QueueOptOutFeedback { pending, declined, approved, autoApproved }
 
+/// A turn that was just completed on this phone. The student's next assignment
+/// is offered for it (F-021).
+typedef CompletedTurn = ({
+  String studentId,
+  String? studentName,
+  String roundType,
+  String? grade,
+});
+
 class QueueControllerState {
   const QueueControllerState({
     this.status = QueueControllerStatus.idle,
@@ -23,6 +32,8 @@ class QueueControllerState {
     this.preparedRoundNumber,
     this.isAnsweringOptOut = false,
     this.gradingEntryId,
+    this.completedTurn,
+    this.isAssignmentSaved = false,
   });
 
   final QueueControllerStatus status;
@@ -41,6 +52,12 @@ class QueueControllerState {
   /// The reciting turn whose grade the teacher opened in place.
   final String? gradingEntryId;
 
+  /// The turn whose student's next assignment is offered now.
+  final CompletedTurn? completedTurn;
+
+  /// Whether that offer ended with a saved assignment, until the turn changes.
+  final bool isAssignmentSaved;
+
   QueueControllerState copyWith({
     QueueControllerStatus? status,
     QueueState? queue,
@@ -56,6 +73,9 @@ class QueueControllerState {
     bool? isAnsweringOptOut,
     String? gradingEntryId,
     bool clearGrading = false,
+    CompletedTurn? completedTurn,
+    bool clearCompletedTurn = false,
+    bool? isAssignmentSaved,
   }) =>
       QueueControllerState(
         status: status ?? this.status,
@@ -74,6 +94,9 @@ class QueueControllerState {
         isAnsweringOptOut: isAnsweringOptOut ?? this.isAnsweringOptOut,
         gradingEntryId:
             clearGrading ? null : (gradingEntryId ?? this.gradingEntryId),
+        completedTurn:
+            clearCompletedTurn ? null : (completedTurn ?? this.completedTurn),
+        isAssignmentSaved: isAssignmentSaved ?? this.isAssignmentSaved,
       );
 }
 
@@ -314,21 +337,44 @@ class QueueController extends StateNotifier<QueueControllerState> {
     String? grade,
     String? notes,
     RecitationRange? recitedRange,
-  }) =>
-      _runManager((credentials, queue) {
-        final entry = _entry(queue, entryId);
-        return _api.completeEntry(
-          token: credentials.token,
-          sessionId: credentials.sessionId,
-          liveSessionId: _liveSessionId!,
-          entryId: entryId,
-          expectedEntryVersion: entry.version,
+  }) async {
+    final liveSessionId = _liveSessionId;
+    CompletedTurn? completed;
+    await _runManager((credentials, queue) async {
+      final entry = _entry(queue, entryId);
+      final updated = await _api.completeEntry(
+        token: credentials.token,
+        sessionId: credentials.sessionId,
+        liveSessionId: liveSessionId!,
+        entryId: entryId,
+        expectedEntryVersion: entry.version,
+        grade: grade,
+        notes: notes,
+        recitedRange: recitedRange,
+        idempotencyKey: _newIdempotencyKey(),
+      );
+      if (entry.studentId case final studentId?) {
+        completed = (
+          studentId: studentId,
+          studentName: entry.studentName,
+          roundType: queue.roundType,
           grade: grade,
-          notes: notes,
-          recitedRange: recitedRange,
-          idempotencyKey: _newIdempotencyKey(),
         );
-      });
+      }
+      return updated;
+    });
+    // Nobody is asked after leaving the room.
+    if (completed == null || !mounted || _liveSessionId != liveSessionId) {
+      return;
+    }
+    state = state.copyWith(completedTurn: completed);
+  }
+
+  /// Ends the offer to set the next assignment. [isSaved] says so in the room.
+  void closeCompletedTurn({bool isSaved = false}) {
+    state =
+        state.copyWith(clearCompletedTurn: true, isAssignmentSaved: isSaved);
+  }
 
   Future<void> completeEntry({
     required String entryId,
@@ -563,6 +609,9 @@ class QueueController extends StateNotifier<QueueControllerState> {
       status: QueueControllerStatus.ready,
       queue: queue,
       clearGrading: !stillReciting,
+      isAssignmentSaved: state.isAssignmentSaved &&
+          queue.roundId == state.queue?.roundId &&
+          queue.selectedEntryId == state.queue?.selectedEntryId,
       optOutFeedback: own.isNotEmpty
           ? _feedback(own.first.optOutRequest!.status, queue.policy.optOut)
           : (isApproved ? QueueOptOutFeedback.approved : null),

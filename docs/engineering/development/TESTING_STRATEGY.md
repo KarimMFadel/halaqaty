@@ -62,7 +62,7 @@ func TestQueueService_AddStudent(t *testing.T) {
 
 ### Integration Tests
 
-**Tool:** `testcontainers-go` — spins up a real PostgreSQL 16 container per test suite.
+**Tool:** Go tests with `-tags=integration` against the PostgreSQL 16 in `DATABASE_URL`. Without it they skip.
 
 **Coverage target:** All HTTP handlers + all WebSocket event handlers
 
@@ -74,16 +74,7 @@ func TestQueueService_AddStudent(t *testing.T) {
 - Database constraint violations (duplicate invite codes, FK violations, etc.)
 - Migration up/down cycle: `migrate up` from zero should produce the expected schema
 
-**Test database setup:**
-
-```go
-// In TestMain:
-// 1. Start PostgreSQL testcontainer
-// 2. Run all migrations
-// 3. Seed quran_surahs reference data
-// 4. Run tests
-// 5. Teardown container
-```
+**Test database setup:** most tests create their own schema, apply the migrations they need from `backend/migrations/`, and drop the schema at the end. The notification tests need a database that is already migrated, as in CI.
 
 ---
 
@@ -170,19 +161,125 @@ Performed by Karim before every milestone release:
 
 ---
 
+## Regression
+
+A regression is something that worked and a later change broke. It is not a separate suite here: every
+test that runs again on each pull request is a regression test, and a fixed bug keeps the test that
+failed because of it. What follows is what that leaves open.
+
+### What protects each journey
+
+One or two of the strongest tests, not all of them. Go files are in `backend/`, Dart files in `mobile/`.
+Phone checks and screen scenarios are in [MOBILE_TEST_SCENARIOS.md](MOBILE_TEST_SCENARIOS.md).
+
+| Journey | Server | App |
+|---|---|---|
+| Sign-up and sign-in | `auth_flow_test.go`, `account_return_integration_test.go` | `auth_journey_test.dart` |
+| Joining a circle | `circle_join_test.go`, `join_request_integration_test.go` | `circle_join_flow_test.dart` |
+| Scheduling | `occurrence_start_integration_test.go`, `schedule_handler_contract_test.go` | `schedule_editor_test.dart` |
+| Live session and queue | `live_sessions_start_join_test.go`, `session_end_queue_convergence_test.go` | `queue_flow_test.dart` |
+| Grading | `recitation_queue_grading_contract_test.go`, `recitation_queue_completion_test.go` | `queue_grading_panel_test.dart` |
+| Attendance | `attendance_repository_integration_test.go`, `attendance_excuses_test.go` | `excuse_flow_test.dart` |
+| Progress | `progress_access_matrix_test.go`, `progress_student_history_test.go` | `my_progress_screen_test.dart` |
+| Chat | `chat_lifecycle_security_test.go`, `safety_integration_test.go` | `chat_group_flow_test.dart` |
+| Notifications | `dispatcher_integration_test.go` | `notification_history_flow_test.dart` |
+| Moderation | `moderation_integration_test.go` | `report_screen_test.dart` |
+| Account deletion | `account_erasure_integration_test.go`, `erasure_inventory_integration_test.go` | `account_closure_test.dart` |
+
+### Gaps, by harm to people
+
+| # | Gap | What a person would see | Cost to close | When |
+|---|---|---|---|---|
+| 1 | Nothing tries an older app against a newer server. The app throws on a role, status, or type it does not know, and one such item fails the whole list. Unknown extra fields are fine | After a server update, everyone who has not updated the app sees an error instead of their circles or chat | Small: one app change to accept unknown values, with a test per list | Before public launch. In the trial everyone gets the same build |
+| 2 | Two pull requests can pass alone and break `main` together, as [PR 102](https://github.com/KarimMFadel/halaqaty/pull/102) and [PR 105](https://github.com/KarimMFadel/halaqaty/pull/105) did on 2026-12-24. CI finds it only after the merge | Nothing, unless a release is built from a red `main` | No code. A GitHub rule that a branch must be up to date and green before merging (the rule set `main` exists but is disabled and lacks this rule. Do not just switch it on: it also demands CodeQL results, which no workflow here produces); about 10 more minutes of CI for a pull request that fell behind | Before the trial |
+| 3 | Chat file tests skip in CI, which has no file storage (`chat_media_test.go`) | A photo or voice message that cannot be sent or opened | Small: add MinIO, `ffprobe`, and `qpdf` to the CI job | Before public launch |
+| 4 | Approving and refusing a join request, and deciding a report, are tested in the service but not through HTTP beyond "not signed in" | A button that always fails, or a wrong person allowed to press it | Small: one contract test file each | Before public launch |
+| 5 | No test in CI signs in, joins, recites, and gets a grade through a real server in one go | A break between two parts that are each fine | Medium, and slow to run. `make load-baseline` does most of it on demand | After launch |
+
+Closed on 2026-12-25:
+
+- **Upgrading a database that already holds data.** `migrations_keep_data_test.go` writes rows under older
+  rules, applies every migration in order, and fails when a stored value is lost or changed without being
+  listed on purpose. New migrations are included automatically. It holds rows in the main tables
+  only: 18 supporting ones, such as schedule changes, preferences, and uploads, are empty in it. A migration
+  that touches one of those should add a row for it there.
+- **Scheduling contract tests did not run in CI.** `make test-contract` now includes them.
+
+### Before each release
+
+By hand, on the release build and the real server. It takes about 30 minutes with two phones.
+
+1. CI is green on the exact commit being released, and `make release-check` passes.
+2. The new migrations ran on a restored copy of the real database, and the people, circles, and messages
+   counts are the same before and after.
+3. **The app version people have now**, not updated, against the new server: open the app, a circle, its chat,
+   and the progress screen.
+4. The new app: sign in, join by code, start a session, hear each other, one turn with a grade, chat, end the
+   session, see attendance and progress.
+5. One push notification arrives on a locked phone.
+6. Restart the server during a session: both phones come back without help.
+
+The security checks above and the phone checks in
+[MOBILE_TEST_SCENARIOS.md](MOBILE_TEST_SCENARIOS.md#checks-that-still-need-a-real-phone) are separate.
+
+---
+
 ## Performance Tests
 
-**Trigger:** Before each milestone release (M1, M2, M3, M4)
+There are two kinds, and neither says what the real server can carry.
 
-**Tool:** `k6` (scripted load tests)
+- `backend/tests/performance/` runs in CI: one client at a time, so it catches a query that became slow, not
+  crowding.
+- `make load-baseline` (in `backend/`) runs on demand and never in CI. It starts the real API on this computer
+  with its own temporary database, imitates phones, and removes everything. It cannot be pointed at a running
+  API, and Firebase and LiveKit are stubs, so nothing outside receives load. Results, problems found, and
+  how to repeat: [LOAD-BASELINE-2026-12-25.md](../audits/LOAD-BASELINE-2026-12-25.md).
 
-**Scenarios:**
+The loads are assumptions, not measured use. The hard moment is the evening: many circles start together.
 
-| Scenario | Load | Target |
-|----------|------|--------|
-| 30 concurrent students in one queue session | 30 WS connections + REST | p99 queue event latency < 200ms |
-| 100 concurrent circle chat users | 100 WS connections | p99 message delivery < 500ms |
-| 10 simultaneous sessions | 300 total WS connections | Server CPU < 70%, no dropped connections |
+| `LOAD_PROFILE` | People | Live circles | Why |
+|---|---:|---:|---|
+| `trial` | 6 | 1 | The closed trial: one teacher, five students |
+| `launch` | 50 | 10 | The scale target in the constitution |
+| `growth` | 300 | 10 | The same circles, full |
+
+Targets come from the specs: a queue change reaches everyone within 500 ms (p95, F-003 SC-008), a chat message
+within 2 s (p95, F-004 SC-006), chat history within 2 s (p95, F-004 SC-005). They are set for 50 people.
+
+### Live audio
+
+Not loaded yet, because it needs the real server and LiveKit's own load tool, which is not installed. By
+[ARCHITECTURE.md](../architecture/ARCHITECTURE.md) section 3.7 each open microphone is one 48 kbit/s stream copied
+to everyone else in the room. With two microphones open in each room, the server sends about 4 Mbit/s for
+`launch` and 28 Mbit/s for `growth`; if all 30 people in one room open theirs, that room alone needs about
+42 Mbit/s. Measure on the chosen server, at `launch` size, for 15 minutes: processor under 70%, packet loss
+under 1%, no dropped participant, and the API targets above still met at the same time.
+
+---
+
+## What to do, and when
+
+**Before the closed trial**
+
+- Turn on the merge rule in gap 2.
+- Give the API its own database address with `pool_max_conns=20`. The address it shares with `migrate` in
+  `DEPLOYMENT.md` must not have it, or migrations fail. This leaves room for busy moments; the code no longer needs it.
+- Do the release checklist once. No load test is needed for six people.
+
+**Before public launch**
+
+- Close gaps 1, 3, and 4.
+- Add one request, "read up to here", and measure again. Without it, 20 of 30 people behind one internet address
+  are refused, and chat is about 10 s late with 300 people
+  ([baseline](../audits/LOAD-BASELINE-2026-12-25.md#after-the-app-fixes)).
+- On the real server, before it holds real people: the audio measurement above, and the `launch` profile
+  against a copy of the API there with a temporary database. Not after: it would slow the people using it.
+- Fix or accept, by name, the other problems in the baseline.
+
+**After launch**
+
+- Read real numbers from `/metrics` instead of assuming, and repeat the baseline when a feature changes the
+  live session, chat, or notifications, or when real use passes half of the last measured profile.
 
 ---
 

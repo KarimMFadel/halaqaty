@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:halaqaty_mobile/core/quran/recitation_range.dart';
 import 'package:halaqaty_mobile/features/circles/data/circle_api_client.dart';
+import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 import 'package:halaqaty_mobile/features/sessions/application/media_session.dart';
 import 'package:halaqaty_mobile/features/sessions/application/microphone_permission.dart';
 import 'package:halaqaty_mobile/features/sessions/application/queue_controller.dart';
@@ -232,6 +233,8 @@ void main() {
     await tester.pumpWidget(ProviderScope(
       overrides: [
         ...fakeRoomChatOverrides(),
+        // The step after the turn formats for the signed-in teacher.
+        authControllerProvider.overrideWith((_) => ProgressTestAuth()),
         sessionRoomControllerProvider(_liveSessionId).overrideWith((_) => room),
       ],
       child: const HalaqatyTestApp(
@@ -252,7 +255,7 @@ void main() {
     await chooseInOpenMenu(tester, '114. An-Nas');
     await tap(find.byType(SwitchListTile));
     await tap(find.bySemanticsLabel('Confirm'));
-    expect(find.text('Round 1 · Revision'), findsOneWidget);
+    expect(find.text('Round 1 · Near revision'), findsOneWidget);
     expect(visibleText('An-Naba 1 – An-Nas 6'), findsOneWidget);
 
     await queue.advance();
@@ -270,6 +273,9 @@ void main() {
 
     expect(backend.completedRanges,
         [(surahId: 78, fromAyah: 1, toSurahId: 79, toAyah: 20)]);
+    // Nobody here can be given an assignment, so the round goes on at once.
+    expect(find.byKey(const Key('queueNextStep')), findsOneWidget);
+    expect(find.byKey(const Key('assignmentNotNow')), findsNothing);
   });
 
   testWidgets('prepared queue reorder and policy save update the room snapshot',

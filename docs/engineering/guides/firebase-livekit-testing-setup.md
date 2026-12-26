@@ -230,7 +230,8 @@ The exact commands, run from PowerShell on the host, are:
    already-provisioned identity is safe.
 
 3. Check readiness with `GET http://localhost:8080/health`, which returns
-   `200` when the API is up (there is no `/healthz`). From inside Docker, the
+   `200` when the API can use its database and `503` when it cannot (there is no
+   `/healthz`). From inside Docker, the
    API base is `http://host.docker.internal:8080/api/v1`.
 
 The Go backend does not auto-load `.env`; export the values into the process

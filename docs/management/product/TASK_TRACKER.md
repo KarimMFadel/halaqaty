@@ -19,10 +19,10 @@ Rules:
 | Queued | 0 | Given to a session that starts it after its current PR |
 | Deferred | 3 | Left for later by a recorded decision |
 | Blocked | 29 | Needs a device, a release step or Karim |
-| Unowned | 3 | Nobody is on it |
-| **Total** | **36** | |
+| Unowned | 2 | Nobody is on it |
+| **Total** | **35** | |
 
-**Unowned:** F-001 T177, the review of the terms and microphone work on an emulator. F-001 T090. PR 73 ticked T089, its last dependency, and Karim's deletion review is already recorded; what is left is recording fresh F-001 gate results and ticking it, which could ride with T136. F-001 T165, a clear sign-in error, came from the password reset review.
+**Unowned:** F-001 T090. PR 73 ticked T089, its last dependency, and Karim's deletion review is already recorded; what is left is recording fresh F-001 gate results and ticking it, which could ride with T136. F-001 T165, a clear sign-in error, came from the password reset review.
 
 **In progress now:** F-001 T163.
 
@@ -47,9 +47,8 @@ Rules:
 | T155 | Privacy policy | Blocked: Karim's legal review and the app email | none (drafts in `mobile/assets/legal/`) | Karim gives the contact and reviews |
 | T163 | Try the password reset on a phone, also with an account waiting for deletion | In progress: the reset, real email and new sign-in worked on a Galaxy J7 on 2026-12-24 | Password reset session | The restore screen tried on a phone after a reset, and the language and spam placement of the email checked |
 | T165 | One sign-in error in Arabic and English instead of Firebase's message | Unowned: PR 105 did most of it | none | The same message for a disabled account, and the missing sign-in tests (see `tasks.md`) |
-| T175 | Staff procedures behind the promises | Blocked: staff account block, lawyer | none | DEPLOYMENT.md 7.7 written |
+| T175 | Staff procedures behind the promises | Blocked: lawyer; the rest is written in DEPLOYMENT.md 7.7 and 7.8 | none | Child-abuse evidence and reporting written |
 | T176 | Fill placeholders and publish | Blocked: lawyer, app email, server | none | Both texts published |
-| T177 | Independent review of T170–T174 | Unowned: T170–T174 are built | none | Review recorded |
 | T178 | Guardian's consent for 13 to 17 | Deferred: closed trial is 18 and over | none | Lawyer's answer, then Karim |
 
 Merged: PR 47 ticked T080; PR 45 ticked T143; PR 51 (`cc92a3e`) ticked T147, T150–T152 and T156–T160; PR 74 (`2ffa3b7`) ticked T148 and T149; PR 73 (`5eea411`) ticked T089; PR 102 (`a33885e`) merged T166 and T168, and T167 was ticked after Karim accepted the independent review for that pull request. T167's follow-ups in `tasks.md` stay open.
@@ -95,14 +94,15 @@ PR 45 merged (`80f97f4`); PR 57 ticked T050; PR 73 (`5eea411`) ticked T009.
 
 ## F-021 Next assignment
 
-T001 to T021, T033, T034 and T036 are built on branch `021-next-assignment` (first pull request, PR 103), and all but T007 and T010 are ticked. The room look that the others waited for is on `main` (PR 95).
+The first part (T001 to T021, T033, T034 and T036) merged in PR 103 (`12ff724e`). For that pull request Karim approved the look, accepted the independent review in place of his own for access and erasure (T007, T010), and approved the merge on 2026-12-24. The live room (T022 to T032, T035 and T037) is written on branch `021-next-assignment-room` (PR 117), with its [walk-through](../../../specs/021-next-assignment/evidence/room-walk-through-2026-12-24/README.md) done on 2026-12-24.
 
 | Task | Title | State | Owner | What closes it |
 |---|---|---|---|---|
-| T007, T010 | Erasure of assignments, and access to them | Blocked: Karim's own review; both are built | Karim | Karim reviews them, or names the review that replaces his |
-| T022–T032 | The assignment on the turn, and the step after the grade | Blocked: the first pull request | none | Built on `main` after the first part merges |
-| T035, T037 | Round names, and the documents of the room | Blocked: the first pull request | none | Built with the tasks above |
-| T038, T039 | Gates and review | Blocked: the second pull request | none | Done for each pull request, ticked with the last |
+| T039 | Independent review | Done: the live room part was accepted on 2026-12-24 at `0df979ed`. The screen-reader line added after it is the reviewer's own prescribed fix | PR 117 | Nothing |
+| Follow-up F4 | A slow save holds the teacher in the step until the request times out | Open | none | The teacher can leave the step while the save goes on |
+| Follow-up F5 | Unsaved choices are lost without a message when the session ends or the teacher leaves | Open | none | The teacher is told, or the choices are kept |
+| Follow-up | Older than F-021: when starting a session fails because the server does not answer, Retry tries to join instead of starting, so it keeps failing. Leaving and starting again works | Open | none | Retry starts the session |
+| Follow-up | Older than F-021: for about two seconds after joining again, the room says that no round has started, and "Prepare a round" can be pressed | Open | none | The room says that it is loading until the round is known |
 
 ## F-011 Session summary and follow-up message
 

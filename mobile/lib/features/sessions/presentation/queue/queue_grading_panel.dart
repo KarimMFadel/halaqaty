@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:halaqaty_mobile/core/quran/recitation_range.dart';
 import 'package:halaqaty_mobile/features/sessions/data/queue_api_client.dart';
@@ -12,6 +14,8 @@ class QueueGradingPanel extends StatefulWidget {
     super.key,
     required this.entry,
     required this.assignedRange,
+    this.dueRange,
+    this.asksGrade = true,
     required this.gradingRequired,
     required this.lifecycle,
     required this.onComplete,
@@ -25,6 +29,13 @@ class QueueGradingPanel extends StatefulWidget {
 
   /// The round's range, which a completed turn takes unless it is changed.
   final RecitationRange assignedRange;
+
+  /// What is left of the student's own assignment, which the recited range
+  /// starts from instead of the round's.
+  final RecitationRange? dueRange;
+
+  /// False to confirm the recited range only, with no grade and no note.
+  final bool asksGrade;
   final bool gradingRequired;
   final String lifecycle;
 
@@ -49,15 +60,39 @@ class QueueGradingPanel extends StatefulWidget {
 
 class _QueueGradingPanelState extends State<QueueGradingPanel> {
   late String? _grade = widget.entry.grade;
-  late RecitationRange? _recited = widget.assignedRange;
+
+  /// What the recited range starts from.
+  late RecitationRange _start = _expected;
+  late RecitationRange? _recited = _start;
+
+  /// Whether the teacher started to change the recited range.
+  bool _isRangeTouched = false;
+
+  /// While this runs, the range to confirm is too new to have been read. A
+  /// second tap on "Finish recitation" would land on the confirm button.
+  Timer? _rangeIsNew;
   late final TextEditingController _notes =
       TextEditingController(text: widget.entry.gradeNotes ?? '');
 
+  @override
+  void initState() {
+    super.initState();
+    _noticeNewRange();
+  }
+
+  void _noticeNewRange() {
+    if (widget.asksGrade) return;
+    _rangeIsNew?.cancel();
+    _rangeIsNew = Timer(const Duration(milliseconds: 500), () {});
+  }
+
+  RecitationRange get _expected => widget.dueRange ?? widget.assignedRange;
   bool get _readOnly => widget.lifecycle == 'finalized';
   bool get _completion => widget.entry.status == 'reciting';
 
   @override
   void dispose() {
+    _rangeIsNew?.cancel();
     _notes.dispose();
     super.dispose();
   }
@@ -69,8 +104,11 @@ class _QueueGradingPanelState extends State<QueueGradingPanel> {
         oldWidget.entry.version != widget.entry.version) {
       _grade = widget.entry.grade;
       _notes.text = widget.entry.gradeNotes ?? '';
-      _recited = widget.assignedRange;
+      _isRangeTouched = false;
     }
+    // An assignment that arrives late never replaces the teacher's own choice.
+    if (!_isRangeTouched && _start != _expected) _noticeNewRange();
+    if (!_isRangeTouched) _recited = _start = _expected;
   }
 
   @override
@@ -90,10 +128,14 @@ class _QueueGradingPanelState extends State<QueueGradingPanel> {
       return const SizedBox.shrink();
     }
     final title = _completion
-        ? labels.titleFor(nameOrDeletedUser(widget.entry.studentName, rtl: rtl))
+        ? labels.titleFor(nameOrDeletedUser(widget.entry.studentName, rtl: rtl),
+            asksGrade: widget.asksGrade)
         : labels.correction;
-    final saveLabel =
-        _completion ? labels.saveCompletion : labels.saveCorrection;
+    final saveLabel = !_completion
+        ? labels.saveCorrection
+        : widget.asksGrade
+            ? labels.saveCompletion
+            : labels.confirm(_recited);
     final hasNoteChange = _notes.text.isNotEmpty ||
         (widget.entry.gradeNotes?.isNotEmpty ?? false);
     final canSave = _completion
@@ -106,32 +148,39 @@ class _QueueGradingPanelState extends State<QueueGradingPanel> {
           padding: const EdgeInsets.only(top: 4),
           child: RecitedRangeEditor(
             key: ValueKey((widget.entry.id, widget.entry.version)),
-            assignedRange: widget.assignedRange,
-            onChanged: (range) => setState(() => _recited = range),
+            assignedRange: _start,
+            onChanged: (range) => setState(() {
+              _isRangeTouched = true;
+              _recited = range;
+            }),
           ),
         )
       else
         _VisibleGrade(entry: widget.entry, labels: labels),
-      const SizedBox(height: 8),
-      GradeChoices(
-        selected: _grade,
-        onSelected: (grade) => setState(() => _grade = grade),
-      ),
-      const SizedBox(height: 16),
-      TextField(
-        controller: _notes,
-        maxLength: 500,
-        minLines: 1,
-        maxLines: 4,
-        keyboardType: TextInputType.multiline,
-        onChanged: (_) => setState(() {}),
-        decoration: InputDecoration(labelText: labels.notes),
-      ),
+      if (widget.asksGrade) ...[
+        const SizedBox(height: 8),
+        GradeChoices(
+          selected: _grade,
+          onSelected: (grade) => setState(() => _grade = grade),
+        ),
+        const SizedBox(height: 16),
+        TextField(
+          controller: _notes,
+          maxLength: 500,
+          minLines: 1,
+          maxLines: 4,
+          keyboardType: TextInputType.multiline,
+          onChanged: (_) => setState(() {}),
+          decoration: InputDecoration(labelText: labels.notes),
+        ),
+      ],
     ];
     final buttons = DockButtons(
       main: FilledButton(
         style: FilledButton.styleFrom(minimumSize: const Size(48, 48)),
-        onPressed: canSave && widget.enabled ? _save : null,
+        onPressed: canSave && widget.enabled
+            ? (widget.asksGrade ? _save : _confirmRange)
+            : null,
         child: Text(saveLabel, textAlign: TextAlign.center),
       ),
       beside: switch (widget.onBack) {
@@ -151,6 +200,15 @@ class _QueueGradingPanelState extends State<QueueGradingPanel> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [...fields, buttons],
     );
+  }
+
+  void _confirmRange() {
+    // A screen reader's tap is always meant for the button it named.
+    if ((_rangeIsNew?.isActive ?? false) &&
+        !MediaQuery.accessibleNavigationOf(context)) {
+      return;
+    }
+    _save();
   }
 
   void _save() {
@@ -240,7 +298,9 @@ class _Labels {
 
   final bool rtl;
 
-  String titleFor(String name) => rtl ? 'تقييم التلاوة: $name' : 'Grade: $name';
+  String titleFor(String name, {required bool asksGrade}) => asksGrade
+      ? (rtl ? 'تقييم التلاوة: $name' : 'Grade: $name')
+      : (rtl ? 'تأكيد المقروء: $name' : 'Confirm the range: $name');
   String get correction =>
       rtl ? 'تصحيح التقييم أو الملاحظة' : 'Correct grade or note';
   String get notes =>
@@ -249,6 +309,13 @@ class _Labels {
   String get currentNotes =>
       rtl ? 'ملاحظة المعلم الحالية' : 'Current teacher note';
   String get saveCompletion => rtl ? 'حفظ التقييم' : 'Save grade';
+
+  /// Names what is recorded, which large text may push off the screen.
+  String confirm(RecitationRange? range) => range == null
+      ? (rtl ? 'تأكيد المقروء' : 'Confirm range')
+      : (rtl
+          ? 'تأكيد: ${range.text(rtl: true)}'
+          : 'Confirm: ${range.text(rtl: false)}');
   String get saveCorrection => rtl ? 'حفظ التصحيح' : 'Save correction';
   String get back => rtl ? 'رجوع' : 'Back';
   String get finalized => 'Round finalized; grading is read-only';

@@ -343,8 +343,8 @@ class _AyahMenu extends StatelessWidget {
   }
 }
 
-/// What the student recited, prefilled with the round. It stays one line until
-/// the teacher wants to change it.
+/// What the student recited, prefilled with [assignedRange]. It stays one line
+/// until the teacher wants to change it.
 class RecitedRangeEditor extends StatefulWidget {
   const RecitedRangeEditor({
     super.key,
@@ -353,6 +353,9 @@ class RecitedRangeEditor extends StatefulWidget {
   });
 
   final RecitationRange assignedRange;
+
+  /// Receives the shown range once the teacher starts to change it, then every
+  /// change.
   final ValueChanged<RecitationRange?> onChanged;
 
   @override
@@ -391,7 +394,10 @@ class _RecitedRangeEditorState extends State<RecitedRangeEditor> {
               TextButton(
                 key: const Key('recitedRangeEdit'),
                 style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
-                onPressed: () => setState(() => _isEditing = true),
+                onPressed: () {
+                  setState(() => _isEditing = true);
+                  widget.onChanged(widget.assignedRange);
+                },
                 child: Text(
                   rtl ? 'تغيير' : 'Change',
                   semanticsLabel:

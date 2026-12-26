@@ -372,6 +372,53 @@ void main() {
     expect(controller.state.queue?.entries.single.status, 'completed');
   });
 
+  group('the turn whose next assignment is offered', () {
+    Future<QueueController> recited(_FakeQueueApiClient api) async {
+      final controller = _queueController(api, _FakeRealtimeClient());
+      addTearDown(controller.dispose);
+      await controller.connect(_liveSessionId);
+      return controller;
+    }
+
+    _FakeQueueApiClient api() => _FakeQueueApiClient([
+          _queueState(
+              version: 1, entries: [_entryJson('entry-1', status: 'reciting')]),
+          _queueState(
+              version: 2,
+              entries: [_entryJson('entry-1', status: 'completed')]),
+        ]);
+
+    test('is the one completed here, until the offer closes', () async {
+      final controller = await recited(api());
+      final entry = controller.state.queue!.entries.single;
+      await controller.completeEntry(entryId: 'entry-1', grade: 'good');
+      expect(controller.state.completedTurn, (
+        studentId: entry.studentId,
+        studentName: entry.studentName,
+        roundType: controller.state.queue!.roundType,
+        grade: 'good',
+      ));
+      controller.closeCompletedTurn();
+      expect(controller.state.completedTurn, isNull);
+    });
+
+    test('is none when completing failed', () async {
+      final controller =
+          await recited(api()..completeFailure = StateError('offline'));
+      await controller.completeEntry(entryId: 'entry-1', grade: 'good');
+      expect(controller.state.completedTurn, isNull);
+    });
+
+    test('is none after leaving meanwhile', () async {
+      final controller = await recited(api());
+      final completing =
+          controller.completeEntry(entryId: 'entry-1', grade: 'good');
+      await controller.leave();
+      await completing;
+      expect(controller.state.completedTurn, isNull);
+    });
+  });
+
   test('correction refreshes the authoritative queue snapshot', () async {
     final queueApi = _FakeQueueApiClient([
       _queueState(

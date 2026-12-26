@@ -25,7 +25,7 @@ class EditCircleController extends StateNotifier<EditCircleState> {
   Future<bool> save(String circleId, UpdateCircleRequest request) async {
     state = const EditCircleState(isSaving: true);
     try {
-      final credentials = await _ref.read(circleCredentialsProvider.future);
+      final credentials = await _ref.read(circleCredentialsProvider)();
       await _ref.read(circleApiClientProvider).updateCircle(
             firebaseIdToken: credentials.token,
             sessionId: credentials.sessionId,

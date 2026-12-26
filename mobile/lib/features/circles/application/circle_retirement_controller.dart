@@ -13,7 +13,7 @@ class CircleRetirementController {
 
   Future<CircleArchiveResult> archive(String circleId) async {
     try {
-      final credentials = await _ref.read(circleCredentialsProvider.future);
+      final credentials = await _ref.read(circleCredentialsProvider)();
       await _ref.read(circleApiClientProvider).archiveCircle(
             firebaseIdToken: credentials.token,
             sessionId: credentials.sessionId,

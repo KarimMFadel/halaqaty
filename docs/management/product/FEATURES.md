@@ -981,7 +981,7 @@ shows the person's turn and opens or closes the microphone after the unlock; its
 
 #### Description
 
-After a student recites, the teacher sets what that student prepares for next time: new memorisation and revision (واجب المرة الجاية). The student sees it in the application, and at the next session it is already filled in on the student's turn. Today a round has one range for everyone and the teacher changes it for each student, and nothing records what comes next.
+After a student recites, the teacher sets what that student prepares for next time: new memorisation and revision (واجب المرة الجاية). The student sees it in the application, and at the next session it is already filled in on the student's turn. Before this feature a round had one range for everyone, the teacher changed it for each student, and nothing recorded what comes next.
 
 #### Acceptance Criteria
 
@@ -1003,7 +1003,7 @@ After a student recites, the teacher sets what that student prepares for next ti
 
 **Built in the first part:** staff set, change, and clear the assignment on the student's progress page and are offered what is left of a part; the student sees it in My progress and under the grade. It was tried on the emulator on 2026-12-24, not on a real phone.
 
-**Not built yet:** everything in the live room: the part filled in on the student's turn, the step right after the grade, and the new round names. It starts after the first part merges; the F-020 look it waited for is on `main` (PR 95).
+**Built in the second part, the live room:** the student's turn starts from the matching part, or from what is left of it; the student sees their own; a round without grades asks to confirm the range when there is a matching part; the step that sets the next assignment opens right after the turn; and revision rounds are named near and far revision. It was tried on the emulator on 2026-12-24, not on a real phone.
 
 ---
 

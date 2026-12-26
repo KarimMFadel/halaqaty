@@ -8,16 +8,28 @@ import 'package:halaqaty_mobile/features/chat/application/chat_safety_controller
 import 'package:halaqaty_mobile/features/chat/application/group_chat_controller.dart';
 import 'package:halaqaty_mobile/features/chat/data/chat_api_client.dart';
 import 'package:halaqaty_mobile/features/chat/data/chat_realtime_client.dart';
+import 'package:halaqaty_mobile/features/progress/application/next_assignment_providers.dart';
+import 'package:halaqaty_mobile/features/progress/application/progress_load_controller.dart';
+import 'package:halaqaty_mobile/features/progress/domain/next_assignment.dart';
 
 /// The live room keeps its circle chat open (F-020 plan item 7). These give
 /// every circle an empty chat that needs no server, so room tests that are not
 /// about chat need not build one. [realtime] lets a test send messages in, and
-/// [api] records what was marked as read.
+/// [api] records what was marked as read. Nobody has a next assignment, unless
+/// the test serves them itself ([servesAssignments]).
 List<Override> fakeRoomChatOverrides(
         {FakeRoomChatRealtime? realtime,
         FakeRoomChatApi? api,
-        List<String> blockedIds = const []}) =>
+        List<String> blockedIds = const [],
+        bool servesAssignments = false}) =>
     [
+      if (!servesAssignments) ...[
+        myAssignmentsProvider.overrideWith((_) => ProgressLoadController(
+            (_) async => (content: const <MyAssignment>[], nextCursor: null))),
+        circleAssignmentsProvider.overrideWith((_, __) =>
+            ProgressLoadController((_) async =>
+                (content: const <String, OpenParts>{}, nextCursor: null))),
+      ],
       groupChatControllerProvider.overrideWith((ref, circleId) {
         final events = realtime ?? FakeRoomChatRealtime();
         if (realtime == null) ref.onDispose(events.dispose);

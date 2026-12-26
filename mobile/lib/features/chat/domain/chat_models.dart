@@ -339,7 +339,7 @@ List<ChatMessage> mergeChatMessages(
 /// Whether a message is a client-local projection (optimistic or queued).
 /// The server only ever emits `delivered`/`read`, so these never collide
 /// with authoritative rows.
-bool _isLocal(ChatMessage message) =>
+bool isLocalChatMessage(ChatMessage message) =>
     message.deliveryStatus == ChatDeliveryStatus.pending ||
     message.deliveryStatus == ChatDeliveryStatus.sent;
 
@@ -360,7 +360,9 @@ List<ChatMessage> reconcileChatMessages(
   final oldest = pageList.last;
   final pageIds = {for (final message in pageList) message.id};
   return merged.where((message) {
-    if (pageIds.contains(message.id) || _isLocal(message)) return true;
+    if (pageIds.contains(message.id) || isLocalChatMessage(message)) {
+      return true;
+    }
     // Keep anything strictly outside [oldest, newest]; only in-window
     // absentees are provably deleted.
     final newerThanNewest = message.sentAt.isAfter(newest.sentAt) ||

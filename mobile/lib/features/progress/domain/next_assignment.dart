@@ -11,10 +11,19 @@ enum AssignmentPart {
 
   /// The round type this part is recited in.
   final String wire;
+
+  /// The part recited in a round of [roundType]; none in a test round.
+  static AssignmentPart? ofRound(String? roundType) =>
+      values.where((part) => part.wire == roundType).firstOrNull;
 }
 
-/// A part as staff set it. [rest] is what is left once some was recited.
-typedef OpenPart = ({RecitationRange range, RecitationRange? rest});
+/// A part as staff set it at [setAt]. [rest] is what is left once some was
+/// recited.
+typedef OpenPart = ({
+  RecitationRange range,
+  RecitationRange? rest,
+  DateTime setAt,
+});
 
 /// The parts still open for one student in one circle.
 typedef OpenParts = Map<AssignmentPart, OpenPart>;
@@ -43,4 +52,18 @@ OpenPart _openPart(Map<String, dynamic> json) => (
         final Map<String, dynamic> rest => recitationRangeFromJson(rest),
         _ => null,
       },
+      setAt: DateTime.parse(json['set_at'] as String),
     );
+
+/// What is left of [part] for a turn in a session that began at
+/// [sessionStart]. A part set later is for the next session, and nothing is
+/// known to be due while the start is unknown.
+RecitationRange? dueRange(
+  OpenParts? parts,
+  AssignmentPart? part, {
+  required DateTime? sessionStart,
+}) {
+  final open = parts?[part];
+  if (open == null || sessionStart == null) return null;
+  return open.setAt.isBefore(sessionStart) ? open.rest ?? open.range : null;
+}

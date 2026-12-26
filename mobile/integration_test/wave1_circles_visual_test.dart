@@ -309,7 +309,8 @@ void main() {
           brightness,
           [
             circleCredentialsProvider.overrideWith(
-              (_) => Future.value((token: 'visual-token', sessionId: 'visual')),
+              (_) => () =>
+                  Future.value((token: 'visual-token', sessionId: 'visual')),
             ),
           ],
           find.byKey(const Key('editCircleSaveButton')),

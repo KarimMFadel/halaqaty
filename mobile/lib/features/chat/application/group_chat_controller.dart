@@ -76,7 +76,6 @@ class GroupChatControllerState {
 
 typedef ChatCredentials
     = Future<({String token, String sessionId, String userId})> Function();
-typedef ChatRetryDelay = Future<void> Function(Duration delay);
 
 /// Owns message-ID deduplication and authoritative-history reconciliation
 /// (FR-011): REST pages are the source of truth, realtime `chat.message`
@@ -139,9 +138,11 @@ class GroupChatController extends StateNotifier<GroupChatControllerState> {
     if (state.hasUnseen) state = state.copyWith(hasUnseen: false);
   }
 
-  void _markRead(ChatMessage message, String circleId) {
+  Future<void> _markRead(ChatMessage message, String circleId) async {
+    // The server takes no marks in an archived circle.
+    if (_readOnly) return;
     if (_visible) {
-      unawaited(presence?.markGroupMessageRead(message, circleId));
+      await presence?.markGroupMessageRead(message, circleId);
     } else {
       _unread.add(message);
     }
@@ -179,7 +180,7 @@ class GroupChatController extends StateNotifier<GroupChatControllerState> {
         return;
       }
       for (final message in state.messages) {
-        _markRead(message, circleId);
+        unawaited(_markRead(message, circleId));
       }
       await _restorePending(circleId, credentials.userId);
       if (!_isCurrentLifecycle(circleId, lifecycleEpoch) ||
@@ -240,11 +241,7 @@ class GroupChatController extends StateNotifier<GroupChatControllerState> {
         hasUnseen: state.hasUnseen,
       );
       for (final message in page.messages) {
-        if (!_visible) {
-          _unread.add(message);
-          continue;
-        }
-        await presence?.markGroupMessageRead(message, circleId);
+        await _markRead(message, circleId);
       }
     } catch (error) {
       if (_isCurrentLifecycle(circleId, lifecycleEpoch) &&
@@ -622,7 +619,7 @@ class GroupChatController extends StateNotifier<GroupChatControllerState> {
     switch (event) {
       case final ChatMessageEvent message:
         final circleId = _circleId;
-        if (circleId != null) _markRead(message.message, circleId);
+        if (circleId != null) unawaited(_markRead(message.message, circleId));
         if (state.status == GroupChatStatus.accessLost) return;
         final known = state.messages.any((m) => m.id == event.message.id);
         state = state.copyWith(
@@ -633,7 +630,8 @@ class GroupChatController extends StateNotifier<GroupChatControllerState> {
       case ChatUnknownEvent():
         unawaited(_reconcile());
       case ChatMessageReadEvent():
-        unawaited(_reconcile());
+        // Projected by the presence controller, which says who read a message.
+        break;
       case final ChatMessageDeletedEvent deleted:
         state = state.copyWith(
           messages: state.messages.map((message) {
@@ -674,16 +672,34 @@ class GroupChatController extends StateNotifier<GroupChatControllerState> {
 
   Future<void> _recoverAfterReconnect() async {
     if (state.status == GroupChatStatus.accessLost) return;
-    await _reconcile();
-    if (state.status == GroupChatStatus.accessLost) return;
+    final lifecycleEpoch = _lifecycleEpoch;
+    var caughtUp = await _catchUp();
     await retryPending();
+    for (final delay in chatCatchUpDelays) {
+      if (caughtUp) return;
+      await _retryDelay(delay);
+      if (!mounted || lifecycleEpoch != _lifecycleEpoch) return;
+      caughtUp = await _catchUp();
+    }
+  }
+
+  /// Loads the newest page and marks what it brought. False when it failed.
+  Future<bool> _catchUp() async {
+    if (!await _reconcile()) return false;
+    final circleId = _circleId;
+    if (!mounted || circleId == null) return true;
+    for (final message in state.messages) {
+      unawaited(_markRead(message, circleId));
+    }
+    return true;
   }
 
   /// Re-fetches the authoritative first page and merges it over the current
-  /// projection, so unknown/deletion/read events converge on server truth.
-  Future<void> _reconcile() async {
+  /// projection, so unknown events and reconnects converge on server truth.
+  /// False when the request failed and could succeed later.
+  Future<bool> _reconcile() async {
     final circleId = _circleId;
-    if (circleId == null) return;
+    if (circleId == null) return true;
     final lifecycleEpoch = _lifecycleEpoch;
     final generation = ++_refreshGeneration;
     try {
@@ -695,7 +711,7 @@ class GroupChatController extends StateNotifier<GroupChatControllerState> {
       );
       if (!_isCurrentLifecycle(circleId, lifecycleEpoch) ||
           generation != _refreshGeneration) {
-        return;
+        return true;
       }
       state = GroupChatControllerState(
         status: GroupChatStatus.ready,
@@ -707,14 +723,17 @@ class GroupChatController extends StateNotifier<GroupChatControllerState> {
         hasUnseen: state.hasUnseen,
         terminalFailures: state.terminalFailures,
       );
+      return true;
     } catch (error) {
       if (_isAccessRevoked(error) &&
           _isCurrentLifecycle(circleId, lifecycleEpoch) &&
           generation == _refreshGeneration) {
         await _loseAccess(error.toString());
+        return true;
       }
       // Best-effort background refresh: failing silently keeps the current
-      // projection usable; the next event or open() retries reconciliation.
+      // projection usable; a reconnect or open() loads it again.
+      return false;
     }
   }
 
@@ -722,6 +741,11 @@ class GroupChatController extends StateNotifier<GroupChatControllerState> {
     final circleId = _circleId;
     if (circleId == null) return;
     final generation = ++_refreshGeneration;
+    // A newer refresh replaces this page only once it has shown something:
+    // if it failed, this page is all there is.
+    bool isOutdated() =>
+        generation != _refreshGeneration &&
+        state.status != GroupChatStatus.loading;
     try {
       final credentials = await _credentials();
       final page = await _api.listMessages(
@@ -729,8 +753,7 @@ class GroupChatController extends StateNotifier<GroupChatControllerState> {
         sessionId: credentials.sessionId,
         circleId: circleId,
       );
-      if (!_isCurrentLifecycle(circleId, lifecycleEpoch) ||
-          generation != _refreshGeneration) {
+      if (!_isCurrentLifecycle(circleId, lifecycleEpoch) || isOutdated()) {
         return;
       }
       state = GroupChatControllerState(
@@ -743,7 +766,9 @@ class GroupChatController extends StateNotifier<GroupChatControllerState> {
         nextBefore: page.nextBefore,
       );
     } catch (error) {
-      if (_circleId != circleId || generation != _refreshGeneration) return;
+      if (!_isCurrentLifecycle(circleId, lifecycleEpoch) || isOutdated()) {
+        return;
+      }
       if (_isAccessRevoked(error)) {
         await _loseAccess(error.toString());
         return;
@@ -801,6 +826,7 @@ final groupChatControllerProvider = StateNotifierProvider.autoDispose
   final presence = ChatPresenceController(
     ref.watch(chatApiClientProvider),
     credentials,
+    marked: ref.watch(markedMessagesProvider),
   );
   ref.onDispose(presence.dispose);
   final userId = auth.user?.id;

@@ -249,6 +249,10 @@ class _DirectChatState extends ConsumerState<_DirectChat> {
                                         message: message,
                                         isOwn:
                                             message.senderId == currentUserId,
+                                        isRead: _controller.presence
+                                                ?.readReceiptsFor(message)
+                                                .isNotEmpty ??
+                                            false,
                                         canDelete: moderation.canDelete(message,
                                             userId: currentUserId ?? '',
                                             now: DateTime.now().toUtc()),

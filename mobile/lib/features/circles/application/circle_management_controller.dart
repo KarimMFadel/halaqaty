@@ -41,7 +41,7 @@ class CircleManagementController {
 
   Future<List<CircleUser>> searchUsers(String query) async {
     try {
-      final credentials = await _ref.read(circleCredentialsProvider.future);
+      final credentials = await _ref.read(circleCredentialsProvider)();
       return await _ref.read(circleApiClientProvider).searchUsers(
             firebaseIdToken: credentials.token,
             sessionId: credentials.sessionId,
@@ -102,7 +102,7 @@ class CircleManagementController {
     Future<void> Function(CircleApiClient, CircleCredentials) request,
   ) async {
     try {
-      final credentials = await _ref.read(circleCredentialsProvider.future);
+      final credentials = await _ref.read(circleCredentialsProvider)();
       await request(_ref.read(circleApiClientProvider), credentials);
       _refresh(circleId);
       return true;

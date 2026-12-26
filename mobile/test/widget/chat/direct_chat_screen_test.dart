@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:dio/dio.dart';
 import 'package:halaqaty_mobile/features/chat/application/direct_chat_controller.dart';
 import 'package:halaqaty_mobile/features/chat/application/chat_moderation_controller.dart';
+import 'package:halaqaty_mobile/features/chat/application/chat_presence_controller.dart';
 import 'package:halaqaty_mobile/features/chat/data/chat_api_client.dart';
 import 'package:halaqaty_mobile/features/chat/data/chat_realtime_client.dart';
 import 'package:halaqaty_mobile/features/chat/presentation/direct_chat_screen.dart';
@@ -511,6 +512,60 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.widget<TextField>(find.byType(TextField)).controller!.text,
         'next draft');
+  });
+
+  testWidgets('a message turns to read as soon as the peer reads it',
+      (tester) async {
+    final api = _FakeReadyApi(
+      message: ChatMessage(
+        id: 'mine',
+        senderId: 'user',
+        circleId: null,
+        dmPeerId: 'peer',
+        content: 'hello',
+        type: ChatMessageType.text,
+        sentAt: DateTime.utc(2026),
+        deliveryStatus: ChatDeliveryStatus.delivered,
+      ),
+    );
+    Future<({String token, String sessionId, String userId})>
+        credentials() async =>
+            (token: 'token', sessionId: 'session', userId: 'user');
+    final presence = ChatPresenceController(api, credentials);
+    addTearDown(presence.dispose);
+    final controller =
+        DirectChatController(api, credentials, presence: presence);
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        authControllerProvider.overrideWith((_) => StubAuthNotifier(
+              initialState: AuthState(
+                status: AuthStatus.authenticated,
+                sessionId: 'session',
+                user: BackendUser(
+                  id: 'user',
+                  firebaseUid: 'firebase-user',
+                  preferredLanguage: 'en',
+                  createdAt: DateTime.utc(2026),
+                ),
+              ),
+            )),
+        directChatControllerProvider('peer').overrideWith((_) => controller),
+      ],
+      child: const MaterialApp(home: DirectChatScreen(peerId: 'peer')),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.done_all), findsOneWidget);
+
+    controller.handleRealtimeEvent(ChatMessageReadEvent(
+      eventId: 'read',
+      messageId: 'mine',
+      readerId: 'peer',
+      readAt: DateTime.utc(2026, 1, 1, 1),
+    ));
+    await tester.pumpAndSettle();
+
+    expect(find.byIcon(Icons.visibility), findsOneWidget);
+    expect(find.byIcon(Icons.done_all), findsNothing);
   });
 
   testWidgets('successful direct send stops typing', (tester) async {

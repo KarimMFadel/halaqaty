@@ -27,7 +27,7 @@ class CircleTakeoverController {
 
   Future<CircleTakeoverResult> _takeOver(String circleId) async {
     try {
-      final credentials = await _ref.read(circleCredentialsProvider.future);
+      final credentials = await _ref.read(circleCredentialsProvider)();
       await _ref.read(circleApiClientProvider).takeOverCircle(
             firebaseIdToken: credentials.token,
             sessionId: credentials.sessionId,

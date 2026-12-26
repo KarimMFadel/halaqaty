@@ -98,7 +98,7 @@ Future<void> _pump(WidgetTester tester, _FakeCircleApi api,
   await tester.pumpWidget(ProviderScope(
     overrides: [
       circleCredentialsProvider.overrideWith(
-        (_) => Future.value((token: 'token', sessionId: 'session')),
+        (_) => () => Future.value((token: 'token', sessionId: 'session')),
       ),
       circleApiClientProvider.overrideWithValue(api),
     ],

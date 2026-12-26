@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 import 'package:halaqaty_mobile/features/auth/data/auth_api_client.dart';
 import 'package:halaqaty_mobile/features/chat/data/chat_protocol_constants.dart';
 import 'package:halaqaty_mobile/features/chat/domain/chat_models.dart';
@@ -214,10 +215,16 @@ abstract interface class ChatRealtimePresenceClient {
 class WebSocketChatRealtimeClient
     implements ChatRealtimeClient, ChatRealtimePresenceClient {
   WebSocketChatRealtimeClient(this._dio,
-      {Duration heartbeatInterval = const Duration(seconds: 30)})
-      : _heartbeatInterval = heartbeatInterval;
+      {Future<String?> Function()? loadToken,
+      Duration heartbeatInterval = const Duration(seconds: 30)})
+      : _loadToken = loadToken,
+        _heartbeatInterval = heartbeatInterval;
 
   final Dio _dio;
+
+  /// Loads the token of each ticket request, null when nobody is signed in.
+  /// A chat can stay open longer than the hour its first token lasts.
+  final Future<String?> Function()? _loadToken;
   final Duration _heartbeatInterval;
   final Set<_ChatSocketConnection> _connections = {};
 
@@ -277,10 +284,19 @@ class WebSocketChatRealtimeClient
       _ChatSocketConnection connection) async {
     final decoder = ChatRealtimeEventDecoder(circleId);
     var delay = const Duration(seconds: 1);
-    var reconnects = 0;
+    var attempts = 0;
     while (!connection.isClosed) {
+      // The page on screen was read before the first attempt. Whenever that
+      // one failed or its connection dropped, something may be missing.
+      final isReconnect = attempts++ > 0;
       try {
-        final ticket = await _fetchTicket(token, backendSessionId);
+        final loadToken = _loadToken;
+        final currentToken = loadToken == null ? token : await loadToken();
+        if (currentToken == null || connection.isClosed) {
+          await connection.close();
+          return;
+        }
+        final ticket = await _fetchTicket(currentToken, backendSessionId);
         final url = realtimeWebSocketUrl(_dio.options.baseUrl)
             .replace(queryParameters: {'token': ticket});
         final socket = await WebSocket.connect(url.toString())
@@ -290,18 +306,21 @@ class WebSocketChatRealtimeClient
           return;
         }
         connection.socket = socket;
-        final isReconnect = reconnects++ > 0;
+        void announceReconnect() {
+          if (!isReconnect) return;
+          connection.sink.add(ChatReconnectedEvent(
+              eventId: 'reconnect-${DateTime.now().microsecondsSinceEpoch}'));
+        }
+
+        // A direct chat subscribes to no topic: it is live once connected.
         var subscriptionAcknowledged = circleId == null;
+        if (subscriptionAcknowledged) announceReconnect();
         socket.listen((data) {
           if (data is! String || connection.sink.isClosed) return;
           if (!subscriptionAcknowledged &&
               _isSubscriptionAcknowledgement(data, circleId!)) {
             subscriptionAcknowledged = true;
-            if (isReconnect) {
-              connection.sink.add(ChatReconnectedEvent(
-                  eventId:
-                      'reconnect-${DateTime.now().microsecondsSinceEpoch}'));
-            }
+            announceReconnect();
             return;
           }
           final event = decoder.decode(data);
@@ -402,5 +421,9 @@ class _ChatSocketConnection {
   }
 }
 
-final chatRealtimeClientProvider = Provider<ChatRealtimeClient>(
-    (ref) => WebSocketChatRealtimeClient(ref.watch(dioProvider)));
+final chatRealtimeClientProvider =
+    Provider<ChatRealtimeClient>((ref) => WebSocketChatRealtimeClient(
+          ref.watch(dioProvider),
+          loadToken: () async =>
+              ref.read(firebaseAuthProvider).currentUser?.getIdToken(),
+        ));

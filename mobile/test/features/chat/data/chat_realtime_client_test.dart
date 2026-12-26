@@ -3,8 +3,12 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:dio/dio.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:halaqaty_mobile/features/chat/data/chat_protocol_constants.dart';
+import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
+import 'package:halaqaty_mobile/features/auth/data/auth_api_client.dart';
 import 'package:halaqaty_mobile/features/chat/data/chat_realtime_client.dart';
 import 'package:halaqaty_mobile/features/chat/domain/chat_models.dart';
 
@@ -216,6 +220,107 @@ void main() {
     await subscription.cancel();
   });
 
+  test('a reconnect asks for its ticket with the token of that moment',
+      () async {
+    final server = await _LoopbackChatServer.start();
+    server.closeAfterSubscribe = true;
+    addTearDown(server.close);
+    var token = 'token-of-hour-1';
+    final client =
+        WebSocketChatRealtimeClient(server.dio, loadToken: () async => token);
+    addTearDown(client.dispose);
+    final reconnected = Completer<void>();
+    final subscription = client
+        .circleChatEvents(_circleId, token: token, backendSessionId: 's')
+        .listen((event) {
+      if (event is ChatReconnectedEvent) reconnected.complete();
+    });
+    await _until(() => server.connectionCount == 1);
+    token = 'token-of-hour-2';
+
+    await reconnected.future.timeout(const Duration(seconds: 3));
+    expect(server.ticketTokens,
+        ['Bearer token-of-hour-1', 'Bearer token-of-hour-2']);
+    await subscription.cancel();
+  });
+
+  test('a first connection that needed a second try also announces itself',
+      () async {
+    final server = await _LoopbackChatServer.start()
+      ..ticketStatus = 500;
+    addTearDown(server.close);
+    final client = WebSocketChatRealtimeClient(server.dio);
+    addTearDown(client.dispose);
+    final events = <ChatRealtimeEvent>[];
+    client
+        .circleChatEvents(_circleId, token: 't', backendSessionId: 's')
+        .listen(events.add);
+    await _until(() => server.ticketAttempts == 1);
+    server.ticketStatus = 200;
+
+    // What happened since the page was read may be in neither.
+    await _until(() => events.isNotEmpty);
+    expect(events.single, isA<ChatReconnectedEvent>());
+  });
+
+  test('the app loads each ticket with the token Firebase gives then',
+      () async {
+    final server = await _LoopbackChatServer.start();
+    addTearDown(server.close);
+    final container = ProviderContainer(overrides: [
+      dioProvider.overrideWithValue(server.dio),
+      firebaseAuthProvider.overrideWithValue(_FirebaseAuth('fresh-token')),
+    ]);
+    addTearDown(container.dispose);
+    final client = container.read(chatRealtimeClientProvider);
+    addTearDown(client.dispose);
+
+    client
+        .circleChatEvents(_circleId, token: 'kept', backendSessionId: 's')
+        .listen((_) {});
+    await _until(() => server.ticketTokens.isNotEmpty);
+
+    expect(server.ticketTokens, ['Bearer fresh-token']);
+  });
+
+  test('a direct chat also says that it reconnected', () async {
+    final server = await _LoopbackChatServer.start();
+    server.closeFirstSocket = true;
+    addTearDown(server.close);
+    final client = WebSocketChatRealtimeClient(server.dio,
+        heartbeatInterval: const Duration(milliseconds: 20));
+    addTearDown(client.dispose);
+    final events = <ChatRealtimeEvent>[];
+    final reconnected = Completer<void>();
+    final subscription = client
+        .directChatEvents('peer', token: 't', backendSessionId: 's')
+        .listen((event) {
+      events.add(event);
+      reconnected.complete();
+    });
+
+    await reconnected.future.timeout(const Duration(seconds: 3));
+    expect(events.single, isA<ChatReconnectedEvent>());
+    await _until(() => server.connectionCount == 2);
+    await subscription.cancel();
+  });
+
+  test('a signed-out person is not reconnected', () async {
+    final server = await _LoopbackChatServer.start();
+    addTearDown(server.close);
+    final client =
+        WebSocketChatRealtimeClient(server.dio, loadToken: () async => null);
+    addTearDown(client.dispose);
+
+    final done = Completer<void>();
+    client
+        .circleChatEvents(_circleId, token: 't', backendSessionId: 's')
+        .listen((_) {}, onDone: done.complete);
+
+    await done.future.timeout(const Duration(seconds: 3));
+    expect(server.ticketAttempts, 0);
+  });
+
   test('overlapping circle connections tear down independently', () async {
     final server = await _LoopbackChatServer.start();
     addTearDown(server.close);
@@ -311,6 +416,22 @@ Future<void> _until(bool Function() condition) async {
   }
 }
 
+class _FirebaseUser extends Fake implements User {
+  _FirebaseUser(this.token);
+
+  final String token;
+
+  @override
+  Future<String> getIdToken([bool forceRefresh = false]) async => token;
+}
+
+class _FirebaseAuth extends Fake implements FirebaseAuth {
+  _FirebaseAuth(String token) : currentUser = _FirebaseUser(token);
+
+  @override
+  final User currentUser;
+}
+
 /// Minimal loopback chat backend: issues realtime tickets and records each
 /// subscribed WebSocket so tests can assert per-connection teardown.
 class _LoopbackChatServer {
@@ -321,10 +442,12 @@ class _LoopbackChatServer {
   final closedSockets = <WebSocket>{};
   int connectionCount = 0;
   bool closeAfterSubscribe = false;
+  bool closeFirstSocket = false;
 
   /// HTTP status returned for realtime ticket requests (200 by default).
   int ticketStatus = 200;
   int ticketAttempts = 0;
+  final ticketTokens = <String?>[];
 
   /// When set, ticket responses wait on this completer first.
   Completer<void>? holdTickets;
@@ -338,6 +461,8 @@ class _LoopbackChatServer {
         final gate = server.holdTickets;
         if (gate != null) await gate.future;
         server.ticketAttempts++;
+        server.ticketTokens
+            .add(request.headers.value(HttpHeaders.authorizationHeader));
         if (server.ticketStatus != 200) {
           request.response.statusCode = server.ticketStatus;
           await request.response.close();
@@ -362,6 +487,9 @@ class _LoopbackChatServer {
           }
         }
       }, onDone: () => server.closedSockets.add(socket));
+      if (server.closeFirstSocket && server.connectionCount == 1) {
+        unawaited(socket.close());
+      }
     });
     return server;
   }

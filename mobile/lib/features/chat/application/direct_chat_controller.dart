@@ -53,19 +53,27 @@ class DirectChatControllerState {
 
 class DirectChatController extends StateNotifier<DirectChatControllerState> {
   DirectChatController(this._api, this._credentials,
-      {this.presence, ChatRealtimePresenceClient? realtime})
+      {this.presence,
+      ChatRealtimePresenceClient? realtime,
+      ChatRetryDelay? retryDelay})
       : _realtime = realtime,
+        _retryDelay = retryDelay ?? Future<void>.delayed,
         super(const DirectChatControllerState());
 
   final ChatApiClient _api;
   final DirectChatCredentials _credentials;
   final ChatPresenceController? presence;
   final ChatRealtimePresenceClient? _realtime;
+  final ChatRetryDelay _retryDelay;
   StreamSubscription<ChatRealtimeEvent>? _subscription;
   String? _peerId;
 
+  /// The connection came back while the first page was still loading.
+  bool _catchUpOnceReady = false;
+
   Future<void> open(String peerId) async {
     _peerId = peerId;
+    _catchUpOnceReady = false;
     state = const DirectChatControllerState(status: DirectChatStatus.loading);
     try {
       final credentials = await _credentials();
@@ -91,6 +99,7 @@ class DirectChatController extends StateNotifier<DirectChatControllerState> {
         hasMore: page.hasMore,
         nextBefore: page.nextBefore,
       );
+      if (_catchUpOnceReady) unawaited(_recoverAfterReconnect(peerId));
       for (final message in page.messages) {
         await presence?.markDirectMessageRead(message, peerId);
       }
@@ -126,10 +135,9 @@ class DirectChatController extends StateNotifier<DirectChatControllerState> {
         state = state.copyWith(
             messages: mergeLiveChatMessage(state.messages, message.message));
         unawaited(presence?.markDirectMessageRead(message.message, peerId));
-      case final ChatMessageReadEvent read
-          when state.messages.any((message) => message.id == read.messageId):
+      case ChatMessageReadEvent():
+        // Kept by message ID, also when it overtakes the answer to the send.
         presence?.handleRealtimeEvent(event);
-        unawaited(_reconcile(peerId));
       case final ChatTypingEvent typing when typing.dmPeerId == peerId:
         presence?.handleRealtimeEvent(event);
       case final ChatMessageDeletedEvent deleted
@@ -151,8 +159,29 @@ class DirectChatController extends StateNotifier<DirectChatControllerState> {
                 )
               : null,
         );
+      case ChatReconnectedEvent():
+        if (state.status == DirectChatStatus.ready) {
+          unawaited(_recoverAfterReconnect(peerId));
+        } else {
+          _catchUpOnceReady = true;
+        }
       default:
         break;
+    }
+  }
+
+  /// Catches up with what happened while the connection was away.
+  Future<void> _recoverAfterReconnect(String peerId) async {
+    var caughtUp = await _reconcile(peerId);
+    for (final delay in chatCatchUpDelays) {
+      if (caughtUp || !mounted || _peerId != peerId) break;
+      await _retryDelay(delay);
+      if (!mounted || _peerId != peerId) return;
+      caughtUp = await _reconcile(peerId);
+    }
+    if (!mounted || _peerId != peerId) return;
+    for (final message in state.messages) {
+      await presence?.markDirectMessageRead(message, peerId);
     }
   }
 
@@ -179,7 +208,8 @@ class DirectChatController extends StateNotifier<DirectChatControllerState> {
         readReceipts: message.readReceipts,
       );
 
-  Future<void> _reconcile(String peerId) async {
+  /// Merges the newest page into the history. False when it could not load.
+  Future<bool> _reconcile(String peerId) async {
     try {
       final credentials = await _credentials();
       final page = await _api.listDirectMessages(
@@ -187,15 +217,16 @@ class DirectChatController extends StateNotifier<DirectChatControllerState> {
         sessionId: credentials.sessionId,
         userId: peerId,
       );
-      if (!mounted || _peerId != peerId) return;
+      if (!mounted || _peerId != peerId) return true;
       state = state.copyWith(
         messages: reconcileChatMessages(state.messages, page.messages),
         hasMore: page.hasMore,
         nextBefore: page.nextBefore,
       );
+      return true;
     } catch (_) {
-      // A read receipt is only a projection hint; later events or reopening
-      // still reconcile the durable conversation without clearing history.
+      // Best effort: the history on screen stays.
+      return false;
     }
   }
 
@@ -319,8 +350,11 @@ final directChatControllerProvider = StateNotifierProvider.autoDispose
     return (token: token, sessionId: sessionId, userId: userId);
   }
 
-  final presence =
-      ChatPresenceController(ref.watch(chatApiClientProvider), credentials);
+  final presence = ChatPresenceController(
+    ref.watch(chatApiClientProvider),
+    credentials,
+    marked: ref.watch(markedMessagesProvider),
+  );
   ref.onDispose(presence.dispose);
   return DirectChatController(ref.watch(chatApiClientProvider), credentials,
       presence: presence,

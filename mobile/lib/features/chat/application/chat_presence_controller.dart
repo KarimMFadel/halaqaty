@@ -1,12 +1,26 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 import 'package:halaqaty_mobile/features/chat/data/chat_api_client.dart';
 import 'package:halaqaty_mobile/features/chat/data/chat_realtime_client.dart';
 
 /// Credentials required for a presence mutation.
 typedef PresenceCredentials
     = Future<({String token, String sessionId, String userId})> Function();
+
+/// The messages this account marked as read since the app started, so opening
+/// a chat again does not send the same marks again.
+final markedMessagesProvider = Provider<Set<String>>((ref) {
+  ref.watch(authControllerProvider.select((auth) => auth.sessionId));
+  return {};
+});
+
+typedef ChatRetryDelay = Future<void> Function(Duration delay);
+
+/// Waits before the next tries to load what a chat missed while its connection
+/// was away: right after it returns, a request can still fail.
+const chatCatchUpDelays = [Duration(seconds: 2), Duration(seconds: 10)];
 
 /// Ephemeral typing state for one conversation.
 class ChatTypingUser {
@@ -41,11 +55,13 @@ class ChatPresenceState {
 
 /// Coordinates durable read submission and transient realtime presence.
 class ChatPresenceController extends StateNotifier<ChatPresenceState> {
-  ChatPresenceController(this._api, this._credentials)
-      : super(const ChatPresenceState());
+  ChatPresenceController(this._api, this._credentials, {Set<String>? marked})
+      : _marked = marked ?? {},
+        super(const ChatPresenceState());
 
   final ChatApiClient _api;
   final PresenceCredentials _credentials;
+  final Set<String> _marked;
   final Map<String, Timer> _expiryTimers = {};
 
   /// Current typing users for the active chat projection.
@@ -82,32 +98,53 @@ class ChatPresenceController extends StateNotifier<ChatPresenceState> {
         .toList(growable: false);
   }
 
-  /// Records a group read fact; callers should not invoke this for archived
-  /// conversations or messages authored by the current user.
-  Future<void> markGroupMessageRead(
-      ChatMessage message, String circleId) async {
-    final credentials = await _credentials();
-    if (message.senderId == credentials.userId) return;
-    await _api.markMessageRead(
-      token: credentials.token,
-      sessionId: credentials.sessionId,
-      circleId: circleId,
-      messageId: message.id,
-      idempotencyKey: newChatIdempotencyKey(),
-    );
-  }
+  /// Records a group read fact unless the current user sent the message.
+  /// Callers should not invoke this for archived conversations.
+  Future<void> markGroupMessageRead(ChatMessage message, String circleId) =>
+      _markOnce(
+        message,
+        circleId,
+        (credentials) => _api.markMessageRead(
+          token: credentials.token,
+          sessionId: credentials.sessionId,
+          circleId: circleId,
+          messageId: message.id,
+          idempotencyKey: newChatIdempotencyKey(),
+        ),
+      );
 
   /// Records a direct-message read fact unless the current user sent it.
-  Future<void> markDirectMessageRead(ChatMessage message, String userId) async {
-    final credentials = await _credentials();
-    if (message.senderId == credentials.userId) return;
-    await _api.markDirectMessageRead(
-      token: credentials.token,
-      sessionId: credentials.sessionId,
-      userId: userId,
-      messageId: message.id,
-      idempotencyKey: newChatIdempotencyKey(),
-    );
+  Future<void> markDirectMessageRead(ChatMessage message, String userId) =>
+      _markOnce(
+        message,
+        userId,
+        (credentials) => _api.markDirectMessageRead(
+          token: credentials.token,
+          sessionId: credentials.sessionId,
+          userId: userId,
+          messageId: message.id,
+          idempotencyKey: newChatIdempotencyKey(),
+        ),
+      );
+
+  /// Never throws: a failed mark must not disturb the conversation on screen.
+  /// It is sent again when the message is next shown or after a reconnect.
+  Future<void> _markOnce(
+    ChatMessage message,
+    String conversationId,
+    Future<void> Function(
+            ({String token, String sessionId, String userId}) credentials)
+        send,
+  ) async {
+    if (message.deletedAt != null) return;
+    final key = '$conversationId/${message.id}';
+    if (!_marked.add(key)) return;
+    try {
+      final credentials = await _credentials();
+      if (message.senderId != credentials.userId) await send(credentials);
+    } catch (_) {
+      _marked.remove(key);
+    }
   }
 
   /// Applies one decoded realtime event. Read facts deduplicate by reader;

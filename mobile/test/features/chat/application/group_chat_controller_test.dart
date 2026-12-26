@@ -62,6 +62,191 @@ void main() {
 
     expect(api.groupReadIds, ['incoming']);
   });
+
+  group('read marks', () {
+    late _FakeChatApi api;
+    late _FakeChatRealtimeClient realtime;
+    late ChatPresenceController presence;
+    late GroupChatController controller;
+
+    setUp(() {
+      api = _FakeChatApi();
+      realtime = _FakeChatRealtimeClient();
+      presence = ChatPresenceController(
+        api,
+        () async => (token: 'token', sessionId: 'session', userId: 'user'),
+      );
+      controller = GroupChatController(
+        api,
+        () async => (token: 'token', sessionId: 'session', userId: 'user'),
+        realtime: realtime,
+        presence: presence,
+        retryDelay: (_) async {},
+      );
+      addTearDown(() {
+        controller.dispose();
+        presence.dispose();
+      });
+    });
+
+    test('a hidden chat reads nothing on a reconnect until it shows', () async {
+      api
+        ..pages.add(_page([]))
+        ..pages.add(_page([_message('missed', senderId: 'other')]));
+      controller.setVisible(false);
+      await controller.open(_circleId);
+
+      realtime.emit(const ChatReconnectedEvent(eventId: 'reconnected'));
+      await pumpEventQueue();
+      expect(controller.state.messages, hasLength(1));
+      expect(api.groupReadIds, isEmpty);
+
+      controller.setVisible(true);
+      await pumpEventQueue();
+      expect(api.groupReadIds, ['missed']);
+    });
+
+    test('an archived circle sends no marks, which the server refuses',
+        () async {
+      final page = _page([_message('old', senderId: 'other')]);
+      api.pages.addAll([page, page]);
+      controller.setReadOnly(true);
+      await controller.open(_circleId);
+
+      realtime.emit(const ChatReconnectedEvent(eventId: 'reconnected'));
+      await pumpEventQueue();
+
+      expect(api.listCalls, hasLength(2));
+      expect(api.groupReadIds, isEmpty);
+    });
+
+    test('a late failure of an earlier opening does not touch the new one',
+        () async {
+      final early = Completer<ChatMessagePage>();
+      final late = Completer<ChatMessagePage>();
+      api.nextListResult = early.future;
+      final first = controller.open(_circleId);
+      await pumpEventQueue();
+      api.nextListResult = late.future;
+      final second = controller.open(_circleId);
+      await pumpEventQueue();
+
+      early.completeError(const ChatApiException(
+          statusCode: 500, code: 'internal', message: 'failed'));
+      await first;
+      expect(controller.state.status, GroupChatStatus.loading);
+
+      late.completeError(const ChatApiException(
+          statusCode: 500, code: 'internal', message: 'failed'));
+      await second;
+      expect(controller.state.status, GroupChatStatus.error);
+    });
+
+    test('a reconnect during the first load never leaves the chat loading',
+        () async {
+      final firstPage = Completer<ChatMessagePage>();
+      api.nextListResult = firstPage.future;
+      final opening = controller.open(_circleId);
+      await pumpEventQueue();
+
+      api.listFailuresLeft = 3;
+      realtime.emit(const ChatReconnectedEvent(eventId: 'reconnected'));
+      await pumpEventQueue();
+      firstPage.complete(_page([_message('loaded', senderId: 'other')]));
+      await opening;
+
+      expect(controller.state.status, GroupChatStatus.ready);
+      expect(controller.state.messages.single.id, 'loaded');
+    });
+
+    test('catching up after a reconnect is tried again when it fails',
+        () async {
+      api.pages.add(_page([_message('mine', senderId: 'user')]));
+      await controller.open(_circleId);
+      api
+        ..listFailuresLeft = 2
+        ..pages.add(_page([
+          _message('mine', senderId: 'user', status: ChatDeliveryStatus.read)
+        ]));
+
+      realtime.emit(const ChatReconnectedEvent(eventId: 'reconnected'));
+      await pumpEventQueue();
+
+      expect(controller.state.messages.single.deliveryStatus,
+          ChatDeliveryStatus.read);
+      expect(api.listCalls, hasLength(4));
+    });
+
+    test('a read event updates the mark of that message without a reload',
+        () async {
+      api.pages.add(_page([
+        _message('read', senderId: 'user'),
+        _message('unread', senderId: 'user'),
+      ]));
+      await controller.open(_circleId);
+
+      realtime.emit(ChatMessageReadEvent(
+        eventId: 'read-1',
+        messageId: 'read',
+        readerId: 'other',
+        readAt: DateTime.utc(2026, 9, 3, 13),
+      ));
+      await pumpEventQueue();
+
+      final readers = {
+        for (final message in controller.state.messages)
+          message.id: presence
+              .readReceiptsFor(message)
+              .map((receipt) => receipt.readerId)
+              .toList()
+      };
+      expect(readers, {
+        'read': ['other'],
+        'unread': isEmpty,
+      });
+      expect(api.listCalls, hasLength(1));
+    });
+
+    test('a failed mark hides neither the chat nor its older messages',
+        () async {
+      api
+        ..readFailure = const ChatApiException(
+            statusCode: 403, code: 'forbidden', message: 'forbidden')
+        ..pages.add(_page([_message('new', senderId: 'other')],
+            hasMore: true, nextBefore: 'cursor'))
+        ..pages.add(_page([
+          _message('old',
+              senderId: 'other', sentAt: DateTime.utc(2026, 9, 3, 11))
+        ]));
+
+      await controller.open(_circleId);
+      await controller.loadOlder();
+
+      expect(controller.state.status, GroupChatStatus.ready);
+      expect(controller.state.actionErrorMessage, isNull);
+      expect(controller.state.messages.map((m) => m.id), ['new', 'old']);
+    });
+
+    test('a reconnect shows what was read meanwhile and reads what arrived',
+        () async {
+      api
+        ..pages.add(_page([_message('mine', senderId: 'user')]))
+        ..pages.add(_page([
+          _message('missed',
+              senderId: 'other', sentAt: DateTime.utc(2026, 9, 3, 13)),
+          _message('mine', senderId: 'user', status: ChatDeliveryStatus.read),
+        ]));
+      await controller.open(_circleId);
+
+      realtime.emit(const ChatReconnectedEvent(eventId: 'reconnected'));
+      await pumpEventQueue();
+
+      expect(controller.state.messages.last.deliveryStatus,
+          ChatDeliveryStatus.read);
+      expect(api.groupReadIds, ['missed']);
+    });
+  });
+
   group('F-020 T037: a chat hidden behind another room view', () {
     late _FakeChatApi api;
     late _FakeChatRealtimeClient realtime;
@@ -496,6 +681,7 @@ class _FakeChatApi extends ChatApiClient {
   final pages = <ChatMessagePage>[];
   final listCalls = <_ListCall>[];
   Object? listFailure;
+  int listFailuresLeft = 0;
   Future<ChatMessagePage>? nextListResult;
 
   final sentIdempotencyKeys = <String>[];
@@ -503,6 +689,7 @@ class _FakeChatApi extends ChatApiClient {
   Future<ChatMessage>? nextSendResult;
   Object? sendFailure;
   final groupReadIds = <String>[];
+  Object? readFailure;
 
   @override
   Future<void> markMessageRead({
@@ -512,8 +699,10 @@ class _FakeChatApi extends ChatApiClient {
     required String messageId,
     required String idempotencyKey,
     String? replyToId,
-  }) async =>
-      groupReadIds.add(messageId);
+  }) async {
+    if (readFailure case final failure?) throw failure;
+    groupReadIds.add(messageId);
+  }
 
   @override
   Future<ChatMessagePage> listMessages({
@@ -525,6 +714,10 @@ class _FakeChatApi extends ChatApiClient {
   }) async {
     listCalls.add(_ListCall(before: before));
     if (listFailure != null) throw listFailure!;
+    if (listFailuresLeft > 0) {
+      listFailuresLeft--;
+      throw StateError('socket reset');
+    }
     if (nextListResult != null) return nextListResult!;
     if (pages.isEmpty) {
       throw StateError('No canned page for list call');

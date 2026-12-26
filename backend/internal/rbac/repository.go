@@ -259,6 +259,13 @@ func (r *Repository) SetNotificationRepository(repository *notifications.Reposit
 	r.notifications = repository
 }
 
+// InTx returns a repository that reads and writes through the caller's open
+// transaction, so that the caller needs no second connection. It cannot open a
+// transaction of its own.
+func (r *Repository) InTx(tx pgx.Tx) *Repository {
+	return &Repository{q: tx, notifications: r.notifications}
+}
+
 // WithinTransaction runs fn against a transaction-scoped store and commits on
 // success. It must only be called on the root repository, never inside fn.
 func (r *Repository) WithinTransaction(ctx context.Context, fn func(Store) error) error {
@@ -269,7 +276,7 @@ func (r *Repository) WithinTransaction(ctx context.Context, fn func(Store) error
 	tx = r.notifications.WrapCreationTx(tx)
 	defer func() { _ = tx.Rollback(ctx) }()
 
-	if err := fn(&Repository{q: tx, notifications: r.notifications}); err != nil {
+	if err := fn(r.InTx(tx)); err != nil {
 		return err
 	}
 	if err := tx.Commit(ctx); err != nil {

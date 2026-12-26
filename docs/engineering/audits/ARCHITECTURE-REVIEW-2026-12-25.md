@@ -124,7 +124,7 @@ All limits below were read in the code. The behaviour was measured through the r
 
 | Limit | Number | Counted by | Covers |
 |---|---|---|---|
-| Address limit | 120 a minute | IP address | Every request, also `/health`, sign-in and LiveKit's own calls |
+| Address limit | 120 a minute (600 since 2026-12-26) | IP address | Every request, also `/health`, sign-in and LiveKit's own calls |
 | Person limit | 240 a minute | Account, all devices together | Every signed-in request. Not sign-up, sign-in, restore, or deletion of a closed account, which have only the address limit |
 | Chat sending | 30 a minute | Person and circle, or person and other person | Sending only |
 | Uploads | 10 in an hour | Person | Voice, picture, PDF. Counted in the database |
@@ -159,7 +159,9 @@ All limits below were read in the code. The behaviour was measured through the r
 
 **Proposal.** Raise the address limit to 600 and keep 240 per person. The setting exists (`AUTH_RATE_LIMIT_IP_PER_MIN`), but the server setup in the guide does not pass it to the API, so it must be added there too. The address limit then stops floods, and the person limit does its job. This does not open sign-up to abuse: it still needs a valid Firebase sign-in, and the constitution asks for both limits without a number. Give LiveKit's calls their own higher limit; do not remove it, because the path is public. Send the "try again after" time with 429.
 
-The load session tried the default limit with a whole circle opening the app and chat within 30 seconds behind one address (*measured*): 3 of 6 people were refused in the trial size, and 28 of 30 in the large one.
+**Status 2026-12-26:** the default is now 600, so the guide does not need to pass it. A separate limit for LiveKit and the "try again after" time are not done. Two effects to remember: sign-in has only the address limit, so one address can now sign in 600 times a minute; and the old 4-symbol invite codes, still accepted, can be guessed faster. Refresh any such code before launch.
+
+The load session tried the old limit of 120 with a whole circle opening the app and chat within 30 seconds behind one address (*measured*): 3 of 6 people were refused in the trial size, and 28 of 30 in the large one.
 
 ## 3. Findings, by harm
 
@@ -177,6 +179,7 @@ The worst part is on the other side: each first "read" makes the sender's open c
 Fix now: on a read event, only update the read mark, without a reload. The app already stores who read it ([`chat_presence_controller.dart:117`](../../../mobile/lib/features/chat/application/chat_presence_controller.dart)), but the icon on the message comes from the reload, so the event must also set that message to "read", in group and direct chats. Do not mark the same message twice in one app run, do not let a failed mark hide the chat, and raise the address limit (section 2). Before launch: one request, "read up to here". It also removes most of the 14-second chat delay seen with 300 people. Keep the old route for old apps.
 
 **3. Nobody is told when the server is broken. S.**
+**Status 2026-12-26: the code part is done.** `/health` asks the database for at most 2 seconds and answers 503 when it cannot use it. Nothing restarts the API because of it. The script waits until there is a server.
 `/health` always answers 200 ([`router.go:200`](../../../backend/internal/api/router.go)), so the planned uptime check stays green when the database is down. The alerts in the deployment guide belong to a later phase. *Read.*
 Fix: `/health` also asks the database, with a short limit. One small script on the server checks the disk, the age of the last backup and the overdue counters, and reports to an outside service only when all is well. Silence then means a problem.
 
@@ -191,6 +194,7 @@ Fix: give the API **its own** database address, with a pool of 20 and the three 
 ### Fix before launch
 
 **6. Queue commands need two connections at once. S.**
+**Status 2026-12-26: fixed.** All queue commands and the planned start finish on a pool of one connection (tested), and the load run with all teachers at once has no failure with 4 ([numbers](LOAD-BASELINE-2026-12-25.md#update-2026-12-26)). A search of every package, with a temporary detector while all database tests ran and by reading, found one more place: the session repair job holds a connection while it reads the session again and saves attendance. At most two run at once, so it cannot stop the API with the smallest pool of 4. It is unchanged, because one connection would change what is saved together. **Never set the pool below 4.**
 A queue command starts a group of changes (a "transaction") on one connection, then asks for another ([`queue_repository.go:869, 890, 919, 989`](../../../backend/internal/queue/queue_repository.go)). Starting a planned session does the same ([`session_service.go:259`](../../../backend/internal/sessions/session_service.go)). *Measured:* with 4 connections, commands that start at the same instant can wait for each other until the 15-second limit, and other requests wait with them. With starts spread over 50 ms it never happened in 30 tries, and with 20 connections it did not happen in 30. The load session then saw it with the real program: 50 people in 10 circles, with all teachers acting at the same instant. With 4 connections, 10 queue commands got no answer within 15 seconds in each of two runs, and sending a chat message took up to about 13 seconds (95 of 100 within). With 20 connections nothing failed, and queue commands took about 30 ms. So it needs an unlucky moment, but it can stop the whole API. The trial has one teacher, so the larger pool of finding 5 is enough there; the fix must come before launch.
 Fix: use the helper that already exists in the same file (`queryRow`), so that the read uses the open transaction. A larger pool only moves the limit.
 
@@ -267,7 +271,7 @@ There is no server yet, so this compares documents and code. The server choice i
 | Subject | Verdict | Proposed edit | When |
 |---|---|---|---|
 | Uptime and alerts (707, 782) | MISSING | The health check and the script of finding 3 | trial |
-| Address limit and the API's own database address (section 6) | MISSING | Pass `AUTH_RATE_LIMIT_IP_PER_MIN`, and separate the API's address from the migrations' (finding 5) | trial |
+| Address limit and the API's own database address (section 6) | MISSING | The limit is done in the code (600). Separate the API's address from the migrations' (finding 5) | trial |
 | Logs, swap, memory (section 6) | MISSING | Log size limit, swap | trial |
 | Settings file `.env` | MISSING | It is in no backup. Keep a copy in a password manager. `CLOSED_EMAIL_KEY` cannot be replaced without losing its purpose | trial |
 | Cloudflare "Bot Fight Mode ON" (1224) | WRONG | OFF. It can ask a phone app to prove it is a browser, which it cannot | trial |
@@ -327,22 +331,22 @@ graph LR
 
 ## 8. Proposed order
 
-Nothing here has started. Each line can be its own small change.
+Done items are marked. Each line can be its own small change.
 
 **Before the trial**
 
 1. Fresh token on circle pages (finding 1).
 2. Circle and member pages load again when opened (the circle part of finding 9). Only after item 1.
 3. Chat read marks, the small part (finding 2).
-4. Health check that asks the database, and the server script (finding 3).
+4. Health check that asks the database (**done**), and the server script (finding 3).
 5. The API's own database address with pool size and time limits (finding 5).
-6. The other guide edits marked "trial": the address limit at 600, log limits (finding 4), `.env` copy, Bot Fight Mode off.
+6. The other guide edits marked "trial": the address limit at 600 (**done in the code**), log limits (finding 4), `.env` copy, Bot Fight Mode off.
 7. One real restore on the new server.
 8. Crash reports: choose a tool, or agree that the five testers report crashes by message. A tool is a new library and needs its own decision and a line in the privacy text.
 
 **Before launch**
 
-9. Queue commands on one connection (6).
+9. Queue commands on one connection (6). **Done.**
 10. The two repeating jobs (7, 8).
 11. Update page, unknown values, and the rule for old apps (10).
 12. Home's own next session (the rest of 9).

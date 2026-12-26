@@ -1,10 +1,10 @@
 # Contract Proposal: A Session's Recitations
 
-Goes into `docs/contracts/openapi.yaml` (task T002) before any handler. No WebSocket change.
+In `docs/contracts/openapi.yaml` (task T002). No WebSocket change.
 
 ## `GET /circles/{circleId}/sessions/{sessionId}/recitations`
 
-`operationId: listSessionRecitations`, tag `Progress`. The completed turns of one session, for the circle's current teachers and supervisors.
+`operationId: listSessionRecitations`, tag `Progress`. The completed turns of one ended session, for the circle's current teachers and supervisors.
 
 `200`: `{ "data": [SessionRecitation] }`, oldest first. Not paged: a circle holds 30 students.
 
@@ -19,9 +19,9 @@ SessionRecitation:
     recitation: { $ref: "#/components/schemas/Recitation" }
 ```
 
-`Recitation` is the existing schema. Its `notes` are shown to staff elsewhere already; the app does not put them in a message.
+`Recitation` is the existing schema. Its `notes` are shown to staff elsewhere already; the app does not put them in a report.
 
-An erased person whose name was not kept is left out. A session with no completed turn, a missing session, and a session of another circle all return an empty list.
+An erased person whose name was not kept is left out. A session with no completed turn, one that has not ended, a missing session, and a session of another circle all return an empty list.
 
 | Status | When |
 |---|---|

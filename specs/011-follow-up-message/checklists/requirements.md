@@ -1,4 +1,4 @@
-# Specification Quality Checklist: Session Summary and Follow-up Message
+# Specification Quality Checklist: Session Summary and Follow-up Report
 
 **Purpose**: Check the specification before planning and before Karim's approval
 **Created**: 2026-12-25
@@ -13,8 +13,8 @@
 
 ## Requirement Completeness
 
-- [ ] No open clarification remains. K2 to K4 wait for Karim; each has a marked assumption
-- [x] Requirements are testable and unambiguous, given the assumptions for K2 to K4
+- [x] No open clarification remains. K1 is decided; K2 to K4 are settled as recommended
+- [x] Requirements are testable and unambiguous
 - [x] Success criteria are measurable
 - [x] Success criteria are technology-agnostic
 - [x] All acceptance scenarios are defined
@@ -32,17 +32,19 @@
 ## Privacy, wording and failure (reviewer depth)
 
 - [x] CHK001 Is every role named as allowed or refused, including former staff and students? [Completeness, Spec §FR-005]
-- [x] CHK002 Is it listed what may never be in the text? [Completeness, Spec §FR-017]
-- [x] CHK003 Is the text defined for each attendance status, with and without a recitation? [Coverage, contracts/message-text.md]
+- [x] CHK002 Is it listed what may never be in the report or its file name? [Completeness, Spec §FR-017]
+- [x] CHK003 Is the content defined for each attendance status, with and without a recitation? [Coverage, contracts/report-content.md]
 - [x] CHK004 Are several turns, rounds without grades, and test rounds covered? [Coverage, Spec §US1, §Edge Cases]
 - [x] CHK005 Is it defined what happens to a note, and to a mark, afterwards? [Clarity, Spec §FR-016]
 - [x] CHK006 Is a correction after sharing covered without promising to change what was shared? [Clarity, Spec §Edge Cases]
 - [x] CHK007 Is a failed load kept apart from "did not recite" and from "no assignment"? [Exception Flow, Spec §Edge Cases]
-- [x] CHK008 Is the notice to students tied to the same version as the message? [Dependency, Spec §FR-019]
+- [x] CHK008 Is the notice to students tied to the same version as the report? [Dependency, Spec §FR-019]
 - [x] CHK009 Is a student who left, changed role, or closed the account covered? [Coverage, Spec §FR-006]
-- [ ] CHK010 Are all behaviours and texts approved by the product owner? [Assumption] Waiting for Karim
+- [x] CHK010 Is it recorded which behaviours the product owner decided, and which he let stand? [Assumption, Spec §Clarifications]
+- [x] CHK011 Is it stated honestly where the picture is written, and when it is deleted? [Clarity, Spec §FR-016]
+- [x] CHK012 Is the picture defined for long names, many turns, and long notes? [Coverage, Spec §FR-012]
+- [x] CHK013 Can a person who cannot see the picture read the same content? [Accessibility, Spec §FR-021]
 
 ## Notes
 
-- Clarify coverage: K1 is decided; K2 to K4 are outstanding. Everything else was settled from approved decisions and the code, and is written in the edge cases.
-- Two items stay open on purpose until T001.
+- Rewritten on 2026-12-26 for the picture. Everything not asked of Karim was settled from approved decisions and the code, and is written in the edge cases.

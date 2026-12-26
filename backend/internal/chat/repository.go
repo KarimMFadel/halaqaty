@@ -627,14 +627,25 @@ func (t *Tx) InsertModerationAudit(ctx context.Context, audit ModerationAudit) (
 	return recorded, nil
 }
 
-// LockMessageForModeration locks a message before checking authority and time.
+// LockMessageForModeration locks a message before a deletion changes it. Lock its
+// circle first.
 func (t *Tx) LockMessageForModeration(ctx context.Context, messageID uuid.UUID) (Message, error) {
-	message, err := scanMessage(t.tx.QueryRow(ctx, lockMessageForModerationQuery, messageID))
+	return t.messageForModeration(ctx, lockMessageForModerationQuery, messageID)
+}
+
+// FindMessageForModeration reads a message without locking it. Only its sender
+// and conversation, which never change, are safe to use before the lock.
+func (t *Tx) FindMessageForModeration(ctx context.Context, messageID uuid.UUID) (Message, error) {
+	return t.messageForModeration(ctx, findMessageForModerationQuery, messageID)
+}
+
+func (t *Tx) messageForModeration(ctx context.Context, query string, messageID uuid.UUID) (Message, error) {
+	message, err := scanMessage(t.tx.QueryRow(ctx, query, messageID))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Message{}, ErrMessageNotVisible
 	}
 	if err != nil {
-		return Message{}, fmt.Errorf("lock message for moderation: %w", err)
+		return Message{}, fmt.Errorf("load message for moderation: %w", err)
 	}
 	return message, nil
 }

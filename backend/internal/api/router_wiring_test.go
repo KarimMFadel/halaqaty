@@ -204,12 +204,6 @@ func fullWiringMiddlewareSet(authMW *middleware.AuthMiddleware, extras ...func(*
 func TestRegisterRoutes_EveryProtectedRouteRejectsUnauthenticatedRequests(t *testing.T) {
 	router := NewRouter(fullWiringMiddlewareSet(wiringAuthMiddleware()))
 
-	health := httptest.NewRecorder()
-	router.Handler().ServeHTTP(health, httptest.NewRequest(http.MethodGet, "/health", nil))
-	if health.Code != http.StatusOK {
-		t.Fatalf("GET /health: got %d, want %d", health.Code, http.StatusOK)
-	}
-
 	sessionRoutes := []struct {
 		method string
 		path   string

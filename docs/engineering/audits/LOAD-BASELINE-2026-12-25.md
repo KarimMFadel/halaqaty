@@ -9,12 +9,29 @@ server can carry.** The plan around them is in
 
 - **Trial (6 people) and launch (50 people in 10 circles): fast enough while the teachers' actions are spread
   out.** No failed request, and every measured time is far inside its target.
-- **When several teachers act in the same instant, the whole API stops for about 15 seconds** (problem 2). It
-  must be fixed before public launch.
+- **When several teachers act in the same instant, the whole API stops for about 15 seconds** (problem 2, fixed
+  on 2026-12-26).
 - **Growth (300 people in 10 circles): everything passes except chat.** For about 15 seconds after many people
   open their chat, new messages arrive up to 16 s late. The target, set for 50 people, is 2 s.
 - **The first real problem needs no load at all:** six people behind one internet address are refused by the
   request limit (problem 1).
+
+## Update, 2026-12-26
+
+The numbers below are from before these two server changes. The same laptop and the same profiles, after them:
+
+| | Before | After |
+|---|---|---|
+| Problem 2: all teachers act in the same instant, `launch`, 4 connections, two runs each | 10 queue actions in each run got no answer in 15 s | **All answered**, p95 under 80 ms |
+| Sending a chat message in the same runs, p95 | 12.4 s and 13.5 s | **16 ms** and 16 ms |
+| Problem 1: refused when a circle opens the app and chat behind one address, `trial` | 3 of 6 people | **0** |
+| The same, `launch` | 2 of 5 | **0** |
+| The same, `growth` | 28 of 30 | **21 of 30** |
+
+- **Problem 2 is fixed.** Queue actions and the start of a planned session use one connection.
+- **Problem 1 is fixed for small circles only.** The limit for one address is now 600 requests a minute, and the
+  limit for one person stays 240. A large circle still needs the app to stop sending "read" for messages that
+  are already read.
 
 ## Setup
 
@@ -79,16 +96,17 @@ of a database that others were using.
 
 ## Problems found
 
-Recorded, not fixed. Ordered by who meets them first.
+As found on 2026-12-25, ordered by who meets them first. Problem 2 is fixed and problem 1 partly; see the update
+above.
 
-1. **A circle in one place is refused.** The limit is 120 requests a minute for each internet address. Every
+1. **A circle in one place is refused** (partly fixed). The limit is 120 requests a minute for each internet address. Every
    time a chat opens, the app sends one "read" request for each loaded message from someone else, up to 50,
    **even those already read**
    ([group_chat_controller.dart](../../../mobile/lib/features/chat/application/group_chat_controller.dart),
    `open`). Two or three people use up the limit for everyone behind the same Wi-Fi, every time. When a whole
    circle opened the app and its chat within 30 seconds, HTTP 429 stopped 3 of 6 people in `trial`, 2 of 5 in
    `launch`, and 28 of 30 in `growth` before they saw anything. Mobile networks that share one address between customers can do the same.
-2. **Queue actions can block the whole API.** A queue action holds one database connection and, before it
+2. **Queue actions can block the whole API** (fixed). A queue action holds one database connection and, before it
    finishes, asks for a second one, for example in `EntryQueueID`
    ([queue_repository.go](../../../backend/internal/queue/queue_repository.go)). With 4 connections, 4 actions in
    the same instant hold all of them and wait for each other. Nobody gets a connection, so chat and everything

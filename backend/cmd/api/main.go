@@ -460,6 +460,7 @@ func main() {
 		ExcuseHandler:       excuseHandler,
 		ProgressHandler:     progress.NewHandler(progress.NewReader(pool), progress.NewResolver(pool), progress.NewAssessor(pool), progress.NewAssignments(pool)),
 		NotificationHandler: notificationHandler,
+		PingDatabase:        pool.Ping,
 		Timeout:             cfg.RequestTimeout,
 		Logger:              logger,
 		Metrics:             authMetrics,

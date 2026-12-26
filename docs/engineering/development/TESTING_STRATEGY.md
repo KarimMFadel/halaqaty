@@ -262,17 +262,16 @@ under 1%, no dropped participant, and the API targets above still met at the sam
 **Before the closed trial**
 
 - Turn on the merge rule in gap 2.
-- Decide on the request limit per internet address: a circle that sits together loses requests today
-  (problem 1 in the [baseline](../audits/LOAD-BASELINE-2026-12-25.md#problems-found)).
+- Stop the app from sending "read" for messages that are already read. The limit per internet address is now 600,
+  which is enough for a small circle that sits together, not for a large one (problem 1 in the
+  [baseline](../audits/LOAD-BASELINE-2026-12-25.md#problems-found)).
 - Give the API its own database address with `pool_max_conns=20`. The address it shares with `migrate` in
-  `DEPLOYMENT.md` must not have it, or migrations fail. Then a few queue actions in the same instant cannot stop
-  the API (problem 2 there).
+  `DEPLOYMENT.md` must not have it, or migrations fail. This leaves room for busy moments; the code no longer needs it.
 - Do the release checklist once. No load test is needed for six people.
 
 **Before public launch**
 
 - Close gaps 1, 3, and 4.
-- Fix problem 2 in the baseline in the code; the setting above only makes it rare.
 - On the real server, before it holds real people: the audio measurement above, and the `launch` profile
   against a copy of the API there with a temporary database. Not after: it would slow the people using it.
 - Fix or accept, by name, the other problems in the baseline.

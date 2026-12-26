@@ -56,10 +56,13 @@ const closedEmailKeyMinLength = 32
 // DefaultAuthConfig provides production-safe defaults.
 func DefaultAuthConfig() AuthConfig {
 	return AuthConfig{
-		SessionInactivityTTL:   30 * 24 * time.Hour,
-		SessionAbsoluteTTL:     90 * 24 * time.Hour,
-		RequestTimeout:         15 * time.Second,
-		RateLimitPerIPPerMin:   120,
+		SessionInactivityTTL: 30 * 24 * time.Hour,
+		SessionAbsoluteTTL:   90 * 24 * time.Hour,
+		RequestTimeout:       15 * time.Second,
+		// One address can be a whole circle on the same Wi-Fi, or many customers
+		// of a mobile network, so its limit only stops floods. The limit for one
+		// person is the next one, and must stay the smaller of the two.
+		RateLimitPerIPPerMin:   600,
 		RateLimitPerUserPerMin: 240,
 		WSMaxConnectionsPerUsr: 3,
 		WSMaxMessagesPerMin:    30,

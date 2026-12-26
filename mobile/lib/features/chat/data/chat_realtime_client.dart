@@ -284,8 +284,11 @@ class WebSocketChatRealtimeClient
       _ChatSocketConnection connection) async {
     final decoder = ChatRealtimeEventDecoder(circleId);
     var delay = const Duration(seconds: 1);
-    var reconnects = 0;
+    var attempts = 0;
     while (!connection.isClosed) {
+      // The page on screen was read before the first attempt. Whenever that
+      // one failed or its connection dropped, something may be missing.
+      final isReconnect = attempts++ > 0;
       try {
         final loadToken = _loadToken;
         final currentToken = loadToken == null ? token : await loadToken();
@@ -303,18 +306,21 @@ class WebSocketChatRealtimeClient
           return;
         }
         connection.socket = socket;
-        final isReconnect = reconnects++ > 0;
+        void announceReconnect() {
+          if (!isReconnect) return;
+          connection.sink.add(ChatReconnectedEvent(
+              eventId: 'reconnect-${DateTime.now().microsecondsSinceEpoch}'));
+        }
+
+        // A direct chat subscribes to no topic: it is live once connected.
         var subscriptionAcknowledged = circleId == null;
+        if (subscriptionAcknowledged) announceReconnect();
         socket.listen((data) {
           if (data is! String || connection.sink.isClosed) return;
           if (!subscriptionAcknowledged &&
               _isSubscriptionAcknowledgement(data, circleId!)) {
             subscriptionAcknowledged = true;
-            if (isReconnect) {
-              connection.sink.add(ChatReconnectedEvent(
-                  eventId:
-                      'reconnect-${DateTime.now().microsecondsSinceEpoch}'));
-            }
+            announceReconnect();
             return;
           }
           final event = decoder.decode(data);

@@ -53,12 +53,12 @@ handler in `circle_handler.go`, and the path in `backend/internal/api/routes.go`
 
 ## Design: app
 
-- **Summary**: `AttendanceScreen` gets the circle's ID and name. For staff (`canCorrect`) it is titled "Session summary" and loads attendance, the turns, and the circle's assignments. Rows are joined by the student's ID. Without the turns, attendance and its correction stay as today, with one line and "Try again" in place of the count, the turns, and the messages; it never says "did not recite". Without the assignments the rows show and the report button is replaced by one line with "Try again".
+- **Summary**: `AttendanceScreen` gets the circle's ID and name. For staff (`canCorrect`) it is titled "Session summary" and loads attendance, the turns, and the circle's assignments. Rows are joined by the student's ID. Without the turns, attendance and its correction stay as today, with one line and "Try again" in place of the count, the turns, and the reports; it never says "did not recite". Without the assignments the rows show and the report button is replaced by one line with "Try again".
 - **Ways in**: the ended room's button reads "Session summary" for staff and "Review attendance" for students. The circle's session list, the calendar, and the archive screen already lead there; they pass the circle.
 - **Report content**: `SessionReport`, a plain value in `features/progress/domain/session_report.dart` with the student's row, the open parts, the note, and a language. Its texts are [contracts/report-content.md](contracts/report-content.md).
 - **Picture**: `SessionReportCard` in `features/progress/presentation/`, 450 units wide, with its own light theme and no text scaling. `captureReport` turns it into a PNG.
 - **Report screen**: `SessionReportScreen`: the notice, the language choice, the picture, the phrases, one field for own words, and a fixed Share button. Tapping the picture opens it large with zoom. Phrases are kept as choices, so they change with the language; own words stay as written.
-- **Share**: `ReportSharer` in `features/progress/data/` calls the channel `halaqaty/report_share`: `share` with the PNG, and `clear` with a smallest age. `sharedReportCleanerProvider`, started with the app, calls `clear` at start, ten minutes later, and at sign-out. The native side is `SharedReports.kt` with a `FileProvider`, and the same two methods in `AppDelegate.swift`.
+- **Share**: `ReportSharer` in `features/progress/data/` calls the channel `halaqaty/report_share`: `share` with the PNG, and `clear` with a smallest age. `reportSharerProvider`, started with the app, makes it call `clear` at start, ten minutes later, and at sign-out. The native side is `SharedReports.kt` with a `FileProvider`, and the same two methods in `AppDelegate.swift`.
 - **Circle page**: one line in `circle_detail_screen.dart`, for students of an active circle, under the sessions.
 
 The note and the language stay in the leaf screen; loading uses the existing Riverpod pattern of `ProgressLoadController`.
@@ -107,7 +107,7 @@ who recited, who did not, and the grades. T024 updates both languages with the c
 ## Rollout
 
 Server, then app. An older app is unaffected. A newer app with an older server
-shows attendance as today, with "Try again" for the turns.
+shows attendance as today.
 
 The privacy policy names the report too. Its version, `2026-12-26`, has not reached any
 released application, so the text changes under the same version (ADR-043).

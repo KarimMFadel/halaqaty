@@ -9,8 +9,8 @@ description: "Task list for the session summary and follow-up report"
 
 ## Phase 1: Decisions and contract
 
-- [ ] T001 Record Karim's decisions of 2026-12-26 in `specs/011-follow-up-message/spec.md`, `docs/management/product/MVP_DECISION_REGISTER.md`, and `docs/management/arabic/DECISIONS_AR.md`; rewrite the specification and `docs/engineering/design/follow-up-message-sample.html` for the picture
-- [ ] T002 Add `listSessionRecitations` and `SessionRecitation` to `docs/contracts/openapi.yaml`; `make api-lint` passes (depends on T001)
+- [X] T001 Record Karim's decisions of 2026-12-26 in `specs/011-follow-up-message/spec.md`, `docs/management/product/MVP_DECISION_REGISTER.md`, and `docs/management/arabic/DECISIONS_AR.md`; rewrite the specification and `docs/engineering/design/follow-up-message-sample.html` for the picture
+- [X] T002 Add `listSessionRecitations` and `SessionRecitation` to `docs/contracts/openapi.yaml`; `make api-lint` passes (depends on T001)
 
 ---
 
@@ -21,18 +21,18 @@ description: "Task list for the session summary and follow-up report"
 
 ### Tests
 
-- [ ] T003 [P] [US1] Contract tests in `backend/tests/contract/session_recitations_contract_test.go`: the shape, a bad ID, and a refused caller
-- [ ] T004 [P] [US1] Integration tests in `backend/tests/integration/session_recitations_test.go`: teacher and supervisor; student, former staff, another circle's staff, a stranger, and an archived circle refused; two turns in order; a turn without a grade; a corrected grade; skipped and opted-out turns absent; a session of another circle, and one not ended, empty; a student who left kept; an erased person without a kept name left out
-- [ ] T005 [P] [US1] Widget tests in `mobile/test/widget/attendance/session_summary_test.dart`: count and order of rows, two turns, no grade, nobody recited, no attendance record, attendance not ready, deleted accounts, a failed read of turns never shown as "did not recite", and correction as before; both languages, dark, 320 dp, 200% text. A student's own view stays covered by `attendance_screen_test.dart`
-- [ ] T006 [P] [US1] Request shape in `mobile/test/contract/openapi_requests_test.dart`
+- [X] T003 [P] [US1] Contract tests in `backend/tests/contract/session_recitations_contract_test.go`: the shape, a bad ID, and a refused caller
+- [X] T004 [P] [US1] Integration tests in `backend/tests/integration/session_recitations_test.go`: teacher and supervisor; student, former staff, another circle's staff, a stranger, and an archived circle refused; two turns in order; a turn without a grade; a corrected grade; skipped and opted-out turns absent; a session of another circle, and one not ended, empty; a student who left kept; an erased person without a kept name left out
+- [X] T005 [P] [US1] Widget tests in `mobile/test/widget/attendance/session_summary_test.dart`: count and order of rows, two turns, no grade, nobody recited, no attendance record, attendance not ready, deleted accounts, a failed read of turns never shown as "did not recite", and correction as before; both languages, dark, 320 dp, 200% text. A student's own view stays covered by `attendance_screen_test.dart`
+- [X] T006 [P] [US1] Request shape in `mobile/test/contract/openapi_requests_test.dart`
 
 ### Implementation
 
-- [ ] T007 [US1] The read in `backend/internal/progress/`, for current staff of an active circle only (depends on T004)
-- [ ] T008 [US1] Handler in `backend/internal/progress/circle_handler.go`; path in `backend/internal/api/routes.go` and `backend/cmd/api/routes.go` (depends on T002, T003, T007)
-- [ ] T009 [US1] Model, call, and provider in `mobile/lib/features/progress/` (depends on T002, T006)
-- [ ] T010 [US1] The summary for staff in `mobile/lib/features/attendance/presentation/attendance_screen.dart` and `session_summary.dart` (depends on T005, T009)
-- [ ] T011 [US1] The button's name for staff in `mobile/lib/features/sessions/presentation/room/room_layout.dart`, and the circle passed to the summary from every place that opens an ended session (depends on T010)
+- [X] T007 [US1] The read in `backend/internal/progress/`, for current staff of an active circle only (depends on T004)
+- [X] T008 [US1] Handler in `backend/internal/progress/circle_handler.go`; path in `backend/internal/api/routes.go` and `backend/cmd/api/routes.go` (depends on T002, T003, T007)
+- [X] T009 [US1] Model, call, and provider in `mobile/lib/features/progress/` (depends on T002, T006)
+- [X] T010 [US1] The summary for staff in `mobile/lib/features/attendance/presentation/attendance_screen.dart` and `session_summary.dart` (depends on T005, T009)
+- [X] T011 [US1] The button's name for staff in `mobile/lib/features/sessions/presentation/room/room_layout.dart`, and the circle passed to the summary from every place that opens an ended session (depends on T010)
 
 **Checkpoint**: Useful by itself, without a report
 
@@ -45,16 +45,16 @@ description: "Task list for the session summary and follow-up report"
 
 ### Tests
 
-- [ ] T012 [P] [US2] Tests of the picture in `mobile/test/widget/progress/session_report_card_test.dart`: every row of `contracts/report-content.md` in both languages; empty sections absent; the assignment's `range` when there is a `rest`; no stored note and no reason; the same size and pixels under dark mode, bold, and 200% text; long names, thirty turns, a long note, and ranges across Surahs not cut
-- [ ] T013 [P] [US2] Tests of the screen in `mobile/test/widget/progress/session_report_screen_test.dart`: Share hands over exactly the picture on screen; a failed share says so; the language changes the report only; the notice; nothing about age; the picture read by a screen reader and opened large; both languages, dark, 320 dp, 200% text
-- [ ] T014 [P] [US2] Tests in `session_summary_test.dart`: a report only for current students, none when assignments did not load, and marks that last only while the summary is open
-- [ ] T015 [P] [US2] Tests of the temporary file: `mobile/test/features/progress/report_sharer_test.dart` for when it is cleared (after a share, at start, at sign-out), and `mobile/android/app/src/test/kotlin/com/halaqaty/mobile/SharedReportsTest.kt` for the folder, the file's name, and the age
+- [X] T012 [P] [US2] Tests of the picture in `mobile/test/widget/progress/session_report_card_test.dart`: every row of `contracts/report-content.md` in both languages; empty sections absent; the assignment's `range` when there is a `rest`; no stored note and no reason; the same size and pixels under dark mode, bold, and 200% text; long names, thirty turns, a long note, and ranges across Surahs not cut
+- [X] T013 [P] [US2] Tests of the screen in `mobile/test/widget/progress/session_report_screen_test.dart`: Share hands over exactly the picture on screen; a failed share says so; the language changes the report only; the notice; nothing about age; the picture read by a screen reader and opened large; both languages, dark, 320 dp, 200% text
+- [X] T014 [P] [US2] Tests in `session_summary_test.dart`: a report only for current students, none when assignments did not load, and marks that last only while the summary is open
+- [X] T015 [P] [US2] Tests of the temporary file: `mobile/test/features/progress/report_sharer_test.dart` for when it is cleared (after a share, at start, at sign-out), and `mobile/android/app/src/test/kotlin/com/halaqaty/mobile/SharedReportsTest.kt` for the folder, the file's name, and the age
 
 ### Implementation
 
-- [ ] T016 [US2] `session_report.dart` and `session_report_card.dart` in `mobile/lib/features/progress/` (depends on T012)
-- [ ] T017 [US2] The share channel: `mobile/lib/features/progress/data/report_sharer.dart`, `SharedReports.kt`, `MainActivity.kt`, the manifest and path file, `AppDelegate.swift`, and the cleaner started in `mobile/lib/main.dart` (depends on T015)
-- [ ] T018 [US2] `mobile/lib/features/progress/presentation/session_report_screen.dart`, and the report button and marks in the summary (depends on T010, T013, T014, T016, T017)
+- [X] T016 [US2] `session_report.dart` and `session_report_card.dart` in `mobile/lib/features/progress/` (depends on T012)
+- [X] T017 [US2] The share channel: `mobile/lib/features/progress/data/report_sharer.dart`, `SharedReports.kt`, `MainActivity.kt`, the manifest and path file, `AppDelegate.swift`, and the cleaner started in `mobile/lib/main.dart` (depends on T015)
+- [X] T018 [US2] `mobile/lib/features/progress/presentation/session_report_screen.dart`, and the report button and marks in the summary (depends on T010, T013, T014, T016, T017)
 
 ---
 
@@ -63,8 +63,8 @@ description: "Task list for the session summary and follow-up report"
 **Goal**: The fixed line on the circle page. Ships in the same version as story 2
 **Independent Test**: quickstart step 8
 
-- [ ] T019 [US4] Test in `mobile/test/widget/circles/circle_detail_screen_test.dart`, then the line in `mobile/lib/features/circles/presentation/circle_detail_screen.dart`: shown to students of an active circle, not to staff, not when archived
-- [ ] T020 [US4] The same statement in section 5 of `mobile/assets/legal/privacy_ar.md` and `privacy_en.md`
+- [X] T019 [US4] Test in `mobile/test/widget/circles/circle_detail_screen_test.dart`, then the line in `mobile/lib/features/circles/presentation/circle_detail_screen.dart`: shown to students of an active circle, not to staff, not when archived
+- [X] T020 [US4] The same statement in section 5 of `mobile/assets/legal/privacy_ar.md` and `privacy_en.md`
 
 ---
 
@@ -73,17 +73,17 @@ description: "Task list for the session summary and follow-up report"
 **Goal**: Phrases, own words, and no lost work
 **Independent Test**: quickstart step 5
 
-- [ ] T021 [US3] Tests in `session_report_screen_test.dart`: a phrase added and removed; own words after the phrases; another language; the limit; the question before leaving, and none after sharing; nothing kept when opened again
-- [ ] T022 [US3] Phrases, own words, and the question in `session_report_screen.dart` (depends on T018, T021)
+- [X] T021 [US3] Tests in `session_report_screen_test.dart`: a phrase added and removed; own words after the phrases; another language; the limit; the question before leaving, and none after sharing; nothing kept when opened again
+- [X] T022 [US3] Phrases, own words, and the question in `session_report_screen.dart` (depends on T018, T021)
 
 ---
 
 ## Phase 6: Finish
 
-- [ ] T023 Journey in `mobile/integration_test/session_summary_flow_test.dart`; the attendance journeys and the visual suites follow the new screen (depends on T011, T018, T019, T022)
-- [ ] T024 [P] Documents: `JOURNEY.md` (T-07, T-17, T-18), `ROLES.md`, `FEATURES.md`, `TASK_TRACKER.md`, `PRD.md` if it names the feature, and their copies under `docs/management/arabic/` (depends on T022)
+- [X] T023 Journey in `mobile/integration_test/session_summary_flow_test.dart`; the attendance journeys and the visual suites follow the new screen (depends on T011, T018, T019, T022)
+- [X] T024 [P] Documents: `JOURNEY.md` (T-07, T-17, T-18), `ROLES.md`, `FEATURES.md`, `TASK_TRACKER.md`, `PRD.md` if it names the feature, and their copies under `docs/management/arabic/` (depends on T022)
 - [ ] T025 All gates in `AGENTS.md`, unfiltered; walk through `quickstart.md` on one emulator beside the approved picture; record what was skipped
-- [ ] T026 [P] Store review with the store-compliance role: add the point to `docs/engineering/compliance/STORE_POLICY_REVIEW.md`, with the Data safety answer for the release form
+- [X] T026 [P] Store review with the store-compliance role: add the point to `docs/engineering/compliance/STORE_POLICY_REVIEW.md`, with the Data safety answer for the release form
 - [ ] T027 On a real Android phone: share to WhatsApp in both languages and read the picture. The iPhone check waits with the other iPhone checks
 - [ ] T028 Independent review with architect, Go, Flutter, UX, and security roles, recorded in `specs/011-follow-up-message/evidence/`. Karim reviews access (T007) himself, or names the review that replaces his
 

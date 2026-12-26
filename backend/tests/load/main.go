@@ -140,7 +140,7 @@ func execute() (err error) {
 	<-watched
 	_ = watchDB.Close(context.Background())
 	if runErr == nil {
-		r.sharedAddress(ctx)
+		runErr = r.sharedAddress(ctx, db)
 	}
 	record.write(os.Stdout)
 	fmt.Printf("\nAt the end of the live phase: %d open WebSockets, API memory %.0f MiB, API processor time so far %.1f s.\n", r.liveSockets, r.liveMemory, r.liveCPU)

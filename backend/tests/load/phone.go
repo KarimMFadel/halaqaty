@@ -29,6 +29,10 @@ const (
 	sessionReconnectAttempts = 3
 )
 
+// catchUpDelays are the app's waits before it tries again to load what a chat
+// missed while its connection was away.
+var catchUpDelays = []time.Duration{2 * time.Second, 10 * time.Second}
+
 // reconnectDelay is the app's wait before attempt n, counted from zero. The
 // app adds no random part.
 func reconnectDelay(attempt int) time.Duration { return time.Second << min(attempt, 2) }
@@ -44,6 +48,7 @@ type phone struct {
 	sessionID string
 	viewsChat bool
 	inRoom    atomic.Bool
+	marked    sync.Map // messages marked as read since the app started
 	notices   debounce
 	people    debounce
 }
@@ -220,15 +225,17 @@ func (p *phone) connectMedia(connection mediaConnection) bool {
 	return false
 }
 
-type messagePage struct {
-	Data []struct {
-		ID       string `json:"id"`
-		SenderID string `json:"sender_id"`
-	} `json:"data"`
+type chatMessage struct {
+	ID       string `json:"id"`
+	SenderID string `json:"sender_id"`
 }
 
-// openChat loads the circle chat. Someone who looks at it marks every loaded
-// message of others as read, one request each, as the app does.
+type messagePage struct {
+	Data []chatMessage `json:"data"`
+}
+
+// openChat loads the circle chat. Someone who looks at it marks the loaded
+// messages of others as read, one request each, as the app does.
 func (p *phone) openChat(ctx context.Context) {
 	p.run.background(func() {
 		p.keepSocket(ctx, "chat", "circle."+circleID(p.circle), 0, nil)
@@ -242,15 +249,37 @@ func (p *phone) openChat(ctx context.Context) {
 		func() { p.get(ctx, "GET blocks", "/users/me/blocks") },
 	}
 	for _, message := range page.Data {
-		if message.SenderID != p.id {
-			calls = append(calls, func() { p.markRead(ctx, message.ID) })
-		}
+		calls = append(calls, func() { p.markRead(ctx, message) })
 	}
 	together(calls...)
 }
 
-func (p *phone) markRead(ctx context.Context, messageID string) {
-	p.call(ctx, "POST message read", http.MethodPost, p.circlePath()+"/messages/"+messageID+"/read", nil, nil)
+// markRead sends one mark for a message in an app run. A failed mark is
+// forgotten, so the next opening or reconnect sends it again.
+func (p *phone) markRead(ctx context.Context, message chatMessage) {
+	if !p.viewsChat || message.SenderID == p.id {
+		return
+	}
+	if _, sent := p.marked.LoadOrStore(message.ID, true); sent {
+		return
+	}
+	if !p.call(ctx, "POST message read", http.MethodPost, p.circlePath()+"/messages/"+message.ID+"/read", nil, nil) {
+		p.marked.Delete(message.ID)
+	}
+}
+
+// catchUp loads what the chat missed while its connection was away, and marks
+// it as read.
+func (p *phone) catchUp(ctx context.Context) {
+	var page messagePage
+	for try := 0; !p.call(ctx, "GET messages", http.MethodGet, p.circlePath()+"/messages", nil, &page); try++ {
+		if try == len(catchUpDelays) || !pause(ctx, catchUpDelays[try]) {
+			return
+		}
+	}
+	for _, message := range page.Data {
+		p.run.background(func() { p.markRead(ctx, message) })
+	}
 }
 
 // keepSocket holds one WebSocket open the way the app does until ctx ends. A
@@ -259,17 +288,18 @@ func (p *phone) markRead(ctx context.Context, messageID string) {
 func (p *phone) keepSocket(ctx context.Context, kind, topic string, limit int, resync func()) {
 	attempt := 0
 	lostAt := time.Time{}
-	for ctx.Err() == nil {
+	for first := true; ctx.Err() == nil; first = false {
 		connection, ok := p.dial(ctx, kind, topic)
 		if ok {
 			if !lostAt.IsZero() {
 				p.run.record.add("back after restart: "+kind, time.Since(lostAt))
-				switch kind {
-				case "notification":
+				if kind == "notification" {
 					p.refreshNotices(ctx)
-				case "chat":
-					p.get(ctx, "GET messages", p.circlePath()+"/messages")
 				}
+			}
+			// Also when only the first attempt failed: the page is older.
+			if kind == "chat" && !first {
+				p.run.background(func() { p.catchUp(ctx) })
 			}
 			attempt = 0
 			p.read(ctx, kind, connection)
@@ -400,21 +430,14 @@ func (p *phone) handle(ctx context.Context, kind string, event serverEvent, at t
 		}
 		p.run.background(func() { p.get(ctx, "GET queue", "/sessions/"+p.sessionID+"/queue") })
 	case kind == "chat" && event.Type == "chat.message":
-		var body struct {
-			ID       string `json:"id"`
-			SenderID string `json:"sender_id"`
-		}
+		var body chatMessage
 		if json.Unmarshal(event.Payload, &body) != nil {
 			return
 		}
 		p.run.chatEvents.arrived(body.ID, p.id, at)
-		if p.viewsChat && body.SenderID != p.id {
-			p.run.background(func() { p.markRead(ctx, body.ID) })
-		}
-	case kind == "chat" && event.Type == "chat.message_read":
-		// The app reloads the page for each receipt.
-		p.run.background(func() { p.get(ctx, "GET messages", p.circlePath()+"/messages") })
+		p.run.background(func() { p.markRead(ctx, body) })
 	}
+	// The app sends nothing for a "chat.message_read" event.
 }
 
 // together runs calls at the same time and waits for all of them.

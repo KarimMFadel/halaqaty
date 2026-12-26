@@ -11,4 +11,5 @@ Arabic translations of business and product documentation for Arabic-speaking st
 - `DECISIONS_AR.md` - Frozen MVP business decisions (Arabic)
 - `COMPETITOR_ANALYSIS_AR.md` - Market and competitor summary (Arabic)
 - `CHILDREN_UNDER_13_STUDY_AR.md` - Children under 13 study summary (Arabic)
+- `FAMILY_ACCOUNT_STUDY_AR.md` - Family account study summary (Arabic)
 - `SYNC_GUIDE.md` - Guidelines for maintaining Arabic and English doc sync

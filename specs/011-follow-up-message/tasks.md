@@ -85,7 +85,7 @@ description: "Task list for the session summary and follow-up report"
 - [X] T025 All gates in `AGENTS.md`, unfiltered; walk through `quickstart.md` on one emulator beside the approved picture; record what was skipped
 - [X] T026 [P] Store review with the store-compliance role: add the point to `docs/engineering/compliance/STORE_POLICY_REVIEW.md`, with the Data safety answer for the release form
 - [ ] T027 On a real Android phone: share to WhatsApp in both languages and read the picture. The iPhone check waits with the other iPhone checks
-- [ ] T028 Independent review with architect, Go, Flutter, UX, and security roles, recorded in `specs/011-follow-up-message/evidence/`. Karim reviews access (T007) himself, or names the review that replaces his
+- [X] T028 Independent review with architect, Go, Flutter, UX, and security roles, recorded in `specs/011-follow-up-message/evidence/`. Karim reviews access (T007) himself, or names the review that replaces his
 
 ---
 

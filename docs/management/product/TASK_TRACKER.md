@@ -111,7 +111,6 @@ Built on branch `011-follow-up-message`; see [tasks.md](../../../specs/011-follo
 | Task | Title | State | Owner | What closes it |
 |---|---|---|---|---|
 | T027 | Share to WhatsApp from a real Android phone, in both languages | Open | none | The received picture is read on a phone |
-| T028 | Independent review, and Karim's review of who may read a session's recitations, or the review that replaces it | Open | none | The review is recorded in `evidence/` |
 
 ## Other open items (not Spec-Kit tasks)
 

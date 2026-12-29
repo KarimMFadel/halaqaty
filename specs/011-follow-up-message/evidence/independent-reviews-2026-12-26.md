@@ -1,6 +1,6 @@
 # Independent reviews (T028, PR 128)
 
-**Date:** 2026-12-26. Independent agent reviews. Karim has not said whether they replace his own review of access (T007), so T028 stays open.
+**Date:** 2026-12-26. Independent agent reviews. On 2026-12-29 Karim accepted them in place of his own review of access (T007), and PR 128 was merged. One reviewer covered all the areas, twice.
 
 | Code | Verdict | Score |
 |---|---|---|

@@ -199,18 +199,24 @@ class ProgressLabels {
     if (status == null) {
       return session.isAttendanceRecorded
           ? _unknownStatus
-          : (icon: Icons.remove, label: text('غير مسجل', 'Not recorded'));
+          : attendanceNotRecorded;
     }
-    return (
-      icon: switch (status) {
-        AttendanceStatus.present => Icons.check,
-        AttendanceStatus.late => Icons.schedule,
-        AttendanceStatus.absent => Icons.close,
-        AttendanceStatus.excused => Icons.event_busy_outlined,
-      },
-      label: attendanceStatusLabel(status, rtl),
-    );
+    return attendanceStatus(status);
   }
+
+  /// For a session held before attendance was recorded.
+  ({IconData icon, String label}) get attendanceNotRecorded =>
+      (icon: Icons.remove, label: text('غير مسجل', 'Not recorded'));
+
+  ({IconData icon, String label}) attendanceStatus(AttendanceStatus status) => (
+        icon: switch (status) {
+          AttendanceStatus.present => Icons.check,
+          AttendanceStatus.late => Icons.schedule,
+          AttendanceStatus.absent => Icons.close,
+          AttendanceStatus.excused => Icons.event_busy_outlined,
+        },
+        label: attendanceStatusLabel(status, rtl),
+      );
 
   /// For a status that only a newer app version can name.
   ({IconData icon, String label}) get _unknownStatus => (

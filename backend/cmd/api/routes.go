@@ -53,6 +53,7 @@ const (
 	routeFormerStaffCirclesGet  = apirouter.RouteFormerStaffCirclesGet
 	routeCircleProgressGet      = apirouter.RouteCircleProgressGet
 	routeCircleSurahInsightsGet = apirouter.RouteCircleSurahInsightsGet
+	routeSessionRecitationsList = apirouter.RouteSessionRecitationsList
 	routeCircleUserProgressGet  = apirouter.RouteCircleUserProgressGet
 	routeCircleUserSessionsGet  = apirouter.RouteCircleUserSessionsGet
 	routeCircleUserSurahGet     = apirouter.RouteCircleUserSurahGet

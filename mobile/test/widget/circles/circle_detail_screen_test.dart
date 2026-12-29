@@ -17,6 +17,7 @@ import 'package:halaqaty_mobile/features/progress/presentation/circle_progress_s
 import 'package:halaqaty_mobile/features/sessions/application/circle_sessions_controller.dart';
 import 'package:halaqaty_mobile/features/sessions/data/session_api_client.dart';
 
+import '../../helpers/fake_excuse_server.dart' show signedInAs;
 import '../../helpers/halaqaty_test_app.dart';
 import '../../helpers/small_phone.dart';
 import '../../helpers/stub_auth_notifier.dart';
@@ -567,6 +568,51 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(CircleRetirementScreen), findsOneWidget);
   });
+
+  for (final (role, isArchived, isTold) in [
+    (CircleRole.student, false, true),
+    (CircleRole.student, true, false),
+    (CircleRole.teacher, false, false),
+    (CircleRole.supervisor, false, false),
+  ]) {
+    for (final rtl in [true, false]) {
+      testWidgets(
+          'the line about sharing reports: ${role.name}, archived '
+          '$isArchived, ${rtl ? 'Arabic' : 'English'}: $isTold',
+          (tester) async {
+        await tester.pumpWidget(ProviderScope(
+          overrides: [
+            authControllerProvider.overrideWith(
+                (_) => StubAuthNotifier(initialState: signedInAs('me'))),
+            circleDetailProvider('circle-1').overrideWith(
+                (_) => Future.value(_circle(isArchived: isArchived))),
+            circleMembersProvider('circle-1').overrideWith((_) => Future.value([
+                  CircleMember(
+                    userId: 'me',
+                    displayName: 'Me',
+                    role: role,
+                    joinedAt: DateTime.utc(2026, 8, 1),
+                  ),
+                ])),
+          ],
+          child: HalaqatyTestApp(
+            builder: (_, child) => Directionality(
+                textDirection: rtl ? TextDirection.rtl : TextDirection.ltr,
+                child: child!),
+            home: const CircleDetailScreen(circleId: 'circle-1'),
+          ),
+        ));
+        await tester.pump();
+        await tester.pump();
+        expect(
+            find.text(rtl
+                ? 'قد يشارك المعلم أو المشرف ملخص جلساتك مع ولي أمرك.'
+                : 'Your teacher or supervisor may share a summary of your '
+                    'sessions with your parent.'),
+            isTold ? findsOneWidget : findsNothing);
+      });
+    }
+  }
 }
 
 class _SessionListApi extends SessionApiClient {

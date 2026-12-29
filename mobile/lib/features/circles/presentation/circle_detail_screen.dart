@@ -342,6 +342,23 @@ class CircleDetailScreen extends ConsumerWidget {
                   canCorrectAttendance: isStaff && !circle.isArchived,
                   circleName: circle.name,
                 ),
+                if (currentRole == CircleRole.student && !circle.isArchived)
+                  Padding(
+                    key: const Key('circleReportSharing'),
+                    padding: const EdgeInsets.only(top: 12),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      spacing: 8,
+                      children: [
+                        const Icon(Icons.info_outline, size: 20),
+                        Expanded(
+                          child: Text(rtl
+                              ? CircleDetailLabels.reportSharingAr
+                              : CircleDetailLabels.reportSharingEn),
+                        ),
+                      ],
+                    ),
+                  ),
                 const SizedBox(height: 16),
                 Card(
                   child: Column(

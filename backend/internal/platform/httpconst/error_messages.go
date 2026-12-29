@@ -96,6 +96,7 @@ const (
 	ErrorMessageUserSearchQueryInvalid           = "q must be between 2 and 100 characters"
 	ErrorMessageCirclePrivate                    = "circle is private"
 	ErrorMessageCircleIDInvalid                  = "circle_id must be a valid UUID"
+	ErrorMessageSessionIDInvalid                 = "session_id must be a valid UUID"
 	ErrorMessageDiscoverQueryInvalid             = "query must be at most 100 characters"
 	ErrorMessageCursorInvalid                    = "cursor must be a valid UUID"
 

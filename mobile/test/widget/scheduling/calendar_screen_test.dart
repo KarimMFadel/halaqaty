@@ -333,6 +333,7 @@ void main() {
           expect(room.sessionId, sessionId);
           expect(room.canStart, isFalse);
           expect(room.canCorrectAttendance, role == 'supervisor');
+          expect(room.circleId, isNotEmpty);
         } else {
           expect(
               tester

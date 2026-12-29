@@ -31,13 +31,17 @@ var listAssessmentsQuery = selectAssessments + `
 WHERE $5::int IS NULL OR a.surah_id = $5
 ORDER BY a.assessed_at DESC, a.id DESC`
 
-const selectRecitations = scopedCTEs + `
-SELECT r.id::text, r.session_id::text, r.circle_id::text, c.name, r.surah_id, q.name_arabic, q.name_transliterated,
-       r.from_ayah, r.to_surah_id, last.name_arabic, last.name_transliterated, r.to_ayah, r.type, r.grade, r.notes, r.completed_at, r.updated_after_access
+const recitationColumns = `r.id::text, r.session_id::text, r.circle_id::text, c.name, r.surah_id, q.name_arabic, q.name_transliterated,
+       r.from_ayah, r.to_surah_id, last.name_arabic, last.name_transliterated, r.to_ayah, r.type, r.grade, r.notes, r.completed_at, r.updated_after_access`
+
+const recitationSource = `
 FROM scoped_recitations r
 JOIN circles c ON c.id = r.circle_id
 JOIN quran_surahs q ON q.id = r.surah_id
 LEFT JOIN quran_surahs last ON last.id = r.to_surah_id`
+
+const selectRecitations = scopedCTEs + `
+SELECT ` + recitationColumns + recitationSource
 
 const getRecitationQuery = selectRecitations + `
 WHERE r.id = $5::uuid`
@@ -51,6 +55,14 @@ LIMIT $8`
 const listSessionRecitationsQuery = selectRecitations + `
 WHERE r.session_id = ANY($5::uuid[])
 ORDER BY r.completed_at DESC, r.id DESC`
+
+// listEndedSessionTurnsQuery reads a session for its staff. Someone erased
+// without a kept name has no identity to list the turn under.
+var listEndedSessionTurnsQuery = scopedCTEs + `
+SELECT r.student_id::text, ` + historysql.PersonName("r.student_id") + `, ` + recitationColumns + recitationSource + `
+JOIN sessions s ON s.id = r.session_id
+WHERE r.session_id = $5::uuid AND s.status = 'ended' AND ` + historysql.PersonShown("r.student_id") + `
+ORDER BY r.completed_at, r.id`
 
 // listSessionsQuery converts whole days in the student's timezone to instants,
 // so a day is complete across daylight-saving changes.

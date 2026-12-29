@@ -103,6 +103,7 @@ func TestF007RouteConstantsMatchContract(t *testing.T) {
 		{"listFormerStaffCircles", routeFormerStaffCirclesGet, "GET /api/v1/progress/former-circles"},
 		{"getCircleProgress", routeCircleProgressGet, "GET /api/v1/circles/{circleId}/progress"},
 		{"getCircleSurahInsights", routeCircleSurahInsightsGet, "GET /api/v1/circles/{circleId}/surah-insights"},
+		{"listSessionRecitations", routeSessionRecitationsList, "GET /api/v1/circles/{circleId}/sessions/{sessionId}/recitations"},
 		{"getCircleUserProgress", routeCircleUserProgressGet, "GET /api/v1/circles/{circleId}/progress/{userId}"},
 		{"getCircleUserSessions", routeCircleUserSessionsGet, "GET /api/v1/circles/{circleId}/progress/{userId}/sessions"},
 		{"getCircleUserSurahProgress", routeCircleUserSurahGet, "GET /api/v1/circles/{circleId}/progress/{userId}/surahs/{surahId}"},

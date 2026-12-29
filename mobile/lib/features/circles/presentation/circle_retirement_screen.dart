@@ -50,6 +50,7 @@ Future<void> openActiveCircleSession(
     context,
     SessionRoomScreen(
       sessionId: active.first.id,
+      circleId: circleId,
       circleName: ref.read(circleDetailProvider(circleId)).valueOrNull?.name,
       canCorrectAttendance: true,
     ),

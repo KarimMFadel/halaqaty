@@ -122,6 +122,19 @@ type Recitation struct {
 	UpdatedAfterAccess        bool            `json:"updated_after_access"`
 }
 
+// SessionRecitation is one completed turn with the student who recited it. The
+// turn is embedded so that one row fills both; its tag keeps it nested in JSON.
+type SessionRecitation struct {
+	StudentID   string `json:"student_id"`
+	StudentName string `json:"student_name"`
+	Recitation  `json:"recitation"`
+}
+
+// SessionRecitationList holds one session's completed turns, oldest first.
+type SessionRecitationList struct {
+	Data []SessionRecitation `json:"data"`
+}
+
 // Assessment is one stored teacher decision. A nil TeacherName is an erased
 // person.
 type Assessment struct {

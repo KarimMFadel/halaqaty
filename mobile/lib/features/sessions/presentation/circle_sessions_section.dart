@@ -169,6 +169,7 @@ class _CircleSessionsSectionState extends ConsumerState<CircleSessionsSection> {
     }
     await _openRoom(SessionRoomScreen(
       sessionId: created.id,
+      circleId: widget.circleId,
       circleName: widget.circleName,
       canStart: created.status == 'scheduled',
       canCorrectAttendance: widget.canCorrectAttendance,
@@ -238,6 +239,7 @@ class _SessionTile extends ConsumerWidget {
         onTap: enabled
             ? () => onOpen(SessionRoomScreen(
                   sessionId: session.id,
+                  circleId: session.circleId,
                   circleName: circleName,
                   canStart: canStart,
                   canCorrectAttendance: canCorrectAttendance,

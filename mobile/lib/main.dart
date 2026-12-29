@@ -22,6 +22,7 @@ import 'package:halaqaty_mobile/features/notifications/presentation/notification
 import 'package:halaqaty_mobile/features/notifications/presentation/notification_foreground_alert.dart';
 import 'package:halaqaty_mobile/features/profile/application/account_closure_controller.dart';
 import 'package:halaqaty_mobile/features/profile/application/phone_time_zone_saver.dart';
+import 'package:halaqaty_mobile/features/progress/data/report_sharer.dart';
 import 'package:halaqaty_mobile/features/sessions/presentation/session_room_presence.dart';
 
 import 'firebase_options.dart';
@@ -69,6 +70,7 @@ class _MyAppState extends ConsumerState<MyApp> {
     // lifetime; F-008 T026 routing + presentation consume its state below.
     ref.read(notificationFcmControllerProvider.notifier);
     ref.read(phoneTimeZoneSaverProvider);
+    ref.read(reportSharerProvider);
     ref.read(missingUserLoaderProvider);
   }
 

@@ -19,8 +19,16 @@ class AttendanceState {
 
   final AttendanceViewStatus status;
   final List<AttendanceRecord> records;
+
+  /// Why loading failed, or why a correction did while [status] is ready.
   final AttendanceFailure? failure;
   final String? savingUserId;
+
+  /// Whether [records] are what the server last said, with nothing on its way.
+  bool get isCurrent =>
+      status == AttendanceViewStatus.ready &&
+      failure == null &&
+      savingUserId == null;
 }
 
 typedef AttendanceCredentials = ({String token, String sessionId});
@@ -43,14 +51,19 @@ class AttendanceController extends StateNotifier<AttendanceState> {
   static int _keyCounter = 0;
   ({String payload, String key})? _pending;
 
+  /// Only the latest load may answer: an older one can miss a correction.
+  int _latestLoad = 0;
+
   static Future<void> _noop() async {}
   static String _generateKey() =>
       'attendance-${DateTime.now().toUtc().microsecondsSinceEpoch}-${++_keyCounter}';
 
   Future<void> load() async {
+    final request = ++_latestLoad;
     state = AttendanceState(
       status: AttendanceViewStatus.loading,
       records: state.records,
+      savingUserId: state.savingUserId,
     );
     try {
       final credentials = await _credentials();
@@ -59,14 +72,20 @@ class AttendanceController extends StateNotifier<AttendanceState> {
         sessionId: credentials.sessionId,
         liveSessionId: sessionId,
       );
-      state =
-          AttendanceState(status: AttendanceViewStatus.ready, records: records);
+      if (!mounted || request != _latestLoad) return;
+      state = AttendanceState(
+        status: AttendanceViewStatus.ready,
+        records: records,
+        savingUserId: state.savingUserId,
+      );
     } catch (error) {
       await _handleUnauthorized(error);
+      if (!mounted || request != _latestLoad) return;
       state = AttendanceState(
         status: AttendanceViewStatus.error,
         records: state.records,
         failure: _failure(error),
+        savingUserId: state.savingUserId,
       );
     }
   }
@@ -105,12 +124,18 @@ class AttendanceController extends StateNotifier<AttendanceState> {
         idempotencyKey: key,
       );
       _pending = null;
+      if (!mounted) return true;
+      state = AttendanceState(status: state.status, records: state.records);
       await load();
       return true;
     } catch (error) {
       await _handleUnauthorized(error);
+      if (!mounted) return false;
+      // The correction may have been saved even so, which a load that is
+      // already on its way would not tell.
+      _latestLoad++;
       state = AttendanceState(
-        status: state.status,
+        status: AttendanceViewStatus.ready,
         records: state.records,
         failure: _failure(error),
       );

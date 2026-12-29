@@ -732,6 +732,8 @@ _Requests _progressRequests(RecordingDio dio) {
     () => progress.myRecitation(_credentials, _id),
     () => progress.myAssignments(_credentials),
     () => progress.circleAssignments(_credentials, _id),
+    () =>
+        progress.sessionTurns(_credentials, circleId: _id, sessionId: _otherId),
     () => progress.updateAssignment(_credentials, (
           circleId: _id,
           studentId: _otherId

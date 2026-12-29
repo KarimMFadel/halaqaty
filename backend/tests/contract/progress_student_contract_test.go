@@ -38,6 +38,7 @@ type progressReaderStub struct {
 	level         progress.DivisionLevel
 	activeOnly    bool
 	requestedID   string
+	sessionID     string
 	requestedSura int
 }
 
@@ -91,6 +92,11 @@ func (s *progressReaderStub) QuranDivisions(context.Context) (progress.QuranDivi
 
 func (s *progressReaderStub) CircleSummary(context.Context, progress.CircleScope) (progress.CircleSummary, error) {
 	return progress.CircleSummary{Data: []progress.CircleStudent{{StudentID: progressTestUUID}}}, s.err
+}
+
+func (s *progressReaderStub) SessionRecitations(_ context.Context, _ progress.CircleScope, sessionID string) (progress.SessionRecitationList, error) {
+	s.sessionID = sessionID
+	return progress.SessionRecitationList{Data: []progress.SessionRecitation{{StudentID: progressTestUUID, Recitation: progressStubRecitation()}}}, s.err
 }
 
 func (s *progressReaderStub) SurahInsights(context.Context, progress.CircleScope) (progress.SurahInsights, error) {

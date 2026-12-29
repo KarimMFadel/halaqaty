@@ -31,6 +31,7 @@ type progressAccessStub struct {
 	err     error
 	student progress.StudentAccess
 	circle  [2]string
+	active  [2]string
 	former  string
 }
 
@@ -41,6 +42,11 @@ func (s *progressAccessStub) ResolveStudent(_ context.Context, access progress.S
 
 func (s *progressAccessStub) ResolveCircle(_ context.Context, callerID, circleID string) (progress.CircleScope, error) {
 	s.circle = [2]string{callerID, circleID}
+	return progress.CircleScope{}, s.err
+}
+
+func (s *progressAccessStub) ResolveActiveCircle(_ context.Context, callerID, circleID string) (progress.CircleScope, error) {
+	s.active = [2]string{callerID, circleID}
 	return progress.CircleScope{}, s.err
 }
 

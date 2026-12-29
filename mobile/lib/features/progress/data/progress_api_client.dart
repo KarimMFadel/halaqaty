@@ -7,6 +7,7 @@ import 'package:halaqaty_mobile/features/progress/domain/next_assignment.dart';
 import 'package:halaqaty_mobile/features/progress/domain/progress_models.dart';
 import 'package:halaqaty_mobile/features/progress/domain/progress_statistics.dart';
 import 'package:halaqaty_mobile/features/progress/domain/quran_divisions.dart';
+import 'package:halaqaty_mobile/features/progress/domain/session_summary.dart';
 
 typedef ProgressCredentials = ({String token, String sessionId});
 
@@ -191,6 +192,19 @@ class ProgressApiClient {
         body['data'],
         (json) => MapEntry(
             json['student_id'] as String, openPartsFromJson(json['parts']))));
+  }
+
+  /// Every completed turn of one ended session, oldest first.
+  Future<List<SessionTurn>> sessionTurns(
+    ProgressCredentials credentials, {
+    required String circleId,
+    required String sessionId,
+  }) async {
+    final body = await _get(
+        '${_circlePath(circleId)}/sessions/'
+        '${Uri.encodeComponent(sessionId)}/recitations',
+        credentials);
+    return parseProgressList(body['data'], sessionTurnFromJson);
   }
 
   /// Sets the named parts, or clears those without a range. Returns what is

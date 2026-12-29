@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- F-011: the only folder that ReportFileProvider can give a file from. -->
+<paths>
+    <cache-path name="reports" path="shared_reports/" />
+</paths>

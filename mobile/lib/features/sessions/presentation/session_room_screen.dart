@@ -56,12 +56,16 @@ class SessionRoomScreen extends ConsumerWidget {
   const SessionRoomScreen(
       {super.key,
       required this.sessionId,
+      this.circleId,
       this.circleName,
       this.canStart = false,
       this.canCorrectAttendance = false,
       this.isEnded = false,
       this.startedAt});
   final String sessionId;
+
+  /// The session's circle, for its summary once it ended.
+  final String? circleId;
 
   /// The circle's name for the header, when the caller knows it.
   final String? circleName;
@@ -186,6 +190,7 @@ class SessionRoomScreen extends ConsumerWidget {
         circleName: circleName,
         state: displayState,
         canStart: canStart,
+        isStaff: canCorrectAttendance,
         onEnter: () =>
             canStart ? controller.start(sessionId) : controller.join(sessionId),
         onRetry: controller.retry,
@@ -195,6 +200,8 @@ class SessionRoomScreen extends ConsumerWidget {
             builder: (_) => AttendanceScreen(
               sessionId: sessionId,
               canCorrect: canCorrectAttendance,
+              circleId: this.circleId,
+              circleName: circleName,
               startedAt: startedAt ?? state.connection?.session.actualStart,
             ),
           ),

@@ -17,6 +17,28 @@ npm run api:types                # after a change to docs/contracts/openapi.yaml
 
 The site and `/api` must share one origin. The backend sends no cross-origin headers, and its WebSocket accepts only its own origin. `vite.config.ts` does this in development; the web server must do it in production and pass the `Host` header through.
 
+## Put it online
+
+Serve `dist/` under `/app/` and proxy `/api/` on the same host:
+
+```nginx
+location /app/ {
+  alias /srv/frontend/;
+  try_files $uri $uri/ /app/index.html;
+  add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data: https://FILES_HOST; media-src 'self' blob: https://FILES_HOST; connect-src 'self' https://*.googleapis.com https://LIVEKIT_HOST wss://LIVEKIT_HOST; frame-ancestors 'none'; base-uri 'none'; object-src 'none'; form-action 'self'" always;
+  add_header Permissions-Policy "microphone=(self), camera=()" always;
+}
+location /api/ {
+  proxy_pass http://api:8080;
+  proxy_http_version 1.1;
+  proxy_set_header Host $host;
+  proxy_set_header Upgrade $http_upgrade;
+  proxy_set_header Connection "upgrade";
+}
+```
+
+Before that: register a web app in the Firebase project, fill `.env.example`'s values at build time, and add the domain to Firebase's authorized domains. The microphone needs HTTPS.
+
 ## Where things are
 
 | Path | What it holds |

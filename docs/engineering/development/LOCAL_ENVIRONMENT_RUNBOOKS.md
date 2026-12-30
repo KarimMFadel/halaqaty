@@ -72,6 +72,15 @@ image carries Compose labels. `docker compose stop` or `down` can therefore
 stop it in the middle of a test. Check `docker ps --filter name=hlq-android`
 first.
 
+### Web app backend
+
+`frontend/tool/backend.sh up` creates containers named `hlq-web-pg`, `-minio`,
+`-livekit`, `-firebase` and `-api` on host ports 15439, 18080, 19000, 19099 and
+17880-17882, from the images below. It uses the Firebase Auth emulator, never a
+real project. `frontend/tool/seed.mjs` adds test people, and
+`frontend/tool/backend.sh down` removes everything. It needs port 19000, so it
+cannot run beside the temporary Android stack.
+
 ### Images used by the recipes
 
 | Image | Used for | If it is missing |

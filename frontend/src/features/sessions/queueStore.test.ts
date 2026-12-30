@@ -77,6 +77,29 @@ describe('QueueStore', () => {
     expect(third).not.toBe(first)
   })
 
+  it('takes a grade as saved when only its answer was lost', async () => {
+    answers.PUT.mockReset().mockRejectedValue(failure(0))
+    answers.GET.mockResolvedValue(testQueue({ version: 6, entries: [testEntry(1, { status: 'completed', grade: 'good' })] }))
+    await store.complete('e1', { grade: 'good', notes: null, recited: null })
+    expect(store.view).toMatchObject({ hasActionError: false, completedTurn: { studentId: 'u1', grade: 'good' } })
+  })
+
+  it('does not take the grade of someone else for its own', async () => {
+    answers.PUT.mockReset().mockRejectedValue(failure(0))
+    answers.GET.mockResolvedValue(testQueue({ version: 6, entries: [testEntry(1, { status: 'completed', grade: 'excellent' })] }))
+    await store.complete('e1', { grade: 'good', notes: null, recited: null })
+    expect(store.view).toMatchObject({ hasActionError: true, completedTurn: null })
+  })
+
+  it('reports a forbidden command, because the role may have changed', async () => {
+    const onForbidden = vi.fn()
+    const mine = new QueueStore('s1', () => {}, onForbidden)
+    mine.setManager(true)
+    answers.POST.mockRejectedValue(failure(403))
+    await mine.prepareRound({} as never)
+    expect(onForbidden).toHaveBeenCalledOnce()
+  })
+
   it('does not put an older round back', () => {
     store.apply('1', { type: 'state', queue: testQueue({ round_id: 'r2', round_number: 2, version: 1 }) })
     answers.GET.mockResolvedValue(testQueue({}))

@@ -1,5 +1,5 @@
 import { X } from 'lucide-react'
-import { useEffect, useId, useRef, type ReactNode } from 'react'
+import { useId, useLayoutEffect, useRef, type ReactNode } from 'react'
 import { useLocale } from '@/i18n/locale'
 import { Button, IconButton } from './Button'
 
@@ -8,7 +8,8 @@ export function Dialog({ title, onClose, busy, children, actions }: { title: str
   const { t } = useLocale()
   const ref = useRef<HTMLDialogElement>(null)
   const titleId = useId()
-  useEffect(() => {
+  // A layout effect cleans up while the dialog is still in the page, and only then does closing give the focus back.
+  useLayoutEffect(() => {
     const dialog = ref.current
     dialog?.showModal()
     return () => dialog?.close()

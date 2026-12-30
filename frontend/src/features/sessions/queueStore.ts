@@ -62,6 +62,8 @@ export class QueueStore {
   constructor(
     private readonly sessionId: string,
     private readonly onChange: () => void,
+    /** A refused command may mean that the role changed. */
+    private readonly onForbidden: () => void = () => {},
   ) {}
 
   setManager(isManager: boolean) {
@@ -187,10 +189,19 @@ export class QueueStore {
           ...(answer.notes && { notes: answer.notes }),
           ...(answer.recited && { recited_range: answer.recited }),
         },
-      }))
+      })).catch((error: unknown) => this.savedMeanwhile(error, entryId, answer))
     })
     if (!isDone || !entry?.student_id || !roundType) return
     this.set({ completedTurn: { studentId: entry.student_id, studentName: entry.student_name, roundType, grade: answer.grade } })
+  }
+
+  /** Without an answer the grade may still be saved: then the queue shows it, and nothing failed. */
+  private async savedMeanwhile(error: unknown, entryId: string, answer: { grade: Grade | null; notes: string | null }) {
+    const queue = error instanceof ApiError && error.status === 0 ? await this.read().catch(() => null) : null
+    const entry = queue?.entries.find((candidate) => candidate.id === entryId)
+    const isSaved = entry?.status === 'completed' && (entry.grade ?? null) === answer.grade && (entry.grade_notes || null) === (answer.notes || null)
+    if (!queue || !isSaved) throw error
+    return queue
   }
 
   closeCompletedTurn = () => this.set({ completedTurn: null })
@@ -296,6 +307,7 @@ export class QueueStore {
     } catch (error) {
       // Someone else was faster: show what is true now.
       if (error instanceof ApiError && error.status === 409) await this.refresh()
+      if (error instanceof ApiError && error.status === 403) this.onForbidden()
       this.set({ hasActionError: true })
       return false
     } finally {

@@ -201,7 +201,7 @@ export class LiveSession {
 
   private openQueue(sessionId: string) {
     if (!this.queue) {
-      const queue = new QueueStore(sessionId, () => this.queue === queue && this.set({ queue: queue.view }))
+      const queue = new QueueStore(sessionId, () => this.queue === queue && this.set({ queue: queue.view }), () => void this.rereadRole(sessionId))
       this.queue = queue
       this.set({ queue: queue.view })
     }
@@ -488,12 +488,15 @@ export class LiveSession {
       if (this.view.sessionId !== sessionId) return
       this.set({ hasActionError: true })
       // A refusal may mean that the role changed.
-      if (statusOf(error) !== 403) return
-      const participants = await this.loadPeople(sessionId).catch(() => null)
-      if (!participants || this.view.sessionId !== sessionId) return
-      this.set({ participants })
-      this.followRole()
+      if (statusOf(error) === 403) await this.rereadRole(sessionId)
     }
+  }
+
+  private async rereadRole(sessionId: string) {
+    const participants = await this.loadPeople(sessionId).catch(() => null)
+    if (!participants || this.view.sessionId !== sessionId) return
+    this.set({ participants })
+    this.followRole()
   }
 
   // Leaving -----------------------------------------------------------------

@@ -69,6 +69,20 @@ describe('QueueStore', () => {
     expect(third).not.toBe(first)
   })
 
+  it('repeats an unanswered grade with the same key, and another grade with a new one', async () => {
+    answers.PUT.mockReset().mockRejectedValue(failure(0))
+    for (const grade of ['good', 'good', 'excellent'] as const) await store.complete('e1', { grade, notes: null, recited: null })
+    const [first, second, third] = answers.PUT.mock.calls.map(([, options]) => options.params.header['Idempotency-Key'])
+    expect(second).toBe(first)
+    expect(third).not.toBe(first)
+  })
+
+  it('does not put an older round back', () => {
+    store.apply('1', { type: 'state', queue: testQueue({ round_id: 'r2', round_number: 2, version: 1 }) })
+    answers.GET.mockResolvedValue(testQueue({}))
+    return store.refresh().then(() => expect(store.view.queue?.round_number).toBe(2))
+  })
+
   it('offers the next assignment after a completed turn', async () => {
     answers.PUT.mockResolvedValue(testQueue({ version: 6, entries: [testEntry(1, { status: 'completed' })] }))
     await store.complete('e1', { grade: 'good', notes: null, recited: null })

@@ -156,7 +156,7 @@ export function CorrectGradeDialog({ entry, onClose }: DialogProps & { entry: Qu
   const [grade, setGrade] = useState(entry.grade ?? null)
   const earlierNote = entry.grade_notes ?? ''
   const [note, setNote] = useState(earlierNote)
-  const save = () => void liveSession.queue?.correctGrade(entry.id, grade, note === earlierNote ? undefined : note || null)
+  const save = () => void liveSession.queue?.correctGrade(entry.id, entry.version, grade, note === earlierNote ? undefined : note || null)
   return (
     <Dialog title={t('تصحيح التقييم', 'Correct grade')} onClose={onClose} actions={<DialogActions onClose={onClose} confirm={t('حفظ', 'Save')} isDisabled={!grade && note === earlierNote} onConfirm={save} />}>
       <p className="font-semibold">{t('اختر التقييم', 'Select grade')}</p>

@@ -11,10 +11,11 @@ vi.mock('./livekitMediaSession', async () => {
   const { silent } = await import('./mediaSession')
   return { LivekitMediaSession: class { state = silent; onChange() {} } }
 })
-const connection = vi.hoisted(() => ({ hear: (() => {}) as (event: unknown) => void }))
+const connection = vi.hoisted(() => ({ hear: (() => {}) as (event: unknown) => void, isAccepted: true, change: () => {}, askAgain: vi.fn() }))
 vi.mock('@/realtime/realtime', () => ({
   realtime: {
-    connected: true, send: () => true, subscribe: () => () => {}, onStatus: () => () => {},
+    connected: true, send: () => true, subscribe: () => () => {}, isAccepted: () => connection.isAccepted, askAgain: connection.askAgain,
+    onStatus: (listener: () => void) => { connection.change = listener; return () => {} },
     listen: (listener: (event: unknown) => void) => { connection.hear = listener; return () => {} },
   },
 }))
@@ -47,6 +48,7 @@ describe('LiveSession', () => {
 
   beforeEach(() => {
     localStorage.clear()
+    connection.isAccepted = true
     people = [person('me', 'teacher'), person('a', 'student')]
     entry = () => ({ session: { id: 's1', is_locked: false }, media_connection: {}, is_moderator: true })
     answers.GET.mockImplementation(async (path: string) => {
@@ -138,6 +140,45 @@ describe('LiveSession', () => {
     await enter()
     media.become({ isConnected: false, wasRemoved: false })
     expect(live.view).toMatchObject({ status: 'error', problem: 'lost' })
+  })
+
+  it('leaves the room open where the person entered it again', async () => {
+    await agreed()
+    media.become({ isConnected: false, isMicrophoneOn: false, isElsewhere: true })
+    expect(live.view).toMatchObject({ status: 'error', problem: 'elsewhere', isMicrophoneOn: false })
+    answers.POST.mockClear()
+    await live.leave()
+    expect(answers.POST).not.toHaveBeenCalled()
+    expect(live.view.status).toBe('idle')
+  })
+
+  it('does not say connected while the server refuses the events', async () => {
+    vi.useFakeTimers()
+    try {
+      connection.isAccepted = false
+      await enter()
+      await vi.advanceTimersByTimeAsync(2_100)
+      expect(live.view.status).toBe('loading')
+      await vi.advanceTimersByTimeAsync(10_000)
+      expect(live.view).toMatchObject({ status: 'error', problem: 'lost' })
+      people = [...people, person('b', 'student')]
+      connection.isAccepted = true
+      connection.change()
+      await vi.advanceTimersByTimeAsync(0)
+      expect(live.view).toMatchObject({ status: 'connected', problem: null })
+      expect(live.view.participants).toHaveLength(3)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('asks for the events again when the sound is back before them', async () => {
+    await enter()
+    media.become({ isReconnecting: true })
+    connection.isAccepted = false
+    connection.change()
+    media.become({ isReconnecting: false })
+    expect(connection.askAgain).toHaveBeenCalled()
   })
 
   it('waits while the sound comes back, and keeps the microphone', async () => {

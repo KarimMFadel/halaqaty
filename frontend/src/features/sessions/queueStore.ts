@@ -56,6 +56,8 @@ export class QueueStore {
   private optOutEntryId: string | null = null
   /** A finish that may be sent again: the same round at the same version keeps its key, so it has one effect. */
   private finish: { roundId: string; version: number; key: string } | null = null
+  /** The same for a completed recitation with the same answer. */
+  private completion: { content: string; key: string } | null = null
 
   constructor(
     private readonly sessionId: string,
@@ -119,8 +121,10 @@ export class QueueStore {
   private show(queue: QueueState) {
     const { view } = this
     if (view.status === 'ended') return
-    // An answer can arrive after a newer event.
+    // An answer can arrive after a newer event, or after a newer round. A round that runs still replaces a prepared one.
     if (view.queue?.round_id === queue.round_id && queue.version < view.queue.version) return
+    const isStarted = view.queue?.lifecycle === 'prepared' && queue.lifecycle === 'active'
+    if (view.queue && queue.round_number < view.queue.round_number && !isStarted) return
     const own = this.isManager ? undefined : queue.entries.find((entry) => entry.opt_out_request)
     if (own) this.optOutEntryId = own.id
     const asked = queue.entries.find((entry) => entry.id === this.optOutEntryId)
@@ -171,9 +175,11 @@ export class QueueStore {
   async complete(entryId: string, answer: { grade: Grade | null; notes: string | null; recited: AyahRange | null }) {
     const entry = this.view.queue?.entries.find((candidate) => candidate.id === entryId)
     const roundType = this.view.queue?.round_type
-    const isDone = await this.onEntry(entryId, ({ version }) =>
-      unwrap(api.PUT('/sessions/{sessionId}/queue/entries/{entryId}/status', {
-        params: { ...this.entryAt(entryId).params, header: once() },
+    const isDone = await this.onEntry(entryId, ({ version }) => {
+      const content = JSON.stringify([entryId, version, answer])
+      if (this.completion?.content !== content) this.completion = { content, key: crypto.randomUUID() }
+      return unwrap(api.PUT('/sessions/{sessionId}/queue/entries/{entryId}/status', {
+        params: { ...this.entryAt(entryId).params, header: { 'Idempotency-Key': this.completion.key } },
         body: {
           status: 'completed',
           expected_entry_version: version,
@@ -181,16 +187,20 @@ export class QueueStore {
           ...(answer.notes && { notes: answer.notes }),
           ...(answer.recited && { recited_range: answer.recited }),
         },
-      })))
+      }))
+    })
     if (!isDone || !entry?.student_id || !roundType) return
     this.set({ completedTurn: { studentId: entry.student_id, studentName: entry.student_name, roundType, grade: answer.grade } })
   }
 
   closeCompletedTurn = () => this.set({ completedTurn: null })
 
-  /** Corrects a grade or its note. `notes` is null to clear the note and undefined to leave it. */
-  correctGrade = (entryId: string, grade: Grade | null, notes: string | null | undefined) =>
-    this.onEntry(entryId, async ({ version }) => {
+  /**
+   * Corrects a grade or its note. `notes` is null to clear the note and undefined to leave it.
+   * `version` is the entry as the person saw it, so a correction by someone else meanwhile is not lost.
+   */
+  correctGrade = (entryId: string, version: number, grade: Grade | null, notes: string | null | undefined) =>
+    this.onEntry(entryId, async () => {
       await unwrap(api.POST('/sessions/{sessionId}/queue/entries/{entryId}/grade', {
         params: { ...this.entryAt(entryId).params, header: once() },
         body: { expected_entry_version: version, ...(grade && { grade }), ...(notes !== undefined && { notes }) },

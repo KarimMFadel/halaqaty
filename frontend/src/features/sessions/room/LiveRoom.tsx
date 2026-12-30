@@ -20,7 +20,7 @@ import { RoomBar, type RoomPanel } from './RoomBar'
 import { RoomNotices } from './RoomNotices'
 import { RoomStage } from './RoomStage'
 import { StaffTurnPanel } from './StaffTurnPanel'
-import { StudentTurnPanel } from './StudentTurnPanel'
+import { StudentTurnPanel, TurnAnnouncement } from './StudentTurnPanel'
 import { useDueAssignment } from './useDueAssignment'
 
 /** The room while the person is in it: the circle, the order beside or under it, people, chat, and the bar. */
@@ -40,6 +40,7 @@ export function LiveRoom({ view, circleId, onLeft }: { view: LiveView; circleId:
     <div className="live-room flex h-dvh flex-col overflow-hidden bg-canvas">
       <RoomHeader view={view} circleId={circleId} onLeft={onLeft} />
       <RoomNotices view={view} isOrderShown={isTurn} />
+      <TurnAnnouncement view={view} />
       <main className={cx('flex min-h-0 flex-1 flex-col lg:flex-row lg:overflow-hidden', panel !== 'chat' && 'overflow-y-auto')}>
         <div className={cx('lg:flex lg:min-w-0 lg:flex-1 lg:overflow-y-auto lg:bg-(--stage)', !isTurn && 'max-lg:hidden')}>
           <RoomStage

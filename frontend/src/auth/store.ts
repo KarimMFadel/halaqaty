@@ -143,8 +143,12 @@ export async function startAuth() {
   // Signing out, or in as someone else, in another tab applies here too.
   window.addEventListener('storage', (event) => {
     if (event.key !== sessionKey || event.newValue === state.sessionId) return
-    if (state.sessionId) window.location.replace(import.meta.env.BASE_URL)
-    else window.location.reload()
+    if (!state.sessionId) return window.location.reload()
+    // A live room must close now: its question before leaving a page would keep the microphone open behind it.
+    // Without the session first, so that a late refusal cannot close the one of the next person.
+    set({ ...anonymous, status: 'starting' })
+    endListeners.forEach((listener) => listener())
+    window.location.replace(import.meta.env.BASE_URL)
   })
   onAuthStateChanged(firebaseAuth, (user) => {
     if (!user && state.status === 'open') void closeLocally('session-missing')

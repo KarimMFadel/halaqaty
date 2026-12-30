@@ -27,9 +27,10 @@ export function Dialog({ title, onClose, busy, children, actions }: { title: str
       }}
       onClose={() => {
         // Browsers close a dialog on a repeated Escape even when cancel is prevented.
+        // It opens again first, because the answer may be to stay, or to ask in a second dialog.
         if (ref.current?.open !== false) return
-        if (busy) ref.current.showModal()
-        else onClose()
+        ref.current.showModal()
+        if (!busy) onClose()
       }}
       onClick={(event) => event.target === ref.current && !busy && onClose()}
       className="m-auto w-[min(32rem,calc(100vw-2rem))] rounded-3xl bg-surface p-0 text-ink"

@@ -24,6 +24,8 @@ Serve `dist/` under `/app/` and proxy `/api/` on the same host:
 ```nginx
 # One more `server` in the nginx.conf of docs/engineering/deployment/DEPLOYMENT.md.
 # Its `http` block already sets the proxy headers, the upload limit and the timeouts.
+# Also add `-d halaqaty.app` to its certbot command, and mount the content of
+# `dist/` in the nginx container: `./frontend:/srv/frontend:ro`.
 server {
   listen 443 ssl;
   server_name halaqaty.app;

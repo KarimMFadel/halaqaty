@@ -10,6 +10,7 @@ export function standingWords(view: LiveView): { title: Text; text: Text | null;
   if (view.status === 'loading') return words(['جارٍ إعادة الاتصال', 'Reconnecting...'], view.isMicrophoneOn ? open : ['ميكروفونك مغلق.', 'Your microphone is off.'])
   if (view.status === 'error') {
     if (view.problem === 'removed') return words(['تمت إزالتك من الجلسة', 'You were removed from the session'], null)
+    if (view.problem === 'elsewhere') return words(['الجلسة مفتوحة في مكان آخر', 'The session is open somewhere else'], null)
     return words(['انقطع الاتصال', 'Connection lost'], ['ارجع إلى الجلسة لتحاول مرة أخرى.', 'Return to the session to try again.'])
   }
   const closed = (text: Text) => (view.isMicrophoneOn ? open : view.isVoiceBusy ? voiceMessage : text)

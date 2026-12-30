@@ -54,7 +54,6 @@ export function StudentTurnPanel({ view, due }: { view: LiveView; due: AyahRange
           {note && <p role="status">{pick(note)}</p>}
         </div>
       )}
-      {turn.kind === 'chosen' && <TurnAnnouncement key={turn.entry?.id} />}
       {queue && queue.entries.length > 0 && (
         <>
           <h2 className="font-semibold">{t('ترتيب التلاوة', 'Recitation order')}</h2>
@@ -87,7 +86,12 @@ export function StudentTurnPanel({ view, due }: { view: LiveView; due: AyahRange
 }
 
 /** Says once, for screen readers, that the turn has come. A live region speaks only what changes in it. */
-function TurnAnnouncement() {
+export function TurnAnnouncement({ view }: { view: LiveView }) {
+  const turn = view.isModerator ? null : studentTurn(view.queue?.queue ?? null, view.userId)
+  return turn?.kind === 'chosen' && <TurnWords key={turn.entry?.id} />
+}
+
+function TurnWords() {
   const { t } = useLocale()
   const [isSaid, setSaid] = useState(false)
   useEffect(() => {

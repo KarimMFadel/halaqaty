@@ -10,8 +10,9 @@ vi.mock('@/auth/store', () => ({ authState: () => ({ status: 'open' }), onSessio
 class FakeSocket {
   static readonly OPEN = 1
   static all: FakeSocket[] = []
+  static isRefusing = false
   readyState = 1
-  sent: { action?: string; topic?: string }[] = []
+  sent: { type?: string; action?: string; topic?: string }[] = []
   onopen = () => {}
   onmessage: (event: { data: string }) => void = () => {}
   onclose = () => {}
@@ -22,7 +23,9 @@ class FakeSocket {
   send(text: string) {
     const message = JSON.parse(text)
     this.sent.push(message)
-    if (message.action === 'subscribe') this.onmessage({ data: JSON.stringify({ type: 'subscribed', topic: message.topic }) })
+    if (message.type === 'ping') queueMicrotask(() => this.onmessage({ data: JSON.stringify({ type: 'pong' }) }))
+    if (message.action === 'subscribe' && FakeSocket.isRefusing) this.onmessage({ data: JSON.stringify({ type: 'error', payload: { message: 'topic unauthorized' } }) })
+    else if (message.action === 'subscribe') this.onmessage({ data: JSON.stringify({ type: 'subscribed', topic: message.topic }) })
   }
   close() { this.readyState = 3 }
   get topics() { return this.sent.filter((message) => message.action === 'subscribe').map((message) => message.topic) }
@@ -36,6 +39,7 @@ beforeEach(async () => {
   vi.stubGlobal('WebSocket', FakeSocket)
   vi.resetModules()
   FakeSocket.all = []
+  FakeSocket.isRefusing = false
   realtime = (await import('./realtime')).realtime
   realtime.listen(() => {})
   await flush()
@@ -67,4 +71,22 @@ it('does not reconnect for a circle the old connection already follows', async (
   realtime.subscribe('circle.a')
   await flush()
   expect(FakeSocket.all).toHaveLength(1)
+})
+
+it('asks again for a refused topic, but not for ever', async () => {
+  FakeSocket.isRefusing = true
+  const heard = vi.fn()
+  realtime.onStatus(heard)
+  realtime.subscribe('session.a')
+  await vi.advanceTimersByTimeAsync(2_100)
+  expect(realtime.isAccepted('session.a')).toBe(false)
+  FakeSocket.isRefusing = false
+  await vi.advanceTimersByTimeAsync(4_100)
+  expect(realtime.isAccepted('session.a')).toBe(true)
+  expect(heard).toHaveBeenCalled()
+
+  FakeSocket.isRefusing = true
+  realtime.subscribe('session.b')
+  await vi.advanceTimersByTimeAsync(600_000)
+  expect(FakeSocket.all.flatMap((socket) => socket.topics).filter((topic) => topic === 'session.b').length).toBeLessThan(12)
 })

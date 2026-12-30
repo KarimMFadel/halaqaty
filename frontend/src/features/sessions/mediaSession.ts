@@ -26,8 +26,10 @@ export interface MediaState {
   isMicrophoneOn: boolean
   /** The server ended the sound because staff removed this person. */
   wasRemoved: boolean
+  /** The same person entered from another tab or device, which has the sound now. */
+  isElsewhere: boolean
   /** The browser plays nothing until the person presses something. */
   isSoundBlocked: boolean
 }
 
-export const silent: MediaState = { isConnected: false, isReconnecting: false, isMicrophoneOn: false, wasRemoved: false, isSoundBlocked: false }
+export const silent: MediaState = { isConnected: false, isReconnecting: false, isMicrophoneOn: false, wasRemoved: false, isElsewhere: false, isSoundBlocked: false }

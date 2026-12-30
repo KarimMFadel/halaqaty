@@ -15,6 +15,9 @@ export interface RealtimeEvent {
 const pingEvery = 30_000
 const answerWithin = 10_000
 const longestWait = 15_000
+/** How long the server has to confirm a topic, and how often a refused one is asked for again. */
+const topicWait = 2_000
+const topicAttempts = 6
 /** The server checks the 60-second ticket again on every subscribe, so an older connection cannot add a topic. */
 const ticketUsableFor = 45_000
 /** A hidden tab gives its connection back: a person may hold only three. */
@@ -42,6 +45,8 @@ class Realtime {
   private ticketAt = 0
   /** Topics the server confirmed on the open connection. It never forgets them. */
   private readonly accepted = new Set<string>()
+  private topicTimer: ReturnType<typeof setTimeout> | undefined
+  private topicAttempt = 0
   private generation = 0
   connected = false
   /** How many times the connection opened. A change means events may have been missed. */
@@ -70,6 +75,7 @@ class Realtime {
     }
   }
 
+  /** Hears when the connection opens or closes, and when the server accepts a topic. */
   onStatus = (listener: () => void) => {
     this.statusListeners.add(listener)
     return () => void this.statusListeners.delete(listener)
@@ -79,11 +85,38 @@ class Realtime {
   subscribe(topic: string) {
     this.topics.set(topic, (this.topics.get(topic) ?? 0) + 1)
     this.requestTopic(topic)
+    this.topicAttempt = 0
+    this.awaitTopics()
     return () => {
       const left = (this.topics.get(topic) ?? 1) - 1
       if (left > 0) this.topics.set(topic, left)
       else this.topics.delete(topic)
     }
+  }
+
+  /** Whether the events of a topic arrive on the connection that is open now. */
+  isAccepted = (topic: string) => this.accepted.has(topic)
+
+  /** Asks at once for the topics the server refused. */
+  askAgain() {
+    this.topicAttempt = 0
+    this.requestRefused()
+  }
+
+  /** A refusal does not name its topic, and can pass: a session accepts only people it counts as present. */
+  private awaitTopics() {
+    clearTimeout(this.topicTimer)
+    if (this.topicAttempt >= topicAttempts) return
+    this.topicTimer = setTimeout(() => this.requestRefused(), topicWait * 2 ** this.topicAttempt)
+  }
+
+  private requestRefused() {
+    if (!this.connected) return // `onopen` asks for every topic.
+    const refused = [...this.topics.keys()].filter((topic) => !this.accepted.has(topic))
+    if (refused.length === 0) return
+    this.topicAttempt++
+    refused.forEach((topic) => this.requestTopic(topic))
+    this.awaitTopics()
   }
 
   private requestTopic(topic: string) {
@@ -128,6 +161,7 @@ class Realtime {
         for (const topic of this.topics.keys()) this.send({ action: 'subscribe', topic })
         this.connections++
         this.setConnected(true)
+        this.awaitTopics()
         this.heartbeat = setInterval(() => this.ping(), pingEvery)
       }
       socket.onmessage = ({ data }) => {
@@ -161,6 +195,7 @@ class Realtime {
     if (typeof event?.type !== 'string' || event.type === 'pong') return
     if (event.type === 'subscribed') {
       this.accepted.add((event as unknown as { topic: string }).topic)
+      this.statusListeners.forEach((listener) => listener())
       return
     }
     event.payload ??= {}
@@ -168,6 +203,7 @@ class Realtime {
   }
 
   private drop() {
+    this.topicAttempt = 0
     this.release()
     this.retry()
   }
@@ -181,6 +217,7 @@ class Realtime {
   private release() {
     clearInterval(this.heartbeat)
     clearTimeout(this.deadline)
+    clearTimeout(this.topicTimer)
     this.deadline = undefined
     this.accepted.clear()
     const socket = this.socket

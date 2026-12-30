@@ -22,8 +22,8 @@ export interface LiveView {
   circleId: string | null
   session: Schema<'Session'> | null
   userId: string | null
-  /** Why `error` shows. Everything but `lost` and `timedOut` cannot be retried. */
-  problem: 'lost' | 'timedOut' | 'tooEarly' | 'removed' | 'refused' | null
+  /** Why `error` shows. `tooEarly`, `removed` and `refused` cannot be retried. */
+  problem: 'lost' | 'timedOut' | 'elsewhere' | 'tooEarly' | 'removed' | 'refused' | null
   participants: Participant[]
   isLocked: boolean
   isModerator: boolean
@@ -145,6 +145,7 @@ export class LiveSession {
         if (!isInside(this.view) && this.view.status !== 'loading') await this.media.disconnect()
         return
       }
+      this.isSoundAway = false
       this.set({ isAudioLive: true, isSoundBlocked: this.media.state.isSoundBlocked })
       const participants = await this.loadPeople(sessionId)
       if (isAbandoned()) return
@@ -210,13 +211,18 @@ export class LiveSession {
 
   // Following the server ----------------------------------------------------
 
+  /** Whether the events of this session arrive. An open connection alone does not say so. */
+  private get isFollowing() {
+    return realtime.connected && realtime.isAccepted(`session.${this.view.sessionId}`)
+  }
+
   private follow(sessionId: string) {
     this.follows = [
       realtime.listen((event) => this.followEvent(event)),
       realtime.subscribe(`session.${sessionId}`),
       realtime.onStatus(() => this.followConnection()),
     ]
-    if (!realtime.connected) this.awaitConnection()
+    if (!this.isFollowing) this.awaitConnection()
   }
 
   private unfollow() {
@@ -227,7 +233,8 @@ export class LiveSession {
 
   private followConnection() {
     if (!isInside(this.view)) return
-    if (!realtime.connected) return this.awaitConnection()
+    if (!this.isFollowing) return this.awaitConnection()
+    if (!this.timers.has('quiet') && this.view.status === 'connected') return
     this.cancel('quiet')
     this.cancel('reconnect')
     void this.recover()
@@ -324,13 +331,13 @@ export class LiveSession {
 
   private followMedia(change: MediaChange) {
     if (change === 'people') return this.after('people', peopleRefreshDelay, () => void this.refreshPeople())
-    const { isConnected, isReconnecting, isMicrophoneOn, isSoundBlocked, wasRemoved } = this.media.state
-    const isBack = this.isSoundAway && !isReconnecting
-    this.isSoundAway = isReconnecting
+    const { isConnected, isReconnecting, isMicrophoneOn, isSoundBlocked, wasRemoved, isElsewhere } = this.media.state
     // The server drops the sound of someone who left or ended the session.
     if (!this.view.isAudioLive || this.view.isDeparting) return
+    const isBack = this.isSoundAway && !isReconnecting
+    this.isSoundAway = isReconnecting
     if (!isConnected) {
-      this.set({ status: 'error', problem: wasRemoved ? 'removed' : 'lost' })
+      this.set({ status: 'error', problem: wasRemoved ? 'removed' : isElsewhere ? 'elsewhere' : 'lost' })
       void this.stopMedia()
       return
     }
@@ -338,7 +345,10 @@ export class LiveSession {
     const wasMuted = this.view.isMicrophoneOn && !isMicrophoneOn && !this.view.isMicrophonePending
     this.set({ isSoundBlocked, isMicrophoneOn, ...(wasMuted && { notice: 'muted' }), ...(isMicrophoneOn && { notice: null }) })
     if (isReconnecting && this.view.status === 'connected') this.set({ status: 'loading' })
-    if (isBack && realtime.connected) void this.recover()
+    if (!isBack) return
+    // The server follows only people whose sound it has, so it may have refused the events meanwhile.
+    if (this.isFollowing) void this.recover()
+    else realtime.askAgain()
   }
 
   private async refreshPeople() {
@@ -522,10 +532,11 @@ export class LiveSession {
 
   /** Leaves the room, or closes what is left of it. Safe to repeat. */
   leave = async () => {
-    const { sessionId, status, session } = this.view
+    const { sessionId, status, session, problem } = this.view
     if (!sessionId) return
     this.forget()
-    if (status !== 'ended' && (session || status === 'loading')) this.departure = this.reportLeave(sessionId, false).catch(() => {})
+    // Leaving is about the person, not this tab: the room they opened elsewhere goes on.
+    if (status !== 'ended' && problem !== 'elsewhere' && (session || status === 'loading')) this.departure = this.reportLeave(sessionId, false).catch(() => {})
     await this.stopMedia()
   }
 

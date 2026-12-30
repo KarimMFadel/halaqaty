@@ -88,6 +88,7 @@ type Problem = NonNullable<LiveView['problem']>
 const problems: Record<Problem, { icon: LucideIcon; title: Text; detail: Text; canRetry: boolean }> = {
   lost: { icon: WifiOff, title: ['تعذر الاتصال', 'Connection was interrupted'], detail: ['تحقق من الإنترنت ثم حاول مرة أخرى.', 'Check your internet, then try again.'], canRetry: true },
   timedOut: { icon: CircleAlert, title: ['حدث خطأ', 'Something went wrong'], detail: ['حاول مرة أخرى بعد قليل.', 'Try again in a moment.'], canRetry: true },
+  elsewhere: { icon: Radio, title: ['الجلسة مفتوحة في مكان آخر', 'The session is open somewhere else'], detail: ['دخلت الجلسة من نافذة أو جهاز آخر، فتوقف الصوت هنا.', 'You entered it from another tab or device, so the sound stopped here.'], canRetry: true },
   tooEarly: { icon: CalendarClock, title: ['لم يحن موعد هذه الجلسة بعد', 'This session has not reached its start time yet'], detail: ['ابدأها عند وقتها.', 'Start it when it is due.'], canRetry: false },
   removed: { icon: UserX, title: ['تمت إزالتك من الجلسة', 'You were removed from the session'], detail: ['تواصل مع معلم الحلقة لمعرفة السبب.', 'Contact the circle teacher to ask why.'], canRetry: false },
   refused: { icon: CircleAlert, title: ['انتهت صلاحية الوصول إلى الجلسة', 'Session access has ended'], detail: ['إعادة المحاولة غير متاحة. يمكنك مغادرة الجلسة.', 'Retry is unavailable. Leave the session.'], canRetry: false },
@@ -98,7 +99,7 @@ export function EntryProblem({ problem, onRetry, onLeave }: { problem: LiveView[
   const { icon, title, detail, canRetry } = problems[problem ?? 'timedOut']
   return (
     <StatePage icon={icon} title={pick(title)} detail={pick(detail)} isAlert>
-      {canRetry && <Button onClick={onRetry}>{t('إعادة المحاولة', 'Retry')}</Button>}
+      {canRetry && <Button onClick={onRetry}>{problem === 'elsewhere' ? t('المتابعة هنا', 'Continue here') : t('إعادة المحاولة', 'Retry')}</Button>}
       <Button variant="outlined" onClick={onLeave}>{problem === 'removed' || problem === 'refused' ? t('مغادرة', 'Leave') : t('رجوع', 'Go back')}</Button>
     </StatePage>
   )

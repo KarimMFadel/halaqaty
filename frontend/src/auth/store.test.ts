@@ -43,3 +43,16 @@ it('keeps a sign-in to an account waiting for erasure on its own page', async ()
   await auth.signIn('a@example.com', 'secret')
   expect(auth.authState()).toMatchObject({ status: 'held', sessionId: null, accountReturn: { eraseAfter: '2027-01-20T00:00:00Z' } })
 })
+
+it('closes what is open, such as a live room, when another tab signs out', async () => {
+  vi.resetModules()
+  const auth = await import('./store')
+  await auth.startAuth()
+  answer(200, { session_id: 's1', expires_at: '2027-01-01T00:00:00Z', user: { id: 'u1' } })
+  await auth.signIn('a@example.com', 'secret')
+  const sessionsSeen: (string | null)[] = []
+  auth.onSessionClosed(() => sessionsSeen.push(auth.authState().sessionId))
+  window.dispatchEvent(new StorageEvent('storage', { key: 'halaqaty_session_id', newValue: null }))
+  // Closed without the session: a late refusal must not sign out the next person.
+  expect(sessionsSeen).toEqual([null])
+})

@@ -55,7 +55,7 @@ export class LivekitMediaSession implements MediaSession {
     earlier?.removeAllListeners()
     await earlier?.disconnect()
     if (this.room !== room) return void room.disconnect()
-    this.update({ isConnected: true, isReconnecting: false, isMicrophoneOn: false, wasRemoved: false, isSoundBlocked: !room.canPlaybackAudio })
+    this.update({ isConnected: true, isReconnecting: false, isMicrophoneOn: false, wasRemoved: false, isElsewhere: false, isSoundBlocked: !room.canPlaybackAudio })
   }
 
   disconnect() {
@@ -82,7 +82,8 @@ export class LivekitMediaSession implements MediaSession {
   async setMicrophone(isOn: boolean) {
     if (!this.room) throw new Error('no-room')
     await this.room.localParticipant.setMicrophoneEnabled(isOn, this.capture)
-    this.readMicrophone()
+    // The person's own press counts at once, also while the sound comes back.
+    this.update({ isMicrophoneOn: this.room?.localParticipant.isMicrophoneEnabled ?? false })
   }
 
   async unlockSound() {
@@ -129,7 +130,11 @@ export class LivekitMediaSession implements MediaSession {
         if (this.room !== room || !this.state.isConnected) return
         this.room = null
         this.speakers.replaceChildren()
-        this.update({ ...silent, wasRemoved: reason === DisconnectReason.PARTICIPANT_REMOVED })
+        this.update({
+          ...silent,
+          wasRemoved: reason === DisconnectReason.PARTICIPANT_REMOVED,
+          isElsewhere: reason === DisconnectReason.DUPLICATE_IDENTITY,
+        })
       })
   }
 

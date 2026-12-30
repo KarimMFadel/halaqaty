@@ -85,6 +85,18 @@ it('stops sending a discarded text', async () => {
   expect(post).toHaveBeenCalledTimes(1)
 })
 
+it('stops sending a text that another tab discarded', async () => {
+  post.mockRejectedValue(new ApiError(0, null))
+  sendText(chat, 'salam')
+  await later(0)
+  const key = Object.keys(localStorage)[0]!
+  localStorage.removeItem(key)
+  act(() => void window.dispatchEvent(new StorageEvent('storage', { key, newValue: null })))
+  expect(outgoing()).toEqual([])
+  await later(20_000)
+  expect(post).toHaveBeenCalledTimes(1)
+})
+
 it('forgets every text when the session closes', async () => {
   post.mockRejectedValue(new ApiError(0, null))
   sendText(chat, 'private')

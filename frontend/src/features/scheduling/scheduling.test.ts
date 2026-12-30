@@ -118,6 +118,12 @@ describe('changing a stored schedule', () => {
     expect(scheduleFormError(removed, both, now)).toBeNull()
     expect(occursOn(planOf(removed), '2026-12-30')).toBe(true)
   })
+  it('keeps a two-week schedule in its weeks when its first day is removed', () => {
+    const biweekly: Plan = { ...stored, anchor_local_date: '2027-01-02', week_cadence: 2, weekdays: [1, 6] }
+    const mondays = (plan: Plan) => ['2027-01-04', '2027-01-11', '2027-01-18', '2027-01-25'].filter((date) => occursOn(plan, date))
+    expect(mondays(biweekly)).toEqual(['2027-01-11', '2027-01-25'])
+    expect(mondays(planOf(withPattern(scheduleFormOf(biweekly, arabic), { weekdays: [1] }, biweekly, now)))).toEqual(['2027-01-11', '2027-01-25'])
+  })
   it('starts tomorrow when the new start time has passed today', () => {
     const morning = { ...stored, local_start_time: '10:00', local_end_time: '10:30' }
     expect(changeDate(stored, morning, now)).toBe('2026-12-31')

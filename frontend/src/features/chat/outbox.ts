@@ -76,6 +76,11 @@ onSessionClosed(() => {
   show([])
 })
 
+// Another tab sent, changed or discarded a text: this one must not send it as well.
+window.addEventListener('storage', ({ key, newValue }) => {
+  if (newValue === null) show(items.filter((item) => storageKey(item.key) !== key))
+})
+
 const wait = (ms: number) => new Promise<void>((done) => setTimeout(done, ms))
 
 /** Sends one text, trying again up to three times (FR-008). It stops when the text is discarded or the session closes. */

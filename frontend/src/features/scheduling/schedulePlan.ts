@@ -55,7 +55,13 @@ function firstOn(weekdays: number[], from: string): string {
 export function withPattern(form: ScheduleForm, change: Partial<Pick<ScheduleForm, 'mode' | 'weekdays'>>, stored: Plan | null = null, now = new Date()): ScheduleForm {
   const next = { ...form, ...change }
   if (next.mode !== 'weekday_pattern' || next.weekdays.length === 0) return next
-  return { ...next, firstDate: firstOn(next.weekdays, stored?.anchor_local_date ?? addDays(todayIn(next.timezone, now), 1)) }
+  if (!stored) return { ...next, firstDate: firstOn(next.weekdays, addDays(todayIn(next.timezone, now), 1)) }
+  // The weeks still count from the stored first date, or a two-week schedule would move to its weeks off.
+  const from = stored.anchor_local_date
+  const pattern: Plan = { ...planOf(next), anchor_local_date: from, end_local_date: undefined }
+  let firstDate = from
+  while (!occursOn(pattern, firstDate)) firstDate = addDays(firstDate, 1)
+  return { ...next, firstDate }
 }
 
 export const newScheduleForm = (timezone: string, now = new Date()): ScheduleForm => ({

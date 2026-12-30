@@ -1,4 +1,4 @@
-import { useMutation, useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ChevronLeft, KeyRound, MailOpen } from 'lucide-react'
 import { Link, useNavigate } from 'react-router'
 import { api, unwrap, type Schema } from '@/api/client'
@@ -47,12 +47,18 @@ function InvitationCard({ invitation }: { invitation: Schema<'CircleInvitation'>
   const { date } = useDateTexts()
   const navigate = useNavigate()
   const reload = useReloadCircles()
+  const queryClient = useQueryClient()
   const accept = useMutation({
     mutationFn: () => unwrap(api.POST('/circle-invitations/{invitationId}/accept', { params: { path: { invitationId: invitation.id } } })),
     onSuccess: async () => {
       toast(t('تم قبول الدعوة', 'Invitation accepted'))
       await reload(invitation.circle_id)
       await navigate(`/circles/${invitation.circle_id}`)
+    },
+    // A withdrawn invitation leaves the list, and its card cannot say why any more.
+    onError: async (error) => {
+      await reload()
+      if (!queryClient.getQueryData(myInvitationsQuery.queryKey)?.some(({ id }) => id === invitation.id)) toast(pick(joinErrorText(error, 'public')))
     },
   })
   return (

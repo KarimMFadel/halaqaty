@@ -10,6 +10,7 @@ const joinErrors: Record<string, Text> = {
   'circle has reached its maximum capacity': circleFull,
   'circle is archived': circleArchived,
   'user has reached the maximum of 10 circles': ['لا يمكنك الانضمام إلى أكثر من 10 حلقات', 'You cannot join more than 10 circles'],
+  'circle invitation is no longer pending or eligible': ['هذه الدعوة لم تعد متاحة', 'This invitation is no longer available'],
   'circle is private': ['هذه الحلقة خاصة وتتطلب رابط دعوة', 'This circle requires an invite link'],
   ERR_JOIN_REQUEST_TOO_SOON: ['يمكنك الطلب مرة أخرى بعد 24 ساعة من الرد', 'You can ask again 24 hours after the answer'],
 }

@@ -9,7 +9,7 @@ import { isAccessLost } from './circleErrors'
 import { archivedNotice, roleText } from './labels'
 import { LeaveCircle } from './LeaveCircle'
 import { NotMemberView } from './NotMemberView'
-import { joinRequestsQuery } from './queries'
+import { joinRequestsQuery, ownedCirclesQuery } from './queries'
 import { circleTabs, type CircleTab } from './roleRules'
 import { TakeOverCircle } from './TakeOverCircle'
 import { circleMembersQuery, circleQuery, isStaffRole, useCircle, useCircleRole } from './useCircle'
@@ -39,6 +39,7 @@ export function CircleLayout() {
   const queryClient = useQueryClient()
   useReloadOnNotice(() => {
     for (const part of ['detail', 'members', 'join-requests', 'invitations']) void queryClient.invalidateQueries({ queryKey: ['circle', circleId, part] })
+    void queryClient.invalidateQueries(ownedCirclesQuery)
   })
 
   // A refusal hides what was loaded before: the person may no longer see it.

@@ -13,7 +13,7 @@ npm run typecheck && npm run lint && npm test && npm run build
 npm run api:types                # after a change to docs/contracts/openapi.yaml
 ```
 
-`tool/backend.sh` starts a throwaway backend for it. For the real Firebase project, copy `.env.example` to `.env.local` and run `npm run dev`.
+`tool/backend.sh` starts a throwaway backend for it, and `node tool/journey.mjs` then walks a whole lesson with a teacher and two students in Chrome. For the real Firebase project, copy `.env.example` to `.env.local` and run `npm run dev`.
 
 The site and `/api` must share one origin. The backend sends no cross-origin headers, and its WebSocket accepts only its own origin. `vite.config.ts` does this in development; the web server must do it in production and pass the `Host` header through.
 

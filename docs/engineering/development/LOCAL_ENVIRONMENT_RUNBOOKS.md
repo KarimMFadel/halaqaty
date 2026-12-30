@@ -77,7 +77,8 @@ first.
 `frontend/tool/backend.sh up` creates containers named `hlq-web-pg`, `-minio`,
 `-livekit`, `-firebase` and `-api` on host ports 15439, 18080, 19000, 19099 and
 17880-17882, from the images below. It uses the Firebase Auth emulator, never a
-real project. `frontend/tool/seed.mjs` adds test people, and
+real project. `frontend/tool/seed.mjs` adds test people,
+`frontend/tool/journey.mjs` walks a whole lesson in Chrome, and
 `frontend/tool/backend.sh down` removes everything. It needs port 19000, so it
 cannot run beside the temporary Android stack.
 

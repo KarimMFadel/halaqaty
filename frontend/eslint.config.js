@@ -14,6 +14,11 @@ export default tseslint.config(
     rules: { 'react-hooks/rules-of-hooks': 'error', 'react-hooks/exhaustive-deps': 'error' },
   },
   {
+    // Node scripts; the parts they run in a page use `window`.
+    files: ['tool/**/*.mjs'],
+    languageOptions: { globals: Object.fromEntries(['process', 'console', 'fetch', 'URL', 'window'].map((name) => [name, 'readonly'])) },
+  },
+  {
     // ADR-015: the media provider stays behind one file.
     files: ['src/**/*.{ts,tsx}'],
     ignores: ['src/features/sessions/livekitMediaSession.ts'],

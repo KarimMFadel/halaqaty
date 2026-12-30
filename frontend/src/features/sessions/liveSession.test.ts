@@ -122,10 +122,16 @@ describe('LiveSession', () => {
     vi.useFakeTimers()
     try {
       people = [person('me', 'student')]
+      entry = () => ({ session: { id: 's1', is_locked: false }, media_connection: {}, is_moderator: false })
       await enter()
       people = [person('me', 'supervisor')]
-      await vi.advanceTimersByTimeAsync(20_200)
+      const reads = () => answers.GET.mock.calls.filter(([path]) => path.endsWith('/queue')).length
+      await vi.advanceTimersByTimeAsync(19_000)
+      const before = reads()
+      await vi.advanceTimersByTimeAsync(1_200)
       expect(live.view.isModerator).toBe(true)
+      // Staff see more of the queue than the student was given.
+      expect(reads()).toBe(before + 1)
     } finally {
       vi.useRealTimers()
     }

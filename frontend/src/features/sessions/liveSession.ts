@@ -101,7 +101,7 @@ export class LiveSession {
     voiceGate.subscribe(() => this.followVoiceGate())
     addEventListener('pagehide', () => this.leaveWithPage())
     addEventListener('beforeunload', (event) => isInside(this.view) && event.preventDefault())
-    document.addEventListener('visibilitychange', () => document.hidden && void this.keepLeaveHeaders())
+    document.addEventListener('visibilitychange', () => (document.hidden ? void this.keepLeaveHeaders() : this.rereadQueue()))
   }
 
   subscribe = (listener: () => void) => {
@@ -230,13 +230,17 @@ export class LiveSession {
     this.rereadLater()
   }
 
+  /** Staff hear of every grade; the other students do not. */
+  private rereadQueue() {
+    if (this.view.status === 'connected' && !this.view.isModerator && this.view.queue?.queue?.lifecycle === 'active') void this.queue?.reread()
+  }
+
   /** A whole school can share one address and its request limit, so this reads only what somebody looks at. */
   private rereadLater(turn = 1) {
     this.after('reread', rereadEvery, () => {
       if (this.view.status === 'connected' && !document.hidden) {
         if (turn % 2 === 0) this.refreshShownPeople()
-        // Staff hear of every grade.
-        if (!this.view.isModerator && this.view.queue?.queue?.lifecycle === 'active') void this.queue?.reread()
+        this.rereadQueue()
       }
       this.rereadLater(turn + 1)
     })
@@ -340,8 +344,11 @@ export class LiveSession {
   private followRole() {
     const me = this.view.participants.find((person) => person.user_id === this.view.userId)
     if (!me) return
+    const isNewManager = isManager(me) && !this.view.isModerator
     this.set({ isModerator: isManager(me) })
     this.queue?.setManager(isManager(me))
+    // The queue a student was given leaves out grades and requests.
+    if (isNewManager) void this.queue?.reread()
   }
 
   // Sound and microphone ----------------------------------------------------

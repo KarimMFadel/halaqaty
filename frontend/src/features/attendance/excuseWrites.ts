@@ -59,7 +59,7 @@ export function useSubmitExcuse(circleId: string, target: ExcuseTarget, find: ()
 }
 
 /** Reads a request again after a refused write, and puts the answer on the page. */
-const reload = (client: QueryClient, id: string) => client.fetchQuery(excuseQuery(id))
+const reload = (client: QueryClient, id: string) => client.fetchQuery({ ...excuseQuery(id), networkMode: 'always' })
 
 export function useEditExcuse(request: ExcuseRequest, onSaved: () => void) {
   const client = useQueryClient()

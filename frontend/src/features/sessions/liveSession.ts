@@ -86,6 +86,8 @@ export class LiveSession {
   private departure: Promise<unknown> | null = null
   private follows: (() => void)[] = []
   private lastEvent = ''
+  /** Grows with every change of `participants`. */
+  private peopleVersion = 0
   private readonly seenRequests = new Set<string>()
   private readonly timers = new Map<string, ReturnType<typeof setTimeout>>()
   /** The sound is coming back after a drop. */
@@ -203,7 +205,7 @@ export class LiveSession {
 
   private openQueue(sessionId: string) {
     if (!this.queue) {
-      const queue = new QueueStore(sessionId, () => this.queue === queue && this.set({ queue: queue.view }), () => void this.rereadRole(sessionId))
+      const queue = new QueueStore(sessionId, () => this.queue === queue && this.set({ queue: queue.view }), () => void this.refreshPeople(sessionId))
       this.queue = queue
       this.set({ queue: queue.view })
     }
@@ -228,13 +230,15 @@ export class LiveSession {
     this.rereadLater()
   }
 
-  private rereadLater() {
+  /** A whole school can share one address and its request limit, so this reads only what somebody looks at. */
+  private rereadLater(turn = 1) {
     this.after('reread', rereadEvery, () => {
-      if (this.view.status === 'connected') {
-        void this.refreshPeople()
-        void this.queue?.reread()
+      if (this.view.status === 'connected' && !document.hidden) {
+        if (turn % 2 === 0) this.refreshShownPeople()
+        // Staff hear of every grade.
+        if (!this.view.isModerator && this.view.queue?.queue?.lifecycle === 'active') void this.queue?.reread()
       }
-      this.rereadLater()
+      this.rereadLater(turn + 1)
     })
   }
 
@@ -343,7 +347,7 @@ export class LiveSession {
   // Sound and microphone ----------------------------------------------------
 
   private followMedia(change: MediaChange) {
-    if (change === 'people') return this.after('people', peopleRefreshDelay, () => void this.refreshPeople())
+    if (change === 'people') return this.after('people', peopleRefreshDelay, () => this.refreshShownPeople())
     const { isConnected, isReconnecting, isMicrophoneOn, isSoundBlocked, wasRemoved, isElsewhere } = this.media.state
     // The server drops the sound of someone who left or ended the session.
     if (!this.view.isAudioLive || this.view.isDeparting) return
@@ -364,13 +368,21 @@ export class LiveSession {
     else realtime.askAgain()
   }
 
-  private async refreshPeople() {
-    const { sessionId } = this.view
-    if (!sessionId || this.view.status !== 'connected') return
-    const participants = await this.loadPeople(sessionId).catch(() => null)
-    if (!participants || this.view.sessionId !== sessionId || !isInside(this.view)) return
-    this.set({ participants })
-    this.followRole()
+  private refreshShownPeople() {
+    if (this.view.sessionId && this.view.status === 'connected') void this.refreshPeople(this.view.sessionId)
+  }
+
+  /** Reads who is here, and this person's own role. An answer that something newer overtook is read again. */
+  private async refreshPeople(sessionId: string) {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const { peopleVersion } = this
+      const participants = await this.loadPeople(sessionId).catch(() => null)
+      if (!participants || this.view.sessionId !== sessionId || !isInside(this.view)) return
+      if (peopleVersion !== this.peopleVersion) continue
+      this.set({ participants })
+      this.followRole()
+      return
+    }
   }
 
   /** Stops sending and receiving sound, and abandons a microphone that is opening. */
@@ -503,15 +515,8 @@ export class LiveSession {
       if (this.view.sessionId !== sessionId) return
       this.set({ hasActionError: true })
       // A refusal may mean that the role changed.
-      if (statusOf(error) === 403) await this.rereadRole(sessionId)
+      if (statusOf(error) === 403) await this.refreshPeople(sessionId)
     }
-  }
-
-  private async rereadRole(sessionId: string) {
-    const participants = await this.loadPeople(sessionId).catch(() => null)
-    if (!participants || this.view.sessionId !== sessionId) return
-    this.set({ participants })
-    this.followRole()
   }
 
   // Leaving -----------------------------------------------------------------
@@ -622,6 +627,7 @@ export class LiveSession {
   }
 
   private set(change: Partial<LiveView>) {
+    if (change.participants) this.peopleVersion++
     this.view = { ...this.view, ...change }
     this.listeners.forEach((listener) => listener())
   }

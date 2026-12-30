@@ -187,29 +187,32 @@ export function changeDate(stored: Plan, next: Plan, now = new Date()): string {
   return date < earliest ? earliest : date
 }
 
-/** The next occurrence that has not begun, within a year. */
-export function nextOccurrence(plan: Plan, now = new Date()): string | null {
+/** The next occurrence that has not begun, within a year. `skipped` holds original days that no longer count. */
+export function nextOccurrence(plan: Plan, now = new Date(), skipped: ReadonlySet<string> = new Set()): string | null {
   const from = effectiveDate(plan, now)
   for (let day = 0; day < 366; day++) {
     const date = addDays(from, day)
-    if (occursOn(plan, date)) return date
+    if (!skipped.has(date) && occursOn(plan, date)) return date
   }
   return null
 }
 
-/**
- * The next day the circle really meets. `changed` holds the occurrences that were cancelled
- * (null) or moved (their new day), by their original day.
- */
-export function nextMeeting(plan: Plan, changed: ReadonlyMap<string, string | null>, now = new Date()): string | null {
-  const from = effectiveDate(plan, now)
-  const moved = [...changed.values()].filter((date): date is string => date !== null && date >= from).sort()[0]
-  for (let day = 0; day < 366; day++) {
-    const date = addDays(from, day)
-    if (moved && moved <= date) return moved
-    if (!changed.has(date) && occursOn(plan, date)) return date
-  }
-  return moved ?? null
+const furthestMonths = 12
+
+/** The months from today to `last`, as `YYYY-MM`. */
+export function monthsUntil(last: string, plan: Plan, now = new Date()): string[] {
+  const months: string[] = []
+  for (let day = `${todayIn(plan.timezone, now).slice(0, 7)}-01`; day <= last && months.length < furthestMonths; day = `${addDays(day, 31).slice(0, 7)}-01`) months.push(day.slice(0, 7))
+  return months
+}
+
+/** The first of a schedule's changed occurrences that is still to come, by the day it now has. */
+export function nextChanged(items: Schema<'CalendarItem'>[], scheduleId: string, changed: ReadonlySet<string>, plan: Plan, now = new Date()): string | null {
+  const [first] = items
+    .filter((item) => item.schedule_id === scheduleId && item.state === 'scheduled' && changed.has(item.original_local_date ?? '') && Date.parse(item.starts_at) > now.getTime())
+    .map((item) => wallClock(item.starts_at, plan.timezone).date)
+    .sort()
+  return first ?? null
 }
 
 export interface OneOffForm extends TimesForm {

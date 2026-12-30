@@ -90,13 +90,41 @@ describe('LiveSession', () => {
     expect(live.view).toMatchObject({ status: 'error', problem })
   })
 
+  it('does not let an older list of people win over an event', async () => {
+    vi.useFakeTimers()
+    try {
+      await enter()
+      let release: () => void = () => {}
+      const earlier = people
+      let isFirst = true
+      answers.GET.mockImplementation(async (path: string) => {
+        if (!path.endsWith('/participants')) throw refusal(404)
+        if (!isFirst) return { data: people }
+        isFirst = false
+        await new Promise<void>((resolve) => { release = resolve })
+        return { data: earlier }
+      })
+      await vi.advanceTimersByTimeAsync(20_200)
+      people = [people[0]!]
+      connection.hear({ type: 'session.participant_left', event_id: 'l1', payload: { session_id: 's1', user_id: 'a' } })
+      const shown = live.view.participants
+      release()
+      await vi.advanceTimersByTimeAsync(0)
+      expect(isFirst).toBe(false)
+      expect(shown).not.toBe(earlier)
+      expect(live.view.participants).toEqual(people)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('notices a role given during the session', async () => {
     vi.useFakeTimers()
     try {
       people = [person('me', 'student')]
       await enter()
       people = [person('me', 'supervisor')]
-      await vi.advanceTimersByTimeAsync(10_100)
+      await vi.advanceTimersByTimeAsync(20_200)
       expect(live.view.isModerator).toBe(true)
     } finally {
       vi.useRealTimers()

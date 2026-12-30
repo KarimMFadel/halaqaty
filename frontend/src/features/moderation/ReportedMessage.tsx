@@ -59,7 +59,7 @@ function Voice({ reportId }: { reportId: string }) {
   const { t } = useLocale()
   const client = useQueryClient()
   const { phase, play, pause } = useVoicePlayer(async () => {
-    const { message } = await client.fetchQuery(reportQuery(reportId))
+    const { message } = await client.fetchQuery({ ...reportQuery(reportId), networkMode: 'always' })
     if (!message?.media_url) throw new Error('The voice message has no file')
     return message.media_url
   })

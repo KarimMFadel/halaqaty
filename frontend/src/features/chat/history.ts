@@ -82,9 +82,16 @@ export function removeContent(history: History, messageId: string, deletedAt: st
   }
 }
 
-/** A blocked person's messages leave every loaded page, not only the newest one. */
-export const withoutSender = (history: History, senderId: string): History =>
-  ({ ...history, messages: history.messages.filter((message) => message.sender_id !== senderId) })
+/** A blocked person's messages leave every loaded page, and so do the quotes of them, as the server shows it. */
+export function withoutSender(history: History, senderId: string): History {
+  const removed = new Set(history.messages.filter(({ sender_id }) => sender_id === senderId).map(({ id }) => id))
+  return {
+    ...history,
+    messages: history.messages
+      .filter(({ id }) => !removed.has(id))
+      .map((message) => (message.reply_to_id && removed.has(message.reply_to_id) ? { ...message, reply_preview: null } : message)),
+  }
+}
 
 /** Shows as pinned exactly the messages of the pinned list. */
 export function withPins(history: History, pinned: Message[]): History {

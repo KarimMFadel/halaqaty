@@ -64,7 +64,7 @@ function ArchiveCard() {
     },
   })
   const openSession = useMutation({
-    mutationFn: () => queryClient.fetchQuery({ ...liveSessionQuery(circleId), staleTime: 0 }),
+    mutationFn: () => queryClient.fetchQuery({ ...liveSessionQuery(circleId), staleTime: 0, networkMode: 'always' }),
     onSuccess: (session) => {
       if (session) return navigate(`/circles/${circleId}/room/${session.id}`)
       toast(t('انتهت الجلسة. يمكنك أرشفة الحلقة الآن.', 'The session has ended. You can archive the circle now.'))

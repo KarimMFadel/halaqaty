@@ -32,6 +32,8 @@ export async function listMessages({ kind, id }: Conversation, before?: string):
 export const historyQuery = (conversation: Conversation, myId: string) =>
   queryOptions({
     queryKey: historyKey(conversation),
+    // A closed chat hears nothing, and other reads write here too, so its age says nothing about what it missed.
+    refetchOnMount: 'always',
     queryFn: async ({ client }) => {
       const shown = () => client.getQueryData<History>(historyKey(conversation))
       const before = shown()

@@ -167,7 +167,8 @@ export const endedSessionsQuery = (circleId: string) =>
   queryOptions({
     queryKey: ['progress', 'circle', circleId, 'ended-sessions'],
     queryFn: async () =>
-      (await unwrap(api.GET('/circles/{circleId}/sessions', { params: { path: { circleId }, query: { status: 'ended', limit: 100 } } }))).data ?? [],
+      // The server answers with every session, whatever `status` asks for.
+      ((await unwrap(api.GET('/circles/{circleId}/sessions', { params: { path: { circleId }, query: { status: 'ended', limit: 100 } } }))).data ?? []).filter((session) => session.status === 'ended'),
   })
 
 /** Every completed turn of an ended session, oldest first, for the circle's current staff. */

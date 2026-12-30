@@ -206,8 +206,9 @@ export class QueueStore {
   }
 
   /** Without an answer the grade may still be saved: then the queue shows it, and nothing failed. */
-  private async savedMeanwhile(error: unknown, entryId: string, answer: { grade: Grade | null; notes: string | null }) {
-    const queue = error instanceof ApiError && error.status === 0 ? await this.read().catch(() => null) : null
+  private async savedMeanwhile(error: unknown, entryId: string, answer: { grade: Grade | null; notes: string | null; recited: AyahRange | null }) {
+    // The queue does not show the recited range, so a changed one cannot be confirmed.
+    const queue = error instanceof ApiError && error.status === 0 && !answer.recited ? await this.read().catch(() => null) : null
     const entry = queue?.entries.find((candidate) => candidate.id === entryId)
     const isSaved = entry?.status === 'completed' && (entry.grade ?? null) === answer.grade && (entry.grade_notes || null) === (answer.notes || null)
     if (!queue || !isSaved) throw error

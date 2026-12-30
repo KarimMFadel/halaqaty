@@ -41,6 +41,8 @@ export function useSetBlocked(isBlocked: boolean) {
     },
     onSuccess: async (_, userId) => {
       // Reading again covers the newest page only, and older ones may be loaded too.
+      // A read already on its way would bring them back.
+      if (isBlocked) await client.cancelQueries({ queryKey: ['chat', 'circle'], predicate: isHistory })
       if (isBlocked) client.setQueriesData<History>({ queryKey: ['chat', 'circle'], predicate: isHistory }, (history) => history && withoutSender(history, userId))
       else await client.resetQueries({ queryKey: ['chat', 'circle'], predicate: isHistory })
       // The list comes first: it closes the private chat, which could only be refused now.

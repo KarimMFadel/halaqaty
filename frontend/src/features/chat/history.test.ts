@@ -52,8 +52,10 @@ describe('reconcile', () => {
   })
 
   it('drops a blocked person from older pages too', () => {
-    const loaded = history(message('b', 2, { sender_id: 'me' }), message('a', 1))
-    expect(ids(withoutSender(loaded, 'peer'))).toEqual(['b'])
+    const loaded = history(message('b', 2, { sender_id: 'me', reply_to_id: 'a', reply_preview: { preview: 'a' } }), message('a', 1))
+    const left = withoutSender(loaded, 'peer')
+    expect(ids(left)).toEqual(['b'])
+    expect(left.messages[0]?.reply_preview).toBeNull()
   })
 
   it('shows an empty page as empty', () => {

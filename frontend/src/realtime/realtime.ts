@@ -15,6 +15,8 @@ export interface RealtimeEvent {
 const pingEvery = 30_000
 const answerWithin = 10_000
 const longestWait = 15_000
+/** The server checks the 60-second ticket again on every subscribe, so an older connection cannot add a topic. */
+const ticketUsableFor = 45_000
 /** A hidden tab gives its connection back: a person may hold only three. */
 const hiddenFor = 60_000
 
@@ -37,6 +39,9 @@ class Realtime {
   private hiddenTimer: ReturnType<typeof setTimeout> | undefined
   private wait = 1_000
   private opening = false
+  private ticketAt = 0
+  /** Topics the server confirmed on the open connection. It never forgets them. */
+  private readonly accepted = new Set<string>()
   private generation = 0
   connected = false
   /** How many times the connection opened. A change means events may have been missed. */
@@ -73,12 +78,25 @@ class Realtime {
   /** Asks for the events of a topic, such as `session.<id>`, until the returned call. */
   subscribe(topic: string) {
     this.topics.set(topic, (this.topics.get(topic) ?? 0) + 1)
-    this.send({ action: 'subscribe', topic })
+    this.requestTopic(topic)
     return () => {
       const left = (this.topics.get(topic) ?? 1) - 1
       if (left > 0) this.topics.set(topic, left)
       else this.topics.delete(topic)
     }
+  }
+
+  private requestTopic(topic: string) {
+    if (this.socket?.readyState !== WebSocket.OPEN) return // `onopen` asks for every topic.
+    if (Date.now() - this.ticketAt < ticketUsableFor) {
+      this.send({ action: 'subscribe', topic })
+      return
+    }
+    // A session answers a subscribe with its snapshot, so entering again must ask again.
+    if (this.accepted.has(topic) && !topic.startsWith('session.')) return
+    this.release()
+    this.wait = 1_000
+    this.ensureOpen()
   }
 
   /** Sends a command. Returns false when there is no open connection. */
@@ -98,11 +116,13 @@ class Realtime {
     const generation = ++this.generation
     this.opening = true
     try {
+      const ticketAt = Date.now()
       const { token } = await unwrap(api.POST('/realtime/tickets'))
       if (generation !== this.generation) return
       const scheme = location.protocol === 'https:' ? 'wss' : 'ws'
       const socket = new WebSocket(`${scheme}://${location.host}${apiBase}/ws?token=${encodeURIComponent(token)}`)
       this.socket = socket
+      this.ticketAt = ticketAt
       socket.onopen = () => {
         this.wait = 1_000
         for (const topic of this.topics.keys()) this.send({ action: 'subscribe', topic })
@@ -139,6 +159,10 @@ class Realtime {
       return
     }
     if (typeof event?.type !== 'string' || event.type === 'pong') return
+    if (event.type === 'subscribed') {
+      this.accepted.add((event as unknown as { topic: string }).topic)
+      return
+    }
     event.payload ??= {}
     this.listeners.forEach((listener) => listener(event))
   }
@@ -158,6 +182,7 @@ class Realtime {
     clearInterval(this.heartbeat)
     clearTimeout(this.deadline)
     this.deadline = undefined
+    this.accepted.clear()
     const socket = this.socket
     this.socket = null
     socket?.close()

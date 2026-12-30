@@ -10,6 +10,8 @@ export const queryClient: QueryClient = new QueryClient({
     },
   }),
   defaultOptions: {
+    // Offline, a press must fail with its words at once instead of waiting silently.
+    mutations: { networkMode: 'always' },
     queries: {
       staleTime: 15_000,
       // Only a lost connection or a busy server is worth asking again.

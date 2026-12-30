@@ -34,10 +34,11 @@ export function mergeMessages(existing: Message[], incoming: Message[]): Message
  * Joins the newest page to the loaded history. A loaded message missing from
  * the stretch the page covers was deleted. When the page does not reach the
  * loaded history, messages between them are unknown, so only the page stays.
+ * A page with nothing before it is the whole conversation.
  */
 export function reconcile(loaded: History | undefined, page: History): History {
   const oldest = page.messages.at(-1)
-  if (!loaded || !oldest) return page
+  if (!loaded || !oldest || !page.hasMore) return page
   const isPaged = new Set(page.messages.map(({ id }) => id))
   const oldestKey = orderKey(oldest)
   const older = loaded.messages.filter((message) => orderKey(message) < oldestKey)
@@ -80,6 +81,10 @@ export function removeContent(history: History, messageId: string, deletedAt: st
     }),
   }
 }
+
+/** A blocked person's messages leave every loaded page, not only the newest one. */
+export const withoutSender = (history: History, senderId: string): History =>
+  ({ ...history, messages: history.messages.filter((message) => message.sender_id !== senderId) })
 
 export const markPinned = (history: History, messageId: string, pinnedAt: string | null): History => ({
   ...history,

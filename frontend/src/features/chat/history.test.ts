@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addMessage, appendOlder, applyEvent, isMessageOf, reconcile, removeContent, type History, type Message } from './history'
+import { withoutSender, addMessage, appendOlder, applyEvent, isMessageOf, reconcile, removeContent, type History, type Message } from './history'
 
 const me = 'me'
 const circle = { kind: 'circle', id: 'c1' } as const
@@ -37,6 +37,16 @@ describe('reconcile', () => {
   it('starts over when messages between the page and the loaded history are unknown', () => {
     const page = { ...history(message('z', 9)), hasMore: true, nextBefore: 'z' }
     expect(reconcile(history(message('a', 1)), page)).toEqual(page)
+  })
+
+  it('takes a page with nothing before it as the whole conversation', () => {
+    const loaded = history(message('c', 3), message('b', 2), message('a', 1))
+    expect(ids(reconcile(loaded, history(message('c', 3))))).toEqual(['c'])
+  })
+
+  it('drops a blocked person from older pages too', () => {
+    const loaded = history(message('b', 2, { sender_id: 'me' }), message('a', 1))
+    expect(ids(withoutSender(loaded, 'peer'))).toEqual(['b'])
   })
 
   it('shows an empty page as empty', () => {

@@ -1,7 +1,6 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import { UserCheck } from 'lucide-react'
-import { api, unwrap } from '@/api/client'
-import { blocksQuery } from '@/features/chat/safety'
+import { blocksQuery, useSetBlocked } from '@/features/chat/safety'
 import { RetryNote, RowList } from '@/features/progress/parts'
 import { useLocale } from '@/i18n/locale'
 import { personName } from '@/lib/personName'
@@ -10,15 +9,10 @@ import { Button, EmptyState, Loading, LoadError, PageHeader, PersonInitial, toas
 /** The people whose messages the person does not want, with a way to allow each again. */
 export function BlockedPage() {
   const { t, pick } = useLocale()
-  const client = useQueryClient()
   const { data: people, error, refetch, isPending } = useQuery(blocksQuery)
-  const unblock = useMutation({
-    mutationFn: (userId: string) => unwrap(api.DELETE('/users/me/blocks/{userId}', { params: { path: { userId } } })),
-    onSuccess: () => {
-      toast(t('تم إلغاء الحظر', 'Unblocked'))
-      // Conversations show the person's messages again.
-      return client.invalidateQueries({ queryKey: ['chat'] })
-    },
+  const setUnblocked = useSetBlocked(false)
+  const unblock = (userId: string) => setUnblocked.mutate(userId, {
+    onSuccess: () => toast(t('تم إلغاء الحظر', 'Unblocked')),
     onError: () => toast(t('تعذر تنفيذ الإجراء، حاول مرة أخرى', 'That did not work. Try again.')),
   })
   return (
@@ -38,7 +32,7 @@ export function BlockedPage() {
               <li key={person.user_id} className="flex min-h-16 items-center gap-3 px-4 py-2">
                 <PersonInitial name={name} />
                 <span className="min-w-0 flex-1 truncate font-semibold"><bdi>{name}</bdi></span>
-                <Button variant="outlined" aria-label={t(`إلغاء حظر ${name}`, `Unblock ${name}`)} busy={unblock.isPending && unblock.variables === person.user_id} disabled={unblock.isPending} onClick={() => unblock.mutate(person.user_id)}>{t('إلغاء الحظر', 'Unblock')}</Button>
+                <Button variant="outlined" aria-label={t(`إلغاء حظر ${name}`, `Unblock ${name}`)} busy={setUnblocked.isPending && setUnblocked.variables === person.user_id} disabled={setUnblocked.isPending} onClick={() => unblock(person.user_id)}>{t('إلغاء الحظر', 'Unblock')}</Button>
               </li>
             )
           })}

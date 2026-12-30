@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { api, unwrap, type Schema } from '@/api/client'
 import { useLocale, type Text } from '@/i18n/locale'
 import { Button, ConfirmDialog, Dialog, Menu, TextArea, toast, type MenuItem } from '@/ui'
+import { withoutSender, type History } from './history'
 
 type Reason = Schema<'CreateChatReportRequest'>['reason']
 type Report = Pick<Schema<'CreateChatReportRequest'>, 'message_id' | 'user_id'>
@@ -28,15 +29,20 @@ export function useBlockedIds(): ReadonlySet<string> {
 }
 const noOne: ReadonlySet<string> = new Set()
 
+const isHistory = ({ queryKey }: { queryKey: readonly unknown[] }) => queryKey[3] === 'history'
+
 /** Blocks or unblocks a person, then reads the conversations again: both change what they show. */
-function useSetBlocked(isBlocked: boolean) {
+export function useSetBlocked(isBlocked: boolean) {
   const client = useQueryClient()
   return useMutation({
     mutationFn: (userId: string) => {
       const options = { params: { path: { userId } } }
       return unwrap<unknown>(isBlocked ? api.PUT('/users/me/blocks/{userId}', options) : api.DELETE('/users/me/blocks/{userId}', options))
     },
-    onSuccess: async () => {
+    onSuccess: async (_, userId) => {
+      // Reading again covers the newest page only, and older ones may be loaded too.
+      if (isBlocked) client.setQueriesData<History>({ queryKey: ['chat', 'circle'], predicate: isHistory }, (history) => history && withoutSender(history, userId))
+      else await client.resetQueries({ queryKey: ['chat', 'circle'], predicate: isHistory })
       // The list comes first: it closes the private chat, which could only be refused now.
       await client.invalidateQueries(blocksQuery)
       await client.invalidateQueries({ queryKey: ['chat'], predicate: ({ queryKey }) => queryKey[1] !== 'blocks' })

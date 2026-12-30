@@ -30,7 +30,9 @@ it('forgets loaded data only when a session really closes', async () => {
   await auth.signIn('a@example.com', 'secret')
   expect(auth.authState()).toMatchObject({ status: 'open', sessionId: 's1' })
 
+  localStorage.setItem(`${auth.privateStoragePrefix}chat:u1:k`, 'unsent')
   await auth.closeLocally()
+  expect(Object.keys(localStorage)).toEqual([])
   expect(forget).toHaveBeenCalledOnce()
   expect(localStorage.getItem('halaqaty_session_id')).toBeNull()
 })

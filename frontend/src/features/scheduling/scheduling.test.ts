@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { utcOffset, wallClock } from '@/lib/timeZones'
 import { canStart, hasExcuseEntry, isOpenOneOff, itemsByDay, nextStartChange, type CalendarItem } from './calendarItems'
 import { addMonths, monthWeeks } from './monthWeeks'
-import { effectiveDate, newScheduleForm, nextOccurrence, occurrenceChange, occurrenceProblem, occursOn, oneOffFormErrors, oneOffFormOf, planOf, scheduleFormError, withClock, withPattern, type Plan } from './schedulePlan'
+import { changeDate, effectiveDate, newScheduleForm, nextOccurrence, occurrenceChange, occurrenceProblem, occursOn, oneOffFormErrors, oneOffFormOf, planOf, scheduleFormError, scheduleFormOf, withClock, withPattern, type Plan } from './schedulePlan'
 
 const arabic = (text: readonly [string, string]) => text[0]
 const item = (change: Partial<CalendarItem> = {}): CalendarItem => ({
@@ -75,7 +75,7 @@ describe('what a calendar card offers', () => {
 
 describe('schedule form', () => {
   const now = new Date('2026-12-30T12:00:00Z') // Wednesday
-  const form = withPattern(newScheduleForm('Africa/Cairo', now), { weekdays: [3, 6] }, now)
+  const form = withPattern(newScheduleForm('Africa/Cairo', now), { weekdays: [3, 6] }, null, now)
 
   it('moves the first date to the next chosen day', () => {
     expect(form.firstDate).toBe('2027-01-02')
@@ -97,6 +97,32 @@ describe('schedule form', () => {
     const past = { ...form, mode: 'interval' as const, firstDate: '2026-12-01' }
     expect(scheduleFormError(past, null, now)?.[1]).toMatch(/Past dates/)
     expect(scheduleFormError(past, planOf(past), now)).toBeNull()
+  })
+})
+
+describe('changing a stored schedule', () => {
+  const stored: Plan = {
+    mode: 'weekday_pattern', title: 'Circle Session', anchor_local_date: '2026-12-02', local_start_time: '23:00', local_end_time: '23:30',
+    duration_minutes: 30, timezone: 'Africa/Cairo', week_cadence: 1, weekdays: [3],
+  }
+  const now = new Date('2026-12-30T18:00:00Z') // Wednesday, 20:00 in Cairo
+  const form = scheduleFormOf(stored, arabic)
+
+  it("keeps today's session when another day is added, or its first day is removed", () => {
+    const added = planOf(withPattern(form, { weekdays: [3, 6] }, stored, now))
+    expect(changeDate(stored, added, now)).toBe('2026-12-30')
+    expect(occursOn(added, '2026-12-30')).toBe(true)
+
+    const both: Plan = { ...stored, anchor_local_date: '2026-11-28', weekdays: [3, 6] }
+    const removed = withPattern(scheduleFormOf(both, arabic), { weekdays: [3] }, both, now)
+    expect(scheduleFormError(removed, both, now)).toBeNull()
+    expect(occursOn(planOf(removed), '2026-12-30')).toBe(true)
+  })
+  it('starts tomorrow when the new start time has passed today', () => {
+    const morning = { ...stored, local_start_time: '10:00', local_end_time: '10:30' }
+    expect(changeDate(stored, morning, now)).toBe('2026-12-31')
+    expect(changeDate({ ...morning, weekdays: [4] }, { ...morning, weekdays: [4] }, now)).toBe('2026-12-31')
+    expect(changeDate(stored, { ...stored, title: 'New' }, now)).toBe('2026-12-30')
   })
 })
 

@@ -14,6 +14,9 @@ export const currentTermsVersion = '2026-12-26'
 
 const sessionKey = 'halaqaty_session_id'
 
+/** What is stored under this prefix is deleted when a session closes, even if the page that stored it is not loaded. */
+export const privateStoragePrefix = 'halaqaty_private:'
+
 export type User = Schema<'UserProfile'>
 type Session = Schema<'BackendSessionResponse'>
 
@@ -103,6 +106,7 @@ function open(session: Session) {
 /** Forgets the session in this browser. */
 export async function closeLocally(error: string | null = null, hasSignedOut = false) {
   localStorage.removeItem(sessionKey)
+  for (const name of Object.keys(localStorage)) if (name.startsWith(privateStoragePrefix)) localStorage.removeItem(name)
   // Without a session there is nothing to forget, and clearing would stop what a visitor's page is loading.
   if (state.sessionId) endListeners.forEach((listener) => listener())
   set({ ...anonymous, error, hasSignedOut })

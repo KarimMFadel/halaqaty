@@ -7,8 +7,8 @@ import { circleMembersQuery, circleQuery } from '@/features/circles/useCircle'
 import { useLocale, type Text } from '@/i18n/locale'
 import { ConfirmDialog, cx, EmptyState, IconButton, LinkButton, LoadError, Loading, Menu, toast } from '@/ui'
 import { Composer } from './Composer'
-import { conversationKey, deleteMessage, isAccessLost, isConflict, pinnedKey, setPinned, type Conversation } from './conversation'
-import type { Message } from './history'
+import { conversationKey, deleteMessage, historyKey, isAccessLost, isConflict, pinnedKey, setPinned, type Conversation } from './conversation'
+import { markPinned, type History, type Message } from './history'
 import { QuoteView } from './MessageBubble'
 import type { Quote } from './outbox'
 import { PinnedMessages } from './PinnedMessages'
@@ -188,7 +188,11 @@ function useMessageActions(conversation: Conversation, showDeleted: (messageId: 
   })
   const pin = useMutation({
     mutationFn: (message: Message) => setPinned(conversation.id, message.id, !message.pinned_at),
-    onSuccess: reload,
+    onSuccess: (_, message) => {
+      // The re-read covers only the newest page; the message may be older.
+      client.setQueryData<History>(historyKey(conversation), (history) => history && markPinned(history, message.id, message.pinned_at ? null : new Date().toISOString()))
+      void reload()
+    },
     onError: (error, message) => {
       toast(pick(isConflict(error) && !message.pinned_at ? pinLimitReached : actionFailed))
       void reload()

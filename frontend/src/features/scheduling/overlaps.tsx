@@ -45,17 +45,24 @@ export interface Confirmation {
 export function usePlanSave({ timeZone, send, onSaved }: { timeZone: string; send: (confirmation: Confirmation) => Promise<unknown>; onSaved: () => void }) {
   const { t } = useLocale()
   const [overlaps, setOverlaps] = useState<OverlapWarning[]>([])
+  // A confirmed save whose answer was lost may have worked. The next save must
+  // repeat it exactly: another body would get a new key, and a second schedule.
+  const [unanswered, setUnanswered] = useState<Confirmation | null>(null)
   const mutation = useMutation({
     mutationFn: send,
     onSuccess: onSaved,
-    onError: (error) => setOverlaps(overlapsOf(error)),
+    onError: (error, confirmation) => {
+      const found = overlapsOf(error)
+      setOverlaps(found)
+      setUnanswered(found.length === 0 && confirmation.confirm_overlaps ? confirmation : null)
+    },
   })
   const reviewLater = () => {
     setOverlaps([])
     mutation.reset()
   }
   return {
-    save: () => mutation.mutate({ confirm_overlaps: false }),
+    save: () => mutation.mutate(unanswered ?? { confirm_overlaps: false }),
     isSaving: mutation.isPending,
     /** A failure other than overlaps. */
     error: overlapsOf(mutation.error).length > 0 ? null : mutation.error,

@@ -28,8 +28,9 @@ interface ComposerProps {
 export function Composer({ conversation, quote, onQuoteUsed, attachment, onAttach }: ComposerProps) {
   const { t, pick } = useLocale()
   const recorder = useVoiceRecorder()
-  if (attachment) return <AttachmentPanel key={attachment.name + attachment.lastModified} conversation={conversation} file={attachment} onDone={() => onAttach(null)} />
+  // First, whatever else is waiting: an open microphone always shows its stop button.
   if (recorder.state.phase === 'recording') return <RecordingPanel state={recorder.state} onStop={recorder.stop} />
+  if (attachment) return <AttachmentPanel key={attachment.name + attachment.lastModified} conversation={conversation} file={attachment} onDone={() => onAttach(null)} />
   if (recorder.state.phase === 'recorded') return <VoicePanel conversation={conversation} {...recorder.state.note} onDone={recorder.reset} />
   const problem = recorderProblems[recorder.state.phase]
   return (
@@ -172,7 +173,7 @@ function useSendMedia(conversation: Conversation, onDone: () => void) {
   const send = useMutation({
     mutationFn: async ({ kind, file, seconds }: { kind: MediaKind; file: File; seconds?: number }) => {
       canceller.current = new AbortController()
-      setPercent(0)
+      setPercent(attempt.uploadId ? 100 : 0)
       attempt.uploadId ??= await upload({ conversation, kind, file: kind === 'image' ? await fitImage(file) : file, seconds, onProgress: setPercent, signal: canceller.current.signal })
       return postMessage(conversation, { message_type: kind, upload_id: attempt.uploadId }, attempt.key)
     },
@@ -182,7 +183,8 @@ function useSendMedia(conversation: Conversation, onDone: () => void) {
     },
     onError: (error) => isAccessLost(error) && client.invalidateQueries({ queryKey: historyKey(conversation) }),
   })
-  return { send, percent }
+  // Once uploaded, the message itself is on its way and cannot be called back.
+  return { send, percent, isPosting: send.isPending && percent >= 100 }
 }
 
 function Progress({ percent }: { percent: number }) {
@@ -198,7 +200,7 @@ function Progress({ percent }: { percent: number }) {
 
 function AttachmentPanel({ conversation, file, onDone }: { conversation: Conversation; file: File; onDone: () => void }) {
   const { t, pick } = useLocale()
-  const { send, percent } = useSendMedia(conversation, onDone)
+  const { send, percent, isPosting } = useSendMedia(conversation, onDone)
   const checked = useMemo(() => {
     try {
       return { kind: mediaKindOf(file) }
@@ -218,7 +220,7 @@ function AttachmentPanel({ conversation, file, onDone }: { conversation: Convers
       {send.isPending && <Progress percent={percent} />}
       {problem && <p role="alert" className="text-danger">{pick(problem.text)}</p>}
       <div className="flex justify-end gap-2">
-        <Button variant="text" onClick={onDone}>{t('إلغاء', 'Cancel')}</Button>
+        <Button variant="text" onClick={onDone} disabled={isPosting}>{t('إلغاء', 'Cancel')}</Button>
         {kind && (!problem || problem.canRetry) && (
           <Button onClick={() => send.mutate({ kind, file })} busy={send.isPending}>{problem ? pick(retryText) : t('إرسال', 'Send')}</Button>
         )}
@@ -253,7 +255,7 @@ function RecordingPanel({ state, onStop }: { state: Extract<RecorderState, { pha
 
 function VoicePanel({ conversation, file, seconds, onDone }: { conversation: Conversation; file: File; seconds: number; onDone: () => void }) {
   const { t, pick } = useLocale()
-  const { send, percent } = useSendMedia(conversation, onDone)
+  const { send, percent, isPosting } = useSendMedia(conversation, onDone)
   const url = useObjectUrl(file)
   const problem = send.isError ? mediaProblem(send.error, 'voice') : undefined
   return (
@@ -261,7 +263,7 @@ function VoicePanel({ conversation, file, seconds, onDone }: { conversation: Con
       <div className="flex flex-wrap items-center justify-between gap-2">
         <VoicePlayer load={async () => url ?? ''} seconds={seconds} playLabel={t('استماع', 'Preview')} />
         <div className="ms-auto flex flex-wrap gap-2">
-          <IconButton icon={X} label={t('تجاهل التسجيل', 'Discard recording')} onClick={onDone} />
+          <IconButton icon={X} label={t('تجاهل التسجيل', 'Discard recording')} onClick={onDone} disabled={isPosting} />
           {(!problem || problem.canRetry) && (
             <Button onClick={() => send.mutate({ kind: 'voice', file, seconds })} busy={send.isPending}>{problem ? pick(retryText) : t('إرسال التسجيل', 'Send recording')}</Button>
           )}

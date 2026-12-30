@@ -5,11 +5,15 @@ import { ApiError } from '@/api/errors'
 const post = vi.hoisted(() => vi.fn())
 const closers = vi.hoisted(() => [] as (() => void)[])
 vi.mock('./conversation', async (original) => ({ ...(await original<object>()), postMessage: post }))
-vi.mock('@/auth/store', () => ({ onSessionClosed: (listener: () => void) => closers.push(listener), useUser: () => ({ id: 'me' }) }))
+vi.mock('@/auth/store', () => ({ privateStoragePrefix: 'private:', onSessionClosed: (listener: () => void) => closers.push(listener), useUser: () => ({ id: 'me' }) }))
 
 const { discardSend, editAndSend, resumeSending, retrySend, sendText, useOutgoing } = await import('./outbox')
 const chat = { kind: 'circle', id: 'c1' } as const
-const closeSession = () => act(() => closers.forEach((close) => close()))
+// The auth store deletes the private storage before it tells the listeners.
+const closeSession = () => act(() => {
+  localStorage.clear()
+  closers.forEach((close) => close())
+})
 const outgoing = () => renderHook(() => useOutgoing(chat)).result.current
 const later = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms))
 const sentKeys = () => post.mock.calls.map((call) => call[2] as string)
@@ -87,7 +91,6 @@ it('forgets every text when the session closes', async () => {
   await later(0)
   closeSession()
   expect(outgoing()).toEqual([])
-  expect(JSON.stringify(localStorage)).not.toContain('private')
   resumeSending('someone else', chat)
   await later(20_000)
   expect(post).toHaveBeenCalledTimes(1)

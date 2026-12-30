@@ -14,7 +14,7 @@ import { usePlanSave } from './overlaps'
 import { FormError, PlanTimes } from './PlanFields'
 import { scheduleErrorText } from './planErrors'
 import { reloadPlans, type Schedule } from './queries'
-import { effectiveDate, newScheduleForm, planOf, scheduleFormError, scheduleFormOf, todayIn, withPattern, type ScheduleForm } from './schedulePlan'
+import { changeDate, newScheduleForm, planOf, scheduleFormError, scheduleFormOf, todayIn, withPattern, type Plan, type ScheduleForm } from './schedulePlan'
 import { weekdayName } from './weekdays'
 
 /** Creates a recurring schedule, or changes one from today on. */
@@ -33,7 +33,7 @@ export function ScheduleDialog({ circleId, editing, onClose }: { circleId: strin
         const body = { ...plan, ...confirmation }
         return unwrap(api.POST('/circles/{circleId}/schedules', { params: { path: { circleId }, header: { 'Idempotency-Key': keyFor(body) } }, body }))
       }
-      const body = { expected_version: editing.version, effective_local_date: effectiveDate(editing.plan), plan: { ...plan, confirm_overlaps: false }, ...confirmation }
+      const body = { expected_version: editing.version, effective_local_date: changeDate(editing.plan, plan), plan: { ...plan, confirm_overlaps: false }, ...confirmation }
       return unwrap(api.PATCH('/circles/{circleId}/schedules/{scheduleId}', { params: { path: { circleId, scheduleId: editing.id }, header: { 'Idempotency-Key': keyFor(body) } }, body }))
     },
     onSaved: () => {
@@ -65,9 +65,9 @@ export function ScheduleDialog({ circleId, editing, onClose }: { circleId: strin
         name={t('التكرار', 'Repeats')}
         options={[['weekday_pattern', t('أيام أسبوعية', 'Weekly days')], ['interval', t('فاصل زمني', 'Interval')], ['selected_dates', t('تواريخ محددة', 'Selected dates')]]}
         selected={form.mode}
-        onSelect={(mode) => setForm(withPattern(form, { mode }))}
+        onSelect={(mode) => setForm(withPattern(form, { mode }, editing?.plan))}
       />
-      {form.mode === 'weekday_pattern' && <WeekdayFields form={form} onChange={setForm} />}
+      {form.mode === 'weekday_pattern' && <WeekdayFields form={form} stored={editing?.plan} onChange={setForm} />}
       {form.mode === 'interval' && (
         <div className="grid grid-cols-2 items-end gap-3">
           <TextField inputMode="numeric" label={t('عدد الوحدات', 'Repeat every')} value={form.intervalCount} onChange={(event) => setForm({ ...form, intervalCount: event.target.value.trim() })} />
@@ -85,10 +85,10 @@ export function ScheduleDialog({ circleId, editing, onClose }: { circleId: strin
   )
 }
 
-function WeekdayFields({ form, onChange }: { form: ScheduleForm; onChange: (form: ScheduleForm) => void }) {
+function WeekdayFields({ form, stored, onChange }: { form: ScheduleForm; stored?: Plan; onChange: (form: ScheduleForm) => void }) {
   const { t, language } = useLocale()
   const toggle = (day: number) =>
-    onChange(withPattern(form, { weekdays: form.weekdays.includes(day) ? form.weekdays.filter((chosen) => chosen !== day) : [...form.weekdays, day] }))
+    onChange(withPattern(form, { weekdays: form.weekdays.includes(day) ? form.weekdays.filter((chosen) => chosen !== day) : [...form.weekdays, day] }, stored))
   return (
     <>
       <Segments name={t('عدد الأسابيع', 'Weeks')} options={[['1', t('أسبوعي', 'Weekly')], ['2', t('كل أسبوعين', 'Every two weeks')]]} selected={form.weekCadence === 2 ? '2' : '1'} onSelect={(cadence) => onChange({ ...form, weekCadence: cadence === '2' ? 2 : 1 })} />

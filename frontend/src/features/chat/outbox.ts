@@ -1,6 +1,6 @@
 import { useMemo, useSyncExternalStore } from 'react'
 import { queryClient } from '@/app/queryClient'
-import { onSessionClosed } from '@/auth/store'
+import { onSessionClosed, privateStoragePrefix } from '@/auth/store'
 import { addMessage, type History } from './history'
 import { conversationKey, historyKey, isAccessLost, isRetryable, newKey, postMessage, type Conversation } from './conversation'
 
@@ -21,7 +21,7 @@ export interface Outgoing {
 }
 
 const retryDelays = [1_000, 2_000, 4_000]
-const storagePrefix = 'halaqaty_chat_pending:'
+const storagePrefix = `${privateStoragePrefix}chat:`
 
 let ownerId: string | null = null
 let items: readonly Outgoing[] = []
@@ -71,7 +71,6 @@ function readStored(userId: string): Outgoing[] {
 
 // Texts of one person are never shown to, or sent as, the next one.
 onSessionClosed(() => {
-  for (const name of Object.keys(localStorage)) if (name.startsWith(storagePrefix)) localStorage.removeItem(name)
   ownerId = null
   lines.clear()
   show([])
@@ -124,12 +123,12 @@ export function retrySend(key: string) {
   if (item) enqueue(item)
 }
 
-/** A changed text is a new message with a new key (FR-007). */
+/** A changed text is a new message with a new key (FR-007). A refusal may come from a deleted quoted message, so its quote goes. */
 export function editAndSend(key: string, content: string) {
   const item = find(key)
   if (!item) return
   drop(key)
-  sendText(item.conversation, content, item.quote)
+  sendText(item.conversation, content, item.refused ? undefined : item.quote)
 }
 
 export const discardSend = drop

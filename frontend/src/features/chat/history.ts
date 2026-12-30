@@ -81,6 +81,11 @@ export function removeContent(history: History, messageId: string, deletedAt: st
   }
 }
 
+export const markPinned = (history: History, messageId: string, pinnedAt: string | null): History => ({
+  ...history,
+  messages: history.messages.map((message) => (message.id === messageId ? { ...message, pinned_at: pinnedAt } : message)),
+})
+
 interface ReadFact { message_id: string; message_ids?: string[]; reader_id: string | null; read_at: string }
 
 function addReceipts(history: History, { message_id, message_ids = [message_id], reader_id, read_at }: ReadFact): History {

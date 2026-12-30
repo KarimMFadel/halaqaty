@@ -48,11 +48,14 @@ function firstOn(weekdays: number[], from: string): string {
   return date
 }
 
-/** Another choice of mode or days moves the first date to the first chosen day after today. */
-export function withPattern(form: ScheduleForm, change: Partial<Pick<ScheduleForm, 'mode' | 'weekdays'>>, now = new Date()): ScheduleForm {
+/**
+ * Another choice of mode or days moves the first date to the first chosen day after today.
+ * For a stored plan it counts from that plan's own first date: a later one would drop the sessions before it.
+ */
+export function withPattern(form: ScheduleForm, change: Partial<Pick<ScheduleForm, 'mode' | 'weekdays'>>, stored: Plan | null = null, now = new Date()): ScheduleForm {
   const next = { ...form, ...change }
   if (next.mode !== 'weekday_pattern' || next.weekdays.length === 0) return next
-  return { ...next, firstDate: firstOn(next.weekdays, addDays(todayIn(next.timezone, now), 1)) }
+  return { ...next, firstDate: firstOn(next.weekdays, stored?.anchor_local_date ?? addDays(todayIn(next.timezone, now), 1)) }
 }
 
 export const newScheduleForm = (timezone: string, now = new Date()): ScheduleForm => ({
@@ -98,8 +101,8 @@ export function scheduleFormError(form: ScheduleForm, stored: Plan | null, now =
     return ['تاريخ الانتهاء يجب أن يكون في أو بعد أول تاريخ', 'The end date must be on or after the first date']
   }
   const today = todayIn(form.timezone, now)
-  const kept = new Set(stored ? [stored.anchor_local_date, ...(stored.selected_dates ?? [])] : [])
-  return dates.some((date) => date < today && !kept.has(date)) ? pastDate : null
+  const isKept = (date: string) => stored !== null && (form.mode === 'selected_dates' ? stored.selected_dates?.includes(date) : date >= stored.anchor_local_date)
+  return dates.some((date) => date < today && !isKept(date)) ? pastDate : null
 }
 
 function patternError(form: ScheduleForm): Text | null {
@@ -164,6 +167,18 @@ const hasStartedToday = (plan: Plan, now: Date) => {
 export function effectiveDate(plan: Plan, now = new Date()): string {
   const today = todayIn(plan.timezone, now)
   return hasStartedToday(plan, now) ? addDays(today, 1) : today
+}
+
+/**
+ * The day from which `next` replaces `stored`. The server refuses a day on which
+ * the new start time has already passed, even when that day has no session.
+ */
+export function changeDate(stored: Plan, next: Plan, now = new Date()): string {
+  const { date: today, minutes } = wallClock(now, next.timezone)
+  const isPast = minutes >= (clockMinutes(next.local_start_time) ?? 0)
+  const earliest = isPast ? addDays(today, 1) : today
+  const date = effectiveDate(stored, now)
+  return date < earliest ? earliest : date
 }
 
 /** The next occurrence that has not begun, within a year. */

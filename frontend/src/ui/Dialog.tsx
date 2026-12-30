@@ -1,0 +1,60 @@
+import { X } from 'lucide-react'
+import { useEffect, useId, useRef, type ReactNode } from 'react'
+import { useLocale } from '@/i18n/locale'
+import { Button, IconButton } from './Button'
+
+/** A modal dialog. Render it only while it is open; Escape and an outside press close it unless `busy`. */
+export function Dialog({ title, onClose, busy, children, actions }: { title: string; onClose: () => void; busy?: boolean; children?: ReactNode; actions?: ReactNode }) {
+  const { t } = useLocale()
+  const ref = useRef<HTMLDialogElement>(null)
+  const titleId = useId()
+  useEffect(() => {
+    const dialog = ref.current
+    dialog?.showModal()
+    return () => dialog?.close()
+  }, [])
+  return (
+    // The press on the backdrop is a shortcut; the close button does the same by keyboard.
+    // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions
+    <dialog
+      ref={ref}
+      aria-labelledby={titleId}
+      onCancel={(event) => {
+        event.preventDefault()
+        if (!busy) onClose()
+      }}
+      onClick={(event) => event.target === ref.current && !busy && onClose()}
+      className="m-auto w-[min(32rem,calc(100vw-2rem))] rounded-3xl bg-surface p-0 text-ink"
+    >
+      <div className="flex max-h-[85dvh] flex-col gap-4 overflow-y-auto p-6">
+        <div className="flex items-start justify-between gap-2">
+          <h2 id={titleId} className="text-xl font-semibold text-title">{title}</h2>
+          <IconButton icon={X} label={t('إغلاق', 'Close')} onClick={onClose} disabled={busy} className="-me-3 -mt-2" />
+        </div>
+        {children}
+        {actions && <div className="flex flex-wrap justify-end gap-2">{actions}</div>}
+      </div>
+    </dialog>
+  )
+}
+
+/** Asks before an action that is hard to undo. */
+export function ConfirmDialog({ title, children, confirm, danger, busy, error, onConfirm, onClose }: { title: string; children?: ReactNode; confirm: string; danger?: boolean; busy?: boolean; error?: string | null; onConfirm: () => void; onClose: () => void }) {
+  const { t } = useLocale()
+  return (
+    <Dialog
+      title={title}
+      onClose={onClose}
+      busy={busy}
+      actions={
+        <>
+          <Button variant="text" onClick={onClose} disabled={busy}>{t('إلغاء', 'Cancel')}</Button>
+          <Button variant={danger ? 'danger' : 'filled'} onClick={onConfirm} busy={busy}>{confirm}</Button>
+        </>
+      }
+    >
+      {children}
+      {error && <p role="alert" className="text-danger">{error}</p>}
+    </Dialog>
+  )
+}

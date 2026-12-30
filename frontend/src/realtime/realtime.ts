@@ -1,0 +1,204 @@
+import { useEffect, useEffectEvent, useSyncExternalStore } from 'react'
+import { api, apiBase, unwrap } from '@/api/client'
+import { ApiError } from '@/api/errors'
+import { authState, onSessionClosed } from '@/auth/store'
+
+/** One event of docs/contracts/ws_events.md. */
+export interface RealtimeEvent {
+  type: string
+  payload: Record<string, unknown>
+  event_id?: string
+  occurred_at?: string
+  timestamp?: string
+}
+
+const pingEvery = 30_000
+const answerWithin = 10_000
+const longestWait = 15_000
+/** A hidden tab gives its connection back: a person may hold only three. */
+const hiddenFor = 60_000
+
+type Listener = (event: RealtimeEvent) => void
+
+/**
+ * The one WebSocket of this tab, shared by chat, live sessions and
+ * notifications. It opens with the first listener and reconnects by itself.
+ * Delivery can miss or repeat events, so after `connected` turns true again
+ * every screen reads its REST state once more.
+ */
+class Realtime {
+  private socket: WebSocket | null = null
+  private readonly listeners = new Set<Listener>()
+  private readonly statusListeners = new Set<() => void>()
+  private readonly topics = new Map<string, number>()
+  private timer: ReturnType<typeof setTimeout> | undefined
+  private heartbeat: ReturnType<typeof setInterval> | undefined
+  private deadline: ReturnType<typeof setTimeout> | undefined
+  private hiddenTimer: ReturnType<typeof setTimeout> | undefined
+  private wait = 1_000
+  private opening = false
+  private generation = 0
+  connected = false
+  /** How many times the connection opened. A change means events may have been missed. */
+  connections = 0
+
+  constructor() {
+    onSessionClosed(() => this.close())
+    document.addEventListener('visibilitychange', () => {
+      clearTimeout(this.hiddenTimer)
+      if (!document.hidden) this.ensureOpen()
+      // A live room holds a topic, and must keep working behind another tab.
+      else this.hiddenTimer = setTimeout(() => this.topics.size === 0 && this.close(), hiddenFor)
+    })
+    window.addEventListener('online', () => {
+      this.wait = 1_000
+      this.ensureOpen()
+    })
+  }
+
+  listen(listener: Listener) {
+    this.listeners.add(listener)
+    this.ensureOpen()
+    return () => {
+      this.listeners.delete(listener)
+      if (this.listeners.size === 0) this.close()
+    }
+  }
+
+  onStatus = (listener: () => void) => {
+    this.statusListeners.add(listener)
+    return () => void this.statusListeners.delete(listener)
+  }
+
+  /** Asks for the events of a topic, such as `session.<id>`, until the returned call. */
+  subscribe(topic: string) {
+    this.topics.set(topic, (this.topics.get(topic) ?? 0) + 1)
+    this.send({ action: 'subscribe', topic })
+    return () => {
+      const left = (this.topics.get(topic) ?? 1) - 1
+      if (left > 0) this.topics.set(topic, left)
+      else this.topics.delete(topic)
+    }
+  }
+
+  /** Sends a command. Returns false when there is no open connection. */
+  send(message: object): boolean {
+    if (this.socket?.readyState !== WebSocket.OPEN) return false
+    this.socket.send(JSON.stringify(message))
+    return true
+  }
+
+  private ensureOpen() {
+    if (this.socket || this.opening || this.listeners.size === 0 || authState().status !== 'open') return
+    clearTimeout(this.timer)
+    void this.open()
+  }
+
+  private async open() {
+    const generation = ++this.generation
+    this.opening = true
+    try {
+      const { token } = await unwrap(api.POST('/realtime/tickets'))
+      if (generation !== this.generation) return
+      const scheme = location.protocol === 'https:' ? 'wss' : 'ws'
+      const socket = new WebSocket(`${scheme}://${location.host}${apiBase}/ws?token=${encodeURIComponent(token)}`)
+      this.socket = socket
+      socket.onopen = () => {
+        this.wait = 1_000
+        for (const topic of this.topics.keys()) this.send({ action: 'subscribe', topic })
+        this.connections++
+        this.setConnected(true)
+        this.heartbeat = setInterval(() => this.ping(), pingEvery)
+      }
+      socket.onmessage = ({ data }) => {
+        clearTimeout(this.deadline)
+        this.deadline = undefined
+        this.deliver(data)
+      }
+      socket.onclose = () => this.socket === socket && this.drop()
+    } catch (error) {
+      // 401 already closed the session; asking again cannot help.
+      if (generation === this.generation && !(error instanceof ApiError && error.status === 401)) this.retry()
+    } finally {
+      if (generation === this.generation) this.opening = false
+    }
+  }
+
+  private ping() {
+    this.send({ type: 'ping' })
+    // A network that vanishes sends no close.
+    this.deadline ??= setTimeout(() => this.drop(), answerWithin)
+  }
+
+  private deliver(data: unknown) {
+    if (typeof data !== 'string') return
+    let event: RealtimeEvent
+    try {
+      event = JSON.parse(data)
+    } catch {
+      return
+    }
+    if (typeof event?.type !== 'string' || event.type === 'pong') return
+    event.payload ??= {}
+    this.listeners.forEach((listener) => listener(event))
+  }
+
+  private drop() {
+    this.release()
+    this.retry()
+  }
+
+  private retry() {
+    clearTimeout(this.timer)
+    this.timer = setTimeout(() => this.ensureOpen(), this.wait)
+    this.wait = Math.min(this.wait * 2, longestWait)
+  }
+
+  private release() {
+    clearInterval(this.heartbeat)
+    clearTimeout(this.deadline)
+    this.deadline = undefined
+    const socket = this.socket
+    this.socket = null
+    socket?.close()
+    this.setConnected(false)
+  }
+
+  private close() {
+    this.generation++
+    this.opening = false
+    clearTimeout(this.timer)
+    this.release()
+  }
+
+  private setConnected(connected: boolean) {
+    if (this.connected === connected) return
+    this.connected = connected
+    this.statusListeners.forEach((listener) => listener())
+  }
+}
+
+export const realtime = new Realtime()
+
+/** Calls `handle` for every event while the component is shown. */
+export function useRealtimeEvents(handle: Listener) {
+  const onEvent = useEffectEvent(handle)
+  useEffect(() => realtime.listen((event) => onEvent(event)), [])
+}
+
+/** Whether the shared connection is open. */
+export const useRealtimeConnected = () => useSyncExternalStore(realtime.onStatus, () => realtime.connected)
+
+/** Calls `reload` each time the connection comes back, because events may have been missed meanwhile. */
+export function useRealtimeReconnected(reload: () => void) {
+  const onReconnect = useEffectEvent(reload)
+  useEffect(() => {
+    let seen = realtime.connections
+    return realtime.onStatus(() => {
+      if (!realtime.connected || realtime.connections === seen) return
+      const isFirst = seen === 0
+      seen = realtime.connections
+      if (!isFirst) onReconnect()
+    })
+  }, [])
+}

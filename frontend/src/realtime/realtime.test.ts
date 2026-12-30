@@ -13,7 +13,7 @@ class FakeSocket {
   readyState = 1
   sent: { action?: string; topic?: string }[] = []
   onopen = () => {}
-  onmessage = (_: { data: string }) => {}
+  onmessage: (event: { data: string }) => void = () => {}
   onclose = () => {}
   constructor() {
     FakeSocket.all.push(this)

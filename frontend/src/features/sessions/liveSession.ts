@@ -23,7 +23,7 @@ export interface LiveView {
   session: Schema<'Session'> | null
   userId: string | null
   /** Why `error` shows. `tooEarly`, `removed` and `refused` cannot be retried. */
-  problem: 'lost' | 'timedOut' | 'elsewhere' | 'tooEarly' | 'removed' | 'refused' | null
+  problem: 'lost' | 'timedOut' | 'elsewhere' | 'locked' | 'full' | 'tooEarly' | 'removed' | 'refused' | null
   participants: Participant[]
   isLocked: boolean
   isModerator: boolean
@@ -61,6 +61,8 @@ const quietReconnect = 2_000
 /** After this long without a connection the person is offered to try again. */
 const reconnectLimit = 12_000
 const peopleRefreshDelay = 1_000
+/** Some changes come with no event: a role given meanwhile, and a graded turn for the other students. */
+const rereadEvery = 10_000
 
 const isInside = (view: LiveView) => view.session !== null && (view.status === 'connected' || view.status === 'loading' || (view.status === 'error' && view.problem === 'lost'))
 /** Whether the person is in the room, also while it reconnects, so that leaving asks first. */
@@ -167,12 +169,12 @@ export class LiveSession {
 
   private async failEntering(error: unknown, sessionId: string) {
     const attempt = this.attempt
-    if (statusOf(error) === 409 && !(error as ApiError).code.includes('TOO_EARLY') && (await this.hasEnded(sessionId))) {
-      if (attempt === this.attempt) this.showEnded()
-      return
-    }
+    // A conflict alone does not say whether the session ended, is locked or is full.
+    const listed = statusOf(error) === 409 && !(error as ApiError).code.includes('TOO_EARLY') ? await this.listed(sessionId) : null
     if (attempt !== this.attempt) return
+    if (listed?.status === 'ended') return this.showEnded()
     const problem =
+      listed?.status === 'active' ? (listed.is_locked ? 'locked' : 'full') :
       error instanceof ApiError && error.code === 'ERR_SESSION_TOO_EARLY' ? 'tooEarly'
       : [401, 403, 404].includes(statusOf(error) ?? 0) ? 'refused' : 'lost'
     this.set({ status: 'error', problem, isAudioLive: this.media.state.isConnected })
@@ -187,15 +189,15 @@ export class LiveSession {
     if (!isHeard) await this.stopMedia()
   }
 
-  /** Whether the session ended while this person was away. A conflict alone can also mean locked or full. */
-  private async hasEnded(sessionId: string) {
+  /** The session as the circle lists it now. */
+  private async listed(sessionId: string) {
     const { circleId } = this.view
-    if (!circleId) return false
+    if (!circleId) return null
     try {
       const { data } = await unwrap(api.GET('/circles/{circleId}/sessions', { params: { path: { circleId } } }))
-      return data?.some((session) => session.id === sessionId && session.status === 'ended') ?? false
+      return data?.find((session) => session.id === sessionId) ?? null
     } catch {
-      return false
+      return null
     }
   }
 
@@ -223,12 +225,23 @@ export class LiveSession {
       realtime.onStatus(() => this.followConnection()),
     ]
     if (!this.isFollowing) this.awaitConnection()
+    this.rereadLater()
+  }
+
+  private rereadLater() {
+    this.after('reread', rereadEvery, () => {
+      if (this.view.status === 'connected') {
+        void this.refreshPeople()
+        void this.queue?.reread()
+      }
+      this.rereadLater()
+    })
   }
 
   private unfollow() {
     this.follows.forEach((stop) => stop())
     this.follows = []
-    for (const name of ['quiet', 'reconnect', 'people']) this.cancel(name)
+    for (const name of ['quiet', 'reconnect', 'people', 'reread']) this.cancel(name)
   }
 
   private followConnection() {
@@ -355,7 +368,9 @@ export class LiveSession {
     const { sessionId } = this.view
     if (!sessionId || this.view.status !== 'connected') return
     const participants = await this.loadPeople(sessionId).catch(() => null)
-    if (participants && this.view.sessionId === sessionId && isInside(this.view)) this.set({ participants })
+    if (!participants || this.view.sessionId !== sessionId || !isInside(this.view)) return
+    this.set({ participants })
+    this.followRole()
   }
 
   /** Stops sending and receiving sound, and abandons a microphone that is opening. */

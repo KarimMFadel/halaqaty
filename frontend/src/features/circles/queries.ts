@@ -58,8 +58,9 @@ export const liveSessionQuery = (circleId: string) =>
   queryOptions({
     queryKey: ['circle', circleId, 'sessions', 'live-one'],
     queryFn: async () => {
-      const page = await unwrap(api.GET('/circles/{circleId}/sessions', { params: { path: { circleId }, query: { status: 'active', limit: 1 } } }))
-      return page.data?.[0] ?? null
+      const page = await unwrap(api.GET('/circles/{circleId}/sessions', { params: { path: { circleId }, query: { status: 'active' } } }))
+      // The server answers with every session, whatever `status` asks for.
+      return page.data?.find((session) => session.status === 'active') ?? null
     },
   })
 

@@ -1,4 +1,4 @@
-import { AudioLines, CalendarClock, CircleAlert, CircleCheck, Radio, UserX, WifiOff, type LucideIcon } from 'lucide-react'
+import { AudioLines, CalendarClock, CircleAlert, CircleCheck, Radio, UserX, WifiOff, type LucideIcon, Lock } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import type { Schema } from '@/api/client'
 import { useLocale, type Text } from '@/i18n/locale'
@@ -89,6 +89,8 @@ const problems: Record<Problem, { icon: LucideIcon; title: Text; detail: Text; c
   lost: { icon: WifiOff, title: ['تعذر الاتصال', 'Connection was interrupted'], detail: ['تحقق من الإنترنت ثم حاول مرة أخرى.', 'Check your internet, then try again.'], canRetry: true },
   timedOut: { icon: CircleAlert, title: ['حدث خطأ', 'Something went wrong'], detail: ['حاول مرة أخرى بعد قليل.', 'Try again in a moment.'], canRetry: true },
   elsewhere: { icon: Radio, title: ['الجلسة مفتوحة في مكان آخر', 'The session is open somewhere else'], detail: ['دخلت الجلسة من نافذة أو جهاز آخر، فتوقف الصوت هنا.', 'You entered it from another tab or device, so the sound stopped here.'], canRetry: true },
+  locked: { icon: Lock, title: ['الجلسة مقفلة', 'The session is locked'], detail: ['المعلم أقفل الدخول الآن. حاول مرة أخرى بعد قليل.', 'The teacher closed entry for now. Try again in a moment.'], canRetry: true },
+  full: { icon: CircleAlert, title: ['لا يمكنك دخول الجلسة الآن', 'You cannot enter the session now'], detail: ['قد يكون عدد الحاضرين قد اكتمل. حاول مرة أخرى بعد قليل.', 'It may be full. Try again in a moment.'], canRetry: true },
   tooEarly: { icon: CalendarClock, title: ['لم يحن موعد هذه الجلسة بعد', 'This session has not reached its start time yet'], detail: ['ابدأها عند وقتها.', 'Start it when it is due.'], canRetry: false },
   removed: { icon: UserX, title: ['تمت إزالتك من الجلسة', 'You were removed from the session'], detail: ['تواصل مع معلم الحلقة لمعرفة السبب.', 'Contact the circle teacher to ask why.'], canRetry: false },
   refused: { icon: CircleAlert, title: ['انتهت صلاحية الوصول إلى الجلسة', 'Session access has ended'], detail: ['إعادة المحاولة غير متاحة. يمكنك مغادرة الجلسة.', 'Retry is unavailable. Leave the session.'], canRetry: false },

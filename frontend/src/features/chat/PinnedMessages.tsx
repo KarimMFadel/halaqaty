@@ -6,10 +6,13 @@ import { cx } from '@/ui'
 import { pinnedQuery } from './conversation'
 import { previewOf, senderName } from './words'
 
+/** No event tells that a message was pinned or unpinned. */
+const pinnedRefresh = 30_000
+
 /** The newest pinned message in one line. Pressing it shows all of them, five at most. */
 export function PinnedMessages({ circleId }: { circleId: string }) {
   const { t, pick } = useLocale()
-  const { data: pinned = [] } = useQuery(pinnedQuery(circleId))
+  const { data: pinned = [] } = useQuery({ ...pinnedQuery(circleId), refetchInterval: pinnedRefresh })
   const [isOpen, setIsOpen] = useState(false)
   const [newest] = pinned
   if (!newest) return null

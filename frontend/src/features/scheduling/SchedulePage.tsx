@@ -15,9 +15,9 @@ import { weekOrder } from './monthWeeks'
 import { OccurrenceDialog } from './OccurrenceDialog'
 import { OneOffDialog } from './OneOffDialog'
 import { scheduleErrorText } from './planErrors'
-import { reloadPlans, schedulesQuery, type Schedule } from './queries'
+import { reloadPlans, schedulesQuery, useChangedOccurrences, type Schedule } from './queries'
 import { ScheduleDialog } from './ScheduleDialog'
-import { effectiveDate, nextOccurrence, todayIn } from './schedulePlan'
+import { effectiveDate, nextMeeting, todayIn } from './schedulePlan'
 import { weekdayName } from './weekdays'
 
 type ScheduleAction = 'edit' | 'occurrence' | 'stop'
@@ -79,7 +79,8 @@ function ScheduleCard({ schedule, canManage, onOpen }: { schedule: Schedule; can
   const { plan, stopped_from_local_date: stopped } = schedule
   const clock = (time: string) => clockTime(`2026-01-01T${time.slice(0, 5)}:00Z`, language, 'UTC')
   const date = (day: string) => fullDate(asUtcNoon(day), language, 'UTC')
-  const next = stopped ? null : nextOccurrence(plan)
+  const changed = useChangedOccurrences(schedule)
+  const next = stopped || !changed ? null : nextMeeting(plan, changed)
   return (
     <Card className="flex h-full flex-col gap-2">
       <div className="flex items-start gap-3">

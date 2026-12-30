@@ -117,6 +117,14 @@ export class QueueStore {
     }
   }
 
+  /** Reads the queue again without a word: a failure changes nothing, and neither does an answer that a newer read overtook. */
+  async reread() {
+    if (this.view.status !== 'ready') return
+    const generation = this.generation
+    const queue = await this.read().catch(() => null)
+    if (queue && generation === this.generation) this.show(queue)
+  }
+
   private read = () => unwrap(api.GET('/sessions/{sessionId}/queue', at(this.sessionId)))
 
   /** Shows a round. What was said about another round or turn does not carry over. */

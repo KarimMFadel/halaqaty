@@ -44,16 +44,18 @@ describe('LiveSession', () => {
   let live: LiveSession
   let people: ReturnType<typeof person>[]
   let entry: () => unknown
+  let listed: { id: string; status: string; is_locked?: boolean }
   const enter = () => live.enter({ sessionId: 's1', circleId: 'c1', starts: false })
 
   beforeEach(() => {
     localStorage.clear()
     connection.isAccepted = true
+    listed = { id: 's1', status: 'ended' }
     people = [person('me', 'teacher'), person('a', 'student')]
     entry = () => ({ session: { id: 's1', is_locked: false }, media_connection: {}, is_moderator: true })
     answers.GET.mockImplementation(async (path: string) => {
       if (path.endsWith('/participants')) return { data: people }
-      if (path.endsWith('/sessions')) return { data: [{ id: 's1', status: 'ended' }] }
+      if (path.endsWith('/sessions')) return { data: [listed] }
       throw refusal(404)
     })
     answers.POST.mockReset().mockImplementation(async (path: string) => {
@@ -79,6 +81,26 @@ describe('LiveSession', () => {
     entry = () => { throw refusal(409) }
     await enter()
     expect(live.view.status).toBe('ended')
+  })
+
+  it.each([[true, 'locked'], [false, 'full']])('tells a locked session from a full one: %s', async (isLocked, problem) => {
+    listed = { id: 's1', status: 'active', is_locked: isLocked }
+    entry = () => { throw refusal(409) }
+    await enter()
+    expect(live.view).toMatchObject({ status: 'error', problem })
+  })
+
+  it('notices a role given during the session', async () => {
+    vi.useFakeTimers()
+    try {
+      people = [person('me', 'student')]
+      await enter()
+      people = [person('me', 'supervisor')]
+      await vi.advanceTimersByTimeAsync(10_100)
+      expect(live.view.isModerator).toBe(true)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it.each([[409, 'ERR_SESSION_TOO_EARLY', 'tooEarly'], [403, 'ERR_FORBIDDEN', 'refused'], [0, 'ERR_NETWORK', 'lost']])('says why entering failed: %s %s', async (status, code, problem) => {

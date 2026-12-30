@@ -1,8 +1,14 @@
-import { QueryClient } from '@tanstack/react-query'
+import { MutationCache, QueryClient } from '@tanstack/react-query'
 import { ApiError } from '@/api/errors'
 import { onSessionClosed } from '@/auth/store'
 
-export const queryClient = new QueryClient({
+export const queryClient: QueryClient = new QueryClient({
+  mutationCache: new MutationCache({
+    // A refusal may mean that the person's role changed while the page was open.
+    onError: (error) => {
+      if (error instanceof ApiError && error.status === 403) void queryClient.invalidateQueries({ queryKey: ['circle'] })
+    },
+  }),
   defaultOptions: {
     queries: {
       staleTime: 15_000,

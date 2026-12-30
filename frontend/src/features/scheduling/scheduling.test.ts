@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { utcOffset, wallClock } from '@/lib/timeZones'
 import { canStart, hasExcuseEntry, isOpenOneOff, itemsByDay, nextStartChange, type CalendarItem } from './calendarItems'
 import { addMonths, monthWeeks } from './monthWeeks'
-import { changeDate, effectiveDate, newScheduleForm, nextOccurrence, occurrenceChange, occurrenceProblem, occursOn, oneOffFormErrors, oneOffFormOf, planOf, scheduleFormError, scheduleFormOf, withClock, withPattern, type Plan } from './schedulePlan'
+import { changeDate, effectiveDate, newScheduleForm, nextMeeting, nextOccurrence, occurrenceChange, occurrenceProblem, occursOn, oneOffFormErrors, oneOffFormOf, planOf, scheduleFormError, scheduleFormOf, withClock, withPattern, type Plan } from './schedulePlan'
 
 const arabic = (text: readonly [string, string]) => text[0]
 const item = (change: Partial<CalendarItem> = {}): CalendarItem => ({
@@ -151,6 +151,13 @@ describe('occurrences', () => {
     expect(effectiveDate(plan, new Date('2026-12-30T15:00:00Z'))).toBe('2026-12-30')
     expect(effectiveDate(plan, new Date('2026-12-30T16:00:00Z'))).toBe('2026-12-31')
     expect(nextOccurrence(plan, new Date('2026-12-30T16:00:00Z'))).toBe('2027-01-10')
+  })
+  it('names the next day the circle really meets', () => {
+    const now = new Date('2026-12-30T16:00:00Z')
+    expect(nextMeeting(plan, new Map(), now)).toBe('2027-01-10')
+    expect(nextMeeting(plan, new Map([['2027-01-10', null]]), now)).toBe('2027-01-13')
+    expect(nextMeeting(plan, new Map([['2027-01-10', '2027-01-12']]), now)).toBe('2027-01-12')
+    expect(nextMeeting(plan, new Map([['2027-01-13', '2027-01-02']]), now)).toBe('2027-01-02')
   })
 })
 

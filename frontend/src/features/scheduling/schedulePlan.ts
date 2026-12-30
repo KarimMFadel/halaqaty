@@ -197,6 +197,21 @@ export function nextOccurrence(plan: Plan, now = new Date()): string | null {
   return null
 }
 
+/**
+ * The next day the circle really meets. `changed` holds the occurrences that were cancelled
+ * (null) or moved (their new day), by their original day.
+ */
+export function nextMeeting(plan: Plan, changed: ReadonlyMap<string, string | null>, now = new Date()): string | null {
+  const from = effectiveDate(plan, now)
+  const moved = [...changed.values()].filter((date): date is string => date !== null && date >= from).sort()[0]
+  for (let day = 0; day < 366; day++) {
+    const date = addDays(from, day)
+    if (moved && moved <= date) return moved
+    if (!changed.has(date) && occursOn(plan, date)) return date
+  }
+  return moved ?? null
+}
+
 export interface OneOffForm extends TimesForm {
   date: string
   title: string

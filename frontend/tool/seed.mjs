@@ -1,5 +1,5 @@
-// Fills the throwaway backend of tool/backend.sh with people, one public
-// circle and a weekly schedule. Run it again for a second, separate set.
+// Fills the throwaway backend of tool/backend.sh with people and one
+// public circle. Run it again for a second, separate set.
 //   node tool/seed.mjs [name]
 const api = 'http://127.0.0.1:18080/api/v1'
 const identity = 'http://127.0.0.1:19099/identitytoolkit.googleapis.com/v1/accounts:signUp?key=demo'

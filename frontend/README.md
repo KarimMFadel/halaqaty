@@ -22,18 +22,33 @@ The site and `/api` must share one origin. The backend sends no cross-origin hea
 Serve `dist/` under `/app/` and proxy `/api/` on the same host:
 
 ```nginx
-location /app/ {
-  alias /srv/frontend/;
-  try_files $uri $uri/ /app/index.html;
-  add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data: https://FILES_HOST; media-src 'self' blob: https://FILES_HOST; connect-src 'self' https://*.googleapis.com https://LIVEKIT_HOST wss://LIVEKIT_HOST; frame-ancestors 'none'; base-uri 'none'; object-src 'none'; form-action 'self'" always;
-  add_header Permissions-Policy "microphone=(self), camera=()" always;
-}
-location /api/ {
-  proxy_pass http://api:8080;
-  proxy_http_version 1.1;
-  proxy_set_header Host $host;
-  proxy_set_header Upgrade $http_upgrade;
-  proxy_set_header Connection "upgrade";
+# One more `server` in the nginx.conf of docs/engineering/deployment/DEPLOYMENT.md.
+# Its `http` block already sets the proxy headers, the upload limit and the timeouts.
+server {
+  listen 443 ssl;
+  server_name halaqaty.app;
+  # The API's per-visitor limits trust the address only when it came through Cloudflare.
+  include /etc/nginx/cloudflare-ips.conf;
+  deny all;
+
+  # Invitation links are https://halaqaty.app/join/CODE.
+  location /join/ { return 302 /app$request_uri; }
+
+  location /app/ {
+    alias /srv/frontend/;
+    try_files $uri $uri/ /app/index.html;
+    # An `add_header` here drops the inherited ones, so HSTS is repeated.
+    add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
+    add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data: https://FILES_HOST; media-src 'self' blob: https://FILES_HOST; connect-src 'self' https://*.googleapis.com https://LIVEKIT_HOST wss://LIVEKIT_HOST; frame-ancestors 'none'; base-uri 'none'; object-src 'none'; form-action 'self'" always;
+    add_header Permissions-Policy "microphone=(self), camera=()" always;
+  }
+  # A missing file here is a 404, not the page.
+  location /app/assets/ { alias /srv/frontend/assets/; }
+
+  location /api/ {
+    set $api http://api:8080;
+    proxy_pass $api;
+  }
 }
 ```
 

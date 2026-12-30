@@ -21,9 +21,6 @@ export function readInvite(typed: string): string | null {
   return linkCode && isOurs ? asCode(linkCode) : null
 }
 
-/** The link that opens the join page of this site. */
-export const inviteLink = (code: string) => `${location.origin}${import.meta.env.BASE_URL}join/${code}`
-
 export type JoinAnswer = Circle | Schema<'JoinRequest'>
 
 /** Whether the circle needs approval, so the answer is a waiting request and not a membership (ADR-039). */

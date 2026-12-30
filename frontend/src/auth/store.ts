@@ -53,10 +53,12 @@ export interface AuthState {
   error: string | null
   accountReturn: AccountReturn | null
   staffClosure: StaffClosure | null
+  /** The person chose to sign out here, rather than losing the session. */
+  hasSignedOut: boolean
 }
 
 const anonymous: AuthState = {
-  status: 'anonymous', sessionId: null, user: null, busy: false, error: null, accountReturn: null, staffClosure: null,
+  status: 'anonymous', sessionId: null, user: null, busy: false, error: null, accountReturn: null, staffClosure: null, hasSignedOut: false,
 }
 
 let state: AuthState = { ...anonymous, status: 'starting' }
@@ -99,11 +101,11 @@ function open(session: Session) {
 }
 
 /** Forgets the session in this browser. */
-export async function closeLocally(error: string | null = null) {
+export async function closeLocally(error: string | null = null, hasSignedOut = false) {
   localStorage.removeItem(sessionKey)
   // Without a session there is nothing to forget, and clearing would stop what a visitor's page is loading.
   if (state.sessionId) endListeners.forEach((listener) => listener())
-  set({ ...anonymous, error })
+  set({ ...anonymous, error, hasSignedOut })
   await firebaseSignOut(firebaseAuth).catch(() => {})
 }
 
@@ -130,11 +132,15 @@ export async function startAuth() {
   await firebaseAuth.authStateReady()
   const sessionId = localStorage.getItem(sessionKey)
   if (sessionId && firebaseAuth.currentUser) await loadAccount(sessionId)
-  else await closeLocally()
+  else if (sessionId) await closeLocally()
+  // Not a Firebase sign-out: another tab may be restoring a closed account, which has no session.
+  else set({ status: 'anonymous' })
 
   // Signing out, or in as someone else, in another tab applies here too.
   window.addEventListener('storage', (event) => {
-    if (event.key === sessionKey && event.newValue !== state.sessionId) window.location.reload()
+    if (event.key !== sessionKey || event.newValue === state.sessionId) return
+    if (state.sessionId) window.location.replace(import.meta.env.BASE_URL)
+    else window.location.reload()
   })
   onAuthStateChanged(firebaseAuth, (user) => {
     if (!user && state.status === 'open') void closeLocally('session-missing')
@@ -247,10 +253,10 @@ export async function signOut() {
   const { sessionId } = state
   set({ busy: true })
   if (sessionId) await unwrap(api.POST('/auth/logout')).catch(() => {})
-  await closeLocally()
+  await closeLocally(null, true)
 }
 
-/** Replaces the signed-in person after a saved profile or accepted terms. */
+/** Updates the signed-in person after a saved profile or accepted terms. A late answer about someone else is ignored. */
 export function updateUser(change: Partial<User>) {
-  if (state.user) set({ user: { ...state.user, ...change } })
+  if (state.user && (change.id ?? state.user.id) === state.user.id) set({ user: { ...state.user, ...change } })
 }

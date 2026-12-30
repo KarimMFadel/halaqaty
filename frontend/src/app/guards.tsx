@@ -42,12 +42,16 @@ export function VisitorsOnly() {
 export function SignedInOnly() {
   const status = useAuth((state) => state.status)
   const user = useAuth((state) => state.user)
-  const { pathname, search } = useLocation()
-  if (status !== 'open' || !user) return <Navigate to="/welcome" replace state={{ from: pathname + search }} />
+  const hasSignedOut = useAuth((state) => state.hasSignedOut)
+  const { pathname, search, state: locationState } = useLocation()
+  // Someone else may sign in next, so a sign-out does not keep the page that was open.
+  if (status !== 'open' || !user) return <Navigate to="/welcome" replace state={hasSignedOut ? null : { from: pathname + search }} />
   // Closing the account stays possible without accepting anything.
   if (pathname.startsWith('/account-closure')) return <Outlet />
   const gate = user.terms_version !== currentTermsVersion ? '/terms' : user.birth_year == null ? '/complete-profile' : null
-  if (gate) return pathname === gate ? <Outlet /> : <Navigate to={gate} replace />
-  if (pathname === '/terms' || pathname === '/complete-profile') return <Navigate to="/home" replace />
+  const isGate = pathname === '/terms' || pathname === '/complete-profile'
+  const from = isGate ? (locationState as { from?: string } | null)?.from : pathname + search
+  if (gate) return pathname === gate ? <Outlet /> : <Navigate to={gate} replace state={{ from }} />
+  if (isGate) return <Navigate to={from ?? '/home'} replace />
   return <Outlet />
 }

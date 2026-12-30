@@ -1,3 +1,4 @@
+import { signOut as firebaseSignOut } from 'firebase/auth'
 import { expect, it, vi } from 'vitest'
 
 vi.mock('@/lib/firebase', () => ({ firebaseAuth: { currentUser: null, authStateReady: () => Promise.resolve() } }))
@@ -22,6 +23,8 @@ it('forgets loaded data only when a session really closes', async () => {
   await auth.startAuth()
   expect(auth.authState().status).toBe('anonymous')
   expect(forget).not.toHaveBeenCalled()
+  // Another tab may be restoring a closed account, which has a Firebase sign-in but no session.
+  expect(firebaseSignOut).not.toHaveBeenCalled()
 
   answer(200, { session_id: 's1', expires_at: '2027-01-01T00:00:00Z', user: { id: 'u1' } })
   await auth.signIn('a@example.com', 'secret')

@@ -6,7 +6,6 @@ import { useUser } from '@/auth/store'
 import { useLocale, type Text } from '@/i18n/locale'
 import { Badge, IconButton, LoadError, Loading, PageHeader, TabBar, tabClass } from '@/ui'
 import { isAccessLost } from './circleErrors'
-import { inviteLink } from './invite'
 import { archivedNotice, roleText } from './labels'
 import { LeaveCircle } from './LeaveCircle'
 import { NotMemberView } from './NotMemberView'
@@ -78,7 +77,7 @@ function CircleHeader() {
         title={<span className="break-words">{circle.name}</span>}
         actions={!circle.is_archived && (
           <>
-            <IconButton icon={Share2} label={t('مشاركة رابط الحلقة', 'Share circle link')} onClick={() => void copyLink(inviteLink(circle.invite_code), ['تم نسخ رابط الحلقة', 'Circle link copied'])} />
+            <IconButton icon={Share2} label={t('مشاركة رابط الحلقة', 'Share circle link')} onClick={() => void copyLink(circle.invite_link, ['تم نسخ رابط الحلقة', 'Circle link copied'])} />
             <LeaveCircle />
           </>
         )}

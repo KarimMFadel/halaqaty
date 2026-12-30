@@ -8,7 +8,6 @@ import { personName } from '@/lib/personName'
 import { useDateTexts } from '@/lib/useDateTexts'
 import { Button, Card, ConfirmDialog, EmptyState, IconButton, LoadError, Loading, SectionTitle, SelectField, toast } from '@/ui'
 import { staffErrorText } from './circleErrors'
-import { inviteLink } from './invite'
 import { archivedNotice, roleText } from './labels'
 import { PersonSearch, type FoundPerson } from './PersonSearch'
 import { circleInvitationsQuery } from './queries'
@@ -45,7 +44,7 @@ function InviteLinkCard() {
       setConfirming(false)
     },
   })
-  const link = inviteLink(circle.invite_code)
+  const link = circle.invite_link
   return (
     <Card>
       <h2 className="mb-3 text-lg font-semibold">{t('رابط الدعوة', 'Invite link')}</h2>

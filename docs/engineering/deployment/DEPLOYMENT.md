@@ -646,7 +646,12 @@ http {
   server {
     listen 443 ssl;
     server_name files.halaqaty.app;
-    location / {
+    # The chat bucket only. RustFS answers its admin API on this same port, so
+    # everything else is closed here (ADR-046). nginx matches the cleaned path
+    # but forwards the original one, so the original is checked too.
+    if ($request_uri !~ "^/halaqaty-chat(/|\?|$)") { return 404; }
+    location / { return 404; }
+    location ~ ^/halaqaty-chat(/|$) {
       set $files http://rustfs:9000;
       proxy_pass $files;
     }
@@ -680,6 +685,12 @@ docker compose run --rm -p 80:80 certbot certonly --standalone --agree-tos \
   -d api.halaqaty.app -d files.halaqaty.app -d lk.halaqaty.app
 docker compose run --rm migrate up
 docker compose up -d
+```
+
+Check that the files host opens the chat bucket only. This must print `404`:
+
+```bash
+curl -s -o /dev/null -w '%{http_code}\n' https://files.halaqaty.app/health
 ```
 
 Later releases follow the rollout runbook (section 10).

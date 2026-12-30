@@ -12,7 +12,7 @@ The MinIO repository was archived in April 2026 and is no longer maintained. The
 
 1. Use RustFS 1.1.0 (Apache 2.0, self-hosted), pinned by digest: `rustfs/rustfs:1.1.0@sha256:2b7ab5b97481d4670de29826b09999ec809ad94e1825cec39642023477742620`.
 2. Keep `chat.ObjectStore`, the adapter, the `CHAT_MEDIA_*` settings, the object keys and the versioned private bucket as they are.
-3. Turn the RustFS console off. Expose only the S3 port, through the existing proxy.
+3. Turn the RustFS console off. RustFS answers its admin API on the same port as files, so nginx passes only the path of the chat bucket on `files.halaqaty.app` and answers 404 to the rest. Admin work is done on the server.
 4. Set up the bucket with `rc`, the client inside the same pinned image. `minio/mc:latest` and our own MinIO build are removed.
 5. Leave the RustFS log directory empty, so its logs go to Docker like every other service.
 
@@ -36,6 +36,8 @@ Two trials on a development computer, 2026-12-30 and 2026-12-31, with the code o
 
 SeaweedFS cleans a volume by itself only once enough of it is deleted (30% by default), so on default settings purged content can stay on disk with no fixed limit. The copy and restore was tried on 2026-12-31 with the final Compose service. RustFS logged no signed link or signature during these runs.
 
+The nginx rule was tried on 2026-12-31 with the configuration in DEPLOYMENT.md and a test certificate. With the root key, an admin command worked through the public name before the rule and got 404 after it, as did 15 other paths, including ones written to hide the admin path. The API adapter ran its startup check, a 20 MB upload, link, seek, hide, restore and purge through the same address.
+
 The timings and memory come from single runs and only show the order of size.
 
 ## Consequences
@@ -48,7 +50,7 @@ The timings and memory come from single runs and only show the order of size.
 
 ## Not covered by the trial
 
-- The production server, its proxy and TLS, a power cut or a damaged disk, and long running time.
+- The production server with its real certificate, a power cut or a damaged disk, and long running time.
 - A backup and restore on the real server. The Hetzner snapshot in DEPLOYMENT.md section 8 must be restored once before release.
 - RustFS on more than one server. The later phases in DEPLOYMENT.md must check it first.
 - The erased-list export, which writes to a separate off-server bucket.

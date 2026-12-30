@@ -6,20 +6,20 @@ import { defineConfig } from 'vitest/config'
 // The API answers on the same origin as the site, so the backend needs no
 // cross-origin rules and its WebSocket origin check passes. In development the
 // proxy below plays that part; in production the web server does.
-const backend = process.env.HALAQATY_BACKEND ?? 'http://127.0.0.1:8080'
+const localBackend = 'http://127.0.0.1:18080' // tool/backend.sh
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   base: '/app/',
   plugins: [react(), tailwindcss()],
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
   server: {
     port: 5173,
     strictPort: true,
-    proxy: { '/api': { target: backend, ws: true, changeOrigin: false } },
+    proxy: { '/api': { target: process.env.HALAQATY_BACKEND ?? (mode === 'emulator' ? localBackend : 'http://127.0.0.1:8080'), ws: true, changeOrigin: false } },
   },
   test: {
     environment: 'jsdom',
     setupFiles: ['./src/test/setup.ts'],
     include: ['src/**/*.test.{ts,tsx}'],
   },
-})
+}))

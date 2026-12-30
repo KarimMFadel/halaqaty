@@ -8,7 +8,7 @@ The browser version of the Halaqaty app: the same accounts, circles, live sessio
 
 ```
 npm install
-npm run dev -- --mode emulator   # http://localhost:5173/app/ with the Firebase Auth emulator
+npm run dev:local                # http://localhost:5173/app/ with the Firebase Auth emulator
 npm run typecheck && npm run lint && npm test && npm run build
 npm run api:types                # after a change to docs/contracts/openapi.yaml
 ```

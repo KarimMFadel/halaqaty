@@ -56,48 +56,48 @@ services:
     extra_hosts:
       - "host.docker.internal:host-gateway"
 
-  minio:
-    build:
-      context: .
-      dockerfile: docker/minio.Dockerfile
-    image: halaqaty-minio:local
-    container_name: halaqaty-minio
+  # Chat media store (ADR-046). The image is pinned by digest. The console stays
+  # off, and an empty log directory sends logs to `docker logs`.
+  rustfs:
+    image: rustfs/rustfs:1.1.0@sha256:2b7ab5b97481d4670de29826b09999ec809ad94e1825cec39642023477742620
+    container_name: halaqaty-rustfs
     restart: unless-stopped
     environment:
-      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
-      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-minioadmin}
+      RUSTFS_ACCESS_KEY: ${RUSTFS_ACCESS_KEY:-minioadmin}
+      RUSTFS_SECRET_KEY: ${RUSTFS_SECRET_KEY:-minioadmin}
+      RUSTFS_CONSOLE_ENABLE: "false"
+      RUSTFS_OBS_LOG_DIRECTORY: ""
     ports:
-      - "${MINIO_API_PORT:-9000}:9000"
-      - "${MINIO_CONSOLE_PORT:-9001}:9001"
+      - "${RUSTFS_PORT:-9000}:9000"
     volumes:
-      - halaqaty-minio-data:/data
+      - halaqaty-rustfs-data:/data
     healthcheck:
-      test: ["CMD-SHELL", "curl -fsS http://localhost:9000/minio/health/live || exit 1"]
+      test: ["CMD-SHELL", "curl -fsS http://localhost:9000/health/ready || exit 1"]
       interval: 5s
       timeout: 5s
       retries: 10
 
   # One-shot bootstrap: create the private chat bucket and enable versioning.
-  minio-init:
-    image: minio/mc:latest
-    container_name: halaqaty-minio-init
+  rustfs-init:
+    image: rustfs/rustfs:1.1.0@sha256:2b7ab5b97481d4670de29826b09999ec809ad94e1825cec39642023477742620
+    container_name: halaqaty-rustfs-init
     depends_on:
-      minio:
+      rustfs:
         condition: service_healthy
     environment:
-      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
-      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-minioadmin}
+      RUSTFS_ACCESS_KEY: ${RUSTFS_ACCESS_KEY:-minioadmin}
+      RUSTFS_SECRET_KEY: ${RUSTFS_SECRET_KEY:-minioadmin}
       CHAT_MEDIA_BUCKET: ${CHAT_MEDIA_BUCKET:-halaqaty-chat}
     entrypoint:
       - /bin/sh
-      - -c
+      - -ec
       - |
-        mc alias set chatmedia http://minio:9000 "$$MINIO_ROOT_USER" "$$MINIO_ROOT_PASSWORD"
-        mc mb --ignore-existing "chatmedia/$$CHAT_MEDIA_BUCKET"
-        mc version enable "chatmedia/$$CHAT_MEDIA_BUCKET"
+        rc alias set chatmedia http://rustfs:9000 "$$RUSTFS_ACCESS_KEY" "$$RUSTFS_SECRET_KEY"
+        rc bucket create --ignore-existing "chatmedia/$$CHAT_MEDIA_BUCKET"
+        rc bucket version enable "chatmedia/$$CHAT_MEDIA_BUCKET"
 
 volumes:
   halaqaty-postgres-data:
   halaqaty-pub-cache:
   halaqaty-firebase-cli:
-  halaqaty-minio-data:
+  halaqaty-rustfs-data:

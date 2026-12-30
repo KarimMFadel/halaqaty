@@ -3,6 +3,7 @@
 **Status:** Accepted and implemented
 **Date:** 2026-09-16
 **Decider:** Karim (product owner)
+**Amended:** 2026-12-31 by [ADR-046](ADR-046-rustfs-object-storage.md): the store behind the MinIO client adapter is RustFS
 
 ## Context
 

@@ -1,9 +1,9 @@
 //go:build integration
 
-// These tests are bounded policy guards over three declarative artifacts
-// (docker/minio.Dockerfile, docker-compose.yml, .env.example) required by
-// Spec-Kit task T013: the file content IS the deliverable being verified
-// (pinned source tag, secret-free placeholders, healthcheck, volume,
+// These tests are bounded policy guards over two declarative artifacts
+// (docker-compose.yml, .env.example) required by Spec-Kit task T013 and
+// ADR-046: the file content IS the deliverable being verified (image pinned by
+// digest, console off, secret-free placeholders, healthcheck, volume,
 // versioning init). They supplement, not replace, the behavioral coverage in
 // backend/internal/platform/config and backend/internal/chat tests.
 
@@ -82,65 +82,55 @@ func envExampleValue(t *testing.T, content, key string) string {
 	return ""
 }
 
-func TestChatMinioDockerfile_BuildsFromPinnedOfficialSourceTag(t *testing.T) {
-	dockerfile := chatMediaReadFile(t, "docker", "minio.Dockerfile")
+// pinnedObjectStoreImage is the reviewed RustFS release (ADR-046). The digest
+// keeps a moved tag from changing what runs.
+const pinnedObjectStoreImage = "rustfs/rustfs:1.1.0@sha256:2b7ab5b97481d4670de29826b09999ec809ad94e1825cec39642023477742620"
 
-	if !strings.Contains(dockerfile, "RELEASE.2025-10-15T17-29-55Z") {
-		t.Fatal("Dockerfile must contain the literal official source tag RELEASE.2025-10-15T17-29-55Z")
-	}
-	if !strings.Contains(dockerfile, "https://github.com/minio/minio") {
-		t.Fatal("Dockerfile must build from the official MinIO source repository")
-	}
-	if stages := strings.Count(dockerfile, "FROM "); stages < 2 {
-		t.Fatalf("Dockerfile must be a multi-stage build, found %d FROM stages", stages)
-	}
-}
-
-func TestChatMinioCompose_ServiceVolumeHealthcheckAndBucketInit(t *testing.T) {
+func TestChatObjectStoreCompose_ServiceVolumeHealthcheckAndBucketInit(t *testing.T) {
 	compose := chatMediaReadFile(t, "docker-compose.yml")
 
-	minio := composeServiceBlock(t, compose, "minio")
+	store := composeServiceBlock(t, compose, "rustfs")
 	for _, fragment := range []string{
-		"dockerfile: docker/minio.Dockerfile",
-		"image: halaqaty-minio:local",
-		"halaqaty-minio-data:/data",
+		"image: " + pinnedObjectStoreImage,
+		`RUSTFS_CONSOLE_ENABLE: "false"`,
+		"halaqaty-rustfs-data:/data",
 		"healthcheck:",
-		"MINIO_ROOT_USER: ${MINIO_ROOT_USER:-",
-		"MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-",
+		"RUSTFS_ACCESS_KEY: ${RUSTFS_ACCESS_KEY:-",
+		"RUSTFS_SECRET_KEY: ${RUSTFS_SECRET_KEY:-",
 	} {
-		if !strings.Contains(minio, fragment) {
-			t.Fatalf("compose minio service missing %q:\n%s", fragment, minio)
+		if !strings.Contains(store, fragment) {
+			t.Fatalf("compose rustfs service missing %q:\n%s", fragment, store)
 		}
 	}
 
-	if !strings.Contains(compose, "  halaqaty-minio-data:") {
-		t.Fatal("compose must declare the persistent halaqaty-minio-data volume at top level")
+	if !strings.Contains(compose, "  halaqaty-rustfs-data:") {
+		t.Fatal("compose must declare the persistent halaqaty-rustfs-data volume at top level")
 	}
 
-	init := composeServiceBlock(t, compose, "minio-init")
+	init := composeServiceBlock(t, compose, "rustfs-init")
 	for _, fragment := range []string{
+		"image: " + pinnedObjectStoreImage,
 		"condition: service_healthy",
-		"mc mb --ignore-existing",
-		"mc version enable",
+		"rc bucket create --ignore-existing",
+		"rc bucket version enable",
 		"CHAT_MEDIA_BUCKET: ${CHAT_MEDIA_BUCKET:-halaqaty-chat}",
 	} {
 		if !strings.Contains(init, fragment) {
-			t.Fatalf("compose minio-init service missing %q:\n%s", fragment, init)
+			t.Fatalf("compose rustfs-init service missing %q:\n%s", fragment, init)
 		}
 	}
 }
 
-func TestChatMinioEnvExample_PlaceholdersOnlyAndBoundedDefaults(t *testing.T) {
+func TestChatObjectStoreEnvExample_PlaceholdersOnlyAndBoundedDefaults(t *testing.T) {
 	content := chatMediaReadFile(t, ".env.example")
 
 	required := []struct {
 		key  string
 		want string
 	}{
-		{key: "MINIO_ROOT_USER", want: "minioadmin"},
-		{key: "MINIO_ROOT_PASSWORD", want: "minioadmin"},
-		{key: "MINIO_API_PORT", want: "9000"},
-		{key: "MINIO_CONSOLE_PORT", want: "9001"},
+		{key: "RUSTFS_ACCESS_KEY", want: "minioadmin"},
+		{key: "RUSTFS_SECRET_KEY", want: "minioadmin"},
+		{key: "RUSTFS_PORT", want: "9000"},
 		{key: "CHAT_MEDIA_ENDPOINT", want: "localhost:9000"},
 		{key: "CHAT_MEDIA_USE_SSL", want: "false"},
 		{key: "CHAT_MEDIA_ACCESS_KEY_ID", want: "minioadmin"},

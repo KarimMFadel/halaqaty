@@ -5,6 +5,7 @@ import { useUser } from '@/auth/store'
 import { useLocale, type Language, type Text } from '@/i18n/locale'
 import { arabicCounted } from '@/lib/arabicCount'
 import { clockTime, dayMonth, fullDate, weekday } from '@/lib/dates'
+import { viewerTimeZone } from '@/lib/viewerTimeZone'
 import { ayahNumbers, inReadingOrder, isolated, makeRange, rangeText, unbrokenSurah, type DivisionLevel } from './quran'
 
 export type Recitation = Schema<'Recitation'>
@@ -143,7 +144,7 @@ export type ProgressLabels = ReturnType<typeof progressLabels>
 /** Labels in the person's language and own time zone. */
 export function useProgressLabels(): ProgressLabels {
   const { language } = useLocale()
-  const { timezone } = useUser()
+  const timezone = viewerTimeZone(useUser().timezone)
   return useMemo(() => progressLabels(language, timezone), [language, timezone])
 }
 

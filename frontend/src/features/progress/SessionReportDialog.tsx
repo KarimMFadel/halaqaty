@@ -2,6 +2,7 @@ import { Download, Share2 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useUser } from '@/auth/store'
 import type { Language, Text } from '@/i18n/locale'
+import { viewerTimeZone } from '@/lib/viewerTimeZone'
 import { Button, Checkbox, ConfirmDialog, Dialog, TextArea } from '@/ui'
 import type { OpenPart } from './assignment'
 import { useProgressLabels } from './labels'
@@ -26,7 +27,7 @@ interface SessionReportDialogProps {
 /** Shows staff the picture about one student, lets them add a word, and shares or saves it. What they add is kept nowhere. */
 export function SessionReportDialog({ student, assignment, circleName, startedAt, onShared, onClose }: SessionReportDialogProps) {
   const { t, pick, language: siteLanguage } = useProgressLabels()
-  const { timezone: timeZone } = useUser()
+  const timeZone = viewerTimeZone(useUser().timezone)
   const [language, setLanguage] = useState<Language>(siteLanguage)
   const [phrases, setPhrases] = useState<readonly Text[]>([])
   const [ownWords, setOwnWords] = useState('')

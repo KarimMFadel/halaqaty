@@ -393,7 +393,7 @@ func main() {
 	}
 	sessionRepo.SetDeviceTokenWake(func(ctx context.Context, userID string) {
 		if err := notificationRepo.WakeQueueIntents(ctx, userID, notificationDispatcher.EligibilityRecheck); err != nil {
-			logger.Error("queue notification wake after device registration failed", "error", err)
+			logger.ErrorContext(ctx, "queue notification wake after device registration failed", "error", logging.SafeError(err))
 		}
 	})
 	notificationCleaner := notifications.NewCleaner(notificationRepo, notificationMetrics)

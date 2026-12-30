@@ -817,7 +817,8 @@ All logs must include request ID, timestamp, level, and context:
 
 The server closes a connection 15 seconds after it reads a request (`WriteTimeout`), the
 same as the default request timeout. A client whose request timed out can therefore see a
-dropped connection although the log says 503.
+dropped connection although the log says 503. The same happens to an upload answered after
+15 seconds, although the log shows its real status.
 
 Request logs hold IDs only. A cause goes through `logging.SafeError`, which keeps the
 operation's words and facts such as `[postgres 23505 constraint=...]` and drops every

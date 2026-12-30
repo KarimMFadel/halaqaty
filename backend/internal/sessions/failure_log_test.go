@@ -18,7 +18,7 @@ import (
 // The answer says only that audio is unavailable, so the log must say why.
 func TestStartSession_MediaFailureLogsTheProviderCause(t *testing.T) {
 	handler, _ := newTestHandler(t)
-	handler.service.gateway.(*fakeGateway).ensureErr = fmt.Errorf("create room: %w", context.DeadlineExceeded)
+	handler.service.gateway.(*fakeGateway).ensureErr = fmt.Errorf("create room 7: %w", context.DeadlineExceeded)
 	var logs bytes.Buffer
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/sessions/"+hTestSessionUUID+"/start", nil)
 	req = req.WithContext(auth.WithPrincipal(req.Context(), auth.AuthPrincipal{UserID: us1Teacher}))

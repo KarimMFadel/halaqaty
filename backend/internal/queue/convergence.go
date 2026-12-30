@@ -11,6 +11,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/KarimMFadel/halaqaty/backend/internal/platform/logging"
 	"github.com/KarimMFadel/halaqaty/backend/internal/platform/metrics"
 )
 
@@ -50,7 +51,7 @@ func (c *Convergence) finalizeWithTimeout(sessionID string) {
 	defer cancel()
 	if err := c.FinalizeSession(ctx, sessionID); err != nil && c.logger != nil {
 		c.logger.Error("queue session-end convergence did not complete within target",
-			"session_id", sessionID, "error", err)
+			"session_id", sessionID, "error", logging.SafeError(err))
 	}
 }
 
@@ -118,7 +119,7 @@ func (c *Convergence) finalizeRounds(ctx context.Context, sessionID string, roun
 			}
 			remaining = append(remaining, round)
 			if c.logger != nil {
-				c.logger.Warn("queue round finalization failed, will retry", "session_id", sessionID, "round_id", round.ID, "error", err)
+				c.logger.Warn("queue round finalization failed, will retry", "session_id", sessionID, "round_id", round.ID, "error", logging.SafeError(err))
 			}
 		}
 	}
@@ -159,7 +160,7 @@ func (c *Convergence) Reconcile(ctx context.Context) error {
 	for _, sessionID := range sessionIDs {
 		if err := c.FinalizeSession(ctx, sessionID); err != nil {
 			if c.logger != nil {
-				c.logger.Error("queue convergence reconcile failed", "session_id", sessionID, "error", err)
+				c.logger.Error("queue convergence reconcile failed", "session_id", sessionID, "error", logging.SafeError(err))
 			}
 		}
 	}

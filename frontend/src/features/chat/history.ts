@@ -86,6 +86,13 @@ export function removeContent(history: History, messageId: string, deletedAt: st
 export const withoutSender = (history: History, senderId: string): History =>
   ({ ...history, messages: history.messages.filter((message) => message.sender_id !== senderId) })
 
+/** Shows as pinned exactly the messages of the pinned list. */
+export function withPins(history: History, pinned: Message[]): History {
+  const pinnedAt = new Map(pinned.map(({ id, pinned_at }) => [id, pinned_at]))
+  if (history.messages.every(({ id, pinned_at }) => Boolean(pinned_at) === pinnedAt.has(id))) return history
+  return { ...history, messages: history.messages.map((message) => ({ ...message, pinned_at: pinnedAt.get(message.id) ?? null })) }
+}
+
 export const markPinned = (history: History, messageId: string, pinnedAt: string | null): History => ({
   ...history,
   messages: history.messages.map((message) => (message.id === messageId ? { ...message, pinned_at: pinnedAt } : message)),

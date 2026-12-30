@@ -4,9 +4,9 @@ import { onSessionClosed } from '@/auth/store'
 
 export const queryClient: QueryClient = new QueryClient({
   mutationCache: new MutationCache({
-    // A refusal may mean that the person's role changed while the page was open.
+    // A refusal may mean that the person's role changed, or that they left, while the page was open.
     onError: (error) => {
-      if (error instanceof ApiError && error.status === 403) void queryClient.invalidateQueries({ queryKey: ['circle'] })
+      if (error instanceof ApiError && (error.status === 403 || error.status === 404)) void queryClient.invalidateQueries({ queryKey: ['circle'] })
     },
   }),
   defaultOptions: {

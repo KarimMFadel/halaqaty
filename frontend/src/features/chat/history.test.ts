@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { withoutSender, addMessage, appendOlder, applyEvent, isMessageOf, reconcile, removeContent, type History, type Message } from './history'
+import { withoutSender, withPins, addMessage, appendOlder, applyEvent, isMessageOf, reconcile, removeContent, type History, type Message } from './history'
 
 const me = 'me'
 const circle = { kind: 'circle', id: 'c1' } as const
@@ -42,6 +42,13 @@ describe('reconcile', () => {
   it('takes a page with nothing before it as the whole conversation', () => {
     const loaded = history(message('c', 3), message('b', 2), message('a', 1))
     expect(ids(reconcile(loaded, history(message('c', 3))))).toEqual(['c'])
+  })
+
+  it('marks as pinned what the pinned list holds', () => {
+    const pinnedAt = '2026-01-01T11:00:00Z'
+    const loaded = history(message('b', 2, { pinned_at: pinnedAt }), message('a', 1))
+    const joined = withPins(loaded, [message('a', 1, { pinned_at: pinnedAt })])
+    expect(joined.messages.map(({ pinned_at }) => pinned_at)).toEqual([null, pinnedAt])
   })
 
   it('drops a blocked person from older pages too', () => {

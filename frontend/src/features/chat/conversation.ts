@@ -2,7 +2,7 @@ import { queryOptions } from '@tanstack/react-query'
 import { api, unwrap, type Schema } from '@/api/client'
 import { ApiError } from '@/api/errors'
 import { realtime, type RealtimeEvent } from '@/realtime/realtime'
-import { addMessage, applyEvent, reconcile, type History, type Message } from './history'
+import { addMessage, applyEvent, reconcile, withPins, type History, type Message } from './history'
 
 /** The group chat of a circle, or the private chat with one person. */
 export type Conversation = { kind: 'circle' | 'direct'; id: string }
@@ -87,7 +87,12 @@ export async function setPinned(circleId: string, messageId: string, pinned: boo
 export const pinnedQuery = (circleId: string) =>
   queryOptions({
     queryKey: pinnedKey(circleId),
-    queryFn: async () => (await unwrap(api.GET('/circles/{circleId}/messages/pinned', { params: { path: { circleId } } }))).data,
+    queryFn: async ({ client }) => {
+      const { data } = await unwrap(api.GET('/circles/{circleId}/messages/pinned', { params: { path: { circleId } } }))
+      // The marks on the messages follow the same list.
+      client.setQueryData<History>(historyKey({ kind: 'circle', id: circleId }), (history) => history && withPins(history, data))
+      return data
+    },
   })
 
 /** Tells the others that this person writes. Best effort: nothing waits for it. */

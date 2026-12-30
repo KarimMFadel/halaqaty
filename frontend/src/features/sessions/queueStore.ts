@@ -136,6 +136,8 @@ export class QueueStore {
     const isStarted = view.queue?.lifecycle === 'prepared' && queue.lifecycle === 'active'
     if (view.queue && queue.round_number < view.queue.round_number && !isStarted) return
     const own = this.isManager ? undefined : queue.entries.find((entry) => entry.opt_out_request)
+    // The answer was given under the policy of its time, which may have changed since.
+    const isSameApproval = own?.opt_out_request?.status === 'approved' && own.id === this.optOutEntryId && (view.optOut === 'approved' || view.optOut === 'autoApproved')
     if (own) this.optOutEntryId = own.id
     const asked = queue.entries.find((entry) => entry.id === this.optOutEntryId)
     const isApproved = view.optOut === 'pending' && asked?.status === 'opted_out'
@@ -143,7 +145,7 @@ export class QueueStore {
       status: 'ready',
       queue,
       gradingEntryId: queue.entries.some((entry) => entry.id === view.gradingEntryId && entry.status === 'reciting') ? view.gradingEntryId : null,
-      optOut: own?.opt_out_request ? optOutAnswer(own.opt_out_request.status, queue.policy) : !asked ? null : isApproved ? 'approved' : view.optOut,
+      optOut: isSameApproval ? view.optOut : own?.opt_out_request ? optOutAnswer(own.opt_out_request.status, queue.policy) : !asked ? null : isApproved ? 'approved' : view.optOut,
       preparedRoundNumber: queue.round_id === view.queue?.round_id ? view.preparedRoundNumber : null,
     })
   }

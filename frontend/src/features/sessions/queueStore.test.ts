@@ -129,4 +129,16 @@ describe('QueueStore', () => {
     store.apply('9', { type: 'state', queue: testQueue({ version: 6, entries: [testEntry(1, { status: 'opted_out' })] }) })
     expect(store.view.optOut).toBe('approved')
   })
+
+  it('keeps saying who accepted, also after the policy changed', () => {
+    store.setManager(false)
+    const queue = (version: number, opt_out: 'manager_approval' | 'auto_approve') => {
+      const base = testQueue({ version, entries: [testEntry(1, { status: 'opted_out', opt_out_request: { id: 'o', status: 'approved' } as never })] })
+      return { ...base, policy: { ...base.policy, opt_out } } as typeof base
+    }
+    store.apply('1', { type: 'state', queue: queue(6, 'manager_approval') })
+    expect(store.view.optOut).toBe('approved')
+    store.apply('2', { type: 'state', queue: queue(7, 'auto_approve') })
+    expect(store.view.optOut).toBe('approved')
+  })
 })

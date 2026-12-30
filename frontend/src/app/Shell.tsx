@@ -1,7 +1,8 @@
 import { CalendarDays, ChartNoAxesColumn, CircleUserRound, House, MessagesSquare, Users } from 'lucide-react'
 import { Suspense } from 'react'
-import { NavLink, Outlet } from 'react-router'
+import { NavLink, Outlet, ScrollRestoration } from 'react-router'
 import { useUser } from '@/auth/store'
+import { TimeZoneSaver } from '@/features/account/TimeZoneSaver'
 import { LiveSessionDock } from '@/features/sessions/LiveSessionDock'
 import { NotificationBell } from '@/features/notifications/NotificationBell'
 import { WarningOpener } from '@/features/moderation/WarningOpener'
@@ -70,6 +71,8 @@ export function Shell() {
         ))}
       </nav>
       <WarningOpener />
+      <TimeZoneSaver />
+      <ScrollRestoration />
     </div>
   )
 }

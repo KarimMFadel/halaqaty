@@ -25,8 +25,9 @@ export function PageHeader({ title, subtitle, back, actions }: { title: ReactNod
   )
 }
 
+/** A bordered surface. A `p-*` class replaces its own padding. */
 export function Card({ className, ...rest }: HTMLAttributes<HTMLDivElement>) {
-  return <div className={cx('rounded-xl border border-line bg-surface p-4', className)} {...rest} />
+  return <div className={cx('rounded-xl border border-line bg-surface', !/(^| )p-/.test(className ?? '') && 'p-4', className)} {...rest} />
 }
 
 export function SectionTitle({ children, action }: { children: ReactNode; action?: ReactNode }) {

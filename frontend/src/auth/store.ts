@@ -101,7 +101,8 @@ function open(session: Session) {
 /** Forgets the session in this browser. */
 export async function closeLocally(error: string | null = null) {
   localStorage.removeItem(sessionKey)
-  endListeners.forEach((listener) => listener())
+  // Without a session there is nothing to forget, and clearing would stop what a visitor's page is loading.
+  if (state.sessionId) endListeners.forEach((listener) => listener())
   set({ ...anonymous, error })
   await firebaseSignOut(firebaseAuth).catch(() => {})
 }

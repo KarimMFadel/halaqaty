@@ -65,6 +65,7 @@ The `adr/` subdirectory records the key architectural decisions made for Halaqat
 | [ADR-043](adr/ADR-043-terms-of-use-acceptance.md) | Terms of Use Acceptance | Accepted | 2026-12-23 |
 | [ADR-044](adr/ADR-044-next-assignment-storage.md) | Next Assignment Storage | Accepted | 2026-12-24 |
 | [ADR-045](adr/ADR-045-account-moderation.md) | Report Review, Warnings and Accounts Closed by Staff | Accepted | 2026-12-24 |
+| [ADR-046](adr/ADR-046-web-app-stack.md) | Web App in React, Served on the API's Origin | Accepted | 2026-12-30 |
 
 ---
 

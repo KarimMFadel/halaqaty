@@ -22,11 +22,12 @@ export function Dialog({ title, onClose, busy, children, actions }: { title: str
       onCancel={(event) => {
         // A file picker inside the dialog sends its own cancel event.
         if (event.target !== ref.current) return
+        // On a repeated Escape the browser closes the dialog whatever this says, and `onClose` answers.
+        if (!event.cancelable) return
         event.preventDefault()
         if (!busy) onClose()
       }}
       onClose={() => {
-        // Browsers close a dialog on a repeated Escape even when cancel is prevented.
         // It opens again first, because the answer may be to stay, or to ask in a second dialog.
         if (ref.current?.open !== false) return
         ref.current.showModal()

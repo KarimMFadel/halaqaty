@@ -3,7 +3,6 @@ package moderation
 import (
 	"context"
 	"errors"
-	"log/slog"
 	"net/http"
 	"strconv"
 
@@ -220,9 +219,10 @@ func writeError(w http.ResponseWriter, r *http.Request, err error) {
 	case errors.Is(err, auth.ErrAlreadyClosedByStaff):
 		conflict(httpconst.ErrorCodeAccountClosedByStaff, httpconst.ErrorMessageAccountClosedByStaff)
 	case errors.Is(err, auth.ErrOwnedCirclesChanged):
+		phttp.RecordError(w, err)
 		phttp.WriteError(w, httpconst.ErrorCodeServiceUnavailable, httpconst.ErrorMessageServiceUnavailable, http.StatusServiceUnavailable)
 	default:
-		slog.ErrorContext(r.Context(), "moderation request failed", "route", r.Pattern, "error", err)
+		phttp.RecordError(w, err)
 		phttp.WriteError(w, httpconst.ErrorCodeInternalServerError, httpconst.ErrorMessageInternalServerError, http.StatusInternalServerError)
 	}
 }

@@ -54,6 +54,9 @@ func (h *ModerationHandler) DeleteCircleMessage(w http.ResponseWriter, r *http.R
 		if errors.Is(err, ErrMessageNotVisible) {
 			status, code = http.StatusNotFound, httpconst.ErrorCodeNotFound
 		}
+		if status == http.StatusInternalServerError {
+			phttp.RecordError(w, err)
+		}
 		phttp.WriteError(w, code, httpconst.ErrorMessageForbidden, status)
 		return
 	}

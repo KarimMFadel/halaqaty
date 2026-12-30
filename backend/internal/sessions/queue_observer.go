@@ -2,9 +2,12 @@ package sessions
 
 import (
 	"context"
-	"fmt"
+	"errors"
 	"log/slog"
+	"runtime/debug"
 	"time"
+
+	"github.com/KarimMFadel/halaqaty/backend/internal/platform/logging"
 )
 
 // defaultQueueObserverTimeout bounds one queue-observer callback dispatch.
@@ -93,6 +96,8 @@ func (b *BoundedQueueObserver) OnSessionEnded(ctx context.Context, sessionID str
 	return nil
 }
 
+var errQueueCallbackPanicked = errors.New("queue callback panicked")
+
 // dispatch runs one callback, up to attempts times, under the per-call bound.
 // The caller returns at the latest when the bound expires; neither errors nor
 // panics cross back, and a failure is logged with the session.
@@ -108,7 +113,9 @@ func (b *BoundedQueueObserver) dispatch(ctx context.Context, fact, sessionID str
 	go func() {
 		defer func() {
 			if recovered := recover(); recovered != nil {
-				done <- fmt.Errorf("queue callback panicked: %v", recovered)
+				slog.ErrorContext(ctx, "queue callback panicked", "fact", fact, "session_id", sessionID,
+					"recover", logging.SafePanic(recovered), "stack", string(debug.Stack()))
+				done <- errQueueCallbackPanicked
 			}
 		}()
 		done <- retryQueueCall(callCtx, attempts, call)
@@ -122,7 +129,7 @@ func (b *BoundedQueueObserver) dispatch(ctx context.Context, fact, sessionID str
 		err = callCtx.Err()
 	}
 	if err != nil {
-		slog.ErrorContext(ctx, "queue not updated", "fact", fact, "session_id", sessionID, "error", err)
+		slog.ErrorContext(ctx, "queue not updated", "fact", fact, "session_id", sessionID, "error", logging.SafeError(err))
 	}
 }
 

@@ -236,13 +236,13 @@ func (s *Service) StartSession(ctx context.Context, actorID, sessionID string) (
 	}
 	started, conn, err := s.store.StartSessionWithConnection(ctx, sessionID, actorID, roomRef, MediaGrants{CanPublishAudio: true}, func(ensureCtx context.Context, candidate MediaRoomRef, mode MediaMode) error {
 		if err := s.gateway.EnsureRoom(ensureCtx, candidate, mode); err != nil {
-			return fmt.Errorf("ensure media room: %w: %v", ErrMediaUnavailable, err)
+			return fmt.Errorf("ensure media room: %w: %w", ErrMediaUnavailable, err)
 		}
 		return nil
 	}, func(issueCtx context.Context, persistedRoomRef MediaRoomRef, grants MediaGrants) (MediaConnection, error) {
 		connection, err := s.gateway.IssueConnection(issueCtx, persistedRoomRef, actorID, grants)
 		if err != nil {
-			return MediaConnection{}, fmt.Errorf("issue connection: %w: %v", ErrMediaUnavailable, err)
+			return MediaConnection{}, fmt.Errorf("issue connection: %w: %w", ErrMediaUnavailable, err)
 		}
 		return connection, nil
 	})
@@ -294,13 +294,13 @@ func (s *Service) StartSessionWithConnectionInTx(ctx context.Context, tx pgx.Tx,
 	}
 	return store.StartSessionWithConnectionInTx(ctx, tx, sessionID, actorID, roomRef, MediaGrants{CanPublishAudio: true}, func(ensureCtx context.Context, candidate MediaRoomRef, candidateMode MediaMode) error {
 		if err := s.gateway.EnsureRoom(ensureCtx, candidate, candidateMode); err != nil {
-			return fmt.Errorf("ensure media room: %w: %v", ErrMediaUnavailable, err)
+			return fmt.Errorf("ensure media room: %w: %w", ErrMediaUnavailable, err)
 		}
 		return nil
 	}, func(issueCtx context.Context, persistedRoomRef MediaRoomRef, grants MediaGrants) (MediaConnection, error) {
 		connection, err := s.gateway.IssueConnection(issueCtx, persistedRoomRef, actorID, grants)
 		if err != nil {
-			return MediaConnection{}, fmt.Errorf("issue connection: %w: %v", ErrMediaUnavailable, err)
+			return MediaConnection{}, fmt.Errorf("issue connection: %w: %w", ErrMediaUnavailable, err)
 		}
 		return connection, nil
 	})
@@ -323,7 +323,7 @@ func (s *Service) JoinSession(ctx context.Context, actorID, sessionID string) (S
 		joined, conn, err := admission.JoinSessionWithConnection(ctx, sessionID, actorID, MediaGrants{CanPublishAudio: true}, func(issueCtx context.Context, roomRef MediaRoomRef, grants MediaGrants) (MediaConnection, error) {
 			conn, err := s.gateway.IssueConnection(issueCtx, roomRef, actorID, grants)
 			if err != nil {
-				return MediaConnection{}, fmt.Errorf("%w: %v", ErrMediaUnavailable, err)
+				return MediaConnection{}, fmt.Errorf("%w: %w", ErrMediaUnavailable, err)
 			}
 			return conn, nil
 		})
@@ -355,7 +355,7 @@ func (s *Service) JoinSession(ctx context.Context, actorID, sessionID string) (S
 		}); ok {
 			_, _ = leaver.LeaveSession(ctx, sessionID, actorID)
 		}
-		return Session{}, MediaConnection{}, fmt.Errorf("join session: issue connection: %w: %v", ErrMediaUnavailable, err)
+		return Session{}, MediaConnection{}, fmt.Errorf("join session: issue connection: %w: %w", ErrMediaUnavailable, err)
 	}
 	s.joinCommitted(ctx, sessionID, actorID)
 	return joined, conn, nil

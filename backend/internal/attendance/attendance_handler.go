@@ -3,7 +3,6 @@ package attendance
 import (
 	"context"
 	"errors"
-	"log/slog"
 	"net/http"
 	"strings"
 
@@ -120,7 +119,7 @@ func writeAttendanceError(w http.ResponseWriter, r *http.Request, err error) {
 			Code: httpconst.ErrorCodeValidationFailed, Message: httpconst.ErrorMessageValidationFailed,
 		}})
 	default:
-		slog.ErrorContext(r.Context(), "attendance request failed", "route", r.Pattern, "error", err)
+		phttp.RecordError(w, err)
 		phttp.WriteError(w, httpconst.ErrorCodeInternalServerError, httpconst.ErrorMessageInternalServerError, http.StatusInternalServerError)
 	}
 }

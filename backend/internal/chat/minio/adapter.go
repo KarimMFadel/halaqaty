@@ -56,6 +56,27 @@ func NewAdapter(cfg config.ChatMediaConfig) (*Adapter, error) {
 	return &Adapter{client: client, bucket: cfg.Bucket}, nil
 }
 
+// codedError names the storage error code for the log. The message is left out
+// there because it can name the object.
+type codedError struct {
+	error
+	code string
+}
+
+// LogFact implements logging.FactError.
+func (e codedError) LogFact() string { return "storage " + e.code }
+
+// Unwrap returns the storage error.
+func (e codedError) Unwrap() error { return e.error }
+
+func withCode(err error) error {
+	var response minio.ErrorResponse
+	if errors.As(err, &response) && response.Code != "" {
+		return codedError{err, response.Code}
+	}
+	return err
+}
+
 // Put stores one object carrying only server-derived metadata; filenames and
 // user metadata never reach the object store. Operation context and error
 // wrapping are owned by the chat policy wrapper.
@@ -63,7 +84,7 @@ func (a *Adapter) Put(ctx context.Context, in chat.ObjectPutInput) error {
 	_, err := a.client.PutObject(ctx, a.bucket, in.ObjectKey, in.Body, in.SizeBytes, minio.PutObjectOptions{
 		ContentType: in.MIMEType,
 	})
-	return err
+	return withCode(err)
 }
 
 // PresignGet returns a versionless presigned GET URL for objectKey. No
@@ -105,7 +126,7 @@ func (a *Adapter) ApplyDeleteMarker(ctx context.Context, objectKey string) error
 			return nil
 		}
 	}
-	return a.client.RemoveObject(ctx, a.bucket, objectKey, minio.RemoveObjectOptions{})
+	return withCode(a.client.RemoveObject(ctx, a.bucket, objectKey, minio.RemoveObjectOptions{}))
 }
 
 // RemoveDeleteMarker removes exactly the supplied internal version ID. It
@@ -146,7 +167,7 @@ func (a *Adapter) DeleteAllVersions(ctx context.Context, objectKey string) error
 	}
 	for _, version := range versions {
 		if err := a.client.RemoveObject(ctx, a.bucket, objectKey, minio.RemoveObjectOptions{VersionID: version.VersionID}); err != nil {
-			return fmt.Errorf("remove chat upload version: %w", err)
+			return fmt.Errorf("remove chat upload version: %w", withCode(err))
 		}
 	}
 	left, err := a.objectVersions(ctx, objectKey)
@@ -168,7 +189,7 @@ func (a *Adapter) objectVersions(ctx context.Context, objectKey string) ([]minio
 	var versions []minio.ObjectInfo
 	for object := range a.client.ListObjects(ctx, a.bucket, minio.ListObjectsOptions{Prefix: objectKey, Recursive: true, WithVersions: true}) {
 		if object.Err != nil {
-			return nil, fmt.Errorf("list chat upload versions: %w", object.Err)
+			return nil, fmt.Errorf("list chat upload versions: %w", withCode(object.Err))
 		}
 		if object.Key == objectKey {
 			versions = append(versions, object)

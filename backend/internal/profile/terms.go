@@ -82,6 +82,7 @@ func (h *Handler) AcceptTerms(w http.ResponseWriter, r *http.Request) {
 	case errors.Is(err, auth.ErrUserNotFound):
 		phttp.WriteError(w, httpconst.ErrorCodeUnauthorized, httpconst.ErrorMessageUnauthorized, http.StatusUnauthorized)
 	default:
+		phttp.RecordError(w, err)
 		phttp.WriteError(w, httpconst.ErrorCodeInternalServerError, httpconst.ErrorMessageInternalServerError, http.StatusInternalServerError)
 	}
 }

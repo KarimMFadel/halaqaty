@@ -24,6 +24,7 @@ import (
 	"github.com/KarimMFadel/halaqaty/backend/internal/moderation"
 	"github.com/KarimMFadel/halaqaty/backend/internal/notifications"
 	"github.com/KarimMFadel/halaqaty/backend/internal/platform/config"
+	phttp "github.com/KarimMFadel/halaqaty/backend/internal/platform/http"
 	"github.com/KarimMFadel/halaqaty/backend/internal/platform/logging"
 	"github.com/KarimMFadel/halaqaty/backend/internal/platform/metrics"
 	"github.com/KarimMFadel/halaqaty/backend/internal/profile"
@@ -61,7 +62,7 @@ func (a slogOutboxParkedAlerter) AlertOutboxParked(_ context.Context, event queu
 }
 
 func main() {
-	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
+	logger := slog.New(phttp.NewContextHandler(slog.NewJSONHandler(os.Stdout, nil)))
 	// Route package-level structured logs (dispatcher, retention cleaner)
 	// through the same JSON logger.
 	slog.SetDefault(logger)

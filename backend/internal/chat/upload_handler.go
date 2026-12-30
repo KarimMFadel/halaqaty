@@ -92,6 +92,7 @@ func (h *UploadHandler) stage(w http.ResponseWriter, r *http.Request, mediaType 
 	}
 	uploaderID, err := uuid.Parse(principal.UserID)
 	if err != nil {
+		phttp.RecordError(w, err)
 		phttp.WriteError(w, httpconst.ErrorCodeInternalServerError, httpconst.ErrorMessageInternalServerError, http.StatusInternalServerError)
 		return
 	}
@@ -246,6 +247,7 @@ func writeUploadError(w http.ResponseWriter, err error) {
 	case errors.Is(err, ErrUploadRateExceeded):
 		phttp.WriteError(w, httpconst.ErrorCodeRateLimitExceeded, httpconst.ErrorMessageRateLimitExceeded, http.StatusTooManyRequests)
 	default:
+		phttp.RecordError(w, err)
 		phttp.WriteError(w, httpconst.ErrorCodeInternalServerError, httpconst.ErrorMessageInternalServerError, http.StatusInternalServerError)
 	}
 }

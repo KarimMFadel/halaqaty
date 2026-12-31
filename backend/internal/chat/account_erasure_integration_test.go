@@ -230,7 +230,11 @@ func TestMediaReconciler_SkipsPurgedFiles(t *testing.T) {
 	if err := NewUploadPurger(f.repo, media).PurgeUpload(context.Background(), upload.String()); err != nil {
 		t.Fatal(err)
 	}
-	if err := NewMediaReconciler(f.repo, media).Sweep(context.Background(), 10); err != nil || len(store.applied) != 0 {
-		t.Fatalf("sweep = %v, markers written: %v; want none", err, store.applied)
+	worker := NewMediaReconciler(f.repo, media)
+	if err := worker.SweepRecent(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if finished, err := worker.SweepAll(context.Background(), 10); !finished || err != nil || len(store.applied) != 0 {
+		t.Fatalf("sweep = %v, %v, markers written: %v; want none", finished, err, store.applied)
 	}
 }

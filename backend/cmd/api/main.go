@@ -591,23 +591,9 @@ func main() {
 		}()
 	}
 	if chatMediaReconciler != nil {
-		if err := chatMediaReconciler.Sweep(reconcilerCtx, chat.DefaultMediaReconciliationLimit); err != nil {
-			logger.Error("chat media startup reconciliation failed", "error", err)
-		}
-		go func() {
-			ticker := time.NewTicker(chat.DefaultMediaReconciliationInterval)
-			defer ticker.Stop()
-			for {
-				select {
-				case <-reconcilerCtx.Done():
-					return
-				case <-ticker.C:
-					if err := chatMediaReconciler.Sweep(reconcilerCtx, chat.DefaultMediaReconciliationLimit); err != nil {
-						logger.Error("chat media reconciliation failed", "error", err)
-					}
-				}
-			}
-		}()
+		go chatMediaReconciler.Run(reconcilerCtx, func(err error) {
+			logger.Error("chat media reconciliation failed", "error", err)
+		})
 	}
 
 	go func() {

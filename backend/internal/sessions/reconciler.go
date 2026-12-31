@@ -10,11 +10,13 @@ import (
 	"log/slog"
 	"sync"
 	"time"
+
+	"github.com/KarimMFadel/halaqaty/backend/internal/platform/backlog"
 )
 
 const (
-	// RecoveryCandidateLimit is the maximum number of candidates processed for
-	// each lifecycle state in one sweep.
+	// RecoveryCandidateLimit is the page size of a sweep. For ended sessions it
+	// is also the most one sweep tries while the provider or attendance fails.
 	RecoveryCandidateLimit = 25
 	// RecoveryProviderTimeout bounds one provider operation in the worker.
 	RecoveryProviderTimeout = 3 * time.Second
@@ -33,7 +35,17 @@ const (
 // operation for the same session.
 type RecoveryStore interface {
 	ListRecoveryCandidates(context.Context, SessionStatus, int) ([]Session, error)
+	ListEndedSessions(ctx context.Context, since *time.Time) ([]EndedSession, error)
+	GetSession(context.Context, string) (Session, error)
 	TrySessionLock(context.Context, string, func(context.Context) error) (bool, error)
+}
+
+// EndedSession is an ended session the recovery sweep must look at.
+type EndedSession struct {
+	ID string
+	// EndedLately reports whether it ended in the period asked for.
+	EndedLately       bool
+	AttendancePending bool
 }
 
 // recoveryCandidatePager is an optional RecoveryStore extension. Keyset
@@ -41,10 +53,6 @@ type RecoveryStore interface {
 // completion condition instead of re-reading the same first page.
 type recoveryCandidatePager interface {
 	ListRecoveryCandidatesAfterID(ctx context.Context, status SessionStatus, afterID string, limit int) ([]Session, error)
-}
-
-type recoverySessionReader interface {
-	GetSession(context.Context, string) (Session, error)
 }
 
 type attendanceRecovery interface {
@@ -68,9 +76,12 @@ type Reconciler struct {
 	attendance attendanceRecovery
 	settler    activeSessionSettler
 	phases     map[SessionStatus]*recoveryPhase
-	// closedRooms holds the IDs of ended sessions whose room needs no further
-	// closing. It is only a shortcut: after a restart each is closed once more.
-	closedRooms sync.Map
+	// endedSince limits the next listing of ended sessions; without it, as after
+	// each start, all of them are listed.
+	endedSince *time.Time
+	// openRooms and openAttendance hold the ended sessions still to finish.
+	openRooms      backlog.Set
+	openAttendance backlog.Set
 }
 
 // recoveryPhase is the progress of one lifecycle state's sweep. Each state has
@@ -142,6 +153,9 @@ func (r *Reconciler) sweepStatus(ctx context.Context, status SessionStatus) erro
 	phase := r.phases[status]
 	phase.mu.Lock()
 	defer phase.mu.Unlock()
+	if status == SessionStatusEnded {
+		return r.sweepEnded(ctx)
+	}
 	pager, paginated := r.store.(recoveryCandidatePager)
 	var errs []error
 	afterID := phase.cursor
@@ -178,12 +192,74 @@ func (r *Reconciler) sweepStatus(ctx context.Context, status SessionStatus) erro
 	return errors.Join(errs...)
 }
 
+// sweepEnded looks at every ended session once after a start, and then only at
+// those that ended since the last listing, whose attendance is not final, or
+// that it has not finished yet.
+func (r *Reconciler) sweepEnded(ctx context.Context) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	// The next listing overlaps this one, for endings still being committed and
+	// for clock differences with the database. After a failed listing the same
+	// period is listed again.
+	since := r.clock().Add(-roomReopenWindow)
+	ended, listErr := r.store.ListEndedSessions(ctx, r.endedSince)
+	if listErr == nil {
+		r.endedSince = &since
+	} else {
+		listErr = fmt.Errorf("list ended sessions: %w", listErr)
+	}
+	for _, sess := range ended {
+		if sess.EndedLately {
+			r.openRooms.Add(sess.ID)
+		}
+		if sess.AttendancePending && r.attendance != nil {
+			r.openAttendance.Add(sess.ID)
+		}
+	}
+	// Two lists, so failing attendance never leaves a room open.
+	return errors.Join(listErr,
+		r.openRooms.Work(ctx, RecoveryCandidateLimit, r.settleEndedRoom),
+		r.openAttendance.Work(ctx, RecoveryCandidateLimit, r.finalizeAttendance))
+}
+
+// settleEndedRoom closes the room of one ended session. A busy session is left
+// for the next sweep.
+func (r *Reconciler) settleEndedRoom(ctx context.Context, sessionID string) (bool, error) {
+	settled := false
+	_, err := r.store.TrySessionLock(ctx, sessionID, func(lockCtx context.Context) error {
+		ended, err := r.store.GetSession(lockCtx, sessionID)
+		if err != nil {
+			return fmt.Errorf("read ended session: %w", err)
+		}
+		attemptCtx, cancel := context.WithTimeout(lockCtx, RecoveryProviderTimeout)
+		defer cancel()
+		settled, err = r.closeEndedRoom(attemptCtx, ended)
+		return err
+	})
+	if err != nil {
+		return false, fmt.Errorf("close room of ended session %s: %w", sessionID, err)
+	}
+	return settled, nil
+}
+
+func (r *Reconciler) finalizeAttendance(ctx context.Context, sessionID string) (bool, error) {
+	locked, err := r.store.TrySessionLock(ctx, sessionID, func(lockCtx context.Context) error {
+		attemptCtx, cancel := context.WithTimeout(lockCtx, RecoveryProviderTimeout)
+		defer cancel()
+		return r.attendance.Finalize(attemptCtx, sessionID)
+	})
+	if err != nil {
+		return false, fmt.Errorf("finalize attendance of session %s: %w", sessionID, err)
+	}
+	return locked, nil
+}
+
 // Run performs the startup sweep and then repeats it every 30 seconds until
 // ctx is cancelled. The caller owns the goroutine and shutdown lifecycle. A
 // failing sweep is logged and retried rather than disabling the worker, so
 // persistent cleanup failures stay visible without stopping recovery. Active
-// sessions have their own loop: automatic endings must not wait for the cleanup
-// of every past session.
+// sessions have their own loop: automatic endings must not wait for cleanup.
 func (r *Reconciler) Run(ctx context.Context) error {
 	var cleanup sync.WaitGroup
 	cleanup.Add(1)
@@ -225,13 +301,9 @@ func (r *Reconciler) reconcileCandidate(ctx context.Context, sess Session) error
 		// Candidate pages are snapshots. Re-read after acquiring the advisory
 		// lock so a foreground lifecycle operation that committed after the
 		// page was built cannot be acted on using stale state.
-		current := sess
-		if reader, ok := r.store.(recoverySessionReader); ok {
-			var err error
-			current, err = reader.GetSession(lockCtx, sess.ID)
-			if err != nil {
-				return fmt.Errorf("reread recovery candidate: %w", err)
-			}
+		current, err := r.store.GetSession(lockCtx, sess.ID)
+		if err != nil {
+			return fmt.Errorf("reread recovery candidate: %w", err)
 		}
 		attemptCtx, cancel := context.WithTimeout(lockCtx, RecoveryProviderTimeout)
 		defer cancel()
@@ -250,12 +322,8 @@ func (r *Reconciler) reconcileCandidate(ctx context.Context, sess Session) error
 			}
 			return r.gateway.EnsureRoom(attemptCtx, current.MediaRoomRef, current.MediaMode)
 		case SessionStatusEnded:
-			if r.attendance != nil {
-				if err := r.attendance.Finalize(attemptCtx, current.ID); err != nil {
-					return fmt.Errorf("finalize recovered attendance: %w", err)
-				}
-			}
-			return r.closeEndedRoom(attemptCtx, current)
+			_, err := r.closeEndedRoom(attemptCtx, current)
+			return err
 		default:
 			return nil
 		}
@@ -263,21 +331,15 @@ func (r *Reconciler) reconcileCandidate(ctx context.Context, sess Session) error
 	return errors.Join(settleErr, err)
 }
 
-// closeEndedRoom closes the room of an ended session until nobody can reopen
-// it, then once more, and leaves it alone afterwards.
-func (r *Reconciler) closeEndedRoom(ctx context.Context, ended Session) error {
+// closeEndedRoom closes the room of an ended session. It reports the session
+// settled when nobody could reopen the room any more before this closing.
+func (r *Reconciler) closeEndedRoom(ctx context.Context, ended Session) (settled bool, err error) {
 	if ended.MediaRoomRef == "" {
-		return nil
+		return true, nil
 	}
-	if _, closed := r.closedRooms.Load(ended.ID); closed {
-		return nil
-	}
-	isFinal := ended.ActualEnd != nil && r.clock().Sub(*ended.ActualEnd) > roomReopenWindow
+	reopenable := ended.ActualEnd != nil && r.clock().Sub(*ended.ActualEnd) <= roomReopenWindow
 	if err := r.gateway.CloseRoom(ctx, ended.MediaRoomRef); err != nil {
-		return err
+		return false, err
 	}
-	if isFinal {
-		r.closedRooms.Store(ended.ID, struct{}{})
-	}
-	return nil
+	return !reopenable, nil
 }

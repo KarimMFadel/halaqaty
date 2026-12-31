@@ -1514,7 +1514,7 @@ ended session.
 - Circle history and search require current or retained membership and `messages.sent_at >= circle_members.joined_at`. A rejoin starts a new visibility period. A DM is the unordered user pair and exposes its complete retained history only while a currently active shared circle has a teacher-student or supervisor-student role pairing.
 - Text search uses an Arabic-normalized generated `tsvector`, PostgreSQL `simple` configuration, and a partial GIN index over non-deleted group text.
 - Pin, unpin, and pinned-message deletion lock the owning `circles` row before counting/updating active pins, serializing the five-pin invariant.
-- Attachment deletion creates a MinIO delete marker before database soft deletion. Reconciliation removes only the latest internal marker when the message remains active, restoring versionless access, and creates a marker when a deleted message lacks one. Version IDs never leave the backend.
+- Attachment deletion creates a MinIO delete marker before database soft deletion. Reconciliation removes only the latest internal marker when the message remains active, restoring versionless access, and creates a marker when a deleted message lacks one. It checks recent messages every 30 seconds and all of them at each start and once a day (ADR-021). Version IDs never leave the backend.
 
 #### `memorization_progress`
 | Column | Type | Constraints | Description |

@@ -55,6 +55,34 @@ func (r *Repository) FindMediaReconciliationMessageIDs(ctx context.Context, afte
 	return ids, nil
 }
 
+// ListRecentMediaMessageIDs returns the messages with a file that were sent or
+// deleted since the given time.
+func (r *Repository) ListRecentMediaMessageIDs(ctx context.Context, since time.Time) ([]string, error) {
+	rows, err := r.pool.Query(ctx, listRecentMediaMessageIDsQuery, since)
+	if err != nil {
+		return nil, fmt.Errorf("list recent chat media messages: %w", err)
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, fmt.Errorf("read recent chat media messages: %w", err)
+	}
+	return ids, nil
+}
+
+// FindMediaReconciliationTarget loads the file of one message. A message
+// without a stored file, also after a purge, returns ErrMessageNotVisible.
+func (r *Repository) FindMediaReconciliationTarget(ctx context.Context, messageID uuid.UUID) (MediaReconciliationTarget, error) {
+	var target MediaReconciliationTarget
+	err := r.pool.QueryRow(ctx, findMediaReconciliationTargetQuery, messageID).Scan(&target.ObjectKey, &target.Deleted)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return MediaReconciliationTarget{}, ErrMessageNotVisible
+	}
+	if err != nil {
+		return MediaReconciliationTarget{}, fmt.Errorf("load chat media reconciliation target: %w", err)
+	}
+	return target, nil
+}
+
 // NewRepository constructs a chat repository from a PostgreSQL pool.
 func NewRepository(pool *pgxpool.Pool) *Repository { return &Repository{pool: pool} }
 

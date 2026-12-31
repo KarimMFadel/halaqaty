@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"slices"
 	"testing"
 	"time"
 
@@ -16,9 +17,10 @@ import (
 // perKeyFailStore fails ApplyDeleteMarker and DeleteAllVersions only for configured object keys so a
 // test can model rows whose reconciliation never completes.
 type perKeyFailStore struct {
-	failing map[string]error
-	applied []string
-	purged  []string
+	failing  map[string]error
+	applied  []string
+	purged   []string
+	restored []string
 }
 
 func (s *perKeyFailStore) Put(context.Context, ObjectPutInput) error { return nil }
@@ -33,8 +35,11 @@ func (s *perKeyFailStore) DeleteAllVersions(_ context.Context, key string) error
 	s.purged = append(s.purged, key)
 	return s.failing[key]
 }
-func (s *perKeyFailStore) RemoveLatestDeleteMarker(context.Context, string) error { return nil }
-func (s *perKeyFailStore) EnsureChatBucketVersioned(context.Context) error        { return nil }
+func (s *perKeyFailStore) RemoveLatestDeleteMarker(_ context.Context, key string) error {
+	s.restored = append(s.restored, key)
+	return nil
+}
+func (s *perKeyFailStore) EnsureChatBucketVersioned(context.Context) error { return nil }
 
 func seedReconcilableMedia(t *testing.T, repo *Repository, circle, sender, messageID, uploadID uuid.UUID) string {
 	t.Helper()
@@ -98,45 +103,47 @@ func TestMediaReconciler_SweepPaginatesPastStuckFirstPage(t *testing.T) {
 	fake := &perKeyFailStore{failing: map[string]error{keys[0]: stuck, keys[1]: stuck}}
 	reconciler := NewMediaReconciler(repo, NewMediaStore(fake, 5*time.Second))
 
-	err := reconciler.Sweep(ctx, 2)
-	if !errors.Is(err, stuck) {
-		t.Fatalf("sweep error: got %v want it to wrap the stuck-store failure", err)
+	if finished, err := reconciler.SweepAll(ctx, 2); finished || !errors.Is(err, stuck) {
+		t.Fatalf("first sweep = %v, %v; want it to stop after the failing page", finished, err)
+	}
+	if finished, err := reconciler.SweepAll(ctx, 2); !finished || err != nil {
+		t.Fatalf("second sweep = %v, %v; want it to go on to the end", finished, err)
 	}
 	if len(fake.applied) != len(keys) {
 		t.Fatalf("sweep processed %d keys, want all %d (later pages must not be starved)", len(fake.applied), len(keys))
 	}
 }
 
-func TestMediaReconciler_SweepContinuesBeyondCapAndWraps(t *testing.T) {
+// The recent list must select by both times and leave purged files out.
+func TestMediaReconciler_SweepRecentSelectsSentAndDeletedLately(t *testing.T) {
 	repo := newChatRepo(t)
-	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
-	defer cancel()
-	sender := seedUser(t, repo, "sweep-cap")
-	circle := seedCircle(t, repo, "Sweep Cap", sender)
+	ctx := context.Background()
+	sender := seedUser(t, repo, "recent-sender")
+	circle := seedCircle(t, repo, "Recent Circle", sender)
 	seedMember(t, repo, circle, sender, "teacher", time.Now().UTC().Add(-time.Hour))
-	for i := 1; i <= maxMediaReconciliationSweepPages+1; i++ {
-		messageID := uuid.MustParse(fmt.Sprintf("00000000-0000-0000-0000-%012d", i))
-		uploadID := uuid.MustParse(fmt.Sprintf("10000000-0000-0000-0000-%012d", i))
-		seedReconcilableMedia(t, repo, circle, sender, messageID, uploadID)
+	seed := func(change string) string {
+		t.Helper()
+		message, upload := uuid.New(), uuid.New()
+		key := seedReconcilableMedia(t, repo, circle, sender, message, upload)
+		if _, err := repo.pool.Exec(ctx, `UPDATE messages SET `+change+` WHERE id = $1`, message); err != nil {
+			t.Fatal(err)
+		}
+		return key
 	}
-	if _, err := repo.pool.Exec(ctx, `UPDATE messages SET deleted_at = NOW() WHERE circle_id = $1`, circle); err != nil {
+	seed(`sent_at = NOW() - INTERVAL '2 days'`)
+	seed(`sent_at = NOW() - INTERVAL '3 days', deleted_at = NOW() - INTERVAL '2 days'`)
+	deletedLately := seed(`sent_at = NOW() - INTERVAL '2 days', deleted_at = NOW()`)
+	purged := seed(`deleted_at = NOW()`)
+	if _, err := repo.pool.Exec(ctx, `UPDATE chat_uploads SET state = 'revoked', purged_at = NOW() WHERE object_key = $1`, purged); err != nil {
 		t.Fatal(err)
 	}
+	sentLately := seed(`sent_at = NOW()`)
+
 	fake := &perKeyFailStore{}
-	r := NewMediaReconciler(repo, NewMediaStore(fake, 5*time.Second))
-	if err := r.Sweep(ctx, 1); err == nil {
-		t.Fatal("expected bounded sweep")
-	}
-	if err := r.Sweep(ctx, 1); err != nil {
+	if err := NewMediaReconciler(repo, NewMediaStore(fake, 5*time.Second)).SweepRecent(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if len(fake.applied) != maxMediaReconciliationSweepPages+1 {
-		t.Fatalf("processed %d objects after two sweeps", len(fake.applied))
-	}
-	if err := r.Sweep(ctx, 1); err == nil {
-		t.Fatal("expected bounded sweep after wrap")
-	}
-	if fake.applied[maxMediaReconciliationSweepPages+1] != fake.applied[0] {
-		t.Fatal("sweep did not wrap")
+	if !slices.Equal(fake.applied, []string{deletedLately}) || !slices.Equal(fake.restored, []string{sentLately}) {
+		t.Fatalf("hidden %v, restored %v; want %s and %s", fake.applied, fake.restored, deletedLately, sentLately)
 	}
 }

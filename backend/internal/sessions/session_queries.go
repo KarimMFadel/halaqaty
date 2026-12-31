@@ -253,3 +253,10 @@ LEFT JOIN circle_members cm ON cm.circle_id = s.circle_id AND cm.user_id = p.use
 WHERE p.session_id = $1::uuid
 ORDER BY p.first_joined_at, p.user_id
 `
+
+const listActiveSessionsQuery = `
+SELECT id::text, circle_id::text, actual_start
+FROM sessions
+WHERE circle_id = ANY($1::uuid[]) AND status = 'active' AND actual_start IS NOT NULL
+ORDER BY actual_start, id
+`

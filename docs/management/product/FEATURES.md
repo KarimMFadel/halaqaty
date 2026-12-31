@@ -67,6 +67,7 @@ Acceptance criteria below describe scope, not progress. Feature status is the st
 | [F-021](#f-021-next-assignment) | Next Assignment | P1 | 🟠 In Progress | 3 | Full Stack |
 | [F-022](#f-022-report-review-and-account-moderation) | Report Review and Account Moderation | P0 | 🟠 In Progress | 3 | Full Stack |
 | [F-023](#f-023-web-app) | Web App | P1 | 🟠 In Progress | 3 | Web |
+| [F-024](#f-024-home-dashboard) | Home Dashboard | P1 | 🟠 In Progress | 3 | Full Stack |
 
 † Closed by Karim with some checks not run. He directed the closure of F-001,
 F-002, F-005 and F-006 on 2026-09-30, and accepted the untested phone checks of
@@ -745,7 +746,7 @@ Rewritten on 2026-12-23: the earlier scope was a full page-by-page Mushaf with s
 
 **Status:** 🔴 Merged into F-007 and F-011 (Karim, 2026-12-23)
 
-F-007 already built the student's progress screens and the teacher's circle progress screen. The missing session summary moved to F-011. One view of all a teacher's students across circles waits until a teacher with several circles asks for it.
+F-007 already built the student's progress screens and the teacher's circle progress screen. The missing session summary moved to F-011. One view of all a teacher's students across circles waits until a teacher with several circles asks for it. On 2026-12-31 Karim approved a Home with summaries across a teacher's circles ([F-024](#f-024-home-dashboard)); the full list of students still waits.
 
 ---
 
@@ -1030,6 +1031,16 @@ App staff review reports inside the application and decide: dismiss, warn the pe
 A website with what the mobile app does, on the same backend and accounts: sign-in, circles, live sessions with the recitation queue, chat, schedule, attendance, progress, notifications and report review. The mobile app decides behaviour and wording. Karim chose the technology and asked for it without the Spec-Kit pipeline; the decision is in [ADR-046](../../engineering/architecture/adr/ADR-046-web-app-stack.md) and the code in [`frontend/`](../../../frontend/README.md).
 
 **Status — 🟠 In Progress:** Built on 2026-12-30 and tried in desktop Chrome on a local backend with a simulated microphone. Not tried in Safari, Firefox or on a real phone, and not published. Before publishing it needs a web app in the Firebase project, the site's address with HTTPS, and the server settings in the README. It sends no push notifications.
+
+---
+
+### F-024: Home Dashboard
+
+**Priority:** P1 | **Status:** 🟠 In Progress (look, specification and plan approved by Karim, 2026-12-31) | **Phase:** 3
+
+Home on the phone and on the web says what is next, what waits for the person, how they are doing, and what is new, and opens the existing page for each. A student sees the next session with its assignment, the nearest milestone, how a grade changed, and the memorised Surahs to revise. A teacher or supervisor sees which students have no assignment, what needs an answer in all circles, and who has not recited for long. It has no ranking, points or streaks. The closed trial does not wait for it. The server part comes first, then both apps together.
+
+[Sample](../../engineering/design/home-dashboard-sample.html), [specification](../../../specs/024-home-dashboard/spec.md), [plan](../../../specs/024-home-dashboard/plan.md), [tasks](../../../specs/024-home-dashboard/tasks.md).
 
 ---
 

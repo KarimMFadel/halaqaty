@@ -38,6 +38,7 @@ const (
 	routeCirclePlannedSessionsCreate = apirouter.RouteCirclePlannedSessionsCreate
 	routeSessionPlannedDetailsChange = apirouter.RouteSessionPlannedDetailsChange
 	routeCalendarMeGet               = apirouter.RouteCalendarMeGet
+	routeHomeMeGet                   = apirouter.RouteHomeMeGet
 	routeSessionAttendanceGet        = apirouter.RouteSessionAttendanceGet
 	routeSessionAttendanceCorrect    = apirouter.RouteSessionAttendanceCorrect
 

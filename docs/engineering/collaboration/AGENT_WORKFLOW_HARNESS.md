@@ -68,7 +68,7 @@ Ponytail is a restraint layer, not an authority layer. If Ponytail suggests skip
 | `specify` | `/speckit.specify` | Team Leader coordinates; domain agents give bounded feasibility input | Do not run Superpowers `brainstorming` to create a parallel feature spec |
 | `clarify` | `/speckit.clarify` | Only agents needed for unresolved questions | Ask material business decisions one at a time; consolidate cross-domain clarification |
 | `checklist` | `/speckit.checklist` | Spec-Kit checklist agent; Tech Lead only for material security/quality gaps | No implementation review yet |
-| `plan` | `/speckit.plan` | Architect leads; Go, Flutter, DB, DevOps, or SRE agents join only for affected areas | Do not run Superpowers `writing-plans`; `plan.md` is canonical |
+| `plan` | `/speckit.plan` | Architect leads; Go, Flutter, web, DB, DevOps, or SRE agents join only for affected areas | Do not run Superpowers `writing-plans`; `plan.md` is canonical |
 | `tasks` | `/speckit.tasks` | Team Leader sequences ownership and dependencies | Do not generate a second task list |
 | `analyze` | `/speckit.analyze` | Spec-Kit analyze agent; Architect/Tech Lead only for flagged risks | Resolve artifact conflicts before coding |
 | `implement` | `/speckit.implement` and current `tasks.md` | Appropriate domain implementer; Team Leader coordinates cross-domain dependencies | Use TDD, systematic debugging when triggered, focused review, and verification |
@@ -95,6 +95,7 @@ Use the smallest sufficient team:
 | Architecture, boundaries, ADR implications | `architect` | Tech Lead and affected implementers |
 | Go backend, REST, WebSocket, LiveKit backend | `senior-golang-developer` | Database Optimizer for query/schema risk; Tech Lead for review |
 | Flutter, Riverpod, RTL/Arabic UI | `senior-flutter-mobile-engineer` | Architect for contract/state-boundary changes; Tech Lead for review |
+| Web app in `frontend/`, React, TypeScript | `senior-react-web-engineer` | Flutter engineer for equal behaviour; Tech Lead for review |
 | UX flows, navigation, IA, accessibility, state coverage | `ux-designer` | ui-designer for visual treatment; senior-flutter-mobile-engineer for feasibility |
 | UI visual design, tokens, components, brand/logo usage | `ui-designer` | ux-designer for flows/states; senior-flutter-mobile-engineer for feasibility |
 | PostgreSQL query/index optimization | `database-optimizer` | Go Developer and Architect |
@@ -108,6 +109,16 @@ Rules:
 - One task has one owner. Never dispatch two agents to edit the same files concurrently.
 - The Team Leader coordinates but does not reimplement domain work.
 - Use one author and one independent Tech Lead reviewer per coherent batch. The reviewer checks the diff against acceptance criteria and evidence; fixes are rechecked. Do not add a duplicate generic reviewer for the same diff.
+
+### Attack review (Karim, 2026-12-31)
+
+Run it without being asked, on new work, decisions and plans:
+
+1. **Plan:** before implementation starts.
+2. **Code:** when the code of a coherent batch is written. This is the batch's one independent review, with the Tech Lead as a reviewer; do not add a second one for the same diff.
+3. **Final:** after unit, integration and the other gates pass. Review what changed since the last review and what only the finished whole can show.
+
+Choose at least two independent reviewers by what the work touches: always `architect` or `tech-lead`; `team-leader` for order and scope; the Go, Flutter, web, UX, UI or database role for its part; `project-manager` as the product view when requirements or journeys change; `store-compliance` as `AGENTS.md` says. Check each finding against the evidence, fix it, and ask the same reviewers to review again. Aim for 90% or more from each; 100% is not expected. Show Karim each role's percentage and what is still open. A percentage never overrides an open must-fix, a failing gate, or Karim's own review. Small edits need no attack review.
 
 ## 5. Skill Composition Without Duplication
 

@@ -235,6 +235,10 @@ func (r *Reader) snapshot(ctx context.Context, scope Scope, read func(tx pgx.Tx)
 	if _, err := scope.args(); err != nil {
 		return err
 	}
+	return r.readSnapshot(ctx, read)
+}
+
+func (r *Reader) readSnapshot(ctx context.Context, read func(tx pgx.Tx) error) error {
 	tx, err := r.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
 	if err != nil {
 		return fmt.Errorf("begin progress read: %w", err)

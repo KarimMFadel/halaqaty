@@ -189,7 +189,7 @@ The [architecture review](../../engineering/audits/ARCHITECTURE-REVIEW-2026-12-2
 | The server cuts slow requests and uploads at 15 seconds without a message | Server | Before launch |
 | Two background jobs repeat all finished sessions and all chat files | Server | Before launch |
 | An "update the app" page, and unknown values that do not break an old app | App and server | Before launch |
-| Home's next session looks only at the month last opened in Calendar | App | Before launch |
+| Home's next session looks only at the month last opened in Calendar: fixed with the new Home (F-024, `specs/024-home-dashboard/`) | App | Before launch |
 | Creating a circle, starting an unplanned session or sending a direct message can happen twice; a failed reply loses what it replied to | App and server | Before launch |
 | A live room that keeps trying to reconnect: done in the mobile app (OQ-052). The web app still waits for a tap when the audio is lost or reading the room fails, and its retries have no random part | Web app | Before launch |
 | Nightly copies of chat files and of the audit log: written and rehearsed on a development computer; set them up on the real server (`DEPLOYMENT.md` section 8) and choose the service that alerts when a night fails | Server | Before launch |

@@ -159,3 +159,9 @@ func TestF006RouteConstantsMatchContract(t *testing.T) {
 		t.Fatalf("contract coverage: got %d F-006 operations, want 10", len(tests))
 	}
 }
+
+func TestF024RouteConstantsMatchContract(t *testing.T) {
+	if want := "GET /api/v1/users/me/home"; routeHomeMeGet != want {
+		t.Fatalf("getMyHome = %q, want %q", routeHomeMeGet, want)
+	}
+}

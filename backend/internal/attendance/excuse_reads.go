@@ -3,6 +3,7 @@ package attendance
 import (
 	"context"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/KarimMFadel/halaqaty/backend/internal/scheduling"
@@ -45,6 +46,22 @@ func (r *ExcuseRepository) List(ctx context.Context, callerID, circleID string, 
 	last := requests[filter.Limit-1]
 	next := ExcuseCursor{SubmittedAt: last.SubmittedAt, ID: last.ID}.String()
 	return ExcuseRequestPage{Data: requests[:filter.Limit], NextCursor: &next}, nil
+}
+
+// ListPendingReviews returns the requests in the given circles that wait for the
+// caller's decision, oldest first, and none where they are not staff. A request
+// for a session that will not take place waits for nobody.
+func (r *ExcuseRepository) ListPendingReviews(ctx context.Context, callerID string, circleIDs []string) ([]ExcuseRequest, error) {
+	var requests []ExcuseRequest
+	err := r.readSnapshot(ctx, func(tx pgx.Tx) error {
+		var err error
+		requests, err = loadExcuses(ctx, tx, listPendingReviewsQuery, callerID, circleIDs)
+		return err
+	})
+	if err != nil {
+		return nil, fmt.Errorf("list pending reviews: %w", err)
+	}
+	return slices.DeleteFunc(requests, func(request ExcuseRequest) bool { return !request.IsApplicable }), nil
 }
 
 // args asks for one extra row, which shows whether another page exists.

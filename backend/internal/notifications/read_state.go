@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -70,4 +71,29 @@ func (r *Repository) MarkAllRead(ctx context.Context, userID string) (int64, err
 		return 0, fmt.Errorf("commit notification mark-all-read: %w", err)
 	}
 	return unread, nil
+}
+
+// Notice is an unread notification without its general text.
+type Notice struct {
+	ID        uuid.UUID
+	Type      EventType
+	SourceRef SourceRef
+	CreatedAt time.Time
+}
+
+// ListUnread returns the user's newest unread notices of the types not left out.
+func (r *Repository) ListUnread(ctx context.Context, userID string, leftOut []EventType, limit int) ([]Notice, error) {
+	rows, err := r.pool.Query(ctx, listUnreadNoticesQuery, userID, leftOut, limit)
+	if err != nil {
+		return nil, fmt.Errorf("list unread notices: %w", err)
+	}
+	notices, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (Notice, error) {
+		var n Notice
+		err := row.Scan(&n.ID, &n.Type, &n.SourceRef.Type, &n.SourceRef.ID, &n.CreatedAt)
+		return n, err
+	})
+	if err != nil {
+		return nil, fmt.Errorf("read unread notices: %w", err)
+	}
+	return notices, nil
 }

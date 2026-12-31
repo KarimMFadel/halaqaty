@@ -20,6 +20,7 @@ import (
 	"github.com/KarimMFadel/halaqaty/backend/internal/auth"
 	"github.com/KarimMFadel/halaqaty/backend/internal/chat"
 	chatminio "github.com/KarimMFadel/halaqaty/backend/internal/chat/minio"
+	"github.com/KarimMFadel/halaqaty/backend/internal/home"
 	"github.com/KarimMFadel/halaqaty/backend/internal/middleware"
 	"github.com/KarimMFadel/halaqaty/backend/internal/moderation"
 	"github.com/KarimMFadel/halaqaty/backend/internal/notifications"
@@ -459,6 +460,7 @@ func main() {
 		CalendarHandler:     calendarHandler,
 		AttendanceHandler:   attendanceHandler,
 		ExcuseHandler:       excuseHandler,
+		HomeHandler:         home.NewHandler(home.NewService(home.NewSources(pool))),
 		ProgressHandler:     progress.NewHandler(progress.NewReader(pool), progress.NewResolver(pool), progress.NewAssessor(pool), progress.NewAssignments(pool)),
 		NotificationHandler: notificationHandler,
 		PingDatabase:        pool.Ping,

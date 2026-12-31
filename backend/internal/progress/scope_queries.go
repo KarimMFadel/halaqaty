@@ -35,6 +35,16 @@ WHERE caller.id = $1::uuid AND caller.deleted_at IS NULL
 GROUP BY c.id, c.name
 ORDER BY access_until DESC, c.id DESC`
 
+// listStaffCirclesQuery must agree with circleRelationQuery on who is current
+// staff of an active circle.
+const listStaffCirclesQuery = `
+SELECT c.id::text, c.name, staff.role = 'teacher'
+FROM users caller
+JOIN circle_members staff ON staff.user_id = caller.id AND staff.role IN ('teacher', 'supervisor')
+JOIN circles c ON c.id = staff.circle_id AND NOT c.is_archived
+WHERE caller.id = $1::uuid AND caller.deleted_at IS NULL
+ORDER BY staff.joined_at, c.id`
+
 // circleStudentIDsQuery lists everyone who is or may have been a student of the
 // circle. It grants nothing: listStudentSessionsQuery shows only those whom the
 // scope allows.
@@ -78,8 +88,50 @@ WITH scope AS (
            $3::uuid AS attendance_circle_id, $4::timestamptz AS access_until
     FROM unnest($1::uuid[]) AS student_id
 ),
-scoped_recitations AS (
-    SELECT mp.id, mp.student_id, mp.queue_entry_id, mp.session_id, mp.circle_id, mp.surah_id, mp.from_ayah, mp.to_surah_id, mp.to_ayah, mp.type, e.completed_at,
+scoped_recitations AS (` + scopedRecitations + `),
+recitation_parts AS (` + recitationParts + `),
+` + surahOffsetsCTE + `,
+scoped_assessments AS (` + scopedAssessments + `),
+scoped_attendance AS (` + scopedAttendance + `),
+student_sessions AS (
+    SELECT COALESCE(a.student_id, p.student_id) AS student_id, s.id AS session_id, s.circle_id, s.actual_start,
+           s.status = 'ended' AS ended, a.status,
+           ` + attendedCondition + ` AS attended,
+           p.session_id IS NOT NULL AS practiced,
+           COALESCE(p.recitation_count, 0) AS recitation_count, COALESCE(p.recited_ayahs, 0) AS recited_ayahs
+    FROM scoped_attendance a
+    FULL JOIN (
+        SELECT r.student_id, r.session_id, COUNT(*) AS recitation_count,
+               SUM(r.to_ayah - r.from_ayah + 1 + COALESCE(last.ayahs_before - first.ayahs_before, 0)) AS recited_ayahs
+        FROM scoped_recitations r
+        LEFT JOIN surah_offsets first ON first.id = r.surah_id AND r.to_surah_id IS NOT NULL
+        LEFT JOIN surah_offsets last ON last.id = r.to_surah_id
+        GROUP BY r.student_id, r.session_id
+    ) p ON p.session_id = a.session_id AND p.student_id = a.student_id
+    JOIN sessions s ON s.id = COALESCE(a.session_id, p.session_id)
+    WHERE s.actual_start IS NOT NULL
+)`
+
+// staffScopedCTEs holds the same rules for students of several circles at once,
+// as $1 and $2, two arrays of the same length. Both come from a StaffScope,
+// which has no former staff, so it has no cutoff. The sets are not materialized:
+// ten circles are too much history to read whole, so filter them, and filter
+// created_at too, which finds recent turns without looking up each one.
+const staffScopedCTEs = `
+WITH scope AS (
+    SELECT student_id, circle_id, circle_id AS attendance_circle_id, NULL::timestamptz AS access_until
+    FROM unnest($1::uuid[], $2::uuid[]) AS pair(student_id, circle_id)
+),
+scoped_recitations AS NOT MATERIALIZED (` + scopedRecitations + `),
+scoped_assessments AS NOT MATERIALIZED (` + scopedAssessments + `),
+scoped_attendance AS NOT MATERIALIZED (` + scopedAttendance + `)`
+
+// attendedCondition reads attendance a and the student's recitations p of the
+// same session, if any: an excused student who recited did attend.
+const attendedCondition = `(a.status IN ('present', 'late') OR (a.status = 'excused' AND p.session_id IS NOT NULL))`
+
+const scopedRecitations = `
+    SELECT mp.id, mp.student_id, mp.queue_entry_id, mp.session_id, mp.circle_id, mp.surah_id, mp.from_ayah, mp.to_surah_id, mp.to_ayah, mp.type, e.completed_at, mp.created_at,
            CASE WHEN NOT later.changed THEN mp.grade END AS grade,
            CASE WHEN NOT later.changed THEN mp.notes END AS notes,
            later.changed AS updated_after_access
@@ -99,8 +151,9 @@ scoped_recitations AS (
     WHERE e.completed_at IS NOT NULL
       AND (scope.circle_id IS NULL OR mp.circle_id = scope.circle_id)
       AND (scope.access_until IS NULL OR e.completed_at <= scope.access_until)
-),
-recitation_parts AS (
+`
+
+const recitationParts = `
     SELECT student_id, queue_entry_id, surah_id, from_ayah, to_ayah, type, grade, completed_at
     FROM scoped_recitations
     WHERE to_surah_id IS NULL
@@ -111,16 +164,17 @@ recitation_parts AS (
            r.type, r.grade, r.completed_at
     FROM scoped_recitations r
     JOIN quran_surahs s ON s.id BETWEEN r.surah_id AND r.to_surah_id
-),
-` + surahOffsetsCTE + `,
-scoped_assessments AS (
+`
+
+const scopedAssessments = `
     SELECT a.*
     FROM scope
     JOIN surah_assessments a ON a.student_id = scope.student_id
     WHERE (scope.circle_id IS NULL OR a.circle_id = scope.circle_id)
       AND (scope.access_until IS NULL OR a.assessed_at <= scope.access_until)
-),
-scoped_attendance AS (
+`
+
+const scopedAttendance = `
     SELECT sa.user_id AS student_id, sa.session_id,
            CASE WHEN scope.access_until IS NULL THEN sa.effective_status
                 ELSE COALESCE((
@@ -137,25 +191,7 @@ scoped_attendance AS (
     WHERE sa.finalized_at IS NOT NULL
       AND (scope.attendance_circle_id IS NULL OR s.circle_id = scope.attendance_circle_id)
       AND (scope.access_until IS NULL OR sa.finalized_at <= scope.access_until)
-),
-student_sessions AS (
-    SELECT COALESCE(a.student_id, p.student_id) AS student_id, s.id AS session_id, s.circle_id, s.actual_start,
-           s.status = 'ended' AS ended, a.status,
-           a.status IN ('present', 'late') OR (a.status = 'excused' AND p.session_id IS NOT NULL) AS attended,
-           p.session_id IS NOT NULL AS practiced,
-           COALESCE(p.recitation_count, 0) AS recitation_count, COALESCE(p.recited_ayahs, 0) AS recited_ayahs
-    FROM scoped_attendance a
-    FULL JOIN (
-        SELECT r.student_id, r.session_id, COUNT(*) AS recitation_count,
-               SUM(r.to_ayah - r.from_ayah + 1 + COALESCE(last.ayahs_before - first.ayahs_before, 0)) AS recited_ayahs
-        FROM scoped_recitations r
-        LEFT JOIN surah_offsets first ON first.id = r.surah_id AND r.to_surah_id IS NOT NULL
-        LEFT JOIN surah_offsets last ON last.id = r.to_surah_id
-        GROUP BY r.student_id, r.session_id
-    ) p ON p.session_id = a.session_id AND p.student_id = a.student_id
-    JOIN sessions s ON s.id = COALESCE(a.session_id, p.session_id)
-    WHERE s.actual_start IS NOT NULL
-)`
+`
 
 // hasVisibleRecordQuery is false for an erased person: their records count only
 // in the circle's totals.

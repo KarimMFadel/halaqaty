@@ -950,3 +950,24 @@ func (r *Repository) TrySessionLock(ctx context.Context, sessionID string, fn fu
 	})
 	return locked, err
 }
+
+// ActiveSession is a session that is going on now.
+type ActiveSession struct {
+	ID        string
+	CircleID  string
+	StartedAt time.Time
+}
+
+// ListActive returns what is going on in the given circles, earliest first. The
+// caller decides whose circles they are.
+func (r *Repository) ListActive(ctx context.Context, circleIDs []string) ([]ActiveSession, error) {
+	rows, err := r.pool.Query(ctx, listActiveSessionsQuery, circleIDs)
+	if err != nil {
+		return nil, fmt.Errorf("list active sessions: %w", err)
+	}
+	active, err := pgx.CollectRows(rows, pgx.RowToStructByPos[ActiveSession])
+	if err != nil {
+		return nil, fmt.Errorf("read active sessions: %w", err)
+	}
+	return active, nil
+}

@@ -67,7 +67,7 @@ See [ARCHITECTURE.md](../../engineering/architecture/ARCHITECTURE.md) for the co
 | **Internal Alpha** | Month 1–3 | Android APK (sideloaded) | Core team + 5–10 pilot teachers |
 | **Beta** | Month 4–6 | Google Play (Open Beta) + Apple TestFlight | 50–200 early adopters |
 | **iOS Public** | Month 6–8 | Apple App Store | Full iOS launch |
-| **Web** | Month 8–12 | Flutter Web (Progressive Web App) | Desktop users, institutions |
+| **Web** | Month 8–12 | React web app in `frontend/` (F-023, ADR-046) | Desktop users, institutions |
 | **Institutional** | Month 12+ | Outreach to institutions | Quran schools and centers |
 
 **Note on iOS:** Apple Sign-In is **mandatory** when Google Sign-In is offered on iOS. This will be implemented from the start.
@@ -182,7 +182,7 @@ If any milestone is deferred, the subsequent timeline compresses by 50% (e.g., M
 ### Month 12: Foundation for Growth
 - [ ] Kubernetes migration planning
 - [ ] Institution platform architecture design
-- [ ] Flutter Web deployment (PWA)
+- [ ] Web app deployment (F-023, `frontend/`)
 - [ ] Analytics dashboard
 
 ### ⚠️ Timeline Realism — Solo Developer

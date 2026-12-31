@@ -13,6 +13,7 @@ import (
 	"github.com/KarimMFadel/halaqaty/backend/internal/attendance"
 	"github.com/KarimMFadel/halaqaty/backend/internal/auth"
 	"github.com/KarimMFadel/halaqaty/backend/internal/chat"
+	"github.com/KarimMFadel/halaqaty/backend/internal/home"
 	"github.com/KarimMFadel/halaqaty/backend/internal/middleware"
 	"github.com/KarimMFadel/halaqaty/backend/internal/notifications"
 	phttp "github.com/KarimMFadel/halaqaty/backend/internal/platform/http"
@@ -189,6 +190,7 @@ func fullWiringMiddlewareSet(authMW *middleware.AuthMiddleware, extras ...func(*
 		ChatMediaHandler:    chat.NewMediaHandler(nil),
 		ScheduleHandler:     scheduling.NewScheduleHandler(nil),
 		CalendarHandler:     scheduling.NewCalendarHandler(nil, nil, nil),
+		HomeHandler:         home.NewHandler(nil),
 		AttendanceHandler:   attendance.NewHandler(wiringAttendanceCommands{}),
 		ExcuseHandler:       attendance.NewExcuseHandler(wiringExcuseCommands{}),
 		ProgressHandler:     progress.NewHandler(wiringProgressReader{}, nil, nil, nil),
@@ -271,6 +273,7 @@ func TestRegisterRoutes_EveryProtectedRouteRejectsUnauthenticatedRequests(t *tes
 		{http.MethodPost, "/api/v1/circles/" + wiringCircleID + "/planned-sessions"},
 		{http.MethodPatch, "/api/v1/sessions/" + wiringSessionIDPath + "/planned-details"},
 		{http.MethodGet, "/api/v1/calendar/me?month=2030-01"},
+		{http.MethodGet, "/api/v1/users/me/home"},
 		{http.MethodGet, "/api/v1/students/me/progress"},
 		{http.MethodGet, "/api/v1/students/me/progress/surahs/1"},
 		{http.MethodGet, "/api/v1/students/me/recitations/" + wiringEntryID},

@@ -246,6 +246,25 @@ func TestMediaReconciler_FailedListingIsRepeatedForTheSamePeriod(t *testing.T) {
 	})
 }
 
+// A message can commit a little after a listing that did not see it.
+func TestMediaReconciler_FindsAMessageThatCommittedLate(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		worker, source, store := newMediaWorker(0)
+		if err := worker.SweepRecent(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		late := uuid.New()
+		source.messages = []mediaStubMessage{{id: late, sent: time.Now().Add(-3 * time.Minute)}}
+		time.Sleep(MediaReconciliationInterval)
+		if err := worker.SweepRecent(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		if _, one := store.take(late); one != 1 {
+			t.Fatalf("checked the late message %d times, want once", one)
+		}
+	})
+}
+
 // A file can be purged while its failed check still waits for another try.
 func TestMediaReconciler_UnfinishedCheckLeavesAPurgedFileAlone(t *testing.T) {
 	worker, source, store := newMediaWorker(1)

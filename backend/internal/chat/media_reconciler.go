@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"sync"
 	"time"
 
@@ -163,6 +164,7 @@ func (r *MediaReconciler) Run(ctx context.Context, onError func(error)) {
 				finished, err := r.SweepAll(ctx, MediaReconciliationBatch)
 				report(err)
 				if finished {
+					slog.InfoContext(ctx, "chat media full pass finished")
 					break
 				}
 				if !waitFor(ctx, MediaReconciliationInterval) {

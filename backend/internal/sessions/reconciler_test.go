@@ -421,7 +421,7 @@ func TestReconcilerFindsSessionsThatEndedWhileListingFailed(t *testing.T) {
 	ended := now.Add(time.Minute)
 	store.candidates[SessionStatusEnded] = []Session{{ID: "ended", Status: SessionStatusEnded, ActualEnd: &ended, MediaRoomRef: "room"}}
 	store.endedErr = errors.New("database unavailable")
-	*now = now.Add(2 * time.Minute)
+	*now = now.Add(2 * roomReopenWindow)
 	if err := r.Sweep(context.Background()); !errors.Is(err, store.endedErr) {
 		t.Fatalf("sweep = %v, want the listing failure", err)
 	}
@@ -446,5 +446,56 @@ func TestReconcilerClosesTheRoomWhenAttendanceFails(t *testing.T) {
 	}
 	if len(gateway.closed) != 1 || len(attendance.finalized) != 2 {
 		t.Fatalf("closed %d, finalized %d; want the room closed once and attendance tried twice", len(gateway.closed), len(attendance.finalized))
+	}
+}
+
+// An ending can commit, or carry a time, a little before a listing that did not
+// see it.
+func TestReconcilerFindsAnEndingThatCommittedLate(t *testing.T) {
+	r, store, gateway, _, now := endedReconciler(t, 0)
+	if err := r.Sweep(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	ended := now.Add(-3 * time.Minute)
+	store.candidates[SessionStatusEnded] = []Session{{ID: "late", Status: SessionStatusEnded, ActualEnd: &ended, MediaRoomRef: "room"}}
+	*now = now.Add(30 * time.Second)
+	if err := r.Sweep(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if len(gateway.closed) != 1 {
+		t.Fatalf("closed = %v, want the room of the late ending", gateway.closed)
+	}
+}
+
+// busyRecoveryStore refuses every session lock while busy.
+type busyRecoveryStore struct {
+	*recoveryStoreStub
+	busy bool
+}
+
+func (s *busyRecoveryStore) TrySessionLock(ctx context.Context, id string, fn func(context.Context) error) (bool, error) {
+	if s.busy {
+		return false, nil
+	}
+	return s.recoveryStoreStub.TrySessionLock(ctx, id, fn)
+}
+
+func TestReconcilerComesBackToABusyEndedSession(t *testing.T) {
+	r, stub, gateway, attendance, now := endedReconciler(t, 1)
+	stub.notFinal["old-000"] = true
+	store := &busyRecoveryStore{recoveryStoreStub: stub, busy: true}
+	r.store = store
+	if err := r.Sweep(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	store.busy = false
+	// Only the reconciler's own list still knows the session.
+	delete(stub.notFinal, "old-000")
+	*now = now.Add(30 * time.Second)
+	if err := r.Sweep(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if len(gateway.closed) != 1 || len(attendance.finalized) != 1 {
+		t.Fatalf("closed %v, finalized %v; want both done once it was free", gateway.closed, attendance.finalized)
 	}
 }

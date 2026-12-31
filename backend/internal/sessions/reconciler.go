@@ -199,9 +199,9 @@ func (r *Reconciler) sweepEnded(ctx context.Context) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	// The next listing overlaps this one, for endings still being committed and
-	// for clock differences with the database. After a failed listing the same
-	// period is listed again.
+	// The next listing overlaps this one by the reopen window. So a room is
+	// closed in every sweep while it can come back, and in the first one after.
+	// After a failed listing the same period is listed again.
 	since := r.clock().Add(-roomReopenWindow)
 	ended, listErr := r.store.ListEndedSessions(ctx, r.endedSince)
 	if listErr == nil {
@@ -226,21 +226,19 @@ func (r *Reconciler) sweepEnded(ctx context.Context) error {
 // settleEndedRoom closes the room of one ended session. A busy session is left
 // for the next sweep.
 func (r *Reconciler) settleEndedRoom(ctx context.Context, sessionID string) (bool, error) {
-	settled := false
-	_, err := r.store.TrySessionLock(ctx, sessionID, func(lockCtx context.Context) error {
+	locked, err := r.store.TrySessionLock(ctx, sessionID, func(lockCtx context.Context) error {
 		ended, err := r.store.GetSession(lockCtx, sessionID)
 		if err != nil {
 			return fmt.Errorf("read ended session: %w", err)
 		}
 		attemptCtx, cancel := context.WithTimeout(lockCtx, RecoveryProviderTimeout)
 		defer cancel()
-		settled, err = r.closeEndedRoom(attemptCtx, ended)
-		return err
+		return r.closeEndedRoom(attemptCtx, ended)
 	})
 	if err != nil {
 		return false, fmt.Errorf("close room of ended session %s: %w", sessionID, err)
 	}
-	return settled, nil
+	return locked, nil
 }
 
 func (r *Reconciler) finalizeAttendance(ctx context.Context, sessionID string) (bool, error) {
@@ -322,8 +320,7 @@ func (r *Reconciler) reconcileCandidate(ctx context.Context, sess Session) error
 			}
 			return r.gateway.EnsureRoom(attemptCtx, current.MediaRoomRef, current.MediaMode)
 		case SessionStatusEnded:
-			_, err := r.closeEndedRoom(attemptCtx, current)
-			return err
+			return r.closeEndedRoom(attemptCtx, current)
 		default:
 			return nil
 		}
@@ -331,15 +328,10 @@ func (r *Reconciler) reconcileCandidate(ctx context.Context, sess Session) error
 	return errors.Join(settleErr, err)
 }
 
-// closeEndedRoom closes the room of an ended session. It reports the session
-// settled when nobody could reopen the room any more before this closing.
-func (r *Reconciler) closeEndedRoom(ctx context.Context, ended Session) (settled bool, err error) {
+// closeEndedRoom closes the room of an ended session, if it ever had one.
+func (r *Reconciler) closeEndedRoom(ctx context.Context, ended Session) error {
 	if ended.MediaRoomRef == "" {
-		return true, nil
+		return nil
 	}
-	reopenable := ended.ActualEnd != nil && r.clock().Sub(*ended.ActualEnd) <= roomReopenWindow
-	if err := r.gateway.CloseRoom(ctx, ended.MediaRoomRef); err != nil {
-		return false, err
-	}
-	return !reopenable, nil
+	return r.gateway.CloseRoom(ctx, ended.MediaRoomRef)
 }

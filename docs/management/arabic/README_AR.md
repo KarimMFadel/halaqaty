@@ -34,6 +34,7 @@
 | [DECISIONS_AR.md](DECISIONS_AR.md) | قرارات MVP المحسومة |
 | [COMPETITOR_ANALYSIS_AR.md](COMPETITOR_ANALYSIS_AR.md) | ملخص السوق والمنافسين |
 | [CHILDREN_UNDER_13_STUDY_AR.md](CHILDREN_UNDER_13_STUDY_AR.md) | ملخص دراسة الأطفال دون 13 سنة |
+| [FAMILY_ACCOUNT_STUDY_AR.md](FAMILY_ACCOUNT_STUDY_AR.md) | ملخص دراسة حساب العائلة |
 
 ---
 

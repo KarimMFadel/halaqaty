@@ -17,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/KarimMFadel/halaqaty/backend/internal/platform/idempotency"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -302,7 +303,7 @@ func TestScheduleFoundation_TransactionAuthorizationAndReplay(t *testing.T) {
 			_ = tx.Rollback(ctx)
 			t.Fatalf("manage access: %v", err)
 		}
-		_, replayed, err := ReplayOrExecute(ctx, tx, userID, "create-1", "create:circle", func(context.Context) (int, *string, error) {
+		_, replayed, err := idempotency.ReplayOrExecute(ctx, tx, userID, "create-1", "create:circle", func(context.Context) (int, *string, error) {
 			return 201, &circleID, nil
 		})
 		if err != nil {

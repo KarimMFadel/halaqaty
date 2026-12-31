@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/KarimMFadel/halaqaty/backend/internal/platform/idempotency"
 	"github.com/KarimMFadel/halaqaty/backend/internal/sessions"
 	"github.com/jackc/pgx/v5"
 )
@@ -43,7 +44,7 @@ func (s *OccurrenceStartService) StartOccurrence(ctx context.Context, cmd StartO
 	if err := validatePlannedIdempotencyKey(cmd.IdempotencyKey); err != nil || cmd.ActorID == "" || cmd.CircleID == "" || cmd.ScheduleID == "" || cmd.OriginalLocalDate.IsZero() {
 		return sessions.Session{}, sessions.MediaConnection{}, ErrInvalidScheduleCommand
 	}
-	fingerprint, err := plannedCommandFingerprint("start-occurrence", cmd)
+	fingerprint, err := idempotency.Fingerprint("start-occurrence", cmd)
 	if err != nil {
 		return sessions.Session{}, sessions.MediaConnection{}, err
 	}
@@ -65,10 +66,10 @@ func (s *OccurrenceStartService) startOccurrenceInTx(ctx context.Context, q dbQu
 	if _, err := RequireCircleManage(ctx, q, cmd.CircleID, cmd.ActorID); err != nil {
 		return sessions.Session{}, sessions.MediaConnection{}, err
 	}
-	if prior, err := LoadReplay(ctx, q, cmd.ActorID, cmd.IdempotencyKey); err != nil {
+	if prior, err := idempotency.LoadReplay(ctx, q, cmd.ActorID, cmd.IdempotencyKey); err != nil {
 		return sessions.Session{}, sessions.MediaConnection{}, err
 	} else if prior != nil && prior.CommandFingerprint != fingerprint {
-		return sessions.Session{}, sessions.MediaConnection{}, ErrReplayConflict
+		return sessions.Session{}, sessions.MediaConnection{}, idempotency.ErrReplayConflict
 	}
 	schedule, err := lockSchedule(ctx, q, cmd.CircleID, cmd.ScheduleID)
 	if err != nil {
@@ -78,7 +79,7 @@ func (s *OccurrenceStartService) startOccurrenceInTx(ctx context.Context, q dbQu
 	if err != nil {
 		return sessions.Session{}, sessions.MediaConnection{}, err
 	}
-	replay, _, err := ReplayOrExecute(ctx, q, cmd.ActorID, cmd.IdempotencyKey, fingerprint,
+	replay, _, err := idempotency.ReplayOrExecute(ctx, q, cmd.ActorID, cmd.IdempotencyKey, fingerprint,
 		func(context.Context) (int, *string, error) { return http.StatusOK, &sessionID, nil })
 	if err != nil {
 		return sessions.Session{}, sessions.MediaConnection{}, err

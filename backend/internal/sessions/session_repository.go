@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/KarimMFadel/halaqaty/backend/internal/notifications"
+	"github.com/KarimMFadel/halaqaty/backend/internal/platform/idempotency"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -254,6 +255,36 @@ func (r *Repository) CreateAdHocSession(ctx context.Context, circleID, createdBy
 		return Session{}, fmt.Errorf("create ad-hoc session: %w", err)
 	}
 	return created, nil
+}
+
+// CreateAdHocSessionOnce creates one session for each key of createdBy. A key
+// whose session has ended since is refused: the caller wants one to open.
+func (r *Repository) CreateAdHocSessionOnce(ctx context.Context, circleID, createdBy, key string) (Session, error) {
+	var sess Session
+	err := r.withTx(ctx, func(q querier) error {
+		id, replayed, err := idempotency.CreateOnce(ctx, q, createdBy, key, "create-ad-hoc-session", circleID, func() (string, error) {
+			var insertErr error
+			sess, insertErr = scanSession(q.QueryRow(ctx, insertAdHocSessionQuery, circleID, createdBy))
+			return sess.ID, insertErr
+		})
+		if err != nil {
+			return fmt.Errorf("create ad-hoc session once: %w", err)
+		}
+		if !replayed {
+			return nil
+		}
+		if sess, err = scanSession(q.QueryRow(ctx, findSessionByIDQuery, id)); err != nil {
+			return fmt.Errorf("load session of repeated request: %w", err)
+		}
+		if sess.Status == SessionStatusEnded {
+			return idempotency.ErrReplayConflict
+		}
+		return nil
+	})
+	if err != nil {
+		return Session{}, err
+	}
+	return sess, nil
 }
 
 // ListCircleSessions returns scheduled, active and ended sessions for current circle history.

@@ -158,6 +158,7 @@ class _StubCircleApiClient extends CircleApiClient {
     required String firebaseIdToken,
     required String sessionId,
     required CreateCircleRequest request,
+    required String idempotencyKey,
   }) async =>
       CircleResponse(
         id: 'circle-1',

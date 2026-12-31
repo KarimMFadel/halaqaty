@@ -12,6 +12,7 @@ import (
 	"github.com/KarimMFadel/halaqaty/backend/internal/auth"
 	phttp "github.com/KarimMFadel/halaqaty/backend/internal/platform/http"
 	"github.com/KarimMFadel/halaqaty/backend/internal/platform/httpconst"
+	"github.com/KarimMFadel/halaqaty/backend/internal/platform/idempotency"
 )
 
 // MediaWebhookEventType is the provider-neutral type of a verified media event.
@@ -141,7 +142,11 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request, actorID, circle
 	if !phttp.DecodeJSONBody(w, r, &struct{}{}) {
 		return
 	}
-	sess, err := h.service.CreateAdHocSession(r.Context(), actorID, circleID)
+	key, ok := phttp.OptionalIdempotencyKey(w, r)
+	if !ok {
+		return
+	}
+	sess, err := h.service.CreateAdHocSessionOnce(r.Context(), actorID, circleID, key)
 	if err != nil {
 		writeSessionError(w, err)
 		return
@@ -380,7 +385,7 @@ func sessionHTTPError(err error) (string, int) {
 		return httpconst.ErrorCodeNotFound, http.StatusNotFound
 	case errors.Is(err, ErrSessionTooEarly):
 		return httpconst.ErrorCodeSessionTooEarly, http.StatusConflict
-	case errors.Is(err, ErrSessionNotStartable), errors.Is(err, ErrSessionAlreadyActive), errors.Is(err, ErrSessionAlreadyEnded), errors.Is(err, ErrSessionFull), errors.Is(err, ErrSessionLocked):
+	case errors.Is(err, ErrSessionNotStartable), errors.Is(err, ErrSessionAlreadyActive), errors.Is(err, ErrSessionAlreadyEnded), errors.Is(err, ErrSessionFull), errors.Is(err, ErrSessionLocked), errors.Is(err, idempotency.ErrReplayConflict):
 		return httpconst.ErrorCodeConflict, http.StatusConflict
 	case errors.Is(err, ErrNotCircleMember), errors.Is(err, ErrModeratorRoleRequired), errors.Is(err, ErrParticipantRemoved), errors.Is(err, ErrCircleArchived):
 		return httpconst.ErrorCodeForbidden, http.StatusForbidden

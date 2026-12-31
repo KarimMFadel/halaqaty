@@ -306,6 +306,7 @@ class GroupChatController extends StateNotifier<GroupChatControllerState> {
       idempotencyKey: idempotencyKey,
       circleId: circleId,
       content: content,
+      replyToId: replyToId,
       updatedAt: DateTime.now().toUtc(),
     );
     await _pendingStore?.save(envelope);
@@ -330,22 +331,7 @@ class GroupChatController extends StateNotifier<GroupChatControllerState> {
     state = state.copyWith(messages: _withLocalStatus(idempotencyKey, true));
 
     try {
-      final message = replyToId == null
-          ? await _api.sendTextMessage(
-              token: credentials.token,
-              sessionId: credentials.sessionId,
-              circleId: circleId,
-              content: content,
-              idempotencyKey: idempotencyKey,
-            )
-          : await _api.sendReplyMessage(
-              token: credentials.token,
-              sessionId: credentials.sessionId,
-              circleId: circleId,
-              content: content,
-              replyToId: replyToId,
-              idempotencyKey: idempotencyKey,
-            );
+      final message = await _post(envelope, credentials);
       if (!_isCurrentLifecycle(circleId, lifecycleEpoch)) return false;
       // Drop the optimistic entry, then merge the server projection; if the
       // realtime echo already arrived, the merge deduplicates by message id.
@@ -397,11 +383,14 @@ class GroupChatController extends StateNotifier<GroupChatControllerState> {
 
   /// Replaces a terminal pending draft with a FRESH idempotency key: the
   /// spec rejects reusing a key for materially different content, so the
-  /// edited draft is a new logical send (FR-007 edge case).
+  /// edited draft is a new logical send (FR-007 edge case). It stays a reply,
+  /// except when the server refused it: the message it replies to may be gone.
   Future<void> editPending(String idempotencyKey, String content) async {
     if (validateChatText(content) != ChatTextValidation.valid) return;
     final store = _pendingStore;
     final newKey = _newIdempotencyKey();
+    final failure = state.terminalFailures[idempotencyKey];
+    final keepsReply = failure == null || failure == _retriesUsedUp;
     if (store != null) {
       PendingMessageEnvelope? envelope;
       for (final candidate in await store.loadAll()) {
@@ -416,6 +405,7 @@ class GroupChatController extends StateNotifier<GroupChatControllerState> {
             idempotencyKey: newKey,
             circleId: envelope.circleId,
             content: content,
+            replyToId: keepsReply ? envelope.replyToId : null,
             updatedAt: DateTime.now().toUtc(),
           ),
         );
@@ -436,6 +426,7 @@ class GroupChatController extends StateNotifier<GroupChatControllerState> {
                     type: message.type,
                     sentAt: message.sentAt,
                     deliveryStatus: ChatDeliveryStatus.pending,
+                    replyToId: keepsReply ? message.replyToId : null,
                   )
                 : message,
           )
@@ -475,11 +466,35 @@ class GroupChatController extends StateNotifier<GroupChatControllerState> {
             type: ChatMessageType.text,
             sentAt: envelope.updatedAt ?? DateTime.now().toUtc(),
             deliveryStatus: ChatDeliveryStatus.pending,
+            replyToId: envelope.replyToId,
           ),
         );
     state = state.copyWith(
       messages: mergeChatMessages(state.messages, pending),
     );
+  }
+
+  Future<ChatMessage> _post(
+    PendingMessageEnvelope envelope,
+    ({String token, String sessionId, String userId}) credentials,
+  ) {
+    final replyToId = envelope.replyToId;
+    return replyToId == null
+        ? _api.sendTextMessage(
+            token: credentials.token,
+            sessionId: credentials.sessionId,
+            circleId: envelope.circleId,
+            content: envelope.content,
+            idempotencyKey: envelope.idempotencyKey,
+          )
+        : _api.sendReplyMessage(
+            token: credentials.token,
+            sessionId: credentials.sessionId,
+            circleId: envelope.circleId,
+            content: envelope.content,
+            replyToId: replyToId,
+            idempotencyKey: envelope.idempotencyKey,
+          );
   }
 
   Future<void> _sendPending(PendingMessageEnvelope envelope) async {
@@ -489,13 +504,7 @@ class GroupChatController extends StateNotifier<GroupChatControllerState> {
     state = state.copyWith(
       messages: _withLocalStatus(envelope.idempotencyKey, true),
     );
-    final message = await _api.sendTextMessage(
-      token: credentials.token,
-      sessionId: credentials.sessionId,
-      circleId: envelope.circleId,
-      content: envelope.content,
-      idempotencyKey: envelope.idempotencyKey,
-    );
+    final message = await _post(envelope, credentials);
     if (!_isCurrentLifecycle(envelope.circleId, lifecycleEpoch)) return;
     state = state.copyWith(
       messages: mergeChatMessages(
@@ -520,6 +529,7 @@ class GroupChatController extends StateNotifier<GroupChatControllerState> {
                 deliveryStatus: inFlight
                     ? ChatDeliveryStatus.sent
                     : ChatDeliveryStatus.pending,
+                replyToId: message.replyToId,
               )
             : message,
       )
@@ -551,7 +561,7 @@ class GroupChatController extends StateNotifier<GroupChatControllerState> {
           nextDelayOverride = _retryAfterOverride(error);
         }
       }
-      _markTerminal(envelope.idempotencyKey, 'Retry required');
+      _markTerminal(envelope.idempotencyKey, _retriesUsedUp);
     } finally {
       _activeRetries.remove(envelope.idempotencyKey);
     }
@@ -787,6 +797,8 @@ class GroupChatController extends StateNotifier<GroupChatControllerState> {
       );
     }
   }
+
+  static const _retriesUsedUp = 'Retry required';
 
   static String _newIdempotencyKey() => newChatIdempotencyKey();
 

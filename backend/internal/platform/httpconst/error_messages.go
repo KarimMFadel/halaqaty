@@ -130,6 +130,10 @@ const (
 	ErrorMessageQueueInvalidGrade      = "grade must be one of the five accepted grades"
 	ErrorMessageQueueInvalidNote       = "note must be at most 500 characters"
 
+	// Optional retry key of the create requests (ADR-048).
+	ErrorMessageIdempotencyKeyInvalid  = "Idempotency-Key header must be at most 128 characters, without spaces around it"
+	ErrorMessageIdempotencyKeyConflict = "idempotency key was already used for something else"
+
 	// Chat messages (F-004 US1/US3). User-safe: no content, keys, URLs, or
 	// identifiers appear in these strings.
 	ErrorMessageChatIdempotencyKeyInvalid  = "Idempotency-Key header is required and must be at most 128 characters"

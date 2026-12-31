@@ -2,7 +2,9 @@ import 'package:dio/dio.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:halaqaty_mobile/core/error_text.dart';
+import 'package:halaqaty_mobile/core/retry_key.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
+import 'package:halaqaty_mobile/features/chat/domain/chat_models.dart';
 import 'package:halaqaty_mobile/features/circles/data/circle_api_client.dart';
 
 typedef ReadCircleAuthState = AuthState Function();
@@ -53,6 +55,7 @@ class CreateCircleController extends StateNotifier<CreateCircleState> {
   final Future<String?> Function() _loadFirebaseIdToken;
   final ReadCircleAuthState _readAuthState;
   final CircleLogout _logout;
+  final _retryKey = RetryKey(newChatIdempotencyKey);
 
   Future<bool> create(CreateCircleRequest request) async {
     state = const CreateCircleState(isSaving: true);
@@ -70,7 +73,9 @@ class CreateCircleController extends StateNotifier<CreateCircleState> {
         firebaseIdToken: token,
         sessionId: sessionId,
         request: request,
+        idempotencyKey: _retryKey.forContent(request.toJson()),
       );
+      _retryKey.answered();
       state = state.copyWith(circle: circle, isSaving: false, clearError: true);
       return true;
     } on FirebaseAuthException catch (e) {
@@ -91,6 +96,8 @@ class CreateCircleController extends StateNotifier<CreateCircleState> {
       if (e.response?.statusCode == 401) {
         await _logout();
       }
+      // The server made nothing for this key, or no longer returns it.
+      if (e.response?.statusCode == 409) _retryKey.answered();
       state = state.copyWith(
         isSaving: false,
         errorMessage: requestErrorKey(e),

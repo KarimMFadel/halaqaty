@@ -188,6 +188,7 @@ _Requests _circleRequests(RecordingDio dio) {
     () => circles.listCircleMembers(
         firebaseIdToken: _token, sessionId: _session, circleId: _id),
     () => circles.createCircle(
+        idempotencyKey: _id,
         firebaseIdToken: _token,
         sessionId: _session,
         request: const CreateCircleRequest(
@@ -300,7 +301,8 @@ _Requests _circleRequests(RecordingDio dio) {
 _Requests _sessionRequests(RecordingDio dio) {
   final sessions = SessionApiClient(dio);
   return [
-    () => sessions.create(token: _token, sessionId: _session, circleId: _id),
+    () => sessions.create(
+        idempotencyKey: _id, token: _token, sessionId: _session, circleId: _id),
     () =>
         sessions.start(token: _token, sessionId: _session, liveSessionId: _id),
     () => sessions.join(token: _token, sessionId: _session, liveSessionId: _id),

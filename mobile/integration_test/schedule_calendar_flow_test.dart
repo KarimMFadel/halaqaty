@@ -52,6 +52,7 @@ void main() {
     }
 
     final firstCircle = await circles.createCircle(
+      idempotencyKey: 'create-${DateTime.now().microsecondsSinceEpoch}',
       firebaseIdToken: teacher.token,
       sessionId: teacher.sessionId,
       request: CreateCircleRequest(
@@ -61,6 +62,7 @@ void main() {
       ),
     );
     final secondCircle = await circles.createCircle(
+      idempotencyKey: 'create-${DateTime.now().microsecondsSinceEpoch}',
       firebaseIdToken: teacher.token,
       sessionId: teacher.sessionId,
       request: CreateCircleRequest(
@@ -323,6 +325,7 @@ void main() {
     );
     addTearDown(() => identity.deleteAccount(teacher.token));
     final circle = await circles.createCircle(
+      idempotencyKey: 'create-${DateTime.now().microsecondsSinceEpoch}',
       firebaseIdToken: teacher.token,
       sessionId: teacher.sessionId,
       request: CreateCircleRequest(

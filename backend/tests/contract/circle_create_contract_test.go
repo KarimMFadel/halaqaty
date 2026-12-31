@@ -103,6 +103,11 @@ func (s *circleStoreStub) InsertMember(_ context.Context, circleID, userID, role
 	return nil
 }
 
+func (s *circleStoreStub) CreateOnce(_ context.Context, _, _, _ string, _ any, create func() (string, error)) (string, bool, error) {
+	id, err := create()
+	return id, false, err
+}
+
 func (s *circleStoreStub) CircleExists(_ context.Context, circleID string) (bool, error) {
 	_, ok := s.circles[circleID]
 	return ok, nil

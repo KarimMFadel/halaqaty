@@ -47,6 +47,7 @@ void main() {
     addTearDown(() => identity.deleteAccount(privateManager.token));
 
     final circle = await circles.createCircle(
+      idempotencyKey: 'create-${DateTime.now().microsecondsSinceEpoch}',
       firebaseIdToken: manager.token,
       sessionId: manager.sessionId,
       request: CreateCircleRequest(
@@ -56,6 +57,7 @@ void main() {
       ),
     );
     final privateCircle = await circles.createCircle(
+      idempotencyKey: 'create-${DateTime.now().microsecondsSinceEpoch}',
       firebaseIdToken: privateManager.token,
       sessionId: privateManager.sessionId,
       request: CreateCircleRequest(

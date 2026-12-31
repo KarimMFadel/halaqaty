@@ -13,10 +13,14 @@ class SessionApiClient {
   Future<SessionModel> create(
       {required String token,
       required String sessionId,
-      required String circleId}) async {
+      required String circleId,
+      required String idempotencyKey}) async {
     final response = await _dio.post<Map<String, dynamic>>(
         '${SessionApiPaths.circles}/$circleId/sessions',
-        options: Options(headers: _headers(token, sessionId)));
+        options: Options(headers: {
+          ..._headers(token, sessionId),
+          'Idempotency-Key': idempotencyKey,
+        }));
     return SessionModel.fromJson(response.data!);
   }
 

@@ -9,6 +9,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/KarimMFadel/halaqaty/backend/internal/platform/idempotency"
 )
 
 func TestScheduleService_AuthorizationReplayAndSeries(t *testing.T) {
@@ -51,7 +53,7 @@ func TestScheduleService_AuthorizationReplayAndSeries(t *testing.T) {
 	}
 	changedInput := cmd
 	changedInput.Plan.Title = "different"
-	if _, err := svc.Create(ctx, changedInput); !errors.Is(err, ErrReplayConflict) {
+	if _, err := svc.Create(ctx, changedInput); !errors.Is(err, idempotency.ErrReplayConflict) {
 		t.Fatalf("changed replay=%v", err)
 	}
 	listed, err := svc.List(ctx, circle, student)

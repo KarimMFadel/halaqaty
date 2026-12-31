@@ -36,6 +36,7 @@ void main() {
     final queue = QueueApiClient(dio);
 
     final circle = await circles.createCircle(
+      idempotencyKey: 'create-${DateTime.now().microsecondsSinceEpoch}',
       firebaseIdToken: teacher.token,
       sessionId: teacher.sessionId,
       request: const CreateCircleRequest(
@@ -62,6 +63,7 @@ void main() {
     );
 
     final session = await sessions.create(
+      idempotencyKey: 'create-${DateTime.now().microsecondsSinceEpoch}',
       token: teacher.token,
       sessionId: teacher.sessionId,
       circleId: circle.id,

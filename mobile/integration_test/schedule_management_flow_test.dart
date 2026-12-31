@@ -76,6 +76,7 @@ void main() {
     // ── Circle fixture: teacher owns it, supervisor is the backup
     // supervisor, student joins by invite. ───────────────────────────────
     final circle = await circles.createCircle(
+      idempotencyKey: 'create-${DateTime.now().microsecondsSinceEpoch}',
       firebaseIdToken: teacher.token,
       sessionId: teacher.sessionId,
       request: CreateCircleRequest(

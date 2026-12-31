@@ -428,6 +428,7 @@ class CircleApiClient {
     required String firebaseIdToken,
     required String sessionId,
     required CreateCircleRequest request,
+    required String idempotencyKey,
   }) async {
     final response = await _dio.post<Map<String, dynamic>>(
       '/circles',
@@ -436,6 +437,7 @@ class CircleApiClient {
         headers: {
           ..._bearerHeader(firebaseIdToken),
           'X-Halaqaty-Session-ID': sessionId,
+          'Idempotency-Key': idempotencyKey,
         },
       ),
     );

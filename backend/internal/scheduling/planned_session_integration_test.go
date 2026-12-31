@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/KarimMFadel/halaqaty/backend/internal/platform/idempotency"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -144,8 +145,8 @@ func TestPlannedSessionService_CreateReplayReturnsSameSession(t *testing.T) {
 	}
 	changed := cmd
 	changed.Plan.Title = "Different request"
-	if _, err := svc.Create(ctx, changed); !errors.Is(err, ErrReplayConflict) {
-		t.Fatalf("replay with changed input = %v, want ErrReplayConflict", err)
+	if _, err := svc.Create(ctx, changed); !errors.Is(err, idempotency.ErrReplayConflict) {
+		t.Fatalf("replay with changed input = %v, want idempotency.ErrReplayConflict", err)
 	}
 }
 

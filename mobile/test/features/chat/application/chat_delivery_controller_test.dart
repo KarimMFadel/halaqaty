@@ -231,6 +231,81 @@ void main() {
     expect(await sending, isTrue);
     expect(controller.state.messages.single.id, 'server');
   });
+
+  group('a failed reply', () {
+    late _MemoryStorage storage;
+
+    GroupChatController build(_ReplyApi api) {
+      final controller = GroupChatController(
+        api,
+        _credentials,
+        realtime: _Realtime(),
+        pendingStore: PendingMessageStore(storage, userId: 'user'),
+        retryDelay: (_) async {},
+      );
+      addTearDown(controller.dispose);
+      return controller;
+    }
+
+    setUp(() => storage = _MemoryStorage());
+
+    test('is retried by itself as the same reply', () async {
+      final api = _ReplyApi(failuresBeforeSuccess: 2);
+      final controller = build(api);
+      await controller.open('circle');
+      await controller.sendText('answer', replyToId: 'quoted');
+      await _until(() => controller.state.messages.single.id == 'server');
+
+      expect(api.replyTargets, ['quoted', 'quoted', 'quoted']);
+      expect(api.keys.toSet(), hasLength(1));
+    });
+
+    test('is still a reply after the app restarts', () async {
+      final first = build(_ReplyApi(failuresBeforeSuccess: 99));
+      await first.open('circle');
+      await first.sendText('answer', replyToId: 'quoted');
+      await _until(() => first.state.terminalFailures.isNotEmpty);
+
+      final api = _ReplyApi(failuresBeforeSuccess: 0);
+      final second = build(api);
+      await second.open('circle');
+      await _until(() => second.state.messages.single.id == 'server');
+
+      expect(api.replyTargets, ['quoted']);
+    });
+
+    test('stays a reply when its text is changed', () async {
+      final api = _ReplyApi(failuresBeforeSuccess: 4);
+      final controller = build(api);
+      await controller.open('circle');
+      await controller.sendText('answer', replyToId: 'quoted');
+      await _until(() => controller.state.terminalFailures.isNotEmpty);
+
+      await controller.editPending(
+          controller.state.terminalFailures.keys.single, 'changed');
+      expect(controller.state.messages.single.replyToId, 'quoted');
+      await controller.retryPending();
+
+      expect(api.replyTargets.toSet(), {'quoted'});
+      expect(controller.state.messages.single.id, 'server');
+    });
+
+    test('that the server refused is changed into a normal message', () async {
+      final api = _ReplyApi(failuresBeforeSuccess: 0)
+        ..refusal = const ChatApiException(
+            statusCode: 422, code: 'ERR_VALIDATION', message: 'refused');
+      final controller = build(api);
+      await controller.open('circle');
+      await controller.sendText('answer', replyToId: 'quoted');
+
+      await controller.editPending(
+          controller.state.terminalFailures.keys.single, 'changed');
+      await controller.retryPending();
+
+      expect(api.replyTargets, ['quoted', 'none']);
+      expect(controller.state.messages.single.id, 'server');
+    });
+  });
 }
 
 Future<({String token, String sessionId, String userId})>
@@ -297,6 +372,51 @@ class _DeliveryApi extends ChatApiClient {
       type: ChatMessageType.text,
       sentAt: DateTime.utc(2026),
       deliveryStatus: ChatDeliveryStatus.delivered,
+    );
+  }
+}
+
+class _ReplyApi extends _DeliveryApi {
+  _ReplyApi({required super.failuresBeforeSuccess});
+  final replyTargets = <String>[];
+  ChatApiException? refusal;
+
+  @override
+  Future<ChatMessage> sendReplyMessage({
+    required String token,
+    required String sessionId,
+    required String circleId,
+    required String content,
+    required String replyToId,
+    required String idempotencyKey,
+  }) {
+    replyTargets.add(replyToId);
+    if (refusal case final refusal?) throw refusal;
+    return super.sendTextMessage(
+      token: token,
+      sessionId: sessionId,
+      circleId: circleId,
+      content: content,
+      idempotencyKey: idempotencyKey,
+    );
+  }
+
+  @override
+  Future<ChatMessage> sendTextMessage({
+    required String token,
+    required String sessionId,
+    required String circleId,
+    required String content,
+    required String idempotencyKey,
+    String? replyToId,
+  }) {
+    replyTargets.add('none');
+    return super.sendTextMessage(
+      token: token,
+      sessionId: sessionId,
+      circleId: circleId,
+      content: content,
+      idempotencyKey: idempotencyKey,
     );
   }
 }

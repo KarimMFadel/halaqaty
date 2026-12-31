@@ -97,6 +97,35 @@ void main() {
     expect(controller.state.failure, isNull);
   });
 
+  test('one session keeps one key until the server answers', () async {
+    final options = RequestOptions(path: '/circles/circle-1/sessions');
+    final api = _FakeSessionApi()
+      ..createResult = _session('session-created', status: 'scheduled')
+      ..createError = DioException(requestOptions: options);
+    final controller = _controller(api);
+    addTearDown(controller.dispose);
+
+    await controller.create();
+    api
+      ..createError = null
+      ..listResult = [_session('session-created', status: 'scheduled')];
+    await controller.load();
+    await controller.create();
+    expect(api.createKeys.toSet(), hasLength(1));
+    expect(controller.state.sessions.map((session) => session.id),
+        ['session-created'],
+        reason: 'the list already showed the session of the lost answer');
+
+    api.createError = DioException(
+      requestOptions: options,
+      response: Response<void>(requestOptions: options, statusCode: 409),
+    );
+    await controller.create();
+    await controller.create();
+    expect(api.createKeys.toSet(), hasLength(3),
+        reason: 'an answer and a refused key each end the action');
+  });
+
   test('create failure keeps the list and exposes a failure', () async {
     final api = _FakeSessionApi()
       ..listResult = [_session('session-1')]
@@ -166,6 +195,7 @@ class _FakeSessionApi extends SessionApiClient {
   Object? createError;
   int listCalls = 0;
   int createCalls = 0;
+  final createKeys = <String>[];
   String? lastCircleId;
   String? lastToken;
   String? lastSessionId;
@@ -190,7 +220,9 @@ class _FakeSessionApi extends SessionApiClient {
     required String token,
     required String sessionId,
     required String circleId,
+    required String idempotencyKey,
   }) async {
+    createKeys.add(idempotencyKey);
     createCalls++;
     lastToken = token;
     lastSessionId = sessionId;

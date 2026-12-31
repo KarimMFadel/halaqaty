@@ -1,6 +1,8 @@
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:halaqaty_mobile/core/retry_key.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
+import 'package:halaqaty_mobile/features/chat/domain/chat_models.dart';
 import 'package:halaqaty_mobile/features/sessions/data/session_api_client.dart';
 
 enum CircleSessionsStatus { loading, ready, error }
@@ -51,6 +53,7 @@ class CircleSessionsController extends StateNotifier<CircleSessionsState> {
   final SessionApiClient _api;
   final Future<({String token, String sessionId})> Function() _credentials;
   final String circleId;
+  final _retryKey = RetryKey(newChatIdempotencyKey);
 
   Future<void> load() async {
     state = state.copyWith(
@@ -86,13 +89,23 @@ class CircleSessionsController extends StateNotifier<CircleSessionsState> {
         token: credentials.token,
         sessionId: credentials.sessionId,
         circleId: circleId,
+        idempotencyKey: _retryKey.forContent(circleId),
       );
+      _retryKey.answered();
+      // A repeated request returns a session that the list may already show.
       state = state.copyWith(
         isCreating: false,
-        sessions: [created, ...state.sessions],
+        sessions: [
+          created,
+          ...state.sessions.where((session) => session.id != created.id),
+        ],
       );
       return created;
     } catch (error) {
+      // The server made nothing for this key, or no longer returns it.
+      if (error is DioException && error.response?.statusCode == 409) {
+        _retryKey.answered();
+      }
       // Keep the previous list status: the section reports the create failure
       // via snackbar, so flipping to the load-error copy would be misleading.
       state = state.copyWith(

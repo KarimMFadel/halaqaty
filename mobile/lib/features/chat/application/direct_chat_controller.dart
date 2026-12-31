@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:halaqaty_mobile/core/retry_key.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 import 'package:halaqaty_mobile/features/chat/application/chat_discovery_controller.dart';
 import 'package:halaqaty_mobile/features/chat/data/chat_api_client.dart';
@@ -67,6 +68,7 @@ class DirectChatController extends StateNotifier<DirectChatControllerState> {
   final ChatRetryDelay _retryDelay;
   StreamSubscription<ChatRealtimeEvent>? _subscription;
   String? _peerId;
+  final _retryKey = RetryKey(newChatIdempotencyKey);
 
   /// The connection came back while the first page was still loading.
   bool _catchUpOnceReady = false;
@@ -265,7 +267,8 @@ class DirectChatController extends StateNotifier<DirectChatControllerState> {
   }
 
   /// Sends a text message, as a reply when a reply target is chosen. The
-  /// target is cleared only if it is still the one that was sent.
+  /// target is cleared only if it is still the one that was sent. Pressing send
+  /// again after a failure repeats the same message, so it is never sent twice.
   Future<bool> sendText(String content) async {
     final peerId = _peerId;
     if (peerId == null || state.status != DirectChatStatus.ready) return false;
@@ -273,13 +276,14 @@ class DirectChatController extends StateNotifier<DirectChatControllerState> {
     final reply = state.replyTarget;
     try {
       final credentials = await _credentials();
+      final idempotencyKey = _retryKey.forContent([peerId, reply?.id, content]);
       final message = reply == null
           ? await _api.sendDirectTextMessage(
               token: credentials.token,
               sessionId: credentials.sessionId,
               userId: peerId,
               content: content,
-              idempotencyKey: newChatIdempotencyKey(),
+              idempotencyKey: idempotencyKey,
             )
           : await _api.sendDirectReplyMessage(
               token: credentials.token,
@@ -287,8 +291,9 @@ class DirectChatController extends StateNotifier<DirectChatControllerState> {
               userId: peerId,
               content: content,
               replyToId: reply.id,
-              idempotencyKey: newChatIdempotencyKey(),
+              idempotencyKey: idempotencyKey,
             );
+      _retryKey.answered();
       state = state.copyWith(
         messages: mergeChatMessages(state.messages, [message]),
         clearReplyTarget: identical(state.replyTarget, reply),
@@ -306,6 +311,10 @@ class DirectChatController extends StateNotifier<DirectChatControllerState> {
       return false;
     }
   }
+
+  /// An emptied draft ends the failed send: the same words written later are a
+  /// new message.
+  void draftEmptied() => _retryKey.answered();
 
   static bool _isAccessLost(Object error) =>
       error is ChatApiException &&

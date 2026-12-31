@@ -2,8 +2,6 @@ package scheduling
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -11,6 +9,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/KarimMFadel/halaqaty/backend/internal/platform/idempotency"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -79,7 +78,7 @@ func (s *PlannedSessionService) Create(ctx context.Context, cmd CreatePlannedSes
 	if err := validatePlannedIdempotencyKey(cmd.IdempotencyKey); err != nil {
 		return PlannedSessionView{}, err
 	}
-	fingerprint, err := plannedCommandFingerprint("create-one-off", cmd)
+	fingerprint, err := idempotency.Fingerprint("create-one-off", cmd)
 	if err != nil {
 		return PlannedSessionView{}, err
 	}
@@ -94,7 +93,7 @@ func (s *PlannedSessionService) Change(ctx context.Context, cmd ChangePlannedSes
 	if cmd.ExpectedVersion < 1 || (cmd.Plan == nil) == (cmd.Cancelled == nil) {
 		return PlannedSessionView{}, ErrInvalidScheduleCommand
 	}
-	fingerprint, err := plannedCommandFingerprint("change-one-off", cmd)
+	fingerprint, err := idempotency.Fingerprint("change-one-off", cmd)
 	if err != nil {
 		return PlannedSessionView{}, err
 	}
@@ -108,7 +107,7 @@ func (s *PlannedSessionService) create(ctx context.Context, cmd CreatePlannedSes
 		if err != nil {
 			return err
 		}
-		record, _, err := ReplayOrExecute(ctx, q, cmd.ActorID, cmd.IdempotencyKey, fingerprint,
+		record, _, err := idempotency.ReplayOrExecute(ctx, q, cmd.ActorID, cmd.IdempotencyKey, fingerprint,
 			func(context.Context) (int, *string, error) { return s.insertOneOff(ctx, q, cmd) })
 		if err != nil {
 			return err
@@ -163,7 +162,7 @@ func (s *PlannedSessionService) changeInTransaction(ctx context.Context, q dbQue
 	if err != nil {
 		return PlannedSessionView{}, err
 	}
-	record, _, err := ReplayOrExecute(ctx, q, cmd.ActorID, cmd.IdempotencyKey, fingerprint,
+	record, _, err := idempotency.ReplayOrExecute(ctx, q, cmd.ActorID, cmd.IdempotencyKey, fingerprint,
 		func(context.Context) (int, *string, error) { return s.applyOneOffChange(ctx, q, circleID, cmd) })
 	if err != nil {
 		return PlannedSessionView{}, err
@@ -341,14 +340,6 @@ func validatePlannedIdempotencyKey(key string) error {
 		return ErrInvalidScheduleCommand
 	}
 	return nil
-}
-
-func plannedCommandFingerprint(operation string, command any) (string, error) {
-	encoded, err := json.Marshal(command)
-	if err != nil {
-		return "", fmt.Errorf("encode planned session command: %w", err)
-	}
-	return fmt.Sprintf("%s:%x", operation, sha256.Sum256(encoded)), nil
 }
 
 func validatePlannedSessionPlan(plan PlannedSessionPlan, now time.Time) (PlannedSessionPlan, time.Time, time.Time, error) {

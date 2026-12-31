@@ -47,6 +47,7 @@ void main() {
     final client = SessionApiClient(dio);
 
     final session = await client.create(
+      idempotencyKey: 'key-1',
       token: 'firebase-token',
       sessionId: 'backend-session',
       circleId: 'circle-1',

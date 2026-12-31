@@ -26,6 +26,8 @@ const (
 type Store interface {
 	// CreateAdHocSession persists a new scheduled ad-hoc session.
 	CreateAdHocSession(ctx context.Context, circleID, createdBy string) (Session, error)
+	// CreateAdHocSessionOnce creates one session for each key of createdBy.
+	CreateAdHocSessionOnce(ctx context.Context, circleID, createdBy, key string) (Session, error)
 	// StartSession applies the scheduled→active compare-and-set and persists
 	// the opaque media room reference.
 	StartSession(ctx context.Context, sessionID string, roomRef MediaRoomRef) (Session, error)
@@ -179,10 +181,23 @@ func authorizeActiveRole(ctx context.Context, roles CircleRoleReader, circleID, 
 // circle. Only teachers and supervisors may create sessions, and archived
 // circles deny all new session activity (US1).
 func (s *Service) CreateAdHocSession(ctx context.Context, actorID, circleID string) (Session, error) {
+	return s.CreateAdHocSessionOnce(ctx, actorID, circleID, "")
+}
+
+// CreateAdHocSessionOnce is CreateAdHocSession for a request that may be
+// repeated: the same key answers with the session it already made. An empty key
+// always creates one. Permission is checked again on every repeat.
+func (s *Service) CreateAdHocSessionOnce(ctx context.Context, actorID, circleID, key string) (Session, error) {
 	if _, err := s.authorizeActive(ctx, circleID, actorID, true); err != nil {
 		return Session{}, err
 	}
-	created, err := s.store.CreateAdHocSession(ctx, circleID, actorID)
+	var created Session
+	var err error
+	if key == "" {
+		created, err = s.store.CreateAdHocSession(ctx, circleID, actorID)
+	} else {
+		created, err = s.store.CreateAdHocSessionOnce(ctx, circleID, actorID, key)
+	}
 	if err != nil {
 		return Session{}, fmt.Errorf("create ad-hoc session: %w", err)
 	}

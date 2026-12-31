@@ -17,6 +17,7 @@ class _StubCircleApiClient extends CircleApiClient {
   }) : super(Dio());
 
   bool submitCalled = false;
+  final submittedKeys = <String>[];
   CreateCircleRequest? submittedRequest;
   final List<CircleUser> searchResults;
   CircleResponse? createdCircle;
@@ -27,7 +28,9 @@ class _StubCircleApiClient extends CircleApiClient {
     required String firebaseIdToken,
     required String sessionId,
     required CreateCircleRequest request,
+    required String idempotencyKey,
   }) async {
+    submittedKeys.add(idempotencyKey);
     submitCalled = true;
     submittedRequest = request;
     if (createError case final error?) throw error;
@@ -332,6 +335,36 @@ void main() {
       isFalse,
     );
     expect(controller.state.circle, isNull);
+  });
+
+  test('one circle keeps one key until the server answers', () async {
+    final apiClient = _StubCircleApiClient();
+    final controller = _controller(apiClient);
+    DioException failure([int? status]) {
+      final options = RequestOptions(path: '/circles');
+      return DioException(
+        requestOptions: options,
+        response: status == null
+            ? null
+            : Response<void>(requestOptions: options, statusCode: status),
+      );
+    }
+
+    Future<String> keyOf(String name, [DioException? error]) async {
+      apiClient.createError = error;
+      await controller.create(CreateCircleRequest(name: name));
+      return apiClient.submittedKeys.last;
+    }
+
+    final first = await keyOf('Fajr', failure());
+    expect(await keyOf('Fajr', failure(429)), first,
+        reason: 'the earlier request may still have made the circle');
+    expect(await keyOf('Fajr'), first);
+    final second = await keyOf('Fajr', failure());
+    expect(second, isNot(first), reason: 'an answered action has ended');
+    final other = await keyOf('Asr', failure(409));
+    expect(other, isNot(second));
+    expect(await keyOf('Asr'), isNot(other), reason: '409 refuses the key');
   });
 
   test('user search handles Firebase token refresh failure', () async {

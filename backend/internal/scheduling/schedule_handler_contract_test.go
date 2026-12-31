@@ -16,6 +16,7 @@ import (
 	"github.com/KarimMFadel/halaqaty/backend/internal/auth"
 	"github.com/KarimMFadel/halaqaty/backend/internal/middleware"
 	"github.com/KarimMFadel/halaqaty/backend/internal/platform/httpconst"
+	"github.com/KarimMFadel/halaqaty/backend/internal/platform/idempotency"
 )
 
 // F-006 US1 contract tests for the circle schedule REST surface
@@ -378,7 +379,7 @@ func TestScheduleHandler_CreateSchedule(t *testing.T) {
 
 	t.Run("idempotency replay with different input conflicts", func(t *testing.T) {
 		stub := &scheduleServiceStub{createFn: func(context.Context, CreateScheduleCommand) (Schedule, error) {
-			return Schedule{}, ErrReplayConflict
+			return Schedule{}, idempotency.ErrReplayConflict
 		}}
 		handler := NewScheduleHandler(stub)
 		rec := httptest.NewRecorder()
@@ -750,7 +751,7 @@ func TestScheduleHandler_ChangeScheduleOccurrence(t *testing.T) {
 	})
 
 	t.Run("stale occurrence or series version conflicts", func(t *testing.T) {
-		for _, domainErr := range []error{ErrScheduleConflict, ErrReplayConflict} {
+		for _, domainErr := range []error{ErrScheduleConflict, idempotency.ErrReplayConflict} {
 			stub := &scheduleServiceStub{changeOccurrenceFn: func(context.Context, ChangeOccurrenceCommand) (OccurrenceException, error) {
 				return OccurrenceException{}, domainErr
 			}}

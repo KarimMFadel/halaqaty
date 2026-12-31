@@ -44,6 +44,7 @@ type stubStore struct {
 	// date of birth; everyone else has (ADR-040).
 	incompleteProfiles map[string]bool
 	profileErr         error
+	replays            map[string]string
 }
 
 func newStubStore() *stubStore {
@@ -115,6 +116,19 @@ func (s *stubStore) InsertCircle(_ context.Context, name, ownerID, inviteCode st
 	circle := Circle{ID: unitCircleID, Name: name, TeacherID: ownerID, InviteCode: inviteCode, Description: settings.Description, Rules: settings.Rules, MaxCapacity: settings.MaxCapacity, IsPrivate: settings.IsPrivate, GenderRestriction: settings.GenderRestriction, Language: settings.Language, GradingPolicy: settings.GradingPolicy}
 	s.circles[circle.ID] = circle
 	return circle, nil
+}
+
+// CreateOnce remembers the made ID by actor and key; the content check is the
+// database's part.
+func (s *stubStore) CreateOnce(_ context.Context, actorID, key, _ string, _ any, create func() (string, error)) (string, bool, error) {
+	if id, ok := s.replays[actorID+key]; ok {
+		return id, true, nil
+	}
+	id, err := create()
+	if err == nil {
+		s.replays = map[string]string{actorID + key: id}
+	}
+	return id, false, err
 }
 
 func TestCreateCircle_RetriesUniqueInviteCollision(t *testing.T) {

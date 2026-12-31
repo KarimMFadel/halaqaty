@@ -273,6 +273,9 @@ export interface paths {
          *     The creator must have completed the profile with the date of birth (403).
          *     A backup supervisor who has not is refused like an unknown account
          *     (400, field backup_supervisor_user_id).
+         *     A repeat with the same Idempotency-Key and the same body returns the
+         *     circle that the first request made. Without a key, every request makes
+         *     a circle.
          */
         post: operations["createCircle"];
         delete?: never;
@@ -878,6 +881,9 @@ export interface paths {
          * @description Create a session. F-005 permits only ad-hoc sessions with `scheduled_at`
          *     omitted or null; F-006 owns scheduled and recurring session creation.
          *     Teachers and supervisors may create F-005 ad-hoc sessions.
+         *     A repeat with the same Idempotency-Key in the same circle returns the
+         *     session that the first request made, in its current state. Without a
+         *     key, every request makes a session.
          */
         post: operations["createCircleSession"];
         delete?: never;
@@ -4607,6 +4613,13 @@ export interface components {
         RequestId: string;
         /** @description Optional opaque retry key; reuse for a different command returns a conflict. */
         IdempotencyKey: string;
+        /**
+         * @description Optional retry key of a create request, private to the caller (ADR-048).
+         *     409 when the caller already used it for something else, or when the item
+         *     it made can no longer be returned: a circle that is archived or that the
+         *     caller left, or a session that ended.
+         */
+        CreateIdempotencyKey: string;
         /** @description Opaque retry key required for F-004 chat, F-006 scheduling, and F-007 assessment mutations; replaying different input returns 409. */
         RequiredIdempotencyKey: string;
         UserId: string;
@@ -5133,7 +5146,15 @@ export interface operations {
     createCircle: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /**
+                 * @description Optional retry key of a create request, private to the caller (ADR-048).
+                 *     409 when the caller already used it for something else, or when the item
+                 *     it made can no longer be returned: a circle that is archived or that the
+                 *     caller left, or a session that ended.
+                 */
+                "Idempotency-Key"?: components["parameters"]["CreateIdempotencyKey"];
+            };
             path?: never;
             cookie?: never;
         };
@@ -5155,6 +5176,15 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["ProfileIncomplete"];
+            /** @description The circle limit is reached, or the Idempotency-Key is refused */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             503: components["responses"]["ServiceUnavailable"];
         };
     };
@@ -6103,7 +6133,15 @@ export interface operations {
     createCircleSession: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /**
+                 * @description Optional retry key of a create request, private to the caller (ADR-048).
+                 *     409 when the caller already used it for something else, or when the item
+                 *     it made can no longer be returned: a circle that is archived or that the
+                 *     caller left, or a session that ended.
+                 */
+                "Idempotency-Key"?: components["parameters"]["CreateIdempotencyKey"];
+            };
             path: {
                 circleId: components["parameters"]["CircleId"];
             };

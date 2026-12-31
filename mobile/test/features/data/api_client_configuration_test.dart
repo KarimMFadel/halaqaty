@@ -56,6 +56,7 @@ void main() {
 
     await expectLater(
       client.createCircle(
+        idempotencyKey: 'key-1',
         sessionId: 'session-id',
         firebaseIdToken: 'firebase-token',
         request: const CreateCircleRequest(name: 'My circle'),

@@ -140,3 +140,62 @@ What still stands between `main` and a first release, in order. Checked in the c
 | 9 | Store items: web deletion page, email after erasure, privacy policy, release conditions. In the profile, "Help & support" only answers "not available yet" | F-001 T138, T139, T153–T155; `profile_screen.dart` | Karim: app email, legal review |
 
 Not needed before the closed trial: F-006 T067 (English and a timed run) and F-020 T045 (Karim's look at the pictures). iPhone checks come after the first Android release.
+
+## Real tests left
+
+Everything that still needs a person, a real phone or a real browser, in one place (collected 2026-12-31 from the finished work sessions). A task ID points to the detail. "Automated" runs do not close these rows.
+
+### On an Android phone
+
+| Test | From | Can run now? |
+|---|---|---|
+| Share the follow-up report to WhatsApp in Arabic and English, and read the picture that arrives | F-011 T027 | Yes |
+| After a password reset, an account waiting for deletion opens the restore screen; the email's language and whether it lands in spam | F-001 T163 | Yes |
+| Reports, a warning, closing an account, and the message the closed person sees | F-022 | Yes, with test accounts |
+| The lock-screen notification: the 11 steps in `specs/020-live-circle-room/quickstart.md` | F-020 T067 | Yes, two phones |
+| Next assignment: set it in the room and see it on the student's phone | F-021 | Yes, two phones |
+| Terms of use, blocking a person, taking over a circle, and Start appearing only at the start time | F-001, F-004, F-006 | Yes |
+| Schedules in English, and a person timing the creation of one | F-006 T067 | Yes, not needed for the trial |
+| A session of 10 to 15 minutes with chat, a removed member, and Wi-Fi switched to mobile data | Release gaps, step 6 | Needs the server and the signed app |
+| Reminders at 1 hour, 30, 15 and 5 minutes, with the app open, in the background and closed | F-006 T066, F-008 | Needs the server |
+
+### On the web app (F-023)
+
+So far it was tried only in Chrome on a computer, with a fake microphone.
+
+| Test | Can run now? |
+|---|---|
+| A whole lesson with a real microphone and a second person listening | Yes, on a computer |
+| Firefox: sign-in, chat with a voice message, a whole lesson | Yes, on a computer |
+| Safari, on a Mac or an iPhone | Needs a device |
+| A phone's browser: layout, microphone, locking the screen, moving to another app | Needs HTTPS |
+| A session long enough to renew the sound credential or end by itself | Yes, on a computer |
+| A screen reader: sign-in, joining a circle, taking a turn | Yes, on a computer |
+| The nginx setup, and downloading chat files from the storage server | Needs the server |
+
+### On the server, once it exists
+
+One real restore of the database and of the file storage; the alert when the server stops; the failure logs read as an operator would.
+
+## Work left that has no Spec-Kit task
+
+The [architecture review](../../engineering/audits/ARCHITECTURE-REVIEW-2026-12-25.md) (section 8) holds the reasons and the order for the server and app items. Work after the trial is in [AFTER_PILOT.md](AFTER_PILOT.md), and features are in [FEATURES.md](FEATURES.md#what-comes-next).
+
+| Work | Where | When |
+|---|---|---|
+| Server alert script, the API's own database address with a pool of 20 and time limits, log limits, a copy of `.env`, Bot Fight Mode off | Server | Before the trial |
+| Crash reports: choose a tool, or agree that testers report crashes by message | App | Before the trial, Karim decides |
+| The server cuts slow requests and uploads at 15 seconds without a message | Server | Before launch |
+| Two background jobs repeat all finished sessions and all chat files | Server | Before launch |
+| An "update the app" page, and unknown values that do not break an old app | App and server | Before launch |
+| Home's next session looks only at the month last opened in Calendar | App | Before launch |
+| Creating a circle, starting an unplanned session or sending a direct message can happen twice; a failed reply loses what it replied to | App and server | Before launch |
+| A live room that keeps trying to reconnect | App | Before launch |
+| Copies of chat files and of the audit log, and a job that deletes old rows | Server | Before launch |
+| `GET /circles/{id}/sessions` ignores `status` and `limit`, against the contract | Server | Not urgent |
+| Other students get no live event when a turn is graded, and nobody gets one for a role change or a pin | Server | Not urgent |
+| An invitation stays in the list after its sender left, but cannot be accepted | Server | Not urgent |
+| A database failure during a "typing" event is not logged | Server | Not urgent |
+| Show the request number in the app's error message, so a complaint can be traced | App | Not urgent |
+| A permanent record of mute, removal and grade corrections, instead of the server log only | Server, needs an ADR | Not approved |
+| Notifications while the website is closed | Web and server | Not approved |

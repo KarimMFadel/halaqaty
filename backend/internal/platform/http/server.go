@@ -7,20 +7,27 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"regexp"
+	"runtime/debug"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
 
 	"github.com/KarimMFadel/halaqaty/backend/internal/platform/httpconst"
+	"github.com/KarimMFadel/halaqaty/backend/internal/platform/logging"
 )
 
-// TimeoutMiddleware returns the standard JSON timeout envelope when a request exceeds its deadline.
+// TimeoutMiddleware returns the standard JSON timeout envelope when a request
+// exceeds its deadline. It belongs inside LoggerMiddleware, so the log holds the
+// answer the client got, and outside RecoveryMiddleware, because next runs on
+// its own goroutine.
 func TimeoutMiddleware(timeout time.Duration, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), timeout)
 		defer cancel()
 
-		buffered := &timeoutResponseWriter{header: make(http.Header)}
+		buffered := &timeoutResponseWriter{header: make(http.Header), log: requestLogFromContext(r.Context())}
 		done := make(chan struct{})
 		go func() {
 			defer close(done)
@@ -31,6 +38,7 @@ func TimeoutMiddleware(timeout time.Duration, next http.Handler) http.Handler {
 		case <-done:
 			buffered.writeTo(w)
 		case <-ctx.Done():
+			buffered.log.recordError(ctx.Err())
 			WriteError(w, httpconst.ErrorCodeRequestTimeout, httpconst.ErrorMessageRequestTimeout, http.StatusServiceUnavailable)
 		}
 	})
@@ -40,7 +48,10 @@ type timeoutResponseWriter struct {
 	header http.Header
 	status int
 	body   bytes.Buffer
+	log    *requestLog
 }
+
+func (w *timeoutResponseWriter) requestLog() *requestLog { return w.log }
 
 func (w *timeoutResponseWriter) Header() http.Header {
 	return w.header
@@ -79,12 +90,17 @@ func RequestIDFromContext(ctx context.Context) string {
 	return id
 }
 
-// RequestIDMiddleware reads X-Request-ID from the request or generates a new UUID,
+// acceptedRequestID limits the client's request ID to an ID, because it is
+// repeated on every log line of the request.
+var acceptedRequestID = regexp.MustCompile(`^[A-Za-z0-9._-]{1,64}$`)
+
+// RequestIDMiddleware reads X-Request-ID from the request or generates a new UUID
+// when it is missing or not an ID,
 // stores it in the request context, and echoes it in the response header.
 func RequestIDMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		requestID := r.Header.Get(httpconst.HeaderRequestID)
-		if requestID == "" {
+		if !acceptedRequestID.MatchString(requestID) {
 			requestID = uuid.NewString()
 		}
 		w.Header().Set(httpconst.HeaderRequestID, requestID)
@@ -93,25 +109,36 @@ func RequestIDMiddleware(next http.Handler) http.Handler {
 	})
 }
 
-// LoggerMiddleware logs each request with request_id, method, path, and status.
+// LoggerMiddleware logs each request with request_id, method, path, status,
+// user_id, and the cause given to RecordError. Server errors are logged at error
+// level and refused rates at warning level.
 func LoggerMiddleware(logger *slog.Logger, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
-		wrapped := &responseRecorder{ResponseWriter: w, statusCode: http.StatusOK}
-		next.ServeHTTP(wrapped, r)
-		logger.InfoContext(
-			r.Context(),
-			"http_request",
-			slog.String("request_id", RequestIDFromContext(r.Context())),
+		request := []slog.Attr{
+			slog.String(logKeyRequestID, RequestIDFromContext(r.Context())),
 			slog.String("method", r.Method),
 			slog.String("path", r.URL.Path),
-			slog.Int("status", wrapped.statusCode),
-			slog.Duration("duration", time.Since(start)),
-		)
+		}
+		entry := &requestLog{late: func(userID string, err error) {
+			logger.LogAttrs(r.Context(), slog.LevelError, "request failed after its answer",
+				slices.Concat(request, errorAttrs(userID, err))...)
+		}}
+		wrapped := &responseRecorder{ResponseWriter: w, statusCode: http.StatusOK, log: entry}
+		next.ServeHTTP(wrapped, r.WithContext(context.WithValue(r.Context(), requestLogContextKey{}, entry)))
+
+		userID, err := entry.finish()
+		logger.LogAttrs(r.Context(), requestLevel(r.Context(), wrapped.statusCode, err), "http_request",
+			slices.Concat(request, []slog.Attr{
+				slog.Int("status", wrapped.statusCode),
+				slog.Duration("duration", time.Since(start)),
+			}, errorAttrs(userID, err))...)
 	})
 }
 
-// RecoveryMiddleware recovers from panics, logs them, and returns a 500 error.
+// RecoveryMiddleware recovers from panics, logs them with their stack, and
+// returns a 500 error. It belongs inside RequestIDMiddleware, so the line has a
+// request_id.
 func RecoveryMiddleware(logger *slog.Logger, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		defer func() {
@@ -119,8 +146,10 @@ func RecoveryMiddleware(logger *slog.Logger, next http.Handler) http.Handler {
 				logger.ErrorContext(
 					r.Context(),
 					"panic recovered",
-					slog.String("request_id", RequestIDFromContext(r.Context())),
-					slog.Any("recover", rec),
+					slog.String(logKeyRequestID, RequestIDFromContext(r.Context())),
+					slog.String("path", r.URL.Path),
+					slog.String("recover", logging.SafePanic(rec)),
+					slog.String("stack", string(debug.Stack())),
 				)
 				WriteError(
 					w,
@@ -137,7 +166,10 @@ func RecoveryMiddleware(logger *slog.Logger, next http.Handler) http.Handler {
 type responseRecorder struct {
 	http.ResponseWriter
 	statusCode int
+	log        *requestLog
 }
+
+func (rr *responseRecorder) requestLog() *requestLog { return rr.log }
 
 func (rr *responseRecorder) WriteHeader(code int) {
 	rr.statusCode = code

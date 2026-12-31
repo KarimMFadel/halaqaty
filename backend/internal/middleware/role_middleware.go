@@ -90,6 +90,7 @@ func (m *RoleMiddleware) RequireAny(allowedRoles ...string) func(http.Handler) h
 					)
 					return
 				}
+				phttp.RecordError(w, err)
 				phttp.WriteError(
 					w,
 					httpconst.ErrorCodeInternalServerError,

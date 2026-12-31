@@ -118,6 +118,10 @@ func NewRouter(mw MiddlewareSet) *Router {
 // route-specific 21 MB multipart cap and its own timeout budget. A nested
 // http.MaxBytesReader or context timeout inside the standard chain cannot
 // raise the outer caps, so upload routes take their own chain.
+//
+// Outermost first, each chain is: request ID, log line, timeout, panic recovery,
+// body cap, content type, IP limit, then the route's own auth, per-user limit and
+// role checks.
 func (r *Router) Handler() http.Handler {
 	core := http.Handler(r.mux)
 	// Apply IP-only rate limiting globally; per-user limiting is wired per-route.
@@ -129,31 +133,33 @@ func (r *Router) Handler() http.Handler {
 	if logger == nil {
 		logger = slog.Default()
 	}
-	withObservability := func(bodyLimited http.Handler) http.Handler {
-		handler := phttp.LoggerMiddleware(logger, bodyLimited)
-		handler = phttp.RequestIDMiddleware(handler)
-		return phttp.RecoveryMiddleware(logger, handler)
+	recovered := func(bodyLimited http.Handler) http.Handler {
+		return phttp.RecoveryMiddleware(logger, bodyLimited)
+	}
+	logged := func(handler http.Handler) http.Handler {
+		return phttp.RequestIDMiddleware(phttp.LoggerMiddleware(logger, handler))
 	}
 
-	standard := withObservability(phttp.MaxBytesMiddleware(defaultMaxRequestBodyBytes, validationMiddleware(core)))
-	upload := withObservability(phttp.MaxBytesMiddleware(chat.ChatUploadMaxBodyBytes, core))
+	standard := recovered(phttp.MaxBytesMiddleware(defaultMaxRequestBodyBytes, validationMiddleware(core)))
+	upload := recovered(phttp.MaxBytesMiddleware(chat.ChatUploadMaxBodyBytes, core))
 
 	timeout := r.mw.Timeout
 	if timeout <= 0 {
 		timeout = defaultRequestTimeout
 	}
-	timedStandard := phttp.TimeoutMiddleware(timeout, standard)
+	timedStandard := logged(phttp.TimeoutMiddleware(timeout, standard))
 
 	uploadTimeout := r.mw.ChatUploadTimeout
 	if uploadTimeout <= 0 {
 		uploadTimeout = DefaultChatUploadTimeout
 	}
-	timedUpload := phttp.TimeoutMiddleware(uploadTimeout, upload)
+	timedUpload := logged(phttp.TimeoutMiddleware(uploadTimeout, upload))
+	realtimeUpgrade := logged(standard)
 
 	return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		switch {
 		case isRealtimeWebSocketUpgrade(req):
-			standard.ServeHTTP(w, req)
+			realtimeUpgrade.ServeHTTP(w, req)
 		case isChatUploadRequest(req):
 			timedUpload.ServeHTTP(w, req)
 		default:
@@ -215,14 +221,7 @@ func (r *Router) health(w http.ResponseWriter, req *http.Request) {
 		err = r.mw.PingDatabase(ctx)
 	}
 	if err != nil {
-		logger := r.mw.Logger
-		if logger == nil {
-			logger = slog.Default()
-		}
-		// A caller that hung up says nothing about the database.
-		if req.Context().Err() == nil {
-			logger.Error("health check failed", "error", err)
-		}
+		phttp.RecordError(w, err)
 		phttp.WriteError(w, httpconst.ErrorCodeServiceUnavailable, httpconst.ErrorMessageServiceUnavailable, http.StatusServiceUnavailable)
 		return
 	}
@@ -504,6 +503,7 @@ func (r *Router) registerRoutes() {
 
 	if r.mw.Auth != nil {
 		var sessionHandler http.Handler = http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			phttp.RecordError(w, errors.New("session handler is not configured"))
 			phttp.WriteError(w, httpconst.ErrorCodeInternalServerError, httpconst.ErrorMessageInternalServerError, http.StatusInternalServerError)
 		})
 		if r.mw.SessionHandler != nil {

@@ -171,6 +171,7 @@ func discoveryIDs(w http.ResponseWriter, r *http.Request) (uuid.UUID, uuid.UUID,
 	}
 	actorID, err := uuid.Parse(principal.UserID)
 	if err != nil {
+		phttp.RecordError(w, err)
 		phttp.WriteError(w, httpconst.ErrorCodeInternalServerError, httpconst.ErrorMessageInternalServerError, http.StatusInternalServerError)
 		return uuid.Nil, uuid.Nil, false
 	}
@@ -210,6 +211,7 @@ func writeDiscoveryError(w http.ResponseWriter, err error) {
 	case errors.Is(err, ErrMessageNotVisible):
 		phttp.WriteError(w, httpconst.ErrorCodeNotFound, httpconst.ErrorMessageForbidden, http.StatusNotFound)
 	default:
+		phttp.RecordError(w, err)
 		phttp.WriteError(w, httpconst.ErrorCodeInternalServerError, httpconst.ErrorMessageInternalServerError, http.StatusInternalServerError)
 	}
 }

@@ -5,12 +5,15 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/gorilla/websocket"
+
+	phttp "github.com/KarimMFadel/halaqaty/backend/internal/platform/http"
 )
 
 const (
@@ -135,9 +138,12 @@ type hubClient struct {
 	topics    map[string]struct{}
 	send      chan []byte
 	closed    bool
-	mu        sync.Mutex
-	window    time.Time
-	count     int
+	// closeReason names why the server closed the connection, for the log.
+	closeReason string
+	opened      time.Time
+	mu          sync.Mutex
+	window      time.Time
+	count       int
 	// maxMessages is the hub's per-minute message limit when it connected.
 	maxMessages int
 	// answered is set while a probe waits for this connection; the read loop
@@ -208,10 +214,12 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	ticket, err := h.tickets.Validate(r.URL.Query().Get("token"), "")
 	if err != nil {
+		logRefused(r.Context(), "", "ticket refused")
 		http.Error(w, "unauthorized", http.StatusUnauthorized)
 		return
 	}
-	client := &hubClient{userID: ticket.UserID, sessionID: ticket.SessionID, token: r.URL.Query().Get("token"), topics: map[string]struct{}{}, send: make(chan []byte, realtimeSendBuffer), window: time.Now(), writeTimeout: h.writeTimeout, maxMessages: h.maxMessages}
+	phttp.SetRequestUser(r.Context(), ticket.UserID)
+	client := &hubClient{userID: ticket.UserID, sessionID: ticket.SessionID, token: r.URL.Query().Get("token"), topics: map[string]struct{}{}, send: make(chan []byte, realtimeSendBuffer), window: time.Now(), opened: time.Now(), writeTimeout: h.writeTimeout, maxMessages: h.maxMessages}
 	h.mu.Lock()
 	full := h.userCounts[client.userID] >= h.maxConnections
 	h.mu.Unlock()
@@ -221,19 +229,25 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	h.mu.Lock()
 	if h.userCounts[client.userID] >= h.maxConnections {
 		h.mu.Unlock()
+		logRefused(r.Context(), client.userID, "connection limit")
 		http.Error(w, "connection limit exceeded", http.StatusTooManyRequests)
 		return
 	}
 	conn, err := h.upgrader.Upgrade(w, r, nil)
 	if err != nil {
 		h.mu.Unlock()
+		logRefused(r.Context(), client.userID, "upgrade failed")
 		return
 	}
 	client.conn = conn
 	h.clients[client] = struct{}{}
 	h.userCounts[client.userID]++
 	h.mu.Unlock()
-	defer h.remove(client)
+	readEnd := closeReasonLost
+	defer func() {
+		h.remove(client, readEnd)
+		client.logClosed(r.Context())
+	}()
 	go client.writePump()
 	conn.SetReadLimit(64 * 1024)
 	_ = conn.SetReadDeadline(time.Now().Add(90 * time.Second))
@@ -244,6 +258,7 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	for {
 		_, raw, err := conn.ReadMessage()
 		if err != nil {
+			readEnd = readCloseReason(err)
 			return
 		}
 		client.markAnswered()
@@ -283,8 +298,14 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		// Tickets are intentionally short-lived. Revalidate before every
 		// subscription so a connection that outlives its handshake ticket cannot
 		// restore a topic with stale authorization after a transport reconnect.
-		freshTicket, ticketErr := h.tickets.Validate(client.token, client.userID)
-		if err != nil || ticketErr != nil || !h.authorized(r.Context(), freshTicket, client.userID, topic) {
+		freshTicket, refusal := h.tickets.Validate(client.token, client.userID)
+		if err == nil && refusal == nil {
+			refusal = h.authorize(r.Context(), freshTicket, client.userID, topic)
+		}
+		if err != nil || refusal != nil {
+			if err == nil {
+				logTopicRefused(r.Context(), client.userID, topic, refusal)
+			}
 			writeRealtimeError(client, realtimeErrorUnauthorized, "topic unauthorized")
 			continue
 		}
@@ -292,6 +313,7 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if topic.Kind() == TopicSession && h.snapshot != nil {
 			snapshot, err = h.snapshot(r.Context(), client.userID, topic.ID())
 			if err != nil {
+				logSessionFailure(r.Context(), "realtime session snapshot failed", client.userID, topic.ID(), err)
 				writeRealtimeError(client, realtimeErrorSessionEnded, "session snapshot unavailable")
 				continue
 			}
@@ -310,6 +332,7 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			for _, provider := range providers {
 				event, eventErr := provider(r.Context(), client.userID, topic.ID())
 				if eventErr != nil {
+					logSessionFailure(r.Context(), "realtime session event failed", client.userID, topic.ID(), eventErr)
 					writeRealtimeError(client, realtimeErrorSessionEnded, "session event unavailable")
 					break
 				}
@@ -319,6 +342,19 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+}
+
+// readCloseReason names why the read loop ended.
+func readCloseReason(err error) string {
+	var closeErr *websocket.CloseError
+	if errors.As(err, &closeErr) && closeErr.Code != websocket.CloseAbnormalClosure {
+		return closeReasonClient
+	}
+	var netErr net.Error
+	if errors.As(err, &netErr) && netErr.Timeout() {
+		return closeReasonIdle
+	}
+	return closeReasonLost
 }
 
 func (h *Hub) handleChatCommand(ctx context.Context, client *hubClient, requestID string, payload map[string]any) {
@@ -332,6 +368,9 @@ func (h *Hub) handleChatCommand(ctx context.Context, client *hubClient, requestI
 		Payload:    payload,
 	}
 	if err := h.chat(ctx, command); err != nil {
+		if !isAuthorizationError(err) {
+			logChatCommandFailure(ctx, client.userID, err)
+		}
 		writeRealtimeError(client, chatCommandErrorCode(err), "chat command rejected")
 	}
 }
@@ -361,11 +400,13 @@ func (h *Hub) handleCommand(ctx context.Context, client *hubClient, command stri
 	}
 	eventID, event, err := h.command(ctx, client.userID, sessionID, command)
 	if err != nil {
+		logSessionFailure(ctx, "realtime session command failed", client.userID, topic.ID(), err)
 		writeRealtimeError(client, realtimeErrorInvalid, "session command rejected")
 		return
 	}
 	delivery := AuthorizedDelivery{EventID: eventID, Payload: event, Authorize: h.commandRecipients(sessionID)}
 	if err := h.BroadcastAuthorized(ctx, topic, delivery); err != nil {
+		logSessionFailure(ctx, "realtime session broadcast failed", client.userID, topic.ID(), err)
 		writeRealtimeError(client, realtimeErrorInvalid, "realtime event unavailable")
 	}
 }
@@ -400,6 +441,9 @@ func (c *hubClient) enqueue(frame []byte) {
 	case c.send <- frame:
 	default:
 		c.closed = true
+		if c.closeReason == "" {
+			c.closeReason = closeReasonSlowClient
+		}
 		close(c.send)
 		_ = c.conn.Close()
 	}
@@ -408,13 +452,16 @@ func (c *hubClient) enqueue(frame []byte) {
 // closeOutbound releases the connection's write pump: it stops new enqueues,
 // closes the queue so the pump drains and exits, and closes the transport.
 // It is safe to call more than once.
-func (c *hubClient) closeOutbound() {
+func (c *hubClient) closeOutbound(reason string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.closed {
 		return
 	}
 	c.closed = true
+	if c.closeReason == "" {
+		c.closeReason = reason
+	}
 	close(c.send)
 	_ = c.conn.Close()
 }
@@ -428,6 +475,11 @@ func (c *hubClient) writePump() {
 	for frame := range c.send {
 		_ = c.conn.SetWriteDeadline(time.Now().Add(c.writeTimeout))
 		if err := c.conn.WriteMessage(websocket.TextMessage, frame); err != nil {
+			c.mu.Lock()
+			if c.closeReason == "" {
+				c.closeReason = closeReasonWriteFailed
+			}
+			c.mu.Unlock()
 			_ = c.conn.Close()
 			return
 		}
@@ -438,11 +490,18 @@ func (c *hubClient) identity() ConnectionIdentity {
 	return ConnectionIdentity{UserID: c.userID, SessionID: c.sessionID}
 }
 
-func (h *Hub) authorized(ctx context.Context, ticket Ticket, userID string, topic Topic) bool {
+// authorize returns why the user may not subscribe to the topic, or nil.
+func (h *Hub) authorize(ctx context.Context, ticket Ticket, userID string, topic Topic) error {
 	if topic.Kind() == TopicCircle {
-		return ticket.Covers(topic)
+		if !ticket.Covers(topic) {
+			return errors.New("ticket does not cover the circle")
+		}
+		return nil
 	}
-	return h.sessions != nil && h.sessions.AuthorizeSessionTopic(ctx, userID, topic.ID()) == nil
+	if h.sessions == nil {
+		return errors.New("live sessions are not configured")
+	}
+	return h.sessions.AuthorizeSessionTopic(ctx, userID, topic.ID())
 }
 
 func (c *hubClient) allowMessage() bool {
@@ -528,7 +587,7 @@ func (h *Hub) dropSilentConnections(ctx context.Context, userID string) {
 	for _, client := range open {
 		wait.Go(func() {
 			if !client.answersPing(h.probeTimeout) {
-				h.remove(client)
+				h.remove(client, closeReasonSilent)
 			}
 		})
 	}
@@ -542,8 +601,8 @@ func (h *Hub) dropSilentConnections(ctx context.Context, userID string) {
 
 // remove closes the connection and frees its slot. It is safe to call more
 // than once.
-func (h *Hub) remove(client *hubClient) {
-	client.closeOutbound()
+func (h *Hub) remove(client *hubClient, reason string) {
+	client.closeOutbound(reason)
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if _, registered := h.clients[client]; !registered {

@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log/slog"
 	"net/http"
 	"strings"
 	"time"
@@ -97,6 +96,7 @@ func (m *AuthMiddleware) requireBearer(next http.Handler, checkRevoked bool) htt
 		}
 
 		m.metrics.RecordRequest(time.Since(start))
+		phttp.SetRequestUser(r.Context(), principal.UserID)
 		next.ServeHTTP(w, r.WithContext(auth.WithPrincipal(r.Context(), principal)))
 	})
 }
@@ -239,8 +239,7 @@ func writeCheckFault(w http.ResponseWriter, r *http.Request, err error) {
 		w.WriteHeader(statusClientClosedRequest)
 		return
 	}
-	slog.ErrorContext(r.Context(), "authentication check failed",
-		"request_id", phttp.RequestIDFromContext(r.Context()), "route", r.Pattern, "error", err)
+	phttp.RecordError(w, err)
 	phttp.WriteError(w, httpconst.ErrorCodeServiceUnavailable, httpconst.ErrorMessageServiceUnavailable, http.StatusServiceUnavailable)
 }
 

@@ -816,6 +816,27 @@ All logs must include request ID, timestamp, level, and context:
 }
 ```
 
+**What the backend logs today:**
+- One `http_request` line per request: `request_id`, `method`, `path`, `status`, `duration`
+  (nanoseconds), `user_id` when signed in, and `error` with the cause of a failure. Its
+  level is `ERROR` for 5xx, `WARN` for 429, otherwise `INFO`. A 5xx caused
+  by the client leaving (`context canceled`) is also `INFO`.
+- `request failed after its answer`: the request timed out (503) and its handler failed later.
+- `panic recovered`: the request ID, path and `stack`.
+- `realtime connection closed` or `refused`, with `reason`; `realtime topic refused`; and
+  `realtime session ... failed` or `realtime chat command failed`.
+- Every line logged with a request context has the same `request_id`, which the client also
+  gets as `X-Request-ID`. Audit lines have it too.
+
+The server closes a connection 15 seconds after it reads a request (`WriteTimeout`), the
+same as the default request timeout. A client whose request timed out can therefore see a
+dropped connection although the log says 503. The same happens to an upload answered after
+15 seconds, although the log shows its real status.
+
+Request logs hold IDs only. A cause goes through `logging.SafeError`, which keeps the
+operation's words and facts such as `[postgres 23505 constraint=...]` and drops every
+quoted value. `[*errors.errorString]` means that the rest of the text was dropped.
+
 **Request ID propagation:**
 - Generated at API entry point (middleware) as UUID
 - Passed to all subsystems: database, cache, external APIs

@@ -56,7 +56,7 @@ The queue can be **reset and reused multiple times** in a single session — for
 | **Database** | PostgreSQL | Robust relational data, JSONB for flexible fields |
 | **Real-time Chat** | WebSocket (native Go) | Low latency, full control |
 | **Audio Sessions** | LiveKit (WebRTC, self-hosted) | Open-source, self-hosted, Quran audio optimization (video feature-flagged post-MVP) |
-| **File Storage** | MinIO (S3-compatible, self-hosted) | Cost-effective, self-hosted, no vendor lock-in |
+| **File Storage** | RustFS (S3-compatible, self-hosted) | Cost-effective, self-hosted, no vendor lock-in |
 | **Push Notifications** | Firebase Cloud Messaging (FCM) | Industry standard, cross-platform |
 | **Auth** | Firebase Auth | Email/password sign-in; Google and Apple are planned; phone is supplementary verification only |
 | **Deployment** | Docker Compose on Hetzner CX22 | Start cheap (~$8/mo), single-server MVP; no Kubernetes in MVP ([ADR-014](docs/engineering/architecture/adr/ADR-014-mvp-deployment.md)) |

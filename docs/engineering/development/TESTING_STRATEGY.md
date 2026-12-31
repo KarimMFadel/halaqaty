@@ -192,7 +192,7 @@ Phone checks and screen scenarios are in [MOBILE_TEST_SCENARIOS.md](MOBILE_TEST_
 |---|---|---|---|---|
 | 1 | Nothing tries an older app against a newer server. The app throws on a role, status, or type it does not know, and one such item fails the whole list. Unknown extra fields are fine | After a server update, everyone who has not updated the app sees an error instead of their circles or chat | Small: one app change to accept unknown values, with a test per list | Before public launch. In the trial everyone gets the same build |
 | 2 | Two pull requests can pass alone and break `main` together, as [PR 102](https://github.com/KarimMFadel/halaqaty/pull/102) and [PR 105](https://github.com/KarimMFadel/halaqaty/pull/105) did on 2026-12-24. CI finds it only after the merge | Nothing, unless a release is built from a red `main` | No code. A GitHub rule that a branch must be up to date and green before merging (the rule set `main` exists but is disabled and lacks this rule. Do not just switch it on: it also demands CodeQL results, which no workflow here produces); about 10 more minutes of CI for a pull request that fell behind | Before the trial |
-| 3 | Chat file tests skip in CI, which has no file storage (`chat_media_test.go`) | A photo or voice message that cannot be sent or opened | Small: add MinIO, `ffprobe`, and `qpdf` to the CI job | Before public launch |
+| 3 | Chat file tests skip in CI, which has no file storage (`chat_media_test.go`) | A photo or voice message that cannot be sent or opened | Small: add RustFS, `ffprobe`, and `qpdf` to the CI job | Before public launch |
 | 4 | Approving and refusing a join request, and deciding a report, are tested in the service but not through HTTP beyond "not signed in" | A button that always fails, or a wrong person allowed to press it | Small: one contract test file each | Before public launch |
 | 5 | No test in CI signs in, joins, recites, and gets a grade through a real server in one go | A break between two parts that are each fine | Medium, and slow to run. `make load-baseline` does most of it on demand | After launch |
 
@@ -312,7 +312,7 @@ establish that all gates passed.
 |------|--------|
 | Firebase Auth itself | Tested by Google; we mock the JWT validator in tests |
 | LiveKit server | Tested by LiveKit; we mock the LiveKit SDK in Go unit tests |
-| MinIO file storage | We mock the storage interface; content-addressed storage is deterministic |
+| RustFS file storage | We mock the storage interface; content-addressed storage is deterministic |
 | Flutter rendering pixel-perfect | Too brittle; focus on logic, not pixels |
 
 ---

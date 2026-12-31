@@ -32,7 +32,7 @@ Our deployment strategy follows these principles:
 2. **Docker Compose first.** Easy to manage, easy to debug, sufficient for hundreds of users.
 3. **Kubernetes when necessary.** Only when Docker Compose is a genuine bottleneck.
 4. **Self-hosted first, cloud second.** Hetzner over AWS for cost efficiency. Move to AWS/GCP only when Hetzner capacity is insufficient.
-5. **No vendor lock-in.** MinIO instead of S3, LiveKit instead of Twilio, Firebase only for Auth/FCM (easily replaceable).
+5. **No vendor lock-in.** RustFS instead of S3, LiveKit instead of Twilio, Firebase only for Auth/FCM (easily replaceable).
 
 ### Deployment Phase Progression
 
@@ -91,21 +91,21 @@ graph TD
     CF["☁️ Cloudflare\nDNS · TLS · DDoS protection"]
 
     subgraph Server["🖥️ Hetzner CX22 — Single Server\n2 vCPU · 4 GB RAM · 40 GB SSD · ~$8/mo"]
-        Nginx["⚙️ Nginx (Reverse Proxy)\napi.halaqaty.app → Go API\nfiles.halaqaty.app → MinIO\nlk.halaqaty.app → LiveKit"]
+        Nginx["⚙️ Nginx (Reverse Proxy)\napi.halaqaty.app → Go API\nfiles.halaqaty.app → RustFS\nlk.halaqaty.app → LiveKit"]
         Go["🟦 Go Backend\n(REST API + WebSocket Hub)"]
         LK["🎙️ LiveKit SFU\n(WebRTC · audio-only MVP)"]
-        MinIO["📦 MinIO\n(voice notes · images · files)"]
+        RustFS["📦 RustFS\n(voice notes · images · files)"]
         PG[("🐘 PostgreSQL 16\nPrimary Database\nsource of truth")]
     end
 
     Internet(["🌍 Internet"]) --> CF --> Nginx
     Nginx --> Go
-    Nginx --> MinIO
+    Nginx --> RustFS
     Nginx -->|"signalling (wss)"| LK
     Internet -->|"audio: UDP 7882, TCP 7881\n(direct, DNS only)"| LK
     Go <--> PG
     Go <--> LK
-    Go <--> MinIO
+    Go <--> RustFS
 ```
 
 ### Phase 1 Capacity Estimates
@@ -116,7 +116,7 @@ graph TD
 | Simultaneous WebSocket connections | 100 | Go handles this easily |
 | Database connections | 50 | PostgreSQL on same server |
 | Daily active users | 50 | Phase 1 target |
-| Storage (MinIO) | < 10 GB | Voice notes, images; 40 GB SSD sufficient |
+| Storage (RustFS) | < 10 GB | Voice notes, images; 40 GB SSD sufficient |
 
 ### Phase 1 Risks & Mitigations
 
@@ -147,7 +147,7 @@ Move when **any** of:
 
 | Server | Type | Role | Cost |
 |--------|------|------|------|
-| App Server | CX32 (4 vCPU, 8 GB RAM) | Go Backend + PostgreSQL + MinIO | ~$10/month |
+| App Server | CX32 (4 vCPU, 8 GB RAM) | Go Backend + PostgreSQL + RustFS | ~$10/month |
 | LiveKit Server | CX32 (4 vCPU, 8 GB RAM) | LiveKit SFU (dedicated) | ~$10/month |
 | **Cloudflare** | Free | DNS + CDN + SSL | $0 |
 | **Total** | | | **~$20–25/month** |
@@ -168,7 +168,7 @@ graph LR
     subgraph App["🖥️ App Server — Hetzner CX32\n4 vCPU · 8 GB RAM · ~$10/mo"]
         Go["🟦 Go Backend\n(REST API + WebSocket Hub)"]
         PG[("🐘 PostgreSQL 16")]
-        MinIO["📦 MinIO\n(File Store)"]
+        RustFS["📦 RustFS\n(File Store)"]
     end
 
     subgraph LKServer["🎙️ LiveKit Server — Hetzner CX32\n4 vCPU · 8 GB RAM · ~$10/mo"]
@@ -180,7 +180,7 @@ graph LR
     CF -->|"UDP/TCP — DNS only\n(WebRTC needs direct connection)"| LK
     Go <-->|"LiveKit SDK\n(room mgmt · token gen)"| LK
     Go <--> PG
-    Go <--> MinIO
+    Go <--> RustFS
 ```
 
 ### Phase 2 Capacity
@@ -215,13 +215,13 @@ Move when **any** of:
 - Hetzner managed Kubernetes control plane: free
 - Hetzner Load Balancer: ~$6/month
 - Hetzner Volumes for PostgreSQL: ~$20/month
-- MinIO distributed on cluster: included
+- RustFS distributed on cluster: included
 - **Total: ~$60–80/month**
 
 **Option B: DigitalOcean Kubernetes (DOKS)** — Simpler managed experience
 - 3-node cluster: s-2vcpu-4gb × 3 = ~$72/month
 - Managed PostgreSQL: ~$30/month
-- Spaces (S3-compatible, replaces MinIO): ~$5/month
+- Spaces (S3-compatible, replaces RustFS): ~$5/month
 - Load Balancer: ~$12/month
 - **Total: ~$120–150/month**
 
@@ -240,7 +240,7 @@ graph TD
 
     subgraph Data["🗄️ Stateful Services"]
         PG[("🐘 PostgreSQL\nPrimary + Read Replica")]
-        MinIO["📦 MinIO\nDistributed Storage"]
+        RustFS["📦 RustFS\nDistributed Storage"]
         LK["🎙️ LiveKit\n2+ nodes for scale"]
     end
 
@@ -249,7 +249,7 @@ graph TD
     LB --> P2
     LB --> P3
     P1 & P2 & P3 <--> PG
-    P1 & P2 & P3 <--> MinIO
+    P1 & P2 & P3 <--> RustFS
     P1 & P2 & P3 <--> LK
 ```
 
@@ -259,7 +259,7 @@ graph TD
 - **Auto-scaling:** Go backend pods scale up/down based on load
 - **Health checks:** Kubernetes restarts crashed containers automatically. Use `/health` for readiness only: it fails when the database is down, and a restart does not repair that
 - **Horizontal Pod Autoscaler:** Go backend 2–10 pods based on CPU/connection count
-- **Persistent Volumes:** PostgreSQL and MinIO data survives pod restarts
+- **Persistent Volumes:** PostgreSQL and RustFS data survives pod restarts
 
 ---
 
@@ -274,7 +274,7 @@ At this scale, the platform serves users across multiple continents. Latency to 
 **AWS Architecture:**
 - EKS (Elastic Kubernetes Service) clusters in 2–3 regions
 - RDS PostgreSQL (Multi-AZ): primary in eu-west-1, read replica in us-east-1
-- S3 for file storage (replacing MinIO)
+- S3 for file storage (replacing RustFS)
 - CloudFront CDN for static assets
 - LiveKit nodes deployed in multiple regions for geographic proximity
 - Route 53 with latency-based routing → users connect to nearest LiveKit node
@@ -359,8 +359,8 @@ services:
       # public one too: host only, no scheme.
       CHAT_MEDIA_ENDPOINT: files.halaqaty.app
       CHAT_MEDIA_USE_SSL: "true"
-      CHAT_MEDIA_ACCESS_KEY_ID: ${MINIO_ROOT_USER:?}
-      CHAT_MEDIA_SECRET_ACCESS_KEY: ${MINIO_ROOT_PASSWORD:?}
+      CHAT_MEDIA_ACCESS_KEY_ID: ${RUSTFS_ACCESS_KEY:?}
+      CHAT_MEDIA_SECRET_ACCESS_KEY: ${RUSTFS_SECRET_KEY:?}
       CHAT_MEDIA_BUCKET: halaqaty-chat
       # Off-server copy of the erased and pending list (section 8, SP-002):
       # the backup bucket in Hetzner Object Storage, host without scheme. TLS
@@ -372,7 +372,7 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
-      minio-init:
+      rustfs-init:
         condition: service_completed_successfully
       nginx-internal:
         condition: service_started
@@ -454,21 +454,23 @@ services:
     networks:
       - halaqaty
 
-  # MinIO Object Storage, built from the pinned source release (ADR-021). No
-  # published ports: files go through nginx, and the console stays private.
-  minio:
-    image: halaqaty-minio:local
-    build:
-      context: ./src
-      dockerfile: docker/minio.Dockerfile
+  # RustFS object storage, pinned by digest (ADR-047). No published ports: files
+  # go through nginx. The console is off, and an empty log directory sends logs
+  # to Docker.
+  rustfs:
+    image: rustfs/rustfs:1.1.0@sha256:2b7ab5b97481d4670de29826b09999ec809ad94e1825cec39642023477742620
     restart: always
     volumes:
-      - minio_data:/data
+      - rustfs_data:/data
     environment:
-      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?}
-      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?}
+      RUSTFS_ACCESS_KEY: ${RUSTFS_ACCESS_KEY:?}
+      RUSTFS_SECRET_KEY: ${RUSTFS_SECRET_KEY:?}
+      RUSTFS_CONSOLE_ENABLE: "false"
+      RUSTFS_OBS_LOG_DIRECTORY: ""
+      # The web app's address: only its pages may read files from a script.
+      RUSTFS_CORS_ALLOWED_ORIGINS: https://halaqaty.app
     healthcheck:
-      test: ["CMD-SHELL", "curl -fsS http://localhost:9000/minio/health/live || exit 1"]
+      test: ["CMD-SHELL", "curl -fsS http://localhost:9000/health/ready || exit 1"]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -477,21 +479,21 @@ services:
 
   # Creates the private chat bucket with versioning, then exits. The API does
   # not start without both.
-  minio-init:
-    image: minio/mc:latest
+  rustfs-init:
+    image: rustfs/rustfs:1.1.0@sha256:2b7ab5b97481d4670de29826b09999ec809ad94e1825cec39642023477742620
     depends_on:
-      minio:
+      rustfs:
         condition: service_healthy
     environment:
-      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?}
-      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?}
+      RUSTFS_ACCESS_KEY: ${RUSTFS_ACCESS_KEY:?}
+      RUSTFS_SECRET_KEY: ${RUSTFS_SECRET_KEY:?}
     entrypoint:
       - /bin/sh
       - -ec
       - |
-        mc alias set chatmedia http://minio:9000 "$$MINIO_ROOT_USER" "$$MINIO_ROOT_PASSWORD"
-        mc mb --ignore-existing chatmedia/halaqaty-chat
-        mc version enable chatmedia/halaqaty-chat
+        rc alias set chatmedia http://rustfs:9000 "$$RUSTFS_ACCESS_KEY" "$$RUSTFS_SECRET_KEY"
+        rc bucket create --ignore-existing chatmedia/halaqaty-chat
+        rc bucket version enable chatmedia/halaqaty-chat
     networks:
       - halaqaty
 
@@ -510,12 +512,12 @@ services:
     depends_on:
       - api
       - livekit
-      - minio
+      - rustfs
     networks:
       - halaqaty
 
   # The same nginx for the API alone, with no published ports. The API reaches
-  # the public names of LiveKit and MinIO here, without leaving the server. It
+  # the public names of LiveKit and RustFS here, without leaving the server. It
   # checks the chat bucket at startup and exits if it cannot reach it, so keep
   # this one running when the runbooks stop `nginx` and start the API.
   nginx-internal:
@@ -538,7 +540,7 @@ services:
 
 volumes:
   postgres_data:
-  minio_data:
+  rustfs_data:
   certbot_data:
   certbot_webroot:
 
@@ -566,8 +568,8 @@ LIVEKIT_API_KEY=<name of your choice, letters and digits>
 LIVEKIT_API_SECRET=<openssl rand -hex 32>
 # Base64 of at least 32 random bytes. Do not change it while a session is live.
 SESSION_MEDIA_ROOM_HMAC_KEY=<openssl rand -base64 32>
-MINIO_ROOT_USER=<name of your choice>
-MINIO_ROOT_PASSWORD=<openssl rand -hex 32>
+RUSTFS_ACCESS_KEY=<name of your choice>
+RUSTFS_SECRET_KEY=<openssl rand -hex 32>
 # The bucket halaqaty-backups must exist (section 8).
 ERASED_LIST_EXPORT_ENDPOINT=<object storage host>
 ERASED_LIST_EXPORT_ACCESS_KEY_ID=<key that can only write erased-hourly/>
@@ -646,8 +648,13 @@ http {
   server {
     listen 443 ssl;
     server_name files.halaqaty.app;
-    location / {
-      set $files http://minio:9000;
+    # The chat bucket only. RustFS answers its admin API on this same port, so
+    # everything else is closed here (ADR-047). nginx matches the cleaned path
+    # but forwards the original one, so the original is checked too.
+    if ($request_uri !~ "^/halaqaty-chat(/|\?|$)") { return 404; }
+    location / { return 404; }
+    location ~ ^/halaqaty-chat(/|$) {
+      set $files http://rustfs:9000;
       proxy_pass $files;
     }
   }
@@ -674,12 +681,18 @@ Set up DNS first (section 9). In the Hetzner firewall, open only SSH, 80/tcp,
 curl -fsS https://www.cloudflare.com/ips-v4 | sed 's/.*/allow &;/' > cloudflare-ips.conf
 
 docker compose config --quiet          # names any missing setting
-docker compose build api minio
+docker compose build api
 docker compose run --rm -p 80:80 certbot certonly --standalone --agree-tos \
   -m <operator email> --cert-name halaqaty \
   -d api.halaqaty.app -d files.halaqaty.app -d lk.halaqaty.app
 docker compose run --rm migrate up
 docker compose up -d
+```
+
+Check that the files host opens the chat bucket only. This must print `404`:
+
+```bash
+curl -s -o /dev/null -w '%{http_code}\n' https://files.halaqaty.app/health
 ```
 
 Later releases follow the rollout runbook (section 10).
@@ -812,7 +825,7 @@ All logs must include request ID, timestamp, level, and context:
 **Trace headers (OpenTelemetry format):**
 - `X-Trace-ID`: matches request_id
 - `X-Span-ID`: generated per operation (database query, API call)
-- Propagated to downstream services (LiveKit, MinIO)
+- Propagated to downstream services (LiveKit, RustFS)
 
 **Log levels:**
 - `DEBUG`: Detailed request/response bodies (dev only, redact PII)
@@ -1076,11 +1089,11 @@ window grows to that interval.
 
 **Phase 2+:** Use PostgreSQL continuous archiving (WAL shipping) for point-in-time recovery.
 
-### File Storage Backups (MinIO)
+### File Storage Backups (RustFS)
 
-**Phase 1:** MinIO data is on the Hetzner server's SSD volume. Daily Hetzner server snapshots (~$0.01/hour) provide recovery point.
+**Phase 1:** RustFS data is on the Hetzner server's SSD volume. Daily Hetzner server snapshots (~$0.01/hour) provide recovery point. A copy of a busy RustFS data folder was opened by a new RustFS on a development computer (ADR-047). Restore one real snapshot before release, open a chat file from it, and record the result here.
 
-**Phase 2+:** MinIO replication between App Server and a dedicated storage server.
+**Phase 2+:** RustFS replication between App Server and a dedicated storage server.
 
 ### Backup Retention Policy
 
@@ -1092,7 +1105,7 @@ window grows to that interval.
 | Hetzner Server Snapshot | 3 snapshots | Hetzner (auto-rotated) |
 | Archived logs | 90 days, then deleted | Object storage (section 7.5) |
 | Erased and pending lists (daily, next to each dump, and `erased-hourly/`) | 35 days per file; account ID, erasure date and `keep_name` only. A list names people erased in the last 35 days, so an account ID alone can stay up to about 10 weeks after erasure | Server `/backups` and Hetzner Object Storage |
-| MinIO voice notes | Until deleted by user | MinIO (server volume) |
+| RustFS voice notes | Until deleted by user | RustFS (server volume) |
 
 Decided by Karim 2026-12-22 (OQ-071, SP-001). Users are told: erased 30 days
 after the request, and gone from backups about 5 weeks later. `backup.sh` above
@@ -1128,7 +1141,7 @@ stays closed until the run is done.
    server can reach it. The other services must be running, because the API
    does not start without them; on a new server, follow "First start" in
    section 6 up to the certificate, then run
-   `docker compose up -d postgres minio minio-init livekit nginx-internal`.
+   `docker compose up -d postgres rustfs rustfs-init livekit nginx-internal`.
 2. **Get the newest erased-account list.** Take the newest `*.erased.csv` in
    `hetzner:halaqaty-backups/daily`, even when you restore an older dump. If the damaged
    database still answers, export the list from it too (the query in

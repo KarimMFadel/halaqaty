@@ -18,7 +18,7 @@ FIREBASE_PROJECT_ID=your-project-id
 GOOGLE_APPLICATION_CREDENTIALS=<repo>/.firebase/service-account.json
 LIVEKIT_API_KEY=...
 LIVEKIT_API_SECRET=...
-MINIO_ENDPOINT=localhost:9000
+CHAT_MEDIA_ENDPOINT=localhost:9000
 ```
 
 **Check 2 — PostgreSQL not running:**

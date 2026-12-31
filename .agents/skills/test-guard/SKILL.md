@@ -32,7 +32,7 @@ Before reviewing:
 3. Identify the language, then read the matching reference for concrete patterns:
    - **Go** → [references/go.md](references/go.md) — table-driven tests, testify, gomock, dockertest/testcontainers, httptest
    - **Dart / Flutter** → [references/flutter.md](references/flutter.md) — flutter_test, mocktail, widget testing, Bloc/Riverpod testing
-4. Map the project's system boundaries: PostgreSQL (`pgx`), Firebase Auth, LiveKit (server SDK), MinIO, FCM. Existing test helpers reveal where the project already draws these lines.
+4. Map the project's system boundaries: PostgreSQL (`pgx`), Firebase Auth, LiveKit (server SDK), RustFS, FCM. Existing test helpers reveal where the project already draws these lines.
 
 ## What to do
 
@@ -57,7 +57,7 @@ Test what code does from the caller's perspective. Assert return values and obse
 
 ### Rule 2: Every mock must be justified
 
-Mock only at system boundaries: **PostgreSQL** (`pgx` pool/connection), **Firebase Auth** SDK calls, **LiveKit** server SDK, **MinIO** S3 client, **FCM** push sender, **external HTTP** calls, **filesystem I/O**, **clock and randomness**.
+Mock only at system boundaries: **PostgreSQL** (`pgx` pool/connection), **Firebase Auth** SDK calls, **LiveKit** server SDK, **RustFS** S3 client, **FCM** push sender, **external HTTP** calls, **filesystem I/O**, **clock and randomness**.
 
 Never mock internal packages, domain service structs, or Dart model classes to isolate a "unit" — the seams you create hide the integration bugs worth catching.
 

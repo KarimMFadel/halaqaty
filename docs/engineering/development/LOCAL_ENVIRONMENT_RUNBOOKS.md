@@ -40,10 +40,19 @@ files name `emulator-5556` or `FcmAndroid35`; that emulator no longer exists.
 | Service | Container | Image | Host ports | Data volume | Used for |
 |---|---|---|---|---|---|
 | `postgres` | `halaqaty-postgres` | `postgres:16-alpine` | 5432 | `halaqaty-dev_halaqaty-postgres-data` | Development database `halaqaty`, Go integration tests |
-| `minio` | `halaqaty-minio` | `halaqaty-minio:local` | 9000 API, 9001 console | `halaqaty-dev_halaqaty-minio-data` | Chat media |
-| `minio-init` | `halaqaty-minio-init` | `minio/mc:latest` | none | none | Creates the `halaqaty-chat` bucket, then exits. `Exited (0)` is normal |
+| `rustfs` | `halaqaty-rustfs` | `rustfs/rustfs:1.1.0`, pinned by digest | 9000 | `halaqaty-dev_halaqaty-rustfs-data` | Chat media |
+| `rustfs-init` | `halaqaty-rustfs-init` | `rustfs/rustfs:1.1.0`, pinned by digest | none | none | Creates the `halaqaty-chat` bucket, then exits. `Exited (0)` is normal |
 | `livekit` (profile `media`) | `halaqaty-livekit` | `livekit/livekit-server:v1.8.3` | 7880, 7881, 7882/udp | none | Live sessions, development keys |
 | `flutter-tools` | `halaqaty-dev-tools` | `halaqaty-flutter-tools:local` | none | `halaqaty-dev_halaqaty-pub-cache`, `halaqaty-dev_halaqaty-firebase-cli` | Firebase and FlutterFire CLI |
+
+**Coming from MinIO (ADR-047).** An older checkout left `halaqaty-minio`
+running on port 9000, and `rustfs` cannot start while it does. Stop it once.
+Its files stay in the volume `halaqaty-dev_halaqaty-minio-data` and are not
+moved to RustFS, so old local chat files stop opening:
+
+```powershell
+docker stop halaqaty-minio
+```
 
 ```powershell
 docker compose up -d                          # everything except LiveKit (same as: make dev)
@@ -62,22 +71,27 @@ not load `.env` by itself.
 ### Temporary test stack (one per Android run)
 
 [ANDROID_DISPOSABLE_STACK.md](ANDROID_DISPOSABLE_STACK.md) creates containers
-named `hlq-android-<id>-pg`, `-minio`, `-lk`, and `-api`, on host ports 15438,
+named `hlq-android-<id>-pg`, `-rustfs`, `-lk`, and `-api`, on host ports 15438,
 8080, and 19000. They belong to the session that started them and are removed
 by its cleanup step. If they are running, a test is probably in progress: do
 not stop them or Docker.
 
-The temporary MinIO container also appears in `docker compose ps`, because its
-image carries Compose labels. `docker compose stop` or `down` can therefore
-stop it in the middle of a test. Check `docker ps --filter name=hlq-android`
-first.
+### Web app backend
+
+`frontend/tool/backend.sh up` creates containers named `hlq-web-pg`, `-rustfs`,
+`-livekit`, `-firebase` and `-api` on host ports 15439, 18080, 19000, 19099 and
+17880-17882, from the images below. It uses the Firebase Auth emulator, never a
+real project. `frontend/tool/seed.mjs` adds test people,
+`frontend/tool/journey.mjs` walks a whole lesson in Chrome, and
+`frontend/tool/backend.sh down` removes everything. It needs port 19000, so it
+cannot run beside the temporary Android stack.
 
 ### Images used by the recipes
 
 | Image | Used for | If it is missing |
 |---|---|---|
 | `halaqaty/api:phase11` | API runtime in the temporary stack (ffmpeg, qpdf). The recipe mounts a fresh binary over the old one | `docker build -f docker/api.Dockerfile -t halaqaty/api:phase11 .` |
-| `halaqaty-minio:local` | MinIO, Compose and temporary stack | `docker compose build minio` |
+| `rustfs/rustfs:1.1.0` | RustFS, Compose and temporary stack | Pulled automatically |
 | `halaqaty-flutter-ci:local` | Linux integration tests; base of `flutter-tools` | See the build command below |
 | `halaqaty-flutter-tools:local` | `halaqaty-dev-tools` | `docker compose build flutter-tools` |
 | `ghcr.io/cirruslabs/flutter:stable` | Flutter fallback | Pulled automatically |
@@ -122,12 +136,12 @@ docker run --rm -v "${PWD}/backend:/app" -v halaqaty-go-mod-cache:/go/pkg/mod -v
 ```powershell
 docker compose --profile media ps -a
 docker exec halaqaty-postgres pg_isready -U postgres -d halaqaty
-(Invoke-WebRequest http://localhost:9000/minio/health/live -UseBasicParsing).StatusCode
+(Invoke-WebRequest http://localhost:9000/health/ready -UseBasicParsing).StatusCode
 (Invoke-WebRequest http://localhost:7880 -UseBasicParsing).StatusCode
 & "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" -s emulator-5554 emu avd name
 ```
 
-Expected: the four services are up and `halaqaty-minio-init` shows
+Expected: the four services are up and `halaqaty-rustfs-init` shows
 `Exited (0)`; PostgreSQL accepts connections; both requests return 200; the
 last command prints `Halaqaty_API35`.
 
@@ -422,7 +436,7 @@ The operator performs role changes without attempting forbidden self-role
 changes. `chat_media_flow_test.dart` needs
 `T052_{MEMBER,OUTSIDER}_{TOKEN,SESSION,USER_ID}`. Configure `T064_API_BASE_URL`
 and `T052_API_BASE_URL` to the API with chat media enabled and a versioned
-MinIO bucket. Real queue tests also need their `T048_*` and `T062_*` fixtures
+RustFS bucket. Real queue tests also need their `T048_*` and `T062_*` fixtures
 and the API's configured LiveKit service. Use disposable accounts so existing
 memberships and rolling upload quotas cannot contaminate the results. Never
 print fixture tokens or session identifiers in gate logs.

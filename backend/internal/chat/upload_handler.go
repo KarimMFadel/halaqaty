@@ -25,7 +25,7 @@ const ChatUploadMaxBodyBytes int64 = 21 << 20
 // UploadStagingService is the transport-facing seam the upload handler
 // depends on; *UploadService satisfies it in production, and the REST
 // contract tests substitute deterministic fakes so the HTTP surface does not
-// require PostgreSQL or MinIO.
+// require PostgreSQL or object storage.
 type UploadStagingService interface {
 	// Stage validates and stores one private chat attachment bound to the
 	// uploader and exactly one authorized conversation context.

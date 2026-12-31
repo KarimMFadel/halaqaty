@@ -16,7 +16,7 @@ import (
 // MediaRenewalService is the transport-facing seam the media handler depends
 // on; *UploadService satisfies it in production, and the REST contract tests
 // substitute deterministic fakes so the HTTP surface does not require
-// PostgreSQL or MinIO.
+// PostgreSQL or object storage.
 type MediaRenewalService interface {
 	// RenewMediaURL reauthorizes the viewer and returns a fresh presigned
 	// URL for one attached media message.

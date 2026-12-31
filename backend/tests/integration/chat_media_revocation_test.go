@@ -192,7 +192,7 @@ func TestChatMediaRevocation_CrashAfterMarkerBeforeCommitIsRepaired(t *testing.T
 	seedChatMediaMember(t, env.pool, circle, sender, "teacher", time.Now().Add(-time.Hour))
 	staged, message := stageAndSendChatMedia(t, env, ctx, sender, circle, chat.MessageTypeImage, chatMediaPNG(t), 0, "crash-window.png", "revocation-crash-window")
 
-	// Simulate the process boundary after MinIO marker creation and before the
+	// Simulate the process boundary after storage marker creation and before the
 	// PostgreSQL soft-delete commit. The durable row must still be active and
 	// the reconciler must remove only the interrupted marker.
 	if err := env.store.ApplyDeleteMarker(ctx, staged.ObjectKey); err != nil {

@@ -1,0 +1,100 @@
+@import 'tailwindcss';
+@import '@fontsource/cairo/400.css';
+@import '@fontsource/cairo/600.css';
+@import '@fontsource/cairo/700.css';
+@import '@fontsource/poppins/400.css';
+@import '@fontsource/poppins/600.css';
+@import '@fontsource/poppins/700.css';
+
+/* Tokens of docs/engineering/design/DESIGN.md. Use the names, never raw colours. */
+:root {
+  color-scheme: light dark;
+  --canvas: #f8f6f0;
+  --surface: #ffffff;
+  --surface-variant: #f5f5f5;
+  --soft: #e3efe6;
+  --on-soft: #0f5627;
+  --ink: #1c1c1e;
+  --muted: #616161;
+  --line: #cac7d0;
+  --outline: #79747e;
+  --primary: #1b7e3c;
+  --primary-hover: #17703a;
+  --on-primary: #ffffff;
+  --title: #1b7e3c;
+  --gold: #e8c8a0;
+  --on-gold: #3f2e1b;
+  --success: #2e7d32;
+  --warning: #9a4d00;
+  --danger: #c62828;
+  --on-danger: #ffffff;
+  --info: #0277bd;
+  --room: #0f5627;
+  --on-room: #ffffff;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --canvas: #191b1e;
+    --surface: #2a2f35;
+    --surface-variant: #383f47;
+    --soft: #383f47;
+    --on-soft: #75ce8d;
+    --ink: #f4f5f6;
+    --muted: #c5c9ce;
+    --line: #6a737d;
+    --outline: #9aa3ac;
+    --primary: #75ce8d;
+    --primary-hover: #8bd79f;
+    --on-primary: #102419;
+    --title: #f4f5f6;
+    --gold: #493f2c;
+    --on-gold: #e8d8b1;
+    --success: #a3c58f;
+    --warning: #d6b27b;
+    --danger: #f0958c;
+    --on-danger: #2b0f0c;
+    --info: #91b9c2;
+    --room: #20352a;
+    --on-room: #f4f5f6;
+  }
+}
+
+@theme inline {
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-surface-variant: var(--surface-variant);
+  --color-soft: var(--soft);
+  --color-on-soft: var(--on-soft);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-outline: var(--outline);
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-on-primary: var(--on-primary);
+  --color-title: var(--title);
+  --color-gold: var(--gold);
+  --color-on-gold: var(--on-gold);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-danger: var(--danger);
+  --color-on-danger: var(--on-danger);
+  --color-info: var(--info);
+  --color-room: var(--room);
+  --color-on-room: var(--on-room);
+  --font-sans: Poppins, Cairo, system-ui, sans-serif;
+}
+
+@layer base {
+  html { font-family: var(--font-sans); line-height: 1.6; }
+  html[lang='ar'] { font-family: Cairo, Poppins, system-ui, sans-serif; line-height: 1.75; }
+  body { background: var(--canvas); color: var(--ink); min-height: 100dvh; }
+  button:not(:disabled), [role='button'], summary { cursor: pointer; }
+  :focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; }
+  dialog::backdrop { background: rgb(0 0 0 / 0.5); }
+  /* Icons that point somewhere point the other way in English. */
+  [dir='ltr'] .flip { transform: scaleX(-1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+}

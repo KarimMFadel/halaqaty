@@ -56,7 +56,7 @@ tags:
   - name: Config
     description: Feature flags and application configuration
   - name: Uploads
-    description: File uploads to MinIO (avatars, voice notes, images, PDFs)
+    description: File uploads to RustFS (avatars, voice notes, images, PDFs)
 
 # ─────────────────────────────────────────────────────────────
 # Paths
@@ -4035,7 +4035,7 @@ paths:
       summary: Upload user avatar image
       description: |
         Accepts `multipart/form-data` with a single `file` field. Stores the
-        image in MinIO and returns a pre-signed URL. Not built and not used in
+        image in RustFS and returns a pre-signed URL. Not built and not used in
         the first release: `PUT /auth/me` no longer accepts `avatar_url`
         (F-001 T156).
 

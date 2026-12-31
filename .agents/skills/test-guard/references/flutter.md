@@ -66,7 +66,7 @@ when(() => mockRepo.findById(any())).thenAnswer(
 verify(() => mockRepo.findById(testId)).called(1);
 ```
 
-**Key rule**: mock only at system boundaries (Firebase Auth SDK, network client, MinIO client). Never mock a `freezed` data class, a domain model, or a local pure-function utility.
+**Key rule**: mock only at system boundaries (Firebase Auth SDK, network client, RustFS client). Never mock a `freezed` data class, a domain model, or a local pure-function utility.
 
 ## Data classes: always construct real instances
 

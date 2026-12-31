@@ -9,7 +9,7 @@ checks, test commands, and evidence rules. Run one
 emulator and one integration process at a time.
 
 From the repository root in a fresh private PowerShell session, with Docker Desktop,
-Go, `migrate.exe`, ADB, the images `halaqaty-minio:local` and
+Go, `migrate.exe`, ADB, the image
 `halaqaty/api:phase11` (runtime includes ffmpeg and qpdf), and an already
 running emulator available. The three host ports below must be free. Never
 print or commit credentials, container inspection output, or command history
@@ -32,16 +32,17 @@ if ((& $adb -s $serial shell getprop sys.boot_completed).Trim() -ne '1') { throw
 if ((& $adb -s $serial reverse --list) -match 'tcp:19000') { throw 'Existing reverse mapping; select a free emulator.' }
 
 $reverseCreated = $false
+$rustfsImage = 'rustfs/rustfs:1.1.0@sha256:2b7ab5b97481d4670de29826b09999ec809ad94e1825cec39642023477742620' # same pin as docker-compose.yml
 $id = [guid]::NewGuid().ToString('N').Substring(0, 12)
 $network = "hlq-android-$id"; $pg = "$network-pg"; $lk = "$network-lk"
-$minio = "$network-minio"; $api = "$network-api"; $db = "uitest_$id"
+$rustfs = "$network-rustfs"; $api = "$network-api"; $db = "uitest_$id"
 $binary = Join-Path $env:TEMP "$network-api-linux"
 function New-RandomHex { param([int]$Count = 24) $b = New-Object byte[] $Count; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); return [BitConverter]::ToString($b).Replace('-', '').ToLowerInvariant() }
 $env:POSTGRES_USER = 'uitest'; $env:POSTGRES_PASSWORD = New-RandomHex
 $env:POSTGRES_DB = $db
-$env:MINIO_ROOT_USER = "test$id"; $env:MINIO_ROOT_PASSWORD = New-RandomHex
-$env:CHAT_MEDIA_ACCESS_KEY_ID = $env:MINIO_ROOT_USER
-$env:CHAT_MEDIA_SECRET_ACCESS_KEY = $env:MINIO_ROOT_PASSWORD
+$env:RUSTFS_ACCESS_KEY = "test$id"; $env:RUSTFS_SECRET_KEY = New-RandomHex
+$env:CHAT_MEDIA_ACCESS_KEY_ID = $env:RUSTFS_ACCESS_KEY
+$env:CHAT_MEDIA_SECRET_ACCESS_KEY = $env:RUSTFS_SECRET_KEY
 $env:CHAT_MEDIA_BUCKET = 'uitest'; $env:CHAT_MEDIA_ENDPOINT = '127.0.0.1:19000'
 $bytes = New-Object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
 $env:SESSION_MEDIA_ROOM_HMAC_KEY = [Convert]::ToBase64String($bytes)
@@ -63,10 +64,10 @@ if ($LASTEXITCODE) { throw 'PostgreSQL not ready.' }
 if ($LASTEXITCODE) { throw 'Migration failed.' }
 docker run -d --rm --name $lk --network "container:$pg" livekit/livekit-server:v1.8.3 --dev --bind 127.0.0.1 | Out-Null
 if ($LASTEXITCODE) { throw 'LiveKit start failed.' }
-docker run -d --rm --name $minio --network "container:$pg" -e MINIO_ROOT_USER -e MINIO_ROOT_PASSWORD halaqaty-minio:local server /data --address :19000 | Out-Null
-if ($LASTEXITCODE) { throw 'MinIO start failed.' }
-# Retry while MinIO starts. The shell expands credentials inside the container.
-docker run --rm --network "container:$pg" -e MINIO_ROOT_USER -e MINIO_ROOT_PASSWORD --entrypoint /bin/sh minio/mc:latest -c 'i=0; until mc alias set local http://127.0.0.1:19000 "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD" >/dev/null 2>&1; do i=$((i+1)); [ "$i" -ge 30 ] && exit 1; sleep 1; done; mc mb local/uitest && mc version enable local/uitest'
+docker run -d --rm --name $rustfs --network "container:$pg" -e RUSTFS_ACCESS_KEY -e RUSTFS_SECRET_KEY -e RUSTFS_ADDRESS=:19000 -e RUSTFS_CONSOLE_ENABLE=false -e RUSTFS_OBS_LOG_DIRECTORY= $rustfsImage | Out-Null
+if ($LASTEXITCODE) { throw 'RustFS start failed.' }
+# Retry while RustFS starts. The shell expands credentials inside the container.
+docker run --rm --network "container:$pg" -e RUSTFS_ACCESS_KEY -e RUSTFS_SECRET_KEY --entrypoint /bin/sh $rustfsImage -c 'i=0; until curl -fsS http://127.0.0.1:19000/health/ready >/dev/null 2>&1; do i=$((i+1)); [ "$i" -ge 30 ] && exit 1; sleep 1; done; rc alias set local http://127.0.0.1:19000 "$RUSTFS_ACCESS_KEY" "$RUSTFS_SECRET_KEY" >/dev/null && rc bucket create local/uitest && rc bucket version enable local/uitest'
 if ($LASTEXITCODE) { throw 'Bucket setup failed.' }
 & $adb -s $serial reverse tcp:19000 tcp:19000
 if ($LASTEXITCODE) { throw 'ADB reverse failed.' }
@@ -103,14 +104,14 @@ identify the exact names created by this run; never use broad prune commands.
 
 ```powershell
 if ($reverseCreated) { & $adb -s $serial reverse --remove tcp:19000 }
-docker stop $api $minio $lk $pg 2>$null
+docker stop $api $rustfs $lk $pg 2>$null
 docker network rm $network
 Remove-Item -LiteralPath $binary -ErrorAction SilentlyContinue
-Remove-Item Env:POSTGRES_USER,Env:POSTGRES_PASSWORD,Env:POSTGRES_DB,Env:MINIO_ROOT_USER,Env:MINIO_ROOT_PASSWORD,Env:CHAT_MEDIA_ACCESS_KEY_ID,Env:CHAT_MEDIA_SECRET_ACCESS_KEY,Env:CHAT_MEDIA_BUCKET,Env:CHAT_MEDIA_ENDPOINT,Env:SESSION_MEDIA_ROOM_HMAC_KEY,Env:FIREBASE_PROJECT_ID,Env:GOOGLE_APPLICATION_CREDENTIALS,Env:LIVEKIT_ENDPOINT,Env:LIVEKIT_API_KEY,Env:LIVEKIT_API_SECRET,Env:DATABASE_URL,Env:CGO_ENABLED,Env:GOOS,Env:GOARCH -ErrorAction SilentlyContinue
+Remove-Item Env:POSTGRES_USER,Env:POSTGRES_PASSWORD,Env:POSTGRES_DB,Env:RUSTFS_ACCESS_KEY,Env:RUSTFS_SECRET_KEY,Env:CHAT_MEDIA_ACCESS_KEY_ID,Env:CHAT_MEDIA_SECRET_ACCESS_KEY,Env:CHAT_MEDIA_BUCKET,Env:CHAT_MEDIA_ENDPOINT,Env:SESSION_MEDIA_ROOM_HMAC_KEY,Env:FIREBASE_PROJECT_ID,Env:GOOGLE_APPLICATION_CREDENTIALS,Env:LIVEKIT_ENDPOINT,Env:LIVEKIT_API_KEY,Env:LIVEKIT_API_SECRET,Env:DATABASE_URL,Env:CGO_ENABLED,Env:GOOS,Env:GOARCH -ErrorAction SilentlyContinue
 $hostDb = $null; $bytes = $null
 ```
 
 Containers use `--rm` and no named volumes; stopping PostgreSQL removes this
-run's database and stopping MinIO removes its bucket. Firebase test identities
+run's database and stopping RustFS removes its bucket. Firebase test identities
 and any Firebase-side effects require their own authorized handling. Verify
 the named containers, network, temporary binary, and reverse mapping are gone.

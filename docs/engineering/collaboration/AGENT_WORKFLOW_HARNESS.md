@@ -17,7 +17,7 @@ Halaqaty uses one lifecycle with complementary tools:
 - **Role-based agents supply domain judgment.** They participate only when their specialty is needed.
 - **Ponytail controls implementation restraint.** It prefers the smallest correct diff, existing code, standard libraries, native platform features, and already-installed dependencies inside approved scope.
 - **Project quality guards audit changed artifacts.** They do not create a second review organization.
-- **Karim retains approval.** Mandatory manual review remains required for auth, RBAC, deletion paths, Firebase Auth, MinIO/upload, and other security-sensitive work unless Karim explicitly replaces it for a named scope with documented independent attack/security-agent review. The substitute review must cover the named acceptance criteria and does not waive operational, quality, or release gates.
+- **Karim retains approval.** Mandatory manual review remains required for auth, RBAC, deletion paths, Firebase Auth, RustFS/upload, and other security-sensitive work unless Karim explicitly replaces it for a named scope with documented independent attack/security-agent review. The substitute review must cover the named acceptance criteria and does not waive operational, quality, or release gates.
 
 Superpowers is installed in the coding harness, not vendored into this repository. This file configures how an installed harness must behave inside Halaqaty.
 

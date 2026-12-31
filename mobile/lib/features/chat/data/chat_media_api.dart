@@ -70,11 +70,15 @@ class ChatMediaAccess {
 /// Dio client for the F-004 media surface: voice/image/PDF uploads
 /// (`/uploads/*`) and media-link renewal. Reuses the shared authenticated
 /// `dioProvider`, session headers, and `ChatApiException` mapping; uploads
-/// extend the receive timeout to the contract's 60-second budget.
+/// extend the timeouts to the contract's 60-second budget.
 class ChatMediaApiClient {
   ChatMediaApiClient(this._dio);
 
   final Dio _dio;
+
+  /// Longer than the server's 60 seconds, so its own answer arrives first. It
+  /// also ends an upload whose connection was lost without a sign.
+  static const _uploadTimeout = Duration(seconds: 70);
 
   /// Stages a voice note (`/uploads/voice`): at most 300 seconds and 20 MB
   /// (FR-020). Pass exactly one of [circleId] / [dmPeerId].
@@ -199,7 +203,8 @@ class ChatMediaApiClient {
         data: formData,
         options: Options(
           headers: sessionRequestHeaders(token, sessionId),
-          receiveTimeout: const Duration(seconds: 60),
+          sendTimeout: _uploadTimeout,
+          receiveTimeout: _uploadTimeout,
         ),
         onSendProgress: onProgress,
       );

@@ -3,6 +3,8 @@ import 'dart:io';
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:halaqaty_mobile/core/error_text.dart';
+
 /// The terms of use this app shows (OQ-078, ADR-043). It must equal the
 /// server's `CurrentTermsVersion`; change both, and the text, together.
 const currentTermsVersion = '2026-12-26';
@@ -269,10 +271,22 @@ final dioProvider = Provider<Dio>((ref) {
           ? apiBaseUrlDefine
           : defaultApiBaseUrl(isAndroid: Platform.isAndroid),
       connectTimeout: const Duration(seconds: 10),
-      receiveTimeout: const Duration(seconds: 15),
+      // Longer than the server's 15 seconds, so its own answer arrives first.
+      receiveTimeout: const Duration(seconds: 20),
     ),
-  );
+  )..interceptors.add(InterceptorsWrapper(onError: _onServerTimeout));
 });
+
+/// Turns the server's timeout error into a request without an answer. The
+/// server may have finished the work, so no screen may read it as a refusal.
+void _onServerTimeout(DioException error, ErrorInterceptorHandler handler) =>
+    handler.next(requestErrorKey(error) == requestTimeoutErrorKey
+        ? DioException(
+            requestOptions: error.requestOptions,
+            type: DioExceptionType.receiveTimeout,
+            message: requestTimeoutErrorKey,
+          )
+        : error);
 
 final authApiClientProvider = Provider<AuthApiClient>((ref) {
   return AuthApiClient(ref.watch(dioProvider));

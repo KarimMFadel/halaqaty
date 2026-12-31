@@ -24,6 +24,13 @@ void main() {
         'Could not connect. Check your internet, then try again.'
       ),
       (
+        DioException(
+            requestOptions: RequestOptions(),
+            type: DioExceptionType.receiveTimeout),
+        'استغرق الطلب وقتاً أطول من المعتاد. حاول مرة أخرى.',
+        'This took longer than usual. Please try again.'
+      ),
+      (
         _failure({
           'error': {
             'code': 'ERR_CONFLICT',

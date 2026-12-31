@@ -9,7 +9,8 @@ const megabyte = 1024 * 1024
 const maxBytes: Record<MediaKind, number> = { image: 5 * megabyte, file: 10 * megabyte, voice: 20 * megabyte }
 export const maxVoiceSeconds = 300
 const maxImageWidth = 2560
-const uploadTimeout = 60_000
+/** Longer than the server's 60 seconds, so its own answer arrives first. */
+const uploadTimeout = 70_000
 
 const tooLarge: Record<MediaKind, Text> = {
   image: ['حجم الصورة يتجاوز ٥ ميجابايت', 'Image exceeds 5 MB'],

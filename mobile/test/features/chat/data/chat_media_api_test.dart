@@ -116,6 +116,10 @@ void main() {
       expect(fields.containsKey('duration_seconds'), isFalse);
       expect(form.files.single.key, 'file');
       expect(form.files.single.value.filename, 'mushaf.png');
+      // The server allows 60 seconds; its own answer must arrive first.
+      for (final limit in [request.sendTimeout, request.receiveTimeout]) {
+        expect(limit, greaterThan(const Duration(seconds: 60)));
+      }
     });
 
     test('uploadFile posts multipart to /uploads/file with circle_id',

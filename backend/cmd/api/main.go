@@ -477,6 +477,8 @@ func main() {
 	router := apirouter.NewRouter(mwSet)
 
 	// ── Server ────────────────────────────────────────────────────────────────
+	// ReadTimeout cuts off a client that sends its headers slowly. Once they have
+	// arrived, the router gives each request the limits of its route.
 	srv := &http.Server{
 		Addr:         ":8080",
 		Handler:      router.Handler(),

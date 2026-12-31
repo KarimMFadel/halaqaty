@@ -240,7 +240,7 @@ Cross-Cutting: Offline Behavior
 
 **Phone locked or another app open:** The microphone stays as it was and listening goes on. On Android a silent notification says whether the microphone is open and, for a student, when they are next, chosen or reciting. Touching it opens the session page after the phone's unlock; its button also opens or closes the microphone there. A phone call closes the microphone (F-020 FR-017a).
 
-**Connection:** A dropped connection reconnects by itself after 1, 2, and 4 seconds, then offers Try again (OQ-052). Meanwhile the microphone stays as it was and can be closed, but cannot be opened, and queue actions are unavailable.
+**Connection:** A dropped connection reconnects by itself for as long as the person stays in the room. After three quick attempts Try again also shows, to try at once (OQ-052). Meanwhile the microphone stays as it was and can be closed, but cannot be opened, and queue actions are unavailable. If the audio was lost too, the person returns with the microphone off, once the app is on screen.
 
 ---
 
@@ -524,8 +524,8 @@ App staff are the people responsible for the application, not a circle's teacher
 | Scenario | User-facing response |
 |---|---|
 | Firebase token expired (silent refresh fails) | Soft logout → login screen with "Your session expired, please sign in again." |
-| Session media service unreachable (LiveKit in MVP) | HTTP `503 ERR_MEDIA_UNAVAILABLE`; "Could not connect to the session. Check your network." + Retry and Leave buttons. No spinner loop or automatic REST retry. |
-| WebSocket disconnected mid-session | Reconnection attempts at 1s, 2s, and 4s. Banner: "Reconnecting…" → "Reconnected." → after final failure: "Connection lost. Tap to rejoin." |
+| Session media service unreachable (LiveKit in MVP) | HTTP `503 ERR_MEDIA_UNAVAILABLE`; "Could not connect to the session. Check your network." + Retry and Leave buttons. No automatic retry on a first entry; someone already inside is brought back automatically (OQ-052). |
+| WebSocket disconnected mid-session | Reconnection attempts go on with growing waits of at most 30 seconds. Notice: "Reconnecting...", with Retry beside it after three failed attempts. It disappears when the room is back (OQ-052). |
 | API 500 / unexpected server error | Generic error toast: "Something went wrong. Please try again." Do not expose error details. |
 | API 4xx validation error | Inline field error where possible; toast for non-form contexts. |
 | Invite code expired | "This invite link has expired. Ask your teacher to share a new one." |

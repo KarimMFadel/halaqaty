@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:dio/dio.dart';
+import 'package:firebase_auth/firebase_auth.dart' show FirebaseAuthException;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -20,7 +22,8 @@ import 'package:halaqaty_mobile/features/sessions/data/session_api_client.dart';
 
 enum SessionRoomStatus { idle, loading, connected, error, ended }
 
-/// Recovery affordance exposed to the room UI after a failed connection.
+/// Recovery affordance exposed to the room UI after a failed connection. While
+/// the room is still trying by itself, [retryable] offers to try at once.
 enum SessionRoomRecovery { none, retryable, terminal }
 
 /// Why the microphone is off, when the person needs to be told.
@@ -51,6 +54,11 @@ enum MicrophoneNotice {
 
   /// Not opened, because a call or another app holds the audio (FR-017).
   refusedAudioInUse,
+}
+
+/// Thrown for credentials when nobody is signed in any more.
+class SignedOutException implements Exception {
+  const SignedOutException();
 }
 
 class SessionRoomState {
@@ -204,8 +212,10 @@ class SessionRoomController extends StateNotifier<SessionRoomState> {
     LiveRoomService? liveRoomService,
     bool Function() isAppHidden = _isAppHidden,
     @visibleForTesting DateTime Function() now = DateTime.now,
+    @visibleForTesting double Function()? random,
   })  : _realtime = realtime,
         _now = now,
+        _random = random ?? Random().nextDouble,
         _moderatorFloor = isModerator,
         _microphonePermission = microphonePermission,
         _microphoneDisclosure = microphoneDisclosure,
@@ -298,6 +308,9 @@ class SessionRoomController extends StateNotifier<SessionRoomState> {
         _ => false,
       };
   final DateTime Function() _now;
+
+  /// From 0 up to 1.
+  final double Function() _random;
   StreamSubscription<void>? _interruptionWatch;
   final QueueController? _queue;
   RemoveListener? _queueListener;
@@ -431,6 +444,7 @@ class SessionRoomController extends StateNotifier<SessionRoomState> {
     final liveSessionId = _liveSessionId;
     if (!mounted || liveSessionId == null) return;
     _liveSessionId = null;
+    _hasEntered = false;
     if (state.status != SessionRoomStatus.ended) {
       _departure = _reportDeparture(liveSessionId);
     }
@@ -459,6 +473,8 @@ class SessionRoomController extends StateNotifier<SessionRoomState> {
   /// microphone still in flight.
   Future<void> _stopMedia() async {
     _connectAttempt++;
+    _reconnectTimer?.cancel();
+    _entersWhenShown = false;
     _microphoneAttempt++;
     unawaited(_interruptionWatch?.cancel());
     _interruptionWatch = null;
@@ -505,22 +521,27 @@ class SessionRoomController extends StateNotifier<SessionRoomState> {
     }
   }
 
-  Future<void> _connect(String liveSessionId, bool start) async {
+  /// [isAutomatic] when nobody pressed anything: Try again then stays offered,
+  /// and the waits between attempts go on growing.
+  Future<void> _connect(String liveSessionId, bool start,
+      {bool isAutomatic = false}) async {
     // Remember the attempted room so the Retry affordance works even when
     // the very first connect fails.
     _liveSessionId = liveSessionId;
     final attempt = ++_connectAttempt;
+    _reconnectTimer?.cancel();
+    _entersWhenShown = false;
     bool isAbandoned() => !mounted || attempt != _connectAttempt;
     // The microphone cannot open while reconnecting, so neither can a request.
     _speakRequestTimer?.cancel();
     state = state.copyWith(
         status: SessionRoomStatus.loading,
         clearError: true,
-        clearMicrophoneNotice: true,
+        clearMicrophoneNotice: !isAutomatic,
         clearSpeakRequest: true,
         isTooEarly: false,
         isEntryTimedOut: false,
-        recovery: SessionRoomRecovery.none);
+        recovery: isAutomatic ? null : SessionRoomRecovery.none);
     final limit = Timer(enterLimit, () {
       if (!isAbandoned()) unawaited(_giveUpEntering());
     });
@@ -553,7 +574,10 @@ class SessionRoomController extends StateNotifier<SessionRoomState> {
       await _mediaSession.connect(connection.mediaConnection);
       if (isAbandoned()) {
         // Left while connecting: nobody is on the screen to hear or stop it.
-        if (!mounted || state.status != SessionRoomStatus.loading) {
+        // While only waiting for the next attempt, none replaces it yet.
+        if (!mounted ||
+            state.status != SessionRoomStatus.loading ||
+            (_reconnectTimer?.isActive ?? false)) {
           await _mediaSession.disconnect();
         }
         return;
@@ -573,6 +597,7 @@ class SessionRoomController extends StateNotifier<SessionRoomState> {
       final isModerator = _moderatorFloor || connection.isModerator;
       // Inside now: what loads next must not end a working room.
       limit.cancel();
+      _hasEntered = true;
       state = state.copyWith(
           status: SessionRoomStatus.connected,
           connection: connection,
@@ -586,7 +611,7 @@ class SessionRoomController extends StateNotifier<SessionRoomState> {
       _queue?.setManager(isModerator);
       await _queue?.connect(liveSessionId, listenRealtime: false);
       if (isAbandoned()) return;
-      _realtimeFailures = 0;
+      if (!isAutomatic) _failedReconnects = 0;
       _listenRealtime(liveSessionId, credentials);
     } catch (error) {
       if (isAbandoned()) return;
@@ -604,15 +629,20 @@ class SessionRoomController extends StateNotifier<SessionRoomState> {
       }
       if (isAbandoned()) return;
       final terminal = _isTerminal(error);
-      state = state.copyWith(
-          status: SessionRoomStatus.error,
-          errorMessage: error.toString(),
-          recovery: terminal
-              ? SessionRoomRecovery.terminal
-              : SessionRoomRecovery.retryable);
+      final keepsTrying = !terminal && _hasEntered;
+      if (!keepsTrying) {
+        state = state.copyWith(
+            status: SessionRoomStatus.error,
+            errorMessage: error.toString(),
+            recovery: terminal
+                ? SessionRoomRecovery.terminal
+                : SessionRoomRecovery.retryable);
+      }
       // Audio from before a refused Retry must not outlive the access to it.
       // Nor may the notification outlive the audio.
-      if (terminal || !_isHeardFromInside) await _stopMedia();
+      final stopped = terminal || !_isHeardFromInside ? _stopMedia() : null;
+      if (keepsTrying) _scheduleReconnect(afterEntering: true);
+      await stopped;
     } finally {
       limit.cancel();
     }
@@ -624,18 +654,21 @@ class SessionRoomController extends StateNotifier<SessionRoomState> {
   bool get _isHeardFromInside => state.isAudioLive && state.connection != null;
 
   /// Ends an attempt that took too long, as leaving while connecting does, and
-  /// offers Retry (F-019 FR-040).
+  /// offers Retry (F-019 FR-040). Someone who was inside also keeps trying.
   Future<void> _giveUpEntering() async {
+    if (_hasEntered) {
+      final stopped =
+          _isHeardFromInside && !isMicrophoneActive ? null : _stopMedia();
+      _scheduleReconnect(afterEntering: true);
+      await stopped;
+      return;
+    }
     state = state.copyWith(
         status: SessionRoomStatus.error,
         errorMessage: 'Entering the room took too long',
         isEntryTimedOut: true,
         recovery: SessionRoomRecovery.retryable);
-    if (_isHeardFromInside && !isMicrophoneActive) {
-      _connectAttempt++;
-    } else {
-      await _stopMedia();
-    }
+    await _stopMedia();
   }
 
   /// Opens this person's own microphone, once, or says why not. Only their tap
@@ -752,6 +785,10 @@ class SessionRoomController extends StateNotifier<SessionRoomState> {
 
   /// Asks again for what the phone refused while the app was hidden.
   void appShown() {
+    if (_entersWhenShown && _liveSessionId != null) {
+      unawaited(_connect(_liveSessionId!, false, isAutomatic: true));
+      return;
+    }
     final shown = _shownNotice;
     if (shown == null || _phoneKeepsService || !state.isAudioLive) return;
     unawaited(_showInService(microphoneOpen: shown.microphoneOpen));
@@ -832,6 +869,12 @@ class SessionRoomController extends StateNotifier<SessionRoomState> {
       await _mediaSession.setMicrophoneEnabled(false);
     } catch (error) {
       if (!mounted || attempt != _microphoneAttempt) return;
+      if (_hasEntered) {
+        final stopped = _stopMedia();
+        _scheduleReconnect(afterEntering: true);
+        await stopped;
+        return;
+      }
       state = state.copyWith(
           status: SessionRoomStatus.error,
           errorMessage: 'Microphone could not be closed',
@@ -942,6 +985,12 @@ class SessionRoomController extends StateNotifier<SessionRoomState> {
       unawaited(_stopMedia());
       return;
     }
+    if (_hasEntered && !_mediaSession.isOnOtherDevice) {
+      _forgetFailuresIfSteady();
+      unawaited(_stopMedia());
+      _scheduleReconnect();
+      return;
+    }
     state = state.copyWith(
         status: SessionRoomStatus.error,
         errorMessage: 'Session audio was lost',
@@ -998,43 +1047,68 @@ class SessionRoomController extends StateNotifier<SessionRoomState> {
     await Future.wait([stopped, if (_queue != null) _queue.end()]);
   }
 
-  static bool _isTerminal(Object error) {
-    final message = error.toString().toLowerCase();
-    return message.contains('ended') ||
-        message.contains('removed') ||
-        message.contains('revoked') ||
-        message.contains('unauthorized') ||
-        message.contains('forbidden') ||
-        message.contains('401') ||
-        message.contains('403') ||
-        message.contains('404');
-  }
+  /// Whether trying again cannot help. Everything else can pass, also a 429 or
+  /// a server error.
+  static bool _isTerminal(Object error) => switch (error) {
+        SignedOutException() => true,
+        FirebaseAuthException(:final code) => _endedSignIn.contains(code),
+        DioException(:final response) =>
+          const {401, 403, 404}.contains(response?.statusCode),
+        _ => false,
+      };
 
-  /// Automatic reconnects of the realtime connection, then "Try again"
-  /// (OQ-052). Media keeps playing meanwhile.
-  static const realtimeRetryDelays = [
+  /// What Firebase answers when this sign-in will never work again.
+  static const _endedSignIn = {
+    'user-disabled',
+    'user-not-found',
+    'user-token-expired',
+    'invalid-user-token',
+  };
+
+  /// The waits before each automatic return to the room (OQ-052); the last one
+  /// repeats until the person is back, leaves, or is refused for good. Up to
+  /// half of each is added at random, so that a class whose connection dropped
+  /// together does not return together. The longest is 30 seconds.
+  static const reconnectDelays = [
     Duration(seconds: 1),
     Duration(seconds: 2),
     Duration(seconds: 4),
+    Duration(seconds: 8),
+    Duration(seconds: 16),
+    Duration(seconds: 20),
   ];
 
-  /// A connection that brought an event, or stayed up this long, counts as
-  /// recovered, so a later drop gets all its retries again.
+  /// After this many failed attempts the room also offers Try again.
+  static const quickReconnects = 3;
+
+  /// A connection that still works this long after its first event counts as
+  /// recovered, so the waits after a later drop start short again. Events alone
+  /// prove nothing: each return of anyone is announced to everyone.
   static const realtimeSteadyAfter = Duration(seconds: 10);
-  int _realtimeFailures = 0;
+  int _failedReconnects = 0;
+
+  /// When the present connection brought its first event, the snapshot.
   DateTime? _realtimeOpenedAt;
+
+  /// Whether this person was inside since they last left. Only then does the
+  /// room come back by itself.
+  bool _hasEntered = false;
+
+  /// Whether the next automatic entry waits for the app to be on screen.
+  bool _entersWhenShown = false;
+
+  /// The wait for the next attempt, or the limit of the one that runs.
+  Timer? _reconnectTimer;
 
   void _listenRealtime(
       String liveSessionId, ({String token, String sessionId}) credentials) {
     unawaited(_subscription?.cancel());
-    _realtimeOpenedAt = _now();
+    _realtimeOpenedAt = null;
     _subscription = _realtime
         .sessionEvents(liveSessionId,
             token: credentials.token, backendSessionId: credentials.sessionId)
         .listen((event) {
-      // Every subscribe brings a snapshot, so only a later event proves the
-      // connection works.
-      if (event is! SessionSnapshotEvent) _realtimeFailures = 0;
+      _realtimeOpenedAt ??= _now();
       _applyEvent(event);
     }, onDone: _handleRealtimeDisconnect);
   }
@@ -1042,45 +1116,72 @@ class SessionRoomController extends StateNotifier<SessionRoomState> {
   void _handleRealtimeDisconnect() {
     if (!mounted || state.status != SessionRoomStatus.connected) return;
     _subscription = null;
+    _forgetFailuresIfSteady();
+    _scheduleReconnect();
+  }
+
+  void _forgetFailuresIfSteady() {
     final openedAt = _realtimeOpenedAt;
     // Only the socket that just dropped counts: a reconnect that fails
-    // before a new one opens must not reset the retries.
+    // before a new one opens must not shorten the waits.
     _realtimeOpenedAt = null;
     if (openedAt != null &&
         _now().difference(openedAt) >= realtimeSteadyAfter) {
-      _realtimeFailures = 0;
+      _failedReconnects = 0;
     }
-    _retryRealtime();
   }
 
-  void _retryRealtime() {
+  /// Waits, then tries to return to the room, again and again. With the audio
+  /// still there only the realtime connection has to return; without it the
+  /// person enters again, with the microphone off. [afterEntering] when Try
+  /// again, or an automatic entry, has just failed.
+  void _scheduleReconnect({bool afterEntering = false}) {
     final liveSessionId = _liveSessionId;
-    if (liveSessionId == null ||
-        _realtimeFailures >= realtimeRetryDelays.length) {
-      _showRealtimeLost();
-      return;
-    }
-    unawaited(_reconnectRealtime(
-        liveSessionId, realtimeRetryDelays[_realtimeFailures++]));
+    if (liveSessionId == null) return;
+    final attempt = ++_connectAttempt;
+    _speakRequestTimer?.cancel();
+    // Lost audio already outlasted the media library's own attempts.
+    final offersRetry = afterEntering ||
+        !state.isAudioLive ||
+        _failedReconnects >= quickReconnects;
+    state = state.copyWith(
+        status: SessionRoomStatus.loading,
+        clearError: true,
+        clearSpeakRequest: true,
+        recovery: offersRetry
+            ? SessionRoomRecovery.retryable
+            : SessionRoomRecovery.none);
+    final delay =
+        reconnectDelays[min(_failedReconnects++, reconnectDelays.length - 1)];
+    _reconnectTimer?.cancel();
+    _reconnectTimer = Timer(delay * (1 + _random() / 2), () {
+      if (!mounted || attempt != _connectAttempt) return;
+      if (state.isDeparting) {
+        // Entering now could undo the departure.
+        _scheduleReconnect(afterEntering: offersRetry);
+      } else if (state.isAudioLive) {
+        unawaited(_reconnectRealtime(liveSessionId));
+      } else if (_appIsHidden()) {
+        // Android refuses the notification to a hidden app, and sound must not
+        // play without it. Nor may a phone left in a pocket end the session on
+        // the device that the person uses now.
+        _entersWhenShown = true;
+      } else {
+        unawaited(_connect(liveSessionId, false, isAutomatic: true));
+      }
+    });
   }
-
-  void _showRealtimeLost() => state = state.copyWith(
-        status: SessionRoomStatus.error,
-        errorMessage: 'Realtime connection closed',
-        recovery: SessionRoomRecovery.retryable,
-      );
 
   /// Reconnects the realtime connection with fresh credentials and reads
   /// what changed meanwhile. The microphone stays as it was (XF-005): it can
   /// close, and cannot open until this ends.
-  Future<void> _reconnectRealtime(String liveSessionId, Duration delay) async {
+  Future<void> _reconnectRealtime(String liveSessionId) async {
     final attempt = ++_connectAttempt;
     bool isAbandoned() => !mounted || attempt != _connectAttempt;
-    _speakRequestTimer?.cancel();
-    state = state.copyWith(
-        status: SessionRoomStatus.loading, clearSpeakRequest: true);
-    await Future<void>.delayed(delay);
-    if (isAbandoned()) return;
+    // An attempt that never gets an answer must not be the last one.
+    _reconnectTimer = Timer(enterLimit, () {
+      if (!isAbandoned()) _scheduleReconnect();
+    });
     try {
       final credentials = await _credentials();
       if (isAbandoned()) return;
@@ -1089,12 +1190,26 @@ class SessionRoomController extends StateNotifier<SessionRoomState> {
           sessionId: credentials.sessionId,
           liveSessionId: liveSessionId);
       if (isAbandoned()) return;
+      // The server sends no events to someone it does not count as present. It
+      // counts them again once it sees their audio, unless the session ended.
+      if (_isCountedAway(participants)) {
+        final hasEnded = await _hasEnded(liveSessionId);
+        if (isAbandoned()) return;
+        if (hasEnded) {
+          await _showEnded();
+        } else {
+          _scheduleReconnect();
+        }
+        return;
+      }
       _followRole(participants);
       await _queue?.connect(liveSessionId, listenRealtime: false);
       if (isAbandoned()) return;
+      _reconnectTimer?.cancel();
       _lastEventKey = null;
       state = state.copyWith(
           status: SessionRoomStatus.connected,
+          recovery: SessionRoomRecovery.none,
           participants: participants,
           clearMicrophoneNotice:
               state.microphoneNotice == MicrophoneNotice.refusedOffline);
@@ -1109,9 +1224,13 @@ class SessionRoomController extends StateNotifier<SessionRoomState> {
         await _stopMedia();
         return;
       }
-      _retryRealtime();
+      _scheduleReconnect();
     }
   }
+
+  bool _isCountedAway(List<SessionParticipant> participants) =>
+      participants.any((person) =>
+          person.userId == state.currentUserId && !person.isCurrentlyPresent);
 
   /// Hand commands are WS-only per `ws_events.md` (`cmd.raise_hand`).
   Future<void> raiseHand() => _sendHandCommand(_realtime.raiseHand);
@@ -1476,6 +1595,7 @@ class SessionRoomController extends StateNotifier<SessionRoomState> {
     _mediaSession.participantChanges
         .removeListener(_scheduleParticipantRefresh);
     _participantRefresh?.cancel();
+    _reconnectTimer?.cancel();
     unawaited(_realtime.dispose());
     _closedNoticeTimer?.cancel();
     unawaited(_noticePresses.close());
@@ -1495,7 +1615,7 @@ final sessionRoomControllerProvider = StateNotifierProvider.family<
         token.isEmpty ||
         sessionId == null ||
         sessionId.isEmpty) {
-      throw StateError('User not authenticated');
+      throw const SignedOutException();
     }
     final tokenValue = token;
     final sessionValue = sessionId;

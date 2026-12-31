@@ -408,7 +408,7 @@ const Map<String, String> realtimePingMessage = {
 const realtimeLivenessInterval = Duration(seconds: 10);
 
 /// Realtime transport boundary for the session room. The stream never errors:
-/// transport failures close the stream; reconnection is owned by US3 (T039+).
+/// transport failures close the stream, and the room reconnects.
 abstract interface class RealtimeSessionClient {
   /// Opens an authenticated connection and emits session events for
   /// [liveSessionId] only, after fetching a short-lived realtime ticket.
@@ -427,10 +427,13 @@ abstract interface class RealtimeSessionClient {
 class WebSocketRealtimeSessionClient implements RealtimeSessionClient {
   WebSocketRealtimeSessionClient(this._dio,
       {Duration heartbeatInterval = const Duration(seconds: 30),
-      Duration livenessInterval = realtimeLivenessInterval})
-      : _heartbeatInterval = heartbeatInterval,
+      Duration livenessInterval = realtimeLivenessInterval,
+      Duration openLimit = const Duration(seconds: 15)})
+      : _openLimit = openLimit,
+        _heartbeatInterval = heartbeatInterval,
         _livenessInterval = livenessInterval;
   final Dio _dio;
+  final Duration _openLimit;
   final Duration _heartbeatInterval;
   final Duration _livenessInterval;
   WebSocket? _socket;
@@ -455,7 +458,7 @@ class WebSocketRealtimeSessionClient implements RealtimeSessionClient {
       final ticket = await _fetchTicket(token, backendSessionId);
       final url = realtimeWebSocketUrl(_dio.options.baseUrl)
           .replace(queryParameters: {'token': ticket});
-      final socket = await WebSocket.connect(url.toString())
+      final socket = await _openSocket(url)
         ..pingInterval = _livenessInterval;
       if (sink.isClosed || !sink.hasListener) {
         // The person left before the connection opened.
@@ -472,14 +475,24 @@ class WebSocketRealtimeSessionClient implements RealtimeSessionClient {
         unawaited(socket.close());
       };
       final queueDecoder = QueueRealtimeEventDecoder(liveSessionId);
+      var isAnswered = false;
       socket.listen((data) {
         if (data is! String || sink.isClosed) return;
+        if (!isAnswered) {
+          isAnswered = true;
+          // The server keeps a refused connection open, but silent.
+          if (_isRefusal(data)) {
+            heartbeat?.cancel();
+            unawaited(socket.close());
+            unawaited(sink.close());
+            return;
+          }
+        }
         final event = parseRealtimeSessionEvent(data, liveSessionId) ??
             queueDecoder.decode(data);
         if (event != null) sink.add(event);
       },
-          // ponytail: transport errors close the stream instead of surfacing;
-          // reconnect/backoff arrives with US3 (T039+).
+          // Transport errors close the stream instead of surfacing.
           onError: (Object _) {
         heartbeat?.cancel();
         unawaited(sink.close());
@@ -494,10 +507,30 @@ class WebSocketRealtimeSessionClient implements RealtimeSessionClient {
         if (_socket == socket) socket.add(jsonEncode(realtimePingMessage));
       });
     } catch (_) {
-      // Ticket or socket setup failure: close the stream; the room stays on
-      // media + REST snapshots. Reconnect is US3 (T039+).
+      // Ticket or socket setup failure: the room tries again.
       await sink.close();
     }
+  }
+
+  /// Whether the first answer to the subscribe is an error.
+  static bool _isRefusal(String raw) {
+    try {
+      final frame = jsonDecode(raw);
+      return frame is Map && frame[SessionJsonKeys.type] == 'error';
+    } on FormatException {
+      return false;
+    }
+  }
+
+  /// A dead network can leave a handshake without any answer, and the room
+  /// would wait for it forever.
+  Future<WebSocket> _openSocket(Uri url) {
+    final opening = WebSocket.connect(url.toString());
+    return opening.timeout(_openLimit, onTimeout: () {
+      // Opened too late, it would use up one of the person's connections.
+      unawaited(opening.then((socket) => socket.close()).catchError((_) {}));
+      throw TimeoutException('Realtime connection did not open');
+    });
   }
 
   Future<String> _fetchTicket(String token, String backendSessionId) async {

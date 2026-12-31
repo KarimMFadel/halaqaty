@@ -43,15 +43,27 @@ class RoomNotices extends ConsumerWidget {
             state.microphoneNotice == MicrophoneNotice.refusedOffline
         ? state.microphoneNotice
         : null;
+    final offersRetry = state.recovery == SessionRoomRecovery.retryable;
+    // Beside "Reconnecting" it tries at once; the room also goes on by itself.
+    final retry = OutlinedButton(
+      key: const Key('sessionRoomRetry'),
+      style: OutlinedButton.styleFrom(minimumSize: const Size(48, 48)),
+      onPressed: controller.retry,
+      child: Text(rtl ? SessionUiLabels.retry : 'Retry'),
+    );
     final notices = [
       if (state.status == SessionRoomStatus.loading)
         _Notice(
-          leading: SizedBox.square(
-            dimension: 24,
-            child: CircularProgressIndicator(
-                strokeWidth: 2.5, color: scheme.primary),
-          ),
+          // This can last for minutes, so nothing keeps moving meanwhile.
+          leading: offersRetry
+              ? const Icon(Icons.wifi_off)
+              : SizedBox.square(
+                  dimension: 24,
+                  child: CircularProgressIndicator(
+                      strokeWidth: 2.5, color: scheme.primary),
+                ),
           text: rtl ? SessionUiLabels.reconnecting : 'Reconnecting...',
+          action: offersRetry ? retry : null,
         )
       else if (state.status != SessionRoomStatus.connected)
         _Notice(
@@ -59,12 +71,7 @@ class RoomNotices extends ConsumerWidget {
           text: rtl
               ? SessionUiLabels.unableToConnect
               : 'Connection was interrupted',
-          action: OutlinedButton(
-            key: const Key('sessionRoomRetry'),
-            style: OutlinedButton.styleFrom(minimumSize: const Size(48, 48)),
-            onPressed: controller.retry,
-            child: Text(rtl ? SessionUiLabels.retry : 'Retry'),
-          ),
+          action: retry,
         ),
       // Action failures never render raw errors; the room stays connected.
       if (state.actionErrorMessage != null)

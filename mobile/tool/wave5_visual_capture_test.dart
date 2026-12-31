@@ -1041,6 +1041,9 @@ class _CaptureMediaSession implements MediaSession {
   bool get wasRemoved => false;
 
   @override
+  bool get isOnOtherDevice => false;
+
+  @override
   Future<void> connect(MediaConnection connection) async {}
 
   @override

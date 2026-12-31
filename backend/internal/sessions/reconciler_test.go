@@ -321,6 +321,18 @@ func TestReconcilerSweepStopsClosingARoomNobodyCanReopen(t *testing.T) {
 		}
 	})
 
+	t.Run("closes in every sweep of the whole window and once after it", func(t *testing.T) {
+		gateway := &recoveryGatewayStub{}
+		r := newReconciler(t, gateway, &recoveryAttendanceStub{})
+		const interval = 30 * time.Second
+		for at := interval; at <= roomReopenWindow+5*time.Minute; at += interval {
+			sweepAt(t, r, ended.Add(at), false)
+		}
+		if want := int(roomReopenWindow/interval) + 1; len(gateway.closed) != want {
+			t.Fatalf("closed %d times, want %d", len(gateway.closed), want)
+		}
+	})
+
 	t.Run("closes once more after that and stops, unfinished attendance recovery continues", func(t *testing.T) {
 		gateway, attendance := &recoveryGatewayStub{}, &recoveryAttendanceStub{}
 		r := newReconciler(t, gateway, attendance)

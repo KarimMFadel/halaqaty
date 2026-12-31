@@ -10,7 +10,7 @@ import (
 
 // Bounding constants for chat-media configuration (ADR-021). Presigned GETs
 // are versionless, so the TTL ceiling only bounds how long an unrevoked URL
-// lives; the operation timeout bounds every MinIO call.
+// lives; the operation timeout bounds every object-store call.
 const (
 	// MinChatMediaPresignTTL is the shortest allowed presigned-GET lifetime.
 	MinChatMediaPresignTTL = time.Hour

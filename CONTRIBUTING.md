@@ -71,7 +71,7 @@ Open an issue before coding:
 git clone https://github.com/KarimMFadel/halaqaty.git
 cd halaqaty
 
-# 2. Start infrastructure (PostgreSQL, LiveKit, MinIO) + show status
+# 2. Start infrastructure (PostgreSQL, LiveKit, RustFS) + show status
 make dev
 
 # 3. Run database migrations

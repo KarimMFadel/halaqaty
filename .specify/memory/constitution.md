@@ -27,7 +27,7 @@ Halaqaty is a Quran memorization platform. Every decision — UX, monetization, 
 - **Voice sessions**: LiveKit (self-hosted, audio-only in MVP) — WebRTC SFU
 - **Identity**: Firebase Auth — for token issuance and verification only
 - **Authorization**: PostgreSQL `circle_members` table — roles are per-circle, not global
-- **File storage**: MinIO (S3-compatible, self-hosted) for voice notes and media attachments
+- **File storage**: RustFS (S3-compatible, self-hosted) for voice notes and media attachments
 - **Push notifications**: Firebase Cloud Messaging (FCM)
 - **DNS/TLS**: Cloudflare
 - **Deployment (MVP)**: Docker Compose on a single Hetzner CX22 (~$8–12/month)
@@ -185,4 +185,6 @@ All Copilot agents must verify constitutional compliance before generating code.
 
 **Amendment 1.5.0 (2026-12-20)**: Replaced naming a supervisor before account deletion with an accepted ownership transfer or archiving. Accepted through ADR-035 by Karim.
 
-**Version**: 1.5.0 | **Ratified**: 2026-04-26 | **Last Amended**: 2026-12-20
+**Amendment 1.6.0 (2026-12-31)**: Replaced MinIO with RustFS for file storage, because the free MinIO no longer gets security fixes. Accepted through ADR-047 by Karim.
+
+**Version**: 1.6.0 | **Ratified**: 2026-04-26 | **Last Amended**: 2026-12-31

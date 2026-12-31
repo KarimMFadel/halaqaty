@@ -14,9 +14,10 @@ root=$(pwd -W 2>/dev/null || pwd)
 pod=hlq-web-pg # The other containers share its network, so 127.0.0.1 is the same place inside and outside.
 db='postgres://web:web@127.0.0.1:5432/web?sslmode=disable'
 binary=backend/bin/api-web-linux
+rustfs=rustfs/rustfs:1.1.0@sha256:2b7ab5b97481d4670de29826b09999ec809ad94e1825cec39642023477742620 # same pin as docker-compose.yml
 
 down() {
-  docker rm -f hlq-web-api hlq-web-firebase hlq-web-livekit hlq-web-minio "$pod" >/dev/null 2>&1 || true
+  docker rm -f hlq-web-api hlq-web-firebase hlq-web-livekit hlq-web-rustfs "$pod" >/dev/null 2>&1 || true
 }
 
 wait_for() {
@@ -57,9 +58,9 @@ up() {
     -p 127.0.0.1:15439:5432 -p 127.0.0.1:18080:8080 -p 127.0.0.1:19000:19000 -p 127.0.0.1:19099:19099 \
     -p 127.0.0.1:17880:17880 -p 127.0.0.1:17881:17881 -p 127.0.0.1:17882:17882/udp \
     postgres:16-alpine >/dev/null
-  docker run -d --name hlq-web-minio --network "container:$pod" \
-    -e MINIO_ROOT_USER=webweb -e MINIO_ROOT_PASSWORD=webwebweb \
-    halaqaty-minio:local server /data --address :19000 >/dev/null
+  docker run -d --name hlq-web-rustfs --network "container:$pod" \
+    -e RUSTFS_ACCESS_KEY=webweb -e RUSTFS_SECRET_KEY=webwebweb -e RUSTFS_ADDRESS=:19000 \
+    -e RUSTFS_CONSOLE_ENABLE=false -e RUSTFS_OBS_LOG_DIRECTORY= -e RUSTFS_CORS_ALLOWED_ORIGINS="*" "$rustfs" >/dev/null
   docker run -d --name hlq-web-livekit --network "container:$pod" livekit/livekit-server:v1.8.3 --config-body '
 port: 17880
 bind_addresses: ["0.0.0.0"]
@@ -73,8 +74,8 @@ echo "{\"emulators\":{\"auth\":{\"host\":\"0.0.0.0\",\"port\":19099},\"ui\":{\"e
 exec firebase emulators:start --only auth --project demo-halaqaty' >/dev/null
   until docker exec "$pod" pg_isready -h 127.0.0.1 -U web -d web >/dev/null 2>&1; do sleep 0.5; done
   migrate -path backend/migrations -database 'postgres://web:web@127.0.0.1:15439/web?sslmode=disable' up
-  docker run --rm --network "container:$pod" --entrypoint /bin/sh minio/mc:latest -c \
-    'until mc alias set s http://127.0.0.1:19000 webweb webwebweb >/dev/null 2>&1; do sleep 1; done; mc mb -p s/web && mc version enable s/web' >/dev/null
+  docker run --rm --network "container:$pod" --entrypoint /bin/sh "$rustfs" -c \
+    'until curl -fsS http://127.0.0.1:19000/health/ready >/dev/null 2>&1; do sleep 1; done; rc alias set s http://127.0.0.1:19000 webweb webwebweb && rc bucket create --ignore-existing s/web && rc bucket version enable s/web' >/dev/null
   wait_for http://127.0.0.1:19099
   wait "$build"
   start_api

@@ -147,7 +147,7 @@ the [task record](../../../specs/001-auth-roles-profile/tasks.md).
 - Not built, outside the first version (OQ-059): email verification, Google Sign-In, Apple Sign-In (required by App Store policy once Google is offered on iOS), and avatar upload
 - Optional phone OTP verification for an existing email/social account; phone-only accounts are prohibited by OQ-001
 - Firebase Auth registration/sign-in and ID-token refresh in the Flutter client; backend-validated per-device sessions with 30-day inactivity expiry and current-device logout
-- User profile: display name, avatar (stored in MinIO), bio (optional), preferred language
+- User profile: display name, avatar (stored in RustFS), bio (optional), preferred language
 - Password reset via email, from the sign-in screen (OQ-079; built 2026-12-23, tried on an Android phone 2026-12-24; T163 lists what is left). The next sign-in with the new password signs out the older devices
 - Account deletion after recent Firebase reauthentication: invalidate every backend session, remove the Firebase identity and non-retained personal profile data, and preserve authorized teaching history with display-name attribution. It serves accounts with no active teacher/supervisor role or owned active circle.
 - Account deactivation without a time limit, and 30 days to undo a deletion before personal data, the person's messages, and their name are erased, unless a teacher chooses to leave their name for the isnad (OQ-056). Includes circle transfer or archiving for owners (OQ-006). Built in Phases 9–14 of [F-001](../../../specs/001-auth-roles-profile/tasks.md), under ADR-035. Closing an account that owns a circle or teaches or supervises in one stays switched off until T140
@@ -342,7 +342,7 @@ seconds after a chat opened; this was found on two phones and fixed on 2026-12-2
 
 - Group chat: one per circle, all members can participate
 - Direct messages: teacher ↔ student (one-on-one); supervisor ↔ student
-- **Voice messages** — record in-app, send, visualize waveform, playback; stored in MinIO
+- **Voice messages** — record in-app, send, visualize waveform, playback; stored in RustFS
 - Image attachments: JPEG, PNG; max 5MB per image
 - File attachments: PDF only (for Mushaf pages, exercises); max 10MB
 - Message delivery status: sent ✓ / delivered ✓✓ / read ✓✓ (blue)
@@ -891,7 +891,7 @@ Serves the organizations that most need a solution. It is not for profit (see [P
 
 #### Description
 
-Keep secure file attachments and live audio independent of the currently selected infrastructure. MinIO currently stores chat attachments and LiveKit currently powers live audio. A development-time replacement should be confined to the provider integration and its configuration while preserving the user experience and security rules.
+Keep secure file attachments and live audio independent of the currently selected infrastructure. RustFS currently stores chat attachments (ADR-047) and LiveKit currently powers live audio. A development-time replacement should be confined to the provider integration and its configuration while preserving the user experience and security rules.
 
 #### Acceptance Criteria
 
@@ -899,7 +899,7 @@ Keep secure file attachments and live audio independent of the currently selecte
 - Live audio preserves connection, microphone, moderation, and recovery behavior through the existing replaceable media integration.
 - Provider-specific dependencies remain confined to their integrations; application contracts and mobile screens remain provider-neutral.
 - Deployment configuration retains the current enable/disable behavior and fails safely when incomplete.
-- Current providers remain MinIO and LiveKit; replacement vendors and live switching require a separately approved feature.
+- F-018 itself keeps the providers of its time, MinIO and LiveKit; replacement vendors and live switching require a separately approved feature.
 
 **Approval:** Karim approved the reviewed scope and requested recording and execution on 2026-09-16 after F-004 completion. Follow Spec-Kit for specification, planning, tasks, and analysis; use Superpowers for test-first implementation, review, and current verification evidence.
 

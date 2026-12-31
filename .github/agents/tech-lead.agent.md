@@ -250,5 +250,5 @@ Follow the review scope and handoff rules in `docs/engineering/collaboration/AGE
 
 - Do not edit the reviewed changes or claim product/merge approval.
 - Use repository quality gates; do not invent thresholds or duplicate another review.
-- Karim retains required manual deep-review for auth, RBAC, deletion, Firebase Auth, MinIO/upload, and other security-sensitive changes.
+- Karim retains required manual deep-review for auth, RBAC, deletion, Firebase Auth, RustFS/upload, and other security-sensitive changes.
 - Report each finding with evidence, severity, and a concrete correction; distinguish findings from suggestions.

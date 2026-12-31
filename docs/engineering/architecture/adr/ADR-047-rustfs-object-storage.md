@@ -43,7 +43,7 @@ The timings and memory come from single runs and only show the order of size.
 
 ## Consequences
 
-- Deleting a hidden object again adds a second delete marker in RustFS; MinIO keeps one. The adapter checks first, so repeated calls are safe. Two calls at the same moment leave two markers, and one restore removes one. The file then stays hidden until a later reconciler sweep (every 30 seconds by default) removes the other; it is never exposed.
+- Deleting a hidden object again adds a second delete marker in RustFS; MinIO keeps one. The adapter checks first, so repeated calls are safe. Two calls at the same moment leave two markers, and one restore removes one. The file then stays hidden until a later check removes the other; it is never exposed. For a message sent or deleted in the last hour that is within about a minute. For an older one each daily pass, or start of the API, removes one, so it can take up to two days (ADR-021, amended 2026-12-31).
 - Local files kept in the old MinIO volume are not moved. The volume stays until someone deletes it.
 - RustFS is young: its first stable release line is a few months old. Its advisories must be followed, and the pin updated.
 - RustFS issue 10820 reports a failed upload over an object whose metadata is damaged. Chat keys are `chat/<upload id>`, new for every upload, so chat does not write over old files.

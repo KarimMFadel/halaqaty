@@ -919,6 +919,20 @@ func (r *Repository) ListRecoveryCandidatesAfterID(ctx context.Context, status S
 	return collectRecoveryCandidates(rows, limit)
 }
 
+// ListEndedSessions returns the sessions that ended since the given time, or
+// all ended sessions without one, and any whose attendance is not final.
+func (r *Repository) ListEndedSessions(ctx context.Context, since *time.Time) ([]EndedSession, error) {
+	rows, err := r.pool.Query(ctx, listEndedSessionsQuery, since)
+	if err != nil {
+		return nil, fmt.Errorf("list ended sessions: %w", err)
+	}
+	ended, err := pgx.CollectRows(rows, pgx.RowToStructByPos[EndedSession])
+	if err != nil {
+		return nil, fmt.Errorf("read ended sessions: %w", err)
+	}
+	return ended, nil
+}
+
 func collectRecoveryCandidates(rows pgx.Rows, limit int) ([]Session, error) {
 	defer rows.Close()
 	candidates := make([]Session, 0, limit)

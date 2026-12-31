@@ -36,6 +36,30 @@
 > fails still waits for Retry. Test:
 > `mobile/test/features/sessions/application/session_room_reconnect_test.dart`.
 
+> **Amended 2026-12-31 (technical, no product change): which sessions a sweep
+> looks at, and the limit of 25.** The sweep selected every ended session and
+> wrote its attendance again every 30 seconds.
+>
+> - *Ended sessions:* the first sweep after each start lists all of them. Later
+>   sweeps list only those that ended since the last successful listing, with
+>   an overlap of 65 minutes, and those whose attendance is not final. A room
+>   is closed in each sweep until 65 minutes after the ending, because a
+>   credential issued before it can reopen the room, and then once more.
+> - *Attendance* is written only while it is not final. Ending a session
+>   already makes it final in the same transaction, so this is a repair.
+> - *Failures:* a session whose closing or attendance failed, or that was busy,
+>   stays on a list in memory until it succeeds, however long ago it ended.
+>   After a restart the first sweep finds it again. Still no recovery table or
+>   retry columns.
+> - *The limit:* 25 is the page size, not the most a healthy sweep does.
+>   Scheduled and active sessions are walked up to 100 pages, because an
+>   automatic ending must not wait for its turn. Ended sessions have no such
+>   cap: with 25 in each sweep, the first pass over 10,000 sessions would take
+>   over three hours, and a room left open by the process before it could stay
+>   open that long. While closing fails, a sweep stops after 25 ended sessions
+>   and the next one goes on after them, so an outage costs at most 25
+>   attempts of 3 seconds. Attendance has its own 25.
+
 ## Context
 
 F-005 crosses a PostgreSQL lifecycle transaction with LiveKit room creation,

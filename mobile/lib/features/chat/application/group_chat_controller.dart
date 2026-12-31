@@ -264,8 +264,10 @@ class GroupChatController extends StateNotifier<GroupChatControllerState> {
   /// the server-authoritative message on REST acceptance. The idempotency key
   /// doubles as the optimistic local id; retries (US2) reuse it.
   ///
-  /// Returns true only when the server accepted the message, so the composer
-  /// can keep the draft on any failure (validation, credentials, REST).
+  /// Returns true when the server accepted the message or the pending queue
+  /// holds it. The thread then shows it with its retry, edit and discard, so
+  /// the composer must drop the draft: sending it again would use a new key
+  /// and post it twice. False means nothing holds the text but the composer.
   Future<bool> sendText(String content, {String? replyToId}) async {
     final circleId = _circleId;
     if (circleId == null ||
@@ -320,10 +322,11 @@ class GroupChatController extends StateNotifier<GroupChatControllerState> {
       }
       credentials = current;
     } catch (error) {
-      if (_isCurrentLifecycle(circleId, lifecycleEpoch)) {
-        state = state.copyWith(actionErrorMessage: error.toString());
-      }
-      return false;
+      if (!_isCurrentLifecycle(circleId, lifecycleEpoch)) return false;
+      state = state.copyWith(actionErrorMessage: error.toString());
+      if (_pendingStore == null) return false;
+      unawaited(_retry(envelope));
+      return true;
     }
 
     // Transmitted but not yet durably accepted: the local state advances to
@@ -350,18 +353,20 @@ class GroupChatController extends StateNotifier<GroupChatControllerState> {
         await _loseAccess(error.toString());
         return false;
       }
-      state = state.copyWith(
-        messages: _pendingStore == null
-            ? state.messages.where((m) => m.id != idempotencyKey).toList()
-            : state.messages,
-        actionErrorMessage: error.toString(),
-      );
+      state = state.copyWith(actionErrorMessage: error.toString());
+      if (_pendingStore == null) {
+        state = state.copyWith(
+          messages:
+              state.messages.where((m) => m.id != idempotencyKey).toList(),
+        );
+        return false;
+      }
       if (_isRetryable(error)) {
         unawaited(_retry(envelope, firstDelay: _retryAfterOverride(error)));
       } else {
         _markTerminal(envelope.idempotencyKey, error);
       }
-      return false;
+      return true;
     }
   }
 
@@ -510,6 +515,7 @@ class GroupChatController extends StateNotifier<GroupChatControllerState> {
         state.messages.where((m) => m.id != envelope.idempotencyKey),
         [message],
       ),
+      clearActionError: true,
     );
     await _pendingStore?.discard(envelope.idempotencyKey);
   }

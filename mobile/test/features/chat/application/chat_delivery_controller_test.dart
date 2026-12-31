@@ -68,7 +68,7 @@ void main() {
         retryDelay: (delay) async => delays.add(delay),
       );
       await controller.open('circle');
-      expect(await controller.sendText('draft'), isFalse);
+      expect(await controller.sendText('draft'), isTrue);
       await _until(() => controller.state.terminalFailures.isNotEmpty);
 
       final key = controller.state.terminalFailures.keys.single;
@@ -99,7 +99,7 @@ void main() {
         retryDelay: (delay) async => delays.add(delay),
       );
       await controller.open('circle');
-      expect(await controller.sendText('draft'), isFalse);
+      expect(await controller.sendText('draft'), isTrue);
       await _until(() => api.keys.length == 3);
 
       // Schedule [1, 2, 4]: every failed attempt was a 429 carrying
@@ -230,6 +230,46 @@ void main() {
     );
     expect(await sending, isTrue);
     expect(controller.state.messages.single.id, 'server');
+  });
+
+  test('a message queued before the credentials failed is sent once', () async {
+    var lookups = 0;
+    final api = _DeliveryApi(failuresBeforeSuccess: 0);
+    final controller = GroupChatController(
+      api,
+      // Opening looks twice, sending once before and once after the queue.
+      () => ++lookups == 4
+          ? throw StateError('token refresh failed')
+          : _credentials(),
+      realtime: _Realtime(),
+      pendingStore: PendingMessageStore(_MemoryStorage(), userId: 'user'),
+      retryDelay: (_) async {},
+    );
+    addTearDown(controller.dispose);
+    await controller.open('circle');
+
+    expect(await controller.sendText('draft'), isTrue);
+    expect(lookups, 4);
+    await _until(() => controller.state.messages.single.id == 'server');
+    expect(api.keys, hasLength(1));
+    expect(controller.state.actionErrorMessage, isNull);
+  });
+
+  test('a message the phone could not save is not queued', () async {
+    final api = _DeliveryApi(failuresBeforeSuccess: 99);
+    final controller = GroupChatController(
+      api,
+      _credentials,
+      realtime: _Realtime(),
+      retryDelay: (_) async {},
+    );
+    addTearDown(controller.dispose);
+    await controller.open('circle');
+
+    expect(await controller.sendText('draft'), isFalse);
+    await Future<void>.delayed(Duration.zero);
+    expect(api.keys, hasLength(1));
+    expect(controller.state.messages, isEmpty);
   });
 
   group('a failed reply', () {

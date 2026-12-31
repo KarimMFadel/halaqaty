@@ -300,7 +300,7 @@ void main() {
 
     test('is sent once more with its own key when saved unchanged', () async {
       final api = await fail();
-      await controller.editPending(key, 'draft');
+      await controller.editPending(key, 'draft ');
 
       expect(api.keys, List.filled(5, key));
       expect(controller.state.messages.single.id, 'server');
@@ -395,6 +395,24 @@ void main() {
           controller.state.terminalFailures.keys.single, 'changed');
 
       expect(api.replyTargets.toSet(), {'quoted'});
+      expect(controller.state.messages.single.id, 'server');
+    });
+
+    test('refused once, then timed out, keeps its key when unchanged',
+        () async {
+      final api = _ReplyApi(failuresBeforeSuccess: 3)
+        ..refusal = const ChatApiException(
+            statusCode: 409, code: 'ERR_REFUSED', message: 'refused');
+      final controller = build(api);
+      await controller.open('circle');
+      await controller.sendText('answer', replyToId: 'quoted');
+      final key = controller.state.terminalFailures.keys.single;
+
+      api.refusal = null;
+      await controller.retryPending();
+      await controller.editPending(key, 'answer');
+
+      expect(api.keys, List.filled(4, key));
       expect(controller.state.messages.single.id, 'server');
     });
 

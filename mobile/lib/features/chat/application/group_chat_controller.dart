@@ -398,8 +398,8 @@ class GroupChatController extends StateNotifier<GroupChatControllerState> {
     final store = _pendingStore;
     final refusal = _refusals.remove(idempotencyKey);
     if (refusal == null &&
-        state.messages
-            .any((m) => m.id == idempotencyKey && m.content == content)) {
+        state.messages.any((m) =>
+            m.id == idempotencyKey && m.content.trim() == content.trim())) {
       state = state.copyWith(
         terminalFailures: Map<String, String>.of(state.terminalFailures)
           ..remove(idempotencyKey),
@@ -610,6 +610,9 @@ class GroupChatController extends StateNotifier<GroupChatControllerState> {
   void _markTerminal(String idempotencyKey, Object error) {
     if (error case ChatApiException(:final statusCode?)) {
       _refusals[idempotencyKey] = statusCode;
+    } else if (_refusals[idempotencyKey] != 404) {
+      // This attempt may have arrived, so an earlier refusal no longer counts.
+      _refusals.remove(idempotencyKey);
     }
     state = state.copyWith(
       actionErrorMessage: error.toString(),

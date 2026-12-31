@@ -244,6 +244,7 @@ func (h *GroupHandler) ListCircleMessages(w http.ResponseWriter, r *http.Request
 	}
 	viewerID, err := uuid.Parse(principal.UserID)
 	if err != nil {
+		phttp.RecordError(w, err)
 		phttp.WriteError(w, httpconst.ErrorCodeInternalServerError, httpconst.ErrorMessageInternalServerError, http.StatusInternalServerError)
 		return
 	}
@@ -301,6 +302,7 @@ func (h *GroupHandler) SearchCircleMessages(w http.ResponseWriter, r *http.Reque
 	}
 	viewerID, err := uuid.Parse(principal.UserID)
 	if err != nil {
+		phttp.RecordError(w, err)
 		phttp.WriteError(w, httpconst.ErrorCodeInternalServerError, httpconst.ErrorMessageInternalServerError, http.StatusInternalServerError)
 		return
 	}
@@ -366,6 +368,7 @@ func (h *GroupHandler) SendCircleMessage(w http.ResponseWriter, r *http.Request)
 	}
 	senderID, err := uuid.Parse(principal.UserID)
 	if err != nil {
+		phttp.RecordError(w, err)
 		phttp.WriteError(w, httpconst.ErrorCodeInternalServerError, httpconst.ErrorMessageInternalServerError, http.StatusInternalServerError)
 		return
 	}
@@ -520,6 +523,7 @@ func writeHistoryError(w http.ResponseWriter, err error) {
 			httpconst.FieldQuery: httpconst.ErrorMessageChatSearchInvalid,
 		})
 	default:
+		phttp.RecordError(w, err)
 		phttp.WriteError(w, httpconst.ErrorCodeInternalServerError, httpconst.ErrorMessageInternalServerError, http.StatusInternalServerError)
 	}
 }
@@ -546,6 +550,7 @@ func writeSendError(w http.ResponseWriter, err error) {
 	case errors.Is(err, ErrMessageNotVisible):
 		phttp.WriteError(w, httpconst.ErrorCodeNotFound, httpconst.ErrorMessageForbidden, http.StatusNotFound)
 	default:
+		phttp.RecordError(w, err)
 		phttp.WriteError(w, httpconst.ErrorCodeInternalServerError, httpconst.ErrorMessageInternalServerError, http.StatusInternalServerError)
 	}
 }
@@ -574,6 +579,7 @@ func writeMediaSendError(w http.ResponseWriter, err error) {
 	case errors.Is(err, ErrUploadNotAttachable), errors.Is(err, ErrUploadNotStaged):
 		phttp.WriteError(w, httpconst.ErrorCodeConflict, httpconst.ErrorMessageChatUploadNotAttachable, http.StatusConflict)
 	default:
+		phttp.RecordError(w, err)
 		phttp.WriteError(w, httpconst.ErrorCodeInternalServerError, httpconst.ErrorMessageInternalServerError, http.StatusInternalServerError)
 	}
 }

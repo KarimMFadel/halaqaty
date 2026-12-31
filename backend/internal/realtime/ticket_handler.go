@@ -31,6 +31,7 @@ func (h *Handler) CreateTicket(w http.ResponseWriter, r *http.Request) {
 	sessionID := strings.TrimSpace(r.Header.Get(httpconst.HeaderSessionID))
 	ticket, err := h.tickets.IssueForSession(r.Context(), principal.UserID, sessionID)
 	if err != nil {
+		phttp.RecordError(w, err)
 		phttp.WriteError(w, httpconst.ErrorCodeInternalServerError, httpconst.ErrorMessageInternalServerError, http.StatusInternalServerError)
 		return
 	}

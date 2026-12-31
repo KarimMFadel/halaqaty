@@ -188,7 +188,7 @@ func (s *Service) mediaLink(ctx context.Context, objectKey *string, deleted bool
 	}
 	signed, err := s.Media.PresignGet(ctx, *objectKey, mediaURLTTL)
 	if err != nil {
-		s.Logger.WarnContext(ctx, "reported file link failed", "error", err)
+		s.Logger.WarnContext(ctx, "reported file link failed", "error", logging.SafeError(err))
 		return nil
 	}
 	link := signed.String()
@@ -399,7 +399,7 @@ func (s *Service) endLiveSessions(ctx context.Context, staffID uuid.UUID, done o
 			continue
 		}
 		if err := s.Sessions.EndCircleSession(ctx, circleID.String()); err != nil {
-			s.Logger.ErrorContext(ctx, "live session of archived circle not ended", "circle_id", circleID, "error", err)
+			s.Logger.ErrorContext(ctx, "live session of archived circle not ended", "circle_id", circleID, "error", logging.SafeError(err))
 		}
 	}
 }

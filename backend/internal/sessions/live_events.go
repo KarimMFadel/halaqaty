@@ -42,7 +42,7 @@ func (s *Service) SessionStartCommitted(ctx context.Context, sess Session, start
 	}
 	if s.queueObserver != nil {
 		if err := s.queueObserver.OnSessionStarted(ctx, sess.ID); err != nil {
-			slog.ErrorContext(ctx, "queue not opened at session start", "session_id", sess.ID, "error", err)
+			slog.ErrorContext(ctx, "queue not opened at session start", "session_id", sess.ID, "error", logging.SafeError(err))
 		}
 	}
 	noticeCtx, cancel := noticeContext(ctx)
@@ -73,7 +73,7 @@ func (s *Service) announceStarted(noticeCtx context.Context, sess Session) {
 		"payload":   map[string]any{"session_id": sess.ID, "circle_id": sess.CircleID},
 	})
 	if err != nil {
-		slog.WarnContext(noticeCtx, "session start not announced", "session_id", sess.ID, "error", err)
+		slog.WarnContext(noticeCtx, "session start not announced", "session_id", sess.ID, "error", logging.SafeError(err))
 	}
 }
 
@@ -90,7 +90,7 @@ func (s *Service) announceJoined(noticeCtx context.Context, sessionID, userID st
 	}
 	participants, err := store.ListSessionParticipants(noticeCtx, sessionID)
 	if err != nil {
-		slog.WarnContext(noticeCtx, "participant join not announced", "session_id", sessionID, "user_id", userID, "error", err)
+		slog.WarnContext(noticeCtx, "participant join not announced", "session_id", sessionID, "user_id", userID, "error", logging.SafeError(err))
 		return
 	}
 	for _, p := range participants {
@@ -134,7 +134,7 @@ func (s *Service) sendSessionEvent(noticeCtx context.Context, sessionID, eventTy
 		"payload":   payload,
 	})
 	if err != nil {
-		slog.WarnContext(noticeCtx, "session event not delivered", "type", eventType, "session_id", sessionID, "error", err)
+		slog.WarnContext(noticeCtx, "session event not delivered", "type", eventType, "session_id", sessionID, "error", logging.SafeError(err))
 	}
 }
 

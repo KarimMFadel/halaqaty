@@ -153,6 +153,7 @@ func safetyCaller(w http.ResponseWriter, r *http.Request) (uuid.UUID, bool) {
 	}
 	callerID, err := uuid.Parse(principal.UserID)
 	if err != nil {
+		phttp.RecordError(w, err)
 		phttp.WriteError(w, httpconst.ErrorCodeInternalServerError, httpconst.ErrorMessageInternalServerError, http.StatusInternalServerError)
 		return uuid.Nil, false
 	}
@@ -166,6 +167,7 @@ func writeSafetyError(w http.ResponseWriter, err error) {
 	case errors.Is(err, ErrInvalidReport):
 		writeFieldUnprocessable(w, httpconst.FieldReason, httpconst.ErrorMessageChatReportReasonInvalid)
 	default:
+		phttp.RecordError(w, err)
 		phttp.WriteError(w, httpconst.ErrorCodeInternalServerError, httpconst.ErrorMessageInternalServerError, http.StatusInternalServerError)
 	}
 }

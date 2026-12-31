@@ -3,7 +3,6 @@ package progress
 import (
 	"context"
 	"errors"
-	"log/slog"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -181,7 +180,7 @@ func serve[T any](w http.ResponseWriter, r *http.Request, status int, run func(p
 	case errors.Is(err, ErrForbidden):
 		phttp.WriteError(w, httpconst.ErrorCodeForbidden, httpconst.ErrorMessageForbidden, http.StatusForbidden)
 	default:
-		slog.ErrorContext(r.Context(), "progress request failed", "route", r.Pattern, "error", err)
+		phttp.RecordError(w, err)
 		phttp.WriteError(w, httpconst.ErrorCodeInternalServerError, httpconst.ErrorMessageInternalServerError, http.StatusInternalServerError)
 	}
 }

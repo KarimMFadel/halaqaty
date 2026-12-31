@@ -236,6 +236,7 @@ func writeCalendarError(w http.ResponseWriter, err error) {
 	case errors.Is(err, ErrPlannedSessionNotFound):
 		phttp.WriteError(w, httpconst.ErrorCodeNotFound, httpconst.ErrorCodeNotFound, http.StatusNotFound)
 	case errors.Is(err, sessions.ErrMediaUnavailable):
+		phttp.RecordError(w, err)
 		phttp.WriteError(w, httpconst.ErrorCodeMediaUnavailable, httpconst.ErrorCodeMediaUnavailable, http.StatusServiceUnavailable)
 	case errors.Is(err, sessions.ErrSessionNotFound):
 		phttp.WriteError(w, httpconst.ErrorCodeNotFound, httpconst.ErrorCodeNotFound, http.StatusNotFound)

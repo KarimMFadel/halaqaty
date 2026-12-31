@@ -164,6 +164,7 @@ func (h *DirectHandler) ids(w http.ResponseWriter, r *http.Request) (uuid.UUID, 
 	}
 	viewerID, err := uuid.Parse(principal.UserID)
 	if err != nil {
+		phttp.RecordError(w, err)
 		phttp.WriteError(w, httpconst.ErrorCodeInternalServerError, httpconst.ErrorMessageInternalServerError, http.StatusInternalServerError)
 		return uuid.Nil, uuid.Nil, false
 	}
@@ -190,6 +191,7 @@ func writeDirectError(w http.ResponseWriter, err error) {
 	case errors.Is(err, ErrUploadNotAttachable), errors.Is(err, ErrUploadNotStaged):
 		phttp.WriteError(w, httpconst.ErrorCodeConflict, httpconst.ErrorMessageChatUploadNotAttachable, http.StatusConflict)
 	default:
+		phttp.RecordError(w, err)
 		phttp.WriteError(w, httpconst.ErrorCodeInternalServerError, httpconst.ErrorMessageInternalServerError, http.StatusInternalServerError)
 	}
 }

@@ -3,7 +3,6 @@ package attendance
 import (
 	"context"
 	"errors"
-	"log/slog"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -261,7 +260,7 @@ func writeExcuseError(w http.ResponseWriter, r *http.Request, err error) {
 	case errors.Is(err, ErrExcuseConflict):
 		phttp.WriteError(w, httpconst.ErrorCodeConflict, httpconst.ErrorMessageExcuseChanged, http.StatusConflict)
 	default:
-		slog.ErrorContext(r.Context(), "excuse request failed", "route", r.Pattern, "error", err)
+		phttp.RecordError(w, err)
 		phttp.WriteError(w, httpconst.ErrorCodeInternalServerError, httpconst.ErrorMessageInternalServerError, http.StatusInternalServerError)
 	}
 }

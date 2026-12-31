@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:dio/dio.dart';
@@ -70,15 +71,17 @@ class ChatMediaAccess {
 /// Dio client for the F-004 media surface: voice/image/PDF uploads
 /// (`/uploads/*`) and media-link renewal. Reuses the shared authenticated
 /// `dioProvider`, session headers, and `ChatApiException` mapping; uploads
-/// extend the timeouts to the contract's 60-second budget.
+/// wait longer than the contract's 60-second budget.
 class ChatMediaApiClient {
-  ChatMediaApiClient(this._dio);
+  ChatMediaApiClient(this._dio,
+      {this.uploadPatience = const Duration(seconds: 70)});
 
   final Dio _dio;
 
-  /// Longer than the server's 60 seconds, so its own answer arrives first. It
-  /// also ends an upload whose connection was lost without a sign.
-  static const _uploadTimeout = Duration(seconds: 70);
+  /// How long an upload may go without progress or an answer: a slow
+  /// connection may finish, and a lost one ends. Longer than the server's 60
+  /// seconds, so its own answer arrives first.
+  final Duration uploadPatience;
 
   /// Stages a voice note (`/uploads/voice`): at most 300 seconds and 20 MB
   /// (FR-020). Pass exactly one of [circleId] / [dmPeerId].
@@ -190,6 +193,9 @@ class ChatMediaApiClient {
     if (File(filePath).lengthSync() > maxBytes) {
       throw ChatMediaLimitException(sizeLimitKind);
     }
+    final stalled = CancelToken();
+    Timer watch() => Timer(uploadPatience, stalled.cancel);
+    var timer = watch();
     try {
       final formData = FormData.fromMap({
         ChatJsonKeys.file: await MultipartFile.fromFile(filePath),
@@ -203,14 +209,20 @@ class ChatMediaApiClient {
         data: formData,
         options: Options(
           headers: sessionRequestHeaders(token, sessionId),
-          sendTimeout: _uploadTimeout,
-          receiveTimeout: _uploadTimeout,
+          receiveTimeout: uploadPatience,
         ),
-        onSendProgress: onProgress,
+        cancelToken: stalled,
+        onSendProgress: (count, total) {
+          timer.cancel();
+          timer = watch();
+          onProgress?.call(count, total);
+        },
       );
       return ChatUploadResult.fromJson(response.data!);
     } on DioException catch (error) {
       throw mapChatApiException(error);
+    } finally {
+      timer.cancel();
     }
   }
 }

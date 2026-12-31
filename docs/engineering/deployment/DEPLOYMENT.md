@@ -863,8 +863,8 @@ inner one arrives.
 |---|---|---|
 | The API answers 503 `ERR_REQUEST_TIMEOUT` | 15 s (`AUTH_REQUEST_TIMEOUT`) | 60 s |
 | The API closes the connection | 5 s later | 5 s later |
-| The mobile app stops waiting for the answer | 20 s | 70 s to send, then 70 s |
-| The web app stops waiting | the browser's own limit | 70 s in all |
+| The mobile app stops waiting | 20 s | after 70 s without progress or an answer |
+| The web app stops waiting | the browser's own limit | the same 70 s |
 
 If you raise `AUTH_REQUEST_TIMEOUT`, raise the mobile app's 20 seconds too. The API's clock
 starts when nginx passes the request on. The work may have finished although the client got

@@ -98,6 +98,24 @@ ORDER BY id
 LIMIT $3
 `
 
+// listEndedSessionsQuery finds the ended sessions the recovery sweep must look
+// at: those that ended since $1, or all of them without it, and any whose
+// attendance is not final. Attendance needs both times to be finalized.
+const listEndedSessionsQuery = `
+SELECT id, ended_lately, attendance_pending
+FROM (
+    SELECT s.id::text AS id,
+           $1::timestamptz IS NULL OR COALESCE(s.actual_end >= $1, FALSE) AS ended_lately,
+           s.actual_start IS NOT NULL AND s.actual_end IS NOT NULL AND EXISTS (
+               SELECT 1 FROM session_attendance a
+               WHERE a.session_id = s.id AND a.finalized_at IS NULL
+           ) AS attendance_pending
+    FROM sessions s
+    WHERE s.status = 'ended'
+) ended
+WHERE ended_lately OR attendance_pending
+`
+
 const lockSessionAdvisoryQuery = `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`
 const tryLockSessionAdvisoryQuery = `SELECT pg_try_advisory_xact_lock(hashtextextended($1, 0))`
 

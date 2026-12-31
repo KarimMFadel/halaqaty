@@ -479,6 +479,8 @@ func main() {
 	router := apirouter.NewRouter(mwSet)
 
 	// ── Server ────────────────────────────────────────────────────────────────
+	// ReadTimeout cuts off a client that sends its headers slowly. Once they have
+	// arrived, the router gives each request the limits of its route.
 	srv := &http.Server{
 		Addr:         ":8080",
 		Handler:      router.Handler(),
@@ -594,23 +596,9 @@ func main() {
 		}()
 	}
 	if chatMediaReconciler != nil {
-		if err := chatMediaReconciler.Sweep(reconcilerCtx, chat.DefaultMediaReconciliationLimit); err != nil {
-			logger.Error("chat media startup reconciliation failed", "error", err)
-		}
-		go func() {
-			ticker := time.NewTicker(chat.DefaultMediaReconciliationInterval)
-			defer ticker.Stop()
-			for {
-				select {
-				case <-reconcilerCtx.Done():
-					return
-				case <-ticker.C:
-					if err := chatMediaReconciler.Sweep(reconcilerCtx, chat.DefaultMediaReconciliationLimit); err != nil {
-						logger.Error("chat media reconciliation failed", "error", err)
-					}
-				}
-			}
-		}()
+		go chatMediaReconciler.Run(reconcilerCtx, func(err error) {
+			logger.Error("chat media reconciliation failed", "error", err)
+		})
 	}
 
 	go func() {

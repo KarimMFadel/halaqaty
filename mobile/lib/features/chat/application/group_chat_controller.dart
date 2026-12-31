@@ -99,7 +99,10 @@ class GroupChatController extends StateNotifier<GroupChatControllerState> {
   final PendingMessageStore? _pendingStore;
   final ChatRetryDelay _retryDelay;
   final ChatPresenceController? presence;
-  final Set<String> _activeRetries = {};
+
+  /// The running retries, by lifecycle and message key. A retry stops when its
+  /// lifecycle ends, so it must not hold back the one of a reopened chat.
+  final Set<(int, String)> _activeRetries = {};
   StreamSubscription<ChatRealtimeEvent>? _subscription;
   String? _circleId;
   int _lifecycleEpoch = 0;
@@ -235,6 +238,7 @@ class GroupChatController extends StateNotifier<GroupChatControllerState> {
         hasMore: page.hasMore,
         nextBefore: page.nextBefore,
         hasUnseen: state.hasUnseen,
+        terminalFailures: state.terminalFailures,
       );
       await _markRead(page.messages, circleId);
     } catch (error) {
@@ -264,8 +268,10 @@ class GroupChatController extends StateNotifier<GroupChatControllerState> {
   /// the server-authoritative message on REST acceptance. The idempotency key
   /// doubles as the optimistic local id; retries (US2) reuse it.
   ///
-  /// Returns true only when the server accepted the message, so the composer
-  /// can keep the draft on any failure (validation, credentials, REST).
+  /// Returns true when the server accepted the message or the pending queue
+  /// holds it. The thread then shows it with its retry, edit and discard, so
+  /// the composer must drop the draft: sending it again would use a new key
+  /// and post it twice. False means nothing holds the text but the composer.
   Future<bool> sendText(String content, {String? replyToId}) async {
     final circleId = _circleId;
     if (circleId == null ||
@@ -320,10 +326,11 @@ class GroupChatController extends StateNotifier<GroupChatControllerState> {
       }
       credentials = current;
     } catch (error) {
-      if (_isCurrentLifecycle(circleId, lifecycleEpoch)) {
-        state = state.copyWith(actionErrorMessage: error.toString());
-      }
-      return false;
+      if (!_isCurrentLifecycle(circleId, lifecycleEpoch)) return false;
+      state = state.copyWith(actionErrorMessage: error.toString());
+      if (_pendingStore == null) return false;
+      unawaited(_retry(envelope));
+      return true;
     }
 
     // Transmitted but not yet durably accepted: the local state advances to
@@ -350,18 +357,20 @@ class GroupChatController extends StateNotifier<GroupChatControllerState> {
         await _loseAccess(error.toString());
         return false;
       }
-      state = state.copyWith(
-        messages: _pendingStore == null
-            ? state.messages.where((m) => m.id != idempotencyKey).toList()
-            : state.messages,
-        actionErrorMessage: error.toString(),
-      );
+      state = state.copyWith(actionErrorMessage: error.toString());
+      if (_pendingStore == null) {
+        state = state.copyWith(
+          messages:
+              state.messages.where((m) => m.id != idempotencyKey).toList(),
+        );
+        return false;
+      }
       if (_isRetryable(error)) {
         unawaited(_retry(envelope, firstDelay: _retryAfterOverride(error)));
       } else {
         _markTerminal(envelope.idempotencyKey, error);
       }
-      return false;
+      return true;
     }
   }
 
@@ -381,15 +390,29 @@ class GroupChatController extends StateNotifier<GroupChatControllerState> {
     }
   }
 
-  /// Replaces a terminal pending draft with a FRESH idempotency key: the
-  /// spec rejects reusing a key for materially different content, so the
-  /// edited draft is a new logical send (FR-007 edge case). It stays a reply,
-  /// except when the server no longer finds the message it replies to.
+  /// Sends a terminal pending draft again with changed text and a FRESH
+  /// idempotency key: the spec rejects reusing a key for materially different
+  /// content, so the edited draft is a new logical send (FR-007 edge case). It
+  /// stays a reply, except when the server no longer finds the message it
+  /// replies to. Unchanged text the server never refused may have arrived
+  /// already, so it keeps its key.
   Future<void> editPending(String idempotencyKey, String content) async {
     if (validateChatText(content) != ChatTextValidation.valid) return;
     final store = _pendingStore;
+    final refusal = _refusals.remove(idempotencyKey);
+    if (refusal == null &&
+        state.messages.any((m) =>
+            m.id == idempotencyKey && m.content.trim() == content.trim())) {
+      state = state.copyWith(
+        terminalFailures: Map<String, String>.of(state.terminalFailures)
+          ..remove(idempotencyKey),
+        clearActionError: true,
+      );
+      return retryPending(idempotencyKey: idempotencyKey);
+    }
     final newKey = _newIdempotencyKey();
-    final keepsReply = !_lostReplyTargets.remove(idempotencyKey);
+    final keepsReply = refusal != 404;
+    PendingMessageEnvelope? edited;
     if (store != null) {
       PendingMessageEnvelope? envelope;
       for (final candidate in await store.loadAll()) {
@@ -399,15 +422,14 @@ class GroupChatController extends StateNotifier<GroupChatControllerState> {
         }
       }
       if (envelope != null) {
-        await store.save(
-          PendingMessageEnvelope(
-            idempotencyKey: newKey,
-            circleId: envelope.circleId,
-            content: content,
-            replyToId: keepsReply ? envelope.replyToId : null,
-            updatedAt: DateTime.now().toUtc(),
-          ),
+        edited = PendingMessageEnvelope(
+          idempotencyKey: newKey,
+          circleId: envelope.circleId,
+          content: content,
+          replyToId: keepsReply ? envelope.replyToId : null,
+          updatedAt: DateTime.now().toUtc(),
         );
+        await store.save(edited);
         await store.discard(idempotencyKey);
       }
     }
@@ -433,6 +455,7 @@ class GroupChatController extends StateNotifier<GroupChatControllerState> {
       terminalFailures: failures,
       clearActionError: true,
     );
+    if (edited != null) await _retry(edited, firstDelay: Duration.zero);
   }
 
   /// Discards a terminal pending draft and its durable local envelope.
@@ -510,6 +533,7 @@ class GroupChatController extends StateNotifier<GroupChatControllerState> {
         state.messages.where((m) => m.id != envelope.idempotencyKey),
         [message],
       ),
+      clearActionError: true,
     );
     await _pendingStore?.discard(envelope.idempotencyKey);
   }
@@ -534,26 +558,35 @@ class GroupChatController extends StateNotifier<GroupChatControllerState> {
       )
       .toList(growable: false);
 
-  /// Failed drafts that the server answered with 404: their reply target is gone.
-  final _lostReplyTargets = <String>{};
+  /// The status the server refused each failed draft with. A 404 means that
+  /// the message it replies to is gone.
+  final _refusals = <String, int>{};
+
+  /// Whether the thread still shows this draft. Editing or discarding it takes
+  /// its key away, and its retries must stop.
+  bool _isShown(String idempotencyKey) =>
+      state.messages.any((message) => message.id == idempotencyKey);
 
   Future<void> _retry(
     PendingMessageEnvelope envelope, {
     Duration? firstDelay,
   }) async {
-    if (!_activeRetries.add(envelope.idempotencyKey)) return;
     final lifecycleEpoch = _lifecycleEpoch;
+    final active = (lifecycleEpoch, envelope.idempotencyKey);
+    if (!_activeRetries.add(active)) return;
     var nextDelayOverride = firstDelay;
     try {
       for (final delay in chatRetryDelays) {
         await _retryDelay(nextDelayOverride ?? delay);
         nextDelayOverride = null;
         if (!_isCurrentLifecycle(envelope.circleId, lifecycleEpoch)) return;
+        if (!_isShown(envelope.idempotencyKey)) return;
         try {
           await _sendPending(envelope);
           return;
         } catch (error) {
           if (!_isCurrentLifecycle(envelope.circleId, lifecycleEpoch)) return;
+          if (!_isShown(envelope.idempotencyKey)) return;
           if (!_isRetryable(error)) {
             _markTerminal(envelope.idempotencyKey, error);
             return;
@@ -565,7 +598,7 @@ class GroupChatController extends StateNotifier<GroupChatControllerState> {
       }
       _markTerminal(envelope.idempotencyKey, 'Retry required');
     } finally {
-      _activeRetries.remove(envelope.idempotencyKey);
+      _activeRetries.remove(active);
     }
   }
 
@@ -579,8 +612,11 @@ class GroupChatController extends StateNotifier<GroupChatControllerState> {
   }
 
   void _markTerminal(String idempotencyKey, Object error) {
-    if (error is ChatApiException && error.statusCode == 404) {
-      _lostReplyTargets.add(idempotencyKey);
+    if (error case ChatApiException(:final statusCode?)) {
+      _refusals[idempotencyKey] = statusCode;
+    } else if (_refusals[idempotencyKey] != 404) {
+      // This attempt may have arrived, so an earlier refusal no longer counts.
+      _refusals.remove(idempotencyKey);
     }
     state = state.copyWith(
       actionErrorMessage: error.toString(),

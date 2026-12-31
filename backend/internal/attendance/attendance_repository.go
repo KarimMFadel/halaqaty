@@ -122,7 +122,7 @@ func (r *Repository) FinalizeSession(ctx context.Context, tx pgx.Tx, sessionID s
 			newlyAbsent = append(newlyAbsent, entry.UserID)
 		}
 	}
-	// Recovery finalizes ended sessions again and again. Only the first time
+	// Finalization can run again for the same session. Only the first time
 	// may apply an earlier approval, or it would undo a later correction.
 	if _, err := tx.Exec(ctx, applyEarlierApprovalsQuery, sessionID, newlyAbsent); err != nil {
 		return fmt.Errorf("apply earlier excuse approvals: %w", err)

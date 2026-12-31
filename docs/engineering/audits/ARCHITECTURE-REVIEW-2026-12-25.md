@@ -207,10 +207,12 @@ A queue command starts a group of changes (a "transaction") on one connection, t
 Fix: use the helper that already exists in the same file (`queryRow`), so that the read uses the open transaction. A larger pool only moves the limit.
 
 **7. A background job repeats every finished session for ever. S to M.**
+**Status 2026-12-31: fixed.** All ended sessions are visited once after each start; after that only those that ended lately, whose attendance is not final, or whose room could not be closed yet ([ADR-017](../architecture/adr/ADR-017-session-recovery-and-reconciliation.md)). *Measured* on a development laptop with 250 ended sessions of 24 students: each run was 8,513 statements in 9 to 13 seconds. Now the first run after a start is 1,003 statements in 1.1 to 1.5 seconds, and each later run is 3 statements in under 10 ms. With 30,000 ended sessions the listing takes 0.3 to 0.4 seconds, because no index fits it; add one if the history grows beyond that.
 [`session_queries.go:92`](../../../backend/internal/sessions/session_queries.go) selects all ended sessions, and [`reconciler.go:254`](../../../backend/internal/sessions/reconciler.go) writes their attendance again. *Measured:* 2,500 ended sessions took 54 seconds and 84,000 statements, and the next run did it all again. It runs every 30 seconds. Five circles would reach about 780 sessions in a year, or about 17 seconds of work in every 30 (assumed). In the trial it is small. [ADR-017](../architecture/adr/ADR-017-session-recovery-and-reconciliation.md) allows 25 sessions per state in each run; the code goes up to 2,500.
 Fix: select only sessions that ended recently or whose attendance is not final, **and** make one full pass after each start and keep trying any room whose closing failed. The same job closes the live sound room of an ended session when the first try failed, so a long outage must not leave a room open.
 
 **8. A second job checks every chat file every 30 seconds. S.**
+**Status 2026-12-31: fixed.** The first pass runs beside the server, and all files are checked once a day; every 30 seconds only messages sent or deleted in the last hour and failed ones ([ADR-021](../architecture/adr/ADR-021-chat-persistence-media-and-delivery.md)). *Measured* with 2,500 old files and a stand-in file store that answers at once: each run was 2,526 statements and 2,500 file store calls in 2.7 to 3.5 seconds. Now that is about the cost of the daily pass, and a 30-second run is 1 statement and no file store call in under 5 ms. With 527,500 messages, 27,500 of them with a file, the listing takes about 35 ms.
 [`media_reconciler.go:55`](../../../backend/internal/chat/media_reconciler.go) walks all media messages and asks the file store about each. *Measured:* 17.5 seconds for 25,000 messages, for the database part alone. One full run also happens before the server starts to answer ([`main.go:593`](../../../backend/cmd/api/main.go)), so each restart gets slower as files grow.
 Fix: run the first pass in the background; check recent messages often and all of them once a day.
 
@@ -235,6 +237,7 @@ Fix: one job that deletes old rows in groups, and a cleaner that continues until
 **13. The time limits contradict each other. S.**
 The server cuts every answer at 15 seconds ([`main.go:481-482`](../../../backend/cmd/api/main.go)), but uploads are meant to have 60, and the "request timeout" error is also sent at 15. *Measured* in a scaled test: the person gets a dropped connection instead of our error, and work on an upload longer than 15 seconds is lost. nginx should hide most slow uploads (assumed).
 Fix: the server's limit a little above the request limit, and a longer one for uploads.
+**Fixed on 2026-12-31.** Each request sets the limits of its own connection, 5 seconds above its request limit. Both apps treat the error as a lost answer, because the work may have finished ([`DEPLOYMENT.md`](../deployment/DEPLOYMENT.md), section 7.5).
 
 ### When it grows
 
@@ -357,7 +360,7 @@ Done items are marked. Each line can be its own small change.
 **Before launch**
 
 9. Queue commands on one connection (6). **Done.**
-10. The two repeating jobs (7, 8).
+10. The two repeating jobs (7, 8). **Done.**
 11. Update page, unknown values, and the rule for old apps (10).
 12. Home's own next session (the rest of 9).
 13. Repeat-safe circle, session and direct message; replies kept (11).

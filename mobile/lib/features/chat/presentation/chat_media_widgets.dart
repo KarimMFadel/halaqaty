@@ -366,6 +366,16 @@ class _ChatMediaMessageBodyState extends ConsumerState<ChatMediaMessageBody>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    // Live events carry no media link, so a new image has to ask for its own.
+    final message = widget.message;
+    if (message.type == ChatMessageType.image && message.mediaUrl == null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        unawaited(ref
+            .read(chatMediaAccessControllerProvider(message.id).notifier)
+            .renew());
+      });
+    }
   }
 
   @override

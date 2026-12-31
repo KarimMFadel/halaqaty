@@ -128,10 +128,14 @@ export function retrySend(key: string) {
   if (item) enqueue(item)
 }
 
-/** A changed text is a new message with a new key (FR-007). A refusal may come from a deleted quoted message, so its quote goes. */
+/**
+ * A changed text is a new message with a new key (FR-007). An unchanged one may have arrived already, so it keeps its key.
+ * A refusal may come from a deleted quoted message, so its quote goes.
+ */
 export function editAndSend(key: string, content: string) {
   const item = find(key)
   if (!item) return
+  if (!item.refused && content.trim() === item.content) return retrySend(key)
   drop(key)
   sendText(item.conversation, content, item.refused ? undefined : item.quote)
 }

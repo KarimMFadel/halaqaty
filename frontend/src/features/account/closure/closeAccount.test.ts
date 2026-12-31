@@ -80,6 +80,7 @@ describe('closing an account', () => {
     [401, 'ERR_UNAUTHORIZED', 'sign-in-too-old'],
     [503, 'ERR_SERVICE_UNAVAILABLE', 'not-completed'],
     [504, 'none', 'unknown-outcome'],
+    [503, 'ERR_REQUEST_TIMEOUT', 'unknown-outcome'],
   ])('keeps the session after %i %s', async (code, key, problem) => {
     const { close, status, closed } = await signedIn()
     fetchMock.mockResolvedValue(refusal(code, key))

@@ -9,7 +9,8 @@ const megabyte = 1024 * 1024
 const maxBytes: Record<MediaKind, number> = { image: 5 * megabyte, file: 10 * megabyte, voice: 20 * megabyte }
 export const maxVoiceSeconds = 300
 const maxImageWidth = 2560
-const uploadTimeout = 60_000
+/** How long an upload may go without progress or an answer: a slow connection may finish, and a lost one ends. Longer than the server's 60 seconds, so its own answer arrives first. */
+const uploadPatience = 70_000
 
 const tooLarge: Record<MediaKind, Text> = {
   image: ['حجم الصورة يتجاوز ٥ ميجابايت', 'Image exceeds 5 MB'],
@@ -73,15 +74,24 @@ export async function upload({ conversation, kind, file, seconds, onProgress, si
   const request = new XMLHttpRequest()
   request.open('POST', `${apiBase}/uploads/${kind}`)
   for (const [name, value] of Object.entries(headers)) request.setRequestHeader(name, value)
-  request.timeout = uploadTimeout
-  request.upload.onprogress = ({ loaded, total }) => onProgress?.(Math.round((loaded * 100) / total))
   signal?.addEventListener('abort', () => request.abort())
+  let timer: ReturnType<typeof setTimeout> | undefined
   await new Promise<void>((done, fail) => {
+    const lose = () => fail(new ApiError(0, null))
+    const watch = () => {
+      clearTimeout(timer)
+      timer = setTimeout(() => { lose(); request.abort() }, uploadPatience)
+    }
+    request.upload.onprogress = ({ loaded, total }) => {
+      watch()
+      onProgress?.(Math.round((loaded * 100) / total))
+    }
     request.onload = () => done()
-    request.onerror = request.ontimeout = () => fail(new ApiError(0, null))
+    request.onerror = lose
     request.onabort = () => fail(new DOMException('', 'AbortError'))
+    watch()
     request.send(form)
-  })
+  }).finally(() => clearTimeout(timer))
   const body = parseJson(request.responseText)
   if (request.status !== 200) throw new ApiError(request.status, body)
   const { upload_id: uploadId } = body as Schema<'UploadResponse'>

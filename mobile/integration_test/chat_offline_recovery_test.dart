@@ -29,7 +29,7 @@ void main() {
       store,
     );
     await offline.open(_circleId);
-    expect(await offline.sendText('رسالة مؤجلة'), isFalse);
+    expect(await offline.sendText('رسالة مؤجلة'), isTrue);
     final pending = (await store.loadAll()).single;
     expect(
         offline.state.messages.single.deliveryStatus, ChatDeliveryStatus.sent);

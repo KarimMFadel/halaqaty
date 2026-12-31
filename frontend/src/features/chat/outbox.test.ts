@@ -59,6 +59,16 @@ it('does not repeat a refused text by itself, and gives a changed text a new key
   expect(sentKeys()[1]).not.toBe(sentKeys()[0])
 })
 
+it('keeps the key of a failed text that is saved unchanged', async () => {
+  post.mockRejectedValue(new ApiError(503, null))
+  sendText(chat, 'salam')
+  await later(20_000)
+  editAndSend(outgoing()[0]!.key, 'salam ')
+  await later(0)
+  expect(post).toHaveBeenCalledTimes(5)
+  expect(new Set(sentKeys()).size).toBe(1)
+})
+
 it('keeps the order of texts', async () => {
   post.mockRejectedValueOnce(new ApiError(0, null)).mockResolvedValue({ id: 'm' })
   sendText(chat, 'first')

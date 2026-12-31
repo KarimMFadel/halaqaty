@@ -1,7 +1,11 @@
 import type { Text } from '@/i18n/locale'
 
+/** The server stopped waiting for its own work, which may still have finished. */
+const requestTimeout = 'ERR_REQUEST_TIMEOUT'
+
 /** A request that failed. `key` is what `errorText` understands; the server's English text is never shown. */
 export class ApiError extends Error {
+  /** 0 when there is no answer that says what happened: a lost connection, or a request that took too long. */
   readonly status: number
   readonly code: string
   readonly key: string
@@ -14,7 +18,7 @@ export class ApiError extends Error {
     const code = error?.code ?? (status === 0 ? 'offline' : 'unknown')
     super(code)
     this.name = 'ApiError'
-    this.status = status
+    this.status = code === requestTimeout ? 0 : status
     this.code = code
     this.key = code === 'ERR_CONFLICT' ? (error?.message ?? code) : code
     this.fields = error?.fields ?? error?.details ?? {}
@@ -32,6 +36,7 @@ const unknown: Text = ['حدث خطأ. حاول مرة أخرى.', 'Something we
 // Same words as mobile/lib/core/error_text.dart.
 const errors: Record<string, Text> = {
   offline,
+  [requestTimeout]: ['استغرق الطلب وقتاً أطول من المعتاد. حاول مرة أخرى.', 'This took longer than usual. Please try again.'],
   'session-missing': signInAgain,
   // A wrong password and an unknown email read the same, so the form never
   // tells which accounts exist.

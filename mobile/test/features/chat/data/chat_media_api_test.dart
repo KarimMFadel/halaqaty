@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -198,6 +199,31 @@ void main() {
         expect(result.uploadId, '55555555-5555-5555-5555-555555555555');
       }
     });
+  });
+
+  test('an upload outlasts the 60 seconds of the server', () {
+    expect(ChatMediaApiClient(Dio()).uploadPatience,
+        greaterThan(const Duration(seconds: 60)));
+  });
+
+  test('an upload goes on while it moves, and ends as lost when it stops',
+      () async {
+    const patience = Duration(milliseconds: 600);
+    final adapter = _StallingAdapter(gap: patience ~/ 3, parts: 5);
+    final client = ChatMediaApiClient(Dio()..httpClientAdapter = adapter,
+        uploadPatience: patience);
+
+    await expectLater(
+      client.uploadImage(
+        token: _token,
+        sessionId: _backendSessionId,
+        filePath: writeFile('slow.png', 16).path,
+        circleId: _circleId,
+      ),
+      throwsA(isA<ChatApiException>()
+          .having((e) => e.statusCode, 'statusCode', isNull)),
+    );
+    expect(adapter.sent, 5);
   });
 
   group('ChatMediaApiClient media-url renewal', () {
@@ -499,5 +525,30 @@ class _ThrowingAdapter implements HttpClientAdapter {
     Future<dynamic>? cancelFuture,
   ) async {
     throw _errorFactory(options);
+  }
+}
+
+/// Sends an upload in slow parts, and then never gets an answer.
+class _StallingAdapter implements HttpClientAdapter {
+  _StallingAdapter({required this.gap, required this.parts});
+
+  final Duration gap;
+  final int parts;
+  int sent = 0;
+
+  @override
+  void close({bool force = false}) {}
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<List<int>>? requestStream,
+    Future<dynamic>? cancelFuture,
+  ) async {
+    while (sent < parts) {
+      await Future<void>.delayed(gap);
+      options.onSendProgress!(++sent, parts);
+    }
+    return Completer<ResponseBody>().future;
   }
 }

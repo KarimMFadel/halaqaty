@@ -6,6 +6,10 @@ typedef _ErrorText = (String, String);
 /// Error key for a request that never reached the server.
 const offlineErrorKey = 'offline';
 
+/// Error key, and the server's code, for a request that took too long. The
+/// server may still have finished it.
+const requestTimeoutErrorKey = 'ERR_REQUEST_TIMEOUT';
+
 /// Error key for a signed-in action whose session is gone.
 const sessionMissingErrorKey = 'session-missing';
 
@@ -37,6 +41,10 @@ const _unknown =
 
 const _errors = <String, _ErrorText>{
   offlineErrorKey: _offline,
+  requestTimeoutErrorKey: (
+    'استغرق الطلب وقتاً أطول من المعتاد. حاول مرة أخرى.',
+    'This took longer than usual. Please try again.'
+  ),
   sessionMissingErrorKey: _signInAgain,
   // Firebase Auth codes. A wrong password and an unknown email read the same,
   // so the form never tells which accounts exist.
@@ -79,7 +87,11 @@ const _errors = <String, _ErrorText>{
 /// English, so it is only ever used as a key, never shown.
 String requestErrorKey(DioException error) {
   final response = error.response;
-  if (response == null) return offlineErrorKey;
+  if (response == null) {
+    return error.type == DioExceptionType.receiveTimeout
+        ? requestTimeoutErrorKey
+        : offlineErrorKey;
+  }
   final data = response.data;
   final body = data is Map ? data['error'] : null;
   if (body is! Map) return unknownErrorKey;

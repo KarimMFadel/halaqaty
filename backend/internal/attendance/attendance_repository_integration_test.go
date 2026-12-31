@@ -565,3 +565,104 @@ func TestClosedActorMembershipLookups(t *testing.T) {
 		})
 	}
 }
+
+// roomCloser is a media gateway that only closes rooms.
+type roomCloser struct {
+	sessions.SessionMediaGateway
+	closed []sessions.MediaRoomRef
+}
+
+func (g *roomCloser) CloseRoom(_ context.Context, ref sessions.MediaRoomRef) error {
+	g.closed = append(g.closed, ref)
+	return nil
+}
+
+// The sweep must leave final attendance as it is, finish what is not final with
+// the result the ending gives, and close every old room once after a start.
+func TestAttendanceRecovery_SweepWritesOnlyAttendanceThatIsNotFinal(t *testing.T) {
+	ctx := context.Background()
+	pool := newAttendancePool(t)
+	teacher := attendanceUser(t, pool, "sweep-teacher")
+	circle := attendanceCircle(t, pool, teacher)
+	addAttendanceMember(t, pool, circle, teacher, "teacher")
+	present := attendanceUser(t, pool, "sweep-present")
+	absent := attendanceUser(t, pool, "sweep-absent")
+	addAttendanceMember(t, pool, circle, present, "student")
+	addAttendanceMember(t, pool, circle, absent, "student")
+	repo := NewRepository(pool)
+	sessionRepo := sessions.NewSessionRepository(pool)
+	sessionRepo.SetAttendanceLifecycle(repo)
+	endedSession := func() string {
+		t.Helper()
+		session, err := sessionRepo.CreateAdHocSession(ctx, circle, teacher)
+		if err != nil {
+			t.Fatal(err)
+		}
+		startAttendanceSession(t, sessionRepo, session.ID, teacher)
+		if _, _, err := sessionRepo.JoinSessionWithConnection(ctx, session.ID, present, sessions.MediaGrants{}, testIssue); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := sessionRepo.EndSession(ctx, session.ID, sessions.EndReasonManual); err != nil {
+			t.Fatal(err)
+		}
+		return session.ID
+	}
+	snapshot := func(sessionID, columns string) string {
+		t.Helper()
+		var rows string
+		if err := pool.QueryRow(ctx, `SELECT string_agg(ROW(`+columns+`)::text, ';' ORDER BY user_id) FROM session_attendance WHERE session_id = $1::uuid`, sessionID).Scan(&rows); err != nil {
+			t.Fatal(err)
+		}
+		return rows
+	}
+	const everything = `user_id, base_status, effective_status, first_presence_at, roster_source, finalized_at, updated_at`
+	const result = `user_id, base_status, effective_status, first_presence_at, finalized_at`
+	final, unfinished := endedSession(), endedSession()
+	if _, err := NewCorrectionService(repo).Correct(ctx, CorrectionCommand{ActorID: teacher, SessionID: final, UserID: absent, IdempotencyKey: "sweep-correction", Status: StatusExcused, Reason: "Approved"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE sessions SET actual_start = actual_start - INTERVAL '30 days', actual_end = actual_end - INTERVAL '30 days'`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE session_attendance SET first_presence_at = first_presence_at - INTERVAL '30 days', finalized_at = finalized_at - INTERVAL '30 days'`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE session_participant_presence SET first_joined_at = first_joined_at - INTERVAL '30 days'`); err != nil {
+		t.Fatal(err)
+	}
+	finalBefore, wantResult := snapshot(final, everything), snapshot(unfinished, result)
+	if _, err := pool.Exec(ctx, `UPDATE session_attendance SET base_status = NULL, effective_status = NULL, finalized_at = NULL, first_presence_at = NULL WHERE session_id = $1::uuid`, unfinished); err != nil {
+		t.Fatal(err)
+	}
+
+	gateway := &roomCloser{}
+	reconciler, err := sessions.NewReconciler(sessionRepo, gateway, []byte("key"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	reconciler.SetAttendanceFinalizer(repo)
+	for range 3 {
+		if err := reconciler.Sweep(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if after := snapshot(final, everything); after != finalBefore {
+		t.Fatalf("final attendance changed\nfrom %s\nto   %s", finalBefore, after)
+	}
+	if after := snapshot(unfinished, result); after != wantResult {
+		t.Fatalf("repaired attendance\n got %s\nwant %s", after, wantResult)
+	}
+	if len(gateway.closed) != 2 {
+		t.Fatalf("closed %v in three sweeps, want each of the two rooms once", gateway.closed)
+	}
+	// Attendance that loses its final state later is found without a restart.
+	if _, err := pool.Exec(ctx, `UPDATE session_attendance SET base_status = NULL, effective_status = NULL, finalized_at = NULL WHERE session_id = $1::uuid`, unfinished); err != nil {
+		t.Fatal(err)
+	}
+	if err := reconciler.Sweep(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if after := snapshot(unfinished, result); after != wantResult || len(gateway.closed) != 2 {
+		t.Fatalf("second repair = %s, closed %v; want %s and no more closings", after, gateway.closed, wantResult)
+	}
+}

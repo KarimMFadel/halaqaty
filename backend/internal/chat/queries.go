@@ -591,6 +591,21 @@ WHERE ($2::uuid IS NULL OR m.id > $2::uuid)
 ORDER BY m.id
 LIMIT $1`
 
+// listRecentMediaMessageIDsQuery finds the messages with a file that were sent
+// or deleted since $1.
+const listRecentMediaMessageIDsQuery = `
+SELECT m.id::text
+FROM messages m
+JOIN chat_uploads u ON u.id = m.upload_id
+WHERE (m.sent_at >= $1 OR m.deleted_at >= $1)
+  AND u.purged_at IS NULL`
+
+const findMediaReconciliationTargetQuery = `
+SELECT u.object_key, m.deleted_at IS NOT NULL
+FROM messages m
+JOIN chat_uploads u ON u.id = m.upload_id
+WHERE m.id = $1::uuid AND u.purged_at IS NULL`
+
 // findUploadForUpdateQuery loads one upload row locked by the enclosing
 // transaction so concurrent attach attempts serialize on the row before the
 // guarded staged→attached transition.

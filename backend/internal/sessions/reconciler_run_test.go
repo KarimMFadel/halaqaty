@@ -34,6 +34,16 @@ func (s *runStoreStub) ListRecoveryCandidates(_ context.Context, status SessionS
 	return items, nil
 }
 
+func (s *runStoreStub) ListEndedSessions(_ context.Context, since *time.Time) ([]EndedSession, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return listEndedStub(s.candidates[SessionStatusEnded], nil, since), s.listErr[SessionStatusEnded]
+}
+
+func (s *runStoreStub) GetSession(_ context.Context, id string) (Session, error) {
+	return findStub(s.candidates, id)
+}
+
 func (s *runStoreStub) TrySessionLock(ctx context.Context, _ string, fn func(context.Context) error) (bool, error) {
 	s.mu.Lock()
 	s.attempts++

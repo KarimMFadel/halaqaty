@@ -163,6 +163,7 @@ class _StudentTurnCardState extends State<StudentTurnCard> {
           SessionUiLabels.teacherFinishedRound(rtl),
           null
         ),
+      StudentTurnKind.unknown => (SessionUiLabels.inTheCircle(rtl), null),
       StudentTurnKind.optedOut => (
           SessionUiLabels.youOptedOut(rtl),
           SessionUiLabels.keepListening(rtl)

@@ -856,9 +856,12 @@ class _QueueLabels {
         'preserve_last_state' => rtl
             ? 'الأدوار التي لم تكتمل تبقى كما هي.'
             : 'Unfinished turns stay as they are.',
-        _ => rtl
+        'mark_unfinished_skipped' => rtl
             ? 'الأدوار التي لم تكتمل ستُسجَّل كمتخطاة.'
             : 'Unfinished turns will be marked as skipped.',
+        _ => rtl
+            ? 'الأدوار التي لم تكتمل تتبع إعدادات الجلسة.'
+            : 'Unfinished turns follow the settings of the session.',
       };
 
   String skipTitle(String name) =>

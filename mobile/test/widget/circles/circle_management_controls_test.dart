@@ -77,6 +77,7 @@ Widget _build({
   bool isArchived = false,
   CircleApiClient? apiClient,
   bool missingCredentials = false,
+  CircleRole studentRole = CircleRole.student,
   String teacherName = 'المعلمة مريم',
   String studentName = 'أحمد',
   TextDirection textDirection = TextDirection.rtl,
@@ -114,7 +115,7 @@ Widget _build({
           CircleMember(
             userId: _studentID,
             displayName: studentName,
-            role: CircleRole.student,
+            role: studentRole,
             joinedAt: DateTime.utc(2026, 8, 2),
           ),
         ]),
@@ -145,6 +146,31 @@ void main() {
     expect(find.byKey(const Key('refreshCircleInvite')), findsOneWidget);
     expect(find.byKey(const Key('removeMember-student-1')), findsOneWidget);
     expect(find.byKey(const Key('manageRole-teacher-1')), findsNothing);
+  });
+
+  testWidgets('a member with an unknown role is listed, and it is no choice',
+      (tester) async {
+    await tester.pumpWidget(_build(
+        currentUserID: _teacherID,
+        studentRole: CircleRole.unknown,
+        textDirection: TextDirection.ltr));
+    await tester.pumpAndSettle();
+    expect(find.text('Unknown'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('manageRole-student-1')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('circleRole-student')), findsOneWidget);
+    expect(find.byKey(const Key('circleRole-unknown')), findsNothing);
+  });
+
+  testWidgets('a person whose own role is unknown manages nothing',
+      (tester) async {
+    await tester.pumpWidget(
+        _build(currentUserID: _teacherID, currentRole: CircleRole.unknown));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('manageRole-student-1')), findsNothing);
+    expect(find.byKey(const Key('removeMember-student-1')), findsNothing);
+    expect(find.byKey(const Key('refreshCircleInvite')), findsNothing);
   });
 
   testWidgets('CircleManagementScreen: localizes its title in English',

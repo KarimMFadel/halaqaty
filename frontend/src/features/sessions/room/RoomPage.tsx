@@ -38,7 +38,7 @@ export function RoomPage() {
     void liveSession.departed().then(() => client.invalidateQueries({ queryKey: ['circle', circleId, 'sessions'] }))
     void navigate(sessionsPath(circleId))
   }
-  const enter = () => void liveSession.enter({ sessionId, circleId, starts: isStaff && session?.status !== 'active' })
+  const enter = () => void liveSession.enter({ sessionId, circleId, starts: isStaff && session?.status === 'scheduled' })
 
   if (isHere && view.status === 'ended') return <Ended circleId={circleId} sessionId={sessionId} isStaff={view.isModerator} />
   if (isHere && asksBeforeLeaving(view)) {

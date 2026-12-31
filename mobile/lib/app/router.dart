@@ -13,6 +13,7 @@ import 'package:halaqaty_mobile/features/auth/presentation/auth_screens.dart';
 import 'package:halaqaty_mobile/features/auth/presentation/legal_text_screen.dart';
 import 'package:halaqaty_mobile/features/auth/presentation/password_reset_screen.dart';
 import 'package:halaqaty_mobile/features/auth/presentation/terms_of_use_screen.dart';
+import 'package:halaqaty_mobile/features/auth/presentation/update_app_screen.dart';
 import 'package:halaqaty_mobile/features/circles/presentation/circle_detail_screen.dart';
 import 'package:halaqaty_mobile/features/circles/presentation/circle_discovery_screen.dart';
 import 'package:halaqaty_mobile/features/circles/presentation/circle_invitation_inbox_screen.dart';
@@ -43,12 +44,15 @@ final _homeNavigatorKey =
 /// has not given the date of birth yet: every location leads to the profile
 /// completion screen, except closing the account (OQ-069, ADR-040). Before
 /// that, while [needsTermsAcceptance], every location leads to the terms of
-/// use, except closing the account (OQ-078). The two legal texts open while
-/// signed out and in both gates (FR-070).
+/// use, except closing the account (OQ-078). While [isAppOutdated], every
+/// location leads to the update page, also when signed out, except closing the
+/// account. The two legal texts open while signed out and in every gate
+/// (FR-070).
 GoRouter buildHalaqatyRouter(
   AuthStatus status, {
   bool Function()? isAccountClosed,
   bool isReturning = false,
+  bool isAppOutdated = false,
   bool needsTermsAcceptance = false,
   bool needsProfileCompletion = false,
 }) {
@@ -63,6 +67,13 @@ GoRouter buildHalaqatyRouter(
         return location == accountReturnPath ? null : accountReturnPath;
       }
       if (location.startsWith(legalPathPrefix)) return null;
+      if (isAppOutdated) {
+        final isClosingAccount = status == AuthStatus.authenticated &&
+            location.startsWith(accountClosurePath);
+        return location == updateAppPath || isClosingAccount
+            ? null
+            : updateAppPath;
+      }
       switch (status) {
         case AuthStatus.unknown:
           return location == '/splash' ? null : '/splash';
@@ -91,6 +102,7 @@ GoRouter buildHalaqatyRouter(
                   location == passwordResetPath ||
                   location == accountClosedPath ||
                   location == termsOfUsePath ||
+                  location == updateAppPath ||
                   location == profileCompletionPath
               ? '/home'
               : null;
@@ -130,6 +142,10 @@ GoRouter buildHalaqatyRouter(
       GoRoute(
         path: termsOfUsePath,
         builder: (context, state) => const TermsOfUseScreen(),
+      ),
+      GoRoute(
+        path: updateAppPath,
+        builder: (context, state) => const UpdateAppScreen(),
       ),
       ...legalTextRoutes(),
       GoRoute(

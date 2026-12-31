@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { CalendarDays, Info, MessagesSquare, Users, type LucideIcon } from 'lucide-react'
 import { Link } from 'react-router'
-import { useLocale } from '@/i18n/locale'
+import { unknownText, useLocale } from '@/i18n/locale'
 import { Card } from '@/ui'
 import { audienceText, languageText, needsApproval, approvalTitle } from './labels'
 import { LiveSessionBanner } from './LiveSessionBanner'
@@ -18,7 +18,7 @@ export function CircleOverviewPage() {
     [t('نوع الحلقة', 'Circle visibility'), circle.is_private ? t('خاصة', 'Private') : t('عامة', 'Public')],
     [t('الفئة المستهدفة', 'Audience'), pick(audienceText[circle.gender_restriction ?? 'unspecified'])],
     [t('اللغة', 'Language'), pick(languageText(circle.language ?? 'ar'))],
-    [t('الانضمام', 'Joining'), needsApproval(circle) ? pick(approvalTitle) : t('الانضمام مفتوح', 'Anyone may join')],
+    [t('الانضمام', 'Joining'), needsApproval(circle) ? pick(approvalTitle) : circle.join_policy === 'open' ? t('الانضمام مفتوح', 'Anyone may join') : pick(unknownText)],
   ] as const
   return (
     <div className="flex flex-col gap-6">

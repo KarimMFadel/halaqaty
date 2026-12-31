@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:halaqaty_mobile/core/design/halaqaty_components.dart';
 import 'package:halaqaty_mobile/core/deleted_user.dart';
+import 'package:halaqaty_mobile/core/server_value.dart';
 import 'package:halaqaty_mobile/features/circles/application/circle_detail_controller.dart';
 import 'package:halaqaty_mobile/features/circles/application/circle_management_controller.dart';
 import 'package:halaqaty_mobile/features/circles/data/circle_api_client.dart';
@@ -26,6 +27,7 @@ class CircleManagementScreen extends ConsumerWidget {
         CircleRole.teacher => rtl ? 'معلم' : 'Teacher',
         CircleRole.supervisor => rtl ? 'مشرف' : 'Supervisor',
         CircleRole.student => rtl ? 'طالب' : 'Student',
+        CircleRole.unknown => unknownValueLabel(rtl),
       };
 
   Future<void> _confirmRole(
@@ -40,6 +42,7 @@ class CircleManagementScreen extends ConsumerWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: CircleRole.values
+              .where((role) => role != CircleRole.unknown)
               .map((role) => ListTile(
                     key: Key('circleRole-${role.name}'),
                     title: Text(_roleLabel(role, rtl)),

@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:halaqaty_mobile/core/server_value.dart';
 import 'package:halaqaty_mobile/features/auth/data/auth_api_client.dart';
 import 'package:halaqaty_mobile/features/circles/data/circle_api_client.dart';
 import 'package:halaqaty_mobile/features/sessions/data/queue_api_client.dart';
@@ -380,9 +381,8 @@ List<SessionParticipant> _participants(Object? raw) =>
         .map(SessionParticipant.fromJson)
         .toList(growable: false);
 
-CircleRole _role(Object? raw) => raw is String
-    ? CircleRole.values.asNameMap()[raw] ?? CircleRole.student
-    : CircleRole.student;
+CircleRole _role(Object? raw) =>
+    CircleRole.values.byNameOr(raw, CircleRole.unknown);
 
 /// Builds the WS endpoint (`GET /api/v1/ws`) from the REST API base URL.
 Uri realtimeWebSocketUrl(String apiBaseUrl) {

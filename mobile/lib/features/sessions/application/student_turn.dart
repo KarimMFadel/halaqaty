@@ -11,6 +11,9 @@ enum StudentTurnKind {
   skipped,
   finishedByTeacher,
   optedOut,
+
+  /// In the round, in a state that this version does not know.
+  unknown,
 }
 
 /// The student's own turn, read from the queue (F-020 story 2).
@@ -86,7 +89,7 @@ StudentTurn studentTurn(QueueState? queue, String? currentUserId) {
     'completed' => turn(StudentTurnKind.finished),
     'skipped' => turn(StudentTurnKind.skipped),
     'opted_out' => turn(StudentTurnKind.optedOut),
-    _ => turn(StudentTurnKind.notInRound),
+    _ => turn(StudentTurnKind.unknown),
   };
 }
 

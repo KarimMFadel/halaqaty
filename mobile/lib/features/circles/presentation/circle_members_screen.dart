@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:halaqaty_mobile/core/deleted_user.dart';
 import 'package:halaqaty_mobile/core/design/halaqaty_components.dart';
+import 'package:halaqaty_mobile/core/server_value.dart';
 import 'package:halaqaty_mobile/core/theme/halaqaty_theme.dart';
 import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
 import 'package:halaqaty_mobile/features/circles/application/circle_detail_controller.dart';
@@ -44,6 +45,7 @@ class CircleMembersScreen extends ConsumerWidget {
         CircleRole.student => 'Student',
         CircleRole.supervisor => 'Supervisor',
         CircleRole.teacher => 'Teacher',
+        CircleRole.unknown => unknownValueLabel(rtl),
       };
     }
     switch (role) {
@@ -53,6 +55,8 @@ class CircleMembersScreen extends ConsumerWidget {
         return 'مشرف';
       case CircleRole.teacher:
         return 'معلم';
+      case CircleRole.unknown:
+        return unknownValueLabel(rtl);
     }
   }
 

@@ -359,3 +359,33 @@ func TestLoadAuthConfig_ClosedEmailKey(t *testing.T) {
 		}
 	}
 }
+
+func TestLoadAuthConfig_MinAppBuild(t *testing.T) {
+	tests := []struct {
+		raw     string
+		want    int
+		wantErr bool
+	}{
+		{raw: "", want: 0},
+		{raw: "0", want: 0},
+		{raw: "12", want: 12},
+		{raw: "-1", wantErr: true},
+		{raw: "1.2.0", wantErr: true},
+	}
+	for _, tt := range tests {
+		t.Run("value "+tt.raw, func(t *testing.T) {
+			cfg, err := loadAuthConfig(func(key string) string {
+				if key == "MIN_APP_BUILD" {
+					return tt.raw
+				}
+				return ""
+			})
+			if (err != nil) != tt.wantErr {
+				t.Fatalf("error = %v, want error %v", err, tt.wantErr)
+			}
+			if cfg.MinAppBuild != tt.want {
+				t.Fatalf("MinAppBuild = %d, want %d", cfg.MinAppBuild, tt.want)
+			}
+		})
+	}
+}

@@ -1,3 +1,4 @@
+import { isManager } from './participants'
 import type { Participant, QueueEntry, QueueState } from './events'
 
 const inOrder = <T extends { position: number }>(rows: readonly T[]) => [...rows].sort((a, b) => a.position - b.position)
@@ -15,7 +16,12 @@ export function currentTurn(queue: QueueState | null): QueueEntry | null {
 }
 
 export type StudentTurnKind =
-  | 'noRound' | 'notInRound' | 'waiting' | 'chosen' | 'reciting' | 'finished' | 'skipped' | 'finishedByTeacher' | 'optedOut'
+  | 'noRound' | 'notInRound' | 'waiting' | 'chosen' | 'reciting' | 'finished' | 'skipped' | 'finishedByTeacher' | 'optedOut' | 'unknown'
+
+/** False for a stage of the round that only a newer server knows. */
+export const isKnownStage = ({ lifecycle }: QueueState) => lifecycle === 'prepared' || lifecycle === 'active' || lifecycle === 'finalized'
+/** Whether a turn has a status this version does not know, so it may still be open. */
+export const hasUnknownTurn = (queue: QueueState) => queue.entries.some(({ status }) => !(status in seatLook))
 
 export interface StudentTurn {
   kind: StudentTurnKind
@@ -35,6 +41,7 @@ export function studentTurn(queue: QueueState | null, userId: string | null): St
     ({ kind, entry, before: 0, isNext: false, canAskToSkip: false, ...more })
   if (!queue) return turn('noRound')
   if (!entry) return turn('notInRound')
+  if (!isKnownStage(queue)) return turn('unknown')
   const isUnfinished = entry.status === 'waiting' || entry.status === 'reciting'
   // The teacher ended the round, not this student's turn.
   if (queue.lifecycle === 'finalized' && (entry.skipped_by_finish || isUnfinished)) return turn('finishedByTeacher')
@@ -50,6 +57,7 @@ export function studentTurn(queue: QueueState | null, userId: string | null): St
     case 'completed': return turn('finished')
     case 'skipped': return turn('skipped')
     case 'opted_out': return turn('optedOut')
+    default: return turn('unknown')
   }
 }
 
@@ -89,13 +97,15 @@ export function teacherStep(queue: QueueState | null, userId: string | null, gra
   const waiting = orderedEntries(queue).find((candidate) => candidate.status === 'waiting')
   if (waiting) return step('next', { entry: waiting })
   if (queue.entries.length === 0) return step(null)
+  // Starting the next round ends this one without a question.
+  if (hasUnknownTurn(queue)) return step(null)
   if (queue.next_prepared_round) return step('startRound', { roundNumber: queue.next_prepared_round.round_number })
   return step('prepareNewRound')
 }
 
 /** An erased student's turn, one's own, and a finished round keep their grade. */
 export const canCorrectGrade = (queue: QueueState, entry: QueueEntry, userId: string | null) =>
-  queue.lifecycle !== 'finalized' && entry.status === 'completed' && entry.student_id !== null && entry.student_id !== userId
+  queue.lifecycle === 'active' && entry.status === 'completed' && entry.student_id !== null && entry.student_id !== userId
 
 export interface Seat {
   /** Null is an erased student. */
@@ -115,19 +125,19 @@ export function roomSeats(queue: QueueState | null, participants: readonly Parti
   const preorder = queue?.lifecycle === 'prepared' ? orderedPreorder(queue) : []
   const inRound = new Set([...entries, ...preorder].map((person) => person.student_id))
   const present = participants.filter((person) => person.is_currently_present && person.display_name !== null && !inRound.has(person.user_id))
-  const seatsOf = (role: Participant['role']): Seat[] =>
-    present.filter((person) => person.role === role).map((person) => ({ name: person.display_name, look: 'plain' }))
+  const seatsOf = (isShown: (person: Participant) => boolean): Seat[] =>
+    present.filter(isShown).map((person) => ({ name: person.display_name, look: 'plain' }))
 
-  const seats = [...seatsOf('teacher'), ...seatsOf('supervisor')]
+  const seats = [...seatsOf(({ role }) => role === 'teacher'), ...seatsOf(({ role }) => role === 'supervisor')]
   let focus = 0
-  if (!queue) seats.push(...seatsOf('student'))
+  if (!queue) seats.push(...seatsOf((person) => !isManager(person)))
   else if (preorder.length > 0) seats.push(...preorder.map((student): Seat => ({ name: student.student_name, look: 'plain' })))
   else {
     const current = currentTurn(queue)
     const about = current ?? entries.find((entry) => entry.status === 'waiting')
     for (const entry of entries) {
       if (entry.id === about?.id) focus = seats.length
-      seats.push({ name: entry.student_name, look: entry.id === current?.id ? 'now' : seatLook[entry.status] })
+      seats.push({ name: entry.student_name, look: entry.id === current?.id ? 'now' : (seatLook[entry.status] ?? 'plain') })
     }
   }
   if (seats.length <= mostSeats) return { shown: seats, hidden: 0 }

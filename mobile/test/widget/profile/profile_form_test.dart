@@ -238,6 +238,17 @@ TextField _field(WidgetTester tester, Key key) => tester.widget<TextField>(
     );
 
 void main() {
+  testWidgets('a language this version does not know is kept and named so',
+      (tester) async {
+    final stub = _StubProfileNotifier(preferredLanguage: 'xx');
+    await tester.pumpWidget(_buildScreen(stub));
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    expect(find.textContaining('Unknown'), findsWidgets);
+    expect(find.textContaining('null'), findsNothing);
+  });
+
   for (final direction in TextDirection.values) {
     testWidgets('data sources fit 200% text (${direction.name})',
         (tester) async {

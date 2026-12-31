@@ -95,6 +95,15 @@ class MainActivity : FlutterActivity() {
                 else -> result.notImplemented()
             }
         }
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            "halaqaty/app_store",
+        ).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "open" -> openStore(call.arguments as String, result)
+                else -> result.notImplemented()
+            }
+        }
         EventChannel(
             flutterEngine.dartExecutor.binaryMessenger,
             "halaqaty/audio_interruptions",
@@ -386,6 +395,15 @@ class MainActivity : FlutterActivity() {
             result.success(null)
         } catch (error: ActivityNotFoundException) {
             result.error("settings_unavailable", error.message, null)
+        }
+    }
+
+    private fun openStore(url: String, result: MethodChannel.Result) {
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+            result.success(null)
+        } catch (error: ActivityNotFoundException) {
+            result.error("store_unavailable", error.message, null)
         }
     }
 

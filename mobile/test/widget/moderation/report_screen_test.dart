@@ -60,6 +60,33 @@ void main() {
   }
 
   group('report', () {
+    testWidgets('an unknown decision is listed, and nobody reverses it here',
+        (tester) async {
+      await pumpModeration(
+          tester,
+          FakeModerationServer(reports: [
+            reportJson('r1', message: {
+              ...textMessage,
+              'type': 'added_later',
+              'content': null,
+            }, history: [
+              actionJson('a1', kind: 'added_later'),
+              actionJson('a2'),
+            ])
+          ]),
+          _path);
+      expect(find.byKey(const Key('action-a1'), skipOffstage: false),
+          findsOneWidget);
+      expect(find.byKey(const Key('reverse-a1'), skipOffstage: false),
+          findsNothing);
+      expect(find.byKey(const Key('reverse-a2'), skipOffstage: false),
+          findsOneWidget);
+      expect(
+          find.text('رسالة لا تعرضها هذه النسخة. حدّث التطبيق.',
+              skipOffstage: false),
+          findsOneWidget);
+    });
+
     testWidgets('shows both people, the message, and the record',
         (tester) async {
       await pumpModeration(

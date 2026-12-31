@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:halaqaty_mobile/app/app_locale_controller.dart';
+import 'package:halaqaty_mobile/app/app_update.dart';
 import 'package:halaqaty_mobile/app/missing_user_loader.dart';
 import 'package:halaqaty_mobile/app/router.dart';
 import 'package:halaqaty_mobile/core/theme/halaqaty_theme.dart';
@@ -61,11 +62,14 @@ class _MyAppState extends ConsumerState<MyApp> {
   bool _routerReturning = false;
   bool _routerNeedsProfile = false;
   bool _routerNeedsTerms = false;
+  bool _routerAppOutdated = false;
   final _messengerKey = GlobalKey<ScaffoldMessengerState>();
 
   @override
   void initState() {
     super.initState();
+    // First, so that it sees the answer to the first request.
+    ref.read(appOutdatedProvider);
     // Subscribes foreground messages and open taps once for the app
     // lifetime; F-008 T026 routing + presentation consume its state below.
     ref.read(notificationFcmControllerProvider.notifier);
@@ -80,7 +84,8 @@ class _MyAppState extends ConsumerState<MyApp> {
     final sessionId = auth.sessionId;
     if (auth.status != AuthStatus.authenticated ||
         sessionId == null ||
-        intent == null) {
+        intent == null ||
+        ref.read(appOutdatedProvider)) {
       return;
     }
     await WidgetsBinding.instance.endOfFrame;
@@ -201,6 +206,9 @@ class _MyAppState extends ConsumerState<MyApp> {
     // (OQ-078).
     final needsTerms =
         ref.watch(authControllerProvider.select((s) => s.needsTermsAcceptance));
+    // It waits for the sign-in state, or the opening animation would start twice.
+    final isAppOutdated =
+        ref.watch(appOutdatedProvider) && authStatus != AuthStatus.unknown;
     final locale = ref.watch(appLocaleControllerProvider);
     final isArabic = locale.languageCode == 'ar';
     ref.listen<AuthState>(authControllerProvider, (previous, next) {
@@ -300,21 +308,24 @@ class _MyAppState extends ConsumerState<MyApp> {
         locale.applyProfileLanguage(language);
       }
     });
-    // Rebuild the router only on auth-status change (login/logout clears the
+    // Rebuild the router only on a changed gate, such as the auth status (login/logout clears the
     // protected stack); locale changes must not reset navigation.
     if (_router == null ||
         _routerStatus != authStatus ||
         _routerReturning != isReturning ||
         _routerNeedsProfile != needsProfile ||
-        _routerNeedsTerms != needsTerms) {
+        _routerNeedsTerms != needsTerms ||
+        _routerAppOutdated != isAppOutdated) {
       _routerStatus = authStatus;
       _routerReturning = isReturning;
       _routerNeedsProfile = needsProfile;
       _routerNeedsTerms = needsTerms;
+      _routerAppOutdated = isAppOutdated;
       _router = buildHalaqatyRouter(
         authStatus,
         isAccountClosed: () => ref.read(closedAccountProvider) != null,
         isReturning: isReturning,
+        isAppOutdated: isAppOutdated,
         needsTermsAcceptance: needsTerms,
         needsProfileCompletion: needsProfile,
       );

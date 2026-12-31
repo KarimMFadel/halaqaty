@@ -7,6 +7,7 @@ import { useDateTexts } from '@/lib/useDateTexts'
 import { Button, Card, EmptyState, LoadError, Loading, PageHeader, toast } from '@/ui'
 import { CircleBadge } from './CircleCard'
 import { joinErrorText } from './circleErrors'
+import { unknownInvitation } from './labels'
 import { ownershipQuestion } from './OwnershipRequestsPage'
 import { myInvitationsQuery, myOwnershipRequestsQuery, useReloadCircles } from './queries'
 import { useReloadOnNotice } from './useReloadOnNotice'
@@ -65,12 +66,12 @@ function InvitationCard({ invitation }: { invitation: Schema<'CircleInvitation'>
     <Card className="flex flex-wrap items-center gap-3">
       <CircleBadge />
       <div className="min-w-0 flex-1 basis-52">
-        <p className="font-semibold">{invitation.role === 'teacher' ? t('دعوة لتولي دور المعلم', 'Teacher invitation') : t('دعوة للانضمام كطالب', 'Student invitation')}</p>
+        <p className="font-semibold">{invitation.role === 'teacher' ? t('دعوة لتولي دور المعلم', 'Teacher invitation') : invitation.role === 'student' ? t('دعوة للانضمام كطالب', 'Student invitation') : pick(unknownInvitation)}</p>
         <p className="text-sm text-muted">{date(invitation.created_at)}</p>
         <p className="text-sm break-all text-muted">{t('معرّف الحلقة', 'Circle ID')}: <bdi>{invitation.circle_id}</bdi></p>
         {accept.error && <p role="alert" className="text-danger">{t('تعذر قبول الدعوة', 'Could not accept invitation')}. {pick(joinErrorText(accept.error, 'public'))}</p>}
       </div>
-      <Button busy={accept.isPending} onClick={() => accept.mutate()}>{t('قبول', 'Accept')}</Button>
+      {(invitation.role === 'teacher' || invitation.role === 'student') && <Button busy={accept.isPending} onClick={() => accept.mutate()}>{t('قبول', 'Accept')}</Button>}
     </Card>
   )
 }

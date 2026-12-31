@@ -119,12 +119,13 @@ function CorrectionDialog({ record, userId, name, onClose }: { record: Attendanc
       actions={
         <>
           <Button variant="text" onClick={onClose} disabled={correct.isPending}>{t('إلغاء', 'Cancel')}</Button>
-          <Button onClick={() => correct.mutate()} busy={correct.isPending} disabled={reason.trim() === ''}>{t('حفظ', 'Save')}</Button>
+          <Button onClick={() => correct.mutate()} busy={correct.isPending} disabled={reason.trim() === '' || !statuses.includes(status)}>{t('حفظ', 'Save')}</Button>
         </>
       }
     >
       <p className="font-semibold">{name}</p>
       <SelectField label={t('الحضور', 'Attendance')} value={status} onChange={(event) => setStatus(event.target.value as Status)}>
+        {!statuses.includes(status) && <option value={status} disabled>{pick(attendanceLabel(status).text)}</option>}
         {statuses.map((option) => <option key={option} value={option}>{pick(attendanceLabel(option).text)}</option>)}
       </SelectField>
       <TextArea label={t('سبب التصحيح', 'Reason for correction')} hint={`${[...reason].length} / 1000`} maxLength={1000} dir="auto" value={reason} onChange={(event) => setReason(event.target.value)} />

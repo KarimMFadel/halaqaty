@@ -6,7 +6,7 @@ import { circleQuery } from '@/features/circles/useCircle'
 import { useReloadOnNotice } from '@/features/circles/useReloadOnNotice'
 import { isUnavailable } from '@/features/progress/queries'
 import { RetryNote, Unavailable } from '@/features/progress/parts'
-import { useLocale } from '@/i18n/locale'
+import { unknownText, useLocale } from '@/i18n/locale'
 import { personName } from '@/lib/personName'
 import { useDateTexts } from '@/lib/useDateTexts'
 import { Button, Card, Loading, LoadError, PageHeader, PersonInitial, toast } from '@/ui'
@@ -113,6 +113,7 @@ function Review({ request }: { request: ExcuseRequest }) {
     setChanging(false)
     toast(t('تم تسجيل القرار', 'Decision recorded'))
   })
+  const isKnown = request.status in excuseStatuses
   const readOnly = !request.is_applicable
     ? t('أُلغيت الجلسة أو تغيّر موعدها، فلا حاجة إلى قرار.', 'The session was cancelled or moved, so no decision is needed.')
     : circle?.is_archived && t('الحلقة مؤرشفة، فالعذر للقراءة فقط.', 'The circle is archived, so this excuse is read-only.')
@@ -123,7 +124,7 @@ function Review({ request }: { request: ExcuseRequest }) {
     <>
       <Reason request={request}><PrivacyNote>{t('خاص، ولا يظهر في التقدم ولا في الإشعارات.', 'Private. It does not appear in progress or notifications.')}</PrivacyNote></Reason>
       {decide.error && <p role="alert" className="text-danger">{pick(decisionErrorText(decide.error))}</p>}
-      {readOnly ? <p>{readOnly}</p> : request.status === 'pending' || isChanging ? (
+      {readOnly ? <p>{readOnly}</p> : request.status === 'pending' || (isKnown && isChanging) ? (
         <div className="flex flex-col gap-3">
           <p className="text-sm text-muted">{t('سيصل الطالب إشعار بالقرار، ويمكنك تغييره لاحقًا.', 'The student is notified of the decision. You can change it later.')}</p>
           {/* Two buttons of equal weight, so neither reads as the expected answer. */}
@@ -133,7 +134,7 @@ function Review({ request }: { request: ExcuseRequest }) {
       ) : (
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p>{pick(staffEffect(request))}</p>
-          <Button variant="outlined" onClick={() => setChanging(true)}>{t('تغيير القرار', 'Change decision')}</Button>
+          {isKnown && <Button variant="outlined" onClick={() => setChanging(true)}>{t('تغيير القرار', 'Change decision')}</Button>}
         </div>
       )}
     </>
@@ -149,7 +150,7 @@ function Decisions({ request: { decisions } }: { request: ExcuseRequest }) {
       <h2 className="font-semibold">{t('القرارات', 'Decisions')}</h2>
       {decisions.map((decision) => (
         <Card key={decision.decided_at} className="flex flex-wrap justify-between gap-2">
-          <span className="font-semibold">{pick(excuseStatuses[decision.decision].text)}</span>
+          <span className="font-semibold">{pick(excuseStatuses[decision.decision]?.text ?? unknownText)}</span>
           <span className="text-sm text-muted">{pick(personName(decision.decided_by_name))}{t('، ', ' · ')}{dateTime(decision.decided_at)}</span>
         </Card>
       ))}

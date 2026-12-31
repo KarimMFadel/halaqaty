@@ -245,7 +245,7 @@ void main() {
         await _openDetail(tester, _app(role: role));
         expect(
           find.byKey(const Key('openJoinRequests')),
-          role == CircleRole.student ? findsNothing : findsOneWidget,
+          role.isStaff ? findsOneWidget : findsNothing,
           reason: role.name,
         );
       }
@@ -253,6 +253,43 @@ void main() {
       await _openDetail(
           tester, _app(role: CircleRole.teacher, isArchived: true));
       expect(find.byKey(const Key('openJoinRequests')), findsNothing);
+    });
+
+    testWidgets(
+        'choices this version does not know stay as they are when saved',
+        (tester) async {
+      final api = _FakeCircleApi();
+      await tester.pumpWidget(ProviderScope(
+        overrides: [
+          circleCredentialsProvider.overrideWith(
+              (_) => () async => (token: 'token', sessionId: 'session')),
+          circleApiClientProvider.overrideWithValue(api),
+        ],
+        child: MaterialApp(
+          home: EditCircleScreen(
+            circle: CircleResponse(
+              id: 'circle-1',
+              name: 'Fajr',
+              inviteCode: 'CODE',
+              inviteLink: 'https://example.test/CODE',
+              createdAt: DateTime.utc(2026),
+              genderRestriction: 'added_later',
+              language: 'xx',
+              joinPolicy: 'added_later',
+            ),
+          ),
+        ),
+      ));
+      await tester.pumpAndSettle();
+      expect(find.text('Unknown'), findsNWidgets(2));
+
+      await tester.ensureVisible(find.byKey(const Key('editCircleSaveButton')));
+      await tester.tap(find.byKey(const Key('editCircleSaveButton')));
+      await tester.pumpAndSettle();
+      final sent = api.updates.single;
+      expect(sent['gender_restriction'], 'added_later');
+      expect(sent['language'], 'xx');
+      expect(sent['join_policy'], 'added_later');
     });
 
     testWidgets('capacity above 30 is refused before sending', (tester) async {

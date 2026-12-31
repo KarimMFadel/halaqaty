@@ -64,8 +64,7 @@ typedef RoomSeat = ({String? name, SeatLook look});
   // Who the drawing is about: the current turn, or the next one.
   var focus = 0;
   if (queue == null) {
-    seats
-        .addAll(present.where((p) => p.role == CircleRole.student).map(person));
+    seats.addAll(present.where((p) => !p.role.isStaff).map(person));
   } else if (preorder.isNotEmpty) {
     seats.addAll(
         preorder.map((s) => (name: s.studentName, look: SeatLook.plain)));

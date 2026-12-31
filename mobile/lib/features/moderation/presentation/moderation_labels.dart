@@ -1,6 +1,7 @@
 import 'package:halaqaty_mobile/core/deleted_user.dart';
 import 'package:halaqaty_mobile/core/error_text.dart';
 import 'package:halaqaty_mobile/core/quran/recitation_range.dart';
+import 'package:halaqaty_mobile/core/server_value.dart';
 import 'package:halaqaty_mobile/features/moderation/application/moderation_failure.dart';
 import 'package:halaqaty_mobile/features/moderation/domain/moderation_models.dart';
 
@@ -38,6 +39,7 @@ class ModerationLabels {
   String target(ReportTarget target) => switch (target) {
         ReportTarget.message => _text('بلاغ عن رسالة', 'About a message'),
         ReportTarget.person => _text('بلاغ عن شخص', 'About a person'),
+        ReportTarget.unknown => unknownValueLabel(rtl),
       };
 
   String outcome(ReportOutcome outcome) => switch (outcome) {
@@ -45,6 +47,7 @@ class ModerationLabels {
         ReportOutcome.warned => _text('تحذير', 'Warned'),
         ReportOutcome.closed => _text('أُغلق الحساب', 'Account closed'),
         ReportOutcome.removed => _text('حُذفت الرسالة', 'Message removed'),
+        ReportOutcome.unknown => unknownValueLabel(rtl),
       };
 
   /// Who sent the report, for its row in the list.
@@ -52,6 +55,7 @@ class ModerationLabels {
         ReporterRole.teacher => _text('من معلم', 'From a teacher'),
         ReporterRole.supervisor => _text('من مشرف', 'From a supervisor'),
         ReporterRole.student => _text('من طالب', 'From a student'),
+        ReporterRole.unknown => unknownValueLabel(rtl),
       };
 
   String reporterRole(ReporterRole? role) => switch (role) {
@@ -61,6 +65,7 @@ class ModerationLabels {
             'Supervisor in a circle they shared when it was sent'),
         ReporterRole.student => _text('طالب في حلقة جمعتهما وقت البلاغ',
             'Student in a circle they shared when it was sent'),
+        ReporterRole.unknown => unknownValueLabel(rtl),
         null => _text('لا توجد حلقة مسجلة جمعتهما وقت البلاغ',
             'No circle on record that they shared when it was sent'),
       };
@@ -74,6 +79,7 @@ class ModerationLabels {
   String actionKind(AccountActionKind kind) => switch (kind) {
         AccountActionKind.warning => _text('تحذير', 'Warning'),
         AccountActionKind.closure => _text('إغلاق الحساب', 'Account closure'),
+        AccountActionKind.unknown => unknownValueLabel(rtl),
       };
 
   /// What closing does to the [count] active circles the person owns.

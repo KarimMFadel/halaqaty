@@ -630,7 +630,8 @@ class QueueController extends StateNotifier<QueueControllerState> {
         liveSessionId: _liveSessionId!,
       );
 
-  static QueueOptOutFeedback _feedback(
+  /// Null for a status that this version does not know.
+  static QueueOptOutFeedback? _feedback(
     String requestStatus,
     String optOutPolicy,
   ) =>
@@ -639,7 +640,8 @@ class QueueController extends StateNotifier<QueueControllerState> {
         'declined' => QueueOptOutFeedback.declined,
         'approved' when optOutPolicy == 'auto_approve' =>
           QueueOptOutFeedback.autoApproved,
-        _ => QueueOptOutFeedback.approved,
+        'approved' => QueueOptOutFeedback.approved,
+        _ => null,
       };
 
   static String _newIdempotencyKey() {

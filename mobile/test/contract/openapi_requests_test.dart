@@ -69,6 +69,9 @@ const _areas = <String, _Requests Function(RecordingDio)>{
   'report review and warning': _moderationRequests,
 };
 
+/// The app reads a newer server value as `unknown`, and never sends that.
+bool _isKnown(Enum value) => value.name != 'unknown';
+
 void main() {
   final contract = OpenApiContract.load('../docs/contracts/openapi.yaml');
 
@@ -208,7 +211,7 @@ _Requests _circleRequests(RecordingDio dio) {
         firebaseIdToken: _token,
         sessionId: _session,
         inviteCode: 'HLQ-7X2KABCDEFGH'),
-    for (final role in CircleRole.values)
+    for (final role in CircleRole.values.where(_isKnown))
       () => circles.assignMemberRole(
           firebaseIdToken: _token,
           sessionId: _session,
@@ -456,7 +459,7 @@ _Requests _chatRequests(RecordingDio dio) {
         content: 'Text',
         replyToId: _otherId,
         idempotencyKey: _key),
-    for (final type in ChatMessageType.values) ...[
+    for (final type in ChatMessageType.values.where(_isKnown)) ...[
       () => chat.sendMediaMessage(
           token: _token,
           sessionId: _session,
@@ -672,7 +675,7 @@ _Requests _attendanceRequests(RecordingDio dio) {
   return [
     () =>
         attendance.list(token: _token, sessionId: _session, liveSessionId: _id),
-    for (final status in AttendanceStatus.values)
+    for (final status in AttendanceStatus.values.where(_isKnown))
       () => attendance.correct(
           token: _token,
           sessionId: _session,
@@ -681,7 +684,7 @@ _Requests _attendanceRequests(RecordingDio dio) {
           status: status,
           reason: 'Reason',
           idempotencyKey: _key),
-    for (final status in ExcuseStatus.values)
+    for (final status in ExcuseStatus.values.where(_isKnown))
       () => excuses.list(_credentials, _id, status: status, cursor: 'next'),
     () => excuses.hasAny(_credentials, _id),
     () => excuses.get(_credentials, _id),

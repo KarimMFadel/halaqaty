@@ -471,6 +471,7 @@ func main() {
 		ErasureMetrics:      erasureMetrics,
 		ReportMetrics:       reportMetrics,
 		MetricsToken:        cfg.MetricsToken,
+		MinAppBuild:         cfg.MinAppBuild,
 	}
 
 	// ── Router ────────────────────────────────────────────────────────────────

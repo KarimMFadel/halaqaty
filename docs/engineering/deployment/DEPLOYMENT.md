@@ -361,6 +361,9 @@ services:
       # and messages per connection each minute. Defaults 3 and 30.
       AUTH_WS_MAX_CONNECTIONS_PER_USER: ${AUTH_WS_MAX_CONNECTIONS_PER_USER:-3}
       AUTH_WS_MAX_MESSAGES_PER_MIN: ${AUTH_WS_MAX_MESSAGES_PER_MIN:-30}
+      # Oldest build of the mobile app that still works; 0 stops none. See
+      # "Stopping an old version of the app".
+      MIN_APP_BUILD: ${MIN_APP_BUILD:-0}
       # The API hands this address to phones and also calls it itself, so it is
       # the public one. Anything but https or wss is refused.
       LIVEKIT_ENDPOINT: wss://lk.halaqaty.app
@@ -729,6 +732,31 @@ Later releases follow the rollout runbook (section 10).
 Release builds must set `API_BASE_URL` to the versioned API root, for example
 `https://api.halaqaty.app/api/v1` (or the equivalent staging URL). The local
 default is `http://localhost:8080/api/v1`.
+
+Set `STORE_URL` with `--dart-define` to the app's page in the store, for example
+`https://play.google.com/store/apps/details?id=<application id>`. The "Update the app"
+page then has a button that opens it. Without it, the page asks the person to get the
+new version from where they got the app.
+
+### Stopping an old version of the app
+
+Only needed when an installed version can no longer work with the server. By default no
+version is stopped, and [the contract rules](../../contracts/README.md#old-versions-of-the-app)
+keep old versions working.
+
+1. Each release raises the number after `+` in `mobile/pubspec.yaml` and
+   `currentAppBuild` in `mobile/lib/app/app_update.dart` together; a test compares them.
+   Do not override it with `--build-number`.
+2. Wait until the new version can be downloaded in the store. Otherwise people are
+   stopped with nothing to install.
+3. Set `MIN_APP_BUILD` in `.env` to the oldest build that still works, and restart the
+   API. Every answer then names it, and an older app shows the "Update the app" page.
+   It does not interrupt a live session. Signing out and closing the account stay
+   possible.
+4. To undo it, set `MIN_APP_BUILD=0` and restart. The page goes away with "Try again" or
+   when the app is opened again.
+
+Apps from before this page was added ignore the number.
 
 When `METRICS_TOKEN` is set, the API exposes `GET /metrics` outside the
 versioned product API. The caller must send `Authorization: Bearer <METRICS_TOKEN>`.
@@ -1598,6 +1626,7 @@ fault in a new release and roll it out with this runbook.
 - [ ] Database migrations tested on staging
 - [ ] Backup taken before migration
 - [ ] Release notes prepared
+- [ ] App release: build number raised in `pubspec.yaml` and `app_update.dart`, `STORE_URL` set
 - [ ] LiveKit configuration unchanged (or explicitly tested)
 - [ ] Firebase Auth rules reviewed (if changed)
 - [ ] Monitoring dashboards checked post-deploy

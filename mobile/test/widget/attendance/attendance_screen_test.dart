@@ -53,6 +53,32 @@ void main() {
         isNotNull);
   });
 
+  testWidgets('an unknown status is listed, and corrected only to a known one',
+      (tester) async {
+    final controller = _controller(canCorrect: true, records: [
+      {..._recordJson, 'status': 'added_later'},
+      {..._recordJson, 'user_id': 'student-2', 'display_name': 'Salem'},
+    ]);
+    await tester.pumpWidget(_app(controller, canCorrect: true));
+    await tester.pumpAndSettle();
+    expect(find.text('Unknown'), findsOneWidget);
+    expect(find.text('Present'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('attendanceCorrect-student-1')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+        find.byKey(const Key('attendanceReason')), 'Verified');
+    await tester.pump();
+    final save = find.byKey(const Key('attendanceSaveCorrection'));
+    expect(tester.widget<FilledButton>(save).onPressed, isNull);
+
+    await tester.tap(find.byKey(const Key('attendanceStatus')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Late').last);
+    await tester.pumpAndSettle();
+    expect(tester.widget<FilledButton>(save).onPressed, isNotNull);
+  });
+
   testWidgets('attendance screen renders in Arabic RTL', (tester) async {
     final controller = _controller(canCorrect: false);
     await tester.pumpWidget(_app(controller, canCorrect: false, rtl: true));
@@ -76,7 +102,8 @@ void main() {
     await tester
         .pumpWidget(_app(_controller(canCorrect: false), canCorrect: false));
     await tester.pumpAndSettle();
-    expect(find.text('Thursday, December 17, 7:00\u00A0PM'), findsOneWidget);
+    expect(
+        find.text('Thursday, December 17, 2026, 7:00\u00A0PM'), findsOneWidget);
   });
 
   testWidgets('staff cannot correct their own attendance', (tester) async {

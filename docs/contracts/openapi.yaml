@@ -12,6 +12,11 @@ info:
 
     **Base URL:** `https://api.halaqaty.app/api/v1`
 
+    **Oldest working app:** Every response, errors included, carries
+    `X-Halaqaty-Min-App-Build`: the oldest build number of the mobile app that still
+    works with this server, or `0` when none is stopped. An older app asks the person
+    to update. No request is refused because of it.
+
     **WebSocket:** Real-time events (queue, session, chat, notifications) are delivered over WebSocket. See [ws_events.md](ws_events.md) for the full event catalogue.
   version: 1.0.0
   contact:

@@ -471,6 +471,27 @@ void main() {
       expect(room.state.isModerator, isFalse);
     });
 
+    testWidgets('a role this version does not know manages nothing',
+        (tester) async {
+      api
+        ..joinsAsModerator = true
+        ..participantsList = const [me];
+      await room.join(roomSessionId);
+
+      api.participantsList = [
+        SessionParticipant.fromJson(const {
+          'user_id': 'me',
+          'display_name': 'Sara',
+          'role': 'added_later',
+          'is_currently_present': true,
+        })
+      ];
+      await realtime.drop();
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump();
+      expect(room.state.isModerator, isFalse);
+    });
+
     testWidgets('a refused action reads the role again', (tester) async {
       api
         ..joinsAsModerator = true

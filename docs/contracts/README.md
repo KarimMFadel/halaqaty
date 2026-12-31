@@ -32,7 +32,18 @@ This directory contains the machine-readable and human-readable API contracts fo
 - Current API version: **v1**
 - Breaking changes require a new version prefix (`/api/v2/`).
 - Non-breaking additions (new optional fields, new endpoints) do not require a version bump.
-- Deprecated fields are marked in `openapi.yaml` with `deprecated: true` and removed after one full minor release cycle.
+- Deprecated fields are marked in `openapi.yaml` with `deprecated: true`. A deprecated request field is still accepted.
+
+### Old versions of the app
+
+People keep an installed app for months after a server update, and a web page can stay open for days. So within `/api/v1`:
+
+1. **Never remove or rename a request field that was accepted, and never make an optional one required.** The server refuses fields it does not know, so removing one breaks every installed app that still sends it. Accept it and ignore it instead.
+2. **Never remove or rename an answer field that an app reads**, and never start sending `null` where the contract did not allow it.
+3. **Add a new value to a list (a status, a role, a message type) only when the apps already cope with it.** Both apps read a value they do not know as "unknown": it is shown as "Unknown", it never fails the list around it, and an unknown role gives no more rights than a student has. A new list needs the same in both apps before the server sends it: `byNameOr` in `mobile/lib/core/server_value.dart`, `unknownText` in `frontend/src/i18n/locale.tsx`.
+4. **When an old version cannot continue anyway, stop it by name.** Set `MIN_APP_BUILD` on the server to the oldest build number that still works ([steps](../engineering/deployment/DEPLOYMENT.md#stopping-an-old-version-of-the-app)).
+
+Every answer of the API, errors included, carries `X-Halaqaty-Min-App-Build` with that number; `0`, the default, stops no version. The server refuses nothing because of it: the mobile app compares the number with its own build and shows a page that asks for the update, where signing out and closing the account stay possible. The web app does not use it; when a page file of an older version is gone, it offers a reload.
 
 ## How to Use
 

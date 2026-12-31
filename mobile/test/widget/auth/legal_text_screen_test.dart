@@ -12,6 +12,7 @@ import 'package:halaqaty_mobile/features/auth/data/auth_api_client.dart';
 import 'package:halaqaty_mobile/features/auth/presentation/legal_hub_screen.dart';
 import 'package:halaqaty_mobile/features/auth/presentation/legal_text_screen.dart';
 import 'package:halaqaty_mobile/features/auth/presentation/terms_of_use_screen.dart';
+import 'package:halaqaty_mobile/features/auth/presentation/update_app_screen.dart';
 import 'package:halaqaty_mobile/features/sessions/application/microphone_permission.dart';
 
 import '../../helpers/stub_auth_notifier.dart';
@@ -164,7 +165,7 @@ void main() {
         await tap('termsAcceptButton');
         await tap('termsDataConsent');
         await tap('termsAcceptButton');
-        final heading = find.text(TermsOfUseText(rtl).updateTitle);
+        final heading = find.text(UpdateAppText(rtl).title);
         expect(heading, findsOneWidget);
         expect(
           tester
@@ -174,6 +175,11 @@ void main() {
           isFalse,
         );
         await tester.ensureVisible(find.byKey(const Key('termsCloseAccount')));
+
+        await tester.pumpWidget(const SizedBox());
+        await pump(const UpdateAppScreen());
+        await tester.ensureVisible(find.byKey(const Key('termsCloseAccount')));
+        expect(tester.takeException(), isNull);
 
         await tester.pumpWidget(const SizedBox());
         await pump(const LegalHubScreen());

@@ -2,6 +2,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { Download, Pause, Play } from 'lucide-react'
 import { useState } from 'react'
 import { useVoicePlayer } from '@/features/chat/useVoicePlayer'
+import { unknownMessageText } from '@/features/chat/words'
 import { RetryNote } from '@/features/progress/parts'
 import { useLocale } from '@/i18n/locale'
 import { useDateTexts } from '@/lib/useDateTexts'
@@ -10,6 +11,7 @@ import { reportQuery } from './queries'
 import type { StaffReport } from './rules'
 
 type Message = NonNullable<StaffReport['message']>
+const mediaTypes: readonly Message['type'][] = ['image', 'voice', 'file']
 
 /** The reported text, picture, voice message or file, as the server kept it. */
 export function ReportedMessage({ report }: { report: StaffReport }) {
@@ -32,8 +34,9 @@ export function ReportedMessage({ report }: { report: StaffReport }) {
 }
 
 function Media({ reportId, message }: { reportId: string; message: Message }) {
-  const { t } = useLocale()
+  const { t, pick } = useLocale()
   const url = message.media_url
+  if (!mediaTypes.includes(message.type)) return <p>{pick(unknownMessageText)}</p>
   if (!url) return <p>{t('الملف المرفق غير متاح.', 'The attached file is not available.')}</p>
   if (message.type === 'image') return <Picture reportId={reportId} url={url} />
   if (message.type === 'voice') return <Voice reportId={reportId} />

@@ -93,7 +93,8 @@ class SessionReportCard extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         spacing: 12,
                         children: [
-                          if (attendance != null)
+                          if (attendance != null &&
+                              attendance != AttendanceStatus.unknown)
                             _Section(
                               title: labels.text('الحضور', 'Attendance'),
                               beside: _Chip(

@@ -1,0 +1,269 @@
+import 'dart:async';
+
+import 'package:dio/dio.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:halaqaty_mobile/app/app_locale_controller.dart';
+import 'package:halaqaty_mobile/app/home_screen.dart';
+import 'package:halaqaty_mobile/features/auth/application/auth_controller.dart';
+import 'package:halaqaty_mobile/features/auth/data/auth_api_client.dart';
+import 'package:halaqaty_mobile/features/notifications/data/notification_realtime_client.dart';
+import 'package:halaqaty_mobile/features/notifications/domain/notification_models.dart';
+import 'package:halaqaty_mobile/features/sessions/application/session_room_controller.dart';
+import 'package:halaqaty_mobile/features/sessions/presentation/session_room_screen.dart';
+import 'package:halaqaty_mobile/main.dart';
+
+import 'fake_session_media.dart';
+import 'fake_session_room.dart';
+
+/// Starts the whole app against [server], signed in unless told otherwise.
+Future<void> startApp(WidgetTester tester, FakeAppServer server,
+    {List<Override> overrides = const []}) async {
+  tester.view.physicalSize = const Size(900, 3000);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  await tester.pumpWidget(ProviderScope(
+    overrides: [
+      platformLocaleProvider.overrideWithValue(const Locale('en')),
+      dioProvider.overrideWithValue(server.dio),
+      firebaseAuthProvider.overrideWithValue(_FirebaseAuth()),
+      firebaseMessagingProvider.overrideWithValue(_FirebaseMessaging()),
+      flutterSecureStorageProvider.overrideWithValue(_Storage()),
+      notificationRealtimeClientProvider.overrideWithValue(_NoRealtime()),
+      ...overrides,
+    ],
+    child: const MyApp(),
+  ));
+  await tester.pumpAndSettle();
+}
+
+/// The room as the app builds it: a changed sign-in state makes a new
+/// controller, and the old one ends the call.
+Override roomOverride(FakeMicrophoneMedia media) =>
+    sessionRoomControllerProvider(roomSessionId).overrideWith((ref) {
+      ref.watch(authControllerProvider);
+      return fakeRoomController(
+          api: FakeRoomApi(),
+          media: media,
+          permission: FakeMicrophonePermission(),
+          realtime: FakeRoomRealtime());
+    });
+
+Future<void> openRoom(WidgetTester tester) async {
+  unawaited(openSessionRoom(tester.element(find.byType(HomeScreen)),
+      const SessionRoomScreen(sessionId: roomSessionId)));
+  await tester.pumpAndSettle();
+}
+
+Future<void> joinRoom(WidgetTester tester) async {
+  await tester.tap(find.byKey(const Key('sessionRoomPrimaryAction')));
+  await tester.pumpAndSettle();
+}
+
+Future<void> leaveRoom(WidgetTester tester, {required bool isJoined}) async {
+  await tester.binding.handlePopRoute();
+  await tester.pumpAndSettle();
+  if (isJoined) {
+    await tester.tap(find.byKey(const Key('leaveQuestionLeave')));
+    await tester.pumpAndSettle();
+  }
+  // The room is gone after the last frame, and only then is anything read.
+  await tester.pumpAndSettle();
+  expect(find.byType(SessionRoomScreen), findsNothing);
+}
+
+Future<void> openFirstCircle(WidgetTester tester) async {
+  await tester.tap(find.byKey(const Key('homeCircle-circle-1')));
+  await tester.pumpAndSettle();
+}
+
+Future<void> sendWorkingRequest(
+    WidgetTester tester, FakeAppServer server) async {
+  unawaited(server.dio.get<Object?>('/circles'));
+  await tester.pumpAndSettle();
+}
+
+Future<void> returnToApp(WidgetTester tester) async {
+  for (final state in [
+    AppLifecycleState.inactive,
+    AppLifecycleState.hidden,
+    AppLifecycleState.paused,
+    AppLifecycleState.hidden,
+    AppLifecycleState.inactive,
+    AppLifecycleState.resumed,
+  ]) {
+    tester.binding.handleAppLifecycleStateChanged(state);
+  }
+  await tester.pumpAndSettle();
+}
+
+/// The API as a signed-in teacher of one circle sees it.
+class FakeAppServer {
+  bool isOffline = false;
+
+  /// The oldest app build the server names on its answers; null names none.
+  String? minAppBuild;
+
+  /// What reading the account answers; 200 sends [account].
+  int accountStatus = 200;
+  int accountReads = 0;
+
+  /// Holds the next answers about the account open when set.
+  Completer<void>? accountGate;
+
+  final account = <String, dynamic>{
+    'id': 'teacher-1',
+    'firebase_uid': 'firebase-1',
+    'display_name': 'Ali',
+    'preferred_language': 'en',
+    'timezone': 'Africa/Cairo',
+    'birth_year': 1990,
+    'terms_version': currentTermsVersion,
+    'created_at': '2026-01-01T00:00:00Z',
+  };
+
+  static const _circle = {
+    'id': 'circle-1',
+    'name': 'Fajr',
+    'invite_code': 'CODE',
+    'invite_link': 'https://example.test/CODE',
+    'max_capacity': 20,
+    'gender_restriction': 'unspecified',
+    'language': 'ar',
+    'created_at': '2026-01-01T00:00:00Z',
+  };
+
+  late final dio = Dio()
+    ..interceptors.add(InterceptorsWrapper(onRequest: (options, handler) async {
+      if (options.path == '/auth/me') {
+        accountReads++;
+        await accountGate?.future;
+      }
+      if (isOffline) {
+        handler.reject(DioException.connectionError(
+            requestOptions: options, reason: 'offline'));
+        return;
+      }
+      final body = _answer(options.uri.path.split('/api/v1').last);
+      final minAppBuild = this.minAppBuild;
+      final response = Response(
+          requestOptions: options,
+          statusCode: body is int ? body : 200,
+          headers: Headers.fromMap({
+            if (minAppBuild != null) 'X-Halaqaty-Min-App-Build': [minAppBuild],
+          }),
+          data: body is int ? null : body);
+      if (body is int) {
+        handler.reject(
+            DioException.badResponse(
+                statusCode: body, requestOptions: options, response: response),
+            true);
+      } else {
+        // Other interceptors see the answer, as with a real connection.
+        handler.resolve(response, true);
+      }
+    }));
+
+  static String _inHours(int hours) =>
+      DateTime.now().toUtc().add(Duration(hours: hours)).toIso8601String();
+
+  Object _answer(String path) => switch (path) {
+        '/health' => {'status': 'ok'},
+        '/auth/me' => accountStatus == 200 ? account : accountStatus,
+        '/circles' => {
+            'data': [_circle]
+          },
+        '/calendar/me' => {
+            'items': [
+              {
+                'occurrence_key': 'one',
+                'circle_id': 'circle-1',
+                'circle_name': 'Fajr',
+                'title': 'Review',
+                'starts_at': _inHours(1),
+                'ends_at': _inHours(2),
+                'planning_timezone': 'Africa/Cairo',
+                'state': 'scheduled',
+              }
+            ],
+            'warnings': {'warnings': <Object>[]},
+          },
+        '/circles/circle-1' => _circle,
+        '/circles/circle-1/members' => {
+            'data': [
+              {
+                'user_id': 'teacher-1',
+                'display_name': 'Ali',
+                'role': 'teacher',
+                'joined_at': '2026-01-01T00:00:00Z',
+              }
+            ]
+          },
+        _ => 404,
+      };
+}
+
+class _FirebaseAuth extends Fake implements FirebaseAuth {
+  @override
+  final User currentUser = _FirebaseUser();
+}
+
+class _FirebaseUser extends Fake implements User {
+  @override
+  Future<String?> getIdToken([bool forceRefresh = false]) async => 'token';
+}
+
+/// Push is not available, which the app accepts.
+class _FirebaseMessaging extends Fake implements FirebaseMessaging {
+  @override
+  Stream<String> get onTokenRefresh => const Stream.empty();
+
+  @override
+  Future<String?> getToken(
+          {String? vapidKey, String? serviceWorkerScriptPath}) async =>
+      null;
+
+  @override
+  Future<NotificationSettings> getNotificationSettings() =>
+      throw FirebaseException(plugin: 'messaging');
+}
+
+class _Storage extends Fake implements FlutterSecureStorage {
+  final _values = {'halaqaty_session_id': 'session-1'};
+
+  @override
+  Future<String?> read({
+    required String key,
+    IOSOptions? iOptions,
+    AndroidOptions? aOptions,
+    LinuxOptions? lOptions,
+    WebOptions? webOptions,
+    MacOsOptions? mOptions,
+    WindowsOptions? wOptions,
+  }) async =>
+      _values[key];
+
+  @override
+  Future<void> write({
+    required String key,
+    required String? value,
+    IOSOptions? iOptions,
+    AndroidOptions? aOptions,
+    LinuxOptions? lOptions,
+    WebOptions? webOptions,
+    MacOsOptions? mOptions,
+    WindowsOptions? wOptions,
+  }) async =>
+      value == null ? _values.remove(key) : _values[key] = value;
+}
+
+class _NoRealtime extends Fake implements NotificationRealtimeClient {
+  @override
+  Stream<NotificationRealtimeEvent> events(NotificationCredentials credentials,
+          {Future<NotificationCredentials> Function()? loadCredentials}) =>
+      const Stream.empty();
+}

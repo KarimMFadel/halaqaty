@@ -41,7 +41,8 @@ class CircleExcusesScreen extends ConsumerWidget {
       tabs: ProgressTabBar<ExcuseStatus>(
         labels: {
           for (final status in ExcuseStatus.values)
-            status: labels.excuseStatus(status),
+            if (status != ExcuseStatus.unknown)
+              status: labels.excuseStatus(status),
         },
         selected: status,
         onSelected: (status) => ref.read(tab.notifier).state = status,

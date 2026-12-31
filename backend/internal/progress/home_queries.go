@@ -68,7 +68,8 @@ ORDER BY q.since, q.student_id, q.circle_id`
 // were at $6. It splits a range across Surahs like recitation_parts, but only
 // into the Surahs asked for. It looks up each of them by index, with a scope of
 // its own that OFFSET 0 keeps apart: joined as one set, PostgreSQL reads and
-// sorts through the whole history of every circle.
+// sorts through the whole history of every circle. The caller asks only about
+// students of its StaffScope, because that scope of its own checks none.
 const listCompleteSurahsQuery = staffScopedCTEs + `,
 wanted AS (
     SELECT w.student_id, w.circle_id, q.id AS surah_id, q.ayah_count

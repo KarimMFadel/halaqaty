@@ -342,6 +342,66 @@ void main() {
     });
   });
 
+  group('a chat reopened during a retry sends the message again', () {
+    late List<Completer<void>> delays;
+    late _DeliveryApi api;
+    late GroupChatController controller;
+
+    setUp(() async {
+      delays = [];
+      api = _DeliveryApi(failuresBeforeSuccess: 1);
+      controller = GroupChatController(
+        api,
+        _credentials,
+        realtime: _Realtime(),
+        pendingStore: PendingMessageStore(_MemoryStorage(), userId: 'user'),
+        retryDelay: (_) {
+          delays.add(Completer<void>());
+          return delays.last.future;
+        },
+      );
+      addTearDown(controller.dispose);
+      await controller.open('circle');
+      await controller.sendText('draft');
+      expect(delays, hasLength(1));
+    });
+
+    test('while the retry waits', () async {
+      await controller.open('circle');
+      await _until(() => delays.length == 2);
+
+      // The old retry ends without freeing the message for a third one.
+      delays[0].complete();
+      await Future<void>.delayed(Duration.zero);
+      await controller.retryPending();
+      expect(delays, hasLength(2));
+
+      delays[1].complete();
+      await _until(() => controller.state.messages.single.id == 'server');
+      expect(api.keys, hasLength(2));
+      expect(api.keys.toSet(), hasLength(1));
+    });
+
+    test('while the request of the retry runs', () async {
+      final request = Completer<ChatMessage>();
+      api.nextResult = request.future;
+      delays[0].complete();
+      await _until(() => api.keys.length == 2);
+
+      await controller.open('circle');
+      await _until(() => delays.length == 2);
+      request.completeError(const ChatApiException(
+          statusCode: null, code: 'ERR_REQUEST_FAILED', message: 'offline'));
+      api.nextResult = null;
+      await Future<void>.delayed(Duration.zero);
+
+      delays[1].complete();
+      await _until(() => controller.state.messages.single.id == 'server');
+      expect(api.keys, hasLength(3));
+      expect(api.keys.toSet(), hasLength(1));
+    });
+  });
+
   group('a failed reply', () {
     late _MemoryStorage storage;
 

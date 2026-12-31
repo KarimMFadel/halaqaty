@@ -99,7 +99,10 @@ class GroupChatController extends StateNotifier<GroupChatControllerState> {
   final PendingMessageStore? _pendingStore;
   final ChatRetryDelay _retryDelay;
   final ChatPresenceController? presence;
-  final Set<String> _activeRetries = {};
+
+  /// The running retries, by lifecycle and message key. A retry stops when its
+  /// lifecycle ends, so it must not hold back the one of a reopened chat.
+  final Set<(int, String)> _activeRetries = {};
   StreamSubscription<ChatRealtimeEvent>? _subscription;
   String? _circleId;
   int _lifecycleEpoch = 0;
@@ -568,8 +571,9 @@ class GroupChatController extends StateNotifier<GroupChatControllerState> {
     PendingMessageEnvelope envelope, {
     Duration? firstDelay,
   }) async {
-    if (!_activeRetries.add(envelope.idempotencyKey)) return;
     final lifecycleEpoch = _lifecycleEpoch;
+    final active = (lifecycleEpoch, envelope.idempotencyKey);
+    if (!_activeRetries.add(active)) return;
     var nextDelayOverride = firstDelay;
     try {
       for (final delay in chatRetryDelays) {
@@ -594,7 +598,7 @@ class GroupChatController extends StateNotifier<GroupChatControllerState> {
       }
       _markTerminal(envelope.idempotencyKey, 'Retry required');
     } finally {
-      _activeRetries.remove(envelope.idempotencyKey);
+      _activeRetries.remove(active);
     }
   }
 

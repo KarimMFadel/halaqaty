@@ -1,0 +1,204 @@
+{
+  "generated_at": "2027-01-07T16:00:00Z",
+  "circles": {
+    "can_assess": true,
+    "session": {
+      "state": "live",
+      "circle_id": "24000000-0000-4000-8000-000000000002",
+      "circle_name": "حلقة النور",
+      "session_id": "24000000-0000-4000-8000-000000000047",
+      "starts_at": "2027-01-07T15:58:00Z"
+    },
+    "session_days": [
+      "2027-01-07",
+      "2027-01-09",
+      "2027-01-10",
+      "2027-01-12"
+    ],
+    "readiness": {
+      "student_count": 10,
+      "without_assignment": [
+        {
+          "student_id": "24000000-0000-4000-8000-000000000029",
+          "display_name": "ليان"
+        },
+        {
+          "student_id": "24000000-0000-4000-8000-000000000028",
+          "display_name": "يوسف"
+        }
+      ]
+    },
+    "waiting": {
+      "join_requests": [
+        {
+          "circle_id": "24000000-0000-4000-8000-000000000002",
+          "circle_name": "حلقة النور",
+          "count": 2
+        }
+      ],
+      "excuses": [
+        {
+          "circle_id": "24000000-0000-4000-8000-000000000002",
+          "circle_name": "حلقة النور",
+          "count": 1,
+          "request_id": "24000000-0000-4000-8000-00000000003c"
+        }
+      ],
+      "assessments": [
+        {
+          "circle_id": "24000000-0000-4000-8000-000000000002",
+          "circle_name": "حلقة النور",
+          "student": {
+            "student_id": "24000000-0000-4000-8000-00000000002c",
+            "display_name": "أنس"
+          },
+          "surah_id": 87
+        },
+        {
+          "circle_id": "24000000-0000-4000-8000-000000000003",
+          "circle_name": "حلقة الهدى",
+          "student": {
+            "student_id": "24000000-0000-4000-8000-00000000002d",
+            "display_name": "هدى"
+          },
+          "surah_id": 96
+        }
+      ]
+    },
+    "needs_you": [
+      {
+        "circle_id": "24000000-0000-4000-8000-000000000002",
+        "circle_name": "حلقة النور",
+        "student": {
+          "student_id": "24000000-0000-4000-8000-000000000028",
+          "display_name": "يوسف"
+        },
+        "days_since": 23,
+        "has_recited": true
+      },
+      {
+        "circle_id": "24000000-0000-4000-8000-000000000002",
+        "circle_name": "حلقة النور",
+        "student": {
+          "student_id": "24000000-0000-4000-8000-00000000002a",
+          "display_name": "عمر"
+        },
+        "days_since": 16,
+        "has_recited": true
+      },
+      {
+        "circle_id": "24000000-0000-4000-8000-000000000002",
+        "circle_name": "حلقة النور",
+        "student": {
+          "student_id": "24000000-0000-4000-8000-000000000029",
+          "display_name": "ليان"
+        },
+        "days_since": 14,
+        "has_recited": false
+      }
+    ],
+    "last_sessions": {
+      "circle_id": "24000000-0000-4000-8000-000000000002",
+      "circle_name": "حلقة النور",
+      "sessions": [
+        {
+          "session_id": "24000000-0000-4000-8000-000000000032",
+          "attended": 9,
+          "recited": 6,
+          "students": 10
+        },
+        {
+          "session_id": "24000000-0000-4000-8000-000000000033",
+          "attended": 8,
+          "recited": 6,
+          "students": 10
+        },
+        {
+          "session_id": "24000000-0000-4000-8000-000000000034",
+          "attended": 10,
+          "recited": 7,
+          "students": 10
+        },
+        {
+          "session_id": "24000000-0000-4000-8000-000000000035",
+          "attended": 9,
+          "recited": 5,
+          "students": 10
+        },
+        {
+          "session_id": "24000000-0000-4000-8000-000000000036",
+          "attended": 9,
+          "recited": 7,
+          "students": 10
+        },
+        {
+          "session_id": "24000000-0000-4000-8000-000000000037",
+          "attended": 10,
+          "recited": 8,
+          "students": 10
+        }
+      ]
+    },
+    "good_news": {
+      "student_count": 3,
+      "students": [
+        {
+          "circle_id": "24000000-0000-4000-8000-000000000002",
+          "student": {
+            "student_id": "24000000-0000-4000-8000-00000000002b",
+            "display_name": "مريم"
+          },
+          "surah_id": 78
+        },
+        {
+          "circle_id": "24000000-0000-4000-8000-000000000002",
+          "student": {
+            "student_id": "24000000-0000-4000-8000-00000000002c",
+            "display_name": "أنس"
+          },
+          "surah_id": 87
+        },
+        {
+          "circle_id": "24000000-0000-4000-8000-000000000003",
+          "student": {
+            "student_id": "24000000-0000-4000-8000-00000000002d",
+            "display_name": "هدى"
+          },
+          "surah_id": 96
+        }
+      ]
+    },
+    "surah_to_watch": {
+      "circle_id": "24000000-0000-4000-8000-000000000002",
+      "circle_name": "حلقة النور",
+      "surah_id": 80,
+      "weak_grade_count": 5,
+      "student_count": 4
+    }
+  },
+  "news": [
+    {
+      "type": "group_message",
+      "source_ref": {
+        "type": "message",
+        "id": "24000000-0000-4000-8000-000000000022"
+      },
+      "count": 6,
+      "circle_id": "24000000-0000-4000-8000-000000000003",
+      "circle_name": "حلقة الهدى",
+      "created_at": "2027-01-07T15:10:00Z"
+    },
+    {
+      "type": "student_joined_circle",
+      "source_ref": {
+        "type": "circle",
+        "id": "24000000-0000-4000-8000-000000000002"
+      },
+      "notification_id": "24000000-0000-4000-8000-000000000023",
+      "count": 1,
+      "circle_id": "24000000-0000-4000-8000-000000000002",
+      "circle_name": "حلقة النور",
+      "created_at": "2027-01-07T09:00:00Z"
+    }
+  ]
+}

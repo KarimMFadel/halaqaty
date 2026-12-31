@@ -184,6 +184,7 @@ const (
 	routeCirclePlannedSessionsCreate = "POST /api/v1/circles/{circleId}/planned-sessions"
 	routeSessionPlannedDetailsChange = "PATCH /api/v1/sessions/{sessionId}/planned-details"
 	routeCalendarMeGet               = "GET /api/v1/calendar/me"
+	routeHomeMeGet                   = "GET /api/v1/users/me/home"
 	routeSessionAttendanceGet        = "GET /api/v1/sessions/{sessionId}/attendance"
 	routeSessionAttendanceCorrect    = "PATCH /api/v1/sessions/{sessionId}/attendance/{userId}"
 )
@@ -278,6 +279,7 @@ const (
 	RouteCirclePlannedSessionsCreate = routeCirclePlannedSessionsCreate
 	RouteSessionPlannedDetailsChange = routeSessionPlannedDetailsChange
 	RouteCalendarMeGet               = routeCalendarMeGet
+	RouteHomeMeGet                   = routeHomeMeGet
 	RouteSessionAttendanceGet        = routeSessionAttendanceGet
 	RouteSessionAttendanceCorrect    = routeSessionAttendanceCorrect
 )

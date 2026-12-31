@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -169,6 +170,46 @@ func (r *Resolver) ResolveActiveCircle(ctx context.Context, callerID, circleID s
 		return CircleScope{}, ErrForbidden
 	}
 	return r.circleScope(ctx, circleID, nil)
+}
+
+// StaffScope is what one staff member may read about all their active circles
+// together. Only ResolveStaffCircles grants it.
+type StaffScope struct{ circles []StaffCircle }
+
+// StaffCircle is an active circle that the caller teaches or supervises.
+type StaffCircle struct {
+	ID        string
+	Name      string
+	IsTeacher bool
+}
+
+// Circles lists the circles in the order the caller joined them.
+func (s StaffScope) Circles() []StaffCircle { return slices.Clone(s.circles) }
+
+func (s StaffScope) circleIDs() []string {
+	ids := make([]string, len(s.circles))
+	for i, circle := range s.circles {
+		ids[i] = circle.ID
+	}
+	return ids
+}
+
+func (s StaffScope) teaches(circleID string) bool {
+	return slices.ContainsFunc(s.circles, func(c StaffCircle) bool { return c.ID == circleID && c.IsTeacher })
+}
+
+// ResolveStaffCircles finds the active circles that the caller is current staff
+// of, on the terms of ResolveActiveCircle. The scope is empty when there are none.
+func (r *Resolver) ResolveStaffCircles(ctx context.Context, callerID string) (StaffScope, error) {
+	rows, err := r.pool.Query(ctx, listStaffCirclesQuery, callerID)
+	if err != nil {
+		return StaffScope{}, fmt.Errorf("list staff circles: %w", err)
+	}
+	circles, err := pgx.CollectRows(rows, pgx.RowToStructByPos[StaffCircle])
+	if err != nil {
+		return StaffScope{}, fmt.Errorf("read staff circles: %w", err)
+	}
+	return StaffScope{circles: circles}, nil
 }
 
 func (r *Resolver) circleScope(ctx context.Context, circleID string, accessUntil *time.Time) (CircleScope, error) {

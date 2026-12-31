@@ -186,7 +186,7 @@ The [architecture review](../../engineering/audits/ARCHITECTURE-REVIEW-2026-12-2
 |---|---|---|
 | Server alert script, the API's own database address with a pool of 20 and time limits, log limits, a copy of `.env`, Bot Fight Mode off | Server | Before the trial |
 | Crash reports: choose a tool, or agree that testers report crashes by message | App | Before the trial, Karim decides |
-| Home's next session looks only at the month last opened in Calendar | App | Before launch |
+| Home's next session looks only at the month last opened in Calendar: fixed with the new Home (F-024, `specs/024-home-dashboard/`) | App | Before launch |
 | A live room that keeps trying to reconnect: done in the mobile app (OQ-052). The web app still waits for a tap when the audio is lost or reading the room fails, and its retries have no random part | Web app | Before launch |
 | Nightly copies of chat files and of the audit log: written and rehearsed on a development computer; set them up on the real server (`DEPLOYMENT.md` section 8) and choose the service that alerts when a night fails | Server | Before launch |
 | A job that deletes old rows | Server | Before launch |

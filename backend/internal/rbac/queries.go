@@ -369,3 +369,12 @@ UPDATE circle_ownership_transfers
 SET state = $2, resolved_at = NOW()
 WHERE id = $1::uuid AND state = 'pending'
 `
+
+const listActiveMembershipsQuery = `
+SELECT c.id::text, c.name, cm.role
+FROM circle_members cm
+JOIN circles c ON c.id = cm.circle_id
+JOIN users u ON u.id = cm.user_id AND u.deleted_at IS NULL
+WHERE cm.user_id = $1::uuid AND c.is_archived = FALSE
+ORDER BY c.name, c.id
+`

@@ -237,3 +237,22 @@ func (r *Repository) JoinRequestEligibilityRecheck(ctx context.Context, intent n
 	}
 	return eligible, nil
 }
+
+// CountStaffJoinRequests counts the requests that wait for the caller as a
+// teacher or supervisor, by circle ID. Circles without any are left out.
+func (r *Repository) CountStaffJoinRequests(ctx context.Context, staffID string) (map[string]int, error) {
+	rows, err := r.q.Query(ctx, countStaffJoinRequestsQuery, staffID)
+	if err != nil {
+		return nil, fmt.Errorf("count staff join requests: %w", err)
+	}
+	counts := map[string]int{}
+	var circleID string
+	var count int
+	if _, err := pgx.ForEachRow(rows, []any{&circleID, &count}, func() error {
+		counts[circleID] = count
+		return nil
+	}); err != nil {
+		return nil, fmt.Errorf("read staff join requests: %w", err)
+	}
+	return counts, nil
+}

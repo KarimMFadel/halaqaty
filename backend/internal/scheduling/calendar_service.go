@@ -32,6 +32,14 @@ type CalendarItem struct {
 	ExcuseRequest *CalendarExcuse `json:"excuse_request"`
 }
 
+// States of a calendar item.
+const (
+	CalendarStateScheduled = "scheduled"
+	CalendarStateActive    = "active"
+	CalendarStateCompleted = "completed"
+	CalendarStateCancelled = "cancelled"
+)
+
 // CalendarExcuse shows a student the state of their own excuse request.
 type CalendarExcuse struct {
 	ID     string `json:"id"`
@@ -87,28 +95,67 @@ func (s *CalendarService) month(ctx context.Context, actorID, month string, q db
 	if err != nil || len(month) != 7 || parsed.Format("2006-01") != month || parsed.Year() < 1 {
 		return CalendarMonth{}, fmt.Errorf("month %q: %w", month, ErrInvalidCalendarMonth)
 	}
-	var zone string
-	if err := q.QueryRow(ctx, calendarViewerQuery, actorID).Scan(&zone); err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return CalendarMonth{}, ErrCalendarProfileNotFound
-		}
-		return CalendarMonth{}, fmt.Errorf("read calendar timezone: %w", err)
-	}
-	loc, err := LoadLocation(zone)
+	loc, err := viewerLocation(ctx, actorID, q)
 	if err != nil {
 		return CalendarMonth{}, err
 	}
 	monthStart := time.Date(parsed.Year(), parsed.Month(), 1, 0, 0, 0, 0, loc)
-	monthEnd := monthStart.AddDate(0, 1, 0)
+	items, err := s.between(ctx, actorID, monthStart, monthStart.AddDate(0, 1, 0), q)
+	if err != nil {
+		return CalendarMonth{}, err
+	}
+	return CalendarMonth{Items: items, Warnings: WarningResult{Warnings: calendarWarnings(items)}}, nil
+}
+
+// CalendarWindow is a viewer's planned occurrences over some days.
+type CalendarWindow struct {
+	Items []CalendarItem
+	// Zone is the viewer's own, in which the days were counted.
+	Zone *time.Location
+}
+
+// Upcoming returns the viewer's items from the start of their today over the
+// given number of days, in order. Like Month it includes archived circles, and
+// the viewer's own excuses.
+func (s *CalendarService) Upcoming(ctx context.Context, viewerID string, now time.Time, days int) (CalendarWindow, error) {
+	zone, err := viewerLocation(ctx, viewerID, s.pool)
+	if err != nil {
+		return CalendarWindow{}, err
+	}
+	year, month, day := now.In(zone).Date()
+	from, to := time.Date(year, month, day, 0, 0, 0, 0, zone), time.Date(year, month, day+days, 0, 0, 0, 0, zone)
+	items, err := s.between(ctx, viewerID, from, to, s.pool)
+	if err != nil {
+		return CalendarWindow{}, err
+	}
+	if err := s.addOwnExcuses(ctx, viewerID, items); err != nil {
+		return CalendarWindow{}, err
+	}
+	return CalendarWindow{Items: items, Zone: zone}, nil
+}
+
+func viewerLocation(ctx context.Context, viewerID string, q dbQuerier) (*time.Location, error) {
+	var zone string
+	if err := q.QueryRow(ctx, calendarViewerQuery, viewerID).Scan(&zone); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, ErrCalendarProfileNotFound
+		}
+		return nil, fmt.Errorf("read calendar timezone: %w", err)
+	}
+	return LoadLocation(zone)
+}
+
+// between returns the viewer's items that overlap a period, in order.
+func (s *CalendarService) between(ctx context.Context, actorID string, from, to time.Time, q dbQuerier) ([]CalendarItem, error) {
 	// Planning zones can differ from the viewer zone by more than one civil
-	// date near a month edge. Bound in UTC, then allow one date on either side
+	// date near an edge. Bound in UTC, then allow one date on either side
 	// for any planning zone before checking the exact resolved UTC interval.
-	fromDate := civilOf(monthStart.UTC().Add(-time.Duration(MaxDurationMinutes)*time.Minute)).AddDate(0, 0, -1)
-	toDate := civilOf(monthEnd.UTC()).AddDate(0, 0, 1)
+	fromDate := civilOf(from.UTC().Add(-time.Duration(MaxDurationMinutes)*time.Minute)).AddDate(0, 0, -1)
+	toDate := civilOf(to.UTC()).AddDate(0, 0, 1)
 
 	rows, err := q.Query(ctx, calendarCirclesQuery, actorID)
 	if err != nil {
-		return CalendarMonth{}, fmt.Errorf("list calendar circles: %w", err)
+		return nil, fmt.Errorf("list calendar circles: %w", err)
 	}
 	circleNames, roles := map[string]string{}, map[string]string{}
 	var circleIDs []string
@@ -116,23 +163,23 @@ func (s *CalendarService) month(ctx context.Context, actorID, month string, q db
 		var id, name, role string
 		if err := rows.Scan(&id, &name, &role); err != nil {
 			rows.Close()
-			return CalendarMonth{}, fmt.Errorf("scan calendar circle: %w", err)
+			return nil, fmt.Errorf("scan calendar circle: %w", err)
 		}
 		circleIDs, circleNames[id], roles[id] = append(circleIDs, id), name, role
 	}
 	if err := rows.Err(); err != nil {
 		rows.Close()
-		return CalendarMonth{}, fmt.Errorf("list calendar circles: %w", err)
+		return nil, fmt.Errorf("list calendar circles: %w", err)
 	}
 	rows.Close()
 	items := map[string]CalendarItem{}
 	if len(circleIDs) == 0 {
-		return CalendarMonth{Items: []CalendarItem{}, Warnings: WarningResult{Warnings: []OverlapWarning{}}}, nil
+		return []CalendarItem{}, nil
 	}
-	monthStartUTC, monthEndUTC := monthStart.UTC(), monthEnd.UTC()
-	rows, err = q.Query(ctx, calendarOneOffsQuery, circleIDs, monthStartUTC, monthEndUTC)
+	fromUTC, toUTC := from.UTC(), to.UTC()
+	rows, err = q.Query(ctx, calendarOneOffsQuery, circleIDs, fromUTC, toUTC)
 	if err != nil {
-		return CalendarMonth{}, fmt.Errorf("query one-off calendar items: %w", err)
+		return nil, fmt.Errorf("query one-off calendar items: %w", err)
 	}
 	for rows.Next() {
 		var item CalendarItem
@@ -141,7 +188,7 @@ func (s *CalendarService) month(ctx context.Context, actorID, month string, q db
 		if err := rows.Scan(&item.OccurrenceKey, &item.CircleID, &item.CircleName, &item.Title, &status,
 			&item.StartsAt, &item.EndsAt, &item.PlanningTimezone, &cancelledAt, &item.Version); err != nil {
 			rows.Close()
-			return CalendarMonth{}, fmt.Errorf("scan one-off calendar item: %w", err)
+			return nil, fmt.Errorf("scan one-off calendar item: %w", err)
 		}
 		item.SessionID = &item.OccurrenceKey
 		item.State = calendarState(status, cancelledAt)
@@ -149,7 +196,7 @@ func (s *CalendarService) month(ctx context.Context, actorID, month string, q db
 	}
 	if err := rows.Err(); err != nil {
 		rows.Close()
-		return CalendarMonth{}, fmt.Errorf("query one-off calendar items: %w", err)
+		return nil, fmt.Errorf("query one-off calendar items: %w", err)
 	}
 	rows.Close()
 
@@ -158,7 +205,7 @@ func (s *CalendarService) month(ctx context.Context, actorID, month string, q db
 	for _, circleID := range circleIDs {
 		entries, err := repo.ListSchedules(ctx, circleID)
 		if err != nil {
-			return CalendarMonth{}, err
+			return nil, err
 		}
 		schedules = append(schedules, entries...)
 	}
@@ -169,7 +216,7 @@ func (s *CalendarService) month(ctx context.Context, actorID, month string, q db
 	}
 	revisionsByID, err := repo.LoadRevisions(ctx, scheduleIDs)
 	if err != nil {
-		return CalendarMonth{}, err
+		return nil, err
 	}
 	for _, schedule := range schedules {
 		records := revisionsByID[schedule.ID]
@@ -184,17 +231,17 @@ func (s *CalendarService) month(ctx context.Context, actorID, month string, q db
 			}
 			zone, err := LoadLocation(record.Timezone)
 			if err != nil {
-				return CalendarMonth{}, fmt.Errorf("schedule %s timezone: %w", schedule.ID, err)
+				return nil, fmt.Errorf("schedule %s timezone: %w", schedule.ID, err)
 			}
 			start, end, err := ResolveIntervalUTC(zone, occurrence.OriginalLocalDate, record.StartLocalTime, record.DurationMinutes)
 			if err != nil {
-				return CalendarMonth{}, fmt.Errorf("resolve occurrence %s: %w", occurrence.ScheduleID, err)
+				return nil, fmt.Errorf("resolve occurrence %s: %w", occurrence.ScheduleID, err)
 			}
-			if !start.Before(monthEndUTC) || !end.After(monthStartUTC) {
+			if !start.Before(toUTC) || !end.After(fromUTC) {
 				continue
 			}
 			key := occurrenceKey(occurrence.ScheduleID, occurrence.OriginalLocalDate)
-			items[key] = CalendarItem{CircleID: schedule.CircleID, CircleName: circleNames[schedule.CircleID], Title: record.Title, StartsAt: start, EndsAt: end, PlanningTimezone: record.Timezone, State: "scheduled"}.asOccurrence(occurrence.ScheduleID, occurrence.OriginalLocalDate)
+			items[key] = CalendarItem{CircleID: schedule.CircleID, CircleName: circleNames[schedule.CircleID], Title: record.Title, StartsAt: start, EndsAt: end, PlanningTimezone: record.Timezone, State: CalendarStateScheduled}.asOccurrence(occurrence.ScheduleID, occurrence.OriginalLocalDate)
 			if dateIsStopped(occurrence.OriginalLocalDate, schedule.StoppedFromLocalDate) {
 				stoppedCandidates[key] = true
 			}
@@ -203,7 +250,7 @@ func (s *CalendarService) month(ctx context.Context, actorID, month string, q db
 	if len(scheduleIDs) > 0 {
 		rows, err = q.Query(ctx, calendarExceptionsQuery, scheduleIDs, fromDate, toDate)
 		if err != nil {
-			return CalendarMonth{}, fmt.Errorf("query calendar exceptions: %w", err)
+			return nil, fmt.Errorf("query calendar exceptions: %w", err)
 		}
 		for rows.Next() {
 			var scheduleID string
@@ -215,7 +262,7 @@ func (s *CalendarService) month(ctx context.Context, actorID, month string, q db
 			var cancelledAt *time.Time
 			if err := rows.Scan(&scheduleID, &original, &moved, &startClock, &endClock, &duration, &title, &cancelledAt); err != nil {
 				rows.Close()
-				return CalendarMonth{}, fmt.Errorf("scan calendar exception: %w", err)
+				return nil, fmt.Errorf("scan calendar exception: %w", err)
 			}
 			key := occurrenceKey(scheduleID, original)
 			schedule, ok := calendarSchedule(schedules, scheduleID)
@@ -232,14 +279,14 @@ func (s *CalendarService) month(ctx context.Context, actorID, month string, q db
 				zone, err := LoadLocation(record.Timezone)
 				if err != nil {
 					rows.Close()
-					return CalendarMonth{}, fmt.Errorf("schedule %s timezone: %w", scheduleID, err)
+					return nil, fmt.Errorf("schedule %s timezone: %w", scheduleID, err)
 				}
 				start, end, err := ResolveIntervalUTC(zone, original, record.StartLocalTime, record.DurationMinutes)
 				if err != nil {
 					rows.Close()
-					return CalendarMonth{}, err
+					return nil, err
 				}
-				item = CalendarItem{CircleID: schedule.CircleID, CircleName: circleNames[schedule.CircleID], Title: record.Title, StartsAt: start, EndsAt: end, PlanningTimezone: record.Timezone, State: "scheduled"}.asOccurrence(scheduleID, original)
+				item = CalendarItem{CircleID: schedule.CircleID, CircleName: circleNames[schedule.CircleID], Title: record.Title, StartsAt: start, EndsAt: end, PlanningTimezone: record.Timezone, State: CalendarStateScheduled}.asOccurrence(scheduleID, original)
 				if dateIsStopped(original, schedule.StoppedFromLocalDate) {
 					stoppedCandidates[key] = true
 				}
@@ -256,7 +303,7 @@ func (s *CalendarService) month(ctx context.Context, actorID, month string, q db
 				delete(stoppedCandidates, key)
 			}
 			if cancelledAt != nil {
-				item.State = "cancelled"
+				item.State = CalendarStateCancelled
 			}
 			if moved != nil || startClock != nil {
 				var records = revisionsByID[scheduleID]
@@ -277,7 +324,7 @@ func (s *CalendarService) month(ctx context.Context, actorID, month string, q db
 					clock, err = parseLocalClock(*startClock)
 					if err != nil {
 						rows.Close()
-						return CalendarMonth{}, err
+						return nil, err
 					}
 				}
 				if duration != nil {
@@ -290,15 +337,15 @@ func (s *CalendarService) month(ctx context.Context, actorID, month string, q db
 				zone, err := LoadLocation(item.PlanningTimezone)
 				if err != nil {
 					rows.Close()
-					return CalendarMonth{}, err
+					return nil, err
 				}
 				item.StartsAt, item.EndsAt, err = ResolveIntervalUTC(zone, date, clock, minutes)
 				if err != nil {
 					rows.Close()
-					return CalendarMonth{}, err
+					return nil, err
 				}
 			}
-			if item.StartsAt.Before(monthEndUTC) && item.EndsAt.After(monthStartUTC) {
+			if item.StartsAt.Before(toUTC) && item.EndsAt.After(fromUTC) {
 				items[key] = item
 			} else {
 				delete(items, key)
@@ -306,15 +353,15 @@ func (s *CalendarService) month(ctx context.Context, actorID, month string, q db
 		}
 		if err := rows.Err(); err != nil {
 			rows.Close()
-			return CalendarMonth{}, fmt.Errorf("query calendar exceptions: %w", err)
+			return nil, fmt.Errorf("query calendar exceptions: %w", err)
 		}
 		rows.Close()
 		for key := range stoppedCandidates {
 			delete(items, key)
 		}
-		rows, err = q.Query(ctx, calendarMaterializedQuery, scheduleIDs, monthStartUTC, monthEndUTC)
+		rows, err = q.Query(ctx, calendarMaterializedQuery, scheduleIDs, fromUTC, toUTC)
 		if err != nil {
-			return CalendarMonth{}, fmt.Errorf("query materialized calendar items: %w", err)
+			return nil, fmt.Errorf("query materialized calendar items: %w", err)
 		}
 		for rows.Next() {
 			var scheduleID string
@@ -324,7 +371,7 @@ func (s *CalendarService) month(ctx context.Context, actorID, month string, q db
 			var cancelledAt *time.Time
 			if err := rows.Scan(&scheduleID, &original, &item.SessionID, &item.CircleID, &item.CircleName, &item.Title, &status, &item.StartsAt, &item.EndsAt, &item.PlanningTimezone, &cancelledAt); err != nil {
 				rows.Close()
-				return CalendarMonth{}, fmt.Errorf("scan materialized calendar item: %w", err)
+				return nil, fmt.Errorf("scan materialized calendar item: %w", err)
 			}
 			item = item.asOccurrence(scheduleID, original)
 			item.State = calendarState(status, cancelledAt)
@@ -332,22 +379,21 @@ func (s *CalendarService) month(ctx context.Context, actorID, month string, q db
 		}
 		if err := rows.Err(); err != nil {
 			rows.Close()
-			return CalendarMonth{}, fmt.Errorf("query materialized calendar items: %w", err)
+			return nil, fmt.Errorf("query materialized calendar items: %w", err)
 		}
 		rows.Close()
 	}
-	result := CalendarMonth{Items: make([]CalendarItem, 0, len(items)), Warnings: WarningResult{Warnings: []OverlapWarning{}}}
+	result := make([]CalendarItem, 0, len(items))
 	for _, item := range items {
 		item.ViewerRole = roles[item.CircleID]
-		result.Items = append(result.Items, item)
+		result = append(result, item)
 	}
-	sort.Slice(result.Items, func(i, j int) bool {
-		if result.Items[i].StartsAt.Equal(result.Items[j].StartsAt) {
-			return result.Items[i].OccurrenceKey < result.Items[j].OccurrenceKey
+	sort.Slice(result, func(i, j int) bool {
+		if result[i].StartsAt.Equal(result[j].StartsAt) {
+			return result[i].OccurrenceKey < result[j].OccurrenceKey
 		}
-		return result.Items[i].StartsAt.Before(result.Items[j].StartsAt)
+		return result[i].StartsAt.Before(result[j].StartsAt)
 	})
-	result.Warnings = WarningResult{Warnings: calendarWarnings(result.Items)}
 	return result, nil
 }
 
@@ -410,15 +456,15 @@ func occurrenceKey(scheduleID string, date time.Time) string {
 }
 func calendarState(status string, cancelledAt *time.Time) string {
 	if cancelledAt != nil {
-		return "cancelled"
+		return CalendarStateCancelled
 	}
 	switch status {
 	case "active":
-		return "active"
+		return CalendarStateActive
 	case "ended":
-		return "completed"
+		return CalendarStateCompleted
 	default:
-		return "scheduled"
+		return CalendarStateScheduled
 	}
 }
 func calendarSchedule(schedules []Schedule, id string) (Schedule, bool) {

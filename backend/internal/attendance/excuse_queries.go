@@ -197,6 +197,14 @@ ORDER BY r.submitted_at DESC, r.id DESC
 LIMIT $9
 `
 
+// listPendingReviewsQuery leaves out the caller's own requests, which they may
+// not decide, and archived circles. The circles in $2 only let it use the index:
+// the projection still checks that the caller is their staff.
+var listPendingReviewsQuery = excuseProjectionQuery + `
+  AND r.circle_id = ANY($2::uuid[]) AND r.status = 'pending' AND r.student_id <> $1::uuid AND NOT c.is_archived
+ORDER BY r.submitted_at, r.id
+`
+
 const mayListExcusesQuery = `
 SELECT EXISTS (
     SELECT 1 FROM circle_members cm

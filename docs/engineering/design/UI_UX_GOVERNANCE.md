@@ -2,7 +2,7 @@
 
 **Status:** Approved project standard
 **Date:** 2026-09-21
-**Scope:** Flutter mobile UI/UX rules, review ownership, and staged modernization
+**Scope:** Flutter mobile UI/UX rules, review ownership, and staged modernization. The web app (`frontend/`) follows the same behaviour and wording; see "Mobile and web together" in [AGENTS.md](../../../AGENTS.md).
 
 ## 1. Intent and success criteria
 
@@ -84,8 +84,11 @@ unchanged.
 - Core tasks target a maximum of three taps from the app shell. If a role,
   confirmation, or security boundary requires more, the UX brief records why.
 - Every screen has a clear back path and no dead-end state.
-- The Home screen prioritizes the next relevant session and the user's circles;
-  it is not a speculative analytics dashboard.
+- The Home screen prioritizes the next relevant session, what waits for the person,
+  and one honest message about their progress. Each part states a conclusion and
+  opens the page with the details; it is not a speculative analytics dashboard
+  (approved by Karim, 2026-12-31; F-024). Until F-024 is built, Home shows the
+  next session and the user's circles.
 - Navigation labels and action text are human-facing Arabic/English copy, never
   raw database identifiers, test fixture names, or provider terms.
 

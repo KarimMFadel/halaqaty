@@ -1,0 +1,155 @@
+{
+  "generated_at": "2027-01-07T16:00:00Z",
+  "learning": {
+    "session": {
+      "state": "live",
+      "circle_id": "24000000-0000-4000-8000-000000000001",
+      "circle_name": "حلقة الفجر",
+      "session_id": "24000000-0000-4000-8000-000000000046",
+      "starts_at": "2027-01-07T15:58:00Z"
+    },
+    "session_days": [
+      "2027-01-07",
+      "2027-01-12"
+    ],
+    "assignment": {
+      "circle_id": "24000000-0000-4000-8000-000000000001",
+      "circle_name": "حلقة الفجر",
+      "parts": [
+        {
+          "part": "new_memorization",
+          "range": {
+            "surah_id": 67,
+            "from_ayah": 23,
+            "to_ayah": 30
+          },
+          "set_at": "2027-01-05T16:10:00Z"
+        },
+        {
+          "part": "revision",
+          "range": {
+            "surah_id": 68,
+            "from_ayah": 1,
+            "to_ayah": 33
+          },
+          "set_at": "2027-01-05T16:10:00Z"
+        }
+      ],
+      "completes_surah_id": 67
+    },
+    "improvement": {
+      "recitation_id": "24000000-0000-4000-8000-000000000014",
+      "range": {
+        "surah_id": 68,
+        "from_ayah": 34,
+        "to_ayah": 52
+      },
+      "steps": [
+        {
+          "grade": "repeat",
+          "completed_at": "2026-12-22T15:20:00Z"
+        },
+        {
+          "grade": "acceptable",
+          "completed_at": "2026-12-29T15:25:00Z"
+        },
+        {
+          "grade": "good",
+          "completed_at": "2027-01-05T15:30:00Z"
+        }
+      ],
+      "note": "أحسنت، انتبه للمدود."
+    },
+    "milestone": {
+      "surah_id": 70,
+      "ayah_count": 44,
+      "covered_ayahs": 38
+    },
+    "revision": {
+      "up_to_7": 14,
+      "up_to_14": 9,
+      "up_to_21": 7,
+      "under_30": 5,
+      "stale": 2
+    },
+    "journey": {
+      "juz": [
+        60,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        35,
+        100
+      ]
+    },
+    "steady_sessions": 5
+  },
+  "news": [
+    {
+      "type": "group_message",
+      "source_ref": {
+        "type": "message",
+        "id": "24000000-0000-4000-8000-00000000001e"
+      },
+      "count": 4,
+      "circle_id": "24000000-0000-4000-8000-000000000001",
+      "circle_name": "حلقة الفجر",
+      "created_at": "2027-01-07T14:40:00Z"
+    },
+    {
+      "type": "grade_posted",
+      "source_ref": {
+        "type": "recitation_log",
+        "id": "24000000-0000-4000-8000-000000000014"
+      },
+      "notification_id": "24000000-0000-4000-8000-00000000001f",
+      "count": 1,
+      "circle_id": "24000000-0000-4000-8000-000000000001",
+      "circle_name": "حلقة الفجر",
+      "range": {
+        "surah_id": 68,
+        "from_ayah": 34,
+        "to_ayah": 52
+      },
+      "created_at": "2027-01-05T15:30:00Z"
+    },
+    {
+      "type": "excuse_decided",
+      "source_ref": {
+        "type": "excuse_request",
+        "id": "24000000-0000-4000-8000-000000000020"
+      },
+      "notification_id": "24000000-0000-4000-8000-000000000021",
+      "count": 1,
+      "circle_id": "24000000-0000-4000-8000-000000000001",
+      "circle_name": "حلقة الفجر",
+      "excuse_status": "approved",
+      "session_starts_at": "2027-01-02T15:00:00Z",
+      "created_at": "2027-01-04T18:00:00Z"
+    }
+  ]
+}

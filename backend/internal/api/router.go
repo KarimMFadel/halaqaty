@@ -13,6 +13,7 @@ import (
 	"github.com/KarimMFadel/halaqaty/backend/internal/attendance"
 	"github.com/KarimMFadel/halaqaty/backend/internal/auth"
 	"github.com/KarimMFadel/halaqaty/backend/internal/chat"
+	"github.com/KarimMFadel/halaqaty/backend/internal/home"
 	"github.com/KarimMFadel/halaqaty/backend/internal/middleware"
 	"github.com/KarimMFadel/halaqaty/backend/internal/moderation"
 	"github.com/KarimMFadel/halaqaty/backend/internal/notifications"
@@ -68,6 +69,7 @@ type MiddlewareSet struct {
 	ModerationHandler     *moderation.Handler
 	ScheduleHandler       *scheduling.ScheduleHandler
 	CalendarHandler       *scheduling.CalendarHandler
+	HomeHandler           *home.Handler
 	AttendanceHandler     *attendance.Handler
 	ExcuseHandler         *attendance.ExcuseHandler
 	ProgressHandler       *progress.Handler
@@ -633,6 +635,9 @@ func (r *Router) registerRoutes() {
 			r.mux.Handle(routeSessionPlannedDetailsChange, r.requireWithUserLimit(http.HandlerFunc(calendarH.ChangeOneOff)))
 			r.mux.Handle(routeScheduleOccurrenceStart, r.requireWithUserLimit(http.HandlerFunc(calendarH.StartOccurrence)))
 			r.mux.Handle(routeCalendarMeGet, r.requireWithUserLimit(http.HandlerFunc(calendarH.GetPersonalMonth)))
+		}
+		if r.mw.HomeHandler != nil {
+			r.mux.Handle(routeHomeMeGet, r.requireWithUserLimit(http.HandlerFunc(r.mw.HomeHandler.GetMine)))
 		}
 		if r.mw.AttendanceHandler != nil {
 			attendanceH := r.mw.AttendanceHandler

@@ -45,3 +45,15 @@ WHERE user_id = $1
   AND NOT is_read
   AND created_at >= NOW() - INTERVAL '30 days'
 `
+
+// listUnreadNoticesQuery shares the 30-day window with countUnreadNotificationsQuery.
+const listUnreadNoticesQuery = `
+SELECT id, type, source_ref_type, source_ref_id, created_at
+FROM notifications
+WHERE user_id = $1
+  AND NOT is_read
+  AND created_at >= NOW() - INTERVAL '30 days'
+  AND type <> ALL($2::text[])
+ORDER BY created_at DESC, id DESC
+LIMIT $3
+`

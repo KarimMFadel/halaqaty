@@ -317,7 +317,7 @@ make lint
 make build
 # or directly: go build -o bin/api ./cmd/api
 
-# Start Docker Compose services (PostgreSQL, MinIO, LiveKit) for integration tests
+# Start Docker Compose services (PostgreSQL, RustFS, LiveKit) for integration tests
 make up
 make down
 ```

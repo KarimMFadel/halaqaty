@@ -326,7 +326,7 @@ Cross-Cutting: Offline Behavior
 3. Duration indicator visible during recording. Max 5 minutes (300s).
 4. Preview playback before sending (user can discard or send).
 5. Tap **"Send"** → `POST /api/v1/circles/:id/messages` with audio file upload.
-6. **System:** Stores in MinIO, returns playback URL. Message appears in chat with play button.
+6. **System:** Stores in RustFS, returns playback URL. Message appears in chat with play button.
 
 **Decision from MVP Register:** Max 5 min / 20 MB per voice note (OQ-013).
 

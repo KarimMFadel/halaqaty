@@ -205,10 +205,12 @@ A queue command starts a group of changes (a "transaction") on one connection, t
 Fix: use the helper that already exists in the same file (`queryRow`), so that the read uses the open transaction. A larger pool only moves the limit.
 
 **7. A background job repeats every finished session for ever. S to M.**
+**Status 2026-12-31: fixed.** NUM7
 [`session_queries.go:92`](../../../backend/internal/sessions/session_queries.go) selects all ended sessions, and [`reconciler.go:254`](../../../backend/internal/sessions/reconciler.go) writes their attendance again. *Measured:* 2,500 ended sessions took 54 seconds and 84,000 statements, and the next run did it all again. It runs every 30 seconds. Five circles would reach about 780 sessions in a year, or about 17 seconds of work in every 30 (assumed). In the trial it is small. [ADR-017](../architecture/adr/ADR-017-session-recovery-and-reconciliation.md) allows 25 sessions per state in each run; the code goes up to 2,500.
 Fix: select only sessions that ended recently or whose attendance is not final, **and** make one full pass after each start and keep trying any room whose closing failed. The same job closes the live sound room of an ended session when the first try failed, so a long outage must not leave a room open.
 
 **8. A second job checks every chat file every 30 seconds. S.**
+**Status 2026-12-31: fixed.** NUM8
 [`media_reconciler.go:55`](../../../backend/internal/chat/media_reconciler.go) walks all media messages and asks the file store about each. *Measured:* 17.5 seconds for 25,000 messages, for the database part alone. One full run also happens before the server starts to answer ([`main.go:593`](../../../backend/cmd/api/main.go)), so each restart gets slower as files grow.
 Fix: run the first pass in the background; check recent messages often and all of them once a day.
 
@@ -354,7 +356,7 @@ Done items are marked. Each line can be its own small change.
 **Before launch**
 
 9. Queue commands on one connection (6). **Done.**
-10. The two repeating jobs (7, 8).
+10. The two repeating jobs (7, 8). **Done.**
 11. Update page, unknown values, and the rule for old apps (10).
 12. Home's own next session (the rest of 9).
 13. Repeat-safe circle, session and direct message; replies kept (11).

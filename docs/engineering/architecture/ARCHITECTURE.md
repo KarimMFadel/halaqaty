@@ -46,7 +46,7 @@ graph TD
 
     subgraph DATA["🗄️ Data & Services Layer"]
         PG[("PostgreSQL 16\nPrimary DB\n(source of truth)")]
-        MinIO[("MinIO\nFile Store\n(voice · images · files)")]
+        RustFS[("RustFS\nFile Store\n(voice · images · files)")]
         LK["LiveKit SFU\n(WebRTC · audio-only MVP)"]
         FB["Firebase\nAuth (identity)\nFCM (push notifs)"]
         CF["Cloudflare\nDNS · TLS"]
@@ -60,7 +60,7 @@ graph TD
     WSHub <-->|"pgx queries"| PG
     LKMgr <-->|"LiveKit SDK"| LK
     REST -->|"FCM dispatch"| FB
-    REST -->|"file upload/serve"| MinIO
+    REST -->|"file upload/serve"| RustFS
 ```
 
 ---
@@ -79,7 +79,7 @@ graph TD
 
 **When to use REST (not WebSocket):**
 - Creating/reading/updating/deleting resources (circles, sessions, users, progress records)
-- File upload (photos, voice notes — multipart to presigned MinIO URL)
+- File upload (photos, voice notes — multipart to presigned RustFS URL)
 - Authentication token exchange
 - Long-form data retrieval (history, reports)
 
@@ -1508,13 +1508,13 @@ ended session.
 
 #### F-004 chat support tables
 
-- `chat_uploads` binds a private MinIO object key to its uploader and validated group or DM target. It records server-detected MIME, sanitized display name, size, optional voice duration, single-use attachment, and `staged → attached → revoked` state. New chat clients use the opaque upload ID; legacy unbound uploads cannot attach to F-004 messages.
+- `chat_uploads` binds a private RustFS object key to its uploader and validated group or DM target. It records server-detected MIME, sanitized display name, size, optional voice duration, single-use attachment, and `staged → attached → revoked` state. New chat clients use the opaque upload ID; legacy unbound uploads cannot attach to F-004 messages.
 - `chat_event_outbox` stores identifier-only `chat.message`, `chat.message_read`, and `chat.message_deleted` work in the same transaction as authoritative state. Workers claim with `FOR UPDATE SKIP LOCKED`, apply bounded backoff with jitter, rebuild the current audience, reauthorize each target user/session immediately before socket write, and park after five failures. Group events use `circle.{id}`; DM events target eligible authenticated-user connections directly and never select a qualifying circle. (Implementation status: the schema and dispatcher accept all three types; the current backend only projects `chat.message` — read/deleted projection lands with F-004 Phases 8/10.)
 - `message_moderation_audits` is an append-only, content-free record of teacher deletions. It is the narrow F-004 exception to ADR-012's deferred durable audit and requires ADR-021 acceptance.
 - Circle history and search require current or retained membership and `messages.sent_at >= circle_members.joined_at`. A rejoin starts a new visibility period. A DM is the unordered user pair and exposes its complete retained history only while a currently active shared circle has a teacher-student or supervisor-student role pairing.
 - Text search uses an Arabic-normalized generated `tsvector`, PostgreSQL `simple` configuration, and a partial GIN index over non-deleted group text.
 - Pin, unpin, and pinned-message deletion lock the owning `circles` row before counting/updating active pins, serializing the five-pin invariant.
-- Attachment deletion creates a MinIO delete marker before database soft deletion. Reconciliation removes only the latest internal marker when the message remains active, restoring versionless access, and creates a marker when a deleted message lacks one. It checks recent messages every 30 seconds and all of them at each start and once a day (ADR-021). Version IDs never leave the backend.
+- Attachment deletion creates a RustFS delete marker before database soft deletion. Reconciliation removes only the latest internal marker when the message remains active, restoring versionless access, and creates a marker when a deleted message lacks one. It checks recent messages every 30 seconds and all of them at each start and once a day (ADR-021). Version IDs never leave the backend.
 
 #### `memorization_progress`
 | Column | Type | Constraints | Description |
@@ -1622,7 +1622,7 @@ Removed from MVP scope. The product currently supports direct student and teache
 | name | VARCHAR(200) | NOT NULL | Institution name |
 | description | TEXT | | |
 | admin_user_id | UUID | FK → users.id NOT NULL | Primary admin |
-| logo_url | TEXT | | MinIO URL |
+| logo_url | TEXT | | RustFS URL |
 | is_verified | BOOLEAN | DEFAULT FALSE | Admin approval |
 | created_at | TIMESTAMPTZ | DEFAULT NOW() | |
 
@@ -1829,10 +1829,10 @@ receive warnings for their own calendar only. Current membership gates all reads
 ### `/uploads`
 | Method | Path | Status | Description |
 |--------|------|--------|-------------|
-| POST | `/uploads/avatar` | 🔲 | Upload user avatar → returns presigned MinIO URL |
-| POST | `/uploads/voice` | ✅ | Upload voice message → returns MinIO object key |
-| POST | `/uploads/image` | ✅ | Upload image attachment → returns MinIO object key |
-| POST | `/uploads/file` | ✅ | Upload file attachment (PDF) → returns MinIO object key |
+| POST | `/uploads/avatar` | 🔲 | Upload user avatar → returns presigned RustFS URL |
+| POST | `/uploads/voice` | ✅ | Upload voice message → returns RustFS object key |
+| POST | `/uploads/image` | ✅ | Upload image attachment → returns RustFS object key |
+| POST | `/uploads/file` | ✅ | Upload file attachment (PDF) → returns RustFS object key |
 
 ### `/notifications`
 | Method | Path | Status | Description |
@@ -1972,7 +1972,7 @@ idx_<table>_<col>_partial_<condition>   -- partial (e.g., idx_messages_circle_id
 
 ### 6.6 Data Privacy
 
-- Chat media is stored by private object key in a versioned MinIO bucket; signed URLs and version IDs are never persisted or logged
+- Chat media is stored by private object key in a versioned RustFS bucket; signed URLs and version IDs are never persisted or logged
 - Message media URLs are short-lived projections renewed only after current group/DM authorization; attachment deletion fails closed unless a delete marker revokes versionless access, and reconciliation repairs marker-before-database-commit crashes while retained bytes await parent cleanup
 - Personal data (email, phone) not returned in group-visible APIs
 - Live-session recording is disabled in MVP (no session audio/video capture/storage). User-initiated F-004 chat voice notes are discrete access-controlled message attachments and do not use `FEATURE_RECORDING_ENABLED`.
@@ -2048,7 +2048,7 @@ The architecture isolates this change to two files: the Go middleware and the Fl
 | `jackc/pgx/v5` | `v5.7.2` | PostgreSQL driver |
 | `golang-migrate` CLI | Not in `go.mod` | Schema migrations (ADR-006) |
 | `firebase.google.com/go/v4` | `v4.15.1` | Firebase Admin SDK (identity and FCM) |
-| `minio/minio-go/v7` | `v7.3.0` | Narrow S3-compatible chat object/versioning client |
+| `minio/minio-go/v7` | `v7.3.0` | Narrow S3-compatible chat object/versioning client; talks to RustFS |
 
 ### Infrastructure
 
@@ -2056,7 +2056,7 @@ The architecture isolates this change to two files: the Go middleware and the Fl
 |-----------|----------------|-------|
 | LiveKit Server | `v1.8.3` | Pinned in `docker-compose.yml` |
 | PostgreSQL | `16.x` | Requires `gen_random_uuid()` (PG 13+) |
-| MinIO Server | `RELEASE.2025-10-15T17-29-55Z` | Built from the official source tag via `docker/minio.Dockerfile`; private chat bucket uses versioning |
+| RustFS | `1.1.0` | Pinned by digest in `docker-compose.yml` (ADR-047); private chat bucket uses versioning |
 | Docker | `26.x` | Local dev and production |
 
 > **Policy:** Use `^` (caret) constraints in `pubspec.yaml`; `go.mod` records exact versions. Pin LiveKit Server version explicitly in `docker-compose.yml`. Version bumps require test run and PR description callout.

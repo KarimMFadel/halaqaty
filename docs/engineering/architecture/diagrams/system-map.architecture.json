@@ -14,7 +14,7 @@
     { "id": "realtime", "type": "backend", "label": "Realtime Hub", "sublabel": "chat · queue · presence", "pos": [490, 370], "size": [166, 70] },
     { "id": "postgres", "type": "database", "label": "PostgreSQL", "sublabel": "application source of truth", "pos": [770, 270], "size": [170, 70] },
     { "id": "firebase", "type": "cloud", "label": "Firebase", "sublabel": "identity · push delivery", "pos": [490, 40], "size": [166, 70] },
-    { "id": "minio", "type": "cloud", "label": "MinIO", "sublabel": "private chat attachments", "pos": [770, 70], "size": [170, 70] },
+    { "id": "minio", "type": "cloud", "label": "RustFS", "sublabel": "private chat attachments", "pos": [770, 70], "size": [170, 70] },
     { "id": "media", "type": "cloud", "label": "LiveKit", "sublabel": "audio-only session media", "pos": [770, 470], "size": [170, 70] }
   ],
   "connections": [

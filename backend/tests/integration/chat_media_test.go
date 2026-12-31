@@ -1,7 +1,7 @@
 //go:build integration
 
 // T047 — behavioral integration tests for F-004 US3 chat media against real
-// MinIO and real PostgreSQL: private objects with no public access, supported
+// RustFS and real PostgreSQL: private objects with no public access, supported
 // media families staged end-to-end, expired versus renewed versionless
 // presigned URLs, delete-marker revocation of previously issued versionless
 // URLs, non-enumerating unauthorized renewal, and object cleanup after failed
@@ -11,7 +11,7 @@
 //
 // Infrastructure is discovered through the CHAT_MEDIA_* environment variables
 // (same names as production configuration) with local compose defaults, and
-// every test skips cleanly when PostgreSQL or MinIO is unreachable so CI
+// every test skips cleanly when PostgreSQL or RustFS is unreachable so CI
 // without object storage stays green.
 
 package integration
@@ -96,7 +96,7 @@ func chatMediaPNG(t *testing.T) []byte {
 
 // chatMediaEnv bundles the real fixtures one chat-media integration test runs
 // against: an isolated PostgreSQL schema with the full migration chain, and an
-// isolated versioned MinIO bucket behind the real chat.MediaStore, cleaner,
+// isolated versioned RustFS bucket behind the real chat.MediaStore, cleaner,
 // and upload service.
 type chatMediaEnv struct {
 	pool    *pgxpool.Pool
@@ -111,7 +111,7 @@ type chatMediaEnv struct {
 }
 
 // setupChatMediaEnv builds the isolated schema and bucket. It skips with a
-// clear message when DATABASE_URL is unset or MinIO is unreachable, but fails
+// clear message when DATABASE_URL is unset or RustFS is unreachable, but fails
 // hard once infrastructure is reachable: a reachable-but-broken bucket is a
 // real defect, not an environment gap.
 func setupChatMediaEnv(t *testing.T) *chatMediaEnv {
@@ -228,7 +228,7 @@ func setupChatMediaMinio(t *testing.T) (*minio.Client, string, config.ChatMediaC
 	probeCtx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 	if _, err := client.BucketExists(probeCtx, bucket); err != nil {
-		t.Skipf("MinIO unreachable at %s (%v); start the compose minio service or set CHAT_MEDIA_ENDPOINT", endpoint, err)
+		t.Skipf("object store unreachable at %s (%v); start the compose rustfs service or set CHAT_MEDIA_ENDPOINT", endpoint, err)
 	}
 
 	ctx := context.Background()
@@ -389,7 +389,7 @@ func chatMediaLatestDeleteMarkerKey(t *testing.T, env *chatMediaEnv, ctx context
 // except InsertUploadWithinBudget, which fails — the exact database-finalization
 // seam Stage calls, whose cleanup path must revoke the already-written object.
 // Infrastructure-level DB failures cannot be timed mid-call, so the failure is
-// injected at this one seam while PostgreSQL and MinIO stay real everywhere
+// injected at this one seam while PostgreSQL and RustFS stay real everywhere
 // else.
 type chatMediaFailingUploadRepo struct {
 	*chat.Repository

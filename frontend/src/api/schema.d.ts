@@ -2657,7 +2657,7 @@ export interface paths {
         /**
          * Upload user avatar image
          * @description Accepts `multipart/form-data` with a single `file` field. Stores the
-         *     image in MinIO and returns a pre-signed URL. Not built and not used in
+         *     image in RustFS and returns a pre-signed URL. Not built and not used in
          *     the first release: `PUT /auth/me` no longer accepts `avatar_url`
          *     (F-001 T156).
          *

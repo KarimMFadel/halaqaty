@@ -84,14 +84,7 @@ class CircleSessionsController extends StateNotifier<CircleSessionsState> {
     if (state.isCreating) return null;
     state = state.copyWith(isCreating: true);
     try {
-      final credentials = await _credentials();
-      final created = await _api.create(
-        token: credentials.token,
-        sessionId: credentials.sessionId,
-        circleId: circleId,
-        idempotencyKey: _retryKey.forContent(circleId),
-      );
-      _retryKey.answered();
+      final created = await _createOnce();
       // A repeated request returns a session that the list may already show.
       state = state.copyWith(
         isCreating: false,
@@ -102,10 +95,6 @@ class CircleSessionsController extends StateNotifier<CircleSessionsState> {
       );
       return created;
     } catch (error) {
-      // The server made nothing for this key, or no longer returns it.
-      if (error is DioException && error.response?.statusCode == 409) {
-        _retryKey.answered();
-      }
       // Keep the previous list status: the section reports the create failure
       // via snackbar, so flipping to the load-error copy would be misleading.
       state = state.copyWith(
@@ -114,6 +103,28 @@ class CircleSessionsController extends StateNotifier<CircleSessionsState> {
       );
       return null;
     }
+  }
+
+  /// Sends one key until the server answers. A 409 means that the session of an
+  /// older lost answer has ended since, so the person wants a new one.
+  Future<SessionModel> _createOnce() async {
+    final credentials = await _credentials();
+    Future<SessionModel> send() => _api.create(
+          token: credentials.token,
+          sessionId: credentials.sessionId,
+          circleId: circleId,
+          idempotencyKey: _retryKey.forContent(circleId),
+        );
+    SessionModel created;
+    try {
+      created = await send();
+    } on DioException catch (error) {
+      if (error.response?.statusCode != 409) rethrow;
+      _retryKey.answered();
+      created = await send();
+    }
+    _retryKey.answered();
+    return created;
   }
 
   static CircleSessionsFailure _classify(Object error) {

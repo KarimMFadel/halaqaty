@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { ApiError } from '@/api/errors'
 
-/** Gives the idempotency key of a write: the same key while the same content is sent again, a new one otherwise. */
+/** Gives the idempotency key of a write: the same key while the same content is sent again, a new one otherwise. The page that asks for it closes on success, which ends the key. */
 export function useRetryKey() {
   return useState(newRetryKey)[0]
 }

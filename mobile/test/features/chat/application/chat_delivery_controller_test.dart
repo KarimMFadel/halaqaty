@@ -290,21 +290,29 @@ void main() {
       expect(controller.state.messages.single.id, 'server');
     });
 
-    test('that the server refused is changed into a normal message', () async {
-      final api = _ReplyApi(failuresBeforeSuccess: 0)
-        ..refusal = const ChatApiException(
-            statusCode: 422, code: 'ERR_VALIDATION', message: 'refused');
-      final controller = build(api);
-      await controller.open('circle');
-      await controller.sendText('answer', replyToId: 'quoted');
+    for (final (status, target) in [(404, 'none'), (409, 'quoted')]) {
+      test('that got $status is sent to $target after an edit', () async {
+        final first = build(_ReplyApi(failuresBeforeSuccess: 99));
+        await first.open('circle');
+        await first.sendText('answer', replyToId: 'quoted');
+        await _until(() => first.state.terminalFailures.isNotEmpty);
 
-      await controller.editPending(
-          controller.state.terminalFailures.keys.single, 'changed');
-      await controller.retryPending();
+        final api = _ReplyApi(failuresBeforeSuccess: 0)
+          ..refusal = ChatApiException(
+              statusCode: status, code: 'ERR_REFUSED', message: 'refused');
+        final controller = build(api);
+        await controller.open('circle');
+        await _until(() => controller.state.terminalFailures.isNotEmpty);
 
-      expect(api.replyTargets, ['quoted', 'none']);
-      expect(controller.state.messages.single.id, 'server');
-    });
+        api.refusal = null;
+        await controller.editPending(
+            controller.state.terminalFailures.keys.single, 'changed');
+        await controller.retryPending();
+
+        expect(api.replyTargets, ['quoted', target]);
+        expect(controller.state.messages.single.id, 'server');
+      });
+    }
   });
 }
 

@@ -44,7 +44,6 @@ type stubStore struct {
 	// date of birth; everyone else has (ADR-040).
 	incompleteProfiles map[string]bool
 	profileErr         error
-	replays            map[string]string
 }
 
 func newStubStore() *stubStore {
@@ -118,16 +117,9 @@ func (s *stubStore) InsertCircle(_ context.Context, name, ownerID, inviteCode st
 	return circle, nil
 }
 
-// CreateOnce remembers the made ID by actor and key; the content check is the
-// database's part.
-func (s *stubStore) CreateOnce(_ context.Context, actorID, key, _ string, _ any, create func() (string, error)) (string, bool, error) {
-	if id, ok := s.replays[actorID+key]; ok {
-		return id, true, nil
-	}
+// CreateOnce always creates; the integration tests cover repeated keys.
+func (s *stubStore) CreateOnce(_ context.Context, _, _, _ string, _ any, create func() (string, error)) (string, bool, error) {
 	id, err := create()
-	if err == nil {
-		s.replays = map[string]string{actorID + key: id}
-	}
 	return id, false, err
 }
 

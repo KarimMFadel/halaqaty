@@ -384,13 +384,12 @@ class GroupChatController extends StateNotifier<GroupChatControllerState> {
   /// Replaces a terminal pending draft with a FRESH idempotency key: the
   /// spec rejects reusing a key for materially different content, so the
   /// edited draft is a new logical send (FR-007 edge case). It stays a reply,
-  /// except when the server refused it: the message it replies to may be gone.
+  /// except when the server no longer finds the message it replies to.
   Future<void> editPending(String idempotencyKey, String content) async {
     if (validateChatText(content) != ChatTextValidation.valid) return;
     final store = _pendingStore;
     final newKey = _newIdempotencyKey();
-    final failure = state.terminalFailures[idempotencyKey];
-    final keepsReply = failure == null || failure == _retriesUsedUp;
+    final keepsReply = !_lostReplyTargets.remove(idempotencyKey);
     if (store != null) {
       PendingMessageEnvelope? envelope;
       for (final candidate in await store.loadAll()) {
@@ -535,6 +534,9 @@ class GroupChatController extends StateNotifier<GroupChatControllerState> {
       )
       .toList(growable: false);
 
+  /// Failed drafts that the server answered with 404: their reply target is gone.
+  final _lostReplyTargets = <String>{};
+
   Future<void> _retry(
     PendingMessageEnvelope envelope, {
     Duration? firstDelay,
@@ -561,7 +563,7 @@ class GroupChatController extends StateNotifier<GroupChatControllerState> {
           nextDelayOverride = _retryAfterOverride(error);
         }
       }
-      _markTerminal(envelope.idempotencyKey, _retriesUsedUp);
+      _markTerminal(envelope.idempotencyKey, 'Retry required');
     } finally {
       _activeRetries.remove(envelope.idempotencyKey);
     }
@@ -577,6 +579,9 @@ class GroupChatController extends StateNotifier<GroupChatControllerState> {
   }
 
   void _markTerminal(String idempotencyKey, Object error) {
+    if (error is ChatApiException && error.statusCode == 404) {
+      _lostReplyTargets.add(idempotencyKey);
+    }
     state = state.copyWith(
       actionErrorMessage: error.toString(),
       terminalFailures: Map<String, String>.of(state.terminalFailures)
@@ -797,8 +802,6 @@ class GroupChatController extends StateNotifier<GroupChatControllerState> {
       );
     }
   }
-
-  static const _retriesUsedUp = 'Retry required';
 
   static String _newIdempotencyKey() => newChatIdempotencyKey();
 

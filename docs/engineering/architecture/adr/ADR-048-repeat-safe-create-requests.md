@@ -17,8 +17,8 @@
 3. **The key is optional here.** Installed apps send none and keep working as before: every request makes an item. A malformed key is refused with 400.
 4. **A key is private and names one content.** It is looked up only under the signed-in person, so another person's equal key is a different key. The same key with other content, for another circle, or for another kind of command gets 409. That answer names no item.
 5. **Permission is checked on every repeat**, before the key is looked at. Who may create a circle or a session does not change.
-6. **A repeat returns the item as it is now, or 409.** It is refused when the creator is no longer a member of the circle, the circle is archived, or the session has ended. An app that receives 409 drops the key, so the next press makes a new item.
-7. **Clients keep one key per action** until an answer arrives, and use a new one when the content changes. A timeout, 429 or 5xx is not an answer: the earlier request may have worked.
+6. **A repeat returns the item as it is now, or 409.** It is refused when the creator is no longer a member of the circle, the circle is archived, or the session has ended. An app that receives 409 drops the key, so the next press makes a new item. For a session the mobile app sends once more by itself: the refused key belongs to a session that has ended.
+7. **Clients keep one key per action** until an answer arrives (on the web, until the page closes after success), and use a new one when the content changes. A timeout, 429 or 5xx is not an answer: the earlier request may have worked.
 
 ## Consequences
 

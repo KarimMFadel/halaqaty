@@ -446,7 +446,7 @@ void main() {
   });
 
   testWidgets(
-      'composer keeps the draft on failed send and retries from it '
+      'composer keeps a failed draft that was not queued and retries from it '
       '(RTL + LTR)', (tester) async {
     for (final direction in TextDirection.values) {
       final labels = _ChatLabels(direction == TextDirection.rtl);
@@ -474,6 +474,51 @@ void main() {
       expect(api.sentContents, ['مرحبا', 'مرحبا']);
       expect(tester.widget<EditableText>(field).controller.text, isEmpty);
     }
+  });
+
+  testWidgets('a group reply that times out is queued once and leaves the box',
+      (tester) async {
+    final store = PendingMessageStore(_MemorySecureStorage(), userId: _meId);
+    final api = _FakeChatApi()
+      ..pages.add(_page([]))
+      ..sendFailure = const ChatApiException(
+          statusCode: null, code: 'ERR_REQUEST_FAILED', message: 'timeout');
+    final chat = GroupChatController(
+      api,
+      () async => (token: 'token', sessionId: 'session', userId: _meId),
+      realtime: _FakeChatRealtimeClient(),
+      pendingStore: store,
+      retryDelay: (_) => Completer<void>().future,
+    );
+    final discovery = ChatDiscoveryController(_SearchApi(),
+        () async => (token: 'token', sessionId: 'session', userId: _meId));
+    await _pumpChat(tester,
+        direction: TextDirection.rtl,
+        api: api,
+        controller: chat,
+        discovery: discovery);
+    discovery.selectReplyTarget(const ChatReplyPreview(
+      id: 'quoted',
+      senderName: 'Amina',
+      preview: 'Quoted words',
+      deleted: false,
+    ));
+    final field = _editableWithin('اكتب رسالة');
+    await tester.enterText(field, 'مرحبا');
+    await tester.pump();
+    await tester.tap(find.bySemanticsLabel('إرسال'));
+    await tester.pumpAndSettle();
+
+    // The thread holds the message now, so a second press has nothing to send.
+    expect(tester.widget<EditableText>(field).controller.text, isEmpty);
+    expect(find.textContaining('Quoted words'), findsNothing);
+    await tester.tap(find.bySemanticsLabel('إرسال'), warnIfMissed: false);
+    await tester.pumpAndSettle();
+    expect(api.sentIdempotencyKeys, hasLength(1));
+    final queued = (await store.loadAll()).single;
+    expect(queued.content, 'مرحبا');
+    expect(queued.replyToId, 'quoted');
+    expect(chat.state.messages.single.id, queued.idempotencyKey);
   });
 
   testWidgets(
@@ -855,10 +900,9 @@ void main() {
 
       // FR-008: a terminal failure stays visible for edit/discard; meaning
       // never depends on color alone and controls are labeled. The draft
-      // legitimately appears twice: the failed bubble and the kept composer
-      // draft (a rejected send never discards user input).
+      // appears once: the failed bubble holds it, not the composer.
       expect(api.sentContents, ['مسودة']);
-      expect(find.text('مسودة'), findsNWidgets(2));
+      expect(find.text('مسودة'), findsOneWidget);
       expect(find.bySemanticsLabel(labels.sendFailed), findsOneWidget);
       expect(find.bySemanticsLabel(labels.editDraft), findsOneWidget);
       expect(find.bySemanticsLabel(labels.discardDraft), findsOneWidget);
@@ -866,8 +910,7 @@ void main() {
 
       await tester.tap(find.bySemanticsLabel(labels.discardDraft));
       await tester.pumpAndSettle();
-      // Only the composer draft remains after discarding the failed item.
-      expect(find.text('مسودة'), findsOneWidget);
+      expect(find.text('مسودة'), findsNothing);
     }
     semantics.dispose();
   });
@@ -1201,6 +1244,23 @@ class _FakeChatApi extends ChatApiClient {
     }
     return nextSendResult!;
   }
+
+  @override
+  Future<ChatMessage> sendReplyMessage({
+    required String token,
+    required String sessionId,
+    required String circleId,
+    required String content,
+    required String replyToId,
+    required String idempotencyKey,
+  }) =>
+      sendTextMessage(
+        token: token,
+        sessionId: sessionId,
+        circleId: circleId,
+        content: content,
+        idempotencyKey: idempotencyKey,
+      );
 
   @override
   Future<void> deleteCircleMessage({

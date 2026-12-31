@@ -281,16 +281,17 @@ class _DeliveryStatusBadge extends StatelessWidget {
 /// Text composer with deterministic validation states: send is enabled only
 /// for valid text and never while a send is in flight (no double-tap
 /// duplicates), an overlong draft shows a live-region error label plus a
-/// character counter, and empty drafts cannot be sent (FR-038). A failed
-/// send keeps the draft for retry.
+/// character counter, and empty drafts cannot be sent (FR-038). A send
+/// that was neither accepted nor queued keeps the draft for retry.
 ///
 /// Isolated leaf widget: the TextEditingController draft is local UI state,
 /// so `setState` here does not leak into feature state management.
 class ChatComposer extends StatefulWidget {
   const ChatComposer({super.key, required this.onSend, this.onTyping});
 
-  /// Returns true when the content was accepted (server acknowledged);
-  /// false keeps the draft so a failed send never discards user input.
+  /// Returns true when the content was accepted (server acknowledged, or
+  /// safely queued by the caller); false keeps the draft so a failed send
+  /// never discards user input.
   final Future<bool> Function(String content) onSend;
 
   /// Emits start/stop transitions only; the authenticated transport owns

@@ -55,6 +55,11 @@ void main() {
         LiveRoomStanding.askedBySupervisor
       ),
       (
+        'asked by an unknown role',
+        asked.copyWith(speakRequest: _request(CircleRole.unknown)),
+        LiveRoomStanding.asked
+      ),
+      (
         'reciting',
         asked.copyWith(clearSpeakRequest: true),
         LiveRoomStanding.reciting

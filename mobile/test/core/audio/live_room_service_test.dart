@@ -45,6 +45,13 @@ void main() {
         'Your microphone is off. Turn it on to speak.'
       ),
       (
+        LiveRoomStanding.asked,
+        'مطلوب منك التحدث',
+        'ميكروفونك مغلق. افتحه لتتحدث.',
+        'You are asked to speak',
+        'Your microphone is off. Turn it on to speak.'
+      ),
+      (
         LiveRoomStanding.reciting,
         'دورك الآن',
         'ميكروفونك مغلق. افتحه لتبدأ التلاوة.',

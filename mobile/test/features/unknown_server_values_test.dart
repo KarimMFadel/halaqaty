@@ -190,6 +190,14 @@ void main() {
       });
     }
   });
+
+  test('a request to speak from an unknown role names nobody', () {
+    String words(bool rtl) =>
+        SessionUiLabels.speakRequest(CircleRole.unknown, rtl,
+            isMicrophoneOn: false);
+    expect(words(true), 'مطلوب منك التحدث');
+    expect(words(false), 'You are asked to speak');
+  });
 }
 
 ProgressLabels _labels({required bool rtl}) =>

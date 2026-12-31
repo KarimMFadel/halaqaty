@@ -293,7 +293,7 @@ class QueueManagerPanel extends StatelessWidget {
                     onCorrect != null
                 ? IconButton(
                     tooltip: labels.correct,
-                    onPressed: isTerminal || queue?.lifecycle == 'finalized'
+                    onPressed: isTerminal || queue?.lifecycle != 'active'
                         ? null
                         : () => onCorrect?.call(entry.id),
                     icon: const Icon(Icons.edit_outlined, size: 20),

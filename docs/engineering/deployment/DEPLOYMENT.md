@@ -752,7 +752,8 @@ keep old versions working.
 3. Set `MIN_APP_BUILD` in `.env` to the oldest build that still works, and restart the
    API. Every answer then names it, and an older app shows the "Update the app" page.
    It does not interrupt a live session. Signing out and closing the account stay
-   possible.
+   possible. Someone who signs out there cannot sign in again on that version, so they
+   cannot close the account in the app until they update it.
 4. To undo it, set `MIN_APP_BUILD=0` and restart. The page goes away with "Try again" or
    when the app is opened again.
 

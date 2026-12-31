@@ -223,13 +223,16 @@ class SessionUiLabels {
 
   static String speakRequest(CircleRole role, bool rtl,
       {required bool isMicrophoneOn}) {
-    final request = role == CircleRole.supervisor
-        ? (rtl
-            ? 'المشرف يطلب منك التحدث'
-            : 'The supervisor is asking you to speak')
-        : (rtl
-            ? 'المعلم يطلب منك التحدث'
-            : 'The teacher is asking you to speak');
+    final request = switch (role) {
+      CircleRole.teacher =>
+        rtl ? 'المعلم يطلب منك التحدث' : 'The teacher is asking you to speak',
+      CircleRole.supervisor => rtl
+          ? 'المشرف يطلب منك التحدث'
+          : 'The supervisor is asking you to speak',
+      CircleRole.student ||
+      CircleRole.unknown =>
+        rtl ? 'مطلوب منك التحدث' : 'You are asked to speak',
+    };
     if (!isMicrophoneOn) return request;
     return rtl
         ? '$request. ميكروفونك مفتوح.'

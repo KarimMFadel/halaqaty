@@ -353,13 +353,11 @@ RealtimeSessionEvent? parseRealtimeSessionEvent(
       final eventId = decoded[SessionJsonKeys.eventId];
       final role = payload[SessionJsonKeys.requestedByRole];
       if (eventId is! String || eventId.isEmpty) return null;
-      return switch (role) {
-        'teacher' || 'supervisor' => SpeakRequestedEvent(
-            sessionId: eventSessionId,
-            eventId: eventId,
-            requestedByRole: _role(role)),
-        _ => null,
-      };
+      if (role is! String || _role(role) == CircleRole.student) return null;
+      return SpeakRequestedEvent(
+          sessionId: eventSessionId,
+          eventId: eventId,
+          requestedByRole: _role(role));
     default:
       return null;
   }
